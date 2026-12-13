@@ -1000,6 +1000,45 @@ pub fn starter_pump(prefix: &str, second_chart: &str, keys: &[&str]) -> Vec<Elem
     elements
 }
 
+pub fn starter_farbwerk_usb(prefix: &str) -> Vec<Element> {
+    let mut tiles = Vec::with_capacity(17);
+    for (i, colour) in [SERIES[0], SERIES[1], SERIES[4], SERIES[5]]
+        .into_iter()
+        .enumerate()
+    {
+        let x = 10.0 + (i % 2) as f32 * 310.0;
+        tiles.push(Element {
+            y: 10.0 + (i / 2) as f32 * 115.0,
+            w: 300.0,
+            h: 105.0,
+            ..history_tile(x, &format!("{prefix}temp{}", i + 1), colour)
+        });
+    }
+    for output in 1..=4 {
+        let y = 240.0 + (output - 1) as f32 * 76.0;
+        for (i, channel) in ["red", "green", "blue"].into_iter().enumerate() {
+            tiles.push(Element::new(
+                (10.0 + i as f32 * 207.0, y, 196.0, 66.0),
+                &format!("{prefix}output{output}/{channel}"),
+                Look::Value(ValueLook {
+                    style: Style::Bar,
+                    size: 16.0,
+                    thickness: 10.0,
+                    line: [SERIES[2], SERIES[3], SERIES[5]][i],
+                    grow: false,
+                    ..ValueLook::default()
+                }),
+            ));
+        }
+    }
+    tiles.push(Element::new(
+        (10.0, 544.0, 610.0, 60.0),
+        &format!("{prefix}firmware"),
+        Look::Value(ValueLook::default()),
+    ));
+    tiles
+}
+
 pub fn starter_flow_meter(prefix: &str, linux: bool) -> Vec<Element> {
     let [flow, external, internal] = if linux {
         ["flow1", "temp1", "temp2"]

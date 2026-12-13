@@ -124,7 +124,7 @@ to finish.
 
 Each move saves the page order in `pages.json` or the device order in
 `ui.json`. Disconnected devices keep their order after connected ones.
-For high flow USB and mps, the window saves the product ID with the serial.
+For high flow USB, mps and farbwerk, the key includes the product ID.
 If two models share a serial, the other model takes the old serial-only place.
 
 ## The device's starting page
@@ -137,6 +137,7 @@ If two models share a serial, the other model takes the old serial-only place.
 | aquastream ULTIMATE | Once per pump when USB readings arrive. The page shows coolant and external temperatures, flow, pressure, pump and fan speeds and firmware. | On that pump, choose Device Details → Add Overview Page. |
 | aquastream XT | Once per pump when USB readings arrive. The page charts coolant and external temperatures and both speeds. It shows fan controller temperature and firmware below. | On that pump, choose Device Details → Add Overview Page. |
 | poweradjust 3 | Once per controller when USB readings arrive. The page charts external temperature, flow and fan speed. It shows voltage, current, controller temperature and firmware. | On that controller, choose Device Details → Add Overview Page. |
+| farbwerk USB | Once per controller when USB readings arrive. The page charts four temperatures. A row of red, green and blue bars shows each output. Firmware appears below. | Choose Device Details → Add Overview Page. |
 | high flow USB and mps flow | Once per meter when USB readings arrive. The page charts flow and both temperatures. It shows firmware below. | On that meter, choose Device Details → Add Overview Page. |
 | Linux readings for an MPS or a meter without a serial number | Only on request. The page charts the three Linux readings. | If you have a flow meter, choose Device Details → Add Linux Overview Page. |
 | LEAKSHIELD | Once per device when USB readings arrive. The page shows pressure, limits, fill level, volumes, rates of change, both temperatures and the speed and flow received. | On that LEAKSHIELD, choose Device Details → Add Overview Page. |

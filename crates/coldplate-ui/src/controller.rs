@@ -2407,7 +2407,7 @@ impl Controller {
         let offered: Vec<HostSensor> = host
             .iter()
             .zip(&self.host_sensors)
-            .filter(|(_, sensor)| values::offered_to_software_sensors(sensor.unit))
+            .filter(|(_, sensor)| values::offered_to_software_sensors(sensor))
             .map(|(row, _)| row.clone())
             .collect();
         sync(&self.models.host, host);

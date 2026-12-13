@@ -316,6 +316,7 @@ export component AppWindow inherits Window {
             if App.other-view == DeviceView.display { return device.name + " · " + @tr("Display"); }
             if App.other-view == DeviceView.alarms { return device.name + " · " + @tr("Alarms"); }
             if App.other-view == DeviceView.names { return device.name + " · " + @tr("Names"); }
+            if App.other-view == DeviceView.rgb { return device.name + " · " + @tr("RGB Outputs"); }
             if App.other-view == DeviceView.rgbpx { return device.name + " · RGBpx"; }
             if device.quadro { return device.name + " · " + @tr("System"); }
             return device.name;
@@ -629,6 +630,12 @@ export component AppWindow inherits Window {
                                             icon: Icons.mode-curve;
                                             selected: other.selected && App.other-view == DeviceView.controllers;
                                             clicked => { root.show-device(device-place, DeviceView.controllers); }
+                                        }
+                                        if other.device.farbwerk-usb: NavItem {
+                                            text: @tr("RGB Outputs");
+                                            icon: Icons.bulb;
+                                            selected: other.selected && App.other-view == DeviceView.rgb;
+                                            clicked => { root.show-device(device-place, DeviceView.rgb); }
                                         }
                                         if other.device.quadro || other.device.highflow || other.device.farbwerk || other.device.d5next: NavItem {
                                             text: "RGBpx";

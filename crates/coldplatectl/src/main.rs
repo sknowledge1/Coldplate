@@ -17,6 +17,7 @@ mod aquastream;
 mod aquastream_xt;
 mod d5next;
 mod farbwerk360;
+mod farbwerk_usb;
 mod highflow;
 mod highflow_usb;
 mod homeassistant;
@@ -343,6 +344,14 @@ enum Command {
         #[command(subcommand)]
         command: highflow::Command,
     },
+    /// Read the original farbwerk over USB (not yet tested on real hardware)
+    Farbwerk {
+        /// USB serial number from Device Details. Required with several farbwerk controllers
+        #[arg(long, value_name = "NUMBER")]
+        serial: Option<String>,
+        #[command(subcommand)]
+        command: farbwerk_usb::Command,
+    },
     /// Commands for the farbwerk 360 (not yet tested on real hardware)
     #[command(name = "farbwerk360")]
     Farbwerk360 {
@@ -558,6 +567,7 @@ fn main() -> ExitCode {
         Command::Poweradjust3 { serial, command } => poweradjust3::run(serial.as_deref(), command),
         Command::D5Next { serial, command } => d5next::run(serial.as_deref(), command),
         Command::Highflow { command, serial } => highflow::run(command, serial.as_deref()),
+        Command::Farbwerk { serial, command } => farbwerk_usb::run(serial.as_deref(), command),
         Command::Farbwerk360 { serial, command } => farbwerk360::run(serial.as_deref(), command),
         Command::Aquaero { command } => aquaero::run(command),
         Command::Leakshield { command, serial } => leakshield::run(serial.as_deref(), command),
@@ -2105,7 +2115,7 @@ const ADDED_TO_LINUX: [AddedToLinux; 12] = [
         "; its pwm files in 6.0",
     ),
     added(coldplate_proto::farbwerk360::USB_PRODUCT_ID, (5, 18), ""),
-    added(0xf00a, (5, 19), ""),
+    added(coldplate_proto::farbwerk_usb::USB_PRODUCT_ID, (5, 19), ""),
     added(USB_PRODUCT_ID, (5, 19), "; its flow sensor in 6.10"),
     added(
         QUADRO,
@@ -2164,10 +2174,9 @@ struct Probed {
 fn status_serial_offset(product_id: u16) -> Option<usize> {
     use coldplate_proto::{aquaero, aquastream, d5next, farbwerk360, highflow, leakshield, quadro};
 
-    const FARBWERK: u16 = 0xf00a;
     match product_id {
         aquaero::USB_PRODUCT_ID => Some(0x07),
-        FARBWERK
+        coldplate_proto::farbwerk_usb::USB_PRODUCT_ID
         | aquastream::USB_PRODUCT_ID
         | USB_PRODUCT_ID
         | quadro::USB_PRODUCT_ID

@@ -32,6 +32,15 @@ impl Session {
                 target,
                 slots: after,
             };
+            if next
+                .slots
+                .iter()
+                .any(|slot| !coldplate_ipc::values::can_feed_device(&slot.source))
+            {
+                return Outcome::failed(tr(
+                    "A farbwerk USB reading cannot feed a software sensor.",
+                ));
+            }
             if !next.valid() {
                 return Outcome::failed(tr(
                     "Check the QUADRO sensor number, multiplier and offset.",

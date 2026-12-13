@@ -351,7 +351,7 @@ export struct FanReadings {
     power: string,
 }
 
-export enum DeviceView { details, sensors, pump, fans, controllers, names, rgbpx, display, alarms }
+export enum DeviceView { details, sensors, pump, fans, controllers, names, rgbpx, rgb, display, alarms }
 
 export struct QuadroLight {
     name: string,
@@ -527,6 +527,26 @@ export struct PumpChannel {
     current: string,
 }
 
+export struct RgbLevel {
+    text: string,
+    fraction: float,
+}
+
+export struct RgbOutput {
+    colour: color,
+    red: RgbLevel,
+    green: RgbLevel,
+    blue: RgbLevel,
+}
+
+export struct FarbwerkUsbReadings {
+    ready: bool,
+    temperatures: [string],
+    outputs: [RgbOutput],
+    firmware: string,
+    location: string,
+}
+
 export struct FlowMeterReadings {
     ready: bool,
     flow: string,
@@ -665,6 +685,7 @@ export struct OtherDevice {
     structure: string,
     d5next: bool,
     aquastream: bool,
+    farbwerk-usb: bool,
     flow-meter: bool,
     poweradjust: bool,
     xt: bool,
@@ -867,6 +888,7 @@ export global App {
     callback save-d5-light();
     in property <D5Readings> d5-readings;
     in property <AquastreamReadings> aquastream-readings;
+    in property <FarbwerkUsbReadings> farbwerk-usb-readings;
     in property <FlowMeterReadings> flow-meter-readings;
     in property <bool> can-add-linux-meter;
     in property <PoweradjustReadings> poweradjust-readings;

@@ -52,7 +52,8 @@ IDs and lengths.
 
 Use the `Port` trait to test writes against a stand-in.
 For read-only USB status, see `usb_readings::Watch`.
-The [aquastream ULTIMATE](aquastream-protocol.md) sends input reports.
+The [aquastream ULTIMATE](aquastream-protocol.md) and original
+[farbwerk](farbwerk-usb-protocol.md) send input reports.
 The [aquastream XT](aquastream-xt-protocol.md),
 [poweradjust 3](poweradjust3-protocol.md) and
 [high flow USB and mps flow](highflow-usb-protocol.md) need a feature request.
@@ -77,7 +78,6 @@ tried on.
 
 | Device | What is known | Source |
 |---|---|---|
-| farbwerk (`f00a`) | status report `0x01`, big-endian: four temperatures from `0x2F`, 0.01 °C, `0x7FFF` = none, so at least 55 bytes. The settings report is **open**: PR 87 guesses it, untested | kernel driver; its own repository (PR 87) |
 | VISION (`f00c`) | input report `0x01`; five temperatures from `0x34`, 0.01 °C; byte order unclear | visioncli (no licence, facts only) |
 | aquaero 4 (`f0b0`) | one interface; 552-byte status on interrupt endpoint `0x81`; 376-byte output report, byte 0 selects RAM (103) or a profile (107) | aerotools (GPL-3.0), descriptors from a real device |
 | LEAKSHIELD (`f014`) | `docs/devices/leakshield-protocol.md` | |

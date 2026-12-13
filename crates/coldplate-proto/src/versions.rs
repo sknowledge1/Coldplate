@@ -43,6 +43,10 @@ pub const HIGH_FLOW_NEXT: Known = Known {
     tested: &[],
     reported: &[1017],
 };
+pub const FARBWERK_USB: Known = Known {
+    tested: &[],
+    reported: &[1009],
+};
 pub const FARBWERK_360: Known = Known {
     tested: &[],
     reported: &[1022, 1025],

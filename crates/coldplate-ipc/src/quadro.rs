@@ -71,6 +71,7 @@ impl Feed {
 
     fn allowed(id: &str) -> bool {
         !id.is_empty()
+            && crate::values::can_feed_device(id)
             && !id.starts_with("remote/")
             && !(id.starts_with("quadro/") && id.contains("/soft"))
             && !id.starts_with("hwmon/quadro")

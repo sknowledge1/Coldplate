@@ -305,6 +305,12 @@ pub const OWN_DEVICE: &str = "device";
 
 fn other_note(device: &coldplate_ipc::SeenDevice) -> String {
     match device.product {
+        coldplate_proto::farbwerk_usb::USB_PRODUCT_ID => {
+            // i18n: coldplatectl farbwerk --serial NUMBER status is a command.
+            tr(
+                "Use coldplatectl farbwerk --serial NUMBER status to read the inputs and RGB levels.",
+            )
+        }
         coldplate_proto::highflow_usb::USB_PRODUCT_ID => {
             if !coldplate_proto::highflow_usb::is_flow_meter(&device.name) {
                 return tr(
@@ -372,8 +378,12 @@ pub fn device_key(device: &coldplate_ipc::SeenDevice) -> String {
         format!("{:04x}:port-{}", device.product, sensors.port)
     } else if device.serial.is_empty() {
         format!("{:04x}:{}", device.product, device.name)
-    } else if device.product == coldplate_proto::highflow_usb::USB_PRODUCT_ID {
-        format!("f003:sn-{}", device.serial)
+    } else if matches!(
+        device.product,
+        coldplate_proto::highflow_usb::USB_PRODUCT_ID
+            | coldplate_proto::farbwerk_usb::USB_PRODUCT_ID
+    ) {
+        format!("{:04x}:sn-{}", device.product, device.serial)
     } else {
         device.serial.clone()
     }
@@ -386,11 +396,13 @@ pub fn device_places(order: &[String], others: &[String]) -> Vec<i32> {
     let mut places: Vec<i32> = Vec::new();
     for key in order {
         let found = keys.iter().position(|known| known == key).or_else(|| {
-            let meter = format!("f003:sn-{key}");
-            if order.contains(&meter) {
-                return None;
-            }
-            keys.iter().position(|known| known == &meter)
+            ["f003", "f00a"].iter().find_map(|model| {
+                let current = format!("{model}:sn-{key}");
+                if order.contains(&current) {
+                    return None;
+                }
+                keys.iter().position(|known| known == &current)
+            })
         });
         if let Some(found) = found {
             let place = found as i32 - 1;
@@ -1419,6 +1431,7 @@ impl Controller {
                     leakshield: seen.product == coldplate_proto::leakshield::USB_PRODUCT_ID,
                     usb_problem: seen.hwmon.as_ref().map(|linux| linux.usb_problem.as_str()).unwrap_or_default().into(),
                     quadro: seen.product == coldplate_proto::quadro::USB_PRODUCT_ID,
+                    farbwerk_usb: seen.product == coldplate_proto::farbwerk_usb::USB_PRODUCT_ID,
                     farbwerk: seen.product == coldplate_proto::farbwerk360::USB_PRODUCT_ID,
                     highflow: seen.product == coldplate_proto::highflow::USB_PRODUCT_ID,
                     hwmon: seen.hwmon.is_some(),
@@ -1455,53 +1468,57 @@ impl Controller {
             if page == window.get_page() {
                 app.set_other_selected(place as i32);
                 device.expanded = device.hwmon || !device.prefix.is_empty() || device.farbwerk;
-                app.set_other_view(
-                    if device.d5next
-                        && device.expanded
-                        && matches!(
-                            view,
-                            crate::DeviceView::Pump
-                                | crate::DeviceView::Rgbpx
-                                | crate::DeviceView::Fans
-                                | crate::DeviceView::Alarms
-                        )
-                    {
-                        view
-                    } else if view == crate::DeviceView::Pump
-                        || (view == crate::DeviceView::Controllers && !device.aquaero)
-                    {
-                        crate::DeviceView::Details
-                    } else if device.farbwerk {
-                        match view {
-                            crate::DeviceView::Rgbpx => view,
-                            crate::DeviceView::Fans | crate::DeviceView::Sensors => {
-                                crate::DeviceView::Sensors
-                            }
-                            _ => crate::DeviceView::Details,
-                        }
-                    } else if matches!(view, crate::DeviceView::Display | crate::DeviceView::Alarms)
-                        || (matches!(view, crate::DeviceView::Rgbpx | crate::DeviceView::Names)
-                            && device.highflow)
-                    {
-                        if device.highflow && device.expanded {
-                            view
-                        } else {
-                            crate::DeviceView::Details
-                        }
-                    } else if device.hwmon
-                        && matches!(view, crate::DeviceView::Fans | crate::DeviceView::Sensors)
-                    {
-                        crate::DeviceView::Sensors
-                    } else if device.expanded
-                        && !device.hwmon
-                        && (!matches!(view, crate::DeviceView::Names | crate::DeviceView::Rgbpx)
-                            || device.quadro)
-                    {
+                app.set_other_view(if view == crate::DeviceView::Rgb {
+                    if device.farbwerk_usb && device.expanded {
                         view
                     } else {
                         crate::DeviceView::Details
-                    },
-                );
+                    }
+                } else if device.d5next
+                    && device.expanded
+                    && matches!(
+                        view,
+                        crate::DeviceView::Pump
+                            | crate::DeviceView::Rgbpx
+                            | crate::DeviceView::Fans
+                            | crate::DeviceView::Alarms
+                    )
+                {
+                    view
+                } else if view == crate::DeviceView::Pump
+                    || (view == crate::DeviceView::Controllers && !device.aquaero)
+                {
+                    crate::DeviceView::Details
+                } else if device.farbwerk {
+                    match view {
+                        crate::DeviceView::Rgbpx => view,
+                        crate::DeviceView::Fans | crate::DeviceView::Sensors => {
+                            crate::DeviceView::Sensors
+                        }
+                        _ => crate::DeviceView::Details,
+                    }
+                } else if matches!(view, crate::DeviceView::Display | crate::DeviceView::Alarms)
+                    || (matches!(view, crate::DeviceView::Rgbpx | crate::DeviceView::Names)
+                        && device.highflow)
+                {
+                    if device.highflow && device.expanded {
+                        view
+                    } else {
+                        crate::DeviceView::Details
+                    }
+                } else if device.hwmon
+                    && matches!(view, crate::DeviceView::Fans | crate::DeviceView::Sensors)
+                {
+                    crate::DeviceView::Sensors
+                } else if device.expanded
+                    && !device.hwmon
+                    && (!matches!(view, crate::DeviceView::Names | crate::DeviceView::Rgbpx)
+                        || device.quadro)
+                {
+                    view
+                } else {
+                    crate::DeviceView::Details
+                });
                 window.set_page(crate::Page::OtherDevice);
             }
         }
@@ -1551,6 +1568,15 @@ impl Controller {
                 .nth(app.get_other_selected() as usize)
                 .and_then(|d| self.linux_meter_chip(d))
                 .is_some(),
+        );
+        app.set_farbwerk_usb_readings(
+            selected
+                .as_ref()
+                .filter(|d| {
+                    d.farbwerk_usb && d.usb_problem.is_empty() && self.play.service.monitor.boards
+                })
+                .and_then(|d| self.farbwerk_usb_readings(&d.serial))
+                .unwrap_or_default(),
         );
         app.set_flow_meter_readings(
             selected
