@@ -1,11 +1,11 @@
 import { DeviceBackups } from "device-backups.slint";
-import { App, D5Output, D5Readings, D5Setup, DeviceView, FanConfig, FanSetup } from "state.slint";
+import { App, PumpChannel, D5Readings, D5Setup, DeviceView, FanConfig, FanSetup } from "state.slint";
 import { Theme } from "theme.slint";
 import { Button, NumberField, Panel, Slider, Toggle, Units } from "widgets.slint";
 import { Curve, FanValue } from "quadro-fans.slint";
 import { Picker } from "props.slint";
 import { PumpLighting } from "d5next-lighting.slint";
-import { Reading, Gauge, Note } from "device-readings.slint";
+import { Reading, Gauge, Note, PumpChannelPanel } from "device-readings.slint";
 
 export component PumpBackups inherits DeviceBackups {
     in property <string> serial;
@@ -22,24 +22,6 @@ export component PumpBackups inherits DeviceBackups {
     read-again => { App.read-d5(); }
     close-backup => { App.close-d5-backup(); }
     preview(view) => { App.preview-d5-page(view); }
-}
-
-component OutputPanel inherits Panel {
-    in property <D5Output> channel;
-    horizontal-stretch: 1;
-    preferred-width: 1px;
-    HorizontalLayout {
-        spacing: 12px;
-        Reading { label: @tr("Speed"); value: root.channel.speed; prominent: true; }
-        Reading { label: @tr("Output"); value: root.channel.output; prominent: true; }
-    }
-    if root.channel.fraction >= 0: Gauge { fraction: root.channel.fraction; }
-    HorizontalLayout {
-        spacing: 12px;
-        Reading { label: @tr("Voltage"); value: root.channel.voltage; }
-        Reading { label: @tr("Current"); value: root.channel.current; }
-        Reading { label: @tr("Power"); value: root.channel.power; }
-    }
 }
 
 export component CoolantCalibration inherits Panel {
@@ -181,8 +163,8 @@ export component PumpReadingsPage inherits VerticalLayout {
 
     HorizontalLayout {
         spacing: Theme.panel-gap;
-        OutputPanel { title: @tr("Pump"); channel: root.data.pump; }
-        OutputPanel { title: @tr("Fan"); channel: root.data.fan; }
+        PumpChannelPanel { title: @tr("Pump"); channel: root.data.pump; }
+        PumpChannelPanel { title: @tr("Fan"); channel: root.data.fan; }
     }
 
     Panel {
@@ -217,7 +199,7 @@ export component PumpReadingsPage inherits VerticalLayout {
 component PumpControl inherits VerticalLayout {
     in property <FanSetup> setup;
     property <FanConfig> config: root.setup.fan;
-    property <D5Output> live: root.config.pump ? App.d5-readings.pump : App.d5-readings.fan;
+    property <PumpChannel> live: root.config.pump ? App.d5-readings.pump : App.d5-readings.fan;
     spacing: Theme.panel-gap;
 
     Panel {

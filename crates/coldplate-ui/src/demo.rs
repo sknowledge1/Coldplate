@@ -653,7 +653,7 @@ fn quadro_serial(index: u8) -> String {
     format!("00000-{:05}", index + 4)
 }
 
-const LINUX_DEVICES: [(u16, &str, &str); 4] = [
+const LINUX_DEVICES: [(u16, &str, &str); 5] = [
     (
         coldplate_proto::leakshield::USB_PRODUCT_ID,
         "00000-00002",
@@ -674,7 +674,36 @@ const LINUX_DEVICES: [(u16, &str, &str); 4] = [
         "00000-00012",
         "hwmon/farbwerk360@demo",
     ),
+    (
+        coldplate_proto::aquastream::USB_PRODUCT_ID,
+        "00000-00013",
+        "hwmon/aquastreamultimate@demo",
+    ),
 ];
+
+fn demo_aquastream() -> coldplate_proto::aquastream::Status {
+    use coldplate_proto::aquastream::{ChannelStatus, Status};
+    Status {
+        serial: (0, 13),
+        firmware: 1011,
+        coolant_centidegrees: Some(2999),
+        external_centidegrees: Some(2310),
+        flow_decilitres_per_hour: Some(1045),
+        pressure_millibar: 306,
+        pump: ChannelStatus {
+            rpm: 4795,
+            voltage_centivolts: 1223,
+            current_milliamps: 683,
+            power_centiwatts: 835,
+        },
+        fan: ChannelStatus {
+            rpm: 950,
+            voltage_centivolts: 1127,
+            current_milliamps: 120,
+            power_centiwatts: 135,
+        },
+    }
+}
 
 fn demo_pump() -> coldplate_proto::d5next::Status {
     use coldplate_proto::d5next::{ChannelStatus, Status};
@@ -871,6 +900,36 @@ fn linux_readings() -> impl Iterator<Item = (usize, &'static str, &'static str, 
         ),
         (3, "temp3", tr_later("Temperature 3"), Unit::Celsius, None),
         (3, "temp4", tr_later("Temperature 4"), Unit::Celsius, None),
+        (
+            4,
+            "temp1",
+            tr_later("Coolant Temperature"),
+            Unit::Celsius,
+            Some(2999),
+        ),
+        (
+            4,
+            "temp2",
+            tr_later("External Temperature"),
+            Unit::Celsius,
+            Some(2310),
+        ),
+        (4, "fan1", tr_later("Fan Speed"), Unit::Rpm, Some(95000)),
+        (4, "fan2", tr_later("Pump Speed"), Unit::Rpm, Some(479500)),
+        (
+            4,
+            "pressure3",
+            tr_later("Pressure"),
+            Unit::Millibar,
+            Some(30600),
+        ),
+        (
+            4,
+            "flow4",
+            tr_later("Flow"),
+            Unit::LitrePerHour,
+            Some(10450),
+        ),
     ]
     .into_iter()
 }
@@ -927,6 +986,12 @@ fn host_sensors(
     .chain(
         boards
             .then(|| coldplate_engine::d5next::sensors(LINUX_DEVICES[1].1))
+            .into_iter()
+            .flatten(),
+    )
+    .chain(
+        boards
+            .then(|| coldplate_engine::aquastream::sensors(LINUX_DEVICES[4].1))
             .into_iter()
             .flatten(),
     )
@@ -2014,6 +2079,9 @@ impl Device {
                 }
             }
             host.extend(coldplate_engine::d5next::values(Some(&pump)));
+            host.extend(coldplate_engine::aquastream::values(Some(
+                &demo_aquastream(),
+            )));
         }
         host.extend(clock);
         self.session.speed_inputs(

@@ -1,6 +1,7 @@
 #![warn(clippy::unwrap_used, clippy::expect_used)]
 
 pub mod aquaero;
+pub mod aquastream;
 pub mod d5next;
 pub mod farbwerk360;
 pub mod hidraw;

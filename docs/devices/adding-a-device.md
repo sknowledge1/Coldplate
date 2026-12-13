@@ -52,6 +52,8 @@ IDs and lengths.
 
 The session runs against a stand-in through the `Port` trait. The service
 writes to an OCTO, QUADROs and high flow NEXT meters. It reads one aquaero.
+For read-only USB status, see how the service uses `usb_readings::Watch`
+to follow each [aquastream ULTIMATE](aquastream-protocol.md) by serial number.
 Plan another writable device in an issue first. See
 [the service design](https://github.com/sknowledge1/Coldplate/issues/224).
 
@@ -83,7 +85,6 @@ tried on.
 | farbwerk (`f00a`) | status report `0x01`, big-endian: four temperatures from `0x2F`, 0.01 °C, `0x7FFF` = none, so at least 55 bytes. The settings report is **open**: PR 87 guesses it, untested | kernel driver; its own repository (PR 87) |
 | VISION (`f00c`) | input report `0x01`; five temperatures from `0x34`, 0.01 °C; byte order unclear | visioncli (no licence, facts only) |
 | aquaero 4 (`f0b0`) | one interface; 552-byte status on interrupt endpoint `0x81`; 376-byte output report, byte 0 selects RAM (103) or a profile (107) | aerotools (GPL-3.0), descriptors from a real device |
-| aquastream ULTIMATE (`f00b`) | status report `0x01`, big-endian: temperatures from `0x2D`; flow `0x37`; pump voltage `0x3D`; fan block at `0x41` (current +0, voltage +2, power +4, speed +6, torque +8, percent +10); pump speed `0x51`, current `0x53`, power `0x55`; pressure `0x57`, mbar, **reported**: issue 50 reads raw 305 as 0.305 bar. The kernel driver shows pressure as `fan3_input` "Pressure [mbar]" and flow as `fan4_input` "Flow speed [dL/h]", both as sent. The sample status report holds 104 bytes. No settings report is known: write nothing | kernel driver; its own repository (issue 50, layout file) |
 | LEAKSHIELD (`f014`) | `docs/devices/leakshield-protocol.md` | |
 
 ## Safety

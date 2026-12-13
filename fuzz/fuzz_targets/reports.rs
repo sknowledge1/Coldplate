@@ -2,7 +2,9 @@
 
 use coldplate_proto::checksum::{report_checksum_is_valid, seal_report};
 use coldplate_proto::hid_descriptor::{self, ReportKind};
-use coldplate_proto::{aquaero, d5next, farbwerk360, highflow, leakshield, octo, quadro, versions};
+use coldplate_proto::{
+    aquaero, aquastream, d5next, farbwerk360, highflow, leakshield, octo, quadro, versions,
+};
 use libfuzzer_sys::fuzz_target;
 
 fn framed(body: &[u8], id: u8, len: usize) -> Vec<u8> {
@@ -373,7 +375,7 @@ fuzz_target!(|data: &[u8]| {
             usize::from(which),
         ));
     }
-    match which % 8 {
+    match which % 9 {
         0 => octo(body),
         1 => quadro(body),
         2 => highflow(body),
@@ -387,6 +389,14 @@ fuzz_target!(|data: &[u8]| {
             }
         }
         6 => aquaero(body),
-        _ => descriptor(body),
+        7 => descriptor(body),
+        _ => {
+            let _ = aquastream::Status::parse(body);
+            let mut report = with_id(body, aquastream::STATUS_REPORT_ID);
+            report.resize(aquastream::STATUS_REPORT_LEN, 0);
+            if let Ok(status) = aquastream::Status::parse(&report) {
+                let _ = status.serial_number();
+            }
+        }
     }
 });

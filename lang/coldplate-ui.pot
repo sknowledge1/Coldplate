@@ -573,6 +573,10 @@ msgstr ""
 msgid "Add a page with this QUADRO’s temperatures, flow and fans. Your other pages stay as they are."
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Add a page with this pump’s speeds, temperatures, flow and pressure."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Add an E-Mail Account"
 msgstr ""
@@ -2022,7 +2026,7 @@ msgid "Choose an Icon for {}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
-msgid "Choose an OCTO or QUADRO fan speed, or a D5 NEXT pump or fan speed."
+msgid "Choose an OCTO or QUADRO fan speed, or a pump or fan speed on a D5 NEXT or aquastream ULTIMATE."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
@@ -2243,6 +2247,10 @@ msgstr ""
 msgid "Coldplate cannot tell what this signal output does. Alarm changes are unavailable."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquastream.slint
+msgid "Coldplate cannot tell whether the flow is measured or calculated."
+msgstr ""
+
 #: crates/coldplate-ipc/src/farbwerk/backup.rs
 #: crates/coldplate-ipc/src/highflow/backup.rs
 msgid "Coldplate cannot undo this page exactly. Leave it unchanged."
@@ -2450,6 +2458,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/quadro.rs
 msgid "Coldplate needs a unique USB serial number to tell this QUADRO apart."
+msgstr ""
+
+#: crates/coldplate-device/src/aquastream.rs
+msgid "Coldplate needs a unique USB serial number to tell this aquastream ULTIMATE apart."
 msgstr ""
 
 #: crates/coldplate-device/src/farbwerk360.rs
@@ -2745,7 +2757,7 @@ msgid "Confirmed by the LEAKSHIELD · {0} · sent {1} s ago"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
-msgid "Connect an OCTO first. For a QUADRO, choose Add Overview Page under System. For a D5 NEXT or LEAKSHIELD, look under Device Details."
+msgid "Connect an OCTO first. For a QUADRO, choose Add Overview Page under System. For a D5 NEXT, aquastream ULTIMATE or LEAKSHIELD, look under Device Details."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
@@ -2891,12 +2903,15 @@ msgstr ""
 msgid "Coolant offset"
 msgstr ""
 
+#: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/d5next.rs
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-proto/src/d5next.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
+#: crates/coldplate-ui/ui/aquastream.slint
 #: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplatectl/src/aquastream.rs
 msgid "Coolant temperature"
 msgstr ""
 
@@ -3081,7 +3096,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/values.rs
 #: crates/coldplate-ui/ui/app-pages.slint
-#: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/device-readings.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Current"
 msgstr ""
@@ -4023,9 +4038,12 @@ msgstr ""
 msgid "External strip · 90 LEDs"
 msgstr ""
 
+#: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
+#: crates/coldplate-ui/ui/aquastream.slint
+#: crates/coldplatectl/src/aquastream.rs
 msgid "External temperature"
 msgstr ""
 
@@ -4116,6 +4134,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/pages/model.rs
 #: crates/coldplate-ui/ui/app.slint
+#: crates/coldplate-ui/ui/aquastream.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Fan"
@@ -4180,7 +4199,9 @@ msgstr ""
 msgid "Fan control is untested on real hardware."
 msgstr ""
 
+#: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplatectl/src/aquastream.rs
 msgid "Fan current"
 msgstr ""
 
@@ -4219,7 +4240,9 @@ msgstr ""
 msgid "Fan overcurrent"
 msgstr ""
 
+#: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplatectl/src/aquastream.rs
 msgid "Fan power"
 msgstr ""
 
@@ -4236,9 +4259,11 @@ msgstr ""
 msgid "Fan short circuit"
 msgstr ""
 
+#: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/d5next.rs
 #: crates/coldplate-proto/src/d5next.rs
 #: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplatectl/src/aquastream.rs
 msgid "Fan speed"
 msgstr ""
 
@@ -4250,7 +4275,9 @@ msgstr ""
 msgid "Fan speed signal"
 msgstr ""
 
+#: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplatectl/src/aquastream.rs
 msgid "Fan voltage"
 msgstr ""
 
@@ -4445,8 +4472,8 @@ msgid "Filters"
 msgstr ""
 
 #. {0} is a folder of readings in the list of values.
-#: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/leakshield.rs
+#: crates/coldplate-ui/src/controller/pump.rs
 msgid "Find these USB readings under “{0}” to add them to a page, a log or an automation."
 msgstr ""
 
@@ -4466,9 +4493,12 @@ msgstr ""
 msgid "Firmware Update"
 msgstr ""
 
+#: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/d5next.rs
 #: crates/coldplate-engine/src/readings.rs
+#: crates/coldplate-ui/ui/aquastream.slint
 #: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplatectl/src/aquastream.rs
 msgid "Firmware version"
 msgstr ""
 
@@ -4511,6 +4541,7 @@ msgstr ""
 msgid "Flat"
 msgstr ""
 
+#: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/d5next.rs
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-proto/src/d5next.rs
@@ -4519,8 +4550,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/src/demo.rs
+#: crates/coldplate-ui/ui/aquastream.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/leakshield.slint
+#: crates/coldplatectl/src/aquastream.rs
 msgid "Flow"
 msgstr ""
 
@@ -6876,6 +6909,10 @@ msgstr ""
 msgid "No matching LEAKSHIELD status interface was found."
 msgstr ""
 
+#: crates/coldplate-device/src/aquastream.rs
+msgid "No matching aquastream ULTIMATE status interface was found."
+msgstr ""
+
 #: crates/coldplate-device/src/farbwerk360.rs
 #: crates/coldplate-ui/src/demo.rs
 msgid "No matching farbwerk 360 is connected."
@@ -6908,9 +6945,9 @@ msgstr ""
 msgid "No point between 2 and 15 can move. Points need positive output, room between neighbours and a temperature on one side of Start."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/leakshield.rs
+#: crates/coldplate-ui/src/controller/pump.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "No reading"
@@ -7548,6 +7585,7 @@ msgstr ""
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/device-readings.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/widgets.slint
@@ -8030,7 +8068,7 @@ msgstr ""
 #: crates/coldplate-ipc/src/graph.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/aquaero.slint
-#: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/device-readings.slint
 msgid "Power"
 msgstr ""
 
@@ -8156,9 +8194,12 @@ msgid "Press to type another value."
 msgstr ""
 
 #. the coolant pressure the LEAKSHIELD measures, corrected for the air pressure
+#: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/leakshield.rs
 #: crates/coldplate-ui/src/demo.rs
+#: crates/coldplate-ui/ui/aquastream.slint
 #: crates/coldplate-ui/ui/leakshield.slint
+#: crates/coldplatectl/src/aquastream.rs
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Pressure"
 msgstr ""
@@ -8381,6 +8422,7 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/ui/app.slint
+#: crates/coldplate-ui/ui/aquastream.slint
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Pump"
 msgstr ""
@@ -8405,7 +8447,9 @@ msgstr ""
 msgid "Pump Voltage"
 msgstr ""
 
+#: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplatectl/src/aquastream.rs
 msgid "Pump current"
 msgstr ""
 
@@ -8417,13 +8461,17 @@ msgstr ""
 msgid "Pump output"
 msgstr ""
 
+#: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplatectl/src/aquastream.rs
 msgid "Pump power"
 msgstr ""
 
+#: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/d5next.rs
 #: crates/coldplate-proto/src/d5next.rs
 #: crates/coldplate-ui/ui/leakshield.slint
+#: crates/coldplatectl/src/aquastream.rs
 msgid "Pump speed"
 msgstr ""
 
@@ -8438,7 +8486,9 @@ msgstr ""
 msgid "Pump speed received"
 msgstr ""
 
+#: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplatectl/src/aquastream.rs
 msgid "Pump voltage"
 msgstr ""
 
@@ -9519,6 +9569,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/farbwerk/backup.rs
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
 #: crates/coldplate-ui/ui/app.slint
+#: crates/coldplate-ui/ui/aquastream.slint
 #: crates/coldplate-ui/ui/quadro-names.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Sensors"
@@ -9698,6 +9749,10 @@ msgstr ""
 
 #: crates/coldplate-device/src/leakshield.rs
 msgid "Several LEAKSHIELD devices are connected. Choose one with coldplatectl leakshield --serial NUMBER."
+msgstr ""
+
+#: crates/coldplate-device/src/aquastream.rs
+msgid "Several aquastream ULTIMATE pumps are connected. Choose one with coldplatectl aquastream-ultimate --serial NUMBER."
 msgstr ""
 
 #: crates/coldplate-device/src/farbwerk360.rs
@@ -10039,7 +10094,7 @@ msgstr ""
 #: crates/coldplate-ipc/src/values.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 #: crates/coldplate-ui/ui/app-pages.slint
-#: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/device-readings.slint
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "Speed"
 msgstr ""
@@ -11072,6 +11127,14 @@ msgstr ""
 msgid "The aquaero uses the fallback when updates stop. A matching reading alone cannot tell you whether the timeout has expired."
 msgstr ""
 
+#: crates/coldplate-device/src/aquastream.rs
+msgid "The aquastream ULTIMATE needs a USB serial number."
+msgstr ""
+
+#: crates/coldplate-device/src/aquastream.rs
+msgid "The aquastream ULTIMATE sent no status report in time."
+msgstr ""
+
 #. a line of the event log; {0} says what went wrong
 #: crates/coldplate-engine/src/server.rs
 msgid "The audio analysis cannot listen: {0}"
@@ -11892,6 +11955,10 @@ msgstr ""
 msgid "The serial numbers in the QUADRO status report and on USB differ."
 msgstr ""
 
+#: crates/coldplate-device/src/aquastream.rs
+msgid "The serial numbers in the aquastream ULTIMATE status report and on USB differ."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "The server keeps the message"
 msgstr ""
@@ -12522,8 +12589,8 @@ msgstr ""
 #. the folder of the values that are measured in the computer itself
 #. {0} is a folder of readings in the list of values.
 #: crates/coldplate-ipc/src/values.rs
-#: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/leakshield.rs
+#: crates/coldplate-ui/src/controller/pump.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "This computer"
 msgstr ""
@@ -13121,6 +13188,10 @@ msgstr ""
 msgid "USB ID"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquastream.slint
+msgid "USB Readings"
+msgstr ""
+
 #. {0} is a D5 NEXT reading such as pump speed.
 #: crates/coldplate-ui/src/controller/leakshield.rs
 msgid "USB · {0}"
@@ -13491,6 +13562,11 @@ msgstr ""
 msgid "Use a demo backup in the demo and a device backup on hardware."
 msgstr ""
 
+#. coldplatectl aquastream-ultimate --serial NUMBER status is a command.
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Use coldplatectl aquastream-ultimate --serial NUMBER status for a USB reading."
+msgstr ""
+
 #. coldplatectl d5next --serial NUMBER is a command.
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Use coldplatectl d5next --serial NUMBER with status for readings, get for settings or dump to save the reports and a backup."
@@ -13641,7 +13717,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/values.rs
 #: crates/coldplate-ui/ui/app-pages.slint
-#: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/device-readings.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Voltage"
 msgstr ""
@@ -13718,6 +13794,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/backup.rs
 msgid "Wait for the OCTO's settings and names before retrying the save."
+msgstr ""
+
+#: crates/coldplate-device/src/aquastream.rs
+msgid "Wait for the aquastream ULTIMATE to finish starting."
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
@@ -14155,6 +14235,11 @@ msgstr ""
 msgid "aquaero over USB: its own sensors and fans"
 msgstr ""
 
+#. printed by coldplatectl; {0} is a device node such as /dev/hidraw3
+#: crates/coldplatectl/src/aquastream.rs
+msgid "aquastream ULTIMATE on {0}"
+msgstr ""
+
 #. coldplatectl highflow restore, after a byte that differs; HighFlowNext is the name of another project and stays as it is
 #: crates/coldplatectl/src/highflow.rs
 msgid "bit 0: automatic power offset compensation in standby, from HighFlowNext's notes"
@@ -14293,8 +14378,15 @@ msgid_plural "expected a settings report of {n} bytes, found {0}"
 msgstr[0] ""
 msgstr[1] ""
 
+#: crates/coldplate-proto/src/aquastream.rs
+msgid "expected a status report of {n} byte, found {0}"
+msgid_plural "expected a status report of {n} bytes, found {0}"
+msgstr[0] ""
+msgstr[1] ""
+
 #. error reason; {0} and {1} are report IDs such as 0x0b
 #: crates/coldplate-proto/src/aquaero.rs
+#: crates/coldplate-proto/src/aquastream.rs
 #: crates/coldplate-proto/src/leakshield.rs
 #: crates/coldplate-proto/src/octo/names.rs
 #: crates/coldplate-proto/src/octo/settings.rs
@@ -14498,6 +14590,7 @@ msgid "no previous temperature for this curve point matches the current aquaero 
 msgstr ""
 
 #. shown in place of a reading the LEAKSHIELD has not been given
+#: crates/coldplatectl/src/aquastream.rs
 #: crates/coldplatectl/src/leakshield.rs
 msgid "no value"
 msgstr ""

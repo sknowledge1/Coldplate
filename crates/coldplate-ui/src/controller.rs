@@ -15,6 +15,7 @@ mod overrides;
 mod pages;
 mod play;
 mod props;
+mod pump;
 mod quadro;
 mod rgbpx;
 mod settings;

@@ -19,6 +19,10 @@ pub const QUADRO: Known = Known {
     tested: &[],
     reported: &[1028, 1032, 1033, 1034],
 };
+pub const AQUASTREAM_ULTIMATE: Known = Known {
+    tested: &[],
+    reported: &[1011],
+};
 pub const D5_NEXT: Known = Known {
     tested: &[],
     reported: &[1019],

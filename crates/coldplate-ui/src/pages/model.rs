@@ -954,7 +954,37 @@ fn history_tile(x: f32, value: &str, colour: Colour) -> Element {
     )
 }
 
-pub fn starter_d5next(prefix: &str) -> Vec<Element> {
+fn starter_values<'a>(
+    prefix: &'a str,
+    keys: &'a [&'a str],
+    top: f32,
+    height: f32,
+    size: f32,
+) -> impl Iterator<Item = Element> + 'a {
+    let step = match keys.len() {
+        2 => 400.0,
+        3 => 265.0,
+        _ => 200.0,
+    };
+    keys.iter().enumerate().map(move |(i, key)| {
+        let left = 10.0 + i as f32 * step;
+        let width = if i + 1 == keys.len() {
+            800.0 - left
+        } else {
+            step - 10.0
+        };
+        Element::new(
+            (left, top, width, height),
+            &format!("{prefix}{key}"),
+            Look::Value(ValueLook {
+                size,
+                ..ValueLook::default()
+            }),
+        )
+    })
+}
+
+pub fn starter_pump(prefix: &str, keys: &[&str]) -> Vec<Element> {
     let mut elements = vec![
         history_tile(10.0, &format!("{prefix}coolant"), SERIES[5]),
         history_tile(410.0, &format!("{prefix}flow"), SERIES[0]),
@@ -966,19 +996,7 @@ pub fn starter_d5next(prefix: &str) -> Vec<Element> {
             Look::Fan { colour },
         ));
     }
-    for (i, key) in ["supply12", "supply5", "starts", "alarms"]
-        .into_iter()
-        .enumerate()
-    {
-        elements.push(Element::new(
-            (10.0 + i as f32 * 200.0, 400.0, 190.0, 95.0),
-            &format!("{prefix}{key}"),
-            Look::Value(ValueLook {
-                size: 26.0,
-                ..ValueLook::default()
-            }),
-        ));
-    }
+    elements.extend(starter_values(prefix, keys, 400.0, 95.0, 26.0));
     elements
 }
 
@@ -996,23 +1014,13 @@ pub fn starter_leakshield(prefix: &str) -> Vec<Element> {
     .into_iter()
     .enumerate()
     {
-        let step = if keys.len() == 2 { 400.0 } else { 265.0 };
-        for (i, key) in keys.iter().enumerate() {
-            let left = 10.0 + i as f32 * step;
-            let width = if i + 1 == keys.len() {
-                800.0 - left
-            } else {
-                step - 10.0
-            };
-            elements.push(Element::new(
-                (left, 205.0 + row as f32 * 95.0, width, 85.0),
-                &format!("{prefix}{key}"),
-                Look::Value(ValueLook {
-                    size: 24.0,
-                    ..ValueLook::default()
-                }),
-            ));
-        }
+        elements.extend(starter_values(
+            prefix,
+            keys,
+            205.0 + row as f32 * 95.0,
+            85.0,
+            24.0,
+        ));
     }
     elements
 }

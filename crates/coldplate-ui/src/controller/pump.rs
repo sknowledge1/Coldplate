@@ -1,0 +1,114 @@
+use coldplate_engine::readings::Source;
+use coldplate_ipc::i18n::{tr, trf};
+use coldplate_proto::d5next::{SOFTWARE_SENSOR_COUNT, alarm_flags};
+use slint::SharedString;
+
+use super::Controller;
+use crate::{AquastreamReadings, D5Readings, PumpChannel};
+
+struct Readings<'a> {
+    controller: &'a Controller,
+    source: Source,
+}
+
+impl Readings<'_> {
+    fn raw(&self, key: &str) -> Option<f64> {
+        self.controller
+            .reading_raw(&format!("host/{}{key}", self.source.prefix))
+    }
+
+    fn value(&self, key: &str) -> SharedString {
+        let id = format!("host/{}{key}", self.source.prefix);
+        match (self.controller.info(&id), self.controller.reading(&id)) {
+            (Some(info), Some(number)) => self.controller.value_text(info, Some(number)),
+            _ => tr("No reading"),
+        }
+        .into()
+    }
+
+    fn channel(&self, name: &str) -> PumpChannel {
+        PumpChannel {
+            speed: self.value(&format!("{name}/speed")),
+            power: self.value(&format!("{name}/power")),
+            voltage: self.value(&format!("{name}/voltage")),
+            current: self.value(&format!("{name}/current")),
+            fraction: -1.0,
+            ..Default::default()
+        }
+    }
+
+    fn d5_channel(&self, name: &str) -> PumpChannel {
+        let output = format!("{name}/output");
+        PumpChannel {
+            output: self.value(&output),
+            fraction: self
+                .raw(&output)
+                .filter(|p| (0.0..=100.0).contains(p))
+                .map_or(-1.0, |p| (p / 100.0) as f32),
+            ..self.channel(name)
+        }
+    }
+
+    fn location(&self) -> SharedString {
+        // i18n: {0} is a folder of readings in the list of values.
+        trf(
+            "Find these USB readings under “{0}” to add them to a page, a log or an automation.",
+            &[&format!("{} › {}", tr("This computer"), self.source.folder)],
+        )
+        .into()
+    }
+}
+
+impl Controller {
+    pub(super) fn aquastream_readings(&self, serial: &str) -> Option<AquastreamReadings> {
+        let data = Readings {
+            controller: self,
+            source: Source::aquastream(serial),
+        };
+        data.raw("firmware")?;
+        Some(AquastreamReadings {
+            ready: true,
+            pump: data.channel("pump"),
+            fan: data.channel("fan"),
+            coolant: data.value("coolant"),
+            external: data.value("external"),
+            flow: data.value("flow"),
+            pressure: data.value("pressure"),
+            firmware: data.value("firmware"),
+            location: data.location(),
+        })
+    }
+
+    pub(super) fn d5_readings(&self, serial: &str) -> Option<D5Readings> {
+        let data = Readings {
+            controller: self,
+            source: Source::d5next(serial),
+        };
+        data.raw("firmware")?;
+        let software: Vec<_> = (1..=SOFTWARE_SENSOR_COUNT)
+            .map(|i| data.value(&format!("soft{i}")))
+            .collect();
+        let alarms = data.raw("alarms").map(|word| word as u32);
+        Some(D5Readings {
+            ready: true,
+            pump: data.d5_channel("pump"),
+            fan: data.d5_channel("fan"),
+            coolant: data.value("coolant"),
+            flow: data.value("flow"),
+            software: software.as_slice().into(),
+            supply12: data.value("supply12"),
+            supply5: data.value("supply5"),
+            firmware: data.value("firmware"),
+            starts: data.value("starts"),
+            alarms: alarms
+                .map_or_else(|| tr("No reading"), |word| format!("{word:#010x}"))
+                .into(),
+            possible: alarms
+                .filter(|&word| word != 0)
+                .map(alarm_flags)
+                .unwrap_or_default()
+                .into(),
+            location: data.location(),
+        })
+    }
+}

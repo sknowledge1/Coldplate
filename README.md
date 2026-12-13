@@ -77,7 +77,8 @@ or in **Settings → Privacy**.
 | D5 NEXT | An overview page for each pump. Set the fan controller, power limits and RGBpx lighting. Calibrate the coolant sensor. Back up and restore these settings. Read USB values, the pump curve and alarm settings |
 | aquaero 5 and 6 | Read temperatures, flows and fans from one aquaero. Check the four local outputs and their limits, modes and shared controllers. View curves, PID targets, two-point sources, presets and software sensor fallbacks. See which controllers drive local fans and aquabus slots 5 to 12. Review and undo a DC or PWM change. For one local fan, adjust a preset, a PID target or the output or temperature of a curve point. These changes still need hardware tests. The direct speed command changed no output on firmware 2104. |
 | LEAKSHIELD | An overview page for each device. Pressure, limits, reservoir fill and rates of change over USB. Send live pump speed and flow |
-| aquastream ULTIMATE and XT, farbwerk, high flow USB and mps, poweradjust 3 | Live sensors in the window when the Linux driver supplies them |
+| aquastream ULTIMATE | A page for each pump. Read both temperatures, flow, pressure, and pump and fan speeds and electrical readings over USB. No settings yet. |
+| aquastream XT, farbwerk, high flow USB and mps, poweradjust 3 | Live sensors in the window when the Linux driver supplies them |
 | aquaero 4.00, VISION | Recognised |
 
 Choose **Sensors**. OCTO, QUADRO, aquaero and LEAKSHIELD report directly.

@@ -518,7 +518,7 @@ export struct LeakFeed {
     confirmed: bool,
 }
 
-export struct D5Output {
+export struct PumpChannel {
     speed: string,
     output: string,
     fraction: float,
@@ -527,12 +527,24 @@ export struct D5Output {
     current: string,
 }
 
+export struct AquastreamReadings {
+    ready: bool,
+    coolant: string,
+    external: string,
+    flow: string,
+    pressure: string,
+    pump: PumpChannel,
+    fan: PumpChannel,
+    firmware: string,
+    location: string,
+}
+
 export struct D5Readings {
     ready: bool,
     coolant: string,
     flow: string,
-    pump: D5Output,
-    fan: D5Output,
+    pump: PumpChannel,
+    fan: PumpChannel,
     software: [string],
     supply12: string,
     supply5: string,
@@ -631,6 +643,7 @@ export struct OtherDevice {
     hardware: string,
     structure: string,
     d5next: bool,
+    aquastream: bool,
     leakshield: bool,
     usb-problem: string,
     expanded: bool,
@@ -828,6 +841,7 @@ export global App {
     callback edit-d5-light(string, string);
     callback save-d5-light();
     in property <D5Readings> d5-readings;
+    in property <AquastreamReadings> aquastream-readings;
     in property <LeakReadings> leak-readings;
     in property <bool> can-feed-leak;
     in property <LeakFeed> leak-feed;

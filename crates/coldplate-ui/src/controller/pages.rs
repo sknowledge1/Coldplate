@@ -9,7 +9,7 @@ use coldplate_engine::readings::Source as DeviceSource;
 use coldplate_ipc::i18n::{self, tr, tr_later, tr_static, trc_static, trf};
 use coldplate_ipc::values::{FanValue, Source, ValueInfo};
 use coldplate_ipc::{ControlKind, InputControl, PageValues, Request};
-use coldplate_proto::{d5next, leakshield, octo::Setting, quadro};
+use coldplate_proto::{aquastream, d5next, leakshield, octo::Setting, quadro};
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 mod looks;
@@ -25,8 +25,8 @@ use crate::pages::drawing::{
 };
 use crate::pages::model::{
     ChartRange, ControlFace, DIAL_SWEEP, Element, Exchange, Handle, Look, NameLook, NumberLook,
-    PageDef, PagesFile, RingLook, StatisticsPlace, Style, ValueLook, starter_d5next,
-    starter_leakshield, starter_octo, starter_quadro, whole_degrees,
+    PageDef, PagesFile, RingLook, StatisticsPlace, Style, ValueLook, starter_leakshield,
+    starter_octo, starter_pump, starter_quadro, whole_degrees,
 };
 use crate::pages::palette::Colour;
 use crate::pages::render::{self, Shown};
@@ -44,6 +44,7 @@ const NO_VALUE: &str = "- - -";
 enum DeviceKind {
     Quadro,
     D5Next,
+    Aquastream,
     Leakshield,
 }
 
@@ -69,7 +70,9 @@ impl Starter {
             DeviceKind::Quadro => {
                 quadro::Fan::all().all(|fan| has(&format!("fan{}/speed", fan.number()), true))
             }
-            DeviceKind::D5Next => has("pump/speed", true) && has("fan/speed", true),
+            DeviceKind::D5Next | DeviceKind::Aquastream => {
+                has("pump/speed", true) && has("fan/speed", true)
+            }
             DeviceKind::Leakshield => ["pressure", "target", "level", "filled"]
                 .iter()
                 .all(|key| has(key, false)),
@@ -80,8 +83,10 @@ impl Starter {
 fn device_value(value: &str) -> Option<(&str, &str, &str)> {
     let (family, rest) = value.strip_prefix("host/")?.split_once('/')?;
     let (device, key) = rest.split_once('/')?;
-    if !matches!(family, "quadro" | "d5next" | "leakshield")
-        || device.len() != 16
+    if !matches!(
+        family,
+        "quadro" | "d5next" | "aquastreamultimate" | "leakshield"
+    ) || device.len() != 16
         || !device.bytes().all(|b| b.is_ascii_hexdigit())
     {
         return None;
@@ -92,8 +97,8 @@ fn device_value(value: &str) -> Option<(&str, &str, &str)> {
 fn device_speed(value: &str) -> Option<String> {
     let (family, _, key) = device_value(value)?;
     match (family, key) {
-        ("d5next", "pump/speed") => Some(tr("Pump")),
-        ("d5next", "fan/speed") => Some(tr("Fan")),
+        ("d5next" | "aquastreamultimate", "pump/speed") => Some(tr("Pump")),
+        ("d5next" | "aquastreamultimate", "fan/speed") => Some(tr("Fan")),
         ("quadro", _) => {
             let number = key.strip_prefix("fan")?.strip_suffix("/speed")?;
             if number.len() != 1 {
@@ -1707,6 +1712,9 @@ impl Controller {
         let serial = &device.serial;
         let (source, kind) = match device.product {
             quadro::USB_PRODUCT_ID => (DeviceSource::quadro(serial), DeviceKind::Quadro),
+            aquastream::USB_PRODUCT_ID => {
+                (DeviceSource::aquastream(serial), DeviceKind::Aquastream)
+            }
             d5next::USB_PRODUCT_ID => (DeviceSource::d5next(serial), DeviceKind::D5Next),
             leakshield::USB_PRODUCT_ID => {
                 (DeviceSource::leakshield(serial), DeviceKind::Leakshield)
@@ -1736,7 +1744,9 @@ impl Controller {
     fn starter_live(&self, starter: &Starter) -> bool {
         let raw = |key: &str| self.reading_raw(&format!("host/{}{key}", starter.source.prefix));
         match starter.kind {
-            DeviceKind::Quadro | DeviceKind::D5Next => raw("firmware").is_some_and(|v| v > 0.0),
+            DeviceKind::Quadro | DeviceKind::D5Next | DeviceKind::Aquastream => {
+                raw("firmware").is_some_and(|v| v > 0.0)
+            }
             DeviceKind::Leakshield => ["pressure", "target", "minimum", "maximum"]
                 .iter()
                 .all(|key| raw(key).is_some()),
@@ -1748,10 +1758,17 @@ impl Controller {
         let prefix = format!("host/{}", source.prefix);
         let elements = match starter.kind {
             DeviceKind::Quadro => starter_quadro(&prefix),
-            DeviceKind::D5Next => starter_d5next(&prefix),
+            DeviceKind::D5Next => {
+                starter_pump(&prefix, &["supply12", "supply5", "starts", "alarms"])
+            }
+            DeviceKind::Aquastream => starter_pump(&prefix, &["external", "pressure", "firmware"]),
             DeviceKind::Leakshield => starter_leakshield(&prefix),
         };
-        self.append_starter(&source.name, elements);
+        let name = source
+            .name
+            .strip_prefix("aquastream ")
+            .unwrap_or(&source.name);
+        self.append_starter(name, elements);
         self.pages.device_starters.insert(source.prefix.clone());
     }
 
@@ -1882,7 +1899,7 @@ impl Controller {
     pub(super) fn add_starter_page(&mut self) {
         if self.device.is_none() && self.play.ui.known_device.is_empty() {
             self.problem(&tr(
-                "Connect an OCTO first. For a QUADRO, choose Add Overview Page under System. For a D5 NEXT or LEAKSHIELD, look under Device Details.",
+                "Connect an OCTO first. For a QUADRO, choose Add Overview Page under System. For a D5 NEXT, aquastream ULTIMATE or LEAKSHIELD, look under Device Details.",
             ));
             return;
         }
@@ -2005,7 +2022,7 @@ impl Controller {
         };
         if matches!(element.look, Look::Fan { .. }) && !self.fan_source(value) {
             self.problem(&tr(
-                "Choose an OCTO or QUADRO fan speed, or a D5 NEXT pump or fan speed.",
+                "Choose an OCTO or QUADRO fan speed, or a pump or fan speed on a D5 NEXT or aquastream ULTIMATE.",
             ));
             return;
         }
@@ -2285,7 +2302,7 @@ impl Controller {
         };
         if matches!(element.look, Look::Fan { .. }) && !self.fan_source(id) {
             self.problem(&tr(
-                "Choose an OCTO or QUADRO fan speed, or a D5 NEXT pump or fan speed.",
+                "Choose an OCTO or QUADRO fan speed, or a pump or fan speed on a D5 NEXT or aquastream ULTIMATE.",
             ));
             return;
         }

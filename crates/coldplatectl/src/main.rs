@@ -13,6 +13,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 mod aquaero;
+mod aquastream;
 mod d5next;
 mod farbwerk360;
 mod highflow;
@@ -290,6 +291,14 @@ enum Command {
         #[command(subcommand)]
         command: quadro::Command,
     },
+    /// Read the aquastream ULTIMATE (not yet tested on real hardware)
+    AquastreamUltimate {
+        /// USB serial number from Device Details. Required with several aquastream ULTIMATE pumps
+        #[arg(long, value_name = "NUMBER")]
+        serial: Option<String>,
+        #[command(subcommand)]
+        command: aquastream::Command,
+    },
     /// Commands for the D5 NEXT (not yet tested on real hardware)
     #[command(name = "d5next")]
     D5Next {
@@ -514,6 +523,9 @@ fn main() -> ExitCode {
             with_serial,
         }),
         Command::Quadro { command, serial } => quadro::run(command, serial.as_deref()),
+        Command::AquastreamUltimate { serial, command } => {
+            aquastream::run(serial.as_deref(), command)
+        }
         Command::D5Next { serial, command } => d5next::run(serial.as_deref(), command),
         Command::Highflow { command, serial } => highflow::run(command, serial.as_deref()),
         Command::Farbwerk360 { serial, command } => farbwerk360::run(serial.as_deref(), command),
@@ -2072,7 +2084,7 @@ const ADDED_TO_LINUX: [AddedToLinux; 12] = [
     ),
     added(coldplate_proto::highflow::USB_PRODUCT_ID, (6, 1), ""),
     added(AQUAERO, (6, 3), "; its pwm files in 6.4"),
-    added(0xf00b, (6, 3), ""),
+    added(coldplate_proto::aquastream::USB_PRODUCT_ID, (6, 3), ""),
     added(0xf0bd, (6, 3), ""),
     added(0xf0b6, (6, 4), ""),
     added(coldplate_proto::leakshield::USB_PRODUCT_ID, (6, 5), ""),
@@ -2120,14 +2132,13 @@ struct Probed {
 }
 
 fn status_serial_offset(product_id: u16) -> Option<usize> {
-    use coldplate_proto::{aquaero, d5next, farbwerk360, highflow, leakshield, quadro};
+    use coldplate_proto::{aquaero, aquastream, d5next, farbwerk360, highflow, leakshield, quadro};
 
     const FARBWERK: u16 = 0xf00a;
-    const AQUASTREAM_ULTIMATE: u16 = 0xf00b;
     match product_id {
         aquaero::USB_PRODUCT_ID => Some(0x07),
         FARBWERK
-        | AQUASTREAM_ULTIMATE
+        | aquastream::USB_PRODUCT_ID
         | USB_PRODUCT_ID
         | quadro::USB_PRODUCT_ID
         | d5next::USB_PRODUCT_ID
