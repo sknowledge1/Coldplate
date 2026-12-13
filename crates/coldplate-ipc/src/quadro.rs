@@ -669,6 +669,42 @@ mod tests {
     }
 
     #[test]
+    fn duplicating_a_single_colour_copies_the_exact_range_and_hsv_and_undoes_cleanly() {
+        let empty = empty_last_slot();
+        let active = checked_review(&empty, &add_last_led(), false, None).unwrap();
+        let mut bytes = active.as_report().to_vec();
+        bytes[0x1d3..0x219].copy_from_slice(&empty.as_report()[0x377..0x3bd]);
+        seal_report(&mut bytes);
+        let before = Settings::from_report(&bytes).unwrap();
+        let source = LedController::from_number(8).unwrap();
+        let target = LedController::from_number(2).unwrap();
+        let copy = SlotChange::duplicate(&before, source, target).unwrap();
+        let after = checked_review(&before, &copy.changes(), false, None).unwrap();
+        bytes.copy_within(0x377..0x3bd, 0x1d3);
+        seal_report(&mut bytes);
+        assert_eq!(after.as_report(), bytes);
+        assert_eq!(SlotChange::between(&before, &after), Some(copy));
+        let undo = SlotChange::between(&after, &before).unwrap();
+        assert_eq!(
+            checked_review(&after, &undo.changes(), false, None).unwrap(),
+            before
+        );
+
+        let switch = LedController::from_number(1).unwrap();
+        assert!(SlotChange::duplicate(&before, switch, target).is_err());
+        assert!(SlotChange::duplicate(&before, source, switch).is_err());
+        assert!(SlotChange::duplicate(&before, source, source).is_err());
+        assert!(SlotChange::duplicate(&after, source, target).is_err());
+        for offset in [0x1d3 + 50, 0x377 + 50, 0x377 + 2] {
+            let mut hidden = before.as_report().to_vec();
+            hidden[offset] ^= 2;
+            seal_report(&mut hidden);
+            let changed = Settings::from_report(&hidden).unwrap();
+            assert!(SlotChange::duplicate(&changed, source, target).is_err());
+        }
+    }
+
+    #[test]
     fn a_slot_change_refuses_hidden_data_other_effects_and_mixed_edits() {
         let empty = empty_last_slot();
         let add = add_last_led();

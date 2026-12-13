@@ -870,6 +870,8 @@ export component ModeTile inherits Rectangle {
 }
 
 export component Button inherits Rectangle {
+    in property <string> action-key;
+    private property <string> pressed-key;
     in property <string> text;
     in property <string> icon;
     in property <bool> enabled: true;
@@ -913,12 +915,19 @@ export component Button inherits Rectangle {
     touch := TouchArea {
         enabled: root.enabled;
         pointer-event(event) => {
-            if event.kind == PointerEventKind.down && root.takes-focus {
-                keys.focus();
+            if event.kind == PointerEventKind.down {
+                if event.button == PointerEventButton.left {
+                    root.pressed-key = root.action-key;
+                }
+                if root.takes-focus {
+                    keys.focus();
+                }
             }
         }
         clicked => {
-            root.clicked();
+            if root.pressed-key == root.action-key {
+                root.clicked();
+            }
         }
     }
 
