@@ -23,6 +23,7 @@ All multi-byte numbers are big-endian. Offsets count from the report ID byte.
 ## What Coldplate does with it
 
 Sensors falls back to Linux when USB reports stop.
+Pump, Fan and Alarms share report `0x03`.
 `coldplatectl d5next` takes `--serial NUMBER` before `status`, `get` or `dump`.
 [#60](https://github.com/sknowledge1/Coldplate/issues/60) tracks readings and settings.
 Coldplate writes nothing to this pump.
@@ -95,13 +96,12 @@ HID feature report, 809 bytes. **reported**
 | `0xED` | 1 | LED brightness, 0..255 (aquapx) |
 | `0xEE` | 2 | LED flags: `0x02` in `0xEF` = LEDs off (aquapx) |
 | `0xF0` + 70n | 70 | LED records in the OCTO's form. aquapx wrote record 6 (`0x294`): effect at +3, hue at +46 (1536 steps a turn), saturation at +48. Their count is **assumed**: eight end exactly at `0x320`, where the alarm settings start |
-| `0x320` | 2 | alarm enable bits: 0 and 1 flow, 2 water temperature, 3 fan speed, 14 blink the LEDs, 15 buzzer (**reported**: PR 76, whose author says "need to test more"). `get` prints it raw as `alarm.enable` |
+| `0x320` | 2 | alarm enable bits: 0 and 1 flow, 2 water temperature, 3 fan speed, 14 blink the LEDs, 15 buzzer (**reported**: PR 76, whose author says "need to test more"). Alarms marks these meanings as unconfirmed. `get` prints the mask as `alarm.enable` |
 | `0x322` | 2 | **open** |
 | `0x324` | 2 | water temperature alarm limit, 0.01 °C, signed (**reported**: PR 76). `get` shows it as `alarm.coolant-limit` |
 | `0x326` | 1 | **open**; the closed PR 2 calls it the profile ID |
 
-The fan comes before the pump here, but open-aqua numbers its channels
-pump 0, fan 1.
+The fan comes first here. open-aqua numbers the pump first.
 
 Setup, shaped like the OCTO's per-fan setup:
 
@@ -142,5 +142,5 @@ does not.
 | What | Status |
 |---|---|
 | A names report, as the OCTO has (`0x08`): open-aqua describes none for the D5 NEXT | **open** |
-| The serial number, and what the rest of both reports holds | **open** |
+| The remaining bytes in both reports | **open** |
 | The software sensors packet (bulk `0x04`): open-aqua's notes give 51 bytes for the D5 NEXT, its code 67; Coldplate does not send it | **open** |

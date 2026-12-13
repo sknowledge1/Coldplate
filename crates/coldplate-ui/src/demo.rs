@@ -564,6 +564,42 @@ fn demo_pump() -> coldplate_proto::d5next::Status {
     }
 }
 
+fn demo_pump_settings() -> coldplate_ipc::d5next::Snapshot {
+    use coldplate_proto::d5next::{
+        CURVE_POINTS, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Settings,
+    };
+    let mut bytes = [0; SETTINGS_REPORT_LEN];
+    bytes[0] = SETTINGS_REPORT_ID;
+    bytes[0x2f] = 3;
+    bytes[0x41] = 2;
+    let mut put = |at: usize, value: u16| bytes[at..at + 2].copy_from_slice(&value.to_be_bytes());
+    put(0x2d, (-25_i16) as u16);
+    put(0x320, 0x8004);
+    put(0x324, 4500);
+    put(0x30, 2000);
+    for (setup, control, rpm, power, start) in [
+        (0x38, 0x96, 5000, 6050, 5500),
+        (0x2f, 0x41, 2000, 4250, 2500),
+    ] {
+        put(setup + 3, 10000);
+        put(setup + 5, 8000);
+        put(setup + 7, rpm);
+        put(control + 1, power);
+        put(control + 5, 3200);
+        put(control + 0x13, 2200);
+        for i in 0..CURVE_POINTS {
+            put(control + 0x15 + 2 * i, 2200 + 150 * i as u16);
+            put(
+                control + 0x35 + 2 * i,
+                (start + (10000 - start) * (i as u32).pow(2) / 225) as u16,
+            );
+        }
+    }
+    seal_report(&mut bytes);
+    let settings = Settings::from_report(&bytes).expect("sealed demo report");
+    coldplate_ipc::d5next::Snapshot::new(demo_pump().firmware, &settings)
+}
+
 fn demo_shield() -> coldplate_proto::leakshield::Status {
     coldplate_proto::leakshield::Status {
         serial: (0, 2),
@@ -1180,6 +1216,21 @@ impl Device {
     }
 
     pub fn handle(&mut self, request: Request) -> Vec<Event> {
+        if let Request::ReadD5NextSettings { serial, query } = request {
+            let result = if serial == LINUX_DEVICES[1].1 {
+                Ok(demo_pump_settings())
+            } else {
+                Err(tr("No matching D5 NEXT is connected."))
+            };
+            return vec![
+                Event::Done,
+                Event::D5NextSettings {
+                    serial,
+                    query,
+                    result,
+                },
+            ];
+        }
         if let Request::Farbwerk360Settings {
             serial,
             query,

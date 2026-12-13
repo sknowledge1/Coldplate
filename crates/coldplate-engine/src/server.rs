@@ -669,6 +669,7 @@ pub struct Service {
     quadros: crate::quadro::Watch,
     shields: crate::leakshield::Watch,
     pumps: crate::d5next::Watch,
+    pump_settings: crate::d5next::SettingsReader,
     highflow: crate::highflow::Watch,
     farbwerk: crate::farbwerk::Watch,
     work_begun: bool,
@@ -795,6 +796,7 @@ impl Service {
             quadros: crate::quadro::Watch::default(),
             shields: crate::leakshield::Watch::default(),
             pumps: crate::d5next::Watch::default(),
+            pump_settings: crate::d5next::SettingsReader::default(),
             highflow: crate::highflow::Watch::default(),
             farbwerk: crate::farbwerk::Watch::default(),
             work_begun: false,
@@ -1673,6 +1675,7 @@ impl Service {
                 self.quadros.left(client);
                 self.highflow.left(client);
                 self.farbwerk.left(client);
+                self.pump_settings.left(client);
             }
             Command::Request { client, request } => {
                 if request != Request::Subscribe
@@ -1681,6 +1684,9 @@ impl Service {
                     entry.handled += 1;
                 }
                 let settings = match &request {
+                    Request::ReadD5NextSettings { serial, query } => {
+                        Some(self.pump_settings.read(client, serial.clone(), *query))
+                    }
                     Request::Farbwerk360Settings {
                         serial,
                         query,
@@ -1868,6 +1874,7 @@ impl Service {
                 self.quadros.invalidate();
                 self.shields.invalidate();
                 self.pumps.invalidate();
+                self.pump_settings.invalidate();
                 self.highflow.invalidate();
                 self.farbwerk.invalidate();
                 self.hub.web.sleeping();
@@ -1885,6 +1892,7 @@ impl Service {
                 self.quadros.invalidate();
                 self.shields.invalidate();
                 self.pumps.invalidate();
+                self.pump_settings.invalidate();
                 self.highflow.invalidate();
                 self.farbwerk.invalidate();
                 self.next_look = Instant::now();
@@ -2000,6 +2008,7 @@ impl Service {
             .answers()
             .into_iter()
             .chain(self.farbwerk.answers())
+            .chain(self.pump_settings.answers())
         {
             self.hub.reply(client, &[event]);
         }

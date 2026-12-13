@@ -88,7 +88,7 @@ struct Cli {
         long,
         value_name = "N",
         value_parser = clap::value_parser!(u8).range(1..),
-        help = "Select device N for --page other-device, overview, fans, sensors, names, rgbpx, display, alarms or system. By default the demo shows 1 LEAKSHIELD, 2 aquaero, 3 QUADRO, 4 D5 NEXT, 5 high flow NEXT and 6 farbwerk 360"
+        help = "Select device N for --page other-device, overview, pump, fans, sensors, names, rgbpx, display, alarms or system. By default the demo shows 1 LEAKSHIELD, 2 aquaero, 3 QUADRO, 4 D5 NEXT, 5 high flow NEXT and 6 farbwerk 360"
     )]
     other: Option<u8>,
     #[arg(
@@ -278,6 +278,8 @@ enum StartPage {
     AudioVideo,
     Accounts,
     Help,
+    #[value(help = "Show pump control on the D5 NEXT selected by --other")]
+    Pump,
     Fans,
     Sensors,
     #[value(
@@ -700,7 +702,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let cli = Cli::parse();
     let other = matches!(
         cli.page,
-        Some(StartPage::OtherDevice | StartPage::Names | StartPage::Display)
+        Some(StartPage::OtherDevice | StartPage::Names | StartPage::Display | StartPage::Pump)
     ) || (cli.other.is_some()
         && matches!(
             cli.page,
@@ -977,6 +979,7 @@ fn main() -> Result<(), slint::PlatformError> {
     match cli.page {
         Some(
             StartPage::Fans
+            | StartPage::Pump
             | StartPage::Sensors
             | StartPage::Rgbpx
             | StartPage::System
@@ -987,6 +990,7 @@ fn main() -> Result<(), slint::PlatformError> {
         ) if other && cli.desktop.is_none() && cli.bench.is_none() => {
             let place = cli.other.map_or(0, |other| usize::from(other) - 1);
             let view = match cli.page {
+                Some(StartPage::Pump) => DeviceView::Pump,
                 Some(StartPage::Sensors) => DeviceView::Sensors,
                 Some(StartPage::System) => DeviceView::Details,
                 Some(StartPage::Names) => DeviceView::Names,
@@ -1031,7 +1035,7 @@ fn main() -> Result<(), slint::PlatformError> {
         Some(StartPage::Profiles) => window.set_page(Page::Profiles),
         Some(StartPage::System) => window.set_page(Page::System),
         Some(StartPage::MenuOrder) => window.set_page(Page::Sorting),
-        Some(StartPage::OtherDevice | StartPage::Names | StartPage::Display) => {}
+        Some(StartPage::OtherDevice | StartPage::Names | StartPage::Display | StartPage::Pump) => {}
         None => {}
     }
     if cli.demo_star_ask {

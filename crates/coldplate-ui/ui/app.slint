@@ -307,7 +307,8 @@ export component AppWindow inherits Window {
         if page == Page.accounts { return @tr("Accounts"); }
         if page == Page.other-device {
             let device = App.other-devices[App.other-selected];
-            if App.other-view == DeviceView.fans { return device.name + " · " + (device.quadro ? @tr("Fans") : @tr("Outputs")); }
+            if App.other-view == DeviceView.pump { return device.name + " · " + @tr("Pump"); }
+            if App.other-view == DeviceView.fans { return device.name + " · " + (device.d5next ? @tr("Fan") : device.quadro ? @tr("Fans") : @tr("Outputs")); }
             if App.other-view == DeviceView.sensors { return device.name + " · " + @tr("Sensors"); }
             if App.other-view == DeviceView.display { return device.name + " · " + @tr("Display"); }
             if App.other-view == DeviceView.alarms { return device.name + " · " + @tr("Alarms"); }
@@ -590,7 +591,19 @@ export component AppWindow inherits Window {
                                             selected: other.selected && App.other-view == DeviceView.sensors;
                                             clicked => { root.show-device(device-place, DeviceView.sensors); }
                                         }
-                                        if other.device.highflow: NavItem {
+                                        if other.device.d5next: NavItem {
+                                            text: @tr("Pump");
+                                            icon: Icons.mode-curve;
+                                            selected: other.selected && App.other-view == DeviceView.pump;
+                                            clicked => { root.show-device(device-place, DeviceView.pump); }
+                                        }
+                                        if other.device.d5next: NavItem {
+                                            text: @tr("Fan");
+                                            icon: Icons.fan;
+                                            selected: other.selected && App.other-view == DeviceView.fans;
+                                            clicked => { root.show-device(device-place, DeviceView.fans); }
+                                        }
+                                        if other.device.highflow || other.device.d5next: NavItem {
                                             text: @tr("Alarms");
                                             icon: Icons.bell;
                                             selected: other.selected && App.other-view == DeviceView.alarms;
@@ -602,7 +615,7 @@ export component AppWindow inherits Window {
                                             selected: other.selected && App.other-view == DeviceView.display;
                                             clicked => { root.show-device(device-place, DeviceView.display); }
                                         }
-                                        if !other.device.hwmon && !other.device.farbwerk: NavItem {
+                                        if !other.device.hwmon && !other.device.farbwerk && !other.device.d5next: NavItem {
                                             text: other.device.quadro ? @tr("Fans") : @tr("Outputs");
                                             icon: Icons.fan;
                                             selected: other.selected && App.other-view == DeviceView.fans;

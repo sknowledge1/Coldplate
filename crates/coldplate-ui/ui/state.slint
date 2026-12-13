@@ -350,7 +350,7 @@ export struct FanReadings {
     power: string,
 }
 
-export enum DeviceView { details, sensors, fans, names, rgbpx, display, alarms }
+export enum DeviceView { details, sensors, pump, fans, names, rgbpx, display, alarms }
 
 export struct QuadroLight {
     name: string,
@@ -444,6 +444,18 @@ export struct FanSetup {
     temperatures: [int],
     powers: [int],
     points: [PlotPoint],
+}
+
+export struct D5Setup {
+    reading: bool,
+    problem: string,
+    firmware: int,
+    offset: int,
+    limit: int,
+    mask: string,
+    bits: [bool],
+    pump: FanSetup,
+    fan: FanSetup,
 }
 
 export struct LeakFeed {
@@ -675,6 +687,9 @@ export global App {
     pure callback nearest-setup-point([PlotPoint], float, float) -> int;
     pure callback setup-chart([PlotPoint], float, float) -> ChartData;
     in property <[DeviceReading]> other-readings;
+    in property <bool> can-read-d5;
+    in property <D5Setup> d5-setup;
+    callback read-d5();
     in property <D5Readings> d5-readings;
     in property <LeakReadings> leak-readings;
     in property <bool> can-feed-leak;
