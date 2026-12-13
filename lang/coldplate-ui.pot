@@ -1142,6 +1142,10 @@ msgstr ""
 msgid "Aquabus Address"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings/other_readings.rs
+msgid "Aquabus Pumps"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/highflow.rs
 msgid "Aquabus address"
 msgstr ""
@@ -1153,6 +1157,11 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Aquabus address: {}. Restoring keeps this address, device names and settings Coldplate cannot edit."
+msgstr ""
+
+#. printed by coldplatectl aquaero status; {0} is the slot number, {1} the available readings such as 3140 rpm, 12.01 V, 583 mA
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Aquabus pump {0}: {1}"
 msgstr ""
 
 #. printed by coldplatectl aquaero status; aquabus is the name of a connection between devices; {0} is the sensor's number, {1} a temperature such as 27.50
@@ -2222,7 +2231,7 @@ msgid "Choose a different preset from 1 to 32 that no local output or aquabus sl
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
-msgid "Choose a fan speed from an OCTO, QUADRO, poweradjust 3 or aquaero with a device code, or a pump or fan speed from a D5 NEXT or aquastream."
+msgid "Choose a fan speed from an OCTO, QUADRO or poweradjust 3, or a pump or fan speed from a D5 NEXT, aquastream or aquaero. For aquaero, choose a folder with a device code."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
@@ -2531,7 +2540,7 @@ msgstr ""
 
 #. a line of the event log, also shown on an aquaero's page; {0} says what went wrong
 #: crates/coldplate-engine/src/aquaero.rs
-msgid "Coldplate cannot read the aquaero's own sensors and fans: {0}. The kernel driver's readings of it are not affected."
+msgid "Coldplate cannot read the aquaero's sensors, fans and aquabus pumps: {0}. The kernel driver's readings of it are not affected."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
@@ -9392,6 +9401,11 @@ msgstr ""
 msgid "Pump voltage"
 msgstr ""
 
+#. {0} is the aquabus pump slot on an aquaero
+#: crates/coldplate-ui/src/controller/pages.rs
+msgid "Pump {0}"
+msgstr ""
+
 #. a button: write the device's stored profile, given by its number, back to it
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app.slint
@@ -9647,7 +9661,7 @@ msgstr ""
 
 #. on an aquaero's page, where its readings would be
 #: crates/coldplate-engine/src/aquaero.rs
-msgid "Reading the aquaero's own sensors and fans is switched off on the Service page."
+msgid "Reading the aquaero's sensors, fans and aquabus pumps is switched off on the Service page."
 msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk.slint
@@ -15715,6 +15729,21 @@ msgstr ""
 msgid "aquabus fan slots"
 msgstr ""
 
+#. {0} is the aquabus pump slot on an aquaero
+#: crates/coldplate-engine/src/readings.rs
+msgid "aquabus pump {0} current"
+msgstr ""
+
+#. {0} is the aquabus pump slot on an aquaero
+#: crates/coldplate-engine/src/readings.rs
+msgid "aquabus pump {0} speed"
+msgstr ""
+
+#. {0} is the aquabus pump slot on an aquaero
+#: crates/coldplate-engine/src/readings.rs
+msgid "aquabus pump {0} voltage"
+msgstr ""
+
 #: crates/coldplate-engine/src/readings.rs
 msgid "aquabus sensor {0}"
 msgstr ""
@@ -15740,7 +15769,7 @@ msgstr ""
 
 #. a switch on the Service page; aquaero is a device's name, kept as it is
 #: crates/coldplate-ui/src/controller/settings/service.rs
-msgid "aquaero over USB: its own sensors and fans"
+msgid "aquaero over USB: sensors, fans and aquabus pumps"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
@@ -16045,7 +16074,7 @@ msgid "it sends no status reports, and Coldplate sends it nothing until it does"
 msgstr ""
 
 #. why the aquaero's own sensors cannot be read, after "Coldplate cannot read the
-#. aquaero's own sensors and fans:"
+#. aquaero's sensors, fans and aquabus pumps:"
 #: crates/coldplate-engine/src/aquaero.rs
 msgid "it sent no status report in the last 10 s"
 msgstr ""
@@ -16468,7 +16497,7 @@ msgid "the aquaero did not take the change: output{0} was sent {1} but reads bac
 msgstr ""
 
 #. why the aquaero's own sensors cannot be read, after "Coldplate cannot read the
-#. aquaero's own sensors and fans:"
+#. aquaero's sensors, fans and aquabus pumps:"
 #: crates/coldplate-engine/src/aquaero.rs
 msgid "the aquaero is connected, but its USB interface 2, which carries its status report, has no hidraw node"
 msgstr ""

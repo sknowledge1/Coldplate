@@ -150,7 +150,7 @@ impl Controller {
             switch_row(
                 "aquaero",
                 // i18n: a switch on the Service page; aquaero is a device's name, kept as it is
-                &tr("aquaero over USB: its own sensors and fans"),
+                &tr("aquaero over USB: sensors, fans and aquabus pumps"),
                 monitor.aquaero,
             ),
             switch_row(
