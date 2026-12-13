@@ -728,7 +728,7 @@ msgstr ""
 msgid "Allow changes to selected profiles and inputs"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/highflow/backup.rs
+#: crates/coldplate-ui/src/files.rs
 msgid "Already matches"
 msgstr ""
 
@@ -1591,7 +1591,7 @@ msgstr ""
 msgid "Changes stay in effect until the value is changed again."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/highflow/backup.rs
+#: crates/coldplate-ui/src/files.rs
 msgid "Changes to review · {0}"
 msgstr ""
 
@@ -1729,6 +1729,10 @@ msgstr ""
 msgid "Choose a Coldplate QUADRO settings backup with a valid checksum."
 msgstr ""
 
+#: crates/coldplate-ipc/src/farbwerk/backup.rs
+msgid "Choose a Coldplate farbwerk 360 backup with a valid settings checksum."
+msgstr ""
+
 #: crates/coldplate-ipc/src/highflow/backup.rs
 msgid "Choose a Coldplate high flow NEXT backup with valid settings and names checksums."
 msgstr ""
@@ -1794,6 +1798,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "Choose a small QUADRO settings file."
+msgstr ""
+
+#: crates/coldplate-ipc/src/farbwerk/backup.rs
+msgid "Choose a small farbwerk 360 backup file."
 msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/backup.rs
@@ -1913,7 +1921,7 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
-#: crates/coldplate-ui/ui/highflow.slint
+#: crates/coldplate-ui/ui/device-backups.slint
 msgid "Close Backup"
 msgstr ""
 
@@ -1990,6 +1998,7 @@ msgstr ""
 msgid "Coldplate cannot tell what this signal output does. Alarm changes are unavailable."
 msgstr ""
 
+#: crates/coldplate-ipc/src/farbwerk/backup.rs
 #: crates/coldplate-ipc/src/highflow/backup.rs
 msgid "Coldplate cannot undo this page exactly. Leave it unchanged."
 msgstr ""
@@ -7119,12 +7128,12 @@ msgstr ""
 msgid "Pressure change"
 msgstr ""
 
-#: crates/coldplate-ui/ui/highflow.slint
+#: crates/coldplate-ui/ui/device-backups.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Preview Backup…"
 msgstr ""
 
-#: crates/coldplate-ui/ui/highflow.slint
+#: crates/coldplate-ui/ui/device-backups.slint
 msgid "Preview Changes"
 msgstr ""
 
@@ -7137,10 +7146,14 @@ msgid "Preview QUADRO Settings"
 msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
+msgid "Preview farbwerk 360 Backup"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
 msgid "Preview high flow NEXT Backup"
 msgstr ""
 
-#: crates/coldplate-ui/ui/highflow.slint
+#: crates/coldplate-ui/ui/device-backups.slint
 msgid "Preview one page at a time. Review and save it on that page, then return to Device Details to choose another."
 msgstr ""
 
@@ -7388,6 +7401,10 @@ msgstr ""
 msgid "RGBpx Lighting"
 msgstr ""
 
+#: crates/coldplate-ipc/src/farbwerk/backup.rs
+msgid "RGBpx needs the same active LED controllers in the backup and on the device."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro/names.rs
@@ -7458,6 +7475,7 @@ msgid "Read"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
+#: crates/coldplate-ui/ui/device-backups.slint
 #: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -8001,7 +8019,7 @@ msgstr ""
 msgid "Save"
 msgstr ""
 
-#: crates/coldplate-ui/ui/highflow.slint
+#: crates/coldplate-ui/ui/device-backups.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Save Backup…"
 msgstr ""
@@ -8032,6 +8050,10 @@ msgid "Save as Picture"
 msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
+msgid "Save farbwerk 360 Backup"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
 msgid "Save high flow NEXT Backup"
 msgstr ""
 
@@ -8041,6 +8063,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "Save the OCTO profile on this computer first."
+msgstr ""
+
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "Save the last sensor and lighting settings read from this device. The file includes its serial number. Use it only with this device and firmware."
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
@@ -8146,6 +8172,10 @@ msgstr ""
 msgid "Select an LED controller. Changes appear on the strip only after saving."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/farbwerk/backup.rs
+msgid "Select the same farbwerk 360 and open the backup again."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
 msgid "Select the same high flow NEXT and open the backup again."
 msgstr ""
@@ -8235,6 +8265,7 @@ msgid "Sensor {0}"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/farbwerk/backup.rs
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/quadro-names.slint
@@ -8336,6 +8367,10 @@ msgstr ""
 msgid "Settings"
 msgstr ""
 
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "Settings Backup"
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Settings and Names"
 msgstr ""
@@ -8394,6 +8429,7 @@ msgid_plural "Settings report 0x0b, {n} bytes:"
 msgstr[0] ""
 msgstr[1] ""
 
+#: crates/coldplate-ui/src/controller/farbwerk/backup.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Settings saved to {0}."
 msgstr ""
@@ -8630,6 +8666,10 @@ msgstr ""
 #. printed by coldplatectl aquaero status; a software sensor holds a value the computer sends; {0} is its number, {1} a temperature such as 50.00
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Software sensor {0}: {1} °C"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/farbwerk/backup.rs
+msgid "Some other settings differ. The device keeps its unknown fields and unused LED controllers."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
@@ -9590,6 +9630,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "The backup is for firmware {0}. This QUADRO reports firmware {1}."
+msgstr ""
+
+#: crates/coldplate-ipc/src/farbwerk/backup.rs
+msgid "The backup is for firmware {0}. This farbwerk 360 reports firmware {1}."
 msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/backup.rs
@@ -10847,6 +10891,10 @@ msgstr ""
 msgid "This backup belongs to another QUADRO. Select that controller and try again."
 msgstr ""
 
+#: crates/coldplate-ipc/src/farbwerk/backup.rs
+msgid "This backup belongs to another farbwerk 360. Select that device and try again."
+msgstr ""
+
 #: crates/coldplate-ipc/src/highflow/backup.rs
 msgid "This backup belongs to another high flow NEXT. Select that meter and try again."
 msgstr ""
@@ -11531,6 +11579,10 @@ msgstr ""
 msgid "Update and restart the Coldplate service to use these controls."
 msgstr ""
 
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "Update the Coldplate service to back up this farbwerk 360."
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Update the Coldplate service to back up this high flow NEXT."
 msgstr ""
@@ -11630,6 +11682,7 @@ msgstr ""
 msgid "Use a Coldplate JSON backup for the same device, firmware and profile. Previewing it changes nothing on the device."
 msgstr ""
 
+#: crates/coldplate-ipc/src/farbwerk/backup.rs
 #: crates/coldplate-ipc/src/highflow/backup.rs
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "Use a demo backup in the demo and a device backup on hardware."
@@ -12403,6 +12456,10 @@ msgstr ""
 #. a kind of device
 #: crates/coldplate-proto/src/devices.rs
 msgid "fan controller"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
+msgid "farbwerk 360 settings"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk.rs

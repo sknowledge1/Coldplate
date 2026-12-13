@@ -1,3 +1,4 @@
+import { DeviceBackups } from "device-backups.slint";
 import { Lighting } from "quadro-lighting.slint";
 import { ChannelEditor } from "quadro-names.slint";
 import { Theme } from "theme.slint";
@@ -11,62 +12,21 @@ component Label inherits SelectableText {
     vertical-alignment: center;
 }
 
-export component MeterBackups inherits Panel {
+export component MeterBackups inherits DeviceBackups {
     property <FlowSetup> setup: App.flow-setup;
     title: @tr("Settings and Names");
-    if root.setup.device != "": Label { text: root.setup.device; font-weight: 600; }
-    Label {
-        text: !App.can-name-flow ? @tr("Update the Coldplate service to back up this high flow NEXT.") :
-            root.setup.reading ? @tr("Reading the high flow NEXT settings…") :
-            root.setup.saving ? @tr("Checking the high flow NEXT, writing and saving…") :
-            root.setup.problem != "" ? root.setup.problem :
-            @tr("Save the last settings and names read from this meter. The file includes its serial number. Use it only with this meter and firmware.");
-    }
-    HorizontalLayout {
-        alignment: start;
-        spacing: 8px;
-        if App.can-name-flow: Button {
-            text: @tr("Save Backup…");
-            enabled: root.setup.backup-ready;
-            clicked => { App.save-setup-file(); }
-        }
-        if App.can-name-flow: Button {
-            text: @tr("Preview Backup…");
-            enabled: root.setup.backup-ready;
-            clicked => { App.open-setup-file(); }
-        }
-        if App.can-name-flow: Button {
-            text: @tr("Read Again");
-            enabled: !root.setup.reading && !root.setup.saving;
-            clicked => { App.read-flow(); }
-        }
-    }
-    if root.setup.backup-note != "": Label { text: root.setup.backup-note; color: Theme.text-dim; }
-    if root.setup.backup-pages.length > 0: VerticalLayout {
-        spacing: 8px;
-        HorizontalLayout {
-            spacing: 8px;
-            Label { text: root.setup.backup-name; horizontal-stretch: 1; font-weight: 600; }
-            Button {
-                text: @tr("Close Backup");
-                clicked => { App.close-flow-backup(); }
-            }
-        }
-        Label {
-            text: @tr("Preview one page at a time. Review and save it on that page, then return to Device Details to choose another.");
-            color: Theme.text-dim;
-        }
-        for row in root.setup.backup-pages: HorizontalLayout {
-            spacing: 12px;
-            Label { text: row.label; width: 126px; font-weight: 600; }
-            Label { text: row.summary; horizontal-stretch: 1; }
-            Button {
-                text: @tr("Preview Changes");
-                enabled: row.available;
-                clicked => { App.preview-flow-page(row.view); }
-            }
-        }
-    }
+    device: root.setup.device;
+    backup: root.setup.backup;
+    available: App.can-name-flow;
+    busy: root.setup.reading || root.setup.saving;
+    message: !root.available ? @tr("Update the Coldplate service to back up this high flow NEXT.") :
+        root.setup.reading ? @tr("Reading the high flow NEXT settings…") :
+        root.setup.saving ? @tr("Checking the high flow NEXT, writing and saving…") :
+        root.setup.problem != "" ? root.setup.problem :
+        @tr("Save the last settings and names read from this meter. The file includes its serial number. Use it only with this meter and firmware.");
+    read-again => { App.read-flow(); }
+    close-backup => { App.close-flow-backup(); }
+    preview(view) => { App.preview-flow-page(view); }
 }
 
 component MeterPage inherits HorizontalLayout {

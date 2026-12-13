@@ -132,9 +132,35 @@ fn meter(text: &str, settings_data: &[u8], name_data: &[u8]) {
     }
 }
 
+fn farbwerk(text: &str, data: &[u8], before: &[u8]) {
+    use coldplate_ipc::farbwerk::backup::{Page, Target};
+    use coldplate_proto::farbwerk360::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Settings};
+    let target = Target {
+        serial: "00000-00004".into(),
+        firmware: 1025,
+        demo: true,
+    };
+    let _ = target.open(text.as_bytes());
+    let settings = |data: &[u8]| {
+        let mut bytes = framed(data, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, &[0, 1]);
+        bytes[0] = SETTINGS_REPORT_ID;
+        Settings::from_report(&bytes)
+    };
+    if let (Ok(saved), Ok(current)) = (settings(data), settings(before))
+        && let Ok(bytes) = target.backup(&saved)
+        && let Ok(file) = target.open(&bytes)
+    {
+        let _ = file.keeps_other_values(&current);
+        for page in [Page::Sensors, Page::Rgbpx] {
+            let _ = file.settings(&current, page);
+        }
+    }
+}
+
 fuzz_target!(|input: (&str, &[u8], &[u8], bool)| {
     let (text, settings, names, named) = input;
     check(text);
     check(&templated(text, settings, named.then_some(names)));
     meter(text, settings, names);
+    farbwerk(text, settings, names);
 });

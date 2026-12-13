@@ -1,3 +1,4 @@
+mod backup;
 mod editor;
 
 use std::collections::BTreeMap;
@@ -16,7 +17,8 @@ use crate::{App, DeviceView, FarbwerkSetup, OtherDevice, PropRow};
 #[derive(Default)]
 pub(super) struct State {
     serial: Option<String>,
-    sensors: bool,
+    view: DeviceView,
+    backup: Option<backup::Preview>,
     query: u32,
     session: i32,
     pending: BTreeMap<u32, (String, Settings)>,
@@ -33,21 +35,28 @@ struct Draft {
 }
 
 impl Draft {
-    fn parse(snapshot: Snapshot, sensors: bool) -> Result<Self, String> {
+    fn parse(snapshot: Snapshot) -> Result<Self, String> {
         let before = snapshot
             .current()
             .ok_or_else(|| tr("The service sent settings this version does not understand."))?;
-        let previous = snapshot.restore(&before).filter(|old| {
-            before
-                .differences(old)
-                .iter()
-                .all(|d| matches!(d.setting, Setting::TemperatureOffset(_)) == sensors)
-        });
+        let previous = snapshot.restore(&before);
         Ok(Self {
             firmware: snapshot.firmware,
             after: before.clone(),
             before,
             previous,
+        })
+    }
+
+    fn previous(&self, view: DeviceView) -> Option<&Settings> {
+        self.previous.as_ref().filter(|old| {
+            self.before
+                .differences(old)
+                .iter()
+                .all(|d| match d.setting {
+                    Setting::TemperatureOffset(_) => view == DeviceView::Sensors,
+                    _ => view == DeviceView::Rgbpx,
+                })
         })
     }
 
@@ -105,12 +114,13 @@ impl Draft {
     }
 }
 
-fn available(app: &App, sensors: bool) -> bool {
+fn available(app: &App, view: DeviceView) -> bool {
     app.get_service_connected()
-        && if sensors {
-            app.get_other_view() == DeviceView::Sensors && app.get_can_edit_farbwerk_offsets()
-        } else {
-            app.get_other_view() == DeviceView::Rgbpx && app.get_can_edit_farbwerk()
+        && app.get_other_view() == view
+        && match view {
+            DeviceView::Sensors | DeviceView::Details => app.get_can_edit_farbwerk_offsets(),
+            DeviceView::Rgbpx => app.get_can_edit_farbwerk(),
+            _ => false,
         }
 }
 
@@ -119,6 +129,7 @@ impl Controller {
         if self.farbwerk.serial.take().is_some() {
             self.farbwerk.draft = None;
             self.farbwerk.selected = None;
+            self.farbwerk.backup = None;
             if let Some(window) = self.window.upgrade() {
                 window
                     .global::<App>()
@@ -136,18 +147,25 @@ impl Controller {
     }
 
     pub(super) fn follow_farbwerk(&mut self, app: &App, selected: Option<&OtherDevice>) {
-        let sensors = app.get_other_view() == DeviceView::Sensors;
-        let Some(device) = selected.filter(|d| d.farbwerk && available(app, sensors)) else {
+        let view = app.get_other_view();
+        let Some(device) = selected.filter(|d| d.farbwerk && available(app, view)) else {
             self.clear_farbwerk();
             return;
         };
         let serial = device.serial.to_string();
-        if self.farbwerk.serial.as_ref() == Some(&serial) && self.farbwerk.sensors == sensors {
+        if self.farbwerk.serial.as_ref() != Some(&serial) {
+            self.clear_farbwerk();
+            self.farbwerk.serial = Some(serial.clone());
+        } else if self.farbwerk.view == view {
             return;
         }
-        self.clear_farbwerk();
-        self.farbwerk.serial = Some(serial.clone());
-        self.farbwerk.sensors = sensors;
+        self.farbwerk.view = view;
+        self.request_farbwerk(app, serial);
+    }
+
+    fn request_farbwerk(&mut self, app: &App, serial: String) {
+        self.farbwerk.draft = None;
+        self.farbwerk.selected = None;
         self.farbwerk.query = self.farbwerk.query.wrapping_add(1);
         if self.farbwerk.pending.values().any(|(s, _)| *s == serial) {
             app.set_farbwerk(FarbwerkSetup {
@@ -172,8 +190,10 @@ impl Controller {
     }
 
     pub(super) fn read_farbwerk(&mut self) {
-        self.clear_farbwerk();
-        self.refresh_other_readings();
+        if let (Some(window), Some(serial)) = (self.window.upgrade(), self.farbwerk.serial.clone())
+        {
+            self.request_farbwerk(&window.global::<App>(), serial);
+        }
     }
 
     pub(super) fn farbwerk_failure(&mut self, query: u32, message: String) {
@@ -208,8 +228,7 @@ impl Controller {
         } {
             return;
         }
-        let draft = match result.and_then(|snapshot| Draft::parse(snapshot, self.farbwerk.sensors))
-        {
+        let draft = match result.and_then(Draft::parse) {
             Ok(draft) => draft,
             Err(message) => return self.farbwerk_failure(query, message),
         };
@@ -222,6 +241,14 @@ impl Controller {
         }
         if self.farbwerk.query != query {
             return self.read_farbwerk();
+        }
+        if self
+            .farbwerk
+            .backup
+            .as_ref()
+            .is_some_and(|file| file.data.device.firmware != draft.firmware)
+        {
+            self.farbwerk.backup = None;
         }
         self.farbwerk.draft = Some(draft);
         self.farbwerk.session = self.farbwerk.session.wrapping_add(1);
@@ -244,10 +271,12 @@ impl Controller {
             device: device.into(),
             session: state.session,
             saved,
-            previous: draft.previous.is_some(),
+            previous: draft.previous(state.view).is_some(),
             ..Default::default()
         };
-        if state.sensors {
+        if state.view == DeviceView::Details {
+            backup::show(&mut setup.backup, &draft.before, state.backup.as_ref());
+        } else if state.view == DeviceView::Sensors {
             draft.offsets(&mut setup, &state.controls);
         } else {
             editor::show(
@@ -273,7 +302,10 @@ impl Controller {
         let Some(draft) = state.draft.as_mut() else {
             return;
         };
-        if state.sensors {
+        if state.view == DeviceView::Details {
+            return;
+        }
+        if state.view == DeviceView::Sensors {
             let (Ok(setting @ Setting::TemperatureOffset(_)), Ok(number)) =
                 (key.parse(), value.parse())
             else {
@@ -312,7 +344,7 @@ impl Controller {
             return;
         };
         draft.after = if previous {
-            let Some(copy) = draft.previous.as_ref() else {
+            let Some(copy) = draft.previous(self.farbwerk.view) else {
                 return;
             };
             copy.clone()
@@ -334,7 +366,7 @@ impl Controller {
         let Ok(edit) = draft.edits(state.query) else {
             return;
         };
-        if !available(&app, state.sensors) {
+        if state.view == DeviceView::Details || !available(&app, state.view) {
             return;
         }
         let query = state.query.wrapping_add(1);

@@ -722,6 +722,10 @@ impl Controller {
         connect!(c, app, on_restore_farbwerk, |this, previous| this
             .restore_farbwerk(previous));
         connect!(c, app, on_apply_farbwerk, |this| this.apply_farbwerk());
+        connect!(c, app, on_preview_farbwerk_page, |this, view| this
+            .preview_farbwerk_page(view));
+        connect!(c, app, on_close_farbwerk_backup, |this| this
+            .close_farbwerk_backup());
         connect!(c, app, on_read_flow, |this| this.read_flow());
         connect!(c, app, on_read_volume, |this| this.read_volume());
         connect!(c, app, on_review_volume, |this, review| this

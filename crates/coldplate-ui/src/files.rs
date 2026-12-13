@@ -7,7 +7,7 @@ use coldplate_proto::octo::Backup;
 use slint::ComponentHandle as _;
 
 use crate::controller::Controller;
-use crate::{App, AppWindow, Data, Octo, Pages, Play};
+use crate::{App, AppWindow, BackupPage, Data, DeviceView, Octo, Pages, Play};
 
 // i18n: a kind of file in a file dialog: the settings of a device
 const FILTER_NAME: &str = tr_later("Device backup");
@@ -20,8 +20,12 @@ pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) {
         move || {
             if let Some((session, backup)) = controller.upgrade().and_then(|c| {
                 let c = c.borrow();
-                c.flow_backup()
-                    .map(|(id, bytes)| (Session::Meter(id), bytes))
+                c.farbwerk_backup()
+                    .map(|(id, bytes)| (Session::Farbwerk(id), bytes))
+                    .or_else(|| {
+                        c.flow_backup()
+                            .map(|(id, bytes)| (Session::Meter(id), bytes))
+                    })
                     .or_else(|| {
                         c.setup_backup()
                             .map(|(id, bytes)| (Session::Quadro(id), bytes))
@@ -36,8 +40,9 @@ pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) {
         move || {
             if let Some(session) = controller.upgrade().and_then(|c| {
                 let c = c.borrow();
-                c.flow_file_session()
-                    .map(Session::Meter)
+                c.farbwerk_file_session()
+                    .map(Session::Farbwerk)
+                    .or_else(|| c.flow_file_session().map(Session::Meter))
                     .or_else(|| c.setup_file_session().map(Session::Quadro))
             }) {
                 let _ = slint::spawn_local(open_setup(controller.clone(), session));
@@ -541,7 +546,29 @@ fn report(controller: &Weak<RefCell<Controller>>, message: &str) {
     }
 }
 
+impl BackupPage {
+    pub(crate) fn review(
+        view: DeviceView,
+        label: String,
+        count: Result<Option<usize>, String>,
+    ) -> Self {
+        let available = matches!(count, Ok(Some(_)));
+        let summary = match count {
+            Ok(None) => tr("Already matches"),
+            Ok(Some(n)) => trf("Changes to review · {0}", &[&n]),
+            Err(message) => message,
+        };
+        Self {
+            view,
+            label: label.into(),
+            summary: summary.into(),
+            available,
+        }
+    }
+}
+
 enum Session {
+    Farbwerk(u32),
     Quadro(u32),
     Meter(u32),
 }
@@ -550,6 +577,7 @@ impl Session {
     fn dialog(&self) -> rfd::AsyncFileDialog {
         let filter = match self {
             Self::Quadro(_) => tr("QUADRO settings"),
+            Self::Farbwerk(_) => tr("farbwerk 360 settings"),
             Self::Meter(_) => tr("high flow NEXT settings and names"),
         };
         rfd::AsyncFileDialog::new().add_filter(filter, &["json"])
@@ -567,6 +595,7 @@ async fn save_setup(
     };
     let (title, prefix) = match session {
         Session::Quadro(_) => (tr("Save QUADRO Settings"), "quadro"),
+        Session::Farbwerk(_) => (tr("Save farbwerk 360 Backup"), "farbwerk360"),
         Session::Meter(_) => (tr("Save high flow NEXT Backup"), "highflow"),
     };
     let chosen = session
@@ -582,9 +611,12 @@ async fn save_setup(
     match file.write(&bytes).await {
         Ok(()) => {
             if let Some(controller) = controller.upgrade() {
-                let controller = controller.borrow();
+                let mut controller = controller.borrow_mut();
                 match session {
                     Session::Quadro(id) => controller.setup_backup_saved(id, &file.file_name()),
+                    Session::Farbwerk(id) => {
+                        controller.farbwerk_backup_saved(id, &file.file_name())
+                    }
                     Session::Meter(id) => controller.flow_backup_saved(id, &file.file_name()),
                 }
             }
@@ -601,6 +633,7 @@ async fn open_setup(controller: Weak<RefCell<Controller>>, session: Session) {
         .dialog()
         .set_title(match session {
             Session::Quadro(_) => tr("Preview QUADRO Settings"),
+            Session::Farbwerk(_) => tr("Preview farbwerk 360 Backup"),
             Session::Meter(_) => tr("Preview high flow NEXT Backup"),
         })
         .pick_file()
@@ -609,6 +642,7 @@ async fn open_setup(controller: Weak<RefCell<Controller>>, session: Session) {
         let mut controller = controller.borrow_mut();
         let preview = match session {
             Session::Quadro(id) => controller.offer_setup_file(id, file.path()),
+            Session::Farbwerk(id) => controller.offer_farbwerk_file(id, file.path()),
             Session::Meter(id) => controller.offer_flow_file(id, file.path()),
         };
         if let Err(error) = preview {

@@ -62,10 +62,11 @@ first with GET_REPORT ([how it differs](#where-coldplate-differs-from-aquacontro
 That GET_REPORT works on the farbwerk 360 is **assumed**: it does on the
 OCTO, and open-aqua reads it the same way.
 
-The restore preview lists each changed temperature offset once in °C.
+The raw restore preview lists each changed temperature offset once in °C.
 For bytes outside the known settings it shows the old and new values in
 hex. Writing these bytes needs a matching dump or `--unknown-bytes`, as in
-[the user guide](../user-guide.md#the-command-line).
+[the user guide](../user-guide.md#the-command-line). A Coldplate JSON
+backup leaves unknown bytes and unused controllers alone.
 
 ### Saving
 

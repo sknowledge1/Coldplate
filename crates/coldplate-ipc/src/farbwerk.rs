@@ -1,3 +1,5 @@
+pub mod backup;
+
 use std::collections::HashSet;
 
 use coldplate_proto::farbwerk360::{Controller, LedField, PALETTE_COLOURS, Setting, Settings};
@@ -195,6 +197,92 @@ mod tests {
         SettingChange {
             name: name.into(),
             value,
+        }
+    }
+
+    #[test]
+    fn backup_writes_only_the_selected_page_on_the_same_controller() {
+        use backup::{Page, Target};
+        let target = Target {
+            serial: "00000-00004".into(),
+            firmware: 1025,
+            demo: false,
+        };
+        let bytes = original();
+        let current = Settings::from_report(&bytes).unwrap();
+        let mut saved = bytes.clone();
+        saved[8..10].copy_from_slice(&(-125_i16).to_be_bytes());
+        saved[16] = 147;
+        saved[1421] = 67;
+        saved[160] = 4;
+        saved[1550] = 18;
+        seal_report(&mut saved);
+        let json = target
+            .backup(&Settings::from_report(&saved).unwrap())
+            .unwrap();
+        let file = target.open(&json).unwrap();
+        assert!(file.keeps_other_values(&current));
+        for page in [Page::Sensors, Page::Rgbpx] {
+            let mut expected = bytes.clone();
+            match page {
+                Page::Sensors => expected[8..10].copy_from_slice(&saved[8..10]),
+                Page::Rgbpx => {
+                    expected[16] = 147;
+                    expected[1421] = 67;
+                }
+            }
+            seal_report(&mut expected);
+            let after = file.settings(&current, page).unwrap().unwrap();
+            assert_eq!(after.as_report(), expected);
+            assert_eq!(file.settings(&after, page), Ok(None));
+            assert_eq!(
+                apply(&after, &changes(&after, &current)),
+                Ok(current.clone())
+            );
+        }
+        for other in [
+            Target {
+                serial: "00000-00005".into(),
+                ..target.clone()
+            },
+            Target {
+                firmware: 1022,
+                ..target.clone()
+            },
+            Target {
+                demo: true,
+                ..target
+            },
+        ] {
+            assert!(other.open(&json).is_err());
+        }
+    }
+
+    #[test]
+    fn a_backup_cannot_remove_controllers_or_copy_an_unrecognised_layout() {
+        use backup::{Page, Target};
+        let target = Target {
+            serial: "00000-00004".into(),
+            firmware: 1025,
+            demo: true,
+        };
+        let current = Settings::from_report(&original()).unwrap();
+        for (at, value) in [(1422, 0), (1419, 21), (1421, 76), (20, 0xfe)] {
+            let mut saved = original();
+            saved[9] = 25;
+            saved[16] = 147;
+            saved[at] = value;
+            seal_report(&mut saved);
+            let json = target
+                .backup(&Settings::from_report(&saved).unwrap())
+                .unwrap();
+            let file = target.open(&json).unwrap();
+            assert!(file.settings(&current, Page::Rgbpx).is_err());
+            let after = file.settings(&current, Page::Sensors).unwrap().unwrap();
+            assert_eq!(
+                after,
+                apply(&current, &[change("sensor1.offset", 25)]).unwrap()
+            );
         }
     }
 

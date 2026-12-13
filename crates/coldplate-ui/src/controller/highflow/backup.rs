@@ -6,7 +6,7 @@ use coldplate_ipc::i18n::{tr, trf};
 use slint::{ComponentHandle, Model, ModelRc};
 
 use super::{Controller, Draft, section};
-use crate::{App, DeviceView, FlowBackupPage, FlowSetup};
+use crate::{App, BackupPage, DeviceView, FlowSetup};
 
 pub(super) struct Preview {
     pub(super) data: Backup,
@@ -21,11 +21,11 @@ pub(super) fn show(setup: &mut FlowSetup, draft: &Draft, preview: Option<&Previe
             return;
         }
     };
-    setup.backup_ready = true;
+    setup.backup.ready = true;
     let Some(file) = preview else { return };
-    setup.backup_name = file.name.as_str().into();
+    setup.backup.name = file.name.as_str().into();
     if file.data.keeps_other_values(&draft.before, labels) {
-        setup.backup_note = tr("Some values outside these pages differ. The meter keeps its system settings, protected names and unknown fields.").into();
+        setup.backup.note = tr("Some values outside these pages differ. The meter keeps its system settings, protected names and unknown fields.").into();
     }
     let pages = [
         (DeviceView::Sensors, tr("Sensors")),
@@ -46,20 +46,9 @@ pub(super) fn show(setup: &mut FlowSetup, draft: &Draft, preview: Option<&Previe
                 .map(|after| after.map(|s| draft.before.differences(&s).len())),
             None => Ok(None),
         };
-        let available = matches!(count, Ok(Some(_)));
-        let summary = match count {
-            Ok(None) => tr("Already matches"),
-            Ok(Some(n)) => trf("Changes to review · {0}", &[&n]),
-            Err(message) => message,
-        };
-        FlowBackupPage {
-            view,
-            label: label.into(),
-            summary: summary.into(),
-            available,
-        }
+        BackupPage::review(view, label, count)
     });
-    setup.backup_pages = ModelRc::from(pages.as_slice());
+    setup.backup.pages = ModelRc::from(pages.as_slice());
 }
 
 impl Controller {
@@ -108,7 +97,7 @@ impl Controller {
         {
             let app = window.global::<App>();
             let mut setup = app.get_flow_setup();
-            setup.backup_note = trf("Settings and names saved to {0}.", &[&name]).into();
+            setup.backup.note = trf("Settings and names saved to {0}.", &[&name]).into();
             app.set_flow_setup(setup);
         }
     }
