@@ -321,6 +321,12 @@ pub enum FanChange {
         point: u16,
         hundredths: u16,
     },
+    PointTemperature {
+        index: usize,
+        curve: u16,
+        point: u16,
+        hundredths: u16,
+    },
 }
 
 pub fn change_unconfirmed() -> String {
@@ -424,10 +430,19 @@ fn change_fan(
             curve,
             point,
             hundredths,
+        }
+        | FanChange::PointTemperature {
+            index,
+            curve,
+            point,
+            hundredths,
         } => {
-            let after = before
-                .with_fan_point(model, index, curve, point, hundredths)
-                .map_err(|e| e.to_string())?;
+            let after = if matches!(change, FanChange::PointTemperature { .. }) {
+                before.with_fan_point_temperature(model, index, curve, point, hundredths)
+            } else {
+                before.with_fan_point(model, index, curve, point, hundredths)
+            }
+            .map_err(|e| e.to_string())?;
             input = Some(usize::from(controls.curves[usize::from(curve - 1)].source));
             after
         }
@@ -657,6 +672,18 @@ mod tests {
             };
             check_input(status, &mut port, &before, &after, change(8401));
             check_input(status, &mut port, &after, &before, change(8400));
+
+            let mut raw = before.as_report().to_vec();
+            raw[0x708..0x70A].copy_from_slice(&8529u16.to_be_bytes());
+            let after = Settings::from_report(&raw).unwrap();
+            let temperature = |hundredths| FanChange::PointTemperature {
+                index: 1,
+                curve: 4,
+                point: 15,
+                hundredths,
+            };
+            check_input(status, &mut port, &before, &after, temperature(8529));
+            check_input(status, &mut port, &after, &before, temperature(8400));
         }
     }
 

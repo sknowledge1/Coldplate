@@ -3633,6 +3633,7 @@ impl Session {
             | Request::SetAquaeroMode { .. }
             | Request::SetAquaeroPreset { .. }
             | Request::SetAquaeroTarget { .. }
+            | Request::SetAquaeroPointTemperature { .. }
             | Request::SetAquaeroPoint { .. } => Outcome::failed(tr("No aquaero is available.")),
             Request::ReadD5NextSettings { .. }
             | Request::CalibrateD5Next { .. }

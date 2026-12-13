@@ -1712,6 +1712,7 @@ impl Service {
                     | Request::SetAquaeroMode { .. }
                     | Request::SetAquaeroPreset { .. }
                     | Request::SetAquaeroTarget { .. }
+                    | Request::SetAquaeroPointTemperature { .. }
                     | Request::SetAquaeroPoint { .. } => {
                         let Some(entry) = self.hub.clients.get(&client) else {
                             return;

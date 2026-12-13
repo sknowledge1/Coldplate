@@ -4,18 +4,20 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use coldplate_i18n::{tr, trf};
 use coldplate_ipc::aquaero::{
-    Control, Mode, PointChange, PointEdit, PresetChange, PresetEdit, Snapshot, TargetChange,
-    TargetEdit, parse_preset, parse_target, source_name,
+    Control, Mode, PointChange, PointEdit, PointField, PresetChange, PresetEdit, Snapshot,
+    TargetChange, TargetEdit, parse_point_temperature, parse_preset, parse_target, source_name,
 };
 use coldplate_ipc::{
-    AQUAERO_POINT_SINCE, AQUAERO_PRESET_SINCE, AQUAERO_TARGET_SINCE, AquaeroStatus, Event,
-    HostSensorInfo, Request, Sample, short_hash, values, write_message,
+    AQUAERO_POINT_SINCE, AQUAERO_POINT_TEMPERATURE_SINCE, AQUAERO_PRESET_SINCE,
+    AQUAERO_TARGET_SINCE, AquaeroStatus, Event, HostSensorInfo, Request, Sample, short_hash,
+    values, write_message,
 };
 use coldplate_proto::aquaero::{
     FLAG_HOLD_MINIMUM_POWER, Model, SETTINGS_REPORT_LEN, SettingsError, USB_PRODUCT_ID,
 };
 use coldplate_proto::versions;
 
+use super::CurvePoint;
 use crate::{CommandResult, SERVICE_TIMEOUT, firmware_note, print, refusal, through};
 
 const UNCONFIRMED: &str = "aquaero change unconfirmed. Check cooling and read the settings again";
@@ -56,7 +58,7 @@ impl Live {
 enum Edit {
     Preset(PresetEdit),
     Target(TargetEdit),
-    Point(PointEdit),
+    Point(PointField, PointEdit),
 }
 
 fn request(
@@ -68,7 +70,12 @@ fn request(
     let serial = serial.to_owned();
     let query = if edit.is_some() { 2 } else { 1 };
     let request = match edit {
-        Some(Edit::Point(edit)) => Request::SetAquaeroPoint {
+        Some(Edit::Point(PointField::Temperature, edit)) => Request::SetAquaeroPointTemperature {
+            serial: serial.clone(),
+            query,
+            edit,
+        },
+        Some(Edit::Point(PointField::Output, edit)) => Request::SetAquaeroPoint {
             serial: serial.clone(),
             query,
             edit,
@@ -129,8 +136,8 @@ fn power(raw: u16) -> String {
     format!("{:.2} %", f64::from(raw) / 100.0)
 }
 
-fn degrees(raw: i16) -> String {
-    format!("{:.2} °C", f64::from(raw) / 100.0)
+fn degrees(raw: impl Into<f64>) -> String {
+    format!("{:.2} °C", raw.into() / 100.0)
 }
 
 struct Review<'a> {
@@ -152,6 +159,9 @@ impl<'a> Review<'a> {
             match service.next(until)? {
                 Event::Hello { protocol, .. } if protocol < since => {
                     return Err(match since {
+                        AQUAERO_POINT_TEMPERATURE_SINCE => {
+                            tr("update the Coldplate service to change aquaero curve point temperatures")
+                        }
                         AQUAERO_POINT_SINCE => {
                             tr("update the Coldplate service to change aquaero curve points")
                         }
@@ -418,25 +428,38 @@ pub(super) fn target(
 }
 
 pub(super) fn point(
-    serial: &str,
-    curve: u16,
-    point: u16,
+    CurvePoint {
+        serial,
+        curve,
+        point,
+    }: CurvePoint,
+    field: PointField,
     value: &str,
     apply: Option<&str>,
     confirm_fan: bool,
 ) -> CommandResult {
     let undo = value == "previous";
-    let wanted = (!undo).then(|| parse_preset(value)).transpose()?;
-    let mut review = Review::read(serial, AQUAERO_POINT_SINCE)?;
+    let (since, operation) = match field {
+        PointField::Output => (AQUAERO_POINT_SINCE, "aquaero point"),
+        PointField::Temperature => (AQUAERO_POINT_TEMPERATURE_SINCE, "aquaero point-temperature"),
+    };
+    let wanted = (!undo)
+        .then(|| match field {
+            PointField::Output => parse_preset(value),
+            PointField::Temperature => parse_point_temperature(value, false),
+        })
+        .transpose()?;
+    let mut review = Review::read(&serial, since)?;
     let state = &review.state;
     let output = state.curve_output(curve)?;
     let hundredths = match wanted {
         Some(value) => value,
         None => state
-            .previous_point
+            .previous_for(field)
             .filter(|c| c.curve == curve && c.point == point && c.output == output)
-            .ok_or_else(|| {
-                tr("no previous power for this curve point matches the current aquaero settings")
+            .ok_or_else(|| match field {
+                PointField::Output => tr("no previous power for this curve point matches the current aquaero settings"),
+                PointField::Temperature => tr("no previous temperature for this curve point matches the current aquaero settings"),
             })?
             .hundredths,
     };
@@ -446,17 +469,21 @@ pub(super) fn point(
         point,
         hundredths,
     };
-    state.check_point_change(change)?;
+    match field {
+        PointField::Output => state.check_point_change(change)?,
+        PointField::Temperature => state.check_point_temperature_change(change)?,
+    }
     let bank = state
         .controllers
         .as_ref()
         .ok_or(SettingsError::UnknownAssignment)?;
     let selected = &bank.curves[usize::from(curve - 1)];
     let input = review.input(output, selected.source)?;
-    let name = if undo {
-        trf("Restore power on curve {0}", &[&curve])
-    } else {
-        trf("Curve {0}", &[&curve])
+    let name = match (field, undo) {
+        (PointField::Output, true) => trf("Restore power on curve {0}", &[&curve]),
+        (PointField::Output, false) => trf("Curve {0} power", &[&curve]),
+        (PointField::Temperature, true) => trf("Restore temperature on curve {0}", &[&curve]),
+        (PointField::Temperature, false) => trf("Curve {0} temperature", &[&curve]),
     };
     let start = degrees(selected.start.ok_or(SettingsError::CurveTemperatures)?);
     let start = trf("Start {0}", &[&start]);
@@ -466,15 +493,24 @@ pub(super) fn point(
         let label = trf("Point {0}", &[&n]);
         let temperature = degrees(row.temperature.ok_or(SettingsError::CurveTemperatures)?);
         let old = power(row.power);
-        write!(action, "\n  {label:<9}  {temperature:>10}  {old:>8}")?;
-        if n == point {
+        write!(action, "\n  {label:<9}  {temperature:>10}")?;
+        if n == point && field == PointField::Temperature {
+            write!(action, " → {}", degrees(hundredths))?;
+        }
+        write!(action, "  {old:>8}")?;
+        if n == point && field == PointField::Output {
             write!(action, " → {}", power(hundredths))?;
         }
     }
-    let risk = tr(
-        "Untested on hardware. The fan can stop even above 0 %. Confirm this curve controls only this fan, no pump or other load, and the new power is safe.",
-    );
-    let code = review.code("aquaero point", change, undo)?;
+    let risk = match field {
+        PointField::Output => tr(
+            "Untested on hardware. The fan can stop even above 0 %. Confirm this curve controls only this fan, no pump or other load, and the new power is safe.",
+        ),
+        PointField::Temperature => tr(
+            "Untested on hardware. Raising the temperature can reduce cooling even with the same power at this point. Confirm this curve controls only this fan, no pump or other load, and the new temperature is safe.",
+        ),
+    };
+    let code = review.code(operation, change, undo)?;
     if !review.confirm(output, &action, &risk, &code, apply)? {
         return Ok(());
     }
@@ -483,10 +519,13 @@ pub(super) fn point(
         change,
         fan_only: confirm_fan,
     };
-    let inverse = review.state.apply_point(edit)?;
-    let answer = review.write(Edit::Point(edit))?;
+    let inverse = match field {
+        PointField::Output => review.state.apply_point(edit)?,
+        PointField::Temperature => review.state.apply_point_temperature(edit)?,
+    };
+    let answer = review.write(Edit::Point(field, edit))?;
     done(
         format!("{curve} {point}"),
-        answer.previous_point == Some(inverse),
+        answer.previous_for(field) == Some(inverse),
     )
 }

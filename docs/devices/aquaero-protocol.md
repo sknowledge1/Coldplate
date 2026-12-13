@@ -192,6 +192,7 @@ fits hwmon's number and pyquaero's bit 0 alike; they differ only on
 | `0x61C + 68(n-1)`, n 1 to 4 | Curve n has a source at +0 and a start temperature at +2. For point j from 1 to 16, read temperature at `+4 + 2(j-1)` and controller output at `+36 + 2(j-1)`. Units are 0.01 °C and 0.01 %. | hwmon pattern file (**reported**). In issue #144, curve 2’s 89.45 °C matched the “Start” mark. Its points ran from 20.00 °C at 20.00 % to 100.00 °C at 100.00 %. Point 2 was 25.30 °C at 25.33 % (**seen**). |
 | Curve block +0 | Coldplate shows `FFFF` as no assigned source. It keeps all 16 pairs, including zero outputs. | In issue #144 and both hwmon captures, 11 of 12 curves had source `FFFF`. Eight curves began at 0 %. |
 | Curve block +2 to +35 | Coldplate treats temperatures as signed and `7FFF` as unavailable. | pyquaero for structure 1013. Negative points and `7FFF` remain **open** for structure 1200. |
+| Curve block +4 to +35 | The 192 stored point temperatures ranged from 20 to 100 °C. They rose along each curve. The smallest gap was 0.40 °C. | The hwmon captures include 32.29 and 38.29 °C. Curves 1 and 3 in issue #144 had the smallest gap (**seen**). |
 
 ## Writing, and the likely save
 
@@ -247,8 +248,10 @@ Whether a held speed lasts after a restart or power loss is **open**.
 | `coldplatectl aquaero controllers` | Reads [settings](#settings-report-0x0b) with structure 1200. Prints all four curves, eight PID sources and targets, 16 two-point sources and 32 presets. Lists local outputs 1 to 4 and [aquabus slots 5 to 12](#devices-on-aquabus) by controller. Lists unassigned slots and unknown controller IDs separately. Also prints all eight software sensors’ states, fallbacks and timeouts. Unknown sources, unconfirmed state bytes and outputs above 100 % appear in hex. Only reads |
 | `coldplatectl aquaero preset` and the window’s Apply Preset | Change one [preset word](#controllers-and-presets) at `0x55C + 2(n-1)`. Both values must be within 0.01 to 100 % for undo. Whether the device accepts a preset without a new time stamp remains **open**. |
 | `coldplatectl aquaero target` and the window’s PID controllers | Change only the [target word](#controllers-and-presets) of the selected PID controller. Keep its source and tuning. Coldplate requires both the old and new values to be within 1 to 80 °C for undo. |
-| `coldplatectl aquaero point` and the window’s Curves | Change only the [controller output word](#controllers-and-presets) at one point from 2 to 15. Keep both endpoints, Start and all temperatures. Coldplate requires Start and all points within 0 to 100 °C. Point temperatures must rise strictly. Outputs must stay level or rise within 0 to 100 %. The old and new outputs must both exceed 0 % and lie within the range of the two neighbours, including either limit. |
-| All three controller changes | Require known assignments for all 12 fan slots. Exactly one local DC or PWM fan may follow the controller. Both power limits must be within 0 to 100 %, with the minimum below the maximum. Coldplate cannot check assignments to pumps or other outputs outside the fan slots. Confirm that only this fan follows the controller on both apply and undo. |
+| The window’s Curves and both point commands | Change one [word](#controllers-and-presets) at one point from 2 to 15. Keep both endpoints and Start. Coldplate requires Start and all points within 0 to 100 °C. Point temperatures must rise strictly. Outputs must stay level or rise within 0 to 100 %. The selected point must have positive power before and after the change. |
+| `coldplatectl aquaero point` | Change only the controller output. It must stay between the two neighbouring outputs, including either limit. |
+| `coldplatectl aquaero point-temperature` | Change only the temperature. Both values must be strictly on the same side of Start. Coldplate keeps both within the observed range of 20 to 100 °C and at least 0.40 °C from each neighbour. Raising the temperature can reduce cooling at the same point power. |
+| All controller changes | Require known assignments for all 12 fan slots. Exactly one local DC or PWM fan may follow the controller. Both power limits must be within 0 to 100 %, with the minimum below the maximum. Coldplate cannot check assignments to pumps or other outputs outside the fan slots. Confirm that only this fan follows the controller on both apply and undo. |
 | `coldplatectl aquaero dump` | prints reports `0x01` and `0x0B` as hex, each line with its offset, the serial number set to zero. Only reads |
 | `coldplatectl aquaero set output1=pwm` | writes report `0x0B` and then `0x06` |
 | `coldplatectl aquaero set --no-save output1=pwm` | writes report `0x0B` only, then reads back and checks as `set` does |
@@ -265,7 +268,7 @@ Whether a held speed lasts after a restart or power loss is **open**.
 
 | `set` also refuses when | Why |
 |---|---|
-| a key other than `output1` to `output4`, such as `preset3` or `output1.min` | use `aquaero preset`, `aquaero target` or `aquaero point` for a single fan through the service. Writes of limits, calibration and offsets have no capture |
+| a key other than `output1` to `output4`, such as `preset3` or `output1.min` | use `aquaero preset`, `aquaero target`, `aquaero point` or `aquaero point-temperature` for a single fan through the service. Writes of limits, calibration and offsets have no capture |
 | a mode byte is not `0x00`, `0x01` or `0x02`, such as `0x03` | unknown meaning |
 | PWM is asked for on an output that regulates speed (`0x01`) | the manufacturer's software offers speed and PWM control only as two different choices |
 | PWM is asked for on outputs 1 to 3 of an aquaero 5 | it has PWM on output 4 only |
@@ -317,7 +320,7 @@ An aquaero 5 LT on firmware 2104, changed from Linux:
 | What | Status |
 |---|---|
 | aquaero 4 (`0c70:f0b0`): one interface, 552-byte status report | another device; not built here |
-| Which PID targets and curve outputs the firmware accepts, in what steps, and whether changing one affects other settings | **open**. The [preset capture in issue #144](https://github.com/sknowledge1/Coldplate/issues/144#issuecomment-7479332010) shows no target or point change. |
+| Which PID targets, curve outputs and point temperatures the firmware accepts. Allowed steps, minimum spacing and effects on other settings. | **open**. The [preset capture in issue #144](https://github.com/sknowledge1/Coldplate/issues/144#issuecomment-7479332010) shows no target or point change. |
 | Whether report `0x06` with `02` is a save | **open** |
 | Whether the aquaero takes step 2 as a feature report, as Coldplate and the kernel send it | **open** |
 | Whether mode byte `0x03` exists, and what it does | **open** in [#55](https://github.com/sknowledge1/Coldplate/issues/55) |

@@ -21,7 +21,7 @@ use coldplate_engine::server::host_sensor_infos;
 use coldplate_engine::session::{Port, Session};
 use coldplate_engine::web::{Asking, Web};
 use coldplate_ipc::aquaero::{
-    ModeChange, PointChange, PresetChange, Snapshot as AquaeroSettings, TargetChange,
+    ModeChange, PointChange, PointField, PresetChange, Snapshot as AquaeroSettings, TargetChange,
 };
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::graph::{Block, Graph, Input, Kind};
@@ -434,7 +434,7 @@ pub struct Device {
     aquaero_mode: Option<(AquaeroSettings, ModeChange)>,
     aquaero_preset: Option<(AquaeroSettings, PresetChange)>,
     aquaero_target: Option<(AquaeroSettings, TargetChange)>,
-    aquaero_point: Option<(AquaeroSettings, PointChange)>,
+    aquaero_point: Option<(AquaeroSettings, (PointField, PointChange))>,
     aquaero_temperatures: [Option<i16>; 8],
     aquaero_read: Option<u32>,
     controllers: Controllers,
@@ -619,6 +619,7 @@ fn aquaero_settings() -> coldplate_ipc::aquaero::Snapshot {
         previous_preset: None,
         previous_target: None,
         previous_point: None,
+        previous_point_temperature: None,
         temperatures: None,
         revision: None,
     }
@@ -1429,16 +1430,18 @@ impl Device {
             .aquaero_target
             .as_ref()
             .and_then(|(after, undo)| (after == &self.aquaero_setup).then_some(*undo));
-        snapshot.previous_point = self
-            .aquaero_point
-            .as_ref()
-            .and_then(|(after, undo)| (after == &self.aquaero_setup).then_some(*undo));
+        snapshot.set_previous_point(
+            self.aquaero_point
+                .as_ref()
+                .and_then(|(after, undo)| (after == &self.aquaero_setup).then_some(*undo)),
+        );
         snapshot.temperatures = Some(self.aquaero_temperatures);
         snapshot
     }
 
     fn change_aquaero_point(
         &mut self,
+        field: PointField,
         edit: coldplate_ipc::aquaero::PointEdit,
     ) -> Result<AquaeroSettings, String> {
         if self.aquaero_read != Some(edit.review) {
@@ -1446,10 +1449,13 @@ impl Device {
         }
         let mut settings = self.aquaero_setup.clone();
         settings.temperatures = Some(self.aquaero_temperatures);
-        let undo = settings.apply_point(edit)?;
+        let undo = match field {
+            PointField::Output => settings.apply_point(edit)?,
+            PointField::Temperature => settings.apply_point_temperature(edit)?,
+        };
         settings.temperatures = None;
         self.aquaero_setup = settings;
-        self.aquaero_point = Some((self.aquaero_setup.clone(), undo));
+        self.aquaero_point = Some((self.aquaero_setup.clone(), (field, undo)));
         Ok(self.aquaero_snapshot())
     }
 
@@ -1521,6 +1527,9 @@ impl Device {
         | Request::SetAquaeroMode {
             ref serial, query, ..
         }
+        | Request::SetAquaeroPointTemperature {
+            ref serial, query, ..
+        }
         | Request::SetAquaeroPoint {
             ref serial, query, ..
         }
@@ -1543,7 +1552,9 @@ impl Device {
             } else if let Request::SetAquaeroTarget { edit, .. } = request {
                 self.change_aquaero_target(edit)
             } else if let Request::SetAquaeroPoint { edit, .. } = request {
-                self.change_aquaero_point(edit)
+                self.change_aquaero_point(PointField::Output, edit)
+            } else if let Request::SetAquaeroPointTemperature { edit, .. } = request {
+                self.change_aquaero_point(PointField::Temperature, edit)
             } else {
                 Ok(self.aquaero_snapshot())
             };

@@ -83,6 +83,11 @@ pub enum Request {
         query: u32,
         edit: aquaero::TargetEdit,
     },
+    SetAquaeroPointTemperature {
+        serial: String,
+        query: u32,
+        edit: aquaero::PointEdit,
+    },
     SetAquaeroPoint {
         serial: String,
         query: u32,
@@ -369,7 +374,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 34;
+pub const PROTOCOL: u32 = 35;
+pub const AQUAERO_POINT_TEMPERATURE_SINCE: u32 = 35;
 pub const AQUAERO_POINT_SINCE: u32 = 34;
 pub const AQUAERO_TARGET_SINCE: u32 = 33;
 pub const AQUAERO_PRESET_SINCE: u32 = 32;
