@@ -160,7 +160,7 @@ impl<'a> Review<'a> {
         let verify = before.differences(after).iter().any(|d| {
             matches!(
                 highflow::section(d.setting),
-                Some(Section::Standby | Section::Aquabus)
+                Some(Section::Standby | Section::Aquabus | Section::UsbCurrent)
             )
         });
         let sensitive = before.standby_affects_alarms(after);

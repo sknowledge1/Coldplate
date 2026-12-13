@@ -25,7 +25,7 @@ const ALARM_ENABLE: usize = 0x29B;
 pub(crate) const SIGNAL_OUTPUT: usize = 0x2A6;
 
 pub(crate) const PAGE_CHANGE_OFF: i32 = 61;
-pub(crate) const USB_SPEC_LIMIT: i32 = 500;
+pub const USB_SPEC_LIMIT: i32 = 500;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Alarm {

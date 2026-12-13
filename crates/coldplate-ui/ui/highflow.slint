@@ -2,7 +2,7 @@ import { DeviceBackups } from "device-backups.slint";
 import { Lighting } from "quadro-lighting.slint";
 import { ChannelEditor } from "quadro-names.slint";
 import { Theme } from "theme.slint";
-import { App, DeviceView, FlowAddress, FlowConfirmation, FlowSetup, PropRow } from "state.slint";
+import { App, DeviceView, FlowAddress, FlowConfirmation, FlowSetup, FlowUsb, PropRow } from "state.slint";
 import { Button, NumberField, Panel, SelectableText, Toggle } from "widgets.slint";
 import { Picker, PropList } from "props.slint";
 
@@ -151,6 +151,11 @@ component MeterLimits inherits VerticalLayout {
     }
 }
 
+component UsbWarning inherits Label {
+    color: Theme.warning;
+    text: @tr("Drawing more than 500 mA can damage the mainboard’s USB header. Coldplate cannot check how much current the connection can supply.");
+}
+
 component Confirmation inherits VerticalLayout {
     in property <bool> display;
     in property <bool> calibration;
@@ -158,6 +163,7 @@ component Confirmation inherits VerticalLayout {
     property <bool> checked;
     property <FlowConfirmation> confirmed;
     property <FlowAddress> address;
+    property <FlowUsb> usb;
     property <FlowConfirmation> required: App.flow-setup.confirmation;
     callback back();
     spacing: 8px;
@@ -177,6 +183,16 @@ component Confirmation inherits VerticalLayout {
         text: @tr("I have checked the alarms and affected outputs");
         on: root.checked;
         toggled(on) => { root.checked = on; }
+    }
+    if root.required == FlowConfirmation.usb-checked: Toggle {
+        text: App.demo ? @tr("I have reviewed the simulated USB settings") :
+            App.flow-setup.usb.to-permission == 1 ? @tr("I have checked the USB header’s current rating") :
+            @tr("I want to disable higher current and limit the LEDs to 500 mA");
+        on: root.confirmed == root.required;
+        toggled(on) => {
+            root.usb = App.flow-setup.usb;
+            root.confirmed = on ? root.required : FlowConfirmation.none;
+        }
     }
     if root.required == FlowConfirmation.aquabus-checked: Toggle {
         text: @tr("I have checked the bus addresses and all controllers that use this meter");
@@ -204,7 +220,7 @@ component Confirmation inherits VerticalLayout {
         Button {
             text: @tr("Apply and Save");
             enabled: root.allowed && root.confirmed == root.required && (!root.calibration || root.checked);
-            clicked => { App.apply-flow(root.confirmed, root.address); }
+            clicked => { App.apply-flow(root.confirmed, root.address, root.usb); }
         }
     }
 }
@@ -286,6 +302,7 @@ export component HighFlowSetup inherits VerticalLayout {
     property <bool> lighting: root.view == DeviceView.rgbpx;
     property <bool> display: root.view == DeviceView.display;
     property <bool> standby: root.view == DeviceView.standby;
+    property <bool> usb: root.view == DeviceView.usb-current;
     property <bool> aquabus: root.view == DeviceView.aquabus;
     property <bool> alarms: root.view == DeviceView.alarms;
     property <bool> names: root.view == DeviceView.names;
@@ -294,6 +311,7 @@ export component HighFlowSetup inherits VerticalLayout {
         !App.flow-volume.reviewing && !App.flow-volume.resetting &&
         (!root.names || App.can-name-flow) && (!root.lighting || App.can-edit-flow-rgbpx) &&
         (!root.display || App.can-edit-flow-display) && (!root.standby || App.can-edit-flow-standby) &&
+        (!root.usb || (App.can-edit-flow-usb && root.setup.usb-known)) &&
         (!root.aquabus || (App.can-edit-flow-aquabus && root.setup.address-known)) &&
         (!root.alarms || (App.can-edit-flow-alarms && root.setup.signal-known));
     property <bool> editable: root.allowed && !root.reviewing;
@@ -303,7 +321,7 @@ export component HighFlowSetup inherits VerticalLayout {
 
     if App.other-view == DeviceView.sensors: VolumeCounter { }
     Panel {
-        title: root.aquabus ? @tr("Aquabus Address") : root.standby ? @tr("Standby Triggers") : root.names ? @tr("Meter Names") : root.lighting ? @tr("Meter Lighting") : root.display ? @tr("Meter Display") : root.alarms ? @tr("Alarm Limits") : @tr("Sensor Calibration");
+        title: root.usb ? @tr("USB Current Limit") : root.aquabus ? @tr("Aquabus Address") : root.standby ? @tr("Standby Triggers") : root.names ? @tr("Meter Names") : root.lighting ? @tr("Meter Lighting") : root.display ? @tr("Meter Display") : root.alarms ? @tr("Alarm Limits") : @tr("Sensor Calibration");
         if root.setup.device != "": Label { text: root.setup.device; font-weight: 600; }
         HorizontalLayout {
             spacing: 10px;
@@ -313,6 +331,7 @@ export component HighFlowSetup inherits VerticalLayout {
                     root.setup.reading ? @tr("Reading the high flow NEXT settings…") :
                     root.names && !App.can-name-flow ? @tr("Update the Coldplate service to edit names on this high flow NEXT.") :
                     !root.dirty && root.setup.problem != "" ? root.setup.problem :
+                    root.usb && !App.can-edit-flow-usb ? @tr("Update the Coldplate service to change the USB current limit.") :
                     root.aquabus && !App.can-edit-flow-aquabus ? @tr("Update the Coldplate service to change the aquabus address.") :
                     root.standby && !App.can-edit-flow-standby ? @tr("Update the Coldplate service to change standby on this high flow NEXT.") :
                     root.lighting && !App.can-edit-flow-rgbpx ? @tr("Update the Coldplate service to change the lighting on this high flow NEXT.") :
@@ -320,6 +339,8 @@ export component HighFlowSetup inherits VerticalLayout {
                     root.display && !App.can-edit-flow-display ? @tr("Update the Coldplate service to change the display of this high flow NEXT.") :
                     !App.can-calibrate-flow ? @tr("Update the Coldplate service to calibrate this high flow NEXT.") :
                     root.dirty ? @tr("Preview only. Leaving this page discards unapplied changes.") :
+                    root.usb && root.setup.saved ? @tr("USB settings read back. Save sent. Check the limit on this page.") :
+                    root.usb ? @tr("This limit applies to the LEDs. Turning off permission to exceed 500 mA also sets the limit to 500 mA.") :
                     root.aquabus && root.setup.saved ? @tr("Address read back. Save sent. Check the readings on each connected controller.") :
                     root.aquabus ? @tr("Each meter on the same bus needs a different address. USB cannot tell which devices share the bus or which addresses are free.") :
                     root.standby && root.setup.saved ? @tr("Settings read back. Save sent. Check the standby settings on this page.") :
@@ -344,6 +365,42 @@ export component HighFlowSetup inherits VerticalLayout {
                 enabled: !root.setup.reading && !App.flow-volume.reviewing && !App.flow-volume.resetting;
                 clicked => { App.read-flow(); }
             }
+        }
+        if root.usb && root.setup.device != "": VerticalLayout {
+            spacing: 10px;
+            Label {
+                text: !root.setup.usb-known ?
+                    @tr("Unsupported USB settings on the meter (permission flag {0}, limit {1} mA). Coldplate will leave them unchanged.", root.setup.usb.from-permission, root.setup.usb.from-limit) :
+                    root.setup.usb.from-permission == 1 ?
+                    @tr("On the meter: more than 500 mA allowed, limit {} mA", root.setup.usb.from-limit) :
+                    @tr("On the meter: more than 500 mA blocked, limit 500 mA");
+                color: root.setup.usb-known ? Theme.text : Theme.warning;
+                font-weight: 600;
+            }
+            if root.setup.usb-known && App.can-edit-flow-usb: VerticalLayout {
+                spacing: 10px;
+                Toggle {
+                    text: @tr("Allow more than 500 mA");
+                    enabled: root.editable;
+                    on: root.setup.usb.to-permission == 1;
+                    toggled(on) => { App.edit-flow("system.usb-over-limit", on ? "1" : "0"); }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 12px;
+                    Label { text: @tr("LED current limit"); }
+                    Picker {
+                        width: 140px;
+                        label: @tr("LED current limit");
+                        enabled: root.editable && root.setup.usb.to-permission == 1;
+                        choices: ["500 mA", "600 mA", "700 mA", "800 mA", "900 mA", "1000 mA", "1100 mA", "1200 mA",
+                            "1300 mA", "1400 mA", "1500 mA", "1600 mA", "1700 mA", "1800 mA", "1900 mA", "2000 mA"];
+                        choice: (root.setup.usb.to-limit - 500) / 100;
+                        chosen(index) => { App.edit-flow("system.usb-current", "\{500 + index * 100}"); }
+                    }
+                }
+            }
+            if !root.dirty: UsbWarning { }
         }
         if root.aquabus && root.setup.device != "": VerticalLayout {
             spacing: 10px;
@@ -493,6 +550,7 @@ export component HighFlowSetup inherits VerticalLayout {
         title: root.reviewing ? @tr("Confirm Changes") : @tr("Pending Changes");
         Label { text: root.setup.device; font-weight: 600; }
         Label { text: root.setup.changes; }
+        if root.usb: UsbWarning { }
         if root.setup.standby-alarms != "": VerticalLayout {
             spacing: 8px;
             Label { text: @tr("Alarm Actions and Signal Output"); font-weight: 600; }

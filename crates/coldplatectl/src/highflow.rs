@@ -15,9 +15,10 @@ use clap::Subcommand;
 use coldplate_device::hidraw;
 use coldplate_device::highflow::{HighFlow, SAVE_DELAY};
 use coldplate_i18n::{tr, trf};
-use coldplate_ipc::highflow::Volume;
+use coldplate_ipc::highflow::{UsbLimits, Volume};
 use coldplate_proto::highflow::{
-    Alarms, Difference, NameSlot, Names, Setting, Settings, Status, alarms_firing_at_once,
+    Alarms, Difference, NameSlot, Names, Setting, Settings, Status, USB_SPEC_LIMIT,
+    alarms_firing_at_once,
 };
 use coldplate_proto::versions;
 
@@ -85,7 +86,7 @@ pub enum Command {
         #[arg(long)]
         no_save: bool,
         /// Confirm alarm actions and signal wiring for a JSON backup.
-        /// With raw reports, accept power, standby and immediate alarm risks
+        /// With raw reports, accept power, USB current, standby and immediate alarm risks
         #[arg(long)]
         force: bool,
         /// Write bytes Coldplate does not know from a file that is not this
@@ -317,6 +318,9 @@ fn status(serial: Option<&str>) -> CommandResult {
 }
 
 fn shown(setting: Setting, raw: i32) -> String {
+    if setting == Setting::UsbOverLimit && !setting.accepts(raw) {
+        return trf("unknown value {0}", &[&raw]);
+    }
     match setting.unit() {
         "" => setting.format(raw),
         unit => format!("{} {unit}", setting.format(raw)),
@@ -371,6 +375,33 @@ fn noted_byte(offset: usize) -> Option<String> {
         0x298 | 0x299 => Some(tr("power damping, from HighFlowNext's notes")),
         _ => None,
     }
+}
+
+fn check_usb(before: &Settings, after: &Settings, preview: bool) -> CommandResult {
+    if !UsbLimits::changed(before, after) {
+        return Ok(());
+    }
+    let target = UsbLimits::read(after).ok_or_else(|| {
+        tr("Use a USB current limit from 500 to 2000 mA in steps of 100. Set system.usb-over-limit to on or off. Above 500 mA it must be on. Nothing written.")
+    })?;
+    if UsbLimits::read(before).is_none() {
+        if target.over_limit {
+            return Err(tr("The meter has unknown USB current settings. Only system.usb-over-limit=off with system.usb-current=500 can replace them. Nothing written.").into());
+        }
+        print(&wrapped(&tr(
+            "The original USB current settings are unknown. Coldplate cannot restore them.",
+        )))?;
+    }
+    if target.over_limit && i32::from(target.milliamps) == USB_SPEC_LIMIT {
+        print(&wrapped(&tr(
+            "The limit is 500 mA, but permission to exceed it is on.",
+        )))?;
+    } else if preview && target.over_limit {
+        print(&wrapped(&tr(
+            "A limit above 500 mA can damage the USB header. Coldplate cannot check the power supply. Applying this change requires --force.",
+        )))?;
+    }
+    Ok(())
 }
 
 fn check_address(before: &Settings, after: &Settings) -> CommandResult {
@@ -485,6 +516,7 @@ fn set(
     }
     print(&list_differences(&differences))?;
     check_address(&before, &after)?;
+    check_usb(&before, &after, false)?;
     review.write(&mut device, &before, &after, keep, force, save)
 }
 
@@ -622,6 +654,7 @@ fn restore(
     }
     print(&text)?;
     check_address(&current, &wanted)?;
+    check_usb(&current, &wanted, !flags.apply)?;
     if !flags.apply {
         if current.standby_affects_alarms(&wanted) {
             let status = device.verified_status(&found, STATUS_TIMEOUT)?;

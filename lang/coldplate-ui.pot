@@ -276,6 +276,10 @@ msgstr ""
 msgid "A hotkey does things from anywhere: it loads a global profile, runs the action of an input value or puts an overview page on the desktop. On Linux the desktop owns the keyboard: Coldplate asks it for these key combinations, the desktop asks you to confirm them, and from then on they are the desktop's. Which keys they are on can be changed in its shortcut settings, where they are listed under Coldplate."
 msgstr ""
 
+#: crates/coldplatectl/src/highflow.rs
+msgid "A limit above 500 mA can damage the USB header. Coldplate cannot check the power supply. Applying this change requires --force."
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 msgid "A log holds at most {n} value."
 msgid_plural "A log holds at most {n} values."
@@ -810,6 +814,20 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 msgid "Allow changes to selected profiles and inputs"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Allow more than 500 mA"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow.rs
+msgid ""
+"Allow more than 500 mA  {0} → {1}\n"
+"LED current limit  {2} mA → {3} mA"
+msgstr ""
+
+#: crates/coldplate-ipc/src/highflow.rs
+msgid "Allow more than 500 mA from USB before choosing a higher limit."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/standby.rs
@@ -3846,6 +3864,10 @@ msgctxt "renderer"
 msgid "Drawing"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Drawing more than 500 mA can damage the mainboard’s USB header. Coldplate cannot check how much current the connection can supply."
+msgstr ""
+
 #. a note under the switch for drives on the Service page; drivetemp is the name of a
 #. kernel driver, kept as it is
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -5610,6 +5632,10 @@ msgid "I have checked that only a compatible fan is connected to this output"
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
+msgid "I have checked the USB header’s current rating"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
 msgid "I have checked the alarms and affected outputs"
 msgstr ""
 
@@ -5622,7 +5648,15 @@ msgid "I have disconnected the meter’s signal cable"
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
+msgid "I have reviewed the simulated USB settings"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
 msgid "I have reviewed the simulated alarm actions"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "I want to disable higher current and limit the LEDs to 500 mA"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -6198,6 +6232,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "LED controller {0} · {1}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "LED current limit"
 msgstr ""
 
 #: crates/coldplate-ui/ui/rgbpx-page.slint
@@ -7760,6 +7798,7 @@ msgid "October"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
+#: crates/coldplate-ui/src/controller/highflow.rs
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
@@ -7804,6 +7843,7 @@ msgstr ""
 
 #. the label of the days of the week a condition holds on: "On: Mon Tue Wed"
 #: crates/coldplate-ui/src/controller/aquaero.rs
+#: crates/coldplate-ui/src/controller/highflow.rs
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
@@ -7846,6 +7886,14 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 msgid "On during alarm"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "On the meter: more than 500 mA allowed, limit {} mA"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "On the meter: more than 500 mA blocked, limit 500 mA"
 msgstr ""
 
 #. the input at which a hysteresis block turns 1
@@ -9768,6 +9816,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/highflow.rs
 msgid "Review the alarm actions and confirm the signal output before applying this change."
+msgstr ""
+
+#: crates/coldplate-ipc/src/highflow.rs
+msgid "Review the current and new USB limits and permissions before applying this change."
 msgstr ""
 
 #: crates/coldplate-ipc/src/highflow.rs
@@ -12391,6 +12443,10 @@ msgstr ""
 msgid "The last {0} status reports of the OCTO show no value for software sensors Coldplate sends values to ({1}). Fans that follow them run at fallback power."
 msgstr ""
 
+#: crates/coldplatectl/src/highflow.rs
+msgid "The limit is 500 mA, but permission to exceed it is on."
+msgstr ""
+
 #: crates/coldplatectl/src/homeassistant.rs
 msgid "The limits must be numbers."
 msgstr ""
@@ -12451,6 +12507,14 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/highflow.rs
 msgid "The meter has an unknown aquabus address. Coldplate will leave it unchanged."
+msgstr ""
+
+#: crates/coldplate-ipc/src/highflow.rs
+msgid "The meter has an unsupported USB current setting. Coldplate will leave it unchanged."
+msgstr ""
+
+#: crates/coldplatectl/src/highflow.rs
+msgid "The meter has unknown USB current settings. Only system.usb-over-limit=off with system.usb-current=500 can replace them. Nothing written."
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
@@ -12531,6 +12595,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "The notification is taken away after the display time; with 0 it is left until it is dismissed. An Error is critical for the desktop, the other categories are normal."
+msgstr ""
+
+#: crates/coldplatectl/src/highflow.rs
+msgid "The original USB current settings are unknown. Coldplate cannot restore them."
 msgstr ""
 
 #. a line of the event log
@@ -13509,6 +13577,10 @@ msgstr ""
 msgid "This is the Flatpak, and the AppImage of Coldplate ran on this computer too."
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "This limit applies to the LEDs. Turning off permission to exceed 500 mA also sets the limit to 500 mA."
+msgstr ""
+
 #. {0} is a date with the time of day
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "This log begins {0}. The service writes it, also while this window is closed."
@@ -14029,6 +14101,14 @@ msgstr ""
 msgid "US gallons"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app.slint
+msgid "USB Current"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "USB Current Limit"
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "USB ID"
 msgstr ""
@@ -14051,6 +14131,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
 msgid "USB port {}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "USB settings read back. Save sent. Check the limit on this page."
 msgstr ""
 
 #. {0} is a D5 NEXT reading such as pump speed.
@@ -14206,6 +14290,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Unsaved Lighting"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Unsupported USB settings on the meter (permission flag {0}, limit {1} mA). Coldplate will leave them unchanged."
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero/edits.rs
@@ -14364,6 +14452,10 @@ msgid "Update the Coldplate service to change the D5 NEXT fan settings."
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
+msgid "Update the Coldplate service to change the USB current limit."
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
 msgid "Update the Coldplate service to change the aquabus address."
 msgstr ""
 
@@ -14464,7 +14556,7 @@ msgid "Use Previous ({})"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Use Sensors for calibration, Alarms for limits and actions, Display for pages and units, Standby for triggers and actions, Aquabus for the address, RGBpx for lighting and Names for channel labels."
+msgid "Use Sensors for calibration, Alarms for limits and actions, Display for pages and units, Standby for triggers and actions, Aquabus for the address, USB Current for the LED current limit, RGBpx for lighting and Names for channel labels."
 msgstr ""
 
 #. a button: use on this computer the settings last used on another one
@@ -14479,6 +14571,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Use a Coldplate JSON backup for the same device, firmware and profile. Previewing it changes nothing on the device."
+msgstr ""
+
+#: crates/coldplatectl/src/highflow.rs
+msgid "Use a USB current limit from 500 to 2000 mA in steps of 100. Set system.usb-over-limit to on or off. Above 500 mA it must be on. Nothing written."
 msgstr ""
 
 #: crates/coldplate-ipc/src/d5next/backup.rs
@@ -16332,6 +16428,10 @@ msgstr ""
 #. printed by coldplatectl after "controller:"; {0} is an id such as 0x0012
 #: crates/coldplatectl/src/aquaero.rs
 msgid "unknown id {0}"
+msgstr ""
+
+#: crates/coldplatectl/src/highflow.rs
+msgid "unknown value {0}"
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero/edits.rs
