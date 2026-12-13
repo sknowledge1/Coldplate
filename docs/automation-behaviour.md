@@ -258,6 +258,10 @@ Empty fields mark missing readings. A dash marks a deleted value.
 Gaps can mean the service stopped or storage fell behind. Reload an
 analysis chart for new readings. Lines can cross missing readings.
 
+In Analysis and on overview charts, match a USB reading’s short code
+to its folder under **This computer**. A series keeps the name you
+give it. CSV and XML exports keep the full names.
+
 ## Automatic exports
 
 Export to shared memory or a file. Use an absolute path or `~/`.
