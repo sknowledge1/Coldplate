@@ -4,9 +4,11 @@ use coldplate_i18n::{tr, trf, trn};
 
 use super::setting::{KNOWN_SETUP_BITS, Layout, Setting, setup};
 use super::{
-    Fan, LedController, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, SingleColour, TemperatureSensor,
+    Fan, LedController, Lighting, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, SingleColour,
+    TemperatureSensor,
 };
 use crate::checksum::{report_checksum_is_valid, seal_report};
+use crate::octo::LedRecord;
 
 pub(crate) const STRUCTURE_VERSION: u16 = 3;
 pub(crate) const STRUCTURE_VERSION_OFFSET: usize = 0x01;
@@ -163,12 +165,44 @@ impl Settings {
             None if SingleColour::from_record(&current).is_some() => SingleColour::empty_slot(),
             _ => return None,
         };
+        Some(self.with_led(led, &replacement))
+    }
+
+    pub fn with_copy(
+        &self,
+        led: LedController,
+        from: LedController,
+        first_led: u8,
+        led_count: u8,
+    ) -> Option<Self> {
+        let source = self.led(from);
+        let effect = Lighting::for_copy(&source)?;
+        let copy = LedRecord {
+            first_led,
+            led_count,
+            ..source
+        };
+        if led == from
+            || self.led(led) != SingleColour::empty_slot()
+            || Lighting::for_copy(&copy) != Some(effect)
+        {
+            return None;
+        }
+        Some(self.with_led(led, &copy))
+    }
+
+    pub fn without_copy(&self, led: LedController) -> Option<Self> {
+        self.twin(led)?;
+        Some(self.with_led(led, &SingleColour::empty_slot()))
+    }
+
+    fn with_led(&self, led: LedController, record: &LedRecord) -> Self {
         let mut after = self.clone();
         let start = super::rgbpx::base(led);
-        let bytes = replacement.to_bytes();
+        let bytes = record.to_bytes();
         after.report[start..start + bytes.len()].copy_from_slice(&bytes);
         seal_report(&mut after.report);
-        Some(after)
+        after
     }
 
     pub fn aquabus_address(&self) -> u8 {

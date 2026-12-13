@@ -116,6 +116,10 @@ Both have source `0xFFFF`, filter bytes 10 and 15 at +8/+9,
 and words 100 at +12 and +18. All remaining bytes must be zero.
 Some unused slots retain old colours and flags. Leave them alone.
 Ranges include other effects. Slot priority remains unknown.
+The samples show no slot number.
+Factory slot 8 keeps slot 4's blinking record, unused.
+[Manual §11.4](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/QUADRO_english.pdf)
+allows up to eight controllers with identical settings.
 
 #### Animated effects
 
@@ -180,6 +184,7 @@ See [selection and service use](../user-guide.md#the-command-line).
 | Window, `set`, `restore --apply` | Reject loops, reversed limits, targets or curves without sources and non-increasing curve temperatures on affected outputs. Edited LED ranges must fit. |
 | Pump risk | Any output could drive a pump. Minimum, maximum, fallback, preset or curve below 20%, or disabling hold minimum, needs `--force`. Check activated settings on mode changes and active users of calibrated inputs. Window asks for every affected output including followers. Apply to changed restore values too. |
 | Add, duplicate or remove | Service protocol 46. Change one slot alone. A duplicate adds the original range and raw HSV to an empty slot. Check the [70-byte layouts](#rgbpx) on both sides. Retain names and slot order. Undo requires the exact inverse on the same device, firmware and profile. |
+| Copy an effect | Service protocol 49. Copy a recognised switch or animation into an empty slot. Only the first LED and count may differ from the source. Removal needs a matching record with a valid range for undo. Hardware copies remain untested. |
 | JSON restore | Check device, firmware, profile, demo flag and checksum. Only known fields, preserve address. RGBpx needs matching layouts. Check source units, limits and threshold count on switches. Match flags, curves and colour count on animated effects. |
 | Raw restore | Preserve address unless `--file-address`. Same move limits, all other non-checksum bytes identical for moves. List both values for each unknown difference. Apply requires `--unknown-bytes` unless [dump matches](../user-guide.md#the-command-line). |
 | Either restore | Reject out-of-range pulses, corrections and offsets unless already present. |

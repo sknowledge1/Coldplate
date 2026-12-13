@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use coldplate_engine::readings::Source;
 use coldplate_ipc::i18n::{tr, trf, trn};
 use coldplate_ipc::quadro::{
-    AquabusReview, SlotChange, Target, changes, changes_animation, preview,
+    AquabusReview, EffectCopy, Target, changes, changes_animation, preview,
 };
 use coldplate_ipc::{Request, hex};
 use coldplate_proto::quadro::{
@@ -456,7 +456,9 @@ impl Controller {
             if address {
                 return target.previous_address(&bytes, current);
             }
-            if let Some(saved) = target.previous_slot(&bytes, current) {
+            if let Some(saved) = target.previous_slot(&bytes, current)
+                && lighting::slot_changes(app, current, &saved).is_some()
+            {
                 return Some(saved);
             }
         }
@@ -469,7 +471,7 @@ impl Controller {
             return None;
         }
         if lighting::changed_slot(previous).is_some() {
-            return (slots && SlotChange::between(current, &previous.before).is_some())
+            return (slots && lighting::slot_changes(app, current, &previous.before).is_some())
                 .then(|| previous.before.clone());
         }
         if lighting
@@ -519,12 +521,18 @@ impl Controller {
             app.set_only_lighting(true);
             app.set_review_outputs(ModelRc::default());
             app.set_setup_review(lighting::slot_summary(edit, led).join("\n").into());
-            if !app.get_can_change_quadro_slot() {
+            if !app.get_can_copy_quadro_effects()
+                && EffectCopy::between(&edit.before, &edit.after).is_some()
+            {
+                app.set_setup_error(
+                    tr("Update the Coldplate service to duplicate or remove this effect.").into(),
+                );
+            } else if !app.get_can_change_quadro_slot() {
                 app.set_setup_error(
                     tr("Update the Coldplate service to add, duplicate or remove a single colour.")
                         .into(),
                 );
-            } else if SlotChange::between(&edit.before, &edit.after).is_none() {
+            } else if lighting::slot_changes(app, &edit.before, &edit.after).is_none() {
                 app.set_setup_error(
                     trf(
                         "Keep LED controller {0} within LEDs 1 to 90.",
@@ -849,13 +857,13 @@ impl Controller {
             }
             (vec![review.change()], Some(review))
         } else if lighting::changed_slot(edit).is_some() {
-            let Some(slot) = SlotChange::between(&edit.before, &edit.after) else {
+            let Some(changes) = lighting::slot_changes(&app, &edit.before, &edit.after) else {
                 return;
             };
-            if view != DeviceView::Rgbpx || !app.get_can_change_quadro_slot() || allow_low {
+            if view != DeviceView::Rgbpx || allow_low {
                 return;
             }
-            (slot.changes(), None)
+            (changes, None)
         } else {
             let changes = changes(&edit.before, &edit.after);
             if (!app.get_can_edit_quadro_effects() && changes_animation(&edit.before, &edit.after))
