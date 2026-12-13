@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::quadro::{SlotChange, overlaps};
-use coldplate_proto::octo::{Hsv, LedRecord};
+use coldplate_ipc::quadro::{SlotChange, check_led, overlaps};
+use coldplate_proto::octo::{Hsv, LedRecord, STRIP_LEDS};
 use coldplate_proto::quadro::{
     LedColour, LedController, LedField, LedThreshold, Lighting, Setting, Settings, SingleColour,
 };
@@ -72,6 +72,11 @@ pub(super) fn change(from: Hsv, to: Hsv) -> String {
 
 pub(super) fn changed_slot(edit: &Edit) -> Option<LedController> {
     LedController::all().find(|&led| edit.before.led(led).effect != edit.after.led(led).effect)
+}
+
+fn can_place(app: &App, edit: &Edit, led: LedController) -> bool {
+    changed_slot(edit).is_none_or(|pending| pending == led && app.get_can_change_quadro_slot())
+        && check_led(&edit.after, led).is_ok()
 }
 
 fn new_colour(settings: &Settings) -> SingleColour {
@@ -327,13 +332,57 @@ impl Controller {
                 lights.rows.set_row_data(led.index(), row);
             }
             if led.index() == app.get_light_index() as usize {
+                let movable = can_place(app, edit, led);
+                app.set_quadro_led_capacity(if movable { STRIP_LEDS } else { 0 });
                 let mut rows = editor(app, edit, led, &record);
-                if changed_slot(edit).is_none() {
+                if changed_slot(edit).is_none() || movable {
                     rows.extend(overlaps(settings, [led]).iter().map(|line| note_row(line)));
                 }
                 sync_props(&lights.controls, rows);
             }
         }
+    }
+
+    pub(in crate::controller) fn place_light(
+        &mut self,
+        session: i32,
+        index: i32,
+        first: i32,
+        count: i32,
+    ) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let app = window.global::<App>();
+        if self.quadro.view != Some(DeviceView::Rgbpx)
+            || session != self.quadro.query as i32
+            || index != app.get_light_index()
+            || !app.get_can_edit_setup()
+            || !app.get_can_light_quadro()
+            || app.get_saving_setup()
+        {
+            return;
+        }
+        let (Some(edit), Some(led)) = (&mut self.quadro.edit, LedController::new(index as usize))
+        else {
+            return;
+        };
+        if !can_place(&app, edit, led) {
+            return;
+        }
+        let mut updated = edit.after.clone();
+        if updated
+            .set(Setting::Led(led, LedField::FirstLed), first)
+            .is_err()
+            || updated
+                .set(Setting::Led(led, LedField::LedCount), count)
+                .is_err()
+            || check_led(&updated, led).is_err()
+        {
+            return;
+        }
+        edit.after = updated;
+        self.show_setup(&app);
     }
 
     pub(in crate::controller) fn edit_light(&mut self, index: i32, field: &str, text: &str) {
