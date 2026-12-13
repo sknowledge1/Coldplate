@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::i18n::{tr, trc, trf};
 use coldplate_ipc::quadro::{SlotChange, check_led, overlaps};
 use coldplate_proto::octo::{Hsv, LedRecord, STRIP_LEDS};
 use coldplate_proto::quadro::{
@@ -10,7 +10,8 @@ use slint::{Color, ComponentHandle, Model, ModelRc, VecModel};
 
 use super::{Controller, Edit};
 use crate::controller::props::{
-    button_row, colour_row, note_row, number_row, picker_row, refusing, switch_row, sync_props,
+    button_row, colour_row, note_row, number_row, picker_row, refusing, slider_row, switch_row,
+    sync_props,
 };
 use crate::controller::rgbpx::shown_colour;
 use crate::pages::palette::Colour;
@@ -30,23 +31,38 @@ impl Lights {
     }
 }
 
-fn label(field: LedField) -> String {
+fn label(field: LedField, effect: Option<Lighting>) -> String {
     match field {
         LedField::FirstLed => tr("First LED"),
         LedField::LedCount => tr("Number of LEDs"),
+        LedField::Speed => trc("LED effect", "Speed"),
+        LedField::Smoothing => tr("Smoothness"),
+        LedField::ChangeSpeed => tr("Colour change speed"),
+        LedField::Width => tr("Width"),
+        LedField::Range => tr("Colour range"),
         LedField::Blink => tr("Blink"),
         LedField::Fade => tr("Fade between colours"),
         LedField::BySource => tr("Brightness follows the source"),
         LedField::Source => tr("Data source"),
         LedField::Threshold(t) => trf("Threshold {0}", &[&t.number()]),
         LedField::Hue(c) | LedField::Saturation(c) | LedField::Value(c) => {
-            trf("Colour {0}", &[&c.number()])
+            match (effect, c.index()) {
+                (Some(Lighting::Single), _) => tr("Colour"),
+                (Some(Lighting::Switch { .. }), 0) => tr("Below the first threshold"),
+                (Some(Lighting::Switch { .. }), i) => trf("From threshold {0}", &[&i]),
+                (Some(Lighting::Scanner | Lighting::Blinking { .. }), 0) => tr("Background"),
+                (Some(Lighting::Scanner | Lighting::Blinking { .. }), i) => {
+                    trf("Colour {0}", &[&i])
+                }
+                _ => trf("Colour {0}", &[&c.number()]),
+            }
         }
     }
 }
 
-pub(super) fn description(led: LedController, field: LedField) -> String {
-    trf("LED controller {0} · {1}", &[&led.number(), &label(field)])
+pub(super) fn description(led: LedController, field: LedField, settings: &Settings) -> String {
+    let name = label(field, Lighting::of(&settings.led(led)));
+    trf("LED controller {0} · {1}", &[&led.number(), &name])
 }
 
 pub(super) fn colour(setting: Setting) -> Option<(LedController, LedColour)> {
@@ -74,8 +90,13 @@ pub(super) fn changed_slot(edit: &Edit) -> Option<LedController> {
     LedController::all().find(|&led| edit.before.led(led).effect != edit.after.led(led).effect)
 }
 
+fn can_edit(app: &App, effect: Lighting) -> bool {
+    !effect.animated() || app.get_can_edit_quadro_effects()
+}
+
 fn can_place(app: &App, edit: &Edit, led: LedController) -> bool {
     changed_slot(edit).is_none_or(|pending| pending == led && app.get_can_change_quadro_slot())
+        && Lighting::of(&edit.after.led(led)).is_some_and(|effect| can_edit(app, effect))
         && check_led(&edit.after, led).is_ok()
 }
 
@@ -151,6 +172,12 @@ fn editor(app: &App, edit: &Edit, led: LedController, record: &LedRecord) -> Vec
             "Coldplate cannot edit this effect, source or range yet. Its settings will stay as they are.",
         ))];
     };
+    if !can_edit(app, effect) {
+        return vec![note_row(&tr(
+            "Update the Coldplate service to edit this QUADRO lighting effect.",
+        ))];
+    }
+    let label = |field| label(field, Some(effect));
     let number = |field: LedField, value: i32, min: i32, max: i32| {
         refusing(number_row(
             &field.to_string(),
@@ -161,10 +188,25 @@ fn editor(app: &App, edit: &Edit, led: LedController, record: &LedRecord) -> Vec
             (min.into(), max.into()),
         ))
     };
+    let first = i32::from(record.first_led) + 1;
+    let count = i32::from(record.led_count);
+    let (last_first, longest) = if effect.animated() {
+        (STRIP_LEDS + 1 - count, STRIP_LEDS + 1 - first)
+    } else {
+        (STRIP_LEDS, STRIP_LEDS)
+    };
     let mut rows = vec![
-        number(LedField::FirstLed, i32::from(record.first_led) + 1, 1, 90),
-        number(LedField::LedCount, record.led_count.into(), 1, 90),
+        number(LedField::FirstLed, first, 1, last_first),
+        number(LedField::LedCount, count, 1, longest),
     ];
+    for &(field, index, min, max) in effect.parameters() {
+        rows.push(slider_row(
+            &field.to_string(),
+            &label(field),
+            record.parameters[index].into(),
+            (min, max),
+        ));
+    }
     if let Lighting::Switch {
         flow,
         low,
@@ -209,23 +251,11 @@ fn editor(app: &App, edit: &Edit, led: LedController, record: &LedRecord) -> Vec
             ));
         }
     }
-    for (i, &colour) in record
-        .colours
-        .iter()
-        .take(effect.thresholds() + 1)
-        .enumerate()
-    {
-        let name = if effect == Lighting::Single {
-            tr("Colour")
-        } else if i == 0 {
-            tr("Below the first threshold")
-        } else {
-            trf("From threshold {0}", &[&i])
-        };
+    for c in LedColour::all().take(effect.colours()) {
         rows.push(colour_row(
-            &format!("colour{}", i + 1),
-            &name,
-            shown_colour(colour),
+            &format!("colour{}", c.number()),
+            &label(LedField::Hue(c)),
+            shown_colour(record.colours[c.index()]),
         ));
     }
     if effect == Lighting::Single && pending.is_none() {
@@ -312,6 +342,7 @@ impl Controller {
                 &format!("led{}", led.number()),
                 &trf("LED controller {0}", &[&led.number()]),
             );
+            let lighting = Lighting::of(&record);
             let effect = match record.effect {
                 0 if record != SingleColour::empty_slot() => tr("Unused · Stored settings"),
                 0 if app.get_can_change_quadro_slot() && edit.before == edit.after => {
@@ -320,9 +351,15 @@ impl Controller {
                 0 => tr("Unused"),
                 1 => tr("Single colour"),
                 0x12 => tr("Colour switch"),
-                code => trf("Effect {0}", &[&code]),
+                code => match lighting {
+                    Some(Lighting::ColourSequence) => tr("Colour sequence"),
+                    Some(Lighting::Scanner) => tr("Scanner"),
+                    Some(Lighting::Blinking { .. }) => tr("Blinking"),
+                    Some(Lighting::RotatingRainbow) => tr("Rotating rainbow"),
+                    _ => trf("Effect {0}", &[&code]),
+                },
             };
-            let count = Lighting::of(&record).map_or(0, |l| l.thresholds() + 1);
+            let count = lighting.map_or(0, Lighting::colours);
             let colours: Vec<_> = record
                 .colours
                 .iter()
@@ -462,17 +499,27 @@ impl Controller {
         {
             return;
         }
+        let record = edit.after.led(led);
+        let lighting = Lighting::of(&record);
+        if !matches!(field, "strips" | "brightness")
+            && lighting.is_none_or(|effect| !can_edit(&app, effect))
+        {
+            return;
+        }
         if let Some(c) = field
             .strip_prefix("colour")
             .and_then(|s| s.parse().ok())
             .and_then(LedColour::from_number)
         {
+            if c.index() >= lighting.map_or(0, Lighting::colours) {
+                return;
+            }
             let Some(rgb) = Colour::parse(text).filter(|c| c.alpha() == 255) else {
                 self.problem(&tr("Choose a colour or enter it as #RRGGBB."));
                 self.show_lighting(&app);
                 return;
             };
-            if rgb == shown_colour(edit.after.led(led).colours[c.index()]) {
+            if rgb == shown_colour(record.colours[c.index()]) {
                 return;
             }
             let mut updated = edit.after.clone();
@@ -507,6 +554,15 @@ impl Controller {
                 key
             }
         };
-        self.set_setup(&app, setting, value);
+        if lighting.is_some_and(Lighting::animated) {
+            let (first, count) = match setting {
+                Setting::Led(_, LedField::FirstLed) => (value, record.led_count.into()),
+                Setting::Led(_, LedField::LedCount) => (record.first_led.into(), value),
+                _ => return self.set_setup(&app, setting, value),
+            };
+            self.place_light(app.get_setup_session(), index, first, count);
+        } else {
+            self.set_setup(&app, setting, value);
+        }
     }
 }

@@ -13,8 +13,8 @@ use coldplate_ipc::quadro::{self, AquabusReview, SlotChange, Target};
 use coldplate_ipc::{Event, Request, SeenDevice, write_message};
 use coldplate_proto::octo::Hsv;
 use coldplate_proto::quadro::{
-    Coolant, Difference, FACTORY_FLOW_PULSES, Fan, FlowSensorChoice, LedController, NameSlot,
-    Names, PumpRisk, Setting, Settings, SingleColour, Status, pump_risk,
+    Coolant, Difference, FACTORY_FLOW_PULSES, Fan, FlowSensorChoice, LedController, Lighting,
+    NameSlot, Names, PumpRisk, Setting, Settings, SingleColour, Status, pump_risk,
 };
 use coldplate_proto::versions;
 
@@ -473,7 +473,13 @@ fn get(serial: Option<&str>, filter: Option<&str>) -> CommandResult {
                 0 => "unused".to_string(),
                 1 => "single-colour".to_string(),
                 0x12 => "colour-switch".to_string(),
-                code => format!("unknown ({code})"),
+                code => match Lighting::of(&record) {
+                    Some(Lighting::RotatingRainbow) => "rotating-rainbow".into(),
+                    Some(Lighting::Blinking { .. }) => "blinking".into(),
+                    Some(Lighting::Scanner) => "scanner".into(),
+                    Some(Lighting::ColourSequence) => "colour-sequence".into(),
+                    _ => format!("unknown ({code})"),
+                },
             };
             writeln!(text, "{key}.effect = {name}")?;
         }
@@ -666,11 +672,14 @@ fn parse_changes(changes: &[String]) -> Result<Vec<(Setting, i32)>, Box<dyn Erro
 }
 
 fn changed(before: &Settings, wanted: &[(Setting, i32)]) -> Result<Settings, Box<dyn Error>> {
-    let mut after = before.clone();
-    for &(setting, raw) in wanted {
-        after.set(setting, raw)?;
-    }
-    Ok(after)
+    let changes = wanted
+        .iter()
+        .map(|(setting, value)| coldplate_ipc::SettingChange {
+            name: setting.to_string(),
+            value: *value,
+        })
+        .collect::<Vec<_>>();
+    Ok(quadro::preview(before, &changes)?.settings)
 }
 
 fn feed(
@@ -818,7 +827,18 @@ fn feed(
     }
 }
 
-fn writer(enabled: bool, since: u32) -> Result<Option<crate::through::Socket>, Box<dyn Error>> {
+struct Writer {
+    socket: crate::through::Socket,
+    protocol: u32,
+}
+
+impl Writer {
+    fn since(self, since: u32) -> Option<crate::through::Socket> {
+        (self.protocol >= since).then_some(self.socket)
+    }
+}
+
+fn writer(enabled: bool) -> Result<Option<Writer>, Box<dyn Error>> {
     if !enabled {
         return Ok(None);
     }
@@ -827,18 +847,17 @@ fn writer(enabled: bool, since: u32) -> Result<Option<crate::through::Socket>, B
     };
     write_message(&mut service.writer, &Request::Subscribe)?;
     let until = Instant::now() + crate::SERVICE_TIMEOUT;
-    let mut hello = false;
+    let mut hello = None;
     loop {
         match service.next(until)? {
-            Event::Hello { protocol, .. } if protocol < since => {
-                return Ok(None);
-            }
-            Event::Hello { .. } => hello = true,
-            Event::Service { .. } if !hello => {
-                return Err("the Coldplate service did not report its protocol version".into());
-            }
+            Event::Hello { protocol, .. } => hello = Some(protocol),
             Event::Service { settings, .. } => {
-                return Ok(settings.monitor.quadro.then_some(service));
+                let protocol =
+                    hello.ok_or("the Coldplate service did not report its protocol version")?;
+                return Ok(settings.monitor.quadro.then_some(Writer {
+                    socket: service,
+                    protocol,
+                }));
             }
             Event::Failed { message } => return Err(crate::refusal(&message)),
             _ => {}
@@ -949,7 +968,7 @@ fn single_colour(
     edit: ColourEdit,
     apply: bool,
 ) -> CommandResult {
-    let mut service = writer(true, coldplate_ipc::QUADRO_SINGLE_COLOUR_SINCE)?.ok_or(
+    let mut service = writer(true)?.and_then(|w| w.since(coldplate_ipc::QUADRO_SINGLE_COLOUR_SINCE)).ok_or(
         "start or update the Coldplate service and enable QUADRO monitoring to change RGBpx slots",
     )?;
     let until = Instant::now() + crate::SERVICE_TIMEOUT;
@@ -1073,7 +1092,7 @@ fn address_warning(review: AquabusReview) -> String {
     )
 }
 
-fn write_address(
+fn write_checked(
     device: &mut Quadro,
     found: &hidraw::Found,
     status: &Status,
@@ -1111,7 +1130,12 @@ fn write_address(
         })
     };
     write().map_err(|error| {
-        format!("{error}\n{}", tr("The address change is unconfirmed. Read the QUADRO again and check cooling before retrying.")).into()
+        let warning = if before.aquabus_address() != after.aquabus_address() {
+            tr("The address change is unconfirmed. Read the QUADRO again and check cooling before retrying.")
+        } else {
+            tr("The lighting change is unconfirmed. Read the QUADRO again before retrying.")
+        };
+        format!("{error}\n{warning}").into()
     })
 }
 
@@ -1145,7 +1169,11 @@ fn set(
     } else {
         coldplate_ipc::QUADRO_EDITS_SINCE
     };
-    let mut writer = writer(save && keep == Keep::Copy, since)?;
+    let service = writer(save && keep == Keep::Copy)?;
+    let old_effects = service
+        .as_ref()
+        .is_some_and(|w| w.protocol < coldplate_ipc::QUADRO_EFFECTS_SINCE);
+    let mut writer = service.and_then(|w| w.since(since));
     let serial = &found.serial;
     let access = if writer.is_some() {
         Access::ReadOnly
@@ -1175,6 +1203,9 @@ fn set(
         Some(_) => before.clone(),
         None => changed(&before, &wanted)?,
     };
+    if old_effects && quadro::changes_animation(&before, &after) {
+        return Err("update the Coldplate service to edit this QUADRO RGBpx effect".into());
+    }
     if after == before {
         return print("The device already holds these values. Nothing written.\n");
     }
@@ -1224,11 +1255,12 @@ fn set(
         crate::written_by_service()?;
     } else {
         keep_before_write(keep, "quadro", device.path(), before.as_report(), false)?;
-        if aquabus_review.is_some() {
-            return write_address(&mut device, &found, &status, &before, &after, save);
+        if aquabus_review.is_some() || quadro::changes_animation(&before, &after) {
+            write_checked(&mut device, &found, &status, &before, &after, save)?;
+        } else {
+            device.write_settings(&after)?;
+            finish_write(&device, save)?;
         }
-        device.write_settings(&after)?;
-        finish_write(&device, save)?;
     }
     match baseline {
         Some(baseline) => check_followed(&mut device, &baseline, &watched, save),
@@ -1254,7 +1286,8 @@ fn name(serial: Option<&str>, names: &[String], keep: Keep) -> CommandResult {
         }
     }
     let found = selected(serial)?;
-    let mut writer = writer(keep == Keep::Copy, coldplate_ipc::QUADRO_NAMES_SINCE)?;
+    let mut writer =
+        writer(keep == Keep::Copy)?.and_then(|w| w.since(coldplate_ipc::QUADRO_NAMES_SINCE));
     let serial = &found.serial;
     let access = if writer.is_some() {
         Access::ReadOnly
@@ -1513,9 +1546,9 @@ fn restore(serial: Option<&str>, file: &Path, flags: RestoreFlags) -> CommandRes
         current.as_report(),
         false,
     )?;
-    if address != 0 {
+    if address != 0 || quadro::changes_animation(&current, &wanted) {
         let status = expected.as_ref().ok_or("missing QUADRO status")?;
-        return write_address(&mut device, &found, status, &current, &wanted, flags.save);
+        return write_checked(&mut device, &found, status, &current, &wanted, flags.save);
     }
     if let Some(status) = &expected
         && portable

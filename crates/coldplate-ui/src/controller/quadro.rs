@@ -6,7 +6,9 @@ use std::collections::{HashMap, HashSet};
 
 use coldplate_engine::readings::Source;
 use coldplate_ipc::i18n::{tr, trf, trn};
-use coldplate_ipc::quadro::{AquabusReview, SlotChange, Target, changes, preview};
+use coldplate_ipc::quadro::{
+    AquabusReview, SlotChange, Target, changes, changes_animation, preview,
+};
 use coldplate_ipc::{Request, hex};
 use coldplate_proto::quadro::{
     Coolant, CurvePoint, FACTORY_FLOW_PULSES, Fan, FlowSensorChoice, FlowSensorType, LedField,
@@ -75,7 +77,7 @@ fn source(index: i32) -> String {
     }
 }
 
-fn description(setting: Setting) -> String {
+fn description(setting: Setting, settings: &Settings) -> String {
     use Setting::*;
     let (fan, label) = match setting {
         Mode(f) => (f, tr("Controller")),
@@ -103,7 +105,7 @@ fn description(setting: Setting) -> String {
         FlowCorrection => return tr("Flow correction"),
         LedBrightness => return tr("Strip brightness"),
         LedStripsEnabled => return tr("RGBpx strip"),
-        Led(led, field) => return lighting::description(led, field),
+        Led(led, field) => return lighting::description(led, field, settings),
     };
     trf("Fan {0} · {1}", &[&fan.number(), &label])
 }
@@ -173,7 +175,7 @@ fn difference_lines(
                     value(d.setting, d.to, fahrenheit, after)
                 )
             };
-            Some(format!("{}   {change}", description(d.setting)))
+            Some(format!("{}   {change}", description(d.setting, after)))
         })
         .collect()
 }
@@ -463,6 +465,9 @@ impl Controller {
             .undo
             .get(target)
             .filter(|e| e.after == *current)?;
+        if !app.get_can_edit_quadro_effects() && changes_animation(current, &previous.before) {
+            return None;
+        }
         if lighting::changed_slot(previous).is_some() {
             return (slots && SlotChange::between(current, &previous.before).is_some())
                 .then(|| previous.before.clone());
@@ -540,7 +545,10 @@ impl Controller {
             &edit.after,
         ));
         if !list.is_empty() {
-            if !app.get_can_light_quadro() && list.iter().any(|d| d.setting.is_lighting()) {
+            if (!app.get_can_light_quadro() && list.iter().any(|d| d.setting.is_lighting()))
+                || (!app.get_can_edit_quadro_effects()
+                    && changes_animation(&edit.before, &edit.after))
+            {
                 app.set_setup_error(
                     tr("Update the Coldplate service to change QUADRO lighting.").into(),
                 );
@@ -728,6 +736,12 @@ impl Controller {
             return Ok(());
         };
         let restored = target.restore(bytes, &edit.before)?;
+        if !app.get_can_edit_quadro_effects() && changes_animation(&edit.before, &restored.settings)
+        {
+            return Err(tr(
+                "Update the Coldplate service to change QUADRO lighting.",
+            ));
+        }
         let same = restored.settings == edit.before;
         edit.after = restored.settings;
         self.show_setup(&app);
@@ -843,10 +857,14 @@ impl Controller {
             }
             (slot.changes(), None)
         } else {
-            if edit.before.aquabus_address() != edit.after.aquabus_address() {
+            let changes = changes(&edit.before, &edit.after);
+            if (!app.get_can_edit_quadro_effects() && changes_animation(&edit.before, &edit.after))
+                || !preview(&edit.before, &changes)
+                    .is_ok_and(|review| review.settings == edit.after)
+            {
                 return;
             }
-            (changes(&edit.before, &edit.after), None)
+            (changes, None)
         };
         if window.get_page() != crate::Page::OtherDevice
             || app.get_other_view() != view
