@@ -251,6 +251,11 @@ pub enum Request {
     ShareScreen {
         on: bool,
     },
+    SetSoundInput {
+        led: u8,
+        slot: u8,
+        source: SoundSource,
+    },
     SetSoundSource {
         led: u8,
         source: SoundSource,
@@ -307,7 +312,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 21;
+pub const PROTOCOL: u32 = 22;
+pub const OCTO_SOUND_INPUTS_SINCE: u32 = 22;
 pub const OCTO_SCREEN_SINCE: u32 = 21;
 pub const HIGH_FLOW_VOLUME_SINCE: u32 = 20;
 pub const HIGH_FLOW_NAMES_SINCE: u32 = 19;
@@ -582,6 +588,8 @@ pub enum Event {
     },
     SoundSources {
         sources: Vec<SoundSource>,
+        #[serde(default)]
+        extra: Vec<[SoundSource; 3]>,
     },
     DeviceChanged {
         notice: Option<ChangedNotice>,

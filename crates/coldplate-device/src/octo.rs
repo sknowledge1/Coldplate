@@ -267,7 +267,7 @@ impl OctoBulk {
         self.interface.bulk_out(BULK_OUT_ENDPOINT, packet, timeout)
     }
 
-    pub fn send_sound(&self, levels: &[u8; LedController::COUNT]) -> io::Result<()> {
+    pub fn send_sound(&self, levels: &[[u8; 4]; LedController::COUNT]) -> io::Result<()> {
         self.interface.bulk_out(
             BULK_OUT_ENDPOINT,
             &sound_packet(levels),

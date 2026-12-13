@@ -142,14 +142,11 @@ pub fn screen_packet(
 
 const SOUND_SELECTOR: u8 = 0x0A;
 const SOUND_PACKET_LEN: usize = 51;
-const SOUND_SLOT_LEN: usize = 4;
 
-pub fn sound_packet(levels: &[u8; LedController::COUNT]) -> [u8; SOUND_PACKET_LEN] {
+pub fn sound_packet(levels: &[[u8; 4]; LedController::COUNT]) -> [u8; SOUND_PACKET_LEN] {
     let mut packet = [0u8; SOUND_PACKET_LEN];
     packet[0] = SOUND_SELECTOR;
-    for (controller, level) in levels.iter().enumerate() {
-        packet[1 + SOUND_SLOT_LEN * controller] = *level;
-    }
+    packet[1..SOUND_PACKET_LEN - 2].copy_from_slice(levels.as_flattened());
     let checksum = crc16_usb(&packet[1..SOUND_PACKET_LEN - 2]);
     packet[SOUND_PACKET_LEN - 2..].copy_from_slice(&checksum.to_be_bytes());
     packet
@@ -297,20 +294,29 @@ mod tests {
 
     #[test]
     fn builds_the_sound_packets_recorded_from_the_windows_software() {
-        let mut levels = [0u8; LedController::COUNT];
+        let mut levels = [[0u8; 4]; LedController::COUNT];
         assert_eq!(
             hex_of(&sound_packet(&levels)),
             format!("0a{}00aa", "00".repeat(48))
         );
-        levels[0] = 0xE1;
+        levels[0][0] = 0xE1;
         assert_eq!(
             hex_of(&sound_packet(&levels)),
             format!("0ae1{}ad67", "00".repeat(47))
         );
-        levels = [0xE1, 0xE1, 0, 0xEC, 0xEC, 0, 0xE1, 0, 0, 0, 0, 0];
+        levels = [0xE1, 0xE1, 0, 0xEC, 0xEC, 0, 0xE1, 0, 0, 0, 0, 0].map(|level| [level, 0, 0, 0]);
         let recorded = "0ae1000000e100000000000000ec000000ec00000000000000\
                         e1000000000000000000000000000000000000000000000072ff";
         assert_eq!(hex_of(&sound_packet(&levels)), recorded);
+
+        levels.fill([0; 4]);
+        levels[0][0] = 0xff;
+        levels[1][3] = 0xff;
+        levels[2] = [0, 0, 0xff, 0xe1];
+        assert_eq!(
+            hex_of(&sound_packet(&levels)),
+            format!("0aff000000000000ff0000ffe1{}7b82", "00".repeat(36))
+        );
     }
 
     #[test]

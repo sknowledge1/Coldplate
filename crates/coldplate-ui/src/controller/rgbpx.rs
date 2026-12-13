@@ -151,12 +151,15 @@ fn brightness_raw(percent: f64) -> i32 {
     (percent * 2.55 + 1e-9).floor().clamp(0.0, 255.0) as i32
 }
 
-fn sound_parts(record: &LedRecord, effect: Effect, rows: &mut Vec<PropRow>) {
-    let count = match effect {
-        Effect::SoundFlash | Effect::SoundSlider => 4,
-        Effect::SoundShift => 2,
-        _ => return,
-    };
+fn sound_parts(
+    record: &LedRecord,
+    effect: Effect,
+    rows: &mut Vec<PropRow>,
+    picker: impl Fn(usize) -> Option<PropRow>,
+) {
+    if effect == Effect::SoundBars {
+        return;
+    }
     let parameter = |i: usize, name: &str, bounds| {
         slider_row(
             &format!("p{i}"),
@@ -182,9 +185,13 @@ fn sound_parts(record: &LedRecord, effect: Effect, rows: &mut Vec<PropRow>) {
             record.flag(1),
         ));
     }
-    for part in 1..=count {
+    for (i, &slot) in effect.sound_slots().iter().enumerate() {
+        let part = i + 1;
         // i18n: one part of a sound effect on an LED strip, numbered from 1
         rows.push(heading_row(&trf("Effect {0}", &[&part])));
+        if let Some(row) = picker(slot) {
+            rows.push(row);
+        }
         rows.push(colour_row(
             &format!("colour{part}"),
             &tr("Colour"),
@@ -873,7 +880,15 @@ impl Controller {
         choices
     }
 
-    fn sound_source(&self, controller: LedController) -> SoundSource {
+    fn sound_source(&self, controller: LedController, slot: usize) -> SoundSource {
+        if slot > 0 {
+            return self
+                .sound_extra
+                .get(controller.index())
+                .and_then(|extra| extra.get(slot - 1))
+                .copied()
+                .unwrap_or(SoundSource::None);
+        }
         self.sound_sources
             .get(controller.index())
             .copied()
@@ -887,31 +902,44 @@ impl Controller {
         effect: Effect,
         rows: &mut Vec<PropRow>,
     ) {
-        sound_parts(record, effect, rows);
-        // i18n: a heading on the LED controller of a sound effect
-        rows.push(heading_row(&tr("Sound")));
-        if !self.can_send_sound {
+        let picker = |slot: usize| {
+            if !self.can_send_sound || (slot != 0 && !self.can_set_inputs) {
+                return None;
+            }
+            let current = self.sound_source(controller, slot);
+            let choices = self.sound_choices(current);
+            let filters = &self.play.service.audio.filters;
+            let names: Vec<String> = choices.iter().map(|choice| choice.name(filters)).collect();
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
+            Some(picker_row(
+                &format!("sound-input{slot}"),
+                // i18n: what an LED controller of a sound effect follows: both channels, one of them or a filter of the audio analysis
+                &trc("sound effect", "Follows"),
+                &names,
+                choices
+                    .iter()
+                    .position(|choice| *choice == current)
+                    .unwrap_or(0),
+            ))
+        };
+        sound_parts(record, effect, rows, picker);
+        if effect == Effect::SoundBars {
+            // i18n: a heading on the LED controller of a sound effect
+            rows.push(heading_row(&tr("Sound")));
+        }
+        if !self.can_send_sound || (effect != Effect::SoundBars && !self.can_set_inputs) {
             rows.push(note_row(&tr(
-                "This service cannot send sound to the device. Update and restart the Coldplate \
-                 service.",
+                "Update and restart the Coldplate service to choose all sound inputs.",
             )));
+        }
+        if !self.can_send_sound {
             return;
         }
-        let current = self.sound_source(controller);
-        let choices = self.sound_choices(current);
-        let filters = &self.play.service.audio.filters;
-        let names: Vec<String> = choices.iter().map(|choice| choice.name(filters)).collect();
-        let names: Vec<&str> = names.iter().map(String::as_str).collect();
-        rows.push(picker_row(
-            "sound-source",
-            // i18n: what an LED controller of a sound effect follows: both channels, one of them or a filter of the audio analysis
-            &trc("sound effect", "Follows"),
-            &names,
-            choices
-                .iter()
-                .position(|choice| *choice == current)
-                .unwrap_or(0),
-        ));
+        if effect == Effect::SoundBars
+            && let Some(row) = picker(0)
+        {
+            rows.push(row);
+        }
         if !self.play.service.audio.enabled {
             rows.push(note_row(&tr(
                 "The audio analysis is off, so the device gets no sound.",
@@ -920,7 +948,11 @@ impl Controller {
                 "sound-audio-on",
                 &tr("Switch On the Audio Analysis"),
             ));
-        } else if current == SoundSource::None {
+        } else if effect
+            .sound_slots()
+            .iter()
+            .all(|&slot| self.sound_source(controller, slot) == SoundSource::None)
+        {
             rows.push(note_row(&tr(
                 "With none chosen, Coldplate sends this controller no sound.",
             )));
@@ -1160,8 +1192,21 @@ impl Controller {
                 }
                 return;
             }
-            "sound-source" => {
-                let current = self.sound_source(controller);
+            key if key.starts_with("sound-input") => {
+                let Some(slot) = key
+                    .strip_prefix("sound-input")
+                    .and_then(|s| s.parse::<usize>().ok())
+                else {
+                    return;
+                };
+                if !record
+                    .known_effect()
+                    .is_some_and(|effect| effect.sound_slots().contains(&slot))
+                    || (slot != 0 && !self.can_set_inputs)
+                {
+                    return;
+                }
+                let current = self.sound_source(controller, slot);
                 let Some(source) = whole
                     .and_then(|place| usize::try_from(place).ok())
                     .and_then(|place| self.sound_choices(current).get(place).copied())
@@ -1169,13 +1214,17 @@ impl Controller {
                     return;
                 };
                 if source != current {
-                    self.send(
-                        Request::SetSoundSource {
-                            led: controller.number() as u8,
+                    let led = controller.number() as u8;
+                    let request = if slot == 0 {
+                        Request::SetSoundSource { led, source }
+                    } else {
+                        Request::SetSoundInput {
+                            led,
+                            slot: slot as u8,
                             source,
-                        },
-                        Awaiting::Lighting,
-                    );
+                        }
+                    };
+                    self.send(request, Awaiting::Lighting);
                 }
                 return;
             }

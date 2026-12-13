@@ -9,8 +9,8 @@ use std::time::Instant;
 use coldplate_i18n::{tr, trf};
 use coldplate_ipc::values::{self, Source, ValueInfo};
 use coldplate_ipc::{
-    APP_ID, DeviceInfo, Event, GlobalProfiles, HostSensorInfo, InputValue, OCTO_SOUND_SINCE,
-    Request, Sample, SoundSource, SpeedScaleAction, hex, write_message,
+    APP_ID, DeviceInfo, Event, GlobalProfiles, HostSensorInfo, InputValue, OCTO_SOUND_INPUTS_SINCE,
+    OCTO_SOUND_SINCE, Request, Sample, SoundSource, SpeedScaleAction, hex, write_message,
 };
 use coldplate_proto::octo::{LedController, Names, Setting, Settings, Status};
 
@@ -312,13 +312,19 @@ pub fn sound(wanted: &[String]) -> CommandResult {
     let mut chosen = Vec::new();
     for item in wanted {
         let parsed = item.split_once('=').and_then(|(led, source)| {
-            let led = led.trim().strip_prefix("led")?.parse::<u8>().ok()?;
-            Some((led, SoundSource::from_key(source.trim())?))
+            let key = led.trim().strip_prefix("led")?;
+            let (led, input) = key.split_once('.').unwrap_or((key, "1"));
+            let input = input.parse::<usize>().ok()?.checked_sub(1)?;
+            Some((
+                led.parse::<u8>().ok()?,
+                input,
+                SoundSource::from_key(source.trim())?,
+            ))
         });
         chosen.push(parsed.ok_or_else(|| {
-            // i18n: error printed by coldplatectl sound; {0} is what was typed. Leave ledN=SOURCE, none, both, left, right and filterN as they are
+            // i18n: error printed by coldplatectl sound; {0} is what was typed. Leave ledN=SOURCE, ledN.M=SOURCE, none, both, left, right and filterN as they are
             trf(
-                "{0} is not ledN=SOURCE, with none, both, left, right or filterN as the source.",
+                "{0} is not ledN=SOURCE or ledN.M=SOURCE, with none, both, left, right or filterN as the source.",
                 &[&format!("{item:?}")],
             )
         })?);
@@ -328,9 +334,13 @@ pub fn sound(wanted: &[String]) -> CommandResult {
     let until = Instant::now() + SERVICE_TIMEOUT;
     let mut audio = None;
     let mut settings = None;
-    let sources = loop {
+    let (sources, extra) = loop {
         match service.next(until)? {
-            Event::Hello { protocol, .. } if protocol < OCTO_SOUND_SINCE => {
+            Event::Hello { protocol, .. }
+                if protocol < OCTO_SOUND_SINCE
+                    || (protocol < OCTO_SOUND_INPUTS_SINCE
+                        && chosen.iter().any(|(_, part, _)| *part != 0)) =>
+            {
                 return Err(tr(
                     "Update and restart the Coldplate service to send sound to the OCTO.",
                 )
@@ -344,14 +354,33 @@ pub fn sound(wanted: &[String]) -> CommandResult {
             Event::Device { device: None } => {
                 return Err(tr("No OCTO is connected.").into());
             }
-            Event::SoundSources { sources } => break sources,
+            Event::SoundSources { sources, extra } => break (sources, extra),
             Event::Failed { message } => return Err(refusal(&message)),
             _ => {}
         }
     };
     if !chosen.is_empty() {
-        for (led, source) in chosen {
-            service.ask(&Request::SetSoundSource { led, source })?;
+        let mut requests = Vec::new();
+        for (led, part, source) in chosen {
+            let controller = LedController::from_number(usize::from(led))
+                .ok_or_else(|| trf("There is no LED controller {0}.", &[&led]))?;
+            requests.push(if part == 0 {
+                Request::SetSoundSource { led, source }
+            } else {
+                let slot = settings
+                    .as_ref()
+                    .and_then(|s| s.led_record(controller).known_effect())
+                    .and_then(|effect| effect.sound_slots().get(part))
+                    .ok_or_else(|| tr("This sound effect has no such input."))?;
+                Request::SetSoundInput {
+                    led,
+                    slot: *slot as u8,
+                    source,
+                }
+            });
+        }
+        for request in requests {
+            service.ask(&request)?;
         }
         return Ok(());
     }
@@ -367,18 +396,24 @@ pub fn sound(wanted: &[String]) -> CommandResult {
         else {
             continue;
         };
-        let source = sources.get(controller.index()).copied().unwrap_or_default();
-        write!(
-            text,
-            "led{} {} {}",
-            controller.number(),
-            effect.key(),
-            source.key()
-        )?;
-        if let SoundSource::Filter(_) = source {
-            write!(text, " ({})", source.name(&audio.filters))?;
+        for (part, &slot) in effect.sound_slots().iter().enumerate() {
+            let source = if slot == 0 {
+                sources.get(controller.index()).copied().unwrap_or_default()
+            } else if let Some(more) = extra.get(controller.index()) {
+                more[slot - 1]
+            } else {
+                continue;
+            };
+            write!(text, "led{}", controller.number())?;
+            if part > 0 {
+                write!(text, ".{}", part + 1)?;
+            }
+            write!(text, " {} {}", effect.key(), source.key())?;
+            if let SoundSource::Filter(_) = source {
+                write!(text, " ({})", source.name(&audio.filters))?;
+            }
+            text.push('\n');
         }
-        text.push('\n');
     }
     if text.is_empty() {
         // i18n: printed by coldplatectl sound

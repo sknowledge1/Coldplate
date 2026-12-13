@@ -335,7 +335,7 @@ at the plain socket or the Flatpak's (`coldplate_ipc::socket_paths`):
 | `profile N`, `input ID=VALUE`, `hotkey` | send the window's requests (`switch-global-profile`, `set-input`, `press-hotkey`). They do what the automation is set up to do | refused |
 | `profile`, `input ID`, `values`, `service` | subscribe and print what the events say, also while the service has no device open | `service` exits with 2, the others are refused |
 | `screen` | show sharing and areas, start, stop or set an area through protocol 21 | refused |
-| `sound` | print the sound sources, or send `set-sound-source`, to a service with protocol 17 and an OCTO | refused |
+| `sound` | OCTO inputs from protocol 17, extra inputs from 22 | refused |
 | `homeassistant on`, `off`, `new-key`, `other-networks` | send the window's requests (`set-home-assistant`, `new-home-assistant-key`), to a service whose `hello` names protocol 3 or later (`HOME_ASSISTANT_SINCE`). They need no device | refused |
 | `homeassistant pairing`, `status` | ask for the pairing string, or print the `home-assistant` event; neither needs a device. `status` prints no key | `status` exits with 2, `pairing` is refused |
 | `override` | needs the bulk interface free | drop queued reports and check the starting values twice. Restore them only if the same OCTO still holds the requested overrides. A restart or a drop in uptime stops all writes |
@@ -593,14 +593,14 @@ and video page.
 |---|---|
 | Sender | `crates/coldplate-engine/src/session/sound.rs` sends an OCTO the levels its sound effects follow, in [packet `0x0A`](devices/octo-protocol.md#sound-selector-0x0a) |
 | Which controllers | each with Sound flash, bars, slider or shift and a sound source other than none |
-| Sound source | both channels, the left, the right or a filter; both unless chosen. Kept per serial number and controller in `led_sound` of `engine.toml`. It is no device setting, so profiles, backups and imports leave it alone |
-| Level of a channel or both | 255 × (1 + peak / 45 dB) of the sample peak since the last analysis, rounded down; for both, the peak of the channels' mean |
-| Level of a filter | its percentage × 2.55, rounded |
+| Inputs | Per serial and controller in `led_sound`. First defaults to both channels, others to none. Shift uses Flash inputs 1 and 3. Only visible inputs stream. Profiles and backups leave sources alone |
+| Level | Channel or mean peak over 45 dB, or filter percentage, scaled to 255 |
+| Trigger | Approximate gain for volume, a 160 ms pulse for filter changes of at least 20 steps |
 | Sound older than 250 ms | silence |
 | Pace | every 32 ms; after 49 packets of zeros, every 620 ms until a level is above 0 again. The wait for a status report ends early when a packet is due |
 | Nothing sent | with the audio analysis off, in safe mode, while the computer sleeps, or without such a controller |
 | Letting go | one packet of zeros, if the last one held a level, when the last such controller goes, the analysis stops, the computer sleeps or the service stops |
-| Requests | `set-sound-source` from protocol 17 (`OCTO_SOUND_SINCE`); a filter must exist. `sound-sources` gives one source per controller |
+| Requests | `set-sound-source` for input 1, `set-sound-input` by slot from protocol 22. Filters must exist |
 | A failed send | Allow 32 ms per send. Log the first failure and retry in five seconds. Keep the OCTO open and save before sleep |
 
 ## The window shows changes before they are confirmed
@@ -777,7 +777,7 @@ choice keeps a second service away.
 
 | What | Where in `Documents/Coldplate` |
 |---|---|
-| Service configuration, including QUADRO sources in `quadro_feeds` from settings version 7 and sound sources in `led_sound` from version 8 and screen areas in `led_screen` from version 9 | `settings/engine.toml` |
+| Service settings. Version 7 added `quadro_feeds`, 8 `led_sound`, 9 `led_screen`. Version 10 expands each sound source to four slots | `settings/engine.toml` |
 | Automation (inputs, graphs, global profiles, hotkeys), with the settings version | `settings/automation.json` |
 | E-mail and MQTT accounts, the web page's password, and Home Assistant's key and switches per computer's mark, readable by the user only | `settings/accounts.json` |
 | An untouched copy of settings from a newer Coldplate | `settings/newer-settings/` |
