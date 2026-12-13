@@ -59,7 +59,7 @@ impl LeakShield {
         let mut matching = nodes.iter().filter(|f| {
             f.product_id == USB_PRODUCT_ID
                 && serial.is_none_or(|s| f.serial == s)
-                && interface_protocol(&f.hid) == Some(0)
+                && f.interface_protocol() == Some(0)
         });
         let found = matching
             .next()
@@ -102,7 +102,7 @@ impl LeakShield {
         let mut nodes: Vec<PathBuf> = hidraw::nodes(USB_VENDOR_ID)?
             .into_iter()
             .filter(|found| found.product_id == USB_PRODUCT_ID)
-            .filter(|found| interface_protocol(&found.hid) == Some(0))
+            .filter(|found| found.interface_protocol() == Some(0))
             .filter_map(|found| found.node)
             .collect();
         nodes.sort();
@@ -139,12 +139,6 @@ impl LeakShield {
     pub fn read_status(&mut self, timeout: Duration) -> Result<Status, Error> {
         Status::parse(&self.read_status_report(timeout)?).map_err(Error::Status)
     }
-}
-
-fn interface_protocol(hid: &Path) -> Option<u8> {
-    let interface = fs::canonicalize(hid).ok()?.parent()?.to_path_buf();
-    let text = fs::read_to_string(interface.join("bInterfaceProtocol")).ok()?;
-    u8::from_str_radix(text.trim(), 16).ok()
 }
 
 pub struct LeakShieldFeed {

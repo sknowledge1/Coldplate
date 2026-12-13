@@ -293,6 +293,9 @@ enum Command {
     /// Commands for the D5 NEXT (not yet tested on real hardware)
     #[command(name = "d5next")]
     D5Next {
+        /// USB serial number from Device Details. Required with several D5 NEXT pumps
+        #[arg(long)]
+        serial: Option<String>,
         #[command(subcommand)]
         command: d5next::Command,
     },
@@ -511,7 +514,7 @@ fn main() -> ExitCode {
             with_serial,
         }),
         Command::Quadro { command, serial } => quadro::run(command, serial.as_deref()),
-        Command::D5Next { command } => d5next::run(command),
+        Command::D5Next { serial, command } => d5next::run(serial.as_deref(), command),
         Command::Highflow { command, serial } => highflow::run(command, serial.as_deref()),
         Command::Farbwerk360 { serial, command } => farbwerk360::run(serial.as_deref(), command),
         Command::Aquaero { command } => aquaero::run(command),
@@ -602,12 +605,9 @@ fn writes(command: &Command) -> bool {
 
 fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
     use coldplate_device::{
-        aquaero::Aquaero, d5next::D5Next, farbwerk360::Farbwerk360, highflow::HighFlow,
-        quadro::Quadro,
+        aquaero::Aquaero, farbwerk360::Farbwerk360, highflow::HighFlow, quadro::Quadro,
     };
-    use coldplate_proto::{
-        aquaero as aq, d5next as d5, farbwerk360 as fw, highflow as hf, quadro as qd,
-    };
+    use coldplate_proto::{aquaero as aq, farbwerk360 as fw, highflow as hf, quadro as qd};
 
     let family = |name: &'static str,
                   find: fn() -> io::Result<Vec<PathBuf>>,
@@ -626,12 +626,6 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
         Quadro::find,
         qd::STATUS_REPORT_ID,
         qd::STATUS_REPORT_MIN_LEN,
-    );
-    let d5next = family(
-        "D5 NEXT",
-        D5Next::find,
-        d5::STATUS_REPORT_ID,
-        d5::STATUS_REPORT_MIN_LEN,
     );
     let highflow = family(
         "high flow NEXT",
@@ -682,9 +676,6 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
             _ if writing => quadro,
             _ => return None,
         },
-        Command::D5Next {
-            command: d5next::Command::Get { .. } | d5next::Command::Dump { .. },
-        } => d5next,
         Command::Highflow { command, .. } => match command {
             highflow::Command::Get { .. }
             | highflow::Command::Dump { .. }

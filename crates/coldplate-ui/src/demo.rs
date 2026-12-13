@@ -527,6 +527,43 @@ const LINUX_DEVICES: [(u16, &str, &str); 4] = [
     ),
 ];
 
+fn demo_pump() -> coldplate_proto::d5next::Status {
+    use coldplate_proto::d5next::{ChannelStatus, Status};
+    Status {
+        firmware: 1019,
+        power_cycles: 273,
+        supply_12v_centivolts: 1208,
+        supply_5v_centivolts: 504,
+        coolant_centidegrees: Some(2820),
+        flow_decilitres_per_hour: Some(1245),
+        software_sensors: [
+            Some(4100),
+            Some(3800),
+            Some(2250),
+            None,
+            None,
+            None,
+            None,
+            None,
+        ],
+        pump: ChannelStatus {
+            rpm: 2840,
+            power_centipercent: 6050,
+            power_centiwatts: 714,
+            voltage_centivolts: 1202,
+            current_milliamps: 594,
+        },
+        fan: ChannelStatus {
+            rpm: 1120,
+            power_centipercent: 4250,
+            power_centiwatts: 154,
+            voltage_centivolts: 1200,
+            current_milliamps: 128,
+        },
+        alarm_word: Some(0),
+    }
+}
+
 fn demo_shield() -> coldplate_proto::leakshield::Status {
     coldplate_proto::leakshield::Status {
         serial: (0, 2),
@@ -591,7 +628,7 @@ fn linux_readings() -> impl Iterator<Item = (usize, &'static str, &'static str, 
             Some(2820),
         ),
         (1, "fan1", tr_later("Pump Speed"), Unit::Rpm, Some(284000)),
-        (1, "fan2", tr_later("Fan Speed"), Unit::Rpm, Some(0)),
+        (1, "fan2", tr_later("Fan Speed"), Unit::Rpm, Some(112000)),
         (1, "power1", tr_later("Pump Power"), Unit::Watt, Some(714)),
         (1, "in0", tr_later("Pump Voltage"), Unit::Volt, Some(1202)),
         (1, "curr1", tr_later("Pump Current"), Unit::Ampere, Some(59)),
@@ -696,6 +733,12 @@ fn host_sensors(
     .chain(
         boards
             .then(|| coldplate_engine::leakshield::sensors(LINUX_DEVICES[0].1))
+            .into_iter()
+            .flatten(),
+    )
+    .chain(
+        boards
+            .then(|| coldplate_engine::d5next::sensors(LINUX_DEVICES[1].1))
             .into_iter()
             .flatten(),
     )
@@ -1469,6 +1512,7 @@ impl Device {
                 self.shield.flow_decilitres_per_hour = None;
             }
             host.extend(coldplate_engine::leakshield::values(Some(&self.shield)));
+            host.extend(coldplate_engine::d5next::values(Some(&demo_pump())));
         }
         host.extend(clock);
         self.session.speed_inputs(

@@ -22,9 +22,10 @@ All multi-byte numbers are big-endian. Offsets count from the report ID byte.
 
 ## What Coldplate does with it
 
-`coldplatectl d5next status`, `get` and `dump` only read.
-The window shows Linux sensor readings. [#60](https://github.com/sknowledge1/Coldplate/issues/60)
-tracks readings and settings. Coldplate writes nothing to this pump.
+Sensors falls back to Linux when USB reports stop.
+`coldplatectl d5next` takes `--serial NUMBER` before `status`, `get` or `dump`.
+[#60](https://github.com/sknowledge1/Coldplate/issues/60) tracks readings and settings.
+Coldplate writes nothing to this pump.
 
 - The D5 NEXT is a pump. A wrong write can stop the coolant.
 - open-aqua first had the pump's and fan's offsets wrong (its issue #1,
@@ -47,12 +48,15 @@ Interrupt IN, about once a second. **reported**
 | 158 bytes (`0x9E`), firmware 1019 | out-of-tree driver notes, LibreHardwareMonitor, liquidctl |
 | 118 bytes | open-aqua; the kernel driver's least length, ending with the pump's speed |
 
-Coldplate takes any report of at least 118 bytes.
+The service needs a unique matching USB serial and at least 118 bytes.
+`dump` can save a shorter report with a matching serial number.
+Keep these files private.
 
 | Offset | Size | Meaning | Source |
 |---|---|---|---|
+| `0x03`, `0x05` | 2 each | two halves of the serial number, each printed as five decimal digits | kernel driver, `serial_number_show` |
 | `0x0D` | 2 | firmware version | all |
-| `0x18` | 4 | number of power-ups; Coldplate does not show it | kernel driver |
+| `0x18` | 4 | number of power-ups | kernel driver |
 | `0x37` | 2 | +12 V supply, 0.01 V | kernel driver, LibreHardwareMonitor, liquidctl |
 | `0x39` | 2 | +5 V supply, 0.01 V | the same |
 | `0x3F` + 2n | 2 | software sensor n (0..7), 0.01 °C, signed; `0x7FFF` or `0x8000` = no value | open-aqua |
@@ -61,7 +65,7 @@ Coldplate takes any report of at least 118 bytes.
 | `0x5B` | 2 | the same value as `0x59` with a flow sensor on the fan connector; `0` in the firmware 1019 example. What it means is **open** | out-of-tree driver's pull request 106 and example report; the driver does not read it |
 | `0x5F` | 10 | fan output, see below | open-aqua |
 | `0x6C` | 10 | pump, see below | open-aqua |
-| `0x8B` | 4 | alarm word. Bits: 0 +12 V, 1 +5 V, 2 fan short circuit, 3 fan over-current, 4 pump speed, 8 flow, 9 water temperature, 10 fan speed (**reported**). `status` prints it raw when the report has at least 143 bytes | PR 76 |
+| `0x8B` | 4 | alarm word. Bits: 0 +12 V, 1 +5 V, 2 fan short circuit, 3 fan over-current, 4 pump speed, 8 flow, 9 water temperature, 10 fan speed (**reported**). Sensors and `status` show the word and possible meanings from 143 bytes on | PR 76 |
 
 Pump and fan, from their offset:
 

@@ -319,6 +319,13 @@ pub fn unlisted_software_sensors(
 }
 
 pub fn measured_decimals(id: &str, unit: Unit) -> usize {
+    if id.starts_with("d5next/") {
+        return match unit {
+            Unit::Rpm | Unit::Number | Unit::Milliampere => 0,
+            Unit::LitrePerHour => 1,
+            _ => 2,
+        };
+    }
     if id.starts_with("quadro/") || id.starts_with("aquaero/") || id.starts_with("leakshield/") {
         return match unit {
             Unit::Rpm | Unit::Number => 0,

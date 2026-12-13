@@ -50,6 +50,12 @@ impl Found {
             .map_or(&self.usb_interface, |(device, _)| device)
     }
 
+    pub(crate) fn interface_protocol(&self) -> Option<u8> {
+        let device = fs::canonicalize(&self.hid).ok()?;
+        let text = fs::read_to_string(device.parent()?.join("bInterfaceProtocol")).ok()?;
+        u8::from_str_radix(text.trim(), 16).ok()
+    }
+
     fn same_device(&self, other: &Found) -> bool {
         (!self.usb_interface.is_empty() && self.usb_device() == other.usb_device())
             || (self.product_id == other.product_id

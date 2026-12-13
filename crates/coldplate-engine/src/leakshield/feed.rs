@@ -231,7 +231,7 @@ impl Feeder {
     pub fn demo(&mut self, session: &Session, status: &mut Status, time: u64) -> bool {
         let previous = self.state();
         if session.leak_enabled() {
-            let inputs = session.leak_inputs(|_| true);
+            let inputs = session.leak_inputs(|_| true, |_| true);
             match self.next(session, &inputs, status, time, true) {
                 Ok(Some(values)) => {
                     status.pump_rpm = values.rpm.or(status.pump_rpm);

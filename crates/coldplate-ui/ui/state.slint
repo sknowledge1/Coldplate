@@ -461,6 +461,31 @@ export struct LeakFeed {
     confirmed: bool,
 }
 
+export struct D5Output {
+    speed: string,
+    output: string,
+    fraction: float,
+    power: string,
+    voltage: string,
+    current: string,
+}
+
+export struct D5Readings {
+    ready: bool,
+    coolant: string,
+    flow: string,
+    pump: D5Output,
+    fan: D5Output,
+    software: [string],
+    supply12: string,
+    supply5: string,
+    firmware: string,
+    starts: string,
+    alarms: string,
+    possible: string,
+    location: string,
+}
+
 export struct LeakReadings {
     ready: bool,
     pressure: string,
@@ -483,6 +508,7 @@ export struct LeakReadings {
 }
 
 export struct OtherDevice {
+    d5next: bool,
     leakshield: bool,
     usb-problem: string,
     expanded: bool,
@@ -649,6 +675,7 @@ export global App {
     pure callback nearest-setup-point([PlotPoint], float, float) -> int;
     pure callback setup-chart([PlotPoint], float, float) -> ChartData;
     in property <[DeviceReading]> other-readings;
+    in property <D5Readings> d5-readings;
     in property <LeakReadings> leak-readings;
     in property <bool> can-feed-leak;
     in property <LeakFeed> leak-feed;

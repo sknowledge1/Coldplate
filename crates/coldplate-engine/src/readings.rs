@@ -44,6 +44,13 @@ impl Source {
         Self::new("aquaero/".into(), "aquaero")
     }
 
+    pub fn d5next(serial: &str) -> Self {
+        Self::new(
+            format!("d5next/{}/", serial_id(serial)),
+            &format!("D5 NEXT {:08x}", coldplate_ipc::short_hash(serial)),
+        )
+    }
+
     pub fn leakshield(serial: &str) -> Self {
         let id = serial_id(serial);
         Self::new(

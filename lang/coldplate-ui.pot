@@ -139,7 +139,10 @@ msgstr ""
 msgid "10 min"
 msgstr ""
 
+#: crates/coldplate-engine/src/d5next.rs
 #: crates/coldplate-engine/src/readings.rs
+#: crates/coldplate-proto/src/d5next.rs
+#: crates/coldplate-ui/ui/d5next.slint
 msgid "12 V supply"
 msgstr ""
 
@@ -150,6 +153,12 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "30 min"
+msgstr ""
+
+#: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplate-proto/src/d5next.rs
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "5 V supply"
 msgstr ""
 
 #. how often a chart is read anew: every five minutes
@@ -644,6 +653,11 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/alarms-page.slint
 msgid "Alarm when the fan has power but no speed"
+msgstr ""
+
+#: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Alarm word"
 msgstr ""
 
 #. printed by coldplatectl d5next status; {0} is a number in hexadecimal such as 0x00000200
@@ -1430,10 +1444,6 @@ msgstr ""
 msgid "Cannot put the page on the desktop: {0}"
 msgstr ""
 
-#: crates/coldplate-engine/src/leakshield.rs
-msgid "Cannot read the LEAKSHIELD. {0}"
-msgstr ""
-
 #. {0} is the system or report error
 #: crates/coldplate-engine/src/quadro.rs
 msgid "Cannot read the QUADRO names: {0}"
@@ -1457,6 +1467,10 @@ msgstr ""
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-engine/src/session/writes.rs
 msgid "Cannot read the profile: {0}"
+msgstr ""
+
+#: crates/coldplate-engine/src/usb_readings.rs
+msgid "Cannot read {0}. {1}"
 msgstr ""
 
 #. {0} is a log ID, {1} what went wrong
@@ -2194,6 +2208,10 @@ msgstr ""
 msgid "Coldplate looks for new versions only as an AppImage or a Flatpak. Update this installation the way it was installed."
 msgstr ""
 
+#: crates/coldplate-device/src/d5next.rs
+msgid "Coldplate needs a unique USB serial number to tell this D5 NEXT apart."
+msgstr ""
+
 #: crates/coldplate-device/src/leakshield.rs
 msgid "Coldplate needs a unique USB serial number to tell this LEAKSHIELD apart."
 msgstr ""
@@ -2222,6 +2240,11 @@ msgstr ""
 #. a line of the event log; {0} is a device node such as /dev/hidraw3, {1} says why Coldplate sends the device nothing
 #: crates/coldplate-engine/src/session.rs
 msgid "Coldplate only listens to the OCTO at {0}: {1}."
+msgstr ""
+
+#. coldplatectl d5next --serial NUMBER is a command.
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Coldplate only reads this pump. Use coldplatectl d5next --serial NUMBER with status for readings, get for settings or dump to save the reports."
 msgstr ""
 
 #. on an aquaero's page, where its readings would be
@@ -2567,6 +2590,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/highflow.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/src/demo/highflow.rs
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Coolant"
 msgstr ""
@@ -2575,7 +2599,9 @@ msgstr ""
 msgid "Coolant Temperature"
 msgstr ""
 
+#: crates/coldplate-engine/src/d5next.rs
 #: crates/coldplate-ipc/src/highflow/alarms.rs
+#: crates/coldplate-proto/src/d5next.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
 msgid "Coolant temperature"
@@ -2750,6 +2776,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/values.rs
 #: crates/coldplate-ui/ui/app-pages.slint
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Current"
 msgstr ""
@@ -3638,6 +3665,7 @@ msgstr ""
 #. a kind of element to put on an overview page
 #: crates/coldplate-ui/src/pages/model.rs
 #: crates/coldplate-ui/ui/app.slint
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Fan"
 msgstr ""
@@ -3684,11 +3712,19 @@ msgstr ""
 msgid "Fan and pump control for water-cooled computers"
 msgstr ""
 
+#: crates/coldplate-engine/src/d5next.rs
+msgid "Fan current"
+msgstr ""
+
 #. a screen reader's name for the chart of a fan curve
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Fan curve: controller output over the temperature of the source"
+msgstr ""
+
+#: crates/coldplate-engine/src/d5next.rs
+msgid "Fan output"
 msgstr ""
 
 #. {0} is the number of a fan output
@@ -3707,9 +3743,26 @@ msgstr ""
 msgid "Fan outputs"
 msgstr ""
 
+#: crates/coldplate-proto/src/d5next.rs
+msgid "Fan overcurrent"
+msgstr ""
+
+#: crates/coldplate-engine/src/d5next.rs
+msgid "Fan power"
+msgstr ""
+
 #. coldplatectl, before it writes to a device; {0} is a list of programs such as "fan2go (pid 812)"
 #: crates/coldplatectl/src/main.rs
 msgid "Fan programs running: {0}."
+msgstr ""
+
+#: crates/coldplate-proto/src/d5next.rs
+msgid "Fan short circuit"
+msgstr ""
+
+#: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplate-proto/src/d5next.rs
+msgid "Fan speed"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
@@ -3718,6 +3771,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 msgid "Fan speed signal"
+msgstr ""
+
+#: crates/coldplate-engine/src/d5next.rs
+msgid "Fan voltage"
 msgstr ""
 
 #. what a fan output is called while it has no name
@@ -3889,6 +3946,7 @@ msgid "Filters"
 msgstr ""
 
 #. {0} is a folder of readings in the list of values.
+#: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/leakshield.rs
 msgid "Find these USB readings under “{0}” to add them to a page, a log or an automation."
 msgstr ""
@@ -3908,7 +3966,9 @@ msgstr ""
 msgid "Firmware Update"
 msgstr ""
 
+#: crates/coldplate-engine/src/d5next.rs
 #: crates/coldplate-engine/src/readings.rs
+#: crates/coldplate-ui/ui/d5next.slint
 msgid "Firmware version"
 msgstr ""
 
@@ -3951,11 +4011,14 @@ msgstr ""
 msgid "Flat"
 msgstr ""
 
+#: crates/coldplate-engine/src/d5next.rs
 #: crates/coldplate-ipc/src/highflow/alarms.rs
+#: crates/coldplate-proto/src/d5next.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/demo.rs
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/leakshield.slint
 msgid "Flow"
 msgstr ""
@@ -5362,6 +5425,10 @@ msgstr ""
 msgid "Linux supplies these readings. Find them under “{0}” to add them to a page, a log or an automation."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/leakshield.rs
+msgid "Linux · {0}"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "List in the tray menu"
 msgstr ""
@@ -6140,6 +6207,10 @@ msgstr ""
 msgid "No key was made yet."
 msgstr ""
 
+#: crates/coldplate-device/src/d5next.rs
+msgid "No matching D5 NEXT status interface was found."
+msgstr ""
+
 #: crates/coldplate-device/src/leakshield.rs
 msgid "No matching LEAKSHIELD status interface was found."
 msgstr ""
@@ -6168,6 +6239,7 @@ msgstr ""
 msgid "No peak recorded"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/leakshield.rs
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -6712,6 +6784,11 @@ msgstr ""
 msgid "Other Readings"
 msgstr ""
 
+#. {0} is a hexadecimal mask of unknown alarm bits.
+#: crates/coldplate-proto/src/d5next.rs
+msgid "Other bits {0}"
+msgstr ""
+
 #. {0} is the file with its folder
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Other programs find the file at {0}."
@@ -6734,6 +6811,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplate-ui/ui/app-pages.slint
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/widgets.slint
@@ -7140,9 +7218,15 @@ msgstr ""
 msgid "Port: {0}"
 msgstr ""
 
+#. {} lists possible meanings of the bits reported by the pump.
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Possible alarms (unconfirmed) — {}"
+msgstr ""
+
 #. a kind of block: A to the power of B
 #: crates/coldplate-ipc/src/graph.rs
 #: crates/coldplate-ui/ui/app-pages.slint
+#: crates/coldplate-ui/ui/d5next.slint
 msgid "Power"
 msgstr ""
 
@@ -7170,6 +7254,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Power Limits"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Power and Status"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
@@ -7203,6 +7291,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Power supplies and batteries"
+msgstr ""
+
+#: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Power-ups"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -7421,6 +7514,10 @@ msgstr ""
 msgid "Pulses per litre"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Pump"
+msgstr ""
+
 #: crates/coldplate-ui/src/demo.rs
 msgid "Pump Current"
 msgstr ""
@@ -7441,6 +7538,20 @@ msgstr ""
 msgid "Pump Voltage"
 msgstr ""
 
+#: crates/coldplate-engine/src/d5next.rs
+msgid "Pump current"
+msgstr ""
+
+#: crates/coldplate-engine/src/d5next.rs
+msgid "Pump output"
+msgstr ""
+
+#: crates/coldplate-engine/src/d5next.rs
+msgid "Pump power"
+msgstr ""
+
+#: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplate-proto/src/d5next.rs
 #: crates/coldplate-ui/ui/leakshield.slint
 msgid "Pump speed"
 msgstr ""
@@ -7454,6 +7565,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/leakshield.slint
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Pump speed received"
+msgstr ""
+
+#: crates/coldplate-engine/src/d5next.rs
+msgid "Pump voltage"
 msgstr ""
 
 #. a button: write the device's stored profile, given by its number, back to it
@@ -8567,6 +8682,10 @@ msgstr[1] ""
 msgid "Settings saved to {0}."
 msgstr ""
 
+#: crates/coldplate-device/src/d5next.rs
+msgid "Several D5 NEXT pumps are connected. Choose one with coldplatectl d5next --serial NUMBER."
+msgstr ""
+
 #: crates/coldplate-device/src/leakshield.rs
 msgid "Several LEAKSHIELD devices are connected. Choose one with coldplatectl leakshield --serial NUMBER."
 msgstr ""
@@ -8783,6 +8902,7 @@ msgstr ""
 msgid "Snowfall"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/quadro-names.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Software Sensors"
@@ -8803,6 +8923,10 @@ msgstr ""
 #. printed by coldplatectl aquaero status; a software sensor holds a value the computer sends; {0} is its number, {1} a temperature such as 50.00
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Software sensor {0}: {1} °C"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Software sensor {}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/backup.rs
@@ -8884,6 +9008,7 @@ msgstr ""
 #: crates/coldplate-ipc/src/values.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 #: crates/coldplate-ui/ui/app-pages.slint
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "Speed"
 msgstr ""
@@ -9322,6 +9447,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/highflow/display.rs
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Temperature"
@@ -9530,17 +9656,8 @@ msgstr ""
 msgid "The LEAKSHIELD did not report the readings sent."
 msgstr ""
 
-#: crates/coldplate-engine/src/leakshield.rs
-msgid "The LEAKSHIELD disconnected."
-msgstr ""
-
-#: crates/coldplate-engine/src/leakshield.rs
 #: crates/coldplatectl/src/leakshield.rs
 msgid "The LEAKSHIELD has no hidraw device file."
-msgstr ""
-
-#: crates/coldplate-engine/src/leakshield.rs
-msgid "The LEAKSHIELD has stopped sending status reports."
 msgstr ""
 
 #. printed by coldplatectl after the last packet of a feed
@@ -10537,6 +10654,10 @@ msgstr ""
 msgid "The sensor chip {0} took longer than half a second to answer; its values are left out for {1} s."
 msgstr ""
 
+#: crates/coldplate-device/src/d5next.rs
+msgid "The serial numbers in the D5 NEXT status report and on USB differ."
+msgstr ""
+
 #: crates/coldplate-device/src/leakshield.rs
 msgid "The serial numbers in the LEAKSHIELD status report and on USB differ."
 msgstr ""
@@ -11110,6 +11231,7 @@ msgstr ""
 #. the folder of the values that are measured in the computer itself
 #. {0} is a folder of readings in the list of values.
 #: crates/coldplate-ipc/src/values.rs
+#: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/leakshield.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "This computer"
@@ -11667,6 +11789,11 @@ msgstr ""
 msgid "USB ID"
 msgstr ""
 
+#. {0} is a D5 NEXT reading such as pump speed.
+#: crates/coldplate-ui/src/controller/leakshield.rs
+msgid "USB · {0}"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 msgid "Unavailable"
 msgstr ""
@@ -12030,6 +12157,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/values.rs
 #: crates/coldplate-ui/ui/app-pages.slint
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Voltage"
 msgstr ""
@@ -12091,6 +12219,10 @@ msgstr ""
 msgid "Wait for readings from this QUADRO before adding an overview page."
 msgstr ""
 
+#: crates/coldplate-engine/src/d5next.rs
+msgid "Wait for the D5 NEXT to finish starting."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "Wait for the OCTO to settle and check its alarms and settings."
 msgstr ""
@@ -12119,12 +12251,12 @@ msgstr ""
 msgid "Waiting for the device"
 msgstr ""
 
-#: crates/coldplate-engine/src/leakshield.rs
-msgid "Waiting for the first LEAKSHIELD status report."
-msgstr ""
-
 #: crates/coldplate-engine/src/quadro.rs
 msgid "Waiting for the first QUADRO status report."
+msgstr ""
+
+#: crates/coldplate-engine/src/usb_readings.rs
+msgid "Waiting for the first status report from {0}."
 msgstr ""
 
 #. a button: lets the port of the web page and of Home Assistant through the computer's firewall
@@ -13686,6 +13818,10 @@ msgstr ""
 msgid "{0} did not give report 0x0b: {1}"
 msgstr ""
 
+#: crates/coldplate-engine/src/usb_readings.rs
+msgid "{0} disconnected."
+msgstr ""
+
 #. {0} and {1} are file names
 #: crates/coldplate-ui/src/update.rs
 msgid "{0} does not list {1}."
@@ -13730,8 +13866,16 @@ msgstr ""
 msgid "{0} has no current value."
 msgstr ""
 
+#: crates/coldplate-engine/src/usb_readings.rs
+msgid "{0} has no hidraw device file."
+msgstr ""
+
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 msgid "{0} has no reading. This change could trigger an alarm immediately."
+msgstr ""
+
+#: crates/coldplate-engine/src/usb_readings.rs
+msgid "{0} has stopped sending status reports."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs

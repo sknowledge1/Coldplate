@@ -105,12 +105,17 @@ impl Controller {
                     index = rows.len() as i32;
                 }
                 let title = self.info(&input.id).map_or(&input.id, |info| &info.title);
-                let prefix = if input.id.starts_with("octo/") {
-                    "OCTO · "
+                let label = if input.id.starts_with("octo/") {
+                    format!("OCTO · {title}")
+                } else if input.id.starts_with("host/d5next/") {
+                    // i18n: {0} is a D5 NEXT reading such as pump speed.
+                    trf("USB · {0}", &[title])
+                } else if input.id.starts_with("host/hwmon/d5next@") {
+                    trf("Linux · {0}", &[title])
                 } else {
-                    ""
+                    title.clone()
                 };
-                rows.push(format!("{prefix}{title} · {}", input.serial).into());
+                rows.push(format!("{label} · {}", input.serial).into());
             }
             (index, rows)
         };

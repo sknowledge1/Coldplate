@@ -305,6 +305,12 @@ pub const OWN_DEVICE: &str = "device";
 
 fn other_note(product: u16) -> String {
     match product {
+        coldplate_proto::d5next::USB_PRODUCT_ID => {
+            // i18n: coldplatectl d5next --serial NUMBER is a command.
+            tr(
+                "Coldplate only reads this pump. Use coldplatectl d5next --serial NUMBER with status for readings, get for settings or dump to save the reports.",
+            )
+        }
         coldplate_proto::leakshield::USB_PRODUCT_ID => {
             // i18n: coldplatectl leakshield --serial NUMBER is a command.
             tr(
@@ -1346,6 +1352,7 @@ impl Controller {
                 let usb_id = format!("0c70:{:04x}", seen.product);
                 crate::OtherDevice {
                     expanded: previous.iter().any(|d| d.expanded && d.usb_id == usb_id && d.identity == identity),
+                    d5next: seen.product == coldplate_proto::d5next::USB_PRODUCT_ID,
                     leakshield: seen.product == coldplate_proto::leakshield::USB_PRODUCT_ID,
                     usb_problem: seen.hwmon.as_ref().map(|linux| linux.usb_problem.as_str()).unwrap_or_default().into(),
                     quadro: seen.product == coldplate_proto::quadro::USB_PRODUCT_ID,
@@ -1454,6 +1461,15 @@ impl Controller {
             .get_other_devices()
             .row_data(app.get_other_selected() as usize);
         self.follow_quadro(&app, selected.as_ref());
+        app.set_d5_readings(
+            selected
+                .as_ref()
+                .filter(|d| {
+                    d.d5next && d.usb_problem.is_empty() && self.play.service.monitor.boards
+                })
+                .and_then(|d| self.d5_readings(&d.serial))
+                .unwrap_or_default(),
+        );
         app.set_leak_readings(
             selected
                 .as_ref()
