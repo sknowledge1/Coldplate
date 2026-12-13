@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 pub(super) use coldplate_device::aquaero::change_unconfirmed as uncertain;
 use coldplate_device::aquaero::{Aquaero, FanChange};
 use coldplate_ipc::Request;
-use coldplate_ipc::aquaero::{ModeChange, PresetChange, Snapshot};
+use coldplate_ipc::aquaero::{ModeChange, PresetChange, Snapshot, TargetChange};
 use coldplate_ipc::i18n::trf;
 use coldplate_proto::aquaero::{
     Controller, OUTPUT_COUNT, OutputMode, SETTINGS_REPORT_LEN, Settings, Status,
@@ -71,6 +71,14 @@ pub(super) fn checked(request: &Request, snapshot: &Snapshot) -> Result<FanChang
                 hundredths: edit.change.hundredths,
             })
         }
+        Request::SetAquaeroTarget { edit, .. } => {
+            snapshot.check_target(*edit)?;
+            Ok(FanChange::Target {
+                index: usize::from(edit.change.output - 1),
+                pid: edit.change.pid,
+                hundredths: edit.change.hundredths,
+            })
+        }
         _ => Err(super::changed()),
     }
 }
@@ -91,6 +99,11 @@ const PRESETS: History<PresetChange> = History {
     confirmed: "preset.bin",
     reverse: reverse_preset,
 };
+const TARGETS: History<TargetChange> = History {
+    pending: "target.pending",
+    confirmed: "target.bin",
+    reverse: reverse_target,
+};
 
 fn reverse_mode(before: &Settings, current: &Settings, status: Status) -> Option<ModeChange> {
     let index = (0..OUTPUT_COUNT).find(|&i| before.mode_byte(i) != current.mode_byte(i))?;
@@ -105,8 +118,7 @@ fn reverse_mode(before: &Settings, current: &Settings, status: Status) -> Option
     })
 }
 
-fn reverse_preset(before: &Settings, current: &Settings, status: Status) -> Option<PresetChange> {
-    let model = status.writable_model().ok()?;
+fn changed_controller(before: &Settings, current: &Settings) -> Option<(usize, Controller)> {
     let old = before.controls()?;
     let now = current.controls()?;
     let index = old
@@ -114,10 +126,45 @@ fn reverse_preset(before: &Settings, current: &Settings, status: Status) -> Opti
         .iter()
         .zip(&now.outputs)
         .position(|(a, b)| a.controller != b.controller)?;
-    let Controller::Preset {
-        number: preset,
+    Some((index, old.outputs[index].controller))
+}
+
+fn reverse_target(before: &Settings, current: &Settings, status: Status) -> Option<TargetChange> {
+    let model = status.writable_model().ok()?;
+    let (
+        index,
+        Controller::Pid {
+            number: pid,
+            target: Some(hundredths),
+            ..
+        },
+    ) = changed_controller(before, current)?
+    else {
+        return None;
+    };
+    if current
+        .with_fan_target(model, index, pid, hundredths)
+        .ok()?
+        != *before
+    {
+        return None;
+    }
+    Some(TargetChange {
+        output: (index + 1) as u8,
+        pid,
         hundredths,
-    } = old.outputs[index].controller
+    })
+}
+
+fn reverse_preset(before: &Settings, current: &Settings, status: Status) -> Option<PresetChange> {
+    let model = status.writable_model().ok()?;
+    let (
+        index,
+        Controller::Preset {
+            number: preset,
+            hundredths,
+        },
+    ) = changed_controller(before, current)?
     else {
         return None;
     };
@@ -138,6 +185,7 @@ fn reverse_preset(before: &Settings, current: &Settings, status: Status) -> Opti
 pub(super) fn previous(dir: &Path, current: &Settings, status: Status, shown: &mut Snapshot) {
     shown.previous = MODES.previous(dir, current, status);
     shown.previous_preset = PRESETS.previous(dir, current, status);
+    shown.previous_target = TARGETS.previous(dir, current, status);
 }
 
 impl<C> History<C> {
@@ -203,7 +251,7 @@ pub(super) fn change(
     before: &Settings,
     change: FanChange,
     dir: &Path,
-    check: impl Fn() -> Result<(), String>,
+    check: impl Fn(Option<usize>) -> Result<(), String>,
 ) -> Result<Settings, String> {
     let stored = device.change_fan(
         status,
@@ -213,6 +261,7 @@ pub(super) fn change(
             let result = match change {
                 FanChange::Mode { .. } => MODES.keep(dir, before, after, status),
                 FanChange::Preset { .. } => PRESETS.keep(dir, before, after, status),
+                FanChange::Target { .. } => TARGETS.keep(dir, before, after, status),
             };
             result.map_err(|error| {
                 trf(
@@ -226,6 +275,7 @@ pub(super) fn change(
     match change {
         FanChange::Mode { .. } => MODES.confirm(dir),
         FanChange::Preset { .. } => PRESETS.confirm(dir),
+        FanChange::Target { .. } => TARGETS.confirm(dir),
     }
     .map_err(|error| format!("{} {error}", uncertain()))?;
     Ok(stored)
@@ -358,6 +408,43 @@ mod tests {
                     ..undo
                 })
             );
+            assert_eq!(fs::read(dir.join("original.bin")).unwrap(), bytes);
+        }
+    }
+
+    #[test]
+    fn after_restart_a_target_can_only_be_undone_to_the_exact_old_report() {
+        for hardware in [5600, 6000] {
+            let (status, blank, _) = reports(hardware, 3);
+            let mut bytes = blank.as_report().to_vec();
+            for index in 0..12 {
+                let start = 0x21C + index * 20;
+                bytes[start..start + 2].fill(0xff);
+            }
+            bytes[0x258..0x25a].copy_from_slice(&0x0047u16.to_be_bytes());
+            bytes[0x24e..0x250].copy_from_slice(&10000u16.to_be_bytes());
+            bytes[0x60e..0x610].copy_from_slice(&3500i16.to_be_bytes());
+            let before = Settings::from_report(&bytes).unwrap();
+            let after = before
+                .with_fan_target(status.model().unwrap(), 3, 8, 3250)
+                .unwrap();
+            let root = tempfile::tempdir().unwrap();
+            let dir = folder(root.path(), "demo", status);
+            TARGETS.keep(&dir, &before, &after, status).unwrap();
+            let undo = TargetChange {
+                output: 4,
+                pid: 8,
+                hundredths: 3500,
+            };
+            assert_eq!(TARGETS.previous(&dir, &after, status), Some(undo));
+            assert_eq!(TARGETS.previous(&dir, &before, status), None);
+            TARGETS.confirm(&dir).unwrap();
+            assert_eq!(TARGETS.previous(&dir, &after, status), Some(undo));
+            let mut pair = fs::read(dir.join("target.bin")).unwrap();
+            assert_eq!(PRESETS.undo(&pair, &after, status), None);
+            assert_eq!(MODES.undo(&pair, &after, status), None);
+            pair[0x610] ^= 1;
+            assert_eq!(TARGETS.undo(&pair, &after, status), None);
             assert_eq!(fs::read(dir.join("original.bin")).unwrap(), bytes);
         }
     }

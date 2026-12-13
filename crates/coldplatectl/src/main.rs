@@ -591,6 +591,7 @@ fn writes(command: &Command) -> bool {
                 aquaero::Command::Set { .. }
                     | aquaero::Command::Speed { .. }
                     | aquaero::Command::Preset { apply: Some(_), .. }
+                    | aquaero::Command::Target { apply: Some(_), .. }
             )
         }
         Command::D5Next { command, .. } => {
@@ -702,7 +703,7 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
             _ => return None,
         },
         Command::Aquaero { command } => match command {
-            aquaero::Command::Preset { .. } => return None,
+            aquaero::Command::Preset { .. } | aquaero::Command::Target { .. } => return None,
             aquaero::Command::Get | aquaero::Command::Controllers | aquaero::Command::Dump => {
                 aquaero
             }
@@ -3709,9 +3710,14 @@ mod tests {
     }
 
     #[test]
-    fn preset_writes_and_undo_require_fan_confirmation_and_go_only_through_the_service() {
-        for value in ["61.25", "previous"] {
-            let line = format!("coldplatectl aquaero preset --serial 12345-00042 32 {value}");
+    fn preset_and_target_writes_and_undo_require_fan_confirmation_through_the_service() {
+        for (command, change) in [
+            ("preset", "32 61.25"),
+            ("preset", "32 previous"),
+            ("target", "8 35.25"),
+            ("target", "8 previous"),
+        ] {
+            let line = format!("coldplatectl aquaero {command} --serial 12345-00042 {change}");
             let parse =
                 |flags: &str| Cli::try_parse_from(format!("{line} {flags}").split_whitespace());
             let preview = parse("").unwrap();

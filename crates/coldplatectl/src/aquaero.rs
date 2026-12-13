@@ -19,7 +19,7 @@ use crate::{
     keep_before_write, print,
 };
 
-mod preset;
+mod edits;
 
 const SHOWN_OFFSETS: usize = 16;
 
@@ -50,6 +50,27 @@ pub enum Command {
         #[arg(long, value_name = "CODE", requires = "confirm_fan")]
         apply: Option<String>,
         /// Confirm this preset controls only this fan, no pump, and the value is safe
+        #[arg(long, requires = "apply")]
+        confirm_fan: bool,
+    },
+    /// Review the target of a PID controller on one local temperature input
+    /// and one local fan. Requires the Coldplate service
+    Target {
+        /// USB serial number from Device Details
+        #[arg(long, value_name = "NUMBER")]
+        serial: String,
+        /// PID controller number from 1 to 8
+        #[arg(value_parser = clap::value_parser!(u16).range(1..=8))]
+        pid: u16,
+        /// Coldplate accepts 1 to 80 °C with up to two decimal places
+        /// (point or comma), or previous to undo the last change
+        #[arg(value_name = "CELSIUS|previous")]
+        value: String,
+        /// Apply the reviewed change without sending a save command
+        #[arg(long, value_name = "CODE", requires = "confirm_fan")]
+        apply: Option<String>,
+        /// Confirm this PID controls only this fan, no pump or other load,
+        /// and the target is safe
         #[arg(long, requires = "apply")]
         confirm_fan: bool,
     },
@@ -105,7 +126,14 @@ pub fn run(command: Command) -> CommandResult {
             value,
             apply,
             confirm_fan,
-        } => preset::run(&serial, preset, &value, apply.as_deref(), confirm_fan),
+        } => edits::preset(&serial, preset, &value, apply.as_deref(), confirm_fan),
+        Command::Target {
+            serial,
+            pid,
+            value,
+            apply,
+            confirm_fan,
+        } => edits::target(&serial, pid, &value, apply.as_deref(), confirm_fan),
         Command::Dump => dump(),
         Command::Set {
             changes,
@@ -708,9 +736,9 @@ fn parse_changes(changes: &[String]) -> Result<Vec<(usize, OutputMode)>, Box<dyn
             && !mistyped_output
             && (number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()))
         {
-            // i18n: {0} is a key such as preset3. Keep both commands in backticks as written.
+            // i18n: {0} is a key such as preset3. Keep commands in backticks as written.
             return Err(trf(
-                "{0} cannot be set: `aquaero set` only switches output1 to output4 between PWM and DC. Use `aquaero preset` to review a preset for one local fan through the service. Power limits, calibration and offsets are read-only. Nothing was written",
+                "{0} cannot be set: `aquaero set` only switches output1 to output4 between PWM and DC. Use `aquaero preset` or `aquaero target` to review a change for one local fan through the service. Power limits, calibration and offsets are read-only. Nothing was written",
                 &[&key],
             )
             .into());

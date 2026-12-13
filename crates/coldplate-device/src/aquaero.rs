@@ -241,7 +241,7 @@ impl Aquaero {
         before: &Settings,
         change: FanChange,
         backup: impl FnOnce(&Settings) -> Result<(), String>,
-        check: impl Fn() -> Result<(), String>,
+        check: impl Fn(Option<usize>) -> Result<(), String>,
     ) -> Result<Settings, String> {
         self.hid.hold().map_err(|e| e.to_string())?;
         change_fan(self, status, before, change, backup, check)
@@ -310,6 +310,11 @@ pub enum FanChange {
         preset: u16,
         hundredths: u16,
     },
+    Target {
+        index: usize,
+        pid: u16,
+        hundredths: i16,
+    },
 }
 
 pub fn change_unconfirmed() -> String {
@@ -317,23 +322,23 @@ pub fn change_unconfirmed() -> String {
 }
 
 trait FanPort {
-    fn fresh_status(&mut self, expected: Status) -> Result<Status, Error>;
+    fn fresh_status(&mut self, expected: Status) -> Result<Readings, Error>;
     fn settings_once(&mut self) -> Result<Settings, Error>;
     fn send_once(&mut self, report: &[u8], check: impl FnMut() -> io::Result<()>)
     -> io::Result<()>;
 }
 
 impl FanPort for Aquaero {
-    fn fresh_status(&mut self, expected: Status) -> Result<Status, Error> {
+    fn fresh_status(&mut self, expected: Status) -> Result<Readings, Error> {
         self.check_writable()?;
         let until = Instant::now() + Duration::from_millis(2500);
         while let Some(left) = until.checked_duration_since(Instant::now()) {
             match self.hid.read_input_report(Duration::ZERO)? {
-                None => return Ok(Readings::from_report(&self.read_status_report(left)?)?.status),
+                None => return Ok(Readings::from_report(&self.read_status_report(left)?)?),
                 Some(report) if report.is_empty() => break,
                 Some(report) if report.first() == Some(&STATUS_REPORT_ID) => {
-                    let queued = Readings::from_report(&report)?.status;
-                    if queued != expected {
+                    let queued = Readings::from_report(&report)?;
+                    if queued.status != expected {
                         return Ok(queued);
                     }
                 }
@@ -365,12 +370,16 @@ fn change_fan(
     before: &Settings,
     change: FanChange,
     backup: impl FnOnce(&Settings) -> Result<(), String>,
-    check: impl Fn() -> Result<(), String>,
+    check: impl Fn(Option<usize>) -> Result<(), String>,
 ) -> Result<Settings, String> {
     let model = status.writable_model().map_err(|e| e.to_string())?;
-    if status.firmware < FIRST_RUNNING || before.controls().is_none() {
+    let Some(controls) = before
+        .controls()
+        .filter(|_| status.firmware >= FIRST_RUNNING)
+    else {
         return Err(tr("Coldplate cannot write these aquaero settings."));
-    }
+    };
+    let mut input = None;
     let after = match change {
         FanChange::Mode { index, mode } => {
             if !model.can_pwm(index) {
@@ -393,17 +402,31 @@ fn change_fan(
         } => before
             .with_fan_preset(model, index, preset, hundredths)
             .map_err(|e| e.to_string())?,
+        FanChange::Target {
+            index,
+            pid,
+            hundredths,
+        } => {
+            let after = before
+                .with_fan_target(model, index, pid, hundredths)
+                .map_err(|e| e.to_string())?;
+            input = Some(usize::from(controls.targets[usize::from(pid - 1)].source));
+            after
+        }
     };
     let mut preflight = || {
-        check()?;
-        if port.fresh_status(status).map_err(|e| e.to_string())? != status
-            || port.settings_once().map_err(|e| e.to_string())? != *before
+        check(None)?;
+        let readings = port.fresh_status(status).map_err(|e| e.to_string())?;
+        if readings.status != status || port.settings_once().map_err(|e| e.to_string())? != *before
         {
             return Err(tr(
                 "The aquaero or its settings changed. Read the settings again.",
             ));
         }
-        check()
+        if input.is_some_and(|i| readings.temperatures[i].is_none()) {
+            return Err(SettingsError::TargetMissing.to_string());
+        }
+        check(None)
     };
     preflight()?;
     backup(&after)?;
@@ -411,7 +434,7 @@ fn change_fan(
     let unconfirmed = |reason: String| format!("{} {reason}", change_unconfirmed());
     let mut attempted = false;
     port.send_once(after.as_report(), || {
-        check().map_err(io::Error::other)?;
+        check(input).map_err(io::Error::other)?;
         attempted = true;
         Ok(())
     })
@@ -430,7 +453,7 @@ fn change_fan(
             "The settings read back differ from the write.",
         )));
     }
-    check().map_err(unconfirmed)?;
+    check(None).map_err(unconfirmed)?;
     Ok(stored)
 }
 
@@ -465,14 +488,14 @@ mod tests {
     use super::*;
 
     struct StandIn {
-        statuses: VecDeque<Status>,
+        statuses: VecDeque<Readings>,
         reads: VecDeque<Settings>,
         writes: Vec<Vec<u8>>,
         refuse: bool,
     }
 
     impl FanPort for StandIn {
-        fn fresh_status(&mut self, _: Status) -> Result<Status, Error> {
+        fn fresh_status(&mut self, _: Status) -> Result<Readings, Error> {
             self.statuses.pop_front().ok_or(Error::NoStatus)
         }
 
@@ -496,12 +519,17 @@ mod tests {
         }
     }
 
+    fn readings(hardware: u16) -> Readings {
+        let mut report = [0; 903];
+        report[0] = STATUS_REPORT_ID;
+        report[5..7].copy_from_slice(&STRUCTURE_VERSION.to_be_bytes());
+        report[11..13].copy_from_slice(&2104u16.to_be_bytes());
+        report[15..17].copy_from_slice(&hardware.to_be_bytes());
+        Readings::from_report(&report).unwrap()
+    }
+
     fn reviewed(hardware: u16, index: usize) -> (Status, Settings, StandIn) {
-        let status = Status {
-            structure: STRUCTURE_VERSION,
-            hardware,
-            firmware: 2104,
-        };
+        let sample = readings(hardware);
         let mut report = [0x5a; SETTINGS_REPORT_LEN];
         report[0] = SETTINGS_REPORT_ID;
         report[1..3].copy_from_slice(&STRUCTURE_VERSION.to_be_bytes());
@@ -512,12 +540,12 @@ mod tests {
         report[539 + 20 * index] = 2;
         let after = Settings::from_report(&report).unwrap();
         let port = StandIn {
-            statuses: [status; 2].into(),
+            statuses: [sample; 2].into(),
             reads: [before.clone(), before.clone(), after].into(),
             writes: Vec::new(),
             refuse: false,
         };
-        (status, before, port)
+        (sample.status, before, port)
     }
 
     #[test]
@@ -537,12 +565,12 @@ mod tests {
                     assert_eq!(target, &after);
                     Ok(())
                 },
-                || Ok(()),
+                |_| Ok(()),
             )
             .unwrap();
             assert_eq!(stored, after);
             assert_eq!(port.writes, [after.as_report()]);
-            port.statuses = [status; 2].into();
+            port.statuses = [readings(hardware); 2].into();
             port.reads = [after.clone(), after.clone(), before.clone()].into();
             let restored = change_fan(
                 &mut port,
@@ -553,11 +581,71 @@ mod tests {
                     mode: OutputMode::Dc,
                 },
                 |_| Ok(()),
-                || Ok(()),
+                |_| Ok(()),
             )
             .unwrap();
             assert_eq!(restored, before);
             assert_eq!(port.writes, [after.as_report(), before.as_report()]);
+        }
+    }
+
+    #[test]
+    fn the_pid_input_must_have_a_reading_before_and_after_backup() {
+        for hardware in [5600, 6000] {
+            let (status, settings, mut port) = reviewed(hardware, 1);
+            let mut raw = settings.as_report().to_vec();
+            for i in 0..12 {
+                raw[0x21C + 20 * i..0x21E + 20 * i].fill(0xff);
+            }
+            raw[0x230..0x232].copy_from_slice(&[0, 0x47]);
+            raw[0x224..0x228].copy_from_slice(&[0, 0, 0x27, 0x10]);
+            raw[0x60C..0x610].copy_from_slice(&[0, 3, 0x0D, 0xAC]);
+            let before = Settings::from_report(&raw).unwrap();
+            raw[0x60E..0x610].copy_from_slice(&3759i16.to_be_bytes());
+            let after = Settings::from_report(&raw).unwrap();
+            for missing in [Some(0), Some(1), Some(2), None] {
+                port.writes.clear();
+                port.statuses = [readings(hardware); 2].into();
+                if let Some(i @ 0..=1) = missing {
+                    let mut report = readings(hardware).to_report(status.firmware, hardware);
+                    report[0x6B..0x6D].copy_from_slice(&[0x7F, 0xFF]);
+                    port.statuses[i] = Readings::from_report(&report).unwrap();
+                }
+                port.reads = [before.clone(), before.clone(), after.clone()].into();
+                let mut backed_up = false;
+                let result = change_fan(
+                    &mut port,
+                    status,
+                    &before,
+                    FanChange::Target {
+                        index: 1,
+                        pid: 8,
+                        hundredths: 3759,
+                    },
+                    |target| {
+                        assert_eq!(target, &after);
+                        backed_up = true;
+                        Ok(())
+                    },
+                    |input| {
+                        if let Some(index) = input {
+                            assert_eq!(index, 3);
+                            if missing == Some(2) {
+                                return Err(SettingsError::TargetMissing.to_string());
+                            }
+                        }
+                        Ok(())
+                    },
+                );
+                assert_eq!(backed_up, missing != Some(0));
+                if missing.is_some() {
+                    assert_eq!(result, Err(SettingsError::TargetMissing.to_string()));
+                    assert!(port.writes.is_empty());
+                } else {
+                    assert_eq!(result, Ok(after.clone()));
+                    assert_eq!(port.writes, [after.as_report()]);
+                }
+            }
         }
     }
 
@@ -580,7 +668,7 @@ mod tests {
             hundredths: 6150,
         };
         for fault in [None, Some(0), Some(1), Some(2)] {
-            port.statuses = [status; 2].into();
+            port.statuses = [readings(status.hardware); 2].into();
             port.reads = [bytes.clone(), bytes.clone(), after.clone()].into();
             port.writes.clear();
             if let Some(n) = fault {
@@ -595,7 +683,7 @@ mod tests {
                     assert_eq!(target, &after);
                     Ok(())
                 },
-                || Ok(()),
+                |_| Ok(()),
             );
             if matches!(fault, Some(0 | 1)) {
                 assert!(result.is_err() && port.writes.is_empty());
@@ -631,7 +719,7 @@ mod tests {
                 mode: OutputMode::Pwm,
             },
             |_| backup,
-            || Ok(()),
+            |_| Ok(()),
         )
         .unwrap_err();
         (error, port.writes.len())
@@ -642,8 +730,8 @@ mod tests {
         let (_, sent) = failed_change(|_| {}, Err("backup failed".into()));
         assert_eq!(sent, 0);
         let blocked = |prepare: fn(&mut StandIn)| assert_eq!(failed_change(prepare, Ok(())).1, 0);
-        blocked(|port| port.statuses[1].hardware = 5600);
-        blocked(|port| port.statuses[1].firmware += 1);
+        blocked(|port| port.statuses[1].status.hardware = 5600);
+        blocked(|port| port.statuses[1].status.firmware += 1);
         blocked(|port| alter(&mut port.reads[1], 3));
     }
 

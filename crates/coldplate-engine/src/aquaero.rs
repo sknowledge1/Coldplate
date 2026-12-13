@@ -370,23 +370,22 @@ fn check_connection(
     found: &hidraw::Found,
     latest: &Latest,
     connection: &Arc<RandomState>,
-) -> Result<(), String> {
-    if still_selected(found)
-        && lock(latest)
-            .as_ref()
-            .is_some_and(|r| r.fresh() && Arc::ptr_eq(connection, &r.connection))
-    {
-        Ok(())
-    } else {
-        Err(changed())
+) -> Result<[Option<i16>; 8], String> {
+    if !still_selected(found) {
+        return Err(changed());
     }
+    lock(latest)
+        .as_ref()
+        .filter(|r| r.fresh() && Arc::ptr_eq(connection, &r.connection))
+        .map(|r| r.readings.temperatures)
+        .ok_or_else(changed)
 }
 
 fn read_settings(
     device: &mut Aquaero,
     status: Status,
     check: impl Fn() -> Result<(), String>,
-) -> Result<(Settings, bool), String> {
+) -> Result<(Settings, bool, [Option<i16>; 8]), String> {
     let descriptor = device.report_descriptor().map_err(|e| e.to_string())?;
     let length = described_length(&descriptor);
     if length != Some(SETTINGS_REPORT_LEN) {
@@ -406,7 +405,11 @@ fn read_settings(
     check()?;
     let settings = device.read_settings().map_err(|e| e.to_string())?;
     check()?;
-    Ok((settings, check_writable(&descriptor).is_ok()))
+    Ok((
+        settings,
+        check_writable(&descriptor).is_ok(),
+        live.temperatures,
+    ))
 }
 
 impl Shown {
@@ -550,6 +553,11 @@ impl Watch {
                 query,
                 edit,
             } => (serial, *query, Some(edit.review)),
+            Request::SetAquaeroTarget {
+                serial,
+                query,
+                edit,
+            } => (serial, *query, Some(edit.review)),
             _ => return Err(changed()),
         };
         let status = shown.status(serial).ok_or_else(changed)?;
@@ -610,10 +618,15 @@ impl Watch {
                     hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly)
                 })?;
                 check()?;
-                let (settings, writable) = if let Some((before, change, writer)) = write {
+                let (settings, writable, temperatures) = if let Some((before, change, writer)) =
+                    write
+                {
                     let stored =
-                        edits::change(&mut device, status, &before, change, &folder, || {
-                            check()?;
+                        edits::change(&mut device, status, &before, change, &folder, |input| {
+                            let temperatures = check()?;
+                            if input.is_some_and(|i| temperatures[i].is_none()) {
+                                return Err(SettingsError::TargetMissing.to_string());
+                            }
                             if writer.strong_count() == 0
                                 || stop.load(Ordering::Relaxed)
                                 || !connected.load(Ordering::Acquire)
@@ -622,12 +635,14 @@ impl Watch {
                             }
                             Ok(())
                         })?;
-                    (stored, true)
+                    let temperatures = check().map_err(|_| edits::uncertain())?;
+                    (stored, true, temperatures)
                 } else {
-                    read_settings(&mut device, status, check)?
+                    read_settings(&mut device, status, || check().map(|_| ()))?
                 };
                 let mut snapshot = Snapshot::read(status.into(), &settings)?;
                 snapshot.writable = writable;
+                snapshot.temperatures = Some(temperatures);
                 snapshot.revision = Some(connection.hash_one(settings.as_report()));
                 if writable {
                     edits::previous(&folder, &settings, status, &mut snapshot);
@@ -656,7 +671,7 @@ impl Watch {
                         && check_connection(&followed.found, &followed.latest, &read.connection)
                             .is_ok()
                     {
-                        Ok(read.shown)
+                        Ok(Box::new(read.shown))
                     } else if read.wrote {
                         Err(edits::uncertain())
                     } else {

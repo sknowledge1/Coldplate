@@ -1,0 +1,404 @@
+use std::error::Error;
+use std::fmt::Write as _;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use coldplate_i18n::{tr, trf};
+use coldplate_ipc::aquaero::{
+    Control, Mode, PresetChange, PresetEdit, Snapshot, TargetChange, TargetEdit, parse_preset,
+    parse_target, source_name,
+};
+use coldplate_ipc::{
+    AQUAERO_PRESET_SINCE, AQUAERO_TARGET_SINCE, AquaeroStatus, Event, HostSensorInfo, Request,
+    Sample, short_hash, values, write_message,
+};
+use coldplate_proto::aquaero::{
+    FLAG_HOLD_MINIMUM_POWER, Model, SETTINGS_REPORT_LEN, SettingsError, USB_PRODUCT_ID,
+};
+use coldplate_proto::versions;
+
+use crate::{CommandResult, SERVICE_TIMEOUT, firmware_note, print, refusal, through};
+
+const UNCONFIRMED: &str = "aquaero change unconfirmed. Check cooling and read the settings again";
+
+#[derive(Default)]
+struct Live {
+    status: Option<AquaeroStatus>,
+    sensors: Vec<HostSensorInfo>,
+    sample: Option<Sample>,
+}
+
+impl Live {
+    fn readings(&self, status: AquaeroStatus, output: u8) -> String {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).ok();
+        let Some(sample) = self.sample.as_ref().filter(|sample| {
+            self.status == Some(status)
+                && now.is_some_and(|t| t.as_secs().abs_diff(sample.time) <= 10)
+        }) else {
+            return tr("No recent fan readings.");
+        };
+        let prefix = format!("aquaero/fan{output}/");
+        let readings = self
+            .sensors
+            .iter()
+            .zip(&sample.host)
+            .filter(|(s, value)| s.id.starts_with(&prefix) && value.is_some())
+            .map(|(s, value)| values::measured_text(*value, &s.id, s.unit))
+            .collect::<Vec<_>>();
+        if readings.is_empty() {
+            tr("No recent fan readings.")
+        } else {
+            trf("Latest fan readings: {0}", &[&readings.join("  ")])
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Edit {
+    Preset(PresetEdit),
+    Target(TargetEdit),
+}
+
+fn request(
+    service: &mut through::Socket,
+    serial: &str,
+    edit: Option<Edit>,
+    live: &mut Live,
+) -> Result<Snapshot, Box<dyn Error>> {
+    let serial = serial.to_owned();
+    let query = if edit.is_some() { 2 } else { 1 };
+    let request = match edit {
+        Some(Edit::Target(edit)) => Request::SetAquaeroTarget {
+            serial: serial.clone(),
+            query,
+            edit,
+        },
+        Some(Edit::Preset(edit)) => Request::SetAquaeroPreset {
+            serial: serial.clone(),
+            query,
+            edit,
+        },
+        None => Request::ReadAquaeroSettings {
+            serial: serial.clone(),
+            query,
+        },
+    };
+    let interrupted = |error: Box<dyn Error>| -> Box<dyn Error> {
+        if edit.is_some() {
+            format!("{UNCONFIRMED}. {error}").into()
+        } else {
+            error
+        }
+    };
+    write_message(&mut service.writer, &request).map_err(|e| interrupted(e.into()))?;
+    let until = Instant::now() + Duration::from_secs(30);
+    loop {
+        match service.next(until).map_err(interrupted)? {
+            Event::AquaeroSettings {
+                serial: target,
+                query: q,
+                result,
+            } if target == serial && q == query => {
+                return result.map(|s| *s).map_err(|e| refusal(&e));
+            }
+            Event::Failed { message } => return Err(refusal(&message)),
+            Event::HostSensors { sensors } => {
+                live.sensors = sensors;
+                live.sample = None;
+            }
+            Event::Devices { devices } => {
+                live.status = devices
+                    .iter()
+                    .find(|d| d.product == USB_PRODUCT_ID && d.serial == serial)
+                    .and_then(|d| d.aquaero);
+                live.sample = None;
+            }
+            Event::History { mut samples } => live.sample = samples.pop(),
+            Event::Sample(sample) => live.sample = Some(sample),
+            _ => {}
+        }
+    }
+}
+
+fn power(raw: u16) -> String {
+    format!("{:.2} %", f64::from(raw) / 100.0)
+}
+
+struct Review<'a> {
+    serial: &'a str,
+    service: through::Socket,
+    live: Live,
+    state: Snapshot,
+}
+
+impl<'a> Review<'a> {
+    fn read(serial: &'a str, since: u32) -> Result<Self, Box<dyn Error>> {
+        if serial.trim().is_empty() {
+            return Err("choose an aquaero with --serial NUMBER".into());
+        }
+        let mut service = through::needed()?;
+        write_message(&mut service.writer, &Request::Subscribe)?;
+        let until = Instant::now() + SERVICE_TIMEOUT;
+        loop {
+            match service.next(until)? {
+                Event::Hello { protocol, .. } if protocol < since => {
+                    return Err(if since == AQUAERO_TARGET_SINCE {
+                        tr("update the Coldplate service to change aquaero PID targets")
+                    } else {
+                        tr("update the Coldplate service to change aquaero presets")
+                    }
+                    .into());
+                }
+                Event::Hello { .. } => break,
+                Event::Failed { message } => return Err(refusal(&message)),
+                _ => {}
+            }
+        }
+        let mut live = Live::default();
+        let state = request(&mut service, serial, None, &mut live)?;
+        state.revision.ok_or("missing aquaero settings revision")?;
+        Ok(Self {
+            serial,
+            service,
+            live,
+            state,
+        })
+    }
+
+    fn code(
+        &self,
+        operation: &str,
+        change: impl serde::Serialize,
+        undo: bool,
+    ) -> Result<String, serde_json::Error> {
+        let mut settings = self.state.clone();
+        settings.temperatures = None;
+        let fingerprint = serde_json::to_string(&(operation, self.serial, settings, change, undo))?;
+        Ok(format!("{:08x}", short_hash(&fingerprint)))
+    }
+
+    fn confirm(
+        &self,
+        output: u8,
+        action: &str,
+        risk: &str,
+        code: &str,
+        apply: Option<&str>,
+    ) -> Result<bool, Box<dyn Error>> {
+        let Self {
+            serial,
+            state,
+            live,
+            ..
+        } = self;
+        let fan = state.outputs[usize::from(output - 1)];
+        let model = Model::from_hardware(state.status.hardware).ok_or("unknown aquaero model")?;
+        let firmware = state.status.firmware;
+        let unit = trf(
+            "{0}, serial {1}, firmware {2}",
+            &[&model.name(), &serial, &firmware],
+        );
+        let mut text = format!("{unit}{}\n", firmware_note(&versions::AQUAERO, firmware));
+        let mode = if fan.mode == Mode::Pwm { "PWM" } else { "DC" };
+        let limits = trf(
+            "Fan {0} ({1}), power limits {2} to {3}",
+            &[&output, &mode, &power(fan.min_power), &power(fan.max_power)],
+        );
+        writeln!(text, "{limits}")?;
+        writeln!(text, "{}", live.readings(state.status, output))?;
+        writeln!(text, "{action}")?;
+        let check = tr(
+            "The service checks every settings byte after writing. It sends no save command. Fan response and persistence after power loss are unknown.",
+        );
+        writeln!(text, "{risk}\n{check}")?;
+        let Some(apply) = apply else {
+            // i18n: {0} is a review code. Keep --apply and --confirm-fan as written.
+            let hint = trf(
+                "Nothing written. To apply, repeat the command with --apply {0} --confirm-fan.",
+                &[&code],
+            );
+            print(&format!("{text}{hint}\n"))?;
+            return Ok(false);
+        };
+        if apply != code {
+            return Err("the aquaero preview code does not match. Review the change again without --apply and --confirm-fan".into());
+        }
+        print(&text)?;
+        Ok(true)
+    }
+
+    fn write(mut self, edit: Edit) -> Result<Snapshot, Box<dyn Error>> {
+        let answer = request(&mut self.service, self.serial, Some(edit), &mut self.live)?;
+        let state = self.state;
+        if state.status != answer.status
+            || state.outputs != answer.outputs
+            || state.controllers != answer.controllers
+        {
+            return Err(UNCONFIRMED.into());
+        }
+        Ok(answer)
+    }
+}
+
+fn done(number: u16, can_undo: bool) -> CommandResult {
+    let done = trf(
+        "All {0} settings bytes matched on read-back. No save sent.",
+        &[&SETTINGS_REPORT_LEN],
+    );
+    let hint = if can_undo {
+        // i18n: {0} is the preset or PID number. Keep previous as written.
+        trf(
+            "Check the fan now. To review undo, repeat the command with {0} previous and no confirmation flags.",
+            &[&number],
+        )
+    } else {
+        tr("Check the fan now. The service could not verify a previous value to restore.")
+    };
+    print(&format!("{done}\n{hint}\n"))
+}
+
+pub(super) fn preset(
+    serial: &str,
+    preset: u16,
+    value: &str,
+    apply: Option<&str>,
+    confirm_fan: bool,
+) -> CommandResult {
+    let undo = value == "previous";
+    let wanted = (!undo).then(|| parse_preset(value)).transpose()?;
+    let mut review = Review::read(serial, AQUAERO_PRESET_SINCE)?;
+    let state = &review.state;
+    let output = state.preset_output(preset)?;
+    let hundredths = match wanted {
+        Some(value) => value,
+        None => {
+            state
+                .previous_preset
+                .filter(|c| c.preset == preset && c.output == output)
+                .ok_or("no previous value for this preset matches the current aquaero settings")?
+                .hundredths
+        }
+    };
+    let change = PresetChange {
+        output,
+        preset,
+        hundredths,
+    };
+    state.check_preset_change(change)?;
+    let index = usize::from(output - 1);
+    let fan = state.outputs[index];
+    let Control::Preset {
+        hundredths: old, ..
+    } = fan.control
+    else {
+        return Err(SettingsError::PresetAssignment.into());
+    };
+    let code = review.code("aquaero preset", change, undo)?;
+    let values: &[&dyn std::fmt::Display] = &[&preset, &power(old), &power(hundredths)];
+    let action = if undo {
+        trf("Restore preset {0}: {1} → {2}", values)
+    } else {
+        trf("Preset {0}: {1} → {2}", values)
+    };
+    let risk = tr(
+        "Untested on hardware. The fan can stop even above 0 %. Confirm this preset controls only this fan, no pump, and the new value is safe.",
+    );
+    if !review.confirm(output, &action, &risk, &code, apply)? {
+        return Ok(());
+    }
+    let edit = PresetEdit {
+        review: 1,
+        change,
+        fan_only: confirm_fan,
+    };
+    let state = &mut review.state;
+    state.check_preset(edit)?;
+    state.outputs[index].control = Control::Preset {
+        number: preset,
+        hundredths,
+    };
+    let bank = state.controllers.as_mut().ok_or(UNCONFIRMED)?;
+    bank.presets[usize::from(preset - 1)] = hundredths;
+    let inverse = PresetChange {
+        hundredths: old,
+        ..change
+    };
+    let answer = review.write(Edit::Preset(edit))?;
+    done(preset, answer.previous_preset == Some(inverse))
+}
+
+pub(super) fn target(
+    serial: &str,
+    pid: u16,
+    value: &str,
+    apply: Option<&str>,
+    confirm_fan: bool,
+) -> CommandResult {
+    let undo = value == "previous";
+    let wanted = (!undo).then(|| parse_target(value, false)).transpose()?;
+    let mut review = Review::read(serial, AQUAERO_TARGET_SINCE)?;
+    let state = &review.state;
+    let output = state.target_output(pid)?;
+    let hundredths = match wanted {
+        Some(value) => value,
+        None => state.previous_target
+            .filter(|c| c.pid == pid && c.output == output)
+            .ok_or_else(|| tr("no previous target for this PID controller matches the current aquaero settings"))?
+            .hundredths,
+    };
+    let change = TargetChange {
+        output,
+        pid,
+        hundredths,
+    };
+    state.check_target_change(change)?;
+    let fan = state.outputs[usize::from(output - 1)];
+    let Control::Pid {
+        source,
+        target: Some(old),
+        ..
+    } = fan.control
+    else {
+        return Err(SettingsError::TargetAssignment.into());
+    };
+    let reading = state
+        .temperatures
+        .and_then(|t| t[usize::from(source)])
+        .ok_or(SettingsError::TargetMissing)?;
+    let degrees = |v: i16| format!("{:.2} °C", f64::from(v) / 100.0);
+    let input = trf(
+        "{0} at review: {1}",
+        &[&source_name(source), &degrees(reading)],
+    );
+    let hold = if fan.flags & FLAG_HOLD_MINIMUM_POWER != 0 {
+        tr("Hold minimum power is on.")
+    } else {
+        tr("Hold minimum power is off.")
+    };
+    let values: &[&dyn std::fmt::Display] = &[&pid, &degrees(old), &degrees(hundredths)];
+    let action = if undo {
+        trf("Restore PID {0} target: {1} → {2}", values)
+    } else {
+        trf("PID {0} target: {1} → {2}", values)
+    };
+    let risk = tr(
+        "Untested on hardware. A higher target can slow or stop the fan. Confirm this PID controller drives only this fan, no pump or other load, and the target is safe.",
+    );
+    let code = review.code("aquaero target", change, undo)?;
+    if !review.confirm(
+        output,
+        &format!("{hold}\n{input}\n{action}"),
+        &risk,
+        &code,
+        apply,
+    )? {
+        return Ok(());
+    }
+    let edit = TargetEdit {
+        review: 1,
+        change,
+        fan_only: confirm_fan,
+    };
+    let inverse = review.state.apply_target(edit)?;
+    let answer = review.write(Edit::Target(edit))?;
+    done(pid, answer.previous_target == Some(inverse))
+}

@@ -20,7 +20,7 @@ use coldplate_engine::readings::SpeedInput;
 use coldplate_engine::server::host_sensor_infos;
 use coldplate_engine::session::{Port, Session};
 use coldplate_engine::web::{Asking, Web};
-use coldplate_ipc::aquaero::{ModeChange, PresetChange, Snapshot as AquaeroSettings};
+use coldplate_ipc::aquaero::{ModeChange, PresetChange, Snapshot as AquaeroSettings, TargetChange};
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::graph::{Block, Graph, Input, Kind};
 use coldplate_ipc::i18n::{tr, tr_later};
@@ -431,6 +431,8 @@ pub struct Device {
     aquaero_setup: AquaeroSettings,
     aquaero_mode: Option<(AquaeroSettings, ModeChange)>,
     aquaero_preset: Option<(AquaeroSettings, PresetChange)>,
+    aquaero_target: Option<(AquaeroSettings, TargetChange)>,
+    aquaero_temperatures: [Option<i16>; 8],
     aquaero_read: Option<u32>,
     controllers: Controllers,
     folder: PathBuf,
@@ -527,6 +529,7 @@ fn aquaero_settings() -> coldplate_ipc::aquaero::Snapshot {
         source: 0x10,
         target: Some(4500),
     };
+    targets[1].source = 0;
     let mut two_point = [0xffff; 16];
     two_point[0] = 0x0a;
     let mut aquabus = [Control::None; 8];
@@ -587,14 +590,14 @@ fn aquaero_settings() -> coldplate_ipc::aquaero::Snapshot {
                 ..pair
             },
             Output {
-                mode: Mode::Speed,
+                mode: Mode::Power,
                 flags: 0,
                 min_rpm: 600,
                 max_rpm: 1850,
                 control: Control::Pid {
-                    number: 1,
-                    source: targets[0].source,
-                    target: targets[0].target,
+                    number: 2,
+                    source: targets[1].source,
+                    target: targets[1].target,
                 },
                 ..pair
             },
@@ -611,6 +614,8 @@ fn aquaero_settings() -> coldplate_ipc::aquaero::Snapshot {
         writable: true,
         previous: None,
         previous_preset: None,
+        previous_target: None,
+        temperatures: None,
         revision: None,
     }
 }
@@ -1306,6 +1311,8 @@ impl Device {
             aquaero_setup: aquaero_settings(),
             aquaero_mode: None,
             aquaero_preset: None,
+            aquaero_target: None,
+            aquaero_temperatures: [None; 8],
             aquaero_read: None,
             controllers,
             quadros: (0..controllers.quadros)
@@ -1413,7 +1420,28 @@ impl Device {
             .aquaero_preset
             .as_ref()
             .and_then(|(after, undo)| (after == &self.aquaero_setup).then_some(*undo));
+        snapshot.previous_target = self
+            .aquaero_target
+            .as_ref()
+            .and_then(|(after, undo)| (after == &self.aquaero_setup).then_some(*undo));
+        snapshot.temperatures = Some(self.aquaero_temperatures);
         snapshot
+    }
+
+    fn change_aquaero_target(
+        &mut self,
+        edit: coldplate_ipc::aquaero::TargetEdit,
+    ) -> Result<AquaeroSettings, String> {
+        if self.aquaero_read != Some(edit.review) {
+            return Err(tr("Read the aquaero settings again."));
+        }
+        let mut settings = self.aquaero_setup.clone();
+        settings.temperatures = Some(self.aquaero_temperatures);
+        let undo = settings.apply_target(edit)?;
+        settings.temperatures = None;
+        self.aquaero_setup = settings;
+        self.aquaero_target = Some((self.aquaero_setup.clone(), undo));
+        Ok(self.aquaero_snapshot())
     }
 
     fn change_aquaero_mode(
@@ -1468,6 +1496,9 @@ impl Device {
         | Request::SetAquaeroMode {
             ref serial, query, ..
         }
+        | Request::SetAquaeroTarget {
+            ref serial, query, ..
+        }
         | Request::SetAquaeroPreset {
             ref serial, query, ..
         } = request
@@ -1481,6 +1512,8 @@ impl Device {
                 self.change_aquaero_mode(edit)
             } else if let Request::SetAquaeroPreset { edit, .. } = request {
                 self.change_aquaero_preset(edit)
+            } else if let Request::SetAquaeroTarget { edit, .. } = request {
+                self.change_aquaero_target(edit)
             } else {
                 Ok(self.aquaero_snapshot())
             };
@@ -1490,7 +1523,7 @@ impl Device {
                 Event::AquaeroSettings {
                     serial,
                     query,
-                    result,
+                    result: result.map(Box::new),
                 },
             ];
         }
@@ -1806,13 +1839,34 @@ impl Device {
         self.aquaero_drift =
             (self.aquaero_drift + noise.next() * 0.2 - self.aquaero_drift * 0.05).clamp(-1.0, 1.0);
         let mut made_up = aquaero_readings(self.aquaero_drift, noise);
+        self.aquaero_temperatures = made_up.temperatures;
         for (fan, output) in made_up.fans.iter_mut().zip(self.aquaero_setup.outputs) {
-            if let Some(fan) = fan
-                && let coldplate_ipc::aquaero::Control::Preset { hundredths, .. } = output.control
-            {
-                fan.power_centipercent = hundredths.clamp(output.min_power, output.max_power);
-                let delta = i32::from(fan.power_centipercent) - 3000;
-                fan.rpm = (i32::from(fan.rpm) + delta / 9) as u16;
+            use coldplate_ipc::aquaero::Control;
+            if let Some(fan) = fan {
+                let demand = match output.control {
+                    Control::Preset { hundredths, .. } => hundredths,
+                    Control::Pid {
+                        source,
+                        target: Some(target),
+                        ..
+                    } => {
+                        let Some(Some(input)) = made_up.temperatures.get(usize::from(source))
+                        else {
+                            continue;
+                        };
+                        let error = i32::from(*input) - i32::from(target);
+                        (5800 + error * 5).clamp(0, 10000) as u16
+                    }
+                    _ => continue,
+                };
+                let start = fan.power_centipercent;
+                fan.power_centipercent = demand.clamp(output.min_power, output.max_power);
+                let delta = i32::from(fan.power_centipercent) - i32::from(start);
+                fan.rpm = if fan.power_centipercent == 0 {
+                    0
+                } else {
+                    (i32::from(fan.rpm) + delta / 9).max(0) as u16
+                };
                 if output.mode == coldplate_ipc::aquaero::Mode::Power {
                     fan.voltage_centivolts = (u32::from(fan.power_centipercent) * 12 / 100) as u16;
                 }

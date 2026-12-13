@@ -730,8 +730,12 @@ impl Controller {
         connect!(c, app, on_read_aquaero, |this| this.read_aquaero());
         connect!(c, app, on_review_aquaero, |this, output| this
             .review_aquaero(output));
-        connect!(c, app, on_review_aquaero_preset, |this, preset, value| this
-            .review_aquaero_preset(preset, &value));
+        connect!(
+            c,
+            app,
+            on_review_aquaero_controller,
+            |this, number, value| this.review_aquaero_controller(number, &value)
+        );
         connect!(c, app, on_apply_aquaero, |this, fan_only| this
             .apply_aquaero(fan_only));
         connect!(c, app, on_read_d5, |this| this.read_d5());
@@ -966,6 +970,7 @@ impl Controller {
             window.global::<App>().set_can_read_aquaero(false);
             window.global::<App>().set_can_edit_aquaero(false);
             window.global::<App>().set_can_edit_aquaero_preset(false);
+            window.global::<App>().set_can_edit_aquaero_target(false);
             window.global::<App>().set_can_read_d5(false);
             window.global::<App>().set_can_calibrate_d5(false);
             window.global::<App>().set_can_edit_d5_fan(false);
@@ -1066,7 +1071,7 @@ impl Controller {
                 serial,
                 query,
                 result,
-            } => self.aquaero_answer(&serial, query, result),
+            } => self.aquaero_answer(&serial, query, result.map(|s| *s)),
             Event::D5NextSettings {
                 serial,
                 query,
@@ -1188,6 +1193,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_edit_aquaero(protocol >= coldplate_ipc::AQUAERO_MODE_SINCE);
+                    window.global::<App>().set_can_edit_aquaero_target(
+                        protocol >= coldplate_ipc::AQUAERO_TARGET_SINCE,
+                    );
                     window.global::<App>().set_can_edit_aquaero_preset(
                         protocol >= coldplate_ipc::AQUAERO_PRESET_SINCE,
                     );

@@ -78,6 +78,11 @@ pub enum Request {
         query: u32,
         edit: aquaero::PresetEdit,
     },
+    SetAquaeroTarget {
+        serial: String,
+        query: u32,
+        edit: aquaero::TargetEdit,
+    },
     ReadD5NextSettings {
         serial: String,
         query: u32,
@@ -359,7 +364,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 32;
+pub const PROTOCOL: u32 = 33;
+pub const AQUAERO_TARGET_SINCE: u32 = 33;
 pub const AQUAERO_PRESET_SINCE: u32 = 32;
 pub const AQUAERO_MODE_SINCE: u32 = 31;
 pub const AQUAERO_SETTINGS_SINCE: u32 = 30;
@@ -496,7 +502,7 @@ pub enum Event {
     AquaeroSettings {
         serial: String,
         query: u32,
-        result: Result<aquaero::Snapshot, String>,
+        result: Result<Box<aquaero::Snapshot>, String>,
     },
     D5NextSettings {
         serial: String,
