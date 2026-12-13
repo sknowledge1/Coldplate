@@ -8,7 +8,7 @@ mod volume;
 
 use std::collections::HashMap;
 
-use coldplate_ipc::highflow::{self, AlarmReview, Change, Edit, Section, Snapshot};
+use coldplate_ipc::highflow::{self, AlarmReview, AquabusReview, Change, Edit, Section, Snapshot};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Request, hex};
 use coldplate_proto::highflow::{CalibrationPoint, Kind, NameSlot, Names, Setting, Settings};
@@ -16,7 +16,9 @@ use slint::{ComponentHandle, Model, ModelRc};
 
 use super::props::{choice_row, refusing, value_row};
 use super::{Awaiting, Controller};
-use crate::{App, DeviceView, FlowConfirmation, FlowPoint, FlowSetup, OtherDevice, PropRow};
+use crate::{
+    App, DeviceView, FlowAddress, FlowConfirmation, FlowPoint, FlowSetup, OtherDevice, PropRow,
+};
 
 struct Draft {
     lights: lighting::Editor,
@@ -33,11 +35,17 @@ impl Draft {
         self.names.as_ref().ok().map(|editor| &editor.before)
     }
 
-    fn edit(&self, read: u32, alarm_review: Option<AlarmReview>) -> Edit {
+    fn edit(
+        &self,
+        read: u32,
+        alarm_review: Option<AlarmReview>,
+        aquabus_review: Option<AquabusReview>,
+    ) -> Edit {
         Edit {
             read,
             changes: highflow::changes(&self.before, &self.after),
             alarm_review,
+            aquabus_review,
         }
     }
 }
@@ -45,6 +53,12 @@ impl Draft {
 enum Expected {
     Settings(Settings),
     Names(Names),
+}
+
+struct Pending {
+    serial: String,
+    section: Section,
+    expected: Expected,
 }
 
 #[derive(Default)]
@@ -55,13 +69,20 @@ pub(super) struct State {
     query: u32,
     draft: Option<Draft>,
     backup: Option<backup::Preview>,
-    pending: HashMap<u32, (String, Expected)>,
+    pending: HashMap<u32, Pending>,
+}
+
+impl State {
+    fn saving(&self, serial: &str) -> bool {
+        self.pending.values().any(|p| p.serial == serial)
+    }
 }
 
 fn section(view: DeviceView) -> Option<Section> {
     match view {
         DeviceView::Details => Some(Section::Backup),
         DeviceView::Sensors => Some(Section::Calibration),
+        DeviceView::Aquabus => Some(Section::Aquabus),
         DeviceView::Standby => Some(Section::Standby),
         DeviceView::Display => Some(Section::Display),
         DeviceView::Rgbpx => Some(Section::Lighting),
@@ -80,6 +101,7 @@ fn belongs(before: &Settings, after: &Settings, area: Section) -> bool {
 
 fn label(setting: Setting) -> String {
     match setting {
+        Setting::AquabusAddress => tr("Aquabus address"),
         Setting::InternalOffset => tr("Coolant temperature offset (°C)"),
         Setting::ExternalOffset => tr("External temperature offset (°C)"),
         Setting::WaterQualityFullAt => tr("Conductivity at 100% quality (µS/cm)"),
@@ -233,7 +255,7 @@ impl Controller {
         self.clear_flow();
         self.highflow.section = Some(area);
         self.highflow.serial = Some(serial.clone());
-        if self.highflow.pending.values().any(|(s, _)| *s == serial) {
+        if self.highflow.saving(&serial) {
             app.set_flow_setup(FlowSetup {
                 saving: true,
                 ..Default::default()
@@ -266,8 +288,11 @@ impl Controller {
         let saved = self.highflow.pending.remove(&query);
         let target = self.highflow.serial.as_ref();
         let current = match &saved {
-            Some((serial, _)) => target == Some(serial),
-            None => target.is_some() && self.highflow.query == query,
+            Some(p) => target == Some(&p.serial),
+            None => {
+                self.highflow.query == query
+                    && target.is_some_and(|serial| !self.highflow.saving(serial))
+            }
         };
         if current && let Some(window) = self.window.upgrade() {
             self.highflow.draft = None;
@@ -289,7 +314,7 @@ impl Controller {
         let pending = self.highflow.pending.get(&query);
         let current = self.highflow.serial.as_deref() == Some(serial);
         if !match pending {
-            Some((s, _)) => s == serial,
+            Some(p) => p.serial == serial,
             None => current && self.highflow.query == query && self.highflow.draft.is_none(),
         } {
             return;
@@ -298,13 +323,17 @@ impl Controller {
             Ok(draft) => draft,
             Err(message) => return self.flow_failure(query, message),
         };
-        if pending.is_some_and(|(_, after)| match after {
+        if pending.is_some_and(|p| match &p.expected {
             Expected::Settings(expected) => draft.before != *expected,
             Expected::Names(expected) => draft.saved_names() != Some(expected),
         }) {
             return self.flow_failure(query, tr("The high flow NEXT read-back differs from the settings you approved. Read the device again."));
         }
-        let saved = self.highflow.pending.remove(&query).is_some();
+        let saved = self
+            .highflow
+            .pending
+            .remove(&query)
+            .is_some_and(|p| Some(p.section) == self.highflow.section);
         if !current {
             return;
         }
@@ -361,12 +390,13 @@ impl Controller {
                 .collect::<Vec<_>>()
                 .join("\n")
         };
+        let address = highflow::aquabus_review(&draft.before, &draft.after);
         let review = highflow::alarm_review(&draft.before, &draft.after);
         let error = if changes.is_empty() {
             String::new()
         } else {
             draft
-                .edit(self.highflow.query, review)
+                .edit(self.highflow.query, review, address)
                 .approved(&draft.before, draft.alarms.as_ref())
                 .err()
                 .unwrap_or_default()
@@ -376,6 +406,7 @@ impl Controller {
             changes: changes.into(),
             problem: error.into(),
             confirmation: match review {
+                None if address.is_some() => FlowConfirmation::AquabusChecked,
                 None => FlowConfirmation::None,
                 Some(AlarmReview::OutputChecked) => FlowConfirmation::OutputChecked,
                 Some(AlarmReview::SignalDisconnected) => FlowConfirmation::SignalDisconnected,
@@ -395,6 +426,18 @@ impl Controller {
                 self.highflow.backup.as_ref(),
                 window.global::<App>().get_can_edit_flow_standby(),
             ),
+            Section::Aquabus => {
+                let setting = Setting::AquabusAddress;
+                setup.address = FlowAddress {
+                    session: setup.session,
+                    from: draft.before.get(setting),
+                    to: draft.after.get(setting),
+                };
+                setup.address_known = setting.accepts(setup.address.from);
+                if draft.before.get(Setting::StandbyWithoutAquabus) != 0 {
+                    setup.standby_warning = tr("“Allow standby without aquabus” is on. Check the Standby page before changing the address.").into();
+                }
+            }
             Section::Standby => standby::show(&mut setup, draft),
             Section::Alarms => alarms::show(&mut setup, draft),
             Section::Names => match &draft.names {
@@ -470,8 +513,15 @@ impl Controller {
                 }
                 raw.parse().ok().and_then(|value| display::edit(key, value))
             }
+            Section::Aquabus
+                if !app.get_can_edit_flow_aquabus()
+                    || !Setting::AquabusAddress
+                        .accepts(draft.before.get(Setting::AquabusAddress)) =>
+            {
+                return;
+            }
             Section::Standby if !app.get_can_edit_flow_standby() => return,
-            Section::Standby | Section::Calibration => {
+            Section::Standby | Section::Calibration | Section::Aquabus => {
                 key.parse::<Setting>().ok().zip(raw.parse().ok())
             }
             Section::Backup => return,
@@ -488,14 +538,16 @@ impl Controller {
         let (Some(draft), Some(area)) = (&mut self.highflow.draft, self.highflow.section) else {
             return;
         };
-        if previous
-            && area == Section::Standby
-            && self
-                .window
-                .upgrade()
-                .is_none_or(|w| !w.global::<App>().get_can_edit_flow_standby())
-        {
-            return;
+        if previous {
+            let Some(window) = self.window.upgrade() else {
+                return;
+            };
+            let app = window.global::<App>();
+            if (area == Section::Standby && !app.get_can_edit_flow_standby())
+                || (area == Section::Aquabus && !app.get_can_edit_flow_aquabus())
+            {
+                return;
+            }
         }
         if let Ok(editor) = &mut draft.names
             && (area == Section::Names || !previous)
@@ -517,7 +569,7 @@ impl Controller {
         self.show_flow(false);
     }
 
-    pub(super) fn apply_flow(&mut self, confirmation: FlowConfirmation) {
+    pub(super) fn apply_flow(&mut self, confirmation: FlowConfirmation, address: FlowAddress) {
         let (Some(window), Some(serial), Some(draft), Some(area)) = (
             self.window.upgrade(),
             &self.highflow.serial,
@@ -534,6 +586,7 @@ impl Controller {
             || area == Section::Backup
             || (area == Section::Display && !app.get_can_edit_flow_display())
             || (area == Section::Standby && !app.get_can_edit_flow_standby())
+            || (area == Section::Aquabus && !app.get_can_edit_flow_aquabus())
             || (area == Section::Lighting && !app.get_can_edit_flow_rgbpx())
             || (area == Section::Names && !app.get_can_name_flow())
             || (area == Section::Alarms && !app.get_can_edit_flow_alarms())
@@ -556,12 +609,24 @@ impl Controller {
             };
             (Change::Names(edit), Expected::Names(after))
         } else {
-            let review = match confirmation {
-                FlowConfirmation::None => None,
-                FlowConfirmation::OutputChecked => Some(AlarmReview::OutputChecked),
-                FlowConfirmation::SignalDisconnected => Some(AlarmReview::SignalDisconnected),
+            let (review, aquabus) = match confirmation {
+                FlowConfirmation::None => (None, None),
+                FlowConfirmation::OutputChecked => (Some(AlarmReview::OutputChecked), None),
+                FlowConfirmation::SignalDisconnected => {
+                    (Some(AlarmReview::SignalDisconnected), None)
+                }
+                FlowConfirmation::AquabusChecked => {
+                    let (Ok(from), Ok(to)) = (u8::try_from(address.from), u8::try_from(address.to))
+                    else {
+                        return;
+                    };
+                    if area != Section::Aquabus || address.session != self.highflow.query as i32 {
+                        return;
+                    }
+                    (None, Some(AquabusReview { from, to }))
+                }
             };
-            let edit = draft.edit(self.highflow.query, review);
+            let edit = draft.edit(self.highflow.query, review, aquabus);
             if edit.approved(&draft.before, draft.alarms.as_ref()).as_ref() != Ok(&draft.after) {
                 return;
             }
@@ -572,9 +637,14 @@ impl Controller {
         };
         let query = self.highflow.query.wrapping_add(1);
         let serial = serial.clone();
-        self.highflow
-            .pending
-            .insert(query, (serial.clone(), expected));
+        self.highflow.pending.insert(
+            query,
+            Pending {
+                serial: serial.clone(),
+                section: area,
+                expected,
+            },
+        );
         self.highflow.query = query;
         self.highflow.draft = None;
         app.set_flow_setup(FlowSetup {

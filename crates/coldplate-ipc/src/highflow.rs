@@ -41,6 +41,54 @@ pub struct Edit {
     pub changes: Vec<SettingChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alarm_review: Option<AlarmReview>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aquabus_review: Option<AquabusReview>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AquabusReview {
+    pub from: u8,
+    pub to: u8,
+}
+
+pub fn aquabus_review(before: &Settings, after: &Settings) -> Option<AquabusReview> {
+    let address = Setting::AquabusAddress;
+    let from = before.get(address);
+    let to = after.get(address);
+    (from != to && address.accepts(from) && address.accepts(to)).then_some(AquabusReview {
+        from: from as u8,
+        to: to as u8,
+    })
+}
+
+impl Edit {
+    pub fn approved(
+        &self,
+        before: &Settings,
+        readings: Option<&[AlarmSample; 4]>,
+    ) -> Result<Settings, String> {
+        let after = apply(before, &self.changes)?;
+        if self.aquabus_review != aquabus_review(before, &after) {
+            return Err(tr(
+                "Review the current and new aquabus addresses before applying this change.",
+            ));
+        }
+        let required = alarm_review(before, &after);
+        if self.alarm_review != required {
+            return Err(tr(
+                "Review the alarm actions and confirm the signal output before applying this change.",
+            ));
+        }
+        if required.is_some() {
+            check_alarms(
+                before,
+                &after,
+                readings.ok_or_else(|| tr("Read the high flow NEXT again to check its alarms."))?,
+            )?;
+        }
+        Ok(after)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,6 +126,7 @@ pub enum Section {
     Display,
     Alarms,
     Standby,
+    Aquabus,
     Lighting,
     Names,
 }
@@ -119,6 +168,7 @@ pub fn section(setting: Setting) -> Option<Section> {
         | Setting::StandbyDisplayOff
         | Setting::StandbyLedsOff
         | Setting::StandbyVolumeStops => Some(Section::Standby),
+        Setting::AquabusAddress => Some(Section::Aquabus),
         Setting::LedBrightness | Setting::LedStripsEnabled | Setting::Led(..) => {
             Some(Section::Lighting)
         }
@@ -158,6 +208,11 @@ pub fn apply(before: &Settings, changes: &[SettingChange]) -> Result<Settings, S
         if area == Section::Alarms && !setting.accepts(before.get(setting)) {
             return Err(tr(
                 "This alarm setting has an unknown value. Coldplate will leave it unchanged.",
+            ));
+        }
+        if area == Section::Aquabus && !setting.accepts(before.get(setting)) {
+            return Err(tr(
+                "The meter has an unknown aquabus address. Coldplate will leave it unchanged.",
             ));
         }
         if !seen.insert(setting) {
@@ -245,6 +300,7 @@ mod tests {
         let mut before = original();
         let page = Setting::Page(coldplate_proto::highflow::Page::new(0).unwrap());
         before.set(page, 1).unwrap();
+        before.set(Setting::AquabusAddress, 58).unwrap();
         let mut saved = before.clone();
         saved.set(Setting::AquabusAddress, 60).unwrap();
         saved.set(Setting::FlowUnit, 2).unwrap();
@@ -258,6 +314,14 @@ mod tests {
         bytes[0] = NAMES_REPORT_ID;
         seal_report(&mut bytes);
         let names = Names::from_report(&bytes).unwrap();
+        let mut address = before.clone();
+        address.set(Setting::AquabusAddress, 60).unwrap();
+        let protected = target
+            .open(&target.backup(&address, &names).unwrap())
+            .unwrap();
+        assert!(protected.keeps_other_values(&before, &names));
+        assert!(!protected.keeps_other_values(&address, &names));
+        assert_eq!(protected.settings(&before, Section::Aquabus).unwrap(), None);
         bytes[3] = b'Q';
         seal_report(&mut bytes);
         let mut saved_names = Names::from_report(&bytes).unwrap();
@@ -473,10 +537,87 @@ mod tests {
         Settings::from_report(&bytes).unwrap()
     }
 
+    #[test]
+    fn aquabus_write_and_undo_need_the_exact_addresses_and_preserve_every_other_byte() {
+        let mut before = meter();
+        before.set(Setting::StandbyWithoutAquabus, 1).unwrap();
+        for from in 58..=61 {
+            before
+                .set(Setting::AquabusAddress, i32::from(from))
+                .unwrap();
+            for to in 58..=61 {
+                let mut edit = Edit {
+                    read: 1,
+                    changes: vec![change("system.aquabus-address", i32::from(to))],
+                    alarm_review: None,
+                    aquabus_review: Some(AquabusReview { from, to }),
+                };
+                if from == to {
+                    assert!(edit.approved(&before, None).is_err());
+                    continue;
+                }
+                let after = edit.approved(&before, None).unwrap();
+                let mut expected = before.as_report().to_vec();
+                expected[0x2a] = to;
+                seal_report(&mut expected);
+                assert_eq!(after.as_report(), expected);
+                edit.changes = changes(&after, &before);
+                for review in [
+                    None,
+                    Some(AquabusReview { from, to }),
+                    Some(AquabusReview { from, to: from }),
+                    Some(AquabusReview { from: to, to }),
+                ] {
+                    edit.aquabus_review = review;
+                    assert!(edit.approved(&after, None).is_err());
+                }
+                edit.aquabus_review = aquabus_review(&after, &before);
+                assert_eq!(edit.approved(&after, None).unwrap(), before);
+                edit.alarm_review = Some(AlarmReview::OutputChecked);
+                assert!(edit.approved(&after, Some(&readings())).is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn aquabus_refuses_unknown_addresses_mixed_edits_and_surplus_reviews() {
+        let mut before = meter();
+        before.set(Setting::AquabusAddress, 58).unwrap();
+        let address = |value| change("system.aquabus-address", value);
+        for unknown in [0, 57, 62, 255] {
+            let mut bytes = before.as_report().to_vec();
+            bytes[0x2a] = unknown;
+            seal_report(&mut bytes);
+            let invalid = Settings::from_report(&bytes).unwrap();
+            assert!(apply(&before, &changes(&before, &invalid)).is_err());
+            assert!(apply(&invalid, &changes(&invalid, &before)).is_err());
+            assert!(apply(&invalid, &[change("display.rotate", 1)]).is_ok());
+        }
+        let standby = change("system.standby.without-aquabus", 1);
+        assert!(apply(&before, &[address(61), address(60)]).is_err());
+        assert!(apply(&before, &[address(61), standby.clone()]).is_err());
+        let edit = Edit {
+            read: 1,
+            changes: vec![standby],
+            alarm_review: Some(AlarmReview::OutputChecked),
+            aquabus_review: Some(AquabusReview { from: 58, to: 61 }),
+        };
+        assert!(edit.approved(&before, Some(&readings())).is_err());
+        assert!(
+            Edit {
+                aquabus_review: None,
+                ..edit
+            }
+            .approved(&before, Some(&readings()))
+            .is_ok()
+        );
+    }
+
     fn alarm_edit(changes: Vec<SettingChange>) -> Edit {
         Edit {
             read: 1,
             alarm_review: Some(AlarmReview::OutputChecked),
+            aquabus_review: None,
             changes,
         }
     }

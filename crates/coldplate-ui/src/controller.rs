@@ -797,8 +797,8 @@ impl Controller {
             .edit_flow(&key, &raw));
         connect!(c, app, on_restore_flow, |this, previous| this
             .restore_flow(previous));
-        connect!(c, app, on_apply_flow, |this, confirmation| this
-            .apply_flow(confirmation));
+        connect!(c, app, on_apply_flow, |this, confirmation, address| this
+            .apply_flow(confirmation, address));
         connect!(c, app, on_edit_light, |this, index, field, value| this
             .edit_light(index, &field, &value));
         connect!(c, app, on_edit_leak_feed, |this, field, value| this
@@ -1033,6 +1033,7 @@ impl Controller {
             window.global::<App>().set_can_calibrate_flow(false);
             window.global::<App>().set_can_edit_flow_display(false);
             window.global::<App>().set_can_edit_flow_standby(false);
+            window.global::<App>().set_can_edit_flow_aquabus(false);
             window.global::<App>().set_can_edit_flow_alarms(false);
             window.global::<App>().set_can_edit_flow_rgbpx(false);
             window.global::<App>().set_can_name_flow(false);
@@ -1309,6 +1310,9 @@ impl Controller {
                     );
                     window.global::<App>().set_can_edit_flow_standby(
                         protocol >= coldplate_ipc::HIGH_FLOW_STANDBY_SINCE,
+                    );
+                    window.global::<App>().set_can_edit_flow_aquabus(
+                        protocol >= coldplate_ipc::HIGH_FLOW_AQUABUS_SINCE,
                     );
                     window.global::<App>().set_can_edit_flow_alarms(
                         protocol >= coldplate_ipc::HIGH_FLOW_ALARMS_SINCE,

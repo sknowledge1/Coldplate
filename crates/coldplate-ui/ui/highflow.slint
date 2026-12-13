@@ -2,7 +2,7 @@ import { DeviceBackups } from "device-backups.slint";
 import { Lighting } from "quadro-lighting.slint";
 import { ChannelEditor } from "quadro-names.slint";
 import { Theme } from "theme.slint";
-import { App, DeviceView, FlowConfirmation, FlowSetup, PropRow } from "state.slint";
+import { App, DeviceView, FlowAddress, FlowConfirmation, FlowSetup, PropRow } from "state.slint";
 import { Button, NumberField, Panel, SelectableText, Toggle } from "widgets.slint";
 import { Picker, PropList } from "props.slint";
 
@@ -157,6 +157,7 @@ component Confirmation inherits VerticalLayout {
     in property <bool> allowed;
     property <bool> checked;
     property <FlowConfirmation> confirmed;
+    property <FlowAddress> address;
     property <FlowConfirmation> required: App.flow-setup.confirmation;
     callback back();
     spacing: 8px;
@@ -177,7 +178,15 @@ component Confirmation inherits VerticalLayout {
         on: root.checked;
         toggled(on) => { root.checked = on; }
     }
-    if root.required != FlowConfirmation.none: Toggle {
+    if root.required == FlowConfirmation.aquabus-checked: Toggle {
+        text: @tr("I have checked the bus addresses and all controllers that use this meter");
+        on: root.confirmed == root.required;
+        toggled(on) => {
+            root.address = App.flow-setup.address;
+            root.confirmed = on ? root.required : FlowConfirmation.none;
+        }
+    }
+    if root.required == FlowConfirmation.output-checked || root.required == FlowConfirmation.signal-disconnected: Toggle {
         text: App.demo ? @tr("I have reviewed the simulated alarm actions") :
             root.required == FlowConfirmation.signal-disconnected ? @tr("I have disconnected the meter’s signal cable") :
             @tr("I have checked that nothing depends on the meter’s signal output");
@@ -195,7 +204,7 @@ component Confirmation inherits VerticalLayout {
         Button {
             text: @tr("Apply and Save");
             enabled: root.allowed && root.confirmed == root.required && (!root.calibration || root.checked);
-            clicked => { App.apply-flow(root.confirmed); }
+            clicked => { App.apply-flow(root.confirmed, root.address); }
         }
     }
 }
@@ -277,6 +286,7 @@ export component HighFlowSetup inherits VerticalLayout {
     property <bool> lighting: root.view == DeviceView.rgbpx;
     property <bool> display: root.view == DeviceView.display;
     property <bool> standby: root.view == DeviceView.standby;
+    property <bool> aquabus: root.view == DeviceView.aquabus;
     property <bool> alarms: root.view == DeviceView.alarms;
     property <bool> names: root.view == DeviceView.names;
     property <int> name-group;
@@ -284,6 +294,7 @@ export component HighFlowSetup inherits VerticalLayout {
         !App.flow-volume.reviewing && !App.flow-volume.resetting &&
         (!root.names || App.can-name-flow) && (!root.lighting || App.can-edit-flow-rgbpx) &&
         (!root.display || App.can-edit-flow-display) && (!root.standby || App.can-edit-flow-standby) &&
+        (!root.aquabus || (App.can-edit-flow-aquabus && root.setup.address-known)) &&
         (!root.alarms || (App.can-edit-flow-alarms && root.setup.signal-known));
     property <bool> editable: root.allowed && !root.reviewing;
     changed view => { root.approved = ""; }
@@ -292,7 +303,7 @@ export component HighFlowSetup inherits VerticalLayout {
 
     if App.other-view == DeviceView.sensors: VolumeCounter { }
     Panel {
-        title: root.standby ? @tr("Standby Triggers") : root.names ? @tr("Meter Names") : root.lighting ? @tr("Meter Lighting") : root.display ? @tr("Meter Display") : root.alarms ? @tr("Alarm Limits") : @tr("Sensor Calibration");
+        title: root.aquabus ? @tr("Aquabus Address") : root.standby ? @tr("Standby Triggers") : root.names ? @tr("Meter Names") : root.lighting ? @tr("Meter Lighting") : root.display ? @tr("Meter Display") : root.alarms ? @tr("Alarm Limits") : @tr("Sensor Calibration");
         if root.setup.device != "": Label { text: root.setup.device; font-weight: 600; }
         HorizontalLayout {
             spacing: 10px;
@@ -302,12 +313,15 @@ export component HighFlowSetup inherits VerticalLayout {
                     root.setup.reading ? @tr("Reading the high flow NEXT settings…") :
                     root.names && !App.can-name-flow ? @tr("Update the Coldplate service to edit names on this high flow NEXT.") :
                     !root.dirty && root.setup.problem != "" ? root.setup.problem :
+                    root.aquabus && !App.can-edit-flow-aquabus ? @tr("Update the Coldplate service to change the aquabus address.") :
                     root.standby && !App.can-edit-flow-standby ? @tr("Update the Coldplate service to change standby on this high flow NEXT.") :
                     root.lighting && !App.can-edit-flow-rgbpx ? @tr("Update the Coldplate service to change the lighting on this high flow NEXT.") :
                     root.alarms && !App.can-edit-flow-alarms ? @tr("Update the Coldplate service to check readings and change alarms on this high flow NEXT.") :
                     root.display && !App.can-edit-flow-display ? @tr("Update the Coldplate service to change the display of this high flow NEXT.") :
                     !App.can-calibrate-flow ? @tr("Update the Coldplate service to calibrate this high flow NEXT.") :
                     root.dirty ? @tr("Preview only. Leaving this page discards unapplied changes.") :
+                    root.aquabus && root.setup.saved ? @tr("Address read back. Save sent. Check the readings on each connected controller.") :
+                    root.aquabus ? @tr("Each meter on the same bus needs a different address. USB cannot tell which devices share the bus or which addresses are free.") :
                     root.standby && root.setup.saved ? @tr("Settings read back. Save sent. Check the standby settings on this page.") :
                     root.standby ? @tr("Choose when the meter may enter standby. Coldplate cannot tell whether it is in standby.") :
                     root.names && root.setup.saved ? @tr("Names read back. Save sent. Check the labels on the meter.") :
@@ -329,6 +343,35 @@ export component HighFlowSetup inherits VerticalLayout {
                 text: @tr("Read Again");
                 enabled: !root.setup.reading && !App.flow-volume.reviewing && !App.flow-volume.resetting;
                 clicked => { App.read-flow(); }
+            }
+        }
+        if root.aquabus && root.setup.device != "": VerticalLayout {
+            spacing: 10px;
+            if !root.setup.address-known: Label {
+                text: @tr("Unknown aquabus address {}. Coldplate will leave it unchanged.", root.setup.address.from);
+                color: Theme.warning;
+            }
+            if root.setup.address-known: HorizontalLayout {
+                alignment: start;
+                spacing: 12px;
+                Label { text: @tr("Current address: {}", root.setup.address.from); }
+                if App.can-edit-flow-aquabus: Label { text: @tr("New address"); }
+                if App.can-edit-flow-aquabus: Picker {
+                    width: 140px;
+                    label: @tr("New address");
+                    enabled: root.editable;
+                    choices: ["58", "59", "60", "61"];
+                    choice: root.setup.address.to - 58;
+                    chosen(index) => { App.edit-flow("system.aquabus-address", "\{index + 58}"); }
+                }
+            }
+            Label {
+                color: Theme.warning;
+                text: @tr("Another device may already use the address. Changing it can leave an aquaero without a reading it needs to control cooling.");
+            }
+            if !root.dirty && root.setup.standby-warning != "": Label {
+                text: root.setup.standby-warning;
+                color: Theme.warning;
             }
         }
         if root.alarms && root.setup.alarms.length > 0: MeterLimits { enabled: root.editable; }

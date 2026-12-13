@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use coldplate_proto::highflow::{Names, Settings, Status};
+use coldplate_proto::highflow::{Names, Setting, Settings, Status};
 use serde::{Deserialize, Serialize};
 
 use super::{Section, apply, changes, names, section};
@@ -97,12 +97,25 @@ impl Target {
     }
 }
 
+fn restorable_section(setting: Setting) -> Option<Section> {
+    section(setting).filter(|page| {
+        matches!(
+            page,
+            Section::Calibration
+                | Section::Display
+                | Section::Alarms
+                | Section::Standby
+                | Section::Lighting
+        )
+    })
+}
+
 impl Backup {
     pub fn settings(&self, current: &Settings, page: Section) -> Result<Option<Settings>, String> {
         let edits: Vec<_> = current
             .differences(&self.settings)
             .into_iter()
-            .filter(|d| section(d.setting) == Some(page))
+            .filter(|d| restorable_section(d.setting) == Some(page))
             .map(|d| SettingChange {
                 name: d.setting.to_string(),
                 value: d.to,
@@ -132,7 +145,7 @@ impl Backup {
         settings
             .differences(&self.settings)
             .iter()
-            .any(|d| section(d.setting).is_none())
+            .any(|d| restorable_section(d.setting).is_none())
             || !settings.unexplained_differences(&self.settings).is_empty()
             || self
                 .names(names)
