@@ -11,7 +11,7 @@ use coldplate_proto::octo::{
     LED_SOURCE_NONE, LedController, LedField, LedRecord, MAX_NAME_LEN, NameSlot, STRIP_COUNT,
     STRIP_LEDS, Setting, SoftwareSensor, controllers_of, strip_of,
 };
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use super::props::{
     button_row, colour_row, heading_row, note_row, number_row, picker_row, refusing, slider_row,
@@ -46,7 +46,47 @@ impl Rgbpx {
     }
 }
 
-fn label(text: &str) -> String {
+pub(super) fn row_value(row: &PropRow) -> Option<String> {
+    Some(match row.kind {
+        1 | 12 if row.scale == 10 => format!("{:.1}", f64::from(row.number) / 10.0),
+        1 | 12 => row.number.to_string(),
+        3 => {
+            if row.on {
+                tr("On")
+            } else {
+                tr("Off")
+            }
+        }
+        4 => row.text.to_string(),
+        8 => row.choices.row_data(row.choice as usize)?.to_string(),
+        _ => return None,
+    })
+}
+
+pub(super) fn effect_changes(
+    old: &[PropRow],
+    new: &[PropRow],
+    compare: impl Fn(&str) -> bool,
+) -> Vec<String> {
+    let mut details = Vec::new();
+    for row in new {
+        let Some(value) = row_value(row) else {
+            continue;
+        };
+        let from = old
+            .iter()
+            .find(|r| r.key == row.key && compare(&row.key))
+            .and_then(row_value);
+        match from {
+            Some(was) if was == value => (),
+            Some(was) => details.push(trf("{0}  {1} → {2}", &[&row.label, &was, &value])),
+            None => details.push(trf("{0}  {1}", &[&row.label, &value])),
+        }
+    }
+    details
+}
+
+pub(super) fn label(text: &str) -> String {
     if text == SPEED {
         trc("LED effect", "Speed")
     } else {

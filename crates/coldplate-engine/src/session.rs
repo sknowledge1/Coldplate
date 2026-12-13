@@ -3601,6 +3601,9 @@ impl Session {
                 broadcast: Vec::new(),
                 reply: self.snapshot(),
             },
+            Request::Farbwerk360Settings { .. } => {
+                Outcome::failed(tr("No farbwerk 360 is available."))
+            }
             Request::HighFlowSettings { .. } | Request::HighFlowVolume { .. } => {
                 Outcome::failed(tr("No high flow NEXT is available."))
             }

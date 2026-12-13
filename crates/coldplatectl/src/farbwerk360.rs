@@ -67,42 +67,74 @@ pub enum Command {
     },
 }
 
-pub fn run(command: Command) -> CommandResult {
+pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
     match command {
-        Command::Status => status(),
-        Command::Get { filter } => get(filter.as_deref()),
+        Command::Status => status(serial),
+        Command::Get { filter } => get(serial, filter.as_deref()),
         Command::Set {
             changes,
             no_save,
             no_keep,
-        } => set(&changes, !no_save, Keep::unless(no_keep)),
-        Command::Dump { dir } => dump(&dir),
+        } => set(serial, &changes, !no_save, Keep::unless(no_keep)),
+        Command::Dump { dir } => dump(serial, &dir),
         Command::Restore {
             file,
             apply,
             unknown_bytes,
             no_save,
             no_keep,
-        } => restore(&file, apply, unknown_bytes, !no_save, Keep::unless(no_keep)),
+        } => restore(
+            serial,
+            &file,
+            apply,
+            unknown_bytes,
+            !no_save,
+            Keep::unless(no_keep),
+        ),
     }
 }
 
-fn open(access: Access) -> Result<Farbwerk360, Box<dyn Error>> {
-    let nodes = Farbwerk360::find()?;
-    let Some(node) = nodes.first() else {
-        return Err("no farbwerk 360 is connected".into());
-    };
-    let opened = match access {
+struct Connection {
+    device: Farbwerk360,
+    found: hidraw::Found,
+    firmware: Option<u16>,
+}
+
+impl Connection {
+    fn check(&mut self, expected: &Settings) -> CommandResult {
+        let status = self.device.verified_status(&self.found, STATUS_TIMEOUT)?;
+        if Some(status.firmware) != self.firmware || self.device.read_settings()? != *expected {
+            return Err("the farbwerk 360 or its settings changed. Check the device again".into());
+        }
+        Ok(())
+    }
+}
+
+fn open(serial: Option<&str>, access: Access) -> Result<Connection, Box<dyn Error>> {
+    let found = Farbwerk360::selected(serial)?;
+    let node = found
+        .node
+        .as_ref()
+        .ok_or("the selected farbwerk 360 has no hidraw device file")?;
+    let mut device = match access {
         Access::ReadOnly => Farbwerk360::open_read_only(node),
         Access::ReadWrite => Farbwerk360::open_read_write(node),
+    }
+    .map_err(|error| hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install))?;
+    let firmware = if serial.is_some() || access == Access::ReadWrite {
+        Some(device.verified_status(&found, STATUS_TIMEOUT)?.firmware)
+    } else {
+        None
     };
-    opened.map_err(|error| {
-        hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install).into()
+    Ok(Connection {
+        device,
+        found,
+        firmware,
     })
 }
 
-fn status() -> CommandResult {
-    let mut device = open(Access::ReadOnly)?;
+fn status(serial: Option<&str>) -> CommandResult {
+    let mut device = open(serial, Access::ReadOnly)?.device;
     let status = device.read_status(STATUS_TIMEOUT)?;
 
     let mut text = String::new();
@@ -150,8 +182,8 @@ fn offset_key(sensor: usize) -> String {
     format!("sensor{}.offset", sensor + 1)
 }
 
-fn get(filter: Option<&str>) -> CommandResult {
-    let device = open(Access::ReadOnly)?;
+fn get(serial: Option<&str>, filter: Option<&str>) -> CommandResult {
+    let device = open(serial, Access::ReadOnly)?.device;
     let settings = device.read_settings()?;
     let wanted = |key: &str| filter.is_none_or(|filter| key.contains(filter));
     let routes = settings.routes();
@@ -221,12 +253,13 @@ fn list_differences(differences: &[Difference]) -> String {
 }
 
 fn write_and_save(
-    device: &mut Farbwerk360,
+    connection: &mut Connection,
     before: &Settings,
     settings: &Settings,
     save: bool,
     keep: Keep,
 ) -> CommandResult {
+    let device = &connection.device;
     print(UNTESTED)?;
     before_write_notice(device.path(), DriverPwm::Apart)?;
     keep_before_write(
@@ -236,7 +269,8 @@ fn write_and_save(
         before.as_report(),
         false,
     )?;
-    device.write_settings(settings)?;
+    connection.check(before)?;
+    connection.device.write_settings(settings)?;
     if !save {
         return print("Written and read back. Not saved: a power loss will undo this.\n");
     }
@@ -244,10 +278,14 @@ fn write_and_save(
         "Written and read back. Saving in {:.1} s.\n",
         SAVE_DELAY.as_secs_f32()
     ));
-    save_after(SAVE_DELAY, told, || Ok(device.save()?))
+    save_after(SAVE_DELAY, told, || {
+        connection.check(settings)?;
+        connection.device.save()?;
+        connection.check(settings)
+    })
 }
 
-fn set(changes: &[String], save: bool, keep: Keep) -> CommandResult {
+fn set(serial: Option<&str>, changes: &[String], save: bool, keep: Keep) -> CommandResult {
     let mut wanted = Vec::new();
     for change in changes {
         let (key, value) = change
@@ -260,8 +298,8 @@ fn set(changes: &[String], save: bool, keep: Keep) -> CommandResult {
         wanted.push((setting, raw));
     }
 
-    let mut device = open(Access::ReadWrite)?;
-    let before = device.read_settings()?;
+    let mut connection = open(serial, Access::ReadWrite)?;
+    let before = connection.device.read_settings()?;
     let mut after = before.clone();
     for &(setting, raw) in &wanted {
         after.set(setting, raw)?;
@@ -271,7 +309,7 @@ fn set(changes: &[String], save: bool, keep: Keep) -> CommandResult {
         return print("The device already holds these values. Nothing written.\n");
     }
     print(&list_differences(&differences))?;
-    write_and_save(&mut device, &before, &after, save, keep)
+    write_and_save(&mut connection, &before, &after, save, keep)
 }
 
 fn describe_differences(from: &Settings, to: &Settings) -> (usize, usize, String) {
@@ -334,28 +372,38 @@ fn check_restore(
     Ok(true)
 }
 
-fn restore(file: &Path, apply: bool, allowed: bool, save: bool, keep: Keep) -> CommandResult {
+fn restore(
+    serial: Option<&str>,
+    file: &Path,
+    apply: bool,
+    allowed: bool,
+    save: bool,
+    keep: Keep,
+) -> CommandResult {
     let report =
         fs::read(file).map_err(|error| format!("cannot read {}: {error}", file.display()))?;
     let wanted =
         Settings::from_report(&report).map_err(|error| format!("{}: {error}", file.display()))?;
-    let mut device = open(if apply {
-        Access::ReadWrite
-    } else {
-        Access::ReadOnly
-    })?;
-    let current = device.read_settings()?;
+    let mut connection = open(
+        serial,
+        if apply {
+            Access::ReadWrite
+        } else {
+            Access::ReadOnly
+        },
+    )?;
+    let current = connection.device.read_settings()?;
 
     if check_restore(file, &current, &wanted, apply, allowed, || {
-        device.read_status_report(STATUS_TIMEOUT).ok()
+        connection.device.read_status_report(STATUS_TIMEOUT).ok()
     })? {
-        write_and_save(&mut device, &current, &wanted, save, keep)?;
+        write_and_save(&mut connection, &current, &wanted, save, keep)?;
     }
     Ok(())
 }
 
-fn dump(dir: &Path) -> CommandResult {
-    let mut device = open(Access::ReadOnly)?;
+fn dump(serial: Option<&str>, dir: &Path) -> CommandResult {
+    let mut device = open(serial, Access::ReadOnly)?.device;
     fs::create_dir_all(dir).map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
 
     let mut summary = String::new();

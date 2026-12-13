@@ -2,9 +2,9 @@ mod settings;
 mod status;
 
 pub use settings::{
-    CONTROLLER_COUNT, Controller, Difference, EFFECTS, FIRST_LED_LIMIT, LedField, PALETTE_COLOURS,
-    PARAMETER_COUNT, PARAMETER_LIMIT, ParseSettingError, ParseValueError, Route, STRIP_COUNT,
-    SetError, Setting, Settings, SettingsError,
+    CONTROLLER_COUNT, CONTROLLER_LEDS, Controller, Difference, EFFECTS, FIRST_LED_LIMIT, LedField,
+    PALETTE_COLOURS, PARAMETER_COUNT, PARAMETER_LIMIT, ParseSettingError, ParseValueError, Route,
+    STRIP_COUNT, STRIP_LEDS, SetError, Setting, Settings, SettingsError,
 };
 pub use status::{SOFTWARE_SENSOR_COUNT, Status, TEMP_SENSOR_COUNT};
 

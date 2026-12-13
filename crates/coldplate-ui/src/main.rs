@@ -88,7 +88,7 @@ struct Cli {
         long,
         value_name = "N",
         value_parser = clap::value_parser!(u8).range(1..),
-        help = "Select device N for --page other-device, overview, fans, sensors, names, rgbpx, display, alarms or system. By default the demo shows 1 LEAKSHIELD, 2 aquaero, 3 QUADRO, 4 D5 NEXT and 5 high flow NEXT"
+        help = "Select device N for --page other-device, overview, fans, sensors, names, rgbpx, display, alarms or system. By default the demo shows 1 LEAKSHIELD, 2 aquaero, 3 QUADRO, 4 D5 NEXT, 5 high flow NEXT and 6 farbwerk 360"
     )]
     other: Option<u8>,
     #[arg(
@@ -280,7 +280,9 @@ enum StartPage {
     Help,
     Fans,
     Sensors,
-    #[value(help = "Set RGBpx on a high flow NEXT or QUADRO selected by --other, or on the OCTO")]
+    #[value(
+        help = "Set RGBpx on a high flow NEXT, farbwerk 360 or QUADRO selected by --other, or on the OCTO"
+    )]
     Rgbpx,
     Alarms,
     Profiles,

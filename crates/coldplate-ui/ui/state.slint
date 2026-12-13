@@ -360,6 +360,26 @@ export struct QuadroLight {
     colours: [color],
 }
 
+export struct FarbwerkStrip {
+    lights: [QuadroLight],
+    selected: int,
+}
+
+export struct FarbwerkSetup {
+    session: int,
+    device: string,
+    reading: bool,
+    saving: bool,
+    saved: bool,
+    previous: bool,
+    problem: string,
+    changes: string,
+    strips: [FarbwerkStrip],
+    current: QuadroLight,
+    brightness: int,
+    fields: [PropRow],
+}
+
 export struct ChannelName {
     group: int,
     key: string,
@@ -414,6 +434,7 @@ export struct FanSetup {
 export struct OtherDevice {
     expanded: bool,
     quadro: bool,
+    farbwerk: bool,
     highflow: bool,
     hwmon: bool,
     identity: string,
@@ -515,6 +536,12 @@ export global App {
     in property <bool> can-name-quadro;
     in property <bool> can-feed-quadro;
     in property <bool> can-light-quadro;
+    in property <bool> can-edit-farbwerk;
+    in property <FarbwerkSetup> farbwerk;
+    callback read-farbwerk();
+    callback edit-farbwerk(key: string, value: string);
+    callback restore-farbwerk(previous: bool);
+    callback apply-farbwerk();
     in property <bool> can-calibrate-flow;
     in property <bool> can-edit-flow-display;
     in property <bool> can-edit-flow-alarms;

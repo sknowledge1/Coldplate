@@ -2,6 +2,7 @@
 #![warn(clippy::unwrap_used, clippy::expect_used)]
 
 pub mod assistant;
+pub mod farbwerk;
 pub mod folders;
 pub mod graph;
 pub mod highflow;
@@ -45,6 +46,11 @@ pub use play::{
 )]
 pub enum Request {
     Subscribe,
+    Farbwerk360Settings {
+        serial: String,
+        query: u32,
+        edit: Option<farbwerk::Edit>,
+    },
     HighFlowVolume {
         serial: String,
         query: u32,
@@ -300,7 +306,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 20;
+pub const PROTOCOL: u32 = 21;
+pub const FARBWERK_360_SINCE: u32 = 21;
 pub const HIGH_FLOW_VOLUME_SINCE: u32 = 20;
 pub const HIGH_FLOW_NAMES_SINCE: u32 = 19;
 pub const HIGH_FLOW_RGBPX_SINCE: u32 = 18;
@@ -421,6 +428,11 @@ pub enum Event {
     },
     Devices {
         devices: Vec<SeenDevice>,
+    },
+    Farbwerk360Settings {
+        serial: String,
+        query: u32,
+        result: Result<farbwerk::Snapshot, String>,
     },
     HighFlowVolume {
         serial: String,

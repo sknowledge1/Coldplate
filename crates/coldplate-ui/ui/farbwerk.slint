@@ -1,0 +1,143 @@
+import { Theme } from "theme.slint";
+import { App, FarbwerkSetup } from "state.slint";
+import { Button, Panel, SelectableText, Slider } from "widgets.slint";
+import { PropList } from "props.slint";
+import { Slot } from "quadro-lighting.slint";
+
+component Label inherits SelectableText {
+    font-size: 12px;
+    wrap: word-wrap;
+    vertical-alignment: center;
+}
+
+export component FarbwerkLighting inherits VerticalLayout {
+    property <FarbwerkSetup> setup: App.farbwerk;
+    property <string> approved;
+    property <int> session;
+    property <bool> dirty: root.setup.changes != "";
+    property <bool> reviewing: root.dirty && root.approved == root.setup.changes && root.session == root.setup.session;
+    property <string> level: "\{(root.setup.brightness * 100 / 255).to-fixed(1)} %";
+    spacing: Theme.panel-gap;
+    Panel {
+        title: @tr("RGBpx Lighting");
+        if root.setup.device != "": Label {
+            text: root.setup.device;
+            font-weight: 600;
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            Label {
+                horizontal-stretch: 1;
+                text: !App.can-edit-farbwerk ? @tr("Update the Coldplate service to edit lighting on this farbwerk 360.") :
+                    root.setup.reading ? @tr("Reading the farbwerk 360 settings…") :
+                    root.setup.saving ? @tr("Checking the farbwerk 360, writing and saving…") :
+                    root.setup.problem != "" ? root.setup.problem :
+                    root.setup.saved ? @tr("Settings read back. Save sent. Check the LEDs on each output.") :
+                    root.dirty ? @tr("Preview only. Leaving this page discards unapplied changes.") :
+                    @tr("Choose an existing controller to move it or change its effect. Coldplate assumes each controller lights 15 LEDs. Ranges can overlap.");
+            }
+            if root.setup.previous && !root.dirty: Button {
+                text: @tr("Restore Previous");
+                clicked => { App.restore-farbwerk(true); }
+            }
+            if App.can-edit-farbwerk && !root.dirty && !root.setup.saving: Button {
+                text: @tr("Read Again");
+                enabled: !root.setup.reading;
+                clicked => { App.read-farbwerk(); }
+            }
+        }
+        if root.setup.strips.length > 0 && !root.reviewing: HorizontalLayout {
+            spacing: 14px;
+            Label { text: @tr("Brightness on all outputs"); }
+            Slider {
+                label: @tr("Brightness on all outputs");
+                value-text: root.level;
+                maximum: 255;
+                value: root.setup.brightness;
+                horizontal-stretch: 1;
+                edited(value) => { App.edit-farbwerk("brightness", "\{value}"); }
+            }
+            Label { text: root.level; width: 68px; horizontal-alignment: right; }
+        }
+    }
+
+    if root.setup.strips.length > 0 && !root.reviewing: HorizontalLayout {
+        spacing: Theme.panel-gap;
+        Panel {
+            width: 38%;
+            title: @tr("LED Controllers");
+            for strip[n] in root.setup.strips: VerticalLayout {
+                spacing: 4px;
+                Label {
+                    height: 26px;
+                    color: Theme.text-dim;
+                    text: @tr("RGBpx {0} · 90 LEDs", n + 1);
+                }
+                if strip.lights.length == 0: Label { text: @tr("No controllers on this output."); }
+                for light[i] in strip.lights: Slot {
+                    light: light;
+                    capacity: 90;
+                    selected: strip.selected == i;
+                    select => { App.edit-farbwerk("select\{n}", "\{i}"); }
+                }
+            }
+            Rectangle { vertical-stretch: 1; }
+        }
+        Panel {
+            horizontal-stretch: 1;
+            title: root.setup.current.name == "" ? @tr("Effect") : root.setup.current.name;
+            if root.setup.current.name == "": Label {
+                text: @tr("Only brightness is available until a controller is assigned to an output in the Windows software.");
+            }
+            if root.setup.current.colours.length > 0: HorizontalLayout {
+                height: 18px;
+                spacing: 3px;
+                for colour in root.setup.current.colours: Rectangle {
+                    background: colour;
+                    border-radius: 3px;
+                    border-width: 1px;
+                    border-color: Theme.field-border;
+                    horizontal-stretch: 1;
+                }
+            }
+            PropList {
+                height: self.needed;
+                label-width: 172px;
+                scope: root.setup.session;
+                settings: root.setup.fields;
+                set(key, value) => { App.edit-farbwerk(key, value); }
+            }
+            Rectangle { vertical-stretch: 1; }
+        }
+    }
+    if root.dirty: Panel {
+        title: root.reviewing ? @tr("Review Changes") : @tr("Proposed Changes");
+        Label { text: root.setup.changes; }
+        if root.reviewing: Label {
+            text: App.demo ? @tr("Only this simulated farbwerk 360 will change.") :
+                @tr("Writing to a farbwerk 360 has not yet been tested on real hardware. Coldplate keeps a copy before writing. Stop other programs that change this device first.");
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Button {
+                text: root.reviewing ? @tr("Back to Editing") : @tr("Discard");
+                clicked => {
+                    if root.reviewing { root.approved = ""; }
+                    else { App.restore-farbwerk(false); }
+                }
+            }
+            Button {
+                text: root.reviewing ? @tr("Apply and Save") : @tr("Review Changes");
+                enabled: root.setup.problem == "";
+                clicked => {
+                    if root.reviewing { App.apply-farbwerk(); }
+                    else {
+                        root.approved = root.setup.changes;
+                        root.session = root.setup.session;
+                    }
+                }
+            }
+        }
+    }
+}
