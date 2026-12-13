@@ -8,6 +8,8 @@ use clap::Subcommand;
 use coldplate_device::hidraw;
 use coldplate_device::leakshield::{LeakShield, LeakShieldFeed};
 use coldplate_i18n::{tr, trf};
+use coldplate_ipc::leakshield::{PUMP_RPM_FLOOR, Sources, Values};
+use coldplate_ipc::{Event, Request, write_message};
 use coldplate_proto::leakshield::{
     FEED_NONE, FIRMWARE_OFFSET, STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN, Status, feed_packet,
 };
@@ -24,14 +26,28 @@ pub const HEARD: Heard = Heard {
     firmware_offset_confirmed: false,
 };
 
-const FEED_INTERVAL: Duration = Duration::from_secs(10);
+const FEED_INTERVAL: Duration = Duration::from_secs(coldplate_ipc::leakshield::INTERVAL);
 const SETTLE: Duration = Duration::from_millis(1500);
-const PUMP_RPM_FLOOR: u16 = 1000;
 
 #[derive(Subcommand)]
 pub enum Command {
     /// Print the current readings of the connected LEAKSHIELD. Only reads
     Status,
+    /// List live sources, preview sending them through the service or stop the feed
+    Live {
+        /// Pump speed ID listed by live
+        #[arg(long)]
+        pump: Option<String>,
+        /// Flow ID listed by live
+        #[arg(long)]
+        flow: Option<String>,
+        /// Stop the service feed
+        #[arg(long, conflicts_with_all = ["pump", "flow"])]
+        stop: bool,
+        /// Carry out the previewed change
+        #[arg(long)]
+        apply: bool,
+    },
     /// Tell the LEAKSHIELD the pump's real speed and flow, which it uses to
     /// judge the pressure. It keeps a value for about 5 minutes
     Feed {
@@ -53,6 +69,12 @@ pub enum Command {
 pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
     match command {
         Command::Status => status(serial),
+        Command::Live {
+            pump,
+            flow,
+            stop,
+            apply,
+        } => live(serial, Sources { pump, flow }, stop, apply),
         Command::Feed {
             rpm,
             flow,
@@ -189,6 +211,166 @@ fn status(serial: Option<&str>) -> CommandResult {
     print(&text)
 }
 
+fn live(serial: Option<&str>, sources: Sources, stop: bool, apply: bool) -> CommandResult {
+    let serial = serial.ok_or("select the LEAKSHIELD with --serial NUMBER before live")?;
+    let mut service = crate::service()?.ok_or("start the Coldplate service first")?;
+    write_message(&mut service.writer, &Request::Subscribe)?;
+    let until = Instant::now() + crate::SERVICE_TIMEOUT;
+    let mut sensors = Vec::new();
+    let find = |devices: Vec<coldplate_ipc::SeenDevice>| {
+        devices
+            .into_iter()
+            .find(|d| {
+                d.product == coldplate_proto::leakshield::USB_PRODUCT_ID && d.serial == serial
+            })
+            .and_then(|d| d.leak_feed)
+            .ok_or(
+                "wait for live LEAKSHIELD readings, check Mainboard monitoring and leave safe mode",
+            )
+    };
+    let state = loop {
+        match service.next(until)? {
+            Event::Hello { protocol, .. } if protocol < coldplate_ipc::LEAKSHIELD_FEED_SINCE => {
+                return Err("update the Coldplate service to use live LEAKSHIELD feeds".into());
+            }
+            Event::HostSensors { sensors: list } => sensors = list,
+            Event::Devices { devices } => break find(devices)?,
+            Event::Failed { message } => return Err(crate::refusal(&message)),
+            _ => {}
+        }
+    };
+    let mut text = format!("LEAKSHIELD {serial}  firmware {}\n", state.firmware);
+    if let Some(saved) = &state.active {
+        writeln!(
+            text,
+            "Service feed on. Pump {}  Flow {}",
+            saved.pump.as_deref().unwrap_or("off"),
+            saved.flow.as_deref().unwrap_or("off")
+        )?;
+    } else {
+        text.push_str("Service feed off.\n");
+    }
+    if !state.problem.is_empty() {
+        writeln!(text, "{}", state.problem)?;
+    }
+    if let Some(sent) = state.sent {
+        writeln!(
+            text,
+            "{}  {}",
+            if sent.confirmed {
+                "Confirmed"
+            } else {
+                "Unconfirmed"
+            },
+            describe(sent.values)
+        )?;
+    }
+    if sources == Sources::default() && !stop {
+        if apply {
+            return Err("choose --pump, --flow or --stop before --apply".into());
+        }
+        for input in &state.inputs {
+            writeln!(
+                text,
+                "{} {}  ({})",
+                if input.pump { "--pump" } else { "--flow" },
+                input.id,
+                input.serial
+            )?;
+        }
+        return print(&text);
+    }
+    if stop != state.active.is_some() {
+        return Err("check live first. Stop a running feed before changing its sources".into());
+    }
+    if stop {
+        text.push_str("Stop sending. The device can keep each value for about five minutes.\n");
+    } else {
+        let sample = loop {
+            match service.next(until)? {
+                Event::History { mut samples } if !samples.is_empty() => {
+                    break samples.pop().ok_or("no reading")?;
+                }
+                Event::Sample(sample) => break sample,
+                Event::Failed { message } => return Err(crate::refusal(&message)),
+                _ => {}
+            }
+        };
+        let status = sample
+            .report
+            .as_deref()
+            .and_then(coldplate_ipc::hex::decode)
+            .and_then(|bytes| coldplate_proto::octo::Status::parse(&bytes).ok());
+        let values = sources.values(&state.inputs, |id| {
+            coldplate_ipc::values::Source::parse(id, &sensors, &[])?
+                .read(status.as_ref(), &sample.host)
+        })?;
+        writeln!(
+            text,
+            "Pump {}  Flow {}\n{}",
+            sources.pump.as_deref().unwrap_or("off"),
+            sources.flow.as_deref().unwrap_or("off"),
+            describe(values)
+        )?;
+        text.push_str("Untested on hardware. The pump speed unit is unconfirmed. Check the loop and stop other feeders. The service sends readings every 10 s with the window closed. Sleep, a restart or a failed check stops the feed. Values can stay on the device for about five minutes.\n");
+    }
+    if !apply {
+        text.push_str("Preview only. Add --apply to make this change.\n");
+        return print(&text);
+    }
+    print(&text)?;
+    write_message(
+        &mut service.writer,
+        &Request::SetLeakshieldFeed {
+            serial: serial.into(),
+            revision: state.revision,
+            sources: (!stop).then_some(sources),
+        },
+    )?;
+    let until = Instant::now() + crate::SERVICE_TIMEOUT;
+    let mut revision = None;
+    let mut accepted = false;
+    loop {
+        match service.next(until)? {
+            Event::Done if stop => return print("Feed stopped.\n"),
+            Event::Done => accepted = true,
+            Event::Devices { devices } if !stop => {
+                let result = find(devices)?;
+                if !accepted {
+                    revision = Some(result.revision);
+                    continue;
+                }
+                if !result.problem.is_empty() {
+                    return Err(crate::refusal(&result.problem));
+                }
+                if result.active.is_none() || Some(result.revision) != revision {
+                    return Err("the feed changed. Check live again".into());
+                }
+                if let Some(sent) = result.sent.filter(|s| s.confirmed) {
+                    return print(&format!(
+                        "Confirmed by the LEAKSHIELD. {}\n",
+                        describe(sent.values)
+                    ));
+                }
+            }
+            Event::Failed { message } => return Err(crate::refusal(&message)),
+            _ => {}
+        }
+    }
+}
+
+fn describe(values: Values) -> String {
+    format!(
+        "Pump {}  Flow {}",
+        given(values.rpm.map(|v| format!("{v} rpm"))),
+        given(
+            values
+                .flow
+                .map(|v| format!("{} l/h", decimal(i32::from(v), 1)))
+        )
+    )
+}
+
 fn rpm_allowed(rpm: Option<u16>, force: bool) -> CommandResult {
     match rpm {
         Some(rpm) if rpm < PUMP_RPM_FLOOR && !force => {
@@ -269,9 +451,7 @@ fn feed(
                 &[&pump_text(&status), &flow_text(&status)]
             )
         ))?;
-        let shown = rpm.is_none_or(|rpm| status.pump_rpm == Some(rpm))
-            && flow.is_none_or(|flow| status.flow_decilitres_per_hour == Some(flow));
-        if !shown {
+        if !(Values { rpm, flow }).matches(&status) {
             // i18n: printed by coldplatectl after "Sent. The LEAKSHIELD now has: …" when the pump speed or flow it reports differs from what was sent
             print(&tr(
                 "Warning: the LEAKSHIELD does not show the values sent.\n",

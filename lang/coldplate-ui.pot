@@ -1077,6 +1077,7 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/highflow.slint
+#: crates/coldplate-ui/ui/leakshield.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Back to Editing"
@@ -1507,6 +1508,10 @@ msgstr ""
 msgid "Cannot send software sensors to {0}. Check USB access and close other programs using the interface. {1}"
 msgstr ""
 
+#: crates/coldplate-engine/src/leakshield/feed.rs
+msgid "Cannot send to the LEAKSHIELD. Check USB access and close other programs using its interface. {0}"
+msgstr ""
+
 #. {0} says what went wrong
 #: crates/coldplate-ui/src/choice.rs
 msgid "Cannot start Coldplate again: {0}. Quit and start it yourself, so it brings the settings back."
@@ -1787,6 +1792,14 @@ msgstr ""
 msgid "Choose a kind"
 msgstr ""
 
+#: crates/coldplate-ipc/src/leakshield.rs
+msgid "Choose a live flow reading between 0 and 3276.6 l/h."
+msgstr ""
+
+#: crates/coldplate-ipc/src/leakshield.rs
+msgid "Choose a live pump reading between 1000 and 32766 rpm."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/feeds.rs
 msgid "Choose a local temperature in °C that does not depend on Home Assistant or a QUADRO software sensor."
 msgstr ""
@@ -1798,6 +1811,10 @@ msgstr ""
 #. shown when the window starts without a page to open; the navigation is at the left
 #: crates/coldplate-ui/ui/app.slint
 msgid "Choose a page on the left."
+msgstr ""
+
+#: crates/coldplate-ipc/src/leakshield.rs
+msgid "Choose a pump speed, a flow reading or both."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
@@ -2443,6 +2460,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Confirm Changes"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/leakshield.rs
+msgid "Confirmed by the LEAKSHIELD · {0} · sent {1} s ago"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -3801,6 +3822,10 @@ msgstr ""
 msgid "February"
 msgstr ""
 
+#: crates/coldplate-engine/src/leakshield/feed.rs
+msgid "Feed stopped. {0}"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Feeds software sensors, writes the data logs and runs the automation"
 msgstr ""
@@ -3931,6 +3956,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/highflow/names.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/demo.rs
+#: crates/coldplate-ui/ui/leakshield.slint
 msgid "Flow"
 msgstr ""
 
@@ -5105,6 +5131,10 @@ msgstr ""
 msgid "LEAKSHIELD on {0}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/leakshield.rs
+msgid "LEAKSHIELD {0} · firmware {1}"
+msgstr ""
+
 #. a screen reader's name for the strip on which the LED controllers are placed
 #: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/quadro-lighting.slint
@@ -5197,6 +5227,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "Leave safe mode before allowing changes from Home Assistant."
+msgstr ""
+
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Leave safe mode to send live readings."
 msgstr ""
 
 #. {0} is the name of a sensor, a fan output or the flow meter
@@ -6019,6 +6053,11 @@ msgstr ""
 msgid "No Icon"
 msgstr ""
 
+#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-ui/src/demo.rs
+msgid "No LEAKSHIELD is available."
+msgstr ""
+
 #. printed by coldplatectl sound
 #: crates/coldplatectl/src/through.rs
 msgid "No LED controller of the OCTO has a sound effect."
@@ -6150,6 +6189,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "No source assigned in Coldplate. Choose one on the Sensors page."
+msgstr ""
+
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "No source found. Check the pump or flow sensor in Sensors. For an OCTO pump, mark its output as a pump."
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
@@ -6435,6 +6478,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
+#: crates/coldplate-ui/src/controller/leakshield.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/controller/quadro/feeds.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -7389,8 +7433,16 @@ msgstr ""
 msgid "Pump Speed"
 msgstr ""
 
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Pump Speed and Flow"
+msgstr ""
+
 #: crates/coldplate-ui/src/demo.rs
 msgid "Pump Voltage"
+msgstr ""
+
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Pump speed"
 msgstr ""
 
 #: crates/coldplate-ui/ui/leakshield.slint
@@ -7943,6 +7995,10 @@ msgstr ""
 msgid "Review Changes"
 msgstr ""
 
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Review Feed"
+msgstr ""
+
 #: crates/coldplate-ipc/src/highflow.rs
 msgid "Review changes to each high flow NEXT page separately."
 msgstr ""
@@ -8291,6 +8347,14 @@ msgstr ""
 #. the name e-mails are sent under, beside the sender address
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Sender name"
+msgstr ""
+
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Sending needs recent USB readings and a reported firmware version of 1000 or later."
+msgstr ""
+
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Sending stops on sleep, restart, a missing reading or a failed check. The device can keep each value for about five minutes."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-sensors.slint
@@ -8878,6 +8942,10 @@ msgstr ""
 msgid "Start Boost"
 msgstr ""
 
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Start Sending"
+msgstr ""
+
 #. what an output action does; systemd keeps the name, a unit is a service or a timer of it
 #: crates/coldplate-ipc/src/play.rs
 msgid "Start a systemd unit"
@@ -8994,6 +9062,7 @@ msgstr ""
 msgid "Stop Drawing the Wire"
 msgstr ""
 
+#: crates/coldplate-ui/ui/leakshield.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Stop Sending"
 msgstr ""
@@ -9457,6 +9526,10 @@ msgstr ""
 msgid "The LEAKSHIELD changed or stopped. The feed has stopped."
 msgstr ""
 
+#: crates/coldplate-engine/src/leakshield/feed.rs
+msgid "The LEAKSHIELD did not report the readings sent."
+msgstr ""
+
 #: crates/coldplate-engine/src/leakshield.rs
 msgid "The LEAKSHIELD disconnected."
 msgstr ""
@@ -9479,8 +9552,16 @@ msgstr ""
 msgid "The LEAKSHIELD needs a USB serial number to receive a feed."
 msgstr ""
 
+#: crates/coldplate-engine/src/leakshield/feed.rs
+msgid "The LEAKSHIELD or its sources changed. Review the readings again."
+msgstr ""
+
 #: crates/coldplate-device/src/leakshield.rs
 msgid "The LEAKSHIELD reports firmware version 1. Wait for it to start."
+msgstr ""
+
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "The LEAKSHIELD uses these readings to judge pressure. Sending them leaves pump speed unchanged."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-lighting.slint
@@ -10498,6 +10579,10 @@ msgstr ""
 msgid "The service sends local temperatures to this QUADRO. Use sensors 1–8 for fan curves. Sensors 9–16 have not been confirmed to work with curves."
 msgstr ""
 
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "The service sends readings every 10 seconds, even with the window closed."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro/names.rs
 msgid "The service sent an invalid QUADRO names report."
 msgstr ""
@@ -10680,7 +10765,7 @@ msgstr ""
 
 #. coldplatectl leakshield --serial NUMBER is a command.
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "The two temperatures are measured on the electronics. Use coldplatectl leakshield --serial NUMBER with status to read the device or feed to send pump speed and flow."
+msgid "The two temperatures are measured on the electronics. Open Sensors to send live pump speed and flow. Use coldplatectl leakshield --serial NUMBER with status for a reading or feed to send values by hand."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
@@ -11202,6 +11287,10 @@ msgstr ""
 msgid "This restricts the controls on the meter. You can enable the keys and unlock the menu here over USB."
 msgstr ""
 
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "This sends readings only to the simulated device."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/backup.rs
 msgid "This service cannot check settings and names together. Update and restart the Coldplate service before importing."
 msgstr ""
@@ -11586,6 +11675,10 @@ msgstr ""
 msgid "Unavailable · {0}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/leakshield.rs
+msgid "Unconfirmed · {0} · {1} s ago"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/highflow.rs
 msgid "Under 7 mm"
 msgstr ""
@@ -11646,6 +11739,10 @@ msgstr ""
 #. a switch beside an overview page in the navigation: unlocks the page to arrange it, or locks it again
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "Unlock to Arrange"
+msgstr ""
+
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Untested on hardware. Check that each reading comes from this loop. Stop other programs sending readings. The pump speed unit is unconfirmed."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
@@ -11749,6 +11846,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Update the Coldplate service to see the volume counter."
+msgstr ""
+
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Update the service to send live readings."
 msgstr ""
 
 #. a button in the navigation; {0} is the version Coldplate can be updated to

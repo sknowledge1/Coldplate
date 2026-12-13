@@ -588,7 +588,10 @@ fn writes(command: &Command) -> bool {
                 aquaero::Command::Set { .. } | aquaero::Command::Speed { .. }
             )
         }
-        Command::Leakshield { command, .. } => matches!(command, leakshield::Command::Feed { .. }),
+        Command::Leakshield { command, .. } => matches!(
+            command,
+            leakshield::Command::Feed { .. } | leakshield::Command::Live { apply: true, .. }
+        ),
         Command::HomeAssistant { command } => !matches!(
             command,
             homeassistant::Command::Status | homeassistant::Command::Pairing

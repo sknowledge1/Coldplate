@@ -446,6 +446,21 @@ export struct FanSetup {
     points: [PlotPoint],
 }
 
+export struct LeakFeed {
+    available: bool,
+    device: string,
+    pump: int,
+    flow: int,
+    speed: string,
+    rate: string,
+    problem: string,
+    review: bool,
+    running: bool,
+    ready: bool,
+    sent: string,
+    confirmed: bool,
+}
+
 export struct LeakReadings {
     ready: bool,
     pressure: string,
@@ -635,6 +650,11 @@ export global App {
     pure callback setup-chart([PlotPoint], float, float) -> ChartData;
     in property <[DeviceReading]> other-readings;
     in property <LeakReadings> leak-readings;
+    in property <bool> can-feed-leak;
+    in property <LeakFeed> leak-feed;
+    in property <[string]> leak-pumps;
+    in property <[string]> leak-flows;
+    callback edit-leak-feed(field: string, value: int);
     in property <bool> monitor-boards;
     in property <[FanReadings]> other-fans;
     callback set-speed-scale(key: string, automatic: bool);

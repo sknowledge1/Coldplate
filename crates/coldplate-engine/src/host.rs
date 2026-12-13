@@ -1877,6 +1877,23 @@ fn clock_part(part: ClockPart) -> io::Result<i64> {
 }
 
 impl HostSensor {
+    pub(crate) fn still_on_usb(&self, serial: &str) -> bool {
+        let Source::Hwmon { input, .. } = &self.source else {
+            return false;
+        };
+        let Some(chip) = input.parent() else {
+            return false;
+        };
+        let Ok(hid) = fs::canonicalize(chip.join("device")) else {
+            return false;
+        };
+        self.chip_on(&hid).is_some()
+            && text_of(&hid.join("uevent")).is_some_and(|text| {
+                text.lines()
+                    .any(|line| line.strip_prefix("HID_UNIQ=") == Some(serial))
+            })
+    }
+
     pub(crate) fn chip_on(&self, hid: &Path) -> Option<&str> {
         if self.hwmon.as_ref()?.hid.as_deref()? != hid.file_name()? {
             return None;

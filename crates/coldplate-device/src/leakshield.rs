@@ -164,9 +164,11 @@ impl LeakShieldFeed {
             )
         })?;
         let node = usbfs::node_of_hidraw(hidraw_node)?;
-        Ok(Self {
-            interface: usbfs::Interface::claim(&node, number)?,
-        })
+        let interface = usbfs::Interface::claim(&node, number)?;
+        if usbfs::node_of_hidraw(hidraw_node)? != node {
+            return Err(io::ErrorKind::NotConnected.into());
+        }
+        Ok(Self { interface })
     }
 
     pub fn send(&self, packet: &[u8; FEED_LEN]) -> io::Result<()> {

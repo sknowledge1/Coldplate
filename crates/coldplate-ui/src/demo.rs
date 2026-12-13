@@ -432,6 +432,9 @@ pub struct Device {
     quadros: Vec<controller::Quadro>,
     farbwerk: farbwerk::Device,
     highflow: highflow::Meter,
+    leak_feed: coldplate_engine::leakshield::Feeder,
+    shield: coldplate_proto::leakshield::Status,
+    leak_expiry: [Option<u64>; 2],
     reversed: bool,
 }
 
@@ -523,6 +526,24 @@ const LINUX_DEVICES: [(u16, &str, &str); 4] = [
         "hwmon/farbwerk360@demo",
     ),
 ];
+
+fn demo_shield() -> coldplate_proto::leakshield::Status {
+    coldplate_proto::leakshield::Status {
+        serial: (0, 2),
+        firmware: 1018,
+        pressure_decimillibar: 3275,
+        pressure_min_decimillibar: 2500,
+        pressure_target_decimillibar: 3400,
+        pressure_max_decimillibar: 4000,
+        pressure_change_decimillibar_per_minute: -8,
+        volume_change_millilitres_per_hour: 2,
+        temperatures_centidegrees: [Some(2840), Some(2910)],
+        pump_rpm: Some(2480),
+        flow_decilitres_per_hour: Some(1265),
+        reservoir_filled_millilitres: 309,
+        reservoir_volume_millilitres: 470,
+    }
+}
 
 fn linux_readings() -> impl Iterator<Item = (usize, &'static str, &'static str, Unit, Option<i64>)>
 {
@@ -695,6 +716,7 @@ fn other_devices(aquaero: &State, quadros: u8, monitor: coldplate_ipc::Monitor) 
     let seen = |product: u16, serial: &str, reading: String| SeenDevice {
         feed_problem: String::new(),
         quadro_target: None,
+        leak_feed: None,
         product,
         name: coldplate_proto::devices::shown_name(product, ""),
         kind: coldplate_proto::devices::lookup(product)
@@ -1063,6 +1085,9 @@ impl Device {
                 .collect(),
             farbwerk: farbwerk::Device::new(),
             highflow: highflow::Meter::new(),
+            leak_feed: Default::default(),
+            shield: demo_shield(),
+            leak_expiry: [None; 2],
             reversed: false,
             folder,
         };
@@ -1090,6 +1115,7 @@ impl Device {
             self.controllers.quadros,
             self.session.monitor(),
         );
+        devices[0].leak_feed = self.leak_feed.state();
         if self.reversed {
             devices[2..2 + self.quadros.len()].reverse();
         }
@@ -1097,6 +1123,7 @@ impl Device {
     }
 
     fn reconnect_quadros(&mut self) {
+        self.leak_feed = Default::default();
         self.reversed = !self.reversed;
         for device in &mut self.quadros {
             device.restart();
@@ -1170,6 +1197,24 @@ impl Device {
                     result,
                 },
             ];
+        }
+        if let Request::SetLeakshieldFeed {
+            serial,
+            revision,
+            sources,
+        } = request
+        {
+            if serial != LINUX_DEVICES[0].1 {
+                return vec![Event::Failed {
+                    message: tr("No LEAKSHIELD is available."),
+                }];
+            }
+            if let Err(message) = self.leak_feed.change(&self.session, revision, sources) {
+                return vec![Event::Failed { message }];
+            }
+            let mut events = self.session.set_seen(self.seen());
+            events.push(Event::Done);
+            return events;
         }
         if let Request::SetQuadroFeeds {
             target,
@@ -1417,22 +1462,13 @@ impl Device {
                     value
                 }
             }));
-            let shield = coldplate_proto::leakshield::Status {
-                serial: (0, 2),
-                firmware: 1018,
-                pressure_decimillibar: 3275,
-                pressure_min_decimillibar: 2500,
-                pressure_target_decimillibar: 3400,
-                pressure_max_decimillibar: 4000,
-                pressure_change_decimillibar_per_minute: -8,
-                volume_change_millilitres_per_hour: 2,
-                temperatures_centidegrees: [Some(2840), Some(2910)],
-                pump_rpm: Some(2480),
-                flow_decilitres_per_hour: Some(1265),
-                reservoir_filled_millilitres: 309,
-                reservoir_volume_millilitres: 470,
-            };
-            host.extend(coldplate_engine::leakshield::values(Some(&shield)));
+            if self.leak_expiry[0].is_some_and(|end| end <= time) {
+                self.shield.pump_rpm = None;
+            }
+            if self.leak_expiry[1].is_some_and(|end| end <= time) {
+                self.shield.flow_decilitres_per_hour = None;
+            }
+            host.extend(coldplate_engine::leakshield::values(Some(&self.shield)));
         }
         host.extend(clock);
         self.session.speed_inputs(
@@ -1456,6 +1492,17 @@ impl Device {
         );
         for controller in self.quadros.iter_mut().take(usize::from(quadros)) {
             controller.feed(time, &self.session);
+        }
+        if self.leak_feed.demo(&self.session, &mut self.shield, time) {
+            if let Some(sent) = self.leak_feed.state().and_then(|s| s.sent) {
+                if sent.values.rpm.is_some() {
+                    self.leak_expiry[0] = Some(sent.time + 300);
+                }
+                if sent.values.flow.is_some() {
+                    self.leak_expiry[1] = Some(sent.time + 300);
+                }
+            }
+            events.extend(self.session.set_seen(self.seen()));
         }
         events
     }
