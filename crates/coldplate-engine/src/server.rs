@@ -624,7 +624,7 @@ impl Port for OctoPort {
         Ok(self.bulk.send_screen(packet, timeout)?)
     }
 
-    fn send_sound(&mut self, levels: &[u8; LedController::COUNT]) -> Result<(), DeviceError> {
+    fn send_sound(&mut self, levels: &[[u8; 4]; LedController::COUNT]) -> Result<(), DeviceError> {
         Ok(self.bulk.send_sound(levels)?)
     }
 

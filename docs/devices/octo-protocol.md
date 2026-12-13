@@ -444,18 +444,25 @@ after a packet, with no such failure seen here:
 
 ### Sound: selector `0x0A`
 
-51 bytes, CRC as for the software sensors. Choosing a sound source in the
-Windows software starts the packets without a settings write. A sound
-effect without a source sent none. All is **seen** from the Windows
-software driving a simulated OCTO with tones, through a virtual sound
-device; 1166 packets in two runs. How the LEDs answer is **open**.
+51 bytes. Choosing a source started the stream without a settings write.
+**Seen** with stereo tones and a simulated OCTO. CRC as for the software sensors.
 
-| Offset | Size | Meaning | Evidence |
-|---|---|---|---|
-| 0 | 1 | `0x0A` | seen |
-| 1 + 4n | 1 | level of LED controller n (0..11), 0..255 | seen for controllers 0 to 4 and 6, each with Sound bars; four bytes per controller **assumed** |
-| the other data bytes | | 0 | seen |
-| 49 | 2 | checksum of bytes 1 to 48 | seen: every packet |
+| Offset | Bytes | Meaning |
+|---|---|---|
+| 0 | 1 | `0x0A` |
+| 1 + 4n | 4 | Controller n (0..11). Seen on 0..4 and 6. Unused slots are zero on a fresh selection |
+| 49 | 2 | Checksum of bytes 1 to 48 |
+
+| Effect | Controller bytes, numbered from 0 |
+|---|---|
+| Bars | Level in byte 0 |
+| Flash and slider | One trigger per input in order |
+| Shift | Trigger and level for input 1, then trigger and level for input 2 |
+
+Volume triggers varied with gain. Band triggers reached 255 briefly at
+tone edges. In 889 packets, reversing all four inputs reversed the bytes.
+Shift's Low and Mid triggers matched Flash's. The trigger formula is **open**.
+Switching Flash to Shift kept hidden inputs active in the Windows software.
 
 | Level | Byte | Evidence |
 |---|---|---|

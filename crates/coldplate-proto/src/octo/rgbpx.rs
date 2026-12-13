@@ -587,10 +587,16 @@ impl Effect {
     }
 
     pub const fn follows_sound(self) -> bool {
-        matches!(
-            self,
-            Self::SoundBars | Self::SoundFlash | Self::SoundSlider | Self::SoundShift
-        )
+        !self.sound_slots().is_empty()
+    }
+
+    pub const fn sound_slots(self) -> &'static [usize] {
+        match self {
+            Self::SoundBars => &[0],
+            Self::SoundFlash | Self::SoundSlider => &[0, 1, 2, 3],
+            Self::SoundShift => &[0, 2],
+            _ => &[],
+        }
     }
 
     pub const fn follows_screen(self) -> bool {

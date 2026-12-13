@@ -258,12 +258,12 @@ enum Command {
         #[command(subcommand)]
         action: Option<through::ScreenAction>,
     },
-    /// Print the sound source of each OCTO LED controller with a sound
-    /// effect, or choose one, for example: led1=left led2=filter10. A source
+    /// Print the sound inputs of each OCTO LED controller or choose them.
+    /// For example, led1=left led1.2=right sets the first two inputs. A source
     /// is none, both, left, right or filterN, N being the ID of a filter of
     /// the audio analysis. Goes through the Coldplate service
     Sound {
-        #[arg(value_name = "ledN=SOURCE")]
+        #[arg(value_name = "ledN[.M]=SOURCE")]
         sources: Vec<String>,
     },
     /// Print the values the Coldplate service has: one line each with ID,

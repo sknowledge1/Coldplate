@@ -15,6 +15,37 @@ use coldplate_ipc::{
 use coldplate_proto::octo::{LedController, SoftwareSensor};
 use serde::{Deserialize, Deserializer, Serialize};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "SavedInputs")]
+pub struct SoundInputs(pub [SoundSource; 4]);
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum SavedInputs {
+    One(SoundSource),
+    Four([SoundSource; 4]),
+}
+
+impl From<SavedInputs> for SoundInputs {
+    fn from(saved: SavedInputs) -> Self {
+        match saved {
+            SavedInputs::One(first) => Self([
+                first,
+                SoundSource::None,
+                SoundSource::None,
+                SoundSource::None,
+            ]),
+            SavedInputs::Four(inputs) => Self(inputs),
+        }
+    }
+}
+
+impl Default for SoundInputs {
+    fn default() -> Self {
+        Self::from(SavedInputs::One(SoundSource::Both))
+    }
+}
+
 fn read_controllers<T>(
     file: BTreeMap<String, BTreeMap<String, T>>,
     valid: impl Fn(&T) -> bool,
@@ -126,7 +157,7 @@ struct File {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     led_screen: BTreeMap<String, BTreeMap<String, ScreenArea>>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    led_sound: BTreeMap<String, BTreeMap<String, SoundSource>>,
+    led_sound: BTreeMap<String, BTreeMap<String, SoundInputs>>,
     #[serde(
         default,
         deserialize_with = "one_or_many",
@@ -147,7 +178,7 @@ struct File {
     old_rules: Vec<OldRule>,
 }
 
-const SETTINGS_VERSION: u32 = 9;
+const SETTINGS_VERSION: u32 = 10;
 
 const NEWER_COPY: &str = "newer-settings";
 
@@ -188,7 +219,7 @@ pub struct Config {
     pub descriptions: BTreeMap<String, String>,
     pub pump_marks: BTreeMap<String, BTreeMap<u8, bool>>,
     pub screen_areas: BTreeMap<String, BTreeMap<u8, ScreenArea>>,
-    pub sound_sources: BTreeMap<String, BTreeMap<u8, SoundSource>>,
+    pub sound_sources: BTreeMap<String, BTreeMap<u8, SoundInputs>>,
     pub logs: Vec<LogSet>,
     pub exports: Vec<ExportSet>,
     pub service: ServiceSettings,

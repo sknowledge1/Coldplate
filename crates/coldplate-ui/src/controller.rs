@@ -167,6 +167,8 @@ pub struct Controller {
     profile_matches: bool,
     pump_marks: Vec<Option<bool>>,
     sound_sources: Vec<coldplate_ipc::SoundSource>,
+    sound_extra: Vec<[coldplate_ipc::SoundSource; 3]>,
+    can_set_inputs: bool,
     changed_notice: Option<ChangedNotice>,
     alarm_recovery: Option<AlarmRecovery>,
     state_recovery: Option<coldplate_ipc::state::Recovery>,
@@ -333,6 +335,8 @@ impl Controller {
             profile_matches: true,
             pump_marks: Vec::new(),
             sound_sources: Vec::new(),
+            sound_extra: Vec::new(),
+            can_set_inputs: false,
             changed_notice: None,
             alarm_recovery: None,
             state_recovery: None,
@@ -948,6 +952,8 @@ impl Controller {
         self.sharing_screen = false;
         self.screen_problem = None;
         self.sound_sources.clear();
+        self.sound_extra.clear();
+        self.can_set_inputs = false;
         self.changed_notice = None;
         self.alarm_recovery = None;
         self.refresh_changed_notice();
@@ -1125,6 +1131,7 @@ impl Controller {
                 }
                 self.can_import = protocol >= coldplate_ipc::OCTO_REVIEW_SINCE;
                 self.can_share_screen = protocol >= coldplate_ipc::OCTO_SCREEN_SINCE;
+                self.can_set_inputs = protocol >= coldplate_ipc::OCTO_SOUND_INPUTS_SINCE;
                 self.can_send_sound = protocol >= coldplate_ipc::OCTO_SOUND_SINCE;
                 let own = env!("CARGO_PKG_VERSION");
                 let order = version_numbers(&version).cmp(&version_numbers(own));
@@ -1288,7 +1295,8 @@ impl Controller {
                 self.screen_problem = problem;
                 self.refresh_led_settings();
             }
-            Event::SoundSources { sources } => {
+            Event::SoundSources { sources, extra } => {
+                self.sound_extra = extra;
                 self.sound_sources = sources;
                 self.refresh_led_settings();
             }
