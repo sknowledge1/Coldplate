@@ -5131,19 +5131,13 @@ mod tests {
             .get(Setting::PowerPreset(Fan::from_number(8).unwrap()))
     }
 
-    #[test]
-    fn a_leakshield_can_receive_d5_pump_speed_and_flow_but_never_the_fan_or_stale_values() {
-        use coldplate_ipc::leakshield::{Sources, Values};
-        use coldplate_proto::d5next::{ChannelStatus, Status, USB_PRODUCT_ID};
-
-        let mut f = fixture();
-        let serial = "00000-00010";
-        f.session.seen.push(SeenDevice {
+    fn leak_source(product: u16, serial: &str, name: &str) -> SeenDevice {
+        SeenDevice {
             usb_port: String::new(),
-            product: USB_PRODUCT_ID,
+            product,
             serial: serial.into(),
-            name: "D5 NEXT".into(),
-            kind: "pump".into(),
+            name: name.into(),
+            kind: String::new(),
             supported: true,
             kernel_driver: false,
             hwmon: None,
@@ -5153,7 +5147,19 @@ mod tests {
             aquaero: None,
             quadro_target: None,
             leak_feed: None,
-        });
+        }
+    }
+
+    #[test]
+    fn a_leakshield_can_receive_d5_pump_speed_and_flow_but_never_the_fan_or_stale_values() {
+        use coldplate_ipc::leakshield::{Sources, Values};
+        use coldplate_proto::d5next::{ChannelStatus, Status, USB_PRODUCT_ID};
+
+        let mut f = fixture();
+        let serial = "00000-00010";
+        f.session
+            .seen
+            .push(leak_source(USB_PRODUCT_ID, serial, "D5 NEXT"));
         let mut pump = Status {
             pump: ChannelStatus {
                 rpm: 2840,
@@ -5174,9 +5180,11 @@ mod tests {
             pump: Some(format!("host/d5next/{id}/pump/speed")),
             flow: Some(format!("host/d5next/{id}/flow")),
         };
-        let stale = f.session.leak_inputs(|_| false, |_| false);
+        let stale = f.session.leak_inputs(|_, _| false);
         assert!(f.session.leak_values(&sources, &stale).is_err());
-        let inputs = f.session.leak_inputs(|_| false, |s| s == serial);
+        let inputs = f
+            .session
+            .leak_inputs(|product, s| product == USB_PRODUCT_ID && s == serial);
         assert_eq!(
             f.session.leak_values(&sources, &inputs).unwrap(),
             Values {
@@ -5190,6 +5198,173 @@ mod tests {
         sources.flow = None;
         sources.pump = Some(format!("host/d5next/{id}/fan/speed"));
         assert!(f.session.leak_values(&sources, &inputs).is_err());
+    }
+
+    #[test]
+    fn leakshield_uses_only_the_chosen_aquastream_even_if_another_has_the_same_serial() {
+        use coldplate_ipc::leakshield::{Sources, Values};
+        use coldplate_proto::{aquastream, aquastream_xt};
+
+        let mut f = fixture();
+        let serial = "00014-00000";
+        let mut xt = leak_source(aquastream_xt::USB_PRODUCT_ID, serial, "aquastream XT");
+        xt.hwmon = Some(coldplate_ipc::LinuxSensors {
+            chip: "hwmon/xt".into(),
+            usb_problem: String::new(),
+            port: String::new(),
+        });
+        f.session.seen = vec![
+            xt,
+            leak_source(aquastream::USB_PRODUCT_ID, serial, "aquastream ULTIMATE"),
+        ];
+        let linux = [("fan1", Unit::Rpm), ("flow1", Unit::LitrePerHour)].map(|(slot, unit)| {
+            HostSensorInfo {
+                id: format!("hwmon/xt/{slot}"),
+                name: slot.into(),
+                unit,
+                folder: Vec::new(),
+            }
+        });
+        f.session.set_hardware(
+            crate::aquastream::sensors(serial)
+                .chain(crate::aquastream_xt::sensors(serial))
+                .chain(linux)
+                .collect(),
+        );
+        let mut pump = aquastream::Status::default();
+        pump.pump.rpm = 4795;
+        pump.fan.rpm = 1873;
+        pump.flow_decilitres_per_hour = Some(1045);
+        let sample = |pump_rpm| {
+            let xt = aquastream_xt::Status {
+                pump_rpm,
+                fan_rpm: Some(1700),
+                ..Default::default()
+            };
+            crate::aquastream::values(Some(&pump))
+                .chain(crate::aquastream_xt::values(Some(&xt)))
+                .chain([Some(3100 * 100), Some(100 * 100)])
+                .collect::<Vec<_>>()
+        };
+        f.session.reading.1 = sample(Some(3846));
+        let id = crate::readings::serial_id(serial);
+        let mut sources = Sources {
+            pump: Some(format!("host/aquastreamxt/{id}/pump/speed")),
+            flow: Some(format!("host/aquastreamultimate/{id}/flow")),
+        };
+        let inputs = f.session.leak_inputs(|_, s| s == serial);
+        assert!(inputs.iter().any(|i| i.id == "host/hwmon/xt/fan1"));
+        assert!(!inputs.iter().any(|i| i.id.ends_with("/fan/speed")
+            || i.id.ends_with("/flow1")
+            || i.id == format!("host/aquastreamxt/{id}/flow")));
+        assert_eq!(
+            f.session.leak_values(&sources, &inputs).unwrap(),
+            Values {
+                rpm: Some(3846),
+                flow: Some(1045)
+            }
+        );
+        let stale_xt = f
+            .session
+            .leak_inputs(|product, _| product == aquastream::USB_PRODUCT_ID);
+        assert!(f.session.leak_values(&sources, &stale_xt).is_err());
+        for rpm in [None, Some(0), Some(999), Some(32767), Some(45_000_000)] {
+            f.session.reading.1 = sample(rpm);
+            assert!(f.session.leak_values(&sources, &inputs).is_err());
+        }
+        sources.pump = Some(format!("host/aquastreamultimate/{id}/pump/speed"));
+        assert_eq!(
+            f.session.leak_values(&sources, &stale_xt).unwrap().rpm,
+            Some(4795)
+        );
+    }
+
+    #[test]
+    fn leakshield_stops_when_the_meter_model_changes_even_with_the_same_serial() {
+        use coldplate_ipc::leakshield::Sources;
+        use coldplate_proto::highflow_usb::{Status, USB_PRODUCT_ID};
+
+        let mut f = fixture();
+        let serial = "00016";
+        let mut meter = leak_source(USB_PRODUCT_ID, serial, "MPS");
+        meter.hwmon = Some(coldplate_ipc::LinuxSensors {
+            chip: "hwmon/highflow".into(),
+            usb_problem: String::new(),
+            port: String::new(),
+        });
+        f.session.seen = vec![meter];
+        let linux = HostSensorInfo {
+            id: "hwmon/highflow/flow1".into(),
+            name: "Flow".into(),
+            unit: Unit::LitrePerHour,
+            folder: Vec::new(),
+        };
+        f.session.set_hardware(
+            crate::highflow_usb::sensors(serial)
+                .chain([linux])
+                .collect(),
+        );
+        let sample = |flow| {
+            crate::highflow_usb::values(Some(&Status {
+                flow_decilitres_per_hour: flow,
+                ..Default::default()
+            }))
+            .chain([Some(7000)])
+            .collect::<Vec<_>>()
+        };
+        let mut feed = crate::leakshield::Feeder::default();
+        let mut shield = coldplate_proto::leakshield::Status::default();
+        let sources = Sources {
+            pump: None,
+            flow: Some(format!(
+                "host/highflow-usb/{}/flow",
+                crate::readings::serial_id(serial)
+            )),
+        };
+        f.session.reading.1 = sample(Some(0));
+        feed.demo(&f.session, &mut shield, 100);
+        let old = feed.state().unwrap().revision;
+        assert!(feed.change(&f.session, old, Some(sources.clone())).is_err());
+        let linux = Sources {
+            pump: None,
+            flow: Some("host/hwmon/highflow/flow1".into()),
+        };
+        assert_eq!(
+            f.session
+                .leak_values(&linux, &feed.state().unwrap().inputs)
+                .unwrap()
+                .flow,
+            Some(700)
+        );
+        for name in ["high flow USB / MPS", "mps pressure"] {
+            f.session.seen[0].name = name.into();
+            let inputs = f.session.leak_inputs(|_, _| true);
+            assert!(f.session.leak_values(&linux, &inputs).is_err());
+            assert!(f.session.leak_values(&sources, &inputs).is_err());
+        }
+        f.session.seen[0].name = "mps flow 100".into();
+        feed.demo(&f.session, &mut shield, 101);
+        let revision = feed.state().unwrap().revision;
+        assert_ne!(old, revision);
+        for flow in [None, Some(0x7fff), Some(0xffff)] {
+            f.session.reading.1 = sample(flow);
+            assert!(
+                feed.change(&f.session, revision, Some(sources.clone()))
+                    .is_err()
+            );
+        }
+        f.session.reading.1 = sample(Some(0));
+        feed.change(&f.session, revision, Some(sources)).unwrap();
+        feed.demo(&f.session, &mut shield, 102);
+        assert_eq!(shield.flow_decilitres_per_hour, Some(0));
+        f.session.seen[0].name = "high flow USB".into();
+        f.session.reading.1 = sample(Some(5803));
+        feed.demo(&f.session, &mut shield, 103);
+        assert!(feed.state().unwrap().active.is_none());
+        for time in 104..=113 {
+            feed.demo(&f.session, &mut shield, time);
+        }
+        assert_eq!(shield.flow_decilitres_per_hour, Some(0));
     }
 
     #[test]

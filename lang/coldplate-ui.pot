@@ -2467,6 +2467,7 @@ msgid "Coldplate cannot tell what this signal output does. Alarm changes are una
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquastream.slint
+#: crates/coldplate-ui/ui/leakshield.slint
 msgid "Coldplate cannot tell whether the flow is measured or calculated."
 msgstr ""
 
@@ -6515,6 +6516,7 @@ msgstr ""
 msgid "Linux supplies these readings. Find them under “{0}” to add them to a page, a log or an automation."
 msgstr ""
 
+#. {0} identifies a pump or flow meter.
 #: crates/coldplate-ui/src/controller/leakshield.rs
 msgid "Linux · {0}"
 msgstr ""
@@ -14204,6 +14206,10 @@ msgstr ""
 msgid "USB Readings"
 msgstr ""
 
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "USB and Linux readings are separate. If the chosen reading disappears, sending stops."
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "USB cannot tell which devices share the bus, which addresses are free, which aquaero slot matches this QUADRO or who controls its outputs."
 msgstr ""
@@ -14225,7 +14231,6 @@ msgstr ""
 msgid "USB settings read back. Save sent. Check the limit on this page."
 msgstr ""
 
-#. {0} is a D5 NEXT reading such as pump speed.
 #: crates/coldplate-ui/src/controller/leakshield.rs
 msgid "USB · {0}"
 msgstr ""

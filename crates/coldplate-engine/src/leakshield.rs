@@ -3,7 +3,7 @@ use std::time::Instant;
 use coldplate_device::hidraw::Found;
 use coldplate_device::leakshield::LeakShield;
 use coldplate_ipc::i18n::{tr, tr_later};
-use coldplate_ipc::leakshield::{Feed, Sources};
+use coldplate_ipc::leakshield::{Feed, Input, Sources};
 use coldplate_ipc::{HostSensorInfo, Unit};
 use coldplate_proto::leakshield::{STATUS_REPORT_ID, Status, USB_PRODUCT_ID};
 
@@ -154,38 +154,25 @@ impl Watch {
         serial: &str,
         revision: u64,
         sources: Option<Sources>,
+        inputs: Option<&[Input]>,
     ) -> Result<(), String> {
         let reader = self.readers.get_mut(serial).ok_or_else(feed::changed)?;
         if sources.is_some() {
             reader
                 .feeder
                 .invalidate(reader.status.as_ref(), reader.last);
+            if reader
+                .feeder
+                .state()
+                .is_none_or(|state| Some(state.inputs.as_slice()) != inputs)
+            {
+                return Err(feed::changed());
+            }
         }
         reader.feeder.change(session, revision, sources)
     }
 
-    pub fn feed_sample(
-        &mut self,
-        session: &Session,
-        time: u64,
-        quadros: &crate::quadro::Watch,
-        pumps: &crate::d5next::Watch,
-        host: &[crate::host::HostSensor],
-    ) -> bool {
-        if self.readers.is_empty() {
-            return false;
-        }
-        let mut inputs = session.leak_inputs(
-            |serial| quadros.target(serial).is_some(),
-            |serial| pumps.fresh(serial),
-        );
-        inputs.retain(|input| {
-            !input.id.starts_with("host/hwmon/")
-                || host.iter().any(|sensor| {
-                    input.id.strip_prefix("host/") == Some(&sensor.id)
-                        && sensor.still_on_usb(&input.serial)
-                })
-        });
+    pub fn feed_sample(&mut self, session: &Session, time: u64, inputs: &[Input]) -> bool {
         let mut changed = false;
         for reader in self.readers.values_mut() {
             let before = reader.feeder.state();
@@ -193,7 +180,7 @@ impl Watch {
                 reader.feeder = Feeder::default();
             } else if let Err(message) = reader.feeder.step(
                 session,
-                &inputs,
+                inputs,
                 &reader.found,
                 reader.status.as_ref(),
                 reader.last,

@@ -8,7 +8,7 @@ use clap::Subcommand;
 use coldplate_device::hidraw;
 use coldplate_device::leakshield::{LeakShield, LeakShieldFeed};
 use coldplate_i18n::{tr, trf};
-use coldplate_ipc::leakshield::{PUMP_RPM_FLOOR, Sources, Values};
+use coldplate_ipc::leakshield::{Input, PUMP_RPM_FLOOR, Sources, Values};
 use coldplate_ipc::{Event, Request, write_message};
 use coldplate_proto::leakshield::{
     FEED_NONE, FIRMWARE_OFFSET, STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN, Status, feed_packet,
@@ -211,6 +211,11 @@ fn status(serial: Option<&str>) -> CommandResult {
     print(&text)
 }
 
+fn live_input(input: &Input) -> String {
+    let device = format!("{} {}", input.model, input.serial);
+    format!("{}  ({})", input.id, device.trim_start())
+}
+
 fn live(serial: Option<&str>, sources: Sources, stop: bool, apply: bool) -> CommandResult {
     let serial = serial.ok_or("select the LEAKSHIELD with --serial NUMBER before live")?;
     let mut service = crate::service()?.ok_or("start the Coldplate service first")?;
@@ -240,12 +245,22 @@ fn live(serial: Option<&str>, sources: Sources, stop: bool, apply: bool) -> Comm
         }
     };
     let mut text = format!("LEAKSHIELD {serial}  firmware {}\n", state.firmware);
+    let selected = |source: &Option<String>| {
+        let Some(id) = source else {
+            return "off".to_owned();
+        };
+        state
+            .inputs
+            .iter()
+            .find(|i| &i.id == id)
+            .map_or_else(|| id.clone(), live_input)
+    };
     if let Some(saved) = &state.active {
         writeln!(
             text,
             "Service feed on. Pump {}  Flow {}",
-            saved.pump.as_deref().unwrap_or("off"),
-            saved.flow.as_deref().unwrap_or("off")
+            selected(&saved.pump),
+            selected(&saved.flow)
         )?;
     } else {
         text.push_str("Service feed off.\n");
@@ -272,10 +287,9 @@ fn live(serial: Option<&str>, sources: Sources, stop: bool, apply: bool) -> Comm
         for input in &state.inputs {
             writeln!(
                 text,
-                "{} {}  ({})",
+                "{} {}",
                 if input.pump { "--pump" } else { "--flow" },
-                input.id,
-                input.serial
+                live_input(input)
             )?;
         }
         return print(&text);
@@ -308,10 +322,13 @@ fn live(serial: Option<&str>, sources: Sources, stop: bool, apply: bool) -> Comm
         writeln!(
             text,
             "Pump {}  Flow {}\n{}",
-            sources.pump.as_deref().unwrap_or("off"),
-            sources.flow.as_deref().unwrap_or("off"),
+            selected(&sources.pump),
+            selected(&sources.flow),
             describe(values)
         )?;
+        if sources.aquastream_flow() {
+            text.push_str("Coldplate cannot tell whether the flow is measured or calculated.\n");
+        }
         text.push_str("Untested on hardware. The pump speed unit is unconfirmed. Check the loop and stop other feeders. The service sends readings every 10 s with the window closed. Sleep, a restart or a failed check stops the feed. Values can stay on the device for about five minutes.\n");
     }
     if !apply {

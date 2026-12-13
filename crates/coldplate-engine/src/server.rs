@@ -1545,6 +1545,28 @@ impl Service {
         }
     }
 
+    fn leak_inputs(&self) -> Vec<coldplate_ipc::leakshield::Input> {
+        if self.shields.readers.is_empty() {
+            return Vec::new();
+        }
+        let mut inputs = self.session.leak_inputs(|product, serial| {
+            (product == coldplate_proto::quadro::USB_PRODUCT_ID
+                && self.quadros.target(serial).is_some())
+                || self.pumps.fresh_for_feed(product, serial)
+                || self.aquastreams.fresh_for_feed(product, serial)
+                || self.xt_pumps.fresh_for_feed(product, serial)
+                || self.flow_meters.fresh_for_feed(product, serial)
+        });
+        inputs.retain(|input| {
+            !input.id.starts_with("host/hwmon/")
+                || self.host.iter().any(|sensor| {
+                    input.id.strip_prefix("host/") == Some(&sensor.id)
+                        && sensor.still_on_usb(&input.serial)
+                })
+        });
+        inputs
+    }
+
     fn sample(&mut self, report: Option<&[u8]>) {
         let time = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -1554,14 +1576,16 @@ impl Service {
         match self.session.sample(time, report, host, port) {
             Ok(events) => {
                 self.hub.broadcast(&events);
-                let fed = matches!(events.first(), Some(Event::Sample(_)))
-                    && self.shields.feed_sample(
-                        &self.session,
-                        time,
-                        &self.quadros,
-                        &self.pumps,
-                        &self.host,
-                    );
+                let fed = if matches!(events.first(), Some(Event::Sample(_))) {
+                    let inputs = self.leak_inputs();
+                    self.pumps.feed_sampled();
+                    self.aquastreams.feed_sampled();
+                    self.xt_pumps.feed_sampled();
+                    self.flow_meters.feed_sampled();
+                    self.shields.feed_sample(&self.session, time, &inputs)
+                } else {
+                    false
+                };
                 if self.quadros.feed(&mut self.session) || fed {
                     self.tell_seen();
                 }
@@ -1972,10 +1996,14 @@ impl Service {
                     sources,
                 } = request
                 {
-                    let reply = match self
-                        .shields
-                        .change(&self.session, &serial, revision, sources)
-                    {
+                    let inputs = sources.as_ref().map(|_| self.leak_inputs());
+                    let reply = match self.shields.change(
+                        &self.session,
+                        &serial,
+                        revision,
+                        sources,
+                        inputs.as_deref(),
+                    ) {
                         Ok(()) => {
                             self.tell_seen();
                             Event::Done
