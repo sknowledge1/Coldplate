@@ -1442,6 +1442,7 @@ impl Controller {
                 crate::OtherDevice {
                     aquaero,
                     aquaero_monitor: seen.aquaero_monitor.is_some(),
+                    aquaero_read_only: seen.aquaero_monitor.is_some() && seen.aquaero_read_only,
                     firmware: status.map(|s| s.firmware.to_string()).unwrap_or_default().into(),
                     hardware: status.map(|s| s.hardware.to_string()).unwrap_or_default().into(),
                     structure: status.map(|s| s.structure.to_string()).unwrap_or_default().into(),

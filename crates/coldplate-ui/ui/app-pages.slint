@@ -1139,6 +1139,8 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> aquastream: root.device.aquastream && App.other-view == DeviceView.sensors && App.service-connected && App.aquastream-readings.ready;
     property <bool> shield: root.device.leakshield && App.other-view == DeviceView.sensors && App.service-connected && App.leak-readings.ready;
     property <bool> controllers: root.device.aquaero && App.other-view == DeviceView.controllers;
+    property <bool> live-only: root.device.aquaero-monitor && !root.device.aquaero-read-only;
+    property <bool> settings: root.device.aquaero && !root.live-only && App.service-connected && root.device.reading == "";
     property <bool> old-service: !App.can-read-aquaero || (root.controllers && App.aquaero-setup.read-at != "" && App.aquaero-setup.curves.length == 0);
     property <bool> showing: App.service-connected && root.readable && root.device.reading == "" && (root.controllers || (App.other-view == DeviceView.fans ? App.other-fans.length > 0 : App.other-readings.length > 0));
     clip: true;
@@ -1192,14 +1194,14 @@ export component OtherDevicePage inherits Rectangle {
             }
         }
 
-        if root.device.aquaero-monitor && (App.other-view == DeviceView.fans || root.controllers) && App.service-connected: Panel {
+        if root.live-only && (App.other-view == DeviceView.fans || root.controllers) && App.service-connected: Panel {
             title: @tr("Monitoring Only");
             Label {
                 text: @tr("Coldplate shows live readings for this aquaero. Settings are available only for the aquaero with the lowest USB serial number among those with a status interface.");
             }
         }
 
-        if root.device.aquaero && !root.device.aquaero-monitor && (App.other-view == DeviceView.fans || root.controllers) && App.service-connected && root.device.reading == "": Panel {
+        if root.settings && (App.other-view == DeviceView.fans || root.controllers): Panel {
             title: root.controllers ? @tr("Controller Settings") : @tr("Local Output Settings");
             HorizontalLayout {
                 spacing: 8px;
@@ -1218,6 +1220,9 @@ export component OtherDevicePage inherits Rectangle {
                     clicked => { App.read-aquaero(); }
                 }
             }
+            if root.device.aquaero-read-only: Label {
+                text: @tr("Read only. You can change settings on the aquaero with the lowest USB serial number among those with a status interface.");
+            }
             if App.aquaero-setup.firmware-note != "": Label { text: App.aquaero-setup.firmware-note; }
             if App.aquaero-setup.change-result != "": Label {
                 text: App.aquaero-setup.change-result;
@@ -1234,14 +1239,14 @@ export component OtherDevicePage inherits Rectangle {
                     name: output.name;
                     values: output.values;
                 }
-                OutputMode {
+                if !root.device.aquaero-read-only: OutputMode {
                     device: root.device;
                     narrow: root.width < 720px + 2 * Theme.page-margin;
                 }
             }
         }
 
-        if root.device.aquaero && !root.device.aquaero-monitor && App.other-view == DeviceView.fans && App.service-connected && App.aquaero-setup.controllers.length > 0: Panel {
+        if root.settings && App.other-view == DeviceView.fans && App.aquaero-setup.controllers.length > 0: Panel {
             title: @tr("Controllers");
             VerticalLayout {
                 spacing: 4px;

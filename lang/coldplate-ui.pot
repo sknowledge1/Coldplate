@@ -2424,10 +2424,9 @@ msgid "Coldplate can draw a curve only when all 16 temperatures rise in order an
 msgstr ""
 
 #: crates/coldplate-engine/src/aquaero.rs
-msgid "Coldplate can monitor this aquaero. Settings are available only on the aquaero with the lowest USB serial number on interface 2."
-msgstr ""
-
 #: crates/coldplate-ipc/src/aquaero.rs
+#: crates/coldplate-ui/src/demo.rs
+#: crates/coldplatectl/src/aquaero/edits.rs
 msgid "Coldplate can only read these aquaero settings."
 msgstr ""
 
@@ -9482,6 +9481,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Read at {}. Read again after changing settings or switching profiles."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Read only. You can change settings on the aquaero with the lowest USB serial number among those with a status interface."
 msgstr ""
 
 #: crates/coldplate-ipc/src/d5next.rs

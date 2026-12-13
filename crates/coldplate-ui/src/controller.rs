@@ -1122,6 +1122,7 @@ impl Controller {
             }
             Event::Devices { devices } => {
                 self.seen = devices;
+                self.aquaero.devices_current = true;
                 self.resolve_device_overview();
                 self.overview_inventory_changed();
                 self.refresh_device_names();

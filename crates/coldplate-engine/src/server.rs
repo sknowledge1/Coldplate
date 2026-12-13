@@ -1790,9 +1790,11 @@ impl Service {
                 let aquaero = (found.product_id == coldplate_proto::aquaero::USB_PRODUCT_ID)
                     .then_some(&self.aquaero_shown);
                 let status = aquaero.and_then(|shown| shown.status(&found.serial));
+                let monitor = aquaero.and_then(|shown| shown.monitor(&found.serial));
                 SeenDevice {
                     aquaero: status,
-                    aquaero_monitor: aquaero.and_then(|shown| shown.monitor(&found.serial)),
+                    aquaero_monitor: monitor,
+                    aquaero_read_only: monitor.is_some(),
                     aquaero_source: status
                         .map(|_| {
                             crate::readings::Source::aquaero_usb(&found.serial, "aquaero").prefix

@@ -255,6 +255,9 @@ impl<'a> Review<'a> {
         }
         let mut live = Live::default();
         let state = request(&mut service, serial, None, &mut live)?;
+        if !state.writable {
+            return Err(tr("Coldplate can only read these aquaero settings.").into());
+        }
         state.revision.ok_or("missing aquaero settings revision")?;
         Ok(Self {
             serial,
