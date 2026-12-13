@@ -1,4 +1,6 @@
-use coldplate_ipc::highflow::{Change, Snapshot, names, samples};
+use std::time::Instant;
+
+use coldplate_ipc::highflow::{Change, ResetVolume, Snapshot, Volume, names, samples};
 use coldplate_ipc::i18n::{tr, tr_later};
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::highflow::{
@@ -13,6 +15,9 @@ pub(super) struct Meter {
     names: Names,
     previous_names: Option<Names>,
     read: Option<(u32, bool)>,
+    counting: Instant,
+    reset: bool,
+    volume_read: Option<(u32, Volume)>,
 }
 
 impl Meter {
@@ -117,7 +122,39 @@ impl Meter {
             names,
             previous_names: None,
             read: None,
+            counting: Instant::now(),
+            reset: false,
+            volume_read: None,
         }
+    }
+
+    fn counters(&self) -> Volume {
+        let seconds = self.counting.elapsed().as_secs() + if self.reset { 0 } else { 35_684 };
+        Volume {
+            firmware: 1017,
+            litres: (seconds * 1245 / 36000) as u32,
+            impulses: (seconds * 1245 * 666 / 36000) as u32,
+            seconds: seconds as u32,
+        }
+    }
+
+    pub fn volume(&mut self, query: u32, reset: Option<ResetVolume>) -> Result<Volume, String> {
+        if let Some(reset) = reset {
+            if self
+                .volume_read
+                .take()
+                .is_none_or(|(read, reviewed)| !reset.approved(read, reviewed, self.counters()))
+            {
+                return Err(tr(
+                    "The high flow NEXT volume counter changed. Read it again before resetting it.",
+                ));
+            }
+            self.counting = Instant::now();
+            self.reset = true;
+        }
+        let counters = self.counters();
+        self.volume_read = Some((query, counters));
+        Ok(counters)
     }
 
     fn status(&self) -> Status {

@@ -187,6 +187,45 @@ impl HighFlow {
     pub fn reset_volume(&mut self) -> Result<(), Error> {
         Ok(self.hid.write_output_report(&VOLUME_RESET_REPORT)?)
     }
+
+    pub fn reset_and_check_volume(
+        &mut self,
+        found: &hidraw::Found,
+        before: &Status,
+    ) -> Result<Status, String> {
+        if before.volume_litres == 0 && before.impulses == 0 && before.since_reset_seconds == 0 {
+            return Err(tr("The high flow NEXT volume counter is already at zero."));
+        }
+        self.reset_volume()
+            .map_err(|e| format!("{} {e}", reset_unconfirmed()))?;
+        let until = Instant::now() + Duration::from_secs(4);
+        while let Some(left) = until.checked_duration_since(Instant::now()) {
+            let after = self
+                .verified_status(found, left)
+                .map_err(|_| reset_unconfirmed())?;
+            if after.firmware != before.firmware {
+                break;
+            }
+            if restarted(before, &after) {
+                return Ok(after);
+            }
+        }
+        Err(reset_unconfirmed())
+    }
+}
+
+pub fn reset_unconfirmed() -> String {
+    tr(
+        "The volume reset is unconfirmed. Read the high flow NEXT again before trying another reset.",
+    )
+}
+
+fn restarted(before: &Status, after: &Status) -> bool {
+    after.volume_litres == 0
+        && after.since_reset_seconds < 10
+        && (after.volume_litres < before.volume_litres
+            || after.impulses < before.impulses
+            || after.since_reset_seconds < before.since_reset_seconds)
 }
 
 fn check_stored(report: Written, sent: &[u8], stored: &[u8]) -> Result<(), Error> {
@@ -198,5 +237,49 @@ fn check_stored(report: Written, sent: &[u8], stored: &[u8]) -> Result<(), Error
             report,
             differing_bytes,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reset_must_restart_the_counter_even_if_flow_continues() {
+        let after = Status {
+            impulses: 10,
+            since_reset_seconds: 1,
+            ..Status::default()
+        };
+        let before = Status {
+            volume_litres: 15,
+            impulses: 4910,
+            since_reset_seconds: 491,
+            ..Status::default()
+        };
+        assert!(restarted(&before, &after));
+        assert!(!restarted(&after, &after));
+        assert!(!restarted(
+            &after,
+            &Status {
+                impulses: 20,
+                since_reset_seconds: 2,
+                ..after
+            }
+        ));
+        assert!(!restarted(
+            &before,
+            &Status {
+                volume_litres: 1,
+                ..after
+            }
+        ));
+        assert!(!restarted(
+            &before,
+            &Status {
+                since_reset_seconds: 17,
+                ..after
+            }
+        ));
     }
 }

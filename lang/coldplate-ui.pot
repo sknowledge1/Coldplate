@@ -1333,6 +1333,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
+#: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/profiles-page.slint
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "Cancel"
@@ -4588,6 +4589,10 @@ msgstr ""
 msgid "Import…"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Impulses"
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Impulses per liter"
@@ -7345,6 +7350,10 @@ msgstr ""
 msgid "Reading the log…"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Reading the volume counter…"
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Readings"
 msgstr ""
@@ -7565,6 +7574,14 @@ msgstr ""
 msgid "Reset All Shortcuts"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Reset Counter"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Reset Counter…"
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/speed-scale.slint
 msgid "Reset Peak"
@@ -7578,15 +7595,27 @@ msgstr ""
 msgid "Reset State"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Reset confirmed. The meter has started counting again."
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Reset the Override"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Reset the volume, impulses and elapsed time on this meter? This cannot be undone. Backups do not include the counter."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Reset time"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Resetting the counter and checking the next readings…"
 msgstr ""
 
 #. {0} numbers a colour of the rest of a ring, the part the value
@@ -8311,6 +8340,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 msgid "Signal output"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Since last reset"
 msgstr ""
 
 #. a kind of block: the sine of an angle
@@ -9649,6 +9682,15 @@ msgstr ""
 msgid "The high flow NEXT read-back differs from the settings you approved. Read the device again."
 msgstr ""
 
+#: crates/coldplate-engine/src/highflow.rs
+#: crates/coldplate-ui/src/demo/highflow.rs
+msgid "The high flow NEXT volume counter changed. Read it again before resetting it."
+msgstr ""
+
+#: crates/coldplate-device/src/highflow.rs
+msgid "The high flow NEXT volume counter is already at zero."
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph.rs
 msgid "The highest the input has been in the chosen stretch of time."
 msgstr ""
@@ -10245,6 +10287,11 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
 msgid "The virtual sensors are switched off."
+msgstr ""
+
+#: crates/coldplate-device/src/highflow.rs
+#: crates/coldplate-ui/src/controller/highflow/volume.rs
+msgid "The volume reset is unconfirmed. Read the high flow NEXT again before trying another reset."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -11259,6 +11306,10 @@ msgstr ""
 msgid "Update the Coldplate service to read and change QUADRO names."
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Update the Coldplate service to see the volume counter."
+msgstr ""
+
 #. a button in the navigation; {0} is the version Coldplate can be updated to
 #: crates/coldplate-ui/src/update.rs
 msgid "Update to {0}"
@@ -11454,6 +11505,14 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
 msgid "Volume"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Volume (l)"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Volume Counter"
 msgstr ""
 
 #: crates/coldplatectl/src/leakshield.rs
@@ -12094,6 +12153,7 @@ msgid "high flow NEXT settings and names"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow.rs
+#: crates/coldplate-ui/src/controller/highflow/volume.rs
 msgid "high flow NEXT {0}, firmware {1}"
 msgstr ""
 

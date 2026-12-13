@@ -3601,7 +3601,7 @@ impl Session {
                 broadcast: Vec::new(),
                 reply: self.snapshot(),
             },
-            Request::HighFlowSettings { .. } => {
+            Request::HighFlowSettings { .. } | Request::HighFlowVolume { .. } => {
                 Outcome::failed(tr("No high flow NEXT is available."))
             }
             Request::ReadQuadroSettings { .. }

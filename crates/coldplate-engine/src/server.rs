@@ -1618,21 +1618,28 @@ impl Service {
                 {
                     entry.handled += 1;
                 }
-                if let Request::HighFlowSettings {
-                    serial,
-                    query,
-                    with_names,
-                    edit,
-                } = request
-                {
-                    let result = self.highflow.start(
-                        client,
+                let meter = match &request {
+                    Request::HighFlowSettings {
                         serial,
                         query,
                         with_names,
                         edit,
+                    } => Some(self.highflow.start(
+                        client,
+                        serial.clone(),
+                        *query,
+                        *with_names,
+                        edit.clone(),
                         self.session.before_write(),
-                    );
+                    )),
+                    Request::HighFlowVolume {
+                        serial,
+                        query,
+                        reset,
+                    } => Some(self.highflow.volume(client, serial.clone(), *query, *reset)),
+                    _ => None,
+                };
+                if let Some(result) = meter {
                     self.hub.reply(
                         client,
                         &[match result {
