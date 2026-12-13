@@ -1835,6 +1835,7 @@ impl Service {
                     Request::ReadAquaeroSettings { .. }
                     | Request::SetAquaeroMode { .. }
                     | Request::SetAquaeroPreset { .. }
+                    | Request::SetAquaeroSharedPreset { .. }
                     | Request::SetAquaeroTarget { .. }
                     | Request::SetAquaeroPointTemperature { .. }
                     | Request::SetAquaeroPoint { .. } => {

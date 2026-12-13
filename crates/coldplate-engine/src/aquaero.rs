@@ -567,6 +567,11 @@ impl Watch {
                 query,
                 edit,
             } => (serial, *query, Some(edit.review)),
+            Request::SetAquaeroSharedPreset {
+                serial,
+                query,
+                edit,
+            } => (serial, *query, Some(edit.review)),
             Request::SetAquaeroPreset {
                 serial,
                 query,

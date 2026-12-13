@@ -266,7 +266,7 @@ fn aquaero(body: &[u8]) {
         if let Ok(mut snapshot) = coldplate_ipc::aquaero::Snapshot::read(status, &settings) {
             use coldplate_ipc::aquaero::{
                 ModeChange, ModeEdit, PointChange, PointEdit, PresetChange, PresetEdit,
-                TargetChange, TargetEdit,
+                SharedPresetChange, SharedPresetEdit, TargetChange, TargetEdit,
             };
 
             snapshot.writable = true;
@@ -285,6 +285,23 @@ fn aquaero(body: &[u8]) {
                 usize::from(change.output).wrapping_sub(1),
                 change.preset,
                 change.hundredths,
+            );
+            let shared = SharedPresetChange {
+                outputs: std::array::from_fn(|i| report[3] & (1 << i) != 0),
+                preset: change.preset,
+                hundredths: change.hundredths,
+            };
+            let _ = snapshot.check_shared_preset(SharedPresetEdit {
+                review: 1,
+                change: shared,
+                fans_only: true,
+            });
+            let _ = snapshot.apply_shared_preset(shared);
+            let _ = settings.with_shared_preset(
+                aquaero::Model::Aquaero6,
+                shared.outputs,
+                shared.preset,
+                shared.hundredths,
             );
             snapshot.temperatures = temperatures;
             let change = TargetChange {

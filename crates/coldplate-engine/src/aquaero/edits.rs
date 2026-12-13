@@ -7,7 +7,7 @@ pub(super) use coldplate_device::aquaero::change_unconfirmed as uncertain;
 use coldplate_device::aquaero::{Aquaero, FanChange};
 use coldplate_ipc::Request;
 use coldplate_ipc::aquaero::{
-    ModeChange, PointChange, PointField, PresetChange, Snapshot, TargetChange,
+    ModeChange, PointChange, PointField, PresetChange, SharedPresetChange, Snapshot, TargetChange,
 };
 use coldplate_ipc::i18n::trf;
 use coldplate_proto::aquaero::{
@@ -65,6 +65,14 @@ pub(super) fn checked(request: &Request, snapshot: &Snapshot) -> Result<FanChang
                 },
             })
         }
+        Request::SetAquaeroSharedPreset { edit, .. } => {
+            snapshot.check_shared_preset(*edit)?;
+            Ok(FanChange::SharedPreset {
+                outputs: edit.change.outputs,
+                preset: edit.change.preset,
+                hundredths: edit.change.hundredths,
+            })
+        }
         Request::SetAquaeroPreset { edit, .. } => {
             snapshot.check_preset(*edit)?;
             Ok(FanChange::Preset {
@@ -114,7 +122,7 @@ const MODES: History<ModeChange> = History {
     confirmed: "mode.bin",
     reverse: reverse_mode,
 };
-const PRESETS: History<PresetChange> = History {
+const PRESETS: History<PresetUndo> = History {
     pending: "preset.pending",
     confirmed: "preset.bin",
     reverse: reverse_preset,
@@ -235,35 +243,62 @@ fn reverse_target(before: &Settings, current: &Settings, status: Status) -> Opti
     })
 }
 
-fn reverse_preset(before: &Settings, current: &Settings, status: Status) -> Option<PresetChange> {
+#[derive(Debug, PartialEq, Eq)]
+enum PresetUndo {
+    Single(PresetChange),
+    Shared(SharedPresetChange),
+}
+
+fn reverse_preset(before: &Settings, current: &Settings, status: Status) -> Option<PresetUndo> {
     let model = status.writable_model().ok()?;
-    let (
-        index,
-        Controller::Preset {
-            number: preset,
-            hundredths,
-        },
-    ) = changed_controller(before, current)?
-    else {
-        return None;
+    let old = before.controls()?;
+    let now = current.controls()?;
+    let index = old
+        .presets
+        .iter()
+        .zip(&now.presets)
+        .position(|(a, b)| a != b)?;
+    let preset = (index + 1) as u16;
+    let hundredths = old.presets[index];
+    let outputs = now
+        .outputs
+        .map(|fan| matches!(fan.controller, Controller::Preset { number, .. } if number == preset));
+    let mut fans = outputs.iter().enumerate().filter(|(_, used)| **used);
+    let (fan, _) = fans.next()?;
+    let (restored, undo) = if fans.next().is_some() {
+        (
+            current
+                .with_shared_preset(model, outputs, preset, hundredths)
+                .ok()?,
+            PresetUndo::Shared(SharedPresetChange {
+                outputs,
+                preset,
+                hundredths,
+            }),
+        )
+    } else {
+        (
+            current
+                .with_fan_preset(model, fan, preset, hundredths)
+                .ok()?,
+            PresetUndo::Single(PresetChange {
+                output: (fan + 1) as u8,
+                preset,
+                hundredths,
+            }),
+        )
     };
-    if current
-        .with_fan_preset(model, index, preset, hundredths)
-        .ok()?
-        != *before
-    {
-        return None;
-    }
-    Some(PresetChange {
-        output: (index + 1) as u8,
-        preset,
-        hundredths,
-    })
+    (restored == *before).then_some(undo)
 }
 
 pub(super) fn previous(dir: &Path, current: &Settings, status: Status, shown: &mut Snapshot) {
     shown.previous = MODES.previous(dir, current, status);
-    shown.previous_preset = PRESETS.previous(dir, current, status);
+    (shown.previous_preset, shown.previous_shared_preset) =
+        match PRESETS.previous(dir, current, status) {
+            Some(PresetUndo::Single(change)) => (Some(change), None),
+            Some(PresetUndo::Shared(change)) => (None, Some(change)),
+            None => (None, None),
+        };
     shown.previous_target = TARGETS.previous(dir, current, status);
     shown.set_previous_point(POINTS.previous(dir, current, status));
 }
@@ -340,7 +375,9 @@ pub(super) fn change(
         |after| {
             let result = match change {
                 FanChange::Mode { .. } => MODES.keep(dir, before, after, status),
-                FanChange::Preset { .. } => PRESETS.keep(dir, before, after, status),
+                FanChange::Preset { .. } | FanChange::SharedPreset { .. } => {
+                    PRESETS.keep(dir, before, after, status)
+                }
                 FanChange::Target { .. } => TARGETS.keep(dir, before, after, status),
                 FanChange::Point { .. } | FanChange::PointTemperature { .. } => {
                     POINTS.keep(dir, before, after, status)
@@ -357,7 +394,7 @@ pub(super) fn change(
     )?;
     match change {
         FanChange::Mode { .. } => MODES.confirm(dir),
-        FanChange::Preset { .. } => PRESETS.confirm(dir),
+        FanChange::Preset { .. } | FanChange::SharedPreset { .. } => PRESETS.confirm(dir),
         FanChange::Target { .. } => TARGETS.confirm(dir),
         FanChange::Point { .. } | FanChange::PointTemperature { .. } => POINTS.confirm(dir),
     }
@@ -470,7 +507,10 @@ mod tests {
                 preset: 3,
                 hundredths: 7850,
             };
-            assert_eq!(PRESETS.previous(&dir, &after, status), Some(undo));
+            assert_eq!(
+                PRESETS.previous(&dir, &after, status),
+                Some(PresetUndo::Single(undo))
+            );
             assert_eq!(PRESETS.previous(&dir, &before, status), None);
             assert_eq!(MODES.previous(&dir, &after, status), None);
             assert_eq!(fs::read(dir.join("original.bin")).unwrap(), bytes);
@@ -478,7 +518,10 @@ mod tests {
             MODES.keep(&dir, &after, &mode, status).unwrap();
             MODES.confirm(&dir).unwrap();
             assert_eq!(PRESETS.previous(&dir, &mode, status), None);
-            assert_eq!(PRESETS.previous(&dir, &after, status), Some(undo));
+            assert_eq!(
+                PRESETS.previous(&dir, &after, status),
+                Some(PresetUndo::Single(undo))
+            );
             let mut pair = [before.as_report(), after.as_report()].concat();
             assert_eq!(MODES.undo(&pair, &after, status), None);
             pair[3] ^= 1;
@@ -487,10 +530,71 @@ mod tests {
             PRESETS.confirm(&dir).unwrap();
             assert_eq!(
                 PRESETS.previous(&dir, &before, status),
-                Some(PresetChange {
+                Some(PresetUndo::Single(PresetChange {
                     hundredths: 6123,
                     ..undo
-                })
+                }))
+            );
+            assert_eq!(fs::read(dir.join("original.bin")).unwrap(), bytes);
+        }
+    }
+
+    #[test]
+    fn shared_preset_history_requires_the_same_report_and_all_followers() {
+        for hardware in [5600, 6000] {
+            let (status, blank, _) = reports(hardware, 3);
+            let mut bytes = blank.as_report().to_vec();
+            for index in 0..12 {
+                let start = 0x21C + index * 20;
+                bytes[start..start + 2].fill(0xff);
+            }
+            let outputs = [true, false, true, true];
+            for (i, active) in outputs.iter().enumerate() {
+                if *active {
+                    let start = 0x21C + i * 20;
+                    bytes[start..start + 2].copy_from_slice(&0x005eu16.to_be_bytes());
+                    bytes[start - 10..start - 8].copy_from_slice(&10000u16.to_be_bytes());
+                }
+            }
+            bytes[0x560..0x562].copy_from_slice(&7850u16.to_be_bytes());
+            let before = Settings::from_report(&bytes).unwrap();
+            let model = status.model().unwrap();
+            let after = before.with_shared_preset(model, outputs, 3, 6123).unwrap();
+            let root = tempfile::tempdir().unwrap();
+            let dir = folder(root.path(), "shared", status);
+            PRESETS.keep(&dir, &before, &after, status).unwrap();
+            let undo = SharedPresetChange {
+                outputs,
+                preset: 3,
+                hundredths: 7850,
+            };
+            let mut shown = Snapshot::read(status.into(), &after).unwrap();
+            previous(&dir, &after, status, &mut shown);
+            assert_eq!(shown.previous_shared_preset, Some(undo));
+            assert_eq!(shown.previous_preset, None);
+            assert_eq!(PRESETS.previous(&dir, &before, status), None);
+            let mut pair = [before.as_report(), after.as_report()].concat();
+            for changed in [3, 0x21C, 0x25a, 0x55C, SETTINGS_REPORT_LEN - 1] {
+                pair[changed] ^= 1;
+                assert_eq!(PRESETS.undo(&pair, &after, status), None);
+                pair[changed] ^= 1;
+            }
+            PRESETS.confirm(&dir).unwrap();
+            assert_eq!(
+                PRESETS.previous(&dir, &after, status),
+                Some(PresetUndo::Shared(undo))
+            );
+            let restored = after
+                .with_shared_preset(model, outputs, undo.preset, undo.hundredths)
+                .unwrap();
+            assert_eq!(restored, before);
+            PRESETS.keep(&dir, &after, &restored, status).unwrap();
+            assert_eq!(
+                PRESETS.previous(&dir, &restored, status),
+                Some(PresetUndo::Shared(SharedPresetChange {
+                    hundredths: 6123,
+                    ..undo
+                }))
             );
             assert_eq!(fs::read(dir.join("original.bin")).unwrap(), bytes);
         }
