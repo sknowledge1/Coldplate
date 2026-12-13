@@ -20,7 +20,9 @@ use coldplate_engine::readings::SpeedInput;
 use coldplate_engine::server::host_sensor_infos;
 use coldplate_engine::session::{Port, Session};
 use coldplate_engine::web::{Asking, Web};
-use coldplate_ipc::aquaero::{ModeChange, PresetChange, Snapshot as AquaeroSettings, TargetChange};
+use coldplate_ipc::aquaero::{
+    ModeChange, PointChange, PresetChange, Snapshot as AquaeroSettings, TargetChange,
+};
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::graph::{Block, Graph, Input, Kind};
 use coldplate_ipc::i18n::{tr, tr_later};
@@ -432,6 +434,7 @@ pub struct Device {
     aquaero_mode: Option<(AquaeroSettings, ModeChange)>,
     aquaero_preset: Option<(AquaeroSettings, PresetChange)>,
     aquaero_target: Option<(AquaeroSettings, TargetChange)>,
+    aquaero_point: Option<(AquaeroSettings, PointChange)>,
     aquaero_temperatures: [Option<i16>; 8],
     aquaero_read: Option<u32>,
     controllers: Controllers,
@@ -547,8 +550,8 @@ fn aquaero_settings() -> coldplate_ipc::aquaero::Snapshot {
     let controllers = Controllers {
         aquabus: Some(aquabus),
         curves: std::array::from_fn(|index| {
-            let source = [0x0a, 0, 0x18, 0xffff][index];
-            let low: i16 = [2000, 1500, -1000, 2000][index];
+            let source = [0x0a, 0, 0x18, 0][index];
+            let low: i16 = [2000, 1500, -1000, 1500][index];
             let levels = [
                 0, 1000, 1450, 1900, 2400, 3100, 3900, 4800, 5800, 6900, 8000, 9000, 9500, 9800,
                 10000, 10000,
@@ -558,7 +561,7 @@ fn aquaero_settings() -> coldplate_ipc::aquaero::Snapshot {
                 start: Some(low + 350),
                 points: std::array::from_fn(|i| Point {
                     temperature: Some(low + i as i16 * 200),
-                    power: if index == 1 {
+                    power: if index == 1 || index == 3 {
                         levels[i]
                     } else {
                         1000 + 600 * i as u16
@@ -583,9 +586,9 @@ fn aquaero_settings() -> coldplate_ipc::aquaero::Snapshot {
                 flags: FLAG_HOLD_MINIMUM_POWER | FLAG_START_BOOST,
                 min_power: 2000,
                 control: Control::Curve {
-                    number: 2,
-                    source: controllers.curves[1].source,
-                    start: controllers.curves[1].start,
+                    number: 4,
+                    source: controllers.curves[3].source,
+                    start: controllers.curves[3].start,
                 },
                 ..pair
             },
@@ -615,6 +618,7 @@ fn aquaero_settings() -> coldplate_ipc::aquaero::Snapshot {
         previous: None,
         previous_preset: None,
         previous_target: None,
+        previous_point: None,
         temperatures: None,
         revision: None,
     }
@@ -1312,6 +1316,7 @@ impl Device {
             aquaero_mode: None,
             aquaero_preset: None,
             aquaero_target: None,
+            aquaero_point: None,
             aquaero_temperatures: [None; 8],
             aquaero_read: None,
             controllers,
@@ -1424,8 +1429,28 @@ impl Device {
             .aquaero_target
             .as_ref()
             .and_then(|(after, undo)| (after == &self.aquaero_setup).then_some(*undo));
+        snapshot.previous_point = self
+            .aquaero_point
+            .as_ref()
+            .and_then(|(after, undo)| (after == &self.aquaero_setup).then_some(*undo));
         snapshot.temperatures = Some(self.aquaero_temperatures);
         snapshot
+    }
+
+    fn change_aquaero_point(
+        &mut self,
+        edit: coldplate_ipc::aquaero::PointEdit,
+    ) -> Result<AquaeroSettings, String> {
+        if self.aquaero_read != Some(edit.review) {
+            return Err(tr("Read the aquaero settings again."));
+        }
+        let mut settings = self.aquaero_setup.clone();
+        settings.temperatures = Some(self.aquaero_temperatures);
+        let undo = settings.apply_point(edit)?;
+        settings.temperatures = None;
+        self.aquaero_setup = settings;
+        self.aquaero_point = Some((self.aquaero_setup.clone(), undo));
+        Ok(self.aquaero_snapshot())
     }
 
     fn change_aquaero_target(
@@ -1496,6 +1521,9 @@ impl Device {
         | Request::SetAquaeroMode {
             ref serial, query, ..
         }
+        | Request::SetAquaeroPoint {
+            ref serial, query, ..
+        }
         | Request::SetAquaeroTarget {
             ref serial, query, ..
         }
@@ -1514,6 +1542,8 @@ impl Device {
                 self.change_aquaero_preset(edit)
             } else if let Request::SetAquaeroTarget { edit, .. } = request {
                 self.change_aquaero_target(edit)
+            } else if let Request::SetAquaeroPoint { edit, .. } = request {
+                self.change_aquaero_point(edit)
             } else {
                 Ok(self.aquaero_snapshot())
             };
@@ -1845,6 +1875,34 @@ impl Device {
             if let Some(fan) = fan {
                 let demand = match output.control {
                     Control::Preset { hundredths, .. } => hundredths,
+                    Control::Curve { number, source, .. } => {
+                        let Some(Some(input)) = made_up.temperatures.get(usize::from(source))
+                        else {
+                            continue;
+                        };
+                        let curve = &self
+                            .aquaero_setup
+                            .controllers
+                            .as_ref()
+                            .expect("demo curves")
+                            .curves[usize::from(number - 1)];
+                        let demand = curve.points.windows(2).find_map(|pair| {
+                            let low = i32::from(pair[0].temperature?);
+                            let high = i32::from(pair[1].temperature?);
+                            let current = i32::from(*input);
+                            if current < low || current > high || high <= low {
+                                return None;
+                            }
+                            let from = i32::from(pair[0].power);
+                            let rise = i32::from(pair[1].power) - from;
+                            Some(from + (current - low) * rise / (high - low))
+                        });
+                        let Some(demand) = demand else {
+                            continue;
+                        };
+                        let span = i32::from(output.max_power - output.min_power);
+                        output.min_power + (demand * span / 10_000) as u16
+                    }
                     Control::Pid {
                         source,
                         target: Some(target),

@@ -575,6 +575,12 @@ export struct AquaeroCurve {
     outputs: string,
     points: [PlotPoint],
     rows: [AquaeroRow],
+    point-choices: [string],
+    point-numbers: [int],
+    point-ranges: [string],
+    point-slots: [int],
+    point-problem: string,
+    undo-point: int,
 }
 
 export struct AquaeroSetup {
@@ -593,6 +599,10 @@ export struct AquaeroSetup {
     preset-choices: [string],
     preset-numbers: [int],
     review-preset: int,
+    review-curve: int,
+    review-point: int,
+    review-power: float,
+    review-neighbours: string,
     undo-preset: int,
     reading: bool,
     problem: string,
@@ -786,10 +796,12 @@ export global App {
     in-out property <int> aquaero-group;
     callback read-aquaero();
     in property <bool> can-edit-aquaero;
+    in property <bool> can-edit-aquaero-point;
     in property <bool> can-edit-aquaero-target;
     in property <bool> can-edit-aquaero-preset;
     callback review-aquaero(output: int);
     callback review-aquaero-controller(number: int, value: string);
+    callback review-aquaero-point(curve: int, point: int, value: string);
     callback apply-aquaero(fan-only: bool);
     in property <bool> can-read-d5;
     in property <D5Setup> d5-setup;

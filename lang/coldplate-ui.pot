@@ -965,6 +965,10 @@ msgid "Apply Mode"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
+msgid "Apply Point"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
 msgid "Apply Preset"
 msgstr ""
 
@@ -1842,7 +1846,7 @@ msgstr ""
 msgid "Check the fan now. The service could not verify a previous value to restore."
 msgstr ""
 
-#. {0} is the preset or PID number. Keep previous as written.
+#. {0} is the preset, PID or curve and point numbers. Keep previous as written.
 #: crates/coldplatectl/src/aquaero/edits.rs
 msgid "Check the fan now. To review undo, repeat the command with {0} previous and no confirmation flags."
 msgstr ""
@@ -1924,6 +1928,10 @@ msgstr ""
 
 #: crates/coldplate-proto/src/d5next.rs
 msgid "Choose a coolant offset from −15.00 to 15.00 °C."
+msgstr ""
+
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "Choose a curve point from 2 to 15."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
@@ -2015,6 +2023,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
 msgid "Choose an aquaero PID controller from 1 to 8."
+msgstr ""
+
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Choose an aquaero curve from 1 to 4."
 msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
@@ -2701,6 +2713,10 @@ msgid "Confirm that this aquaero output drives only a fan."
 msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
+msgid "Confirm that this curve controls only this fan and the new output is safe for it."
+msgstr ""
+
+#: crates/coldplate-ipc/src/aquaero.rs
 msgid "Confirm that this preset controls only this fan and the power is safe for it."
 msgstr ""
 
@@ -3080,6 +3096,14 @@ msgstr ""
 msgid "Curve controller"
 msgstr ""
 
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "Curve outputs must stay between 0 % and 100 % and must never decrease as the temperature rises."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Curve point"
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Curve shape"
@@ -3092,7 +3116,16 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
 #: crates/coldplatectl/src/aquaero.rs
+#: crates/coldplatectl/src/aquaero/edits.rs
 msgid "Curve {0}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "Curve {0}, point {1} at {2} · {3} → {4} · Fan {5} · {6}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "Curve {0}, point {1} reads back as {2}. Check fan {3} in Live Readings. The settings may change after a restart."
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
@@ -3773,6 +3806,10 @@ msgid "Estimated after calibration"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
+msgid "Even above 0 %, a fan can stall. Check the wiring and every assignment. Never use this for a pump, relay or shared curve."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
 msgid "Even above 0 %, a fan can stall. Check the wiring and fan specifications. Never use this for a pump or a shared preset."
 msgstr ""
 
@@ -4240,6 +4277,10 @@ msgstr ""
 #. a value a controller measures; {0} is the number of its fan
 #: crates/coldplate-engine/src/readings.rs
 msgid "Fan {0} voltage"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "Fan {0} · Enter {1} to {2} between points {3} and {4}."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
@@ -6618,6 +6659,14 @@ msgstr ""
 msgid "New offset"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "New output"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "New output (%)"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "New password"
 msgstr ""
@@ -6798,6 +6847,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/speed-scale.slint
 #: crates/coldplatectl/src/through.rs
 msgid "No peak recorded"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "No point between 2 and 15 can change while keeping the curve rising and each edited output above zero."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/d5next.rs
@@ -7282,6 +7335,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/apply.rs
 msgid "Only the settings changed."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Only the simulated curve point will change."
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
@@ -7853,6 +7910,7 @@ msgid "Point speed"
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero.rs
+#: crates/coldplatectl/src/aquaero/edits.rs
 msgid "Point {0}"
 msgstr ""
 
@@ -7873,6 +7931,14 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Point {0} temperature"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "Point {0} · {1}    Point {2} · {3}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "Point {0} · {1} · {2}"
 msgstr ""
 
 #. the ends of a ring
@@ -8218,6 +8284,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next-lighting.slint
 msgid "Proposed Lighting"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Proposed output"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -8856,6 +8926,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Restore Previous"
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero/edits.rs
+msgid "Restore power on curve {0}"
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero/edits.rs
@@ -10032,6 +10106,7 @@ msgid "Start with the profile last chosen by hand"
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero.rs
+#: crates/coldplatectl/src/aquaero/edits.rs
 msgid "Start {0}"
 msgstr ""
 
@@ -11037,12 +11112,20 @@ msgstr ""
 msgid "The cosine of A; A is an angle in radians."
 msgstr ""
 
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "The current and new outputs must both be above 0 % and within the range set by the two neighbouring points."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/asks.rs
 msgid "The curve ends below where it begins."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/asks.rs
 msgid "The curve has no such point."
+msgstr ""
+
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "The curve must use a local temperature input from 1 to 8."
 msgstr ""
 
 #. shown while a curve has stopped and waits until its source reaches the startup temperature; {0} is that temperature with its unit, {1} the power the output gets meanwhile in whole percent
@@ -11713,6 +11796,10 @@ msgid "The selected fan must be the only output assigned to this PID controller,
 msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
+msgid "The selected fan must be the only output assigned to this curve, including aquabus slots."
+msgstr ""
+
+#: crates/coldplate-proto/src/aquaero.rs
 msgid "The selected fan must be the only output assigned to this preset, including aquabus slots."
 msgstr ""
 
@@ -11919,6 +12006,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "The square root of A; 0 for a number below 0."
+msgstr ""
+
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "The start and all point temperatures must be between 0 °C and 100 °C. Each point must be warmer than the last."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/alarms.rs
@@ -12395,6 +12486,14 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "This copy of Coldplate cannot add itself to the programs started at login. The service still starts with this window."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "This curve controls only this fan and the new output is safe for it"
+msgstr ""
+
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "This curve point already has that output."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -12990,6 +13089,10 @@ msgid "Undo PID {} Target…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
+msgid "Undo Point {}…"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
 msgid "Undo Preset {}…"
 msgstr ""
 
@@ -13095,6 +13198,10 @@ msgid "Untested on hardware. Check that each reading comes from this loop. Stop 
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero/edits.rs
+msgid "Untested on hardware. The fan can stop even above 0 %. Confirm this curve controls only this fan, no pump or other load, and the new power is safe."
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero/edits.rs
 msgid "Untested on hardware. The fan can stop even above 0 %. Confirm this preset controls only this fan, no pump, and the new value is safe."
 msgstr ""
 
@@ -13174,6 +13281,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Update the Coldplate service to change an aquaero preset."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Update the Coldplate service to change aquaero curve points."
 msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk.slint
@@ -14288,6 +14399,10 @@ msgid "no permission to open {0}. Install the Coldplate udev rule, then try agai
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero/edits.rs
+msgid "no previous power for this curve point matches the current aquaero settings"
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero/edits.rs
 msgid "no previous target for this PID controller matches the current aquaero settings"
 msgstr ""
 
@@ -15021,6 +15136,10 @@ msgid "update the Coldplate service to change aquaero PID targets"
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero/edits.rs
+msgid "update the Coldplate service to change aquaero curve points"
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero/edits.rs
 msgid "update the Coldplate service to change aquaero presets"
 msgstr ""
 
@@ -15157,7 +15276,7 @@ msgstr ""
 
 #. {0} is a key such as preset3. Keep commands in backticks as written.
 #: crates/coldplatectl/src/aquaero.rs
-msgid "{0} cannot be set: `aquaero set` only switches output1 to output4 between PWM and DC. Use `aquaero preset` or `aquaero target` to review a change for one local fan through the service. Power limits, calibration and offsets are read-only. Nothing was written"
+msgid "{0} cannot be set. `aquaero set` only switches output1 to output4 between PWM and DC. Use `aquaero preset`, `aquaero target` or `aquaero point` to review a change for one local fan through the service. Power limits, calibration and offsets are read-only. Nothing was written"
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs

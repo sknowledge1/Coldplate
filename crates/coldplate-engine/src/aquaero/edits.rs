@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 pub(super) use coldplate_device::aquaero::change_unconfirmed as uncertain;
 use coldplate_device::aquaero::{Aquaero, FanChange};
 use coldplate_ipc::Request;
-use coldplate_ipc::aquaero::{ModeChange, PresetChange, Snapshot, TargetChange};
+use coldplate_ipc::aquaero::{ModeChange, PointChange, PresetChange, Snapshot, TargetChange};
 use coldplate_ipc::i18n::trf;
 use coldplate_proto::aquaero::{
     Controller, OUTPUT_COUNT, OutputMode, SETTINGS_REPORT_LEN, Settings, Status,
@@ -79,6 +79,15 @@ pub(super) fn checked(request: &Request, snapshot: &Snapshot) -> Result<FanChang
                 hundredths: edit.change.hundredths,
             })
         }
+        Request::SetAquaeroPoint { edit, .. } => {
+            snapshot.check_point(*edit)?;
+            Ok(FanChange::Point {
+                index: usize::from(edit.change.output - 1),
+                curve: edit.change.curve,
+                point: edit.change.point,
+                hundredths: edit.change.hundredths,
+            })
+        }
         _ => Err(super::changed()),
     }
 }
@@ -104,6 +113,11 @@ const TARGETS: History<TargetChange> = History {
     confirmed: "target.bin",
     reverse: reverse_target,
 };
+const POINTS: History<PointChange> = History {
+    pending: "point.pending",
+    confirmed: "point.bin",
+    reverse: reverse_point,
+};
 
 fn reverse_mode(before: &Settings, current: &Settings, status: Status) -> Option<ModeChange> {
     let index = (0..OUTPUT_COUNT).find(|&i| before.mode_byte(i) != current.mode_byte(i))?;
@@ -115,6 +129,42 @@ fn reverse_mode(before: &Settings, current: &Settings, status: Status) -> Option
     Some(ModeChange {
         output: u8::try_from(index + 1).ok()?,
         pwm: mode == OutputMode::Pwm,
+    })
+}
+
+fn reverse_point(before: &Settings, current: &Settings, status: Status) -> Option<PointChange> {
+    let model = status.writable_model().ok()?;
+    let old = before.controls()?;
+    let now = current.controls()?;
+    let slot = old
+        .curves
+        .iter()
+        .zip(&now.curves)
+        .position(|(a, b)| a != b)?;
+    let index = old.curves[slot]
+        .points
+        .iter()
+        .zip(&now.curves[slot].points)
+        .position(|(a, b)| a.power != b.power)?;
+    let curve = (slot + 1) as u16;
+    let point = (index + 1) as u16;
+    let hundredths = old.curves[slot].points[index].power;
+    let fan = now
+        .outputs
+        .iter()
+        .position(|o| matches!(o.controller, Controller::Curve {number, ..} if number == curve))?;
+    if current
+        .with_fan_point(model, fan, curve, point, hundredths)
+        .ok()?
+        != *before
+    {
+        return None;
+    }
+    Some(PointChange {
+        output: (fan + 1) as u8,
+        curve,
+        point,
+        hundredths,
     })
 }
 
@@ -186,6 +236,7 @@ pub(super) fn previous(dir: &Path, current: &Settings, status: Status, shown: &m
     shown.previous = MODES.previous(dir, current, status);
     shown.previous_preset = PRESETS.previous(dir, current, status);
     shown.previous_target = TARGETS.previous(dir, current, status);
+    shown.previous_point = POINTS.previous(dir, current, status);
 }
 
 impl<C> History<C> {
@@ -262,6 +313,7 @@ pub(super) fn change(
                 FanChange::Mode { .. } => MODES.keep(dir, before, after, status),
                 FanChange::Preset { .. } => PRESETS.keep(dir, before, after, status),
                 FanChange::Target { .. } => TARGETS.keep(dir, before, after, status),
+                FanChange::Point { .. } => POINTS.keep(dir, before, after, status),
             };
             result.map_err(|error| {
                 trf(
@@ -276,6 +328,7 @@ pub(super) fn change(
         FanChange::Mode { .. } => MODES.confirm(dir),
         FanChange::Preset { .. } => PRESETS.confirm(dir),
         FanChange::Target { .. } => TARGETS.confirm(dir),
+        FanChange::Point { .. } => POINTS.confirm(dir),
     }
     .map_err(|error| format!("{} {error}", uncertain()))?;
     Ok(stored)
@@ -410,6 +463,55 @@ mod tests {
             );
             assert_eq!(fs::read(dir.join("original.bin")).unwrap(), bytes);
         }
+    }
+
+    #[test]
+    fn point_undo_after_restart_matches_the_curve_and_point_even_with_identical_curves() {
+        let (status, blank, _) = reports(6000, 3);
+        let mut bytes = blank.as_report().to_vec();
+        for index in 0..12 {
+            let start = 0x21C + index * 20;
+            bytes[start..start + 2].fill(0xff);
+        }
+        bytes[0x21c..0x21e].copy_from_slice(&0x0058u16.to_be_bytes());
+        bytes[0x258..0x25a].copy_from_slice(&0x005bu16.to_be_bytes());
+        bytes[0x24e..0x250].copy_from_slice(&10000u16.to_be_bytes());
+        for start in [0x61c, 0x6e8] {
+            bytes[start + 2..start + 4].copy_from_slice(&2000i16.to_be_bytes());
+            for i in 0..16 {
+                let pos = start + 4 + 2 * i;
+                bytes[pos..pos + 2].copy_from_slice(&(1500 + 200 * i as u16).to_be_bytes());
+                bytes[pos + 32..pos + 34].copy_from_slice(&(1000 + 600 * i as u16).to_be_bytes());
+            }
+        }
+        let before = Settings::from_report(&bytes).unwrap();
+        let after = before
+            .with_fan_point(status.model().unwrap(), 3, 4, 15, 9401)
+            .unwrap();
+        assert_eq!(changed_controller(&before, &after), None);
+        let root = tempfile::tempdir().unwrap();
+        let dir = folder(root.path(), "demo", status);
+        POINTS.keep(&dir, &before, &after, status).unwrap();
+        let undo = PointChange {
+            output: 4,
+            curve: 4,
+            point: 15,
+            hundredths: 9400,
+        };
+        assert_eq!(POINTS.previous(&dir, &after, status), Some(undo));
+        assert_eq!(POINTS.previous(&dir, &before, status), None);
+        POINTS.confirm(&dir).unwrap();
+        assert_eq!(POINTS.previous(&dir, &after, status), Some(undo));
+        let pair = fs::read(dir.join("point.bin")).unwrap();
+        assert_eq!(TARGETS.undo(&pair, &after, status), None);
+        assert_eq!(PRESETS.undo(&pair, &after, status), None);
+        assert_eq!(MODES.undo(&pair, &after, status), None);
+        for offset in [6, 0x643, 0x709, 0x727, SETTINGS_REPORT_LEN - 1] {
+            let mut changed = pair.clone();
+            changed[offset] ^= 1;
+            assert_eq!(POINTS.undo(&changed, &after, status), None);
+        }
+        assert_eq!(fs::read(dir.join("original.bin")).unwrap(), bytes);
     }
 
     #[test]

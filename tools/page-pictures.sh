@@ -57,7 +57,7 @@ for page in $pages; do
         service) args+=(--size 1500x3900 --zoom 90) ;;
         names) args+=(--other 3 --demo-quadros 2) ;;
         aquaero) args=(--page other-device --other 2 --size 1350x1130) ;;
-        controllers) page=aquaero-controllers; args=(--page controllers --other 2 --size 1350x1110) ;;
+        controllers) page=aquaero-controllers; args=(--page controllers --other 2 --size 1350x1230) ;;
         targets) page=aquaero-targets; args=(--page targets --other 2 --size 1350x1160) ;;
         presets) page=aquaero-presets; args=(--page presets --other 2 --size 1350x1710) ;;
         aquaero-sensors) args=(--page sensors --other 2 --size 1350x1080) ;;

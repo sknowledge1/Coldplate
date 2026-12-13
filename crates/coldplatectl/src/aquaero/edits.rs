@@ -4,12 +4,12 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use coldplate_i18n::{tr, trf};
 use coldplate_ipc::aquaero::{
-    Control, Mode, PresetChange, PresetEdit, Snapshot, TargetChange, TargetEdit, parse_preset,
-    parse_target, source_name,
+    Control, Mode, PointChange, PointEdit, PresetChange, PresetEdit, Snapshot, TargetChange,
+    TargetEdit, parse_preset, parse_target, source_name,
 };
 use coldplate_ipc::{
-    AQUAERO_PRESET_SINCE, AQUAERO_TARGET_SINCE, AquaeroStatus, Event, HostSensorInfo, Request,
-    Sample, short_hash, values, write_message,
+    AQUAERO_POINT_SINCE, AQUAERO_PRESET_SINCE, AQUAERO_TARGET_SINCE, AquaeroStatus, Event,
+    HostSensorInfo, Request, Sample, short_hash, values, write_message,
 };
 use coldplate_proto::aquaero::{
     FLAG_HOLD_MINIMUM_POWER, Model, SETTINGS_REPORT_LEN, SettingsError, USB_PRODUCT_ID,
@@ -56,6 +56,7 @@ impl Live {
 enum Edit {
     Preset(PresetEdit),
     Target(TargetEdit),
+    Point(PointEdit),
 }
 
 fn request(
@@ -67,6 +68,11 @@ fn request(
     let serial = serial.to_owned();
     let query = if edit.is_some() { 2 } else { 1 };
     let request = match edit {
+        Some(Edit::Point(edit)) => Request::SetAquaeroPoint {
+            serial: serial.clone(),
+            query,
+            edit,
+        },
         Some(Edit::Target(edit)) => Request::SetAquaeroTarget {
             serial: serial.clone(),
             query,
@@ -123,6 +129,10 @@ fn power(raw: u16) -> String {
     format!("{:.2} %", f64::from(raw) / 100.0)
 }
 
+fn degrees(raw: i16) -> String {
+    format!("{:.2} °C", f64::from(raw) / 100.0)
+}
+
 struct Review<'a> {
     serial: &'a str,
     service: through::Socket,
@@ -141,10 +151,14 @@ impl<'a> Review<'a> {
         loop {
             match service.next(until)? {
                 Event::Hello { protocol, .. } if protocol < since => {
-                    return Err(if since == AQUAERO_TARGET_SINCE {
-                        tr("update the Coldplate service to change aquaero PID targets")
-                    } else {
-                        tr("update the Coldplate service to change aquaero presets")
+                    return Err(match since {
+                        AQUAERO_POINT_SINCE => {
+                            tr("update the Coldplate service to change aquaero curve points")
+                        }
+                        AQUAERO_TARGET_SINCE => {
+                            tr("update the Coldplate service to change aquaero PID targets")
+                        }
+                        _ => tr("update the Coldplate service to change aquaero presets"),
                     }
                     .into());
                 }
@@ -174,6 +188,25 @@ impl<'a> Review<'a> {
         settings.temperatures = None;
         let fingerprint = serde_json::to_string(&(operation, self.serial, settings, change, undo))?;
         Ok(format!("{:08x}", short_hash(&fingerprint)))
+    }
+
+    fn input(&self, output: u8, source: u16) -> Result<String, SettingsError> {
+        let fan = self.state.outputs[usize::from(output - 1)];
+        let reading = self
+            .state
+            .temperatures
+            .and_then(|t| t[usize::from(source)])
+            .ok_or(SettingsError::TargetMissing)?;
+        let input = trf(
+            "{0} at review: {1}",
+            &[&source_name(source), &degrees(reading)],
+        );
+        let hold = if fan.flags & FLAG_HOLD_MINIMUM_POWER != 0 {
+            tr("Hold minimum power is on.")
+        } else {
+            tr("Hold minimum power is off.")
+        };
+        Ok(format!("{hold}\n{input}"))
     }
 
     fn confirm(
@@ -239,16 +272,16 @@ impl<'a> Review<'a> {
     }
 }
 
-fn done(number: u16, can_undo: bool) -> CommandResult {
+fn done(numbers: impl std::fmt::Display, can_undo: bool) -> CommandResult {
     let done = trf(
         "All {0} settings bytes matched on read-back. No save sent.",
         &[&SETTINGS_REPORT_LEN],
     );
     let hint = if can_undo {
-        // i18n: {0} is the preset or PID number. Keep previous as written.
+        // i18n: {0} is the preset, PID or curve and point numbers. Keep previous as written.
         trf(
             "Check the fan now. To review undo, repeat the command with {0} previous and no confirmation flags.",
-            &[&number],
+            &[&numbers],
         )
     } else {
         tr("Check the fan now. The service could not verify a previous value to restore.")
@@ -360,20 +393,7 @@ pub(super) fn target(
     else {
         return Err(SettingsError::TargetAssignment.into());
     };
-    let reading = state
-        .temperatures
-        .and_then(|t| t[usize::from(source)])
-        .ok_or(SettingsError::TargetMissing)?;
-    let degrees = |v: i16| format!("{:.2} °C", f64::from(v) / 100.0);
-    let input = trf(
-        "{0} at review: {1}",
-        &[&source_name(source), &degrees(reading)],
-    );
-    let hold = if fan.flags & FLAG_HOLD_MINIMUM_POWER != 0 {
-        tr("Hold minimum power is on.")
-    } else {
-        tr("Hold minimum power is off.")
-    };
+    let input = review.input(output, source)?;
     let values: &[&dyn std::fmt::Display] = &[&pid, &degrees(old), &degrees(hundredths)];
     let action = if undo {
         trf("Restore PID {0} target: {1} → {2}", values)
@@ -384,13 +404,7 @@ pub(super) fn target(
         "Untested on hardware. A higher target can slow or stop the fan. Confirm this PID controller drives only this fan, no pump or other load, and the target is safe.",
     );
     let code = review.code("aquaero target", change, undo)?;
-    if !review.confirm(
-        output,
-        &format!("{hold}\n{input}\n{action}"),
-        &risk,
-        &code,
-        apply,
-    )? {
+    if !review.confirm(output, &format!("{input}\n{action}"), &risk, &code, apply)? {
         return Ok(());
     }
     let edit = TargetEdit {
@@ -401,4 +415,78 @@ pub(super) fn target(
     let inverse = review.state.apply_target(edit)?;
     let answer = review.write(Edit::Target(edit))?;
     done(pid, answer.previous_target == Some(inverse))
+}
+
+pub(super) fn point(
+    serial: &str,
+    curve: u16,
+    point: u16,
+    value: &str,
+    apply: Option<&str>,
+    confirm_fan: bool,
+) -> CommandResult {
+    let undo = value == "previous";
+    let wanted = (!undo).then(|| parse_preset(value)).transpose()?;
+    let mut review = Review::read(serial, AQUAERO_POINT_SINCE)?;
+    let state = &review.state;
+    let output = state.curve_output(curve)?;
+    let hundredths = match wanted {
+        Some(value) => value,
+        None => state
+            .previous_point
+            .filter(|c| c.curve == curve && c.point == point && c.output == output)
+            .ok_or_else(|| {
+                tr("no previous power for this curve point matches the current aquaero settings")
+            })?
+            .hundredths,
+    };
+    let change = PointChange {
+        output,
+        curve,
+        point,
+        hundredths,
+    };
+    state.check_point_change(change)?;
+    let bank = state
+        .controllers
+        .as_ref()
+        .ok_or(SettingsError::UnknownAssignment)?;
+    let selected = &bank.curves[usize::from(curve - 1)];
+    let input = review.input(output, selected.source)?;
+    let name = if undo {
+        trf("Restore power on curve {0}", &[&curve])
+    } else {
+        trf("Curve {0}", &[&curve])
+    };
+    let start = degrees(selected.start.ok_or(SettingsError::CurveTemperatures)?);
+    let start = trf("Start {0}", &[&start]);
+    let mut action = format!("{input}\n{name}  {start}");
+    for n in point - 1..=point + 1 {
+        let row = selected.points[usize::from(n - 1)];
+        let label = trf("Point {0}", &[&n]);
+        let temperature = degrees(row.temperature.ok_or(SettingsError::CurveTemperatures)?);
+        let old = power(row.power);
+        write!(action, "\n  {label:<9}  {temperature:>10}  {old:>8}")?;
+        if n == point {
+            write!(action, " → {}", power(hundredths))?;
+        }
+    }
+    let risk = tr(
+        "Untested on hardware. The fan can stop even above 0 %. Confirm this curve controls only this fan, no pump or other load, and the new power is safe.",
+    );
+    let code = review.code("aquaero point", change, undo)?;
+    if !review.confirm(output, &action, &risk, &code, apply)? {
+        return Ok(());
+    }
+    let edit = PointEdit {
+        review: 1,
+        change,
+        fan_only: confirm_fan,
+    };
+    let inverse = review.state.apply_point(edit)?;
+    let answer = review.write(Edit::Point(edit))?;
+    done(
+        format!("{curve} {point}"),
+        answer.previous_point == Some(inverse),
+    )
 }
