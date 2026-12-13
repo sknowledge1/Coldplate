@@ -8,8 +8,10 @@ input reports. Coldplate reads no XT settings and writes nothing to the XT.
 
 The [aquacomputer_d5next-hwmon driver](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/blob/9ae7fd514d635f2d8bc5cdfefbbeecd4198641e9/aquacomputer_d5next.c)
 and its [layouts and samples](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/tree/9ae7fd514d635f2d8bc5cdfefbbeecd4198641e9/re-docs/aquastreamxt)
-are the sources for these **reported** fields.
-Coldplate has yet to read a real XT.
+give the **reported** fields below. The maximum pump frequency and fan
+output scale come from [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/920c78236589abfe7431eb077495ffc7603424bd/LibreHardwareMonitorLib/Hardware/Controller/AquaComputer/AquastreamXT.cs#L133-L141)
+(MPL-2.0). The [driver’s layout](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/blob/9ae7fd514d635f2d8bc5cdfefbbeecd4198641e9/re-docs/aquastreamxt/aquastreamxt_sensors.hexpat)
+also places fan output at `0x1F`. Coldplate has yet to read a real XT.
 
 Coldplate accepts exactly 66 bytes, counting the report ID at byte zero.
 Each word is two bytes, little-endian.
@@ -23,12 +25,19 @@ Each word is two bytes, little-endian.
 | `0x0F` | External temperature | 0.01 °C per step | 18.75 °C |
 | `0x11` | Coolant temperature | 0.01 °C per step | 23.00 °C |
 | `0x13` | Pump speed | rpm = 45 000 000 / raw | 3846 rpm |
+| `0x15` | Maximum pump speed | rpm = 45 000 000 / raw | 6000 rpm |
 | `0x1B` | Fan speed | rpm = 5 646 000 / raw when running | 0 rpm |
 | `0x1D` | Fan status | 4 means stopped | 4 |
+| `0x1F` | Fan output | % = byte × 100 / 255 | 0 % |
 | `0x32` | Firmware version | As sent | 1017 |
 | `0x3A` | Serial number | One word | Omitted |
 | `0x3C`–`0x41` | Device key | Six bytes discarded by the status reader | Omitted |
 
+The pump reports its current maximum as a period. The frequency in Hz
+is 750 000 divided by that period. A zero period gives no reading.
+The maximum is separate from the speed limits in the settings.
+
+Fan output is independent of the speed reading.
 Fan status 4 gives 0 rpm even with a nonzero period, as in the sample.
 Otherwise a zero period gives no speed reading for either the pump or the fan.
 [Pull request 49](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/49)
@@ -42,7 +51,7 @@ milliamps and drops negative estimates.
 The driver treats `0x7FFF` as a missing temperature.
 Coldplate **assumes** signed temperatures and treats `0x8000` as missing too.
 Which readings are available on each edition remains **open**.
-Coldplate leaves out the edition, flow and fan duty cycle.
+Coldplate leaves out the edition and flow.
 
 ## How Coldplate checks a report
 

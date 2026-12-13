@@ -47,10 +47,12 @@ pub struct Status {
     pub external_centidegrees: Option<i16>,
     pub coolant_centidegrees: Option<i16>,
     pub pump_rpm: Option<u32>,
+    pub pump_max_rpm: Option<u32>,
     pub pump_millivolts: u32,
     pub pump_milliamps: Option<u32>,
     pub fan_rpm: Option<u32>,
     pub fan_millivolts: u32,
+    pub fan_output_hundredths: u16,
 }
 
 impl Status {
@@ -81,6 +83,7 @@ impl Status {
             external_centidegrees: temperature(0x0F),
             coolant_centidegrees: temperature(0x11),
             pump_rpm: rpm(0x13, 45_000_000),
+            pump_max_rpm: rpm(0x15, 45_000_000),
             pump_millivolts: millivolts(0x09, 61),
             pump_milliamps: current.checked_sub(52),
             fan_rpm: if word(0x1D) == 4 {
@@ -89,6 +92,7 @@ impl Status {
                 rpm(0x1B, 5_646_000)
             },
             fan_millivolts: millivolts(0x07, 63),
+            fan_output_hundredths: ((u32::from(report[0x1F]) * 10_000 + 127) / 255) as u16,
         })
     }
 }
@@ -103,7 +107,8 @@ mod tests {
         report[0x07..0x15].copy_from_slice(&[
             0, 0, 0xE0, 2, 0x39, 1, 0x0C, 0x0F, 0x53, 7, 0xFC, 8, 0xB4, 0x2D,
         ]);
-        report[0x1B..0x1F].copy_from_slice(&[0xE0, 0x93, 4, 0]);
+        report[0x15..0x17].copy_from_slice(&[0x4C, 0x1D]);
+        report[0x1B..0x20].copy_from_slice(&[0xE0, 0x93, 4, 0, 0]);
         report[0x32..0x34].copy_from_slice(&[0xF9, 3]);
         report[0x3A..0x3C].copy_from_slice(&[0x34, 0x12]);
         report
@@ -117,10 +122,24 @@ mod tests {
         assert_eq!(status.external_centidegrees, Some(1875));
         assert_eq!(status.coolant_centidegrees, Some(2300));
         assert_eq!(status.pump_rpm, Some(3846));
+        assert_eq!(status.pump_max_rpm, Some(6000));
         assert_eq!(status.pump_millivolts, 12066);
         assert_eq!(status.pump_milliamps, Some(499));
         assert_eq!(status.fan_rpm, Some(0));
         assert_eq!(status.fan_millivolts, 0);
+        assert_eq!(status.fan_output_hundredths, 0);
+    }
+
+    #[test]
+    fn maximum_pump_speed_and_fan_output_are_independent_of_actual_speeds() {
+        let mut report = recorded_fields();
+        report[0x15..0x17].fill(0);
+        report[0x1F] = 255;
+        let status = Status::parse(&report, 0x1234).unwrap();
+        assert_eq!(status.pump_rpm, Some(3846));
+        assert_eq!(status.pump_max_rpm, None);
+        assert_eq!(status.fan_rpm, Some(0));
+        assert_eq!(status.fan_output_hundredths, 10_000);
     }
 
     #[test]
@@ -133,6 +152,7 @@ mod tests {
         assert_eq!(status.external_centidegrees, None);
         assert_eq!(status.coolant_centidegrees, None);
         assert_eq!(status.pump_rpm, None);
+        assert_eq!(status.pump_max_rpm, Some(6000));
         assert_eq!(status.pump_milliamps, None);
         assert_eq!(status.fan_rpm, None);
     }
@@ -141,10 +161,11 @@ mod tests {
     fn running_fan_has_its_own_voltage_and_speed_scales() {
         let mut report = recorded_fields();
         report[0x07..0x09].copy_from_slice(&[0x7A, 1]);
-        report[0x1B..0x1F].copy_from_slice(&[0xCB, 0x0E, 0, 0]);
+        report[0x1B..0x20].copy_from_slice(&[0xCB, 0x0E, 0, 0, 128]);
         let status = Status::parse(&report, 0x1234).unwrap();
         assert_eq!(status.fan_millivolts, 6000);
         assert_eq!(status.fan_rpm, Some(1491));
+        assert_eq!(status.fan_output_hundredths, 5020);
     }
 
     #[test]

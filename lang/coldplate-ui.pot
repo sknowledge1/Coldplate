@@ -4601,7 +4601,10 @@ msgstr ""
 msgid "Fan mode"
 msgstr ""
 
+#: crates/coldplate-engine/src/aquastream_xt.rs
 #: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplate-ui/src/controller/pages.rs
+#: crates/coldplatectl/src/aquastream_xt.rs
 msgid "Fan output"
 msgstr ""
 
@@ -6900,6 +6903,16 @@ msgstr ""
 #: crates/coldplate-engine/src/leakshield.rs
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Maximum pressure"
+msgstr ""
+
+#: crates/coldplate-engine/src/aquastream_xt.rs
+#: crates/coldplate-ui/src/controller/pages.rs
+#: crates/coldplatectl/src/aquastream_xt.rs
+msgid "Maximum pump speed"
+msgstr ""
+
+#: crates/coldplate-ui/ui/device-readings.slint
+msgid "Maximum speed"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js

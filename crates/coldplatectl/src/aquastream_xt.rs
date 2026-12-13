@@ -55,6 +55,7 @@ fn status(serial: Option<&str>) -> CommandResult {
             temperature(status.controller_centidegrees),
         ),
         (tr("Pump speed"), whole(status.pump_rpm, "rpm")),
+        (tr("Maximum pump speed"), whole(status.pump_max_rpm, "rpm")),
         (tr("Pump voltage"), voltage(status.pump_millivolts)),
         (
             tr("Estimated pump current"),
@@ -62,6 +63,10 @@ fn status(serial: Option<&str>) -> CommandResult {
         ),
         (tr("Fan speed"), whole(status.fan_rpm, "rpm")),
         (tr("Fan voltage"), voltage(status.fan_millivolts)),
+        (
+            tr("Fan output"),
+            format!("{:.2} %", f64::from(status.fan_output_hundredths) / 100.0),
+        ),
     ];
     let width = rows
         .iter()
