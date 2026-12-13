@@ -1,0 +1,382 @@
+use std::fs::{self, File};
+use std::io::{self, Write as _};
+use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, OpenOptionsExt as _};
+use std::path::{Path, PathBuf};
+
+pub(super) use coldplate_device::aquaero::change_unconfirmed as uncertain;
+use coldplate_device::aquaero::{Aquaero, FanChange};
+use coldplate_ipc::Request;
+use coldplate_ipc::aquaero::{ModeChange, PresetChange, Snapshot};
+use coldplate_ipc::i18n::trf;
+use coldplate_proto::aquaero::{
+    Controller, OUTPUT_COUNT, OutputMode, SETTINGS_REPORT_LEN, Settings, Status,
+};
+
+pub(super) fn folder(root: &Path, serial: &str, status: Status) -> PathBuf {
+    root.join(format!(
+        "aquaero-{}-{}-{}",
+        crate::readings::serial_id(serial),
+        status.hardware,
+        status.firmware
+    ))
+}
+
+fn load(path: &Path, length: usize) -> io::Result<Vec<u8>> {
+    let info = fs::symlink_metadata(path)?;
+    if !info.is_file() || info.len() != length as u64 || info.mode() & 0o077 != 0 {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    fs::read(path)
+}
+
+fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let temporary = path.with_added_extension("tmp");
+    if let Err(error) = fs::remove_file(&temporary)
+        && error.kind() != io::ErrorKind::NotFound
+    {
+        return Err(error);
+    }
+    let mut file = File::options()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&temporary)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    fs::rename(temporary, path)?;
+    if load(path, bytes.len())? != bytes {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Ok(())
+}
+
+pub(super) fn checked(request: &Request, snapshot: &Snapshot) -> Result<FanChange, String> {
+    match request {
+        Request::SetAquaeroMode { edit, .. } => {
+            snapshot.check_mode(*edit)?;
+            Ok(FanChange::Mode {
+                index: usize::from(edit.change.output - 1),
+                mode: if edit.change.pwm {
+                    OutputMode::Pwm
+                } else {
+                    OutputMode::Dc
+                },
+            })
+        }
+        Request::SetAquaeroPreset { edit, .. } => {
+            snapshot.check_preset(*edit)?;
+            Ok(FanChange::Preset {
+                index: usize::from(edit.change.output - 1),
+                preset: edit.change.preset,
+                hundredths: edit.change.hundredths,
+            })
+        }
+        _ => Err(super::changed()),
+    }
+}
+
+struct History<C> {
+    pending: &'static str,
+    confirmed: &'static str,
+    reverse: fn(&Settings, &Settings, Status) -> Option<C>,
+}
+
+const MODES: History<ModeChange> = History {
+    pending: "mode.pending",
+    confirmed: "mode.bin",
+    reverse: reverse_mode,
+};
+const PRESETS: History<PresetChange> = History {
+    pending: "preset.pending",
+    confirmed: "preset.bin",
+    reverse: reverse_preset,
+};
+
+fn reverse_mode(before: &Settings, current: &Settings, status: Status) -> Option<ModeChange> {
+    let index = (0..OUTPUT_COUNT).find(|&i| before.mode_byte(i) != current.mode_byte(i))?;
+    let mode = before.mode(index).ok()?;
+    let model = status.writable_model().ok()?;
+    if !model.can_pwm(index) || current.with_modes(&[(index, mode)], model).ok()? != *before {
+        return None;
+    }
+    Some(ModeChange {
+        output: u8::try_from(index + 1).ok()?,
+        pwm: mode == OutputMode::Pwm,
+    })
+}
+
+fn reverse_preset(before: &Settings, current: &Settings, status: Status) -> Option<PresetChange> {
+    let model = status.writable_model().ok()?;
+    let old = before.controls()?;
+    let now = current.controls()?;
+    let index = old
+        .outputs
+        .iter()
+        .zip(&now.outputs)
+        .position(|(a, b)| a.controller != b.controller)?;
+    let Controller::Preset {
+        number: preset,
+        hundredths,
+    } = old.outputs[index].controller
+    else {
+        return None;
+    };
+    if current
+        .with_fan_preset(model, index, preset, hundredths)
+        .ok()?
+        != *before
+    {
+        return None;
+    }
+    Some(PresetChange {
+        output: (index + 1) as u8,
+        preset,
+        hundredths,
+    })
+}
+
+pub(super) fn previous(dir: &Path, current: &Settings, status: Status, shown: &mut Snapshot) {
+    shown.previous = MODES.previous(dir, current, status);
+    shown.previous_preset = PRESETS.previous(dir, current, status);
+}
+
+impl<C> History<C> {
+    fn undo(&self, pair: &[u8], current: &Settings, status: Status) -> Option<C> {
+        let (before, after) = pair.split_at_checked(SETTINGS_REPORT_LEN)?;
+        if current.as_report() != after {
+            return None;
+        }
+        let before = Settings::from_report(before).ok()?;
+        (self.reverse)(&before, current, status)
+    }
+
+    fn previous(&self, dir: &Path, current: &Settings, status: Status) -> Option<C> {
+        [self.pending, self.confirmed].into_iter().find_map(|file| {
+            let bytes = load(&dir.join(file), 2 * SETTINGS_REPORT_LEN).ok()?;
+            self.undo(&bytes, current, status)
+        })
+    }
+
+    fn confirm(&self, dir: &Path) -> io::Result<()> {
+        fs::rename(dir.join(self.pending), dir.join(self.confirmed))?;
+        File::open(dir)?.sync_all()
+    }
+
+    fn keep(
+        &self,
+        dir: &Path,
+        before: &Settings,
+        after: &Settings,
+        status: Status,
+    ) -> io::Result<()> {
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(dir)?;
+        let info = fs::symlink_metadata(dir)?;
+        if !info.is_dir() || info.mode() & 0o077 != 0 {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        let original = dir.join("original.bin");
+        if !original.try_exists()? {
+            replace(&original, before.as_report())?;
+        } else {
+            let bytes = load(&original, SETTINGS_REPORT_LEN)?;
+            Settings::from_report(&bytes).map_err(io::Error::other)?;
+        }
+        let pending = dir.join(self.pending);
+        if pending.try_exists()? {
+            let pair = load(&pending, 2 * SETTINGS_REPORT_LEN)?;
+            if self.undo(&pair, before, status).is_some() {
+                self.confirm(dir)?;
+            }
+        }
+        replace(&pending, &[before.as_report(), after.as_report()].concat())?;
+        File::open(dir)?.sync_all()?;
+        File::open(dir.parent().ok_or(io::ErrorKind::InvalidInput)?)?.sync_all()
+    }
+}
+
+pub(super) fn change(
+    device: &mut Aquaero,
+    status: Status,
+    before: &Settings,
+    change: FanChange,
+    dir: &Path,
+    check: impl Fn() -> Result<(), String>,
+) -> Result<Settings, String> {
+    let stored = device.change_fan(
+        status,
+        before,
+        change,
+        |after| {
+            let result = match change {
+                FanChange::Mode { .. } => MODES.keep(dir, before, after, status),
+                FanChange::Preset { .. } => PRESETS.keep(dir, before, after, status),
+            };
+            result.map_err(|error| {
+                trf(
+                    "Could not back up the aquaero settings. Nothing was written. {0}",
+                    &[&error],
+                )
+            })
+        },
+        check,
+    )?;
+    match change {
+        FanChange::Mode { .. } => MODES.confirm(dir),
+        FanChange::Preset { .. } => PRESETS.confirm(dir),
+    }
+    .map_err(|error| format!("{} {error}", uncertain()))?;
+    Ok(stored)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use coldplate_proto::aquaero::{Model, SETTINGS_REPORT_ID, STRUCTURE_VERSION};
+
+    fn reports(hardware: u16, index: usize) -> (Status, Settings, Settings) {
+        let status = Status {
+            hardware,
+            firmware: 2104,
+            structure: STRUCTURE_VERSION,
+        };
+        let mut report = [0; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[1..3].copy_from_slice(&STRUCTURE_VERSION.to_be_bytes());
+        report[SETTINGS_REPORT_LEN - 1] = 0xb7;
+        let before = Settings::from_report(&report).unwrap();
+        let after = before
+            .with_modes(&[(index, OutputMode::Pwm)], status.model().unwrap())
+            .unwrap();
+        (status, before, after)
+    }
+
+    #[test]
+    fn a_restart_offers_only_the_exact_reverse_of_one_supported_mode_change() {
+        for (hardware, index) in [(5600, 3), (6000, 1)] {
+            let (status, before, after) = reports(hardware, index);
+            let root = tempfile::tempdir().unwrap();
+            let dir = folder(root.path(), "demo", status);
+            let output = (index + 1) as u8;
+            let reverse = Some(ModeChange { output, pwm: false });
+            MODES.keep(&dir, &before, &after, status).unwrap();
+            let original = dir.join("original.bin");
+            assert_eq!(fs::read(&original).unwrap(), before.as_report());
+            assert_eq!(fs::metadata(&original).unwrap().mode() & 0o777, 0o600);
+            assert_eq!(MODES.previous(&dir, &before, status), None);
+            assert_eq!(MODES.previous(&dir, &after, status), reverse);
+            MODES.keep(&dir, &after, &before, status).unwrap();
+            assert_eq!(MODES.previous(&dir, &after, status), reverse);
+            assert_eq!(fs::read(&original).unwrap(), before.as_report());
+            MODES.confirm(&dir).unwrap();
+            assert_eq!(MODES.previous(&dir, &after, status), None);
+            assert_eq!(
+                MODES.previous(&dir, &before, status),
+                Some(ModeChange { output, pwm: true })
+            );
+            let mut other = before.as_report().to_vec();
+            other[SETTINGS_REPORT_LEN - 1] ^= 1;
+            let other = Settings::from_report(&other).unwrap();
+            assert_eq!(MODES.previous(&dir, &other, status), None);
+            let other = folder(root.path(), "second", status);
+            assert_eq!(MODES.previous(&other, &before, status), None);
+        }
+    }
+
+    #[test]
+    fn recovery_rejects_incomplete_pairs_other_modes_and_unrelated_bytes() {
+        let (status, before, after) = reports(6000, 0);
+        let mut pair = [before.as_report(), after.as_report()].concat();
+        assert_eq!(MODES.undo(&pair[..3000], &after, status), None);
+        assert_eq!(
+            MODES.undo(
+                &pair,
+                &after,
+                Status {
+                    hardware: 5600,
+                    ..status
+                }
+            ),
+            None
+        );
+        pair[SETTINGS_REPORT_LEN - 1] ^= 1;
+        assert_eq!(MODES.undo(&pair, &after, status), None);
+        pair[SETTINGS_REPORT_LEN - 1] ^= 1;
+        pair[539] = 1;
+        assert_eq!(MODES.undo(&pair, &after, status), None);
+        let other = before
+            .with_modes(&[(1, OutputMode::Pwm)], Model::Aquaero6)
+            .unwrap();
+        let two = [other.as_report(), after.as_report()].concat();
+        assert_eq!(MODES.undo(&two, &after, status), None);
+    }
+
+    #[test]
+    fn preset_undo_survives_a_restart_only_for_the_same_report_and_one_fan() {
+        for hardware in [5600, 6000] {
+            let (status, blank, _) = reports(hardware, 3);
+            let mut bytes = blank.as_report().to_vec();
+            for index in 0..12 {
+                let start = 0x21C + index * 20;
+                bytes[start..start + 2].fill(0xff);
+            }
+            bytes[0x258..0x25a].copy_from_slice(&0x005eu16.to_be_bytes());
+            bytes[0x24e..0x250].copy_from_slice(&10000u16.to_be_bytes());
+            bytes[0x560..0x562].copy_from_slice(&7850u16.to_be_bytes());
+            let before = Settings::from_report(&bytes).unwrap();
+            let model = status.model().unwrap();
+            let after = before.with_fan_preset(model, 3, 3, 6123).unwrap();
+            let root = tempfile::tempdir().unwrap();
+            let dir = folder(root.path(), "demo", status);
+            PRESETS.keep(&dir, &before, &after, status).unwrap();
+            let undo = PresetChange {
+                output: 4,
+                preset: 3,
+                hundredths: 7850,
+            };
+            assert_eq!(PRESETS.previous(&dir, &after, status), Some(undo));
+            assert_eq!(PRESETS.previous(&dir, &before, status), None);
+            assert_eq!(MODES.previous(&dir, &after, status), None);
+            assert_eq!(fs::read(dir.join("original.bin")).unwrap(), bytes);
+            let mode = after.with_modes(&[(3, OutputMode::Pwm)], model).unwrap();
+            MODES.keep(&dir, &after, &mode, status).unwrap();
+            MODES.confirm(&dir).unwrap();
+            assert_eq!(PRESETS.previous(&dir, &mode, status), None);
+            assert_eq!(PRESETS.previous(&dir, &after, status), Some(undo));
+            let mut pair = [before.as_report(), after.as_report()].concat();
+            assert_eq!(MODES.undo(&pair, &after, status), None);
+            pair[3] ^= 1;
+            assert_eq!(PRESETS.undo(&pair, &after, status), None);
+            PRESETS.keep(&dir, &after, &before, status).unwrap();
+            PRESETS.confirm(&dir).unwrap();
+            assert_eq!(
+                PRESETS.previous(&dir, &before, status),
+                Some(PresetChange {
+                    hundredths: 6123,
+                    ..undo
+                })
+            );
+            assert_eq!(fs::read(dir.join("original.bin")).unwrap(), bytes);
+        }
+    }
+
+    #[test]
+    fn a_failed_backup_leaves_the_pending_change_recoverable() {
+        let (status, before, after) = reports(5600, 3);
+        let root = tempfile::tempdir().unwrap();
+        let dir = folder(root.path(), "demo", status);
+        MODES.keep(&dir, &before, &after, status).unwrap();
+        fs::create_dir(dir.join("mode.pending.tmp")).unwrap();
+        assert!(MODES.keep(&dir, &after, &before, status).is_err());
+        assert_eq!(
+            MODES.previous(&dir, &after, status),
+            Some(ModeChange {
+                output: 4,
+                pwm: false
+            })
+        );
+        assert_eq!(MODES.previous(&dir, &before, status), None);
+    }
+}

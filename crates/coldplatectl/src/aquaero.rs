@@ -19,6 +19,8 @@ use crate::{
     keep_before_write, print,
 };
 
+mod preset;
+
 const SHOWN_OFFSETS: usize = 16;
 
 #[derive(Subcommand)]
@@ -33,6 +35,24 @@ pub enum Command {
     /// Print stored curves, PID targets, two-point sources, presets,
     /// local and aquabus fan assignments and software sensor settings. Only reads
     Controllers,
+    /// Review a preset used by one local fan. Requires the Coldplate service
+    Preset {
+        /// USB serial number from Device Details
+        #[arg(long, value_name = "NUMBER")]
+        serial: String,
+        /// Preset number from 1 to 32
+        #[arg(value_parser = clap::value_parser!(u16).range(1..=32))]
+        preset: u16,
+        /// Power from 0.01 to 100 %, or previous to undo the last change
+        #[arg(value_name = "PERCENT|previous")]
+        value: String,
+        /// Apply the reviewed change without sending a save command
+        #[arg(long, value_name = "CODE", requires = "confirm_fan")]
+        apply: Option<String>,
+        /// Confirm this preset controls only this fan, no pump, and the value is safe
+        #[arg(long, requires = "apply")]
+        confirm_fan: bool,
+    },
     /// Print the status and settings reports of the connected aquaero as
     /// hex, each line with its offset, and the serial number set to zero.
     /// Only reads
@@ -79,6 +99,13 @@ pub fn run(command: Command) -> CommandResult {
         Command::Status => status(),
         Command::Get => get(),
         Command::Controllers => controllers(),
+        Command::Preset {
+            serial,
+            preset,
+            value,
+            apply,
+            confirm_fan,
+        } => preset::run(&serial, preset, &value, apply.as_deref(), confirm_fan),
         Command::Dump => dump(),
         Command::Set {
             changes,
@@ -681,9 +708,9 @@ fn parse_changes(changes: &[String]) -> Result<Vec<(usize, OutputMode)>, Box<dyn
             && !mistyped_output
             && (number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()))
         {
-            // i18n: error; {0} is what was typed, such as preset3; `aquaero set` is a command; output1, output4, PWM and DC are typed as written
+            // i18n: {0} is a key such as preset3. Keep both commands in backticks as written.
             return Err(trf(
-                "{0} cannot be set: `aquaero set` only switches output1 to output4 between PWM and DC. Coldplate has no recording of how the Windows software writes presets, power limits, calibration or offsets. Nothing was written",
+                "{0} cannot be set: `aquaero set` only switches output1 to output4 between PWM and DC. Use `aquaero preset` to review a preset for one local fan through the service. Power limits, calibration and offsets are read-only. Nothing was written",
                 &[&key],
             )
             .into());

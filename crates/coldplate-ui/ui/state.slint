@@ -585,7 +585,11 @@ export struct AquaeroSetup {
     review-output: int,
     review-title: string,
     writing: bool,
-    mode-result: string,
+    change-result: string,
+    preset-choices: [string],
+    preset-numbers: [int],
+    review-preset: int,
+    undo-preset: int,
     reading: bool,
     problem: string,
     read-at: string,
@@ -774,9 +778,13 @@ export global App {
     in property <[DeviceReading]> other-readings;
     in property <bool> can-read-aquaero;
     in property <AquaeroSetup> aquaero-setup;
+    in property <[string]> aquaero-feedback;
+    in-out property <int> aquaero-group;
     callback read-aquaero();
     in property <bool> can-edit-aquaero;
+    in property <bool> can-edit-aquaero-preset;
     callback review-aquaero(output: int);
+    callback review-aquaero-preset(preset: int, value: string);
     callback apply-aquaero(fan-only: bool);
     in property <bool> can-read-d5;
     in property <D5Setup> d5-setup;

@@ -1708,7 +1708,9 @@ impl Service {
                     entry.handled += 1;
                 }
                 let settings = match &request {
-                    Request::ReadAquaeroSettings { .. } | Request::SetAquaeroMode { .. } => {
+                    Request::ReadAquaeroSettings { .. }
+                    | Request::SetAquaeroMode { .. }
+                    | Request::SetAquaeroPreset { .. } => {
                         let Some(entry) = self.hub.clients.get(&client) else {
                             return;
                         };

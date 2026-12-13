@@ -1,5 +1,6 @@
 use coldplate_ipc::aquaero::{
-    Control, Mode, ModeChange, ModeEdit, Output, Snapshot, software_state_name, source_name,
+    Control, Mode, ModeChange, ModeEdit, Output, PresetChange, PresetEdit, Snapshot, parse_preset,
+    software_state_name, source_name,
 };
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{AquaeroStatus, Request};
@@ -16,9 +17,9 @@ pub(super) struct State {
     selected: Option<(String, AquaeroStatus)>,
     query: u32,
     snapshot: Option<(Snapshot, String)>,
-    review: Option<ModeEdit>,
-    writing: Option<((String, AquaeroStatus), ModeChange)>,
-    confirmed: Option<ModeChange>,
+    review: Option<Edit>,
+    writing: Option<((String, AquaeroStatus), Edit)>,
+    confirmed: Option<Edit>,
 }
 
 fn row<const N: usize>(name: String, values: [String; N]) -> AquaeroRow {
@@ -193,7 +194,7 @@ fn assigned_outputs(snapshot: &Snapshot, follows: impl Fn(Control) -> bool) -> S
     }
 }
 
-fn stored_controllers(snapshot: &Snapshot, fahrenheit: bool) -> AquaeroSetup {
+fn stored_controllers(snapshot: &Snapshot, fahrenheit: bool, can_edit: bool) -> AquaeroSetup {
     let Some(bank) = snapshot.controllers.as_deref() else {
         return AquaeroSetup::default();
     };
@@ -279,6 +280,8 @@ fn stored_controllers(snapshot: &Snapshot, fahrenheit: bool) -> AquaeroSetup {
             )
         })
         .collect::<Vec<_>>();
+    let mut preset_choices = Vec::<SharedString>::new();
+    let mut preset_numbers = Vec::new();
     let presets = bank
         .presets
         .iter()
@@ -288,7 +291,23 @@ fn stored_controllers(snapshot: &Snapshot, fahrenheit: bool) -> AquaeroSetup {
                 snapshot,
                 |c| matches!(c, Control::Preset {number, ..} if usize::from(number) == i + 1),
             );
-            row(trf("Preset {0}", &[&(i + 1)]), [percent(power), outputs])
+            let number = (i + 1) as u16;
+            let name = trf("Preset {0}", &[&number]);
+            let value = percent(power);
+            if !can_edit {
+                return row(name, [value, outputs]);
+            }
+            let state = match snapshot.preset_output(number) {
+                Ok(output) => {
+                    preset_choices.push(
+                        trf("Preset {0} · Fan {1} · {2}", &[&number, &output, &value]).into(),
+                    );
+                    preset_numbers.push(i32::from(number));
+                    tr("Available")
+                }
+                Err(reason) => reason,
+            };
+            row(name, [value, outputs, state])
         })
         .collect::<Vec<_>>();
     let software = bank
@@ -327,6 +346,8 @@ fn stored_controllers(snapshot: &Snapshot, fahrenheit: bool) -> AquaeroSetup {
         curves: curves.as_slice().into(),
         targets: targets.as_slice().into(),
         two_point: two_point.as_slice().into(),
+        preset_choices: preset_choices.as_slice().into(),
+        preset_numbers: preset_numbers.as_slice().into(),
         presets: presets.as_slice().into(),
         software: software.as_slice().into(),
         ..Default::default()
@@ -358,23 +379,79 @@ fn plot(curve: &coldplate_ipc::aquaero::Curve) -> Vec<PlotPoint> {
         .collect()
 }
 
-const NOTICE_MODE: i32 = 4;
+const NOTICE_AQUAERO: i32 = 4;
 
 fn target(change: ModeChange) -> String {
     mode_name(if change.pwm { Mode::Pwm } else { Mode::Power })
 }
 
-fn mode_result(change: ModeChange) -> String {
-    trf(
-        "Fan {0} now reads back as {1}. Check the fan speed in Live Readings.",
-        &[&change.output, &target(change)],
-    )
+#[derive(Clone, Copy)]
+enum Edit {
+    Mode(ModeEdit),
+    Preset(PresetEdit),
+}
+
+impl Edit {
+    fn available(self, app: &App) -> bool {
+        match self {
+            Self::Mode(_) => app.get_other_view() == DeviceView::Fans && app.get_can_edit_aquaero(),
+            Self::Preset(_) => {
+                app.get_other_view() == DeviceView::Controllers && app.get_can_edit_aquaero_preset()
+            }
+        }
+    }
+
+    fn matches(self, snapshot: &Snapshot) -> bool {
+        match self {
+            Self::Mode(ModeEdit { change, .. }) => {
+                let expected = if change.pwm { Mode::Pwm } else { Mode::Power };
+                snapshot.outputs[usize::from(change.output) - 1].mode == expected
+            }
+            Self::Preset(PresetEdit { change, .. }) => {
+                snapshot.preset_output(change.preset) == Ok(change.output)
+                    && snapshot.outputs[usize::from(change.output) - 1].control
+                        == Control::Preset {
+                            number: change.preset,
+                            hundredths: change.hundredths,
+                        }
+            }
+        }
+    }
+
+    fn result(self) -> String {
+        match self {
+            Self::Mode(ModeEdit { change, .. }) => trf(
+                "Fan {0} now reads back as {1}. Check the fan speed in Live Readings.",
+                &[&change.output, &target(change)],
+            ),
+            Self::Preset(PresetEdit { change, .. }) => trf(
+                "Preset {0} reads back as {1}. Check fan {2} in Live Readings. The settings may change after a restart.",
+                &[&change.preset, &percent(change.hundredths), &change.output],
+            ),
+        }
+    }
+}
+
+fn undo_preset(snapshot: &Snapshot) -> Option<PresetChange> {
+    snapshot
+        .previous_preset
+        .filter(|change| snapshot.check_preset_change(*change).is_ok())
+}
+
+fn preset_change(snapshot: &Snapshot, preset: u16, value: &str) -> Result<PresetChange, String> {
+    let change = PresetChange {
+        output: snapshot.preset_output(preset)?,
+        preset,
+        hundredths: parse_preset(value)?,
+    };
+    snapshot.check_preset_change(change)?;
+    Ok(change)
 }
 
 impl Controller {
     pub(super) fn disconnect_aquaero(&mut self) {
         if self.aquaero.writing.take().is_some() {
-            self.problem(&tr("The service disconnected during a mode change. Check the fan and read the settings again."));
+            self.problem(&tr("The service disconnected during an aquaero change. Check the fan and read the settings again."));
         }
         self.clear_aquaero();
     }
@@ -415,7 +492,8 @@ impl Controller {
             self.clear_aquaero();
             self.aquaero.selected = current;
             self.read_aquaero();
-        } else if app.get_other_view() != DeviceView::Fans && self.aquaero.review.take().is_some() {
+        } else if self.aquaero.review.is_some_and(|edit| !edit.available(app)) {
+            self.aquaero.review = None;
             self.show_aquaero();
         }
     }
@@ -425,16 +503,58 @@ impl Controller {
             return;
         };
         let app = window.global::<App>();
+        if output == 0 {
+            self.aquaero.review = None;
+            self.show_aquaero();
+            return;
+        }
         if app.get_other_view() != DeviceView::Fans || !app.get_can_edit_aquaero() {
             return;
         }
         self.aquaero.review = self.aquaero.snapshot.as_ref().and_then(|(s, _)| {
-            Some(ModeEdit {
+            Some(Edit::Mode(ModeEdit {
                 review: self.aquaero.query,
                 change: s.other_mode(u8::try_from(output).ok()?).ok()?,
                 fan_only: false,
-            })
+            }))
         });
+        self.show_aquaero();
+    }
+
+    pub(super) fn review_aquaero_preset(&mut self, preset: i32, value: &str) {
+        let (Some(window), Some((snapshot, _))) = (self.window.upgrade(), &self.aquaero.snapshot)
+        else {
+            return;
+        };
+        let app = window.global::<App>();
+        if app.get_other_view() != DeviceView::Controllers
+            || !app.get_can_edit_aquaero_preset()
+            || self.aquaero.review.is_some()
+        {
+            return;
+        }
+        let change = if preset == 0 {
+            let Some(undo) = undo_preset(snapshot) else {
+                return;
+            };
+            undo
+        } else {
+            let Ok(preset) = u16::try_from(preset) else {
+                return;
+            };
+            match preset_change(snapshot, preset, value) {
+                Ok(change) => change,
+                Err(reason) => {
+                    self.problem(&reason);
+                    return;
+                }
+            }
+        };
+        self.aquaero.review = Some(Edit::Preset(PresetEdit {
+            review: self.aquaero.query,
+            change,
+            fan_only: false,
+        }));
         self.show_aquaero();
     }
 
@@ -447,13 +567,20 @@ impl Controller {
             return;
         };
         let app = window.global::<App>();
-        edit.fan_only = fan_only;
-        if app.get_other_view() != DeviceView::Fans
-            || !app.get_can_edit_aquaero()
-            || !app.get_service_connected()
-            || edit.review != self.aquaero.query
-            || snapshot.check_mode(edit).is_err()
-        {
+        if !app.get_service_connected() || !edit.available(&app) {
+            return;
+        }
+        let valid = match &mut edit {
+            Edit::Mode(mode) => {
+                mode.fan_only = fan_only;
+                mode.review == self.aquaero.query && snapshot.check_mode(*mode).is_ok()
+            }
+            Edit::Preset(preset) => {
+                preset.fan_only = fan_only;
+                preset.review == self.aquaero.query && snapshot.check_preset(*preset).is_ok()
+            }
+        };
+        if !valid {
             return;
         }
         self.request_aquaero(Some(edit));
@@ -463,7 +590,7 @@ impl Controller {
         self.request_aquaero(None);
     }
 
-    fn request_aquaero(&mut self, edit: Option<ModeEdit>) {
+    fn request_aquaero(&mut self, edit: Option<Edit>) {
         let (Some(window), Some(unit)) = (self.window.upgrade(), &self.aquaero.selected) else {
             return;
         };
@@ -477,7 +604,7 @@ impl Controller {
         let serial = unit.0.clone();
         self.aquaero.snapshot = None;
         self.aquaero.review = None;
-        self.aquaero.writing = edit.map(|e| (unit.clone(), e.change));
+        self.aquaero.writing = edit.map(|e| (unit.clone(), e));
         self.aquaero.confirmed = None;
         self.aquaero.query = self.aquaero.query.wrapping_add(1);
         let query = self.aquaero.query;
@@ -487,7 +614,12 @@ impl Controller {
             ..Default::default()
         });
         let request = match edit {
-            Some(edit) => Request::SetAquaeroMode {
+            Some(Edit::Mode(edit)) => Request::SetAquaeroMode {
+                serial,
+                query,
+                edit,
+            },
+            Some(Edit::Preset(edit)) => Request::SetAquaeroPreset {
                 serial,
                 query,
                 edit,
@@ -540,20 +672,20 @@ impl Controller {
         if expected != serial {
             return;
         }
+        self.aquaero.review = None;
         match result {
             Ok(snapshot) if snapshot.status == *status => {
                 if let Some((unit, change)) = &self.aquaero.writing {
-                    let expected = if change.pwm { Mode::Pwm } else { Mode::Power };
-                    if snapshot.outputs[usize::from(change.output) - 1].mode != expected {
-                        self.aquaero_failure(query, tr("The aquaero did not confirm the new mode. Check the fan and read the settings again."));
+                    if !change.matches(&snapshot) {
+                        self.aquaero_failure(query, tr("The aquaero did not confirm the change. Check the fan and read the settings again."));
                         return;
                     }
-                    let result = mode_result(*change);
+                    let result = change.result();
                     let on_page = Some(unit) == self.aquaero.selected.as_ref();
                     self.aquaero.confirmed = Some(*change);
                     self.aquaero.writing = None;
                     if !on_page {
-                        self.show_notice_text(NOTICE_MODE, &result);
+                        self.show_notice_text(NOTICE_AQUAERO, &result);
                         self.read_aquaero();
                         return;
                     }
@@ -600,20 +732,44 @@ impl Controller {
         let undo = snapshot
             .previous
             .filter(|change| snapshot.other_mode(change.output).as_ref() == Ok(change));
-        let review = self.aquaero.review.map(|e| e.change);
-        let review_title = review.map(|change| {
-            let i = usize::from(change.output) - 1;
-            let (control, _, _) = control_info(snapshot.outputs[i].control, fahrenheit);
-            format!("{} · {control}", choices[i])
-        });
-        let result = self.aquaero.confirmed.map(mode_result);
-        window.global::<App>().set_aquaero_setup(AquaeroSetup {
+        let (review_output, review_preset, review_title) = match self.aquaero.review {
+            Some(Edit::Mode(ModeEdit { change, .. })) => {
+                let i = usize::from(change.output) - 1;
+                let (control, _, _) = control_info(snapshot.outputs[i].control, fahrenheit);
+                (change.output, 0, format!("{} · {control}", choices[i]))
+            }
+            Some(Edit::Preset(PresetEdit { change, .. })) => {
+                let fan = snapshot.outputs[usize::from(change.output) - 1];
+                let (_, _, before) = control_info(fan.control, fahrenheit);
+                let title = trf(
+                    "Preset {0} · {1} → {2} · Fan {3} · {4}",
+                    &[
+                        &change.preset,
+                        &before,
+                        &percent(change.hundredths),
+                        &change.output,
+                        &mode_name(fan.mode),
+                    ],
+                );
+                (change.output, change.preset, title)
+            }
+            None => (0, 0, String::new()),
+        };
+        let app = window.global::<App>();
+        app.set_aquaero_setup(AquaeroSetup {
             mode_choices: choices.as_slice().into(),
             mode_problems: problems.as_slice().into(),
             undo_output: undo.map_or(0, |c| i32::from(c.output)),
-            review_output: review.map_or(0, |c| i32::from(c.output)),
-            review_title: review_title.unwrap_or_default().into(),
-            mode_result: result.unwrap_or_default().into(),
+            undo_preset: undo_preset(snapshot).map_or(0, |c| i32::from(c.preset)),
+            review_output: i32::from(review_output),
+            review_preset: i32::from(review_preset),
+            review_title: review_title.into(),
+            change_result: self
+                .aquaero
+                .confirmed
+                .map(Edit::result)
+                .unwrap_or_default()
+                .into(),
             read_at: time.as_str().into(),
             firmware_note: coldplate_proto::versions::AQUAERO
                 .note(snapshot.status.firmware)
@@ -621,7 +777,7 @@ impl Controller {
                 .into(),
             outputs: outputs.as_slice().into(),
             controllers: controller_rows(snapshot, fahrenheit).as_slice().into(),
-            ..stored_controllers(snapshot, fahrenheit)
+            ..stored_controllers(snapshot, fahrenheit, app.get_can_edit_aquaero_preset())
         });
     }
 }

@@ -258,9 +258,25 @@ fn aquaero(body: &[u8]) {
             structure: aquaero::STRUCTURE_VERSION,
         };
         if let Ok(mut snapshot) = coldplate_ipc::aquaero::Snapshot::read(status, &settings) {
-            use coldplate_ipc::aquaero::{ModeChange, ModeEdit};
+            use coldplate_ipc::aquaero::{ModeChange, ModeEdit, PresetChange, PresetEdit};
 
             snapshot.writable = true;
+            let change = PresetChange {
+                output: report[3],
+                preset: u16::from_be_bytes([report[4], report[5]]),
+                hundredths: u16::from_be_bytes([report[6], report[7]]),
+            };
+            let _ = snapshot.check_preset(PresetEdit {
+                review: 1,
+                change,
+                fan_only: true,
+            });
+            let _ = settings.with_fan_preset(
+                aquaero::Model::Aquaero6,
+                usize::from(change.output).wrapping_sub(1),
+                change.preset,
+                change.hundredths,
+            );
             let _ = snapshot.check_mode(ModeEdit {
                 review: 1,
                 change: ModeChange {

@@ -588,7 +588,9 @@ fn writes(command: &Command) -> bool {
         Command::Aquaero { command } => {
             matches!(
                 command,
-                aquaero::Command::Set { .. } | aquaero::Command::Speed { .. }
+                aquaero::Command::Set { .. }
+                    | aquaero::Command::Speed { .. }
+                    | aquaero::Command::Preset { apply: Some(_), .. }
             )
         }
         Command::D5Next { command, .. } => {
@@ -700,6 +702,7 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
             _ => return None,
         },
         Command::Aquaero { command } => match command {
+            aquaero::Command::Preset { .. } => return None,
             aquaero::Command::Get | aquaero::Command::Controllers | aquaero::Command::Dump => {
                 aquaero
             }
@@ -3703,6 +3706,23 @@ mod tests {
             assert!(check_alarm_file(&file, "12345-00043").is_err());
         }
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn preset_writes_and_undo_require_fan_confirmation_and_go_only_through_the_service() {
+        for value in ["61.25", "previous"] {
+            let line = format!("coldplatectl aquaero preset --serial 12345-00042 32 {value}");
+            let parse =
+                |flags: &str| Cli::try_parse_from(format!("{line} {flags}").split_whitespace());
+            let preview = parse("").unwrap();
+            assert!(!writes(&preview.command));
+            assert!(heard_for(&preview.command).is_none());
+            assert!(parse("--apply 12345678").is_err());
+            assert!(parse("--confirm-fan").is_err());
+            let apply = parse("--apply 12345678 --confirm-fan").unwrap();
+            assert!(writes(&apply.command));
+            assert!(heard_for(&apply.command).is_none());
+        }
     }
 
     #[test]

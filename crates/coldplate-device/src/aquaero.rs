@@ -235,17 +235,16 @@ impl Aquaero {
         Ok(Settings::from_report(&self.read_settings_report()?)?)
     }
 
-    pub fn change_mode(
+    pub fn change_fan(
         &mut self,
         status: Status,
         before: &Settings,
-        index: usize,
-        mode: OutputMode,
+        change: FanChange,
         backup: impl FnOnce(&Settings) -> Result<(), String>,
         check: impl Fn() -> Result<(), String>,
     ) -> Result<Settings, String> {
         self.hid.hold().map_err(|e| e.to_string())?;
-        change_mode(self, status, before, index, mode, backup, check)
+        change_fan(self, status, before, change, backup, check)
     }
 
     pub fn write_settings(
@@ -300,18 +299,31 @@ impl Aquaero {
     }
 }
 
-pub fn mode_unconfirmed() -> String {
-    tr("The aquaero mode change is unconfirmed. Check cooling and read the settings again.")
+#[derive(Clone, Copy)]
+pub enum FanChange {
+    Mode {
+        index: usize,
+        mode: OutputMode,
+    },
+    Preset {
+        index: usize,
+        preset: u16,
+        hundredths: u16,
+    },
 }
 
-trait ModePort {
+pub fn change_unconfirmed() -> String {
+    tr("The aquaero change is unconfirmed. Check cooling and read the settings again.")
+}
+
+trait FanPort {
     fn fresh_status(&mut self, expected: Status) -> Result<Status, Error>;
     fn settings_once(&mut self) -> Result<Settings, Error>;
     fn send_once(&mut self, report: &[u8], check: impl FnMut() -> io::Result<()>)
     -> io::Result<()>;
 }
 
-impl ModePort for Aquaero {
+impl FanPort for Aquaero {
     fn fresh_status(&mut self, expected: Status) -> Result<Status, Error> {
         self.check_writable()?;
         let until = Instant::now() + Duration::from_millis(2500);
@@ -347,27 +359,41 @@ impl ModePort for Aquaero {
     }
 }
 
-fn change_mode(
-    port: &mut impl ModePort,
+fn change_fan(
+    port: &mut impl FanPort,
     status: Status,
     before: &Settings,
-    index: usize,
-    mode: OutputMode,
+    change: FanChange,
     backup: impl FnOnce(&Settings) -> Result<(), String>,
     check: impl Fn() -> Result<(), String>,
 ) -> Result<Settings, String> {
     let model = status.writable_model().map_err(|e| e.to_string())?;
-    if status.firmware < FIRST_RUNNING || before.controls().is_none() || !model.can_pwm(index) {
-        return Err(tr(
-            "Coldplate cannot change the mode of this aquaero output.",
-        ));
+    if status.firmware < FIRST_RUNNING || before.controls().is_none() {
+        return Err(tr("Coldplate cannot write these aquaero settings."));
     }
-    let after = before
-        .with_modes(&[(index, mode)], model)
-        .map_err(|e| e.to_string())?;
-    if after == *before {
-        return Err(tr("This aquaero output already uses that mode."));
-    }
+    let after = match change {
+        FanChange::Mode { index, mode } => {
+            if !model.can_pwm(index) {
+                return Err(tr(
+                    "Coldplate cannot change the mode of this aquaero output.",
+                ));
+            }
+            let after = before
+                .with_modes(&[(index, mode)], model)
+                .map_err(|e| e.to_string())?;
+            if after == *before {
+                return Err(tr("This aquaero output already uses that mode."));
+            }
+            after
+        }
+        FanChange::Preset {
+            index,
+            preset,
+            hundredths,
+        } => before
+            .with_fan_preset(model, index, preset, hundredths)
+            .map_err(|e| e.to_string())?,
+    };
     let mut preflight = || {
         check()?;
         if port.fresh_status(status).map_err(|e| e.to_string())? != status
@@ -382,7 +408,7 @@ fn change_mode(
     preflight()?;
     backup(&after)?;
     preflight()?;
-    let unconfirmed = |reason: String| format!("{} {reason}", mode_unconfirmed());
+    let unconfirmed = |reason: String| format!("{} {reason}", change_unconfirmed());
     let mut attempted = false;
     port.send_once(after.as_report(), || {
         check().map_err(io::Error::other)?;
@@ -445,7 +471,7 @@ mod tests {
         refuse: bool,
     }
 
-    impl ModePort for StandIn {
+    impl FanPort for StandIn {
         fn fresh_status(&mut self, _: Status) -> Result<Status, Error> {
             self.statuses.pop_front().ok_or(Error::NoStatus)
         }
@@ -499,12 +525,14 @@ mod tests {
         for (hardware, index) in [(5600, 3), (6000, 0), (6000, 1), (6000, 2), (6000, 3)] {
             let (status, before, mut port) = reviewed(hardware, index);
             let after = port.reads[2].clone();
-            let stored = change_mode(
+            let stored = change_fan(
                 &mut port,
                 status,
                 &before,
-                index,
-                OutputMode::Pwm,
+                FanChange::Mode {
+                    index,
+                    mode: OutputMode::Pwm,
+                },
                 |target| {
                     assert_eq!(target, &after);
                     Ok(())
@@ -516,18 +544,69 @@ mod tests {
             assert_eq!(port.writes, [after.as_report()]);
             port.statuses = [status; 2].into();
             port.reads = [after.clone(), after.clone(), before.clone()].into();
-            let restored = change_mode(
+            let restored = change_fan(
                 &mut port,
                 status,
                 &after,
-                index,
-                OutputMode::Dc,
+                FanChange::Mode {
+                    index,
+                    mode: OutputMode::Dc,
+                },
                 |_| Ok(()),
                 || Ok(()),
             )
             .unwrap();
             assert_eq!(restored, before);
             assert_eq!(port.writes, [after.as_report(), before.as_report()]);
+        }
+    }
+
+    #[test]
+    fn a_preset_sends_only_the_reviewed_word_once_and_checks_the_whole_reply() {
+        let (status, mut bytes, mut port) = reviewed(5600, 1);
+        let mut raw = bytes.as_report().to_vec();
+        for i in 0..12 {
+            raw[0x21C + 20 * i..0x21E + 20 * i].fill(0xff);
+        }
+        raw[0x230..0x232].copy_from_slice(&0x005Eu16.to_be_bytes());
+        raw[0x224..0x228].copy_from_slice(&[0, 0, 0x27, 0x10]);
+        raw[0x560..0x562].copy_from_slice(&4000u16.to_be_bytes());
+        bytes = Settings::from_report(&raw).unwrap();
+        raw[0x560..0x562].copy_from_slice(&6150u16.to_be_bytes());
+        let after = Settings::from_report(&raw).unwrap();
+        let change = FanChange::Preset {
+            index: 1,
+            preset: 3,
+            hundredths: 6150,
+        };
+        for fault in [None, Some(0), Some(1), Some(2)] {
+            port.statuses = [status; 2].into();
+            port.reads = [bytes.clone(), bytes.clone(), after.clone()].into();
+            port.writes.clear();
+            if let Some(n) = fault {
+                alter(&mut port.reads[n], 3);
+            }
+            let result = change_fan(
+                &mut port,
+                status,
+                &bytes,
+                change,
+                |target| {
+                    assert_eq!(target, &after);
+                    Ok(())
+                },
+                || Ok(()),
+            );
+            if matches!(fault, Some(0 | 1)) {
+                assert!(result.is_err() && port.writes.is_empty());
+            } else {
+                assert_eq!(port.writes, [after.as_report()]);
+                if fault.is_none() {
+                    assert_eq!(result, Ok(after.clone()));
+                } else {
+                    assert!(result.unwrap_err().starts_with(&change_unconfirmed()));
+                }
+            }
         }
     }
 
@@ -543,12 +622,14 @@ mod tests {
     ) -> (String, usize) {
         let (status, before, mut port) = reviewed(6000, 1);
         prepare(&mut port);
-        let error = change_mode(
+        let error = change_fan(
             &mut port,
             status,
             &before,
-            1,
-            OutputMode::Pwm,
+            FanChange::Mode {
+                index: 1,
+                mode: OutputMode::Pwm,
+            },
             |_| backup,
             || Ok(()),
         )
@@ -570,7 +651,7 @@ mod tests {
     fn an_interrupted_write_or_missing_or_different_read_back_stays_unconfirmed() {
         let uncertain = |prepare: fn(&mut StandIn)| {
             let (error, sent) = failed_change(prepare, Ok(()));
-            assert!(error.starts_with(&mode_unconfirmed()));
+            assert!(error.starts_with(&change_unconfirmed()));
             assert_eq!(sent, 1);
         };
         uncertain(|port| port.refuse = true);
