@@ -57,9 +57,16 @@ pub struct Farbwerk360 {
 
 impl Farbwerk360 {
     pub fn selected(serial: Option<&str>) -> Result<hidraw::Found, String> {
-        let mut nodes = hidraw::nodes(USB_VENDOR_ID)
-            .map_err(|e| e.to_string())?
-            .into_iter()
+        let nodes = hidraw::nodes(USB_VENDOR_ID).map_err(|e| e.to_string())?;
+        Self::select(&nodes, serial).cloned()
+    }
+
+    pub fn select<'a>(
+        nodes: &'a [hidraw::Found],
+        serial: Option<&str>,
+    ) -> Result<&'a hidraw::Found, String> {
+        let mut nodes = nodes
+            .iter()
             .filter(|f| f.product_id == USB_PRODUCT_ID && serial.is_none_or(|s| f.serial == s));
         let found = nodes
             .next()
@@ -84,17 +91,25 @@ impl Farbwerk360 {
         let status = self
             .read_status(timeout)
             .map_err(|error| error.to_string())?;
-        let (first, second) = status.serial;
-        if found.serial != format!("{first:05}-{second:05}")
-            || !matches!(of_firmware(status.firmware), Look::Running(_))
-            || found.node.as_deref() != Some(self.path())
+        Self::check_identity(&found.serial, &status)?;
+        if found.node.as_deref() != Some(self.path())
             || Self::selected(Some(&found.serial))? != *found
+        {
+            return Err(tr("The selected farbwerk 360 has changed. Read it again."));
+        }
+        Ok(status)
+    }
+
+    pub fn check_identity(serial: &str, status: &Status) -> Result<(), String> {
+        let (first, second) = status.serial;
+        if serial != format!("{first:05}-{second:05}")
+            || !matches!(of_firmware(status.firmware), Look::Running(_))
         {
             return Err(tr(
                 "The farbwerk 360 did not confirm its USB serial number and running firmware.",
             ));
         }
-        Ok(status)
+        Ok(())
     }
 
     pub fn find() -> io::Result<Vec<PathBuf>> {

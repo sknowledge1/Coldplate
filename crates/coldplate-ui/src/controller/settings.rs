@@ -1598,6 +1598,15 @@ impl Controller {
             .nth(app.get_other_selected() as usize);
         app.set_can_add_linux_page(device.is_some_and(|d| self.can_add_linux_page(d)));
         app.set_can_add_aquaero_page(device.is_some_and(|d| self.can_add_aquaero_page(d)));
+        app.set_farbwerk360_readings(
+            selected
+                .as_ref()
+                .filter(|d| {
+                    d.farbwerk && d.usb_problem.is_empty() && self.play.service.monitor.boards
+                })
+                .and_then(|d| self.farbwerk360_readings(&d.serial))
+                .unwrap_or_default(),
+        );
         app.set_farbwerk_usb_readings(
             selected
                 .as_ref()

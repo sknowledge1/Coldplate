@@ -15,6 +15,7 @@ pub mod effects;
 pub mod events;
 pub mod fans;
 mod farbwerk;
+pub mod farbwerk360;
 pub mod farbwerk_usb;
 mod feature_status;
 pub mod guard;

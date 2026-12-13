@@ -35,14 +35,12 @@ impl Session {
                 target,
                 slots: after,
             };
-            if next
+            if let Some(problem) = next
                 .slots
                 .iter()
-                .any(|slot| !coldplate_ipc::values::can_feed_device(&slot.source))
+                .find_map(|slot| coldplate_ipc::values::feed_problem(&slot.source))
             {
-                return Outcome::failed(tr(
-                    "A farbwerk USB reading cannot feed a software sensor.",
-                ));
+                return Outcome::failed(problem);
             }
             if !next.valid() {
                 return Outcome::failed(tr(

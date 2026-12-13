@@ -240,8 +240,22 @@ pub fn is_flow(unit: Unit) -> bool {
     )
 }
 
+pub fn feed_problem(id: &str) -> Option<&'static str> {
+    if id.starts_with("farbwerk-usb/") {
+        Some(tr_static(
+            "A farbwerk USB reading cannot feed a software sensor.",
+        ))
+    } else if id.starts_with("farbwerk360/") && id.contains("/soft") {
+        Some(tr_static(
+            "A farbwerk 360 software sensor cannot feed another software sensor.",
+        ))
+    } else {
+        None
+    }
+}
+
 pub fn can_feed_device(id: &str) -> bool {
-    !id.starts_with("farbwerk-usb/")
+    feed_problem(id).is_none()
 }
 
 pub fn offered_to_software_sensors(sensor: &HostSensorInfo) -> bool {
@@ -337,7 +351,8 @@ pub fn measured_decimals(id: &str, unit: Unit) -> usize {
             _ => 2,
         };
     }
-    if id.starts_with("farbwerk-usb/") && unit == Unit::Celsius {
+    if (id.starts_with("farbwerk-usb/") || id.starts_with("farbwerk360/")) && unit == Unit::Celsius
+    {
         return 2;
     }
     if id.starts_with("d5next/")

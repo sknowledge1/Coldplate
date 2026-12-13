@@ -62,7 +62,8 @@ enum DeviceKind {
     FarbwerkUsb,
     HighFlowNextUsb,
     HighFlowNextLinux(Vec<&'static str>),
-    Farbwerk360,
+    Farbwerk360Usb,
+    Farbwerk360Linux,
     LinuxMeter,
     Leakshield,
 }
@@ -112,7 +113,9 @@ impl Starter {
                         .iter()
                         .all(|colour| has(&format!("output{n}/{colour}"), false))
             }),
-            DeviceKind::Farbwerk360 => (1..=4).all(|n| has(&format!("temp{n}"), false)),
+            DeviceKind::Farbwerk360Usb | DeviceKind::Farbwerk360Linux => {
+                (1..=4).all(|n| has(&format!("temp{n}"), false))
+            }
             DeviceKind::HighFlowNextUsb
             | DeviceKind::HighFlowNextLinux(_)
             | DeviceKind::FlowMeter
@@ -129,6 +132,14 @@ impl Starter {
                 .iter()
                 .all(|key| has(key, false)),
         }
+    }
+}
+
+fn linux_overview(product: u16) -> Option<(&'static str, &'static str)> {
+    match product {
+        highflow::USB_PRODUCT_ID => Some(("highflownext", "high flow NEXT")),
+        farbwerk360::USB_PRODUCT_ID => Some(("farbwerk360", "farbwerk 360")),
+        _ => None,
     }
 }
 
@@ -160,6 +171,7 @@ fn device_value(value: &str) -> Option<(&str, &str, &str)> {
             | "aquastreamxt"
             | "poweradjust3"
             | "farbwerk-usb"
+            | "farbwerk360"
             | "highflow-usb"
             | "highflow-next"
             | "leakshield"
@@ -1660,6 +1672,7 @@ impl Controller {
         }
         let label = match (label, family, key) {
             (Some(name), _, _) => name,
+            (None, "farbwerk360", _) => &coldplate_engine::farbwerk360::label(key)?,
             (None, "highflow-next", _) => &coldplate_engine::highflow_next::label(key)?,
             (None, "aquastreamxt", "pump/max-speed") => &tr("Maximum pump speed"),
             (None, "aquastreamxt", "fan/output") => &tr("Fan output"),
@@ -1860,6 +1873,10 @@ impl Controller {
             farbwerk_usb::USB_PRODUCT_ID => {
                 (DeviceSource::farbwerk_usb(serial), DeviceKind::FarbwerkUsb)
             }
+            farbwerk360::USB_PRODUCT_ID => (
+                DeviceSource::farbwerk360(serial),
+                DeviceKind::Farbwerk360Usb,
+            ),
             highflow::USB_PRODUCT_ID => (
                 DeviceSource::highflow_next(serial),
                 DeviceKind::HighFlowNextUsb,
@@ -1879,19 +1896,17 @@ impl Controller {
         Some(Starter {
             name: source.name,
             prefix: source.prefix,
-            other_prefix: self.highflow_linux_prefix(device),
+            other_prefix: self.linux_prefix(device),
             kind,
         })
     }
 
-    fn highflow_linux_prefix(&self, device: &SeenDevice) -> Option<String> {
-        if device.product != highflow::USB_PRODUCT_ID {
-            return None;
-        }
+    fn linux_prefix(&self, device: &SeenDevice) -> Option<String> {
+        let (driver, _) = linux_overview(device.product)?;
         if let Some((chip, _)) = self.linux_chip(device) {
             return Some(format!("{chip}/"));
         }
-        let prefix = format!("{}/", linux_chip_id(device, "highflownext")?);
+        let prefix = format!("{}/", linux_chip_id(device, driver)?);
         Some(
             self.pages
                 .device_starters
@@ -1903,9 +1918,6 @@ impl Controller {
     }
 
     fn available_starter(&self, device: &SeenDevice) -> Option<Starter> {
-        if device.product == farbwerk360::USB_PRODUCT_ID {
-            return self.linux_starter(device);
-        }
         let starter = self.starter_source(device)?;
         if device.unreachable || !device.reading.is_empty() {
             return None;
@@ -1934,7 +1946,7 @@ impl Controller {
     }
 
     fn automatic_starter(&self, device: &SeenDevice) -> Option<Starter> {
-        if device.product == highflow::USB_PRODUCT_ID
+        if linux_overview(device.product).is_some()
             && let Some(linux) = self.linux_starter(device)
         {
             if self.starter_live(&linux) {
@@ -1956,11 +1968,12 @@ impl Controller {
             | DeviceKind::D5Next
             | DeviceKind::Aquastream
             | DeviceKind::FarbwerkUsb
+            | DeviceKind::Farbwerk360Usb
             | DeviceKind::FlowMeter
             | DeviceKind::HighFlowNextUsb
             | DeviceKind::Poweradjust3
             | DeviceKind::AquastreamXt => raw("firmware").is_some_and(|v| v > 0.0),
-            DeviceKind::Farbwerk360 => (1..=4).any(|n| raw(&format!("temp{n}")).is_some()),
+            DeviceKind::Farbwerk360Linux => (1..=4).any(|n| raw(&format!("temp{n}")).is_some()),
             DeviceKind::HighFlowNextLinux(ref values) => ["flow1", "temp1", "temp2"]
                 .iter()
                 .chain(values)
@@ -1993,7 +2006,8 @@ impl Controller {
                 };
                 starter_pump(&prefix, "external", keys)
             }
-            DeviceKind::Farbwerk360 => starter_farbwerk360(&prefix),
+            DeviceKind::Farbwerk360Usb => starter_farbwerk360(&prefix, false),
+            DeviceKind::Farbwerk360Linux => starter_farbwerk360(&prefix, true),
             DeviceKind::HighFlowNextLinux(ref values) => starter_high_flow_next(&prefix, values),
             DeviceKind::HighFlowNextUsb => starter_high_flow_next_usb(&prefix),
             DeviceKind::LinuxMeter => starter_flow_meter(&prefix, true),
@@ -2090,12 +2104,9 @@ impl Controller {
                 self.pages.requested_overview = None;
                 return;
             }
-            let linux = match device.product {
-                highflow::USB_PRODUCT_ID | farbwerk360::USB_PRODUCT_ID => {
-                    self.linux_chip(device).map(|(chip, _)| format!("{chip}/"))
-                }
-                _ => None,
-            };
+            let linux = linux_overview(device.product)
+                .and_then(|_| self.linux_chip(device))
+                .map(|(chip, _)| format!("{chip}/"));
             let usb = self.starter_source(device);
             let prefixes = || linux.iter().chain(usb.iter().flat_map(Starter::prefixes));
             if let Some(index) = prefixes().find_map(|prefix| self.device_page(prefix)) {
@@ -2109,8 +2120,6 @@ impl Controller {
     fn linux_chip<'a>(&self, device: &'a SeenDevice) -> Option<(&'a str, &'static str)> {
         let linux = device.hwmon.as_ref()?;
         let (driver, name) = match device.product {
-            highflow::USB_PRODUCT_ID => ("highflownext", "high flow NEXT"),
-            farbwerk360::USB_PRODUCT_ID => ("farbwerk360", "farbwerk 360"),
             highflow_usb::USB_PRODUCT_ID
                 if !linux.usb_problem.is_empty()
                     && (highflow_usb::is_generic_mps(&device.name)
@@ -2119,7 +2128,7 @@ impl Controller {
             {
                 ("highflow", "MPS Linux")
             }
-            _ => return None,
+            _ => linux_overview(device.product)?,
         };
         let chip = &linux.chip;
         let expected = linux_chip_id(device, driver)?;
@@ -2165,7 +2174,7 @@ impl Controller {
             if !physical {
                 return None;
             }
-            DeviceKind::Farbwerk360
+            DeviceKind::Farbwerk360Linux
         } else {
             if !channel("flow1", Unit::LitrePerHour)? || !channel("temp1", Unit::Celsius)? {
                 return None;
@@ -2188,8 +2197,7 @@ impl Controller {
         Some(Starter {
             name: format!("{name} {code}"),
             prefix: format!("{chip}/"),
-            other_prefix: (device.product == highflow::USB_PRODUCT_ID && !device.serial.is_empty())
-                .then(|| DeviceSource::highflow_next(&device.serial).prefix),
+            other_prefix: self.starter_source(device).map(|usb| usb.prefix),
             kind,
         })
     }

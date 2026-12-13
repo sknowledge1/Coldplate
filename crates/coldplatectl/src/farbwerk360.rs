@@ -153,15 +153,7 @@ impl Connection {
 
 fn open(serial: Option<&str>, access: Access) -> Result<Connection, Box<dyn Error>> {
     let found = Farbwerk360::selected(serial)?;
-    let node = found
-        .node
-        .as_ref()
-        .ok_or("the selected farbwerk 360 has no hidraw device file")?;
-    let mut device = match access {
-        Access::ReadOnly => Farbwerk360::open_read_only(node),
-        Access::ReadWrite => Farbwerk360::open_read_write(node),
-    }
-    .map_err(|error| hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install))?;
+    let mut device = open_found(&found, access)?;
     let firmware = if serial.is_some() || access == Access::ReadWrite {
         Some(device.verified_status(&found, STATUS_TIMEOUT)?.firmware)
     } else {
@@ -174,9 +166,23 @@ fn open(serial: Option<&str>, access: Access) -> Result<Connection, Box<dyn Erro
     })
 }
 
+fn open_found(found: &hidraw::Found, access: Access) -> Result<Farbwerk360, Box<dyn Error>> {
+    let node = found
+        .node
+        .as_ref()
+        .ok_or("the selected farbwerk 360 has no hidraw device file")?;
+    let device = match access {
+        Access::ReadOnly => Farbwerk360::open_read_only(node),
+        Access::ReadWrite => Farbwerk360::open_read_write(node),
+    }
+    .map_err(|error| hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install))?;
+    Ok(device)
+}
+
 fn status(serial: Option<&str>) -> CommandResult {
-    let mut device = open(serial, Access::ReadOnly)?.device;
-    let status = device.read_status(STATUS_TIMEOUT)?;
+    let found = Farbwerk360::selected(serial)?;
+    let mut device = open_found(&found, Access::ReadOnly)?;
+    let status = device.verified_status(&found, STATUS_TIMEOUT)?;
 
     let mut text = String::new();
     writeln!(
