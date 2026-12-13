@@ -140,6 +140,7 @@ order" in Settings starts a sort mode:
 | D5 NEXT | Once per pump when USB readings arrive. The page shows coolant temperature, flow, pump and fan speeds, both supplies, power-ups and the alarm word. | On that pump, choose Device Details → Add Overview Page. |
 | aquastream ULTIMATE | Once per pump when USB readings arrive. The page shows coolant and external temperatures, flow, pressure, pump and fan speeds and firmware. | On that pump, choose Device Details → Add Overview Page. |
 | aquastream XT | Once per pump when USB readings arrive. The page charts coolant and external temperatures and both speeds. It shows fan controller temperature and firmware below. | On that pump, choose Device Details → Add Overview Page. |
+| poweradjust 3 | Once per controller when USB readings arrive. The page charts external temperature, flow and fan speed. It shows voltage, current, controller temperature and firmware. | On that controller, choose Device Details → Add Overview Page. |
 | LEAKSHIELD | Once per device when USB readings arrive. The page shows pressure, limits, fill level, volumes, rates of change, both temperatures and the speed and flow received. | On that LEAKSHIELD, choose Device Details → Add Overview Page. |
 
 A new copy goes at the end of the list. If the name is taken, Coldplate
@@ -152,8 +153,9 @@ under This computer. Cards follow the device when USB order changes.
 Deleting a page leaves it deleted.
 
 On any page, choose Fan and then a fan speed from an OCTO, QUADRO,
-D5 NEXT or either aquastream. On the pumps you can also choose pump
+poweradjust 3, D5 NEXT or either aquastream. On the pumps you can also choose pump
 speed. The card shows speed history, current, voltage, power and output
+percentage where available. The poweradjust 3 lacks power and output
 percentage. Neither aquastream shows output percentage. The XT estimates
 pump current and lacks fan current and both power readings.
 Unavailable values show dashes. If the page extends beyond the window,

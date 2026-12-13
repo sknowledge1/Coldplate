@@ -653,7 +653,7 @@ fn quadro_serial(index: u8) -> String {
     format!("00000-{:05}", index + 4)
 }
 
-const LINUX_DEVICES: [(u16, &str, &str); 6] = [
+const LINUX_DEVICES: [(u16, &str, &str); 7] = [
     (
         coldplate_proto::leakshield::USB_PRODUCT_ID,
         "00000-00002",
@@ -684,7 +684,24 @@ const LINUX_DEVICES: [(u16, &str, &str); 6] = [
         "00014",
         "hwmon/aquastreamxt@demo",
     ),
+    (
+        coldplate_proto::poweradjust3::USB_PRODUCT_ID,
+        "00015",
+        "hwmon/poweradjust3@demo",
+    ),
 ];
+
+fn demo_poweradjust3() -> coldplate_proto::poweradjust3::Status {
+    coldplate_proto::poweradjust3::Status {
+        firmware: 1010,
+        controller_centidegrees: Some(3940),
+        external_centidegrees: Some(2510),
+        fan_rpm: 1320,
+        fan_centivolts: 1190,
+        fan_milliamps: 125,
+        flow_centilitres_per_hour: 12856,
+    }
+}
 
 fn demo_aquastream_xt() -> coldplate_proto::aquastream_xt::Status {
     coldplate_proto::aquastream_xt::Status {
@@ -981,6 +998,30 @@ fn linux_readings() -> impl Iterator<Item = (usize, &'static str, &'static str, 
             Unit::Milliampere,
             Some(49900),
         ),
+        (
+            6,
+            "temp1",
+            tr_later("Fan controller temperature"),
+            Unit::Celsius,
+            Some(3940),
+        ),
+        (
+            6,
+            "temp2",
+            tr_later("External temperature"),
+            Unit::Celsius,
+            Some(2510),
+        ),
+        (6, "fan1", tr_later("Fan speed"), Unit::Rpm, Some(132000)),
+        (6, "in0", tr_later("Fan voltage"), Unit::Volt, Some(1190)),
+        (6, "curr1", tr_later("Fan current"), Unit::Ampere, Some(13)),
+        (
+            6,
+            "flow2",
+            tr_later("Flow"),
+            Unit::LitrePerHour,
+            Some(12860),
+        ),
     ]
     .into_iter()
 }
@@ -1049,6 +1090,12 @@ fn host_sensors(
     .chain(
         boards
             .then(|| coldplate_engine::aquastream_xt::sensors(LINUX_DEVICES[5].1))
+            .into_iter()
+            .flatten(),
+    )
+    .chain(
+        boards
+            .then(|| coldplate_engine::poweradjust3::sensors(LINUX_DEVICES[6].1))
             .into_iter()
             .flatten(),
     )
@@ -2141,6 +2188,9 @@ impl Device {
             )));
             host.extend(coldplate_engine::aquastream_xt::values(Some(
                 &demo_aquastream_xt(),
+            )));
+            host.extend(coldplate_engine::poweradjust3::values(Some(
+                &demo_poweradjust3(),
             )));
         }
         host.extend(clock);

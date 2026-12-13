@@ -305,6 +305,10 @@ pub const OWN_DEVICE: &str = "device";
 
 fn other_note(product: u16) -> String {
     match product {
+        coldplate_proto::poweradjust3::USB_PRODUCT_ID => {
+            // i18n: coldplatectl poweradjust3 --serial NUMBER status is a command.
+            tr("Use coldplatectl poweradjust3 --serial NUMBER status for a USB reading.")
+        }
         coldplate_proto::aquastream_xt::USB_PRODUCT_ID => {
             // i18n: coldplatectl aquastream-xt --serial NUMBER status is a command.
             tr("Use coldplatectl aquastream-xt --serial NUMBER status for a USB reading.")
@@ -1386,6 +1390,7 @@ impl Controller {
                     d5next: seen.product == coldplate_proto::d5next::USB_PRODUCT_ID,
                     aquastream: matches!(seen.product, coldplate_proto::aquastream::USB_PRODUCT_ID | coldplate_proto::aquastream_xt::USB_PRODUCT_ID),
                     xt: seen.product == coldplate_proto::aquastream_xt::USB_PRODUCT_ID,
+                    poweradjust: seen.product == coldplate_proto::poweradjust3::USB_PRODUCT_ID,
                     leakshield: seen.product == coldplate_proto::leakshield::USB_PRODUCT_ID,
                     usb_problem: seen.hwmon.as_ref().map(|linux| linux.usb_problem.as_str()).unwrap_or_default().into(),
                     quadro: seen.product == coldplate_proto::quadro::USB_PRODUCT_ID,
@@ -1514,6 +1519,15 @@ impl Controller {
             .row_data(app.get_other_selected() as usize);
         self.follow_aquaero(&app, selected.as_ref());
         self.follow_quadro(&app, selected.as_ref());
+        app.set_poweradjust_readings(
+            selected
+                .as_ref()
+                .filter(|d| {
+                    d.poweradjust && d.usb_problem.is_empty() && self.play.service.monitor.boards
+                })
+                .and_then(|d| self.poweradjust_readings(&d.serial))
+                .unwrap_or_default(),
+        );
         app.set_aquastream_readings(
             selected
                 .as_ref()

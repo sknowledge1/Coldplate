@@ -4,7 +4,7 @@ use coldplate_proto::d5next::{SOFTWARE_SENSOR_COUNT, alarm_flags};
 use slint::SharedString;
 
 use super::Controller;
-use crate::{AquastreamReadings, D5Readings, PumpChannel};
+use crate::{AquastreamReadings, D5Readings, PoweradjustReadings, PumpChannel};
 
 struct Readings<'a> {
     controller: &'a Controller,
@@ -60,6 +60,26 @@ impl Readings<'_> {
 }
 
 impl Controller {
+    pub(super) fn poweradjust_readings(&self, serial: &str) -> Option<PoweradjustReadings> {
+        let data = Readings {
+            controller: self,
+            source: Source::poweradjust3(serial),
+        };
+        data.raw("firmware")?;
+        Some(PoweradjustReadings {
+            ready: true,
+            controller: data.value("controller"),
+            external: data.value("external"),
+            flow: data.value("flow"),
+            fan: PumpChannel {
+                power: SharedString::default(),
+                ..data.channel("fan")
+            },
+            firmware: data.value("firmware"),
+            location: data.location(),
+        })
+    }
+
     pub(super) fn aquastream_readings(&self, serial: &str, xt: bool) -> Option<AquastreamReadings> {
         let data = Readings {
             controller: self,

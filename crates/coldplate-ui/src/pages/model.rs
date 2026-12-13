@@ -1000,6 +1000,29 @@ pub fn starter_pump(prefix: &str, second_chart: &str, keys: &[&str]) -> Vec<Elem
     elements
 }
 
+pub fn starter_poweradjust3(prefix: &str) -> Vec<Element> {
+    let mut elements = vec![
+        history_tile(10.0, &format!("{prefix}external"), SERIES[5]),
+        history_tile(410.0, &format!("{prefix}flow"), SERIES[0]),
+        Element::new(
+            (10.0, 205.0, 390.0, 185.0),
+            &format!("{prefix}fan/speed"),
+            Look::Fan { colour: SERIES[5] },
+        ),
+    ];
+    for (key, top) in [("controller", 205.0), ("firmware", 302.5)] {
+        elements.push(Element::new(
+            (410.0, top, 390.0, 87.5),
+            &format!("{prefix}{key}"),
+            Look::Value(ValueLook {
+                size: 24.0,
+                ..ValueLook::default()
+            }),
+        ));
+    }
+    elements
+}
+
 pub fn starter_leakshield(prefix: &str) -> Vec<Element> {
     let mut elements = vec![
         history_tile(10.0, &format!("{prefix}pressure"), SERIES[5]),

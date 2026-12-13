@@ -76,6 +76,13 @@ impl Source {
         )
     }
 
+    pub fn poweradjust3(serial: &str) -> Self {
+        Self::new(
+            format!("poweradjust3/{}/", serial_id(serial)),
+            &format!("poweradjust 3 {:08x}", coldplate_ipc::short_hash(serial)),
+        )
+    }
+
     pub fn quadro(serial: &str) -> Self {
         let id = serial_id(serial);
         Self::new(format!("quadro/{id}/"), &format!("QUADRO {}", &id[..6]))
