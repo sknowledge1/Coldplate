@@ -94,7 +94,58 @@ fn controls(led: LedController, record: &LedRecord, names: Option<&Names>) -> Ve
     rows
 }
 
-pub(super) fn summary(before: &Settings, after: &Settings) -> String {
+fn controller(names: Option<&Names>, led: LedController) -> String {
+    super::names::named(names, NameSlot::LedController(led), &name(led))
+}
+
+fn range(led: LedController, record: &LedRecord) -> Option<(i32, i32)> {
+    let first = i32::from(record.first_led) + 1;
+    let last = i32::from(record.first_led) + i32::from(record.led_count);
+    (record.present()
+        && Setting::Led(led, LedField::Strip).accepts(i32::from(record.strip))
+        && first <= last
+        && last <= strip_leds(led))
+    .then_some((first, last))
+}
+
+fn overlaps(
+    settings: &Settings,
+    names: Option<&Names>,
+    include: impl Fn(LedController) -> bool,
+) -> Vec<String> {
+    let ranges: Vec<_> = LedController::all()
+        .filter_map(|led| {
+            let record = settings.led(led);
+            let (first, last) = range(led, &record)?;
+            Some((led, record.strip, first, last, include(led)))
+        })
+        .collect();
+    let mut notes = Vec::new();
+    for (i, &(led, strip, first, last, changed)) in ranges.iter().enumerate() {
+        for &(other, which, start, end, touched) in &ranges[i + 1..] {
+            if strip != which || !(changed || touched) {
+                continue;
+            }
+            let low = first.max(start);
+            let high = last.min(end);
+            if low <= high {
+                let left = controller(names, led);
+                let right = controller(names, other);
+                notes.push(if low == high {
+                    trf("{0} and {1} share LED {2}.", &[&left, &right, &low])
+                } else {
+                    trf(
+                        "{0} and {1} share LEDs {2}–{3}.",
+                        &[&left, &right, &low, &high],
+                    )
+                });
+            }
+        }
+    }
+    notes
+}
+
+pub(super) fn summary(before: &Settings, after: &Settings, names: Option<&Names>) -> String {
     let mut lines = Vec::new();
     for (setting, label) in [
         (Setting::LedStripsEnabled, tr("Enable LEDs")),
@@ -140,9 +191,12 @@ pub(super) fn summary(before: &Settings, after: &Settings) -> String {
         if details.is_empty() {
             details.push(tr("Stored effect settings changed."));
         }
-        lines.push(trf("{0} · {1}", &[&name(led), &title(&b)]));
+        lines.push(trf("{0} · {1}", &[&controller(names, led), &title(&b)]));
         lines.extend(details);
     }
+    lines.extend(overlaps(after, names, |led| {
+        before.led(led) != after.led(led)
+    }));
     lines.join("\n")
 }
 
@@ -170,8 +224,16 @@ impl Editor {
                             &[&source(names, i32::from(record.source))],
                         )),
                     ],
-                    Ok(()) => controls(led, &record, names),
+                    Ok(()) => {
+                        if range(led, &record).is_some() {
+                            setup.led_capacity = strip_leds(led);
+                        }
+                        controls(led, &record, names)
+                    }
                 };
+                setup.light_overlaps = overlaps(settings, names, |other| led == other)
+                    .join("\n")
+                    .into();
                 colours.extend(
                     rows.iter()
                         .filter(|row| row.kind == 4)
@@ -181,7 +243,7 @@ impl Editor {
                 setup.fields = self.controls.clone().into();
             }
             lights.push(QuadroLight {
-                name: super::names::named(names, NameSlot::LedController(led), &name(led)).into(),
+                name: controller(names, led).into(),
                 effect: title(&record).into(),
                 first: record.first_led.into(),
                 count: if record.present() {
@@ -236,6 +298,15 @@ impl Editor {
                 }
             }
             _ if !record.present() => return None,
+            "range" => {
+                let (first, count) = raw.split_once(',')?;
+                let first = first.parse::<i32>().ok()?;
+                let count = count.parse::<i32>().ok()?;
+                if first < 0 || count < 1 || first.checked_add(count)? > strip_leds(led) {
+                    return None;
+                }
+                vec![(LedField::FirstLed, first), (LedField::LedCount, count)]
+            }
             "first" => vec![(LedField::FirstLed, raw.parse::<i32>().ok()?.checked_sub(1)?)],
             "count" => vec![(LedField::LedCount, raw.parse().ok()?)],
             "source" => {

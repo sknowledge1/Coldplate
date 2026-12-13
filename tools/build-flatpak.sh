@@ -5,7 +5,62 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 app_id=io.github.sknowledge1.Coldplate
 flatpak_dir="$root/packaging/flatpak"
 generated="$flatpak_dir/generated"
+manifest="$flatpak_dir/$app_id.yml"
+container=coldplate-dev
 cd "$root"
+
+branch="$(sed -n "s/^runtime-version: *'\(.*\)'\$/\1/p" "$manifest")"
+needed=()
+while read -r name; do
+    needed+=("$name//$branch")
+done < <(sed -n -e 's/^runtime: *//p' -e 's/^sdk: *//p' -e '/^sdk-extensions:/,/^[^ ]/s/^ *- *//p' "$manifest")
+install="flatpak install --user flathub"
+
+usage() {
+    cat <<EOF
+usage: tools/build-flatpak.sh
+
+Builds the Flatpak and writes dist/Coldplate.flatpak. Last,
+tools/smoke-test-package.sh starts the result in demo mode.
+
+Run it on the host. Needs flatpak-builder, the $container container (for
+the crate list generator) and, once, the runtime, the SDK and its Rust
+extension:
+  $install ${needed[*]}
+EOF
+}
+
+case "${1:-}" in
+    "") ;;
+    -h | --help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+esac
+
+if [ -z "$branch" ] || [ "${#needed[@]}" -eq 0 ]; then
+    echo "build-flatpak: cannot read the runtime from ${manifest#"$root"/}" >&2
+    exit 1
+fi
+
+for tool in flatpak flatpak-builder; do
+    if ! command -v "$tool" >/dev/null; then
+        echo "build-flatpak: $tool is missing. Run this on the host, with flatpak-builder installed." >&2
+        exit 1
+    fi
+done
+containers="$(distrobox list 2>/dev/null)" || containers=""
+if ! grep -qw "$container" <<< "$containers"; then
+    echo "build-flatpak: there is no $container container. Make it first: tools/setup-dev-container.sh" >&2
+    exit 1
+fi
+missing=()
+for ref in "${needed[@]}"; do
+    flatpak info "$ref" >/dev/null 2>&1 || missing+=("$ref")
+done
+if [ "${#missing[@]}" -gt 0 ]; then
+    echo "build-flatpak: the runtime, the SDK or its Rust extension is missing. Install it once:" >&2
+    echo "  $install ${missing[*]}" >&2
+    exit 1
+fi
 
 mkdir -p "$generated" dist
 
@@ -22,7 +77,7 @@ tools/dev python3 -I "$generator" Cargo.lock -o "$generated/cargo-sources.json"
 flatpak-builder --user --force-clean --disable-rofiles-fuse \
     --state-dir="$flatpak_dir/.flatpak-builder" \
     --repo="$flatpak_dir/repo" \
-    "$flatpak_dir/build" "$flatpak_dir/$app_id.yml"
+    "$flatpak_dir/build" "$manifest"
 
 flatpak build-bundle "$flatpak_dir/repo" "dist/Coldplate.flatpak" "$app_id"
 ls -lh dist/Coldplate.flatpak

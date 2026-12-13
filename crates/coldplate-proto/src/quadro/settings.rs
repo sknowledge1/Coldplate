@@ -3,7 +3,9 @@ use std::fmt;
 use coldplate_i18n::{tr, trf, trn};
 
 use super::setting::{KNOWN_SETUP_BITS, Layout, Setting, setup};
-use super::{Fan, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, TemperatureSensor};
+use super::{
+    Fan, LedController, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, SingleColour, TemperatureSensor,
+};
 use crate::checksum::{report_checksum_is_valid, seal_report};
 
 pub(crate) const STRUCTURE_VERSION: u16 = 3;
@@ -148,6 +150,25 @@ impl Settings {
         }
         seal_report(report);
         Ok(())
+    }
+
+    pub fn with_single_colour(
+        &self,
+        led: LedController,
+        single: Option<SingleColour>,
+    ) -> Option<Self> {
+        let current = self.led(led);
+        let replacement = match single {
+            Some(single) if current == SingleColour::empty_slot() => single.record()?,
+            None if SingleColour::from_record(&current).is_some() => SingleColour::empty_slot(),
+            _ => return None,
+        };
+        let mut after = self.clone();
+        let start = super::rgbpx::base(led);
+        let bytes = replacement.to_bytes();
+        after.report[start..start + bytes.len()].copy_from_slice(&bytes);
+        seal_report(&mut after.report);
+        Some(after)
     }
 
     pub fn aquabus_address(&self) -> u8 {

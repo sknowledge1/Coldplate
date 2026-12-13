@@ -638,8 +638,13 @@ async fn save_setup(
 }
 
 async fn open_setup(controller: Weak<RefCell<Controller>>, session: Session) {
-    let chosen = session
-        .dialog()
+    let dialog = match session {
+        Session::Quadro(_) => rfd::AsyncFileDialog::new()
+            .add_filter(tr("QUADRO settings"), &["json", "xml"])
+            .add_filter(tr("All files"), &["*"]),
+        _ => session.dialog(),
+    };
+    let chosen = dialog
         .set_title(match session {
             Session::Quadro(_) => tr("Preview QUADRO Settings"),
             Session::D5(_) => tr("Preview D5 NEXT Backup"),
@@ -657,7 +662,11 @@ async fn open_setup(controller: Weak<RefCell<Controller>>, session: Session) {
             Session::Meter(id) => controller.offer_flow_file(id, file.path()),
         };
         if let Err(error) = preview {
-            controller.problem(&trf("Cannot import {0}: {1}", &[&file.file_name(), &error]));
+            if matches!(session, Session::Quadro(_)) {
+                controller.problem(&trf("Cannot preview this QUADRO backup. {0}", &[&error]));
+            } else {
+                controller.problem(&trf("Cannot import {0}: {1}", &[&file.file_name(), &error]));
+            }
         }
     }
 }

@@ -406,7 +406,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 45;
+pub const PROTOCOL: u32 = 46;
+pub const QUADRO_SINGLE_COLOUR_SINCE: u32 = 46;
 pub const QUADRO_AQUABUS_SINCE: u32 = 45;
 pub const HIGH_FLOW_USB_CURRENT_SINCE: u32 = 44;
 pub const HIGH_FLOW_AQUABUS_SINCE: u32 = 43;
@@ -1540,6 +1541,12 @@ pub struct SeenDevice {
     pub hwmon: Option<LinuxSensors>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aquaero: Option<AquaeroStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aquaero_monitor: Option<AquaeroStatus>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub aquaero_read_only: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub aquaero_source: String,
     #[serde(default)]
     pub unreachable: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -1553,6 +1560,14 @@ pub struct SeenDevice {
 }
 
 impl SeenDevice {
+    pub fn reading_problem(&self) -> &str {
+        if self.aquaero_monitor.is_some() {
+            ""
+        } else {
+            &self.reading
+        }
+    }
+
     pub fn legacy(product: u16, name: &str, port: &str) -> Option<Self> {
         let model = coldplate_proto::devices::legacy(product, name)?;
         Some(Self {
@@ -1564,6 +1579,9 @@ impl SeenDevice {
             supported: false,
             kernel_driver: false,
             hwmon: None,
+            aquaero_monitor: None,
+            aquaero_read_only: false,
+            aquaero_source: String::new(),
             aquaero: None,
             unreachable: false,
             reading: String::new(),

@@ -1,21 +1,15 @@
 # poweradjust 3 USB protocol
 
-Coldplate requests status through hidraw from a poweradjust 3
-(`0c70:f0bd`). It reads no settings and writes nothing to the controller.
-On aquabus alone, the [aquaero](aquaero-protocol.md#devices-on-aquabus)
-reports the fan and flow as its own.
+Coldplate requests only status through hidraw (`0c70:f0bd`) and writes nothing.
+On aquabus alone the [aquaero](aquaero-protocol.md#devices-on-aquabus) reports fan and flow as its own.
+The [driver](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/blob/9ae7fd514d635f2d8bc5cdfefbbeecd4198641e9/aquacomputer_d5next.c#L1225-L1304) and [layout and sample](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/tree/9ae7fd514d635f2d8bc5cdfefbbeecd4198641e9/re-docs/poweradjust3) report these fields.
+Coldplate has no USB hardware check yet.
 
 ## Status feature report `0x03`
 
-The [aquacomputer_d5next-hwmon driver](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/blob/9ae7fd514d635f2d8bc5cdfefbbeecd4198641e9/aquacomputer_d5next.c#L1225-L1304)
-and its [layout and sample](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/tree/9ae7fd514d635f2d8bc5cdfefbbeecd4198641e9/re-docs/poweradjust3)
-are the sources for these **reported** fields.
-Coldplate has yet to read a real poweradjust 3 over USB.
-
-The sample contains 49 bytes, counting the report ID at byte zero.
-The driver requests 50 bytes. Coldplate accepts 49 bytes and provisionally
-accepts 50. It requests 51 to detect longer replies.
-Each word is two bytes, little-endian.
+Coldplate accepts the sample’s 49 bytes and provisionally the driver’s
+requested 50. It requests 51 to detect longer replies.
+Words are little-endian, 16 bits. Byte zero holds the ID.
 
 | Offset | Field | Unit per step | Sample |
 |---|---|---|---|
@@ -29,28 +23,23 @@ Each word is two bytes, little-endian.
 | `0x27` | Serial number | One word | Omitted |
 | `0x29`–`0x2E` | Device key | Six bytes discarded by the status reader | Omitted |
 
-The driver treats `0x7FFF` as a missing temperature.
-Coldplate **assumes** signed temperatures on USB and treats `0x8000` as missing too.
-It keeps Linux temperatures as supplied.
+The driver marks temperature `0x7FFF` missing.
+Coldplate **assumes** signed USB temperatures and missing `0x8000`.
+It keeps Linux temperatures unchanged.
 
-The out-of-tree driver divides the unsigned flow word by ten and rounds
-to the nearest dL/h. It labels `fan2_input` as `Flow speed [dL/h]`.
-For the sample, the USB value 63874 gives 6387 dL/h in Linux, or 638.7 l/h.
-Zero speed and zero flow count as readings.
-The flow scale and what a disconnected sensor reports still need checking on hardware.
+The out-of-tree driver divides unsigned flow by ten and rounds to
+whole dL/h in `fan2_input` (`Flow speed [dL/h]`).
+Here 63874 gives 6387 dL/h or 638.7 l/h.
+Zero speed and flow count. The scale and disconnected readings need checking.
 
 ## How Coldplate checks a report
 
-Sensors and `coldplatectl poweradjust3 [--serial NUMBER] status` use
-the [aquastream XT serial checks](aquastream-xt-protocol.md#how-coldplate-checks-a-report).
-Coldplate **assumes** one to five decimal digits with an optional `-00000` suffix.
-The number must match the nonzero serial word.
-Coldplate requires a unique serial, one matching interface and firmware
-of at least 1000.
+Sensors and `coldplatectl poweradjust3 [--serial NUMBER] status`
+require one matching interface, firmware ≥1000 and the
+[XT serial checks](aquastream-xt-protocol.md#how-coldplate-checks-a-report). The unique USB number must match the nonzero reply word.
 
 ## Open questions
 
-The layout calls byte `0x0D` fan PWM. Its meaning and scale remain **open**.
-Coldplate cannot tell Standard from Ultra or identify a pump by its speed.
-The settings layout and [output control](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/109)
-remain **open**.
+The layout calls byte `0x0D` fan PWM. Its meaning, scale, settings layout
+and [output control](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/109) remain unknown.
+Coldplate cannot distinguish Standard from Ultra or identify pumps by speed.

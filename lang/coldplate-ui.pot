@@ -199,6 +199,10 @@ msgstr ""
 msgid "A D5 NEXT fan setting appears twice."
 msgstr ""
 
+#: crates/coldplate-ipc/src/values.rs
+msgid "A LEAKSHIELD pressure diagnostic cannot feed a software sensor."
+msgstr ""
+
 #. on an aquaero's page; aquabus is the name of a connection between devices
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "A QUADRO connected to an aquaero by aquabus stores what is written to it over USB, but does not act on it."
@@ -508,6 +512,10 @@ msgstr ""
 msgid "Add Overview Page"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Add Single Colour"
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Add USB Overview Page"
 msgstr ""
@@ -583,7 +591,7 @@ msgid "Add a control"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Add a page for this aquaero’s four fans, two flows and eight temperature inputs. Its values stay blank while Coldplate reads another controller."
+msgid "Add a page for this aquaero’s four fans, two flows and eight temperature inputs. Its values go blank when this aquaero stops reporting."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -693,6 +701,15 @@ msgstr ""
 msgid "After each start, however it was started, the service waits this long before it opens the device, reads this computer's sensors and runs the automation. It answers the window at once."
 msgstr ""
 
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Air pressure correction"
+msgstr ""
+
+#: crates/coldplate-engine/src/leakshield.rs
+#: crates/coldplatectl/src/leakshield.rs
+msgid "Air pressure correction (unverified)"
+msgstr ""
+
 #. the name of a sound
 #: crates/coldplate-ui/src/controller/play.rs
 #: crates/coldplate-ui/ui/highflow.slint
@@ -793,6 +810,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "All LEDs take the colour of the part the data source is in."
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "All comparable settings match."
 msgstr ""
 
 #. a kind of file in a file dialog
@@ -1125,6 +1146,7 @@ msgstr ""
 msgid "Aquabus address"
 msgstr ""
 
+#: crates/coldplate-ipc/src/quadro/windows.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Aquabus address: {0} → {1}"
 msgstr ""
@@ -1266,12 +1288,25 @@ msgstr ""
 msgid "Available"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Available for a single colour"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "Available for all listed fans"
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Average"
+msgstr ""
+
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Average pressure"
+msgstr ""
+
+#: crates/coldplate-engine/src/leakshield.rs
+#: crates/coldplatectl/src/leakshield.rs
+msgid "Average pressure (unverified)"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -1316,6 +1351,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Backup and Restore"
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "Backup data version {0}."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -1439,6 +1478,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Both preset powers stay the same. Later changes to a preset affect every fan assigned to it."
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "Both report checksums match. The backup version, file hash and profile are unverified."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/display.rs
@@ -1650,6 +1693,10 @@ msgstr ""
 msgid "Cannot change {0}: {1}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro.rs
+msgid "Cannot compare these settings. {0}"
+msgstr ""
+
 #. {0} is the name of a file, {1} why it was not written, a sentence of its own
 #: crates/coldplate-ui/src/files.rs
 msgid "Cannot export {0}: {1}"
@@ -1695,6 +1742,10 @@ msgstr ""
 #. {0} is the error when opening or creating the device profiles
 #: crates/coldplate-engine/src/session/recovery.rs
 msgid "Cannot prepare the OCTO profiles: {0}"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
+msgid "Cannot preview this QUADRO backup. {0}"
 msgstr ""
 
 #. {0} is what went wrong
@@ -2035,6 +2086,10 @@ msgstr ""
 msgid "Check the LED controller, screen range, depth and brightness."
 msgstr ""
 
+#: crates/coldplate-ipc/src/quadro/lighting.rs
+msgid "Check the LED range and colour. Only a recognised empty slot or single colour can be replaced."
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Check the LED ranges and colours. This saves the lighting to the controller’s flash memory."
 msgstr ""
@@ -2122,6 +2177,14 @@ msgstr ""
 msgid "Choose a Picture…"
 msgstr ""
 
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "Choose a QUADRO XML backup encoded as UTF-8."
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "Choose a QUADRO XML backup from the Windows software with one settings report and one names report."
+msgstr ""
+
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Choose a Value"
 msgstr ""
@@ -2160,7 +2223,7 @@ msgid "Choose a different preset from 1 to 32 that no local output or aquabus sl
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
-msgid "Choose a fan speed from an OCTO, QUADRO or poweradjust 3, or a pump or fan speed from a D5 NEXT or aquastream."
+msgid "Choose a fan speed from an OCTO, QUADRO, poweradjust 3 or aquaero with a device code, or a pump or fan speed from a D5 NEXT or aquastream."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
@@ -2403,7 +2466,10 @@ msgstr ""
 msgid "Coldplate can draw a curve only when all 16 temperatures rise in order and every output is between 0 and 100 %."
 msgstr ""
 
+#: crates/coldplate-engine/src/aquaero.rs
 #: crates/coldplate-ipc/src/aquaero.rs
+#: crates/coldplate-ui/src/demo.rs
+#: crates/coldplatectl/src/aquaero/edits.rs
 msgid "Coldplate can only read these aquaero settings."
 msgstr ""
 
@@ -2420,12 +2486,22 @@ msgstr ""
 msgid "Coldplate cannot change the mode of this aquaero output."
 msgstr ""
 
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "Coldplate cannot compare {n} differing settings byte."
+msgid_plural "Coldplate cannot compare {n} differing settings bytes."
+msgstr[0] ""
+msgstr[1] ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Coldplate cannot detect what is connected to the signal output."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Coldplate cannot edit this effect, source or range yet. Its settings will stay as they are."
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Coldplate cannot identify a unique status interface for this aquaero."
 msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
@@ -2741,11 +2817,6 @@ msgstr ""
 msgid "Coldplate only listens to the OCTO at {0}: {1}."
 msgstr ""
 
-#. on an aquaero's page, where its readings would be
-#: crates/coldplate-engine/src/aquaero.rs
-msgid "Coldplate reads only one aquaero's own sensors and fans: those of the aquaero with the lowest serial number, which is another one."
-msgstr ""
-
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate recognises this device. Its pages are still to be built."
 msgstr ""
@@ -2762,6 +2833,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate service"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Coldplate shows live readings for this aquaero. Settings are available only for the aquaero with the lowest USB serial number among those with a status interface."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -2948,6 +3023,10 @@ msgstr ""
 #. a kind of condition: a value is compared with a number
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Compare"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Compare Windows XML for this device and firmware in read-only mode."
 msgstr ""
 
 #. the label of how a value is compared: greater, less, equal
@@ -3693,10 +3772,6 @@ msgstr ""
 msgid "Delete {}"
 msgstr ""
 
-#: crates/coldplate-ui/ui/quadro-sensors.slint
-msgid "Demo backups can only be used with the same simulated QUADRO."
-msgstr ""
-
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Depth (%)"
 msgstr ""
@@ -3790,6 +3865,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 msgid "Discovery uses UDP port 5353. Open it only on the local network."
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Dismiss"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
@@ -3896,6 +3975,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/update.rs
 msgid "Downloading…"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-lighting.slint
+msgid "Drag the bar to move it or either handle to resize it."
 msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
@@ -4747,7 +4830,6 @@ msgstr ""
 
 #. a value a controller measures, in percent; {0} is the number of its fan
 #: crates/coldplate-engine/src/readings.rs
-#: crates/coldplate-ui/src/controller/pages.rs
 msgid "Fan {0} output"
 msgstr ""
 
@@ -4758,7 +4840,6 @@ msgstr ""
 
 #. a value a controller measures; {0} is the number of its fan
 #: crates/coldplate-engine/src/readings.rs
-#: crates/coldplate-ui/src/controller/pages.rs
 msgid "Fan {0} speed"
 msgstr ""
 
@@ -5079,7 +5160,6 @@ msgstr ""
 
 #. a value a controller measures; {0} is the number of its flow slot
 #: crates/coldplate-engine/src/readings.rs
-#: crates/coldplate-ui/src/controller/pages.rs
 msgid "Flow {0}"
 msgstr ""
 
@@ -6186,6 +6266,7 @@ msgid "Keep It"
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
+#: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Keep LED controller {0} within LEDs 1 to 90."
 msgstr ""
 
@@ -6306,7 +6387,19 @@ msgid "LED controller {0} needs increasing limits between its lowest and highest
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "LED controller {0} · Single colour → Unused"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "LED controller {0} · Unused → Single colour"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "LED controller {0} · {1}"
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro/lighting.rs
+msgid "LED controllers {0} and {1} share LEDs {2}–{3}."
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
@@ -6322,7 +6415,15 @@ msgid "LED ranges can overlap on the same strip. Review and save changes before 
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-lighting.slint
+msgid "LED {}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-lighting.slint
 msgid "LEDs {0}–{1}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "LEDs {0}–{1} · {2}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -6403,6 +6504,7 @@ msgid "Left"
 msgstr ""
 
 #. read out for an LED controller on the strip
+#: crates/coldplate-ui/ui/quadro-lighting.slint
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "Left and right arrow move it, with Shift they change its length."
 msgstr ""
@@ -7111,6 +7213,10 @@ msgstr ""
 msgid "Monday"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Monitoring Only"
+msgstr ""
+
 #. a sensor of the computer: 1 for January to 12 for December
 #: crates/coldplate-engine/src/host.rs
 msgid "Month"
@@ -7233,6 +7339,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Names"
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "Names are not compared. Nothing will be written."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -7425,6 +7535,14 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
 msgid "No aquaero is available."
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero.rs
+msgid "No aquaero matches that USB serial number."
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "No backup data version given."
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
@@ -8230,6 +8348,10 @@ msgstr ""
 msgid "Other programs find the file at {0}."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Other settings in this slot prevent removal."
+msgstr ""
+
 #. the head of the block that takes the result of a graph; keep it short
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Out"
@@ -8947,6 +9069,10 @@ msgstr ""
 msgid "Pressure"
 msgstr ""
 
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Pressure Diagnostics"
+msgstr ""
+
 #: crates/coldplate-engine/src/leakshield.rs
 #: crates/coldplate-ui/ui/leakshield.slint
 #: crates/coldplatectl/src/leakshield.rs
@@ -9398,6 +9524,24 @@ msgstr ""
 msgid "Rate limit"
 msgstr ""
 
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Raw pressure 1"
+msgstr ""
+
+#: crates/coldplate-engine/src/leakshield.rs
+#: crates/coldplatectl/src/leakshield.rs
+msgid "Raw pressure 1 (unverified)"
+msgstr ""
+
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Raw pressure 2"
+msgstr ""
+
+#: crates/coldplate-engine/src/leakshield.rs
+#: crates/coldplatectl/src/leakshield.rs
+msgid "Raw pressure 2 (unverified)"
+msgstr ""
+
 #. how far a chart's value axis reaches at least above and
 #. below the middle of the values shown
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -9429,6 +9573,14 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Read at {}. Read again after changing settings or switching profiles."
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Read only · QUADRO → Backup"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Read only. You can change settings on the aquaero with the lowest USB serial number among those with a status interface."
 msgstr ""
 
 #: crates/coldplate-ipc/src/d5next.rs
@@ -9583,6 +9735,10 @@ msgstr ""
 #. the tools of the log chart: zoom into a frame, move what is shown, put a line across or down, put a note, remove a line or note
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "Remove"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Remove Single Colour"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -9808,6 +9964,10 @@ msgstr ""
 msgid "Restore"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Restore Coldplate JSON for the same device, firmware and profile. Compare Windows XML for this device and firmware in read-only mode."
+msgstr ""
+
 #: crates/coldplatectl/src/aquaero/edits.rs
 msgid "Restore PID {0} target: {1} → {2}"
 msgstr ""
@@ -9816,6 +9976,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Restore Previous"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Restore a JSON backup from this simulated QUADRO. Compare Windows XML files for the same serial number and firmware without applying them."
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero/edits.rs
@@ -9907,12 +10071,20 @@ msgstr ""
 msgid "Review Shared Move…"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Review and save to clear this slot, or discard the change to keep the colour."
+msgstr ""
+
 #: crates/coldplate-ipc/src/highflow.rs
 msgid "Review changes to each high flow NEXT page separately."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
 msgid "Review the Alarm"
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro.rs
+msgid "Review the LED controller separately from other settings."
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
@@ -10112,6 +10284,14 @@ msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
 msgid "Save high flow NEXT Backup"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Save or discard the change to LED controller {0} first."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Save or discard the current edits before adding or removing a single colour."
 msgstr ""
 
 #: crates/coldplate-ui/ui/log-pages.slint
@@ -10588,6 +10768,15 @@ msgstr ""
 
 #: crates/coldplate-device/src/leakshield.rs
 msgid "Several LEAKSHIELD devices are connected. Choose one with coldplatectl leakshield --serial NUMBER."
+msgstr ""
+
+#. --serial NUMBER is a command option.
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Several aquaeros are connected. Add --serial NUMBER after the command. Device Details shows the USB serial number."
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Several aquaeros have that USB serial number."
 msgstr ""
 
 #: crates/coldplate-device/src/aquastream.rs
@@ -11086,6 +11275,10 @@ msgstr ""
 msgid "Start the service when I log in"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Start with one LED. Choose the range and colour before saving."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Start with the profile last chosen by hand"
 msgstr ""
@@ -11234,6 +11427,10 @@ msgstr ""
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Strip {0}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Strip {0} · Brightness {1} %"
 msgstr ""
 
 #. the LED strips, beside a switch that turns them on and off
@@ -11938,8 +12135,20 @@ msgstr ""
 msgid "The QUADRO names differ from the ones you approved. Read the names again."
 msgstr ""
 
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "The QUADRO names report has an invalid layout or checksum."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "The QUADRO read-back differs from the settings you approved. Read the settings again."
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "The QUADRO settings report has an invalid layout or checksum."
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "The QUADRO settings report needs 961 bytes followed by 52 zero bytes."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/feeds.rs
@@ -12047,6 +12256,11 @@ msgstr ""
 msgid "The aquaero did not confirm the shared preset change. Read the settings again."
 msgstr ""
 
+#. `coldplatectl probe` is a command.
+#: crates/coldplatectl/src/aquaero.rs
+msgid "The aquaero has no USB interface 2. `coldplatectl probe` lists its interfaces."
+msgstr ""
+
 #: crates/coldplate-device/src/aquaero.rs
 msgid "The aquaero or its settings changed. Read the settings again."
 msgstr ""
@@ -12086,6 +12300,10 @@ msgstr ""
 msgid "The automation"
 msgstr ""
 
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "The backup contains settings outside the supported ranges or combinations."
+msgstr ""
+
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "The backup gives these fans less power than they have now:"
 msgstr ""
@@ -12095,6 +12313,7 @@ msgid "The backup is for firmware {0}. This D5 NEXT reports firmware {1}."
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
+#: crates/coldplate-ipc/src/quadro/windows.rs
 msgid "The backup is for firmware {0}. This QUADRO reports firmware {1}."
 msgstr ""
 
@@ -12905,6 +13124,10 @@ msgstr ""
 msgid "The selected QUADRO or its settings changed. Open the backup again."
 msgstr ""
 
+#: crates/coldplatectl/src/aquaero.rs
+msgid "The selected aquaero changed. Check Device Details and try again."
+msgstr ""
+
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "The selected fan must be the only output assigned to this PID controller, including aquabus slots."
 msgstr ""
@@ -13446,6 +13669,10 @@ msgstr ""
 msgid "These changes could stop a pump or run it below 20 %. Check the affected outputs."
 msgstr ""
 
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "These four USB readings still need a hardware check. The gauge uses the corrected pressure from the device."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "These parts are switched off to find what keeps the service from running:"
 msgstr ""
@@ -13593,6 +13820,7 @@ msgid "This backup belongs to another D5 NEXT. Select that pump and try again."
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
+#: crates/coldplate-ipc/src/quadro/windows.rs
 msgid "This backup belongs to another QUADRO. Select that controller and try again."
 msgstr ""
 
@@ -13685,6 +13913,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "This device has no serial number. The page follows the USB port, even if you replace the device."
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero.rs
+msgid "This direct change needs exactly one connected aquaero. Nothing was written."
 msgstr ""
 
 #: crates/coldplate-ipc/src/highflow.rs
@@ -13870,10 +14102,6 @@ msgstr ""
 msgid "This service waited until the settings folder {0} was back."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/quadro/lighting.rs
-msgid "This slot is unused. Coldplate can edit existing single colours and colour switches."
-msgstr ""
-
 #: crates/coldplate-engine/src/session/sound.rs
 #: crates/coldplatectl/src/through.rs
 msgid "This sound effect has no such input."
@@ -13896,6 +14124,10 @@ msgstr ""
 #. {0} is a command to type
 #: crates/coldplate-ui/src/controller/web.rs
 msgid "This system has no pkexec to ask for the password. Run this in a terminal: {0}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "This unused slot holds other settings. Coldplate leaves it unchanged."
 msgstr ""
 
 #. {0} is the number of a pump output on the OCTO
@@ -14504,6 +14736,10 @@ msgstr ""
 msgid "Unused"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Unused · Stored settings"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/play.rs
 msgctxt "rounding"
 msgid "Up"
@@ -14534,6 +14770,11 @@ msgstr ""
 #: crates/coldplatectl/src/homeassistant.rs
 #: crates/coldplatectl/src/through.rs
 msgid "Update and restart the Coldplate service to use these controls."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro.rs
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Update the Coldplate service to add or remove a single colour."
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
@@ -14680,12 +14921,21 @@ msgstr ""
 msgid "Update the Coldplate service to read the aquaero settings."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro.rs
+msgid "Update the Coldplate service to restore QUADRO JSON backups."
+msgstr ""
+
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Update the Coldplate service to see assignments to aquabus fan slots."
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Update the Coldplate service to see the volume counter."
+msgstr ""
+
+#. on an aquaero's page, where its readings would be
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Update the Coldplate window to see readings from this aquaero."
 msgstr ""
 
 #: crates/coldplate-ui/ui/leakshield.slint
@@ -14735,10 +14985,6 @@ msgstr ""
 #. a button; {0} is "AppImage" or "Flatpak"
 #: crates/coldplate-ui/src/choice.rs
 msgid "Use This {0} Instead"
-msgstr ""
-
-#: crates/coldplate-ui/ui/quadro-sensors.slint
-msgid "Use a Coldplate JSON backup for the same device, firmware and profile. Previewing it changes nothing on the device."
 msgstr ""
 
 #: crates/coldplatectl/src/highflow.rs
@@ -15225,6 +15471,10 @@ msgstr ""
 msgid "When the source is more than {0} K away from the target, the device's calculation overflows: the fan can then drop to 0 %."
 msgstr ""
 
+#: crates/coldplate-ipc/src/quadro/lighting.rs
+msgid "Which effect takes priority is unknown."
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Whichever of A and B is higher."
 msgstr ""
@@ -15272,6 +15522,10 @@ msgstr ""
 #. {0} is the name of an overview page
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Window: show page {0}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Windows Backup Comparison"
 msgstr ""
 
 #: crates/coldplate-ui/src/pages/sensor_import.rs
@@ -15919,8 +16173,13 @@ msgstr ""
 msgid "nothing yet"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplatectl/src/aquaero.rs
 msgid "off"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "on"
 msgstr ""
 
 #: crates/coldplate-device/src/hidraw.rs
@@ -16312,10 +16571,6 @@ msgid_plural "the device did not take the settings as sent: {n} bytes read back 
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/coldplate-engine/src/aquaero.rs
-msgid "the first aquaero needs a unique serial number and a single status interface"
-msgstr ""
-
 #. why a file could not be written, said after a sentence that ends in a colon
 #: crates/coldplate-ui/src/icon.rs
 msgid "the home folder is not known"
@@ -16540,6 +16795,10 @@ msgstr[1] ""
 msgid "this aquaero gives hardware version {0}; Coldplate writes only to an aquaero 5 (5600) or aquaero 6 (6000)"
 msgstr ""
 
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "this aquaero needs a unique serial number and a single status interface"
+msgstr ""
+
 #. error reason; {0} is a version number such as 1013
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "this aquaero's data has structure version {0}; Coldplate writes only to structure version 1200 (firmware 2007 to 2104)"
@@ -16730,7 +16989,7 @@ msgstr ""
 msgid "{0} (not confirmed on a device)"
 msgstr ""
 
-#. {0} is the ID of a value that nothing gives right now
+#. {0} is the name or ID of a value that nothing gives right now
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "{0} (not there now)"
 msgstr ""
@@ -16765,6 +17024,14 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/standby.rs
 msgid "{0} alarm reported. This flag may refer to an earlier alarm."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
+msgid "{0} and {1} share LED {2}."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
+msgid "{0} and {1} share LEDs {2}–{3}."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
@@ -17244,6 +17511,12 @@ msgstr ""
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "{0}: {1}, output {2}"
 msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-lighting.slint
+msgid "{n} LED"
+msgid_plural "{n} LEDs"
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-ui/src/pages/sensor_import.rs
 msgid "{n} block is of a kind or setting Coldplate does not have and was left out; inputs wired to it get no value"
