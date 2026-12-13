@@ -8,13 +8,13 @@ use coldplate_ipc::Request;
 use coldplate_ipc::farbwerk::{self, Edit, Snapshot};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::farbwerk360::{
-    Controller as Led, Route, Setting, Settings, TemperatureSensor,
+    Controller as Led, LedField, Route, Setting, Settings, TemperatureSensor,
 };
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 use super::props::{refusing, sync_props, value_row};
 use super::{Awaiting, Controller};
-use crate::{App, DeviceView, FarbwerkSetup, OtherDevice, PropRow};
+use crate::{App, DeviceView, FarbwerkPosition, FarbwerkSetup, OtherDevice, PropRow};
 
 #[derive(Default)]
 pub(super) struct State {
@@ -302,6 +302,36 @@ impl Controller {
             setup.problem = problem.into();
         }
         window.global::<App>().set_farbwerk(setup);
+    }
+
+    pub(super) fn place_farbwerk(&mut self, start: FarbwerkPosition, strip: i32, first: i32) {
+        let state = &mut self.farbwerk;
+        let (Some(window), Some(draft), Some(led)) =
+            (self.window.upgrade(), &mut state.draft, state.selected)
+        else {
+            return;
+        };
+        if state.view != DeviceView::Rgbpx
+            || window.get_page() != crate::Page::OtherDevice
+            || !available(&window.global::<App>(), state.view)
+            || state.session != start.session
+            || led.number() as i32 != start.controller
+            || draft.after.get(Setting::Led(led, LedField::Strip)) != Some(start.strip)
+            || draft.after.get(Setting::Led(led, LedField::FirstLed)) != Some(start.first)
+        {
+            return;
+        }
+        let (Ok(strip), Ok(first)) = (strip.try_into(), first.try_into()) else {
+            return;
+        };
+        let Ok(next) = farbwerk::move_controller(&draft.after, led, strip, first) else {
+            return;
+        };
+        if next != draft.after {
+            draft.after = next;
+            draft.copied_from = None;
+            self.show_farbwerk(false);
+        }
     }
 
     pub(super) fn copy_farbwerk_effect(&mut self, session: i32, index: i32) {

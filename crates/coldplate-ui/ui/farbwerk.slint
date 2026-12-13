@@ -1,8 +1,8 @@
 import { DeviceBackups } from "device-backups.slint";
 import { Theme } from "theme.slint";
-import { App, Farbwerk360Readings, FarbwerkSetup } from "state.slint";
+import { App, Farbwerk360Readings, FarbwerkPosition, FarbwerkSetup } from "state.slint";
 import { Note, Reading } from "device-readings.slint";
-import { Button, Panel, SelectableText, Slider } from "widgets.slint";
+import { Button, FocusRing, Panel, SelectableText, Slider } from "widgets.slint";
 import { Picker, PropList } from "props.slint";
 import { Slot } from "quadro-lighting.slint";
 
@@ -95,6 +95,151 @@ component CopyEffect inherits VerticalLayout {
     }
 }
 
+component Placement inherits VerticalLayout {
+    in property <FarbwerkSetup> setup;
+    property <FarbwerkPosition> position: root.setup.position;
+    property <FarbwerkPosition> start;
+    property <bool> dragging;
+    property <length> pitch: 27px;
+    property <length> margin: 70px;
+    property <length> unit: max(1px, tracks.width - root.margin) / 90;
+    property <int> shift;
+    property <int> first: root.dragging ? clamp(root.start.first + root.shift, 0, 75) : root.position.first;
+    property <int> strip: root.dragging ? clamp(floor(touch.mouse-y / root.pitch), 0, 3) : root.position.strip;
+    property <string> span: @tr("RGBpx {0} · LEDs {1}–{2}", root.strip + 1, root.first + 1, root.first + 15);
+    spacing: 4px;
+
+    changed position => { root.dragging = false; }
+    function step(x: int, y: int) {
+        let strip = clamp(root.position.strip + y, 0, 3);
+        let first = clamp(root.position.first + x, 0, 75);
+        if !root.dragging && (strip != root.position.strip || first != root.position.first) {
+            App.place-farbwerk(root.position, strip, first);
+        }
+    }
+
+    Label { text: root.span; font-weight: 600; }
+    tracks := Rectangle {
+        height: 4 * root.pitch;
+        accessible-role: slider;
+        accessible-label: root.setup.current.name;
+        accessible-value: root.span;
+        accessible-value-minimum: 1;
+        accessible-value-maximum: 76;
+        accessible-value-step: 1;
+        accessible-description: @tr("Left and Right move one LED. Up and Down change output.");
+        accessible-action-increment => { root.step(1, 0); }
+        accessible-action-decrement => { root.step(-1, 0); }
+
+        for output[n] in root.setup.strips: Rectangle {
+            y: n * root.pitch;
+            height: root.pitch;
+            Text {
+                x: 0px;
+                y: 0px;
+                height: parent.height;
+                width: root.margin;
+                text: @tr("RGBpx {}", n + 1);
+                color: root.strip == n ? Theme.text : Theme.text-dim;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                x: root.margin;
+                y: (parent.height - self.height) / 2;
+                width: 90 * root.unit;
+                height: 18px;
+                border-radius: 3px;
+                background: Theme.tile;
+                for mark in 5: Rectangle {
+                    x: round((mark + 1) * 15 * root.unit / 1px) * 1px;
+                    width: 1px;
+                    background: Theme.line;
+                    opacity: 0.4;
+                }
+                for light[i] in output.lights: Rectangle {
+                    visible: i != output.selected;
+                    x: light.first * root.unit;
+                    y: 6px;
+                    width: light.count * root.unit;
+                    height: 6px;
+                    border-radius: 2px;
+                    background: Theme.line;
+                }
+            }
+        }
+        bar := Rectangle {
+            x: root.margin + root.first * root.unit;
+            y: root.strip * root.pitch + (root.pitch - self.height) / 2;
+            width: 15 * root.unit;
+            height: 22px;
+            border-radius: 3px;
+            background: touch.over && !root.dragging ? Theme.handle-hover : Theme.accent-line;
+            for mark in 3: Rectangle {
+                x: parent.width / 2 + (mark - 1) * 4px;
+                y: 6px;
+                width: 1px;
+                height: 10px;
+                background: Theme.panel;
+            }
+        }
+        touch := TouchArea {
+            property <bool> over: self.has-hover && self.mouse-x >= bar.x && self.mouse-x < bar.x + bar.width
+                && self.mouse-y >= bar.y && self.mouse-y < bar.y + bar.height;
+            mouse-cursor: root.dragging ? grabbing : self.over ? grab : default;
+            moved => {
+                if root.dragging {
+                    root.shift = round((self.mouse-x - self.pressed-x) / root.unit);
+                }
+            }
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.cancel { root.dragging = false; }
+                if event.button == PointerEventButton.left {
+                    if event.kind == PointerEventKind.down && self.over {
+                        root.start = root.position;
+                        root.shift = 0;
+                        keys.focus();
+                        root.dragging = true;
+                    } else if event.kind == PointerEventKind.up && root.dragging {
+                        let strip = root.strip;
+                        let first = root.first;
+                        root.dragging = false;
+                        if strip != root.start.strip || first != root.start.first {
+                            App.place-farbwerk(root.start, strip, first);
+                        }
+                    }
+                }
+            }
+        }
+        keys := FocusScope {
+            focus-on-click: false;
+            key-pressed(event) => {
+                if event.text == Key.Escape && root.dragging {
+                    root.dragging = false;
+                    return accept;
+                }
+                if event.modifiers.control || event.modifiers.alt || event.modifiers.meta || root.dragging {
+                    return reject;
+                }
+                let x = event.text == Key.LeftArrow ? -1 : event.text == Key.RightArrow ? 1 : 0;
+                let y = event.text == Key.UpArrow ? -1 : event.text == Key.DownArrow ? 1 : 0;
+                if x == 0 && y == 0 { return reject; }
+                root.step(x, y);
+                accept
+            }
+        }
+        if keys.has-focus: FocusRing { }
+    }
+    Label {
+        color: Theme.text-dim;
+        text: @tr("Drag the bar along a strip or to another output. The arrow keys also move it.");
+    }
+    if root.setup.shared != "": Label {
+        opacity: root.dragging ? 0 : 1;
+        text: root.setup.shared;
+    }
+}
+
 component EffectEditor inherits Panel {
     property <FarbwerkSetup> setup: App.farbwerk;
     title: root.setup.current.name == "" ? @tr("Effect") : root.setup.current.name;
@@ -112,6 +257,7 @@ component EffectEditor inherits Panel {
             horizontal-stretch: 1;
         }
     }
+    if root.setup.position.controller > 0: Placement { setup: root.setup; }
     PropList {
         height: self.needed;
         label-width: 172px;

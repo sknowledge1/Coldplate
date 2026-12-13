@@ -380,6 +380,13 @@ export struct BackupSetup {
     pages: [BackupPage],
 }
 
+export struct FarbwerkPosition {
+    session: int,
+    controller: int,
+    strip: int,
+    first: int,
+}
+
 export struct FarbwerkSetup {
     backup: BackupSetup,
     session: int,
@@ -391,6 +398,8 @@ export struct FarbwerkSetup {
     problem: string,
     changes: string,
     strips: [FarbwerkStrip],
+    position: FarbwerkPosition,
+    shared: string,
     copy-sources: [string],
     current: QuadroLight,
     brightness: int,
@@ -875,6 +884,7 @@ export global App {
     in property <FarbwerkSetup> farbwerk;
     callback read-farbwerk();
     callback edit-farbwerk(key: string, value: string);
+    callback place-farbwerk(start: FarbwerkPosition, strip: int, first: int);
     callback copy-farbwerk-effect(session: int, index: int);
     callback restore-farbwerk(previous: bool);
     callback apply-farbwerk();

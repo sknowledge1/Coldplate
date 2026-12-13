@@ -2473,6 +2473,11 @@ msgstr ""
 msgid "Coldplate asks first when an alarm change, an import or a switch on the Profiles page would make the signal output act at once. A device profile that a global profile loads, or that is put back, is written all the same, and the event log names the alarms. Coldplate goes by the readings of now, not those at the next start. Try a new alarm with the cable off the mainboard first."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
+#: crates/coldplatectl/src/farbwerk360.rs
+msgid "Coldplate assumes each controller lights 15 LEDs."
+msgstr ""
+
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Coldplate can draw a curve only when all 16 temperatures rise in order and every output is between 0 and 100 %."
 msgstr ""
@@ -3990,6 +3995,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/update.rs
 msgid "Downloading…"
+msgstr ""
+
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "Drag the bar along a strip or to another output. The arrow keys also move it."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-lighting.slint
@@ -6442,10 +6451,15 @@ msgstr ""
 msgid "LED ranges can overlap on the same strip. Review and save changes before leaving RGBpx."
 msgstr ""
 
+#: crates/coldplate-ipc/src/farbwerk.rs
+msgid "LED {0}"
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-lighting.slint
 msgid "LED {}"
 msgstr ""
 
+#: crates/coldplate-ipc/src/farbwerk.rs
 #: crates/coldplate-ui/ui/quadro-lighting.slint
 msgid "LEDs {0}–{1}"
 msgstr ""
@@ -6529,6 +6543,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Left"
+msgstr ""
+
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "Left and Right move one LED. Up and Down change output."
 msgstr ""
 
 #. read out for an LED controller on the strip
@@ -9155,6 +9173,10 @@ msgstr ""
 msgid "Preview only. Add --apply to copy the effect."
 msgstr ""
 
+#: crates/coldplatectl/src/farbwerk360.rs
+msgid "Preview only. Add --apply to move the controller."
+msgstr ""
+
 #: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -9494,6 +9516,19 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk.slint
 msgid "RGBpx {0} · 90 LEDs"
+msgstr ""
+
+#: crates/coldplate-ipc/src/farbwerk.rs
+msgid "RGBpx {0} · Controllers {1} and {2} share {3}."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "RGBpx {0} · LEDs {1}–{2}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "RGBpx {}"
 msgstr ""
 
 #: crates/coldplate-ui/src/demo/highflow.rs
@@ -15511,6 +15546,7 @@ msgstr ""
 msgid "When the source is more than {0} K away from the target, the device's calculation overflows: the fan can then drop to 0 %."
 msgstr ""
 
+#: crates/coldplate-ipc/src/farbwerk.rs
 #: crates/coldplate-ipc/src/quadro/lighting.rs
 msgid "Which effect takes priority is unknown."
 msgstr ""

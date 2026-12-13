@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use coldplate_ipc::farbwerk::{copy_effect, number_of_colours, shows_colour, switches};
+use coldplate_ipc::farbwerk::{self, copy_effect, number_of_colours, shows_colour, switches};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::rgbpx::{Control, controls};
 use coldplate_proto::farbwerk360::{
@@ -15,7 +15,7 @@ use super::super::props::{
 };
 use super::super::rgbpx::{effect_changes, effect_description, effect_name, label};
 use crate::pages::palette::Colour;
-use crate::{FarbwerkSetup, FarbwerkStrip, PropRow, QuadroLight};
+use crate::{FarbwerkPosition, FarbwerkSetup, FarbwerkStrip, PropRow, QuadroLight};
 
 fn name(led: Controller) -> String {
     trf("Controller {0}", &[&led.number()])
@@ -231,6 +231,15 @@ pub(super) fn show(
                     .collect();
                 light.colours = colours.as_slice().into();
                 setup.current = light.clone();
+                if farbwerk::can_move(settings, led) {
+                    setup.position = FarbwerkPosition {
+                        session: setup.session,
+                        controller: led.number() as i32,
+                        strip: route.strip.into(),
+                        first: route.first_led.into(),
+                    };
+                    setup.shared = farbwerk::overlaps(settings, [led]).join("\n").into();
+                }
             }
             lights.push(light);
         }
@@ -335,8 +344,21 @@ pub(super) fn edit(
             keep_hidden_colours(before, &mut next, led)?;
             return Some(next);
         }
-        "strip" => (LedField::Strip, number()?),
-        "first" => (LedField::FirstLed, number()?.checked_sub(1)?),
+        "strip" | "first" => {
+            let at = |field| current.get(Setting::Led(led, field));
+            let (strip, first) = if key == "strip" {
+                (number()?, at(LedField::FirstLed)?)
+            } else {
+                (at(LedField::Strip)?, number()?.checked_sub(1)?)
+            };
+            return farbwerk::move_controller(
+                current,
+                led,
+                strip.try_into().ok()?,
+                first.try_into().ok()?,
+            )
+            .ok();
+        }
         "count" => {
             let list = effect.colour_list()?;
             let count = number()?;
@@ -399,6 +421,7 @@ pub(super) fn summary(before: &Settings, after: &Settings, copied_from: Option<R
     }
     let differences = before.differences(after);
     let old = before.placements().unwrap_or_default();
+    let mut changed = Vec::new();
     for route in after.placements().unwrap_or_default() {
         let led = route.controller;
         if !differences
@@ -410,6 +433,7 @@ pub(super) fn summary(before: &Settings, after: &Settings, copied_from: Option<R
         let Some(original) = old.iter().find(|r| r.controller == led) else {
             continue;
         };
+        changed.push(led);
         lines.push(match copied_from {
             Some(source) => trf(
                 "Copy from controller {0} on RGBpx {1} to controller {2} on RGBpx {3}",
@@ -430,6 +454,17 @@ pub(super) fn summary(before: &Settings, after: &Settings, copied_from: Option<R
             lines.push(tr("Stored effect settings changed."));
         }
         lines.extend(details);
+        if *original != route {
+            let first = i32::from(route.first_led);
+            lines.push(trf(
+                "RGBpx {0} · LEDs {1}–{2}",
+                &[&(route.strip + 1), &(first + 1), &(first + CONTROLLER_LEDS)],
+            ));
+        }
+    }
+    if !changed.is_empty() {
+        lines.push(tr("Coldplate assumes each controller lights 15 LEDs."));
+        lines.extend(farbwerk::overlaps(after, changed));
     }
     lines.join("\n")
 }

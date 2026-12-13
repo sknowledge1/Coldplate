@@ -59,6 +59,12 @@ The window also requires each placed record to start with `0x0F`
 and checks first LED limits. Any layout failure blocks all window lighting
 edits. CLI brightness and temperature offsets remain independent.
 
+A move changes the output and first LED together. The window and
+`move-controller` require a known effect and valid colour count.
+Check that named edits reproduce the move and its inverse exactly.
+Only the sorted triples and checksum may change. The overlap warnings
+assume 15 LEDs per controller. Layer priority remains unknown.
+
 ### LED controllers
 
 | Offset | aquacontrol bytes and interpretation |

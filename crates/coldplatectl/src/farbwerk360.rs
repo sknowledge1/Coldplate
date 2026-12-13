@@ -7,9 +7,10 @@ use clap::Subcommand;
 use coldplate_device::farbwerk360::{Farbwerk360, SAVE_DELAY};
 use coldplate_device::hidraw;
 use coldplate_i18n::tr;
+use coldplate_ipc::farbwerk;
 use coldplate_ipc::farbwerk::backup::{self, Target};
 use coldplate_proto::farbwerk360::{
-    CONTROLLER_COUNT, Controller, Difference, LedField, Setting, Settings, Status,
+    CONTROLLER_COUNT, CONTROLLER_LEDS, Controller, Difference, LedField, Setting, Settings, Status,
     TemperatureSensor,
 };
 use coldplate_proto::versions;
@@ -73,6 +74,17 @@ pub enum Command {
         )]
         no_keep: bool,
     },
+    #[command(about = "Preview moving an existing LED controller to another position or output")]
+    MoveController {
+        #[arg(value_parser = controller, help = "LED controller number (1 to 20)")]
+        controller: Controller,
+        #[arg(long, value_parser = clap::value_parser!(u8).range(0..=3), help = "Destination output (0 to 3 for RGBpx 1 to 4)")]
+        strip: u8,
+        #[arg(long, value_parser = clap::value_parser!(u8).range(0..=75), help = "Start position (0 to 75 for LED 1 to 76)")]
+        first_led: u8,
+        #[arg(long, help = "Write and save the move")]
+        apply: bool,
+    },
     #[command(about = "Save the raw reports and a Coldplate backup to a folder")]
     Dump {
         #[arg(help = "Folder to write the reports into; created if missing")]
@@ -129,6 +141,12 @@ pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
             no_save,
             no_keep,
         } => copy_effect(serial, from, to, apply, !no_save, Keep::unless(no_keep)),
+        Command::MoveController {
+            controller,
+            strip,
+            first_led,
+            apply,
+        } => move_controller(serial, controller, strip, first_led, apply),
         Command::Dump { dir } => dump(serial, &dir),
         Command::Restore {
             file,
@@ -389,7 +407,7 @@ fn copy_effect(
     };
     let mut connection = open(serial, access)?;
     let before = connection.device.read_settings()?;
-    let after = coldplate_ipc::farbwerk::copy_effect(&before, from, to)?;
+    let after = farbwerk::copy_effect(&before, from, to)?;
     let label = |led: Controller| -> Result<String, &'static str> {
         let strip = before
             .get(Setting::Led(led, LedField::Strip))
@@ -407,6 +425,69 @@ fn copy_effect(
         return print(&format!("{message}\n"));
     }
     write_and_save(&mut connection, &before, &after, save, keep)
+}
+
+fn move_controller(
+    serial: Option<&str>,
+    led: Controller,
+    strip: u8,
+    first_led: u8,
+    apply: bool,
+) -> CommandResult {
+    let access = if apply {
+        Access::ReadWrite
+    } else {
+        Access::ReadOnly
+    };
+    let mut connection = open(serial, access)?;
+    let before = connection.device.read_settings()?;
+    let after = farbwerk::move_controller(&before, led, strip, first_led)?;
+    let range = |settings: &Settings| -> Result<String, &'static str> {
+        let route = settings
+            .placements()
+            .and_then(|routes| routes.into_iter().find(|r| r.controller == led))
+            .ok_or("LED controller is not in use")?;
+        let first = i32::from(route.first_led);
+        Ok(format!(
+            "RGBpx {}, LEDs {}–{}",
+            route.strip + 1,
+            first + 1,
+            first + CONTROLLER_LEDS
+        ))
+    };
+    let mut text = format!(
+        "rgbpx.led{}: {} -> {}\n",
+        led.number(),
+        range(&before)?,
+        range(&after)?
+    );
+    writeln!(
+        text,
+        "{}",
+        tr("Coldplate assumes each controller lights 15 LEDs.")
+    )?;
+    for note in farbwerk::overlaps(&after, [led]) {
+        writeln!(text, "{note}")?;
+    }
+    if before == after {
+        writeln!(
+            text,
+            "{}",
+            tr("The device already holds these values. Nothing written.")
+        )?;
+        return print(&text);
+    }
+    text.push_str(&list_differences(&before.differences(&after)));
+    if !apply {
+        writeln!(
+            text,
+            "{}",
+            tr("Preview only. Add --apply to move the controller.")
+        )?;
+        return print(&text);
+    }
+    print(&text)?;
+    write_and_save(&mut connection, &before, &after, true, Keep::Copy)
 }
 
 fn describe_differences(from: &Settings, to: &Settings) -> (usize, usize, String) {

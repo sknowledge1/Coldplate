@@ -715,6 +715,7 @@ fn writes(command: &Command) -> bool {
             command,
             farbwerk360::Command::Set { .. }
                 | farbwerk360::Command::CopyEffect { apply: true, .. }
+                | farbwerk360::Command::MoveController { apply: true, .. }
                 | farbwerk360::Command::Restore { apply: true, .. }
         ),
         Command::Aquaero { command } => {
@@ -830,6 +831,7 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
             farbwerk360::Command::Get { .. }
             | farbwerk360::Command::Dump { .. }
             | farbwerk360::Command::CopyEffect { apply: false, .. }
+            | farbwerk360::Command::MoveController { apply: false, .. }
             | farbwerk360::Command::Restore { apply: false, .. } => farbwerk,
             _ if writing => farbwerk,
             _ => return None,
@@ -3921,6 +3923,7 @@ mod tests {
             "highflow restore settings.bin --apply",
             "farbwerk360 set led1=on",
             "farbwerk360 copy-effect 1 2 --apply",
+            "farbwerk360 move-controller 2 --strip 2 --first-led 9 --apply",
             "farbwerk360 restore settings.bin --apply",
             "leakshield feed --rpm 1000",
         ] {
