@@ -200,7 +200,8 @@ For **Restore Previous**, check that current settings still match the last save.
 |---|---|
 | OCTO | Use **System**. Check settings, names, pump power and alarm warnings. Another serial or firmware only warns. Import writes settings first and keeps the second flow name. A rename saves pending edits too. Settings alone wait 3.8 s. |
 | Interrupted OCTO import | Leave the service running. Check settings and names. **Retry Save** or `coldplatectl retry-save` saves current values without repeating the import. Import again if names still need updating. |
-| QUADRO | Under **System**, save or preview settings for the same profile. Names and address stay. Use **Restore Previous** in the same window or **Preview Last Service Copy** later. Undo an address under **Aquabus**. JSON keeps the current lighting effects. Undo adding or removing a single colour under **RGBpx**, even after restart. |
+| QUADRO | Under **System**, save or preview Coldplate JSON for the same profile. Names and address stay. Use **Restore Previous** in the same window or **Preview Last Service Copy** later. Undo an address under **Aquabus**. JSON keeps the current lighting effects. Undo adding or removing a single colour under **RGBpx**, even after restart. |
+| QUADRO XML | Choose **Preview Backup** under **System**. Select a [Windows XML backup](devices/quadro-protocol.md#comparing-backups-from-the-windows-software) for this serial and firmware. Compare current values on the left with the backup on the right. **Dismiss** closes the comparison. XML cannot be applied. |
 | D5 NEXT, high flow NEXT, farbwerk 360 | In **Device Details**, read again, **Save Backup** or **Preview Backup**, then review and save one page at a time. JSON needs matching device and firmware. Demo files stay in demo. Unknown settings stay untouched. |
 | D5 NEXT | Restore coolant offset, fan or lighting independently. Choose previous or original settings for this firmware, review and save. Targets and curves need the same fan source. |
 | high flow NEXT | Restore Sensors, Alarms, Standby, Display, RGBpx or Names. JSON leaves USB current, address, protected names and counters alone. Undo remembers names separately from the last settings page. |
@@ -269,6 +270,7 @@ and `farbwerk` for farbwerk USB.
 | Device | Review before writing |
 |---|---|
 | `quadro` | Unless forced, settings and restores refuse power below 20 % for limits, fallback, preset or curve points and refuse turning off hold minimum. Calibration checks affected outputs and followers. Raw `--file-address` requires all other settings to match. Change addresses separately. |
+| QUADRO XML | Compare with `quadro --serial NUMBER restore backup.xml`. Omit all write options. |
 | QUADRO writes | With USB monitoring on, a compatible service handles `set` and `name`. Otherwise they write directly. Restores, `--no-keep` and `set --no-save` also write directly. All take the device lock. |
 | QUADRO single colour | Preview `quadro --serial NUMBER single-colour 4 on --first 1 --count 15 --colour '#FF8000'` or `quadro --serial NUMBER single-colour 4 off`. This needs the service. Check the controller and range before adding `--apply`. |
 | QUADRO feeds | Preview `quadro --serial NUMBER feed soft1=ID` with a temperature ID from `values`. Use `off` to clear even while unplugged. Add `--apply` to confirm. |

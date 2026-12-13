@@ -40,7 +40,6 @@ bytes through fan 4 speed. Omit absent fields.
 ## Settings report `0x03`
 
 Whole 961-byte HID feature via GET_REPORT and SET_REPORT.
-The Windows software pads profile backups to 1013 bytes with zeros (acm-quadro).
 Factory values below come from leoratte.
 
 | Offset | Field |
@@ -135,6 +134,22 @@ acm-quadro, quadroctl). quadroctl counts from 1.
 |---|---|
 | 0..3, 8..15, 16, 17..20, 23, 24..39 | Fans, LED controllers, flow, temperatures, strip, software sensors |
 | 4..7, 21..22, 40..41 | Slots 4..7 empty. Window and `coldplatectl quadro name` preserve all eight and can change the other 34. |
+
+## Comparing backups from the Windows software
+
+The [acm-quadro reader](https://github.com/roadhero/acm-quadro/blob/ffa946fe8f62a37fbb24977c728dbb78687136b0/Sources/QuadroKit/Backups.swift#L347-L395)
+describes a UTF-8 XML `DeviceBackup`. Accept up to 8 KiB, with or without a BOM.
+Match `DeviceType` (`quadro`), `DeviceSerial` and `Software` (firmware).
+Read exactly two base64 items under `Data`. Check both IDs, structures and checksums.
+
+| Item | Expected bytes |
+|---|---|
+| `settings` | 961-byte `0x03` report followed by 52 zero bytes |
+| `flash` | 1013-byte `0x08` names report |
+
+Show the numeric `DataVersion` if present. Its meaning, the outer `Hash`
+and the backup profile are unverified. Only compare shared settings and the
+address. Count other differing settings bytes. Never apply XML or use it for undo.
 
 ## Saving
 

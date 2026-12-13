@@ -264,7 +264,7 @@ export component Backups inherits VerticalLayout {
             text: @tr("Save Backup…");
             clicked => { App.save-setup-file(); }
         }
-        if App.can-edit-setup: Button {
+        Button {
             text: @tr("Preview Backup…");
             clicked => { App.open-setup-file(); }
         }
@@ -278,7 +278,8 @@ export component Backups inherits VerticalLayout {
     }
     Label {
         color: Theme.text-dim;
-        text: App.demo ? @tr("Demo backups can only be used with the same simulated QUADRO.") :
-            @tr("Use a Coldplate JSON backup for the same device, firmware and profile. Previewing it changes nothing on the device.");
+        text: !App.can-edit-setup ? @tr("Compare Windows XML for this device and firmware in read-only mode.") :
+            App.demo ? @tr("Restore a JSON backup from this simulated QUADRO. Compare Windows XML files for the same serial number and firmware without applying them.") :
+            @tr("Restore Coldplate JSON for the same device, firmware and profile. Compare Windows XML for this device and firmware in read-only mode.");
     }
 }
