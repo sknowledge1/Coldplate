@@ -4,7 +4,7 @@ use coldplate_proto::octo::{
     LED_SOURCE_NONE, LedRecord, PARAMETER_COUNT,
 };
 
-use crate::i18n::trf;
+use crate::i18n::{tr, trf};
 use crate::rgbpx::{Control, controls};
 
 pub fn local(effect: Effect) -> bool {
@@ -83,6 +83,123 @@ pub fn replacement(led: LedController, old: &LedRecord, effect: Option<Effect>) 
     };
     preserve_unrelated(old, &mut record);
     record
+}
+
+fn copy_effect(from: &LedRecord, effect: Effect, mut to: LedRecord) -> LedRecord {
+    to.first_led = from.first_led;
+    to.led_count = from.led_count;
+    to.effect = from.effect;
+    to.source = from.source;
+    to.flags &= !((FLAG_SPEED_BY_SOURCE | FLAG_BRIGHTNESS_BY_SOURCE) as u16);
+    if i32::from(from.source) != LED_SOURCE_NONE {
+        to.rising = from.rising;
+        to.falling = from.falling;
+        if !matches!(
+            effect,
+            Effect::SingleColour | Effect::Flame | Effect::ColourSwitch
+        ) && from.flag(FLAG_SPEED_BY_SOURCE)
+        {
+            to.flags |= FLAG_SPEED_BY_SOURCE as u16;
+            to.speed = from.speed;
+        }
+        let brightness = if effect == Effect::ColourSwitch {
+            FLAG_SPEED_BY_SOURCE
+        } else {
+            FLAG_BRIGHTNESS_BY_SOURCE
+        };
+        if from.flag(brightness) {
+            to.flags |= brightness as u16;
+            to.brightness = from.brightness;
+        }
+    }
+
+    for control in controls(effect) {
+        match control {
+            Control::Slider(i, ..) => to.parameters[i] = from.parameters[i],
+            Control::Switch(bit, _) => {
+                let mask = bit as u16;
+                to.flags = (to.flags & !mask) | (from.flags & mask);
+            }
+            Control::Colour(i, _) => to.colours[i] = from.colours[i],
+            Control::Colours => {
+                if let Some((list, count)) = from.listed_colours() {
+                    to.parameters[list.count] = from.parameters[list.count];
+                    let colours = list.first..list.first + count;
+                    to.colours[colours.clone()].copy_from_slice(&from.colours[colours]);
+                }
+            }
+            Control::Limits => {
+                if let Some((limits, count)) = from.limit_count() {
+                    for i in [limits.minimum, limits.maximum, limits.count] {
+                        to.parameters[i] = from.parameters[i];
+                    }
+                    let values = limits.first..limits.first + count;
+                    let parts = limits.first_colour..limits.first_colour + count + 1;
+                    to.parameters[values.clone()].copy_from_slice(&from.parameters[values.clone()]);
+                    to.colours[parts.clone()].copy_from_slice(&from.colours[parts.clone()]);
+                    if effect == Effect::ColourGradient {
+                        to.parameters[values.end..limits.first + limits.most]
+                            .fill(from.parameters[values.end - 1]);
+                        to.colours[parts.end..].fill(from.colours[parts.end - 1]);
+                    }
+                }
+            }
+        }
+    }
+    if effect == Effect::ColourSequence {
+        to.parameters[2] = 1;
+    }
+    if effect == Effect::ColourGradient {
+        to.flags |= effect.defaults(to.strip, to.first_led, to.led_count).flags;
+    }
+    to
+}
+
+pub fn free_controller(
+    before: &Settings,
+    draft: &Settings,
+    strip: u8,
+) -> Result<LedController, String> {
+    LedController::all()
+        .find(|&led| {
+            let slot = before.led(led);
+            slot.strip == strip
+                && !slot.present()
+                && slot == draft.led(led)
+                && validate(led, &slot).is_ok()
+        })
+        .ok_or_else(|| {
+            tr("No free controller is available on this strip. Save any removals first.")
+        })
+}
+
+pub fn duplicate(
+    before: &Settings,
+    draft: &Settings,
+    source: LedController,
+) -> Result<(LedController, Settings), String> {
+    let from = draft.led(source);
+    validate(source, &from)?;
+    let effect = from
+        .known_effect()
+        .ok_or_else(|| tr("Choose an effect to duplicate."))?;
+    let target = free_controller(before, draft, from.strip)?;
+    let copy = copy_effect(&from, effect, before.led(target));
+    let mut after = draft.clone();
+    for (field, value) in copy.fields() {
+        let setting = Setting::Led(target, field);
+        if after.get(setting) != value {
+            after.set(setting, value).map_err(|e| e.to_string())?;
+        }
+    }
+    if super::apply(before, &super::changes(before, &after))? != after
+        || super::apply(&after, &super::changes(&after, before))? != *before
+    {
+        return Err(tr(
+            "Coldplate cannot undo this copy exactly. Leave the controller unchanged.",
+        ));
+    }
+    Ok((target, after))
 }
 
 pub fn validate(led: LedController, record: &LedRecord) -> Result<(), String> {
