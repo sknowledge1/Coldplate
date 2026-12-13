@@ -9,7 +9,8 @@ use coldplate_device::hidraw;
 use coldplate_i18n::trf;
 use coldplate_ipc::d5next::backup::{self, Page, Target};
 use coldplate_ipc::d5next::{
-    Calibration, Edit, FanEdit, Lighting, LightingEdit, Snapshot, fan_changes,
+    AlarmLimit, Calibration, Edit, FanEdit, Lighting, LightingEdit, LimitSource, Snapshot,
+    fan_changes,
 };
 use coldplate_ipc::{Event, Request, SettingChange, write_message};
 use coldplate_proto::d5next::{
@@ -42,6 +43,22 @@ pub enum Command {
             help = "New offset in °C (-15.00 to 15.00), previous or original"
         )]
         offset: String,
+        #[arg(
+            long,
+            value_name = "CODE",
+            help = "Save this change on the pump after reviewing the preview"
+        )]
+        apply: Option<String>,
+    },
+    #[command(
+        about = "Preview the coolant alarm limit. Saving needs --serial, the service and the preview code"
+    )]
+    AlarmLimit {
+        #[arg(
+            allow_negative_numbers = true,
+            help = "New limit in °C (5.00 to 50.00), or previous or original to restore a limit this pump stored, up to 100.00"
+        )]
+        limit: String,
         #[arg(
             long,
             value_name = "CODE",
@@ -123,6 +140,7 @@ pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
     if matches!(
         command,
         Command::Calibrate { .. }
+            | Command::AlarmLimit { .. }
             | Command::Fan { .. }
             | Command::Lighting { .. }
             | Command::Restore { .. }
@@ -165,6 +183,7 @@ pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
             &dir,
         ),
         Command::Calibrate { .. }
+        | Command::AlarmLimit { .. }
         | Command::Fan { .. }
         | Command::Lighting { .. }
         | Command::Restore { .. } => {
@@ -342,6 +361,14 @@ fn change(serial: Option<&str>, command: Command) -> CommandResult {
                 return Err("update the Coldplate service to edit the D5 NEXT fan".into());
             }
             Event::Hello { protocol, .. }
+                if matches!(command, Command::AlarmLimit { .. })
+                    && protocol < coldplate_ipc::D5_NEXT_ALARM_LIMIT_SINCE =>
+            {
+                return Err(
+                    "update the Coldplate service to change the D5 NEXT alarm limit".into(),
+                );
+            }
+            Event::Hello { protocol, .. }
                 if protocol < coldplate_ipc::D5_NEXT_CALIBRATION_SINCE =>
             {
                 return Err("update the Coldplate service to calibrate a D5 NEXT".into());
@@ -403,6 +430,34 @@ fn change(serial: Option<&str>, command: Command) -> CommandResult {
                 text => coldplate_proto::d5next::parse_offset(text)?,
             };
             (Edit::Calibration(Calibration { read: 1, offset }), apply)
+        }
+        Command::AlarmLimit { limit, apply } => {
+            let (limit, source) = match limit.as_str() {
+                "previous" => (
+                    state.previous_alarm_limit.ok_or(
+                        "no previous alarm limit matches this pump and its current settings",
+                    )?,
+                    LimitSource::Previous,
+                ),
+                "original" => (
+                    state
+                        .original_alarm_limit
+                        .ok_or("no original alarm limit saved for this pump and firmware")?,
+                    LimitSource::Original,
+                ),
+                text => (
+                    coldplate_proto::d5next::parse_alarm_limit(text)?,
+                    LimitSource::New,
+                ),
+            };
+            (
+                Edit::AlarmLimit(AlarmLimit {
+                    read: 1,
+                    limit,
+                    source,
+                }),
+                apply,
+            )
         }
         Command::Lighting { changes, apply } => {
             let lighting = lighting_values(&state, &current, &changes)?;
@@ -495,6 +550,49 @@ fn change(serial: Option<&str>, command: Command) -> CommandResult {
                 "Untested on hardware. This can slow the pump or fan and change when alarms sound. Check cooling and any controller using this sensor."
             )?;
             (offset.to_string(), "calibrate previous")
+        }
+        Edit::AlarmLimit(alarm) => {
+            state.alarm_limit(alarm.limit, alarm.source)?;
+            let coolant = state.coolant.ok_or("no coolant reading")?;
+            writeln!(
+                preview,
+                "Coolant alarm limit {} → {} °C\nCoolant now {} °C\nAlarm enable mask {:#06x} stays as set",
+                centi(current.alarm_coolant_limit_centidegrees()),
+                centi(alarm.limit),
+                centi(coolant),
+                current.alarm_enable()
+            )?;
+            let source = match alarm.source {
+                LimitSource::New => "new",
+                LimitSource::Previous => {
+                    writeln!(
+                        preview,
+                        "Restores the limit this pump stored before the last change."
+                    )?;
+                    "previous"
+                }
+                LimitSource::Original => {
+                    writeln!(
+                        preview,
+                        "Restores the limit this pump stored before Coldplate first wrote to it."
+                    )?;
+                    "original"
+                }
+            };
+            if alarm.limit > coldplate_proto::d5next::ALARM_LIMIT_HIGHEST {
+                writeln!(
+                    preview,
+                    "This limit exceeds the rated maximum coolant temperature of 50.00 °C."
+                )?;
+            }
+            writeln!(
+                preview,
+                "Untested on hardware. Raising the limit can delay a coolant alarm. Pump and fan control stay as set. Check cooling after saving."
+            )?;
+            (
+                format!("alarm:{source}:{}", alarm.limit),
+                "alarm-limit previous",
+            )
         }
         Edit::Lighting(led) => {
             let lighting = led.lighting;
@@ -604,12 +702,23 @@ fn change(serial: Option<&str>, command: Command) -> CommandResult {
     }
     print(&preview)?;
     let next = edit.apply(&state)?;
-    let answer = request(2, Some(edit))?;
+    let recovery = match &edit {
+        Edit::AlarmLimit(alarm) => format!(
+            " The limit was {} °C before. If the pump now shows {} °C, preview alarm-limit previous to go back.",
+            centi(current.alarm_coolant_limit_centidegrees()),
+            centi(alarm.limit)
+        ),
+        _ => String::new(),
+    };
+    let answer = request(2, Some(edit)).map_err(|e| format!("{e}{recovery}"))?;
     if answer.firmware != state.firmware
         || answer.power_cycles != state.power_cycles
         || answer.current() != Some(next)
     {
-        return Err("D5 NEXT save unconfirmed. Check cooling and read the pump again".into());
+        return Err(format!(
+            "D5 NEXT save unconfirmed. Check cooling and read the pump again.{recovery}"
+        )
+        .into());
     }
     print(&format!(
         "Backed up, saved and read back. Use {undo} to review undoing this change.\n"

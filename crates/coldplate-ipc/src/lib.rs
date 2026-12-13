@@ -68,6 +68,11 @@ pub enum Request {
         query: u32,
         edit: d5next::Calibration,
     },
+    SetD5NextAlarmLimit {
+        serial: String,
+        query: u32,
+        edit: d5next::AlarmLimit,
+    },
     ReadAquaeroSettings {
         serial: String,
         query: u32,
@@ -410,7 +415,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 49;
+pub const PROTOCOL: u32 = 50;
+pub const D5_NEXT_ALARM_LIMIT_SINCE: u32 = 50;
 pub const QUADRO_EFFECT_COPY_SINCE: u32 = 49;
 pub const OCTO_CONNECTION_SINCE: u32 = 48;
 pub const QUADRO_EFFECTS_SINCE: u32 = 47;

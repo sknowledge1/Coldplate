@@ -3821,6 +3821,7 @@ impl Session {
             | Request::SetAquaeroPoint { .. } => Outcome::failed(tr("No aquaero is available.")),
             Request::ReadD5NextSettings { .. }
             | Request::CalibrateD5Next { .. }
+            | Request::SetD5NextAlarmLimit { .. }
             | Request::SetD5NextLighting { .. }
             | Request::SetD5NextFan { .. } => Outcome::failed(tr("No D5 NEXT is available.")),
             Request::Farbwerk360Settings { .. } => {

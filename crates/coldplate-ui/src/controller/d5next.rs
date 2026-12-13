@@ -2,7 +2,8 @@ mod backup;
 
 use coldplate_ipc::Request;
 use coldplate_ipc::d5next::{
-    Calibration, Edit, FanEdit, Lighting, LightingEdit, Snapshot, fan_changes,
+    AlarmLimit, Calibration, Edit, FanEdit, Lighting, LightingEdit, LimitSource, Snapshot,
+    fan_changes,
 };
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::d5next::{Channel, FanField, LIGHT_EFFECTS, Mode, Settings};
@@ -20,6 +21,8 @@ pub(super) struct State {
     draft: Option<Settings>,
     snapshot: Option<Snapshot>,
     backup: Option<backup::Preview>,
+    limit_source: LimitSource,
+    limit_sent: Option<AlarmLimit>,
 }
 
 fn lights(settings: &Settings) -> D5Lighting {
@@ -138,6 +141,8 @@ impl Controller {
         self.d5.backup = None;
         self.d5.snapshot = None;
         self.d5.draft = None;
+        self.d5.limit_source = LimitSource::New;
+        self.d5.limit_sent = None;
         if self.d5.serial.take().is_some()
             && let Some(window) = self.window.upgrade()
         {
@@ -183,6 +188,8 @@ impl Controller {
         if let (Some(window), Some(serial)) = (self.window.upgrade(), self.d5.serial.clone()) {
             self.d5.snapshot = None;
             self.d5.draft = None;
+            self.d5.limit_source = LimitSource::New;
+            self.d5.limit_sent = None;
             self.d5.query = self.d5.query.wrapping_add(1);
             let query = self.d5.query;
             window.global::<App>().set_d5_setup(D5Setup {
@@ -199,6 +206,8 @@ impl Controller {
     pub(super) fn close_d5(&mut self) {
         if let Some(window) = self.window.upgrade() {
             self.d5.snapshot = None;
+            self.d5.limit_source = LimitSource::New;
+            self.d5.limit_sent = None;
             window.global::<App>().set_d5_setup(D5Setup::default());
         }
     }
@@ -273,6 +282,134 @@ impl Controller {
         });
         self.send(
             Request::CalibrateD5Next {
+                serial,
+                query,
+                edit,
+            },
+            Awaiting::D5Settings(query),
+        );
+    }
+
+    pub(super) fn draft_d5_limit(&mut self, value: i32) {
+        let (Some(window), Some(snapshot), Ok(limit)) = (
+            self.window.upgrade(),
+            &self.d5.snapshot,
+            i16::try_from(value),
+        ) else {
+            return;
+        };
+        let app = window.global::<App>();
+        let mut setup = app.get_d5_setup();
+        if setup.reading
+            || setup.limit_review
+            || self.d5.view != Some(DeviceView::Alarms)
+            || app.get_other_view() != DeviceView::Alarms
+        {
+            return;
+        }
+        self.d5.limit_source = LimitSource::New;
+        setup.limit_source = 0;
+        setup.limit_draft = value;
+        setup.saved = false;
+        setup.limit_warning = if value == setup.limit {
+            SharedString::default()
+        } else {
+            snapshot
+                .alarm_limit(limit, LimitSource::New)
+                .err()
+                .unwrap_or_default()
+                .into()
+        };
+        app.set_d5_setup(setup);
+    }
+
+    pub(super) fn recall_d5_limit(&mut self, original: bool) {
+        let (Some(window), Some(snapshot)) = (self.window.upgrade(), &self.d5.snapshot) else {
+            return;
+        };
+        let app = window.global::<App>();
+        let mut setup = app.get_d5_setup();
+        let (source, known) = if original {
+            (LimitSource::Original, snapshot.original_alarm_limit)
+        } else {
+            (LimitSource::Previous, snapshot.previous_alarm_limit)
+        };
+        let Some(limit) = known else {
+            return;
+        };
+        if setup.reading
+            || setup.limit_review
+            || self.d5.view != Some(DeviceView::Alarms)
+            || app.get_other_view() != DeviceView::Alarms
+        {
+            return;
+        }
+        self.d5.limit_source = source;
+        setup.limit_source = if original { 2 } else { 1 };
+        setup.limit_draft = limit.into();
+        setup.saved = false;
+        setup.limit_warning = snapshot
+            .alarm_limit(limit, source)
+            .err()
+            .unwrap_or_default()
+            .into();
+        app.set_d5_setup(setup);
+    }
+
+    pub(super) fn review_d5_limit(&mut self, review: bool) {
+        if let Some(window) = self.window.upgrade() {
+            let app = window.global::<App>();
+            let mut setup = app.get_d5_setup();
+            setup.limit_review = review
+                && !setup.reading
+                && self.d5.view == Some(DeviceView::Alarms)
+                && setup.limit_draft != setup.limit
+                && setup.limit_warning.is_empty();
+            app.set_d5_setup(setup);
+        }
+    }
+
+    pub(super) fn save_d5_limit(&mut self) {
+        let (Some(window), Some(snapshot), Some(serial)) = (
+            self.window.upgrade(),
+            &self.d5.snapshot,
+            self.d5.serial.clone(),
+        ) else {
+            return;
+        };
+        let app = window.global::<App>();
+        let setup = app.get_d5_setup();
+        if self.d5.view != Some(DeviceView::Alarms)
+            || app.get_other_view() != DeviceView::Alarms
+            || !setup.limit_review
+            || setup.reading
+            || !setup.limit_warning.is_empty()
+            || !app.get_can_limit_d5()
+            || !app.get_service_connected()
+        {
+            return;
+        }
+        let Ok(limit) = i16::try_from(setup.limit_draft) else {
+            return;
+        };
+        let edit = AlarmLimit {
+            read: self.d5.query,
+            limit,
+            source: self.d5.limit_source,
+        };
+        if Edit::AlarmLimit(edit).apply(snapshot).is_err() {
+            return;
+        }
+        let query = self.d5.query.wrapping_add(1);
+        self.d5.query = query;
+        self.d5.limit_sent = Some(edit);
+        app.set_d5_setup(D5Setup {
+            reading: true,
+            saving: true,
+            ..setup
+        });
+        self.send(
+            Request::SetD5NextAlarmLimit {
                 serial,
                 query,
                 edit,
@@ -449,8 +586,16 @@ impl Controller {
             && let Some(window) = self.window.upgrade()
         {
             self.d5.snapshot = None;
-            window.global::<App>().set_d5_setup(D5Setup {
+            self.d5.limit_source = LimitSource::New;
+            self.d5.limit_sent = None;
+            let app = window.global::<App>();
+            let setup = app.get_d5_setup();
+            let unsure = setup.saving && setup.limit_review;
+            app.set_d5_setup(D5Setup {
                 problem: message.into(),
+                limit_unsure: unsure,
+                limit: if unsure { setup.limit } else { 0 },
+                limit_draft: if unsure { setup.limit_draft } else { 0 },
                 ..Default::default()
             });
         }
@@ -467,6 +612,8 @@ impl Controller {
         {
             return;
         }
+        let sent = self.d5.limit_sent.take();
+        self.d5.limit_source = LimitSource::New;
         let snapshot = match result {
             Err(message) => return self.d5_failure(query, message),
             Ok(value) => value,
@@ -482,13 +629,28 @@ impl Controller {
             && !self.d5.snapshot.as_ref().is_some_and(|old| {
                 old.firmware == snapshot.firmware
                     && old.power_cycles == snapshot.power_cycles
-                    && match &self.d5.draft {
-                        Some(draft) => draft == &settings,
-                        None => old.calibrated(setup.draft as i16).as_ref() == Ok(&settings),
+                    && match (&self.d5.draft, sent) {
+                        (Some(draft), _) => draft == &settings,
+                        (None, Some(edit)) => {
+                            old.alarm_limit(edit.limit, edit.source).as_ref() == Ok(&settings)
+                        }
+                        (None, None) if setup.limit_review => false,
+                        (None, None) => {
+                            old.calibrated(setup.draft as i16).as_ref() == Ok(&settings)
+                        }
                     }
             })
         {
-            return self.d5_failure(query, tr("The D5 NEXT save is unconfirmed. Check cooling and read the pump again before making another change."));
+            let message = if sent.is_some() {
+                tr(
+                    "The D5 NEXT alarm limit change is unconfirmed. The new limit may be active and may persist after a restart. Check cooling and read the pump again before making another change.",
+                )
+            } else {
+                tr(
+                    "The D5 NEXT save is unconfirmed. Check cooling and read the pump again before making another change.",
+                )
+            };
+            return self.d5_failure(query, message);
         }
         let fan_page = self.d5.view == Some(DeviceView::Fans) && app.get_can_edit_d5_fan();
         let light_page = matches!(self.d5.view, Some(DeviceView::Rgbpx | DeviceView::Details));
@@ -531,6 +693,11 @@ impl Controller {
             firmware: snapshot.firmware.into(),
             offset: settings.coolant_correction_centidegrees().into(),
             limit: settings.alarm_coolant_limit_centidegrees().into(),
+            limit_draft: settings.alarm_coolant_limit_centidegrees().into(),
+            limit_previous: snapshot.previous_alarm_limit.unwrap_or_default().into(),
+            has_limit_previous: snapshot.previous_alarm_limit.is_some(),
+            limit_original: snapshot.original_alarm_limit.unwrap_or_default().into(),
+            has_limit_original: snapshot.original_alarm_limit.is_some(),
             mask: format!("{mask:#06x}").into(),
             bits: bits.as_slice().into(),
             pump: output(&settings, Channel::Pump),

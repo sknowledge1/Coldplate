@@ -741,6 +741,7 @@ fn writes(command: &Command) -> bool {
             matches!(
                 command,
                 d5next::Command::Calibrate { apply: Some(_), .. }
+                    | d5next::Command::AlarmLimit { apply: Some(_), .. }
                     | d5next::Command::Fan { apply: Some(_), .. }
                     | d5next::Command::Lighting { apply: Some(_), .. }
                     | d5next::Command::Restore { apply: Some(_), .. }

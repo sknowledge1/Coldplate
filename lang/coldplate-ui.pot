@@ -752,6 +752,10 @@ msgstr ""
 msgid "Alarm flag"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Alarm limit saved and read back. Check cooling. To undo, choose the previous limit and review the change."
+msgstr ""
+
 #. a value of the device: 0, 1 after an alarm, 2 during one
 #: crates/coldplate-engine/src/session.rs
 msgid "Alarm state"
@@ -1403,6 +1407,11 @@ msgstr ""
 msgid "Beep (system)"
 msgstr ""
 
+#. {0} is the coolant alarm limit before an unconfirmed change, {1} the limit sent; both temperatures with their unit
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Before this change the limit was {0}. If the pump shows {1} after Read Again, choose Use Previous to return to {0}."
+msgstr ""
+
 #. where the statistics of a value element are written
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -1948,6 +1957,10 @@ msgid "Change the colour"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
+msgid "Change the coolant alarm limit from {0} to {1}? Coldplate will back up the settings first."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
 msgid "Change the coolant offset from {0} to {1}? Coldplate will back up the settings first."
 msgstr ""
 
@@ -1982,6 +1995,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Changing the address can interrupt cooling control by an aquaero. Check the wiring, bus addresses and dependent controls before saving."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Changing the alarm limit is untested on real hardware."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -2190,6 +2207,10 @@ msgstr ""
 msgid "Choose a Colour for {}"
 msgstr ""
 
+#: crates/coldplate-ipc/src/d5next.rs
+msgid "Choose a D5 NEXT alarm limit at least 2 °C (3.6 °F) above the coolant temperature."
+msgstr ""
+
 #: crates/coldplate-ui/src/files.rs
 msgid "Choose a Picture"
 msgstr ""
@@ -2217,6 +2238,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "Choose a controller for fan {0}."
+msgstr ""
+
+#: crates/coldplate-proto/src/d5next.rs
+msgid "Choose a coolant alarm limit from 5.00 to 50.00 °C."
 msgstr ""
 
 #: crates/coldplate-proto/src/d5next.rs
@@ -2859,6 +2884,10 @@ msgstr ""
 msgid "Coldplate removes LED controller {0} only while another controller holds the same effect."
 msgstr ""
 
+#: crates/coldplate-proto/src/d5next.rs
+msgid "Coldplate restores a stored coolant alarm limit only from 5.00 to 100.00 °C."
+msgstr ""
+
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Coldplate rounds to the nearest 0.01 °C. Check the stored value in the review."
 msgstr ""
@@ -3278,6 +3307,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Coolant"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Coolant Alarm Limit"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
@@ -7525,6 +7558,10 @@ msgid "New chart"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
+msgid "New limit"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
 msgid "New offset"
 msgstr ""
 
@@ -9626,6 +9663,10 @@ msgstr ""
 msgid "Rain"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Raising the limit can delay a coolant alarm. Check cooling after saving."
+msgstr ""
+
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Raising the target can slow or stop any of these fans. Check the wiring and every assignment. Never use this for a pump, relay or other load."
 msgstr ""
@@ -10543,6 +10584,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Saved source: {}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Saving the alarm limit and reading it back…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
@@ -12073,8 +12118,17 @@ msgstr ""
 msgid "The Coldplate service {0} of the Flatpak is running."
 msgstr ""
 
+#: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplate-ui/src/controller/d5next.rs
+msgid "The D5 NEXT alarm limit change is unconfirmed. The new limit may be active and may persist after a restart. Check cooling and read the pump again before making another change."
+msgstr ""
+
 #: crates/coldplate-ipc/src/d5next.rs
 msgid "The D5 NEXT already has these lighting settings."
+msgstr ""
+
+#: crates/coldplate-ipc/src/d5next.rs
+msgid "The D5 NEXT already has this coolant alarm limit."
 msgstr ""
 
 #: crates/coldplate-ipc/src/d5next.rs
@@ -12083,6 +12137,11 @@ msgstr ""
 
 #: crates/coldplate-engine/src/d5next.rs
 msgid "The D5 NEXT changed or disconnected. Read its settings again."
+msgstr ""
+
+#: crates/coldplate-ipc/src/d5next.rs
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "The D5 NEXT did not report its alarm state. Read the pump again before changing the limit."
 msgstr ""
 
 #: crates/coldplate-proto/src/d5next/lighting.rs
@@ -12426,6 +12485,10 @@ msgstr ""
 
 #: crates/coldplatectl/src/quadro.rs
 msgid "The address change is unconfirmed. Read the QUADRO again and check cooling before retrying."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "The alarm choices, pump and fan control stay as set. Stop other programs that change this pump first."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/alarms.rs
@@ -13629,6 +13692,10 @@ msgid "The stored alarm number is invalid."
 msgstr ""
 
 #: crates/coldplate-proto/src/d5next.rs
+msgid "The stored coolant alarm limit is outside the range Coldplate can restore (5.00 to 100.00 °C)."
+msgstr ""
+
+#: crates/coldplate-proto/src/d5next.rs
 msgid "The stored coolant offset is outside the known range. Coldplate could not restore it."
 msgstr ""
 
@@ -14197,6 +14264,11 @@ msgstr ""
 msgid "This limit applies to the LEDs. Turning off permission to exceed 500 mA also sets the limit to 500 mA."
 msgstr ""
 
+#. {0} is a temperature with its unit, the top of the coolant's rated range
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "This limit exceeds the rated maximum coolant temperature of {0}."
+msgstr ""
+
 #. {0} is a date with the time of day
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "This log begins {0}. The service writes it, also while this window is closed."
@@ -14309,6 +14381,14 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app.slint
 msgid "This profile would act on the signal output at once."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "This restores the limit from before Coldplate first changed any setting on this pump and firmware."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "This restores the limit the pump stored before the last change."
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
@@ -15103,6 +15183,10 @@ msgstr ""
 msgid "Update the Coldplate service to change the aquabus address."
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Update the Coldplate service to change the coolant alarm limit."
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Update the Coldplate service to change the display of this high flow NEXT."
 msgstr ""
@@ -15515,6 +15599,10 @@ msgstr ""
 #: crates/coldplate-device/src/farbwerk_usb.rs
 #: crates/coldplate-device/src/feature_status.rs
 msgid "Wait for the {0} to finish starting."
+msgstr ""
+
+#: crates/coldplate-ipc/src/d5next.rs
+msgid "Wait until the coolant is at or below 48 °C (118.4 °F) before raising the limit above 50 °C (122 °F)."
 msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk-usb.slint
@@ -17546,6 +17634,12 @@ msgid "{0} s"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "{0} to {1}"
+msgstr ""
+
+#. {0} and {1} are temperatures with their unit, the range allowed for a new coolant alarm limit
+#: crates/coldplate-ui/ui/d5next.slint
+msgctxt "coolant alarm limit"
 msgid "{0} to {1}"
 msgstr ""
 

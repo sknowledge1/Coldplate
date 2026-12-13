@@ -286,6 +286,12 @@ fn uncertain() -> String {
     )
 }
 
+fn uncertain_limit() -> String {
+    tr(
+        "The D5 NEXT alarm limit change is unconfirmed. The new limit may be active and may persist after a restart. Check cooling and read the pump again before making another change.",
+    )
+}
+
 fn read(
     device: &mut D5Next,
     found: &Found,
@@ -310,6 +316,7 @@ fn read(
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Group {
     Calibration,
+    AlarmLimit,
     Fan,
     Lighting,
 }
@@ -318,6 +325,7 @@ impl Group {
     fn stem(self) -> &'static str {
         match self {
             Self::Calibration => "last",
+            Self::AlarmLimit => "alarm",
             Self::Fan => "fan",
             Self::Lighting => "lighting",
         }
@@ -329,6 +337,12 @@ impl Group {
                 let offset = from.coolant_correction_centidegrees();
                 if to.coolant_correction_centidegrees() != offset {
                     *to = to.with_offset(offset).ok()?;
+                }
+            }
+            Self::AlarmLimit => {
+                let limit = from.alarm_coolant_limit_centidegrees();
+                if to.alarm_coolant_limit_centidegrees() != limit {
+                    *to = to.restoring_alarm_limit(limit).ok()?;
                 }
             }
             Self::Fan => {
@@ -354,7 +368,12 @@ fn previous(bytes: &[u8], current: &Settings, group: Group) -> Option<Settings> 
     if before == after || check != after {
         return None;
     }
-    for other in [Group::Calibration, Group::Fan, Group::Lighting] {
+    for other in [
+        Group::Calibration,
+        Group::AlarmLimit,
+        Group::Fan,
+        Group::Lighting,
+    ] {
         if other != group {
             other.copy(current, &mut check)?;
         }
@@ -362,9 +381,41 @@ fn previous(bytes: &[u8], current: &Settings, group: Group) -> Option<Settings> 
     (check == *current).then_some(before)
 }
 
+fn recall(dir: &Path, current: &Settings, snapshot: &mut Snapshot) {
+    let undo = |group: Group| {
+        let stem = group.stem();
+        ["pending", "bin"].into_iter().find_map(|ext| {
+            previous(
+                &fs::read(dir.join(format!("{stem}.{ext}"))).ok()?,
+                current,
+                group,
+            )
+        })
+    };
+    snapshot.previous = undo(Group::Calibration).map(|old| old.coolant_correction_centidegrees());
+    snapshot.previous_alarm_limit =
+        undo(Group::AlarmLimit).map(|old| old.alarm_coolant_limit_centidegrees());
+    if let Some(old) = undo(Group::Fan) {
+        snapshot.previous_fan = fan_changes(current, &old);
+    }
+    if let Some(old) = undo(Group::Lighting) {
+        snapshot.previous_lighting = Lighting::recovery(current, &old);
+    }
+    if let Some(old) = fs::read(dir.join("original.bin"))
+        .ok()
+        .and_then(|bytes| Settings::from_report(&bytes).ok())
+    {
+        snapshot.original = Some(old.coolant_correction_centidegrees());
+        snapshot.original_alarm_limit = Some(old.alarm_coolant_limit_centidegrees());
+        snapshot.original_fan = fan_changes(current, &old);
+        snapshot.original_lighting = Lighting::recovery(current, &old);
+    }
+}
+
 fn keep(
     folder: &Path,
     name: &str,
+    group: Group,
     pending: &Path,
     before: &Settings,
     after: &Settings,
@@ -377,6 +428,9 @@ fn keep(
         write_whole(&original, before.as_report())?;
     }
     Settings::from_report(&fs::read(original)?).map_err(std::io::Error::other)?;
+    if pending.try_exists()? && previous(&fs::read(pending)?, before, group).is_some() {
+        fs::rename(pending, pending.with_extension("bin"))?;
+    }
     let pair = [before.as_report(), after.as_report()].concat();
     write_whole(pending, &pair)
 }
@@ -401,12 +455,18 @@ fn run(
     let name = format!("d5next-{}-{}", found.serial, status.firmware);
     let dir = folder.join(&name);
     let (status, current) = if let Some((review, edit)) = write {
-        let stem = match edit {
+        let group = match edit {
             Edit::Calibration(_) => Group::Calibration,
+            Edit::AlarmLimit(_) => Group::AlarmLimit,
             Edit::Fan(_) => Group::Fan,
             Edit::Lighting(_) => Group::Lighting,
-        }
-        .stem();
+        };
+        let unsure: fn() -> String = if group == Group::AlarmLimit {
+            uncertain_limit
+        } else {
+            uncertain
+        };
+        let stem = group.stem();
         let pending = dir.join(format!("{stem}.pending"));
         let check = |live: &Status, actual: &Settings, expected: &Settings| {
             if live.firmware != review.firmware
@@ -419,8 +479,10 @@ fn run(
         };
         let before = review.current().ok_or_else(changed)?;
         check(&status, &current, &before)?;
-        let after = edit.apply(&Snapshot::new(&status, &current))?;
-        keep(folder, &name, &pending, &before, &after).map_err(|e| {
+        let mut known = Snapshot::new(&status, &current);
+        recall(&dir, &current, &mut known);
+        let after = edit.apply(&known)?;
+        keep(folder, &name, group, &pending, &before, &after).map_err(|e| {
             trf(
                 "Could not back up the D5 NEXT settings. Nothing was written. {0}",
                 &[&e],
@@ -428,53 +490,46 @@ fn run(
         })?;
         let (live, actual) = read(&mut device, &found, &awake)?;
         check(&live, &actual, &before)?;
-        edit.apply(&Snapshot::new(&live, &actual))?;
+        edit.apply(&Snapshot {
+            previous_alarm_limit: known.previous_alarm_limit,
+            original_alarm_limit: known.original_alarm_limit,
+            ..Snapshot::new(&live, &actual)
+        })?;
         device
             .write_settings(&after)
-            .map_err(|e| format!("{} {e}", uncertain()))?;
+            .map_err(|e| format!("{} {e}", unsure()))?;
         fs::rename(pending, dir.join(format!("{stem}.bin")))
-            .map_err(|e| format!("{} {e}", uncertain()))?;
+            .map_err(|e| format!("{} {e}", unsure()))?;
         thread::sleep(coldplate_device::octo::SAVE_DELAY);
-        let verify = |device: &mut D5Next| {
-            let (live, actual) = read(device, &found, &awake).map_err(|_| uncertain())?;
-            check(&live, &actual, &after).map_err(|_| uncertain())?;
-            Snapshot::new(&live, &actual)
-                .check_coolant(&actual)
-                .map_err(|e| format!("{} {e}", uncertain()))?;
+        let verify = |device: &mut D5Next, before_save: bool| {
+            let (live, actual) = read(device, &found, &awake).map_err(|_| unsure())?;
+            check(&live, &actual, &after).map_err(|_| unsure())?;
+            let state = Snapshot::new(&live, &actual);
+            if group == Group::AlarmLimit {
+                state.check_alarm_state(&actual).and_then(|coolant| {
+                    if before_save {
+                        Snapshot::check_alarm_margin(
+                            coolant,
+                            before.alarm_coolant_limit_centidegrees(),
+                            actual.alarm_coolant_limit_centidegrees(),
+                        )?;
+                    }
+                    Ok(())
+                })
+            } else {
+                state.check_coolant(&actual).map(|_| ())
+            }
+            .map_err(|e| format!("{} {e}", unsure()))?;
             Ok::<_, String>((live, actual))
         };
-        verify(&mut device)?;
-        device.save().map_err(|e| format!("{} {e}", uncertain()))?;
-        verify(&mut device)?
+        verify(&mut device, true)?;
+        device.save().map_err(|e| format!("{} {e}", unsure()))?;
+        verify(&mut device, false)?
     } else {
         (status, current)
     };
     let mut snapshot = Snapshot::new(&status, &current);
-    let undo = |group: Group| {
-        let stem = group.stem();
-        ["bin", "pending"].into_iter().find_map(|ext| {
-            previous(
-                &fs::read(dir.join(format!("{stem}.{ext}"))).ok()?,
-                &current,
-                group,
-            )
-        })
-    };
-    snapshot.previous = undo(Group::Calibration).map(|old| old.coolant_correction_centidegrees());
-    if let Some(old) = undo(Group::Fan) {
-        snapshot.previous_fan = fan_changes(&current, &old);
-    }
-    if let Some(old) = undo(Group::Lighting) {
-        snapshot.previous_lighting = Lighting::recovery(&current, &old);
-    }
-    if let Some(old) = fs::read(dir.join("original.bin"))
-        .ok()
-        .and_then(|bytes| Settings::from_report(&bytes).ok())
-    {
-        snapshot.original = Some(old.coolant_correction_centidegrees());
-        snapshot.original_fan = fan_changes(&current, &old);
-        snapshot.original_lighting = Lighting::recovery(&current, &old);
-    }
+    recall(&dir, &current, &mut snapshot);
     Ok(Review { found, snapshot })
 }
 
@@ -483,6 +538,52 @@ mod tests {
     use super::*;
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::d5next::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
+
+    #[test]
+    fn alarm_undo_keeps_the_latest_matching_pair_across_failed_writes() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("demo");
+        fs::create_dir(&dir).unwrap();
+        let pending = dir.join("alarm.pending");
+        let saved = dir.join("alarm.bin");
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        bytes[0x324..0x326].copy_from_slice(&4500_i16.to_be_bytes());
+        seal_report(&mut bytes);
+        let current = Settings::from_report(&bytes).unwrap();
+        let pair = |limit| {
+            let from = current.with_alarm_limit(limit).unwrap();
+            [from.as_report(), current.as_report()].concat()
+        };
+        let recalled = || {
+            let mut snapshot = Snapshot::new(&Status::default(), &current);
+            snapshot.firmware = 1019;
+            snapshot.alarms = Some(0);
+            snapshot.coolant = Some(3200);
+            recall(&dir, &current, &mut snapshot);
+            snapshot
+        };
+        fs::write(&saved, pair(4000)).unwrap();
+        fs::write(&pending, pair(5000)).unwrap();
+        let snapshot = recalled();
+        assert_eq!(snapshot.previous_alarm_limit, Some(5000));
+        let next = current.with_alarm_limit(4700).unwrap();
+        keep(
+            root.path(),
+            "demo",
+            Group::AlarmLimit,
+            &pending,
+            &current,
+            &next,
+        )
+        .unwrap();
+        assert_eq!(fs::read(&saved).unwrap(), pair(5000));
+        assert_eq!(recalled().previous_alarm_limit, Some(5000));
+        let previous = coldplate_ipc::d5next::LimitSource::Previous;
+        snapshot.alarm_limit(5000, previous).unwrap();
+        fs::remove_file(saved).unwrap();
+        assert!(recalled().alarm_limit(5000, previous).is_err());
+    }
 
     #[test]
     fn undo_only_offers_the_offset_from_a_matching_pair_of_reports() {
@@ -548,5 +649,80 @@ mod tests {
         assert_eq!(previous(&pair, &after, Group::Calibration), None);
         seal_report(&mut pair[..SETTINGS_REPORT_LEN]);
         assert_eq!(previous(&pair, &after, Group::Calibration), None);
+    }
+
+    #[test]
+    fn alarm_limit_undo_stays_apart_from_the_other_groups() {
+        let mut report = [0; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[0x324..0x326].copy_from_slice(&7000_i16.to_be_bytes());
+        seal_report(&mut report);
+        let before = Settings::from_report(&report).unwrap();
+        let after = before.with_alarm_limit(4000).unwrap();
+        let pair = [before.as_report(), after.as_report()].concat();
+        assert_eq!(
+            previous(&pair, &after, Group::AlarmLimit),
+            Some(before.clone())
+        );
+        assert_eq!(previous(&pair, &after, Group::Calibration), None);
+        assert_eq!(previous(&pair, &before, Group::AlarmLimit), None);
+        assert_eq!(
+            previous(
+                &pair,
+                &after.with_alarm_limit(4100).unwrap(),
+                Group::AlarmLimit
+            ),
+            None
+        );
+        let mut unknown = after.as_report().to_vec();
+        unknown[0x322] ^= 1;
+        seal_report(&mut unknown);
+        assert_eq!(
+            previous(
+                &pair,
+                &Settings::from_report(&unknown).unwrap(),
+                Group::AlarmLimit
+            ),
+            None
+        );
+        let calibrated = after.with_offset(75).unwrap();
+        assert_eq!(
+            previous(&pair, &calibrated, Group::AlarmLimit),
+            Some(before)
+        );
+        let offsets = [after.as_report(), calibrated.as_report()].concat();
+        assert_eq!(
+            previous(&offsets, &calibrated, Group::Calibration),
+            Some(after.clone())
+        );
+        assert_eq!(previous(&offsets, &calibrated, Group::AlarmLimit), None);
+        assert_eq!(
+            previous(
+                &offsets,
+                &calibrated.with_alarm_limit(4500).unwrap(),
+                Group::Calibration
+            ),
+            Some(after.clone())
+        );
+        let mut fan = after.clone();
+        fan.set_fan(FanField::Power, 5150).unwrap();
+        let fans = [after.as_report(), fan.as_report()].concat();
+        assert_eq!(
+            previous(&fans, &fan.with_alarm_limit(4500).unwrap(), Group::Fan),
+            Some(after.clone())
+        );
+        let mut light = Lighting::from(&after);
+        light.enabled = false;
+        light.brightness = 157;
+        let dim = light.apply_to(&after).unwrap();
+        let lights = [after.as_report(), dim.as_report()].concat();
+        assert_eq!(
+            previous(
+                &lights,
+                &dim.with_alarm_limit(4500).unwrap(),
+                Group::Lighting
+            ),
+            Some(after)
+        );
     }
 }
