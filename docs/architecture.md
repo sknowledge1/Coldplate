@@ -29,6 +29,13 @@ pass those events on.
 A full queue blocks socket readers and returns busy to the web page.
 A lost reply leaves the change unconfirmed.
 
+The service records when it receives an OCTO edit, before waiting for
+queue space. A disconnect or a successful open cancels earlier edits,
+even if the serial and both reports match. This covers the socket, web
+page, Home Assistant commands, tray profile changes and hotkeys. Other
+controllers keep their own queues. Saves for edits already applied follow
+the rules below.
+
 | OCTO state | Service response |
 |---|---|
 | New hidraw node | Listen read-only. Require a status of at least 327 bytes and firmware ≥1000 before claiming bulk USB, querying firmware and reading settings. |

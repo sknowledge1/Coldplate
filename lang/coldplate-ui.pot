@@ -12121,6 +12121,10 @@ msgstr ""
 msgid "The OCTO can start again with other settings than its active profile, for example after the computer was switched off, or be given other settings by another program. Coldplate notes it in the event log either way."
 msgstr ""
 
+#: crates/coldplate-engine/src/session.rs
+msgid "The OCTO connection changed while this request was waiting. Check the device and try again."
+msgstr ""
+
 #. the title of a notification
 #: crates/coldplate-engine/src/session.rs
 msgid "The OCTO does not take software sensor values"

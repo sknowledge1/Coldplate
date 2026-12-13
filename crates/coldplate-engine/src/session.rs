@@ -142,6 +142,12 @@ impl Outcome {
     }
 }
 
+pub(crate) fn octo_changed_message() -> String {
+    tr(
+        "The OCTO connection changed while this request was waiting. Check the device and try again.",
+    )
+}
+
 pub struct Session {
     config: Config,
     config_path: Option<PathBuf>,
@@ -154,6 +160,7 @@ pub struct Session {
         coldplate_proto::quadro::SoftwareValues,
     )>,
     device: Option<Device>,
+    octo_changed: Option<Instant>,
     device_problem: Option<(String, ProblemKind)>,
     problems_noted: HashSet<(PathBuf, std::mem::Discriminant<ProblemKind>)>,
     listening: Listening,
@@ -599,6 +606,7 @@ impl Session {
             newer_settings: None,
             folders,
             device: None,
+            octo_changed: None,
             history: VecDeque::new(),
             scales: scales::Scales::default(),
             parked_saves: HashMap::new(),
@@ -2907,12 +2915,14 @@ impl Session {
         self.home_assistant_connected();
         self.break_speed_runs();
         self.refresh_scales();
+        self.octo_changed = Some(Instant::now());
         Ok(self.device_events())
     }
 
     pub fn disconnected(&mut self) -> Vec<Event> {
         self.park_save();
         self.device = None;
+        self.octo_changed = Some(Instant::now());
         self.screen = screen::Screen::default();
         self.sound = sound::Sound::default();
         self.forget_until = None;
@@ -3633,7 +3643,53 @@ impl Session {
         port: Option<&mut dyn Port>,
         now: Instant,
     ) -> Outcome {
-        self.handle_from(0, request, port, now)
+        self.handle_from(0, request, port, None, now)
+    }
+
+    pub(crate) fn octo_changed_since(&self, queued: Instant) -> bool {
+        self.octo_changed.is_some_and(|changed| queued <= changed)
+    }
+
+    fn targets_octo(&self, request: &Request) -> bool {
+        match request {
+            Request::SetSpeedScale { key, .. } => key.starts_with("octo/"),
+            Request::RunAction { index } => self
+                .config
+                .play
+                .actions
+                .get(*index as usize)
+                .is_some_and(|action| matches!(action.action, Action::SwitchProfile { .. })),
+            Request::SetSettings { .. }
+            | Request::ApplyOcto { .. }
+            | Request::WriteSettings { .. }
+            | Request::SetName { .. }
+            | Request::SetSoftwareSensor { .. }
+            | Request::SetSoftwareSensorScale { .. }
+            | Request::SetDeviceDescription { .. }
+            | Request::SaveProfile { .. }
+            | Request::SwitchProfile { .. }
+            | Request::RenameProfile { .. }
+            | Request::CopyFanToProfiles { .. }
+            | Request::SetGlobalProfiles { .. }
+            | Request::RemoveGlobalProfile { .. }
+            | Request::SwitchGlobalProfile { .. }
+            | Request::PressHotkey { .. }
+            | Request::MarkPump { .. }
+            | Request::KeepDeviceSettings
+            | Request::ReadState
+            | Request::ConfirmState { .. }
+            | Request::ResolveAlarm { .. }
+            | Request::ForgetAlarms { .. }
+            | Request::SetOverride { .. }
+            | Request::SetStripOverride { .. }
+            | Request::LinkStripOverride { .. }
+            | Request::LinkOverride { .. }
+            | Request::SetScreenArea { .. }
+            | Request::ShareScreen { .. }
+            | Request::SetSoundSource { .. }
+            | Request::SetSoundInput { .. } => true,
+            _ => false,
+        }
     }
 
     pub fn handle_from(
@@ -3641,8 +3697,16 @@ impl Session {
         client: u64,
         request: Request,
         port: Option<&mut dyn Port>,
+        queued: Option<Instant>,
         now: Instant,
     ) -> Outcome {
+        if queued.is_some_and(|at| self.octo_changed_since(at)) && self.targets_octo(&request) {
+            let message = octo_changed_message();
+            if client == 0 {
+                self.note(&message);
+            }
+            return Outcome::failed(message);
+        }
         let mut outcome = self.answer_request(client, request, port, now);
         if let Some(event) = self.stop_unused_screen() {
             outcome.broadcast.push(event);
@@ -6776,6 +6840,71 @@ mod tests {
     }
 
     #[test]
+    fn queued_edits_expire_even_when_the_same_octo_reopens_with_identical_reports() {
+        let mut f = fixture();
+        let rename = reviewed(
+            &f,
+            Change::Rename {
+                changes: vec![("fan8".into(), "Rear".into())],
+            },
+        );
+        let queued = f.start;
+        f.session.connected(&mut f.port, octo()).unwrap();
+        let now = Instant::now();
+        for request in [rename.clone(), set("fan8.power", 500)] {
+            let refused = f
+                .session
+                .handle_from(1, request, Some(&mut f.port), Some(queued), now);
+            assert!(matches!(refused.reply.as_slice(), [Event::Failed { .. }]));
+        }
+        f.session.tick(Some(&mut f.port), now + SAVE_DELAY).unwrap();
+        assert!(f.port.log.is_empty());
+
+        let fresh = now + SAVE_DELAY;
+        let done = f
+            .session
+            .handle_from(1, rename, Some(&mut f.port), Some(fresh), fresh);
+        assert!(done.reply.contains(&Event::Done));
+        assert_eq!(f.port.log, ["write names", "save"]);
+    }
+
+    #[test]
+    fn a_queued_sensor_feed_cannot_follow_a_disconnect() {
+        let mut f = fixture();
+        let feed = Request::SetSoftwareSensor {
+            sensor: 1,
+            source: Some("hwmon/cpu/temp1".into()),
+        };
+        f.session.disconnected();
+        let refused = f
+            .session
+            .handle_from(1, feed.clone(), None, Some(f.start), Instant::now());
+        assert!(matches!(refused.reply.as_slice(), [Event::Failed { .. }]));
+        assert!(f.session.config.software_sensors[0].is_none());
+
+        let queued = Instant::now();
+        let mut other = FakePort::new();
+        let second = DeviceInfo {
+            serial: "12345-00099".into(),
+            ..octo()
+        };
+        f.session.connected(&mut other, second).unwrap();
+        let now = Instant::now();
+        let refused = f
+            .session
+            .handle_from(1, feed.clone(), Some(&mut other), Some(queued), now);
+        assert!(matches!(refused.reply.as_slice(), [Event::Failed { .. }]));
+        assert!(f.session.config.software_sensors[0].is_none());
+        assert!(other.log.is_empty());
+
+        let done = f
+            .session
+            .handle_from(1, feed, Some(&mut other), Some(now), now);
+        assert!(done.reply.contains(&Event::Done));
+        assert_eq!(other.log, ["write names", "save"]);
+    }
+
+    #[test]
     fn queued_edits_leave_time_for_software_sensor_packets_and_the_sleep_save() {
         use crate::server::{self, Command};
         use crate::sleep::Sleep;
@@ -6786,6 +6915,7 @@ mod tests {
         for edit in 1..=42 {
             assert!(sender.send(Command::Request {
                 client: 1,
+                queued: f.start,
                 request: set("fan8.power", 500 + edit),
             }));
         }
@@ -6811,10 +6941,17 @@ mod tests {
                 due += Duration::from_secs(1);
             }
             inbox.batch(now, last, |command| {
-                let Command::Request { request, .. } = command else {
+                let Command::Request {
+                    client,
+                    request,
+                    queued,
+                } = command
+                else {
                     panic!()
                 };
-                let outcome = f.session.handle(request, Some(&mut f.port), now);
+                let outcome =
+                    f.session
+                        .handle_from(client, request, Some(&mut f.port), Some(queued), now);
                 assert!(outcome.reply.contains(&Event::Done));
                 edits += 1;
                 assert_eq!(fan8_power(&f.port), 500 + edits);
@@ -6829,6 +6966,7 @@ mod tests {
 
         assert!(sender.send(Command::Request {
             client: 1,
+            queued: now,
             request: set("fan8.power", 600)
         }));
         assert!(sender.send(Command::Sleep(Sleep::Going(None))));
@@ -9267,6 +9405,50 @@ mod tests {
             name: name.into(),
             value,
             alarm_now,
+        }
+    }
+
+    #[test]
+    fn a_web_edit_queued_before_reconnect_never_reaches_the_new_connection() {
+        use crate::web::{Web, WebRequest};
+
+        let web = Web::none();
+        for serial in ["12345-00042", "12345-00099"] {
+            let mut f = fixture();
+            let edit = Ask::Fan {
+                fan: 8,
+                key: "power".into(),
+                value: 500,
+            };
+            let queued = Instant::now();
+            let pending = WebRequest::Page(edit.clone(), queued);
+            f.session.disconnected();
+            let mut port = FakePort::new();
+            let info = DeviceInfo {
+                serial: serial.into(),
+                ..octo()
+            };
+            f.session.connected(&mut port, info).unwrap();
+
+            let now = Instant::now();
+            let (_, reply) = web.answer_request(&mut f.session, pending, Some(&mut port), now);
+            let refused: serde_json::Value = serde_json::from_str(&reply).unwrap();
+            assert_eq!(refused["ok"], false, "{reply}");
+            assert!(refused["error"].is_string(), "{reply}");
+            let fresh = now + SAVE_DELAY;
+            f.session.tick(Some(&mut port), fresh).unwrap();
+            assert!(port.log.is_empty(), "{:?}", port.log);
+
+            let (_, reply) = web.answer_request(
+                &mut f.session,
+                WebRequest::Page(edit, fresh),
+                Some(&mut port),
+                fresh,
+            );
+            let accepted: serde_json::Value = serde_json::from_str(&reply).unwrap();
+            assert_eq!(accepted["ok"], true, "{reply}");
+            assert_eq!(port.log, ["write settings"]);
+            assert_eq!(fan8_power(&port), 500);
         }
     }
 
