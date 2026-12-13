@@ -84,6 +84,7 @@ tools/dev cargo clippy --workspace --all-targets -- -D warnings
 tools/dev cargo test --workspace
 python3 tools/extract-texts.py --check --lint
 python3 tools/lint-comments.py
+python3 tools/lint-size.py
 python3 tools/lint-docs.py          # if you changed a .md file
 tools/dev cargo +nightly fuzz run <target> -- -max_total_time=240  # if you changed code a fuzz target runs
 ```
@@ -99,6 +100,8 @@ tools/dev cargo +nightly fuzz run <target> -- -max_total_time=240  # if you chan
 - **No comments,** except `// i18n:` notes for translators and
   `// SAFETY:` notes. Command help is written as clap attributes.
   `tools/lint-comments.py` refuses the rest.
+- **Long files:** split a source file that outgrows its line budget in
+  `tools/lint-size.py`, or raise the budget.
 - **Trying the window:** `target/release/coldplate --demo` uses a made-up
   device; `--snapshot file.png --page fans --zoom 150 --design light`
   saves a page as a picture and exits. Without `--demo` the window uses

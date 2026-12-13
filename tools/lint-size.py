@@ -1,0 +1,299 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path, PurePosixPath
+
+ROOT = Path(__file__).resolve().parent.parent
+SELF = "tools/lint-size.py"
+DEFAULT_BUDGET = 1000
+STEP = 100
+SLACK = 200
+SOURCES = {"crates/": {".rs", ".slint"}, "fuzz/": {".rs", ".slint"}, "tools/": {".py", ".sh", ".bash"}}
+SCRIPT = re.compile(r"#!.*\b(?:python3?|(?:ba)?sh)\b")
+BUDGETS = {
+    "crates/coldplate-device/src/aquaero.rs": 1100,
+    "crates/coldplate-engine/src/aquaero/edits.rs": 1200,
+    "crates/coldplate-engine/src/host.rs": 2600,
+    "crates/coldplate-engine/src/server.rs": 2400,
+    "crates/coldplate-engine/src/session.rs": 9300,
+    "crates/coldplate-engine/src/session/assistant.rs": 1100,
+    "crates/coldplate-engine/src/web.rs": 1200,
+    "crates/coldplate-engine/src/web/api.rs": 1600,
+    "crates/coldplate-ipc/src/aquaero.rs": 2300,
+    "crates/coldplate-ipc/src/graph.rs": 1500,
+    "crates/coldplate-ipc/src/highflow.rs": 1200,
+    "crates/coldplate-ipc/src/lib.rs": 1900,
+    "crates/coldplate-ipc/src/play.rs": 1300,
+    "crates/coldplate-proto/src/aquaero.rs": 2900,
+    "crates/coldplate-proto/src/octo/rgbpx.rs": 1200,
+    "crates/coldplate-ui/src/controller.rs": 3000,
+    "crates/coldplate-ui/src/controller/aquaero.rs": 2200,
+    "crates/coldplate-ui/src/controller/data.rs": 2600,
+    "crates/coldplate-ui/src/controller/pages.rs": 3500,
+    "crates/coldplate-ui/src/controller/play.rs": 2800,
+    "crates/coldplate-ui/src/controller/rgbpx.rs": 1500,
+    "crates/coldplate-ui/src/controller/settings.rs": 3900,
+    "crates/coldplate-ui/src/demo.rs": 2600,
+    "crates/coldplate-ui/src/logchart.rs": 1400,
+    "crates/coldplate-ui/src/main.rs": 1400,
+    "crates/coldplate-ui/src/pages/model.rs": 1400,
+    "crates/coldplate-ui/src/pages/sensor_import.rs": 1200,
+    "crates/coldplate-ui/ui/app-pages.slint": 1700,
+    "crates/coldplate-ui/ui/app.slint": 1600,
+    "crates/coldplate-ui/ui/fans-page.slint": 1800,
+    "crates/coldplate-ui/ui/log-pages.slint": 1100,
+    "crates/coldplate-ui/ui/overview-page.slint": 1200,
+    "crates/coldplate-ui/ui/play-pages.slint": 1200,
+    "crates/coldplate-ui/ui/state.slint": 1500,
+    "crates/coldplate-ui/ui/widgets.slint": 1700,
+    "crates/coldplatectl/src/aquaero.rs": 1400,
+    "crates/coldplatectl/src/main.rs": 4000,
+    "crates/coldplatectl/src/quadro.rs": 1300,
+    "tools/extract-texts.py": 1100,
+    "tools/lint-comments.py": 1500,
+}
+TABLE = re.compile(r"^BUDGETS = \{\n.*?^\}\n", re.M | re.S)
+SPLIT = f"split the file, or raise its budget with {SELF} --write"
+DROP = f"drop its entry with {SELF} --write"
+LOWER = f"lower its budget with {SELF} --write"
+
+
+def counted(root, name):
+    folder = next((folder for folder in SOURCES if name.startswith(folder)), None)
+    path = root / name
+    if folder is None or not path.is_file() or path.is_symlink():
+        return False
+    suffix = PurePosixPath(name).suffix
+    if suffix or folder != "tools/":
+        return suffix in SOURCES[folder]
+    with path.open("rb") as file:
+        return bool(SCRIPT.match(file.readline(200).decode("utf-8", "replace")))
+
+
+def lines(path):
+    data = path.read_bytes()
+    return data.count(b"\n") + (1 if data and not data.endswith(b"\n") else 0)
+
+
+def known(root):
+    command = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
+    listed = subprocess.run(command, cwd=root, capture_output=True, text=True, check=True)
+    return sorted({name for name in listed.stdout.split("\0") if name})
+
+
+def measure(root, names):
+    return {name: lines(root / name) for name in names if counted(root, name)}
+
+
+def judge(names, counts, budgets):
+    problems = []
+    for name in sorted(names):
+        count, budget = counts.get(name), budgets.get(name)
+        if count is None:
+            if budget is not None:
+                problems.append(f"{name}: listed with a budget of {budget}, but no such source file; {DROP}")
+        elif budget is None:
+            if count > DEFAULT_BUDGET:
+                problems.append(f"{name}: {count} lines, over the default budget of {DEFAULT_BUDGET}; {SPLIT}")
+        elif count <= DEFAULT_BUDGET:
+            problems.append(
+                f"{name}: {count} lines, within the default budget of {DEFAULT_BUDGET}, "
+                f"but listed with {budget}; {DROP}"
+            )
+        elif count > budget:
+            problems.append(f"{name}: {count} lines, over its budget of {budget}; {SPLIT}")
+        elif budget - count >= SLACK:
+            problems.append(f"{name}: {count} lines, {budget - count} under its budget of {budget}; {LOWER}")
+    return problems
+
+
+def table(counts):
+    return {name: count // STEP * STEP + STEP for name, count in sorted(counts.items()) if count > DEFAULT_BUDGET}
+
+
+def rendered(budgets):
+    rows = "".join(f"    {json.dumps(name, ensure_ascii=False)}: {budget},\n" for name, budget in budgets.items())
+    return f"BUDGETS = {{\n{rows}}}\n"
+
+
+def rewrite(path, budgets):
+    source = path.read_text(encoding="utf-8")
+    written, found = TABLE.subn(lambda _: rendered(budgets), source, count=1)
+    if not found:
+        raise ValueError(f"no BUDGETS table in {path}")
+    if written == source:
+        return False
+    path.write_text(written, encoding="utf-8")
+    return True
+
+
+def made_up():
+    return {
+        ".gitignore": "ignored/\n",
+        "crates/a/ignored/big.rs": "x\n" * 5000,
+        "crates/a/notes.md": "x\n" * 5000,
+        "crates/a/src/exact.rs": "x\n" * 1000,
+        "crates/a/src/grown.rs": "x\n" * 1249 + "x",
+        "crates/a/src/listed.rs": "x\n" * 1500,
+        "crates/a/src/loose.rs": "x\n" * 1290,
+        "crates/a/src/over.slint": "x\n" * 1520,
+        "crates/a/src/split.rs": "x\n" * 1000,
+        "crates/a/src/tight.rs": "x\n" * 1301,
+        "docs/far.rs": "x\n" * 5000,
+        "fuzz/fuzz_targets/edge.rs": "x\n" * 1300,
+        "tools/data.json": "x\n" * 5000,
+        "tools/run": "#!/bin/sh\n" + "true\n" * 1000,
+        "tools/text": "x\n" * 5000,
+    }
+
+
+TRIED = {
+    "crates/a/src/gone.rs": 2000,
+    "crates/a/src/listed.rs": 1500,
+    "crates/a/src/loose.rs": 1500,
+    "crates/a/src/over.slint": 1500,
+    "crates/a/src/split.rs": 1300,
+    "crates/a/src/tight.rs": 1500,
+    "fuzz/fuzz_targets/edge.rs": 1500,
+}
+FOUND = [
+    "crates/a/src/gone.rs: listed with a budget of 2000, but no such source file; drop",
+    "crates/a/src/grown.rs: 1250 lines, over the default budget of 1000; split",
+    "crates/a/src/loose.rs: 1290 lines, 210 under its budget of 1500; lower",
+    "crates/a/src/over.slint: 1520 lines, over its budget of 1500; split",
+    "crates/a/src/split.rs: 1000 lines, within the default budget of 1000, but listed with 1300; drop",
+    "fuzz/fuzz_targets/edge.rs: 1300 lines, 200 under its budget of 1500; lower",
+    "tools/run: 1001 lines, over the default budget of 1000; split",
+]
+WRITTEN = {
+    "crates/a/src/grown.rs": 1300,
+    "crates/a/src/listed.rs": 1600,
+    "crates/a/src/loose.rs": 1300,
+    "crates/a/src/over.slint": 1600,
+    "crates/a/src/tight.rs": 1400,
+    "fuzz/fuzz_targets/edge.rs": 1400,
+    "tools/run": 1100,
+}
+
+
+def self_test():
+    failed = []
+    environment = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    target = ROOT / "target"
+    target.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="lint-size-", dir=target) as folder:
+        root = Path(folder)
+        subprocess.run(["git", "init", "-q", folder], check=True, env=environment)
+        for name, text in made_up().items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(text, encoding="utf-8")
+        copy = root / SELF
+        source = TABLE.sub(lambda _: rendered(TRIED), Path(__file__).read_text(encoding="utf-8"), count=1)
+        copy.write_text(source, encoding="utf-8")
+
+        def expect(arguments, code, wanted):
+            done = subprocess.run(
+                [sys.executable, copy, *arguments], cwd=root, capture_output=True, text=True, env=environment
+            )
+            got = done.stdout.splitlines()
+            if done.returncode != code or len(got) != len(wanted) or not all(
+                line.startswith(start) for line, start in zip(got, wanted)
+            ):
+                failed.append(
+                    f"{' '.join(arguments) or 'the whole tree'}: wanted exit {code} and {wanted}, "
+                    f"got exit {done.returncode} and {got} {done.stderr.strip()}"
+                )
+
+        expect([], 1, FOUND)
+        partial = ["crates/a/src/over.slint", "crates/a/src/listed.rs", "crates/a/src/gone.rs", "docs/far.rs"]
+        expect(partial, 1, [FOUND[0], FOUND[3]])
+        expect(["crates/a/src/nothing.rs"], 2, [])
+        expect(["--write", "crates/a/src/over.slint"], 2, [])
+        expect(["--write"], 0, [f"{SELF}: wrote {len(WRITTEN)} budget(s)"])
+        written = copy.read_text(encoding="utf-8")
+        if TABLE.search(written).group(0) != rendered(WRITTEN):
+            failed.append(f"--write: wanted {rendered(WRITTEN)}, got {TABLE.search(written).group(0)}")
+        if TABLE.sub("", written) != TABLE.sub("", source):
+            failed.append("--write: changed more than the table")
+        expect([], 0, ["10 file(s): fine"])
+        expect(["--write"], 0, [f"{SELF}: {len(WRITTEN)} budget(s), unchanged"])
+        if copy.read_text(encoding="utf-8") != written:
+            failed.append("--write: a second run changed the file")
+    for line in failed:
+        print(line, file=sys.stderr)
+    if failed:
+        return 1
+    print("the self-test passed: four failures, a partial run and --write on a made-up tree")
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=(
+            "Gives each source file a budget of lines, so that growth is a decision: Rust and Slint under "
+            f"crates/ and fuzz/, Python and shell under tools/. A file has {DEFAULT_BUDGET} lines unless "
+            f"BUDGETS in {SELF} lists it with its count rounded up to the next {STEP}. Fails when a file is "
+            "over its budget, and when an entry is out of date: its file is gone, within the default, or "
+            f"{SLACK} or more lines under its budget. Prints each problem and exits with 1."
+        )
+    )
+    parser.add_argument("files", nargs="*", type=Path, help="check only these; left out, every file git knows or would add")
+    parser.add_argument(
+        "--write",
+        action="store_true",
+        help=f"rewrite BUDGETS in {SELF} from every file git knows or would add, and exit",
+    )
+    parser.add_argument("--self-test", action="store_true", help="try the lint on a made-up tree and exit")
+    arguments = parser.parse_args()
+    if arguments.self_test:
+        return self_test()
+    if arguments.write and arguments.files:
+        parser.error("--write reads the whole tree; give no files")
+
+    try:
+        everything = known(ROOT)
+    except subprocess.CalledProcessError as error:
+        print(f"lint-size: git failed: {error.stderr.strip()}", file=sys.stderr)
+        return 2
+    if arguments.write:
+        budgets = table(measure(ROOT, everything))
+        try:
+            changed = rewrite(Path(__file__).resolve(), budgets)
+        except ValueError as error:
+            print(f"lint-size: {error}", file=sys.stderr)
+            return 2
+        print(f"{SELF}: wrote {len(budgets)} budget(s)" if changed else f"{SELF}: {len(budgets)} budget(s), unchanged")
+        return 0
+
+    if arguments.files:
+        names = []
+        for path in arguments.files:
+            try:
+                name = path.resolve().relative_to(ROOT).as_posix()
+            except ValueError:
+                name = None
+            if name is None or not (path.is_file() or name in BUDGETS):
+                print(f"lint-size: not a file in the repository: {path}", file=sys.stderr)
+                return 2
+            names.append(name)
+        counts = measure(ROOT, names)
+    else:
+        counts = measure(ROOT, everything)
+        names = set(counts) | set(BUDGETS)
+    problems = judge(names, counts, BUDGETS)
+    for line in problems:
+        print(line)
+    if problems:
+        print(f"{len(problems)} problem(s)", file=sys.stderr)
+        return 1
+    print(f"{len(counts)} file(s): fine")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
