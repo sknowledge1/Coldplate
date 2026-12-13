@@ -995,6 +995,9 @@ impl Controller {
                 .global::<App>()
                 .set_can_edit_aquaero_shared_preset(false);
             window.global::<App>().set_can_edit_aquaero_target(false);
+            window
+                .global::<App>()
+                .set_can_edit_aquaero_shared_target(false);
             window.global::<App>().set_can_edit_aquaero_point(false);
             window
                 .global::<App>()
@@ -1231,6 +1234,9 @@ impl Controller {
                         );
                     window.global::<App>().set_can_edit_aquaero_target(
                         protocol >= coldplate_ipc::AQUAERO_TARGET_SINCE,
+                    );
+                    window.global::<App>().set_can_edit_aquaero_shared_target(
+                        protocol >= coldplate_ipc::AQUAERO_SHARED_TARGET_SINCE,
                     );
                     window.global::<App>().set_can_edit_aquaero_preset(
                         protocol >= coldplate_ipc::AQUAERO_PRESET_SINCE,

@@ -27,6 +27,8 @@ pub struct Snapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_target: Option<TargetChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_shared_target: Option<SharedTargetChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub temperatures: Option<[Option<i16>; 8]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_point: Option<PointChange>,
@@ -95,6 +97,22 @@ pub struct TargetEdit {
     pub review: u32,
     pub change: TargetChange,
     pub fan_only: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct SharedTargetChange {
+    pub outputs: [bool; OUTPUT_COUNT],
+    pub pid: u16,
+    pub hundredths: i16,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct SharedTargetEdit {
+    pub review: u32,
+    pub change: SharedTargetChange,
+    pub fans_only: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -376,6 +394,7 @@ impl Snapshot {
             previous_shared_preset: None,
             revision: None,
             previous_target: None,
+            previous_shared_target: None,
             previous_point: None,
             previous_point_temperature: None,
             temperatures: None,
@@ -408,7 +427,11 @@ impl Snapshot {
                     SettingsError::CurveAssignment
                 }
                 (Control::Pid { number: a, .. }, Control::Pid { number: b, .. }) if a == b => {
-                    SettingsError::TargetAssignment
+                    if shared {
+                        SettingsError::SharedTargetAssignment
+                    } else {
+                        SettingsError::TargetAssignment
+                    }
                 }
                 (Control::Preset { number: a, .. }, Control::Preset { number: b, .. })
                     if a == b =>
@@ -431,7 +454,11 @@ impl Snapshot {
             return Err(tr("No fan assigned"));
         }
         if shared && selected.iter().filter(|&&used| used).count() < 2 {
-            return Err(SettingsError::SharedPresetAssignment.to_string());
+            return Err(match expected {
+                Control::Pid { .. } => SettingsError::SharedTargetAssignment,
+                _ => SettingsError::SharedPresetAssignment,
+            }
+            .to_string());
         }
         if self.outputs.iter().enumerate().any(|(i, o)| match o.mode {
             Mode::Speed => selected[i],
@@ -455,7 +482,11 @@ impl Snapshot {
     }
 
     fn single_fan(&self, expected: Control) -> Result<u8, String> {
-        self.local_fans(expected, false)?
+        Self::fan_number(self.local_fans(expected, false)?)
+    }
+
+    fn fan_number(outputs: [bool; OUTPUT_COUNT]) -> Result<u8, String> {
+        outputs
             .iter()
             .position(|&used| used)
             .map(|i| (i + 1) as u8)
@@ -488,6 +519,14 @@ impl Snapshot {
     }
 
     pub fn target_output(&self, pid: u16) -> Result<u8, String> {
+        Self::fan_number(self.target_fans(pid, false)?)
+    }
+
+    pub fn shared_target_outputs(&self, pid: u16) -> Result<[bool; OUTPUT_COUNT], String> {
+        self.target_fans(pid, true)
+    }
+
+    fn target_fans(&self, pid: u16, shared: bool) -> Result<[bool; OUTPUT_COUNT], String> {
         let bank = self
             .controllers
             .as_ref()
@@ -498,11 +537,14 @@ impl Snapshot {
         else {
             return Err(tr("Choose an aquaero PID controller from 1 to 8."));
         };
-        let output = self.single_fan(Control::Pid {
-            number: pid,
-            source,
-            target,
-        })?;
+        let outputs = self.local_fans(
+            Control::Pid {
+                number: pid,
+                source,
+                target,
+            },
+            shared,
+        )?;
         if !target.is_some_and(|v| (TARGET_MIN..=TARGET_MAX).contains(&v)) {
             return Err(SettingsError::TargetValue.to_string());
         }
@@ -513,10 +555,28 @@ impl Snapshot {
             return Err(SettingsError::TargetSource.to_string());
         }
         self.check_input(source)?;
-        Ok(output)
+        Ok(outputs)
     }
 
-    fn check_input(&self, source: u16) -> Result<(), String> {
+    pub fn matches_shared_target(&self, change: SharedTargetChange, source: u16) -> bool {
+        let target = Some(change.hundredths);
+        let pid = change.pid;
+        self.controllers.as_ref().is_some_and(|bank| {
+            usize::from(pid)
+                .checked_sub(1)
+                .and_then(|i| bank.targets.get(i))
+                == Some(&Target { source, target })
+        }) && self.local_fans(
+            Control::Pid {
+                number: pid,
+                source,
+                target,
+            },
+            true,
+        ) == Ok(change.outputs)
+    }
+
+    pub fn check_input(&self, source: u16) -> Result<(), String> {
         if !self
             .temperatures
             .as_ref()
@@ -677,11 +737,34 @@ impl Snapshot {
         if change.output != output {
             return Err(SettingsError::TargetAssignment.to_string());
         }
-        if !(TARGET_MIN..=TARGET_MAX).contains(&change.hundredths) {
+        self.check_target_value(change.pid, change.hundredths)
+    }
+
+    pub fn check_shared_target(&self, edit: SharedTargetEdit) -> Result<(), String> {
+        if !edit.fans_only {
+            return Err(tr(
+                "Confirm that only the listed fans use this PID controller and the target is safe for all of them.",
+            ));
+        }
+        self.check_shared_target_change(edit.change)
+    }
+
+    pub fn check_shared_target_change(&self, change: SharedTargetChange) -> Result<(), String> {
+        if self.shared_target_outputs(change.pid)? != change.outputs {
+            return Err(SettingsError::SharedTargetAssignment.to_string());
+        }
+        self.check_target_value(change.pid, change.hundredths)
+    }
+
+    fn check_target_value(&self, pid: u16, hundredths: i16) -> Result<(), String> {
+        if !(TARGET_MIN..=TARGET_MAX).contains(&hundredths) {
             return Err(SettingsError::TargetValue.to_string());
         }
-        if matches!(self.outputs[usize::from(output - 1)].control, Control::Pid { target, .. } if target == Some(change.hundredths))
-        {
+        let bank = self
+            .controllers
+            .as_ref()
+            .ok_or_else(|| SettingsError::UnknownAssignment.to_string())?;
+        if bank.targets[usize::from(pid - 1)].target == Some(hundredths) {
             return Err(SettingsError::TargetUnchanged.to_string());
         }
         Ok(())
@@ -690,24 +773,50 @@ impl Snapshot {
     pub fn apply_target(&mut self, edit: TargetEdit) -> Result<TargetChange, String> {
         self.check_target(edit)?;
         let change = edit.change;
+        let outputs = std::array::from_fn(|i| i + 1 == usize::from(change.output));
+        Ok(TargetChange {
+            hundredths: self.replace_target(change.pid, change.hundredths, outputs)?,
+            ..change
+        })
+    }
+
+    pub fn apply_shared_target(
+        &mut self,
+        edit: SharedTargetEdit,
+    ) -> Result<SharedTargetChange, String> {
+        self.check_shared_target(edit)?;
+        let change = edit.change;
+        Ok(SharedTargetChange {
+            hundredths: self.replace_target(change.pid, change.hundredths, change.outputs)?,
+            ..change
+        })
+    }
+
+    fn replace_target(
+        &mut self,
+        number: u16,
+        hundredths: i16,
+        outputs: [bool; OUTPUT_COUNT],
+    ) -> Result<i16, String> {
         let bank = self
             .controllers
             .as_mut()
             .ok_or_else(|| SettingsError::UnknownAssignment.to_string())?;
-        let pid = &mut bank.targets[usize::from(change.pid - 1)];
+        let pid = &mut bank.targets[usize::from(number - 1)];
         let old = pid
             .target
             .ok_or_else(|| SettingsError::TargetValue.to_string())?;
-        pid.target = Some(change.hundredths);
-        self.outputs[usize::from(change.output - 1)].control = Control::Pid {
-            number: change.pid,
-            source: pid.source,
-            target: pid.target,
-        };
-        Ok(TargetChange {
-            hundredths: old,
-            ..change
-        })
+        pid.target = Some(hundredths);
+        for (fan, used) in self.outputs.iter_mut().zip(outputs) {
+            if used {
+                fan.control = Control::Pid {
+                    number,
+                    source: pid.source,
+                    target: pid.target,
+                };
+            }
+        }
+        Ok(old)
     }
 
     pub fn check_preset(&self, edit: PresetEdit) -> Result<(), String> {
@@ -1127,6 +1236,119 @@ mod tests {
         ] {
             assert!(parse_target(text, unit).is_err());
         }
+    }
+
+    #[test]
+    fn a_shared_target_binds_the_input_and_every_fan_before_apply_and_undo() {
+        let mut report = [0; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[1..3].copy_from_slice(&STRUCTURE_VERSION.to_be_bytes());
+        let outputs = [true, false, false, true];
+        for i in 0..12 {
+            let start = 0x21C + i * 20;
+            report[start..start + 2].fill(0xff);
+            if outputs.get(i) == Some(&true) {
+                report[start..start + 2].copy_from_slice(&0x0047u16.to_be_bytes());
+                report[start - 10..start - 8].copy_from_slice(&10000u16.to_be_bytes());
+            }
+        }
+        for start in [0x59c, 0x60c] {
+            report[start..start + 4].copy_from_slice(&[0, 7, 0x0d, 0xac]);
+        }
+        let settings = Settings::from_report(&report).unwrap();
+        let status = AquaeroStatus {
+            structure: STRUCTURE_VERSION,
+            firmware: 2104,
+            hardware: 5600,
+        };
+        let mut state = Snapshot::read(status, &settings).unwrap();
+        let change = SharedTargetChange {
+            outputs,
+            pid: 8,
+            hundredths: parse_target("90.51", true).unwrap(),
+        };
+        let edit = SharedTargetEdit {
+            review: 1,
+            change,
+            fans_only: true,
+        };
+        state.temperatures = Some([Some(3100); 8]);
+        assert!(state.check_shared_target(edit).is_err());
+        state.writable = true;
+        assert!(state.target_output(8).is_err());
+        assert_eq!(state.shared_target_outputs(8), Ok(outputs));
+        assert!(
+            state
+                .check_shared_target(SharedTargetEdit {
+                    fans_only: false,
+                    ..edit
+                })
+                .is_err()
+        );
+        for mask in 0..16 {
+            let outputs = std::array::from_fn(|i| (mask & (1 << i)) != 0);
+            let proposed = SharedTargetChange { outputs, ..change };
+            assert_eq!(
+                state.check_shared_target_change(proposed).is_ok(),
+                proposed == change
+            );
+        }
+        let original = state.clone();
+        for (pid, hundredths) in [(0, 500), (1, 500), (9, 500), (8, 99), (8, 3500), (8, 8001)] {
+            let change = SharedTargetChange {
+                pid,
+                hundredths,
+                ..change
+            };
+            assert!(
+                state
+                    .apply_shared_target(SharedTargetEdit { change, ..edit })
+                    .is_err()
+            );
+            assert_eq!(state, original);
+        }
+        let undo = state.apply_shared_target(edit).unwrap();
+        let written = settings
+            .with_shared_target(Model::Aquaero5, outputs, 8, 3251)
+            .unwrap();
+        let expected = Snapshot::read(status, &written).unwrap();
+        assert_eq!(state.outputs, expected.outputs);
+        assert_eq!(state.controllers, expected.controllers);
+        assert_eq!(undo.hundredths, 3500);
+        let restore = SharedTargetEdit {
+            change: undo,
+            ..edit
+        };
+        for missing in [None, Some(i16::MAX)] {
+            state.temperatures.as_mut().unwrap()[7] = missing;
+            assert!(state.matches_shared_target(change, 7));
+            assert!(!state.matches_shared_target(change, 6));
+            assert!(!state.matches_shared_target(undo, 7));
+            assert!(!state.matches_shared_target(
+                SharedTargetChange {
+                    outputs: [true; 4],
+                    ..change
+                },
+                7
+            ));
+            let before = state.clone();
+            assert!(state.apply_shared_target(restore).is_err());
+            assert_eq!(state, before);
+        }
+        state.temperatures = original.temperatures;
+        assert_eq!(state.apply_shared_target(restore).unwrap(), change);
+        assert_eq!(state, original);
+        let mut mismatch = state.clone();
+        mismatch.controllers.as_mut().unwrap().targets[7].source = 0;
+        assert!(mismatch.check_shared_target(edit).is_err());
+        state
+            .controllers
+            .as_mut()
+            .unwrap()
+            .aquabus
+            .as_mut()
+            .unwrap()[7] = state.outputs[0].control;
+        assert!(state.check_shared_target(edit).is_err());
     }
 
     #[test]

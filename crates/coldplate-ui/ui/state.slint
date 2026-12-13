@@ -654,6 +654,7 @@ export struct AquaeroSetup {
     change-result: string,
     target-choices: [string],
     target-numbers: [int],
+    shared-targets: [bool],
     review-source: string,
     undo-target: int,
     preset-choices: [string],
@@ -864,12 +865,14 @@ export global App {
     in property <bool> can-read-aquaero;
     in property <AquaeroSetup> aquaero-setup;
     in property <[string]> aquaero-feedback;
+    in property <string> aquaero-live-input;
     in-out property <int> aquaero-group;
     callback read-aquaero();
     in property <bool> can-edit-aquaero;
     in property <bool> can-edit-aquaero-point;
     in property <bool> can-edit-aquaero-point-temperature;
     in property <bool> can-edit-aquaero-target;
+    in property <bool> can-edit-aquaero-shared-target;
     in property <bool> can-edit-aquaero-preset;
     in property <bool> can-edit-aquaero-shared-preset;
     callback review-aquaero(output: int);

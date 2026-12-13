@@ -27,6 +27,9 @@ if [[ "$pages" == *other-device* ]]; then
     if [[ "$help" == *"--demo-aquaero shared-preset"* ]]; then
         pages+=" aquaero-shared-preset"
     fi
+    if [[ "$help" == *"--demo-aquaero shared-target"* ]]; then
+        pages+=" aquaero-shared-target"
+    fi
     if [[ "$help" == *"overview can show an aquaero"* ]]; then
         pages+=" aquaero-overview"
     fi
@@ -92,6 +95,7 @@ for page in $pages; do
         controllers) page=aquaero-controllers; args=(--page controllers --other 2 --size 1350x1230) ;;
         targets) page=aquaero-targets; args=(--page targets --other 2 --size 1350x1160) ;;
         aquaero-shared-preset) args=(--page presets --other 2 --demo-aquaero shared-preset --size 1350x1710) ;;
+        aquaero-shared-target) args=(--page targets --other 2 --demo-aquaero shared-target --size 1350x1270) ;;
         presets) page=aquaero-presets; args=(--page presets --other 2 --size 1350x1710) ;;
         aquaero-sensors) args=(--page sensors --other 2 --size 1350x1080) ;;
         aquaero-overview) args=(--page overview --other 2 --size 1350x910) ;;

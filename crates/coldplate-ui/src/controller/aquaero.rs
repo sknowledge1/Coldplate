@@ -1,7 +1,8 @@
 use coldplate_ipc::aquaero::{
     Control, Mode, ModeChange, ModeEdit, Output, PointChange, PointEdit, PointField, PresetChange,
-    PresetEdit, SharedPresetChange, SharedPresetEdit, Snapshot, TargetChange, TargetEdit,
-    parse_point_temperature, parse_preset, parse_target, software_state_name, source_name,
+    PresetEdit, SharedPresetChange, SharedPresetEdit, SharedTargetChange, SharedTargetEdit,
+    Snapshot, TargetChange, TargetEdit, parse_point_temperature, parse_preset, parse_target,
+    software_state_name, source_name,
 };
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{AquaeroStatus, Request};
@@ -210,6 +211,42 @@ fn shared_preset(snapshot: &Snapshot, preset: u16) -> bool {
         > 1
 }
 
+fn shared_target(snapshot: &Snapshot, pid: u16) -> bool {
+    if pid == 0 {
+        return snapshot.previous_shared_target.is_some();
+    }
+    snapshot
+        .outputs
+        .iter()
+        .filter(|o| matches!(o.control, Control::Pid { number, .. } if number == pid))
+        .count()
+        > 1
+}
+
+#[derive(Default)]
+struct ControllerChoices {
+    labels: Vec<SharedString>,
+    numbers: Vec<i32>,
+    shared: Vec<bool>,
+}
+
+impl ControllerChoices {
+    fn add(&mut self, number: u16, shared: bool, choice: Result<String, String>) -> String {
+        let label = match choice {
+            Ok(label) => label,
+            Err(reason) => return reason,
+        };
+        self.labels.push(label.into());
+        self.numbers.push(i32::from(number));
+        self.shared.push(shared);
+        if shared {
+            tr("Available for all listed fans")
+        } else {
+            tr("Available")
+        }
+    }
+}
+
 fn shared_fan_names(outputs: [bool; 4]) -> String {
     shared_fans(outputs)
         .map(|number| trf("Fan {0}", &[&number]))
@@ -388,8 +425,7 @@ fn stored_controllers(snapshot: &Snapshot, fahrenheit: bool, app: &App) -> Aquae
         })
         .or_else(|| bank.curves.iter().position(|c| c.source != u16::MAX))
         .unwrap_or(0);
-    let mut target_choices = Vec::<SharedString>::new();
-    let mut target_numbers = Vec::new();
+    let mut target_choices = ControllerChoices::default();
     let targets = bank
         .targets
         .iter()
@@ -406,15 +442,22 @@ fn stored_controllers(snapshot: &Snapshot, fahrenheit: bool, app: &App) -> Aquae
             if !app.get_can_edit_aquaero_target() {
                 return row(name, [source, value, outputs]);
             }
-            let state = match snapshot.target_output(number) {
-                Ok(output) => {
-                    target_choices
-                        .push(trf("PID {0} · Fan {1} · {2}", &[&number, &output, &value]).into());
-                    target_numbers.push(i32::from(number));
-                    tr("Available")
-                }
-                Err(reason) => reason,
+            let shared = shared_target(snapshot, number);
+            let choice = if shared {
+                snapshot.shared_target_outputs(number).and_then(|_| {
+                    if !app.get_can_edit_aquaero_shared_target() {
+                        return Err(tr(
+                            "Update the Coldplate service to change a shared aquaero PID target.",
+                        ));
+                    }
+                    Ok(trf("PID {0} · {1} · {2}", &[&number, &outputs, &value]))
+                })
+            } else {
+                snapshot
+                    .target_output(number)
+                    .map(|output| trf("PID {0} · Fan {1} · {2}", &[&number, &output, &value]))
             };
+            let state = target_choices.add(number, shared, choice);
             row(name, [source, value, outputs, state])
         })
         .collect::<Vec<_>>();
@@ -433,9 +476,7 @@ fn stored_controllers(snapshot: &Snapshot, fahrenheit: bool, app: &App) -> Aquae
             )
         })
         .collect::<Vec<_>>();
-    let mut preset_choices = Vec::<SharedString>::new();
-    let mut preset_numbers = Vec::new();
-    let mut shared_presets = Vec::new();
+    let mut preset_choices = ControllerChoices::default();
     let presets = bank
         .presets
         .iter()
@@ -466,19 +507,7 @@ fn stored_controllers(snapshot: &Snapshot, fahrenheit: bool, app: &App) -> Aquae
                     .preset_output(number)
                     .map(|output| trf("Preset {0} · Fan {1} · {2}", &[&number, &output, &value]))
             };
-            let state = match choice {
-                Ok(label) => {
-                    preset_choices.push(label.into());
-                    preset_numbers.push(i32::from(number));
-                    shared_presets.push(shared);
-                    if shared {
-                        tr("Available for all listed fans")
-                    } else {
-                        tr("Available")
-                    }
-                }
-                Err(reason) => reason,
-            };
+            let state = preset_choices.add(number, shared, choice);
             row(name, [value, outputs, state])
         })
         .collect::<Vec<_>>();
@@ -518,11 +547,12 @@ fn stored_controllers(snapshot: &Snapshot, fahrenheit: bool, app: &App) -> Aquae
         curves: curves.as_slice().into(),
         targets: targets.as_slice().into(),
         two_point: two_point.as_slice().into(),
-        target_choices: target_choices.as_slice().into(),
-        target_numbers: target_numbers.as_slice().into(),
-        preset_choices: preset_choices.as_slice().into(),
-        preset_numbers: preset_numbers.as_slice().into(),
-        shared_presets: shared_presets.as_slice().into(),
+        target_choices: target_choices.labels.as_slice().into(),
+        target_numbers: target_choices.numbers.as_slice().into(),
+        shared_targets: target_choices.shared.as_slice().into(),
+        preset_choices: preset_choices.labels.as_slice().into(),
+        preset_numbers: preset_choices.numbers.as_slice().into(),
+        shared_presets: preset_choices.shared.as_slice().into(),
         presets: presets.as_slice().into(),
         software: software.as_slice().into(),
         ..Default::default()
@@ -566,6 +596,7 @@ enum Edit {
     Preset(PresetEdit),
     SharedPreset(SharedPresetEdit),
     Target(TargetEdit),
+    SharedTarget { edit: SharedTargetEdit, source: u16 },
     Point(PointField, PointEdit),
 }
 
@@ -585,10 +616,11 @@ impl Edit {
                     && app.get_can_edit_aquaero_point()
                     && (field == PointField::Output || app.get_can_edit_aquaero_point_temperature())
             }
-            Self::Target(_) => {
+            Self::Target(_) | Self::SharedTarget { .. } => {
                 app.get_other_view() == DeviceView::Controllers
                     && app.get_aquaero_group() == 1
                     && app.get_can_edit_aquaero_target()
+                    && (matches!(self, Self::Target(_)) || app.get_can_edit_aquaero_shared_target())
             }
         }
     }
@@ -630,6 +662,9 @@ impl Edit {
                             target: target.target,
                         }
             }
+            Self::SharedTarget { edit, source } => {
+                snapshot.matches_shared_target(edit.change, source)
+            }
             Self::Preset(PresetEdit { change, .. }) => {
                 snapshot.preset_output(change.preset) == Ok(change.output)
                     && snapshot.outputs[usize::from(change.output) - 1].control
@@ -648,15 +683,18 @@ impl Edit {
     }
 
     fn failure(self, problem: String) -> String {
-        if let Self::SharedPreset(edit) = self {
-            let fans = shared_fan_names(edit.change.outputs);
-            trf("Check {0} now. {1}", &[&fans, &problem])
-        } else {
-            problem
-        }
+        let outputs = match self {
+            Self::SharedPreset(edit) => edit.change.outputs,
+            Self::SharedTarget { edit, .. } => edit.change.outputs,
+            _ => return problem,
+        };
+        trf(
+            "Check {0} now. {1}",
+            &[&shared_fan_names(outputs), &problem],
+        )
     }
 
-    fn result(self, fahrenheit: bool) -> String {
+    fn result(self, snapshot: &Snapshot, fahrenheit: bool) -> String {
         match self {
             Self::Mode(ModeEdit { change, .. }) => trf(
                 "Fan {0} now reads back as {1}. Check the fan speed in Live Readings.",
@@ -682,6 +720,22 @@ impl Edit {
                     &change.output,
                 ],
             ),
+            Self::SharedTarget { edit, source } => {
+                let change = edit.change;
+                let result = trf(
+                    "PID {0} reads back as {1}. Check {2} in Live Readings. The settings may change after a restart.",
+                    &[
+                        &change.pid,
+                        &degrees(source, change.hundredths, fahrenheit),
+                        &shared_fan_names(change.outputs),
+                    ],
+                );
+                if let Err(missing) = snapshot.check_input(source) {
+                    format!("{missing} {result}")
+                } else {
+                    result
+                }
+            }
             Self::Preset(PresetEdit { change, .. }) => trf(
                 "Preset {0} reads back as {1}. Check fan {2} in Live Readings. The settings may change after a restart.",
                 &[&change.preset, &percent(change.hundredths), &change.output],
@@ -735,6 +789,27 @@ fn undo_target(snapshot: &Snapshot) -> Option<TargetChange> {
     snapshot
         .previous_target
         .filter(|change| snapshot.check_target_change(*change).is_ok())
+}
+
+fn undo_shared_target(snapshot: &Snapshot) -> Option<SharedTargetChange> {
+    snapshot
+        .previous_shared_target
+        .filter(|change| snapshot.check_shared_target_change(*change).is_ok())
+}
+
+fn shared_target_change(
+    snapshot: &Snapshot,
+    pid: u16,
+    value: &str,
+    fahrenheit: bool,
+) -> Result<SharedTargetChange, String> {
+    let change = SharedTargetChange {
+        outputs: snapshot.shared_target_outputs(pid)?,
+        pid,
+        hundredths: parse_target(value, fahrenheit)?,
+    };
+    snapshot.check_shared_target_change(change)?;
+    Ok(change)
 }
 
 fn target_change(
@@ -791,7 +866,11 @@ fn preset_change(snapshot: &Snapshot, preset: u16, value: &str) -> Result<Preset
 impl Controller {
     pub(super) fn disconnect_aquaero(&mut self) {
         if let Some((_, edit)) = self.aquaero.writing.take() {
-            let message = if matches!(edit, Edit::SharedPreset(_)) {
+            let message = if matches!(edit, Edit::SharedTarget { .. }) {
+                edit.failure(tr(
+                    "The service disconnected during a shared PID target change. Read the settings again.",
+                ))
+            } else if matches!(edit, Edit::SharedPreset(_)) {
                 edit.failure(tr(
                     "The service disconnected during a shared preset change. Read the settings again.",
                 ))
@@ -844,7 +923,21 @@ impl Controller {
         } else if self.aquaero.review.is_some_and(|edit| !edit.available(app)) {
             self.aquaero.review = None;
             self.show_aquaero();
+        } else if let Some(Edit::SharedTarget { source, .. }) = self.aquaero.review {
+            app.set_aquaero_live_input(self.live_aquaero_input(source).unwrap_or_default().into());
         }
+    }
+
+    fn live_aquaero_input(&self, source: u16) -> Option<String> {
+        let (serial, _) = self.aquaero.selected.as_ref()?;
+        let device = coldplate_engine::readings::Source::aquaero_usb(serial, "aquaero");
+        let value = self.reading_raw(&format!("host/{}temp{}", device.prefix, source + 1))?;
+        let raw = i16::try_from((value * 100.0).round() as i64).ok()?;
+        if raw == i16::MAX {
+            return None;
+        }
+        let fahrenheit = self.play.ui.temperature == super::settings::TemperatureUnit::Fahrenheit;
+        Some(degrees(source, raw, fahrenheit))
     }
 
     pub(super) fn review_aquaero(&mut self, output: i32) {
@@ -941,6 +1034,32 @@ impl Controller {
         }
         let review = self.aquaero.query;
         let edit = match app.get_aquaero_group() {
+            1 if shared_target(snapshot, number) => {
+                if !app.get_can_edit_aquaero_shared_target() {
+                    return SharedString::default();
+                }
+                let Some(bank) = snapshot.controllers.as_deref() else {
+                    return SharedString::default();
+                };
+                let fahrenheit =
+                    self.play.ui.temperature == super::settings::TemperatureUnit::Fahrenheit;
+                let change = if number == 0 {
+                    let Some(undo) = undo_shared_target(snapshot) else {
+                        return SharedString::default();
+                    };
+                    Ok(undo)
+                } else {
+                    shared_target_change(snapshot, number, value, fahrenheit)
+                };
+                change.map(|change| Edit::SharedTarget {
+                    source: bank.targets[usize::from(change.pid) - 1].source,
+                    edit: SharedTargetEdit {
+                        review,
+                        change,
+                        fans_only: false,
+                    },
+                })
+            }
             1 if app.get_can_edit_aquaero_target() => {
                 let fahrenheit =
                     self.play.ui.temperature == super::settings::TemperatureUnit::Fahrenheit;
@@ -1038,6 +1157,12 @@ impl Controller {
                 target.fan_only = fan_only;
                 target.review == self.aquaero.query && snapshot.check_target(*target).is_ok()
             }
+            Edit::SharedTarget { edit, source } => {
+                edit.fans_only = fan_only;
+                edit.review == self.aquaero.query
+                    && snapshot.check_shared_target(*edit).is_ok()
+                    && self.live_aquaero_input(*source).is_some()
+            }
             Edit::Preset(preset) => {
                 preset.fan_only = fan_only;
                 preset.review == self.aquaero.query && snapshot.check_preset(*preset).is_ok()
@@ -1099,6 +1224,11 @@ impl Controller {
                 edit,
             },
             Some(Edit::Target(edit)) => Request::SetAquaeroTarget {
+                serial,
+                query,
+                edit,
+            },
+            Some(Edit::SharedTarget { edit, .. }) => Request::SetAquaeroSharedTarget {
                 serial,
                 query,
                 edit,
@@ -1168,7 +1298,11 @@ impl Controller {
             Ok(snapshot) if snapshot.status == *status => {
                 if let Some((unit, change)) = &self.aquaero.writing {
                     if !change.matches(&snapshot) {
-                        let problem = if matches!(change, Edit::SharedPreset(_)) {
+                        let problem = if matches!(change, Edit::SharedTarget { .. }) {
+                            tr(
+                                "The aquaero did not confirm the shared PID target change. Read the settings again.",
+                            )
+                        } else if matches!(change, Edit::SharedPreset(_)) {
                             tr(
                                 "The aquaero did not confirm the shared preset change. Read the settings again.",
                             )
@@ -1181,6 +1315,7 @@ impl Controller {
                         return;
                     }
                     let result = change.result(
+                        &snapshot,
                         self.play.ui.temperature == super::settings::TemperatureUnit::Fahrenheit,
                     );
                     let on_page = Some(unit) == self.aquaero.selected.as_ref();
@@ -1353,6 +1488,27 @@ impl Controller {
                 );
                 (change.output, 0, title)
             }
+            Some(Edit::SharedTarget { edit, source }) => {
+                let change = edit.change;
+                let Some(bank) = snapshot.controllers.as_deref() else {
+                    return;
+                };
+                let pid = bank.targets[usize::from(change.pid) - 1];
+                let (Some(before), Some(input)) = (pid.target, reading(source)) else {
+                    return;
+                };
+                review_source = input;
+                review_fans.extend(shared_fans(change.outputs));
+                let mut after = degrees(source, change.hundredths, fahrenheit);
+                if fahrenheit {
+                    after = format!("{after} ({})", celsius(change.hundredths));
+                }
+                let title = trf(
+                    "Shared PID {0} Target · {1} → {2}",
+                    &[&change.pid, &degrees(source, before, fahrenheit), &after],
+                );
+                (0, 0, title)
+            }
             Some(Edit::Preset(PresetEdit { change, .. })) => {
                 let fan = snapshot.outputs[usize::from(change.output) - 1];
                 let (_, _, before) = control_info(fan.control, fahrenheit);
@@ -1387,6 +1543,16 @@ impl Controller {
             None => (0, 0, String::new()),
         };
         let app = window.global::<App>();
+        if let Some(Edit::SharedTarget { source, .. }) = self.aquaero.review {
+            app.set_aquaero_live_input(self.live_aquaero_input(source).unwrap_or_default().into());
+        }
+        let undo_pid = if app.get_can_edit_aquaero_shared_target()
+            && snapshot.previous_shared_target.is_some()
+        {
+            undo_shared_target(snapshot).map(|c| c.pid)
+        } else {
+            undo_target(snapshot).map(|c| c.pid)
+        };
         let undo_number = if app.get_can_edit_aquaero_shared_preset()
             && snapshot.previous_shared_preset.is_some()
         {
@@ -1400,7 +1566,7 @@ impl Controller {
             mode_problems: problems.as_slice().into(),
             undo_output: undo.map_or(0, |c| i32::from(c.output)),
             undo_preset: undo_number.map_or(0, i32::from),
-            undo_target: undo_target(snapshot).map_or(0, |c| i32::from(c.pid)),
+            undo_target: undo_pid.map_or(0, i32::from),
             review_source: review_source.into(),
             review_neighbours: review_neighbours.into(),
             review_curve,
@@ -1415,7 +1581,7 @@ impl Controller {
             change_result: self
                 .aquaero
                 .confirmed
-                .map(|edit| edit.result(fahrenheit))
+                .map(|edit| edit.result(snapshot, fahrenheit))
                 .unwrap_or_default()
                 .into(),
             read_at: time.as_str().into(),

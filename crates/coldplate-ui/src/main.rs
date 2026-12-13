@@ -184,8 +184,7 @@ struct Cli {
         long,
         value_name = "STATE",
         requires = "demo",
-        hide = true,
-        help = "With --demo: show a shared aquaero preset or a problem reading the aquaero"
+        help = "With --demo, try --demo-aquaero shared-target --page targets --other 2 for two fans on one PID controller"
     )]
     demo_aquaero: Option<DemoAquaero>,
     #[arg(
@@ -240,6 +239,7 @@ impl DemoProblem {
 #[derive(Clone, Copy, ValueEnum)]
 enum DemoAquaero {
     SharedPreset,
+    SharedTarget,
     OldFirmware,
     NoInterface,
     Silent,

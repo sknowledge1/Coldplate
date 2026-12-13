@@ -192,6 +192,7 @@ pub enum SettingsError {
     PresetValue,
     PresetUnchanged,
     TargetAssignment,
+    SharedTargetAssignment,
     TargetSource,
     TargetMissing,
     TargetValue,
@@ -314,6 +315,9 @@ impl fmt::Display for SettingsError {
             Self::PresetUnchanged => tr("This aquaero preset already has that value."),
             Self::TargetAssignment => tr(
                 "The selected fan must be the only output assigned to this PID controller, including aquabus slots.",
+            ),
+            Self::SharedTargetAssignment => tr(
+                "Select all local fans assigned to this PID controller. At least two must be assigned, and no aquabus slot may use it.",
             ),
             Self::TargetSource => {
                 tr("The PID controller must use a local temperature input from 1 to 8.")
@@ -739,10 +743,46 @@ impl Settings {
         pid: u16,
         hundredths: i16,
     ) -> Result<Self, SettingsError> {
-        let (source, before) = self.fan_controller(
+        self.with_target(
             model,
             std::array::from_fn(|i| i == output),
+            pid,
+            hundredths,
             SettingsError::TargetAssignment,
+        )
+    }
+
+    pub fn with_shared_target(
+        &self,
+        model: Model,
+        outputs: [bool; OUTPUT_COUNT],
+        pid: u16,
+        hundredths: i16,
+    ) -> Result<Self, SettingsError> {
+        if outputs.into_iter().filter(|&selected| selected).count() < 2 {
+            return Err(SettingsError::SharedTargetAssignment);
+        }
+        self.with_target(
+            model,
+            outputs,
+            pid,
+            hundredths,
+            SettingsError::SharedTargetAssignment,
+        )
+    }
+
+    fn with_target(
+        &self,
+        model: Model,
+        outputs: [bool; OUTPUT_COUNT],
+        pid: u16,
+        hundredths: i16,
+        assignment: SettingsError,
+    ) -> Result<Self, SettingsError> {
+        let (source, before) = self.fan_controller(
+            model,
+            outputs,
+            assignment,
             |controller, _| match controller {
                 Controller::Pid {
                     number,
@@ -1563,6 +1603,123 @@ mod tests {
             altered[offset] = mode;
             let settings = Settings::from_report(&altered).unwrap();
             assert!(settings.with_fan_target(model, 3, 1, 3600).is_err());
+        }
+    }
+
+    #[test]
+    fn a_shared_pid_target_and_its_undo_change_only_the_numbered_word() {
+        for (model, outputs, pid, id, offset, value) in [
+            (
+                Model::Aquaero5,
+                [false, true, false, true],
+                1,
+                0x40,
+                0x59E,
+                100,
+            ),
+            (
+                Model::Aquaero6,
+                [false, true, true, true],
+                8,
+                0x47,
+                0x60E,
+                3279,
+            ),
+            (Model::Aquaero6, [true; 4], 8, 0x47, 0x60E, 8000),
+        ] {
+            let mut bytes = fan_target_report();
+            for (index, selected) in outputs.into_iter().enumerate() {
+                if selected {
+                    bytes[0x21B + 20 * index] = if model.can_pwm(index) {
+                        MODE_PWM
+                    } else {
+                        MODE_POWER
+                    };
+                    let start = 0x21C + 20 * index;
+                    bytes[start..start + 2].copy_from_slice(&[0, id]);
+                }
+            }
+            let before = Settings::from_report(&bytes).unwrap();
+            assert_eq!(
+                before.with_fan_target(model, 1, pid, value),
+                Err(SettingsError::TargetAssignment)
+            );
+            let after = before
+                .with_shared_target(model, outputs, pid, value)
+                .unwrap();
+            bytes[offset..offset + 2].copy_from_slice(&value.to_be_bytes());
+            assert_eq!(after.as_report(), bytes.as_slice());
+            assert_eq!(
+                after.with_shared_target(model, outputs, pid, 3500),
+                Ok(before)
+            );
+        }
+    }
+
+    #[test]
+    fn a_shared_pid_target_requires_all_and_only_its_local_fans() {
+        let model = Model::Aquaero5;
+        let mut bytes = fan_target_report();
+        let single = Settings::from_report(&bytes).unwrap();
+        assert_eq!(
+            single.with_shared_target(model, [false, false, false, true], 1, 3600),
+            Err(SettingsError::SharedTargetAssignment)
+        );
+        bytes[0x231] = 0x40;
+        let pair = Settings::from_report(&bytes).unwrap();
+        let outputs = [false, true, false, true];
+        for (selected, pid) in [
+            ([false; 4], 1),
+            ([false, true, true, false], 1),
+            ([false, true, true, true], 1),
+            (outputs, 0),
+            (outputs, 8),
+            (outputs, 9),
+        ] {
+            assert_eq!(
+                pair.with_shared_target(model, selected, pid, 3600),
+                Err(SettingsError::SharedTargetAssignment)
+            );
+        }
+        for value in [99, 3500, 8001] {
+            assert!(pair.with_shared_target(model, outputs, 1, value).is_err());
+        }
+        for (offset, word) in [
+            (0x244, 0x40u16),
+            (0x2F8, 0x40),
+            (0x244, 0x7C),
+            (0x2F8, 0x7C),
+            (0x224, 10_000),
+            (0x24E, 1999),
+            (0x24E, 10_001),
+            (0x59C, 8),
+            (0x59C, 0x10),
+            (0x59E, 0x7FFF),
+            (0x59E, 8001),
+        ] {
+            let mut altered = bytes.clone();
+            altered[offset..offset + 2].copy_from_slice(&word.to_be_bytes());
+            let settings = Settings::from_report(&altered).unwrap();
+            assert!(
+                settings
+                    .with_shared_target(model, outputs, 1, 3600)
+                    .is_err()
+            );
+        }
+        for (offset, mode) in [
+            (0x22F, MODE_SPEED),
+            (0x257, MODE_SPEED),
+            (0x22F, MODE_PWM),
+            (0x257, 3),
+        ] {
+            let mut altered = bytes.clone();
+            altered[offset] = mode;
+            let settings = Settings::from_report(&altered).unwrap();
+            assert!(
+                settings
+                    .with_shared_target(model, outputs, 1, 3600)
+                    .is_err()
+            );
         }
     }
 
