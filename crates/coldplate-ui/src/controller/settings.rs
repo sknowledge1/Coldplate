@@ -303,8 +303,22 @@ impl Default for UiSettings {
 
 pub const OWN_DEVICE: &str = "device";
 
-fn other_note(product: u16) -> String {
-    match product {
+fn other_note(device: &coldplate_ipc::SeenDevice) -> String {
+    match device.product {
+        coldplate_proto::highflow_usb::USB_PRODUCT_ID => {
+            if !coldplate_proto::highflow_usb::is_flow_meter(&device.name) {
+                return tr(
+                    "The USB name does not identify a flow meter. Check the readings from Linux against your device.",
+                );
+            }
+            if device.serial.is_empty() {
+                return tr(
+                    "Without a USB serial number, Coldplate can only show readings from Linux.",
+                );
+            }
+            // i18n: coldplatectl highflow-usb --serial NUMBER status is a command.
+            tr("Use coldplatectl highflow-usb --serial NUMBER status for a USB reading.")
+        }
         coldplate_proto::poweradjust3::USB_PRODUCT_ID => {
             // i18n: coldplatectl poweradjust3 --serial NUMBER status is a command.
             tr("Use coldplatectl poweradjust3 --serial NUMBER status for a USB reading.")
@@ -358,6 +372,8 @@ pub fn device_key(device: &coldplate_ipc::SeenDevice) -> String {
         format!("{:04x}:port-{}", device.product, sensors.port)
     } else if device.serial.is_empty() {
         format!("{:04x}:{}", device.product, device.name)
+    } else if device.product == coldplate_proto::highflow_usb::USB_PRODUCT_ID {
+        format!("f003:sn-{}", device.serial)
     } else {
         device.serial.clone()
     }
@@ -369,7 +385,14 @@ pub fn device_places(order: &[String], others: &[String]) -> Vec<i32> {
         .collect();
     let mut places: Vec<i32> = Vec::new();
     for key in order {
-        if let Some(found) = keys.iter().position(|known| known == key) {
+        let found = keys.iter().position(|known| known == key).or_else(|| {
+            let meter = format!("f003:sn-{key}");
+            if order.contains(&meter) {
+                return None;
+            }
+            keys.iter().position(|known| known == &meter)
+        });
+        if let Some(found) = found {
             let place = found as i32 - 1;
             if !places.contains(&place) {
                 places.push(place);
@@ -1366,7 +1389,7 @@ impl Controller {
                         let code = match coldplate_engine::host::chip_code(&sensors.chip) {
                             Some((_, code)) => code.to_owned(),
                             None if !sensors.port.is_empty() => sensors.port.clone(),
-                            None => format!("{:08x}", coldplate_ipc::short_hash(&identity)),
+                            None => format!("{:08x}", coldplate_ipc::short_hash(if seen.serial.is_empty() { &identity } else { &seen.serial })),
                         };
                         name = match seen.product {
                             coldplate_proto::aquastream::USB_PRODUCT_ID => format!("ULTIMATE {code}"),
@@ -1390,6 +1413,8 @@ impl Controller {
                     d5next: seen.product == coldplate_proto::d5next::USB_PRODUCT_ID,
                     aquastream: matches!(seen.product, coldplate_proto::aquastream::USB_PRODUCT_ID | coldplate_proto::aquastream_xt::USB_PRODUCT_ID),
                     xt: seen.product == coldplate_proto::aquastream_xt::USB_PRODUCT_ID,
+                    flow_meter: seen.product == coldplate_proto::highflow_usb::USB_PRODUCT_ID
+                        && coldplate_proto::highflow_usb::is_flow_meter(&seen.name),
                     poweradjust: seen.product == coldplate_proto::poweradjust3::USB_PRODUCT_ID,
                     leakshield: seen.product == coldplate_proto::leakshield::USB_PRODUCT_ID,
                     usb_problem: seen.hwmon.as_ref().map(|linux| linux.usb_problem.as_str()).unwrap_or_default().into(),
@@ -1404,7 +1429,7 @@ impl Controller {
                     serial: seen.serial.as_str().into(),
                     kernel_driver: seen.kernel_driver,
                     unreachable: seen.unreachable,
-                    note: other_note(seen.product).into(),
+                    note: other_note(seen).into(),
                     prefix: prefix.into(),
                     location: location.into(),
                     reading: seen.reading.as_str().into(),
@@ -1519,6 +1544,23 @@ impl Controller {
             .row_data(app.get_other_selected() as usize);
         self.follow_aquaero(&app, selected.as_ref());
         self.follow_quadro(&app, selected.as_ref());
+        app.set_can_add_linux_meter(
+            self.seen
+                .iter()
+                .filter(|d| !d.supported)
+                .nth(app.get_other_selected() as usize)
+                .and_then(|d| self.linux_meter_chip(d))
+                .is_some(),
+        );
+        app.set_flow_meter_readings(
+            selected
+                .as_ref()
+                .filter(|d| {
+                    d.flow_meter && d.usb_problem.is_empty() && self.play.service.monitor.boards
+                })
+                .and_then(|d| self.flow_meter_readings(&d.serial))
+                .unwrap_or_default(),
+        );
         app.set_poweradjust_readings(
             selected
                 .as_ref()

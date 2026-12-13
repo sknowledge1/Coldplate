@@ -800,6 +800,9 @@ impl Controller {
             .edit_quadro_feed(&field, value));
         connect!(c, app, on_apply_quadro_feed, |this| this
             .apply_quadro_feed());
+        connect!(c, app, on_add_linux_meter_page, |this, identity, prefix| {
+            this.add_linux_meter_page(&identity, &prefix)
+        });
         connect!(c, app, on_add_device_page, |this, identity, serial| this
             .add_device_page(&identity, &serial));
         connect!(c, app, on_edit_setup, |this, fan, field, value| this

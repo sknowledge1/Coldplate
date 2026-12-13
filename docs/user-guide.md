@@ -81,7 +81,9 @@ For the OCTO. What each setting does on the device is measured in
 | aquastream ULTIMATE → Sensors | Compare coolant and external temperatures, flow, pressure and the speed, voltage, current and power of the pump and fan. Zero flow or speed is a reading. A missing value shows as **No reading**. Flow can be measured or calculated. |
 | aquastream XT → Sensors | Compare pump and fan speeds and voltages, estimated pump current and three temperatures. The fan controller can be warmer than the coolant. A stopped fan reads 0 rpm. Fan and temperature readings depend on the edition. |
 | poweradjust 3 → Sensors | Compare fan speed, voltage and current with flow and the external and controller temperatures. USB gives flow to two decimal places in l/h. Linux can round it to one. If flow still shows rpm, update both the window and the service. The new readings appear once the updated service runs. Coldplate cannot tell Standard from Ultra. It does not send poweradjust readings to LEAKSHIELD. |
-| D5 NEXT, both aquastream models, poweradjust 3 and LEAKSHIELD sources | Under This computer, choose the device with the same code for pages, logs and automation. The Linux readings stay under Mainboard. Sensors falls back to those readings when USB reports stop. Mainboard and other sensor chips switches both sources on or off. |
+| high flow USB and mps flow → Sensors | Compare flow and both temperatures. Direct USB needs a name that identifies a flow meter and a unique serial number. The overview shows firmware below the charts. Update both the window and service for the new pages. |
+| A device named MPS | The name alone does not tell Coldplate what the device measures. If it is a flow meter and Linux reports flow and both temperature inputs, choose Device Details → Add Linux Overview Page. Without a serial number this page follows the USB port. |
+| D5 NEXT, both aquastream models, poweradjust 3, high flow USB, mps flow and LEAKSHIELD sources | Under This computer, choose the device with the same code for pages, logs and automation. The Linux readings stay under Mainboard. Sensors falls back to those readings when USB reports stop. Mainboard and other sensor chips switches both sources on or off. |
 | Sending to LEAKSHIELD | In Sensors, choose a pump speed, a flow reading or both. Choose **Review Feed**. Check the serial and use only readings from the same loop. They can affect how the device judges pressure. Stop other programs sending readings. **Start Sending** sends every 10 s, even after closing the window. Untested on hardware. The pump speed unit needs confirmation. |
 | Which readings | Pump speed comes from an OCTO output marked as a pump, D5 NEXT, aquastream XT or ULTIMATE. Flow comes from OCTO, QUADRO, D5 NEXT or a labelled Linux flow reading on aquastream ULTIMATE, high flow NEXT, high flow USB or MPS Flow. D5 NEXT offers its USB and Linux readings separately. LEAKSHIELD uses only Linux readings from either aquastream. Each source needs a serial number. Use 1000 to 32766 rpm and 0 to 3276.6 l/h. |
 | Stopping a feed | Choose **Stop Sending**. Sleep, restart, a missing reading or a failed check also stops the feed. Each value can stay on the device for about five minutes. Check the readings and start again by hand. |
@@ -143,6 +145,7 @@ Service page shows whether the service runs, and Stop there ends it.
 | D5 NEXT | Changing pump controls, fan source, start boost, hold minimum power, alarms, other LED controllers, effect parameters, the display and device profiles. Sending software sensor values. |
 | high flow NEXT | The window leaves sound and screen effects and software sensor sources alone. Device profiles and feeding its software sensors are missing. |
 | farbwerk 360 | Adding or removing controllers, range length, layer order, data sources, device profiles, the flow sensor and feeding software sensors. |
+| high flow USB and mps flow | Calibration, range selection, alarms and other settings. Coldplate reads no pressure or level over USB. |
 | poweradjust 3 | Fan controls, flow calibration and alarms. Coldplate reads no settings. |
 | aquastream ULTIMATE and XT | Pump, fan and alarm controls. Coldplate does not read the settings yet. |
 | LEAKSHIELD | The bytes for its mode, actions, alarms, display, lighting and backups are unknown. |
@@ -571,12 +574,13 @@ coldplatectl aquaero set|speed               # choose PWM or DC, or request a sp
 coldplatectl aquastream-ultimate [--serial NUMBER] status
 coldplatectl aquastream-xt [--serial NUMBER] status
 coldplatectl poweradjust3 [--serial NUMBER] status
+coldplatectl highflow-usb [--serial NUMBER] status
 coldplatectl leakshield [--serial NUMBER] status|feed|live
 ```
 
 | Device | Safety |
 |---|---|
-| QUADRO, D5 NEXT, both aquastream models, poweradjust 3, high flow NEXT, farbwerk 360 and LEAKSHIELD | With several of one model, give `--serial NUMBER` before the command. Find the number on the QUADRO System page or under Device Details for the others. The selection in the window is separate. |
+| QUADRO, D5 NEXT, both aquastream models, poweradjust 3, high flow USB, mps flow, high flow NEXT, farbwerk 360 and LEAKSHIELD | With several of one model, give `--serial NUMBER` before the command. Find the number on the QUADRO System page or under Device Details for the others. The selection in the window is separate. |
 | QUADRO feeds | `quadro feed` lists saved sources. Preview with `quadro --serial NUMBER feed soft1=ID`. Use a temperature ID from `coldplatectl values` or `off` to stop, even while unplugged. Add `--scale` and `--offset` to adjust the value. Apply with `--apply`. Requires service protocol 11. |
 | QUADRO lighting | `quadro get rgbpx` lists effects and available settings. For example, `quadro set rgbpx.strips=on rgbpx.brightness=128` sets half brightness. The first LED is 0 in `rgbpx.led1.first-led` and 1 in the window. See [colour values and limits](devices/quadro-protocol.md#rgbpx). Without a save the strip may keep its old colours. |
 | QUADRO backups | `quadro dump` saves names separately. It adds `quadro-settings.json` when it recognises the reports. Settings backups leave names alone. `quadro restore` accepts this file, a backup from System or a raw settings report. Only a raw report allows `--file-address` or `--unknown-bytes`. |
@@ -593,6 +597,7 @@ coldplatectl leakshield [--serial NUMBER] status|feed|live
 | D5 NEXT lighting | Use `d5next --serial NUMBER get lighting` to read. Preview with `d5next --serial NUMBER lighting enabled=on effect=single-colour colour=0099FF brightness=128`. An explicit brightness wins over the colour. For a restore, replace the fields with `previous` or `original`. Repeat with `--apply CODE` to save. |
 | D5 NEXT fan | Preview with `d5next --serial NUMBER fan mode=power-preset power=65`. See `d5next fan --help` for the other fields. Use `previous` or `original` alone in place of the fields to review a restore. Only for a fan, repeat with `--apply CODE --confirm-fan`. The service backs up and checks the result. |
 | D5 NEXT calibration | Use `d5next --serial NUMBER calibrate -0.25` to preview a correction of −0.25 °C. Use `previous` or `original` in place of the number to preview a restore. Repeat with `--apply CODE` from the preview to back up, save and read back. This needs service protocol 27. |
+| high flow USB and mps flow | `highflow-usb` checks the meter name and serial before requesting status. For a generic MPS, use `values` to see what Linux supplies. The separate `highflow` command is for high flow NEXT. |
 | aquastream XT and poweradjust 3 | `status` requests one USB reading. It checks the serial and firmware and discards the device key. It reads no settings. |
 | aquastream ULTIMATE | `status` waits for a USB report. It checks the serial and firmware. It sends nothing to the pump. |
 | D5 NEXT | `status` prints readings. `get` lists settings. `dump FOLDER` saves both reports. When Coldplate can verify the pump and the settings, it adds `d5next-settings.json`. A serial mismatch with USB stops the read. |
@@ -610,5 +615,6 @@ The protocol notes are in `docs/devices/quadro-protocol.md`,
 `docs/devices/highflow-protocol.md`, `docs/devices/farbwerk360-protocol.md`,
 `docs/devices/d5next-protocol.md`, `docs/devices/aquastream-protocol.md`,
 `docs/devices/aquastream-xt-protocol.md`, `docs/devices/poweradjust3-protocol.md`,
+`docs/devices/highflow-usb-protocol.md`,
 `docs/devices/aquaero-protocol.md` and
 `docs/devices/leakshield-protocol.md`.

@@ -18,6 +18,7 @@ mod aquastream_xt;
 mod d5next;
 mod farbwerk360;
 mod highflow;
+mod highflow_usb;
 mod homeassistant;
 mod leakshield;
 mod listen;
@@ -309,6 +310,14 @@ enum Command {
         #[command(subcommand)]
         command: aquastream_xt::Command,
     },
+    /// Read a high flow USB or mps flow meter (not yet tested on real hardware)
+    HighflowUsb {
+        /// USB serial number from Device Details. Required with several meters
+        #[arg(long, value_name = "NUMBER")]
+        serial: Option<String>,
+        #[command(subcommand)]
+        command: highflow_usb::Command,
+    },
     /// Read the poweradjust 3 (not yet tested on real hardware)
     Poweradjust3 {
         /// USB serial number from Device Details. Required with several poweradjust 3 controllers
@@ -545,6 +554,7 @@ fn main() -> ExitCode {
             aquastream::run(serial.as_deref(), command)
         }
         Command::AquastreamXt { serial, command } => aquastream_xt::run(serial.as_deref(), command),
+        Command::HighflowUsb { serial, command } => highflow_usb::run(serial.as_deref(), command),
         Command::Poweradjust3 { serial, command } => poweradjust3::run(serial.as_deref(), command),
         Command::D5Next { serial, command } => d5next::run(serial.as_deref(), command),
         Command::Highflow { command, serial } => highflow::run(command, serial.as_deref()),
@@ -2050,10 +2060,10 @@ struct Legacy {
 
 const LEGACY: [Legacy; 3] = [
     Legacy {
-        product_id: 0xf003,
-        report_id: 0x02,
-        len: 118 + 1,
-        serial_at: 0x09,
+        product_id: coldplate_proto::highflow_usb::USB_PRODUCT_ID,
+        report_id: coldplate_proto::highflow_usb::STATUS_REPORT_ID,
+        len: coldplate_proto::highflow_usb::STATUS_REPORT_LEN + 1,
+        serial_at: coldplate_proto::highflow_usb::SERIAL_OFFSET,
     },
     Legacy {
         product_id: coldplate_proto::aquastream_xt::USB_PRODUCT_ID,
@@ -2108,7 +2118,7 @@ const ADDED_TO_LINUX: [AddedToLinux; 12] = [
     added(coldplate_proto::poweradjust3::USB_PRODUCT_ID, (6, 3), ""),
     added(coldplate_proto::aquastream_xt::USB_PRODUCT_ID, (6, 4), ""),
     added(coldplate_proto::leakshield::USB_PRODUCT_ID, (6, 5), ""),
-    added(0xf003, (6, 7), ""),
+    added(coldplate_proto::highflow_usb::USB_PRODUCT_ID, (6, 7), ""),
 ];
 
 fn linux_release(text: &str) -> Option<(u32, u32)> {

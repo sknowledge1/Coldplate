@@ -118,18 +118,14 @@ range. It reads the elements' numbers as in a `ColdplateElement` entry (see
 
 ## The order of the pages
 
-The navigation lists overview pages in their `pages.json` order. "Edit menu
-order" in Settings starts a sort mode:
+Choose “Edit menu order” in Settings. Use the arrows to reorder overview
+pages or devices within their sections. Choose “Done” or another section
+to finish.
 
-- An up and a down arrow replace the buttons of every overview page and
-  device. The page explains this and has a "Done" button. Choosing anything
-  else in the navigation also ends the mode.
-- Pages move among pages, devices among devices. The sections (overview
-  pages, quick view, data log, the devices, automation, Coldplate) keep their
-  places.
-- Every move is written at once: pages to `pages.json`, devices to
-  `ui.json`. A device that is not plugged in keeps its place behind those
-  that are.
+Each move saves the page order in `pages.json` or the device order in
+`ui.json`. Disconnected devices keep their order after connected ones.
+For high flow USB and mps, the window saves the product ID with the serial.
+If two models share a serial, the other model takes the old serial-only place.
 
 ## The device's starting page
 
@@ -141,6 +137,8 @@ order" in Settings starts a sort mode:
 | aquastream ULTIMATE | Once per pump when USB readings arrive. The page shows coolant and external temperatures, flow, pressure, pump and fan speeds and firmware. | On that pump, choose Device Details → Add Overview Page. |
 | aquastream XT | Once per pump when USB readings arrive. The page charts coolant and external temperatures and both speeds. It shows fan controller temperature and firmware below. | On that pump, choose Device Details → Add Overview Page. |
 | poweradjust 3 | Once per controller when USB readings arrive. The page charts external temperature, flow and fan speed. It shows voltage, current, controller temperature and firmware. | On that controller, choose Device Details → Add Overview Page. |
+| high flow USB and mps flow | Once per meter when USB readings arrive. The page charts flow and both temperatures. It shows firmware below. | On that meter, choose Device Details → Add Overview Page. |
+| Linux readings for an MPS or a meter without a serial number | Only on request. The page charts the three Linux readings. | If you have a flow meter, choose Device Details → Add Linux Overview Page. |
 | LEAKSHIELD | Once per device when USB readings arrive. The page shows pressure, limits, fill level, volumes, rates of change, both temperatures and the speed and flow received. | On that LEAKSHIELD, choose Device Details → Add Overview Page. |
 
 A new copy goes at the end of the list. If the name is taken, Coldplate
@@ -148,7 +146,7 @@ adds a number. The page chosen to open at start stays the same.
 
 The OCTO page uses `octo/…` values. Coldplate serves one OCTO.
 For the other devices, match the short code on the page to the folder
-under This computer. Cards follow the device when USB order changes.
+under This computer. Cards follow the serial number or, without one, the USB port.
 `pages.json` remembers which devices have had a starting page.
 Deleting a page leaves it deleted.
 

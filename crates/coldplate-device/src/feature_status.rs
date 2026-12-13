@@ -13,6 +13,10 @@ pub trait FeatureStatus: Sized {
     const REPORT_ID: u8;
     const REPORT_LEN: usize;
 
+    fn check_identity(_found: &Found, _nodes: &[Found]) -> Result<(), String> {
+        Ok(())
+    }
+
     fn decode(bytes: &[u8], serial: u16) -> Result<Self, String>;
     fn firmware(&self) -> u16;
 }
@@ -78,6 +82,7 @@ impl<R: FeatureStatus> Device<R> {
                 )
             });
         }
+        R::check_identity(found, nodes)?;
         Self::checked_serial(&found.serial)?;
         Ok(found)
     }
