@@ -1176,6 +1176,10 @@ fn set(changes: &[String], force: bool, save: bool, keep: Keep) -> CommandResult
     }
     keep_before_write(keep, "aquaero", device.path(), before.as_report(), false)?;
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the aquaero output modes from aquaero set"
+    )]
     let stored = device
         .write_settings(&after, save, STATUS_TIMEOUT)
         .map_err(|error| match error {
@@ -1296,6 +1300,7 @@ fn speed(output: u8, value: &str, force: bool, unrecorded: bool) -> CommandResul
             print(&format!("{note}\n"))?;
         }
     }
+    #[expect(clippy::disallowed_methods, reason = "the aquaero speed command")]
     device
         .set_speed(index, speed, STATUS_TIMEOUT)
         .map_err(refused)?;

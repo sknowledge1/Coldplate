@@ -103,6 +103,10 @@ impl Port for Direct {
         Ok((self.device.read_settings()?, self.device.read_names()?))
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the CLI's one way to send OCTO overrides"
+    )]
     fn send(&mut self, values: &Channels) -> CommandResult {
         Ok(self.bulk.send_overrides(values)?)
     }
@@ -218,7 +222,12 @@ impl Options {
                 break;
             }
             if second == 1 || !self.once {
-                result = port.send(&wanted);
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the requested OCTO overrides, sent after the pump check"
+                )]
+                let sent = port.send(&wanted);
+                result = sent;
             }
             let now = match fresh(port) {
                 Ok(now) => now,
@@ -286,6 +295,10 @@ fn check_after_printing(
 }
 
 fn restore(port: &mut impl Port, last: &Status, before: &Channels) -> CommandResult {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the starting OCTO overrides, sent back at the end"
+    )]
     let sent = port.send(before);
     let now = fresh(port).map_err(|why| {
         format!("{why}. Could not confirm the starting values. The overrides are unknown")
@@ -361,6 +374,9 @@ fn readings(status: &Status, second: u32, changed: &[Fan]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+    use std::path::Path;
+
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::octo::{FanMode, NameSlot, override_packet};
 
@@ -688,5 +704,46 @@ mod tests {
             queued.starts += 1;
             p.queued = Some(queued);
         });
+    }
+
+    macro_rules! refused {
+        ($($owner:ty => $($write:ident),+;)+) => {
+            [$($({
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "names a listed write, so an entry that names nothing fails"
+                )]
+                let _ = <$owner>::$write;
+                concat!(stringify!($owner), "::", stringify!($write))
+            }),+),+]
+        };
+    }
+
+    #[test]
+    fn clippy_refuses_each_listed_write_of_the_cli() {
+        let named: BTreeSet<String> = refused! {
+            dyn crate::overrides::Port => send;
+        }
+        .into_iter()
+        .map(|path| path.replace("dyn crate::", "coldplatectl::"))
+        .collect();
+        let shadowing = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .take(2)
+            .flat_map(|dir| [dir.join("clippy.toml"), dir.join(".clippy.toml")])
+            .find(|file| file.exists());
+        assert_eq!(shadowing, None);
+        let config: toml::Table = include_str!("../../../clippy.toml").parse().unwrap();
+        let listed: BTreeSet<String> = config["disallowed-methods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["path"].as_str().unwrap().to_owned())
+            .filter(|path| path.starts_with("coldplatectl::"))
+            .collect();
+        assert_eq!(
+            named.symmetric_difference(&listed).collect::<Vec<_>>(),
+            Vec::<&String>::new()
+        );
     }
 }

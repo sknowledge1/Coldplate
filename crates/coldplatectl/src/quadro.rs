@@ -562,6 +562,10 @@ fn check_followed(
     print(&text)
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the save that follows a QUADRO settings or names write"
+)]
 fn finish_write(device: &Quadro, save: bool) -> CommandResult {
     if !save {
         return print("Written and read back. Not saved: a power loss will undo this.\n");
@@ -836,6 +840,10 @@ fn address_warning(review: AquabusReview) -> String {
     )
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a QUADRO aquabus address change and its save"
+)]
 fn write_address(
     device: &mut Quadro,
     found: &hidraw::Found,
@@ -988,6 +996,10 @@ fn set(
         if aquabus_review.is_some() {
             return write_address(&mut device, &found, &status, &before, &after, save);
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "QUADRO settings from quadro set, without a service"
+        )]
         device.write_settings(&after)?;
         finish_write(&device, save)?;
     }
@@ -1066,6 +1078,10 @@ fn name(serial: Option<&str>, names: &[String], keep: Keep) -> CommandResult {
         crate::written_by_service()
     } else {
         keep_before_write(keep, "quadro", device.path(), before.as_report(), true)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "QUADRO names from quadro name, without a service"
+        )]
         device.write_names(&after)?;
         finish_write(&device, true)
     }
@@ -1255,6 +1271,10 @@ fn restore(serial: Option<&str>, file: &Path, flags: RestoreFlags) -> CommandRes
             "the QUADRO, its profile or its settings changed. Review the backup again".into(),
         );
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "QUADRO settings from quadro restore --apply"
+    )]
     device.write_settings(&wanted)?;
     finish_write(&device, flags.save)
 }

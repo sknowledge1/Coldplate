@@ -187,6 +187,10 @@ impl<'a> Review<'a> {
                 print_readings(before, after, &live)?;
             }
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "high flow NEXT settings after their review"
+        )]
         device.write_settings(after)?;
         if verify {
             self.finish(device, after, None, save)
@@ -195,6 +199,10 @@ impl<'a> Review<'a> {
         }
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the checked save that follows a high flow NEXT write"
+    )]
     pub fn finish(
         &self,
         device: &mut HighFlow,

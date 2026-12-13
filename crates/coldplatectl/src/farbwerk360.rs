@@ -306,6 +306,10 @@ fn check_offsets(current: &Settings, wanted: &Settings) -> CommandResult {
     Ok(())
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the CLI's one way to write and save farbwerk 360 settings"
+)]
 fn write_and_save(
     connection: &mut Connection,
     before: &Settings,

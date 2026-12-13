@@ -163,6 +163,10 @@ pub(super) fn restore(
             )?;
             let live = review.verify(&mut device, &settings, Some(&labels))?;
             highflow::check_status(&settings, &after, &live)?;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "high flow NEXT settings from one page of a backup"
+            )]
             device.write_settings(&after)?;
             (after, labels)
         }
@@ -175,6 +179,10 @@ pub(super) fn restore(
                 true,
             )?;
             review.verify(&mut device, &settings, Some(&labels))?;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "high flow NEXT names from a backup"
+            )]
             device.write_names(&after)?;
             (settings, after)
         }

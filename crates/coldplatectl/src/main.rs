@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+#![deny(clippy::disallowed_methods)]
 
 use std::collections::BTreeMap;
 use std::env;
@@ -1387,6 +1388,10 @@ fn list_differences(differences: &[Difference]) -> String {
     text
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the save that follows an OCTO settings write"
+)]
 fn finish_write(device: &mut Octo, save: bool) -> CommandResult {
     if !save {
         return print("Written and read back. Not saved: a power loss will undo this.\n");
@@ -1453,6 +1458,10 @@ fn set(changes: &[String], save: bool, force: bool, alarm_now: bool, keep: Keep)
     })?;
     check_direct_alarm(&mut device)?;
     keep_before_write(keep, "octo", device.path(), before.as_report(), false)?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "OCTO settings from set, without a service"
+    )]
     device.write_settings(&after)?;
     finish_write(&mut device, save)
 }
@@ -1554,7 +1563,12 @@ fn name(names: &[String], save: bool, force: bool, keep: Keep) -> CommandResult 
     }
     check_direct_alarm(&mut device)?;
     keep_before_write(keep, "octo", device.path(), before.as_report(), true)?;
-    if let Err(error) = device.write_names(&after) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "OCTO names from name, without a service"
+    )]
+    let written = device.write_names(&after);
+    if let Err(error) = written {
         let settings = device.read_settings();
         let names = device.read_names();
         let result = match names {
@@ -1576,7 +1590,12 @@ fn name(names: &[String], save: bool, force: bool, keep: Keep) -> CommandResult 
     if !save {
         return finish_write(&mut device, false);
     }
-    if let Err(error) = device.save() {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the save that follows an OCTO names write"
+    )]
+    let saved = device.save();
+    if let Err(error) = saved {
         let settings = device.read_settings();
         let names = device.read_names();
         let check = if settings.is_ok() && names.as_ref().is_ok_and(|names| names == &after) {
@@ -2007,6 +2026,10 @@ fn restore(file: &Path, apply: bool, save: bool, lifted: Lifted, keep: Keep) -> 
     })?;
     check_direct_alarm(&mut device)?;
     keep_before_write(keep, "octo", device.path(), current.as_report(), false)?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "OCTO settings from restore --apply, without a service"
+    )]
     device.write_settings(&wanted)?;
     finish_write(&mut device, save)
 }
@@ -3270,6 +3293,10 @@ fn feed(entries: &[String], seconds: u32, watch_after: u32) -> CommandResult {
     for second in 1..=seconds + watch_after {
         let sending = second <= seconds;
         if sending {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "OCTO software sensor values from feed, sent each second"
+            )]
             bulk.send_software_sensors(&values)?;
         }
         let status = device.read_status(STATUS_TIMEOUT)?;

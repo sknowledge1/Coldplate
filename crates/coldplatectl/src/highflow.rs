@@ -481,6 +481,10 @@ fn check_risks(
     print(&text)
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the save that follows a high flow NEXT settings or names write"
+)]
 fn finish_write(device: &mut HighFlow, save: bool) -> CommandResult {
     if !save {
         return print("Written and read back. Not saved: a power loss will undo this.\n");
@@ -582,6 +586,10 @@ fn name(serial: Option<&str>, names: &[String], keep: Keep) -> CommandResult {
     };
     before_write_notice(device.path(), DriverPwm::Apart)?;
     keep_before_write(keep, "highflow", device.path(), before.as_report(), true)?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "high flow NEXT names from highflow name"
+    )]
     device.write_names(&after)?;
     finish_write(&mut device, true)
 }
@@ -714,6 +722,10 @@ fn reset_volume(serial: Option<&str>, yes: bool) -> CommandResult {
     if !Volume::from(&live).follows(Volume::from(&before)) || HighFlow::selected(serial)? != found {
         return Err("the high flow NEXT or its volume counter changed. Nothing was written".into());
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the high flow NEXT volume counter reset"
+    )]
     let after = device.reset_and_check_volume(&found, &live)?;
     print(&format!("Reset. Volume counter: {}.\n", counters(&after)))
 }
