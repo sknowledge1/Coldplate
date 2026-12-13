@@ -266,9 +266,9 @@ fn aquaero(body: &[u8]) {
         if let Ok(mut snapshot) = coldplate_ipc::aquaero::Snapshot::read(status, &settings) {
             use coldplate_ipc::aquaero::{
                 AssignmentChange, AssignmentEdit, ModeChange, ModeEdit, PointChange, PointEdit,
-                PointField, PresetChange, PresetEdit, SharedPointChange, SharedPointEdit,
-                SharedPresetChange, SharedPresetEdit, SharedTargetChange, SharedTargetEdit,
-                TargetChange, TargetEdit,
+                PointField, PresetChange, PresetEdit, SharedAssignmentChange, SharedAssignmentEdit,
+                SharedPointChange, SharedPointEdit, SharedPresetChange, SharedPresetEdit,
+                SharedTargetChange, SharedTargetEdit, TargetChange, TargetEdit,
             };
 
             snapshot.writable = true;
@@ -287,6 +287,27 @@ fn aquaero(body: &[u8]) {
                 usize::from(change.output).wrapping_sub(1),
                 change.from,
                 change.to,
+            );
+            let change = SharedAssignmentChange {
+                output: change.output,
+                from: change.from,
+                to: change.to,
+                from_outputs: std::array::from_fn(|i| report[8] & (1 << i) != 0),
+                to_outputs: std::array::from_fn(|i| report[9] & (1 << i) != 0),
+            };
+            let _ = change.inverse();
+            let _ = snapshot.apply_shared_assignment(SharedAssignmentEdit {
+                review: 1,
+                change,
+                fans_only: true,
+            });
+            let _ = settings.with_shared_fan_assignment(
+                aquaero::Model::Aquaero6,
+                usize::from(change.output).wrapping_sub(1),
+                change.from,
+                change.to,
+                change.from_outputs,
+                change.to_outputs,
             );
             let change = PresetChange {
                 output: report[3],

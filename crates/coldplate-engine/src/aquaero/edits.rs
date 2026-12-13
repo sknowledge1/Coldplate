@@ -7,8 +7,8 @@ pub(super) use coldplate_device::aquaero::change_unconfirmed as uncertain;
 use coldplate_device::aquaero::{Aquaero, FanChange};
 use coldplate_ipc::Request;
 use coldplate_ipc::aquaero::{
-    AssignmentChange, ModeChange, PointChange, PointField, PresetChange, SharedPointChange,
-    SharedPresetChange, SharedTargetChange, Snapshot, TargetChange,
+    AssignmentChange, ModeChange, PointChange, PointField, PresetChange, SharedAssignmentChange,
+    SharedPointChange, SharedPresetChange, SharedTargetChange, Snapshot, TargetChange,
 };
 use coldplate_ipc::i18n::trf;
 use coldplate_proto::aquaero::{
@@ -55,6 +55,17 @@ fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
 
 pub(super) fn checked(request: &Request, snapshot: &Snapshot) -> Result<FanChange, String> {
     match request {
+        Request::SetAquaeroSharedAssignment { edit, .. } => {
+            snapshot.check_shared_assignment(*edit)?;
+            let change = edit.change;
+            Ok(FanChange::SharedAssignment {
+                index: usize::from(change.output - 1),
+                from: change.from,
+                to: change.to,
+                from_outputs: change.from_outputs,
+                to_outputs: change.to_outputs,
+            })
+        }
         Request::SetAquaeroAssignment { edit, .. } => {
             snapshot.check_assignment(*edit)?;
             Ok(FanChange::Assignment {
@@ -157,7 +168,7 @@ const MODES: History<ModeChange> = History {
     confirmed: "mode.bin",
     reverse: reverse_mode,
 };
-const ASSIGNMENTS: History<AssignmentChange> = History {
+const ASSIGNMENTS: History<AssignmentUndo> = History {
     pending: "assignment.pending",
     confirmed: "assignment.bin",
     reverse: reverse_assignment,
@@ -182,7 +193,7 @@ fn reverse_assignment(
     before: &Settings,
     current: &Settings,
     status: Status,
-) -> Option<AssignmentChange> {
+) -> Option<AssignmentUndo> {
     let model = status.writable_model().ok()?;
     let old = before.controls()?;
     let now = current.controls()?;
@@ -197,12 +208,43 @@ fn reverse_assignment(
     let Controller::Preset { number: to, .. } = old.outputs[index].controller else {
         return None;
     };
-    let restored = current.with_fan_assignment(model, index, from, to).ok()?;
-    (restored == *before).then_some(AssignmentChange {
+    let users = |preset| {
+        now.outputs.map(
+            |fan| matches!(fan.controller, Controller::Preset { number, .. } if number == preset),
+        )
+    };
+    let change = SharedAssignmentChange {
         output: (index + 1) as u8,
         from,
         to,
-    })
+        from_outputs: users(from),
+        to_outputs: users(to),
+    };
+    let (restored, undo) = if change.outputs().iter().filter(|&&used| used).count() > 1 {
+        (
+            current
+                .with_shared_fan_assignment(
+                    model,
+                    index,
+                    from,
+                    to,
+                    change.from_outputs,
+                    change.to_outputs,
+                )
+                .ok()?,
+            AssignmentUndo::Shared(change),
+        )
+    } else {
+        (
+            current.with_fan_assignment(model, index, from, to).ok()?,
+            AssignmentUndo::Single(AssignmentChange {
+                output: change.output,
+                from,
+                to,
+            }),
+        )
+    };
+    (restored == *before).then_some(undo)
 }
 
 fn reverse_mode(before: &Settings, current: &Settings, status: Status) -> Option<ModeChange> {
@@ -309,6 +351,7 @@ impl<S, G> History<FanUndo<S, G>> {
 
 type PointUndo = FanUndo<(PointField, PointChange), (PointField, SharedPointChange)>;
 type TargetUndo = FanUndo<TargetChange, SharedTargetChange>;
+type AssignmentUndo = FanUndo<AssignmentChange, SharedAssignmentChange>;
 type PresetUndo = FanUndo<PresetChange, SharedPresetChange>;
 
 fn reverse_target(before: &Settings, current: &Settings, status: Status) -> Option<TargetUndo> {
@@ -395,7 +438,8 @@ fn reverse_preset(before: &Settings, current: &Settings, status: Status) -> Opti
 
 pub(super) fn previous(dir: &Path, current: &Settings, status: Status, shown: &mut Snapshot) {
     shown.previous = MODES.previous(dir, current, status);
-    shown.previous_assignment = ASSIGNMENTS.previous(dir, current, status);
+    (shown.previous_assignment, shown.previous_shared_assignment) =
+        ASSIGNMENTS.fan_changes(dir, current, status);
     (shown.previous_preset, shown.previous_shared_preset) =
         PRESETS.fan_changes(dir, current, status);
     (shown.previous_target, shown.previous_shared_target) =
@@ -477,7 +521,9 @@ pub(super) fn change(
         |after| {
             let result = match change {
                 FanChange::Mode { .. } => MODES.keep(dir, before, after, status),
-                FanChange::Assignment { .. } => ASSIGNMENTS.keep(dir, before, after, status),
+                FanChange::Assignment { .. } | FanChange::SharedAssignment { .. } => {
+                    ASSIGNMENTS.keep(dir, before, after, status)
+                }
                 FanChange::Preset { .. } | FanChange::SharedPreset { .. } => {
                     PRESETS.keep(dir, before, after, status)
                 }
@@ -502,7 +548,9 @@ pub(super) fn change(
     )?;
     match change {
         FanChange::Mode { .. } => MODES.confirm(dir),
-        FanChange::Assignment { .. } => ASSIGNMENTS.confirm(dir),
+        FanChange::Assignment { .. } | FanChange::SharedAssignment { .. } => {
+            ASSIGNMENTS.confirm(dir)
+        }
         FanChange::Preset { .. } | FanChange::SharedPreset { .. } => PRESETS.confirm(dir),
         FanChange::Target { .. } | FanChange::SharedTarget { .. } => TARGETS.confirm(dir),
         FanChange::Point { .. }
@@ -621,22 +669,83 @@ mod tests {
             };
             ASSIGNMENTS.keep(&dir, &before, &after, status).unwrap();
             assert_eq!(ASSIGNMENTS.previous(&dir, &before, status), None);
-            assert_eq!(ASSIGNMENTS.previous(&dir, &after, status), Some(undo));
+            assert_eq!(
+                ASSIGNMENTS.previous(&dir, &after, status),
+                Some(AssignmentUndo::Single(undo))
+            );
             ASSIGNMENTS.confirm(&dir).unwrap();
             assert_eq!(PRESETS.previous(&dir, &after, status), None);
             let changed = after.with_fan_preset(model, 3, 1, 6000).unwrap();
             assert_eq!(ASSIGNMENTS.previous(&dir, &changed, status), None);
             let pair = [before.as_report(), changed.as_report()].concat();
             assert_eq!(ASSIGNMENTS.undo(&pair, &changed, status), None);
-            assert_eq!(ASSIGNMENTS.previous(&dir, &after, status), Some(undo));
+            assert_eq!(
+                ASSIGNMENTS.previous(&dir, &after, status),
+                Some(AssignmentUndo::Single(undo))
+            );
             ASSIGNMENTS.keep(&dir, &after, &before, status).unwrap();
             ASSIGNMENTS.confirm(&dir).unwrap();
             assert_eq!(
                 ASSIGNMENTS.previous(&dir, &before, status),
-                Some(undo.inverse())
+                Some(AssignmentUndo::Single(undo.inverse()))
             );
             assert_eq!(fs::read(dir.join("original.bin")).unwrap(), bytes);
         }
+    }
+
+    #[test]
+    fn assignment_history_tracks_both_groups_and_only_reverses_the_last_move() {
+        let (status, blank, _) = reports(6000, 3);
+        let model = status.model().unwrap();
+        let mut bytes = blank.as_report().to_vec();
+        for index in 0..12 {
+            let at = 0x21c + index * 20;
+            bytes[at..at + 2].fill(0xff);
+            if index < 4 {
+                bytes[at - 10..at - 8].copy_from_slice(&10000u16.to_be_bytes());
+                let id = [0x005cu16, 0x005c, 0x005f, 0x0068][index];
+                bytes[at..at + 2].copy_from_slice(&id.to_be_bytes());
+            }
+        }
+        for at in [0x55c, 0x562, 0x574, 0x59a] {
+            bytes[at..at + 2].copy_from_slice(&5000u16.to_be_bytes());
+        }
+        let original = Settings::from_report(&bytes).unwrap();
+        let before = original.with_fan_assignment(model, 3, 13, 32).unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let dir = folder(root.path(), "shared", status);
+        ASSIGNMENTS.keep(&dir, &original, &before, status).unwrap();
+        ASSIGNMENTS.confirm(&dir).unwrap();
+        let change = SharedAssignmentChange {
+            output: 2,
+            from: 1,
+            to: 4,
+            from_outputs: [true, true, false, false],
+            to_outputs: [false, false, true, false],
+        };
+        let after = before
+            .with_shared_fan_assignment(model, 1, 1, 4, change.from_outputs, change.to_outputs)
+            .unwrap();
+        ASSIGNMENTS.keep(&dir, &before, &after, status).unwrap();
+        let mut shown = Snapshot::read(status.into(), &after).unwrap();
+        previous(&dir, &after, status, &mut shown);
+        assert_eq!(shown.previous_assignment, None);
+        assert_eq!(shown.previous_shared_assignment, Some(change.inverse()));
+        assert_eq!(shown.previous_shared_preset, None);
+        let pair = [original.as_report(), after.as_report()].concat();
+        assert_eq!(ASSIGNMENTS.undo(&pair, &after, status), None);
+        ASSIGNMENTS.confirm(&dir).unwrap();
+        assert_eq!(ASSIGNMENTS.fan_changes(&dir, &before, status), (None, None));
+        assert_eq!(
+            ASSIGNMENTS.fan_changes(&dir, &after, status),
+            (None, Some(change.inverse()))
+        );
+        ASSIGNMENTS.keep(&dir, &after, &before, status).unwrap();
+        assert_eq!(
+            ASSIGNMENTS.fan_changes(&dir, &before, status),
+            (None, Some(change))
+        );
+        assert_eq!(fs::read(dir.join("original.bin")).unwrap(), bytes);
     }
 
     #[test]

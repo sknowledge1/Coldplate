@@ -3632,6 +3632,7 @@ impl Session {
             Request::ReadAquaeroSettings { .. }
             | Request::SetAquaeroMode { .. }
             | Request::SetAquaeroAssignment { .. }
+            | Request::SetAquaeroSharedAssignment { .. }
             | Request::SetAquaeroPreset { .. }
             | Request::SetAquaeroSharedPreset { .. }
             | Request::SetAquaeroSharedTarget { .. }

@@ -5,15 +5,16 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use coldplate_i18n::{tr, trf};
 use coldplate_ipc::aquaero::{
     AssignmentChange, AssignmentEdit, Control, Curve, Mode, PointChange, PointEdit, PointField,
-    PresetChange, PresetEdit, SharedPointChange, SharedPointEdit, SharedPresetChange,
-    SharedPresetEdit, SharedTargetChange, SharedTargetEdit, Snapshot, TargetChange, TargetEdit,
-    parse_point_temperature, parse_preset, parse_target, source_name,
+    PresetChange, PresetEdit, SharedAssignmentEdit, SharedPointChange, SharedPointEdit,
+    SharedPresetChange, SharedPresetEdit, SharedTargetChange, SharedTargetEdit, Snapshot,
+    TargetChange, TargetEdit, parse_point_temperature, parse_preset, parse_target, source_name,
 };
 use coldplate_ipc::{
     AQUAERO_ASSIGNMENT_SINCE, AQUAERO_LAST_TEMPERATURE_SINCE, AQUAERO_POINT_SINCE,
-    AQUAERO_POINT_TEMPERATURE_SINCE, AQUAERO_PRESET_SINCE, AQUAERO_SHARED_POINT_SINCE,
-    AQUAERO_SHARED_PRESET_SINCE, AQUAERO_SHARED_TARGET_SINCE, AQUAERO_TARGET_SINCE, AquaeroStatus,
-    Event, HostSensorInfo, Request, Sample, short_hash, values, write_message,
+    AQUAERO_POINT_TEMPERATURE_SINCE, AQUAERO_PRESET_SINCE, AQUAERO_SHARED_ASSIGNMENT_SINCE,
+    AQUAERO_SHARED_POINT_SINCE, AQUAERO_SHARED_PRESET_SINCE, AQUAERO_SHARED_TARGET_SINCE,
+    AQUAERO_TARGET_SINCE, AquaeroStatus, Event, HostSensorInfo, Request, Sample, short_hash,
+    values, write_message,
 };
 use coldplate_proto::aquaero::{
     FLAG_HOLD_MINIMUM_POWER, Model, SETTINGS_REPORT_LEN, SettingsError, USB_PRODUCT_ID,
@@ -60,6 +61,7 @@ impl Live {
 #[derive(Clone, Copy)]
 enum Edit {
     Assignment(AssignmentEdit),
+    SharedAssignment(SharedAssignmentEdit),
     Preset(PresetEdit),
     SharedPreset(SharedPresetEdit),
     Target(TargetEdit),
@@ -110,6 +112,11 @@ fn request(
             edit,
         },
         Some(Edit::SharedPreset(edit)) => Request::SetAquaeroSharedPreset {
+            serial: serial.clone(),
+            query,
+            edit,
+        },
+        Some(Edit::SharedAssignment(edit)) => Request::SetAquaeroSharedAssignment {
             serial: serial.clone(),
             query,
             edit,
@@ -193,6 +200,9 @@ impl<'a> Review<'a> {
             match service.next(until)? {
                 Event::Hello { protocol, .. } if protocol < since => {
                     return Err(match since {
+                        AQUAERO_SHARED_ASSIGNMENT_SINCE => {
+                            tr("update the Coldplate service to move a fan into or out of a shared aquaero preset")
+                        }
                         AQUAERO_ASSIGNMENT_SINCE => {
                             tr("update the Coldplate service to assign a different preset to an aquaero fan")
                         }
@@ -362,7 +372,7 @@ fn done(numbers: impl std::fmt::Display, can_undo: bool, shared: bool) -> Comman
         &[&SETTINGS_REPORT_LEN],
     );
     let hint = if shared && can_undo {
-        // i18n: {0} is the shared preset, PID or curve and point numbers. Keep previous as written.
+        // i18n: {0} is the fan, shared preset, PID or curve and point numbers. Keep previous as written.
         trf(
             "Check every listed fan now. To review undo, repeat the command with {0} previous and no confirmation flags.",
             &[&numbers],
@@ -448,6 +458,95 @@ pub(super) fn shared_preset(
     done(preset, answer.previous_shared_preset == Some(inverse), true)
 }
 
+fn destination(preset: &str) -> Result<Option<u16>, &'static str> {
+    if preset == "previous" {
+        return Ok(None);
+    }
+    preset
+        .parse::<u16>()
+        .ok()
+        .filter(|n| (1..=32).contains(n))
+        .map(Some)
+        .ok_or("choose a preset from 1 to 32 or previous")
+}
+
+fn group(outputs: &[bool]) -> String {
+    let fans = fan_numbers(outputs);
+    if fans.is_empty() {
+        return tr("No fans");
+    }
+    fans.iter()
+        .map(|number| trf("Fan {0}", &[number]))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+pub(super) fn assign_shared_preset(
+    serial: &str,
+    output: u8,
+    preset: &str,
+    apply: Option<&str>,
+    confirm_fans: bool,
+) -> CommandResult {
+    let wanted = destination(preset)?;
+    let undo = wanted.is_none();
+    let mut review = Review::read(serial, AQUAERO_SHARED_ASSIGNMENT_SINCE)?;
+    let state = &review.state;
+    let change = match wanted {
+        Some(to) => state.shared_assignment(output, to)?,
+        None => {
+            let previous = state.previous_shared_assignment.filter(|c| c.output == output)
+                .ok_or("no previous shared assignment for this fan matches the current aquaero settings")?;
+            state.check_shared_assignment_change(previous)?;
+            previous
+        }
+    };
+    let bank = state.controllers.as_ref().ok_or(UNCONFIRMED)?;
+    let reverse = change.inverse();
+    let args: &[&dyn std::fmt::Display] = &[&output, &change.from, &change.to];
+    let mut action = if undo {
+        trf("Restore fan {0} from preset {1} to preset {2}.", args)
+    } else {
+        trf("Move fan {0} from preset {1} to preset {2}.", args)
+    };
+    for (number, before, after) in [
+        (change.from, change.from_outputs, reverse.to_outputs),
+        (change.to, change.to_outputs, reverse.from_outputs),
+    ] {
+        let value = power(bank.presets[usize::from(number - 1)]);
+        let line = trf(
+            "Preset {0} ({1})    {2} → {3}",
+            &[&number, &value, &group(&before), &group(&after)],
+        );
+        write!(action, "\n{line}")?;
+    }
+    let risk = tr(
+        "Both powers stay the same. Future preset changes affect every fan in that group. Untested on hardware. Even above 0 %, a fan can stall. Check that only the listed fans use either preset and both powers are safe for the move and its undo. Never include a pump or relay.",
+    );
+    let code = review.code("aquaero assign-shared-preset", change, undo)?;
+    if !review.confirm(
+        &fan_numbers(&change.outputs()),
+        &action,
+        &risk,
+        &code,
+        apply,
+    )? {
+        return Ok(());
+    }
+    let edit = SharedAssignmentEdit {
+        review: 1,
+        change,
+        fans_only: confirm_fans,
+    };
+    let inverse = review.state.apply_shared_assignment(edit)?;
+    let answer = review.write(Edit::SharedAssignment(edit))?;
+    done(
+        output,
+        answer.previous_shared_assignment == Some(inverse),
+        true,
+    )
+}
+
 pub(super) fn assign_preset(
     serial: &str,
     output: u8,
@@ -455,18 +554,8 @@ pub(super) fn assign_preset(
     apply: Option<&str>,
     confirm_fan: bool,
 ) -> CommandResult {
-    let undo = preset == "previous";
-    let wanted = if undo {
-        None
-    } else {
-        Some(
-            preset
-                .parse::<u16>()
-                .ok()
-                .filter(|n| (1..=32).contains(n))
-                .ok_or("choose a preset from 1 to 32 or previous")?,
-        )
-    };
+    let wanted = destination(preset)?;
+    let undo = wanted.is_none();
     let mut review = Review::read(serial, AQUAERO_ASSIGNMENT_SINCE)?;
     let state = &review.state;
     let from = state.assignment_source(output)?;

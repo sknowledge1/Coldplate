@@ -70,6 +70,25 @@ pub enum Command {
         #[arg(long, requires = "apply")]
         confirm_fan: bool,
     },
+    /// Move one local fan between presets when another local fan uses either.
+    /// Requires Coldplate service protocol 41
+    AssignSharedPreset {
+        /// USB serial number from Device Details
+        #[arg(long, value_name = "NUMBER")]
+        serial: String,
+        /// Local fan output from 1 to 4
+        #[arg(value_parser = clap::value_parser!(u8).range(1..=4))]
+        output: u8,
+        /// Destination preset from 1 to 32, or previous to undo the last assignment
+        #[arg(value_name = "PRESET|previous")]
+        preset: String,
+        /// Apply the reviewed change without sending a save command
+        #[arg(long, value_name = "CODE", requires = "confirm_fans")]
+        apply: Option<String>,
+        /// Confirm only the listed fans use these presets, no pump, and both powers are safe
+        #[arg(long, requires = "apply")]
+        confirm_fans: bool,
+    },
     /// Review a preset used by one local fan. Requires the Coldplate service
     Preset {
         /// USB serial number from Device Details
@@ -275,6 +294,13 @@ pub fn run(command: Command) -> CommandResult {
             apply,
             confirm_fan,
         } => edits::assign_preset(&serial, output, &preset, apply.as_deref(), confirm_fan),
+        Command::AssignSharedPreset {
+            serial,
+            output,
+            preset,
+            apply,
+            confirm_fans,
+        } => edits::assign_shared_preset(&serial, output, &preset, apply.as_deref(), confirm_fans),
         Command::Preset {
             serial,
             preset,
@@ -955,7 +981,7 @@ fn parse_changes(changes: &[String]) -> Result<Vec<(usize, OutputMode)>, Box<dyn
         {
             // i18n: {0} is a key such as preset3. Keep commands in backticks as written.
             return Err(trf(
-                "{0} cannot be set. `aquaero set` only switches output1 to output4 between PWM and DC. Use `aquaero assign-preset`, `aquaero preset`, `aquaero target`, `aquaero point` or `aquaero point-temperature` to review a change for one local fan through the service. For several local fans, use `aquaero shared-preset`, `aquaero shared-target`, `aquaero shared-point` or `aquaero shared-point-temperature`. Power limits, calibration and offsets are read-only. Nothing was written",
+                "{0} cannot be set. `aquaero set` only switches output1 to output4 between PWM and DC. Use `aquaero assign-preset`, `aquaero preset`, `aquaero target`, `aquaero point` or `aquaero point-temperature` to review a change for one local fan through the service. For several local fans, use `aquaero assign-shared-preset`, `aquaero shared-preset`, `aquaero shared-target`, `aquaero shared-point` or `aquaero shared-point-temperature`. Power limits, calibration and offsets are read-only. Nothing was written",
                 &[&key],
             )
             .into());

@@ -25,7 +25,7 @@ pages="${PAGES:-$(awk '
 if [[ "$pages" == *other-device* ]]; then
     pages+=" aquaero"
     if [[ "$help" == *"--demo-aquaero shared-preset"* ]]; then
-        pages+=" aquaero-shared-preset"
+        pages+=" aquaero-shared-preset aquaero-shared-assignment"
     fi
     if [[ "$help" == *"--demo-aquaero shared-target"* ]]; then
         pages+=" aquaero-shared-target"
@@ -97,6 +97,7 @@ for page in $pages; do
         aquaero) args=(--page other-device --other 2 --size 1350x1130) ;;
         controllers) page=aquaero-controllers; args=(--page controllers --other 2 --size 1350x1230) ;;
         targets) page=aquaero-targets; args=(--page targets --other 2 --size 1350x1160) ;;
+        aquaero-shared-assignment) args=(--page fans --other 2 --demo-aquaero shared-preset --size 1350x1130) ;;
         aquaero-shared-preset) args=(--page presets --other 2 --demo-aquaero shared-preset --size 1350x1710) ;;
         aquaero-shared-target) args=(--page targets --other 2 --demo-aquaero shared-target --size 1350x1270) ;;
         aquaero-shared-curve) args=(--page controllers --other 2 --demo-aquaero shared-curve --size 1350x1450) ;;

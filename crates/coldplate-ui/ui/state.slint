@@ -643,6 +643,13 @@ export struct AquaeroCurve {
     axis-end: string,
 }
 
+export struct AquaeroDestinations {
+    output: int,
+    presets: [string],
+    numbers: [int],
+    shared: [bool],
+}
+
 export struct AquaeroSetup {
     read-query: int,
     aquabus: [AquaeroRow],
@@ -651,10 +658,10 @@ export struct AquaeroSetup {
     undo-output: int,
     assignment-problem: string,
     assignment-fans: [string],
-    assignment-outputs: [int],
-    assignment-presets: [string],
-    assignment-numbers: [int],
+    assignment-options: [AquaeroDestinations],
     undo-assignment: int,
+    undo-shared-assignment: bool,
+    review-groups: [AquaeroRow],
     review-assignment: bool,
     review-output: int,
     review-fans: [int],
@@ -879,6 +886,7 @@ export global App {
     callback read-aquaero();
     in property <bool> can-edit-aquaero;
     in property <bool> can-edit-aquaero-assignment;
+    in property <bool> can-edit-aquaero-shared-assignment;
     in property <bool> can-edit-aquaero-point;
     in property <bool> can-edit-aquaero-shared-point;
     in property <bool> can-edit-aquaero-last-temperature;
@@ -888,7 +896,7 @@ export global App {
     in property <bool> can-edit-aquaero-preset;
     in property <bool> can-edit-aquaero-shared-preset;
     callback review-aquaero(output: int);
-    callback review-aquaero-assignment(output: int, preset: int);
+    callback review-aquaero-assignment(output: int, preset: int, shared: bool);
     callback review-aquaero-controller(number: int, value: string) -> string;
     callback review-aquaero-point(curve: int, point: int, temperature: bool, value: string) -> string;
     callback apply-aquaero(fan-only: bool);
