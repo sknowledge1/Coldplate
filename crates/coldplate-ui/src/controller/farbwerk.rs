@@ -6,15 +6,17 @@ use std::rc::Rc;
 use coldplate_ipc::Request;
 use coldplate_ipc::farbwerk::{self, Edit, Snapshot};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_proto::farbwerk360::{Controller as Led, Settings};
-use slint::{ComponentHandle, VecModel};
+use coldplate_proto::farbwerk360::{Controller as Led, Setting, Settings, TemperatureSensor};
+use slint::{ComponentHandle, ModelRc, VecModel};
 
+use super::props::{refusing, sync_props, value_row};
 use super::{Awaiting, Controller};
 use crate::{App, DeviceView, FarbwerkSetup, OtherDevice, PropRow};
 
 #[derive(Default)]
 pub(super) struct State {
     serial: Option<String>,
+    sensors: bool,
     query: u32,
     session: i32,
     pending: BTreeMap<u32, (String, Settings)>,
@@ -31,11 +33,16 @@ struct Draft {
 }
 
 impl Draft {
-    fn parse(snapshot: Snapshot) -> Result<Self, String> {
+    fn parse(snapshot: Snapshot, sensors: bool) -> Result<Self, String> {
         let before = snapshot
             .current()
             .ok_or_else(|| tr("The service sent settings this version does not understand."))?;
-        let previous = snapshot.restore(&before);
+        let previous = snapshot.restore(&before).filter(|old| {
+            before
+                .differences(old)
+                .iter()
+                .all(|d| matches!(d.setting, Setting::TemperatureOffset(_)) == sensors)
+        });
         Ok(Self {
             firmware: snapshot.firmware,
             after: before.clone(),
@@ -48,11 +55,63 @@ impl Draft {
         let changes = farbwerk::changes(&self.before, &self.after);
         if farbwerk::apply(&self.before, &changes)? != self.after {
             return Err(tr(
-                "Coldplate cannot make or undo this change to the farbwerk 360. Read the lighting settings again.",
+                "Coldplate cannot make or undo this change to the farbwerk 360. Read the settings again.",
             ));
         }
         Ok(Edit { read, changes })
     }
+
+    fn offsets(&self, setup: &mut FarbwerkSetup, controls: &Rc<VecModel<PropRow>>) {
+        let mut rows = Vec::new();
+        let mut changes = Vec::new();
+        for sensor in TemperatureSensor::all() {
+            let setting = Setting::TemperatureOffset(sensor);
+            let key = setting.to_string();
+            let name = trf("Temperature {0} offset (°C)", &[&sensor.number()]);
+            let (Some(old), Some(number)) = (self.before.get(setting), self.after.get(setting))
+            else {
+                continue;
+            };
+            if !setting.accepts(old) {
+                rows.push(value_row(
+                    &key,
+                    &name,
+                    &trf("{0} (read-only)", &[&setting.format(old)]),
+                ));
+                continue;
+            }
+            let (minimum, maximum) = setting.range();
+            rows.push(refusing(PropRow {
+                key: key.into(),
+                label: name.clone().into(),
+                kind: 1,
+                number,
+                minimum,
+                maximum,
+                scale: 100,
+                decimals: 2,
+                ..PropRow::default()
+            }));
+            if old != number {
+                changes.push(trf(
+                    "{0}  {1} → {2}",
+                    &[&name, &setting.format(old), &setting.format(number)],
+                ));
+            }
+        }
+        sync_props(controls, rows);
+        setup.fields = ModelRc::from(controls.clone());
+        setup.changes = changes.join("\n").into();
+    }
+}
+
+fn available(app: &App, sensors: bool) -> bool {
+    app.get_service_connected()
+        && if sensors {
+            app.get_other_view() == DeviceView::Sensors && app.get_can_edit_farbwerk_offsets()
+        } else {
+            app.get_other_view() == DeviceView::Rgbpx && app.get_can_edit_farbwerk()
+        }
 }
 
 impl Controller {
@@ -77,21 +136,19 @@ impl Controller {
     }
 
     pub(super) fn follow_farbwerk(&mut self, app: &App, selected: Option<&OtherDevice>) {
-        let Some(device) = selected.filter(|d| {
-            d.farbwerk
-                && app.get_can_edit_farbwerk()
-                && app.get_service_connected()
-                && app.get_other_view() == DeviceView::Rgbpx
-        }) else {
+        let sensors = app.get_other_view() == DeviceView::Sensors;
+        let Some(device) = selected.filter(|d| d.farbwerk && available(app, sensors)) else {
             self.clear_farbwerk();
             return;
         };
         let serial = device.serial.to_string();
-        if self.farbwerk.serial.as_ref() == Some(&serial) {
+        if self.farbwerk.serial.as_ref() == Some(&serial) && self.farbwerk.sensors == sensors {
             return;
         }
         self.clear_farbwerk();
         self.farbwerk.serial = Some(serial.clone());
+        self.farbwerk.sensors = sensors;
+        self.farbwerk.query = self.farbwerk.query.wrapping_add(1);
         if self.farbwerk.pending.values().any(|(s, _)| *s == serial) {
             app.set_farbwerk(FarbwerkSetup {
                 saving: true,
@@ -99,7 +156,6 @@ impl Controller {
             });
             return;
         }
-        self.farbwerk.query = self.farbwerk.query.wrapping_add(1);
         let query = self.farbwerk.query;
         app.set_farbwerk(FarbwerkSetup {
             reading: true,
@@ -152,7 +208,8 @@ impl Controller {
         } {
             return;
         }
-        let draft = match result.and_then(Draft::parse) {
+        let draft = match result.and_then(|snapshot| Draft::parse(snapshot, self.farbwerk.sensors))
+        {
             Ok(draft) => draft,
             Err(message) => return self.farbwerk_failure(query, message),
         };
@@ -190,18 +247,24 @@ impl Controller {
             previous: draft.previous.is_some(),
             ..Default::default()
         };
-        if draft.after != draft.before {
-            setup.changes = editor::summary(&draft.before, &draft.after).into();
-            if let Err(problem) = draft.edits(state.query) {
-                setup.problem = problem.into();
+        if state.sensors {
+            draft.offsets(&mut setup, &state.controls);
+        } else {
+            editor::show(
+                &mut setup,
+                &draft.after,
+                &mut state.selected,
+                &state.controls,
+            );
+            if draft.after != draft.before {
+                setup.changes = editor::summary(&draft.before, &draft.after).into();
             }
         }
-        editor::show(
-            &mut setup,
-            &draft.after,
-            &mut state.selected,
-            &state.controls,
-        );
+        if draft.after != draft.before
+            && let Err(problem) = draft.edits(state.query)
+        {
+            setup.problem = problem.into();
+        }
         window.global::<App>().set_farbwerk(setup);
     }
 
@@ -210,7 +273,21 @@ impl Controller {
         let Some(draft) = state.draft.as_mut() else {
             return;
         };
-        if let Some(strip) = key.strip_prefix("select") {
+        if state.sensors {
+            let (Ok(setting @ Setting::TemperatureOffset(_)), Ok(number)) =
+                (key.parse(), value.parse())
+            else {
+                return;
+            };
+            if !draft
+                .before
+                .get(setting)
+                .is_some_and(|v| setting.accepts(v))
+                || draft.after.set(setting, number).is_err()
+            {
+                return;
+            }
+        } else if let Some(strip) = key.strip_prefix("select") {
             let (Ok(strip), Ok(index)) = (strip.parse::<u8>(), value.parse::<usize>()) else {
                 return;
             };
@@ -257,7 +334,7 @@ impl Controller {
         let Ok(edit) = draft.edits(state.query) else {
             return;
         };
-        if !app.get_can_edit_farbwerk() || !app.get_service_connected() {
+        if !available(&app, state.sensors) {
             return;
         }
         let query = state.query.wrapping_add(1);

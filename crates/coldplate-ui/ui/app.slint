@@ -567,7 +567,7 @@ export component AppWindow inherits Window {
                                     spacing: 5px;
                                     NavHeader {
                                         text: other.device.name;
-                                        expandable: other.device.hwmon || other.device.prefix != "";
+                                        expandable: other.device.hwmon || other.device.prefix != "" || other.device.farbwerk;
                                         expanded: other.device.expanded;
                                         selected: other.selected && !self.expanded;
                                         sorting: root.page == Page.sorting;
@@ -602,7 +602,7 @@ export component AppWindow inherits Window {
                                             selected: other.selected && App.other-view == DeviceView.display;
                                             clicked => { root.show-device(device-place, DeviceView.display); }
                                         }
-                                        if !other.device.hwmon: NavItem {
+                                        if !other.device.hwmon && !other.device.farbwerk: NavItem {
                                             text: other.device.quadro ? @tr("Fans") : @tr("Outputs");
                                             icon: Icons.fan;
                                             selected: other.selected && App.other-view == DeviceView.fans;

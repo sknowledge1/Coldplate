@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 use clap::Subcommand;
 use coldplate_device::farbwerk360::{Farbwerk360, SAVE_DELAY};
 use coldplate_device::hidraw;
-use coldplate_i18n::tr;
-use coldplate_proto::farbwerk360::{Controller, Difference, Setting, Settings, Status};
+use coldplate_proto::farbwerk360::{
+    Controller, Difference, Setting, Settings, Status, TemperatureSensor,
+};
 use coldplate_proto::versions;
 
 use crate::{
@@ -28,8 +29,8 @@ pub enum Command {
         /// Only print entries whose name contains this text
         filter: Option<String>,
     },
-    /// Change the lighting of LED controllers in use, for example:
-    /// rgbpx.led3.effect=wave rgbpx.led3.colour1=#ff8800
+    /// Change temperature offsets or lighting on existing LED controllers.
+    /// Examples include sensor1.offset=-0.25 and rgbpx.led3.effect=wave
     Set {
         #[arg(required = true, value_name = "NAME=VALUE")]
         changes: Vec<String>,
@@ -178,10 +179,6 @@ fn shown(setting: Setting, raw: Option<i32>) -> String {
     }
 }
 
-fn offset_key(sensor: usize) -> String {
-    format!("sensor{}.offset", sensor + 1)
-}
-
 fn get(serial: Option<&str>, filter: Option<&str>) -> CommandResult {
     let device = open(serial, Access::ReadOnly)?.device;
     let settings = device.read_settings()?;
@@ -194,26 +191,6 @@ fn get(serial: Option<&str>, filter: Option<&str>) -> CommandResult {
             "The table that places the LED controllers on the strips is not in a form \
              Coldplate knows; where each controller sits is not shown.\n",
         );
-    }
-    let mut offsets_shown = false;
-    for (index, offset) in settings
-        .temperature_offsets_centidegrees()
-        .into_iter()
-        .enumerate()
-    {
-        let key = offset_key(index);
-        if wanted(&key) {
-            writeln!(text, "{key} = {:.2} °C", f64::from(offset) / 100.0)?;
-            offsets_shown = true;
-        }
-    }
-    if offsets_shown {
-        // i18n: coldplatectl farbwerk360 get, after the lines sensor1.offset to sensor4.offset; "set" and "restore" are command names
-        let note = tr(
-            "The sensor offsets are only shown: set does not change them, and restore writes them \
-             back with the rest of the file.",
-        );
-        writeln!(text, "{note}")?;
     }
     let mut unused: Vec<Controller> = Vec::new();
     for setting in Setting::all() {
@@ -250,6 +227,23 @@ fn list_differences(differences: &[Difference]) -> String {
         );
     }
     text
+}
+
+fn check_offsets(current: &Settings, wanted: &Settings) -> CommandResult {
+    for sensor in TemperatureSensor::all() {
+        let key = Setting::TemperatureOffset(sensor);
+        let (old, new) = (current.get(key), wanted.get(key));
+        if old != new
+            && ![old, new]
+                .into_iter()
+                .all(|v| v.is_some_and(|v| key.accepts(v)))
+        {
+            return Err(
+                format!("Cannot change or restore {key} outside -15.00 to 15.00 °C.").into(),
+            );
+        }
+    }
+    Ok(())
 }
 
 fn write_and_save(
@@ -309,6 +303,7 @@ fn set(serial: Option<&str>, changes: &[String], save: bool, keep: Keep) -> Comm
         return print("The device already holds these values. Nothing written.\n");
     }
     print(&list_differences(&differences))?;
+    check_offsets(&before, &after)?;
     write_and_save(&mut connection, &before, &after, save, keep)
 }
 
@@ -316,24 +311,7 @@ fn describe_differences(from: &Settings, to: &Settings) -> (usize, usize, String
     let differences = from.differences(to);
     let unexplained = from.unexplained_differences(to);
     let mut text = list_differences(&differences);
-    let mut count = differences.len() + unexplained.len();
-    let offsets = from.temperature_offsets_centidegrees();
-    for (index, (before, after)) in offsets
-        .into_iter()
-        .zip(to.temperature_offsets_centidegrees())
-        .enumerate()
-    {
-        if before != after {
-            let _ = writeln!(
-                text,
-                "{}: {:.2} °C -> {:.2} °C",
-                offset_key(index),
-                f64::from(before) / 100.0,
-                f64::from(after) / 100.0
-            );
-            count += 1;
-        }
-    }
+    let count = differences.len() + unexplained.len();
     text.push_str(&crate::unknown_bytes(
         &unexplained,
         from.as_report(),
@@ -364,6 +342,7 @@ fn check_restore(
         text.push_str(&crate::dump_warning());
     }
     print(&text)?;
+    check_offsets(current, wanted)?;
     if !apply {
         preview_restore(count, own, allowed)?;
         return Ok(false);
@@ -445,6 +424,17 @@ mod tests {
         let no_status = || panic!("known changes need no status report");
         assert!(!check_restore(file, &current, &current, true, false, no_status).unwrap());
         assert!(check_restore(file, &current, &wanted, true, false, no_status).unwrap());
+    }
+
+    #[test]
+    fn restoring_raw_bytes_cannot_bypass_temperature_offset_limits() {
+        let file = Path::new("feature-03.bin");
+        let normal = settings(0, 0);
+        let outside = settings(1501, 0);
+        for (current, wanted) in [(&normal, &outside), (&outside, &normal)] {
+            assert!(check_restore(file, current, wanted, true, true, || None).is_err());
+        }
+        assert!(check_offsets(&outside, &settings(1501, 1)).is_ok());
     }
 
     #[test]

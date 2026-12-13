@@ -81,9 +81,7 @@ pub fn number_of_colours(
 }
 
 fn invalid() -> String {
-    tr(
-        "Coldplate cannot make or undo this change to the farbwerk 360. Read the lighting settings again.",
-    )
+    tr("Coldplate cannot make or undo this change to the farbwerk 360. Read the settings again.")
 }
 
 pub fn shows_colour(settings: &Settings, led: Controller, index: u8) -> bool {
@@ -134,7 +132,17 @@ pub fn apply(before: &Settings, edits: &[SettingChange]) -> Result<Settings, Str
         }
         after.set(setting, edit.value).map_err(|_| invalid())?;
     }
-    if before == &after || before.placements().is_none() || after.placements().is_none() {
+    if before == &after {
+        return Err(invalid());
+    }
+    let offsets = touched
+        .iter()
+        .filter(|s| matches!(s, Setting::TemperatureOffset(_)))
+        .count();
+    if offsets == touched.len() {
+        return Ok(after);
+    }
+    if offsets > 0 || before.placements().is_none() || after.placements().is_none() {
         return Err(invalid());
     }
     for setting in touched {
@@ -188,6 +196,35 @@ mod tests {
             name: name.into(),
             value,
         }
+    }
+
+    #[test]
+    fn calibration_preserves_unrecognised_lighting_and_can_only_undo_its_own_changes() {
+        let mut bytes = original();
+        bytes[1419] = 0xff;
+        seal_report(&mut bytes);
+        let before = Settings::from_report(&bytes).unwrap();
+        let edits = [
+            change("sensor1.offset", -120),
+            change("sensor4.offset", 1500),
+        ];
+        let after = apply(&before, &edits).unwrap();
+        bytes[8..10].copy_from_slice(&(-120_i16).to_be_bytes());
+        bytes[14..16].copy_from_slice(&1500_i16.to_be_bytes());
+        seal_report(&mut bytes);
+        assert_eq!(after.as_report(), bytes);
+        let saved = Snapshot::new(1025, &after, Some(&before));
+        assert_eq!(saved.restore(&after), Some(before.clone()));
+        assert!(apply(&before, &[change("sensor1.offset", -1501)]).is_err());
+        assert!(apply(&before, &[change("sensor5.offset", 20)]).is_err());
+        let regular = Settings::from_report(&original()).unwrap();
+        assert!(
+            apply(
+                &regular,
+                &[edits[0].clone(), change("rgbpx.brightness", 42)]
+            )
+            .is_err()
+        );
     }
 
     #[test]

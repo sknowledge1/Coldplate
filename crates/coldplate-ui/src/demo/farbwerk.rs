@@ -1,16 +1,18 @@
 use coldplate_ipc::farbwerk::{self, Edit, Snapshot};
 use coldplate_ipc::i18n::tr;
 use coldplate_proto::checksum::seal_report;
-use coldplate_proto::farbwerk360::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Settings};
+use coldplate_proto::farbwerk360::{
+    SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Setting, Settings, TemperatureSensor,
+};
 use coldplate_proto::octo::Effect;
 
-pub(super) struct Lights {
+pub(super) struct Device {
     settings: Settings,
     previous: Option<Settings>,
     read: Option<u32>,
 }
 
-impl Lights {
+impl Device {
     pub fn new() -> Self {
         let mut bytes = [0; SETTINGS_REPORT_LEN];
         bytes[0] = SETTINGS_REPORT_ID;
@@ -65,6 +67,11 @@ impl Lights {
             previous: None,
             read: None,
         }
+    }
+
+    pub fn reading(&self, slot: &str, value: Option<i64>) -> Option<i64> {
+        let sensor = TemperatureSensor::from_number(slot.strip_prefix("temp")?.parse().ok()?)?;
+        Some(value? + i64::from(self.settings.get(Setting::TemperatureOffset(sensor))?))
     }
 
     pub fn answer(&mut self, query: u32, edit: Option<Edit>) -> Result<Snapshot, String> {

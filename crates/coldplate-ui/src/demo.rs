@@ -430,7 +430,7 @@ pub struct Device {
     controllers: Controllers,
     folder: PathBuf,
     quadros: Vec<controller::Quadro>,
-    farbwerk: farbwerk::Lights,
+    farbwerk: farbwerk::Device,
     highflow: highflow::Meter,
     reversed: bool,
 }
@@ -1054,7 +1054,7 @@ impl Device {
             quadros: (0..controllers.quadros)
                 .map(controller::Quadro::new)
                 .collect(),
-            farbwerk: farbwerk::Lights::new(),
+            farbwerk: farbwerk::Device::new(),
             highflow: highflow::Meter::new(),
             reversed: false,
             folder,
@@ -1404,6 +1404,8 @@ impl Device {
             host.extend(linux_readings().map(|(index, slot, _, _, value)| {
                 if index == 2 {
                     self.highflow.reading(slot, value)
+                } else if index == 3 {
+                    self.farbwerk.reading(slot, value)
                 } else {
                     value
                 }

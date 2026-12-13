@@ -5,9 +5,9 @@ use std::cmp::Reverse;
 use std::fmt;
 use std::str::FromStr;
 
-use super::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, TEMP_SENSOR_COUNT};
+use super::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, TemperatureSensor};
 use crate::checksum::{report_checksum_is_valid, seal_report};
-use crate::octo::{Effect, brightness_byte};
+use crate::octo::{self, Effect, brightness_byte, format_decimal, parse_decimal};
 
 pub const CONTROLLER_COUNT: usize = 20;
 pub const STRIP_COUNT: usize = 4;
@@ -123,6 +123,7 @@ impl LedField {
 enum Bytes {
     U8(usize),
     U16(usize),
+    I16(usize),
     Grb(usize),
 }
 
@@ -131,6 +132,7 @@ impl Bytes {
         match self {
             Self::U8(at) => Self::U8(base + at),
             Self::U16(at) => Self::U16(base + at),
+            Self::I16(at) => Self::I16(base + at),
             Self::Grb(at) => Self::Grb(base + at),
         }
     }
@@ -138,7 +140,7 @@ impl Bytes {
     fn span(self) -> (usize, usize) {
         match self {
             Self::U8(at) => (at, 1),
-            Self::U16(at) => (at, 2),
+            Self::U16(at) | Self::I16(at) => (at, 2),
             Self::Grb(at) => (at, 3),
         }
     }
@@ -146,6 +148,7 @@ impl Bytes {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Setting {
+    TemperatureOffset(TemperatureSensor),
     Brightness,
     Led(Controller, LedField),
 }
@@ -153,6 +156,9 @@ pub enum Setting {
 impl Setting {
     fn bytes(self) -> Option<Bytes> {
         match self {
+            Self::TemperatureOffset(sensor) => {
+                Some(Bytes::I16(TEMPERATURE_OFFSETS_OFFSET + 2 * sensor.index()))
+            }
             Self::Brightness => Some(Bytes::U8(BRIGHTNESS_OFFSET)),
             Self::Led(controller, field) => {
                 field.in_record().map(|bytes| bytes.at(controller.record()))
@@ -162,6 +168,7 @@ impl Setting {
 
     pub fn range(self) -> (i32, i32) {
         match self {
+            Self::TemperatureOffset(_) => (-1_500, 1_500),
             Self::Brightness => (0, 255),
             Self::Led(_, field) => match field {
                 LedField::Strip => (0, STRIP_COUNT as i32 - 1),
@@ -183,6 +190,7 @@ impl Setting {
 
     pub fn unit(self) -> &'static str {
         match self {
+            Self::TemperatureOffset(_) => "°C",
             Self::Brightness => "%",
             Self::Led(..) => "",
         }
@@ -190,6 +198,7 @@ impl Setting {
 
     pub fn format(self, raw: i32) -> String {
         match self {
+            Self::TemperatureOffset(_) => format_decimal(raw, 2),
             Self::Brightness => ((raw * 100 + 127) / 255).to_string(),
             Self::Led(_, LedField::Effect) => match effect_of(raw) {
                 _ if raw == 0 => "none".to_string(),
@@ -204,6 +213,9 @@ impl Setting {
     pub fn parse(self, text: &str) -> Result<i32, ParseValueError> {
         let text = text.trim();
         let raw = match self {
+            Self::TemperatureOffset(_) => {
+                parse_decimal(text, 2).map_err(ParseValueError::Offset)?
+            }
             Self::Brightness => {
                 let percent = whole_number(text)?;
                 if !(0..=100).contains(&percent) {
@@ -234,7 +246,10 @@ impl Setting {
     }
 
     pub fn all() -> Vec<Self> {
-        let mut all = vec![Self::Brightness];
+        let mut all: Vec<_> = TemperatureSensor::all()
+            .map(Self::TemperatureOffset)
+            .collect();
+        all.push(Self::Brightness);
         for controller in Controller::all() {
             all.extend(
                 LedField::all()
@@ -263,6 +278,7 @@ fn whole_number(text: &str) -> Result<i32, ParseValueError> {
 impl fmt::Display for Setting {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
+            Self::TemperatureOffset(sensor) => write!(f, "sensor{}.offset", sensor.number()),
             Self::Brightness => f.write_str("rgbpx.brightness"),
             Self::Led(controller, field) => {
                 write!(f, "rgbpx.led{}.", controller.number())?;
@@ -303,6 +319,9 @@ impl FromStr for Setting {
         };
         let parts: Vec<&str> = text.split('.').collect();
         let setting = match parts.as_slice() {
+            [sensor, "offset"] => numbered(sensor, "sensor", TemperatureSensor::COUNT)
+                .and_then(TemperatureSensor::new)
+                .map(Self::TemperatureOffset),
             ["rgbpx", "brightness"] => Some(Self::Brightness),
             ["rgbpx", controller, field @ ..] => numbered(controller, "led", CONTROLLER_COUNT)
                 .and_then(Controller::new)
@@ -330,6 +349,7 @@ impl FromStr for Setting {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ParseValueError {
+    Offset(octo::ParseValueError),
     NotANumber,
     NotAColour,
     UnknownName,
@@ -339,6 +359,7 @@ pub enum ParseValueError {
 impl fmt::Display for ParseValueError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::Offset(error) => return error.fmt(f),
             Self::NotANumber => "not a whole number",
             Self::NotAColour => "not a colour of the form #rrggbb",
             Self::UnknownName => "not one of the effects the farbwerk 360 is known to have",
@@ -518,24 +539,15 @@ impl Settings {
         effect_of(self.get(Setting::Led(controller, LedField::Effect))?)
     }
 
-    pub fn temperature_offsets_centidegrees(&self) -> [i16; TEMP_SENSOR_COUNT] {
-        std::array::from_fn(|sensor| {
-            let at = TEMPERATURE_OFFSETS_OFFSET + 2 * sensor;
-            i16::from_be_bytes([self.report[at], self.report[at + 1]])
-        })
-    }
-
-    pub fn temperature_offset_sensor(offset: usize) -> Option<usize> {
-        let sensor = offset.checked_sub(TEMPERATURE_OFFSETS_OFFSET)? / 2;
-        (sensor < TEMP_SENSOR_COUNT).then_some(sensor)
-    }
-
     pub fn get(&self, setting: Setting) -> Option<i32> {
         let report = &self.report;
         match setting.bytes() {
             Some(Bytes::U8(at)) => Some(i32::from(report[at])),
             Some(Bytes::U16(at)) => {
                 Some(i32::from(u16::from_be_bytes([report[at], report[at + 1]])))
+            }
+            Some(Bytes::I16(at)) => {
+                Some(i32::from(i16::from_be_bytes([report[at], report[at + 1]])))
             }
             Some(Bytes::Grb(at)) => {
                 let (green, red, blue) = (report[at], report[at + 1], report[at + 2]);
@@ -590,6 +602,9 @@ impl Settings {
             Some(Bytes::U16(at)) => {
                 report[at..at + 2].copy_from_slice(&(value as u16).to_be_bytes());
             }
+            Some(Bytes::I16(at)) => {
+                report[at..at + 2].copy_from_slice(&(value as i16).to_be_bytes());
+            }
             Some(Bytes::Grb(at)) => {
                 let [_, red, green, blue] = value.to_be_bytes();
                 report[at..at + 3].copy_from_slice(&[green, red, blue]);
@@ -629,11 +644,7 @@ impl Settings {
             known[ROUTES_OFFSET..ROUTES_END].fill(true);
         }
         (0..SETTINGS_REPORT_LEN - 2)
-            .filter(|&offset| {
-                self.report[offset] != other.report[offset]
-                    && !known[offset]
-                    && Self::temperature_offset_sensor(offset).is_none()
-            })
+            .filter(|&offset| self.report[offset] != other.report[offset] && !known[offset])
             .collect()
     }
 }
@@ -687,6 +698,29 @@ mod tests {
         seal_report(&mut wanted);
         assert_eq!(after.as_report(), &wanted[..]);
         assert!(Settings::from_report(after.as_report()).is_ok());
+    }
+
+    #[test]
+    fn four_temperature_offsets_write_signed_hundredths_and_preserve_the_lights() {
+        let first: Setting = "sensor1.offset".parse().unwrap();
+        assert_writes(
+            &[
+                (first, "-15"),
+                ("sensor2.offset".parse().unwrap(), "-0.01"),
+                ("sensor3.offset".parse().unwrap(), "+1.25"),
+                ("sensor4.offset".parse().unwrap(), "15.00"),
+            ],
+            &[(8, &[0xfa, 0x24, 0xff, 0xff, 0, 125, 0x05, 0xdc])],
+        );
+        let mut settings = Settings::from_report(&report(&[])).unwrap();
+        let before = settings.clone();
+        for raw in [-1501, 1501] {
+            assert!(settings.set(first, raw).is_err());
+        }
+        for text in ["-15.01", "15.01", "0.001"] {
+            assert!(first.parse(text).is_err());
+        }
+        assert_eq!(settings, before);
     }
 
     #[test]
