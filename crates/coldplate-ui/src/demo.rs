@@ -526,7 +526,19 @@ fn aquaero_settings() -> coldplate_ipc::aquaero::Snapshot {
     };
     let mut two_point = [0xffff; 16];
     two_point[0] = 0x0a;
+    let mut aquabus = [Control::None; 8];
+    aquabus[2] = Control::Curve {
+        number: 2,
+        source: 0,
+        start: Some(1850),
+    };
+    aquabus[3] = Control::Pid {
+        number: 1,
+        source: targets[0].source,
+        target: targets[0].target,
+    };
     let controllers = Controllers {
+        aquabus: Some(aquabus),
         curves: std::array::from_fn(|index| {
             let source = [0x0a, 0, 0x18, 0xffff][index];
             let low: i16 = [2000, 1500, -1000, 2000][index];

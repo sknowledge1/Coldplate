@@ -131,7 +131,11 @@ component StoredCurve inherits VerticalLayout {
     HorizontalLayout {
         spacing: 20px;
         Label { text: root.curve.start == "—" ? @tr("Start temperature unavailable") : @tr("Start at {}", root.curve.start); font-weight: 600; }
-        Label { text: @tr("Local outputs · {}", root.curve.outputs); horizontal-alignment: right; }
+        Label {
+            text: App.aquaero-setup.aquabus.length > 0
+                ? @tr("Outputs · {}", root.curve.outputs) : @tr("Local outputs · {}", root.curve.outputs);
+            horizontal-alignment: right;
+        }
     }
     if root.curve.points.length == 16: CurveChart { curve: root.curve; }
     if root.curve.points.length != 16: Label {
@@ -160,8 +164,11 @@ export component StoredControllers inherits VerticalLayout {
     property <int> group;
     property <int> chosen: -1;
     property <int> current: root.chosen < 0 ? App.aquaero-setup.first-curve : root.chosen;
+    property <bool> with-bus: App.aquaero-setup.aquabus.length == 8;
+    property <string> outputs: root.with-bus ? @tr("Outputs") : @tr("Local Outputs");
     property <[AquaeroRow]> rows: root.group == 1 ? App.aquaero-setup.targets
-        : root.group == 2 ? App.aquaero-setup.two-point : root.group == 3 ? App.aquaero-setup.presets : App.aquaero-setup.software;
+        : root.group == 2 ? App.aquaero-setup.two-point : root.group == 3 ? App.aquaero-setup.presets
+        : root.group == 4 ? App.aquaero-setup.software : App.aquaero-setup.aquabus;
 
     if App.aquaero-setup.curves.length == 4: VerticalLayout {
         spacing: 12px;
@@ -172,7 +179,7 @@ export component StoredControllers inherits VerticalLayout {
             Picker {
                 width: 245px;
                 label: @tr("Show");
-                choices: [@tr("Curves"), @tr("PID controllers"), @tr("Two-point controllers"), @tr("Presets"), @tr("Software sensors")];
+                choices: [@tr("Curves"), @tr("PID controllers"), @tr("Two-point controllers"), @tr("Presets"), @tr("Software sensors"), @tr("aquabus fan slots")];
                 choice: root.group;
                 chosen(index) => { root.group = index; }
             }
@@ -189,14 +196,15 @@ export component StoredControllers inherits VerticalLayout {
         if root.group == 0: StoredCurve {
             curve: App.aquaero-setup.curves[root.current];
         }
-        if root.group != 0: VerticalLayout {
+        if root.group != 0 && root.rows.length > 0: VerticalLayout {
             spacing: 4px;
             Row {
                 heading: true;
-                name: root.group == 4 ? @tr("Sensor") : @tr("Controller");
-                values: root.group == 1 ? [@tr("Temperature Source"), @tr("Target"), @tr("Local Outputs")]
-                    : root.group == 2 ? [@tr("Temperature Source"), @tr("Local Outputs")]
-                    : root.group == 3 ? [@tr("Output"), @tr("Local Outputs")]
+                name: root.group == 4 ? @tr("Sensor") : root.group == 5 ? @tr("Fan Slot") : @tr("Controller");
+                values: root.group == 1 ? [@tr("Temperature Source"), @tr("Target"), root.outputs]
+                    : root.group == 2 ? [@tr("Temperature Source"), root.outputs]
+                    : root.group == 3 ? [@tr("Output"), root.outputs]
+                    : root.group == 5 ? [@tr("Controller"), @tr("Temperature Source"), @tr("Setting")]
                     : [@tr("State"), @tr("Fallback"), @tr("Timeout")];
             }
             for entry in root.rows: Row {
@@ -206,13 +214,15 @@ export component StoredControllers inherits VerticalLayout {
         }
         if root.group != 4: Label {
             color: Theme.text-dim;
-            text: @tr("Only outputs 1–4 are listed. A controller with no local outputs may still drive an expansion device.");
+            text: root.with-bus ? @tr("Fans 1–4 are local outputs. Assignments to aquabus slots 5–12 do not tell you whether a fan is connected.")
+                : root.group == 5 ? @tr("Update the Coldplate service to see assignments to aquabus fan slots.")
+                : @tr("Only outputs 1–4 are listed. A controller with no local outputs may still drive an expansion device.");
         }
         if root.group == 4: Label {
             color: Theme.text-dim;
             text: @tr("The aquaero uses the fallback when updates stop. A matching reading alone cannot tell you whether the timeout has expired.");
         }
-        if Units.fahrenheit && (root.group == 0 || root.group == 1 || root.group == 4): Label {
+        if Units.fahrenheit && (root.group == 0 || root.group == 1 || root.group == 4 || (root.group == 5 && root.with-bus)): Label {
             color: Theme.text-dim;
             text: @tr("Only temperature inputs and expansion sensors use °F. Other sources can represent temperature differences.");
         }

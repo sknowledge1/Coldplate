@@ -30,8 +30,8 @@ pub enum Command {
     /// flags, limits, boost, fuse, controller and sensor source. Only
     /// reads
     Get,
-    /// Print all stored curves, PID targets, two-point sources, presets
-    /// and software sensor settings. Only reads
+    /// Print stored curves, PID targets, two-point sources, presets,
+    /// local and aquabus fan assignments and software sensor settings. Only reads
     Controllers,
     /// Print the status and settings reports of the connected aquaero as
     /// hex, each line with its offset, and the serial number set to zero.
@@ -284,6 +284,24 @@ fn local_outputs(outputs: &[OutputControl], follows: impl Fn(Controller) -> bool
     }
 }
 
+fn assigned_outputs(bank: &aquaero::Controls, follows: impl Fn(Controller) -> bool) -> String {
+    let local = local_outputs(&bank.outputs, &follows);
+    let slots = bank
+        .aquabus
+        .iter()
+        .enumerate()
+        .filter(|(_, controller)| follows(**controller))
+        .map(|(i, _)| (OUTPUT_COUNT + i + 1).to_string())
+        .collect::<Vec<_>>();
+    if slots.is_empty() {
+        local
+    } else {
+        // i18n: {0} lists the aquabus fan slots assigned to this controller, such as "5, 6, 7"
+        let bus = trf("aquabus slots: {0}", &[&slots.join(", ")]);
+        format!("{local}  {bus}")
+    }
+}
+
 fn controllers() -> CommandResult {
     let (device, report) = open(Access::ReadOnly)?;
     let settings = Settings::from_report(&report)?;
@@ -305,18 +323,28 @@ fn controllers() -> CommandResult {
     };
 
     let mut text = trf("aquaero on {0}", &[&device.path().display()]);
-    let note = tr("A controller can also drive fans on aquabus.");
+    let note = tr("Stored aquabus assignments do not show whether fans are connected.");
     writeln!(text, "\n{note}")?;
+    for (i, controller) in bank.aquabus.iter().enumerate() {
+        let status = match controller {
+            Controller::None => tr("Unassigned (0xffff)"),
+            Controller::Unknown(id) => trf("Unknown controller ({0})", &[&format!("{id:#06x}")]),
+            _ => continue,
+        };
+        let slot = OUTPUT_COUNT + i + 1;
+        let line = trf("aquabus slot {0}: {1}", &[&slot, &status]);
+        writeln!(text, "{line}")?;
+    }
     for (i, curve) in bank.curves.iter().enumerate() {
         let n = i + 1;
-        let local = local_outputs(
-            &bank.outputs,
+        let outputs = assigned_outputs(
+            &bank,
             |c| matches!(c, Controller::Curve { number, .. } if usize::from(number) == n),
         );
         let name = trf("Curve {0}", &[&n]);
         let source = source_name(curve.source);
         let start = trf("Start {0}", &[&temperature(curve.start)]);
-        writeln!(text, "\n{name}  {source}  {start}  {local}")?;
+        writeln!(text, "\n{name}  {source}  {start}  {outputs}")?;
         for (j, point) in curve.points.iter().enumerate() {
             let label = trf("Point {0}", &[&(j + 1)]);
             let degrees = temperature(point.temperature);
@@ -327,34 +355,34 @@ fn controllers() -> CommandResult {
     text.push('\n');
     for (i, pid) in bank.targets.iter().enumerate() {
         let n = i + 1;
-        let local = local_outputs(
-            &bank.outputs,
+        let outputs = assigned_outputs(
+            &bank,
             |c| matches!(c, Controller::Pid { number, .. } if usize::from(number) == n),
         );
         let name = trf("PID {0}", &[&n]);
         let source = source_name(pid.source);
         let target = trf("Target {0}", &[&temperature(pid.target)]);
-        writeln!(text, "{name}  {source}  {target}  {local}")?;
+        writeln!(text, "{name}  {source}  {target}  {outputs}")?;
     }
     text.push('\n');
     for (i, &raw) in bank.two_point.iter().enumerate() {
         let n = i + 1;
-        let local = local_outputs(
-            &bank.outputs,
+        let outputs = assigned_outputs(
+            &bank,
             |c| matches!(c, Controller::TwoPoint { number, .. } if usize::from(number) == n),
         );
         let name = trf("Two-point {0}", &[&n]);
-        writeln!(text, "{name}  {}  {local}", source_name(raw))?;
+        writeln!(text, "{name}  {}  {outputs}", source_name(raw))?;
     }
     text.push('\n');
     for (i, &raw) in bank.presets.iter().enumerate() {
         let n = i + 1;
-        let local = local_outputs(
-            &bank.outputs,
+        let outputs = assigned_outputs(
+            &bank,
             |c| matches!(c, Controller::Preset { number, .. } if usize::from(number) == n),
         );
         let name = trf("Preset {0}", &[&n]);
-        writeln!(text, "{name:<9}  {:>8}  {local}", power(raw))?;
+        writeln!(text, "{name:<9}  {:>8}  {outputs}", power(raw))?;
     }
     text.push('\n');
     for (i, sensor) in bank.software.iter().enumerate() {
@@ -565,7 +593,7 @@ fn control_line(control: &OutputControl) -> String {
         // i18n: printed by coldplatectl after "controller:" for an output that follows no controller; the aquaero is reported to run such an output at 100 %
         Controller::None => tr("none: runs at 100 % (reported)"),
         // i18n: printed by coldplatectl after "controller:"; {0} is an id such as 0x0012
-        Controller::Unknown => trf("unknown id {0}", &[&id]),
+        Controller::Unknown(_) => trf("unknown id {0}", &[&id]),
     };
     // i18n: printed by coldplatectl under an aquaero output; {0} and {1} are percentages, {2} the controller, such as "preset 1 (0x005c), set to 38 %"
     trf(

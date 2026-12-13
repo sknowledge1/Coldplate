@@ -37,6 +37,8 @@ pub struct ModeEdit {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Controllers {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aquabus: Option<[Control; 8]>,
     pub curves: [Curve; 4],
     pub targets: [Target; 8],
     pub two_point: [u16; 16],
@@ -73,6 +75,7 @@ pub struct Software {
 impl From<Controls> for Controllers {
     fn from(controls: Controls) -> Self {
         Self {
+            aquabus: Some(controls.aquabus.map(Control::from)),
             curves: controls.curves.map(|curve| Curve {
                 source: curve.source,
                 start: curve.start,
@@ -144,6 +147,35 @@ pub enum Control {
     Unknown(u16),
 }
 
+impl From<Controller> for Control {
+    fn from(controller: Controller) -> Self {
+        match controller {
+            Controller::Pid {
+                number,
+                source,
+                target,
+            } => Control::Pid {
+                number,
+                source,
+                target,
+            },
+            Controller::Curve {
+                number,
+                source,
+                start,
+            } => Control::Curve {
+                number,
+                source,
+                start,
+            },
+            Controller::TwoPoint { number, source } => Control::TwoPoint { number, source },
+            Controller::Preset { number, hundredths } => Control::Preset { number, hundredths },
+            Controller::None => Control::None,
+            Controller::Unknown(id) => Control::Unknown(id),
+        }
+    }
+}
+
 pub fn check_status(status: AquaeroStatus) -> Result<(), String> {
     if status.structure != STRUCTURE_VERSION
         || status.firmware < FIRST_RUNNING
@@ -172,30 +204,6 @@ impl Snapshot {
                 (Ok(OutputMode::Dc), _) => Mode::Power,
                 _ => Mode::Unknown(settings.mode_byte(index).unwrap_or_default()),
             };
-            let control = match row.controller {
-                Controller::Pid {
-                    number,
-                    source,
-                    target,
-                } => Control::Pid {
-                    number,
-                    source,
-                    target,
-                },
-                Controller::Curve {
-                    number,
-                    source,
-                    start,
-                } => Control::Curve {
-                    number,
-                    source,
-                    start,
-                },
-                Controller::TwoPoint { number, source } => Control::TwoPoint { number, source },
-                Controller::Preset { number, hundredths } => Control::Preset { number, hundredths },
-                Controller::None => Control::None,
-                Controller::Unknown => Control::Unknown(row.id),
-            };
             Output {
                 mode,
                 flags: settings.flags(index).unwrap_or_default(),
@@ -206,7 +214,7 @@ impl Snapshot {
                 boost_power: row.boost_power,
                 boost_seconds: row.boost_seconds,
                 fuse_ma: row.fuse_ma,
-                control,
+                control: row.controller.into(),
             }
         });
         Ok(Self {

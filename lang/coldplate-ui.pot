@@ -235,10 +235,6 @@ msgstr ""
 msgid "A control sets an input value; choose one for it. Input values are made on the \"Input Values\" page of the automation."
 msgstr ""
 
-#: crates/coldplatectl/src/aquaero.rs
-msgid "A controller can also drive fans on aquabus."
-msgstr ""
-
 #: crates/coldplate-engine/src/session.rs
 msgid "A data log needs a name of at most {n} character."
 msgid_plural "A data log needs a name of at most {n} characters."
@@ -3993,6 +3989,10 @@ msgstr ""
 msgid "Fan Setup"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Fan Slot"
+msgstr ""
+
 #: crates/coldplate-ui/src/demo.rs
 msgid "Fan Speed"
 msgstr ""
@@ -4168,6 +4168,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Fans"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Fans 1–4 are local outputs. Assignments to aquabus slots 5–12 do not tell you whether a fan is connected."
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
@@ -5872,6 +5876,7 @@ msgstr ""
 msgid "Local Output Settings"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Local Outputs"
 msgstr ""
@@ -7455,13 +7460,17 @@ msgstr ""
 msgid "Output {0}"
 msgstr ""
 
-#: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
+#: crates/coldplate-ui/ui/aquaero.slint
 msgid "Outputs"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Outputs in the same row share a controller. Each output has its own limits, so its live value can differ from the controller setting."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Outputs · {}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -9268,6 +9277,7 @@ msgid "Sets the value to"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
+#: crates/coldplate-ui/ui/aquaero.slint
 msgid "Setting"
 msgstr ""
 
@@ -9927,6 +9937,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Stored Curve"
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Stored aquabus assignments do not show whether fans are connected."
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
@@ -12700,6 +12714,10 @@ msgstr ""
 msgid "USB · {0}"
 msgstr ""
 
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Unassigned (0xffff)"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Unavailable"
@@ -12770,6 +12788,10 @@ msgstr ""
 
 #: crates/coldplate-proto/src/d5next/fan.rs
 msgid "Unknown D5 NEXT fan setting “{0}”."
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Unknown controller ({0})"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next-lighting.slint
@@ -12943,6 +12965,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Update the Coldplate service to read the aquaero settings."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Update the Coldplate service to see assignments to aquabus fan slots."
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
@@ -13629,8 +13655,26 @@ msgstr ""
 msgid "any, such as 2d 4h"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "aquabus fan slots"
+msgstr ""
+
 #: crates/coldplate-engine/src/readings.rs
 msgid "aquabus sensor {0}"
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero.rs
+msgid "aquabus slot {0}: {1}"
+msgstr ""
+
+#. {0} lists the aquabus fan slots assigned to this controller, such as "5, 6, 7"
+#: crates/coldplatectl/src/aquaero.rs
+msgid "aquabus slots: {0}"
+msgstr ""
+
+#. {0} lists fan slots, such as "5, 6, 7".
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "aquabus {0}"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
