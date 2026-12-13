@@ -5,6 +5,7 @@ use crate::i18n::tr;
 
 pub const PUMP_RPM_FLOOR: u16 = 1000;
 pub const INTERVAL: u64 = 10;
+pub const GENERIC_MPS: &str = "MPS";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Input {
@@ -39,6 +40,16 @@ impl Sources {
             id.starts_with("host/aquastreamultimate/")
                 || id.starts_with("host/hwmon/aquastreamultimate@")
         })
+    }
+
+    pub fn mps_warning(&self, inputs: &[Input]) -> Option<String> {
+        let id = self.flow.as_deref()?;
+        inputs
+            .iter()
+            .any(|i| !i.pump && i.id == id && i.model == GENERIC_MPS)
+            .then(|| {
+                tr("Only send this flow if your MPS is a flow meter. Its USB name does not say what it measures.")
+            })
     }
 
     pub fn values(
