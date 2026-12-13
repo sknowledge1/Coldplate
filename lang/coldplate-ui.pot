@@ -1355,6 +1355,7 @@ msgstr ""
 #: crates/coldplate-ipc/src/rgbpx.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Background"
 msgstr ""
@@ -1462,6 +1463,7 @@ msgstr ""
 msgid "Blink LEDs"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Blinking"
 msgstr ""
@@ -2983,6 +2985,7 @@ msgid "Colour change"
 msgstr ""
 
 #: crates/coldplate-ipc/src/rgbpx.rs
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Colour change speed"
 msgstr ""
 
@@ -2996,9 +2999,11 @@ msgid "Colour of part {0}"
 msgstr ""
 
 #: crates/coldplate-ipc/src/rgbpx.rs
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Colour range"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Colour sequence"
 msgstr ""
@@ -10269,6 +10274,7 @@ msgstr ""
 msgid "Rotate 180°"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Rotating rainbow"
 msgstr ""
@@ -10497,6 +10503,7 @@ msgstr ""
 msgid "Scan the code with a phone in the same network. It opens the page and carries the password."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Scanner"
 msgstr ""
@@ -11123,6 +11130,7 @@ msgid "Slowest (−2)"
 msgstr ""
 
 #: crates/coldplate-ipc/src/rgbpx.rs
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Smoothness"
 msgstr ""
 
@@ -11268,6 +11276,7 @@ msgstr ""
 msgid "Speed"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgctxt "LED effect"
 msgid "Speed"
@@ -12919,6 +12928,10 @@ msgstr ""
 #. a line of the event log; {0} is a number of status reports, about one a second; {1} lists software sensor numbers such as "1, 4"
 #: crates/coldplate-engine/src/session.rs
 msgid "The last {0} status reports of the OCTO show no value for software sensors Coldplate sends values to ({1}). Fans that follow them run at fallback power."
+msgstr ""
+
+#: crates/coldplatectl/src/quadro.rs
+msgid "The lighting change is unconfirmed. Read the QUADRO again before retrying."
 msgstr ""
 
 #: crates/coldplatectl/src/highflow.rs
@@ -15023,6 +15036,10 @@ msgstr ""
 msgid "Update the Coldplate service to edit settings."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Update the Coldplate service to edit this QUADRO lighting effect."
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Update the Coldplate service to manage software sensors."
 msgstr ""
@@ -15634,6 +15651,7 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/rgbpx.rs
 #: crates/coldplate-ui/src/controller/pages.rs
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Width"
 msgstr ""
 

@@ -271,6 +271,13 @@ fn output(setting: Setting) -> Option<Fan> {
     }
 }
 
+pub fn changes_animation(before: &Settings, after: &Settings) -> bool {
+    LedController::all().any(|led| {
+        let record = before.led(led);
+        record != after.led(led) && Lighting::of(&record).is_some_and(Lighting::animated)
+    })
+}
+
 pub fn check_led(settings: &Settings, led: LedController) -> Result<(), String> {
     let record = settings.led(led);
     let Some(lighting) = Lighting::of(&record) else {
@@ -282,7 +289,7 @@ pub fn check_led(settings: &Settings, led: LedController) -> Result<(), String> 
             &[&led.number()],
         ));
     }
-    if record.colours[..=lighting.thresholds()]
+    if record.colours[..lighting.colours()]
         .iter()
         .any(|c| c.hue >= 1536)
     {
@@ -808,6 +815,48 @@ mod tests {
                 "{field}"
             );
         }
+    }
+
+    #[test]
+    fn a_scanner_move_and_recolour_must_fit_together_and_undo_exactly() {
+        let mut bytes = rgbpx().as_report().to_vec();
+        let start = 0x1d3;
+        let slot = &mut bytes[start..start + 70];
+        slot.fill(0);
+        slot[..28].copy_from_slice(&[
+            0, 15, 15, 8, 0, 0, 255, 255, 15, 25, 0, 0, 3, 232, 1, 255, 0, 0, 3, 232, 1, 255, 0,
+            25, 0, 40, 0, 20,
+        ]);
+        slot[46..].as_chunks_mut::<4>().0.fill([0, 0, 255, 255]);
+        seal_report(&mut bytes);
+        let before = Settings::from_report(&bytes).unwrap();
+        let batch = [
+            change("rgbpx.led2.first-led", 88),
+            change("rgbpx.led2.speed", 15),
+            change("rgbpx.led2.led-count", 2),
+            change("rgbpx.led2.colour3.hue", 1021),
+        ];
+        assert!(checked(&before, &batch[..2], true).is_err());
+        let after = checked(&before, &batch, false).unwrap();
+        assert!(changes_animation(&before, &after));
+        assert_eq!(
+            checked(&after, &changes(&after, &before), false).unwrap(),
+            before
+        );
+        let target = Target {
+            serial: "00000-00001".into(),
+            firmware: 1028,
+            profile: Some(1),
+            demo: true,
+        };
+        let backup = target.backup(&after).unwrap();
+        assert_eq!(target.restore(&backup, &before).unwrap().settings, after);
+        bytes[start + 15] = 100;
+        seal_report(&mut bytes);
+        let different = Settings::from_report(&bytes).unwrap();
+        let restored = target.restore(&backup, &different).unwrap();
+        assert!(restored.skipped > 0);
+        assert_eq!(restored.settings, different);
     }
 
     #[test]

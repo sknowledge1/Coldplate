@@ -117,6 +117,25 @@ and words 100 at +12 and +18. All remaining bytes must be zero.
 Some unused slots retain old colours and flags. Leave them alone.
 Ranges include other effects. Slot priority remains unknown.
 
+#### Animated effects
+
+[Factory settings](https://github.com/leoratte/aquacomputer-quadro-control/blob/1bfbe3d4400b329264bd6e1b6ca4ce6ddef4f41f/data/default.bin)
+and the 1028 report show four more layouts. Names, controls and limits
+are inferred from [OCTO](octo-protocol.md#rgbpx), untested on QUADRO.
+
+| Effect | Flags at +4, byte at +15 | Signed words from +22, in order | Editable colours |
+|---|---|---|---|
+| `03` Rotating rainbow | 0, 255 | Speed and colour range 0..100 | None |
+| `04` Blinking | 6, 100 or 255 | Speed 1..100, fixed count 2 or 5 | Background then that many colours |
+| `08` Scanner | 0, 100 or 255 | Speed and smoothing 0..100, width 1..100 | Background then two colours |
+| `0B` Colour sequence | 0 with 255, or 8 with 100 | Speed 1..100, smoothing 0..100, fixed 1 and 6, change speed 1..100 | Six |
+
+| Required match | Values preserved |
+|---|---|
+| Source and filters | `0xFFFF`, 15 and 25 |
+| Curves at +10 and +16 | 0..1000 maps to 1..255, except +15 as above |
+| Unused parameter words and colours | Zero words and red (0, 255, 255). Invalid hues leave the whole slot read-only, including factory controller 5 with hue 2000. |
+
 ### aquabus
 
 The aquaero controls outputs. QUADRO stores USB writes without acting
@@ -161,7 +180,7 @@ See [selection and service use](../user-guide.md#the-command-line).
 | Window, `set`, `restore --apply` | Reject loops, reversed limits, targets or curves without sources and non-increasing curve temperatures on affected outputs. Edited LED ranges must fit. |
 | Pump risk | Any output could drive a pump. Minimum, maximum, fallback, preset or curve below 20%, or disabling hold minimum, needs `--force`. Check activated settings on mode changes and active users of calibrated inputs. Window asks for every affected output including followers. Apply to changed restore values too. |
 | Add, duplicate or remove | Service protocol 46. Change one slot alone. A duplicate adds the original range and raw HSV to an empty slot. Check the [70-byte layouts](#rgbpx) on both sides. Retain names and slot order. Undo requires the exact inverse on the same device, firmware and profile. |
-| JSON restore | Check device, firmware, profile, demo flag and checksum. Only known fields, preserve address. RGBpx requires matching supported effect, source units, limits and threshold count. |
+| JSON restore | Check device, firmware, profile, demo flag and checksum. Only known fields, preserve address. RGBpx needs matching layouts. Check source units, limits and threshold count on switches. Match flags, curves and colour count on animated effects. |
 | Raw restore | Preserve address unless `--file-address`. Same move limits, all other non-checksum bytes identical for moves. List both values for each unknown difference. Apply requires `--unknown-bytes` unless [dump matches](../user-guide.md#the-command-line). |
 | Either restore | Reject out-of-range pulses, corrections and offsets unless already present. |
 | Write | Window, `set` and `name` preserve unedited bytes except checksum. Compare every byte on read-back. |

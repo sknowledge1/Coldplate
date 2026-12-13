@@ -406,7 +406,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 46;
+pub const PROTOCOL: u32 = 47;
+pub const QUADRO_EFFECTS_SINCE: u32 = 47;
 pub const QUADRO_SINGLE_COLOUR_SINCE: u32 = 46;
 pub const QUADRO_AQUABUS_SINCE: u32 = 45;
 pub const HIGH_FLOW_USB_CURRENT_SINCE: u32 = 44;
