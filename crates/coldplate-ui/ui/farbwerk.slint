@@ -10,12 +10,62 @@ component Label inherits SelectableText {
     vertical-alignment: center;
 }
 
+component ControllerRanges inherits Panel {
+    property <FarbwerkSetup> setup: App.farbwerk;
+    title: @tr("LED Controllers");
+    for strip[n] in root.setup.strips: VerticalLayout {
+        spacing: 4px;
+        Label {
+            height: 26px;
+            color: Theme.text-dim;
+            text: @tr("RGBpx {0} · 90 LEDs", n + 1);
+        }
+        if strip.lights.length == 0: Label { text: @tr("No controllers on this output."); }
+        for light[i] in strip.lights: Slot {
+            light: light;
+            capacity: 90;
+            selected: strip.selected == i;
+            select => { App.edit-farbwerk("select\{n}", "\{i}"); }
+        }
+    }
+    Rectangle { vertical-stretch: 1; }
+}
+
+component EffectEditor inherits Panel {
+    property <FarbwerkSetup> setup: App.farbwerk;
+    title: root.setup.current.name == "" ? @tr("Effect") : root.setup.current.name;
+    if root.setup.current.name == "": Label {
+        text: @tr("Only brightness is available until a controller is assigned to an output in the Windows software.");
+    }
+    if root.setup.current.colours.length > 0: HorizontalLayout {
+        height: 18px;
+        spacing: 3px;
+        for colour in root.setup.current.colours: Rectangle {
+            background: colour;
+            border-radius: 3px;
+            border-width: 1px;
+            border-color: Theme.field-border;
+            horizontal-stretch: 1;
+        }
+    }
+    PropList {
+        height: self.needed;
+        label-width: 172px;
+        scope: root.setup.session;
+        settings: root.setup.fields;
+        set(key, value) => { App.edit-farbwerk(key, value); }
+    }
+    Rectangle { vertical-stretch: 1; }
+}
+
 export component FarbwerkLighting inherits VerticalLayout {
     property <FarbwerkSetup> setup: App.farbwerk;
     property <string> approved;
     property <int> session;
     property <bool> dirty: root.setup.changes != "";
     property <bool> reviewing: root.dirty && root.approved == root.setup.changes && root.session == root.setup.session;
+    property <bool> editing: root.setup.strips.length > 0 && !root.reviewing;
+    in property <bool> narrow;
     property <string> level: "\{(root.setup.brightness * 100 / 255).to-fixed(1)} %";
     spacing: Theme.panel-gap;
     Panel {
@@ -46,7 +96,7 @@ export component FarbwerkLighting inherits VerticalLayout {
                 clicked => { App.read-farbwerk(); }
             }
         }
-        if root.setup.strips.length > 0 && !root.reviewing: HorizontalLayout {
+        if root.editing: HorizontalLayout {
             spacing: 14px;
             Label { text: @tr("Brightness on all outputs"); }
             Slider {
@@ -61,54 +111,15 @@ export component FarbwerkLighting inherits VerticalLayout {
         }
     }
 
-    if root.setup.strips.length > 0 && !root.reviewing: HorizontalLayout {
+    if root.editing && !root.narrow: HorizontalLayout {
         spacing: Theme.panel-gap;
-        Panel {
-            width: 38%;
-            title: @tr("LED Controllers");
-            for strip[n] in root.setup.strips: VerticalLayout {
-                spacing: 4px;
-                Label {
-                    height: 26px;
-                    color: Theme.text-dim;
-                    text: @tr("RGBpx {0} · 90 LEDs", n + 1);
-                }
-                if strip.lights.length == 0: Label { text: @tr("No controllers on this output."); }
-                for light[i] in strip.lights: Slot {
-                    light: light;
-                    capacity: 90;
-                    selected: strip.selected == i;
-                    select => { App.edit-farbwerk("select\{n}", "\{i}"); }
-                }
-            }
-            Rectangle { vertical-stretch: 1; }
-        }
-        Panel {
-            horizontal-stretch: 1;
-            title: root.setup.current.name == "" ? @tr("Effect") : root.setup.current.name;
-            if root.setup.current.name == "": Label {
-                text: @tr("Only brightness is available until a controller is assigned to an output in the Windows software.");
-            }
-            if root.setup.current.colours.length > 0: HorizontalLayout {
-                height: 18px;
-                spacing: 3px;
-                for colour in root.setup.current.colours: Rectangle {
-                    background: colour;
-                    border-radius: 3px;
-                    border-width: 1px;
-                    border-color: Theme.field-border;
-                    horizontal-stretch: 1;
-                }
-            }
-            PropList {
-                height: self.needed;
-                label-width: 172px;
-                scope: root.setup.session;
-                settings: root.setup.fields;
-                set(key, value) => { App.edit-farbwerk(key, value); }
-            }
-            Rectangle { vertical-stretch: 1; }
-        }
+        ControllerRanges { width: 38%; }
+        EffectEditor { horizontal-stretch: 1; }
+    }
+    if root.editing && root.narrow: VerticalLayout {
+        spacing: Theme.panel-gap;
+        ControllerRanges { }
+        EffectEditor { }
     }
     if root.dirty: Panel {
         title: root.reviewing ? @tr("Review Changes") : @tr("Proposed Changes");

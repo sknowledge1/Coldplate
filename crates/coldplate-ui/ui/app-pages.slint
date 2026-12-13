@@ -1193,7 +1193,9 @@ export component OtherDevicePage inherits Rectangle {
             }
         }
 
-        if root.device.farbwerk && App.other-view == DeviceView.rgbpx && App.service-connected: FarbwerkLighting { }
+        if root.device.farbwerk && App.other-view == DeviceView.rgbpx && App.service-connected: FarbwerkLighting {
+            narrow: root.width < 720px + 2 * Theme.page-margin;
+        }
 
         if root.device.highflow && (App.other-view == DeviceView.sensors || App.other-view == DeviceView.display || App.other-view == DeviceView.alarms || App.other-view == DeviceView.rgbpx || App.other-view == DeviceView.names) && App.service-connected: HighFlowSetup { }
 
