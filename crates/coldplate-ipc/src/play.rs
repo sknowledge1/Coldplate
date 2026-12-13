@@ -307,7 +307,7 @@ impl FanOverride {
             return (self.input_offset, self.output_offset, self.output_scale);
         }
         let from = |id: &str, neutral: f64, convert: &dyn Fn(f64, Unit) -> f64| {
-            if id.is_empty() {
+            if id.is_empty() || !crate::values::can_drive_override(id) {
                 return neutral;
             }
             match (read(id), unit(id)) {

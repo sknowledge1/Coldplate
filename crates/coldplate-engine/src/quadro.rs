@@ -60,7 +60,11 @@ pub fn values(status: Option<&Status>) -> impl Iterator<Item = Option<i64>> {
                     fan.power_centiwatts,
                 ))
             }
-            Slot::Amplifier(_) | Slot::Virtual(_) | Slot::Aquabus(_) | Slot::Pump(_, _) => None,
+            Slot::Amplifier(_)
+            | Slot::Virtual(_)
+            | Slot::Aquabus(_)
+            | Slot::Pump(_, _)
+            | Slot::Aux(_) => None,
         }
     })
 }

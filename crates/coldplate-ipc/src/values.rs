@@ -245,8 +245,27 @@ fn leakshield_key(id: &str) -> Option<&str> {
     Some(key)
 }
 
+fn aquaero_raw_output(id: &str) -> bool {
+    let key = id.strip_prefix("aquaero/").or_else(|| {
+        let (serial, key) = id.strip_prefix("aquaero-usb/")?.split_once('/')?;
+        (!serial.is_empty()).then_some(key)
+    });
+    matches!(
+        key,
+        Some("aux/led1" | "aux/led2" | "aux/led3" | "aux/relay" | "aux/power1" | "aux/power2")
+    )
+}
+
+pub fn can_drive_override(id: &str) -> bool {
+    !aquaero_raw_output(id.strip_prefix("host/").unwrap_or(id))
+}
+
 pub fn feed_problem(id: &str) -> Option<&'static str> {
-    if matches!(
+    if aquaero_raw_output(id) {
+        Some(tr_static(
+            "A raw aquaero output reading cannot feed a software sensor.",
+        ))
+    } else if matches!(
         leakshield_key(id),
         Some("raw-pressure1" | "raw-pressure2" | "pressure-average" | "pressure-correction")
     ) {
@@ -458,7 +477,10 @@ pub fn catalogue(
         if sensor.id.starts_with(STATE_PREFIX) {
             continue;
         }
-        let (mut decimals, scale) = presentation(sensor.unit);
+        let (mut decimals, mut scale) = presentation(sensor.unit);
+        if aquaero_raw_output(&sensor.id) {
+            scale = f64::from(u16::MAX);
+        }
         let made_here = sensor.id.starts_with("remote/")
             || sensor.id.starts_with("virtual/")
             || sensor.id.starts_with("input/");

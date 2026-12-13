@@ -503,8 +503,14 @@ fn aquaero_readings(status: ReportStatus, drift: f32, noise: &mut Noise) -> Read
         flows: [None; 14],
         fans: [None; 12],
         pumps: [PumpReading::default(); PUMP_COUNT],
+        led_channels: [10000, 0, 1577],
+        relay: 0,
+        power_outputs: [5882, 3200],
     };
     if status == AQUAERO_5_STATUS {
+        readings.led_channels = [6400, 2500, 3421];
+        readings.relay = 1;
+        readings.power_outputs = [4200, 10000];
         readings.temperatures[0] = Some(wobble(2610.0, 35.0) as i16);
         readings.temperatures[1] = Some(wobble(2840.0, 30.0) as i16);
         readings.software_sensors[0] = Some(AQUAERO_5_FALLBACK);

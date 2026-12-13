@@ -959,6 +959,7 @@ export global App {
     pure callback nearest-setup-point([PlotPoint], float, float) -> int;
     pure callback setup-chart([PlotPoint], float, float) -> ChartData;
     in property <[DeviceReading]> other-readings;
+    in property <[DeviceReading]> aquaero-aux;
     in property <bool> can-read-aquaero;
     in property <AquaeroSetup> aquaero-setup;
     in property <[string]> aquaero-feedback;

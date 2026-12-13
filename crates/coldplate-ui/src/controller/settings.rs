@@ -1684,6 +1684,7 @@ impl Controller {
         self.show_quadro_feed(&app);
         let mut rows = Vec::new();
         let mut fans = BTreeMap::<usize, crate::FanReadings>::new();
+        let mut aux = Vec::new();
         let mut live = [false; coldplate_proto::aquaero::OUTPUT_COUNT];
         app.set_monitor_boards(self.play.service.monitor.boards);
         if let Some(device) = selected.as_ref().filter(|device| device.hwmon) {
@@ -1710,7 +1711,14 @@ impl Controller {
                 }
                 let reading = self.reading(&info.id);
                 let value = self.value_text(info, reading).into();
-                if let Some((fan, part)) = slot
+                if device.aquaero && slot.starts_with("aux/") {
+                    aux.push(crate::DeviceReading {
+                        name: info.name.clone().into(),
+                        value,
+                        missing: reading.is_none(),
+                        ..Default::default()
+                    });
+                } else if let Some((fan, part)) = slot
                     .strip_prefix("fan")
                     .and_then(|rest| rest.split_once('/'))
                     && let Ok(number) = fan.parse::<usize>()
@@ -1798,6 +1806,7 @@ impl Controller {
         }
         sync(&self.models.other_readings, rows);
         sync(&self.models.other_fans, fans.into_values().collect());
+        sync(&self.models.aquaero_aux, aux);
     }
 
     fn kernel_readings(&self, prefix: &str) -> Vec<crate::DeviceReading> {
@@ -3441,7 +3450,7 @@ impl Controller {
             switch_row(
                 "aquaero",
                 // i18n: a switch on the Service page; aquaero is a device's name, kept as it is
-                &tr("aquaero over USB: sensors, fans and aquabus pumps"),
+                &tr("aquaero over USB: sensors, aquabus pumps, fans and other outputs"),
                 monitor.aquaero,
             ),
             switch_row(

@@ -47,6 +47,9 @@ const FAN_RECORD_LEN: usize = 12;
 const PUMP_RECORD_START: usize = 0x1F7;
 const PUMP_RECORD_LEN: usize = 8;
 const PUMP_OFFLINE: u16 = 0x02FF;
+const LED_CHANNEL_START: usize = 0x23F;
+const RELAY_OFFSET: usize = 0x245;
+const POWER_OUTPUT_START: usize = 0x247;
 const NO_PUMP_VALUE: u16 = 0xFFFF;
 const NO_SENSOR: u16 = 0x7FFF;
 const NO_FAN: u16 = 0xFFFF;
@@ -503,6 +506,9 @@ pub struct Readings {
     pub flows: [Option<u16>; FLOW_COUNT],
     pub fans: [Option<FanReading>; FAN_COUNT],
     pub pumps: [PumpReading; PUMP_COUNT],
+    pub led_channels: [u16; 3],
+    pub relay: u16,
+    pub power_outputs: [u16; 2],
 }
 
 impl Readings {
@@ -559,6 +565,9 @@ impl Readings {
                     current_milliamps: value(6),
                 }
             }),
+            led_channels: std::array::from_fn(|n| word(LED_CHANNEL_START + 2 * n)),
+            relay: word(RELAY_OFFSET),
+            power_outputs: std::array::from_fn(|n| word(POWER_OUTPUT_START + 2 * n)),
         })
     }
 
@@ -620,6 +629,13 @@ impl Readings {
             put(record + 2, pump.rpm.unwrap_or(NO_PUMP_VALUE));
             put(record + 4, pump.voltage_centivolts.unwrap_or(NO_PUMP_VALUE));
             put(record + 6, pump.current_milliamps.unwrap_or(NO_PUMP_VALUE));
+        }
+        for (n, &value) in self.led_channels.iter().enumerate() {
+            put(LED_CHANNEL_START + 2 * n, value);
+        }
+        put(RELAY_OFFSET, self.relay);
+        for (n, &value) in self.power_outputs.iter().enumerate() {
+            put(POWER_OUTPUT_START + 2 * n, value);
         }
         report
     }
@@ -2834,6 +2850,7 @@ mod tests {
         for n in 0..6 {
             put(0x1F7 + 8 * n, &[0x02FF, 0xFFFF, 0xFFFF, 0xFFFF]);
         }
+        put(0x23F, &[10000, 0, 3421, 0, 10000, 10000]);
         report[0x380] = 0x01;
 
         let readings = Readings::from_report(&report).unwrap();
@@ -2889,16 +2906,79 @@ mod tests {
         fans[3] = fan(1723, 10000, 1199, 96, 115);
         assert_eq!(readings.fans, fans);
         assert_eq!(readings.pumps, [PumpReading::default(); 6]);
+        assert_eq!(readings.led_channels, [10000, 0, 3421]);
+        assert_eq!(readings.relay, 0);
+        assert_eq!(readings.power_outputs, [10000; 2]);
 
         let written = readings.to_report(2104, 5600);
         assert_eq!(written.len(), 903);
         assert_eq!(Readings::from_report(&written), Ok(readings));
-        assert_eq!(written[0x65..0x227], report[0x65..0x227]);
+        assert_eq!(written[0x65..0x24B], report[0x65..0x24B]);
         let short = readings.to_report(2099, 5600);
         assert_eq!(short.len(), 871);
         let mut expected = readings;
         expected.status.firmware = 2099;
         assert_eq!(Readings::from_report(&short), Ok(expected));
+    }
+
+    #[test]
+    fn aquaero_6_output_words_are_independent_of_the_second_led_triplet_and_presets() {
+        let mut report = [0; 903];
+        report[0] = 1;
+        report[5..7].copy_from_slice(&1200u16.to_be_bytes());
+        report[11..13].copy_from_slice(&2104u16.to_be_bytes());
+        report[15..17].copy_from_slice(&6000u16.to_be_bytes());
+        report[0x23F..0x24B].copy_from_slice(&hex("2710 0000 0629 0000 16FA 16FA"));
+        let readings = Readings::from_report(&report).unwrap();
+        assert_eq!(readings.led_channels, [10000, 0, 1577]);
+        assert_eq!(readings.relay, 0);
+        assert_eq!(readings.power_outputs, [5882; 2]);
+
+        report[0x23F..0x24B].fill(0);
+        report[11..13].copy_from_slice(&2009u16.to_be_bytes());
+        let short = Readings::from_report(&report[..871]).unwrap();
+        assert_eq!(short.led_channels, [0; 3]);
+        assert_eq!(short.relay, 0);
+        assert_eq!(short.power_outputs, [0; 2]);
+
+        report[11..13].copy_from_slice(&2104u16.to_be_bytes());
+        report[0x2E3..0x2E5].copy_from_slice(&3500u16.to_be_bytes());
+        for triplet in ["2710 0000 2096", "020A 2710 0000"] {
+            report[0x31F..0x325].copy_from_slice(&hex(triplet));
+            let zero = Readings::from_report(&report).unwrap();
+            assert_eq!(zero.led_channels, [0; 3]);
+            assert_eq!(zero.relay, 0);
+            assert_eq!(zero.power_outputs, [0; 2]);
+        }
+
+        for (len, firmware) in [(871, 2009u16), (903, 2104)] {
+            report[11..13].copy_from_slice(&firmware.to_be_bytes());
+            report[0x23F..0x24B].copy_from_slice(&hex("2710 2711 FFFF 0000 16FA 7FFF"));
+            let mut expected = Readings::from_report(&report[..len]).unwrap();
+            assert_eq!(expected.led_channels, [10000, 10001, 65535]);
+            assert_eq!(expected.power_outputs, [5882, 32767]);
+            for (offset, value) in [(0x23E, 0xA5), (0x24B, 0x5A)] {
+                report[offset] = value;
+                assert_eq!(Readings::from_report(&report[..len]), Ok(expected));
+                report[offset] = 0;
+            }
+            report[0x245..0x247].copy_from_slice(&[0xFF, 0xFF]);
+            expected.relay = 65535;
+            assert_eq!(Readings::from_report(&report[..len]), Ok(expected));
+            let encoded = expected.to_report(firmware, 6000);
+            assert_eq!(encoded[0x23F..0x24B], report[0x23F..0x24B]);
+        }
+
+        for len in [870, 872, 902, 904] {
+            let mut invalid = report.to_vec();
+            invalid.resize(len, 0);
+            assert!(Readings::from_report(&invalid).is_err());
+        }
+        report[0] = 3;
+        assert!(Readings::from_report(&report).is_err());
+        report[0] = 1;
+        report[5..7].copy_from_slice(&1013u16.to_be_bytes());
+        assert!(Readings::from_report(&report).is_err());
     }
 
     #[test]

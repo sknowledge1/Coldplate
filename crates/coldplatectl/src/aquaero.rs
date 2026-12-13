@@ -53,7 +53,7 @@ pub struct Reader {
 #[derive(Subcommand)]
 pub enum Command {
     #[command(
-        about = "Print temperatures, flows, fans and aquabus pumps by slot number. Skip missing readings. Only reads"
+        about = "Print temperatures, flows, fans, aquabus pumps and raw LED, relay and power output readings. Skip missing readings. Only reads"
     )]
     Status(Reader),
     #[command(
@@ -1014,6 +1014,21 @@ fn status(serial: Option<&str>) -> CommandResult {
             let line = trf("Aquabus pump {0}: {1}", &[&(index + 1), &values.join(", ")]);
             writeln!(text, "{line}")?;
         }
+    }
+    // i18n: heading for unscaled aquaero output values in coldplatectl
+    writeln!(text, "{}", tr("Raw output readings"))?;
+    for (index, value) in readings.led_channels.iter().enumerate() {
+        // i18n: printed by coldplatectl aquaero status. {0} is the channel number and {1} its raw value
+        let line = trf("LED channel {0}: {1}", &[&(index + 1), value]);
+        writeln!(text, "{line}")?;
+    }
+    // i18n: printed by coldplatectl aquaero status. {0} is the raw relay value
+    let line = trf("Relay: {0}", &[&readings.relay]);
+    writeln!(text, "{line}")?;
+    for (index, value) in readings.power_outputs.iter().enumerate() {
+        // i18n: printed by coldplatectl aquaero status. {0} is the output number and {1} its raw value
+        let line = trf("Power output {0}: {1}", &[&(index + 1), value]);
+        writeln!(text, "{line}")?;
     }
     print(&text)
 }

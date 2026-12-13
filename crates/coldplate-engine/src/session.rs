@@ -2548,6 +2548,17 @@ impl Session {
     }
 
     fn put_override(&mut self, channel: usize, settings: FanOverride) -> Outcome {
+        if settings.linked
+            && [
+                &settings.input_source,
+                &settings.output_source,
+                &settings.scale_source,
+            ]
+            .iter()
+            .any(|id| !values::can_drive_override(id))
+        {
+            return Outcome::failed(tr("A raw aquaero output reading cannot drive an override."));
+        }
         let mut changed = self.config.clone();
         let length = changed
             .play
@@ -8008,6 +8019,37 @@ mod tests {
                 ..Override::NONE
             }
         );
+    }
+
+    #[test]
+    fn raw_aquaero_outputs_cannot_change_an_octo_override() {
+        let mut f = fixture();
+        let settings = FanOverride {
+            linked: true,
+            input_source: "host/aquaero/aux/led3".into(),
+            output_source: "host/aquaero-usb/abc/aux/power2".into(),
+            scale_source: "host/aquaero/aux/relay".into(),
+            ..FanOverride::default()
+        };
+        for request in [
+            Request::SetOverride {
+                fan: 8,
+                settings: settings.clone(),
+            },
+            Request::SetStripOverride {
+                strip: 1,
+                settings: settings.clone(),
+            },
+        ] {
+            let refused = handle(&mut f, request);
+            assert!(matches!(&refused.reply[..], [Event::Failed { .. }]));
+        }
+        assert!(f.session.config.play.overrides.is_empty());
+        f.session.config.play.overrides = vec![settings; OVERRIDE_CHANNELS];
+        let held = f
+            .session
+            .overrides_now(&|id| Some(if id.ends_with("relay") { 0.0 } else { 5882.0 }));
+        assert_eq!(held, [Override::NONE; OVERRIDE_CHANNELS]);
     }
 
     #[test]
