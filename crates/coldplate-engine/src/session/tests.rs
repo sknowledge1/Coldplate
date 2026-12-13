@@ -5,7 +5,9 @@ use std::time::Duration;
 use coldplate_ipc::SettingChange;
 use coldplate_ipc::graph::{Block, Graph, Input, Kind, Missing};
 use coldplate_ipc::octo::{Change, Review};
-use coldplate_ipc::{Category, MailAccount, MqttAccount, SoundSource};
+use coldplate_ipc::{
+    Category, ChangedNotice, MailAccount, MqttAccount, RestartChoice, SoundSource,
+};
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::octo::{
     Effect, FanMode, LedField, NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID,

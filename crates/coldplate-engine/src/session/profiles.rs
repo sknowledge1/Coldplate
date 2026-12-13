@@ -1,0 +1,584 @@
+use std::io;
+use std::time::Instant;
+
+use coldplate_device::octo::SAVE_DELAY;
+use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::{
+    Action, ChangedNotice, Deed, DeviceInfo, Event, GlobalProfiles, RestartChoice,
+};
+use coldplate_proto::octo::{CurvePoint, Fan, NameSlot, Names, Setting, Settings, Status};
+
+use super::{
+    Device, MOST_NAME_LEN, MOST_OF_A_KIND, Outcome, PUT_BACK_LIMIT, PUT_BACK_SPAN, Port, Session,
+    in_quotes,
+};
+use crate::effects::{Note, Shown};
+use crate::guard;
+use crate::profiles::{self, PROFILE_COUNT, ProfileStore};
+
+fn fan_settings(fan: Fan) -> impl Iterator<Item = Setting> {
+    let each: [fn(Fan) -> Setting; 16] = [
+        Setting::HoldMinimumPower,
+        Setting::StartBoost,
+        Setting::MinimumPower,
+        Setting::MaximumPower,
+        Setting::FallbackPower,
+        Setting::ChartMaximumSpeed,
+        Setting::Mode,
+        Setting::PowerPreset,
+        Setting::Source,
+        Setting::TargetTemperature,
+        Setting::FactorP,
+        Setting::FactorI,
+        Setting::FactorD,
+        Setting::ResetTime,
+        Setting::Hysteresis,
+        Setting::StartupTemperature,
+    ];
+    each.into_iter()
+        .map(move |setting| setting(fan))
+        .chain(CurvePoint::all().flat_map(move |point| {
+            [
+                Setting::CurveTemperature(fan, point),
+                Setting::CurvePower(fan, point),
+            ]
+        }))
+}
+
+impl Session {
+    pub(super) fn global_profiles_event(&self) -> Event {
+        Event::GlobalProfiles {
+            profiles: self.config.play.profiles.clone(),
+            active: self.active_profile,
+        }
+    }
+
+    pub(super) fn set_global_profiles(&mut self, profiles: GlobalProfiles) -> Outcome {
+        use coldplate_ipc::RuleCondition;
+        let count = profiles.profiles.len();
+        let profiles_ok = (GlobalProfiles::COUNT..=GlobalProfiles::MOST).contains(&count)
+            && profiles.has(profiles.default_profile)
+            && profiles.profiles.iter().all(|profile| {
+                profile.name.chars().count() <= MOST_NAME_LEN
+                    && profile.colour.is_none_or(|colour| colour <= 0xFF_FFFF)
+                    && Self::deeds_ok(&profile.actions, &profiles, false)
+            })
+            && profiles.rules.len() <= MOST_OF_A_KIND
+            && profiles.rules.iter().all(|rule| {
+                profiles.has(rule.profile)
+                    && rule.conditions.len() <= 16
+                    && rule.conditions.iter().all(|condition| match condition {
+                        RuleCondition::Compare {
+                            value,
+                            than,
+                            to,
+                            delay,
+                            band,
+                            release,
+                            ..
+                        } => {
+                            value.len() <= 200
+                                && than.is_finite()
+                                && to.is_finite()
+                                && *delay <= 86_400
+                                && band.is_finite()
+                                && *band >= 0.0
+                                && *release <= 86_400
+                        }
+                        RuleCondition::Process { name, .. } => name.len() <= 200,
+                        RuleCondition::Time { from, to, days } => {
+                            *from < RuleCondition::DAY && *to <= RuleCondition::DAY && *days < 128
+                        }
+                        RuleCondition::Interval {
+                            total,
+                            start,
+                            active,
+                        } => [total, start, active]
+                            .iter()
+                            .all(|seconds| **seconds <= RuleCondition::LONGEST_INTERVAL),
+                    })
+            });
+        if !profiles_ok {
+            return Outcome::failed(tr("The global profiles are not set up sensibly."));
+        }
+        if count < self.config.play.profiles.profiles.len() {
+            return Outcome::failed(tr(
+                "A global profile is taken away on its own, not with others.",
+            ));
+        }
+        let mut changed = self.config.clone();
+        changed.play.profiles = profiles;
+        match self.commit_play(changed) {
+            Ok(()) => {
+                self.runtime.start_rounds_over();
+                let profiles = &self.config.play.profiles;
+                if profiles.has(self.active_profile) {
+                    let active = &profiles.profiles[usize::from(self.active_profile) - 1];
+                    self.pending_profiles.retain(|target| {
+                        active.actions.iter().any(|deed| {
+                            matches!(deed, Deed::DeviceProfile { serial, .. } if serial == target)
+                        })
+                    });
+                }
+                Outcome::done(vec![self.global_profiles_event()])
+            }
+            Err(message) => Outcome::failed(message),
+        }
+    }
+
+    pub(super) fn remove_global_profile(&mut self, profile: u8, now: Instant) -> Outcome {
+        let profiles = &self.config.play.profiles;
+        if !profiles.has(profile) {
+            return Outcome::failed(trf("There is no global profile {0}.", &[&profile]));
+        }
+        if usize::from(profile) <= GlobalProfiles::COUNT {
+            return Outcome::failed(tr("The first four global profiles stay."));
+        }
+        let mut changed = self.config.clone();
+        changed.play.profiles.remove(profile);
+        for hotkey in &mut changed.play.hotkeys {
+            hotkey.actions.retain_mut(|deed| match deed {
+                Deed::GlobalProfile { profile: loaded } => {
+                    match GlobalProfiles::renumbered(*loaded, profile) {
+                        Some(number) => {
+                            *loaded = number;
+                            true
+                        }
+                        None => false,
+                    }
+                }
+                _ => true,
+            });
+        }
+        for action in &mut changed.play.actions {
+            if let Action::SwitchProfile { profile: loaded } = &mut action.action {
+                match GlobalProfiles::renumbered(*loaded, profile) {
+                    Some(number) => *loaded = number,
+                    None => action.action = Action::None,
+                }
+            }
+        }
+        if let Err(message) = self.commit_play(changed) {
+            return Outcome::failed(message);
+        }
+        self.active_profile = GlobalProfiles::renumbered(self.active_profile, profile).unwrap_or(0);
+        if self.active_profile == 0 {
+            self.pending_profiles.clear();
+        }
+        let chosen = GlobalProfiles::renumbered(self.state.stored.profile, profile).unwrap_or(0);
+        if chosen != self.state.stored.profile {
+            self.state.stored.profile = chosen;
+            self.state.touch(now);
+        }
+        self.rules_met.clear();
+        Outcome::done(vec![
+            self.global_profiles_event(),
+            self.hotkeys_event(),
+            self.actions_event(),
+        ])
+    }
+
+    pub(super) fn keep_profiles(
+        &self,
+        info: &DeviceInfo,
+        settings: &Settings,
+        names: &Names,
+        profiles: &ProfileStore,
+    ) -> io::Result<()> {
+        if !self.state.holds_settings() && !self.state.stored.alarms_off.contains_key(&info.serial)
+        {
+            match profiles::keep_baseline(
+                &self.folders.baselines,
+                &info.serial,
+                info.firmware,
+                settings.as_report(),
+                names.as_report(),
+            ) {
+                Ok(false) => {}
+                // i18n: a line of the event log; {0} is a firmware version number
+                Ok(true) => self.events.note(&trf(
+                    "Kept a copy of the OCTO's settings and names as found (firmware {0}).",
+                    &[&info.firmware],
+                )),
+                // i18n: a line of the event log; {0} says what went wrong
+                Err(error) => self.events.note(&trf(
+                    "Cannot keep a copy of the OCTO's settings: {0}",
+                    &[&error],
+                )),
+            }
+            for profile in 1..=PROFILE_COUNT {
+                if profiles.load(profile)?.is_none() {
+                    profiles.save(profile, Self::as_profile(settings, profile).as_report())?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn changed_notice(&self) -> Option<&ChangedNotice> {
+        let device = self.device.as_ref()?;
+        self.state
+            .stored
+            .devices
+            .get(&device.info.serial)?
+            .notice
+            .as_ref()
+    }
+
+    pub(super) fn set_changed_notice(
+        &mut self,
+        notice: Option<ChangedNotice>,
+        now: Instant,
+    ) -> Vec<Event> {
+        let Some(device) = self.device.as_mut() else {
+            return Vec::new();
+        };
+        if notice.is_none() {
+            device.told = None;
+        }
+        let seen = self
+            .state
+            .stored
+            .devices
+            .entry(device.info.serial.clone())
+            .or_default();
+        if seen.notice == notice {
+            return Vec::new();
+        }
+        seen.notice.clone_from(&notice);
+        self.state.touch(now);
+        vec![Event::DeviceChanged { notice }]
+    }
+
+    pub(super) fn compare_with_profile(
+        &mut self,
+        seen: guard::Seen,
+        status: &Status,
+        port: &mut dyn Port,
+        now: Instant,
+    ) -> Vec<Event> {
+        let restarted = seen.restarted;
+        let Some(device) = &self.device else {
+            return Vec::new();
+        };
+        let active = device.settings.get(Setting::ActiveProfile);
+        let stored = u8::try_from(active)
+            .ok()
+            .filter(|profile| (1..=PROFILE_COUNT).contains(profile))
+            .and_then(|profile| Some((profile, device.profiles.load(profile).ok().flatten()?)))
+            .and_then(|(profile, report)| Some((profile, Settings::from_report(&report).ok()?)));
+        let Some((profile, mut stored)) = stored else {
+            // i18n: a line of the event log; {0} is the number the device gives as its active profile
+            self.events.note(&trf(
+                "The OCTO has settings Coldplate did not write, with profile {0}, which Coldplate does \
+                 not keep.",
+                &[&active],
+            ));
+            return Vec::new();
+        };
+        let _ = stored.set(Setting::ActiveProfile, active);
+        if stored == device.settings {
+            // i18n: a line of the event log; {0} is the number of a device profile
+            self.events.note(&trf(
+                "The OCTO has settings Coldplate did not write; they are those of profile {0}.",
+                &[&profile],
+            ));
+            return self.set_changed_notice(None, now);
+        }
+        let serial = device.info.serial.clone();
+        match profiles::keep_found(&self.folders.found, &serial, device.settings.as_report()) {
+            Ok(None) => {}
+            // i18n: a line of the event log; {0} is a file
+            Ok(Some(path)) => self.events.note(&trf(
+                "Kept a copy of the OCTO's settings as found in {0}.",
+                &[&path.display()],
+            )),
+            // i18n: a line of the event log; {0} says what went wrong
+            Err(error) => self.events.note(&trf(
+                "Cannot keep a copy of the OCTO's settings: {0}",
+                &[&error],
+            )),
+        }
+        let marks = self.config.pump_marks.get(&serial);
+        let notice = ChangedNotice {
+            restarted,
+            profile,
+            differences: (stored.differences(&device.settings).len().max(1)) as u32,
+            pumps: guard::pump_floors(&device.settings, &stored, &device.names, &|fan| {
+                marks.and_then(|marks| marks.get(&fan).copied())
+            }),
+            firmware: seen.firmware_changed,
+        };
+        let names = device.names.clone();
+        let name = |fan: u8| {
+            Fan::from_number(usize::from(fan))
+                .map(|fan| names.get(NameSlot::Fan(fan)))
+                .unwrap_or_default()
+        };
+        let waiting = self.changed_notice().is_some();
+        let told_already = device
+            .told
+            .as_ref()
+            .is_some_and(|told| notice.pumps.iter().all(|pump| told.contains(pump)));
+        if !restarted
+            && told_already
+            && (waiting || self.config.service.restart == RestartChoice::Nothing)
+        {
+            return if waiting {
+                self.set_changed_notice(Some(notice), now)
+            } else {
+                Vec::new()
+            };
+        }
+        let mut said = notice.text(&name);
+        if let Some(device) = self.device.as_mut() {
+            device.told = Some(notice.pumps.clone());
+        }
+        if let Some(programs) = self.other_writers(port) {
+            said = format!("{said} {programs}");
+        }
+        self.events
+            .note_as(coldplate_ipc::Category::Warning.name(), &said);
+        let too_often = self.put_back_too_often(now);
+        match self.config.service.restart {
+            RestartChoice::Nothing => Vec::new(),
+            RestartChoice::PutBack if too_often => {
+                // i18n: a line of the event log
+                self.events.note(&tr(
+                    "The OCTO was given other settings again and again; Coldplate asks instead of putting the profile back.",
+                ));
+                self.ask_about(notice, &said, now)
+            }
+            RestartChoice::PutBack if self.changed_notice().is_some() => {
+                self.ask_about(notice, &said, now)
+            }
+            RestartChoice::PutBack => {
+                self.put_backs.push_back(now);
+                let mut events = self.put_profile_back(profile, status, port, now);
+                let line = if events.is_empty() {
+                    events = self.ask_about(notice, &said, now);
+                    // i18n: a line of the event log and a notification; {0} is the number of a device profile
+                    trf(
+                        "Profile {0} could not be put back on the OCTO.",
+                        &[&profile],
+                    )
+                } else {
+                    // i18n: a line of the event log and a notification; {0} is the number of a device profile
+                    trf("Profile {0} was put back on the OCTO.", &[&profile])
+                };
+                self.events.note(&line);
+                self.doer.notify(&Note {
+                    source: "device-settings",
+                    title: &tr("The OCTO had other settings"),
+                    text: &format!("{said} {line}"),
+                    category: coldplate_ipc::Category::Warning,
+                    marked: false,
+                    shown: Shown::For(30),
+                });
+                events
+            }
+            RestartChoice::Ask => self.ask_about(notice, &said, now),
+        }
+    }
+
+    pub(super) fn other_writers(&mut self, port: &mut dyn Port) -> Option<String> {
+        let mut programs = crate::host::fan_programs(&self.doer.processes());
+        programs.extend(port.holders());
+        programs.sort();
+        programs.dedup();
+        (!programs.is_empty()).then(|| {
+            // i18n: added to what the event log and a notification say when the device has settings
+            // i18n: Coldplate did not write; {0} is a list of program names, such as "fan2go, liquidctl"
+            trf(
+                "Programs running now that can change them: {0}.",
+                &[&programs.join(", ")],
+            )
+        })
+    }
+
+    fn put_back_too_often(&mut self, now: Instant) -> bool {
+        while self
+            .put_backs
+            .front()
+            .is_some_and(|at| now.saturating_duration_since(*at) > PUT_BACK_SPAN)
+        {
+            self.put_backs.pop_front();
+        }
+        self.put_backs.len() >= PUT_BACK_LIMIT
+    }
+
+    fn ask_about(&mut self, notice: ChangedNotice, said: &str, now: Instant) -> Vec<Event> {
+        if self.changed_notice().is_some() {
+            return self.set_changed_notice(Some(notice), now);
+        }
+        self.doer.notify(&Note {
+            source: "device-settings",
+            title: &tr("The OCTO had other settings"),
+            // i18n: a notification; {0} is whole sentences on how the device's settings differ from its profile, {1} the profile's number
+            text: &trf(
+                "{0} Open Coldplate to put profile {1} back or keep them.",
+                &[&said, &notice.profile],
+            ),
+            category: coldplate_ipc::Category::Warning,
+            marked: false,
+            shown: Shown::Stays,
+        });
+        self.set_changed_notice(Some(notice), now)
+    }
+
+    fn put_profile_back(
+        &mut self,
+        profile: u8,
+        status: &Status,
+        port: &mut dyn Port,
+        now: Instant,
+    ) -> Vec<Event> {
+        let back = self.alarms_back(port);
+        if self.alarms_pending() {
+            return back;
+        }
+        let Some(device) = self.device.as_mut() else {
+            return back;
+        };
+        let risks = Self::profile_alarms(device, profile, Some(status));
+        match Self::load_profile(device, port, profile) {
+            Ok(loaded) => {
+                let mut events = back;
+                events.extend(loaded);
+                device.save_at = Some(now + SAVE_DELAY);
+                self.warn_profile_alarms(profile, &risks);
+                events.extend(self.set_changed_notice(None, now));
+                events
+            }
+            Err(message) => {
+                self.events
+                    // i18n: a line of the event log; {0} says what went wrong
+                    .note(&trf("Cannot write to the OCTO: {0}", &[&message]));
+                back
+            }
+        }
+    }
+
+    pub(super) fn profiles_event(device: &Device) -> Event {
+        let active = device.settings.get(Setting::ActiveProfile);
+        let saved = (1..=PROFILE_COUNT)
+            .map(|profile| device.profiles.saved_at(profile))
+            .collect();
+        let device_matches_active = u8::try_from(active)
+            .ok()
+            .and_then(|profile| device.profiles.load(profile).ok().flatten())
+            .and_then(|report| Settings::from_report(&report).ok())
+            .is_some_and(|mut stored| {
+                stored.set(Setting::ActiveProfile, active).is_ok() && stored == device.settings
+            });
+        Event::Profiles {
+            saved,
+            device_matches_active,
+            names: (1..=PROFILE_COUNT)
+                .map(|profile| device.profiles.name(profile))
+                .collect(),
+        }
+    }
+
+    pub(super) fn copy_fan(&mut self, fan: u8, confirmed: bool) -> Outcome {
+        let Some(device) = self.device.as_ref() else {
+            return Outcome::failed(tr("No device is connected."));
+        };
+        let Some(copied) = Fan::from_number(usize::from(fan)) else {
+            // i18n: {0} is a number
+            return Outcome::failed(trf("There is no fan output {0}.", &[&fan]));
+        };
+        let active = device.settings.get(Setting::ActiveProfile);
+        let marks = self.config.pump_marks.get(&device.info.serial);
+        let (mut profiles, mut skipped, mut lowered, mut copies) =
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        for profile in 1..=PROFILE_COUNT {
+            if i32::from(profile) == active {
+                continue;
+            }
+            let before = match device.profiles.load(profile) {
+                Ok(Some(report)) => match Settings::from_report(&report) {
+                    Ok(before) => before,
+                    Err(error) => {
+                        return Outcome::failed(trf(
+                            "The stored profile is damaged: {0}",
+                            &[&error],
+                        ));
+                    }
+                },
+                Ok(None) => {
+                    skipped.push(profile);
+                    continue;
+                }
+                Err(error) => {
+                    return Outcome::failed(trf("Cannot read the profile: {0}", &[&error]));
+                }
+            };
+            let mut after = before.clone();
+            for setting in fan_settings(copied) {
+                if let Err(error) = after.set(setting, device.settings.get(setting)) {
+                    return Outcome::failed(error.to_string());
+                }
+            }
+            for each in Fan::all() {
+                if let Some((lowest, kept)) = guard::lowered(&after, &before, each) {
+                    let number = each.number() as u8;
+                    let mark = marks.and_then(|marks| marks.get(&number)).copied();
+                    lowered.push(coldplate_ipc::CopyFloor {
+                        profile,
+                        fan: number,
+                        lowest,
+                        kept,
+                        pump: coldplate_ipc::is_pump(mark, &device.names.get(NameSlot::Fan(each))),
+                    });
+                }
+            }
+            profiles.push(profile);
+            copies.push((profile, after));
+        }
+        if profiles.is_empty() {
+            // i18n: an answer to a request to copy a fan's settings into the other device profiles
+            return Outcome::failed(tr("No other device profile is stored to copy into."));
+        }
+        lowered.sort_by_key(|row| (!row.pump, row.profile, row.fan));
+        let copy = |stored: bool| Event::FanCopy {
+            fan,
+            profiles: profiles.clone(),
+            lowered: lowered.clone(),
+            skipped: skipped.clone(),
+            stored,
+        };
+        if !confirmed {
+            return Outcome {
+                broadcast: Vec::new(),
+                reply: vec![copy(false), Event::Done],
+            };
+        }
+        for (_, after) in &copies {
+            if let Err(message) = self.remote_settings(Some(after), None) {
+                return Outcome::failed(message);
+            }
+        }
+        for (profile, after) in &copies {
+            if let Err(error) = device.profiles.save(*profile, after.as_report()) {
+                return Outcome::failed(trf("Cannot save the profile: {0}", &[&error]));
+            }
+        }
+        let listed: Vec<String> = profiles.iter().map(ToString::to_string).collect();
+        // i18n: a line of the event log; {0} is the name of a fan output, {1} numbers of device profiles such as "2, 3, 4"
+        let line = trf(
+            "The settings of {0} were copied into device profiles {1}.",
+            &[
+                &in_quotes(&device.names.get(NameSlot::Fan(copied))),
+                &listed.join(", "),
+            ],
+        );
+        let profiles_event = Self::profiles_event(device);
+        let reply = vec![copy(true), Event::Done];
+        self.events.note(&line);
+        Outcome {
+            broadcast: vec![profiles_event],
+            reply,
+        }
+    }
+}
