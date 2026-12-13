@@ -74,6 +74,10 @@ impl Hardware {
     }
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the service's one way to write a QUADRO's settings and names"
+)]
 impl Port for Hardware {
     fn check(&mut self) -> Result<(), String> {
         self.current()?;

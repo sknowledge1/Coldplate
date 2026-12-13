@@ -429,6 +429,10 @@ fn run(
         let (live, actual) = read(&mut device, &found, &awake)?;
         check(&live, &actual, &before)?;
         edit.apply(&Snapshot::new(&live, &actual))?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the service's one way to write a D5 NEXT's settings"
+        )]
         device
             .write_settings(&after)
             .map_err(|e| format!("{} {e}", uncertain()))?;
@@ -444,6 +448,10 @@ fn run(
             Ok::<_, String>((live, actual))
         };
         verify(&mut device)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the save that follows a D5 NEXT settings write"
+        )]
         device.save().map_err(|e| format!("{} {e}", uncertain()))?;
         verify(&mut device)?
     } else {

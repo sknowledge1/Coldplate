@@ -227,6 +227,10 @@ impl Session {
         self.transfer(port, wanted, now)
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a names write and the save that follows at once"
+    )]
     fn transfer(&mut self, port: &mut dyn Port, wanted: Candidate, now: Instant) -> Outcome {
         let Some(device) = self.device.as_mut() else {
             return Outcome::failed(stale());

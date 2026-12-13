@@ -506,6 +506,10 @@ impl<C> History<C> {
     }
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the service's one way to change an aquaero fan"
+)]
 pub(super) fn change(
     device: &mut Aquaero,
     status: Status,

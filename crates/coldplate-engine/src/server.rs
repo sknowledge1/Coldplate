@@ -593,6 +593,10 @@ impl OctoPort {
     }
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the service's one way to write to the OCTO"
+)]
 impl Port for OctoPort {
     fn read_settings(&mut self) -> Result<Settings, DeviceError> {
         self.octo.read_settings()

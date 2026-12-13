@@ -4414,6 +4414,10 @@ impl Session {
             if let Some(status) = status.as_ref() {
                 self.protect_sensors(&reached, status, now, &mut values);
             }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "software sensor values, sent with each sample"
+            )]
             port.send_software_sensors(&values)?;
             sent = values.map(|value| value.is_some());
         }
@@ -4449,6 +4453,10 @@ impl Session {
                     ));
                 }
             } else if wanted != held {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "overrides, sent when they differ from what the OCTO holds"
+                )]
                 port.send_overrides(&wanted)?;
             }
         }

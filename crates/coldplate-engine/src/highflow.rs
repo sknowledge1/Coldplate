@@ -130,7 +130,12 @@ impl Watch {
                         return Err(counter_changed());
                     }
                     check(&found, &awake)?;
-                    snapshot = Volume::from(&device.reset_and_check_volume(&found, &status)?);
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "the service's one way to reset a high flow NEXT's volume counter"
+                    )]
+                    let after = device.reset_and_check_volume(&found, &status)?;
+                    snapshot = Volume::from(&after);
                     check(&found, &awake).map_err(|_| reset_unconfirmed())?;
                 }
                 Ok(Review { found, snapshot })
@@ -259,6 +264,10 @@ fn run(
 }
 
 impl Write {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the service's one way to write a high flow NEXT's settings and names"
+    )]
     fn save(
         self,
         device: &mut HighFlow,

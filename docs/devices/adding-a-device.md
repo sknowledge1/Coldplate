@@ -51,6 +51,7 @@ IDs and lengths.
 ### 4. Service: `crates/coldplate-engine`
 
 Use the `Port` trait to test writes against a stand-in.
+List new write functions in `crates/coldplate-engine/clippy.toml`.
 For read-only USB status, see `usb_readings::Watch`.
 The [aquastream ULTIMATE](aquastream-protocol.md) and original
 [farbwerk](farbwerk-usb-protocol.md) send input reports.

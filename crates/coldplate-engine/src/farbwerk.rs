@@ -155,12 +155,20 @@ fn run(
             Ok(())
         };
         check(&mut device, &current)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the service's one way to write a farbwerk 360's settings"
+        )]
         device
             .write_settings(&write.after)
             .map_err(|e| format!("{} {e}", uncertain()))?;
         fs::rename(pending, &path).map_err(|e| format!("{} {e}", uncertain()))?;
         thread::sleep(SAVE_DELAY);
         check(&mut device, &write.after).map_err(|_| uncertain())?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the save that follows a farbwerk 360 settings write"
+        )]
         device.save().map_err(|e| format!("{} {e}", uncertain()))?;
         check(&mut device, &write.after).map_err(|_| uncertain())?;
         next

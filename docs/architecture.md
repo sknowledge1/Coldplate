@@ -296,6 +296,9 @@ After a names write it gets one at the next control interval, covering
 pending settings too. The status checksum covers only settings.
 See [Names and power loss](devices/octo-protocol.md#names-and-power-loss).
 
+In the service's crate, Clippy refuses a device write outside the places
+marked `#[expect]`; `crates/coldplate-engine/clippy.toml` lists the calls.
+
 **Pacing.** `Hidraw` (`crates/coldplate-device/src/hidraw.rs`) paces the
 control reports of every device:
 

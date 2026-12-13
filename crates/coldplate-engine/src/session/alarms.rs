@@ -285,6 +285,10 @@ impl Session {
         Ok(())
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a forgotten alarm is switched back on"
+    )]
     pub(super) fn reconcile_alarm(
         &mut self,
         serial: &str,
