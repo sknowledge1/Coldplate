@@ -38,23 +38,41 @@ fn clippy_refuses_each_listed_write() {
     .into_iter()
     .map(|path| path.replace("dyn crate::", "coldplate_engine::"))
     .collect();
-    let shadowing = Path::new(env!("CARGO_MANIFEST_DIR"))
+    let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let shadowing = crate_dir
         .ancestors()
         .take(2)
         .flat_map(|dir| [dir.join("clippy.toml"), dir.join(".clippy.toml")])
+        .chain(
+            crate_dir
+                .ancestors()
+                .nth(2)
+                .map(|root| root.join(".clippy.toml")),
+        )
         .find(|file| file.exists());
     assert_eq!(shadowing, None);
     let config: toml::Table = include_str!("../../../clippy.toml").parse().unwrap();
-    let listed: BTreeSet<String> = config["disallowed-methods"]
+    let paths: Vec<&str> = config["disallowed-methods"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|entry| entry["path"].as_str().unwrap().to_owned())
+        .map(|entry| entry["path"].as_str().unwrap())
+        .collect();
+    let mut seen = BTreeSet::new();
+    let doubled: Vec<&str> = paths
+        .iter()
+        .copied()
+        .filter(|path| !seen.insert(*path))
+        .collect();
+    assert_eq!(doubled, Vec::<&str>::new());
+    let listed: BTreeSet<String> = paths
+        .iter()
         .filter(|path| {
             !path.starts_with("std::")
                 && !path.starts_with("coldplatectl::")
                 && !path.starts_with("coldplate_engine::quadro::write::")
         })
+        .map(|path| (*path).to_owned())
         .collect();
     assert_eq!(
         named.symmetric_difference(&listed).collect::<Vec<_>>(),
