@@ -100,6 +100,8 @@ tools/dev cargo +nightly fuzz run <target> -- -max_total_time=240  # if you chan
 - **One problem** per pull request, with every change it needs: code,
   tests, texts and docs. Cleanup goes in its own.
 - **Ask first,** in an issue, before a large change.
+- **Breaking changes** are allowed during the beta. Say in the pull
+  request what breaks and what users must do.
 - **Left out on purpose:** firmware updates and factory reset. A pull
   request that adds either will not be merged.
 - **Tests** only for what is written to the device, recorded protocol
