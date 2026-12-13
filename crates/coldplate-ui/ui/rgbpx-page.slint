@@ -242,6 +242,11 @@ export component RgbpxPage inherits Rectangle {
                             Octo.set("rgbpx.strips", on ? 1 : 0);
                         }
                     }
+
+                    if Octo.screen-sharing: Button {
+                        text: @tr("Stop Sharing the Screen");
+                        clicked => { Octo.set-led-setting("screen-stop", ""); }
+                    }
                 }
 
                 HorizontalLayout {
@@ -408,6 +413,30 @@ export component RgbpxPage inherits Rectangle {
                     label-width: 200px;
                     set(key, value) => {
                         Octo.set-led-setting(key, value);
+                    }
+                }
+
+                if Octo.screen-area.length == 4: HorizontalLayout {
+                    alignment: start;
+                    spacing: 10px;
+                    height: 90px;
+                    Label {
+                        width: 217px;
+                        text: @tr("Selected area");
+                    }
+                    Rectangle {
+                        width: 160px;
+                        background: Theme.panel;
+                        border-width: 1px;
+                        border-color: Theme.field-border;
+                        border-radius: 3px;
+                        Rectangle {
+                            x: Octo.screen-area[0] * parent.width / 1000;
+                            y: Octo.screen-area[1] * parent.height / 1000;
+                            width: Math.max(1px, Octo.screen-area[2] * parent.width / 1000);
+                            height: Math.max(1px, Octo.screen-area[3] * parent.height / 1000);
+                            background: Theme.accent;
+                        }
                     }
                 }
             }

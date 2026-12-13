@@ -105,7 +105,7 @@ enum Awaiting {
     PageValues,
     HomeAssistant,
     Pairing,
-    Sound,
+    Lighting,
     Other,
 }
 
@@ -173,6 +173,10 @@ pub struct Controller {
     import_offer: Option<coldplate_proto::octo::Backup>,
     import_alarms: Vec<coldplate_ipc::octo::Alarm>,
     can_import: bool,
+    can_share_screen: bool,
+    screen_areas: Vec<coldplate_ipc::ScreenArea>,
+    sharing_screen: bool,
+    screen_problem: Option<String>,
     can_send_sound: bool,
     alarm_wait: Option<alarms::AlarmWait>,
     history: VecDeque<Moment>,
@@ -335,6 +339,10 @@ impl Controller {
             import_offer: None,
             import_alarms: Vec::new(),
             can_import: false,
+            can_share_screen: false,
+            screen_areas: Vec::new(),
+            sharing_screen: false,
+            screen_problem: None,
             can_send_sound: false,
             alarm_wait: None,
             history: VecDeque::new(),
@@ -916,6 +924,7 @@ impl Controller {
         self.clear_quadro();
         self.disconnect_flow();
         self.can_import = false;
+        self.can_share_screen = false;
         self.can_send_sound = false;
         self.pending.clear();
         self.settings_in_flight = 0;
@@ -935,6 +944,9 @@ impl Controller {
         self.description.clear();
         self.flow_other = false;
         self.pump_marks.clear();
+        self.screen_areas.clear();
+        self.sharing_screen = false;
+        self.screen_problem = None;
         self.sound_sources.clear();
         self.changed_notice = None;
         self.alarm_recovery = None;
@@ -1112,6 +1124,7 @@ impl Controller {
                     self.problem(&coldplate_ipc::newer_settings_text(&folder));
                 }
                 self.can_import = protocol >= coldplate_ipc::OCTO_REVIEW_SINCE;
+                self.can_share_screen = protocol >= coldplate_ipc::OCTO_SCREEN_SINCE;
                 self.can_send_sound = protocol >= coldplate_ipc::OCTO_SOUND_SINCE;
                 let own = env!("CARGO_PKG_VERSION");
                 let order = version_numbers(&version).cmp(&version_numbers(own));
@@ -1255,6 +1268,25 @@ impl Controller {
             Event::PumpMarks { marks } => {
                 self.pump_marks = marks;
                 self.refresh_static();
+            }
+            Event::ScreenLighting {
+                areas,
+                sharing,
+                problem,
+            } => {
+                self.screen_areas = areas
+                    .into_iter()
+                    .map(|area| {
+                        if area.valid() {
+                            area
+                        } else {
+                            Default::default()
+                        }
+                    })
+                    .collect();
+                self.sharing_screen = sharing;
+                self.screen_problem = problem;
+                self.refresh_led_settings();
             }
             Event::SoundSources { sources } => {
                 self.sound_sources = sources;
@@ -1435,7 +1467,7 @@ impl Controller {
                 }
             }
             Some(Awaiting::Pairing) => self.pairing_settled(),
-            Some(Awaiting::Sound) => {
+            Some(Awaiting::Lighting) => {
                 if failure.is_some() {
                     self.refresh_led_settings();
                 }

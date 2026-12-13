@@ -14,9 +14,9 @@ pub use alarm::{
 };
 pub use backup::{Backup, BackupError, BackupPart};
 pub use bulk::{
-    DEVICE_QUERY, DeviceInfo, FIRST_STRIP_CHANNEL, OVERRIDE_CHANNELS, Override,
-    SOFTWARE_SENSOR_LIMIT, SoftwareSensorValue, override_packet, software_sensor_packet,
-    sound_packet,
+    DEVICE_QUERY, DeviceInfo, FIRST_STRIP_CHANNEL, OVERRIDE_CHANNELS, Override, SCREEN_PACKET_LEN,
+    SOFTWARE_SENSOR_LIMIT, SoftwareSensorValue, override_packet, screen_packet,
+    software_sensor_packet, sound_packet,
 };
 pub use flow::{Coolant, FlowSensorChoice, FlowSensorType};
 pub use index::{CurvePoint, Fan, LedController, SoftwareSensor, TemperatureSensor};

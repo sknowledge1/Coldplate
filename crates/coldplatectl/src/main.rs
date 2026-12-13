@@ -253,6 +253,11 @@ enum Command {
         #[arg(value_enum, requires = "id")]
         action: Option<through::ScaleAction>,
     },
+    /// Show OCTO screen lighting, set an area, or start or stop screen sharing through the service
+    Screen {
+        #[command(subcommand)]
+        action: Option<through::ScreenAction>,
+    },
     /// Print the sound source of each OCTO LED controller with a sound
     /// effect, or choose one, for example: led1=left led2=filter10. A source
     /// is none, both, left, right or filterN, N being the ID of a filter of
@@ -457,6 +462,7 @@ fn main() -> ExitCode {
         Command::Input { input } => through::input(&input),
         Command::Hotkey { name } => through::hotkey(&name),
         Command::SpeedScale { id, action } => through::speed_scale(id.as_deref(), action),
+        Command::Screen { action } => through::screen(action),
         Command::Sound { sources } => through::sound(&sources),
         Command::Values {
             filter,
@@ -529,6 +535,7 @@ fn writes(command: &Command) -> bool {
         }
         | Command::Hotkey { .. } => true,
         Command::Input { input } => input.contains('='),
+        Command::Screen { action } => action.is_some(),
         Command::Sound { sources } => !sources.is_empty(),
         Command::Quadro { command, .. } => matches!(
             command,

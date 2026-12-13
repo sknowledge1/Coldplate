@@ -259,6 +259,14 @@ impl OctoBulk {
             .bulk_out(BULK_OUT_ENDPOINT, &override_packet(overrides), BULK_TIMEOUT)
     }
 
+    pub fn send_screen(
+        &self,
+        packet: &[u8; coldplate_proto::octo::SCREEN_PACKET_LEN],
+        timeout: Duration,
+    ) -> io::Result<()> {
+        self.interface.bulk_out(BULK_OUT_ENDPOINT, packet, timeout)
+    }
+
     pub fn send_sound(&self, levels: &[u8; LedController::COUNT]) -> io::Result<()> {
         self.interface.bulk_out(
             BULK_OUT_ENDPOINT,

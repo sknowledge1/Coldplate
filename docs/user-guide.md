@@ -17,6 +17,7 @@ For the OCTO. What each setting does on the device is measured in
 | Sensors | Names, temperature offsets, flow calibration, and the computer value behind each software sensor. |
 | Alarms | Temperature, flow and fan speed, current or earlier. Forget briefly switches the alarm off to clear an earlier mark. If Coldplate cannot confirm it is back on, review the warning before saving settings or names. Leaving it off can hide a cooling failure. Outside the speed signal mode, an alarm change that would act on the signal output at once is asked about first. |
 | Profiles | The four device profiles, with names. Each holds every setting of the device, sensor offsets, flow calibration, alarms and the signal output too. Fan and sensor names are not part of it. The service stores changes in the active profile while the device holds that profile. The Profiles page warns when they differ. A fan output's settings, alarm switch aside, can be copied into the other stored profiles from Fan Setup on the Fans page; the question first names any output that could then run lower, pumps first. |
+| Screen lighting | On RGBpx, choose AMBIENTpx on an OCTO controller. Set the edge, range, depth, brightness and direction. **Share Screen** starts all AMBIENTpx controllers. On Wayland, choose one monitor when the desktop asks. This needs a working screen sharing portal and PipeWire, including in the Flatpak. On X11 the service uses the whole desktop. Closing the window leaves sharing on. Use **Stop Sharing the Screen** or `coldplatectl screen stop` to end it. Sleep and disconnect also end it. |
 | RGBpx | Twelve LED controllers dragged into place on their strips, each with effect, colours and data source; a brightness per strip. Sound effects follow both channels, one channel or a filter of the audio analysis, chosen per controller. They need the audio analysis on. |
 | All settings | Export and import, as device backup files. |
 
@@ -95,7 +96,7 @@ Service page shows whether the service runs, and Stop there ends it.
 
 | Device | Not built yet |
 |---|---|
-| OCTO | AMBIENTpx, which follows the screen (shown, not set up). Backup files the Windows software accepts: their hash is of unknown derivation. |
+| OCTO | Backup files the Windows software accepts: their hash is of unknown derivation. |
 | QUADRO | Adding LED controllers, changing effects or the number of thresholds, device profile switching, non-temperature feeds and manual aquabus addressing. |
 | aquaero 5 and 6 | Pages for its settings. Setting an output's power. Controllers, alarms, device profiles, lighting, the display, the aquabus setup, restoring its settings, feeding its software sensors. |
 | D5 NEXT | Any write. Settings in the window, lighting, the display, device profiles and feeding its software sensors. |

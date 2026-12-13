@@ -199,6 +199,115 @@ pub fn input(wanted: &str) -> CommandResult {
     print(&format!("{}\n", line.trim_end()))
 }
 
+#[derive(Debug, clap::Subcommand)]
+pub enum ScreenAction {
+    /// Use the screen for all AMBIENTpx controllers until stopped or disconnected
+    Start,
+    /// End screen sharing without changing the effect
+    Stop,
+    /// Set one controller's screen area. Percentages have one decimal place
+    Area {
+        #[arg(value_parser=clap::value_parser!(u8).range(1..=12))]
+        led: u8,
+        #[arg(value_parser=["top","bottom","left","right"])]
+        edge: String,
+        #[arg(long, default_value = "0")]
+        start: f64,
+        #[arg(long, default_value = "100")]
+        end: f64,
+        #[arg(long, default_value = "15")]
+        depth: f64,
+        #[arg(long, default_value = "100")]
+        brightness: f64,
+        #[arg(long)]
+        reverse: bool,
+    },
+}
+
+pub fn screen(action: Option<ScreenAction>) -> CommandResult {
+    use coldplate_ipc::{Edge, ScreenArea};
+    let mut service = needed()?;
+    write_message(&mut service.writer, &Request::Subscribe)?;
+    let until = Instant::now() + SERVICE_TIMEOUT;
+    let (areas, sharing, problem) = loop {
+        match service.next(until)? {
+            Event::Hello { protocol, .. } if protocol < coldplate_ipc::OCTO_SCREEN_SINCE => {
+                return Err(
+                    tr("Update and restart the Coldplate service to use screen lighting.").into(),
+                );
+            }
+            Event::Device { device: None } => return Err(tr("No OCTO is connected.").into()),
+            Event::ScreenLighting {
+                areas,
+                sharing,
+                problem,
+            } => break (areas, sharing, problem),
+            Event::Failed { message } => return Err(refusal(&message)),
+            _ => {}
+        }
+    };
+    match action {
+        Some(ScreenAction::Start) => service.ask(&Request::ShareScreen { on: true }),
+        Some(ScreenAction::Stop) => service.ask(&Request::ShareScreen { on: false }),
+        Some(ScreenAction::Area {
+            led,
+            edge,
+            start,
+            end,
+            depth,
+            brightness,
+            reverse,
+        }) => {
+            let tenths = |value: f64| -> Result<u16, String> {
+                if !(0.0..=100.).contains(&value) {
+                    return Err(tr("Enter a percentage from 0 to 100."));
+                }
+                Ok((10. * value).round() as u16)
+            };
+            let edge = match edge.as_str() {
+                "bottom" => Edge::Bottom,
+                "left" => Edge::Left,
+                "right" => Edge::Right,
+                _ => Edge::Top,
+            };
+            let area = ScreenArea {
+                edge,
+                start: tenths(start)?,
+                end: tenths(end)?,
+                depth: tenths(depth)?,
+                brightness: tenths(brightness)?,
+                reverse,
+            };
+            service.ask(&Request::SetScreenArea { led, area })
+        }
+        None => {
+            let mut text = format!("sharing={}\n", if sharing { "on" } else { "off" });
+            if let Some(problem) = problem {
+                writeln!(&mut text, "{problem}")?;
+            }
+            for (number, area) in (1..).zip(areas) {
+                let edge = match area.edge {
+                    Edge::Top => "top",
+                    Edge::Bottom => "bottom",
+                    Edge::Left => "left",
+                    Edge::Right => "right",
+                };
+                let percent = |value| f64::from(value) / 10.;
+                writeln!(
+                    &mut text,
+                    "led{number} {edge} start={:.1} end={:.1} depth={:.1} brightness={:.1} reverse={}",
+                    percent(area.start),
+                    percent(area.end),
+                    percent(area.depth),
+                    percent(area.brightness),
+                    area.reverse
+                )?;
+            }
+            print(&text)
+        }
+    }
+}
+
 pub fn sound(wanted: &[String]) -> CommandResult {
     let mut chosen = Vec::new();
     for item in wanted {

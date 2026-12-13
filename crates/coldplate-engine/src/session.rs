@@ -51,6 +51,7 @@ mod remote;
 mod saves;
 mod scales;
 mod scheduling;
+mod screen;
 mod sound;
 mod writes;
 
@@ -93,6 +94,11 @@ pub trait Port {
     fn send_overrides(
         &mut self,
         overrides: &[Override; OVERRIDE_CHANNELS],
+    ) -> Result<(), DeviceError>;
+    fn send_screen(
+        &mut self,
+        packet: &[u8; coldplate_proto::octo::SCREEN_PACKET_LEN],
+        timeout: std::time::Duration,
     ) -> Result<(), DeviceError>;
     fn send_sound(&mut self, levels: &[u8; LedController::COUNT]) -> Result<(), DeviceError>;
     fn holders(&mut self) -> Vec<String> {
@@ -205,6 +211,7 @@ pub struct Session {
     home_assistant_seen: crate::web::Followed,
     home_assistant_told: Option<Event>,
     assistant: assistant::Assistant,
+    screen: screen::Screen,
     sound: sound::Sound,
 }
 
@@ -637,6 +644,7 @@ impl Session {
             home_assistant_seen: crate::web::Followed::default(),
             home_assistant_told: None,
             assistant: assistant::Assistant::default(),
+            screen: screen::Screen::default(),
             sound: sound::Sound::default(),
         };
         if !session.config.logs.is_empty()
@@ -820,6 +828,7 @@ impl Session {
     }
 
     pub fn finish(&mut self, port: Option<&mut dyn Port>) -> Vec<Event> {
+        self.screen = screen::Screen::default();
         let mut events = Vec::new();
         if let Some(port) = port {
             self.let_go_of_sound(port);
@@ -894,6 +903,7 @@ impl Session {
 
     pub fn stand_by(&mut self, on: bool) -> bool {
         if on {
+            self.screen = screen::Screen::default();
             self.clear_readings();
         }
         std::mem::replace(&mut self.standing_by, on) != on
@@ -2839,6 +2849,7 @@ impl Session {
         self.sent_software = [false; SoftwareSensor::COUNT];
         self.not_taken = [0; SoftwareSensor::COUNT];
         self.not_taken_noted = false;
+        self.screen = screen::Screen::default();
         self.sound = sound::Sound::default();
         self.device = Some(Device {
             save_held: self.held_saves.contains(&info.serial),
@@ -2866,6 +2877,7 @@ impl Session {
     pub fn disconnected(&mut self) -> Vec<Event> {
         self.park_save();
         self.device = None;
+        self.screen = screen::Screen::default();
         self.sound = sound::Sound::default();
         self.forget_until = None;
         self.reopen = false;
@@ -3022,6 +3034,7 @@ impl Session {
             Self::profiles_event(device),
             self.pump_marks_event(),
             self.scales_event(),
+            self.screen_event(),
             self.sound_sources_event(),
             self.state_event(),
             self.alarm_event(),
@@ -3594,6 +3607,20 @@ impl Session {
         port: Option<&mut dyn Port>,
         now: Instant,
     ) -> Outcome {
+        let mut outcome = self.answer_request(client, request, port, now);
+        if let Some(event) = self.stop_unused_screen() {
+            outcome.broadcast.push(event);
+        }
+        outcome
+    }
+
+    fn answer_request(
+        &mut self,
+        client: u64,
+        request: Request,
+        port: Option<&mut dyn Port>,
+        now: Instant,
+    ) -> Outcome {
         let held = port.is_some() && self.listening.pending();
         let port = port.filter(|_| !held);
         match request {
@@ -3767,6 +3794,8 @@ impl Session {
             Request::SetService { settings } => self.set_service(settings),
             Request::SetSpeedScale { key, action } => self.set_speed_scale(key, action),
             Request::MarkPump { fan, pump } => self.mark_pump(fan, pump),
+            Request::SetScreenArea { led, area } => self.set_screen_area(led, area),
+            Request::ShareScreen { on } => self.share_screen(on),
             Request::SetSoundSource { led, source } => self.set_sound_source(led, source),
             Request::KeepDeviceSettings => {
                 if let Err(message) = self.remote_settings(None, None) {
@@ -4658,6 +4687,7 @@ impl Session {
         self.clear_readings();
         self.break_speed_runs();
         self.asleep = true;
+        let stopped = self.stop_unused_screen();
         if let Some(device) = &mut self.device {
             device.saved = None;
         }
@@ -4673,7 +4703,10 @@ impl Session {
         self.logs.flush(&self.events);
         self.automatic
             .flush(Instant::now() + crate::storage::SLEEP, &self.events);
-        result
+        result.map(|mut events| {
+            events.extend(stopped);
+            events
+        })
     }
 
     pub fn woke(&mut self) {
@@ -4840,8 +4873,9 @@ mod tests {
         looked: Vec<String>,
         sent: Vec<[Option<SoftwareSensorValue>; SoftwareSensor::COUNT]>,
         overrides: Vec<[Override; OVERRIDE_CHANNELS]>,
+        screen: Vec<[u8; coldplate_proto::octo::SCREEN_PACKET_LEN]>,
         sound: Vec<[u8; LedController::COUNT]>,
-        fail_sound: bool,
+        fail_lighting: bool,
         fail_writes: bool,
         lose_answers: bool,
         fail_reads: bool,
@@ -4868,8 +4902,9 @@ mod tests {
                 looked: Vec::new(),
                 sent: Vec::new(),
                 overrides: Vec::new(),
+                screen: Vec::new(),
                 sound: Vec::new(),
-                fail_sound: false,
+                fail_lighting: false,
                 fail_writes: false,
                 lose_answers: false,
                 fail_reads: false,
@@ -4958,9 +4993,20 @@ mod tests {
             Ok(())
         }
 
+        fn send_screen(
+            &mut self,
+            packet: &[u8; coldplate_proto::octo::SCREEN_PACKET_LEN],
+            _timeout: std::time::Duration,
+        ) -> Result<(), DeviceError> {
+            self.screen.push(*packet);
+            if self.fail_lighting {
+                return Err(DeviceError::Io(io::Error::other("screen stalled")));
+            }
+            Ok(())
+        }
         fn send_sound(&mut self, levels: &[u8; LedController::COUNT]) -> Result<(), DeviceError> {
             self.sound.push(*levels);
-            if self.fail_sound {
+            if self.fail_lighting {
                 return Err(DeviceError::Io(io::Error::other("sound stalled")));
             }
             Ok(())
@@ -8268,6 +8314,9 @@ mod tests {
         for (number, effect) in effects {
             let controller = LedController::from_number(*number).unwrap();
             settings
+                .set(Setting::Led(controller, LedField::LedCount), 15)
+                .unwrap();
+            settings
                 .set(
                     Setting::Led(controller, LedField::Effect),
                     i32::from(effect.code()),
@@ -8353,7 +8402,7 @@ mod tests {
         let mut f = fixture();
         listening(&mut f, &[(1, Effect::SoundBars)]);
         let loud = heard(-5.2034, -5.2034, -5.2034);
-        f.port.fail_sound = true;
+        f.port.fail_lighting = true;
         send_sound_at(&mut f, &loud, 0);
         send_sound_at(&mut f, &loud, 4999);
         assert_eq!(f.port.sound.len(), 1);
@@ -8361,15 +8410,135 @@ mod tests {
             f.session.sound_due(),
             Some(f.start + Duration::from_secs(5))
         );
-        f.port.fail_sound = false;
+        f.port.fail_lighting = false;
         send_sound_at(&mut f, &loud, 5000);
         assert_eq!(f.port.sound.len(), 2);
         assert_eq!(f.port.sound[1][0], 225);
-        f.port.fail_sound = true;
+        f.port.fail_lighting = true;
         handle(&mut f, set("fan8.power", 500));
         f.session.going_to_sleep(Some(&mut f.port)).unwrap();
         assert_eq!(f.port.sound[2], [0; LedController::COUNT]);
         assert_eq!(f.port.log, ["write settings", "save"]);
+    }
+
+    #[test]
+    fn an_import_restore_or_profile_can_select_screen_lighting_but_cannot_start_its_packets() {
+        for restore in [false, true] {
+            let mut f = fixture();
+            let led = LedController::from_number(1).unwrap();
+            let mut settings = f.port.settings.clone();
+            settings
+                .set(Setting::Led(led, LedField::LedCount), 15)
+                .unwrap();
+            settings
+                .set(
+                    Setting::Led(led, LedField::Effect),
+                    i32::from(Effect::Ambient.code()),
+                )
+                .unwrap();
+            let request = if restore {
+                reviewed(
+                    &f,
+                    Change::Restore {
+                        settings: hex::encode(settings.as_report()),
+                        force: false,
+                        alarm_now: false,
+                    },
+                )
+            } else {
+                import(&f, &settings, None)
+            };
+            assert_eq!(handle(&mut f, request).reply, [Event::Done]);
+            assert_eq!(f.port.settings, settings);
+            assert!(f.session.screen_due().is_none());
+            assert_eq!(
+                handle(&mut f, Request::ShareScreen { on: true }).reply,
+                [Event::Done]
+            );
+            assert!(f.session.screen_due().is_some());
+            switch_to(&mut f, 2);
+            assert!(f.session.screen_due().is_none());
+            switch_to(&mut f, 1);
+            assert_eq!(f.port.settings, settings);
+            assert!(f.session.screen_due().is_none());
+            assert!(f.port.screen.is_empty());
+        }
+    }
+
+    #[test]
+    fn screen_packets_require_sharing_and_stop_after_a_rejected_packet_or_sleep() {
+        let mut f = fixture();
+        listening(&mut f, &[(1, Effect::Ambient), (7, Effect::Ambient)]);
+        let now = Instant::now() + Duration::from_secs(2);
+        f.session.send_screen(&mut f.port, now);
+        assert!(f.port.screen.is_empty());
+        handle(&mut f, Request::ShareScreen { on: true });
+        let white = vec![255; 240 * 80 * 3];
+        f.session.screen.frame(240, 80, &white);
+        for step in 0..20 {
+            let at = now + Duration::from_millis(32 * step);
+            f.session.send_screen(&mut f.port, at);
+            f.session
+                .send_screen(&mut f.port, at + Duration::from_millis(31));
+        }
+        assert_eq!(f.port.screen.len(), 40);
+        assert!(
+            f.port.screen[..2]
+                .iter()
+                .all(|frame| frame[4..] == [0; 360])
+        );
+        assert_eq!(&f.port.screen[38][..8], &[11, 0, 15, 0, 0, 216, 254, 160]);
+        assert_eq!(f.port.screen[39][1], 6);
+        f.port.fail_lighting = true;
+        f.session
+            .send_screen(&mut f.port, now + Duration::from_secs(1));
+        f.session
+            .send_screen(&mut f.port, now + Duration::from_secs(2));
+        assert_eq!(f.port.screen.len(), 41);
+        assert!(f.session.has_device());
+        assert!(f.session.screen_due().is_none());
+        handle(&mut f, Request::ShareScreen { on: true });
+        let events = f.session.going_to_sleep(Some(&mut f.port)).unwrap();
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, Event::ScreenLighting { sharing: false, .. }))
+        );
+        f.session.woke();
+        assert!(f.session.screen_due().is_none());
+        assert!(f.port.log.is_empty());
+    }
+
+    #[test]
+    fn screen_area_maps_an_edge_in_reverse_and_never_writes_settings() {
+        let mut f = fixture();
+        listening(&mut f, &[(1, Effect::Ambient)]);
+        let area = coldplate_ipc::ScreenArea {
+            reverse: true,
+            brightness: 500,
+            ..Default::default()
+        };
+        handle(&mut f, Request::SetScreenArea { led: 1, area });
+        handle(&mut f, Request::ShareScreen { on: true });
+        let mut pixels = vec![0; 120 * 80 * 3];
+        for row in pixels.as_chunks_mut::<360>().0.iter_mut().take(8) {
+            row[..24].fill(255);
+        }
+        let now = Instant::now() + Duration::from_secs(2);
+        f.session.screen.frame(120, 80, &pixels);
+        for step in 0..20 {
+            f.session
+                .send_screen(&mut f.port, now + Duration::from_millis(step * 32));
+        }
+        let last = f.port.screen.last().unwrap();
+        assert_eq!(&last[4..60], &[0; 56]);
+        assert_eq!(&last[60..64], &[0, 54, 58, 46]);
+        listening(&mut f, &[(1, Effect::SoundBars)]);
+        f.session
+            .send_screen(&mut f.port, now + Duration::from_secs(1));
+        assert!(f.session.screen_due().is_none());
+        assert_eq!(f.port.screen.len(), 20);
+        assert!(f.port.log.is_empty());
     }
 
     #[test]

@@ -184,6 +184,7 @@ and what is sent is in `docs/automation-behaviour.md`.
 
 | Part | Code | How |
 |---|---|---|
+| Screen lighting | `capture.rs` | X11 reads the root window. Wayland asks the ScreenCast portal for one monitor each time. PipeWire supplies memory buffers. The worker keeps only the latest frame |
 | Hotkeys | `crates/coldplate-engine/src/hotkeys.rs` | the GlobalShortcuts portal; the desktop confirms with the user and remembers |
 | Tray icon | `crates/coldplate-engine/src/tray.rs` | a StatusNotifierItem of the service's process, there while the service runs, with or without the window. The window has none |
 | The desktop's stop button | `crates/coldplate-engine/src/desktop.rs` | the bus name `io.github.sknowledge1.Coldplate` (below) |
@@ -300,7 +301,7 @@ control reports of every device:
 
 | What | Coldplate | Source |
 |---|---|---|
-| Two control reports (feature reads, feature writes, saves) on one handle | at least 200 ms apart, one at a time; status reports, software sensor values and sound levels are not held back | the kernel's `aquacomputer_d5next` (`CTRL_REPORT_DELAY`, for the aquaero, D5 NEXT, OCTO and QUADRO); liquidctl issue 766 (read errors when writes came quickly); aquapx (overlapping reads stalled a device) |
+| Two control reports (feature reads, feature writes, saves) on one handle | at least 200 ms apart, one at a time; status reports, software sensor values, sound and screen colours are not held back | the kernel's `aquacomputer_d5next` (`CTRL_REPORT_DELAY`, for the aquaero, D5 NEXT, OCTO and QUADRO); liquidctl issue 766 (read errors when writes came quickly); aquapx (overlapping reads stalled a device) |
 | Read-back after a write | 200 ms; QUADRO and high flow NEXT 500 ms | acm-quadro (a QUADRO refused a read 2 ms after a write); rgb-studio (a high flow NEXT is busy about 300 ms after one) |
 | A refused read (EPIPE, EIO, EAGAIN) | tried once more after 200 ms, QUADRO 1 s; a read that timed out is not asked again | acm-quadro (one retry after 1 s; a device that did not answer in time is not asked twice) |
 | A refused feature report write (EPIPE, EAGAIN) | the same report sent once more after that pause, then read back as always; output reports and a write that timed out are not sent again | acm-quadro (a write that hung 5 s left a QUADRO refusing everything) |
@@ -333,6 +334,7 @@ at the plain socket or the Flatpak's (`coldplate_ipc::socket_paths`):
 | `alarm-recovery` | review the alarm or confirm a decision with `resolve-alarm` (protocol 4) | refused |
 | `profile N`, `input ID=VALUE`, `hotkey` | send the window's requests (`switch-global-profile`, `set-input`, `press-hotkey`). They do what the automation is set up to do | refused |
 | `profile`, `input ID`, `values`, `service` | subscribe and print what the events say, also while the service has no device open | `service` exits with 2, the others are refused |
+| `screen` | show sharing and areas, start, stop or set an area through protocol 21 | refused |
 | `sound` | print the sound sources, or send `set-sound-source`, to a service with protocol 17 and an OCTO | refused |
 | `homeassistant on`, `off`, `new-key`, `other-networks` | send the window's requests (`set-home-assistant`, `new-home-assistant-key`), to a service whose `hello` names protocol 3 or later (`HOME_ASSISTANT_SINCE`). They need no device | refused |
 | `homeassistant pairing`, `status` | ask for the pairing string, or print the `home-assistant` event; neither needs a device. `status` prints no key | `status` exits with 2, `pairing` is refused |
@@ -575,6 +577,16 @@ and video page.
 | Filter | its loudest band in a range; its sensitivity, 0 to 100, puts the bar's start 20 to 100 dB below full scale. A sensitivity that is no number counts as 70. Bands count from 0; in `engine.toml`, a band above 23 counts as 23, and a last band below the first as the first |
 | IDs | ordinary values under "Audio"; filter IDs count from 10 and stay when a filter is renamed or removed |
 
+### Screen lighting
+
+| What | How |
+|---|---|
+| Start | `share-screen` on the local service socket. Protocol 21. A profile, import or restore can select AMBIENTpx but cannot start sharing |
+| Controller | `set-screen-area` saves the edge, range, depth, direction and brightness by serial number and LED controller. Percentages are in tenths. `screen-lighting` reports areas, sharing and errors |
+| Capture | A worker reduces each frame to 8 × 8 pixel blocks. No images in files or on the socket. The demo starts no worker |
+| Stream | `session/screen.rs` estimates black bars, averages nonblack cells, applies colour and brightness curves fitted to recordings and smooths changes. It repeats [the latest colours](devices/octo-protocol.md#screen-selector-0x0b) every 32 ms. One transfer budget for the whole group |
+| Stop | Stop sharing, sleep, standby, safe mode, disconnect, loss of the last AMBIENTpx effect, a capture or send error, or service exit. No closing packet. A lighting error leaves the device open |
+
 ### Sound effects
 
 | What | How |
@@ -765,7 +777,7 @@ choice keeps a second service away.
 
 | What | Where in `Documents/Coldplate` |
 |---|---|
-| Service configuration, including QUADRO sources in `quadro_feeds` from settings version 7 and sound sources in `led_sound` from version 8 | `settings/engine.toml` |
+| Service configuration, including QUADRO sources in `quadro_feeds` from settings version 7 and sound sources in `led_sound` from version 8 and screen areas in `led_screen` from version 9 | `settings/engine.toml` |
 | Automation (inputs, graphs, global profiles, hotkeys), with the settings version | `settings/automation.json` |
 | E-mail and MQTT accounts, the web page's password, and Home Assistant's key and switches per computer's mark, readable by the user only | `settings/accounts.json` |
 | An untouched copy of settings from a newer Coldplate | `settings/newer-settings/` |

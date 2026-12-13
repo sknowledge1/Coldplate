@@ -616,6 +616,14 @@ impl Port for OctoPort {
         Ok(self.bulk.send_overrides(overrides)?)
     }
 
+    fn send_screen(
+        &mut self,
+        packet: &[u8; coldplate_proto::octo::SCREEN_PACKET_LEN],
+        timeout: std::time::Duration,
+    ) -> Result<(), DeviceError> {
+        Ok(self.bulk.send_screen(packet, timeout)?)
+    }
+
     fn send_sound(&mut self, levels: &[u8; LedController::COUNT]) -> Result<(), DeviceError> {
         Ok(self.bulk.send_sound(levels)?)
     }
@@ -896,6 +904,11 @@ impl Service {
                     (!self.stopping()).then(Instant::now)
                 });
                 self.send_sound();
+                if let Some(port) = self.port.as_mut()
+                    && let Some(event) = self.session.send_screen(port, Instant::now())
+                {
+                    self.hub.broadcast(&[event]);
+                }
             } else {
                 self.note_long_loss(now);
                 self.listen();
@@ -1290,9 +1303,15 @@ impl Service {
 
     fn latest_status(&mut self) -> Result<Option<Vec<u8>>, DeviceError> {
         let mut latest = None;
-        let mut wait = self.session.sound_due().map_or(POLL, |due| {
-            due.saturating_duration_since(Instant::now()).min(POLL)
-        });
+        let mut wait = self
+            .session
+            .sound_due()
+            .into_iter()
+            .chain(self.session.screen_due())
+            .min()
+            .map_or(POLL, |due| {
+                due.saturating_duration_since(Instant::now()).min(POLL)
+            });
         for _ in 0..64 {
             let Some(port) = &mut self.port else { break };
             let report = match port.octo.read_status_report(wait) {
