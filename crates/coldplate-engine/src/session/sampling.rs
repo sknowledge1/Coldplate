@@ -3,13 +3,14 @@ use std::time::Instant;
 
 use coldplate_ipc::i18n::trf;
 use coldplate_ipc::values::{self, Source};
-use coldplate_ipc::{Event, Sample, SensorScaling, Unit, hex};
+use coldplate_ipc::{Event, Modules, Sample, SensorScaling, Unit, hex};
 use coldplate_proto::octo::{
     Fan, SOFTWARE_SENSOR_LIMIT, STATUS_FIRMWARE_OFFSET as FIRMWARE_OFFSET, STATUS_REPORT_ID,
     STATUS_REPORT_LEN, Setting, Settings, SoftwareSensor, SoftwareSensorValue, Status, Temperature,
 };
 use coldplate_proto::versions::{self, Look, OCTO_OVERRIDE_FROM};
 
+use super::assistant::Reached;
 use super::scheduling::Chosen;
 use super::{
     DeviceError, Port, SHUTDOWN_GUARD, SLEEP_GAP, SOFTWARE_SOURCE_FIRST, Session, exports, lend,
@@ -106,6 +107,115 @@ impl Session {
         {
             return Ok(Vec::new());
         }
+        self.remember_start(time);
+        let status = report.and_then(|report| Status::parse(report).ok());
+        self.note_failures();
+
+        let mut host = measured;
+        host.resize(self.hardware.len(), None);
+        self.push_state_values(&mut host, &status);
+        let last = self.follow_clock(time);
+        self.push_service_values(&mut host, time);
+        let running = self.running();
+
+        let reached = self.remote_sample(&mut host, now);
+        let unsafe_link = self.assistant.problem.is_some();
+        let first_input = host.len();
+        let inputs = self.push_inputs(&mut host, running);
+
+        let first_virtual = host.len();
+        self.bring_last_virtual_values(&mut host, first_virtual, &reached);
+        let processes = self.processes_for(running);
+        let mut stored_changed = self.work_out_virtual_sensors(
+            &mut host,
+            first_virtual,
+            &status,
+            &reached,
+            &processes,
+            running,
+        );
+        let device_host = if running.virtual_sensors {
+            std::borrow::Cow::Borrowed(&host)
+        } else {
+            let mut frozen = host.clone();
+            frozen[first_virtual..].fill(None);
+            std::borrow::Cow::Owned(frozen)
+        };
+
+        self.prepare_quadro_feeds(&device_host);
+        let watched = self.watch_status(&mut port, &status, now)?;
+        self.send_software_sensor_values(
+            &mut port,
+            &device_host,
+            &status,
+            &reached,
+            unsafe_link,
+            now,
+        )?;
+        self.send_overrides(
+            &mut port,
+            &status,
+            &device_host,
+            running,
+            first_input,
+            &inputs,
+            unsafe_link,
+            &reached,
+        )?;
+        let exports_changed = self.record(time, status.as_ref(), &host);
+
+        self.reading = (status.clone(), host.clone());
+        let mut events = watched;
+        events.extend(self.deliveries());
+        if exports_changed {
+            events.push(self.exports_event());
+        }
+        events.extend(self.load_start_profile(running, &mut port, now));
+        self.note_reads(&status, &host);
+        if running.outputs {
+            events.extend(self.run_output_actions(
+                time,
+                &status,
+                &host,
+                &reached,
+                unsafe_link,
+                &processes,
+                &mut stored_changed,
+                &mut port,
+                now,
+            ));
+        }
+        if running.profiles {
+            events.extend(self.follow_rules(
+                time,
+                &status,
+                &host,
+                &reached,
+                unsafe_link,
+                &processes,
+                &mut port,
+                now,
+            ));
+        }
+        if running.profiles
+            && status.is_some()
+            && let Some(port) = port
+        {
+            events.extend(self.pending_device_profiles(port, now));
+        }
+        if last.is_some_and(|last| time != last.saturating_add(1)) {
+            self.break_speed_runs();
+        }
+        self.sample_scales(status.as_ref(), now, &mut events);
+        if let Some(read) = self.mark_read(status.as_ref(), now) {
+            events.push(read);
+        }
+        self.save_state_when_due(time, stored_changed, now);
+        self.keep_in_history(time, report, host, running, &mut events);
+        Ok(events)
+    }
+
+    fn remember_start(&mut self, time: u64) {
         if self.started.is_none() {
             self.started = Some(time);
             self.running_from = Some(time);
@@ -120,11 +230,9 @@ impl Session {
                 ));
             }
         }
-        let status = report.and_then(|report| Status::parse(report).ok());
-        self.note_failures();
+    }
 
-        let mut host = measured;
-        host.resize(self.hardware.len(), None);
+    fn push_state_values(&self, host: &mut Vec<Option<i64>>, status: &Option<Status>) {
         let alarm = status
             .as_ref()
             .map(|status| i64::from(Self::alarm_level(status)) * 100);
@@ -139,7 +247,9 @@ impl Session {
         } else {
             i64::from(self.active_profile) * 100
         }));
+    }
 
+    fn follow_clock(&mut self, time: u64) -> Option<u64> {
         let last = self.history.back().map(|last| last.time);
         let slept = last.is_some_and(|last| time > last + SLEEP_GAP);
         if self.asleep && slept {
@@ -165,6 +275,10 @@ impl Session {
             self.alerts_from = Some(time + u64::from(self.config.service.wake_hold));
             self.awake_from = Some(time);
         }
+        last
+    }
+
+    fn push_service_values(&self, host: &mut Vec<Option<i64>>, time: u64) {
         let seconds_since = |from: Option<u64>| {
             from.map(|from| {
                 i64::try_from(time.saturating_sub(from)).unwrap_or(i64::MAX / 100) * 100
@@ -173,11 +287,9 @@ impl Session {
         host.push(seconds_since(self.running_from));
         host.push(seconds_since(self.awake_from));
         host.push(Some(if self.device.is_some() { 100 } else { 0 }));
-        let running = self.running();
+    }
 
-        let reached = self.remote_sample(&mut host, now);
-        let unsafe_link = self.assistant.problem.is_some();
-        let first_input = host.len();
+    fn push_inputs(&self, host: &mut Vec<Option<i64>>, running: Modules) -> Vec<Option<i64>> {
         let inputs: Vec<Option<i64>> = self
             .config
             .play
@@ -191,8 +303,15 @@ impl Session {
         } else {
             host.extend(inputs.iter().map(|_| None));
         }
+        inputs
+    }
 
-        let first_virtual = host.len();
+    fn bring_last_virtual_values(
+        &mut self,
+        host: &mut Vec<Option<i64>>,
+        first_virtual: usize,
+        reached: &Reached,
+    ) {
         self.virtual_last
             .resize(self.config.play.sensors.len(), None);
         host.extend(self.virtual_last.iter().copied());
@@ -201,14 +320,27 @@ impl Session {
                 host[first_virtual + index] = None;
             }
         }
-        let processes: HashSet<String> =
-            if (running.virtual_sensors || running.outputs || running.profiles)
-                && Runtime::needs_processes(&self.config.play)
-            {
-                self.doer.processes()
-            } else {
-                HashSet::new()
-            };
+    }
+
+    fn processes_for(&mut self, running: Modules) -> HashSet<String> {
+        if (running.virtual_sensors || running.outputs || running.profiles)
+            && Runtime::needs_processes(&self.config.play)
+        {
+            self.doer.processes()
+        } else {
+            HashSet::new()
+        }
+    }
+
+    fn work_out_virtual_sensors(
+        &mut self,
+        host: &mut [Option<i64>],
+        first_virtual: usize,
+        status: &Option<Status>,
+        reached: &Reached,
+        processes: &HashSet<String>,
+        running: Modules,
+    ) -> bool {
         let mut stored_changed = false;
         for (index, sensor) in self.config.play.sensors.iter().enumerate() {
             let slot = first_virtual + index;
@@ -222,7 +354,7 @@ impl Session {
             let value = {
                 let read = |id: &str| {
                     Source::parse(id, &self.host_sensors, &self.config.software_sensors)
-                        .and_then(|source| source.read(status.as_ref(), &host))
+                        .and_then(|source| source.read(status.as_ref(), host))
                 };
                 if reached.missing(sensor, &read) {
                     host[slot] = None;
@@ -232,7 +364,7 @@ impl Session {
                     index,
                     sensor,
                     &read,
-                    &processes,
+                    processes,
                     &mut self.state.stored.blocks,
                     &mut stored_changed,
                 )
@@ -251,15 +383,15 @@ impl Session {
             host[slot] = hundredths;
         }
         self.virtual_last = host[first_virtual..].to_vec();
-        let device_host = if running.virtual_sensors {
-            std::borrow::Cow::Borrowed(&host)
-        } else {
-            let mut frozen = host.clone();
-            frozen[first_virtual..].fill(None);
-            std::borrow::Cow::Owned(frozen)
-        };
+        stored_changed
+    }
 
-        self.prepare_quadro_feeds(&device_host);
+    fn watch_status(
+        &mut self,
+        port: &mut Option<&mut dyn Port>,
+        status: &Option<Status>,
+        now: Instant,
+    ) -> Result<Vec<Event>, DeviceError> {
         let mut watched = Vec::new();
         if let (Some(port), Some(status)) = (port.as_deref_mut(), status.as_ref()) {
             watched = self.watch_device(status, port, now)?;
@@ -268,11 +400,23 @@ impl Session {
         if let (Some(status), true) = (status.as_ref(), port.is_some() && self.device.is_some()) {
             self.watch_taken(status);
         }
+        Ok(watched)
+    }
+
+    fn send_software_sensor_values(
+        &mut self,
+        port: &mut Option<&mut dyn Port>,
+        device_host: &[Option<i64>],
+        status: &Option<Status>,
+        reached: &Reached,
+        unsafe_link: bool,
+        now: Instant,
+    ) -> Result<(), DeviceError> {
         let mut sent = [false; SoftwareSensor::COUNT];
         if let Some(port) = port.as_deref_mut()
             && self.feeds_software_sensors()
         {
-            let mut values = self.software_sensor_values(&device_host);
+            let mut values = self.software_sensor_values(device_host);
             if unsafe_link {
                 for (value, id) in values.iter_mut().zip(&self.config.software_sensors) {
                     if id
@@ -284,7 +428,7 @@ impl Session {
                 }
             }
             if let Some(status) = status.as_ref() {
-                self.protect_sensors(&reached, status, now, &mut values);
+                self.protect_sensors(reached, status, now, &mut values);
             }
             #[expect(
                 clippy::disallowed_methods,
@@ -294,13 +438,31 @@ impl Session {
             sent = values.map(|value| value.is_some());
         }
         self.sent_software = sent;
+        Ok(())
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a step of a sample takes what the steps before it worked out"
+    )]
+    fn send_overrides(
+        &mut self,
+        port: &mut Option<&mut dyn Port>,
+        status: &Option<Status>,
+        device_host: &[Option<i64>],
+        running: Modules,
+        first_input: usize,
+        inputs: &[Option<i64>],
+        unsafe_link: bool,
+        reached: &Reached,
+    ) -> Result<(), DeviceError> {
         if let (Some(port), Some(status), true) =
             (port.as_deref_mut(), status.as_ref(), self.device.is_some())
         {
             let wanted = {
-                let mut seen = std::borrow::Cow::Borrowed(device_host.as_ref());
+                let mut seen = std::borrow::Cow::Borrowed(device_host);
                 if !running.inputs {
-                    seen.to_mut()[first_input..first_input + inputs.len()].copy_from_slice(&inputs);
+                    seen.to_mut()[first_input..first_input + inputs.len()].copy_from_slice(inputs);
                 }
                 let read = |id: &str| {
                     if unsafe_link && reached.blocks(id) {
@@ -332,19 +494,21 @@ impl Session {
                 port.send_overrides(&wanted)?;
             }
         }
-        let exports_changed = self.record(time, status.as_ref(), &host);
+        Ok(())
+    }
 
-        self.reading = (status.clone(), host.clone());
-        let mut events = watched;
-        events.extend(self.deliveries());
-        if exports_changed {
-            events.push(self.exports_event());
-        }
+    fn load_start_profile(
+        &mut self,
+        running: Modules,
+        port: &mut Option<&mut dyn Port>,
+        now: Instant,
+    ) -> Vec<Event> {
+        let mut events = Vec::new();
         if running.profiles
             && let Some(start) = self.start_profile.take()
             && !self.config.play.profiles.automatic
         {
-            match self.switch_global(start, Chosen::Start, lend(&mut port), now) {
+            match self.switch_global(start, Chosen::Start, lend(port), now) {
                 Ok(changed) => events.extend(changed),
                 Err(message) => self
                     .events
@@ -352,105 +516,132 @@ impl Session {
                     .note(&trf("Cannot switch profile: {0}", &[&message])),
             }
         }
-        {
+        events
+    }
+
+    fn note_reads(&mut self, status: &Option<Status>, host: &[Option<i64>]) {
+        let read = |id: &str| {
+            Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+                .and_then(|source| source.read(status.as_ref(), host))
+        };
+        self.runtime.note_reads(&self.config.play, &read);
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a step of a sample takes what the steps before it worked out"
+    )]
+    fn run_output_actions(
+        &mut self,
+        time: u64,
+        status: &Option<Status>,
+        host: &[Option<i64>],
+        reached: &Reached,
+        unsafe_link: bool,
+        processes: &HashSet<String>,
+        stored_changed: &mut bool,
+        port: &mut Option<&mut dyn Port>,
+        now: Instant,
+    ) -> Vec<Event> {
+        let mut events = Vec::new();
+        let held = self.hold_until.is_some_and(|until| time < until);
+        let alerts_wait = self.asleep || self.alerts_from.is_some_and(|from| time < from);
+        let due = {
             let read = |id: &str| {
                 Source::parse(id, &self.host_sensors, &self.config.software_sensors)
-                    .and_then(|source| source.read(status.as_ref(), &host))
+                    .and_then(|source| source.read(status.as_ref(), host))
             };
-            self.runtime.note_reads(&self.config.play, &read);
-        }
-        if running.outputs {
-            let held = self.hold_until.is_some_and(|until| time < until);
-            let alerts_wait = self.asleep || self.alerts_from.is_some_and(|from| time < from);
-            let due = {
-                let read = |id: &str| {
-                    Source::parse(id, &self.host_sensors, &self.config.software_sensors)
-                        .and_then(|source| source.read(status.as_ref(), &host))
-                };
-                let mut actions = std::borrow::Cow::Borrowed(self.config.play.actions.as_slice());
-                if unsafe_link {
-                    for action in actions.to_mut() {
-                        if reached.unsafe_action(action) {
-                            action.active = false;
-                        }
+            let mut actions = std::borrow::Cow::Borrowed(self.config.play.actions.as_slice());
+            if unsafe_link {
+                for action in actions.to_mut() {
+                    if reached.unsafe_action(action) {
+                        action.active = false;
                     }
                 }
-                self.runtime.actions(
-                    &actions,
-                    time,
-                    &read,
-                    &processes,
-                    &mut self.state.stored.blocks,
-                    &mut stored_changed,
-                    held,
-                    alerts_wait,
-                )
-            };
-            for (index, id) in due.unread {
-                self.note_unread(index, &id);
             }
-            let any_ran = !due.run.is_empty();
-            for (index, value) in due.run {
-                events.extend(self.run_action(index, value, time, lend(&mut port), now));
-            }
-            if any_ran {
-                events.push(self.actions_event());
-            }
+            self.runtime.actions(
+                &actions,
+                time,
+                &read,
+                processes,
+                &mut self.state.stored.blocks,
+                stored_changed,
+                held,
+                alerts_wait,
+            )
+        };
+        for (index, id) in due.unread {
+            self.note_unread(index, &id);
         }
-        if running.profiles {
-            let (wanted, met) = {
-                let read = |id: &str| {
-                    Source::parse(id, &self.host_sensors, &self.config.software_sensors)
-                        .and_then(|source| source.read(status.as_ref(), &host))
-                };
-                let mut profiles = std::borrow::Cow::Borrowed(&self.config.play.profiles);
-                if unsafe_link {
-                    for rule in &mut profiles.to_mut().rules {
-                        if rule
-                            .conditions
-                            .iter()
-                            .any(|condition| reached.unsafe_condition(condition))
-                        {
-                            rule.conditions.clear();
-                        }
+        let any_ran = !due.run.is_empty();
+        for (index, value) in due.run {
+            events.extend(self.run_action(index, value, time, lend(port), now));
+        }
+        if any_ran {
+            events.push(self.actions_event());
+        }
+        events
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a step of a sample takes what the steps before it worked out"
+    )]
+    fn follow_rules(
+        &mut self,
+        time: u64,
+        status: &Option<Status>,
+        host: &[Option<i64>],
+        reached: &Reached,
+        unsafe_link: bool,
+        processes: &HashSet<String>,
+        port: &mut Option<&mut dyn Port>,
+        now: Instant,
+    ) -> Vec<Event> {
+        let mut events = Vec::new();
+        let (wanted, met) = {
+            let read = |id: &str| {
+                Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+                    .and_then(|source| source.read(status.as_ref(), host))
+            };
+            let mut profiles = std::borrow::Cow::Borrowed(&self.config.play.profiles);
+            if unsafe_link {
+                for rule in &mut profiles.to_mut().rules {
+                    if rule
+                        .conditions
+                        .iter()
+                        .any(|condition| reached.unsafe_condition(condition))
+                    {
+                        rule.conditions.clear();
                     }
                 }
-                self.runtime.profile(
-                    &profiles,
-                    time,
-                    self.doer.clock(),
-                    &read,
-                    &processes,
-                    self.active_profile,
-                )
-            };
-            if met != self.rules_met {
-                self.rules_met.clone_from(&met);
-                events.push(Event::Rules { met });
             }
-            if let Some(profile) = wanted.filter(|profile| *profile != self.active_profile) {
-                match self.switch_global(profile, Chosen::Rule, lend(&mut port), now) {
-                    Ok(changed) => events.extend(changed),
-                    Err(message) => self
-                        .events
-                        // i18n: a line of the event log; the profile is a global profile, {0} says what went wrong
-                        .note(&trf("Cannot switch profile: {0}", &[&message])),
-                }
+            self.runtime.profile(
+                &profiles,
+                time,
+                self.doer.clock(),
+                &read,
+                processes,
+                self.active_profile,
+            )
+        };
+        if met != self.rules_met {
+            self.rules_met.clone_from(&met);
+            events.push(Event::Rules { met });
+        }
+        if let Some(profile) = wanted.filter(|profile| *profile != self.active_profile) {
+            match self.switch_global(profile, Chosen::Rule, lend(port), now) {
+                Ok(changed) => events.extend(changed),
+                Err(message) => self
+                    .events
+                    // i18n: a line of the event log; the profile is a global profile, {0} says what went wrong
+                    .note(&trf("Cannot switch profile: {0}", &[&message])),
             }
         }
-        if running.profiles
-            && status.is_some()
-            && let Some(port) = port
-        {
-            events.extend(self.pending_device_profiles(port, now));
-        }
-        if last.is_some_and(|last| time != last.saturating_add(1)) {
-            self.break_speed_runs();
-        }
-        self.sample_scales(status.as_ref(), now, &mut events);
-        if let Some(read) = self.mark_read(status.as_ref(), now) {
-            events.push(read);
-        }
+        events
+    }
+
+    fn save_state_when_due(&mut self, time: u64, stored_changed: bool, now: Instant) {
         if stored_changed {
             self.state.touch(now);
         }
@@ -466,7 +657,16 @@ impl Session {
         if let Err(error) = self.state.save_if_due(now) {
             eprintln!("cannot keep the state: {error}");
         }
+    }
 
+    fn keep_in_history(
+        &mut self,
+        time: u64,
+        report: Option<&[u8]>,
+        host: Vec<Option<i64>>,
+        running: Modules,
+        events: &mut Vec<Event>,
+    ) {
         let sample = Sample {
             time,
             report: report.map(hex::encode),
@@ -492,7 +692,6 @@ impl Session {
                 },
             );
         }
-        Ok(events)
     }
 
     fn record(&mut self, time: u64, status: Option<&Status>, host: &[Option<i64>]) -> bool {
