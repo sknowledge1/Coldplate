@@ -613,6 +613,33 @@ fn connect_again(f: &mut Fixture) -> Vec<Event> {
         .unwrap()
 }
 
+fn load_waiting_behind_the_restart_question(f: &mut Fixture, found: Settings) -> Settings {
+    sample_report(f, 1, &before_restart());
+    f.port.log.clear();
+    f.session.config.play.profiles.profiles[1].actions = vec![device_profile(3)];
+    f.session.disconnected();
+    let chosen = Request::SwitchGlobalProfile {
+        profile: 2,
+        again: false,
+    };
+    assert_eq!(f.session.handle(chosen, None, f.start).reply, [Event::Done]);
+    let profile_1 = std::mem::replace(&mut f.port.settings, found);
+    connect_again(f);
+    sample_report(f, 2, &after_restart());
+    let events = sample_report(f, 3, &later(&after_restart(), 1, None));
+    assert!(notice_in(&events).flatten().is_some());
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+    profile_1
+}
+
+fn profile_1_comes_back(f: &mut Fixture, settings: Settings) {
+    let checksum = settings.checksum();
+    f.port.settings = settings;
+    for (time, seconds) in [(4, 2), (5, 3)] {
+        sample_report(f, time, &later(&after_restart(), seconds, Some(checksum)));
+    }
+}
+
 fn octo() -> DeviceInfo {
     DeviceInfo {
         name: "OCTO".into(),

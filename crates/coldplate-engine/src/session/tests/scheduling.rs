@@ -134,6 +134,30 @@ fn the_restart_question_and_the_settings_as_found_come_before_a_waiting_load() {
 }
 
 #[test]
+fn keeping_the_settings_as_found_drops_the_waiting_load() {
+    for keep in [false, true] {
+        let mut f = fixture();
+        let mut found = f.port.settings.clone();
+        found
+            .set(Setting::PowerPreset(Fan::from_number(8).unwrap()), 500)
+            .unwrap();
+        let profile_1 = load_waiting_behind_the_restart_question(&mut f, found);
+        if keep {
+            let kept = handle(&mut f, Request::KeepDeviceSettings);
+            assert_eq!(kept.reply, [Event::Done]);
+        }
+        profile_1_comes_back(&mut f, profile_1);
+        let (log, profile): (&[&str], i32) = if keep {
+            (&[], 1)
+        } else {
+            (&["write settings"], 3)
+        };
+        assert_eq!(f.port.log, log, "keep: {keep}");
+        assert_eq!(f.port.settings.get(Setting::ActiveProfile), profile);
+    }
+}
+
+#[test]
 fn a_waiting_profile_cannot_write_over_an_unresolved_alarm() {
     let mut f = failed_alarm_restore();
     f.session.config.play.profiles.profiles[1].actions = vec![device_profile(3)];
