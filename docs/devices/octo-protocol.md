@@ -37,7 +37,7 @@ All multi-byte numbers are big-endian. Offsets count from the report ID byte.
 |---|---|
 | Algorithm | CRC-16/USB: reflected polynomial `0xA001`, initial value `0xFFFF`, final XOR `0xFFFF` |
 | Covers | everything between the first byte and the last two, which hold it |
-| Used by | reports `0x03`, `0x08`, `0x02`; bulk packets `0x04`, `0x0A`, `0x0C` |
+| Used by | reports `0x03`, `0x08`, `0x02`; bulk packets `0x04`, `0x0A`, `0x0B`, `0x0C` |
 | Not used by | the device query `C8 64` or its 12-byte answer |
 
 ## Status report `0x01`
@@ -267,7 +267,7 @@ Choosing a data source sets the curves' source values by its unit:
 | Sound flash | `0x14` | none | colour 0 the background, 1..4 the effects |
 | Sound slider | `0x16` | 0..3 direction per effect (0 outwards, 1 or 2 inwards A or B, 3 from left, 4 from right, 5 all LEDs), 4..7 speed 1..10 (5), 8 rotation 0..100 (10) | colours as for Sound flash. Colour 5 has no control |
 | Sound shift | `0x17` | 0 rotation 0..100 (10), 1 and 2 length 1..10 (2), 3 idle and 4 activity speed 0..100 (10 and 50) | `0x01` reverse, `0x02` and `0x04` random colour per effect. Colour 0 the background, 1 and 2 the effects |
-| AMBIENTpx | `0x18` | follows the computer's screen; its settings stay on the computer | |
+| AMBIENTpx | `0x18` | colour 0 is the background. The computer keeps the screen area and sends [colours](#screen-selector-0x0b) | |
 | Colour gradient | `0x21` | lowest value (0), highest value (1000) (these two fixed: **reported**, see below), rotation 0..100, number of limits (3), limits (250, 500, 750) | `0x08` reverse, `0x10` reverse rotation |
 | none known | `0x06`, `0x19` to `0x20` | stored and read back unchanged, the LEDs dark (**reported**: aqdctl wrote them to its OCTO; `0x06` never seen here). Coldplate does not offer them; it shows a record holding one as an effect it does not know, kept as it is | |
 
@@ -468,6 +468,30 @@ device; 1166 packets in two runs. How the LEDs answer is **open**.
 |---|---|---|
 | A level above 0 | about every 32 ms | seen: median 32.1 ms |
 | After the last level above 0 | 49 more packets of zeros 32 ms apart, then one every 620 ms | seen in both runs |
+
+### Screen: selector `0x0B`
+
+**Seen** with the Windows software and a simulated OCTO. Each AMBIENTpx
+controller gets 364 bytes about every 32 ms, in record order.
+
+| Offset | Bytes | Meaning |
+|---|---|---|
+| 0 | 1 | `0x0B` |
+| 1 | 1 | Controller index, 0..11. Seen on 0, 1 and 6 |
+| 2 | 1 | Its LED count. Seen with 15 and 24 |
+| 3 | 1 | Zero |
+| 4 + 4n | 4 | Zero, green, red, blue. Slot 0 is the controller's first LED. Unused slots up to 89 are zero |
+
+| Observation | Result |
+|---|---|
+| First packet | All slots zero |
+| Checksum or reply | Neither |
+| White at 100% | `00 D8 FE A0` per LED after settling. At 50% the panel gave `00 36 3A 2E`. Strip brightness left the packets unchanged |
+| Edge | Top and bottom run left to right, sides from the top down. Reverse swaps the ends |
+| Sampling at 1920 × 1080 | A 240 × 135 grid. Depth 15% took 20 rows or 36 columns. Black cells did not lower the mean |
+| Window closed | Stream continued |
+| Different effect chosen | Packets for that controller stopped without a final packet |
+| **Open** | Physical LEDs, exact colour curves, averaging, bar detection and smoothing |
 
 ### Device query: `C8 64`
 

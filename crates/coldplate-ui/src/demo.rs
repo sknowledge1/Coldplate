@@ -401,6 +401,13 @@ impl Port for Hardware {
         Ok(())
     }
 
+    fn send_screen(
+        &mut self,
+        _: &[u8; coldplate_proto::octo::SCREEN_PACKET_LEN],
+        _: std::time::Duration,
+    ) -> Result<(), DeviceError> {
+        Ok(())
+    }
     fn send_sound(&mut self, _: &[u8; LedController::COUNT]) -> Result<(), DeviceError> {
         Ok(())
     }

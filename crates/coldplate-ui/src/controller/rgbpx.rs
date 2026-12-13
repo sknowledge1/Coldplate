@@ -5,7 +5,7 @@ use coldplate_ipc::rgbpx::{
     Control::{Colour as Fixed, Colours, Limits, Slider, Switch},
     SPEED, controls,
 };
-use coldplate_ipc::{FanOverride, Request, SoundSource, Unit};
+use coldplate_ipc::{Edge, FanOverride, Request, ScreenArea, SoundSource, Unit};
 use coldplate_proto::octo::{
     CURVE_LIMIT, Effect, FIRST_STRIP_CHANNEL, FLAG_BRIGHTNESS_BY_SOURCE, FLAG_SPEED_BY_SOURCE, Hsv,
     LED_SOURCE_NONE, LedController, LedField, LedRecord, MAX_NAME_LEN, NameSlot, STRIP_COUNT,
@@ -710,6 +710,11 @@ impl Controller {
     }
 
     pub(super) fn refresh_led_settings(&mut self) {
+        if let Some(window) = self.window.upgrade() {
+            let octo = window.global::<Octo>();
+            octo.set_screen_sharing(self.sharing_screen);
+            octo.set_screen_area(ModelRc::default());
+        }
         let Some(controller) = self.rgbpx.selected else {
             sync_props(&self.rgbpx.settings, Vec::new());
             return;
@@ -770,19 +775,121 @@ impl Controller {
             sync_props(&self.rgbpx.settings, rows);
             return;
         };
-        if effect.follows_screen() {
-            rows.push(note_row(&tr(
-                "This effect follows what the computer's screen shows, which Coldplate cannot \
-                 send to the device. It stays on the device as it is.",
-            )));
-        }
         effect_rows(&record, effect, &mut rows);
+        if effect.follows_screen() {
+            self.screen_rows(controller, &mut rows);
+        }
         if effect.follows_sound() {
             self.sound_rows(controller, &record, effect, &mut rows);
         } else if !effect.follows_screen() {
             self.source_rows(&record, effect, &mut rows);
         }
         sync_props(&self.rgbpx.settings, rows);
+    }
+
+    fn screen_area(&self, controller: LedController) -> ScreenArea {
+        self.screen_areas
+            .get(controller.index())
+            .copied()
+            .unwrap_or_default()
+    }
+
+    fn screen_rows(&self, controller: LedController, rows: &mut Vec<PropRow>) {
+        if !self.can_share_screen {
+            rows.push(note_row(&tr(
+                "Update and restart the Coldplate service to use screen lighting.",
+            )));
+            return;
+        }
+        let area = self.screen_area(controller);
+        rows.push(heading_row(&tr("Screen area")));
+        let edges = [tr("Top"), tr("Bottom"), tr("Left"), tr("Right")];
+        rows.push(picker_row(
+            "screen-edge",
+            &tr("Edge"),
+            &edges.each_ref().map(String::as_str),
+            area.edge as usize,
+        ));
+        let number = |key: &str, label: &str, value: u16, low: u16, high: u16| {
+            number_row(
+                key,
+                label,
+                f64::from(value) / 10.,
+                10,
+                1,
+                (f64::from(low) / 10., f64::from(high) / 10.),
+            )
+        };
+        rows.push(number(
+            "screen-start",
+            &tr("Start (%)"),
+            area.start,
+            0,
+            area.end - 1,
+        ));
+        rows.push(number(
+            "screen-end",
+            &tr("End (%)"),
+            area.end,
+            area.start + 1,
+            1000,
+        ));
+        rows.push(number(
+            "screen-depth",
+            &tr("Depth (%)"),
+            area.depth,
+            10,
+            500,
+        ));
+        rows.push(number(
+            "screen-brightness",
+            &tr("Brightness (%)"),
+            area.brightness,
+            10,
+            1000,
+        ));
+        rows.push(switch_row(
+            "screen-reverse",
+            &tr("Reverse direction"),
+            area.reverse,
+        ));
+        if let Some(problem) = &self.screen_problem {
+            rows.push(note_row(problem));
+        }
+        let demo = self
+            .window
+            .upgrade()
+            .is_some_and(|w| w.global::<crate::App>().get_demo());
+        let note = if demo {
+            tr("The demo shows the selected area without reading your screen.")
+        } else {
+            tr(
+                "Sharing continues after the window closes. The service sends only LED colours to the OCTO, for all AMBIENTpx controllers.",
+            )
+        };
+        rows.push(note_row(&note));
+        rows.push(button_row(
+            "screen-share",
+            &if self.sharing_screen {
+                tr("Stop Sharing")
+            } else {
+                tr("Share Screen")
+            },
+        ));
+        if let Some(window) = self.window.upgrade() {
+            let (start, span, depth) = (area.start, area.end - area.start, area.depth);
+            let rect = match area.edge {
+                Edge::Top => [start, 0, span, depth],
+                Edge::Bottom => [start, 1000 - depth, span, depth],
+                Edge::Left => [0, start, depth, span],
+                Edge::Right => [1000 - depth, start, depth, span],
+            };
+            window
+                .global::<Octo>()
+                .set_screen_area(ModelRc::from(Rc::new(VecModel::from(
+                    rect.map(i32::from).to_vec(),
+                ))));
+        }
     }
 
     fn sound_choices(&self, current: SoundSource) -> Vec<SoundSource> {
@@ -1003,6 +1110,15 @@ impl Controller {
     }
 
     pub(super) fn set_led_setting(&mut self, key: &str, text: &str) {
+        if key == "screen-stop" || key == "screen-share" {
+            self.send(
+                Request::ShareScreen {
+                    on: key == "screen-share" && !self.sharing_screen,
+                },
+                Awaiting::Lighting,
+            );
+            return;
+        }
         let Some(controller) = self.rgbpx.selected else {
             return;
         };
@@ -1024,10 +1140,9 @@ impl Controller {
                 else {
                     return;
                 };
-                if effect.follows_screen() {
+                if effect.follows_screen() && !self.can_share_screen {
                     self.problem(&tr(
-                        "Coldplate cannot send what the computer's screen shows, so it does not \
-                         set this effect up.",
+                        "Update and restart the Coldplate service to use screen lighting.",
                     ));
                     self.refresh_led_settings();
                     return;
@@ -1055,6 +1170,36 @@ impl Controller {
                 let count = count.clamp(1, STRIP_LEDS - i32::from(record.first_led));
                 self.change_settings(&[(led(LedField::LedCount), count)]);
             }
+            key if key.starts_with("screen-") => {
+                let mut area = self.screen_area(controller);
+                let Ok(value) = text.parse::<u16>() else {
+                    return;
+                };
+                match key {
+                    "screen-edge" => {
+                        let Some(edge) = Edge::ALL.get(usize::from(value)) else {
+                            return;
+                        };
+                        area.edge = *edge;
+                    }
+                    "screen-start" => area.start = value,
+                    "screen-end" => area.end = value,
+                    "screen-depth" => area.depth = value,
+                    "screen-brightness" => area.brightness = value,
+                    "screen-reverse" => area.reverse = value != 0,
+                    _ => return,
+                }
+                if area.valid() && self.screen_area(controller) != area {
+                    self.send(
+                        Request::SetScreenArea {
+                            led: controller.number() as u8,
+                            area,
+                        },
+                        Awaiting::Lighting,
+                    );
+                }
+                return;
+            }
             "sound-source" => {
                 let current = self.sound_source(controller);
                 let Some(source) = whole
@@ -1069,7 +1214,7 @@ impl Controller {
                             led: controller.number() as u8,
                             source,
                         },
-                        Awaiting::Sound,
+                        Awaiting::Lighting,
                     );
                 }
                 return;

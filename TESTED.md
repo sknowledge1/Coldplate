@@ -66,6 +66,7 @@ count as part of their device.
 | QUADRO calibration and backups | In the demo, a backup restored the offset and flow on one controller. The second refused it. A stand-in kept the current aquabus address and unknown bytes. No hardware test yet. |
 | Home Assistant | Home Assistant 2026.12.2 paired with `coldplate --demo`. It read values, chose a profile, set an input and sent room temperature. The room reading and the difference expired together |
 | Local discovery | In an isolated network the demo answered mDNS beside a second listener. It stopped announcing when a public address appeared |
+| OCTO screen lighting | A Linux guest matched 18 greys recorded in Windows on a virtual OCTO. A rejected packet stopped sharing without losing the device. Private X11 display and mock portal with PipeWire tested. Real portals, Flatpak capture and physical LEDs untested. |
 | OCTO sound effects | Unit tests check the packet against those the Windows software sent a simulated OCTO for tones, and the levels, pace and silence. In a Linux guest a synthetic tone matched a recorded Windows packet. Choosing no source or switching off the analysis stopped the packets. The Windows software on a virtual OCTO gave the settings for Sound flash, slider and shift. No physical LEDs yet. |
 | Controller override | On an unused OCTO output a 20 % offset gave 20 % at scale 1 and 0 % at scale 0. The baseline was restored. Profile changes, holding temperatures and wakes for Home Assistant were checked on stand-ins only |
 

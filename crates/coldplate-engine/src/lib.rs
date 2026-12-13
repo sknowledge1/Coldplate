@@ -3,6 +3,7 @@
 
 pub mod aquaero;
 pub mod audio;
+mod capture;
 pub mod config;
 pub mod curve;
 pub mod datalog;

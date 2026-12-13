@@ -250,6 +250,13 @@ pub enum Request {
         fan: u8,
         pump: Option<bool>,
     },
+    SetScreenArea {
+        led: u8,
+        area: ScreenArea,
+    },
+    ShareScreen {
+        on: bool,
+    },
     SetSoundSource {
         led: u8,
         source: SoundSource,
@@ -306,8 +313,9 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 21;
-pub const FARBWERK_360_SINCE: u32 = 21;
+pub const PROTOCOL: u32 = 22;
+pub const FARBWERK_360_SINCE: u32 = 22;
+pub const OCTO_SCREEN_SINCE: u32 = 21;
 pub const HIGH_FLOW_VOLUME_SINCE: u32 = 20;
 pub const HIGH_FLOW_NAMES_SINCE: u32 = 19;
 pub const HIGH_FLOW_RGBPX_SINCE: u32 = 18;
@@ -578,6 +586,11 @@ pub enum Event {
     },
     PumpMarks {
         marks: Vec<Option<bool>>,
+    },
+    ScreenLighting {
+        areas: Vec<ScreenArea>,
+        sharing: bool,
+        problem: Option<String>,
     },
     SoundSources {
         sources: Vec<SoundSource>,
@@ -1654,5 +1667,51 @@ pub mod hex {
                 Some((high << 4 | low) as u8)
             })
             .collect()
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Edge {
+    #[default]
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+impl Edge {
+    pub const ALL: [Self; 4] = [Self::Top, Self::Bottom, Self::Left, Self::Right];
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Serialize, Deserialize)]
+pub struct ScreenArea {
+    pub edge: Edge,
+    pub start: u16,
+    pub end: u16,
+    pub depth: u16,
+    pub brightness: u16,
+    pub reverse: bool,
+}
+
+impl Default for ScreenArea {
+    fn default() -> Self {
+        Self {
+            edge: Edge::Top,
+            start: 0,
+            end: 1000,
+            depth: 150,
+            brightness: 1000,
+            reverse: false,
+        }
+    }
+}
+
+impl ScreenArea {
+    pub fn valid(&self) -> bool {
+        self.start < self.end
+            && self.end <= 1000
+            && (10..=500).contains(&self.depth)
+            && (10..=1000).contains(&self.brightness)
     }
 }

@@ -726,6 +726,8 @@ export global Octo {
     in property <int> led-selected: -1;
     in property <[bool]> strip-has-room;
     in property <[int]> strip-lanes;
+    in property <bool> screen-sharing;
+    in property <[int]> screen-area;
     in property <[PropRow]> led-settings;
     callback select-led(controller: int);
     callback add-led(strip: int);

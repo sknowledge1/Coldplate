@@ -123,6 +123,23 @@ pub fn override_packet(overrides: &[Override; OVERRIDE_CHANNELS]) -> [u8; OVERRI
     packet
 }
 
+pub const SCREEN_PACKET_LEN: usize = 364;
+
+pub fn screen_packet(
+    controller: LedController,
+    colours: &[[u8; 3]],
+) -> Option<[u8; SCREEN_PACKET_LEN]> {
+    if !(1..=90).contains(&colours.len()) {
+        return None;
+    }
+    let mut packet = [0; SCREEN_PACKET_LEN];
+    packet[..3].copy_from_slice(&[0x0b, controller.index() as u8, colours.len() as u8]);
+    for (slot, &[red, green, blue]) in packet[4..].as_chunks_mut::<4>().0.iter_mut().zip(colours) {
+        slot.copy_from_slice(&[0, green, red, blue]);
+    }
+    Some(packet)
+}
+
 const SOUND_SELECTOR: u8 = 0x0A;
 const SOUND_PACKET_LEN: usize = 51;
 const SOUND_SLOT_LEN: usize = 4;
@@ -259,6 +276,23 @@ mod tests {
 
     fn hex_of(packet: &[u8]) -> String {
         packet.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    #[test]
+    fn builds_the_screen_packet_recorded_from_the_windows_software() {
+        let controller = LedController::new(6).unwrap();
+        let packet = screen_packet(controller, &[[254, 216, 160]; 24]).unwrap();
+        assert_eq!(&packet[..4], &[11, 6, 24, 0]);
+        assert!(
+            packet[4..100]
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|slot| *slot == [0, 216, 254, 160])
+        );
+        assert_eq!(&packet[100..], &[0; 264]);
+        assert!(screen_packet(controller, &[[0; 3]; 91]).is_none());
+        assert!(screen_packet(controller, &[]).is_none());
     }
 
     #[test]

@@ -173,8 +173,7 @@ pub fn controls(effect: Effect) -> Vec<Control> {
             Switch(0x02, tr_later("Show the bar")),
             Switch(0x04, tr_later("Show the parts")),
         ],
-        Effect::SoundFlash | Effect::SoundSlider | Effect::SoundShift | Effect::Ambient => {
-            Vec::new()
-        }
+        Effect::Ambient => vec![Fixed(0, BACKGROUND)],
+        Effect::SoundFlash | Effect::SoundSlider | Effect::SoundShift => Vec::new(),
     }
 }
