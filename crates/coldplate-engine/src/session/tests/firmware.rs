@@ -137,3 +137,38 @@ fn after_one_odd_status_report_no_request_reaches_the_device() {
     assert!(f.port.log.is_empty(), "{:?}", f.port.log);
     assert_eq!(f.port.settings.get(Setting::ActiveProfile), 1);
 }
+
+#[test]
+fn after_one_odd_status_report_no_alarm_or_state_request_reaches_the_device() {
+    let mut f = failed_alarm_restore();
+    let alarm = f.session.alarm_recovery().unwrap();
+    f.port.looked.clear();
+    sample_report(&mut f, 3, &with_firmware(1));
+    let refused = |f: &mut Fixture, request: Request| {
+        let outcome = handle(f, request.clone());
+        assert!(
+            matches!(outcome.reply.as_slice(), [Event::Failed { .. }]),
+            "{request:?} was not refused"
+        );
+    };
+    refused(
+        &mut f,
+        Request::ResolveAlarm {
+            recovery: alarm,
+            switch_on: true,
+        },
+    );
+    refused(
+        &mut f,
+        Request::ForgetAlarms {
+            alarms: FAN8_ALARM,
+            confirmed: true,
+        },
+    );
+    f.session.state.stored.check_alarms = true;
+    let state = f.session.state_recovery().unwrap();
+    refused(&mut f, Request::ReadState);
+    refused(&mut f, Request::ConfirmState { recovery: state });
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+    assert!(f.port.looked.is_empty(), "{:?}", f.port.looked);
+}
