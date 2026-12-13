@@ -268,7 +268,11 @@ fuzz_target!(|data: &[u8]| {
         3 => farbwerk360(body),
         4 => d5next(body),
         5 => {
-            let _ = leakshield::Status::parse(&with_id(body, leakshield::STATUS_REPORT_ID));
+            if let Ok(status) =
+                leakshield::Status::parse(&with_id(body, leakshield::STATUS_REPORT_ID))
+            {
+                let _ = status.fill_centipercent();
+            }
         }
         6 => aquaero(body),
         _ => descriptor(body),

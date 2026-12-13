@@ -582,10 +582,13 @@ impl Controller {
             return;
         }
         let readings = self.readings(&info.id);
-        let highest = readings
+        let (lowest, highest) = readings
             .iter()
             .flatten()
-            .fold(0f32, |high, &value| high.max(value));
+            .fold((0f32, 0f32), |(low, high), &value| {
+                (low.min(value), high.max(value))
+            });
+        let mut bottom = 0.0;
         let mut top = round_up(f64::from(highest)) as f32;
         let mut display = crate::SpeedDisplay::default();
         if self.speed_scales.contains_key(&info.id) {
@@ -610,9 +613,21 @@ impl Controller {
             if !device {
                 display = scale;
             }
+        } else if lowest < 0.0 {
+            bottom = -round_up(f64::from((-lowest).max(highest))) as f32;
+            top = if highest > 0.0 { -bottom } else { 0.0 };
         }
         data.set_quick_speed_scale(display);
-        let drawn = chart::history(readings, top, width, height, VISIBLE_SAMPLES);
+        let span = top - bottom;
+        let drawn = chart::history(
+            readings
+                .into_iter()
+                .map(|reading| reading.map(|value| value - bottom)),
+            span,
+            width,
+            height,
+            VISIBLE_SAMPLES,
+        );
         data.set_chart(ChartData {
             area: drawn.area.into(),
             line: drawn.line.into(),
@@ -621,11 +636,15 @@ impl Controller {
             height,
             pan_max: drawn.pan_max,
         });
-        let decimals = if top < 10.0 { 2 } else { info.decimals.min(1) };
+        let decimals = if bottom < 0.0 || span < 10.0 {
+            2
+        } else {
+            info.decimals.min(1)
+        };
         let ticks = (0..=4)
             .map(|step| AxisTick {
                 position: step as f32 / 4.0,
-                text: format!("{:.*}", decimals, top * (4 - step) as f32 / 4.0).into(),
+                text: format!("{:.*}", decimals, top - span * step as f32 / 4.0).into(),
             })
             .collect();
         sync(&self.data.chart_ticks, ticks);

@@ -44,6 +44,14 @@ impl Source {
         Self::new("aquaero/".into(), "aquaero")
     }
 
+    pub fn leakshield(serial: &str) -> Self {
+        let id = serial_id(serial);
+        Self::new(
+            format!("leakshield/{id}/"),
+            &format!("LEAKSHIELD {:08x}", coldplate_ipc::short_hash(serial)),
+        )
+    }
+
     pub fn quadro(serial: &str) -> Self {
         let id = serial_id(serial);
         Self::new(format!("quadro/{id}/"), &format!("QUADRO {}", &id[..6]))

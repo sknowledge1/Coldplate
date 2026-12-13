@@ -446,7 +446,30 @@ export struct FanSetup {
     points: [PlotPoint],
 }
 
+export struct LeakReadings {
+    ready: bool,
+    pressure: string,
+    minimum: string,
+    target: string,
+    maximum: string,
+    pressure-change: string,
+    position: float,
+    target-position: float,
+    level: string,
+    fraction: float,
+    capacity: string,
+    filled: string,
+    volume-change: string,
+    pump: string,
+    flow: string,
+    temp1: string,
+    temp2: string,
+    location: string,
+}
+
 export struct OtherDevice {
+    leakshield: bool,
+    usb-problem: string,
     expanded: bool,
     quadro: bool,
     farbwerk: bool,
@@ -611,6 +634,7 @@ export global App {
     pure callback nearest-setup-point([PlotPoint], float, float) -> int;
     pure callback setup-chart([PlotPoint], float, float) -> ChartData;
     in property <[DeviceReading]> other-readings;
+    in property <LeakReadings> leak-readings;
     in property <bool> monitor-boards;
     in property <[FanReadings]> other-fans;
     callback set-speed-scale(key: string, automatic: bool);

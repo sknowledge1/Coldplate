@@ -672,6 +672,12 @@ fn host_sensors(
                 }
             }),
     )
+    .chain(
+        boards
+            .then(|| coldplate_engine::leakshield::sensors(LINUX_DEVICES[0].1))
+            .into_iter()
+            .flatten(),
+    )
     .chain(host_sensor_infos(clock))
     .collect()
 }
@@ -680,7 +686,7 @@ fn speed_slots(sensors: &[HostSensorInfo]) -> Vec<(usize, String)> {
     sensors
         .iter()
         .enumerate()
-        .filter(|(_, sensor)| sensor.unit == Unit::Rpm)
+        .filter(|(_, sensor)| sensor.unit == Unit::Rpm && !sensor.id.starts_with("leakshield/"))
         .map(|(index, sensor)| (index, format!("host/{}", sensor.id)))
         .collect()
 }
@@ -703,6 +709,7 @@ fn other_devices(aquaero: &State, quadros: u8, monitor: coldplate_ipc::Monitor) 
     let linux = |(product, serial, chip): (u16, &str, &str)| SeenDevice {
         hwmon: Some(coldplate_ipc::LinuxSensors {
             port: String::new(),
+            usb_problem: String::new(),
             chip: if monitor.boards {
                 chip.into()
             } else {
@@ -1410,6 +1417,22 @@ impl Device {
                     value
                 }
             }));
+            let shield = coldplate_proto::leakshield::Status {
+                serial: (0, 2),
+                firmware: 1018,
+                pressure_decimillibar: 3275,
+                pressure_min_decimillibar: 2500,
+                pressure_target_decimillibar: 3400,
+                pressure_max_decimillibar: 4000,
+                pressure_change_decimillibar_per_minute: -8,
+                volume_change_millilitres_per_hour: 2,
+                temperatures_centidegrees: [Some(2840), Some(2910)],
+                pump_rpm: Some(2480),
+                flow_decilitres_per_hour: Some(1265),
+                reservoir_filled_millilitres: 309,
+                reservoir_volume_millilitres: 470,
+            };
+            host.extend(coldplate_engine::leakshield::values(Some(&shield)));
         }
         host.extend(clock);
         self.session.speed_inputs(

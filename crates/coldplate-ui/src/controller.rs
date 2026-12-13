@@ -8,6 +8,7 @@ mod highflow;
 mod home_assistant;
 mod keys;
 mod language;
+mod leakshield;
 mod overrides;
 mod pages;
 mod play;

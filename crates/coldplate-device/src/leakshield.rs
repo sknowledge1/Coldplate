@@ -46,7 +46,58 @@ pub struct LeakShield {
 }
 
 impl LeakShield {
-    // Its other HID interface acts as a keyboard; the kernel driver also takes protocol 0.
+    pub fn selected(serial: Option<&str>) -> Result<hidraw::Found, String> {
+        let nodes = hidraw::nodes(USB_VENDOR_ID).map_err(|e| e.to_string())?;
+        Self::select(&nodes, serial).cloned()
+    }
+
+    // Its other HID interface acts as a keyboard. The kernel driver also takes protocol 0.
+    pub fn select<'a>(
+        nodes: &'a [hidraw::Found],
+        serial: Option<&str>,
+    ) -> Result<&'a hidraw::Found, String> {
+        let mut matching = nodes.iter().filter(|f| {
+            f.product_id == USB_PRODUCT_ID
+                && serial.is_none_or(|s| f.serial == s)
+                && interface_protocol(&f.hid) == Some(0)
+        });
+        let found = matching
+            .next()
+            .ok_or_else(|| tr("No matching LEAKSHIELD status interface was found."))?;
+        if serial == Some("")
+            || matching.next().is_some()
+            || nodes.iter().any(|other| {
+                other.product_id == USB_PRODUCT_ID
+                    && serial.is_none_or(|s| other.serial == s)
+                    && other.hid != found.hid
+                    && (found.usb_device().is_empty() || other.usb_device() != found.usb_device())
+            })
+        {
+            return Err(if serial.is_some() {
+                tr("Coldplate needs a unique USB serial number to tell this LEAKSHIELD apart.")
+            } else {
+                tr(
+                    "Several LEAKSHIELD devices are connected. Choose one with coldplatectl leakshield --serial NUMBER.",
+                )
+            });
+        }
+        Ok(found)
+    }
+
+    pub fn confirm(serial: Option<&str>, status: &Status) -> Result<(), String> {
+        if status.firmware == 1 {
+            return Err(tr(
+                "The LEAKSHIELD reports firmware version 1. Wait for it to start.",
+            ));
+        }
+        if serial.is_some_and(|s| status.serial_number() != s) {
+            return Err(tr(
+                "The serial numbers in the LEAKSHIELD status report and on USB differ.",
+            ));
+        }
+        Ok(())
+    }
+
     pub fn find() -> io::Result<Vec<PathBuf>> {
         let mut nodes: Vec<PathBuf> = hidraw::nodes(USB_VENDOR_ID)?
             .into_iter()

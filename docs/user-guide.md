@@ -48,8 +48,10 @@ For the OCTO. What each setting does on the device is measured in
 |---|---|
 | Overview pages | Values (headline, text, bar, chart, gauge), saved log charts, input controls, images, texts and shapes. Each element has settings and can be duplicated, restacked, exported and imported. See [starting pages for OCTO and QUADRO](page-editing.md#the-devices-starting-page). Page files (`.page`) are imported, layout code included. |
 | Desktop mode | The monitor symbol shows a page on the desktop behind other windows: kept there on KDE Plasma, a frameless window elsewhere. |
-| Quick view | Every value at a glance. |
+| Quick View | Search for a device or reading. Select a value to chart the last ten minutes. The chart extends below zero for negative readings such as a drop in pressure. |
 | QUADRO and aquaero | Expand a QUADRO for Sensors, Fans, RGBpx, Names and System. An aquaero has Sensors, Outputs and Device Details. A short code tells several QUADROs apart. Find the same codes under “This computer”. Each family has a switch under Service → Hardware Monitoring. The kernel driver’s readings appear separately under Mainboard. |
+| LEAKSHIELD → Sensors | The bar runs from minimum to maximum pressure. The line marks the target. If the limits do not fit the readings, only the numbers appear. Reservoir fill is the amount divided by capacity. Pump speed and flow are values the computer sent. They can stay on the device for about five minutes. |
+| LEAKSHIELD sources | Under This computer, choose the LEAKSHIELD with the same code for pages, logs and automation. The Linux readings stay under Mainboard. Sensors falls back to those readings when USB reports stop. Mainboard and other sensor chips switches both sources on or off. |
 | Sensors on other devices | Expand the device and choose Sensors. For two of the same model, match the code in the sidebar with the one under Mainboard. Without a serial number it follows the USB port. The values come from the Linux driver. Find them under This computer → Mainboard for pages, logs and automation. To turn them on or off, use Service → Hardware Monitoring → Mainboard and other sensor chips. This affects every chip in that group. |
 | high flow NEXT → Sensors | Set the two temperature offsets in °C, the conductivity at 100% and 0% water quality, coolant and connector bore. Enter ten rising rates in l/h. Corrections use the scale in `coldplatectl`. Their unit is uncertain. Calibration uses USB even when Mainboard is off. The window refuses changes to flow calibration while the flow alarm is on. |
 | high flow NEXT → Sensors → Volume Counter | See litres, impulses and time since the last reset over USB. Reset Counter pauses the display for review. Check the serial number, then confirm or cancel. A reset clears all three counts and cannot be undone. If the reset is unconfirmed, choose Read Again. |
@@ -519,12 +521,12 @@ coldplatectl highflow [--serial NUMBER] status|get|set|name|dump|restore|reset-v
 coldplatectl farbwerk360 [--serial NUMBER] status|get|set|dump|restore
 coldplatectl d5next status|get|dump          # only reads
 coldplatectl aquaero status|get|set|speed    # status reads sensors and fans; set switches PWM or DC; speed is not stored
-coldplatectl leakshield status|feed          # feed sends pump speed and flow
+coldplatectl leakshield [--serial NUMBER] status|feed
 ```
 
 | Device | Safety |
 |---|---|
-| QUADRO and high flow NEXT selection | With several of one model, give `--serial NUMBER` before the command. Find the number on the QUADRO System page or under Device Details on the high flow NEXT. The selection in the window is separate. |
+| QUADRO, high flow NEXT, farbwerk 360 and LEAKSHIELD | With several of one model, give `--serial NUMBER` before the command. Find the number on the QUADRO System page or under Device Details for the others. The selection in the window is separate. |
 | QUADRO feeds | `quadro feed` lists saved sources. Preview with `quadro --serial NUMBER feed soft1=ID`. Use a temperature ID from `coldplatectl values` or `off` to stop, even while unplugged. Add `--scale` and `--offset` to adjust the value. Apply with `--apply`. Requires service protocol 11. |
 | QUADRO lighting | `quadro get rgbpx` lists effects and available settings. For example, `quadro set rgbpx.strips=on rgbpx.brightness=128` sets half brightness. The first LED is 0 in `rgbpx.led1.first-led` and 1 in the window. See [colour values and limits](devices/quadro-protocol.md#rgbpx). Without a save the strip may keep its old colours. |
 | QUADRO backups | `quadro dump` saves names separately. It adds `quadro-settings.json` when it recognises the reports. Settings backups leave names alone. `quadro restore` accepts this file, a backup from System or a raw settings report. Only a raw report allows `--file-address` or `--unknown-bytes`. |
@@ -540,7 +542,7 @@ coldplatectl leakshield status|feed          # feed sends pump speed and flow
 | farbwerk 360 offsets | `farbwerk360 get sensor` lists the four offsets in °C. Use `farbwerk360 set sensor1.offset=-0.25` to change just the first. To change an offset with `set` or `restore`, the old and new values must both be within ±15 °C. |
 | D5 NEXT | It drives a pump, so Coldplate only reads it for now. |
 | aquaero | Switching an output to DC needs `--force`, since a pump or fan that needs PWM can stop. `speed` needs `--unrecorded`, since Coldplate has no recording of the command. Below 100 % it also needs `--force`: an output may drive a pump. |
-| LEAKSHIELD | Coldplate cannot check `feed` against the pump. Give the pump's real speed. A speed below 1000 rpm needs `--force`. |
+| LEAKSHIELD | `feed` sends pump speed and flow. It needs a unique USB serial number that matches the status report. Coldplate cannot check the values against the pump. Give the pump's real speed. A speed below 1000 rpm needs `--force`. |
 
 Settings these commands do not cover are set in the manufacturer's
 software, on Windows or in a virtual machine the device is passed to. While
