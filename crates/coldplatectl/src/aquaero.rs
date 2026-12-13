@@ -1,10 +1,9 @@
 use std::error::Error;
 use std::fmt::Write as _;
-use std::io;
 
 use clap::Subcommand;
-use coldplate_device::aquaero::{Aquaero, Error as DeviceError};
-use coldplate_device::hidraw;
+use coldplate_device::aquaero::{Aquaero, Error as DeviceError, interface_number};
+use coldplate_device::hidraw::{self, Found};
 use coldplate_i18n::{tr, trf, trn};
 use coldplate_ipc::aquaero::{PointField, software_state_name, source_name};
 use coldplate_ipc::package;
@@ -16,7 +15,7 @@ use coldplate_proto::versions;
 
 use crate::{
     CommandResult, DriverPwm, Keep, STATUS_TIMEOUT, before_write_notice, firmware_note,
-    keep_before_write, print,
+    keep_before_write, listen, print,
 };
 
 mod edits;
@@ -41,20 +40,30 @@ pub struct CurvePoint<const LAST: i64> {
     point: u16,
 }
 
+#[derive(clap::Args)]
+pub struct Reader {
+    #[arg(
+        long,
+        value_name = "NUMBER",
+        help = "USB serial number from Device Details. Required when several aquaeros are connected"
+    )]
+    serial: Option<String>,
+}
+
 #[derive(Subcommand)]
 pub enum Command {
     #[command(
         about = "Print the temperatures, flows and fans the connected aquaero reports, each slot by its number and only when something is in it. Only reads"
     )]
-    Status,
+    Status(Reader),
     #[command(
         about = "Print the model, firmware and each output's PWM or DC mode, mode byte, flags, limits, boost, fuse, controller and sensor source. Only reads"
     )]
-    Get,
+    Get(Reader),
     #[command(
         about = "Print stored curves, PID targets, two-point sources, presets, local and aquabus fan assignments and software sensor settings. Only reads"
     )]
-    Controllers,
+    Controllers(Reader),
     #[command(
         about = "Move one local fan from a preset it uses alone to an unused preset. Requires Coldplate service protocol 40"
     )]
@@ -342,7 +351,7 @@ pub enum Command {
     #[command(
         about = "Print the status and settings reports of the connected aquaero as hex, each line with its offset, and the serial number set to zero. Only reads"
     )]
-    Dump,
+    Dump(Reader),
     #[command(
         about = "Switch outputs between PWM and DC, for example: output1=pwm output2=dc. The aquaero 5 can drive only output4 with PWM"
     )]
@@ -388,9 +397,9 @@ pub enum Command {
 
 pub fn run(command: Command) -> CommandResult {
     match command {
-        Command::Status => status(),
-        Command::Get => get(),
-        Command::Controllers => controllers(),
+        Command::Status(reader) => status(reader.serial.as_deref()),
+        Command::Get(reader) => get(reader.serial.as_deref()),
+        Command::Controllers(reader) => controllers(reader.serial.as_deref()),
         Command::AssignPreset {
             serial,
             output,
@@ -481,7 +490,7 @@ pub fn run(command: Command) -> CommandResult {
             apply.as_deref(),
             confirm_fans,
         ),
-        Command::Dump => dump(),
+        Command::Dump(reader) => dump(reader.serial.as_deref()),
         Command::Set {
             changes,
             force,
@@ -497,69 +506,143 @@ pub fn run(command: Command) -> CommandResult {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Access {
-    ReadOnly,
+#[derive(Clone, Copy)]
+enum Access<'a> {
+    ReadOnly(Option<&'a str>),
     ReadWrite,
 }
 
-fn open(access: Access) -> Result<(Aquaero, Vec<u8>), Box<dyn Error>> {
-    open_reading(access, |device| {
-        device.read_settings_report().map_err(|error| {
-            // i18n: {0} is a device file such as /dev/hidraw3, {1} the reason
-            trf(
-                "{0} did not give report 0x0b: {1}",
-                &[&device.path().display(), &error],
+impl Access<'_> {
+    fn select(self, nodes: &[Found]) -> Result<&Found, String> {
+        let serial = match self {
+            Self::ReadOnly(serial) => serial,
+            Self::ReadWrite => None,
+        };
+        let mut matching = nodes.iter().filter(|f| {
+            f.product_id == USB_PRODUCT_ID
+                && serial.is_none_or(|s| !s.trim().is_empty() && f.serial == s)
+        });
+        let Some(first) = matching.next() else {
+            return Err(if serial.is_some() {
+                tr("No aquaero matches that USB serial number.")
+            } else {
+                tr("no aquaero is connected")
+            });
+        };
+        if matching.any(|f| f.usb_device() != first.usb_device()) {
+            return Err(match self {
+                // i18n: --serial NUMBER is a command option.
+                Self::ReadOnly(None) => tr(
+                    "Several aquaeros are connected. Add --serial NUMBER after the command. Device Details shows the USB serial number.",
+                ),
+                Self::ReadOnly(Some(_)) => tr("Several aquaeros have that USB serial number."),
+                Self::ReadWrite => tr(
+                    "This direct change needs exactly one connected aquaero. Nothing was written.",
+                ),
+            });
+        }
+        let mut interfaces = nodes.iter().filter(|f| {
+            f.product_id == USB_PRODUCT_ID
+                && f.usb_device() == first.usb_device()
+                && interface_number(&f.usb_interface) == Some(aquaero::USB_INTERFACE)
+        });
+        let Some(found) = interfaces.next() else {
+            // i18n: `coldplatectl probe` is a command.
+            return Err(tr(
+                "The aquaero has no USB interface 2. `coldplatectl probe` lists its interfaces.",
+            ));
+        };
+        if interfaces.next().is_some() || serial.is_some_and(|s| s != found.serial) {
+            return Err(tr(
+                "Coldplate cannot identify a unique status interface for this aquaero.",
+            ));
+        }
+        Ok(found)
+    }
+
+    fn check(self, found: &Found) -> CommandResult {
+        if self.select(&hidraw::nodes(USB_VENDOR_ID)?).ok() != Some(found) {
+            return Err(
+                tr("The selected aquaero changed. Check Device Details and try again.").into(),
+            );
+        }
+        Ok(())
+    }
+
+    fn check_firmware(self, status: Option<&[u8]>) -> CommandResult {
+        const HEARD: listen::Heard = listen::Heard {
+            name: "aquaero",
+            find: Aquaero::find,
+            report_id: aquaero::STATUS_REPORT_ID,
+            firmware_offset: aquaero::FIRMWARE_OFFSET,
+            known_len: aquaero::STATUS_MIN_LEN,
+            firmware_offset_confirmed: true,
+        };
+        let look = status.map(|bytes| {
+            versions::look(
+                bytes,
+                HEARD.report_id,
+                HEARD.firmware_offset,
+                HEARD.known_len,
             )
-        })
-    })
+        });
+        let warning = match self {
+            Self::ReadOnly(_) => listen::refuse_firmware_1(&HEARD, look)?,
+            Self::ReadWrite => listen::refuse_before_change(&HEARD, look)?,
+        };
+        if let Some(warning) = warning {
+            eprintln!("coldplatectl: {warning}");
+        }
+        Ok(())
+    }
+
+    fn connect(self) -> Result<(Aquaero, Found), Box<dyn Error>> {
+        let nodes = hidraw::nodes(USB_VENDOR_ID)?;
+        let found = self.select(&nodes)?;
+        let node = found.node.as_ref().ok_or_else(|| {
+            // i18n: error; `coldplatectl probe` is a command
+            tr("the aquaero is connected, but its USB interface 2, which carries the settings, has no hidraw node. `coldplatectl probe` lists its interfaces")
+        })?;
+        let device = match self {
+            Self::ReadOnly(_) => Aquaero::open_read_only(node),
+            Self::ReadWrite => Aquaero::open_read_write(node),
+        }
+        .map_err(|error| hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install))?;
+        self.check(found)?;
+        Ok((device, found.clone()))
+    }
 }
 
-fn open_reading(
-    access: Access,
-    read: impl Fn(&mut Aquaero) -> Result<Vec<u8>, String>,
-) -> Result<(Aquaero, Vec<u8>), Box<dyn Error>> {
-    let nodes = Aquaero::find()?;
-    if nodes.is_empty() {
-        if !hidraw::nodes(USB_VENDOR_ID)?
-            .iter()
-            .any(|found| found.product_id == USB_PRODUCT_ID)
-        {
-            return Err(tr("no aquaero is connected").into());
-        }
-        // i18n: error; `coldplatectl probe` is a command
-        return Err(tr(
-            "the aquaero is connected, but its USB interface 2, which carries the settings, has no hidraw node. `coldplatectl probe` lists its interfaces",
+struct Reports {
+    device: Aquaero,
+    found: Found,
+    status: Option<Vec<u8>>,
+    settings: Vec<u8>,
+}
+
+fn open(access: Access<'_>) -> Result<Reports, Box<dyn Error>> {
+    let (mut device, found) = access.connect()?;
+    let status = match device.read_status_report(STATUS_TIMEOUT) {
+        Ok(report) => Some(report),
+        Err(DeviceError::NoStatus) => None,
+        Err(error) => return Err(error.into()),
+    };
+    access.check_firmware(status.as_deref())?;
+    access.check(&found)?;
+    let settings = device.read_settings_report().map_err(|error| {
+        // i18n: {0} is a device file such as /dev/hidraw3, {1} the reason
+        trf(
+            "{0} did not give report 0x0b: {1}",
+            &[&device.path().display(), &error],
         )
-        .into());
-    }
-    let mut failure = String::new();
-    for node in &nodes {
-        let opened = match access {
-            Access::ReadOnly => Aquaero::open_read_only(node),
-            Access::ReadWrite => Aquaero::open_read_write(node),
-        };
-        let mut device = match opened {
-            Ok(device) => device,
-            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
-                return Err(hidraw::open_refused(
-                    node,
-                    &error,
-                    coldplate_ipc::udev::how_to_install,
-                )
-                .into());
-            }
-            Err(error) => {
-                failure = hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install);
-                continue;
-            }
-        };
-        match read(&mut device) {
-            Ok(report) => return Ok((device, report)),
-            Err(error) => failure = error,
-        }
-    }
-    Err(failure.into())
+    })?;
+    access.check(&found)?;
+    Ok(Reports {
+        device,
+        found,
+        status,
+        settings,
+    })
 }
 
 fn refused(error: impl std::fmt::Display) -> Box<dyn Error> {
@@ -583,15 +666,24 @@ fn may_write() -> CommandResult {
     Ok(())
 }
 
-fn get() -> CommandResult {
-    let (mut device, report) = open(Access::ReadOnly)?;
+fn get(serial: Option<&str>) -> CommandResult {
+    let Reports {
+        device,
+        settings: report,
+        status,
+        ..
+    } = open(Access::ReadOnly(serial))?;
     let settings = Settings::from_report(&report).map_err(refused)?;
 
     // i18n: printed by coldplatectl; {0} is a device file such as /dev/hidraw3
     let mut text = trf("aquaero on {0}", &[&device.path().display()]);
     text.push('\n');
     let mut not_writable: Option<String> = None;
-    match device.read_status(STATUS_TIMEOUT) {
+    match status
+        .as_deref()
+        .ok_or(DeviceError::NoStatus)
+        .and_then(|report| Status::from_report(report).map_err(DeviceError::from))
+    {
         Ok(status) => {
             writeln!(text, "{}", model_line(&status))?;
             if let Err(error) = status.writable_model() {
@@ -704,8 +796,12 @@ fn assigned_outputs(bank: &aquaero::Controls, follows: impl Fn(Controller) -> bo
     }
 }
 
-fn controllers() -> CommandResult {
-    let (device, report) = open(Access::ReadOnly)?;
+fn controllers(serial: Option<&str>) -> CommandResult {
+    let Reports {
+        device,
+        settings: report,
+        ..
+    } = open(Access::ReadOnly(serial))?;
     let settings = Settings::from_report(&report)?;
     let bank = settings
         .controls()
@@ -816,16 +912,17 @@ fn model_line(status: &Status) -> String {
 
 type TemperatureLine = fn(usize, &str) -> String;
 
-fn status() -> CommandResult {
-    let (device, report) = open_reading(Access::ReadOnly, |device| {
-        device.read_status_report(STATUS_TIMEOUT).map_err(|error| {
-            // i18n: {0} is a device file such as /dev/hidraw3, {1} the reason
-            trf(
-                "{0} did not give report 0x01: {1}",
-                &[&device.path().display(), &error],
-            )
-        })
+fn status(serial: Option<&str>) -> CommandResult {
+    let access = Access::ReadOnly(serial);
+    let (mut device, found) = access.connect()?;
+    let report = device.read_status_report(STATUS_TIMEOUT).map_err(|error| {
+        // i18n: {0} is a device file such as /dev/hidraw3, {1} the reason
+        trf(
+            "{0} did not give report 0x01: {1}",
+            &[&device.path().display(), &error],
+        )
     })?;
+    access.check(&found)?;
     let readings = Readings::from_report(&report)?;
     let centi = |raw: f64| format!("{:.2}", raw / 100.0);
 
@@ -1008,21 +1105,22 @@ fn control_line(control: &OutputControl) -> String {
     )
 }
 
-fn dump() -> CommandResult {
-    let (mut device, mut settings) = open(Access::ReadOnly)?;
-    let serial = hidraw::nodes(USB_VENDOR_ID)?
-        .into_iter()
-        .find(|found| found.node.as_deref() == Some(device.path()))
-        .and_then(|found| crate::serial_bytes(&found.serial))
-        .ok_or_else(|| {
-            // i18n: error of coldplatectl aquaero dump
-            tr("cannot tell the aquaero's serial number, so its reports are not printed")
-        })?;
+fn dump(serial: Option<&str>) -> CommandResult {
+    let Reports {
+        device,
+        found,
+        status,
+        mut settings,
+    } = open(Access::ReadOnly(serial))?;
+    let serial = crate::serial_bytes(&found.serial).ok_or_else(|| {
+        // i18n: error of coldplatectl aquaero dump
+        tr("cannot tell the aquaero's serial number, so its reports are not printed")
+    })?;
 
     // i18n: printed by coldplatectl; {0} is a device file such as /dev/hidraw3
     let mut text = trf("aquaero on {0}", &[&device.path().display()]);
     text.push('\n');
-    match device.read_status_report(STATUS_TIMEOUT) {
+    match status.ok_or(DeviceError::NoStatus) {
         Ok(mut status) => {
             crate::without_serial(&mut status, false, Some(serial));
             // i18n: printed by coldplatectl
@@ -1150,7 +1248,12 @@ fn set(changes: &[String], force: bool, save: bool, keep: Keep) -> CommandResult
         )
     })?;
 
-    let (mut device, report) = open(Access::ReadWrite)?;
+    let Reports {
+        mut device,
+        found,
+        settings: report,
+        ..
+    } = open(Access::ReadWrite)?;
     before_write_notice(device.path(), DriverPwm::Presets)?;
     device.check_writable().map_err(refused)?;
     let model = device
@@ -1174,8 +1277,10 @@ fn set(changes: &[String], force: bool, save: bool, keep: Keep) -> CommandResult
         );
         print(&format!("{warning}\n"))?;
     }
+    Access::ReadWrite.check(&found)?;
     keep_before_write(keep, "aquaero", device.path(), before.as_report(), false)?;
 
+    Access::ReadWrite.check(&found)?;
     let stored = device
         .write_settings(&after, save, STATUS_TIMEOUT)
         .map_err(|error| match error {
@@ -1276,7 +1381,12 @@ fn speed(output: u8, value: &str, force: bool, unrecorded: bool) -> CommandResul
         "Not seen working on real hardware: on an aquaero 6 PRO with firmware 2104, it changed no output. This sends the command pyaquaero sends, which its author used on an aquaero 6 XT. It goes out on report 0x06.\n",
     ))?;
 
-    let (mut device, report) = open(Access::ReadWrite)?;
+    let Reports {
+        mut device,
+        found,
+        settings: report,
+        ..
+    } = open(Access::ReadWrite)?;
     before_write_notice(device.path(), DriverPwm::Presets)?;
     if let Ok(settings) = Settings::from_report(&report) {
         if settings.regulates_speed(index) == Ok(true) {
@@ -1296,6 +1406,7 @@ fn speed(output: u8, value: &str, force: bool, unrecorded: bool) -> CommandResul
             print(&format!("{note}\n"))?;
         }
     }
+    Access::ReadWrite.check(&found)?;
     device
         .set_speed(index, speed, STATUS_TIMEOUT)
         .map_err(refused)?;
@@ -1319,6 +1430,41 @@ mod tests {
     use coldplate_proto::aquaero::{Model, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
 
     use super::*;
+
+    #[test]
+    fn direct_writes_require_running_firmware_on_the_open_aquaero() {
+        let mut status = [0; aquaero::STATUS_MIN_LEN];
+        status[0] = aquaero::STATUS_REPORT_ID;
+        let access = Access::ReadWrite;
+        assert!(access.check_firmware(None).is_err());
+        for firmware in [0_u16, 1, 999, 2104] {
+            status[aquaero::FIRMWARE_OFFSET..][..2].copy_from_slice(&firmware.to_be_bytes());
+            assert_eq!(
+                access.check_firmware(Some(&status)).is_ok(),
+                firmware == 2104
+            );
+        }
+        assert!(access.check_firmware(Some(&status[..100])).is_err());
+    }
+
+    #[test]
+    fn a_direct_write_needs_one_aquaero_even_if_only_one_has_a_status_node() {
+        let interface = |port: &str, number: u8| Found {
+            product_id: USB_PRODUCT_ID,
+            name: "aquaero".into(),
+            serial: String::new(),
+            driver: String::new(),
+            node: (number == 2).then(|| "/dev/hidraw2".into()),
+            hid: format!("{port}-{number}").into(),
+            usb_interface: format!("{port}:1.{number}"),
+        };
+        let mut nodes = vec![interface("1-1", 0), interface("1-1", 2)];
+        assert_eq!(Access::ReadWrite.select(&nodes), Ok(&nodes[1]));
+        nodes.push(interface("1-2", 0));
+        assert!(Access::ReadWrite.select(&nodes).is_err());
+        nodes.reverse();
+        assert!(Access::ReadWrite.select(&nodes).is_err());
+    }
 
     #[test]
     fn switching_an_output_from_pwm_to_dc_needs_force() {
