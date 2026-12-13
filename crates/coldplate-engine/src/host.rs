@@ -1446,7 +1446,7 @@ pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
 }
 
 pub fn corrected_of(id: &str, ids: &[&str]) -> Option<String> {
-    corrected(id, ids, coldplate_ipc::values::offered_to_software_sensors)
+    corrected(id, ids, coldplate_ipc::values::software_sensor_unit)
 }
 
 pub fn raw_duplicate(id: &str, ids: &[&str]) -> bool {

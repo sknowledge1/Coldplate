@@ -56,32 +56,8 @@ impl<R: FeatureStatus> Device<R> {
             f.product_id == R::PRODUCT_ID
                 && requested.is_none_or(|word| serial_word(&f.serial) == Some(word))
         };
-        let mut candidates = nodes
-            .iter()
-            .filter(|f| matches(f) && !matches!(f.interface_protocol(), Some(1 | 2)));
-        let found = candidates
-            .next()
-            .ok_or_else(|| trf("No matching {0} status interface was found.", &[&R::LABEL]))?;
-        if candidates.next().is_some()
-            || nodes.iter().any(|other| {
-                matches(other)
-                    && other.hid != found.hid
-                    && (found.usb_device().is_empty() || other.usb_device() != found.usb_device())
-            })
-        {
-            return Err(if serial.is_some() {
-                trf(
-                    "Coldplate needs a unique USB serial number to tell this {0} apart.",
-                    &[&R::LABEL],
-                )
-            } else {
-                // i18n: {0} is the model and {1} is a command including the serial number option.
-                trf(
-                    "Several devices of this model are connected ({0}). Choose one with {1}.",
-                    &[&R::LABEL, &R::COMMAND],
-                )
-            });
-        }
+        let found =
+            hidraw::status_interface(nodes, matches, serial.is_some(), R::LABEL, R::COMMAND)?;
         R::check_identity(found, nodes)?;
         Self::checked_serial(&found.serial)?;
         Ok(found)

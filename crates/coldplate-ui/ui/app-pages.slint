@@ -2,6 +2,7 @@ import { Theme } from "theme.slint";
 import { Panel, Button, DialogKeys, Toggle, PageScroll, Notice, SelectableText, Units } from "widgets.slint";
 import { PropList } from "props.slint";
 import { DeviceView } from "state.slint";
+import { FarbwerkUsbSensors, InputModeNote, RgbOutputs } from "farbwerk-usb.slint";
 import { FarbwerkBackups, FarbwerkSettings } from "farbwerk.slint";
 import { CoolantCalibration, PumpBackups, PumpReadingsPage, PumpSettingsPage } from "d5next.slint";
 import { AquastreamReadingsPage } from "aquastream.slint";
@@ -1126,7 +1127,9 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> pump-settings: root.device.d5next && App.service-connected && (App.other-view == DeviceView.pump || App.other-view == DeviceView.fans || App.other-view == DeviceView.alarms || App.other-view == DeviceView.rgbpx);
     property <bool> pump: root.device.d5next && App.other-view == DeviceView.sensors && App.service-connected && App.d5-readings.ready;
     property <bool> flow-meter: root.device.flow-meter && App.other-view == DeviceView.sensors && App.service-connected && App.flow-meter-readings.ready;
-    property <bool> usb-readings: root.pump || root.aquastream || root.poweradjust || root.flow-meter || root.shield;
+    property <bool> farbwerk-sensors: root.device.farbwerk-usb && App.other-view == DeviceView.sensors && App.service-connected && App.farbwerk-usb-readings.ready;
+    property <bool> rgb: root.device.farbwerk-usb && App.other-view == DeviceView.rgb;
+    property <bool> usb-readings: root.farbwerk-sensors || root.rgb || root.pump || root.aquastream || root.poweradjust || root.flow-meter || root.shield;
     property <bool> poweradjust: root.device.poweradjust && App.other-view == DeviceView.sensors && App.service-connected && App.poweradjust-readings.ready;
     property <bool> aquastream: root.device.aquastream && App.other-view == DeviceView.sensors && App.service-connected && App.aquastream-readings.ready;
     property <bool> shield: root.device.leakshield && App.other-view == DeviceView.sensors && App.service-connected && App.leak-readings.ready;
@@ -1251,6 +1254,8 @@ export component OtherDevicePage inherits Rectangle {
         if root.poweradjust: PoweradjustReadingsPage { }
 
         if root.flow-meter: FlowMeterReadingsPage { }
+        if root.farbwerk-sensors: FarbwerkUsbSensors { }
+        if root.rgb: RgbOutputs { problem: root.device.usb-problem; }
 
         if App.other-view == DeviceView.sensors && root.showing && !root.usb-readings: Panel {
             title: root.device.hwmon || root.device.aquaero ? @tr("Live Readings") : @tr("Readings");
@@ -1295,6 +1300,7 @@ export component OtherDevicePage inherits Rectangle {
                 color: Theme.text-dim;
                 text: @tr("The aquaero can show a fallback temperature when a software sensor stops updating. It calculates virtual sensors from other readings. An aquabus slot does not identify the connected device.");
             }
+            if root.device.farbwerk-usb: InputModeNote { }
             if root.device.aquaero && Units.fahrenheit: Label {
                 color: Theme.text-dim;
                 text: @tr("Software and virtual sensors stay in °C because the aquaero does not say whether a value is a temperature or a temperature difference.");
@@ -1411,6 +1417,7 @@ export component OtherDevicePage inherits Rectangle {
         if App.other-view == DeviceView.details && App.service-connected
             && ((root.device.quadro && root.showing) || (root.device.d5next && App.d5-readings.ready)
                 || (root.device.aquastream && App.aquastream-readings.ready)
+                || (root.device.farbwerk-usb && App.farbwerk-usb-readings.ready)
                 || (root.device.flow-meter && App.flow-meter-readings.ready)
                 || (root.device.poweradjust && App.poweradjust-readings.ready)
                 || (root.device.leakshield && App.leak-readings.ready)): Panel {
@@ -1420,6 +1427,7 @@ export component OtherDevicePage inherits Rectangle {
                 Label {
                     horizontal-stretch: 1;
                     text: root.device.d5next ? @tr("Add a page with this D5 NEXT’s pump, fan, coolant temperature and flow.")
+                        : root.device.farbwerk-usb ? @tr("Add a page with four temperature charts, RGB levels and firmware version.")
                         : root.device.flow-meter ? @tr("Add a page with this meter’s flow, temperatures and firmware version.")
                         : root.device.poweradjust ? @tr("Add a page with this controller’s fan speed, temperatures, flow and firmware version.")
                         : root.device.xt ? @tr("Add a page with this pump’s speeds, temperatures and firmware version.")

@@ -10,8 +10,8 @@ use coldplate_ipc::i18n::{self, tr, tr_later, tr_static, trc_static, trf};
 use coldplate_ipc::values::{FanValue, Source, ValueInfo};
 use coldplate_ipc::{ControlKind, InputControl, PageValues, Request};
 use coldplate_proto::{
-    aquastream, aquastream_xt, d5next, highflow_usb, leakshield, octo::Setting, poweradjust3,
-    quadro,
+    aquastream, aquastream_xt, d5next, farbwerk_usb, highflow_usb, leakshield, octo::Setting,
+    poweradjust3, quadro,
 };
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -28,9 +28,9 @@ use crate::pages::drawing::{
 };
 use crate::pages::model::{
     ChartRange, ControlFace, DIAL_SWEEP, Element, Exchange, Handle, Look, NameLook, NumberLook,
-    PageDef, PagesFile, RingLook, StatisticsPlace, Style, ValueLook, starter_flow_meter,
-    starter_leakshield, starter_octo, starter_poweradjust3, starter_pump, starter_quadro,
-    whole_degrees,
+    PageDef, PagesFile, RingLook, StatisticsPlace, Style, ValueLook, starter_farbwerk_usb,
+    starter_flow_meter, starter_leakshield, starter_octo, starter_poweradjust3, starter_pump,
+    starter_quadro, whole_degrees,
 };
 use crate::pages::palette::Colour;
 use crate::pages::render::{self, Shown};
@@ -52,6 +52,7 @@ enum DeviceKind {
     AquastreamXt,
     Poweradjust3,
     FlowMeter,
+    FarbwerkUsb,
     Leakshield,
 }
 
@@ -80,6 +81,12 @@ impl Starter {
             DeviceKind::D5Next | DeviceKind::Aquastream | DeviceKind::AquastreamXt => {
                 has("pump/speed", true) && has("fan/speed", true)
             }
+            DeviceKind::FarbwerkUsb => (1..=4).all(|n| {
+                has(&format!("temp{n}"), false)
+                    && ["red", "green", "blue"]
+                        .iter()
+                        .all(|colour| has(&format!("output{n}/{colour}"), false))
+            }),
             DeviceKind::FlowMeter => ["flow", "external", "internal"]
                 .iter()
                 .all(|key| has(key, false)),
@@ -101,6 +108,7 @@ fn device_value(value: &str) -> Option<(&str, &str, &str)> {
             | "aquastreamultimate"
             | "aquastreamxt"
             | "poweradjust3"
+            | "farbwerk-usb"
             | "highflow-usb"
             | "leakshield"
     ) || device.len() != 16
@@ -1738,6 +1746,9 @@ impl Controller {
                 DeviceSource::aquastream_xt(serial),
                 DeviceKind::AquastreamXt,
             ),
+            farbwerk_usb::USB_PRODUCT_ID => {
+                (DeviceSource::farbwerk_usb(serial), DeviceKind::FarbwerkUsb)
+            }
             highflow_usb::USB_PRODUCT_ID if highflow_usb::is_flow_meter(&device.name) => {
                 (DeviceSource::highflow_usb(serial), DeviceKind::FlowMeter)
             }
@@ -1776,6 +1787,7 @@ impl Controller {
             DeviceKind::Quadro
             | DeviceKind::D5Next
             | DeviceKind::Aquastream
+            | DeviceKind::FarbwerkUsb
             | DeviceKind::FlowMeter
             | DeviceKind::Poweradjust3
             | DeviceKind::AquastreamXt => raw("firmware").is_some_and(|v| v > 0.0),
@@ -1801,6 +1813,7 @@ impl Controller {
             DeviceKind::AquastreamXt => {
                 starter_pump(&prefix, "external", &["controller", "firmware"])
             }
+            DeviceKind::FarbwerkUsb => starter_farbwerk_usb(&prefix),
             DeviceKind::FlowMeter => starter_flow_meter(&prefix, false),
             DeviceKind::Poweradjust3 => starter_poweradjust3(&prefix),
             DeviceKind::Leakshield => starter_leakshield(&prefix),

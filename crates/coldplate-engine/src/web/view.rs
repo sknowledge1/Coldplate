@@ -527,7 +527,7 @@ impl Seen {
         self.host
             .iter()
             .enumerate()
-            .filter(|(_, sensor)| values::offered_to_software_sensors(sensor.unit))
+            .filter(|(_, sensor)| values::offered_to_software_sensors(sensor))
     }
 
     fn sources_view(&self) -> Value {

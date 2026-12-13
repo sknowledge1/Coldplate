@@ -690,6 +690,7 @@ pub struct Service {
     xt_pumps: crate::aquastream_xt::Watch,
     poweradjusts: crate::poweradjust3::Watch,
     flow_meters: crate::highflow_usb::Watch,
+    farbwerk_usb: crate::farbwerk_usb::Watch,
     pump_settings: crate::d5next::SettingsWorker,
     highflow: crate::highflow::Watch,
     farbwerk: crate::farbwerk::Watch,
@@ -744,7 +745,7 @@ fn linux_sensors(
         | coldplate_proto::aquaero::USB_PRODUCT_ID
         | coldplate_proto::quadro::USB_PRODUCT_ID => false,
         coldplate_proto::highflow_usb::USB_PRODUCT_ID
-        | 0xf00a
+        | coldplate_proto::farbwerk_usb::USB_PRODUCT_ID
         | coldplate_proto::aquastream::USB_PRODUCT_ID
         | coldplate_proto::d5next::USB_PRODUCT_ID
         | coldplate_proto::farbwerk360::USB_PRODUCT_ID
@@ -821,6 +822,7 @@ impl Service {
             xt_pumps: crate::aquastream_xt::Watch::default(),
             poweradjusts: crate::poweradjust3::Watch::default(),
             flow_meters: crate::highflow_usb::Watch::default(),
+            farbwerk_usb: crate::farbwerk_usb::Watch::default(),
             pump_settings: crate::d5next::SettingsWorker::default(),
             highflow: crate::highflow::Watch::default(),
             farbwerk: crate::farbwerk::Watch::default(),
@@ -1564,6 +1566,7 @@ impl Service {
         self.xt_pumps.sample(&mut values, &mut speeds);
         self.poweradjusts.sample(&mut values, &mut speeds);
         self.flow_meters.sample(&mut values);
+        self.farbwerk_usb.sample(&mut values);
         self.session.speed_inputs(speeds);
         values
     }
@@ -1577,6 +1580,7 @@ impl Service {
         sensors.extend(self.xt_pumps.sensors());
         sensors.extend(self.poweradjusts.sensors());
         sensors.extend(self.flow_meters.sensors());
+        sensors.extend(self.farbwerk_usb.sensors());
         sensors
     }
 
@@ -1634,6 +1638,7 @@ impl Service {
         let xt_pumps_changed = self.xt_pumps.look(&nodes, &devices, monitor.boards);
         let poweradjusts_changed = self.poweradjusts.look(&nodes, &devices, monitor.boards);
         let flow_meters_changed = self.flow_meters.look(&nodes, &devices, monitor.boards);
+        let farbwerk_usb_changed = self.farbwerk_usb.look(&nodes, &devices, monitor.boards);
         if self.quadros.look(&nodes, monitor.quadro)
             || shields_changed
             || pumps_changed
@@ -1641,6 +1646,7 @@ impl Service {
             || xt_pumps_changed
             || poweradjusts_changed
             || flow_meters_changed
+            || farbwerk_usb_changed
         {
             self.tell_hardware();
         }
@@ -1675,6 +1681,9 @@ impl Service {
                         }
                         coldplate_proto::poweradjust3::USB_PRODUCT_ID => {
                             self.poweradjusts.problem(&found.serial)
+                        }
+                        coldplate_proto::farbwerk_usb::USB_PRODUCT_ID => {
+                            self.farbwerk_usb.problem(&found.serial)
                         }
                         coldplate_proto::highflow_usb::USB_PRODUCT_ID => name_problem
                             .clone()
@@ -2023,6 +2032,7 @@ impl Service {
                 self.xt_pumps.invalidate();
                 self.poweradjusts.invalidate();
                 self.flow_meters.invalidate();
+                self.farbwerk_usb.invalidate();
                 self.pump_settings.invalidate();
                 self.highflow.invalidate();
                 self.farbwerk.invalidate();
@@ -2045,6 +2055,7 @@ impl Service {
                 self.xt_pumps.invalidate();
                 self.poweradjusts.invalidate();
                 self.flow_meters.invalidate();
+                self.farbwerk_usb.invalidate();
                 self.pump_settings.invalidate();
                 self.highflow.invalidate();
                 self.farbwerk.invalidate();
@@ -2146,6 +2157,7 @@ impl Service {
         let xt_pumps_changed = self.xt_pumps.poll(now);
         let poweradjusts_changed = self.poweradjusts.poll(now);
         let flow_meters_changed = self.flow_meters.poll(now);
+        let farbwerk_usb_changed = self.farbwerk_usb.poll(now);
         if self.quadros.check(now)
             || shields_changed
             || pumps_changed
@@ -2153,6 +2165,7 @@ impl Service {
             || xt_pumps_changed
             || poweradjusts_changed
             || flow_meters_changed
+            || farbwerk_usb_changed
             || self.aquaero.key(self.session.monitor().aquaero) != self.aquaero_shown
         {
             self.tell_seen();

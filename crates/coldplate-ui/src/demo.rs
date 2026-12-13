@@ -653,7 +653,7 @@ fn quadro_serial(index: u8) -> String {
     format!("00000-{:05}", index + 4)
 }
 
-const LINUX_DEVICES: [(u16, &str, &str); 9] = [
+const LINUX_DEVICES: [(u16, &str, &str); 10] = [
     (
         coldplate_proto::leakshield::USB_PRODUCT_ID,
         "00000-00002",
@@ -699,7 +699,26 @@ const LINUX_DEVICES: [(u16, &str, &str); 9] = [
         "",
         "hwmon/highflow@usb-0C70:F003-port1-7",
     ),
+    (
+        coldplate_proto::farbwerk_usb::USB_PRODUCT_ID,
+        "00000-00017",
+        "hwmon/farbwerk@demo",
+    ),
 ];
+
+fn demo_farbwerk_usb() -> coldplate_proto::farbwerk_usb::Status {
+    coldplate_proto::farbwerk_usb::Status {
+        serial: (0, 17),
+        firmware: 1009,
+        temperatures_centidegrees: [Some(2480), Some(3165), Some(2810), None],
+        rgb_decipercent: [
+            [Some(1000), Some(653), Some(0)],
+            [Some(90), Some(815), Some(720)],
+            [Some(430), Some(240), Some(975)],
+            [Some(0); 3],
+        ],
+    }
+}
 
 fn demo_flow_meter() -> coldplate_proto::highflow_usb::Status {
     coldplate_proto::highflow_usb::Status {
@@ -1077,6 +1096,28 @@ fn linux_readings() -> impl Iterator<Item = (usize, &'static str, &'static str, 
             Unit::Celsius,
             Some(2770),
         ),
+        (
+            9,
+            "temp1",
+            tr_later("Temperature 1"),
+            Unit::Celsius,
+            Some(2480),
+        ),
+        (
+            9,
+            "temp2",
+            tr_later("Temperature 2"),
+            Unit::Celsius,
+            Some(3165),
+        ),
+        (
+            9,
+            "temp3",
+            tr_later("Temperature 3"),
+            Unit::Celsius,
+            Some(2810),
+        ),
+        (9, "temp4", tr_later("Temperature 4"), Unit::Celsius, None),
     ]
     .into_iter()
 }
@@ -1163,6 +1204,12 @@ fn host_sensors(
     .chain(
         boards
             .then(|| coldplate_engine::highflow_usb::sensors(LINUX_DEVICES[7].1))
+            .into_iter()
+            .flatten(),
+    )
+    .chain(
+        boards
+            .then(|| coldplate_engine::farbwerk_usb::sensors(LINUX_DEVICES[9].1))
             .into_iter()
             .flatten(),
     )
@@ -2284,6 +2331,9 @@ impl Device {
             )));
             host.extend(coldplate_engine::highflow_usb::values(Some(
                 &demo_flow_meter(),
+            )));
+            host.extend(coldplate_engine::farbwerk_usb::values(Some(
+                &demo_farbwerk_usb(),
             )));
         }
         host.extend(clock);

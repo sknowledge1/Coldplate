@@ -240,7 +240,15 @@ pub fn is_flow(unit: Unit) -> bool {
     )
 }
 
-pub fn offered_to_software_sensors(unit: Unit) -> bool {
+pub fn can_feed_device(id: &str) -> bool {
+    !id.starts_with("farbwerk-usb/")
+}
+
+pub fn offered_to_software_sensors(sensor: &HostSensorInfo) -> bool {
+    can_feed_device(&sensor.id) && software_sensor_unit(sensor.unit)
+}
+
+pub fn software_sensor_unit(unit: Unit) -> bool {
     is_temperature(unit)
         || is_flow(unit)
         || matches!(
@@ -276,6 +284,9 @@ pub fn feeding_unit(
     fed_by: &[Option<String>],
 ) -> Option<Unit> {
     let id = fed_by.get(sensor.index())?.as_ref()?;
+    if !can_feed_device(id) {
+        return None;
+    }
     host.iter()
         .find(|host| &host.id == id)
         .map(|host| host.unit)
@@ -319,6 +330,9 @@ pub fn unlisted_software_sensors(
 }
 
 pub fn measured_decimals(id: &str, unit: Unit) -> usize {
+    if id.starts_with("farbwerk-usb/") && unit == Unit::Celsius {
+        return 2;
+    }
     if id.starts_with("d5next/")
         || id.starts_with("aquastreamultimate/")
         || id.starts_with("aquastreamxt/")

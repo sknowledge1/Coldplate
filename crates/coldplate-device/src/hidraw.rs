@@ -114,6 +114,42 @@ pub fn nodes(vendor_id: u16) -> io::Result<Vec<Found>> {
         .collect())
 }
 
+pub(crate) fn status_interface<'a>(
+    nodes: &'a [Found],
+    matches: impl Fn(&Found) -> bool,
+    single: bool,
+    label: &str,
+    command: &str,
+) -> Result<&'a Found, String> {
+    let mut candidates = nodes
+        .iter()
+        .filter(|f| matches(f) && !matches!(f.interface_protocol(), Some(1 | 2)));
+    let found = candidates
+        .next()
+        .ok_or_else(|| trf("No matching {0} status interface was found.", &[&label]))?;
+    if candidates.next().is_some()
+        || nodes.iter().any(|other| {
+            matches(other)
+                && other.hid != found.hid
+                && (found.usb_device().is_empty() || other.usb_device() != found.usb_device())
+        })
+    {
+        return Err(if single {
+            trf(
+                "Coldplate needs a unique USB serial number to tell this {0} apart.",
+                &[&label],
+            )
+        } else {
+            // i18n: {0} is the model and {1} is a command including the serial number option.
+            trf(
+                "Several devices of this model are connected ({0}). Choose one with {1}.",
+                &[&label, &command],
+            )
+        });
+    }
+    Ok(found)
+}
+
 pub fn report_descriptor(device: &Found) -> io::Result<Vec<u8>> {
     fs::read(device.hid.join("report_descriptor"))
 }

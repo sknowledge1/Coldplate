@@ -3,8 +3,8 @@
 use coldplate_proto::checksum::{report_checksum_is_valid, seal_report};
 use coldplate_proto::hid_descriptor::{self, ReportKind};
 use coldplate_proto::{
-    aquaero, aquastream, aquastream_xt, d5next, farbwerk360, highflow, highflow_usb, leakshield,
-    octo, poweradjust3, quadro, versions,
+    aquaero, aquastream, aquastream_xt, d5next, farbwerk_usb, farbwerk360, highflow, highflow_usb,
+    leakshield, octo, poweradjust3, quadro, versions,
 };
 use libfuzzer_sys::fuzz_target;
 
@@ -376,7 +376,7 @@ fuzz_target!(|data: &[u8]| {
             usize::from(which),
         ));
     }
-    match which % 12 {
+    match which % 13 {
         0 => octo(body),
         1 => quadro(body),
         2 => highflow(body),
@@ -417,7 +417,7 @@ fuzz_target!(|data: &[u8]| {
                 let _ = poweradjust3::Status::parse(&report[..len], 12);
             }
         }
-        _ => {
+        11 => {
             let _ = highflow_usb::Status::parse(body, 12);
             let mut report = with_id(body, highflow_usb::STATUS_REPORT_ID);
             report.resize(highflow_usb::STATUS_REPORT_LEN, 0);
@@ -425,6 +425,17 @@ fuzz_target!(|data: &[u8]| {
             report[at..at + 2].copy_from_slice(&12u16.to_le_bytes());
             for len in highflow_usb::STATUS_REPORT_LENS {
                 let _ = highflow_usb::Status::parse(&report[..len], 12);
+            }
+        }
+        _ => {
+            let _ = farbwerk_usb::Status::parse(body);
+            let mut report = with_id(body, farbwerk_usb::STATUS_REPORT_ID);
+            report.resize(farbwerk_usb::STATUS_REPORT_LENS[1], 0);
+            report[1..3].copy_from_slice(&farbwerk_usb::STRUCTURE.to_be_bytes());
+            for len in farbwerk_usb::STATUS_REPORT_LENS {
+                if let Ok(status) = farbwerk_usb::Status::parse(&report[..len]) {
+                    let _ = status.serial_number();
+                }
             }
         }
     }

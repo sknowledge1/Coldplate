@@ -4141,6 +4141,11 @@ impl Session {
         };
         let host = match &source {
             None => None,
+            Some(id) if !values::can_feed_device(id) => {
+                return Outcome::failed(tr(
+                    "A farbwerk USB reading cannot feed a software sensor.",
+                ));
+            }
             Some(id) => match self.host_sensors.iter().find(|host| &host.id == id) {
                 Some(host) => Some(host.clone()),
                 None => {
@@ -4678,6 +4683,9 @@ impl Session {
             let Some(id) = &self.config.software_sensors[sensor] else {
                 continue;
             };
+            if !values::can_feed_device(id) {
+                continue;
+            }
             let Some(index) = self.host_sensors.iter().position(|host| &host.id == id) else {
                 continue;
             };

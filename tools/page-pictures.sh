@@ -24,6 +24,9 @@ pages="${PAGES:-$(awk '
 
 if [[ "$pages" == *other-device* ]]; then
     pages+=" aquaero"
+    if [[ "$help" == *"12 farbwerk"* ]]; then
+        pages+=" farbwerk-usb-sensors farbwerk-usb-details farbwerk-usb-overview"
+    fi
     if [[ "$help" == *"10 high flow USB"* ]]; then
         pages+=" highflow-usb-sensors highflow-usb-details highflow-usb-overview mps-sensors mps-details"
     fi
@@ -74,6 +77,10 @@ for page in $pages; do
         presets) page=aquaero-presets; args=(--page presets --other 2 --size 1350x1710) ;;
         aquaero-sensors) args=(--page sensors --other 2 --size 1350x1080) ;;
         aquaero-details) args=(--page system --other 2 --size 1350x850) ;;
+        rgb) page=farbwerk-usb-rgb; args=(--page rgb --other 12 --size 1350x910) ;;
+        farbwerk-usb-sensors) args=(--page sensors --other 12 --size 1350x850) ;;
+        farbwerk-usb-details) args=(--page system --other 12 --size 1350x980) ;;
+        farbwerk-usb-overview) args=(--page overview --other 12 --size 1350x910) ;;
         highflow-usb-sensors) args=(--page sensors --other 10 --size 1350x850) ;;
         highflow-usb-details) args=(--page system --other 10 --size 1350x980) ;;
         highflow-usb-overview) args=(--page overview --other 10 --size 1350x910) ;;

@@ -60,6 +60,42 @@ impl Readings<'_> {
 }
 
 impl Controller {
+    pub(super) fn farbwerk_usb_readings(&self, serial: &str) -> Option<crate::FarbwerkUsbReadings> {
+        let data = Readings {
+            controller: self,
+            source: Source::farbwerk_usb(serial),
+        };
+        data.raw("firmware")?;
+        let temperatures = [1, 2, 3, 4].map(|n| data.value(&format!("temp{n}")));
+        let outputs = [1, 2, 3, 4].map(|n| {
+            let level = |channel: &str| {
+                let key = format!("output{n}/{channel}");
+                crate::RgbLevel {
+                    text: data.value(&key),
+                    fraction: data
+                        .raw(&key)
+                        .filter(|v| (0.0..=100.0).contains(v))
+                        .map_or(-1.0, |v| (v / 100.0) as f32),
+                }
+            };
+            let [red, green, blue] = ["red", "green", "blue"].map(level);
+            let channel = |value: &crate::RgbLevel| (value.fraction * 255.0).round() as u8;
+            crate::RgbOutput {
+                colour: slint::Color::from_rgb_u8(channel(&red), channel(&green), channel(&blue)),
+                red,
+                green,
+                blue,
+            }
+        });
+        Some(crate::FarbwerkUsbReadings {
+            ready: true,
+            temperatures: temperatures.as_slice().into(),
+            outputs: outputs.as_slice().into(),
+            firmware: data.value("firmware"),
+            location: data.location(),
+        })
+    }
+
     pub(super) fn flow_meter_readings(&self, serial: &str) -> Option<FlowMeterReadings> {
         let data = Readings {
             controller: self,

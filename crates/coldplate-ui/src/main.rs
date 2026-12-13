@@ -88,7 +88,7 @@ struct Cli {
         long,
         value_name = "N",
         value_parser = clap::value_parser!(u8).range(1..),
-        help = "Select device N for --page other-device, overview, pump, fans, controllers, targets, presets, sensors, names, rgbpx, display, alarms or system. By default the demo shows 1 LEAKSHIELD, 2 aquaero, 3 QUADRO, 4 D5 NEXT, 5 high flow NEXT, 6 farbwerk 360, 7 aquastream ULTIMATE, 8 aquastream XT, 9 poweradjust 3, 10 high flow USB and 11 MPS. Use --page rgbpx --other 4 for D5 NEXT lighting. The overview can show a QUADRO, D5 NEXT, LEAKSHIELD, aquastream ULTIMATE, aquastream XT, poweradjust 3 or high flow USB"
+        help = "Select device N for --page other-device, overview, pump, fans, controllers, targets, presets, sensors, names, rgbpx, rgb, display, alarms or system. By default the demo shows 1 LEAKSHIELD, 2 aquaero, 3 QUADRO, 4 D5 NEXT, 5 high flow NEXT, 6 farbwerk 360, 7 aquastream ULTIMATE, 8 aquastream XT, 9 poweradjust 3, 10 high flow USB, 11 MPS and 12 farbwerk. Use --page rgbpx --other 4 for D5 NEXT lighting. The overview can show a QUADRO, D5 NEXT, LEAKSHIELD, aquastream ULTIMATE, aquastream XT, poweradjust 3, high flow USB or farbwerk"
     )]
     other: Option<u8>,
     #[arg(
@@ -292,6 +292,8 @@ enum StartPage {
         help = "Set RGBpx on a high flow NEXT, farbwerk 360 or QUADRO selected by --other, or on the OCTO"
     )]
     Rgbpx,
+    #[value(help = "Show RGB outputs of the original farbwerk selected by --other")]
+    Rgb,
     Alarms,
     Profiles,
     System,
@@ -710,6 +712,7 @@ fn main() -> Result<(), slint::PlatformError> {
         cli.page,
         Some(
             StartPage::OtherDevice
+                | StartPage::Rgb
                 | StartPage::Names
                 | StartPage::Display
                 | StartPage::Pump
@@ -999,6 +1002,7 @@ fn main() -> Result<(), slint::PlatformError> {
             | StartPage::Presets
             | StartPage::Sensors
             | StartPage::Rgbpx
+            | StartPage::Rgb
             | StartPage::System
             | StartPage::OtherDevice
             | StartPage::Display
@@ -1022,6 +1026,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 Some(StartPage::Display) => DeviceView::Display,
                 Some(StartPage::Alarms) => DeviceView::Alarms,
                 Some(StartPage::Rgbpx) => DeviceView::Rgbpx,
+                Some(StartPage::Rgb) => DeviceView::Rgb,
                 _ => DeviceView::Fans,
             };
             controller
@@ -1062,6 +1067,7 @@ fn main() -> Result<(), slint::PlatformError> {
         Some(StartPage::MenuOrder) => window.set_page(Page::Sorting),
         Some(
             StartPage::OtherDevice
+            | StartPage::Rgb
             | StartPage::Names
             | StartPage::Display
             | StartPage::Pump

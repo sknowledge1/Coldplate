@@ -68,6 +68,13 @@ impl Source {
         )
     }
 
+    pub fn farbwerk_usb(serial: &str) -> Self {
+        Self::new(
+            format!("farbwerk-usb/{}/", serial_id(serial)),
+            &format!("farbwerk {:08x}", coldplate_ipc::short_hash(serial)),
+        )
+    }
+
     pub fn highflow_usb(serial: &str) -> Self {
         Self::new(
             format!("highflow-usb/{}/", serial_id(serial)),
