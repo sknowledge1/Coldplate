@@ -225,16 +225,22 @@ and the event log say so. What the newer version then offers is under
 
 The device can only be opened once Coldplate's udev rule is installed.
 The rule goes to `/etc/udev/rules.d` and applies to what is plugged in. If
-the device is still not found after a few seconds, unplug it and plug it in
-again. These install the rule or say how:
+the device is still not found after a few seconds, replug it. These
+install the rule or say how:
 
 | Where | What it does |
 |---|---|
 | The OCTO's page | Says the rule is missing and offers "Allow Access", which installs it. It asks once for an administrator password through `pkexec`. For the Flatpak, see [The Flatpak](#the-flatpak). |
-| Coldplate AppImage | `--install-udev-rule` installs it from a terminal. |
+| Coldplate AppImage | `--install-udev-rule` installs it from a terminal. It asks through `pkexec`, else `sudo`. It copies the rule out first: root cannot read inside the AppImage's mount, which belongs to the user who started it. |
 | [Device collector](../collect_devices/README.md) | Open the standalone AppImage outside Flatpak. For missing permissions see [USB access](../README.md#install). A partial report still helps. |
 | `coldplatectl` | When it cannot open a device, it says how: the AppImage's `--install-udev-rule`, or else the commands to run in a terminal; from the Flatpak, one outside it. |
 | QUADRO and aquaero pages | Name the AppImage's option, or else point to the README. |
+
+| In `70-coldplate.rules` | What it is for |
+|---|---|
+| The name | It must sort before `73-seat-late.rules`, where udev applies `uaccess`. |
+| The first line | The `hidraw` nodes of USB vendor ID `0c70`. |
+| The second line | The raw USB device node of the same vendor, for the vendor bulk interface. |
 
 The rule serves only whoever sits at the computer (`uaccess`). A service
 without a desktop session, one that keeps running after logout, or one of
@@ -314,7 +320,7 @@ driver, as `sensors` shows them, keep working beside Coldplate. Source:
   `coldplatectl set fan3.fallback-power=100`.
 - The window starts the service if none runs, and the service brings the
   tray icon. To start it at login, use "Start the service when I log in" on
-  the Service page, or `packaging/systemd/coldplated.service`. "Open the
+  the Service page, or [the systemd unit](#the-systemd-unit). "Open the
   window when I log in" in Settings starts both at login.
 - If a part of the service fails, the whole service stops. Only the
   systemd unit starts it again, and only there does a 30-second hang
@@ -375,6 +381,15 @@ open.
 | Interfaces | Each device's interfaces are listed in its protocol page: [OCTO](devices/octo-protocol.md#interfaces), [aquaero](devices/aquaero-protocol.md#interfaces), [LEAKSHIELD](devices/leakshield-protocol.md#interfaces). A system control interface can carry the power and sleep keys. Whether a device sends any key is not known. |
 | Coldplate | It opens no keyboard or system control interface, so it neither sends nor stops such keys. The desktop's power settings decide what a power key does. |
 
+### The systemd unit
+
+| `packaging/systemd/coldplated.service` | How |
+|---|---|
+| Install it for one user | Copy it to `~/.config/systemd/user/`, then run `systemctl --user enable --now coldplated`. |
+| The Service page's switch | Use it or the unit, not both. |
+| `ExecStart` | It assumes `coldplated` is on the `PATH`. For the AppImage, change it to `ExecStart=/path/to/Coldplate-x86_64.AppImage coldplated run`. |
+| The Flatpak | It cannot reach the notify socket. Delete `WatchdogSec`, set `Type=simple` and `ExecStart=flatpak run --command=coldplated io.github.sknowledge1.Coldplate run`. A hang then does not count as a failure. |
+
 ## Web page
 
 | Part | How it works |
@@ -428,6 +443,20 @@ The sandbox changes a few things:
 | Background app | GNOME lists it while its service runs without a window. Its stop button acts as "Quit Coldplate" does: it tells the device to keep its settings, notes it in the event log and closes the window. The entry shows what the service is doing, such as "Controlling the fans and pump · Profile: Normal". KDE Plasma shows the tray icon instead, and lists the app only when there is none. |
 | Updates | See [Updates](#updates). |
 
+| Permission in the manifest | What Coldplate uses it for |
+|---|---|
+| `--socket=wayland`, `--socket=fallback-x11`, `--share=ipc` | The window. |
+| `--device=all` | The devices, through `/dev/hidraw*` and their USB device nodes. No narrower Flatpak permission covers hidraw. |
+| `--share=network` | E-mail and MQTT actions, the update check and telemetry. The web page and Home Assistant's API, when switched on. |
+| `--system-talk-name=org.fedoraproject.FirewallD1` | The window asks whether the web page's port is let in, and opens it when told to. |
+| `--socket=pulseaudio` | Output actions that play a sound. Audio analysis records what is played. |
+| `--talk-name=org.freedesktop.Notifications` | Notifications. |
+| `--system-talk-name=org.freedesktop.login1` | Output actions that shut the computer down, restart or suspend it. The lock that delays sleep. |
+| `--talk-name=org.kde.StatusNotifierWatcher` | The tray icon. |
+| `--talk-name=org.kde.KWin` | Desktop mode on KDE Plasma hands the compositor a script that keeps the page behind windows. |
+| `--filesystem=xdg-documents/Coldplate:create` | Coldplate's folder in the documents folder. |
+| `--talk-name=org.freedesktop.Flatpak` | `flatpak-spawn --host`: what is named below, and `logger` for a [system log line](automation-behaviour.md#kinds). |
+
 "Run a command", "Start a systemd unit", rules for a running program and
 "Allow Access" reach outside the sandbox through
 `--talk-name=org.freedesktop.Flatpak`. "Allow Access" runs `pkexec` there
@@ -477,6 +506,13 @@ With only one installed, or without that file, none of this applies.
 service while that runs, and directly to the device otherwise. From the
 Flatpak, run it as `flatpak run --command=coldplatectl
 io.github.sknowledge1.Coldplate`.
+
+| The AppImage, run as | Does |
+|---|---|
+| `Coldplate-x86_64.AppImage` | Starts the window. |
+| `Coldplate-x86_64.AppImage coldplatectl …` | Runs the command-line tool. |
+| `Coldplate-x86_64.AppImage coldplated …` | Runs the service. |
+| `Coldplate-x86_64.AppImage --install-udev-rule` | Installs the [udev rule](#access-to-the-device). |
 
 ```sh
 coldplatectl status                       # live readings
