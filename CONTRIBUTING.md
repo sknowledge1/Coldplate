@@ -101,7 +101,8 @@ tools/dev cargo +nightly fuzz run <target> -- -max_total_time=240  # if you chan
   `// SAFETY:` notes. Command help is written as clap attributes.
   `tools/lint-comments.py` refuses the rest.
 - **Long files:** split a source file that outgrows its line budget in
-  `tools/lint-size.py`, or raise the budget.
+  `tools/lint-size.py`. Raise the budget only for a file that should stay
+  whole, and say why in the pull request.
 - **Trying the window:** `target/release/coldplate --demo` uses a made-up
   device; `--snapshot file.png --page fans --zoom 150 --design light`
   saves a page as a picture and exits. Without `--demo` the window uses

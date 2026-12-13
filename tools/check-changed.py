@@ -30,7 +30,7 @@ def changed_files(ref):
         known = git("branch", "--remotes", "--list", "origin/main").strip()
         ref = "origin/main" if known else "main"
     base = git("merge-base", "HEAD", ref).strip()
-    names = git("diff", "--name-only", base).splitlines()
+    names = git("diff", "--name-only", "--no-renames", base).splitlines()
     names += git("ls-files", "--others", "--exclude-standard").splitlines()
     return sorted(set(names))
 
@@ -199,12 +199,12 @@ def main():
     parser = argparse.ArgumentParser(
         description="Runs the checks for what changed, and only those.",
         epilog=(
-            "Uncommitted and untracked files count. A changed crate brings the lints and tests of every "
-            "crate that uses it; lang/ counts as coldplate-i18n, a file a crate builds in from packaging/ "
-            "or assets/ as that crate, and Cargo.toml, Cargo.lock or clippy.toml bring every crate. fuzz/ "
-            "and the code it reads bring the lints of the fuzz targets. A changed file that "
-            "tools/lint-comments.py or tools/lint-size.py reads brings that lint. Cargo runs in the "
-            "coldplate-dev container (tools/dev). Needs Python 3.11 and git."
+            "Uncommitted and untracked files count, and a renamed file under both its names. A changed "
+            "crate brings the lints and tests of every crate that uses it; lang/ counts as coldplate-i18n, "
+            "a file a crate builds in from packaging/ or assets/ as that crate, and Cargo.toml, Cargo.lock "
+            "or clippy.toml bring every crate. fuzz/ and the code it reads bring the lints of the fuzz "
+            "targets. A changed file that tools/lint-comments.py or tools/lint-size.py reads brings that "
+            "lint. Cargo runs in the coldplate-dev container (tools/dev). Needs Python 3.11 and git."
         ),
     )
     parser.add_argument("ref", nargs="?", help="compare with the merge base with this; origin/main if left out")

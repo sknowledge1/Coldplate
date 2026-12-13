@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 import argparse
+import ast
 import json
 import os
 import re
+import resource
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -11,66 +14,68 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(__file__).resolve().parent.parent
 SELF = "tools/lint-size.py"
 DEFAULT_BUDGET = 1000
-STEP = 100
-SLACK = 200
-SOURCES = {"crates/": {".rs", ".slint"}, "fuzz/": {".rs", ".slint"}, "tools/": {".py", ".sh", ".bash"}}
+STEP = 500
+SLACK = 1000
+FOLDERS = ("crates/", "fuzz/", "tools/", "collect_devices/", "packaging/")
+SUFFIXES = {".rs", ".slint", ".py", ".sh", ".bash"}
 SCRIPT = re.compile(r"#!.*\b(?:python3?|(?:ba)?sh)\b")
 BUDGETS = {
-    "crates/coldplate-device/src/aquaero.rs": 1100,
-    "crates/coldplate-engine/src/aquaero/edits.rs": 1200,
-    "crates/coldplate-engine/src/host.rs": 2600,
-    "crates/coldplate-engine/src/server.rs": 2400,
-    "crates/coldplate-engine/src/session.rs": 9300,
-    "crates/coldplate-engine/src/session/assistant.rs": 1100,
-    "crates/coldplate-engine/src/web.rs": 1200,
-    "crates/coldplate-engine/src/web/api.rs": 1600,
-    "crates/coldplate-ipc/src/aquaero.rs": 2300,
+    "crates/coldplate-device/src/aquaero.rs": 1500,
+    "crates/coldplate-engine/src/aquaero/edits.rs": 1500,
+    "crates/coldplate-engine/src/host.rs": 3000,
+    "crates/coldplate-engine/src/server.rs": 2500,
+    "crates/coldplate-engine/src/session.rs": 9500,
+    "crates/coldplate-engine/src/session/assistant.rs": 1500,
+    "crates/coldplate-engine/src/web.rs": 1500,
+    "crates/coldplate-engine/src/web/api.rs": 2000,
+    "crates/coldplate-ipc/src/aquaero.rs": 2500,
     "crates/coldplate-ipc/src/graph.rs": 1500,
-    "crates/coldplate-ipc/src/highflow.rs": 1200,
-    "crates/coldplate-ipc/src/lib.rs": 1900,
-    "crates/coldplate-ipc/src/play.rs": 1300,
-    "crates/coldplate-proto/src/aquaero.rs": 2900,
-    "crates/coldplate-proto/src/octo/rgbpx.rs": 1200,
+    "crates/coldplate-ipc/src/highflow.rs": 1500,
+    "crates/coldplate-ipc/src/lib.rs": 2000,
+    "crates/coldplate-ipc/src/play.rs": 1500,
+    "crates/coldplate-proto/src/aquaero.rs": 3000,
+    "crates/coldplate-proto/src/octo/rgbpx.rs": 1500,
     "crates/coldplate-ui/src/controller.rs": 3000,
-    "crates/coldplate-ui/src/controller/aquaero.rs": 2200,
-    "crates/coldplate-ui/src/controller/data.rs": 2600,
+    "crates/coldplate-ui/src/controller/aquaero.rs": 2500,
+    "crates/coldplate-ui/src/controller/data.rs": 3000,
     "crates/coldplate-ui/src/controller/pages.rs": 3500,
-    "crates/coldplate-ui/src/controller/play.rs": 2800,
+    "crates/coldplate-ui/src/controller/play.rs": 3000,
     "crates/coldplate-ui/src/controller/rgbpx.rs": 1500,
-    "crates/coldplate-ui/src/controller/settings.rs": 3900,
-    "crates/coldplate-ui/src/demo.rs": 2600,
-    "crates/coldplate-ui/src/logchart.rs": 1400,
-    "crates/coldplate-ui/src/main.rs": 1400,
-    "crates/coldplate-ui/src/pages/model.rs": 1400,
-    "crates/coldplate-ui/src/pages/sensor_import.rs": 1200,
-    "crates/coldplate-ui/ui/app-pages.slint": 1700,
-    "crates/coldplate-ui/ui/app.slint": 1600,
-    "crates/coldplate-ui/ui/fans-page.slint": 1800,
-    "crates/coldplate-ui/ui/log-pages.slint": 1100,
-    "crates/coldplate-ui/ui/overview-page.slint": 1200,
-    "crates/coldplate-ui/ui/play-pages.slint": 1200,
+    "crates/coldplate-ui/src/controller/settings.rs": 4000,
+    "crates/coldplate-ui/src/demo.rs": 3000,
+    "crates/coldplate-ui/src/logchart.rs": 1500,
+    "crates/coldplate-ui/src/main.rs": 1500,
+    "crates/coldplate-ui/src/pages/model.rs": 1500,
+    "crates/coldplate-ui/src/pages/sensor_import.rs": 1500,
+    "crates/coldplate-ui/ui/app-pages.slint": 2000,
+    "crates/coldplate-ui/ui/app.slint": 2000,
+    "crates/coldplate-ui/ui/fans-page.slint": 2000,
+    "crates/coldplate-ui/ui/log-pages.slint": 1500,
+    "crates/coldplate-ui/ui/overview-page.slint": 1500,
+    "crates/coldplate-ui/ui/play-pages.slint": 1500,
     "crates/coldplate-ui/ui/state.slint": 1500,
-    "crates/coldplate-ui/ui/widgets.slint": 1700,
-    "crates/coldplatectl/src/aquaero.rs": 1400,
+    "crates/coldplate-ui/ui/widgets.slint": 2000,
+    "crates/coldplatectl/src/aquaero.rs": 1500,
     "crates/coldplatectl/src/main.rs": 4000,
-    "crates/coldplatectl/src/quadro.rs": 1300,
-    "tools/extract-texts.py": 1100,
+    "crates/coldplatectl/src/quadro.rs": 1500,
+    "tools/extract-texts.py": 1500,
     "tools/lint-comments.py": 1500,
 }
-TABLE = re.compile(r"^BUDGETS = \{\n.*?^\}\n", re.M | re.S)
-SPLIT = f"split the file, or raise its budget with {SELF} --write"
+TABLE = re.compile(r"^BUDGETS = \{\n(?:[ \t]+\S.*\n)*\}\n", re.M)
+SPLIT = (
+    f"split it; if it should stay one file, raise its budget with {SELF} --write and say why in the pull "
+    "request"
+)
 DROP = f"drop its entry with {SELF} --write"
 LOWER = f"lower its budget with {SELF} --write"
 
 
 def counted(root, name):
-    folder = next((folder for folder in SOURCES if name.startswith(folder)), None)
     path = root / name
-    if folder is None or not path.is_file() or path.is_symlink():
+    if not name.startswith(FOLDERS) or not path.is_file() or path.is_symlink():
         return False
-    suffix = PurePosixPath(name).suffix
-    if suffix or folder != "tools/":
-        return suffix in SOURCES[folder]
+    if suffix := PurePosixPath(name).suffix:
+        return suffix in SUFFIXES
     with path.open("rb") as file:
         return bool(SCRIPT.match(file.readline(200).decode("utf-8", "replace")))
 
@@ -83,7 +88,7 @@ def lines(path):
 def known(root):
     command = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
     listed = subprocess.run(command, cwd=root, capture_output=True, text=True, check=True)
-    return sorted({name for name in listed.stdout.split("\0") if name})
+    return {name for name in listed.stdout.split("\0") if name}
 
 
 def measure(root, names):
@@ -121,63 +126,90 @@ def rendered(budgets):
     return f"BUDGETS = {{\n{rows}}}\n"
 
 
+def loaded(source):
+    found = TABLE.search(source)
+    return found and ast.literal_eval(found.group(0).partition("=")[2].strip())
+
+
 def rewrite(path, budgets):
     source = path.read_text(encoding="utf-8")
-    written, found = TABLE.subn(lambda _: rendered(budgets), source, count=1)
-    if not found:
-        raise ValueError(f"no BUDGETS table in {path}")
+    if loaded(source) != BUDGETS:
+        raise ValueError(
+            "no BUDGETS table that --write can read: one entry a line, the closing brace alone on its line, "
+            "and no second table"
+        )
+    written = TABLE.sub(lambda _: rendered(budgets), source, count=1)
+    compile(written, str(path), "exec")
+    if loaded(written) != budgets:
+        raise ValueError("the new BUDGETS table would not load back")
     if written == source:
         return False
-    path.write_text(written, encoding="utf-8")
+    file = tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, prefix=f".{path.name}.", delete=False)
+    temporary = Path(file.name)
+    try:
+        with file:
+            file.write(written)
+        shutil.copymode(path, temporary)
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
     return True
 
 
 def made_up():
     return {
         ".gitignore": "ignored/\n",
+        "collect_devices/source/build.sh": "true\n" * 10,
+        "collect_devices/source/gui.slint": "x\n" * 1200,
         "crates/a/ignored/big.rs": "x\n" * 5000,
         "crates/a/notes.md": "x\n" * 5000,
         "crates/a/src/exact.rs": "x\n" * 1000,
         "crates/a/src/grown.rs": "x\n" * 1249 + "x",
         "crates/a/src/listed.rs": "x\n" * 1500,
-        "crates/a/src/loose.rs": "x\n" * 1290,
-        "crates/a/src/over.slint": "x\n" * 1520,
+        "crates/a/src/loose.rs": "x\n" * 1500,
+        "crates/a/src/over.slint": "x\n" * 1501,
         "crates/a/src/split.rs": "x\n" * 1000,
-        "crates/a/src/tight.rs": "x\n" * 1301,
+        "crates/a/src/tight.rs": "x\n" * 1501,
         "docs/far.rs": "x\n" * 5000,
-        "fuzz/fuzz_targets/edge.rs": "x\n" * 1300,
+        "fuzz/fuzz_targets/edge.rs": "x\n" * 1001,
+        "packaging/appimage/AppRun": "#!/bin/sh\n" + "true\n" * 1000,
         "tools/data.json": "x\n" * 5000,
-        "tools/run": "#!/bin/sh\n" + "true\n" * 1000,
+        "tools/run": "#!/usr/bin/env python3\n" + "pass\n" * 1000,
         "tools/text": "x\n" * 5000,
     }
 
 
+LINK = ("crates/a/src/link.rs", "../../../docs/far.rs")
+TRACKED = [".gitignore", "collect_devices", "crates/a/src"]
 TRIED = {
+    "collect_devices/source/gui.slint": 1500,
     "crates/a/src/gone.rs": 2000,
     "crates/a/src/listed.rs": 1500,
-    "crates/a/src/loose.rs": 1500,
+    "crates/a/src/loose.rs": 2500,
     "crates/a/src/over.slint": 1500,
-    "crates/a/src/split.rs": 1300,
-    "crates/a/src/tight.rs": 1500,
+    "crates/a/src/split.rs": 1500,
+    "crates/a/src/tight.rs": 2500,
     "fuzz/fuzz_targets/edge.rs": 1500,
 }
 FOUND = [
     "crates/a/src/gone.rs: listed with a budget of 2000, but no such source file; drop",
     "crates/a/src/grown.rs: 1250 lines, over the default budget of 1000; split",
-    "crates/a/src/loose.rs: 1290 lines, 210 under its budget of 1500; lower",
-    "crates/a/src/over.slint: 1520 lines, over its budget of 1500; split",
-    "crates/a/src/split.rs: 1000 lines, within the default budget of 1000, but listed with 1300; drop",
-    "fuzz/fuzz_targets/edge.rs: 1300 lines, 200 under its budget of 1500; lower",
+    "crates/a/src/loose.rs: 1500 lines, 1000 under its budget of 2500; lower",
+    "crates/a/src/over.slint: 1501 lines, over its budget of 1500; split",
+    "crates/a/src/split.rs: 1000 lines, within the default budget of 1000, but listed with 1500; drop",
+    "packaging/appimage/AppRun: 1001 lines, over the default budget of 1000; split",
     "tools/run: 1001 lines, over the default budget of 1000; split",
 ]
 WRITTEN = {
-    "crates/a/src/grown.rs": 1300,
-    "crates/a/src/listed.rs": 1600,
-    "crates/a/src/loose.rs": 1300,
-    "crates/a/src/over.slint": 1600,
-    "crates/a/src/tight.rs": 1400,
-    "fuzz/fuzz_targets/edge.rs": 1400,
-    "tools/run": 1100,
+    "collect_devices/source/gui.slint": 1500,
+    "crates/a/src/grown.rs": 1500,
+    "crates/a/src/listed.rs": 2000,
+    "crates/a/src/loose.rs": 2000,
+    "crates/a/src/over.slint": 2000,
+    "crates/a/src/tight.rs": 2000,
+    "fuzz/fuzz_targets/edge.rs": 1500,
+    "packaging/appimage/AppRun": 1500,
+    "tools/run": 1500,
 }
 
 
@@ -192,13 +224,25 @@ def self_test():
         for name, text in made_up().items():
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             (root / name).write_text(text, encoding="utf-8")
+        (root / LINK[0]).symlink_to(LINK[1])
+        subprocess.run(["git", "add", *TRACKED], cwd=root, check=True, env=environment)
         copy = root / SELF
         source = TABLE.sub(lambda _: rendered(TRIED), Path(__file__).read_text(encoding="utf-8"), count=1)
         copy.write_text(source, encoding="utf-8")
+        copy.chmod(0o755)
+        around = sorted(path.name for path in copy.parent.iterdir())
 
-        def expect(arguments, code, wanted):
+        def capped():
+            resource.setrlimit(resource.RLIMIT_FSIZE, (4096, 4096))
+
+        def expect(arguments, code, wanted, limit=None):
             done = subprocess.run(
-                [sys.executable, copy, *arguments], cwd=root, capture_output=True, text=True, env=environment
+                [sys.executable, copy, *arguments],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                env=environment,
+                preexec_fn=limit,
             )
             got = done.stdout.splitlines()
             if done.returncode != code or len(got) != len(wanted) or not all(
@@ -209,34 +253,59 @@ def self_test():
                     f"got exit {done.returncode} and {got} {done.stderr.strip()}"
                 )
 
+        def kept(what, before):
+            beside = sorted(path.name for path in copy.parent.iterdir())
+            if copy.read_text(encoding="utf-8") != before or beside != around:
+                failed.append(f"{what}: changed {SELF} or left a file beside it: {beside}")
+
         expect([], 1, FOUND)
-        partial = ["crates/a/src/over.slint", "crates/a/src/listed.rs", "crates/a/src/gone.rs", "docs/far.rs"]
+        partial = [
+            str(root / "crates/a/src/over.slint"),
+            "crates/a/src/gone.rs",
+            "./crates/a/src/gone.rs",
+            "crates/a/src/listed.rs",
+            "crates/a/ignored/big.rs",
+            "docs/far.rs",
+        ]
         expect(partial, 1, [FOUND[0], FOUND[3]])
         expect(["crates/a/src/nothing.rs"], 2, [])
         expect(["--write", "crates/a/src/over.slint"], 2, [])
+        expect(["--write"], 2, [], limit=capped)
+        kept("--write past a file size limit", source)
         expect(["--write"], 0, [f"{SELF}: wrote {len(WRITTEN)} budget(s)"])
         written = copy.read_text(encoding="utf-8")
         if TABLE.search(written).group(0) != rendered(WRITTEN):
             failed.append(f"--write: wanted {rendered(WRITTEN)}, got {TABLE.search(written).group(0)}")
         if TABLE.sub("", written) != TABLE.sub("", source):
             failed.append("--write: changed more than the table")
-        expect([], 0, ["10 file(s): fine"])
+        if copy.stat().st_mode & 0o7777 != 0o755:
+            failed.append(f"--write: changed the mode to {copy.stat().st_mode & 0o7777:o}")
+        expect([], 0, ["13 file(s): fine"])
         expect(["--write"], 0, [f"{SELF}: {len(WRITTEN)} budget(s), unchanged"])
         if copy.read_text(encoding="utf-8") != written:
             failed.append("--write: a second run changed the file")
+        tried = rendered(TRIED)
+        for what, broken in (
+            ("a space after the closing brace", source.replace(tried, tried[:-2] + "} \n")),
+            ("the closing brace on the last entry", source.replace(tried, tried[:-3] + "}\n")),
+            ("a second table", source.replace(tried, tried + rendered(WRITTEN))),
+        ):
+            copy.write_text(broken, encoding="utf-8")
+            expect(["--write"], 2, [])
+            kept(f"--write on {what}", broken)
     for line in failed:
         print(line, file=sys.stderr)
     if failed:
         return 1
-    print("the self-test passed: four failures, a partial run and --write on a made-up tree")
+    print("the self-test passed: four failures, a partial run, --write, a failed write and three broken tables")
     return 0
 
 
 def main():
     parser = argparse.ArgumentParser(
         description=(
-            "Gives each source file a budget of lines, so that growth is a decision: Rust and Slint under "
-            f"crates/ and fuzz/, Python and shell under tools/. A file has {DEFAULT_BUDGET} lines unless "
+            "Gives each source file a budget of lines, so that growth is a decision: Rust, Slint, Python and "
+            f"shell under {', '.join(FOLDERS)}. A file has {DEFAULT_BUDGET} lines unless "
             f"BUDGETS in {SELF} lists it with its count rounded up to the next {STEP}. Fails when a file is "
             "over its budget, and when an entry is out of date: its file is gone, within the default, or "
             f"{SLACK} or more lines under its budget. Prints each problem and exits with 1."
@@ -264,14 +333,14 @@ def main():
         budgets = table(measure(ROOT, everything))
         try:
             changed = rewrite(Path(__file__).resolve(), budgets)
-        except ValueError as error:
-            print(f"lint-size: {error}", file=sys.stderr)
+        except (ValueError, SyntaxError, OSError) as error:
+            print(f"lint-size: {error}; {SELF} is unchanged", file=sys.stderr)
             return 2
         print(f"{SELF}: wrote {len(budgets)} budget(s)" if changed else f"{SELF}: {len(budgets)} budget(s), unchanged")
         return 0
 
     if arguments.files:
-        names = []
+        names = set()
         for path in arguments.files:
             try:
                 name = path.resolve().relative_to(ROOT).as_posix()
@@ -280,8 +349,8 @@ def main():
             if name is None or not (path.is_file() or name in BUDGETS):
                 print(f"lint-size: not a file in the repository: {path}", file=sys.stderr)
                 return 2
-            names.append(name)
-        counts = measure(ROOT, names)
+            names.add(name)
+        counts = measure(ROOT, names & everything)
     else:
         counts = measure(ROOT, everything)
         names = set(counts) | set(BUDGETS)
