@@ -103,6 +103,7 @@ enum Awaiting {
     Farbwerk(u32),
     HighFlow(u32),
     Volume(u32),
+    OctoQuestion,
     Import,
     Settings,
     Name,
@@ -159,6 +160,9 @@ pub struct Controller {
     backend: Option<Box<dyn Backend>>,
 
     device: Option<DeviceInfo>,
+    octo_connection: Option<u64>,
+    got_device_event: bool,
+    octo_view: u64,
     confirmed: Option<Settings>,
     shown: Option<Settings>,
     names_confirmed: Option<Names>,
@@ -223,6 +227,7 @@ pub struct Controller {
     text_scale: f32,
     zoom_once: Option<u32>,
     overrides: Vec<FanOverride>,
+    confirmed_overrides: Vec<FanOverride>,
     override_links: [bool; 3],
     override_pick: Option<usize>,
     override_draft: Option<(usize, FanOverride)>,
@@ -337,6 +342,9 @@ impl Controller {
             window: window.as_weak(),
             backend: None,
             device: None,
+            octo_connection: None,
+            got_device_event: false,
+            octo_view: 0,
             confirmed: None,
             shown: None,
             names_confirmed: None,
@@ -398,6 +406,7 @@ impl Controller {
             text_scale: 1.0,
             zoom_once: None,
             overrides: Vec::new(),
+            confirmed_overrides: Vec::new(),
             override_links: [false, true, false],
             override_pick: None,
             override_draft: None,
@@ -908,6 +917,24 @@ impl Controller {
     }
 
     fn send(&mut self, request: Request, kind: Awaiting) {
+        if !self.got_device_event
+            && matches!(
+                request,
+                Request::SetGlobalProfiles { .. }
+                    | Request::SwitchGlobalProfile { .. }
+                    | Request::RemoveGlobalProfile { .. }
+                    | Request::PressHotkey { .. }
+                    | Request::RunAction { .. }
+            )
+        {
+            if matches!(kind, Awaiting::Play) {
+                self.play_refused();
+            }
+            self.problem(&tr(
+                "Wait for the service to report the connected devices, then try again.",
+            ));
+            return;
+        }
         if let Some(backend) = &self.backend {
             backend.send(request);
             self.awaiting.push_back(kind);
@@ -940,10 +967,17 @@ impl Controller {
         self.device.as_ref()
     }
 
+    pub fn octo_file_session(&self) -> Option<u64> {
+        self.device.as_ref().map(|_| self.octo_view)
+    }
+
     pub fn handle(&mut self, incoming: Incoming) {
         match incoming {
-            Incoming::Connected => {
+            Incoming::Connected(socket) => {
                 self.forget_requests();
+                if let Some(backend) = &mut self.backend {
+                    backend.connected(socket);
+                }
                 self.service_reached();
                 self.set_service_connected(true);
             }
@@ -1070,16 +1104,33 @@ impl Controller {
         self.clear_d5();
         self.disconnect_farbwerk();
         self.disconnect_flow();
+        self.octo_connection = None;
+        self.got_device_event = false;
+        self.confirmed_overrides.clear();
+        self.can_set_inputs = false;
         self.can_import = false;
         self.can_share_screen = false;
         self.can_send_sound = false;
-        self.pending.clear();
-        self.settings_in_flight = 0;
-        self.names_in_flight = 0;
         self.forget_queries();
     }
 
     fn forget_device(&mut self) {
+        self.octo_view = self.octo_view.wrapping_add(1);
+        self.pending.clear();
+        self.settings_in_flight = 0;
+        self.names_in_flight = 0;
+        for awaiting in &mut self.awaiting {
+            if matches!(
+                awaiting,
+                Awaiting::Settings
+                    | Awaiting::Name
+                    | Awaiting::Import
+                    | Awaiting::Lighting
+                    | Awaiting::OctoQuestion
+            ) {
+                *awaiting = Awaiting::Other;
+            }
+        }
         self.device = None;
         self.confirmed = None;
         self.shown = None;
@@ -1088,7 +1139,16 @@ impl Controller {
         self.drag = None;
         self.dragged = None;
         self.held_axis = None;
+        self.overrides.clone_from(&self.confirmed_overrides);
+        self.override_links = [false, true, false];
+        self.override_draft = None;
+        self.open_strip_override(-1);
+        self.profiles_saved.clear();
+        self.profile_names.clear();
+        self.profile_matches = true;
+        self.refresh_profiles();
         self.description.clear();
+        self.flow_small_fittings = false;
         self.flow_other = false;
         self.pump_marks.clear();
         self.screen_areas.clear();
@@ -1096,18 +1156,19 @@ impl Controller {
         self.screen_problem = None;
         self.sound_sources.clear();
         self.sound_extra.clear();
-        self.can_set_inputs = false;
         self.changed_notice = None;
         self.alarm_recovery = None;
         self.refresh_changed_notice();
-        self.import_offer = None;
+        self.cancel_import();
         self.alarm_wait = None;
         self.close_alarm_question();
         if let Some(window) = self.window.upgrade() {
+            window
+                .global::<Octo>()
+                .set_edit_session(self.octo_view as i32);
             window.global::<Octo>().set_device_description("".into());
             window.global::<Octo>().set_save_held(false);
-            window.global::<Octo>().set_import_offered(false);
-            window.global::<Octo>().set_import_asking(false);
+            window.global::<Octo>().set_picking_override(false);
             window
                 .global::<crate::App>()
                 .set_device_description("".into());
@@ -1116,10 +1177,22 @@ impl Controller {
 
     fn event(&mut self, event: Event) {
         match event {
-            Event::Device { device } => {
-                if device.is_none() {
-                    self.pending.clear();
+            Event::Device { device, connection } => {
+                self.got_device_event = true;
+                if self.octo_connection != Some(connection) || self.device != device {
                     self.forget_device();
+                }
+                if self.octo_connection.is_some_and(|old| old != connection) {
+                    self.octo_connection = Some(connection);
+                    if connection != 0 {
+                        self.send(
+                            Request::UseOcto {
+                                connection,
+                                serial: device.as_ref().map(|info| info.serial.clone()),
+                            },
+                            Awaiting::Other,
+                        );
+                    }
                 }
                 if let Some(known) = device.as_ref().map(|device| &device.name)
                     && !known.is_empty()
@@ -1127,9 +1200,6 @@ impl Controller {
                 {
                     self.play.ui.known_device.clone_from(known);
                     self.save_ui();
-                }
-                if self.device != device {
-                    self.cancel_import();
                 }
                 self.device = device;
                 self.refresh_device_names();
@@ -1369,6 +1439,8 @@ impl Controller {
                 if let Some(folder) = newer_settings {
                     self.problem(&coldplate_ipc::newer_settings_text(&folder));
                 }
+                self.octo_connection =
+                    (protocol >= coldplate_ipc::OCTO_CONNECTION_SINCE).then_some(0);
                 self.can_import = protocol >= coldplate_ipc::OCTO_REVIEW_SINCE;
                 self.can_share_screen = protocol >= coldplate_ipc::OCTO_SCREEN_SINCE;
                 self.can_set_inputs = protocol >= coldplate_ipc::OCTO_SOUND_INPUTS_SINCE;
@@ -1575,6 +1647,10 @@ impl Controller {
                 self.changed_notice = notice;
                 self.refresh_changed_notice();
             }
+            Event::ProfileAlarms { .. }
+            | Event::FanCopy { .. }
+            | Event::ForgetAlarmRisks { .. }
+                if !matches!(self.awaiting.front(), Some(Awaiting::OctoQuestion)) => {}
             Event::ProfileAlarms { profile, risks } => {
                 self.ask_about_alarms(alarms::AlarmWait::Profile(profile), &risks.join("\n"));
             }
@@ -1751,7 +1827,7 @@ impl Controller {
                     self.refresh_led_settings();
                 }
             }
-            Some(Awaiting::Other) | None => {}
+            Some(Awaiting::OctoQuestion | Awaiting::Other) | None => {}
         }
     }
 
@@ -1960,7 +2036,7 @@ impl Controller {
             Request::SaveProfile { profile }
         };
         self.send_pending();
-        self.send(request, Awaiting::Other);
+        self.send(request, Awaiting::OctoQuestion);
     }
 
     fn selected_fan(&self) -> Option<Fan> {

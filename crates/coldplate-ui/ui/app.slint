@@ -976,15 +976,17 @@ export component AppWindow inherits Window {
             Rectangle {
                 background: Theme.window;
 
-                if root.page == Page.fans && Octo.connected: FansPage {
-                    bench: root.bench;
-                    phase: root.phase;
+                for session in [Octo.edit-session]: Rectangle {
+                    if root.page == Page.fans && Octo.connected: FansPage {
+                        bench: root.bench;
+                        phase: root.phase;
+                    }
+                    if root.page == Page.sensors && Octo.connected: SensorsPage { }
+                    if root.page == Page.alarms && Octo.connected: AlarmsPage { }
+                    if root.page == Page.profiles && Octo.connected: ProfilesPage { }
+                    if root.page == Page.system && Octo.connected: SystemPage { }
+                    if root.page == Page.rgbpx && Octo.connected: RgbpxPage { }
                 }
-                if root.page == Page.sensors && Octo.connected: SensorsPage { }
-                if root.page == Page.alarms && Octo.connected: AlarmsPage { }
-                if root.page == Page.profiles && Octo.connected: ProfilesPage { }
-                if root.page == Page.system && Octo.connected: SystemPage { }
-                if root.page == Page.rgbpx && Octo.connected: RgbpxPage { }
                 if root.page == Page.overview: OverviewPage {
                     bench: root.bench;
                     phase: root.phase;

@@ -148,6 +148,13 @@ pub(crate) fn octo_changed_message() -> String {
     )
 }
 
+#[derive(PartialEq)]
+enum OctoBinding {
+    Waiting,
+    Seen(u64),
+    Refused,
+}
+
 pub struct Session {
     config: Config,
     config_path: Option<PathBuf>,
@@ -161,6 +168,8 @@ pub struct Session {
     )>,
     device: Option<Device>,
     octo_changed: Option<Instant>,
+    octo_connection: u64,
+    octo_clients: HashMap<u64, OctoBinding>,
     device_problem: Option<(String, ProblemKind)>,
     problems_noted: HashSet<(PathBuf, std::mem::Discriminant<ProblemKind>)>,
     listening: Listening,
@@ -607,6 +616,8 @@ impl Session {
             folders,
             device: None,
             octo_changed: None,
+            octo_connection: 0,
+            octo_clients: HashMap::new(),
             history: VecDeque::new(),
             scales: scales::Scales::default(),
             parked_saves: HashMap::new(),
@@ -1353,6 +1364,7 @@ impl Session {
     }
 
     pub fn left(&mut self, client: u64) {
+        self.octo_clients.remove(&client);
         self.reads.left(client);
         if self.page_values.remove(&client).is_some() {
             self.rediscover |= self.old_scale_listing_changes();
@@ -2915,6 +2927,12 @@ impl Session {
         self.home_assistant_connected();
         self.break_speed_runs();
         self.refresh_scales();
+        self.octo_connection += 1;
+        for binding in self.octo_clients.values_mut() {
+            if *binding == OctoBinding::Waiting {
+                *binding = OctoBinding::Seen(self.octo_connection);
+            }
+        }
         self.octo_changed = Some(Instant::now());
         Ok(self.device_events())
     }
@@ -2922,6 +2940,7 @@ impl Session {
     pub fn disconnected(&mut self) -> Vec<Event> {
         self.park_save();
         self.device = None;
+        self.octo_connection += 1;
         self.octo_changed = Some(Instant::now());
         self.screen = screen::Screen::default();
         self.sound = sound::Sound::default();
@@ -2932,7 +2951,10 @@ impl Session {
         self.break_speed_runs();
         self.refresh_scales();
         vec![
-            Event::Device { device: None },
+            Event::Device {
+                device: None,
+                connection: self.octo_connection,
+            },
             self.state_event(),
             self.scales_event(),
         ]
@@ -3053,7 +3075,10 @@ impl Session {
         let Some(device) = &self.device else {
             let mut events = vec![
                 self.state_event(),
-                Event::Device { device: None },
+                Event::Device {
+                    device: None,
+                    connection: self.octo_connection,
+                },
                 self.scales_event(),
             ];
             if let Some((message, kind)) = &self.device_problem {
@@ -3066,6 +3091,7 @@ impl Session {
         };
         vec![
             Event::Device {
+                connection: self.octo_connection,
                 device: Some(device.info.clone()),
             },
             Event::Settings {
@@ -3692,6 +3718,40 @@ impl Session {
         }
     }
 
+    fn first_octo(&mut self, client: u64) -> &OctoBinding {
+        self.octo_clients
+            .entry(client)
+            .or_insert(if self.device.is_some() {
+                OctoBinding::Seen(self.octo_connection)
+            } else {
+                OctoBinding::Waiting
+            })
+    }
+
+    fn use_octo(&mut self, client: u64, connection: u64, serial: Option<&str>) -> Outcome {
+        let current = self
+            .device
+            .as_ref()
+            .map(|device| device.info.serial.as_str());
+        if connection != self.octo_connection || serial != current {
+            if client != 0 {
+                self.octo_clients.insert(client, OctoBinding::Refused);
+            }
+            return Outcome::failed(Self::other_octo());
+        }
+        if client != 0 {
+            self.octo_clients
+                .insert(client, OctoBinding::Seen(connection));
+        }
+        Outcome::done(Vec::new())
+    }
+
+    fn other_octo() -> String {
+        tr(
+            "The OCTO connection changed. Reconnect to the service and check the device before retrying.",
+        )
+    }
+
     pub fn handle_from(
         &mut self,
         client: u64,
@@ -3700,12 +3760,22 @@ impl Session {
         queued: Option<Instant>,
         now: Instant,
     ) -> Outcome {
-        if queued.is_some_and(|at| self.octo_changed_since(at)) && self.targets_octo(&request) {
-            let message = octo_changed_message();
-            if client == 0 {
-                self.note(&message);
+        if self.targets_octo(&request) {
+            if queued.is_some_and(|at| self.octo_changed_since(at)) {
+                let message = octo_changed_message();
+                if client == 0 {
+                    self.note(&message);
+                }
+                return Outcome::failed(message);
             }
-            return Outcome::failed(message);
+            if client != 0 {
+                let current = self.octo_connection;
+                match self.first_octo(client) {
+                    OctoBinding::Waiting => {}
+                    OctoBinding::Seen(connection) if *connection == current => {}
+                    _ => return Outcome::failed(Self::other_octo()),
+                }
+            }
         }
         let mut outcome = self.answer_request(client, request, port, now);
         if let Some(event) = self.stop_unused_screen() {
@@ -3724,10 +3794,18 @@ impl Session {
         let held = port.is_some() && self.listening.pending();
         let port = port.filter(|_| !held);
         match request {
-            Request::Subscribe => Outcome {
-                broadcast: Vec::new(),
-                reply: self.snapshot(),
-            },
+            Request::Subscribe => {
+                if client != 0 {
+                    self.first_octo(client);
+                }
+                Outcome {
+                    broadcast: Vec::new(),
+                    reply: self.snapshot(),
+                }
+            }
+            Request::UseOcto { connection, serial } => {
+                self.use_octo(client, connection, serial.as_deref())
+            }
             Request::SetLeakshieldFeed { .. } => Outcome::failed(tr("No LEAKSHIELD is available.")),
             Request::ReadAquaeroSettings { .. }
             | Request::SetAquaeroMode { .. }
@@ -6837,6 +6915,99 @@ mod tests {
                 .iter()
                 .any(|(_, outcome)| outcome.reply.contains(&Event::Done))
         );
+    }
+
+    fn from_client(f: &mut Fixture, client: u64, request: Request) -> Vec<Event> {
+        let now = Instant::now();
+        f.session
+            .handle_from(client, request, Some(&mut f.port), Some(now), now)
+            .reply
+    }
+
+    fn subscribed_octo(f: &mut Fixture, client: u64) -> Request {
+        from_client(f, client, Request::Subscribe)
+            .into_iter()
+            .find_map(|event| {
+                if let Event::Device {
+                    connection,
+                    device: Some(info),
+                } = event
+                {
+                    Some(Request::UseOcto {
+                        connection,
+                        serial: Some(info.serial),
+                    })
+                } else {
+                    None
+                }
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn an_octo_edit_needs_the_connection_seen_by_that_client() {
+        for serial in ["12345-00042", "12345-00099"] {
+            let mut f = fixture();
+            let original = subscribed_octo(&mut f, 1);
+            assert_eq!(subscribed_octo(&mut f, 2), original);
+            let name = Request::SetName {
+                slot: "fan8".into(),
+                name: "Rear".into(),
+            };
+            f.session
+                .connected(
+                    &mut f.port,
+                    DeviceInfo {
+                        serial: serial.into(),
+                        ..octo()
+                    },
+                )
+                .unwrap();
+
+            let fresh = subscribed_octo(&mut f, 1);
+            let wrong = Request::UseOcto {
+                connection: f.session.octo_connection,
+                serial: Some("12345-00077".into()),
+            };
+            for request in [name.clone(), original, name.clone(), wrong, name.clone()] {
+                assert!(matches!(
+                    from_client(&mut f, 1, request).as_slice(),
+                    [Event::Failed { .. }]
+                ));
+            }
+            assert_eq!(from_client(&mut f, 1, fresh), [Event::Done]);
+            assert!(matches!(
+                from_client(&mut f, 2, name.clone()).as_slice(),
+                [Event::Failed { .. }]
+            ));
+            assert!(f.port.log.is_empty());
+            assert_eq!(from_client(&mut f, 1, name), [Event::Done]);
+            assert_eq!(f.port.log, ["write names", "save"]);
+        }
+    }
+
+    #[test]
+    fn a_client_waiting_for_its_first_octo_can_write_only_to_that_connection() {
+        let mut f = fixture();
+        f.session.disconnected();
+        from_client(&mut f, 1, Request::Subscribe);
+        f.session.connected(&mut f.port, octo()).unwrap();
+        assert_eq!(
+            from_client(&mut f, 1, set("fan8.power", 500)),
+            [Event::Done]
+        );
+        f.session.disconnected();
+        f.session.connected(&mut f.port, octo()).unwrap();
+        assert!(matches!(
+            from_client(&mut f, 1, set("fan8.power", 800)).as_slice(),
+            [Event::Failed { .. }]
+        ));
+        assert_eq!(fan8_power(&f.port), 500);
+        assert_eq!(
+            from_client(&mut f, 2, set("fan8.power", 800)),
+            [Event::Done]
+        );
+        assert_eq!(fan8_power(&f.port), 800);
     }
 
     #[test]

@@ -61,7 +61,7 @@ impl Seen {
             Event::Hello { version, .. } => self.version = Some(version),
             Event::HostSensors { sensors } => self.host = sensors,
             Event::SoftwareSensors { sources, .. } => self.fed_by = sources,
-            Event::Device { device } => {
+            Event::Device { device, .. } => {
                 if device.is_none() {
                     self.names = None;
                     self.description.clear();
@@ -236,7 +236,7 @@ pub fn screen(action: Option<ScreenAction>) -> CommandResult {
                     tr("Update and restart the Coldplate service to use screen lighting.").into(),
                 );
             }
-            Event::Device { device: None } => return Err(tr("No OCTO is connected.").into()),
+            Event::Device { device: None, .. } => return Err(tr("No OCTO is connected.").into()),
             Event::ScreenLighting {
                 areas,
                 sharing,
@@ -351,7 +351,7 @@ pub fn sound(wanted: &[String]) -> CommandResult {
                 settings =
                     hex::decode(&report).and_then(|report| Settings::from_report(&report).ok());
             }
-            Event::Device { device: None } => {
+            Event::Device { device: None, .. } => {
                 return Err(tr("No OCTO is connected.").into());
             }
             Event::SoundSources { sources, extra } => break (sources, extra),

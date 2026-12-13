@@ -115,7 +115,7 @@ impl Controller {
         self.send_pending();
         self.send(
             Request::CopyFanToProfiles { fan, confirmed },
-            Awaiting::Other,
+            Awaiting::OctoQuestion,
         );
     }
 
@@ -171,7 +171,10 @@ impl Controller {
 
     pub(super) fn forget_alarms(&mut self, alarms: u16, confirmed: bool) {
         self.send_pending();
-        self.send(Request::ForgetAlarms { alarms, confirmed }, Awaiting::Other);
+        self.send(
+            Request::ForgetAlarms { alarms, confirmed },
+            Awaiting::OctoQuestion,
+        );
     }
 
     pub(super) fn cancel_alarm_change(&mut self) {

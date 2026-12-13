@@ -12125,6 +12125,10 @@ msgstr ""
 msgid "The OCTO connection changed while this request was waiting. Check the device and try again."
 msgstr ""
 
+#: crates/coldplate-engine/src/session.rs
+msgid "The OCTO connection changed. Reconnect to the service and check the device before retrying."
+msgstr ""
+
 #. the title of a notification
 #: crates/coldplate-engine/src/session.rs
 msgid "The OCTO does not take software sensor values"
@@ -15417,6 +15421,10 @@ msgstr ""
 
 #: crates/coldplate-device/src/aquastream.rs
 msgid "Wait for the aquastream ULTIMATE to finish starting."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller.rs
+msgid "Wait for the service to report the connected devices, then try again."
 msgstr ""
 
 #: crates/coldplate-device/src/farbwerk_usb.rs
