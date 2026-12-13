@@ -410,7 +410,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 48;
+pub const PROTOCOL: u32 = 49;
+pub const QUADRO_EFFECT_COPY_SINCE: u32 = 49;
 pub const OCTO_CONNECTION_SINCE: u32 = 48;
 pub const QUADRO_EFFECTS_SINCE: u32 = 47;
 pub const QUADRO_SINGLE_COLOUR_SINCE: u32 = 46;

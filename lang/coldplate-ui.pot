@@ -2128,6 +2128,10 @@ msgstr ""
 msgid "Check the fan now. To review undo, repeat the command with {0} previous and no confirmation flags."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Check the range, thresholds and colours before duplicating this effect."
+msgstr ""
+
 #: crates/coldplate-ipc/src/highflow/lighting.rs
 msgid "Check the source range for LED controller {0}. The first value must be lower than the second."
 msgstr ""
@@ -2849,6 +2853,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate recognises this device. Its pages are still to be built."
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro/lighting.rs
+msgid "Coldplate removes LED controller {0} only while another controller holds the same effect."
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
@@ -4229,6 +4237,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Empty This Log"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Empty slot"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
@@ -6320,6 +6332,7 @@ msgid "Keep It"
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
+#: crates/coldplate-ipc/src/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Keep LED controller {0} within LEDs 1 to 90."
 msgstr ""
@@ -6442,6 +6455,10 @@ msgstr ""
 msgid "LED controller {0} does not hold a single colour that Coldplate can duplicate."
 msgstr ""
 
+#: crates/coldplate-ipc/src/quadro/lighting.rs
+msgid "LED controller {0} does not hold a switch or animation that Coldplate can duplicate."
+msgstr ""
+
 #: crates/coldplate-ipc/src/highflow/lighting.rs
 msgid "LED controller {0} extends past LED {1}. Reduce the number of LEDs or move the first LED."
 msgstr ""
@@ -6450,8 +6467,16 @@ msgstr ""
 msgid "LED controller {0} has an unsupported effect, source or setting. Coldplate will leave it unchanged."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "LED controller {0} holds the same effect, so either can be removed."
+msgstr ""
+
 #: crates/coldplate-ipc/src/quadro/lighting.rs
 msgid "LED controller {0} is not an empty slot. Choose a slot without stored settings."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "LED controller {0} keeps the same effect. This slot used LEDs {1}–{2}."
 msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/lighting.rs
@@ -6467,7 +6492,15 @@ msgid "LED controller {0} · Unused → Single colour"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "LED controller {0} · Unused → {1}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "LED controller {0} · {1}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "LED controller {0} · {1} → Unused"
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro/lighting.rs
@@ -6495,6 +6528,7 @@ msgid "LED {}"
 msgstr ""
 
 #: crates/coldplate-ipc/src/farbwerk.rs
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/ui/quadro-lighting.slint
 msgid "LEDs {0}–{1}"
 msgstr ""
@@ -8875,6 +8909,10 @@ msgstr ""
 msgid "Place"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Place the copy now. Change its other settings after saving."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Placed"
 msgstr ""
@@ -9881,6 +9919,10 @@ msgid "Remove"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Remove Effect"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Remove Single Colour"
 msgstr ""
 
@@ -10218,6 +10260,10 @@ msgstr ""
 msgid "Review and save to clear this slot, or discard the change to keep the colour."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Review and save to clear this slot, or discard the change to keep the effect."
+msgstr ""
+
 #: crates/coldplate-ipc/src/highflow.rs
 msgid "Review changes to each high flow NEXT page separately."
 msgstr ""
@@ -10366,6 +10412,10 @@ msgstr ""
 msgid "Runs its action \"{0}\""
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Same effect as LED controller {0} · LEDs {1}–{2}"
+msgstr ""
+
 #. a day of the week, shortened, like "Mon"
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Sat"
@@ -10436,6 +10486,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Save or discard your edits before adding, duplicating or removing a single colour."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Save or discard your edits before duplicating or removing an effect."
 msgstr ""
 
 #: crates/coldplate-ui/ui/log-pages.slint
@@ -14433,6 +14487,10 @@ msgstr ""
 msgid "To Front"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "To copy an effect here, select its controller and choose Duplicate to Controller {0}."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "To help choose what to test, Coldplate sends Aqua Computer models, system and app versions, package and session type to Cloudflare on first start and weekly. No serial numbers or readings are sent."
 msgstr ""
@@ -15063,6 +15121,11 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Update the Coldplate service to check readings and change alarms on this high flow NEXT."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro.rs
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Update the Coldplate service to duplicate or remove this effect."
 msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk.slint

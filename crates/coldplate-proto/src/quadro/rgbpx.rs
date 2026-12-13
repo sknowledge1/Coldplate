@@ -161,13 +161,19 @@ pub enum Lighting {
 impl Lighting {
     pub fn of(record: &LedRecord) -> Option<Self> {
         let lighting = Self::layout(record)?;
-        if lighting.animated()
-            && (record.led_count == 0
-                || i32::from(record.first_led) + i32::from(record.led_count) > STRIP_LEDS)
-        {
+        if lighting.animated() && !Self::on_strip(record) {
             return None;
         }
         Some(lighting)
+    }
+
+    fn on_strip(record: &LedRecord) -> bool {
+        record.led_count != 0
+            && i32::from(record.first_led) + i32::from(record.led_count) <= STRIP_LEDS
+    }
+
+    pub(super) fn for_copy(record: &LedRecord) -> Option<Self> {
+        Self::layout(record).filter(|effect| *effect != Self::Single && Self::on_strip(record))
     }
 
     fn layout(record: &LedRecord) -> Option<Self> {
@@ -344,6 +350,21 @@ impl Settings {
         let start = base(led);
         LedRecord::parse(&self.as_report()[start..start + LED_RECORD_LEN])
             .unwrap_or_else(|| LedRecord::removed(0))
+    }
+
+    pub fn twin(&self, led: LedController) -> Option<LedController> {
+        let record = self.led(led);
+        let effect = Lighting::for_copy(&record)?;
+        LedController::all().find(|&other| {
+            let copy = self.led(other);
+            other != led
+                && Lighting::for_copy(&copy) == Some(effect)
+                && LedRecord {
+                    first_led: record.first_led,
+                    led_count: record.led_count,
+                    ..copy
+                } == record
+        })
     }
 
     pub fn supports(&self, setting: Setting) -> bool {

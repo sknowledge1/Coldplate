@@ -105,6 +105,11 @@ fn quadro(body: &[u8]) {
                     colour: record.colours[0],
                 }),
             );
+            let _ = settings.twin(led);
+            let _ = settings.without_copy(led);
+            for from in quadro::LedController::all() {
+                let _ = settings.with_copy(led, from, record.first_led, record.led_count);
+            }
         }
         let all = quadro::Setting::all();
         for &setting in &all {
