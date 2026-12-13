@@ -495,6 +495,8 @@ fn read_round(nvml: &Nvml, cards: &[Card]) {
 impl Nvml {
     fn load() -> Option<Self> {
         // SAFETY: loading NVIDIA's library runs its initialisers, which is what
+        // every program using NVML does. The signatures below are those of
+        // nvml.h. Only the thread that loads it calls it.
         unsafe {
             let library = Library::new(LIBRARY_NAME).ok()?;
             let init: Init = *library.get(b"nvmlInit_v2\0").ok()?;
@@ -546,6 +548,7 @@ impl Nvml {
     fn cards(&self) -> Option<Vec<(u32, Handle, String)>> {
         let mut count: c_uint = 0;
         // SAFETY: the library is loaded and initialised while `self` lives;
+        // every pointer passed is to a live value of the type nvml.h states.
         if unsafe { (self.get_count)(&mut count) } != SUCCESS {
             return None;
         }
@@ -558,6 +561,7 @@ impl Nvml {
             }
             let mut buffer = [0 as c_char; NAME_BUFFER_LEN];
             // SAFETY: as above; the buffer holds NAME_BUFFER_LEN bytes, and its
+            // last byte is set to 0 before it is read as a C string.
             let name = unsafe {
                 if (self.get_name)(handle, buffer.as_mut_ptr(), NAME_BUFFER_LEN as c_uint)
                     == SUCCESS
@@ -581,6 +585,8 @@ impl Nvml {
         let missing = || io::Error::other("this NVIDIA library cannot report that");
         let mut number: c_uint = 0;
         // SAFETY: the handle came from this library instance, which `self`
+        // keeps loaded and initialised; every pointer passed is to a live
+        // value of the type nvml.h states for the call.
         let (result, hundredths) = unsafe {
             match reading {
                 Reading::Temperature => {
@@ -639,6 +645,7 @@ impl Nvml {
 impl Drop for Nvml {
     fn drop(&mut self) {
         // SAFETY: the library is still loaded (it is dropped after this) and
+        // was initialised when this value was created.
         unsafe { (self.shutdown)() };
     }
 }

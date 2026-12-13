@@ -56,6 +56,7 @@ impl Wayland {
             return None;
         };
         // SAFETY: the display belongs to the window toolkit's connection, which stays open for
+        // as long as the program runs.
         let backend = unsafe { Backend::from_foreign_display(display.display.as_ptr().cast()) };
         let connection = Connection::from_backend(backend);
         let (globals, mut queue) = registry_queue_init::<Events>(&connection).ok()?;
