@@ -34,7 +34,9 @@ use coldplate_ipc::{
     InputValue, LogSet, MailAccount, MqttAccount, OutputAction, Power, Press, ProblemKind, Request,
     SeenDevice, Unit, VirtualSensor,
 };
-use coldplate_proto::aquaero::{FanReading, Readings, Status as ReportStatus};
+use coldplate_proto::aquaero::{
+    FanReading, PUMP_COUNT, PumpReading, Readings, Status as ReportStatus,
+};
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::octo::{
     CONTROLLERS_PER_STRIP, CurvePoint, FIRST_STRIP_CHANNEL, Fan, FanMode, FanStatus, LedController,
@@ -500,6 +502,7 @@ fn aquaero_readings(status: ReportStatus, drift: f32, noise: &mut Noise) -> Read
         amplifiers: [None; 12],
         flows: [None; 14],
         fans: [None; 12],
+        pumps: [PumpReading::default(); PUMP_COUNT],
     };
     if status == AQUAERO_5_STATUS {
         readings.temperatures[0] = Some(wobble(2610.0, 35.0) as i16);
@@ -509,6 +512,11 @@ fn aquaero_readings(status: ReportStatus, drift: f32, noise: &mut Noise) -> Read
         readings.flows[0] = Some(wobble(815.0, 12.0) as u16);
         readings.fans[0] = fan(wobble(730.0, 20.0), 4000, 480, 210.0, 101.0);
         readings.fans[1] = fan(wobble(1420.0, 20.0), 8000, 960, 270.0, 259.0);
+        readings.pumps[1] = PumpReading {
+            rpm: Some(wobble(2290.0, 20.0) as u16),
+            voltage_centivolts: Some(1192),
+            current_milliamps: None,
+        };
         return readings;
     }
     readings.temperatures[0] = Some(wobble(3300.0, 30.0) as i16);
@@ -532,6 +540,11 @@ fn aquaero_readings(status: ReportStatus, drift: f32, noise: &mut Noise) -> Read
     readings.fans[2] = fan(wobble(1978.0, 30.0), 3000, 1183, 0.0, 0.0);
     readings.fans[3] = fan(wobble(1947.0, 30.0), 3000, 1184, 0.0, 0.0);
     readings.fans[6] = fan(wobble(1105.0, 20.0), 6800, 817, seventh, seventh * 0.817);
+    readings.pumps[0] = PumpReading {
+        rpm: Some(wobble(3140.0, 30.0) as u16),
+        voltage_centivolts: Some(1201),
+        current_milliamps: Some(wobble(583.0, 12.0) as u16),
+    };
     readings
 }
 

@@ -12,12 +12,12 @@ use coldplate_ipc::aquaero::{Snapshot, check_status};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{AquaeroStatus, Event, HostSensorInfo, Request};
 use coldplate_proto::aquaero::{
-    AMPLIFIER_COUNT, AQUABUS_SENSOR_COUNT, FAN_COUNT, FLOW_COUNT, Readings, SETTINGS_REPORT_LEN,
-    SOFTWARE_SENSOR_COUNT, Settings, SettingsError, Status, TEMPERATURE_COUNT, USB_PRODUCT_ID,
-    USB_VENDOR_ID, VIRTUAL_SENSOR_COUNT, check_writable, described_length,
+    AMPLIFIER_COUNT, AQUABUS_SENSOR_COUNT, FAN_COUNT, FLOW_COUNT, PUMP_COUNT, Readings,
+    SETTINGS_REPORT_LEN, SOFTWARE_SENSOR_COUNT, Settings, SettingsError, Status, TEMPERATURE_COUNT,
+    USB_PRODUCT_ID, USB_VENDOR_ID, VIRTUAL_SENSOR_COUNT, check_writable, described_length,
 };
 
-pub use crate::readings::{FanPart, Slot};
+pub use crate::readings::{FanPart, PumpPart, Slot};
 use crate::readings::{Source, SpeedInput, serial_id};
 use crate::reviews::{Requests, Review};
 
@@ -69,6 +69,9 @@ fn slots() -> impl Iterator<Item = Slot> {
         .chain((0..AMPLIFIER_COUNT).map(Slot::Amplifier))
         .chain((0..FLOW_COUNT).map(Slot::Flow))
         .chain((0..FAN_COUNT).flat_map(|i| FanPart::ALL.map(|part| Slot::Fan(i, part))))
+        .chain((0..PUMP_COUNT).flat_map(|i| {
+            [PumpPart::Speed, PumpPart::Voltage, PumpPart::Current].map(|part| Slot::Pump(i, part))
+        }))
 }
 
 pub fn slot(key: &str) -> Option<Slot> {
@@ -114,6 +117,15 @@ pub fn hundredths(readings: &Readings, slot: Slot) -> Option<i64> {
                 fan.power_centiwatts,
             ))
         }
+        Slot::Pump(index, PumpPart::Speed) => {
+            Some(i64::from(readings.pumps.get(index)?.rpm?) * 100)
+        }
+        Slot::Pump(index, PumpPart::Voltage) => {
+            readings.pumps.get(index)?.voltage_centivolts.map(i64::from)
+        }
+        Slot::Pump(index, PumpPart::Current) => {
+            Some(i64::from(readings.pumps.get(index)?.current_milliamps?) * 100)
+        }
         Slot::Supply | Slot::Firmware | Slot::Profile | Slot::Controller(_) => None,
     }
 }
@@ -121,7 +133,7 @@ pub fn hundredths(readings: &Readings, slot: Slot) -> Option<i64> {
 fn problem_line(problem: &str) -> String {
     // i18n: a line of the event log, also shown on an aquaero's page; {0} says what went wrong
     trf(
-        "Coldplate cannot read the aquaero's own sensors and fans: {0}. The kernel driver's readings of it are not affected.",
+        "Coldplate cannot read the aquaero's sensors, fans and aquabus pumps: {0}. The kernel driver's readings of it are not affected.",
         &[&problem],
     )
 }
@@ -145,7 +157,7 @@ impl State {
             // i18n: on an aquaero's page, where its readings would be
             Self::Waiting => tr("Coldplate is waiting for the aquaero's first status report."),
             // i18n: why the aquaero's own sensors cannot be read, after "Coldplate cannot read the
-            // i18n: aquaero's own sensors and fans:"
+            // i18n: aquaero's sensors, fans and aquabus pumps:"
             Self::NoInterface => problem_line(&tr(
                 "the aquaero is connected, but its USB interface 2, which carries its status report, has no hidraw node",
             )),
@@ -154,13 +166,13 @@ impl State {
             )),
             Self::Failed(problem) => problem_line(problem),
             // i18n: why the aquaero's own sensors cannot be read, after "Coldplate cannot read the
-            // i18n: aquaero's own sensors and fans:"
+            // i18n: aquaero's sensors, fans and aquabus pumps:"
             Self::Silent => problem_line(&tr("it sent no status report in the last 10 s")),
             // i18n: on an aquaero's page, where its readings would be
             Self::Monitor => tr("Update the Coldplate window to see readings from this aquaero."),
             // i18n: on an aquaero's page, where its readings would be
             Self::Off => tr(
-                "Reading the aquaero's own sensors and fans is switched off on the Service page.",
+                "Reading the aquaero's sensors, fans and aquabus pumps is switched off on the Service page.",
             ),
         }
     }
@@ -508,7 +520,10 @@ impl Followed {
         for &slot in &self.seen {
             let value = report.and_then(|r| hundredths(&r.readings, slot));
             values.push(value);
-            if let Slot::Fan(_, FanPart::Speed) = slot {
+            if matches!(
+                slot,
+                Slot::Fan(_, FanPart::Speed) | Slot::Pump(_, PumpPart::Speed)
+            ) {
                 let rpm = value
                     .filter(|_| fresh)
                     .and_then(|v| u32::try_from(v / 100).ok());

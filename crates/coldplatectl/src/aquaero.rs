@@ -53,7 +53,7 @@ pub struct Reader {
 #[derive(Subcommand)]
 pub enum Command {
     #[command(
-        about = "Print the temperatures, flows and fans the connected aquaero reports, each slot by its number and only when something is in it. Only reads"
+        about = "Print temperatures, flows, fans and aquabus pumps by slot number. Skip missing readings. Only reads"
     )]
     Status(Reader),
     #[command(
@@ -995,6 +995,23 @@ fn status(serial: Option<&str>) -> CommandResult {
                     &centi(f64::from(fan.power_centiwatts)),
                 ],
             );
+            writeln!(text, "{line}")?;
+        }
+    }
+    for (index, pump) in readings.pumps.iter().enumerate() {
+        let mut values = Vec::new();
+        if let Some(rpm) = pump.rpm {
+            values.push(format!("{rpm} rpm"));
+        }
+        if let Some(voltage) = pump.voltage_centivolts {
+            values.push(format!("{} V", centi(f64::from(voltage))));
+        }
+        if let Some(current) = pump.current_milliamps {
+            values.push(format!("{current} mA"));
+        }
+        if !values.is_empty() {
+            // i18n: printed by coldplatectl aquaero status; {0} is the slot number, {1} the available readings such as 3140 rpm, 12.01 V, 583 mA
+            let line = trf("Aquabus pump {0}: {1}", &[&(index + 1), &values.join(", ")]);
             writeln!(text, "{line}")?;
         }
     }
