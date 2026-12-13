@@ -52,7 +52,8 @@ For the OCTO. What each setting does on the device is measured in
 | QUADRO and aquaero | Expand a QUADRO for Sensors, Fans, RGBpx, Names and System. A short code tells several QUADROs apart. Find the same codes under “This computer”. Each family has a switch under Service → Hardware Monitoring. The kernel driver’s readings appear separately under Mainboard. |
 | aquaero → Sensors | Check local temperatures 1 to 8 and expansion temperatures 9 to 16. [Inputs 13 to 16](devices/aquaero-protocol.md#status-report-0x01) still need a hardware check. The page also shows software, virtual and aquabus sensors, fan amplifier temperatures and flows. Software and virtual sensors stay in °C even if you choose °F. The report does not distinguish temperatures from differences. A software sensor can show [its fallback](#running-alongside-other-fan-programs). Coldplate sends it no values. |
 | aquaero → Outputs | Compare live fan readings with the settings of outputs 1 to 4. Fans on the same controller share a row. Each fan has its own limits. A controller asking for 20 % can give 36 % at a fan limited to 20–100 %. |
-| aquaero → Controllers | Choose one of four curves to see its source, start temperature, graph and all 16 points. Use **Show** to check PID targets, two-point sources, presets and software sensor settings. A controller with no local outputs can still drive fans on aquabus. |
+| aquaero → Controllers | Choose one of four curves to see its source, start temperature, graph and all 16 points. Use **Show** to check PID targets, two-point sources, presets and software sensor settings. Each controller lists its assigned local outputs and aquabus slots. |
+| aquabus fan slots | In **Controllers**, choose **Show → aquabus fan slots**. Check the controller and temperature source for slots 5 to 12. Assignments stay visible even without a speed reading. They cannot tell you which device is attached. Compare with **Outputs → Live Readings**. An older service may list only local assignments. |
 | Reading aquaero settings | Opening Outputs or Controllers reads the settings once. Switching between them keeps the same settings. Choose **Read Again** after a change or profile switch. Losing live readings clears the settings. Only temperature inputs and expansion sensors use °F for settings. An older service may show only Outputs or live readings. |
 | Changing an aquaero fan mode | On **Outputs**, choose **Fan mode** and **Review Change**. Use output 4 on an aquaero 5 or outputs 1 to 4 on a 6. Speed regulation stays read-only. Check the serial number and wiring. DC can stop a PWM fan. Use only a compatible fan. Leave pump outputs alone. Avoid changes from other programs. |
 | Apply Mode | This still needs a hardware test. Coldplate backs up the settings in `before-write` and checks the full report after writing. It sends no save command. The mode may survive a power cut. Check the fan speed. If the result is uncertain, check cooling and choose **Read Again**. |
@@ -549,7 +550,7 @@ coldplatectl d5next --serial NUMBER fan FIELD=VALUE...|previous|original [--appl
 coldplatectl d5next --serial NUMBER lighting FIELD=VALUE...|previous|original [--apply CODE]
 coldplatectl d5next --serial NUMBER restore FILE --page sensors|fan|rgbpx [--apply CODE] [--confirm-fan]
 coldplatectl aquaero status|get|dump         # readings, output settings or raw reports
-coldplatectl aquaero controllers             # all stored curves, targets, sources, presets and software sensor settings
+coldplatectl aquaero controllers             # controllers, fan assignments, presets and software sensor settings
 coldplatectl aquaero set|speed               # choose PWM or DC, or request a speed
 coldplatectl leakshield [--serial NUMBER] status|feed|live
 ```

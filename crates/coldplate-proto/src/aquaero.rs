@@ -571,6 +571,7 @@ impl Settings {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Controls {
     pub outputs: [OutputControl; OUTPUT_COUNT],
+    pub aquabus: [Controller; 8],
     pub curves: [Curve; 4],
     pub targets: [Target; 8],
     pub two_point: [u16; 16],
@@ -625,7 +626,7 @@ pub enum Controller {
         start: Option<i16>,
     },
     None,
-    Unknown,
+    Unknown(u16),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -702,45 +703,46 @@ impl Settings {
                 timeout: self.word(block + 3),
             }
         });
+        let fan_block = |index: usize| FAN_BLOCK_START + index * FAN_BLOCK_LEN;
+        let controller = |id: u16| match id {
+            CONTROLLER_PID..CONTROLLER_TWO_POINT => {
+                let slot = id - CONTROLLER_PID;
+                let pid = targets[usize::from(slot)];
+                Controller::Pid {
+                    number: slot + 1,
+                    source: pid.source,
+                    target: pid.target,
+                }
+            }
+            CONTROLLER_TWO_POINT..CONTROLLER_CURVE => {
+                let slot = id - CONTROLLER_TWO_POINT;
+                Controller::TwoPoint {
+                    number: slot + 1,
+                    source: two_point[usize::from(slot)],
+                }
+            }
+            CONTROLLER_CURVE..CONTROLLER_PRESET => {
+                let slot = id - CONTROLLER_CURVE;
+                let curve = &curves[usize::from(slot)];
+                Controller::Curve {
+                    number: slot + 1,
+                    source: curve.source,
+                    start: curve.start,
+                }
+            }
+            CONTROLLER_PRESET..CONTROLLER_END => {
+                let slot = id - CONTROLLER_PRESET;
+                Controller::Preset {
+                    number: slot + 1,
+                    hundredths: presets[usize::from(slot)],
+                }
+            }
+            CONTROLLER_NONE => Controller::None,
+            _ => Controller::Unknown(id),
+        };
         let outputs = std::array::from_fn(|index| {
-            let block = FAN_BLOCK_START + index * FAN_BLOCK_LEN;
+            let block = fan_block(index);
             let id = self.word(block + CONTROLLER_OFFSET);
-            let controller = match id {
-                CONTROLLER_PID..CONTROLLER_TWO_POINT => {
-                    let slot = id - CONTROLLER_PID;
-                    let pid = targets[usize::from(slot)];
-                    Controller::Pid {
-                        number: slot + 1,
-                        source: pid.source,
-                        target: pid.target,
-                    }
-                }
-                CONTROLLER_TWO_POINT..CONTROLLER_CURVE => {
-                    let slot = id - CONTROLLER_TWO_POINT;
-                    Controller::TwoPoint {
-                        number: slot + 1,
-                        source: two_point[usize::from(slot)],
-                    }
-                }
-                CONTROLLER_CURVE..CONTROLLER_PRESET => {
-                    let slot = id - CONTROLLER_CURVE;
-                    let curve = &curves[usize::from(slot)];
-                    Controller::Curve {
-                        number: slot + 1,
-                        source: curve.source,
-                        start: curve.start,
-                    }
-                }
-                CONTROLLER_PRESET..CONTROLLER_END => {
-                    let slot = id - CONTROLLER_PRESET;
-                    Controller::Preset {
-                        number: slot + 1,
-                        hundredths: presets[usize::from(slot)],
-                    }
-                }
-                CONTROLLER_NONE => Controller::None,
-                _ => Controller::Unknown,
-            };
             OutputControl {
                 min_rpm: self.word(block),
                 max_rpm: self.word(block + 2),
@@ -750,11 +752,16 @@ impl Settings {
                 min_power: self.word(block + MIN_POWER_OFFSET),
                 max_power: self.word(block + MAX_POWER_OFFSET),
                 id,
-                controller,
+                controller: controller(id),
             }
+        });
+        let aquabus = std::array::from_fn(|index| {
+            let block = fan_block(OUTPUT_COUNT + index);
+            controller(self.word(block + CONTROLLER_OFFSET))
         });
         Some(Controls {
             outputs,
+            aquabus,
             curves,
             targets,
             two_point,
@@ -1031,17 +1038,24 @@ mod tests {
     }
 
     #[test]
-    fn issue_144_output_three_follows_software_sensor_one() {
+    fn issue_144_local_and_aquabus_fans_follow_their_controllers() {
         let mut report = vec![0; SETTINGS_REPORT_LEN];
         report[..3].copy_from_slice(&[0x0B, 0x04, 0xB0]);
         report[0x21C..0x21E].copy_from_slice(&[0x00, 0x5C]);
         report[0x230..0x232].copy_from_slice(&[0x00, 0x5D]);
         report[0x244..0x246].copy_from_slice(&[0x00, 0x40]);
         report[0x258..0x25A].copy_from_slice(&[0xFF, 0xFF]);
+        report[0x26C..0x26E].copy_from_slice(&[0x00, 0x59]);
+        report[0x280..0x282].copy_from_slice(&[0x00, 0x59]);
+        report[0x294..0x296].copy_from_slice(&[0x00, 0x59]);
+        report[0x2A8..0x2AA].copy_from_slice(&[0x00, 0x41]);
         report[0x59C..0x5A0].copy_from_slice(&[0x00, 0x10, 0x03, 0x20]);
+        report[0x5AC..0x5B0].copy_from_slice(&[0x00, 0x11, 0x05, 0x14]);
+        report[0x660..0x664].copy_from_slice(&[0x00, 0x15, 0x22, 0xF1]);
 
-        let settings = Settings::from_report(&report).unwrap();
-        let outputs = settings.controls().unwrap().outputs;
+        let controls = Settings::from_report(&report).unwrap().controls().unwrap();
+        let outputs = controls.outputs;
+        assert_eq!(outputs.map(|output| output.id), [0x5C, 0x5D, 0x40, 0xFFFF]);
         let Controller::Pid {
             number,
             source,
@@ -1056,6 +1070,20 @@ mod tests {
             Some(TemperatureSource::Software(1))
         );
         assert_eq!(target, Some(800));
+        let curve = Controller::Curve {
+            number: 2,
+            source: 0x15,
+            start: Some(8945),
+        };
+        assert_eq!(controls.aquabus[..3], [curve; 3]);
+        assert_eq!(
+            controls.aquabus[3],
+            Controller::Pid {
+                number: 2,
+                source: 0x11,
+                target: Some(1300),
+            }
+        );
     }
 
     #[test]

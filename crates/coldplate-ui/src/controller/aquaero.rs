@@ -162,14 +162,30 @@ fn controller_rows(snapshot: &Snapshot, fahrenheit: bool) -> Vec<AquaeroRow> {
     rows
 }
 
-fn local_outputs(snapshot: &Snapshot, follows: impl Fn(Control) -> bool) -> String {
-    let names: Vec<_> = snapshot
+fn assigned_outputs(snapshot: &Snapshot, follows: impl Fn(Control) -> bool) -> String {
+    let mut names: Vec<_> = snapshot
         .outputs
         .iter()
         .enumerate()
         .filter(|(_, o)| follows(o.control))
         .map(|(i, _)| trf("Fan {0}", &[&(i + 1)]))
         .collect();
+    if let Some(slots) = snapshot
+        .controllers
+        .as_ref()
+        .and_then(|bank| bank.aquabus.as_ref())
+    {
+        let assigned: Vec<_> = slots
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| follows(**c))
+            .map(|(i, _)| (i + 5).to_string())
+            .collect();
+        if !assigned.is_empty() {
+            // i18n: {0} lists fan slots, such as "5, 6, 7".
+            names.push(trf("aquabus {0}", &[&assigned.join(", ")]));
+        }
+    }
     if names.is_empty() {
         "—".into()
     } else {
@@ -189,7 +205,7 @@ fn stored_controllers(snapshot: &Snapshot, fahrenheit: bool) -> AquaeroSetup {
         .iter()
         .enumerate()
         .map(|(i, curve)| {
-            let outputs = local_outputs(
+            let outputs = assigned_outputs(
                 snapshot,
                 |c| matches!(c, Control::Curve {number, ..} if usize::from(number) == i + 1),
             );
@@ -219,6 +235,14 @@ fn stored_controllers(snapshot: &Snapshot, fahrenheit: bool) -> AquaeroSetup {
                 |o| matches!(o.control, Control::Curve {number, ..} if usize::from(number) == n),
             )
         })
+        .or_else(|| {
+            let slots = bank.aquabus.as_ref()?;
+            (1..=bank.curves.len()).position(|n| {
+                slots
+                    .iter()
+                    .any(|c| matches!(c, Control::Curve {number, ..} if usize::from(*number) == n))
+            })
+        })
         .or_else(|| bank.curves.iter().position(|c| c.source != u16::MAX))
         .unwrap_or(0);
     let targets = bank
@@ -226,7 +250,7 @@ fn stored_controllers(snapshot: &Snapshot, fahrenheit: bool) -> AquaeroSetup {
         .iter()
         .enumerate()
         .map(|(i, t)| {
-            let outputs = local_outputs(
+            let outputs = assigned_outputs(
                 snapshot,
                 |c| matches!(c, Control::Pid {number, ..} if usize::from(number) == i + 1),
             );
@@ -245,7 +269,7 @@ fn stored_controllers(snapshot: &Snapshot, fahrenheit: bool) -> AquaeroSetup {
         .iter()
         .enumerate()
         .map(|(i, &source)| {
-            let outputs = local_outputs(
+            let outputs = assigned_outputs(
                 snapshot,
                 |c| matches!(c, Control::TwoPoint {number, ..} if usize::from(number) == i + 1),
             );
@@ -260,7 +284,7 @@ fn stored_controllers(snapshot: &Snapshot, fahrenheit: bool) -> AquaeroSetup {
         .iter()
         .enumerate()
         .map(|(i, &power)| {
-            let outputs = local_outputs(
+            let outputs = assigned_outputs(
                 snapshot,
                 |c| matches!(c, Control::Preset {number, ..} if usize::from(number) == i + 1),
             );
@@ -282,7 +306,23 @@ fn stored_controllers(snapshot: &Snapshot, fahrenheit: bool) -> AquaeroSetup {
             )
         })
         .collect::<Vec<_>>();
+    let aquabus = bank
+        .aquabus
+        .iter()
+        .flatten()
+        .enumerate()
+        .map(|(i, &control)| {
+            let (name, source, setting) = control_info(control, fahrenheit);
+            let value = if control == Control::None {
+                "—".to_owned()
+            } else {
+                setting
+            };
+            row(trf("Fan {0}", &[&(i + 5)]), [name, source, value])
+        })
+        .collect::<Vec<_>>();
     AquaeroSetup {
+        aquabus: aquabus.as_slice().into(),
         first_curve: first as i32,
         curves: curves.as_slice().into(),
         targets: targets.as_slice().into(),
