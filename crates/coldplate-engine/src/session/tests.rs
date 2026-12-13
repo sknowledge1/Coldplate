@@ -104,6 +104,31 @@ impl Doer for FakeDoer {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+enum DeviceWrite {
+    Settings(Settings),
+    Names(Names),
+    Save,
+    SoftwareSensors([Option<SoftwareSensorValue>; SoftwareSensor::COUNT]),
+    Overrides([Override; OVERRIDE_CHANNELS]),
+    Screen(Box<[u8; coldplate_proto::octo::SCREEN_PACKET_LEN]>),
+    Sound([[u8; 4]; LedController::COUNT]),
+}
+
+impl DeviceWrite {
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::Settings(_) => "settings",
+            Self::Names(_) => "names",
+            Self::Save => "save",
+            Self::SoftwareSensors(_) => "software sensors",
+            Self::Overrides(_) => "overrides",
+            Self::Screen(_) => "screen",
+            Self::Sound(_) => "sound",
+        }
+    }
+}
+
 struct FakePort {
     settings: Settings,
     names: Names,
@@ -113,6 +138,9 @@ struct FakePort {
     overrides: Vec<[Override; OVERRIDE_CHANNELS]>,
     screen: Vec<[u8; coldplate_proto::octo::SCREEN_PACKET_LEN]>,
     sound: Vec<[[u8; 4]; LedController::COUNT]>,
+    writes: Vec<DeviceWrite>,
+    fail_software_sensors: bool,
+    fail_overrides: bool,
     fail_lighting: bool,
     fail_writes: bool,
     lose_answers: bool,
@@ -142,6 +170,9 @@ impl FakePort {
             overrides: Vec::new(),
             screen: Vec::new(),
             sound: Vec::new(),
+            writes: Vec::new(),
+            fail_software_sensors: false,
+            fail_overrides: false,
             fail_lighting: false,
             fail_writes: false,
             lose_answers: false,
@@ -169,6 +200,7 @@ impl Port for FakePort {
         }
         self.settings = settings.clone();
         self.log.push("write settings".into());
+        self.writes.push(DeviceWrite::Settings(settings.clone()));
         if self.unplug_after_settings {
             self.fail_reads = true;
             self.fail_names = true;
@@ -201,6 +233,7 @@ impl Port for FakePort {
         }
         self.names = names.clone();
         self.log.push("write names".into());
+        self.writes.push(DeviceWrite::Names(names.clone()));
         if self.lose_names_reply {
             return Err(DeviceError::Io(io::Error::other("name read-back failed")));
         }
@@ -212,6 +245,7 @@ impl Port for FakePort {
             return Err(DeviceError::Io(io::Error::other("the save failed")));
         }
         self.log.push("save".into());
+        self.writes.push(DeviceWrite::Save);
         Ok(())
     }
 
@@ -219,7 +253,13 @@ impl Port for FakePort {
         &mut self,
         values: &[Option<SoftwareSensorValue>; SoftwareSensor::COUNT],
     ) -> Result<(), DeviceError> {
+        if self.fail_software_sensors {
+            return Err(DeviceError::Io(io::Error::other(
+                "the sensor packet failed",
+            )));
+        }
         self.sent.push(*values);
+        self.writes.push(DeviceWrite::SoftwareSensors(*values));
         Ok(())
     }
 
@@ -227,7 +267,13 @@ impl Port for FakePort {
         &mut self,
         overrides: &[Override; OVERRIDE_CHANNELS],
     ) -> Result<(), DeviceError> {
+        if self.fail_overrides {
+            return Err(DeviceError::Io(io::Error::other(
+                "the override packet failed",
+            )));
+        }
         self.overrides.push(*overrides);
+        self.writes.push(DeviceWrite::Overrides(*overrides));
         Ok(())
     }
 
@@ -237,6 +283,7 @@ impl Port for FakePort {
         _timeout: std::time::Duration,
     ) -> Result<(), DeviceError> {
         self.screen.push(*packet);
+        self.writes.push(DeviceWrite::Screen(Box::new(*packet)));
         if self.fail_lighting {
             return Err(DeviceError::Io(io::Error::other("screen stalled")));
         }
@@ -244,6 +291,7 @@ impl Port for FakePort {
     }
     fn send_sound(&mut self, levels: &[[u8; 4]; LedController::COUNT]) -> Result<(), DeviceError> {
         self.sound.push(*levels);
+        self.writes.push(DeviceWrite::Sound(*levels));
         if self.fail_lighting {
             return Err(DeviceError::Io(io::Error::other("sound stalled")));
         }
@@ -590,4 +638,51 @@ fn listening(f: &mut Fixture, effects: &[(usize, Effect)]) {
             )
             .unwrap();
     }
+}
+
+fn written(port: &FakePort, kinds: &[&str]) -> Vec<&'static str> {
+    port.writes
+        .iter()
+        .map(DeviceWrite::kind)
+        .filter(|kind| kinds.contains(kind))
+        .collect()
+}
+
+fn boost() -> InputValue {
+    let mut high = InputControl::slider();
+    high.id = "high".into();
+    high.kind = coldplate_ipc::play::ControlKind::Button;
+    high.value = 50.0;
+    InputValue {
+        id: "boost".into(),
+        name: "Boost".into(),
+        active: true,
+        unit: Unit::Percent,
+        decimals: 0,
+        minimum: 0.0,
+        maximum: 100.0,
+        startup: 10.0,
+        restore: false,
+        controls: vec![InputControl::slider(), high],
+        icon: String::new(),
+    }
+}
+
+fn link_fan1_to_boost(f: &mut Fixture) {
+    let settings = FanOverride {
+        linked: true,
+        input_source: "host/input/boost".into(),
+        ..FanOverride::default()
+    };
+    assert_eq!(
+        handle(f, Request::SetOverride { fan: 1, settings }).reply,
+        [Event::Done]
+    );
+}
+
+fn fan1_offset_sent(f: &mut Fixture, time: u64, host: Vec<Option<i64>>) -> Option<i16> {
+    f.session
+        .sample(time, Some(&status_report()), host, Some(&mut f.port))
+        .unwrap();
+    f.port.overrides.last().map(|sent| sent[0].input_offset)
 }
