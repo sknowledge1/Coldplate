@@ -91,6 +91,7 @@ fuzz_target!(|text: &str| {
         let _ = names.get(slot);
     }
 
+    let _ = coldplate_proto::d5next::parse_offset(value);
     let _ = aquaero::OutputMode::from_key(text);
     let _ = octo::Effect::from_key(text);
     let _ = hex::decode(text);

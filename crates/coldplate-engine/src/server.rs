@@ -669,7 +669,7 @@ pub struct Service {
     quadros: crate::quadro::Watch,
     shields: crate::leakshield::Watch,
     pumps: crate::d5next::Watch,
-    pump_settings: crate::d5next::SettingsReader,
+    pump_settings: crate::d5next::SettingsWorker,
     highflow: crate::highflow::Watch,
     farbwerk: crate::farbwerk::Watch,
     work_begun: bool,
@@ -796,7 +796,7 @@ impl Service {
             quadros: crate::quadro::Watch::default(),
             shields: crate::leakshield::Watch::default(),
             pumps: crate::d5next::Watch::default(),
-            pump_settings: crate::d5next::SettingsReader::default(),
+            pump_settings: crate::d5next::SettingsWorker::default(),
             highflow: crate::highflow::Watch::default(),
             farbwerk: crate::farbwerk::Watch::default(),
             work_begun: false,
@@ -938,6 +938,7 @@ impl Service {
         self.quadros.finish();
         self.highflow.finish();
         self.farbwerk.finish();
+        self.pump_settings.finish();
         let port = self.port.as_mut().map(|port| port as &mut dyn Port);
         let exported = self.session.finish(port);
         self.storage_updates();
@@ -1685,8 +1686,25 @@ impl Service {
                 }
                 let settings = match &request {
                     Request::ReadD5NextSettings { serial, query } => {
-                        Some(self.pump_settings.read(client, serial.clone(), *query))
+                        Some(self.pump_settings.start(
+                            client,
+                            serial.clone(),
+                            *query,
+                            None,
+                            self.session.before_write(),
+                        ))
                     }
+                    Request::CalibrateD5Next {
+                        serial,
+                        query,
+                        edit,
+                    } => Some(self.pump_settings.start(
+                        client,
+                        serial.clone(),
+                        *query,
+                        Some(*edit),
+                        self.session.before_write(),
+                    )),
                     Request::Farbwerk360Settings {
                         serial,
                         query,

@@ -1,6 +1,6 @@
 import { App, D5Output, D5Readings, D5Setup, DeviceView, FanConfig, FanSetup } from "state.slint";
 import { Theme } from "theme.slint";
-import { Button, Panel, Units } from "widgets.slint";
+import { Button, NumberField, Panel, Units } from "widgets.slint";
 import { Curve } from "quadro-fans.slint";
 import { Reading, Gauge, Note } from "device-readings.slint";
 
@@ -22,7 +22,129 @@ component OutputPanel inherits Panel {
     }
 }
 
+export component CoolantCalibration inherits Panel {
+    in property <string> serial;
+    property <D5Setup> setup: App.d5-setup;
+    property <bool> ready: root.setup.firmware > 0 && !root.setup.reading;
+    title: @tr("Coolant Calibration");
+
+    pure function offset(value: int) -> string {
+        return "\{(value / 100).to-fixed(2)} K";
+    }
+
+    HorizontalLayout {
+        spacing: 10px;
+        Note {
+            horizontal-stretch: 1;
+            color: root.setup.problem != "" ? Theme.warning : Theme.text;
+            text: !App.can-calibrate-d5 ? @tr("Update the Coldplate service to calibrate this pump.")
+                : root.setup.saving ? @tr("Saving the offset and reading it back…")
+                : root.setup.reading ? @tr("Reading the D5 NEXT settings…")
+                : root.setup.problem != "" ? root.setup.problem
+                : root.ready ? @tr("D5 NEXT {0} · Firmware {1}", root.serial, root.setup.firmware) + " " + root.setup.firmware-note
+                : @tr("Correct the coolant temperature using a reference thermometer.");
+        }
+        if App.can-calibrate-d5 && !root.setup.review: Button {
+            text: root.ready || root.setup.problem != "" ? @tr("Read Again") : @tr("Calibrate…");
+            enabled: !root.setup.reading;
+            clicked => { App.read-d5(); }
+        }
+        if (root.ready || root.setup.problem != "") && !root.setup.review: Button {
+            text: @tr("Close");
+            clicked => { App.close-d5(); }
+        }
+    }
+    if root.ready: HorizontalLayout {
+        spacing: 12px;
+        Reading { label: @tr("Saved offset"); value: root.offset(root.setup.offset); }
+        if root.setup.has-coolant: Reading {
+            label: @tr("Coolant at last read");
+            value: "\{(Units.temperature(root.setup.coolant) / 100).to-fixed(2)} \{Units.temperature-unit}";
+        }
+        if root.setup.has-coolant && root.setup.draft != root.setup.offset: Reading {
+            label: @tr("Estimated after calibration");
+            value: "\{(Units.temperature(root.setup.coolant - root.setup.offset + root.setup.draft) / 100).to-fixed(2)} \{Units.temperature-unit}";
+        }
+    }
+    if root.ready && !root.setup.review: HorizontalLayout {
+        spacing: 8px;
+        Note { text: @tr("New offset"); }
+        NumberField {
+            width: 94px;
+            label: @tr("New offset");
+            unit: "K";
+            value: root.setup.draft;
+            minimum: -1500;
+            maximum: 1500;
+            scale: 100;
+            decimals: 2;
+            step: 10;
+            refuse-outside: true;
+            edited(value) => { App.draft-d5(value); }
+        }
+        Note { text: @tr("K (−15 to +15)"); color: Theme.text-dim; }
+        Button {
+            text: @tr("Reset to Zero");
+            enabled: root.setup.draft != 0;
+            clicked => { App.draft-d5(0); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Button {
+            text: @tr("Review Change");
+            enabled: root.setup.draft != root.setup.offset && root.setup.warning == "";
+            clicked => { App.review-d5(true); }
+        }
+    }
+    if root.ready && !root.setup.review && (root.setup.has-previous || root.setup.has-original): HorizontalLayout {
+        spacing: 8px;
+        if root.setup.has-previous: Button {
+            text: @tr("Use Previous ({})", root.offset(root.setup.previous));
+            enabled: root.setup.draft != root.setup.previous;
+            clicked => { App.draft-d5(root.setup.previous); }
+        }
+        if root.setup.has-original: Button {
+            text: @tr("Use Original ({})", root.offset(root.setup.original));
+            enabled: root.setup.draft != root.setup.original;
+            clicked => { App.draft-d5(root.setup.original); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    if root.ready && root.setup.saved: Note {
+        text: @tr("Saved and read back. Check cooling. To undo, choose the previous offset and review the change.");
+    }
+    if root.ready && root.setup.warning != "": Note { color: Theme.warning; text: root.setup.warning; }
+    if root.ready && !root.setup.has-alarms: Note { color: Theme.warning; text: @tr("The pump did not report its alarm state."); }
+    if root.ready && root.setup.review: Note {
+        text: @tr("Change the coolant offset from {0} to {1}? Coldplate will back up the settings first.", root.offset(root.setup.offset), root.offset(root.setup.draft));
+    }
+    if root.ready && root.setup.review: Note {
+        text: App.demo ? @tr("Only this simulated D5 NEXT will change.")
+            : @tr("Check every controller that uses this temperature, including an aquaero on aquabus. Stop other programs that change this pump first.");
+    }
+    if root.ready && root.setup.review: Note {
+        color: Theme.warning;
+        text: @tr("This can slow the pump or fan and change when alarms sound. Check cooling after saving.");
+    }
+    if root.ready && !App.demo: Note {
+        color: Theme.text-dim;
+        text: @tr("Calibration is untested on real hardware.") + "  https://github.com/sknowledge1/Coldplate/issues/60";
+    }
+    if root.ready && root.setup.review: HorizontalLayout {
+        spacing: 8px;
+        Rectangle { horizontal-stretch: 1; }
+        Button {
+            text: @tr("Cancel");
+            clicked => { App.review-d5(false); }
+        }
+        Button {
+            text: @tr("Save to Pump");
+            clicked => { App.save-d5(); }
+        }
+    }
+}
+
 export component PumpReadingsPage inherits VerticalLayout {
+    in property <string> serial;
     property <D5Readings> data: App.d5-readings;
     spacing: Theme.panel-gap;
 
@@ -34,6 +156,8 @@ export component PumpReadingsPage inherits VerticalLayout {
             Reading { label: @tr("Flow"); value: root.data.flow; prominent: true; }
         }
     }
+
+    CoolantCalibration { serial: root.serial; }
 
     HorizontalLayout {
         spacing: Theme.panel-gap;

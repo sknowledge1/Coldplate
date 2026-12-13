@@ -51,6 +51,8 @@ For the OCTO. What each setting does on the device is measured in
 | Quick View | Search for a device or reading. Select a value to chart the last ten minutes. The chart extends below zero for negative readings such as a drop in pressure. |
 | QUADRO and aquaero | Expand a QUADRO for Sensors, Fans, RGBpx, Names and System. An aquaero has Sensors, Outputs and Device Details. A short code tells several QUADROs apart. Find the same codes under “This computer”. Each family has a switch under Service → Hardware Monitoring. The kernel driver’s readings appear separately under Mainboard. |
 | D5 NEXT → Sensors | Compare pump and fan speed, output, voltage, current and power. The bars show output from 0 to 100%. The page also shows coolant temperature, flow, both supplies and eight software sensors. A missing reading differs from zero. The alarm word needs a longer report. Its bit meanings still need confirmation. |
+| D5 NEXT → Sensors → Calibrate | Compare the coolant with a reference thermometer. Enter the total correction in kelvin, from −15 to +15. One kelvin changes the reading by one degree Celsius. Check the estimate and serial under **Review Change**. **Save to Pump** can slow the pump or fan and change when alarms sound. Check cooling. |
+| Undo a D5 NEXT calibration | **Use Previous** needs the settings from the last change. **Use Original** selects the first offset saved for this pump and firmware. **Reset to Zero** removes the correction. Each needs review and a save. After an unconfirmed save, check cooling and choose **Read Again**. |
 | LEAKSHIELD → Sensors | The bar runs from minimum to maximum pressure. The line marks the target. If the limits do not fit the readings, only the numbers appear. Reservoir fill is the amount divided by capacity. The received pump speed and flow come from the computer. |
 | D5 NEXT → Pump or Fan | Compare the saved mode with live speed and output. Each page shows the preset, target, limits, fallback and all 16 curve points. The source number is known. Its meaning needs confirmation. A stored curve can be present even in preset mode. |
 | D5 NEXT → Alarms | The live alarm word shows what the pump reports now. The saved mask records alarm choices. The page lists six bits with possible meanings. They differ from those of the live word. The coolant offset is a temperature difference. The limit is a temperature. |
@@ -113,7 +115,7 @@ Service page shows whether the service runs, and Stop there ends it.
 | OCTO | Backup files the Windows software accepts: their hash is of unknown derivation. |
 | QUADRO | Adding LED controllers, changing effects or the number of thresholds, device profile switching, non-temperature feeds and manual aquabus addressing. |
 | aquaero 5 and 6 | Pages for its settings. Setting an output's power. Controllers, alarms, device profiles, lighting, the display, the aquabus setup, restoring its settings, feeding its software sensors. |
-| D5 NEXT | Changing settings, lighting, the display, device profiles and feeding its software sensors. |
+| D5 NEXT | Changing pump or fan controls, alarms, lighting, the display, device profiles and feeding its software sensors. |
 | high flow NEXT | The window leaves sound and screen effects and software sensor sources alone. Device profiles and feeding its software sensors are missing. |
 | farbwerk 360 | Adding or removing controllers, range length, layer order, data sources, device profiles, the flow sensor and feeding software sensors. |
 | LEAKSHIELD | The bytes for its mode, actions, alarms, display, lighting and backups are unknown. |
@@ -528,6 +530,7 @@ coldplatectl quadro [--serial NUMBER] status|get|set|name|feed|dump|restore
 coldplatectl highflow [--serial NUMBER] status|get|set|name|dump|restore|reset-volume
 coldplatectl farbwerk360 [--serial NUMBER] status|get|set|dump|restore
 coldplatectl d5next [--serial NUMBER] status|get|dump  # only reads
+coldplatectl d5next --serial NUMBER calibrate OFFSET|previous|original [--apply CODE]
 coldplatectl aquaero status|get|set|speed    # status reads sensors and fans; set switches PWM or DC; speed is not stored
 coldplatectl leakshield [--serial NUMBER] status|feed|live
 ```
@@ -548,6 +551,7 @@ coldplatectl leakshield [--serial NUMBER] status|feed|live
 | farbwerk 360 | Choose the serial from Device Details when several are connected. `farbwerk360 get rgbpx` lists the settings. The first output and LED are 0 on the command line and 1 in the window. See the [effect parameters](devices/farbwerk360-protocol.md#effects). |
 | farbwerk 360 backups | `farbwerk360 dump FOLDER` saves the raw reports and `farbwerk360-settings.json`. Preview this file or one from Device Details with `farbwerk360 restore FILE`. Choose `--page sensors` or `--page rgbpx`. Add `--apply` to write that page. A raw `feature-03.bin` restores the whole report. |
 | farbwerk 360 offsets | `farbwerk360 get sensor` lists the four offsets in °C. Use `farbwerk360 set sensor1.offset=-0.25` to change just the first. To change an offset with `set` or `restore`, the old and new values must both be within ±15 °C. |
+| D5 NEXT calibration | Use `d5next --serial NUMBER calibrate -0.25` to preview a correction of −0.25 °C. Use `previous` or `original` in place of the number to preview a restore. Repeat with `--apply CODE` from the preview to back up, save and read back. This needs service protocol 27. |
 | D5 NEXT | `status` prints readings. `get` lists settings. `dump FOLDER` saves both reports. Coldplate refuses a report whose serial differs from USB. |
 | aquaero | Switching an output to DC needs `--force`, since a pump or fan that needs PWM can stop. `speed` needs `--unrecorded`, since Coldplate has no recording of the command. Below 100 % it also needs `--force`: an output may drive a pump. |
 | LEAKSHIELD live readings | `leakshield --serial NUMBER live` lists the sources and shows the last send. Preview with `live --pump ID --flow ID` or just one source. Add `--apply` to start. Use `live --stop --apply` to stop. This needs service protocol 25 and a reported firmware of 1000 or later. |

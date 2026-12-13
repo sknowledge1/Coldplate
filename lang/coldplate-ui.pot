@@ -1382,14 +1382,28 @@ msgstr ""
 msgid "CSV Log File"
 msgstr ""
 
+#. coldplatectl d5next --serial NUMBER is a command.
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Calibrate the coolant temperature on Sensors. Use coldplatectl d5next --serial NUMBER with status for readings, get for settings or dump to save the reports."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Calibrate…"
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Calibration changes can affect fans. Review the affected outputs before saving."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Calibration is untested on real hardware."
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/profiles-page.slint
 #: crates/coldplate-ui/ui/system-page.slint
@@ -1633,6 +1647,10 @@ msgstr ""
 msgid "Change the colour"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Change the coolant offset from {0} to {1}? Coldplate will back up the settings first."
+msgstr ""
+
 #. a screen reader's name for the button "Change…" beside a chosen value; {} is the setting
 #: crates/coldplate-ui/ui/props.slint
 msgid "Change {}"
@@ -1720,12 +1738,20 @@ msgstr ""
 msgid "Check Coldplate’s service state"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Check every controller that uses this temperature, including an aquaero on aquabus. Stop other programs that change this pump first."
+msgstr ""
+
 #: crates/coldplate-ui/src/update.rs
 msgid "Check for Updates"
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Check how this firmware interprets flow before relying on it for cooling."
+msgstr ""
+
+#: crates/coldplate-ipc/src/d5next.rs
+msgid "Check the D5 NEXT alarms before calibrating the coolant sensor."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/screen.rs
@@ -1812,6 +1838,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "Choose a controller for fan {0}."
+msgstr ""
+
+#: crates/coldplate-proto/src/d5next.rs
+msgid "Choose a coolant offset from −15.00 to 15.00 °C."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -1978,6 +2008,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/overview-page.slint
 #: crates/coldplate-ui/ui/play-pages.slint
@@ -2150,10 +2181,6 @@ msgstr ""
 msgid "Coldplate has no reading from the OCTO yet."
 msgstr ""
 
-#: crates/coldplate-engine/src/d5next.rs
-msgid "Coldplate is already reading this D5 NEXT. Try again shortly."
-msgstr ""
-
 #. why the OCTO cannot be used, after "No OCTO can be used right now:"; {0} is "AppImage" or "Flatpak"
 #: crates/coldplate-ipc/src/package.rs
 msgid "Coldplate is already running as the {0}"
@@ -2273,11 +2300,6 @@ msgstr ""
 #. a line of the event log; {0} is a device node such as /dev/hidraw3, {1} says why Coldplate sends the device nothing
 #: crates/coldplate-engine/src/session.rs
 msgid "Coldplate only listens to the OCTO at {0}: {1}."
-msgstr ""
-
-#. coldplatectl d5next --serial NUMBER is a command.
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "Coldplate only reads this pump. Use coldplatectl d5next --serial NUMBER with status for readings, get for settings or dump to save the reports."
 msgstr ""
 
 #. on an aquaero's page, where its readings would be
@@ -2634,6 +2656,10 @@ msgstr ""
 msgid "Coolant"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Coolant Calibration"
+msgstr ""
+
 #: crates/coldplate-ui/src/demo.rs
 msgid "Coolant Temperature"
 msgstr ""
@@ -2644,6 +2670,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Coolant and Alarms"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Coolant at last read"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
@@ -2724,6 +2754,10 @@ msgstr ""
 msgid "Cores (Average)"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Correct the coolant temperature using a reference thermometer."
+msgstr ""
+
 #. by how many percent the reading of the flow sensor is corrected
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/highflow.slint
@@ -2742,6 +2776,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Cosine"
+msgstr ""
+
+#: crates/coldplate-engine/src/d5next.rs
+msgid "Could not back up the D5 NEXT settings. Nothing was written. {0}"
 msgstr ""
 
 #. {0} is the device profile number, {1} is the error
@@ -2884,6 +2922,10 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "D reset time"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "D5 NEXT {0} · Firmware {1}"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
@@ -3480,6 +3522,10 @@ msgstr ""
 #. the category of an output action, and the level of a line in the logs
 #: crates/coldplate-ipc/src/play.rs
 msgid "Error"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Estimated after calibration"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -5156,6 +5202,10 @@ msgstr ""
 msgid "June"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "K (−15 to +15)"
+msgstr ""
+
 #. a button: leave the device with the settings it has now
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app.slint
@@ -6172,6 +6222,10 @@ msgstr ""
 msgid "New chart"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "New offset"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "New password"
 msgstr ""
@@ -6766,6 +6820,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/apply.rs
 msgid "Only the settings changed."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Only this simulated D5 NEXT will change."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -7820,6 +7878,11 @@ msgstr ""
 msgid "Read again after changes elsewhere. A backup contains the last settings read and the device serial number."
 msgstr ""
 
+#: crates/coldplate-ipc/src/d5next.rs
+#: crates/coldplate-ui/src/demo.rs
+msgid "Read the D5 NEXT settings again."
+msgstr ""
+
 #: crates/coldplate-ui/src/demo/controller.rs
 msgid "Read the QUADRO names again before applying a change."
 msgstr ""
@@ -8133,6 +8196,10 @@ msgstr ""
 msgid "Reset time"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Reset to Zero"
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Resetting the counter and checking the next readings…"
 msgstr ""
@@ -8203,6 +8270,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
 msgid "Review Alarms"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Review Change"
 msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk.slint
@@ -8415,7 +8486,15 @@ msgid "Save the last settings and names read from this meter. The file includes 
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
+msgid "Save to Pump"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
 msgid "Saved Settings"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Saved and read back. Check cooling. To undo, choose the previous offset and review the change."
 msgstr ""
 
 #: crates/coldplate-ui/src/pages/model.rs
@@ -8426,9 +8505,17 @@ msgstr ""
 msgid "Saved mode"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Saved offset"
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Saved source: {}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Saving the offset and reading it back…"
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -9758,12 +9845,25 @@ msgstr ""
 msgid "The Coldplate service {0} of the Flatpak is running."
 msgstr ""
 
+#: crates/coldplate-ipc/src/d5next.rs
+msgid "The D5 NEXT already has this offset."
+msgstr ""
+
 #: crates/coldplate-engine/src/d5next.rs
 msgid "The D5 NEXT changed or disconnected. Read its settings again."
 msgstr ""
 
 #: crates/coldplate-engine/src/d5next.rs
 msgid "The D5 NEXT has no hidraw device file."
+msgstr ""
+
+#: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplate-ui/src/controller/d5next.rs
+msgid "The D5 NEXT save is unconfirmed. Check cooling and read the pump again before making another change."
+msgstr ""
+
+#: crates/coldplate-device/src/d5next.rs
+msgid "The D5 NEXT settings read back differ from the write."
 msgstr ""
 
 #. {0} is a date and time, {1} the file of the AppImage
@@ -10112,6 +10212,10 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "The controller's 0 to 100 % is spread over the range between the minimum and the maximum power."
+msgstr ""
+
+#: crates/coldplate-ipc/src/d5next.rs
+msgid "The coolant has reached the D5 NEXT alarm limit. Check cooling before calibrating."
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -10684,6 +10788,10 @@ msgstr ""
 msgid "The port has to be between {0} and {1}."
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "The pump did not report its alarm state."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "The reading is outside its limits."
 msgstr ""
@@ -10963,6 +11071,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/alarms.rs
 msgid "The stored alarm number is invalid."
+msgstr ""
+
+#: crates/coldplate-proto/src/d5next.rs
+msgid "The stored coolant offset is outside the known range. Coldplate could not restore it."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-sensors.slint
@@ -11248,6 +11360,10 @@ msgstr ""
 msgid "Thickness"
 msgstr ""
 
+#: crates/coldplate-engine/src/d5next.rs
+msgid "This D5 NEXT is busy. Wait for it to finish and read it again."
+msgstr ""
+
 #. the heading of a notice at the start
 #: crates/coldplate-ui/src/choice.rs
 msgid "This Flatpak May Not Reach the Settings Folder"
@@ -11352,6 +11468,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "This build has no telemetry server. It keeps your choice for later."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "This can slow the pump or fan and change when alarms sound. Check cooling after saving."
 msgstr ""
 
 #. the heading of a question before an alarm setting is changed; the reasons follow
@@ -11462,6 +11582,10 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "This minimum is below {0} %. At low powers it depends on the fan or pump what happens: some stop, others run at full power. A power is a PWM duty, not a pump speed."
+msgstr ""
+
+#: crates/coldplate-ipc/src/d5next.rs
+msgid "This offset could trigger the D5 NEXT coolant alarm. Choose a smaller offset."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
@@ -12062,6 +12186,10 @@ msgstr ""
 msgid "Update the Coldplate service to calibrate this high flow NEXT."
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Update the Coldplate service to calibrate this pump."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Update the Coldplate service to change QUADRO lighting."
@@ -12141,6 +12269,14 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/alarms-page.slint
 msgid "Upper limit"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Use Original ({})"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Use Previous ({})"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -12347,6 +12483,10 @@ msgstr ""
 msgid "Wait before running, s"
 msgstr ""
 
+#: crates/coldplate-ipc/src/d5next.rs
+msgid "Wait for a coolant temperature before calibrating the D5 NEXT."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/recovery.rs
 msgid "Wait for a full OCTO status report before reviewing the state."
 msgstr ""
@@ -12365,6 +12505,7 @@ msgid "Wait for readings from this QUADRO before adding an overview page."
 msgstr ""
 
 #: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplate-ipc/src/d5next.rs
 msgid "Wait for the D5 NEXT to finish starting."
 msgstr ""
 

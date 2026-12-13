@@ -431,6 +431,8 @@ pub struct Device {
     folder: PathBuf,
     quadros: Vec<controller::Quadro>,
     farbwerk: farbwerk::Device,
+    pump: coldplate_ipc::d5next::Snapshot,
+    pump_read: Option<u32>,
     highflow: highflow::Meter,
     leak_feed: coldplate_engine::leakshield::Feeder,
     shield: coldplate_proto::leakshield::Status,
@@ -597,7 +599,7 @@ fn demo_pump_settings() -> coldplate_ipc::d5next::Snapshot {
     }
     seal_report(&mut bytes);
     let settings = Settings::from_report(&bytes).expect("sealed demo report");
-    coldplate_ipc::d5next::Snapshot::new(demo_pump().firmware, &settings)
+    coldplate_ipc::d5next::Snapshot::new(&demo_pump(), &settings)
 }
 
 fn demo_shield() -> coldplate_proto::leakshield::Status {
@@ -1163,6 +1165,8 @@ impl Device {
                 .map(controller::Quadro::new)
                 .collect(),
             farbwerk: farbwerk::Device::new(),
+            pump: demo_pump_settings(),
+            pump_read: None,
             highflow: highflow::Meter::new(),
             leak_feed: Default::default(),
             shield: demo_shield(),
@@ -1215,13 +1219,41 @@ impl Device {
         self.handle(Request::SetService { settings });
     }
 
+    fn calibrate_pump(
+        &mut self,
+        edit: coldplate_ipc::d5next::Calibration,
+    ) -> Result<coldplate_ipc::d5next::Snapshot, String> {
+        if self.pump_read != Some(edit.read) {
+            return Err(tr("Read the D5 NEXT settings again."));
+        }
+        let next = self.pump.calibrated(edit.offset)?;
+        let before = self
+            .pump
+            .current()
+            .ok_or_else(|| tr("Read the D5 NEXT settings again."))?
+            .coolant_correction_centidegrees();
+        self.pump.original.get_or_insert(before);
+        self.pump.previous = Some(before);
+        self.pump.coolant = self.pump.coolant.map(|c| c + edit.offset - before);
+        self.pump.settings = coldplate_ipc::hex::encode(next.as_report());
+        Ok(self.pump.clone())
+    }
+
     pub fn handle(&mut self, request: Request) -> Vec<Event> {
-        if let Request::ReadD5NextSettings { serial, query } = request {
-            let result = if serial == LINUX_DEVICES[1].1 {
-                Ok(demo_pump_settings())
-            } else {
+        if let Request::ReadD5NextSettings { ref serial, query }
+        | Request::CalibrateD5Next {
+            ref serial, query, ..
+        } = request
+        {
+            let serial = serial.clone();
+            let result = if serial != LINUX_DEVICES[1].1 {
                 Err(tr("No matching D5 NEXT is connected."))
+            } else if let Request::CalibrateD5Next { edit, .. } = request {
+                self.calibrate_pump(edit)
+            } else {
+                Ok(self.pump.clone())
             };
+            self.pump_read = result.is_ok().then_some(query);
             return vec![
                 Event::Done,
                 Event::D5NextSettings {
@@ -1563,7 +1595,9 @@ impl Device {
                 self.shield.flow_decilitres_per_hour = None;
             }
             host.extend(coldplate_engine::leakshield::values(Some(&self.shield)));
-            host.extend(coldplate_engine::d5next::values(Some(&demo_pump())));
+            let mut pump = demo_pump();
+            pump.coolant_centidegrees = self.pump.coolant;
+            host.extend(coldplate_engine::d5next::values(Some(&pump)));
         }
         host.extend(clock);
         self.session.speed_inputs(

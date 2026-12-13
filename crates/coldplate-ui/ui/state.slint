@@ -447,6 +447,19 @@ export struct FanSetup {
 }
 
 export struct D5Setup {
+    saving: bool,
+    saved: bool,
+    draft: int,
+    review: bool,
+    coolant: int,
+    has-coolant: bool,
+    has-alarms: bool,
+    previous: int,
+    has-previous: bool,
+    original: int,
+    has-original: bool,
+    warning: string,
+    firmware-note: string,
     reading: bool,
     problem: string,
     firmware: int,
@@ -690,6 +703,11 @@ export global App {
     in property <bool> can-read-d5;
     in property <D5Setup> d5-setup;
     callback read-d5();
+    in property <bool> can-calibrate-d5;
+    callback draft-d5(int);
+    callback review-d5(bool);
+    callback save-d5();
+    callback close-d5();
     in property <D5Readings> d5-readings;
     in property <LeakReadings> leak-readings;
     in property <bool> can-feed-leak;

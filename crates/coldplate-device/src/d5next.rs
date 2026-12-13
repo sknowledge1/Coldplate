@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 use coldplate_i18n::tr;
 
 use coldplate_proto::d5next::{
-    ReportError, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID, Settings, Status,
-    USB_PRODUCT_ID, USB_VENDOR_ID,
+    ReportError, SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID, Settings,
+    Status, USB_PRODUCT_ID, USB_VENDOR_ID,
 };
 
 use crate::hidraw::{self, Hidraw};
@@ -100,6 +100,12 @@ impl D5Next {
         })
     }
 
+    pub fn open_read_write(path: impl Into<PathBuf>) -> io::Result<Self> {
+        let hid = Hidraw::open_read_write(path)?;
+        hid.hold()?;
+        Ok(Self { hid })
+    }
+
     pub fn path(&self) -> &Path {
         self.hid.path()
     }
@@ -116,6 +122,18 @@ impl D5Next {
         Err(Error::NoStatus)
     }
 
+    pub fn fresh_status_report(&mut self, timeout: Duration) -> Result<Vec<u8>, Error> {
+        let until = Instant::now() + timeout;
+        while let Some(left) = until.checked_duration_since(Instant::now()) {
+            match self.hid.read_input_report(Duration::ZERO)? {
+                None => return self.read_status_report(left),
+                Some(report) if report.is_empty() => break,
+                Some(_) => {}
+            }
+        }
+        Err(Error::NoStatus)
+    }
+
     pub fn read_status(&mut self, timeout: Duration) -> Result<Status, Error> {
         Status::parse(&self.read_status_report(timeout)?).map_err(Error::Report)
     }
@@ -124,6 +142,21 @@ impl D5Next {
         Ok(self
             .hid
             .get_feature_report(SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN)?)
+    }
+
+    pub fn write_settings(&self, settings: &Settings) -> Result<(), Error> {
+        self.hid.set_feature_report(settings.as_report())?;
+        if self.read_settings()? != *settings {
+            return Err(io::Error::other(tr(
+                "The D5 NEXT settings read back differ from the write.",
+            ))
+            .into());
+        }
+        Ok(())
+    }
+
+    pub fn save(&self) -> io::Result<()> {
+        self.hid.set_feature_report(&SAVE_REPORT)
     }
 
     pub fn read_settings(&self) -> Result<Settings, Error> {

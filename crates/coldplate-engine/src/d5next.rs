@@ -1,12 +1,17 @@
-use std::sync::Arc;
+use std::fs;
+use std::path::Path;
+use std::sync::{Arc, Weak};
+use std::thread;
 use std::time::Duration;
 
 use coldplate_device::d5next::D5Next;
 use coldplate_device::hidraw::{self, Found};
-use coldplate_ipc::d5next::Snapshot;
-use coldplate_ipc::i18n::{tr, tr_later};
+use coldplate_ipc::d5next::{Calibration, Snapshot};
+use coldplate_ipc::i18n::{tr, tr_later, trf};
 use coldplate_ipc::{Event, HostSensorInfo, Unit};
-use coldplate_proto::d5next::{SOFTWARE_SENSOR_COUNT, STATUS_REPORT_ID, Status, USB_PRODUCT_ID};
+use coldplate_proto::d5next::{
+    SOFTWARE_SENSOR_COUNT, STATUS_REPORT_ID, Settings, Status, USB_PRODUCT_ID,
+};
 
 use crate::readings::{Slot, Source, SpeedInput};
 use crate::reviews::{Requests, Review};
@@ -212,48 +217,43 @@ fn changed() -> String {
 }
 
 #[derive(Default)]
-pub(crate) struct SettingsReader {
+pub(crate) struct SettingsWorker {
     requests: Requests<Snapshot>,
     awake: Arc<()>,
 }
 
-impl SettingsReader {
-    pub fn read(&mut self, client: u64, serial: String, query: u32) -> Result<(), String> {
+impl SettingsWorker {
+    pub fn start(
+        &mut self,
+        client: u64,
+        serial: String,
+        query: u32,
+        edit: Option<Calibration>,
+        folder: &Path,
+    ) -> Result<(), String> {
         if self.requests.busy(&serial) {
             return Err(tr(
-                "Coldplate is already reading this D5 NEXT. Try again shortly.",
+                "This D5 NEXT is busy. Wait for it to finish and read it again.",
             ));
         }
         let found = D5Next::selected(Some(&serial))?;
+        let review = self.requests.reviews.remove(&(client, serial.clone()));
+        let write = if let Some(edit) = edit {
+            let (_, old) = review
+                .filter(|(read, old)| *read == edit.read && old.found == found)
+                .ok_or_else(changed)?;
+            let after = old.snapshot.calibrated(edit.offset)?;
+            self.requests.reviews.retain(|(_, s), _| *s != serial);
+            Some((old.snapshot, after))
+        } else {
+            None
+        };
         let awake = Arc::downgrade(&self.awake);
-        self.requests.start(client, serial, query, false, move || {
-            let node = found
-                .node
-                .as_ref()
-                .ok_or_else(|| tr("The D5 NEXT has no hidraw device file."))?;
-            let mut device = D5Next::open_read_only(node).map_err(|e| {
-                hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly)
-            })?;
-            let report = device
-                .read_status_report(Duration::from_secs(3))
-                .map_err(|e| e.to_string())?;
-            let status = Status::decode(&report, &found.serial)?;
-            let same = || {
-                awake.strong_count() > 0
-                    && D5Next::selected(Some(&found.serial)).as_ref() == Ok(&found)
-            };
-            if !same() {
-                return Err(changed());
-            }
-            let settings = device.read_settings().map_err(|e| e.to_string())?;
-            if !same() {
-                return Err(changed());
-            }
-            Ok(Review {
-                found,
-                snapshot: Snapshot::new(status.firmware, &settings),
+        let folder = folder.to_owned();
+        self.requests
+            .start(client, serial, query, write.is_some(), move || {
+                run(found, awake, &folder, write)
             })
-        })
     }
 
     pub fn answers(&mut self) -> Vec<(u64, Event)> {
@@ -266,9 +266,8 @@ impl SettingsReader {
                 result,
             },
             changed,
-            changed,
+            uncertain,
         );
-        self.requests.reviews.clear();
         answers
     }
 
@@ -278,5 +277,160 @@ impl SettingsReader {
 
     pub fn invalidate(&mut self) {
         self.awake = Arc::new(());
+        self.requests.reviews.clear();
+    }
+
+    pub fn finish(&mut self) {
+        self.requests.finish();
+    }
+}
+
+fn uncertain() -> String {
+    tr(
+        "The D5 NEXT save is unconfirmed. Check cooling and read the pump again before making another change.",
+    )
+}
+
+fn read(
+    device: &mut D5Next,
+    found: &Found,
+    awake: &Weak<()>,
+) -> Result<(Status, Settings), String> {
+    let report = device
+        .fresh_status_report(Duration::from_secs(3))
+        .map_err(|e| e.to_string())?;
+    let status = Status::decode(&report, &found.serial)?;
+    let same =
+        || awake.strong_count() > 0 && D5Next::selected(Some(&found.serial)).as_ref() == Ok(found);
+    if !same() {
+        return Err(changed());
+    }
+    let settings = device.read_settings().map_err(|e| e.to_string())?;
+    if !same() {
+        return Err(changed());
+    }
+    Ok((status, settings))
+}
+
+fn previous(bytes: &[u8], current: &Settings) -> Option<i16> {
+    let (before, after) = bytes.split_at_checked(current.as_report().len())?;
+    if after != current.as_report() {
+        return None;
+    }
+    let old = Settings::from_report(before).ok()?;
+    let offset = old.coolant_correction_centidegrees();
+    (current.with_offset(offset).ok()? == old).then_some(offset)
+}
+
+fn keep(folder: &Path, name: &str, before: &Settings, after: &Settings) -> std::io::Result<()> {
+    use crate::profiles::{keep_found, write_whole};
+    keep_found(folder, name, before.as_report())?;
+    let dir = folder.join(name);
+    let original = dir.join("original.bin");
+    if !original.try_exists()? {
+        write_whole(&original, before.as_report())?;
+    }
+    Settings::from_report(&fs::read(original)?).map_err(std::io::Error::other)?;
+    let pair = [before.as_report(), after.as_report()].concat();
+    write_whole(&dir.join("last.pending"), &pair)
+}
+
+fn run(
+    found: Found,
+    awake: Weak<()>,
+    folder: &Path,
+    write: Option<(Snapshot, Settings)>,
+) -> Result<Review<Snapshot>, String> {
+    let node = found
+        .node
+        .as_ref()
+        .ok_or_else(|| tr("The D5 NEXT has no hidraw device file."))?;
+    let mut device = if write.is_some() {
+        D5Next::open_read_write(node)
+    } else {
+        D5Next::open_read_only(node)
+    }
+    .map_err(|e| hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly))?;
+    let (status, current) = read(&mut device, &found, &awake)?;
+    let name = format!("d5next-{}-{}", found.serial, status.firmware);
+    let dir = folder.join(&name);
+    let path = dir.join("last.bin");
+    let (status, current) = if let Some((review, after)) = write {
+        let check = |live: &Status, actual: &Settings, expected: &Settings| {
+            if live.firmware != review.firmware
+                || live.power_cycles != review.power_cycles
+                || actual != expected
+            {
+                return Err(changed());
+            }
+            Ok(())
+        };
+        let before = review.current().ok_or_else(changed)?;
+        check(&status, &current, &before)?;
+        let offset = after.coolant_correction_centidegrees();
+        Snapshot::new(&status, &current).calibrated(offset)?;
+        keep(folder, &name, &before, &after).map_err(|e| {
+            trf(
+                "Could not back up the D5 NEXT settings. Nothing was written. {0}",
+                &[&e],
+            )
+        })?;
+        let (live, actual) = read(&mut device, &found, &awake)?;
+        check(&live, &actual, &before)?;
+        Snapshot::new(&live, &actual).calibrated(offset)?;
+        device
+            .write_settings(&after)
+            .map_err(|e| format!("{} {e}", uncertain()))?;
+        fs::rename(dir.join("last.pending"), &path).map_err(|e| format!("{} {e}", uncertain()))?;
+        thread::sleep(coldplate_device::octo::SAVE_DELAY);
+        let verify = |device: &mut D5Next| {
+            let (live, actual) = read(device, &found, &awake).map_err(|_| uncertain())?;
+            check(&live, &actual, &after).map_err(|_| uncertain())?;
+            Snapshot::new(&live, &actual)
+                .check_coolant(&actual)
+                .map_err(|e| format!("{} {e}", uncertain()))?;
+            Ok::<_, String>((live, actual))
+        };
+        verify(&mut device)?;
+        device.save().map_err(|e| format!("{} {e}", uncertain()))?;
+        verify(&mut device)?
+    } else {
+        (status, current)
+    };
+    let mut snapshot = Snapshot::new(&status, &current);
+    snapshot.previous = [path, dir.join("last.pending")]
+        .into_iter()
+        .find_map(|path| previous(&fs::read(path).ok()?, &current));
+    snapshot.original = fs::read(dir.join("original.bin"))
+        .ok()
+        .and_then(|bytes| Settings::from_report(&bytes).ok())
+        .map(|old| old.coolant_correction_centidegrees());
+    Ok(Review { found, snapshot })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use coldplate_proto::checksum::seal_report;
+    use coldplate_proto::d5next::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
+
+    #[test]
+    fn undo_only_offers_the_offset_from_a_matching_pair_of_reports() {
+        let mut report = [0; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        seal_report(&mut report);
+        let before = Settings::from_report(&report)
+            .unwrap()
+            .with_offset(-45)
+            .unwrap();
+        let after = before.with_offset(100).unwrap();
+        let mut pair = [before.as_report(), after.as_report()].concat();
+        assert_eq!(previous(&pair, &after), Some(-45));
+        assert_eq!(previous(&pair, &before), None);
+        assert_eq!(previous(&pair[..40], &after), None);
+        pair[300] ^= 8;
+        assert_eq!(previous(&pair, &after), None);
+        seal_report(&mut pair[..SETTINGS_REPORT_LEN]);
+        assert_eq!(previous(&pair, &after), None);
     }
 }

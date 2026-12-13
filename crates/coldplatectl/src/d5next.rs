@@ -1,11 +1,14 @@
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use clap::Subcommand;
 use coldplate_device::d5next::{D5Next, Error};
 use coldplate_device::hidraw;
 use coldplate_i18n::trf;
+use coldplate_ipc::d5next::Calibration;
+use coldplate_ipc::{Event, Request, write_message};
 use coldplate_proto::d5next::{
     Channel, FIRMWARE_OFFSET, STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN, Settings, Status,
 };
@@ -26,8 +29,16 @@ const HEARD: listen::Heard = listen::Heard {
 pub enum Command {
     /// Print the current readings of the connected D5 NEXT. Only reads
     Status,
-    /// Print the settings stored on the D5 NEXT. Only reads; Coldplate
-    /// cannot change them
+    /// Preview a coolant offset. Saving needs --serial, the service and the preview code
+    Calibrate {
+        /// New offset in °C (-15.00 to 15.00), previous or original
+        #[arg(allow_negative_numbers = true)]
+        offset: String,
+        /// Save this change on the pump after reviewing the preview
+        #[arg(long, value_name = "CODE")]
+        apply: Option<String>,
+    },
+    /// Print the settings stored on the D5 NEXT. Only reads
     Get {
         /// Only print entries whose name contains this text
         filter: Option<String>,
@@ -41,6 +52,9 @@ pub enum Command {
 }
 
 pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
+    if let Command::Calibrate { offset, apply } = command {
+        return calibrate(serial, &offset, apply.as_deref());
+    }
     let found = D5Next::selected(serial)?;
     let node = found
         .node
@@ -71,7 +85,118 @@ pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
         Command::Status => show_status(&device, &Status::parse(&report.ok_or(Error::NoStatus)?)?),
         Command::Get { filter } => get(&device, filter.as_deref()),
         Command::Dump { dir } => dump(&device, &report.ok_or(Error::NoStatus)?, &dir),
+        Command::Calibrate { .. } => unreachable!(),
     }
+}
+
+fn calibrate(serial: Option<&str>, text: &str, apply: Option<&str>) -> CommandResult {
+    let serial = serial.ok_or("select the D5 NEXT with --serial NUMBER before calibrate")?;
+    let mut service = crate::service()?.ok_or("start the Coldplate service first")?;
+    write_message(&mut service.writer, &Request::Subscribe)?;
+    let until = Instant::now() + crate::SERVICE_TIMEOUT;
+    loop {
+        match service.next(until)? {
+            Event::Hello { protocol, .. }
+                if protocol < coldplate_ipc::D5_NEXT_CALIBRATION_SINCE =>
+            {
+                return Err("update the Coldplate service to calibrate a D5 NEXT".into());
+            }
+            Event::Hello { .. } => break,
+            Event::Failed { message } => return Err(crate::refusal(&message)),
+            _ => {}
+        }
+    }
+    let mut request = |query, edit| -> Result<_, Box<dyn std::error::Error>> {
+        let serial = serial.to_owned();
+        let request = match edit {
+            None => Request::ReadD5NextSettings {
+                serial: serial.clone(),
+                query,
+            },
+            Some(edit) => Request::CalibrateD5Next {
+                serial: serial.clone(),
+                query,
+                edit,
+            },
+        };
+        write_message(&mut service.writer, &request)?;
+        let until = Instant::now() + Duration::from_secs(30);
+        loop {
+            match service.next(until) {
+                Ok(Event::D5NextSettings {
+                    serial: target,
+                    query: q,
+                    result,
+                }) if target == serial && q == query => {
+                    return result.map_err(|e| crate::refusal(&e));
+                }
+                Ok(Event::Failed { message }) => return Err(crate::refusal(&message)),
+                Ok(_) => {}
+                Err(e) if edit.is_some() => {
+                    return Err(format!(
+                        "D5 NEXT save unconfirmed. Check cooling and read the pump again. {e}"
+                    )
+                    .into());
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    };
+    let state = request(1, None)?;
+    let current = state.current().ok_or("invalid D5 NEXT settings")?;
+    let offset = match text {
+        "previous" => state
+            .previous
+            .ok_or("no previous offset matches this pump and its current settings")?,
+        "original" => state
+            .original
+            .ok_or("no original offset saved for this pump and firmware")?,
+        _ => coldplate_proto::d5next::parse_offset(text)?,
+    };
+    let next = state.calibrated(offset)?;
+    let old = current.coolant_correction_centidegrees();
+    let coolant = state.coolant.ok_or("no coolant reading")?;
+    let predicted = i32::from(coolant) - i32::from(old) + i32::from(offset);
+    let fingerprint = format!(
+        "{serial}:{}:{}:{}:{offset}",
+        state.firmware, state.power_cycles, state.settings
+    );
+    let code = format!("{:08x}", coldplate_ipc::short_hash(&fingerprint));
+    let mut preview = format!(
+        "D5 NEXT {serial}, firmware {}{}\nCoolant offset {} → {} °C\nCoolant {} → about {} °C\n",
+        state.firmware,
+        firmware_note(&versions::D5_NEXT, state.firmware),
+        centi(old),
+        centi(offset),
+        centi(coolant),
+        centi(predicted)
+    );
+    if state.alarms.is_none() {
+        preview.push_str("The pump did not report its alarm state.\n");
+    }
+    preview.push_str("Untested on hardware. This can slow the pump or fan and change when alarms sound. Check cooling and any controller using this sensor.\n");
+    if apply.is_none() {
+        writeln!(
+            preview,
+            "Nothing written. To back up and save this offset, repeat the command with --apply {code}."
+        )?;
+        return print(&preview);
+    }
+    if apply != Some(&code) {
+        return Err(
+            "the D5 NEXT preview code does not match. Review the change again without --apply"
+                .into(),
+        );
+    }
+    print(&preview)?;
+    let answer = request(2, Some(Calibration { read: 1, offset }))?;
+    if answer.firmware != state.firmware
+        || answer.power_cycles != state.power_cycles
+        || answer.current() != Some(next)
+    {
+        return Err("D5 NEXT save unconfirmed. Check cooling and read the pump again".into());
+    }
+    print("Backed up, saved and read back. Use calibrate previous to review undoing this change.\n")
 }
 
 fn centi(raw: impl Into<i32>) -> String {

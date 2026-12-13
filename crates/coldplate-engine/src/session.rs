@@ -3629,7 +3629,9 @@ impl Session {
                 reply: self.snapshot(),
             },
             Request::SetLeakshieldFeed { .. } => Outcome::failed(tr("No LEAKSHIELD is available.")),
-            Request::ReadD5NextSettings { .. } => Outcome::failed(tr("No D5 NEXT is available.")),
+            Request::ReadD5NextSettings { .. } | Request::CalibrateD5Next { .. } => {
+                Outcome::failed(tr("No D5 NEXT is available."))
+            }
             Request::Farbwerk360Settings { .. } => {
                 Outcome::failed(tr("No farbwerk 360 is available."))
             }

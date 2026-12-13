@@ -5,7 +5,7 @@ use std::fmt;
 
 use coldplate_i18n::{tr, trf, trn};
 
-use crate::checksum::report_checksum_is_valid;
+use crate::checksum::{report_checksum_is_valid, seal_report};
 
 pub const USB_VENDOR_ID: u16 = 0x0c70;
 pub const USB_PRODUCT_ID: u16 = 0xf00e;
@@ -15,6 +15,8 @@ pub const STATUS_REPORT_MIN_LEN: usize = 118;
 
 pub const SETTINGS_REPORT_ID: u8 = 0x03;
 pub const SETTINGS_REPORT_LEN: usize = 809;
+pub const SAVE_REPORT: [u8; 11] = crate::octo::SAVE_REPORT;
+pub const OFFSET_LIMIT: i16 = 1500;
 
 pub const SOFTWARE_SENSOR_COUNT: usize = 8;
 pub const CURVE_POINTS: usize = 16;
@@ -359,6 +361,18 @@ pub struct Settings {
     report: Vec<u8>,
 }
 
+pub fn parse_offset(text: &str) -> Result<i16, String> {
+    let raw = crate::octo::parse_decimal(text, 2).map_err(|e| e.to_string())?;
+    checked_offset(raw)
+}
+
+fn checked_offset(raw: i32) -> Result<i16, String> {
+    i16::try_from(raw)
+        .ok()
+        .filter(|n| (-OFFSET_LIMIT..=OFFSET_LIMIT).contains(n))
+        .ok_or_else(|| tr("Choose a coolant offset from −15.00 to 15.00 °C."))
+}
+
 impl Settings {
     pub fn from_report(report: &[u8]) -> Result<Self, ReportError> {
         check_report(report, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN)?;
@@ -376,6 +390,17 @@ impl Settings {
 
     pub fn coolant_correction_centidegrees(&self) -> i16 {
         i16_at(&self.report, COOLANT_CORRECTION_OFFSET)
+    }
+
+    pub fn with_offset(&self, value: i16) -> Result<Self, String> {
+        checked_offset(value.into())?;
+        checked_offset(self.coolant_correction_centidegrees().into())
+            .map_err(|_| tr("The stored coolant offset is outside the known range. Coldplate could not restore it."))?;
+        let mut next = self.clone();
+        next.report[COOLANT_CORRECTION_OFFSET..COOLANT_CORRECTION_OFFSET + 2]
+            .copy_from_slice(&value.to_be_bytes());
+        seal_report(&mut next.report);
+        Ok(next)
     }
 
     pub fn alarm_enable(&self) -> u16 {
@@ -415,5 +440,42 @@ impl Settings {
                 centipercent: u16_at(report, base + CONTROL_CURVE_POWERS + 2 * i),
             }),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn changing_the_offset_only_replaces_the_signed_word_and_checksum() {
+        let mut report = [0xab; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[0x2d..0x2f].copy_from_slice(&(-25_i16).to_be_bytes());
+        seal_report(&mut report);
+        let original = Settings::from_report(&report).unwrap();
+        for (text, value) in [("-15.00", -1500_i16), ("0", 0), ("15", 1500), ("-0.01", -1)] {
+            let changed = original.with_offset(parse_offset(text).unwrap()).unwrap();
+            let mut expected = report;
+            expected[0x2d..0x2f].copy_from_slice(&value.to_be_bytes());
+            seal_report(&mut expected);
+            assert_eq!(changed.as_report(), expected);
+            assert_eq!(changed.with_offset(-25).unwrap(), original);
+        }
+        for invalid in ["-15.01", "15.01", "1.001", "655.36", "NaN"] {
+            assert!(parse_offset(invalid).is_err());
+        }
+        for bad in [-1501_i16, 1501, i16::MIN, i16::MAX] {
+            assert!(original.with_offset(bad).is_err());
+            report[0x2d..0x2f].copy_from_slice(&bad.to_be_bytes());
+            seal_report(&mut report);
+            assert!(
+                Settings::from_report(&report)
+                    .unwrap()
+                    .with_offset(0)
+                    .is_err()
+            );
+        }
+        assert_eq!(SAVE_REPORT, [2, 0, 0, 0, 2, 0, 0, 0, 0, 0x34, 0xc6]);
     }
 }
