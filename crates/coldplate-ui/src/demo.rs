@@ -1075,11 +1075,12 @@ impl Device {
         if let Request::HighFlowSettings {
             serial,
             query,
+            with_names,
             edit,
         } = request
         {
             let result = if serial == LINUX_DEVICES[2].1 {
-                self.highflow.answer(query, edit)
+                self.highflow.answer(query, with_names, edit)
             } else {
                 Err(tr("No high flow NEXT is available."))
             };

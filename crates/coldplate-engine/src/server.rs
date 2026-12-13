@@ -1621,6 +1621,7 @@ impl Service {
                 if let Request::HighFlowSettings {
                     serial,
                     query,
+                    with_names,
                     edit,
                 } = request
                 {
@@ -1628,6 +1629,7 @@ impl Service {
                         client,
                         serial,
                         query,
+                        with_names,
                         edit,
                         self.session.before_write(),
                     );

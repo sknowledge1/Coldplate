@@ -1100,7 +1100,7 @@ export component OtherDevicePage inherits Rectangle {
     }
 
     PageScroll {
-        if (App.other-view != DeviceView.details || root.device.quadro) && !root.showing && ((App.other-view != DeviceView.display && App.other-view != DeviceView.alarms) || !App.service-connected): Panel {
+        if (App.other-view != DeviceView.details || root.device.quadro) && !root.showing && ((App.other-view != DeviceView.display && App.other-view != DeviceView.alarms && !(root.device.highflow && App.other-view == DeviceView.names)) || !App.service-connected): Panel {
             title: root.device.name;
             Label {
                 text: !App.service-connected ? @tr("Waiting for the Coldplate service.")
@@ -1192,13 +1192,13 @@ export component OtherDevicePage inherits Rectangle {
             }
         }
 
-        if root.device.highflow && (App.other-view == DeviceView.sensors || App.other-view == DeviceView.display || App.other-view == DeviceView.alarms || App.other-view == DeviceView.rgbpx) && App.service-connected: HighFlowSetup { }
+        if root.device.highflow && (App.other-view == DeviceView.sensors || App.other-view == DeviceView.display || App.other-view == DeviceView.alarms || App.other-view == DeviceView.rgbpx || App.other-view == DeviceView.names) && App.service-connected: HighFlowSetup { }
 
         if App.other-view == DeviceView.details: Panel {
             title: root.device.quadro ? @tr("Device Details") : root.device.name;
             if root.device.highflow: Label {
                 text: !App.can-calibrate-flow ? @tr("Update the Coldplate service to change the settings of this high flow NEXT.") :
-                    @tr("Use Sensors for calibration, Alarms for limits and actions, Display for pages and units, and RGBpx for lighting.");
+                    @tr("Use Sensors for calibration, Alarms for limits and actions, Display for pages and units, RGBpx for lighting and Names for channel labels.");
             }
             if !root.device.quadro && !root.device.highflow: Label {
                 text: root.readable ? @tr("This page is read-only.") : @tr("Coldplate recognises this device. Its pages are still to be built.");

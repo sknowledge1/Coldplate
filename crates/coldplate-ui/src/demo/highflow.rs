@@ -1,16 +1,18 @@
-use coldplate_ipc::highflow::{Edit, Snapshot, samples};
-use coldplate_ipc::i18n::tr;
+use coldplate_ipc::highflow::{Change, Snapshot, names, samples};
+use coldplate_ipc::i18n::{tr, tr_later};
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::highflow::{
-    Alarm, CalibrationPoint, Chart, Page, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Setting,
-    Settings, Status, alarms_firing_at_once,
+    Alarm, CalibrationPoint, Chart, NAMES_REPORT_ID, NAMES_REPORT_LEN, Names, Page,
+    SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Setting, Settings, Status, alarms_firing_at_once,
 };
 use coldplate_proto::octo::{Effect, Hsv, LED_RECORD_LEN, LedRecord, Temperature};
 
 pub(super) struct Meter {
     settings: Settings,
     previous: Option<Settings>,
-    read: Option<u32>,
+    names: Names,
+    previous_names: Option<Names>,
+    read: Option<(u32, bool)>,
 }
 
 impl Meter {
@@ -85,9 +87,35 @@ impl Meter {
         settings
             .set(Setting::WaterQualityZeroAt, 1651)
             .expect("empty point");
+        let mut bytes = [0; NAMES_REPORT_LEN];
+        bytes[0] = NAMES_REPORT_ID;
+        seal_report(&mut bytes);
+        let mut names = Names::from_report(&bytes).expect("made-up high flow NEXT names");
+        for (slot, name) in [
+            ("internal", tr_later("Loop inlet")),
+            ("external", tr_later("Room")),
+            ("flow", tr_later("Main loop")),
+            ("conductivity", tr_later("Coolant")),
+            ("power", tr_later("Radiator")),
+            ("volume", tr_later("Total")),
+            ("water-quality", tr_later("Water")),
+            ("led1", tr_later("Case")),
+            ("led2", tr_later("Reservoir")),
+            ("led7", tr_later("Meter")),
+            ("soft1", tr_later("CPU")),
+            ("soft2", tr_later("GPU")),
+        ] {
+            let slot = slot.parse().expect("known meter channel");
+            names
+                .set(slot, &tr(name))
+                .or_else(|_| names.set(slot, name))
+                .expect("valid meter name");
+        }
         Self {
             settings,
             previous: None,
+            names,
+            previous_names: None,
             read: None,
         }
     }
@@ -104,25 +132,48 @@ impl Meter {
         }
     }
 
-    pub fn answer(&mut self, query: u32, edit: Option<Edit>) -> Result<Snapshot, String> {
+    pub fn answer(
+        &mut self,
+        query: u32,
+        with_names: bool,
+        edit: Option<Change>,
+    ) -> Result<Snapshot, String> {
+        let include = with_names || matches!(edit, Some(Change::Names(_)));
         if let Some(edit) = edit {
-            if self.read.take() != Some(edit.read) {
+            if self.read.take().is_none_or(|(q, had_names)| {
+                q != edit.read() || (!had_names && matches!(edit, Change::Names(_)))
+            }) {
                 return Err(tr(
                     "The high flow NEXT or its settings changed. Read the device again and review the change.",
                 ));
             }
-            let status = self.status();
-            let after = edit.approved(&self.settings, Some(&samples(&status)))?;
-            if !alarms_firing_at_once(&self.settings, &after, &status).is_empty() {
-                return Err(tr(
-                    "The new calibration could trigger an alarm or the reading is missing. Nothing was written.",
-                ));
+            match edit {
+                Change::Names(edit) => {
+                    let after = names::renamed(&self.names, &edit.names)?;
+                    self.previous_names = Some(std::mem::replace(&mut self.names, after));
+                }
+                Change::Settings(edit) => {
+                    let status = self.status();
+                    let after = edit.approved(&self.settings, Some(&samples(&status)))?;
+                    if !alarms_firing_at_once(&self.settings, &after, &status).is_empty() {
+                        return Err(tr(
+                            "The new calibration could trigger an alarm or the reading is missing. Nothing was written.",
+                        ));
+                    }
+                    self.previous = Some(std::mem::replace(&mut self.settings, after));
+                }
             }
-            self.previous = Some(std::mem::replace(&mut self.settings, after));
         }
-        self.read = Some(query);
-        Ok(Snapshot::new(1017, &self.settings, self.previous.as_ref())
-            .with_alarms(samples(&self.status())))
+        self.read = Some((query, include));
+        let mut snapshot = Snapshot::new(1017, &self.settings, self.previous.as_ref())
+            .with_alarms(samples(&self.status()));
+        snapshot.names = include.then(|| {
+            Ok(names::Snapshot::new(
+                &self.names,
+                self.previous_names.as_ref(),
+            ))
+        });
+        Ok(snapshot)
     }
 
     pub fn reading(&self, slot: &str, value: Option<i64>) -> Option<i64> {

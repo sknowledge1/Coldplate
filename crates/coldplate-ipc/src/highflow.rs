@@ -1,5 +1,6 @@
 mod alarms;
 pub mod lighting;
+pub mod names;
 
 use std::collections::HashSet;
 
@@ -10,6 +11,22 @@ use crate::i18n::tr;
 use crate::{SettingChange, hex};
 
 pub use alarms::{AlarmReview, AlarmSample, alarm_name, alarm_review, check_alarms, samples};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Change {
+    Settings(Edit),
+    Names(names::Edit),
+}
+
+impl Change {
+    pub fn read(&self) -> u32 {
+        match self {
+            Self::Settings(edit) => edit.read,
+            Self::Names(edit) => edit.read,
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -27,6 +44,8 @@ pub struct Snapshot {
     pub previous: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alarms: Option<[AlarmSample; 4]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub names: Option<Result<names::Snapshot, String>>,
 }
 
 impl Snapshot {
@@ -36,6 +55,7 @@ impl Snapshot {
             settings: hex::encode(settings.as_report()),
             previous: previous.map(|s| hex::encode(s.as_report())),
             alarms: None,
+            names: None,
         }
     }
 
@@ -51,6 +71,7 @@ pub enum Section {
     Display,
     Alarms,
     Lighting,
+    Names,
 }
 
 pub fn section(setting: Setting) -> Option<Section> {

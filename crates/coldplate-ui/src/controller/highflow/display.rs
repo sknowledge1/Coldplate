@@ -1,5 +1,5 @@
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_proto::highflow::{Chart, Kind, Page, Setting, Settings};
+use coldplate_proto::highflow::{Chart, Kind, NameSlot, Names, Page, Setting, Settings};
 use slint::ModelRc;
 
 use super::super::props::{choice_row, note_row, number_row, refusing, switch_row};
@@ -57,12 +57,7 @@ pub(super) fn value(setting: Setting, raw: i32) -> String {
         (Setting::PageChange | Setting::ChartInterval(_), _) if setting.accepts(raw) => {
             trf("{0} s", &[&setting.format(raw)])
         }
-        (Setting::ChartSource(_), 0) => tr("Flow"),
-        (Setting::ChartSource(_), 1) => tr("Coolant temperature"),
-        (Setting::ChartSource(_), 2) => tr("External temperature"),
-        (Setting::ChartSource(_), 3) => tr("Conductivity"),
-        (Setting::ChartSource(_), 4) => tr("Water quality"),
-        (Setting::ChartSource(_), 5) => tr("Dissipated power"),
+        (Setting::ChartSource(_), 0..=5) => super::names::source(None, raw),
         (Setting::ChartSource(_), 6) => tr("Supply voltage"),
         (_, 0) if setting.kind() == Kind::Switch => tr("Off"),
         (_, 1) if setting.kind() == Kind::Switch => tr("On"),
@@ -70,9 +65,24 @@ pub(super) fn value(setting: Setting, raw: i32) -> String {
     }
 }
 
-fn field(settings: &Settings, setting: Setting) -> PropRow {
+fn field(settings: &Settings, setting: Setting, saved: Option<&Names>) -> PropRow {
     let raw = settings.get(setting);
-    let name = label(setting);
+    let mut name = label(setting);
+    if let Setting::Page(page) = setting {
+        let slot = match page.number() {
+            2 => Some(NameSlot::Flow),
+            3 => Some(NameSlot::Internal),
+            4 => Some(NameSlot::External),
+            5 => Some(NameSlot::Conductivity),
+            6 => Some(NameSlot::WaterQuality),
+            7 => Some(NameSlot::Volume),
+            8 => Some(NameSlot::Power),
+            _ => None,
+        };
+        if let Some(slot) = slot {
+            name = super::names::named(saved, slot, &name);
+        }
+    }
     let key = setting.to_string();
     if let Kind::Choice { names, .. } = setting.kind() {
         let Some(index) = names.iter().position(|(code, _)| *code == raw) else {
@@ -80,7 +90,13 @@ fn field(settings: &Settings, setting: Setting) -> PropRow {
         };
         let options: Vec<_> = names
             .iter()
-            .map(|(code, _)| value(setting, *code))
+            .map(|(code, _)| {
+                if matches!(setting, Setting::ChartSource(_)) && *code < 6 {
+                    super::names::source(saved, *code)
+                } else {
+                    value(setting, *code)
+                }
+            })
             .collect();
         let labels: Vec<_> = options.iter().map(String::as_str).collect();
         choice_row(&key, &name, &labels, index)
@@ -108,7 +124,12 @@ pub(super) fn edit(key: &str, choice: i32) -> Option<(Setting, i32)> {
     Some((setting, raw))
 }
 
-pub(super) fn show(setup: &mut FlowSetup, before: &Settings, settings: &Settings) {
+pub(super) fn show(
+    setup: &mut FlowSetup,
+    before: &Settings,
+    settings: &Settings,
+    names: Option<&Names>,
+) {
     let mut fields: Vec<_> = [
         Setting::TemperatureUnit,
         Setting::FlowUnit,
@@ -120,7 +141,7 @@ pub(super) fn show(setup: &mut FlowSetup, before: &Settings, settings: &Settings
         Setting::DeviceKeys,
         Setting::MenuLock,
     ]
-    .map(|setting| field(settings, setting))
+    .map(|setting| field(settings, setting, names))
     .into();
     let seconds = settings.get(Setting::PageChange);
     if Setting::PageChange.accepts(seconds) {
@@ -150,14 +171,14 @@ pub(super) fn show(setup: &mut FlowSetup, before: &Settings, settings: &Settings
     }
     let pages: Vec<_> = Page::all()
         .take(12)
-        .map(|p| field(settings, Setting::Page(p)))
+        .map(|p| field(settings, Setting::Page(p), names))
         .collect();
     let charts: Vec<_> = Chart::all()
         .zip(Page::all().skip(12))
         .map(|(chart, page)| MeterChart {
-            page: field(settings, Setting::Page(page)),
-            source: field(settings, Setting::ChartSource(chart)),
-            interval: field(settings, Setting::ChartInterval(chart)),
+            page: field(settings, Setting::Page(page), names),
+            source: field(settings, Setting::ChartSource(chart), names),
+            interval: field(settings, Setting::ChartInterval(chart), names),
         })
         .collect();
     setup.fields = ModelRc::from(fields.as_slice());

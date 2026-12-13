@@ -1,13 +1,14 @@
 mod alarms;
 mod display;
 mod lighting;
+mod names;
 
 use std::collections::HashMap;
 
-use coldplate_ipc::highflow::{self, Edit, Section, Snapshot};
+use coldplate_ipc::highflow::{self, Change, Edit, Section, Snapshot};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Request, hex};
-use coldplate_proto::highflow::{CalibrationPoint, Kind, Setting, Settings};
+use coldplate_proto::highflow::{CalibrationPoint, Kind, NameSlot, Names, Setting, Settings};
 use slint::{ComponentHandle, Model, ModelRc};
 
 use super::props::{choice_row, refusing, value_row};
@@ -16,6 +17,7 @@ use crate::{App, DeviceView, FlowPoint, FlowSetup, OtherDevice, PropRow};
 
 struct Draft {
     lights: lighting::Editor,
+    names: Result<names::Editor, String>,
     firmware: u16,
     alarms: Option<[highflow::AlarmSample; 4]>,
     before: Settings,
@@ -24,6 +26,10 @@ struct Draft {
 }
 
 impl Draft {
+    fn saved_names(&self) -> Option<&Names> {
+        self.names.as_ref().ok().map(|editor| &editor.before)
+    }
+
     fn edit(&self, read: u32) -> Edit {
         Edit {
             read,
@@ -33,13 +39,18 @@ impl Draft {
     }
 }
 
+enum Expected {
+    Settings(Settings),
+    Names(Names),
+}
+
 #[derive(Default)]
 pub(super) struct State {
     serial: Option<String>,
     section: Option<Section>,
     query: u32,
     draft: Option<Draft>,
-    pending: HashMap<u32, (String, Settings)>,
+    pending: HashMap<u32, (String, Expected)>,
 }
 
 fn section(view: DeviceView) -> Option<Section> {
@@ -47,6 +58,7 @@ fn section(view: DeviceView) -> Option<Section> {
         DeviceView::Sensors => Some(Section::Calibration),
         DeviceView::Display => Some(Section::Display),
         DeviceView::Rgbpx => Some(Section::Lighting),
+        DeviceView::Names => Some(Section::Names),
         DeviceView::Alarms => Some(Section::Alarms),
         _ => None,
     }
@@ -127,6 +139,14 @@ fn parse(snapshot: Snapshot) -> Result<Draft, String> {
     });
     Ok(Draft {
         lights: lighting::Editor::default(),
+        names: snapshot
+            .names
+            .unwrap_or_else(|| {
+                Err(tr(
+                    "Update the Coldplate service to edit names on this high flow NEXT.",
+                ))
+            })
+            .and_then(names::Editor::new),
         firmware: snapshot.firmware,
         alarms: snapshot.alarms,
         after: before.clone(),
@@ -136,6 +156,23 @@ fn parse(snapshot: Snapshot) -> Result<Draft, String> {
 }
 
 impl Controller {
+    pub(super) fn flow_reading_label(&self, key: &str, label: &str) -> String {
+        let slot = match key {
+            "flow1" => NameSlot::Flow,
+            "quality2" => NameSlot::WaterQuality,
+            "conductivity3" => NameSlot::Conductivity,
+            "temp1" => NameSlot::Internal,
+            "temp2" => NameSlot::External,
+            "power1" => NameSlot::Power,
+            _ => return label.to_string(),
+        };
+        names::named(
+            self.highflow.draft.as_ref().and_then(Draft::saved_names),
+            slot,
+            label,
+        )
+    }
+
     pub(super) fn clear_flow(&mut self) {
         if self.highflow.serial.take().is_some() {
             self.highflow.draft = None;
@@ -192,6 +229,7 @@ impl Controller {
             Request::HighFlowSettings {
                 serial,
                 query,
+                with_names: app.get_can_name_flow(),
                 edit: None,
             },
             Awaiting::HighFlow(query),
@@ -239,7 +277,10 @@ impl Controller {
             Ok(draft) => draft,
             Err(message) => return self.flow_failure(query, message),
         };
-        if pending.is_some_and(|(_, after)| draft.before != *after) {
+        if pending.is_some_and(|(_, after)| match after {
+            Expected::Settings(expected) => draft.before != *expected,
+            Expected::Names(expected) => draft.saved_names() != Some(expected),
+        }) {
             return self.flow_failure(query, tr("The high flow NEXT read-back differs from the settings you approved. Read the device again."));
         }
         let saved = self.highflow.pending.remove(&query).is_some();
@@ -251,6 +292,7 @@ impl Controller {
         }
         self.highflow.draft = Some(draft);
         self.show_flow(saved);
+        self.refresh_other_readings();
     }
 
     fn show_flow(&self, saved: bool) {
@@ -313,8 +355,18 @@ impl Controller {
         };
         match area {
             Section::Alarms => alarms::show(&mut setup, draft),
-            Section::Lighting => draft.lights.show(&mut setup, &draft.before, &draft.after),
-            Section::Display => display::show(&mut setup, &draft.before, &draft.after),
+            Section::Names => match &draft.names {
+                Ok(names) => names.show(&mut setup),
+                Err(message) => setup.problem = message.as_str().into(),
+            },
+            Section::Lighting => {
+                draft
+                    .lights
+                    .show(&mut setup, &draft.before, &draft.after, draft.saved_names())
+            }
+            Section::Display => {
+                display::show(&mut setup, &draft.before, &draft.after, draft.saved_names())
+            }
             Section::Calibration => {
                 let fields = [
                     Setting::InternalOffset,
@@ -348,6 +400,15 @@ impl Controller {
         };
         let app = window.global::<App>();
         let change = match area {
+            Section::Names => {
+                if app.get_can_name_flow()
+                    && let Ok(editor) = &draft.names
+                {
+                    editor.edit(key, raw);
+                    self.show_flow(false);
+                }
+                return;
+            }
             Section::Lighting => {
                 if key == "select" || app.get_can_edit_flow_rgbpx() {
                     draft.lights.edit(&draft.before, &mut draft.after, key, raw);
@@ -381,7 +442,12 @@ impl Controller {
         let (Some(draft), Some(area)) = (&mut self.highflow.draft, self.highflow.section) else {
             return;
         };
-        draft.after = if previous {
+        if let Ok(editor) = &mut draft.names
+            && (area == Section::Names || !previous)
+        {
+            editor.restore(previous);
+        }
+        draft.after = if previous && area != Section::Names {
             let Some(old) = draft
                 .previous
                 .as_ref()
@@ -412,6 +478,7 @@ impl Controller {
             || section(app.get_other_view()) != Some(area)
             || (area == Section::Display && !app.get_can_edit_flow_display())
             || (area == Section::Lighting && !app.get_can_edit_flow_rgbpx())
+            || (area == Section::Names && !app.get_can_name_flow())
             || (area == Section::Alarms && !app.get_can_edit_flow_alarms())
             || !belongs(&draft.before, &draft.after, area)
             || app
@@ -421,15 +488,31 @@ impl Controller {
         {
             return;
         }
-        let edit = draft.edit(self.highflow.query);
-        if edit.approved(&draft.before, draft.alarms.as_ref()).as_ref() != Ok(&draft.after) {
-            return;
-        }
+        let (edit, expected) = if area == Section::Names {
+            let Some((edit, after)) = draft
+                .names
+                .as_ref()
+                .ok()
+                .and_then(|n| n.approved(self.highflow.query))
+            else {
+                return;
+            };
+            (Change::Names(edit), Expected::Names(after))
+        } else {
+            let edit = draft.edit(self.highflow.query);
+            if edit.approved(&draft.before, draft.alarms.as_ref()).as_ref() != Ok(&draft.after) {
+                return;
+            }
+            (
+                Change::Settings(edit),
+                Expected::Settings(draft.after.clone()),
+            )
+        };
         let query = self.highflow.query.wrapping_add(1);
         let serial = serial.clone();
         self.highflow
             .pending
-            .insert(query, (serial.clone(), draft.after.clone()));
+            .insert(query, (serial.clone(), expected));
         self.highflow.query = query;
         self.highflow.draft = None;
         app.set_flow_setup(FlowSetup {
@@ -440,6 +523,7 @@ impl Controller {
             Request::HighFlowSettings {
                 serial,
                 query,
+                with_names: app.get_can_name_flow(),
                 edit: Some(edit),
             },
             Awaiting::HighFlow(query),

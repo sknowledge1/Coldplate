@@ -2,7 +2,9 @@ use std::rc::Rc;
 
 use coldplate_ipc::highflow::lighting::{local, replacement, validate};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_proto::highflow::{LED_SOURCES, LedController, Setting, Settings, strip_leds};
+use coldplate_proto::highflow::{
+    LED_SOURCES, LedController, NameSlot, Names, Setting, Settings, strip_leds,
+};
 use coldplate_proto::octo::{
     Effect, FLAG_BRIGHTNESS_BY_SOURCE, FLAG_SPEED_BY_SOURCE, LED_SOURCE_NONE, LedField, LedRecord,
 };
@@ -38,22 +40,15 @@ fn effects() -> impl Iterator<Item = Option<Effect>> {
     std::iter::once(None).chain(Effect::ALL.into_iter().filter(|e| local(*e)).map(Some))
 }
 
-fn source(raw: i32) -> String {
+fn source(names: Option<&Names>, raw: i32) -> String {
     match raw {
         LED_SOURCE_NONE => tr("None"),
-        0 => tr("Flow"),
-        1 => tr("Coolant temperature"),
-        2 => tr("External temperature"),
-        3 => tr("Conductivity"),
-        4 => tr("Water quality"),
-        5 => tr("Dissipated power"),
-        6..=13 => trf("Software sensor {0}", &[&(raw - 5)]),
         28 => tr("Sound"),
-        _ => trf("Unknown value {0}", &[&raw]),
+        _ => super::names::source(names, raw),
     }
 }
 
-fn controls(led: LedController, record: &LedRecord) -> Vec<PropRow> {
+fn controls(led: LedController, record: &LedRecord, names: Option<&Names>) -> Vec<PropRow> {
     let unused = tr("Unused");
     let labels: Vec<_> = effects()
         .map(|effect| match effect {
@@ -84,7 +79,10 @@ fn controls(led: LedController, record: &LedRecord) -> Vec<PropRow> {
     }
     effect_rows(record, effect, &mut rows);
     rows.push(heading_row(&tr("Data Source")));
-    let labels: Vec<_> = LED_SOURCES.iter().map(|&(code, _)| source(code)).collect();
+    let labels: Vec<_> = LED_SOURCES
+        .iter()
+        .map(|&(code, _)| source(names, code))
+        .collect();
     let options: Vec<_> = labels.iter().map(String::as_str).collect();
     let index = LED_SOURCES
         .iter()
@@ -140,8 +138,8 @@ pub(super) fn summary(before: &Settings, after: &Settings) -> String {
         if a == b {
             continue;
         }
-        let old = controls(led, &a);
-        let new = controls(led, &b);
+        let old = controls(led, &a, None);
+        let new = controls(led, &b, None);
         let mut details = Vec::new();
         for row in &new {
             let Some(value) = row_value(row) else {
@@ -181,7 +179,13 @@ pub(super) fn summary(before: &Settings, after: &Settings) -> String {
 }
 
 impl Editor {
-    pub(super) fn show(&self, setup: &mut FlowSetup, before: &Settings, settings: &Settings) {
+    pub(super) fn show(
+        &self,
+        setup: &mut FlowSetup,
+        before: &Settings,
+        settings: &Settings,
+        names: Option<&Names>,
+    ) {
         setup.light_index = self.selected as i32;
         setup.leds_on = settings.get(Setting::LedStripsEnabled) != 0;
         setup.brightness = settings.get(Setting::LedBrightness);
@@ -195,10 +199,10 @@ impl Editor {
                         note_row(&reason),
                         note_row(&trf(
                             "Data source · {0}",
-                            &[&source(i32::from(record.source))],
+                            &[&source(names, i32::from(record.source))],
                         )),
                     ],
-                    Ok(()) => controls(led, &record),
+                    Ok(()) => controls(led, &record, names),
                 };
                 colours.extend(
                     rows.iter()
@@ -209,7 +213,7 @@ impl Editor {
                 setup.fields = self.controls.clone().into();
             }
             lights.push(QuadroLight {
-                name: name(led).into(),
+                name: super::names::named(names, NameSlot::LedController(led), &name(led)).into(),
                 effect: title(&record).into(),
                 first: record.first_led.into(),
                 count: if record.present() {

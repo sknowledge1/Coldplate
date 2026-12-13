@@ -1384,7 +1384,8 @@ impl Controller {
                 device.expanded = device.hwmon || !device.prefix.is_empty();
                 app.set_other_view(
                     if matches!(view, crate::DeviceView::Display | crate::DeviceView::Alarms)
-                        || (view == crate::DeviceView::Rgbpx && device.highflow)
+                        || (matches!(view, crate::DeviceView::Rgbpx | crate::DeviceView::Names)
+                            && device.highflow)
                     {
                         if device.highflow && device.expanded {
                             view
@@ -1536,7 +1537,7 @@ impl Controller {
                 value.push_str(" ml");
             }
             groups[group].push(crate::DeviceReading {
-                name: info.name.as_str().into(),
+                name: self.flow_reading_label(key, &info.name).into(),
                 value: value.into(),
                 missing: reading.is_none(),
                 ..Default::default()
