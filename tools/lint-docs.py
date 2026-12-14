@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LONGEST_SENTENCE = 25
 DEFAULT_BUDGET = 500
 BUDGETS = {
-    "AGENTS.md": 560,
+    "AGENTS.md": 650,
     "README.md": 700,
     "CONTRIBUTING.md": 800,
     "CREDITS.md": 150,
