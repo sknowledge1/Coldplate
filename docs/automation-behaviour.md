@@ -254,6 +254,17 @@ before trying again. A second press repeats the actions that worked.
 Loading a global profile counts as success even while its device action
 waits for an OCTO.
 
+A hotkey from an old settings file can load a device profile itself.
+Pressing it still does. The Hotkeys page shows such a hotkey read-only.
+Remove the device action to edit the hotkey, or remove the whole hotkey.
+You cannot add that action back. Use a global profile to load a device
+profile instead. Other hotkeys stay editable. The service checks
+new and renamed hotkeys against both the names and ids of hotkeys that
+load device profiles directly.
+
+**Add a Hotkey** suggests an unused name and an unused Ctrl+Alt+number
+combination. If all ten combinations are taken, choose your own keys.
+
 ## E-mail and MQTT
 
 Configure **Accounts** before creating actions. Tests send real mail to

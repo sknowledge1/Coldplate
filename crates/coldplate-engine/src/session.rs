@@ -1812,21 +1812,20 @@ impl Session {
         }
     }
 
-    fn deeds_ok(deeds: &[Deed], profiles: &GlobalProfiles, for_hotkey: bool) -> bool {
-        deeds.len() <= MOST_DEEDS
-            && deeds.iter().all(|deed| match deed {
-                Deed::GlobalProfile { profile } => for_hotkey && profiles.has(*profile),
-                Deed::DeviceProfile { profile, serial } => {
-                    !for_hotkey
-                        && (1..=PROFILE_COUNT).contains(profile)
-                        && (serial.is_empty() || is_id(serial))
-                }
-                Deed::Press { input, control } => input.len() <= 32 && control.len() <= 32,
-                Deed::DesktopPage { page } => page.chars().count() <= MOST_NAME_LEN,
-                Deed::ShowPage { page } => {
-                    !for_hotkey && !page.is_empty() && page.chars().count() <= MOST_NAME_LEN
-                }
-            })
+    fn deed_ok(deed: &Deed, profiles: &GlobalProfiles, for_hotkey: bool) -> bool {
+        match deed {
+            Deed::GlobalProfile { profile } => for_hotkey && profiles.has(*profile),
+            Deed::DeviceProfile { profile, serial } => {
+                !for_hotkey
+                    && (1..=PROFILE_COUNT).contains(profile)
+                    && (serial.is_empty() || is_id(serial))
+            }
+            Deed::Press { input, control } => input.len() <= 32 && control.len() <= 32,
+            Deed::DesktopPage { page } => page.chars().count() <= MOST_NAME_LEN,
+            Deed::ShowPage { page } => {
+                !for_hotkey && !page.is_empty() && page.chars().count() <= MOST_NAME_LEN
+            }
+        }
     }
 
     fn set_global_profiles(&mut self, profiles: GlobalProfiles) -> Outcome {
@@ -1837,7 +1836,11 @@ impl Session {
             && profiles.profiles.iter().all(|profile| {
                 profile.name.chars().count() <= MOST_NAME_LEN
                     && profile.colour.is_none_or(|colour| colour <= 0xFF_FFFF)
-                    && Self::deeds_ok(&profile.actions, &profiles, false)
+                    && profile.actions.len() <= MOST_DEEDS
+                    && profile
+                        .actions
+                        .iter()
+                        .all(|deed| Self::deed_ok(deed, &profiles, false))
             })
             && profiles.rules.len() <= MOST_OF_A_KIND
             && profiles.rules.iter().all(|rule| {
@@ -1960,12 +1963,44 @@ impl Session {
                 name_ok(&hotkey.name)
                     && hotkey.keys.len() <= 60
                     && (hotkey.id.is_empty() || is_id(&hotkey.id))
-                    && Self::deeds_ok(&hotkey.actions, &self.config.play.profiles, true)
+                    && hotkey.actions.len() <= MOST_DEEDS
+                    && hotkey.actions.iter().all(|deed| {
+                        matches!(deed, Deed::DeviceProfile { .. })
+                            || Self::deed_ok(deed, &self.config.play.profiles, true)
+                    })
             });
         if !hotkeys_ok {
             return Outcome::failed(tr("The hotkeys are not set up sensibly."));
         }
-        crate::hotkeys::renew_ids(&mut hotkeys, &self.config.play.hotkeys);
+        let stored = &self.config.play.hotkeys;
+        crate::hotkeys::renew_ids(&mut hotkeys, stored);
+        if hotkeys
+            .iter()
+            .any(|hotkey| hotkey.loads_device_profile() && !stored.contains(hotkey))
+        {
+            // i18n: refused when a hotkey from an old settings file that loads a device profile itself is changed or copied, or such an action is added
+            return Outcome::failed(tr(
+                "A hotkey cannot be given a device profile action. To change a hotkey that has one, \
+                 remove that action first.",
+            ));
+        }
+        for key in &hotkeys {
+            if stored
+                .iter()
+                .any(|old| old.id == key.id && old.name == key.name)
+            {
+                continue;
+            }
+            if hotkeys.iter().any(|direct| {
+                direct.loads_device_profile() && (key.name == direct.name || key.name == direct.id)
+            }) {
+                // i18n: {0} is a name that would call an old hotkey by name or by id
+                return Outcome::failed(trf(
+                    "The name {0} would run a hotkey that loads a device profile. Choose another name.",
+                    &[&in_quotes(&key.name)],
+                ));
+            }
+        }
         let mut changed = self.config.clone();
         changed.play.hotkeys = hotkeys;
         match self.commit(changed) {
@@ -7814,6 +7849,88 @@ mod tests {
         assert!(matches!(pressed.reply.as_slice(), [Event::Failed { .. }]));
         connect_again(&mut f);
         sample_report(&mut f, 1, &status_report());
+        assert!(f.port.log.is_empty());
+    }
+
+    #[test]
+    fn a_hotkey_keeps_or_drops_a_direct_device_action_but_never_gains_one() {
+        fn set(f: &mut Fixture, hotkeys: Vec<Hotkey>) -> Vec<Event> {
+            handle(f, Request::SetHotkeys { hotkeys }).reply
+        }
+        let refused = |reply: Vec<Event>| matches!(reply.as_slice(), [Event::Failed { .. }]);
+        let mut f = fixture();
+        let old = Hotkey {
+            id: "old".into(),
+            name: "Old".into(),
+            keys: "CTRL+ALT+1".into(),
+            actions: vec![
+                device_profile(2),
+                Deed::DesktopPage {
+                    page: String::new(),
+                },
+            ],
+        };
+        let mut other = Hotkey {
+            id: "other".into(),
+            name: "Other".into(),
+            keys: "CTRL+ALT+2".into(),
+            actions: Vec::new(),
+        };
+        sample_report(&mut f, 1, &status_report());
+        f.session.config.play.hotkeys = vec![old.clone(), other.clone()];
+        other.name = "Renamed".into();
+        assert_eq!(set(&mut f, vec![old.clone(), other.clone()]), [Event::Done]);
+        let kept = [old.clone(), other.clone()];
+        assert_eq!(f.session.config.play.hotkeys, kept);
+        let mut renamed = old.clone();
+        renamed.name = "Changed".into();
+        let mut rekeyed = old.clone();
+        rekeyed.keys = "CTRL+ALT+9".into();
+        let mut swapped = old.clone();
+        swapped.actions[0] = device_profile(3);
+        let mut reordered = old.clone();
+        reordered.actions.reverse();
+        let mut gaining = other.clone();
+        gaining.actions.push(device_profile(3));
+        let mut taking = other.clone();
+        taking.actions.clone_from(&old.actions);
+        let mut namesake = other.clone();
+        namesake.name.clone_from(&old.name);
+        let mut alias = other.clone();
+        alias.name.clone_from(&old.id);
+        for hotkeys in [
+            vec![old.clone(), alias],
+            vec![renamed, other.clone()],
+            vec![old.clone(), namesake],
+            vec![rekeyed, other.clone()],
+            vec![swapped, other.clone()],
+            vec![reordered, other.clone()],
+            vec![old.clone(), gaining],
+            vec![old.clone(), old.clone(), other.clone()],
+            vec![taking],
+        ] {
+            assert!(refused(set(&mut f, hotkeys)));
+            assert_eq!(f.session.config.play.hotkeys, kept);
+        }
+        let press = || Request::PressHotkey {
+            hotkey: "Old".into(),
+        };
+        assert!(f.port.log.is_empty());
+        handle(&mut f, press());
+        assert_eq!(f.port.log, ["write settings"]);
+        assert_eq!(f.port.settings.get(Setting::ActiveProfile), 2);
+        f.port.log.clear();
+        let mut dropped = old.clone();
+        dropped.actions.remove(0);
+        assert_eq!(
+            set(&mut f, vec![dropped.clone(), other.clone()]),
+            [Event::Done]
+        );
+        assert_eq!(f.session.config.play.hotkeys, [dropped, other.clone()]);
+        assert!(refused(set(&mut f, vec![old.clone(), other.clone()])));
+        handle(&mut f, press());
+        assert_eq!(set(&mut f, vec![other.clone()]), [Event::Done]);
+        assert!(refused(set(&mut f, vec![old, other])));
         assert!(f.port.log.is_empty());
     }
 
