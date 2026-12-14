@@ -357,7 +357,7 @@ fn an_open_octo_is_never_switched_without_its_current_preview() {
     not_switched(&f, &outcome);
 
     let code = shown_code(&f);
-    f.session.device.as_mut().unwrap().save_at = Some(Instant::now());
+    f.session.device.as_mut().unwrap().owe_save(Instant::now());
     let outcome = switch(&mut f, Some(code.clone()));
     not_switched(&f, &outcome);
     f.session.device.as_mut().unwrap().save_at = None;

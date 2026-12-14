@@ -2931,6 +2931,12 @@ impl Device {
                 .sample(time, report.as_ref().map(|bytes| &bytes[..]), host, port)
                 .expect("the made-up device answers"),
         );
+        let port = connected.then_some(&mut self.hardware as &mut dyn Port);
+        events.extend(
+            self.session
+                .tick(port, Instant::now())
+                .expect("the made-up device answers"),
+        );
         for controller in self.quadros.iter_mut().take(usize::from(quadros)) {
             controller.feed(time, &self.session);
         }

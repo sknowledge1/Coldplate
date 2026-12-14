@@ -101,39 +101,85 @@ pub fn keep_baseline(
 }
 
 pub fn keep_found(found: &Path, serial: &str, settings: &[u8]) -> io::Result<Option<PathBuf>> {
-    keep_report(found, serial, "-feature-03.bin", settings)
+    keep_report(found, serial, "-feature-03.bin", settings, Equal::Newest)
 }
 
 pub(crate) fn keep_names(found: &Path, serial: &str, names: &[u8]) -> io::Result<Option<PathBuf>> {
-    keep_report(found, serial, "-feature-08.bin", names)
+    keep_report(found, serial, "-feature-08.bin", names, Equal::Newest)
+}
+
+pub(crate) fn keep_unasked(
+    found: &Path,
+    serial: &str,
+    report: &[u8],
+    names: bool,
+) -> io::Result<Option<PathBuf>> {
+    let kind = if names {
+        "-feature-08.bin"
+    } else {
+        "-feature-03.bin"
+    };
+    keep_report(found, serial, kind, report, Equal::Any)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Equal {
+    Newest,
+    Any,
+}
+
+const STAMP: &str = "%Y-%m-%dT%H-%M-%S%.3fZ";
+const NAME_TRIES: i64 = 8;
+
+fn stamped(path: &Path, kind: &str) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_suffix(kind))
+        .is_some_and(|stamp| chrono::NaiveDateTime::parse_from_str(stamp, STAMP).is_ok())
 }
 
 fn keep_report(
     found: &Path,
     serial: &str,
     kind: &str,
-    settings: &[u8],
+    report: &[u8],
+    equal: Equal,
 ) -> io::Result<Option<PathBuf>> {
     let dir = found.join(serial);
     fs::create_dir_all(&dir)?;
     let mut older: Vec<PathBuf> = fs::read_dir(&dir)?
         .filter_map(Result::ok)
         .map(|entry| entry.path())
-        .filter(|path| {
-            path.file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| name.ends_with(kind))
-        })
+        .filter(|path| stamped(path, kind))
         .collect();
     older.sort();
-    if let Some(newest) = older.last()
-        && fs::read(newest).is_ok_and(|report| report == settings)
+    let compared = match equal {
+        Equal::Newest => older.len().saturating_sub(1),
+        Equal::Any => 0,
+    };
+    if older[compared..]
+        .iter()
+        .any(|path| fs::read(path).is_ok_and(|kept| kept == report))
     {
         return Ok(None);
     }
-    let time = chrono::Utc::now().format("%Y-%m-%dT%H-%M-%S%.3fZ");
-    let path = dir.join(format!("{time}{kind}"));
-    write_whole(&path, settings)?;
+    let now = chrono::Utc::now();
+    let path = (0..NAME_TRIES)
+        .map(|step| {
+            let time = now + chrono::Duration::milliseconds(step);
+            dir.join(format!("{}{kind}", time.format(STAMP)))
+        })
+        .find(|path| !path.exists())
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                format!(
+                    "every name for a copy at this time is taken in {}",
+                    dir.display()
+                ),
+            )
+        })?;
+    write_whole(&path, report)?;
     let surplus = older.len().saturating_sub(FOUND_KEPT - 1);
     for old in &older[..surplus] {
         let _ = fs::remove_file(old);

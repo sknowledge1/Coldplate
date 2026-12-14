@@ -102,9 +102,10 @@ per handle. Status and bulk transfers have separate timing.
 These delays follow the kernel driver, acm-quadro and rgb-studio.
 See the [device notes](devices/adding-a-device.md) for evidence and limits.
 
-A delayed save from `coldplatectl` follows a fresh check of the device
-and the report written. A mismatch sends no save and fails. A second
-check follows the save. On the OCTO it reads the status only.
+A delayed save follows a fresh check of the device and the report
+written. A mismatch sends no save. In `coldplatectl` it fails, and a
+second check follows the save. On the OCTO that check reads the status
+only. The service reads both OCTO reports and holds the save.
 
 In the service and `coldplatectl`, Clippy refuses each write in
 `clippy.toml` outside places marked `#[expect]`. A `refused!` reference
@@ -148,6 +149,8 @@ versions take no reservation.
 - Pump marks in `engine.toml` follow serial and output. Check current and
   older settings. An unmarked name containing “pump” counts as a pump.
   The service records detected pumps and honours explicit exclusions.
+  A service rename that would end a pump by its name marks it first.
+  If the mark cannot be kept, the rename is refused.
   CLI protection extends to the fan a pump follows unless forced.
 - Initialise all four profiles from the first settings read. Confirmed edits
   and imports update the active profile. Selecting it normally writes nothing.
@@ -162,9 +165,33 @@ versions take no reservation.
   once, preserving slot 25 and unknown bytes. Read back each write.
   An uncertain transfer triggers fresh reads. A hold follows the serial
   across reconnects for this service run. **Retry Save** sends only the save.
+- [Before each OCTO write](../crates/coldplate-engine/src/session/writes.rs)
+  of settings or names, the service keeps its view of the old report under
+  `before-write`, as the CLI does. This holds from protocol 62. That view can be about 5 s
+  old, or older while a save is owed. A copy equal to the newest kept one
+  is not written again. An automatic write also skips one equal to any kept
+  copy. A copy never moves or replaces a file. Only names that are
+  Coldplate time stamps count as copies, for the newest and for the limit
+  of 20. A failed copy refuses a requested write,
+  including a device profile chosen in the window. Automatic writes and
+  global profiles, from the window, tray, hotkeys or `coldplatectl profile`,
+  go ahead and log it. Nothing writes a names copy back yet.
 - [Save](../crates/coldplate-engine/src/session/saves.rs) 3.8 seconds after
-  the last settings edit, sooner on sleep or stop. Names trigger a save at
-  the next control interval, including pending settings. Only settings have
+  the last settings edit, sooner on sleep or stop. Wait while a restart or
+  other settings are still being confirmed. Read both reports first.
+  If either differs from what was written, hold the save and log why.
+  A restart drops an owed save and releases a held one: the OCTO runs what
+  it had saved. A save held because the OCTO changed lets through the
+  answer that puts a profile back. Its checked save follows only while the
+  OCTO keeps the names Coldplate wrote; otherwise the save stays held and
+  the log says so. If that write fails, both reports are read again and the
+  save is held as after a failed transfer. Such a hold refuses the put-back.
+  Keeping the settings leaves **Retry Save**. A parked save dropped at a
+  reconnect is logged, and so is a save skipped at sleep or stop while a
+  restart is unconfirmed.
+  The 5-second refresh waits while a save is owed. Names trigger a save at
+  the next control interval, including pending settings. With a save owed,
+  the settings are read first, and a change holds both. Only settings have
   a status checksum. A missing match after five seconds warns without retry.
 
 ### Other controllers

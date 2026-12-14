@@ -1,13 +1,13 @@
 use std::io;
 use std::time::{Duration, Instant};
 
-use coldplate_device::octo::SAVE_DELAY;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{
     Action, ChangedNotice, Deed, DeviceInfo, Event, GlobalProfiles, RestartChoice, ShownNotice,
 };
 use coldplate_proto::octo::{CurvePoint, Fan, NameSlot, Names, Setting, Settings, Status};
 
+use super::writes::Keeping;
 use super::{Device, MOST_DEEDS, MOST_NAME_LEN, MOST_OF_A_KIND, Outcome, Port, Session, in_quotes};
 use crate::effects::{Note, Shown};
 use crate::guard;
@@ -466,13 +466,24 @@ impl Session {
             return back;
         };
         let risks = Self::profile_alarms(device, profile, Some(status));
-        match Self::load_profile(device, port, profile) {
+        let found = (device.settings.clone(), device.names.clone());
+        let passed = device.lift_change_hold(&mut self.held_saves);
+        match Self::load_profile(device, port, profile, Keeping::Tried(&self.events)) {
             Ok(loaded) => {
                 let mut events = back;
                 events.extend(loaded);
-                device.save_at = Some(now + SAVE_DELAY);
+                device.owe_save(now);
+                if let Some(wrote) = passed {
+                    events = self.passed_change_hold(wrote, events);
+                }
                 self.warn_profile_alarms(profile, &risks);
                 events.extend(self.set_changed_notice(None, now));
+                events
+            }
+            Err(message) if passed.is_some() => {
+                device.save_held = true;
+                let mut events = back;
+                events.extend(self.transfer_failed(port, found, message).broadcast);
                 events
             }
             Err(message) => {
