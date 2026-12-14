@@ -13,7 +13,6 @@ pub const SETTINGS_REPORT_LEN: usize = 2707;
 
 pub const COMMAND_REPORT_ID: u8 = 0x06;
 pub const COMMAND_REPORT_LEN: usize = 7;
-const SAVE_REPORT: [u8; COMMAND_REPORT_LEN] = [COMMAND_REPORT_ID, 0x00, 0x02, 0, 0, 0, 0];
 
 pub const STATUS_REPORT_ID: u8 = 0x01;
 pub const STATUS_MIN_LEN: usize = 871;
@@ -1528,25 +1527,6 @@ pub fn shared_controllers(controls: &[OutputControl]) -> Vec<Vec<usize>> {
         }
     }
     groups
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ControlReport {
-    bytes: [u8; COMMAND_REPORT_LEN],
-}
-
-impl ControlReport {
-    pub fn save() -> Self {
-        Self { bytes: SAVE_REPORT }
-    }
-
-    pub fn after_write(save: bool) -> Option<Self> {
-        save.then(Self::save)
-    }
-
-    pub fn as_bytes(&self) -> &[u8] {
-        &self.bytes
-    }
 }
 
 #[cfg(test)]
@@ -3214,11 +3194,5 @@ mod tests {
         report[0] = 1;
         report[5..7].copy_from_slice(&1013u16.to_be_bytes());
         assert!(Readings::from_report(&report).is_err());
-    }
-
-    #[test]
-    fn the_save_command_is_report_0x06() {
-        let save = ControlReport::save();
-        assert_eq!(save.as_bytes(), [0x06, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00]);
     }
 }
