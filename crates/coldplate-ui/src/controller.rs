@@ -1,5 +1,6 @@
 mod alarms;
 mod aquaero;
+mod aquastream_xt;
 mod audio;
 mod backup;
 mod d5next;
@@ -101,6 +102,7 @@ enum Awaiting {
     QuadroNames(u32),
     AquaeroSettings(u32),
     D5Settings(u32),
+    XtSettings(u32),
     Farbwerk(u32),
     HighFlow(u32),
     Volume(u32),
@@ -245,6 +247,7 @@ pub struct Controller {
     quadro: quadro::Read,
     aquaero: aquaero::State,
     d5: d5next::State,
+    xt: aquastream_xt::State,
     farbwerk: farbwerk::State,
     highflow: highflow::State,
     device_problem: Option<(String, ProblemKind)>,
@@ -427,6 +430,7 @@ impl Controller {
             quadro: quadro::Read::default(),
             aquaero: aquaero::State::default(),
             d5: d5next::State::default(),
+            xt: aquastream_xt::State::default(),
             farbwerk: farbwerk::State::default(),
             highflow: highflow::State::default(),
             device_problem: None,
@@ -787,6 +791,12 @@ impl Controller {
         connect!(c, app, on_apply_aquaero, |this, fan_only| this
             .apply_aquaero(fan_only));
         connect!(c, app, on_read_d5, |this| this.read_d5());
+        connect!(c, app, on_read_xt, |this| this.read_xt());
+        connect!(c, app, on_draft_xt_fan, |this, value| this
+            .draft_xt_fan(value));
+        connect!(c, app, on_review_xt_fan, |this, kind| this
+            .review_xt_fan(kind));
+        connect!(c, app, on_save_xt_fan, |this| this.save_xt_fan());
         connect!(c, app, on_draft_d5, |this, value| this.draft_d5(value));
         connect!(c, app, on_review_d5, |this, review| this.review_d5(review));
         connect!(c, app, on_save_d5, |this| this.save_d5());
@@ -800,6 +810,10 @@ impl Controller {
         connect!(c, app, on_edit_d5_fan, |this, field, value| this
             .edit_d5_fan(&field, value));
         connect!(c, app, on_save_d5_fan, |this, confirmed| this
+            .save_d5_control(Some(confirmed)));
+        connect!(c, app, on_edit_d5_pump, |this, field, value| this
+            .edit_d5_pump(&field, value));
+        connect!(c, app, on_save_d5_pump, |this, confirmed| this
             .save_d5_control(Some(confirmed)));
         connect!(c, app, on_edit_d5_light, |this, field, value| this
             .edit_d5_light(&field, &value));
@@ -1116,7 +1130,9 @@ impl Controller {
             window.global::<App>().set_can_calibrate_d5(false);
             window.global::<App>().set_can_limit_d5(false);
             window.global::<App>().set_can_edit_d5_fan(false);
+            window.global::<App>().set_can_edit_d5_pump(false);
             window.global::<App>().set_can_light_d5(false);
+            window.global::<App>().set_can_read_xt(false);
             window.global::<App>().set_can_feed_leak(false);
             window.global::<App>().set_can_feed_quadro(false);
             window.global::<App>().set_can_light_quadro(false);
@@ -1144,6 +1160,7 @@ impl Controller {
         self.clear_quadro();
         self.disconnect_aquaero();
         self.clear_d5();
+        self.clear_xt();
         self.disconnect_farbwerk();
         self.disconnect_flow();
         self.octo_connection = None;
@@ -1275,6 +1292,13 @@ impl Controller {
                 result,
                 no_write,
             } => self.d5_answer(&serial, query, result, no_write),
+            Event::AquastreamXtSettings {
+                serial,
+                query,
+                undo,
+                original,
+                report,
+            } => self.xt_answer(&serial, query, report, (undo, original)),
             Event::Farbwerk360Settings {
                 serial,
                 query,
@@ -1444,7 +1468,13 @@ impl Controller {
                         .set_can_edit_d5_fan(protocol >= coldplate_ipc::D5_NEXT_FAN_SINCE);
                     window
                         .global::<App>()
+                        .set_can_edit_d5_pump(protocol >= coldplate_ipc::D5_NEXT_PUMP_SINCE);
+                    window
+                        .global::<App>()
                         .set_can_light_d5(protocol >= coldplate_ipc::D5_NEXT_LIGHTING_SINCE);
+                    window
+                        .global::<App>()
+                        .set_can_read_xt(protocol >= coldplate_ipc::AQUASTREAM_XT_SETTINGS_SINCE);
                     window
                         .global::<App>()
                         .set_can_light_quadro(protocol >= coldplate_ipc::QUADRO_RGBPX_SINCE);
@@ -1825,6 +1855,7 @@ impl Controller {
                         | Awaiting::QuadroNames(_)
                         | Awaiting::AquaeroSettings(_)
                         | Awaiting::D5Settings(_)
+                        | Awaiting::XtSettings(_)
                         | Awaiting::Farbwerk(_)
                         | Awaiting::HighFlow(_)
                         | Awaiting::Volume(_)
@@ -1847,6 +1878,11 @@ impl Controller {
             Some(Awaiting::D5Settings(query)) => {
                 if let Some(message) = failure {
                     self.d5_failure(query, message, true);
+                }
+            }
+            Some(Awaiting::XtSettings(query)) => {
+                if let Some(message) = failure {
+                    self.xt_failure(query, message);
                 }
             }
             Some(Awaiting::Farbwerk(query)) => {

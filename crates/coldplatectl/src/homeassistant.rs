@@ -3,57 +3,17 @@ use std::io::{BufRead, Write};
 use std::process::ExitCode;
 use std::time::Instant;
 
-use clap::{Subcommand, ValueEnum};
+use clap::Subcommand;
 use coldplate_i18n::{tr, trf};
 use coldplate_ipc::{Event, HOME_ASSISTANT_SINCE, HomeAssistantSwitches, Request, write_message};
 
 use crate::{CommandResult, SERVICE_TIMEOUT, Service, print, refusal, through};
-use coldplate_ipc::assistant::RemoteValue;
 
 #[derive(Subcommand)]
 pub enum Command {
-    #[command(about = "Let Home Assistant choose the marked profiles and input values")]
-    Control {
-        #[arg(value_enum)]
-        switch: Switch,
-    },
-    #[command(about = "Accept readings for the declared values")]
-    Values {
-        #[arg(value_enum)]
-        switch: Switch,
-    },
-    #[command(about = "Announce the service on the local network")]
-    Announce {
-        #[arg(value_enum)]
-        switch: Switch,
-    },
-    #[command(about = "Allow or withdraw one global profile")]
-    Profile {
-        number: u8,
-        #[arg(value_enum)]
-        switch: Switch,
-    },
-    #[command(about = "Allow or withdraw one input value by its ID")]
-    Input {
-        id: String,
-        #[arg(value_enum)]
-        switch: Switch,
-    },
     #[command(about = "Put an input back at its startup value")]
     ResetInput { id: String },
-    #[command(about = "Add or replace a reading from Home Assistant")]
-    Source {
-        id: String,
-        name: String,
-        #[arg(long, default_value = "celsius")]
-        unit: String,
-        #[arg(long, allow_hyphen_values = true, default_value = "-20")]
-        min: f64,
-        #[arg(long, allow_hyphen_values = true, default_value = "60")]
-        max: f64,
-        #[arg(long, default_value = "90")]
-        age: u16,
-    },
+    #[cfg(feature = "bench")]
     #[command(about = "Supply one reading locally with the same limits and expiry")]
     Feed {
         id: String,
@@ -62,41 +22,10 @@ pub enum Command {
         #[arg(long, default_value = "celsius")]
         unit: String,
     },
-    #[command(about = "Remove a reading and forget its last value")]
-    RemoveSource { id: String },
-    #[command(about = "Make the Water minus room virtual sensor from a declared room value")]
-    WaterMinusRoom {
-        room: String,
-        #[arg(long, default_value = "1")]
-        water: u8,
-    },
-    #[command(
-        about = "Switch the Home Assistant API on. The first time, the service makes the key Home Assistant pairs with"
-    )]
-    On,
-    #[command(about = "Switch the Home Assistant API off. The key is kept")]
-    Off,
-    #[command(about = "Make a new key. Home Assistant has to be paired again")]
-    NewKey,
-    #[command(about = "Print the pairing string to paste into Home Assistant. It holds the key")]
-    Pairing,
     #[command(
         about = "Print the switches, the port, the addresses, when the key was made and when Home Assistant was last heard. Prints no key. Exit status 2: the service does not run"
     )]
     Status,
-    #[command(
-        about = "Let Home Assistant in from other private networks too, not only from this computer's own"
-    )]
-    OtherNetworks {
-        #[arg(value_enum)]
-        switch: Switch,
-    },
-}
-
-#[derive(Clone, Copy, ValueEnum)]
-pub enum Switch {
-    On,
-    Off,
 }
 
 struct Shown {
@@ -114,132 +43,23 @@ struct Shown {
 pub fn run(command: Command) -> CommandResult {
     let mut service = through::needed()?;
     let shown = reached(&mut service)??;
-    let mut settings = shown.settings;
-    let access = &mut settings.access;
-    let widening = matches!(
-        command,
-        Command::Control { switch: Switch::On } | Command::Values { switch: Switch::On }
-    );
-    let setting = match command {
-        Command::Status
-        | Command::On
-        | Command::Off
-        | Command::OtherNetworks { .. }
-        | Command::NewKey
-        | Command::Pairing => false,
+    match command {
+        Command::Status => Ok(()),
         _ if shown.protocol < coldplate_ipc::HOME_CONTROL_SINCE => {
-            return Err(
-                tr("Update and restart the Coldplate service to use these controls.").into(),
-            );
+            Err(tr("Update and restart the Coldplate service to use these controls.").into())
         }
-        Command::Control { switch } => {
-            access.control = matches!(switch, Switch::On);
-            true
-        }
-        Command::Values { switch } => {
-            access.values = matches!(switch, Switch::On);
-            true
-        }
-        Command::Announce { switch } => {
-            access.announce = matches!(switch, Switch::On);
-            true
-        }
-        Command::Profile { number, switch } => {
-            if matches!(switch, Switch::On) {
-                access.profiles.insert(number);
-            } else {
-                access.profiles.remove(&number);
-            }
-            true
-        }
-        Command::Input { ref id, switch } => {
-            if matches!(switch, Switch::On) {
-                access.inputs.insert(id.clone());
-            } else {
-                access.inputs.remove(id);
-            }
-            true
-        }
+        Command::ResetInput { id } => service.ask(&Request::ResetHomeAssistantInput { id }),
+        #[cfg(feature = "bench")]
         Command::Feed { id, value, unit } => {
             if !value.is_finite() {
                 return Err(tr("The reading must be a number.").into());
             }
             let unit = serde_json::from_value(serde_json::Value::String(unit))?;
-            return service.ask(&Request::SupplyHomeAssistantValue {
+            service.ask(&Request::SupplyHomeAssistantValue {
                 id,
                 reading: coldplate_ipc::assistant::Reading { value, unit },
-            });
+            })
         }
-        Command::ResetInput { id } => return service.ask(&Request::ResetHomeAssistantInput { id }),
-        Command::WaterMinusRoom { room, water } => {
-            return service.ask(&Request::MakeWaterDifference { room, water });
-        }
-        Command::Source {
-            ref id,
-            ref name,
-            ref unit,
-            min,
-            max,
-            age,
-        } => {
-            if !min.is_finite() || !max.is_finite() {
-                return Err(tr("The limits must be numbers.").into());
-            }
-            let unit = serde_json::from_value(serde_json::Value::String(unit.clone()))?;
-            access.sources.retain(|source| source.id != *id);
-            access.sources.push(RemoteValue {
-                id: id.clone(),
-                name: name.clone(),
-                unit,
-                age,
-                min_hundredths: (min * 100.0).round() as i64,
-                max_hundredths: (max * 100.0).round() as i64,
-            });
-            true
-        }
-        Command::RemoveSource { ref id } => {
-            access.sources.retain(|source| source.id != *id);
-            true
-        }
-    };
-    if setting {
-        if widening {
-            print(&format!(
-                "{}\n",
-                tr(
-                    "Anyone with the pairing key can use the new permissions. Make a new key if anyone else has it."
-                )
-            ))?;
-        }
-        return service.ask(&Request::SetHomeAssistant { settings });
-    }
-    match command {
-        Command::Status => Ok(()),
-        Command::On | Command::Off => {
-            let settings = HomeAssistantSwitches {
-                on: matches!(command, Command::On),
-                ..settings
-            };
-            service.ask(&Request::SetHomeAssistant { settings })
-        }
-        Command::OtherNetworks { switch } => {
-            let settings = HomeAssistantSwitches {
-                other_networks: matches!(switch, Switch::On),
-                ..settings
-            };
-            service.ask(&Request::SetHomeAssistant { settings })
-        }
-        Command::NewKey => {
-            service.ask(&Request::NewHomeAssistantKey)?;
-            // i18n: printed by coldplatectl homeassistant new-key
-            let line = tr("A new key was made. Pair Home Assistant again.");
-            print(&format!("{line}\n"))
-        }
-        Command::Pairing => {
-            let pairing = pairing(&mut service)?;
-            print(&format!("{pairing}\n"))
-        }
-        _ => Ok(()),
     }
 }
 
@@ -294,25 +114,6 @@ fn reached<R: BufRead, W: Write>(
                     problem,
                 }));
             }
-            _ => {}
-        }
-    }
-}
-
-fn pairing<R: BufRead, W: Write>(service: &mut Service<R, W>) -> Result<String, Box<dyn Error>> {
-    write_message(&mut service.writer, &Request::HomeAssistantPairing)?;
-    let until = Instant::now() + SERVICE_TIMEOUT;
-    let mut given = None;
-    loop {
-        match service.next(until)? {
-            Event::HomeAssistantPairing { pairing } => given = Some(pairing),
-            Event::Done => {
-                return given.ok_or_else(|| {
-                    // i18n: error printed by coldplatectl homeassistant pairing
-                    tr("the Coldplate service gave no pairing string.").into()
-                });
-            }
-            Event::Failed { message } => return Err(refusal(&message)),
             _ => {}
         }
     }

@@ -129,6 +129,13 @@ def plan(files):
              "--", "-D", "warnings"]
         )
         commands.append(["tools/dev", "cargo", "test", "--locked", *packages])
+        if "coldplatectl" in affected:
+            bench = ["-p", "coldplatectl", "--features", "bench"]
+            commands.append(
+                ["tools/dev", "cargo", "clippy", "--locked", "--all-targets", *bench,
+                 "--", "-D", "warnings"]
+            )
+            commands.append(["tools/dev", "cargo", "test", "--locked", *bench])
     if any(file.startswith(FUZZ_ALSO) for file in files) or touched & fuzz_reaches(uses):
         fuzz = ["--manifest-path", "fuzz/Cargo.toml"]
         commands.append(["tools/dev", "cargo", "fmt", "--check", *fuzz])

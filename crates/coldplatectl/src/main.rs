@@ -38,7 +38,9 @@ mod through;
 
 use clap::{Parser, Subcommand};
 use coldplate_device::hidraw::Found;
-use coldplate_i18n::{tr, trf};
+#[cfg(feature = "bench")]
+use coldplate_i18n::tr;
+use coldplate_i18n::trf;
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::package;
 use coldplate_proto::octo::STATUS_FIRMWARE_OFFSET;
@@ -49,8 +51,8 @@ use crate::before_write::{
     serial_key, warn_octo_if_aquaero_present,
 };
 use crate::octo::{
-    OctoGuard, diff, dump, feed, get, info, name, restore, retry_save, same_run, save_after, set,
-    status, unknown_setup_bits, warn_flow_source,
+    OctoGuard, diff, dump, get, info, name, restore, retry_save, same_run, save_after, set, status,
+    unknown_setup_bits, warn_flow_source,
 };
 use crate::probe::{blank_status_serial, probe, serial_is_blanked};
 use crate::programs::{DriverPwm, before_write_notice};
@@ -223,6 +225,7 @@ enum Command {
     },
     #[command(about = "Print the serial number, versions and active profile of the OCTO")]
     Info,
+    #[cfg(feature = "bench")]
     #[command(
         about = "Supply software sensor values for a while, for example: soft1=45.5 soft2=60%"
     )]
@@ -251,8 +254,17 @@ enum Command {
         )]
         force: bool,
     },
-    #[command(
-        about = "Lay offsets and a scale over fan controllers for a while, for example: fan8.input=1.5 fan8.output=10 fan8.scale=1.2"
+    #[cfg_attr(
+        feature = "bench",
+        command(
+            about = "Lay offsets and a scale over fan controllers for a while, for example: fan8.input=1.5 fan8.output=10 fan8.scale=1.2"
+        )
+    )]
+    #[cfg_attr(
+        not(feature = "bench"),
+        command(
+            about = "Reset the fan overrides and strip brightness scales an OCTO holds, for example ones left by a service that no longer uses it. Needs --clear-all"
+        )
     )]
     Override(overrides::Options),
     #[command(about = "Read all devices together and print one report to review for issue #68")]
@@ -316,15 +328,6 @@ enum Command {
     )]
     Hotkey { name: String },
     #[command(
-        about = "List fan and pump speed scales or change one in the service. Reset forgets the highest sustained speed. No device setting changes"
-    )]
-    SpeedScale {
-        #[arg(help = "A speed ID from the list, for example octo/fan1/speed")]
-        id: Option<String>,
-        #[arg(value_enum, requires = "id")]
-        action: Option<through::ScaleAction>,
-    },
-    #[command(
         about = "Show which fans of the OCTO open in the service are taken for pumps, and why, or mark one as a pump, as not a pump, or remove its mark. Goes through the Coldplate service. No device setting changes",
         long_about = "Show which fans of the OCTO open in the service are taken for pumps, and why, or mark one as a pump, as not a pump, or remove its mark. Goes through the Coldplate service. No device setting changes\n\nset, restore --apply and override leave a pump, and the fans whose settings it uses, alone without --force. Automatic removes the mark, so the name decides. The service then marks a fan whose name contains \"pump\" as a pump again; only not-pump takes such a fan out. Taking protection away needs --confirm."
     )]
@@ -341,18 +344,11 @@ enum Command {
         confirm: bool,
     },
     #[command(
-        about = "Show OCTO screen lighting, set an area, or start or stop screen sharing through the service"
+        about = "Show OCTO screen lighting, or start or stop screen sharing through the service"
     )]
     Screen {
         #[command(subcommand)]
         action: Option<through::ScreenAction>,
-    },
-    #[command(
-        about = "Print the sound inputs of each OCTO LED controller or choose them. For example, led1=left led1.2=right sets the first two inputs. A source is none, both, left, right or filterN, N being the ID of a filter of the audio analysis. Goes through the Coldplate service"
-    )]
-    Sound {
-        #[arg(value_name = "ledN[.M]=SOURCE")]
-        sources: Vec<String>,
     },
     #[command(
         about = "Print the values the Coldplate service has: one line each with ID, value and unit, \"-\" for a value it cannot read"
@@ -507,7 +503,7 @@ enum Command {
     },
     #[command(
         name = "homeassistant",
-        about = "Switch the read-only Home Assistant API on or off and print what pairing needs. Goes through the Coldplate service"
+        about = "Show the Home Assistant API's state or put an input back at its startup value. Goes through the Coldplate service"
     )]
     HomeAssistant {
         #[command(subcommand)]
@@ -570,6 +566,7 @@ fn main() -> ExitCode {
                     .map_err(Box::<dyn Error>::from)
                     .and_then(|found| selected(serial, found))
             }
+            #[cfg(feature = "bench")]
             Command::Leakshield { serial, .. } => {
                 coldplate_device::leakshield::LeakShield::selected(serial.as_deref())
                     .map_err(Box::<dyn Error>::from)
@@ -656,12 +653,13 @@ fn main() -> ExitCode {
         ),
         Command::Info => info(),
         Command::Override(options) => options.run(),
+        #[cfg(feature = "bench")]
         Command::Feed {
             values,
             seconds,
             watch_after,
             force,
-        } => feed(&values, seconds, watch_after, force),
+        } => octo::feed(&values, seconds, watch_after, force),
         Command::Collect(options) => coldplate_collect::print_report(options),
         Command::Probe {
             seconds,
@@ -671,14 +669,12 @@ fn main() -> ExitCode {
         Command::Profile { number } => through::profile(number),
         Command::Input { input } => through::input(&input),
         Command::Hotkey { name } => through::hotkey(&name),
-        Command::SpeedScale { id, action } => through::speed_scale(id.as_deref(), action),
         Command::PumpMark {
             fan,
             choice,
             confirm,
         } => pump_marks::run(fan, choice, confirm),
         Command::Screen { action } => through::screen(action),
-        Command::Sound { sources } => through::sound(&sources),
         Command::Values {
             filter,
             json,
@@ -743,7 +739,6 @@ fn writes(command: &Command) -> bool {
         Command::Set { .. }
         | Command::Name { .. }
         | Command::RetrySave
-        | Command::Feed { .. }
         | Command::Override(_)
         | Command::Restore { apply: true, .. }
         | Command::StateRecovery {
@@ -758,9 +753,6 @@ fn writes(command: &Command) -> bool {
             confirm: true,
         }
         | Command::Profile { number: Some(_) }
-        | Command::SpeedScale {
-            action: Some(_), ..
-        }
         | Command::PumpMark {
             choice: Some(_), ..
         }
@@ -770,15 +762,10 @@ fn writes(command: &Command) -> bool {
         | Command::Hotkey { .. } => true,
         Command::Input { input } => input.contains('='),
         Command::Screen { action } => action.is_some(),
-        Command::Sound { sources } => !sources.is_empty(),
         Command::Quadro { command, .. } => matches!(
             command,
             quadro::Command::Set { .. }
                 | quadro::Command::Feed { apply: true, .. }
-                | quadro::Command::SingleColour { apply: true, .. }
-                | quadro::Command::DuplicateSingleColour { apply: true, .. }
-                | quadro::Command::DuplicateEffect { apply: true, .. }
-                | quadro::Command::RemoveEffect { apply: true, .. }
                 | quadro::Command::Curve { apply: true, .. }
                 | quadro::Command::Name { .. }
                 | quadro::Command::Restore { apply: true, .. }
@@ -800,40 +787,15 @@ fn writes(command: &Command) -> bool {
                 | farbwerk360::Command::RemoveController { apply: true, .. }
                 | farbwerk360::Command::Restore { apply: true, .. }
         ),
-        Command::Aquaero { command } => {
-            matches!(
-                command,
-                aquaero::Command::Set { .. }
-                    | aquaero::Command::AssignPreset { apply: Some(_), .. }
-                    | aquaero::Command::AssignSharedPreset { apply: Some(_), .. }
-                    | aquaero::Command::Preset { apply: Some(_), .. }
-                    | aquaero::Command::SharedPreset { apply: Some(_), .. }
-                    | aquaero::Command::Target { apply: Some(_), .. }
-                    | aquaero::Command::SharedTarget { apply: Some(_), .. }
-                    | aquaero::Command::SharedPoint { apply: Some(_), .. }
-                    | aquaero::Command::SharedPointTemperature { apply: Some(_), .. }
-                    | aquaero::Command::Point { apply: Some(_), .. }
-                    | aquaero::Command::PointTemperature { apply: Some(_), .. }
-            )
-        }
-        Command::D5Next { command, .. } => {
-            matches!(
-                command,
-                d5next::Command::Calibrate { apply: Some(_), .. }
-                    | d5next::Command::AlarmLimit { apply: Some(_), .. }
-                    | d5next::Command::Fan { apply: Some(_), .. }
-                    | d5next::Command::Lighting { apply: Some(_), .. }
-                    | d5next::Command::Restore { apply: Some(_), .. }
-            )
-        }
-        Command::Leakshield { command, .. } => matches!(
-            command,
-            leakshield::Command::Feed { .. } | leakshield::Command::Live { apply: true, .. }
-        ),
-        Command::HomeAssistant { command } => !matches!(
-            command,
-            homeassistant::Command::Status | homeassistant::Command::Pairing
-        ),
+        Command::Aquaero { command } => matches!(command, aquaero::Command::Set { .. }),
+        #[cfg(feature = "bench")]
+        Command::Leakshield {
+            command: leakshield::Command::Feed(_),
+            ..
+        } => true,
+        #[cfg(feature = "bench")]
+        Command::Feed { .. } => true,
+        Command::HomeAssistant { command } => !matches!(command, homeassistant::Command::Status),
         _ => false,
     }
 }
@@ -874,11 +836,7 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
     let writing = writes(command);
     let heard = match command {
         Command::Quadro { command, .. } => match command {
-            quadro::Command::Feed { .. }
-            | quadro::Command::SingleColour { .. }
-            | quadro::Command::DuplicateSingleColour { .. }
-            | quadro::Command::DuplicateEffect { .. }
-            | quadro::Command::RemoveEffect { .. } => return None,
+            quadro::Command::Feed { .. } => return None,
             quadro::Command::Get { .. }
             | quadro::Command::Dump { .. }
             | quadro::Command::Curve { apply: false, .. }
@@ -905,10 +863,11 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
             _ if writing => farbwerk,
             _ => return None,
         },
+        #[cfg(feature = "bench")]
         Command::Leakshield {
-            command: leakshield::Command::Feed { .. },
+            command: leakshield::Command::Feed(_),
             ..
-        } => leakshield::HEARD,
+        } => leakshield::feed::HEARD,
         _ => return None,
     };
     Some((heard, writing))
@@ -966,50 +925,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn preset_assignment_power_and_target_writes_require_fan_confirmation_through_the_service() {
-        for (command, change) in [
-            ("assign-preset", "4 32"),
-            ("assign-preset", "1 previous"),
-            ("preset", "32 61.25"),
-            ("preset", "32 previous"),
-            ("target", "8 35.25"),
-            ("target", "8 previous"),
-        ] {
-            let line = format!("coldplatectl aquaero {command} --serial 12345-00042 {change}");
-            let parse =
-                |flags: &str| Cli::try_parse_from(format!("{line} {flags}").split_whitespace());
-            let preview = parse("").unwrap();
-            assert!(!writes(&preview.command));
-            assert!(heard_for(&preview.command).is_none());
-            assert!(parse("--apply 12345678").is_err());
-            assert!(parse("--confirm-fan").is_err());
-            let apply = parse("--apply 12345678 --confirm-fan").unwrap();
-            assert!(writes(&apply.command));
-            assert!(heard_for(&apply.command).is_none());
-        }
-    }
-
-    #[test]
-    fn moving_a_fan_between_groups_requires_a_review_and_group_confirmation() {
-        for preset in ["1", "previous"] {
-            let line = format!(
-                "coldplatectl aquaero assign-shared-preset --serial 12345-00042 4 {preset}"
-            );
-            let parse =
-                |flags: &str| Cli::try_parse_from(format!("{line} {flags}").split_whitespace());
-            let preview = parse("").unwrap();
-            assert!(!writes(&preview.command));
-            assert!(heard_for(&preview.command).is_none());
-            assert!(parse("--apply 12345678").is_err());
-            assert!(parse("--confirm-fans").is_err());
-            assert!(parse("--apply 12345678 --confirm-fan").is_err());
-            let apply = parse("--apply 12345678 --confirm-fans").unwrap();
-            assert!(writes(&apply.command));
-            assert!(heard_for(&apply.command).is_none());
-        }
-    }
-
-    #[test]
     fn direct_aquaero_changes_are_writes_without_a_separate_device_lookup() {
         let line = "aquaero set output1=pwm";
         let cli =
@@ -1020,19 +935,21 @@ mod tests {
 
     #[test]
     fn octo_changes_never_check_an_unrelated_device() {
-        for line in [
+        let mut lines = vec![
             "set fan1.mode=pwm",
             "alarm-recovery switch-on --confirm",
             "alarm-recovery leave-off --confirm",
             "settings-recovery keep --confirm",
             "settings-recovery put-back --confirm",
             "name fan1=Front",
-            "feed soft1=30",
-            "override fan1.output=50",
             "override --clear-all",
             "restore settings.bin --apply",
             "octo remember 12345-00042 --apply none",
-        ] {
+        ];
+        if cfg!(feature = "bench") {
+            lines.extend(["feed soft1=30", "override fan1.output=50"]);
+        }
+        for line in lines {
             let cli = Cli::try_parse_from(std::iter::once("coldplatectl").chain(line.split(' ')))
                 .unwrap();
             assert!(writes(&cli.command), "{line}");
@@ -1042,7 +959,7 @@ mod tests {
 
     #[test]
     fn commands_with_a_separate_firmware_check_use_the_write_rule_for_changes() {
-        for line in [
+        let mut lines = vec![
             "quadro set fan1.mode=pwm",
             "quadro name fan1=Front",
             "quadro restore settings.bin --apply",
@@ -1057,11 +974,34 @@ mod tests {
             "farbwerk360 duplicate-controller 2 --apply",
             "farbwerk360 remove-controller 7 --apply",
             "farbwerk360 restore settings.bin --apply",
-            "leakshield feed --rpm 1000",
-        ] {
+        ];
+        if cfg!(feature = "bench") {
+            lines.push("leakshield feed --rpm 1000");
+        }
+        for line in lines {
             let cli = Cli::try_parse_from(std::iter::once("coldplatectl").chain(line.split(' ')))
                 .unwrap();
             assert!(matches!(heard_for(&cli.command), Some((_, true))), "{line}");
         }
+    }
+
+    #[cfg(not(feature = "bench"))]
+    #[test]
+    fn a_shipped_build_sends_no_test_values() {
+        let parse = |line: &str| {
+            Cli::try_parse_from(std::iter::once("coldplatectl").chain(line.split(' ')))
+        };
+        for line in [
+            "feed soft1=30",
+            "override fan1.output=50",
+            "override fan1.output=50 --clear-all",
+            "override --clear-all --seconds 5",
+            "override",
+            "leakshield feed --rpm 1000",
+            "homeassistant feed room 21",
+        ] {
+            assert!(parse(line).is_err(), "{line}");
+        }
+        assert!(writes(&parse("override --clear-all").unwrap().command));
     }
 }

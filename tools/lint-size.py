@@ -59,7 +59,6 @@ BUDGETS = {
     "crates/coldplate-ui/ui/state.slint": 2000,
     "crates/coldplate-ui/ui/widgets.slint": 2000,
     "crates/coldplatectl/src/aquaero.rs": 2000,
-    "crates/coldplatectl/src/aquaero/edits.rs": 1500,
     "crates/coldplatectl/src/farbwerk360.rs": 1500,
     "crates/coldplatectl/src/main.rs": 1500,
     "crates/coldplatectl/src/octo.rs": 1500,

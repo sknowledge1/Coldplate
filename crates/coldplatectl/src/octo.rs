@@ -14,13 +14,16 @@ use coldplate_ipc::{Event, Request, SettingChange, hex, package};
 use coldplate_proto::octo::{
     Difference, NAMES_REPORT_ID, NAMES_REPORT_LEN, NameSlot, Names, SETTINGS_REPORT_ID,
     SETTINGS_REPORT_LEN, STATUS_FIRMWARE_OFFSET, STATUS_REPORT_ID, STATUS_REPORT_LEN, Setting,
-    Settings, SoftwareSensor, SoftwareSensorValue, Status, Temperature, alarm_settings_differ,
-    alarms_raised_at_once,
+    Settings, Status, alarm_settings_differ, alarms_raised_at_once,
 };
+#[cfg(feature = "bench")]
+use coldplate_proto::octo::{SoftwareSensor, SoftwareSensorValue, Temperature};
 use coldplate_proto::versions::{self, Look};
 
 use crate::before_write::{Keep, keep_before_write, warn_octo_if_aquaero_present};
-use crate::pumps::{Pumps, check_feed, engine_files};
+#[cfg(feature = "bench")]
+use crate::pumps::check_feed;
+use crate::pumps::{Pumps, engine_files};
 use crate::recovery::check_direct_alarm;
 use crate::reports::{
     dump_warning, own_dump, preview_restore, refuse_foreign_bytes, save_file, unknown_bytes,
@@ -870,6 +873,7 @@ pub(crate) fn info() -> CommandResult {
     ))
 }
 
+#[cfg(feature = "bench")]
 fn parse_feed_value(text: &str) -> Option<SoftwareSensorValue> {
     let (number, percent) = match text.strip_suffix('%') {
         Some(number) => (number, true),
@@ -887,6 +891,7 @@ fn parse_feed_value(text: &str) -> Option<SoftwareSensorValue> {
     })
 }
 
+#[cfg(feature = "bench")]
 pub(crate) fn feed(
     entries: &[String],
     seconds: u32,

@@ -20,6 +20,8 @@ export component PoweradjustReadingsPage inherits VerticalLayout {
     Panel {
         title: @tr("USB Readings");
         Reading { label: @tr("Firmware version"); value: root.data.firmware; }
+        Reading { label: @tr("Output (unverified)"); value: root.data.output; }
+        Note { text: @tr("The output byte is shown as a share of 255. What it controls is not confirmed."); }
         Note { text: @tr("Coldplate cannot tell the Standard and Ultra editions apart."); }
         Note { text: root.data.location; color: Theme.text-dim; }
     }

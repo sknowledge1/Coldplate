@@ -1,4 +1,4 @@
-use std::str::FromStr;
+use std::error::Error;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -17,6 +17,8 @@ use crate::{
 
 #[cfg(clippy)]
 mod refused_writes;
+#[cfg(feature = "bench")]
+mod timed;
 
 type Channels = [Override; OVERRIDE_CHANNELS];
 
@@ -24,68 +26,27 @@ const OPEN: Access = Access::ReadWrite;
 
 #[derive(clap::Args)]
 pub struct Options {
-    #[arg(
-        required_unless_present = "clear_all",
-        value_name = "FANn.WHAT=VALUE",
-        help = "input adds -100 to 100 K, output adds -100 to 100 percentage points, scale multiplies by 0 to 10. Unspecified values stay as they are"
+    #[cfg(feature = "bench")]
+    #[command(flatten)]
+    timed: timed::Timed,
+    #[cfg_attr(
+        feature = "bench",
+        arg(long, conflicts_with_all = ["values", "seconds", "once", "keep"], help = "Reset all eight fan overrides and both strip brightness scales once. They stay neutral until changed again")
     )]
-    values: Vec<Change>,
-    #[arg(
-        long,
-        default_value_t = 10,
-        help = "How long to keep the override before restoring the starting values"
+    #[cfg_attr(
+        not(feature = "bench"),
+        arg(
+            long,
+            required = true,
+            help = "Reset all eight fan overrides and both strip brightness scales once. They stay neutral until changed again"
+        )
     )]
-    seconds: u32,
-    #[arg(long, help = "Send once instead of once a second")]
-    once: bool,
-    #[arg(
-        long,
-        help = "Leave the requested values on the device after the command exits"
-    )]
-    keep: bool,
-    #[arg(long, conflicts_with_all = ["values", "seconds", "once", "keep"], help = "Reset all eight fan overrides and both strip brightness scales once. They stay neutral until changed again")]
     clear_all: bool,
     #[arg(
         long,
         help = "Allow changes to pumps and the fans whose settings they use"
     )]
     force: bool,
-}
-
-#[derive(Clone)]
-struct Change {
-    fan: Fan,
-    part: Part,
-}
-
-#[derive(Clone)]
-enum Part {
-    Input(i16),
-    Output(i16),
-    Scale(i16),
-}
-
-impl FromStr for Change {
-    type Err = String;
-
-    fn from_str(entry: &str) -> Result<Self, String> {
-        let parsed = entry.split_once('=').and_then(|(key, value)| {
-            let (fan, what) = key.split_once('.')?;
-            let fan = Fan::from_number(fan.strip_prefix("fan")?.parse().ok()?)?;
-            Some((fan, what, value.trim().parse::<f64>().ok()?))
-        });
-        let Some((fan, what, value)) = parsed else {
-            return Err(format!("{entry:?} is not of the form FANn.WHAT=VALUE"));
-        };
-        let part = match what {
-            "input" => Override::typed_offset(value).map(Part::Input),
-            "output" => Override::typed_offset(value).map(Part::Output),
-            "scale" => Override::typed_scale(value).map(Part::Scale),
-            _ => return Err(format!("{what:?} is not input, output or scale")),
-        };
-        let part = part.ok_or_else(|| format!("{value} is out of range for {what}"))?;
-        Ok(Self { fan, part })
-    }
 }
 
 trait Port {
@@ -120,6 +81,12 @@ impl Port for Direct {
     }
 }
 
+struct Checked {
+    last: Status,
+    before: Channels,
+    wanted: Channels,
+}
+
 fn fresh(port: &mut impl Port) -> Result<Status, DeviceError> {
     let until = Instant::now() + STATUS_TIMEOUT;
     loop {
@@ -146,7 +113,7 @@ fn same_run(last: &Status, now: &Status) -> CommandResult {
 
 impl Options {
     pub fn run(self) -> CommandResult {
-        if self.seconds == 0 {
+        if self.idle() {
             return Ok(());
         }
         let (device, guard) = OctoGuard::open(OPEN)?;
@@ -169,19 +136,21 @@ impl Options {
         )
     }
 
-    fn wanted(&self, mut held: Channels) -> Channels {
-        if self.clear_all {
-            return [Override::NONE; OVERRIDE_CHANNELS];
+    fn idle(&self) -> bool {
+        #[cfg(feature = "bench")]
+        if !self.clear_all {
+            return self.timed.seconds == 0;
         }
-        for change in &self.values {
-            let fan = &mut held[change.fan.index()];
-            match change.part {
-                Part::Input(value) => fan.input_offset = value,
-                Part::Output(value) => fan.output_offset = value,
-                Part::Scale(value) => fan.output_scale = value,
-            }
+        false
+    }
+
+    fn wanted(&self, held: Channels) -> Channels {
+        #[cfg(feature = "bench")]
+        if !self.clear_all {
+            return self.timed.wanted(held);
         }
-        held
+        let _ = held;
+        [Override::NONE; OVERRIDE_CHANNELS]
     }
 
     fn apply(
@@ -189,7 +158,7 @@ impl Options {
         port: &mut impl Port,
         pumps: Option<&Pumps>,
         stop: &AtomicBool,
-        mut show: impl FnMut(&str) -> CommandResult,
+        show: impl FnMut(&str) -> CommandResult,
     ) -> CommandResult {
         let start = fresh(port)?;
         if start.firmware < OCTO_OVERRIDE_FROM {
@@ -204,7 +173,7 @@ impl Options {
         }
         let before = start.overrides();
         let wanted = self.wanted(before);
-        if wanted == before || self.seconds == 0 || stop.load(Ordering::Relaxed) {
+        if wanted == before || self.idle() || stop.load(Ordering::Relaxed) {
             return Ok(());
         }
         let changed: Vec<_> = Fan::all()
@@ -216,124 +185,83 @@ impl Options {
             let (settings, names) = port.settings_and_names()?;
             pumps.check(&start.serial_text(), &settings, &names, &changed)?;
         }
-        let mut last = fresh(port)?;
+        let last = fresh(port)?;
         same_run(&start, &last)?;
         if last.overrides() != before {
             return Err(
                 "the starting overrides changed while checking them, so nothing was sent".into(),
             );
         }
-
-        let seconds = if self.clear_all { 1 } else { self.seconds };
-        let mut result = Ok(());
-        for second in 1..=seconds {
-            if stop.load(Ordering::Relaxed) {
-                if second == 1 {
-                    return Ok(());
-                }
-                break;
-            }
-            if second == 1 || !self.once {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "the requested OCTO overrides, sent after the pump check unless --force"
-                )]
-                let sent = port.send(&wanted);
-                result = sent;
-            }
-            let now = match fresh(port) {
-                Ok(now) => now,
-                Err(error @ DeviceError::NoStatus) => {
-                    result = Err(error.into());
-                    fresh(port).map_err(|why| {
-                        format!("{why}. The overrides are unknown. No further packet was sent")
-                    })?
-                }
-                Err(error) => {
-                    return Err(format!(
-                        "{error}. The overrides are unknown. No further packet was sent"
-                    )
-                    .into());
-                }
-            };
-            same_run(&last, &now)?;
-            last = now;
-            if last.overrides() != wanted {
-                return Err(format!(
-                    "the OCTO did not confirm the override. {}",
-                    remaining(&before, &last)
-                )
-                .into());
-            }
-            if result.is_err() {
-                break;
-            }
-            result = if self.clear_all {
-                show("All eight fan overrides and both strip scales are neutral.\n")
-            } else {
-                show(&readings(&last, second, &changed))
-            };
-            if !self.keep && !self.clear_all || second < seconds {
-                check_after_printing(port, &mut last, &before)?;
-            }
-            if result.is_err() {
-                break;
-            }
-        }
-
-        if self.keep || self.clear_all {
-            return result.map_err(|why| format!("{why}. {}", remaining(&before, &last)).into());
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the starting OCTO overrides, read before the change, sent back at the end"
-        )]
-        restore(port, &last, &before)?;
-        result
-    }
-}
-
-fn check_after_printing(
-    port: &mut impl Port,
-    last: &mut Status,
-    before: &Channels,
-) -> CommandResult {
-    let until = Instant::now() + STATUS_TIMEOUT;
-    loop {
-        let now = match port.read(Duration::ZERO) {
-            Err(DeviceError::NoStatus) => return Ok(()),
-            Err(error) => return Err(format!("{error}. The overrides are unknown").into()),
-            Ok(status) => status,
+        let checked = Checked {
+            last,
+            before,
+            wanted,
         };
-        same_run(last, &now)?;
-        if now.overrides() != last.overrides() {
-            return Err(format!("the overrides changed. {}", remaining(before, &now)).into());
+        #[cfg(feature = "bench")]
+        if !self.clear_all {
+            return self.timed.hold(port, checked, &changed, stop, show);
         }
-        *last = now;
-        if Instant::now() >= until {
-            return Err("cannot get a current status. The overrides are unknown".into());
-        }
+        clear(port, checked, stop, show)
     }
 }
 
-fn restore(port: &mut impl Port, last: &Status, before: &Channels) -> CommandResult {
+fn clear(
+    port: &mut impl Port,
+    mut checked: Checked,
+    stop: &AtomicBool,
+    mut show: impl FnMut(&str) -> CommandResult,
+) -> CommandResult {
+    if stop.load(Ordering::Relaxed) {
+        return Ok(());
+    }
     #[expect(
         clippy::disallowed_methods,
-        reason = "the starting OCTO overrides, sent back at the end"
+        reason = "all OCTO overrides reset, sent after the pump check unless --force"
     )]
-    let sent = port.send(before);
-    let now = fresh(port).map_err(|why| {
-        format!("{why}. Could not confirm the starting values. The overrides are unknown")
-    })?;
-    same_run(last, &now)?;
-    if now.overrides() != *before {
+    let sent = send_and_confirm(port, &mut checked, true)?;
+    let result =
+        sent.and_then(|()| show("All eight fan overrides and both strip scales are neutral.\n"));
+    result.map_err(|why| format!("{why}. {}", remaining(&checked.before, &checked.last)).into())
+}
+
+fn send_and_confirm(
+    port: &mut impl Port,
+    checked: &mut Checked,
+    send: bool,
+) -> Result<CommandResult, Box<dyn Error>> {
+    let mut result = Ok(());
+    if send {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the requested OCTO overrides, sent after the pump check unless --force"
+        )]
+        let sent = port.send(&checked.wanted);
+        result = sent;
+    }
+    let now = match fresh(port) {
+        Ok(now) => now,
+        Err(error @ DeviceError::NoStatus) => {
+            result = Err(error.into());
+            fresh(port).map_err(|why| {
+                format!("{why}. The overrides are unknown. No further packet was sent")
+            })?
+        }
+        Err(error) => {
+            return Err(
+                format!("{error}. The overrides are unknown. No further packet was sent").into(),
+            );
+        }
+    };
+    same_run(&checked.last, &now)?;
+    checked.last = now;
+    if checked.last.overrides() != checked.wanted {
         return Err(format!(
-            "could not restore the starting values. {}",
-            remaining(before, &now)
+            "the OCTO did not confirm the override. {}",
+            remaining(&checked.before, &checked.last)
         )
         .into());
     }
-    sent.map_err(|why| format!("{why}. The OCTO confirmed the starting values").into())
+    Ok(result)
 }
 
 pub(super) fn active(status: &Status) -> Option<String> {
@@ -378,24 +306,9 @@ fn differences(before: &Channels, now: &Status) -> String {
     changes.join(", ")
 }
 
-fn readings(status: &Status, second: u32, changed: &[Fan]) -> String {
-    let fans: Vec<String> = changed
-        .iter()
-        .map(|fan| {
-            let reading = &status.fans[fan.index()];
-            format!(
-                "fan{}: controller {:.2} %, output {:.2} %",
-                fan.number(),
-                f64::from(reading.controller_centipercent) / 100.0,
-                f64::from(reading.power_centipercent) / 100.0
-            )
-        })
-        .collect();
-    format!("{second:3} s  {}\n", fans.join("  "))
-}
-
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "bench")]
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::octo::{FanMode, NameSlot, override_packet};
 
@@ -533,6 +446,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "bench")]
     fn starting_packet() -> [u8; 63] {
         let mut packet = [0; 63];
         packet[0] = 0x0c;
@@ -546,6 +460,7 @@ mod tests {
         packet
     }
 
+    #[cfg(feature = "bench")]
     #[test]
     fn one_field_keeps_every_other_word_and_restores_the_starting_packet() {
         let before = starting_packet();
@@ -565,6 +480,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "bench")]
     #[test]
     fn resetting_a_pump_or_its_leaders_blocks_the_whole_packet() {
         for change in [
@@ -599,6 +515,19 @@ mod tests {
     }
 
     #[test]
+    fn clearing_all_leaves_a_pump_and_its_leaders_alone_without_force() {
+        let mut port = StandIn::new();
+        let reason = port.run("--clear-all").unwrap_err().to_string();
+        assert!(reason.contains("pump"), "{reason}");
+        assert!(port.sent.is_empty());
+        port.run("--clear-all --force").unwrap();
+        assert_eq!(
+            port.sent,
+            [override_packet(&[Override::NONE; OVERRIDE_CHANNELS])]
+        );
+    }
+
+    #[test]
     fn clearing_only_the_strips_leaves_a_neutral_pump_alone() {
         let mut port = StandIn::new();
         for fan in &mut port.status.fans {
@@ -614,6 +543,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "bench")]
     #[test]
     fn force_cannot_send_an_invalid_or_ambiguous_override() {
         for args in [
@@ -647,21 +577,28 @@ mod tests {
 
     #[test]
     fn no_packet_until_the_firmware_identity_and_held_values_are_known() {
-        let refused = |read, change| {
-            let mut port = StandIn::new();
-            port.change_at = read;
-            port.change = change;
-            assert!(port.run("fan8.input=2 --force").is_err());
-            assert_eq!(port.reads, read);
-            assert!(port.sent.is_empty());
-        };
-        refused(1, |p| p.missing = 1);
-        refused(1, |p| p.status.firmware = 1016);
-        refused(1, |p| p.status.serial = (0, 0));
-        refused(2, |p| p.status.starts += 1);
-        refused(2, |p| p.status.fans[0].input_offset += 1);
+        let mut lines = vec!["--clear-all --force"];
+        if cfg!(feature = "bench") {
+            lines.push("fan8.input=2 --force");
+        }
+        for line in lines {
+            let refused = |read, change| {
+                let mut port = StandIn::new();
+                port.change_at = read;
+                port.change = change;
+                assert!(port.run(line).is_err(), "{line}");
+                assert_eq!(port.reads, read, "{line}");
+                assert!(port.sent.is_empty(), "{line}");
+            };
+            refused(1, |p| p.missing = 1);
+            refused(1, |p| p.status.firmware = 1016);
+            refused(1, |p| p.status.serial = (0, 0));
+            refused(2, |p| p.status.starts += 1);
+            refused(2, |p| p.status.fans[0].input_offset += 1);
+        }
     }
 
+    #[cfg(feature = "bench")]
     #[test]
     fn interruption_or_failed_watch_restores_only_after_a_send() {
         let mut port = StandIn::new();
@@ -689,6 +626,7 @@ mod tests {
         assert_eq!(port.sent[1], starting_packet());
     }
 
+    #[cfg(feature = "bench")]
     #[test]
     fn an_uncertain_transfer_is_read_back_before_restoring() {
         let mut port = StandIn::new();
@@ -719,6 +657,7 @@ mod tests {
         assert_eq!(port.sent[1], starting_packet());
     }
 
+    #[cfg(feature = "bench")]
     #[test]
     fn a_restart_replacement_or_lost_status_prevents_repeat_and_restore() {
         let stopped = |change| {

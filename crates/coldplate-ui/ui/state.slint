@@ -494,6 +494,16 @@ export struct D5Setup {
     fan-previous: bool,
     fan-original: bool,
     fan-problem: string,
+    pump-changes: [D5FanChange],
+    pump-previous: bool,
+    pump-original: bool,
+    pump-problem: string,
+    pump-lowest: int,
+    pump-lowest-cause: string,
+    pump-lowest-before: int,
+    pump-lowest-before-cause: string,
+    pump-lower: bool,
+    pump-can-stop: bool,
     saving: bool,
     saved: bool,
     draft: int,
@@ -627,6 +637,7 @@ export struct PoweradjustReadings {
     external: string,
     flow: string,
     firmware: string,
+    output: string,
     fan: PumpChannel,
     location: string,
 }
@@ -647,6 +658,32 @@ export struct AquastreamReadings {
     location: string,
 }
 
+export struct XtSetup {
+    reading: bool,
+    problem: string,
+    read-at: string,
+    pump: [DeviceReading],
+    fan: [DeviceReading],
+    alarms: [DeviceReading],
+    system: [DeviceReading],
+    raw: string,
+    manual: bool,
+    hold-minimum: bool,
+    power: int,
+    power-text: string,
+    draft: int,
+    review: bool,
+    undoing: bool,
+    restoring: bool,
+    after-text: string,
+    saving: bool,
+    saved: bool,
+    has-undo: bool,
+    undo-text: string,
+    has-original: bool,
+    original-text: string,
+}
+
 export struct D5Readings {
     ready: bool,
     coolant: string,
@@ -661,6 +698,8 @@ export struct D5Readings {
     alarms: string,
     possible: string,
     location: string,
+    pump-source: string,
+    fan-source: string,
 }
 
 export struct LeakReadings {
@@ -1047,11 +1086,20 @@ export global App {
     in property <bool> can-edit-d5-fan;
     callback edit-d5-fan(string, int);
     callback save-d5-fan(bool);
+    in property <bool> can-edit-d5-pump;
+    callback edit-d5-pump(string, int);
+    callback save-d5-pump(bool);
     in property <bool> can-light-d5;
     callback edit-d5-light(string, string);
     callback save-d5-light();
     in property <D5Readings> d5-readings;
     in property <AquastreamReadings> aquastream-readings;
+    in property <bool> can-read-xt;
+    in property <XtSetup> xt-setup;
+    callback read-xt();
+    callback draft-xt-fan(int);
+    callback review-xt-fan(int);
+    callback save-xt-fan();
     in property <FarbwerkUsbReadings> farbwerk-usb-readings;
     in property <Farbwerk360Readings> farbwerk360-readings;
     in property <HighFlowReadings> high-flow-readings;
