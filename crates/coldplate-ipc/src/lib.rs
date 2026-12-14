@@ -5,6 +5,7 @@ pub mod aquaero;
 pub mod aquastream_xt;
 pub mod assistant;
 mod audio;
+mod choice;
 pub mod curve;
 pub mod d5next;
 pub mod farbwerk;
@@ -38,6 +39,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 pub use audio::{AUDIO_BANDS, Audio, AudioFilter, SoundSource};
+pub use choice::{OctoChoice, OverrideReset, Unfed};
 use i18n::{tr_static, trc, trf, trn};
 pub use play::{
     AccountKind, Accounts, Action, AutoRule, Category, Compare, ControlKind, Deed, FanOverride,
@@ -359,6 +361,8 @@ pub enum Request {
         replacing: Option<String>,
         connection: u64,
         review: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reset: Option<String>,
     },
     SetService {
         settings: ServiceSettings,
@@ -442,7 +446,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 57;
+pub const PROTOCOL: u32 = 58;
+pub const OCTO_OPEN_SWITCH_SINCE: u32 = 58;
 pub const D5_NEXT_PUMP_SINCE: u32 = 57;
 pub const AQUASTREAM_XT_SETTINGS_SINCE: u32 = 56;
 pub const FARBWERK_360_RETURN_SINCE: u32 = 55;
@@ -1002,39 +1007,6 @@ pub enum ExportFormat {
     #[default]
     Json,
     Csv,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub struct OctoChoice {
-    pub selected: Option<String>,
-    pub fixed: bool,
-    pub needs_choice: bool,
-    #[serde(default)]
-    pub unsaved: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub review: Option<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub fan_overrides: Vec<u8>,
-}
-
-impl OctoChoice {
-    pub fn overrides_note(&self) -> String {
-        if self.fan_overrides.is_empty() {
-            return String::new();
-        }
-        let outputs = self
-            .fan_overrides
-            .iter()
-            .map(u8::to_string)
-            .collect::<Vec<_>>()
-            .join(", ");
-        // i18n: {0} lists the numbers of OCTO outputs that will receive fan overrides
-        trf(
-            "Check the wiring on outputs {0}. This computer will override their fan settings.",
-            &[&outputs],
-        )
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

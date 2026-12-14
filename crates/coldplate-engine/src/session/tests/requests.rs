@@ -401,6 +401,10 @@ impl Port for Untouched {
     fn send_sound(&mut self, _: &[[u8; 4]; LedController::COUNT]) -> Result<(), DeviceError> {
         panic!("sound was sent")
     }
+
+    fn read_status(&mut self, _: Duration) -> Result<Option<Status>, DeviceError> {
+        panic!("a status was read")
+    }
 }
 
 #[test]

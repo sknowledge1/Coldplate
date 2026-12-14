@@ -428,10 +428,18 @@ export component ServicePage inherits Rectangle {
                     : @tr("Connect an OCTO and choose it here to let the service control it.");
             }
 
+            if App.service-connected && Octo.reset-result != "": Notice {
+                warning: Octo.reset-result-warning;
+                text: Octo.reset-result;
+            }
+
             if App.service-connected && !Octo.chosen-by-start && !Octo.must-choose && Octo.octo-offers.length > 0: Label {
                 color: Theme.text-dim;
                 text: Octo.awaited-serial != ""
                     ? @tr("If that OCTO was replaced, choose the new one below.")
+                    : Octo.connected
+                    // i18n: a note on the Service page while the service has one OCTO open and another is connected
+                    ? @tr("Another OCTO is connected. To control it instead, choose it below.")
                     : @tr("Choose the OCTO this computer controls below.");
             }
 
@@ -730,15 +738,21 @@ export component ServicePage inherits Rectangle {
                     text: Octo.choice-overrides;
                 }
 
-                if Octo.choosing-instead-of != "": Label {
+                if Octo.choosing-reset != "": Notice {
+                    warning: Octo.choosing-reset-pumps;
+                    text: Octo.choosing-reset;
+                }
+
+                if Octo.choosing-reset == "" && Octo.choosing-instead-of != "": Label {
                     color: Theme.text-dim;
-                    // i18n: {0} is the serial number of the OCTO the service used until now
-                    text: @tr("Overrides already sent to OCTO {0} can stay in effect after you switch.", Octo.choosing-instead-of);
+                    // i18n: {0} is the serial number of the OCTO the service used until now; it is not connected
+                    text: @tr("Overrides already sent to OCTO {0} stay until something replaces them or that OCTO restarts. If you choose it again here, the service puts back the overrides set up in Coldplate.", Octo.choosing-instead-of);
                 }
 
                 Label {
                     color: Theme.text-dim;
-                    text: @tr("To switch back, disconnect this OCTO and return here.");
+                    // i18n: in the question before the service uses another OCTO
+                    text: @tr("To switch back, return here and choose the other OCTO.");
                 }
 
                 HorizontalLayout {
