@@ -296,7 +296,7 @@ Use `highflow-usb` for high flow USB and mps flow,
 
 | Device | Review before writing |
 |---|---|
-| Direct writes | Refused while the service monitors, feeds, reads or changes that device. Stop the service, or switch the device off on the Service page. **Mainboard and other sensor chips** covers high flow NEXT and farbwerk 360. |
+| Direct writes | Refused while the service monitors, feeds, reads or changes that device. Make the change in the window instead: it works while the service runs. Otherwise switch the device off on the Service page, or stop the service. **Mainboard and other sensor chips** covers high flow NEXT and farbwerk 360. It also stops the mainboard sensors and the D5 NEXT, LEAKSHIELD, aquastream, poweradjust, ampinel and farbwerk readings. A switch stops its readings and any feed that uses them. A curve that reads one goes to its fallback within about 15 s. |
 | `quadro` | Unless forced, settings and restores refuse power below 20 % for limits, fallback, preset or curve points and refuse turning off hold minimum. Changing a curve or its startup checks all 16 powers, including unchanged ones. Calibration checks affected outputs and followers. Raw `--file-address` requires all other settings to match. Change addresses separately. |
 | QUADRO XML | Compare with `quadro --serial NUMBER restore backup.xml`. Omit all write options. |
 | QUADRO writes | With USB monitoring on, a compatible service handles `set`, `name` and `curve`. Without monitoring they write directly. Restores, `--no-keep` and `set --no-save` always write directly. All take the device lock. |

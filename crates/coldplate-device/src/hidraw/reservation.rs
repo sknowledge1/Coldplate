@@ -49,7 +49,15 @@ pub(super) fn share(file: &File) -> io::Result<()> {
 }
 
 pub(super) fn take_alone(file: &File, path: &Path) -> io::Result<()> {
-    seen_by_every_installation(file, path)?;
+    take_alone_with(file, path, || fs::read_to_string("/proc/self/mountinfo"))
+}
+
+fn take_alone_with(
+    file: &File,
+    path: &Path,
+    mountinfo: impl FnOnce() -> io::Result<String>,
+) -> io::Result<()> {
+    seen_by_every_installation(file, path, mountinfo)?;
     if take(file, libc::F_WRLCK)? {
         return Ok(());
     }
@@ -87,11 +95,13 @@ fn lock(file: &File, command: libc::c_int, kind: libc::c_int) -> io::Result<libc
     Ok(lock)
 }
 
-fn seen_by_every_installation(file: &File, path: &Path) -> io::Result<()> {
+fn seen_by_every_installation(
+    file: &File,
+    path: &Path,
+    mountinfo: impl FnOnce() -> io::Result<String>,
+) -> io::Result<()> {
     let metadata = file.metadata()?;
-    if !metadata.file_type().is_char_device()
-        || on_devtmpfs(&fs::read_to_string("/proc/self/mountinfo")?, metadata.dev())
-    {
+    if !metadata.file_type().is_char_device() || on_devtmpfs(&mountinfo()?, metadata.dev()) {
         return Ok(());
     }
     Err(io::Error::new(
@@ -105,9 +115,7 @@ fn seen_by_every_installation(file: &File, path: &Path) -> io::Result<()> {
 }
 
 fn on_devtmpfs(mountinfo: &str, dev: u64) -> bool {
-    let major = ((dev >> 8) & 0xfff) | ((dev >> 32) & !0xfff);
-    let minor = (dev & 0xff) | ((dev >> 12) & !0xff);
-    let wanted = format!("{major}:{minor}");
+    let wanted = format!("{}:{}", libc::major(dev), libc::minor(dev));
     mountinfo.lines().any(|line| {
         line.split(' ').nth(2) == Some(wanted.as_str())
             && line
@@ -132,5 +140,19 @@ mod tests {
         assert!(on_devtmpfs(MOUNTS, 5));
         assert!(!on_devtmpfs(MOUNTS, 24));
         assert!(!on_devtmpfs(MOUNTS, 91));
+        assert!(on_devtmpfs(
+            "30 1 511:1048575 / /dev rw - devtmpfs devtmpfs rw",
+            libc::makedev(511, 1_048_575)
+        ));
+    }
+
+    #[test]
+    fn a_direct_write_to_a_device_file_outside_the_systems_devtmpfs_is_refused() {
+        let null = File::options().write(true).open("/dev/null").unwrap();
+        let mounts = || Ok(MOUNTS.replace("devtmpfs", "tmpfs"));
+        let refused = take_alone_with(&null, Path::new("/dev/null"), mounts)
+            .err()
+            .unwrap();
+        assert_eq!(refused.kind(), io::ErrorKind::Unsupported);
     }
 }

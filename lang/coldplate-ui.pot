@@ -18171,9 +18171,15 @@ msgstr ""
 msgid "the Coldplate service is using the device"
 msgstr ""
 
-#. error printed by coldplatectl before a direct write; {0} is a switch on the Service page
+#. error printed by coldplatectl before a direct OCTO write
+#: crates/coldplatectl/src/octo.rs
+msgid "the Coldplate service is using the device, so nothing was written. Make the change in the window: it works while the service runs. Stopping the service stops all its readings and feeds. A curve that reads one goes to its fallback within about 15 s"
+msgstr ""
+
+#. error printed by coldplatectl before a direct write; {0} is a switch on the Service page,
+#. {1} lists the readings it also stops. The window is the Coldplate window
 #: crates/coldplatectl/src/before_write.rs
-msgid "the Coldplate service is using this device, so nothing was written. Switch off “{0}” on the Service page, or stop the service, and try again"
+msgid "the Coldplate service is using this device, so nothing was written. Make the change in the window: it works while the service runs. Otherwise switch off “{0}” on the Service page, or stop the service, and try again. The switch also stops {1}, and any feed that uses them. Stopping the service stops all its readings and feeds. A curve that reads one goes to its fallback within about 15 s"
 msgstr ""
 
 #. error printed by coldplatectl homeassistant
@@ -18204,6 +18210,11 @@ msgstr ""
 #. why the screen cannot be captured; {0} is what the system said went wrong
 #: crates/coldplate-engine/src/capture/pipewire.rs
 msgid "the PipeWire library cannot be loaded: {0}"
+msgstr ""
+
+#. what a switch on the Service page also stops; QUADRO is the name of a device
+#: crates/coldplatectl/src/before_write.rs
+msgid "the QUADRO's readings and the values sent to its software sensors"
 msgstr ""
 
 #. why the screen cannot be captured; {0} is what the system said went wrong
@@ -18277,6 +18288,11 @@ msgstr ""
 #. error reason; {0} is the reason
 #: crates/coldplate-device/src/aquaero.rs
 msgid "the aquaero took the change, but refused report 0x06, which most likely saves it: {0}. The change may be lost at a power loss"
+msgstr ""
+
+#. what a switch on the Service page also stops; aquaero is a device's name, kept as it is
+#: crates/coldplatectl/src/before_write.rs
+msgid "the aquaero's readings"
 msgstr ""
 
 #: crates/coldplate-proto/src/octo/backup.rs
@@ -18381,6 +18397,11 @@ msgid "the length of this aquaero's report 0x0b could not be read from its repor
 msgid_plural "the length of this aquaero's report 0x0b could not be read from its report descriptor, so it cannot be checked against {n} bytes"
 msgstr[0] ""
 msgstr[1] ""
+
+#. what a switch on the Service page also stops; the names are devices, kept as they are
+#: crates/coldplatectl/src/before_write.rs
+msgid "the mainboard sensors and the readings of the D5 NEXT, LEAKSHIELD, aquastream, poweradjust, ampinel, farbwerk, high flow and farbwerk 360"
+msgstr ""
 
 #: crates/coldplate-proto/src/octo/names.rs
 msgid "the name has {n} character, but at most {0} fit"

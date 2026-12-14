@@ -1,4 +1,4 @@
-mod write;
+pub(crate) mod write;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -191,7 +191,11 @@ impl Reader {
     }
 
     fn send(&mut self, session: &crate::session::Session) -> std::io::Result<()> {
-        let Some(values) = self.target().and_then(|t| session.quadro_values(&t)) else {
+        let Some((reserved, values)) = self
+            .hid
+            .clone()
+            .zip(self.target().and_then(|t| session.quadro_values(&t)))
+        else {
             self.feed = None;
             return Ok(());
         };
@@ -201,10 +205,7 @@ impl Reader {
         }
         let feed = match &self.feed {
             Some((_, feed)) => feed,
-            None => {
-                let reserved = self.hid.clone().ok_or(std::io::ErrorKind::NotConnected)?;
-                &self.feed.insert((reserved, Feed::claim(&self.found)?)).1
-            }
+            None => &self.feed.insert((reserved, Feed::claim(&self.found)?)).1,
         };
         #[expect(
             clippy::disallowed_methods,

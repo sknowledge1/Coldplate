@@ -574,10 +574,14 @@ struct Refused {
     backoff: Duration,
 }
 
+pub(crate) fn open_octo(node: &Path) -> io::Result<Octo> {
+    Octo::open_for_service(node, true)
+}
+
 impl OctoPort {
     fn open(mut target: Target, firmware: u16) -> Result<(Self, DeviceInfo), DeviceError> {
         target.recheck()?;
-        let mut octo = Octo::open_for_service(target.node(), true)?;
+        let mut octo = open_octo(target.node())?;
         let status = octo.read_status(SILENT_AFTER)?;
         target.check_status(&status)?;
         if status.firmware != firmware {

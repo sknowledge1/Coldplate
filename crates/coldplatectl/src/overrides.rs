@@ -22,7 +22,7 @@ mod timed;
 
 type Channels = [Override; OVERRIDE_CHANNELS];
 
-const OPEN: Access = Access::ReadWrite;
+pub(crate) const OPEN: Access = Access::ReadWrite;
 
 #[derive(clap::Args)]
 pub struct Options {
@@ -116,8 +116,8 @@ impl Options {
         if self.idle() {
             return Ok(());
         }
-        let (device, guard) = OctoGuard::open(OPEN)?;
-        let pumps = Pumps::read(self.force, &engine_files(self.force)?)?;
+        let ((device, guard), pumps) =
+            Pumps::read_holding(|| OctoGuard::open(OPEN), self.force, engine_files)?;
         warn_octo_if_aquaero_present()?;
         let (bulk, _) = guard.bulk(&device)?;
         let stop = Arc::new(AtomicBool::new(false));
