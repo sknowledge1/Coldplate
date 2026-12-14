@@ -8685,6 +8685,21 @@ msgstr ""
 msgid "Nothing written. Read the device again."
 msgstr ""
 
+#. error printed by coldplatectl quadro set, curve and name when no service runs
+#: crates/coldplatectl/src/quadro/service.rs
+msgid "Nothing written: QUADRO changes go through the Coldplate service, and it is not running. Start it with the window, or make the change in the window."
+msgstr ""
+
+#. error printed by coldplatectl quadro set, curve and name; QUADRO over USB is a switch on the window's Service page
+#: crates/coldplatectl/src/quadro/service.rs
+msgid "Nothing written: the Coldplate service does not read the QUADRO. Switch on QUADRO over USB on the Service page in the window, then try again."
+msgstr ""
+
+#. error printed by coldplatectl quadro set, curve and name when the running service is older than the command
+#: crates/coldplatectl/src/quadro/service.rs
+msgid "Nothing written: this Coldplate service is too old for this QUADRO change. Update and restart it, or make the change in the window."
+msgstr ""
+
 #: crates/coldplate-ipc/src/play.rs
 msgid "Notification"
 msgstr ""
@@ -13368,11 +13383,6 @@ msgstr ""
 msgid "The QUADRO software sensors changed. Review them again."
 msgstr ""
 
-#. coldplatectl quadro name, when the QUADRO no longer holds the names just written
-#: crates/coldplatectl/src/quadro/write.rs
-msgid "The QUADRO, its profile or its names changed."
-msgstr ""
-
 #: crates/coldplatectl/src/quadro/write.rs
 msgid "The QUADRO, its profile or its settings changed."
 msgstr ""
@@ -17197,11 +17207,6 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/standby.rs
 msgid "Without an aquabus connection the meter may stay in standby. Coldplate cannot detect this connection."
-msgstr ""
-
-#. coldplatectl quadro set, when --no-save was given and a fan did not follow the change
-#: crates/coldplatectl/src/quadro/write.rs
-msgid "Without the save, the QUADRO may not act on a change at all."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages/looks.rs
