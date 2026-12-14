@@ -20,8 +20,9 @@ usage() {
     cat <<EOF
 usage: tools/build-flatpak.sh
 
-Builds the Flatpak and writes dist/Coldplate.flatpak. Last,
-tools/smoke-test-package.sh starts the result in demo mode.
+Builds the Flatpak and writes dist/Coldplate-<version>.flatpak, with the
+version from Cargo.toml. Last, tools/smoke-test-package.sh starts the result
+in demo mode.
 
 Run it on the host. Needs flatpak-builder, the $container container (for
 the crate list generator) and, once, the runtime, the SDK and its Rust
@@ -36,6 +37,11 @@ case "${1:-}" in
     *) usage >&2; exit 2 ;;
 esac
 
+version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)"
+if [ -z "$version" ]; then
+    echo "build-flatpak: cannot read the version from Cargo.toml" >&2
+    exit 1
+fi
 if [ -z "$branch" ] || [ "${#needed[@]}" -eq 0 ]; then
     echo "build-flatpak: cannot read the runtime from ${manifest#"$root"/}" >&2
     exit 1
@@ -79,7 +85,7 @@ flatpak-builder --user --force-clean --disable-rofiles-fuse \
     --repo="$flatpak_dir/repo" \
     "$flatpak_dir/build" "$manifest"
 
-flatpak build-bundle "$flatpak_dir/repo" "dist/Coldplate.flatpak" "$app_id"
-ls -lh dist/Coldplate.flatpak
+flatpak build-bundle "$flatpak_dir/repo" "dist/Coldplate-$version.flatpak" "$app_id"
+ls -lh "dist/Coldplate-$version.flatpak"
 
 "$root/tools/smoke-test-package.sh" flatpak

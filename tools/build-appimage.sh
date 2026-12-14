@@ -11,10 +11,10 @@ usage() {
     cat <<'EOF'
 usage: tools/build-appimage.sh [--no-smoke-test]
 
-Builds the AppImage and writes dist/Coldplate-x86_64.AppImage, with its
-.zsync file and its CycloneDX SBOM (.cdx.json) beside it: upload all three
-to the release. Run it on the host. Needs podman, and git unless
-SOURCE_DATE_EPOCH is set.
+Builds the AppImage and writes dist/Coldplate-<version>-x86_64.AppImage,
+with its .zsync file and its CycloneDX SBOM (.cdx.json) beside it: upload
+all three to the release. The version comes from Cargo.toml. Run it on the
+host. Needs podman, and git unless SOURCE_DATE_EPOCH is set.
 
 The same commit gives the same bytes; times come from the commit, or from
 SOURCE_DATE_EPOCH. A tree with uncommitted or untracked files builds only
@@ -54,6 +54,12 @@ if [ -z "${SOURCE_DATE_EPOCH:-}" ] && [ -n "$(git status --porcelain)" ]; then
     exit 1
 fi
 epoch="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}"
+version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)"
+if [ -z "$version" ]; then
+    echo "build-appimage: cannot read the version from Cargo.toml" >&2
+    exit 1
+fi
+image_file="Coldplate-$version-x86_64.AppImage"
 
 podman build --tag "$image" --file packaging/appimage/Containerfile packaging/appimage
 
@@ -65,6 +71,7 @@ podman run --rm --userns=keep-id --security-opt label=disable \
     --env APP_ID="$app_id" \
     --env GLIBC_CEILING="$glibc_ceiling" \
     --env SOURCE_DATE_EPOCH="$epoch" \
+    --env IMAGE_FILE="$image_file" \
     "$image" bash -euo pipefail -c '
         umask 022
         export RUSTFLAGS="--remap-path-prefix=/src=/coldplate --remap-path-prefix=$CARGO_HOME=/cargo --remap-path-prefix=$RUSTUP_HOME=/rustup"
@@ -102,7 +109,7 @@ podman run --rm --userns=keep-id --security-opt label=disable \
                 "$appdir/usr/share/licenses/$APP_ID/libraries/$package.copyright"
             debs+=(--deb "$package=$(dpkg-query --show --showformat="\${Version}" "$package")")
         done
-        python3 tools/appimage-sbom.py dist/Coldplate-x86_64.AppImage.cdx.json \
+        python3 tools/appimage-sbom.py "dist/$IMAGE_FILE.cdx.json" \
             crates/coldplate-ui/appimage-sbom.json crates/coldplatectl/appimage-sbom.json \
             crates/coldplate-engine/appimage-sbom.json "${debs[@]}"
         rm crates/*/appimage-sbom.json
@@ -124,16 +131,16 @@ podman run --rm --userns=keep-id --security-opt label=disable \
 
         ARCH=x86_64 appimagetool --no-appstream --runtime-file /opt/appimage-runtime-x86_64 \
             --mksquashfs-opt=-no-xattrs \
-            --updateinformation "gh-releases-zsync|sknowledge1|Coldplate|latest-all|Coldplate-x86_64.AppImage.zsync" \
-            "$appdir" dist/Coldplate-x86_64.AppImage
-        rm Coldplate-x86_64.AppImage.zsync
-        touch --date="@$SOURCE_DATE_EPOCH" dist/Coldplate-x86_64.AppImage
+            --updateinformation "gh-releases-zsync|sknowledge1|Coldplate|latest-all|Coldplate-*-x86_64.AppImage.zsync" \
+            "$appdir" "dist/$IMAGE_FILE"
+        rm "$IMAGE_FILE.zsync"
+        touch --date="@$SOURCE_DATE_EPOCH" "dist/$IMAGE_FILE"
         cd dist
-        /opt/appimagetool/usr/bin/zsyncmake -u Coldplate-x86_64.AppImage Coldplate-x86_64.AppImage
+        /opt/appimagetool/usr/bin/zsyncmake -u "$IMAGE_FILE" "$IMAGE_FILE"
     '
 
-ls -lh dist/Coldplate-x86_64.AppImage dist/Coldplate-x86_64.AppImage.zsync dist/Coldplate-x86_64.AppImage.cdx.json
-sha256sum dist/Coldplate-x86_64.AppImage
+ls -lh "dist/$image_file" "dist/$image_file.zsync" "dist/$image_file.cdx.json"
+sha256sum "dist/$image_file"
 
 if [ "$smoke_test" = yes ]; then
     "$root/tools/smoke-test-package.sh" appimage

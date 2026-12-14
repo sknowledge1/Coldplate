@@ -872,7 +872,9 @@ fn only_reads(look: &package::Look) -> String {
             let image = look
                 .other_record()
                 .and_then(|record| record.path.clone())
-                .unwrap_or_else(|| "Coldplate-x86_64.AppImage".into());
+                .unwrap_or_else(|| {
+                    format!("Coldplate-{}-x86_64.AppImage", env!("CARGO_PKG_VERSION")).into()
+                });
             format!("\"{}\" coldplatectl", image.display())
         }
     };
