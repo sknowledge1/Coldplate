@@ -551,6 +551,10 @@ msgstr ""
 msgid "Add Data to Chart"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Add Effect"
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Add Linux Overview Page"
 msgstr ""
@@ -1011,6 +1015,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 msgid "An alarm presses the computer’s power button for one second. This may shut it down or suspend it."
+msgstr ""
+
+#. aquabus is the name of a connection between devices
+#: crates/coldplate-ui/src/controller/quadro/aquabus.rs
+msgid "An aquaero is connected too. A QUADRO connected to an aquaero by aquabus stores what is written, but does not act on it."
 msgstr ""
 
 #. a line of the event log; aquabus is the name of a connection between devices
@@ -1597,7 +1606,7 @@ msgid "Both preset powers stay the same. Later changes to a preset affect every 
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro/windows.rs
-msgid "Both report checksums match. The backup version, file hash and profile are unverified."
+msgid "Both report checksums match. The backup version and file hash are unverified."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/display.rs
@@ -2549,6 +2558,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/lighting.rs
 msgid "Choose an effect to duplicate."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Choose an effect. Place it and check its colours before saving."
 msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk.slint
@@ -4619,6 +4632,7 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 #: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/farbwerk.slint
@@ -5298,6 +5312,7 @@ msgstr ""
 #: crates/coldplate-engine/src/session/overrides.rs
 #: crates/coldplate-ui/src/controller/aquaero.rs
 #: crates/coldplate-ui/src/controller/pages.rs
+#: crates/coldplate-ui/src/controller/quadro/aquabus.rs
 #: crates/coldplate-ui/src/controller/quadro/names.rs
 #: crates/coldplate-ui/src/controller/settings/other_readings.rs
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -6864,6 +6879,7 @@ msgid "Keep It"
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
+#: crates/coldplate-ipc/src/quadro/effects.rs
 #: crates/coldplate-ipc/src/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Keep LED controller {0} within LEDs 1 to 90."
@@ -6889,6 +6905,10 @@ msgstr ""
 #. a button: go on with the settings as they are
 #: crates/coldplate-ui/src/choice.rs
 msgid "Keep the Current Ones"
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro/effects.rs
+msgid "Keep the LEDs of controller {0} when you change its effect."
 msgstr ""
 
 #. a choice for "When no rule holds"
@@ -6987,6 +7007,10 @@ msgstr ""
 msgid "LED controller {0}"
 msgstr ""
 
+#: crates/coldplate-ipc/src/quadro/effects.rs
+msgid "LED controller {0} already holds this effect."
+msgstr ""
+
 #: crates/coldplate-ipc/src/quadro/lighting.rs
 msgid "LED controller {0} does not hold a single colour that Coldplate can duplicate."
 msgstr ""
@@ -7037,6 +7061,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "LED controller {0} · {1} → Unused"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "LED controller {0} · {1} → {2}"
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro/lighting.rs
@@ -7331,6 +7359,16 @@ msgstr ""
 #: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Live output"
+msgstr ""
+
+#. {0} is an aquaero with its short code; {1} and {2} are its first and last fan numbers, such as 5 and 8
+#: crates/coldplate-ui/src/controller/quadro/aquabus.rs
+msgid "Live readings link this QUADRO to {0} on aquabus: its fans 1–4 read the same as the aquaero's fans {1}–{2}. The aquaero controls these outputs."
+msgstr ""
+
+#. {0} is an aquaero with its short code; {1} and {2} are its first and last fan numbers, such as 5 and 8; aquabus is the name of a connection between devices
+#: crates/coldplate-ui/src/controller/quadro/aquabus.rs
+msgid "Live readings show fans {1}–{2} of {0} reading the same as this QUADRO's fans 1–4. A QUADRO connected to an aquaero by aquabus stores what is written, but does not act on it."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/other_readings.rs
@@ -9224,6 +9262,10 @@ msgstr ""
 msgid "Other settings in this slot prevent duplication and removal."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Other settings in this slot prevent duplication."
+msgstr ""
+
 #. the head of the block that takes the result of a graph; keep it short
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Out"
@@ -9687,7 +9729,7 @@ msgid "Place"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
-msgid "Place the copy now. Change its other settings after saving."
+msgid "Place the effect now. Change its other settings after saving."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -11072,6 +11114,10 @@ msgstr ""
 msgid "Restore Previous brings it back until the next change."
 msgstr ""
 
+#: crates/coldplate-ipc/src/quadro/effects.rs
+msgid "Restore Previous is no longer available for this slot. Read the settings again."
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Restore a JSON backup from this simulated QUADRO. Compare Windows XML files for the same serial number and firmware without applying them."
 msgstr ""
@@ -11172,11 +11218,19 @@ msgid "Review Undo ({})"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Review and save to change the effect, or discard the change to keep the current one."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Review and save to clear this slot, or discard the change to keep the colour."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Review and save to clear this slot, or discard the change to keep the effect."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Review and save to restore the previous settings of this slot, or discard the change."
 msgstr ""
 
 #: crates/coldplate-ipc/src/highflow.rs
@@ -11188,6 +11242,7 @@ msgid "Review the Alarm"
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
+#: crates/coldplate-ipc/src/quadro/effects.rs
 msgid "Review the LED controller separately from other settings."
 msgstr ""
 
@@ -14956,6 +15011,15 @@ msgstr ""
 msgid "The stored correction is outside ±10 %. Enter a value within this range to change it."
 msgstr ""
 
+#. {0} and {1} are raw byte values from the QUADRO settings, not profile numbers
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "The stored profile byte differs: {0} on this QUADRO, {1} in the backup. The backup may come from another profile. Its meaning is unverified."
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "The stored profile byte matches this QUADRO. Its meaning is unverified."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/profiles.rs
 #: crates/coldplate-engine/src/session/writes.rs
 msgid "The stored profile is damaged: {0}"
@@ -15237,6 +15301,10 @@ msgstr ""
 msgid "These settings were last used on another computer; they are used here now, as chosen in the window."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "These settings were recorded on QUADRO firmware {0} only. Writing them on other firmware is untested."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings/other_devices.rs
 msgid "These two generations share a USB ID. Check the label on the unit for the exact model."
 msgstr ""
@@ -15357,6 +15425,7 @@ msgid "This QUADRO is busy. Wait for it to finish and read it again."
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
+#: crates/coldplate-ipc/src/quadro/effects.rs
 msgid "This RGBpx effect or source cannot be edited."
 msgstr ""
 
@@ -16130,6 +16199,10 @@ msgid "USB and Linux readings are separate. If the chosen reading disappears, se
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "USB cannot tell which devices share the bus or which addresses are free."
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "USB cannot tell which devices share the bus, which addresses are free, which aquaero slot matches this QUADRO or who controls its outputs."
 msgstr ""
 
@@ -16394,6 +16467,10 @@ msgstr ""
 msgid "Update and restart the Coldplate service. This high flow NEXT change needs service protocol {0} or later. Nothing written."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Update the Coldplate service to add other effects."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Update the Coldplate service to add, duplicate or remove a single colour."
@@ -16516,6 +16593,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Update the Coldplate service to check readings and change alarms on this high flow NEXT."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Update the Coldplate service to choose another effect or remove a unique one."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
@@ -19233,6 +19314,12 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/highflow/names.rs
 #: crates/coldplate-ui/src/controller/highflow/standby.rs
 #: crates/coldplate-ui/ui/d5next-pump.slint
+msgid "{0} · {1}"
+msgstr ""
+
+#. shown under an aquaero fan whose readings match a QUADRO fan; {0} is the QUADRO with its short code, {1} that QUADRO's fan
+#: crates/coldplate-ui/src/controller/quadro/aquabus.rs
+msgctxt "aquabus link"
 msgid "{0} · {1}"
 msgstr ""
 
