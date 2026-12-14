@@ -5,7 +5,8 @@ with a made-up device. Check [what has been tested](../TESTED.md)
 before changing real hardware. Update the service and window together.
 
 **A wrong setting can stop a pump.** Trace the wiring and mark pump
-outputs on Fans. Set safe minimum and fallback power separately.
+outputs on Fans. Unmarking one asks first. Set safe minimum and
+fallback power separately.
 For OCTO curves and targets, use **Never go below the minimum**.
 Presets and fallback ignore that minimum. At 0 % some pumps stop
 and others run at full speed.
@@ -125,7 +126,7 @@ Choose **Help → Create Device Report** to [review all devices](../collect_devi
 - On **Fans**, check the source, limits, fallback and actual speed.
   A follower takes its leader's output, ignoring its own limits and
   override. Choosing Follow in the window or browser copies limits
-  even onto a pump set to follow.
+  even onto a pump.
   With `coldplatectl set`, changing mode alone leaves the limits intact.
   Check the whole chain.
 - Under **Controller override**, check all offsets and scales. On a

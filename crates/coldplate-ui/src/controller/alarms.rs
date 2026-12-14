@@ -16,6 +16,7 @@ pub enum AlarmWait {
     Resolve(coldplate_ipc::AlarmRecovery, bool),
     State(coldplate_ipc::state::Recovery),
     CopyFan(u8),
+    PumpMark(coldplate_ipc::pumps::Question),
 }
 
 pub fn risk_lines(risks: &[AlarmRisk]) -> String {
@@ -76,6 +77,7 @@ impl Controller {
             AlarmWait::Resolve(_, false) => 5,
             AlarmWait::State(coldplate_ipc::state::Recovery::Alarms { .. }) => 7,
             AlarmWait::State(_) => 6,
+            AlarmWait::PumpMark(_) => 8,
         });
         octo.set_alarm_question(lines.into());
         self.alarm_wait = Some(wait);
@@ -111,6 +113,9 @@ impl Controller {
                 Awaiting::Other,
             ),
             Some(AlarmWait::CopyFan(fan)) => self.copy_fan(fan, true),
+            Some(AlarmWait::PumpMark(question)) => {
+                self.send(question.confirm(), Awaiting::Other);
+            }
             None => {}
         }
     }
@@ -171,6 +176,35 @@ impl Controller {
             ));
         }
         self.ask_about_alarms(AlarmWait::CopyFan(fan), &lines.join("\n"));
+    }
+
+    pub(super) fn ask_about_pump(&mut self, question: coldplate_ipc::pumps::Question) {
+        let name = |fan: Fan| match &self.names {
+            Some(names) => names.get(NameSlot::Fan(fan)),
+            // i18n: {0} is the number of a fan output, when its name is not known
+            None => trf("output {0}", &[&fan.number()]),
+        };
+        let lost = question.lost();
+        let mut lines = vec![match lost.kept_by {
+            // i18n: a line of the question before an output stops being taken for a pump; {0} and {1} are names of fan outputs
+            Some(pump) => trf(
+                "{0} would no longer be taken for a pump, so Coldplate would stop protecting it as one. The pump {1} still uses its settings.",
+                &[&name(lost.fan), &name(pump)],
+            ),
+            // i18n: a line of the question before an output stops being taken for a pump; {0} is the name of a fan output
+            None => trf(
+                "{0} would no longer be taken for a pump, so Coldplate would stop protecting it as one.",
+                &[&name(lost.fan)],
+            ),
+        }];
+        for &(led, pump) in &lost.led {
+            // i18n: a line of the question before an output stops being taken for a pump; {0} and {1} are names of fan outputs
+            lines.push(trf(
+                "{0} gives its settings to the pump {1}, so it would lose that protection too.",
+                &[&name(led), &name(pump)],
+            ));
+        }
+        self.ask_about_alarms(AlarmWait::PumpMark(question), &lines.join("\n"));
     }
 
     pub(super) fn forget_alarms(&mut self, alarms: u16, confirmed: bool) {

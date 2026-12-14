@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use coldplate_device::octo::Octo;
 use coldplate_ipc::folders::{self, Folders};
 use coldplate_ipc::is_pump;
+use coldplate_ipc::pumps::chain;
 use coldplate_proto::octo::{Fan, NameSlot, Names, Settings, SoftwareSensorValue};
 use serde::Deserialize;
 
@@ -296,20 +297,6 @@ impl Pumps {
         }
         None
     }
-}
-
-pub(crate) fn chain(settings: &Settings, pump: Fan) -> Vec<Fan> {
-    let mut chain = vec![pump];
-    let mut fan = pump;
-    while chain.len() < Fan::COUNT {
-        let leader = settings.mode(fan).leader();
-        let Some(leader) = leader.filter(|leader| *leader != pump) else {
-            break;
-        };
-        chain.push(leader);
-        fan = leader;
-    }
-    chain
 }
 
 #[cfg(test)]

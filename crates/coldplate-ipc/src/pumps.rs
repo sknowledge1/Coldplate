@@ -1,0 +1,250 @@
+use coldplate_proto::octo::{Fan, NameSlot, Names, Settings};
+
+use crate::{Request, is_pump};
+
+pub fn loses_protection(before: Option<bool>, after: Option<bool>, name: &str) -> bool {
+    is_pump(before, name) && !is_pump(after, name)
+}
+
+pub fn chain(settings: &Settings, pump: Fan) -> Vec<Fan> {
+    let mut chain = vec![pump];
+    let mut fan = pump;
+    while chain.len() < Fan::COUNT {
+        let leader = settings.mode(fan).leader();
+        let Some(leader) = leader.filter(|leader| *leader != pump) else {
+            break;
+        };
+        chain.push(leader);
+        fan = leader;
+    }
+    chain
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Lost {
+    pub fan: Fan,
+    pub pump: bool,
+    pub kept_by: Option<Fan>,
+    pub led: Vec<(Fan, Fan)>,
+}
+
+impl Lost {
+    pub fn is_empty(&self) -> bool {
+        !self.pump && self.led.is_empty()
+    }
+}
+
+pub struct Marks<'a> {
+    settings: &'a Settings,
+    names: &'a Names,
+    marks: &'a [Option<bool>],
+}
+
+impl<'a> Marks<'a> {
+    pub fn new(settings: &'a Settings, names: &'a Names, marks: &'a [Option<bool>]) -> Self {
+        Self {
+            settings,
+            names,
+            marks,
+        }
+    }
+
+    pub fn mark(&self, fan: Fan) -> Option<bool> {
+        self.marks.get(fan.index()).copied().flatten()
+    }
+
+    pub fn name(&self, fan: Fan) -> String {
+        self.names.get(NameSlot::Fan(fan))
+    }
+
+    pub fn pumps(&self, changed: Option<(Fan, Option<bool>)>) -> Vec<Fan> {
+        Fan::all()
+            .filter(|&fan| {
+                let mark = match changed {
+                    Some((which, mark)) if which == fan => mark,
+                    _ => self.mark(fan),
+                };
+                is_pump(mark, &self.name(fan))
+            })
+            .collect()
+    }
+
+    pub fn leaders(&self, pumps: &[Fan]) -> Vec<(Fan, Fan)> {
+        let mut led = Vec::new();
+        for &pump in pumps {
+            for fan in chain(self.settings, pump).into_iter().skip(1) {
+                if !pumps.contains(&fan) && !led.iter().any(|(each, _)| *each == fan) {
+                    led.push((fan, pump));
+                }
+            }
+        }
+        led
+    }
+
+    pub fn leader_of(&self, pumps: &[Fan], fan: Fan) -> Option<Fan> {
+        pumps
+            .iter()
+            .copied()
+            .find(|&pump| pump != fan && chain(self.settings, pump).contains(&fan))
+    }
+
+    pub fn lost(&self, fan: Fan, after: Option<bool>) -> Lost {
+        let pump = loses_protection(self.mark(fan), after, &self.name(fan));
+        let after_pumps = self.pumps(Some((fan, after)));
+        let kept_by = pump.then(|| self.leader_of(&after_pumps, fan)).flatten();
+        let kept: Vec<Fan> = self
+            .leaders(&after_pumps)
+            .into_iter()
+            .map(|(led, _)| led)
+            .chain(after_pumps.iter().copied())
+            .collect();
+        let led = self
+            .leaders(&self.pumps(None))
+            .into_iter()
+            .filter(|(led, _)| !kept.contains(led))
+            .collect();
+        Lost {
+            fan,
+            pump,
+            kept_by,
+            led,
+        }
+    }
+
+    pub fn toggle(&self, fan: Fan, on: bool) -> Toggle {
+        let pump = (on != is_pump(None, &self.name(fan))).then_some(on);
+        let request = Request::MarkPump {
+            fan: fan.number() as u8,
+            pump,
+        };
+        let lost = self.lost(fan, pump);
+        if lost.pump {
+            Toggle::Ask(Question { lost, request })
+        } else {
+            Toggle::Send(request)
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Toggle {
+    Send(Request),
+    Ask(Question),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Question {
+    lost: Lost,
+    request: Request,
+}
+
+impl Question {
+    pub fn lost(&self) -> &Lost {
+        &self.lost
+    }
+
+    pub fn confirm(self) -> Request {
+        self.request
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use coldplate_proto::checksum::seal_report;
+    use coldplate_proto::octo::{
+        FanMode, NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
+    };
+
+    use super::*;
+
+    fn fan(number: usize) -> Fan {
+        Fan::from_number(number).unwrap()
+    }
+
+    fn blank() -> (Settings, Names) {
+        let mut settings = vec![0u8; SETTINGS_REPORT_LEN];
+        settings[0] = SETTINGS_REPORT_ID;
+        settings[2] = 2;
+        seal_report(&mut settings);
+        let mut names = vec![0u8; NAMES_REPORT_LEN];
+        names[0] = NAMES_REPORT_ID;
+        seal_report(&mut names);
+        (
+            Settings::from_report(&settings).unwrap(),
+            Names::from_report(&names).unwrap(),
+        )
+    }
+
+    fn sent(toggle: Toggle, confirmed: bool) -> Vec<Request> {
+        match toggle {
+            Toggle::Send(request) => vec![request],
+            Toggle::Ask(question) if confirmed => vec![question.confirm()],
+            Toggle::Ask(_) => Vec::new(),
+        }
+    }
+
+    #[test]
+    fn switching_a_pump_off_sends_its_mark_only_once_confirmed() {
+        let (mut settings, mut names) = blank();
+        settings.set_mode(fan(7), FanMode::Follows(fan(3))).unwrap();
+        settings.set_mode(fan(3), FanMode::Follows(fan(5))).unwrap();
+        let mut marks = vec![None; Fan::COUNT];
+        marks[6] = Some(true);
+        let marked = Marks::new(&settings, &names, &marks);
+
+        let off = marked.toggle(fan(7), false);
+        let Toggle::Ask(question) = &off else {
+            panic!("switching a pump off sent {off:?} without asking");
+        };
+        assert_eq!(
+            question.lost(),
+            &Lost {
+                fan: fan(7),
+                pump: true,
+                kept_by: None,
+                led: vec![(fan(3), fan(7)), (fan(5), fan(7))],
+            }
+        );
+        assert!(sent(off.clone(), false).is_empty());
+        assert_eq!(sent(off, true), [Request::MarkPump { fan: 7, pump: None }]);
+
+        assert_eq!(
+            sent(marked.toggle(fan(7), true), false),
+            [Request::MarkPump {
+                fan: 7,
+                pump: Some(true)
+            }]
+        );
+        assert_eq!(
+            sent(marked.toggle(fan(2), true), false),
+            [Request::MarkPump {
+                fan: 2,
+                pump: Some(true)
+            }]
+        );
+
+        names.set(NameSlot::Fan(fan(2)), "Loop pump").unwrap();
+        let named = Marks::new(&settings, &names, &marks);
+        assert_eq!(sent(named.toggle(fan(2), false), false), []);
+        assert_eq!(
+            sent(named.toggle(fan(2), false), true),
+            [Request::MarkPump {
+                fan: 2,
+                pump: Some(false)
+            }]
+        );
+    }
+
+    #[test]
+    fn a_pump_that_another_pump_follows_keeps_that_pump_as_its_reason() {
+        let (mut settings, names) = blank();
+        settings.set_mode(fan(7), FanMode::Follows(fan(3))).unwrap();
+        let mut marks = vec![None; Fan::COUNT];
+        marks[2] = Some(true);
+        marks[6] = Some(true);
+        let lost = Marks::new(&settings, &names, &marks).lost(fan(3), Some(false));
+        assert!(lost.pump);
+        assert_eq!(lost.kept_by, Some(fan(7)));
+        assert!(lost.led.is_empty());
+    }
+}

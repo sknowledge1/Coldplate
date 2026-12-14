@@ -1675,6 +1675,11 @@ impl Controller {
                 self.refresh_profiles_page();
             }
             Event::PumpMarks { marks } => {
+                if self.pump_marks != marks
+                    && matches!(self.alarm_wait, Some(alarms::AlarmWait::PumpMark(_)))
+                {
+                    self.cancel_alarm_change();
+                }
                 self.pump_marks = marks;
                 self.refresh_static();
             }
@@ -1760,17 +1765,14 @@ impl Controller {
     }
 
     fn set_pump(&mut self, fan: i32, on: bool) {
-        let (Some(fan), Some(names)) = (fan_at(fan), &self.names) else {
+        let settings = self.confirmed.as_ref().or(self.shown.as_ref());
+        let (Some(fan), Some(names), Some(settings)) = (fan_at(fan), &self.names, settings) else {
             return;
         };
-        let pump = (on != is_pump(None, &names.get(NameSlot::Fan(fan)))).then_some(on);
-        self.send(
-            Request::MarkPump {
-                fan: fan.number() as u8,
-                pump,
-            },
-            Awaiting::Other,
-        );
+        match coldplate_ipc::pumps::Marks::new(settings, names, &self.pump_marks).toggle(fan, on) {
+            coldplate_ipc::pumps::Toggle::Send(request) => self.send(request, Awaiting::Other),
+            coldplate_ipc::pumps::Toggle::Ask(question) => self.ask_about_pump(question),
+        }
     }
 
     fn refresh_changed_notice(&mut self) {
