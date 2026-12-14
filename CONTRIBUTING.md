@@ -112,19 +112,15 @@ tools/dev cargo +nightly fuzz run <target> -- -max_total_time=240  # each affect
 ```
 
 For packages, releases or uncertain coverage, run the full suite instead
-of the selected checks. Keep the same fuzz runs.
+of the selected checks. Keep the same fuzz runs. Use `--list` to preview either
+selection. The translation template alone needs the text check.
+A changed catalogue still brings the crates that use it.
+
+Worktrees share three Cargo slots when the main checkout has an
+`internal_use/locks/` directory. Call `tools/dev cargo` without an outer lock.
 
 ```sh
-tools/dev cargo fmt --all --check
-tools/dev cargo clippy --workspace --all-targets --locked -- -D warnings
-tools/dev cargo test --workspace --locked
-tools/dev cargo clippy -p coldplatectl --all-targets --features bench --locked -- -D warnings
-tools/dev cargo test -p coldplatectl --features bench --locked
-python3 tools/extract-texts.py --check --lint
-python3 tools/lint-comments.py
-python3 tools/lint-writes.py
-python3 tools/lint-size.py
-python3 tools/lint-docs.py
+tools/check-changed.py --full
 ```
 
 - **One problem** per pull request. Related features for one device area

@@ -38,6 +38,8 @@ jobs:
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
           persist-credentials: false
 
+      - run: python3 tools/check-changed.py --self-test
+
       - name: Find the jobs this change needs
         id: detect
         env:
