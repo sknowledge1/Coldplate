@@ -62,12 +62,6 @@ mod tests {
     fn an_aquaero_whose_report_descriptor_cannot_be_checked_is_sent_nothing() {
         let aquaero = sent("aquaero", |path| {
             let mut aquaero = aquaero::Aquaero::open_read_write(path).unwrap();
-            let refused = |result| matches!(result, Err(aquaero::Error::Settings(_)));
-            assert!(refused(aquaero.set_speed(
-                0,
-                a::FanSpeed::Auto,
-                Duration::ZERO
-            )));
             let mut settings = vec![0u8; a::SETTINGS_REPORT_LEN];
             settings[0] = a::SETTINGS_REPORT_ID;
             let settings = a::Settings::from_report(&settings).unwrap();

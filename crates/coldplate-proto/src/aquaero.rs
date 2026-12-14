@@ -14,8 +14,6 @@ pub const SETTINGS_REPORT_LEN: usize = 2707;
 pub const COMMAND_REPORT_ID: u8 = 0x06;
 pub const COMMAND_REPORT_LEN: usize = 7;
 const SAVE_REPORT: [u8; COMMAND_REPORT_LEN] = [COMMAND_REPORT_ID, 0x00, 0x02, 0, 0, 0, 0];
-const SPEED_COMMAND_FIRST: u8 = 0x64;
-const SPEED_AUTO: u16 = 0xFFFF;
 
 pub const STATUS_REPORT_ID: u8 = 0x01;
 pub const STATUS_MIN_LEN: usize = 871;
@@ -1533,72 +1531,21 @@ pub fn shared_controllers(controls: &[OutputControl]) -> Vec<Vec<usize>> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FanSpeed {
-    Hundredths(u16),
-    Auto,
-}
-
-impl FanSpeed {
-    pub fn percent(percent: f64) -> Option<Self> {
-        (0.0..=100.0)
-            .contains(&percent)
-            .then(|| Self::Hundredths((percent * 100.0).round() as u16))
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Transport {
-    Feature,
-    Output,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ControlReport {
     bytes: [u8; COMMAND_REPORT_LEN],
-    transport: Transport,
 }
 
 impl ControlReport {
     pub fn save() -> Self {
-        Self {
-            bytes: SAVE_REPORT,
-            transport: Transport::Feature,
-        }
+        Self { bytes: SAVE_REPORT }
     }
 
     pub fn after_write(save: bool) -> Option<Self> {
         save.then(Self::save)
     }
 
-    pub fn speed(index: usize, speed: FanSpeed) -> Result<Self, SettingsError> {
-        if index >= OUTPUT_COUNT {
-            return Err(SettingsError::NoSuchOutput { index });
-        }
-        let value = match speed {
-            FanSpeed::Hundredths(value) => value.min(10_000),
-            FanSpeed::Auto => SPEED_AUTO,
-        };
-        let [high, low] = value.to_be_bytes();
-        Ok(Self {
-            bytes: [
-                COMMAND_REPORT_ID,
-                0x00,
-                SPEED_COMMAND_FIRST + index as u8,
-                0x00,
-                0x00,
-                high,
-                low,
-            ],
-            transport: Transport::Output,
-        })
-    }
-
     pub fn as_bytes(&self) -> &[u8] {
         &self.bytes
-    }
-
-    pub fn transport(&self) -> Transport {
-        self.transport
     }
 }
 
@@ -3270,35 +3217,8 @@ mod tests {
     }
 
     #[test]
-    fn speed_commands_are_output_report_0x06() {
-        let speed = |index, speed| {
-            ControlReport::speed(index, speed)
-                .map(|report| (report.transport(), report.as_bytes().to_vec()))
-        };
-        let output = |bytes: [u8; 7]| Ok((Transport::Output, bytes.to_vec()));
-        assert_eq!(
-            speed(0, FanSpeed::percent(85.0).unwrap()),
-            output([0x06, 0x00, 0x64, 0x00, 0x00, 0x21, 0x34])
-        );
-        assert_eq!(
-            speed(3, FanSpeed::percent(100.0).unwrap()),
-            output([0x06, 0x00, 0x67, 0x00, 0x00, 0x27, 0x10])
-        );
-        assert_eq!(
-            speed(1, FanSpeed::Auto),
-            output([0x06, 0x00, 0x65, 0x00, 0x00, 0xff, 0xff])
-        );
-        assert_eq!(
-            speed(2, FanSpeed::Hundredths(u16::MAX)),
-            output([0x06, 0x00, 0x66, 0x00, 0x00, 0x27, 0x10])
-        );
-        assert_eq!(
-            speed(4, FanSpeed::Auto),
-            Err(SettingsError::NoSuchOutput { index: 4 })
-        );
-
+    fn the_save_command_is_report_0x06() {
         let save = ControlReport::save();
-        assert_eq!(save.transport(), Transport::Feature);
         assert_eq!(save.as_bytes(), [0x06, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00]);
     }
 }
