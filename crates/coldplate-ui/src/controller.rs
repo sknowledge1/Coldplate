@@ -792,8 +792,11 @@ impl Controller {
                 &value
             )
         );
-        connect!(c, app, on_apply_aquaero, |this, fan_only| this
-            .apply_aquaero(fan_only));
+        connect!(c, app, on_apply_aquaero, |this, fan_only, slots_checked| {
+            this.apply_aquaero(fan_only, slots_checked)
+        });
+        connect!(c, app, on_follow_aquaero, |this, serial| this
+            .choose_aquaero(&serial));
         connect!(c, app, on_read_d5, |this| this.read_d5());
         connect!(c, app, on_read_xt, |this| this.read_xt());
         connect!(c, app, on_draft_xt_fan, |this, value| this
@@ -1115,6 +1118,9 @@ impl Controller {
             window
                 .global::<App>()
                 .set_can_edit_aquaero_shared_assignment(false);
+            window
+                .global::<App>()
+                .set_can_edit_aquaero_controller(false);
             window.global::<App>().set_can_edit_aquaero_preset(false);
             window
                 .global::<App>()
@@ -1136,6 +1142,8 @@ impl Controller {
             window
                 .global::<App>()
                 .set_can_edit_aquaero_point_temperature(false);
+            window.global::<App>().set_can_follow_aquaero(false);
+            window.global::<App>().set_aquaero_followed("".into());
             window.global::<App>().set_can_read_d5(false);
             window.global::<App>().set_can_calibrate_d5(false);
             window.global::<App>().set_can_limit_d5(false);
@@ -1436,6 +1444,9 @@ impl Controller {
                         .set_can_edit_aquaero_shared_assignment(
                             protocol >= coldplate_ipc::AQUAERO_SHARED_ASSIGNMENT_SINCE,
                         );
+                    window.global::<App>().set_can_edit_aquaero_controller(
+                        protocol >= coldplate_ipc::AQUAERO_CONTROLLER_SINCE,
+                    );
                     window
                         .global::<App>()
                         .set_can_edit_aquaero_point(protocol >= coldplate_ipc::AQUAERO_POINT_SINCE);
@@ -1467,6 +1478,9 @@ impl Controller {
                     window.global::<App>().set_can_edit_aquaero_shared_preset(
                         protocol >= coldplate_ipc::AQUAERO_SHARED_PRESET_SINCE,
                     );
+                    window
+                        .global::<App>()
+                        .set_can_follow_aquaero(protocol >= coldplate_ipc::AQUAERO_FOLLOW_SINCE);
                     window
                         .global::<App>()
                         .set_can_read_d5(protocol >= coldplate_ipc::D5_NEXT_SETTINGS_SINCE);
@@ -1613,6 +1627,7 @@ impl Controller {
                 shutdowns,
                 octo,
             } => {
+                self.aquaero_followed(settings.aquaero.as_deref());
                 self.service_arrived(settings, shutdowns);
                 self.octo_choice_arrived(octo.map(|choice| *choice));
             }

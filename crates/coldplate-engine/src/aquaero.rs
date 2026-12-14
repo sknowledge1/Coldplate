@@ -1,5 +1,4 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, hash_map::RandomState};
-use std::hash::BuildHasher;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
@@ -8,25 +7,28 @@ use std::time::{Duration, Instant};
 
 use coldplate_device::aquaero::{Aquaero, AquaeroListener, Error, status_interface, unique_status};
 use coldplate_device::hidraw;
-use coldplate_ipc::aquaero::{Snapshot, check_status};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::{AquaeroStatus, Event, HostSensorInfo, Request};
+use coldplate_ipc::{AquaeroStatus, HostSensorInfo};
 use coldplate_proto::aquaero::{
     AMPLIFIER_COUNT, AQUABUS_SENSOR_COUNT, FAN_COUNT, FLOW_COUNT, PUMP_COUNT, Readings,
-    SETTINGS_REPORT_LEN, SOFTWARE_SENSOR_COUNT, Settings, SettingsError, Status, TEMPERATURE_COUNT,
-    USB_PRODUCT_ID, USB_VENDOR_ID, VIRTUAL_SENSOR_COUNT, check_writable, described_length,
+    SOFTWARE_SENSOR_COUNT, Status, TEMPERATURE_COUNT, USB_PRODUCT_ID, USB_VENDOR_ID,
+    VIRTUAL_SENSOR_COUNT,
 };
 
 pub use crate::readings::{AuxOutput, FanPart, PumpPart, Slot};
 use crate::readings::{Source, SpeedInput, serial_id};
-use crate::reviews::{Operation, Requests};
+use crate::reviews::Requests;
 
 mod edits;
+mod settings;
+
+use settings::SettingsRead;
 
 const READ_WAIT: Duration = Duration::from_millis(200);
 const STALE: Duration = Duration::from_secs(10);
 const FIRST_RETRY: Duration = Duration::from_secs(5);
 const LONGEST_RETRY: Duration = Duration::from_secs(300);
+pub(crate) const SETTLE: Duration = Duration::from_secs(30);
 
 #[derive(Debug)]
 struct Report {
@@ -330,21 +332,15 @@ pub struct Shown {
     off: bool,
 }
 
-#[derive(Clone)]
-struct SettingsRead {
-    shown: Snapshot,
-    settings: Settings,
-    connection: Arc<RandomState>,
-    access: Access,
-    wrote: bool,
-}
-
 #[derive(Default)]
 pub struct Watch {
     followed: BTreeMap<String, Followed>,
     primary: Option<String>,
     missing: BTreeMap<String, State>,
     settings: Requests<SettingsRead>,
+    remembered: Option<String>,
+    listed: BTreeSet<String>,
+    listed_since: Option<Instant>,
 }
 
 fn reachable(found: &hidraw::Found) -> bool {
@@ -376,38 +372,24 @@ fn identifiable(nodes: &[hidraw::Found], found: &hidraw::Found) -> bool {
         })
 }
 
-fn selected(nodes: &[hidraw::Found]) -> Result<&hidraw::Found, State> {
-    let first = nodes
-        .iter()
-        .filter(|f| reachable(f))
-        .min_by_key(|f| &f.serial)
-        .ok_or(State::NoInterface)?;
-    identifiable(nodes, first)
-        .then_some(first)
+fn selected<'a>(
+    nodes: &'a [hidraw::Found],
+    remembered: Option<&str>,
+) -> Result<&'a hidraw::Found, State> {
+    let mut units = nodes.iter().filter(|f| reachable(f));
+    let chosen = match remembered {
+        Some(serial) => units.find(|f| f.serial == serial),
+        None => units.min_by_key(|f| &f.serial),
+    }
+    .ok_or(State::NoInterface)?;
+    identifiable(nodes, chosen)
+        .then_some(chosen)
         .ok_or(State::Ambiguous)
 }
 
 fn still_connected(found: &hidraw::Found) -> bool {
     hidraw::nodes(USB_VENDOR_ID)
         .is_ok_and(|nodes| nodes.contains(found) && identifiable(&nodes, found))
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Access {
-    Primary,
-    ReadOnly,
-}
-
-impl Access {
-    fn matches(self, found: &hidraw::Found) -> bool {
-        hidraw::nodes(USB_VENDOR_ID).is_ok_and(|nodes| {
-            let primary = selected(&nodes) == Ok(found);
-            match self {
-                Self::Primary => primary,
-                Self::ReadOnly => !primary && nodes.contains(found) && identifiable(&nodes, found),
-            }
-        })
-    }
 }
 
 pub(crate) fn open(node: &Path, writing: bool) -> Result<Aquaero, String> {
@@ -417,53 +399,6 @@ pub(crate) fn open(node: &Path, writing: bool) -> Result<Aquaero, String> {
 
 fn changed() -> String {
     tr("The aquaero changed or stopped reporting. Wait for live readings and try again.")
-}
-
-fn check_connection(
-    access: Access,
-    found: &hidraw::Found,
-    latest: &Latest,
-    connection: &Arc<RandomState>,
-) -> Result<[Option<i16>; 8], String> {
-    if !access.matches(found) {
-        return Err(changed());
-    }
-    lock(latest)
-        .as_ref()
-        .filter(|r| r.fresh() && Arc::ptr_eq(connection, &r.connection))
-        .map(|r| r.readings.temperatures)
-        .ok_or_else(changed)
-}
-
-fn read_settings(
-    device: &mut Aquaero,
-    status: Status,
-    check: impl Fn() -> Result<(), String>,
-) -> Result<(Settings, bool, [Option<i16>; 8]), String> {
-    let descriptor = device.report_descriptor().map_err(|e| e.to_string())?;
-    let length = described_length(&descriptor);
-    if length != Some(SETTINGS_REPORT_LEN) {
-        return Err(SettingsError::DescribedLength {
-            expected: SETTINGS_REPORT_LEN,
-            found: length,
-        }
-        .to_string());
-    }
-    let report = device
-        .read_status_report(Duration::from_secs(3))
-        .map_err(|e| e.to_string())?;
-    let live = Readings::from_report(&report).map_err(|e| e.to_string())?;
-    if live.status != status {
-        return Err(changed());
-    }
-    check()?;
-    let settings = device.read_settings().map_err(|e| e.to_string())?;
-    check()?;
-    Ok((
-        settings,
-        check_writable(&descriptor).is_ok(),
-        live.temperatures,
-    ))
 }
 
 impl Followed {
@@ -596,8 +531,15 @@ impl Shown {
 }
 
 impl Watch {
-    pub fn look(&mut self, nodes: &[hidraw::Found], devices: &[hidraw::Found], on: bool) -> bool {
-        let primary = on.then(|| selected(nodes).ok()).flatten();
+    pub fn look(
+        &mut self,
+        nodes: &[hidraw::Found],
+        devices: &[hidraw::Found],
+        on: bool,
+        remembered: Option<&str>,
+    ) -> bool {
+        self.remembered = remembered.map(str::to_owned);
+        let primary = on.then(|| selected(nodes, remembered).ok()).flatten();
         let current = self.primary.as_ref().and_then(|s| self.followed.get(s));
         let changed = current.map(|f| &f.found) != primary;
         if changed {
@@ -645,7 +587,27 @@ impl Watch {
                 .get(&found.serial)
                 .is_some_and(|reader| reader.found == *found)
         });
+        let listed: BTreeSet<String> = self
+            .followed
+            .keys()
+            .chain(self.missing.keys())
+            .cloned()
+            .collect();
+        if self.listed_since.is_none() || listed != self.listed {
+            self.listed = listed;
+            self.listed_since = Some(Instant::now());
+        }
         changed || removed || previous.values().any(|f| !f.seen.is_empty())
+    }
+
+    pub(crate) fn settled(&self, now: Instant) -> Option<&str> {
+        let quiet = self
+            .listed_since
+            .is_some_and(|since| now.saturating_duration_since(since) >= SETTLE);
+        let reported = self.followed.values().all(|f| f.checked.is_some());
+        self.primary
+            .as_deref()
+            .filter(|_| quiet && reported && self.missing.is_empty())
     }
 
     pub fn check(&mut self, now: Instant) -> (bool, Vec<String>) {
@@ -683,6 +645,12 @@ impl Watch {
         self.primary.as_deref()
     }
 
+    pub(crate) fn busy(&self) -> bool {
+        self.primary
+            .as_ref()
+            .is_some_and(|serial| self.settings.busy(serial))
+    }
+
     pub(crate) fn sensors(&self) -> impl Iterator<Item = HostSensorInfo> + '_ {
         let shared = self
             .primary
@@ -703,219 +671,6 @@ impl Watch {
         }
     }
 
-    pub(crate) fn settings(
-        &mut self,
-        client: u64,
-        request: &Request,
-        shown: &Shown,
-        folder: &Path,
-        stop: &Arc<AtomicBool>,
-        connected: Arc<AtomicBool>,
-    ) -> Result<(), String> {
-        let (serial, query, reviewed) = match request {
-            Request::ReadAquaeroSettings { serial, query } => (serial, *query, None),
-            Request::SetAquaeroAssignment {
-                serial,
-                query,
-                edit,
-            } => (serial, *query, Some(edit.review)),
-            Request::SetAquaeroSharedAssignment {
-                serial,
-                query,
-                edit,
-            } => (serial, *query, Some(edit.review)),
-            Request::SetAquaeroMode {
-                serial,
-                query,
-                edit,
-            } => (serial, *query, Some(edit.review)),
-            Request::SetAquaeroSharedPreset {
-                serial,
-                query,
-                edit,
-            } => (serial, *query, Some(edit.review)),
-            Request::SetAquaeroPreset {
-                serial,
-                query,
-                edit,
-            } => (serial, *query, Some(edit.review)),
-            Request::SetAquaeroSharedTarget {
-                serial,
-                query,
-                edit,
-            } => (serial, *query, Some(edit.review)),
-            Request::SetAquaeroTarget {
-                serial,
-                query,
-                edit,
-            } => (serial, *query, Some(edit.review)),
-            Request::SetAquaeroSharedPointTemperature {
-                serial,
-                query,
-                edit,
-            }
-            | Request::SetAquaeroSharedPoint {
-                serial,
-                query,
-                edit,
-            } => (serial, *query, Some(edit.review)),
-            Request::SetAquaeroPointTemperature {
-                serial,
-                query,
-                edit,
-            }
-            | Request::SetAquaeroPoint {
-                serial,
-                query,
-                edit,
-            } => (serial, *query, Some(edit.review)),
-            _ => return Err(changed()),
-        };
-        let (access, status) = if let Some(status) = shown.status(serial) {
-            (Access::Primary, status)
-        } else {
-            let status = shown.monitor(serial).ok_or_else(changed)?;
-            if reviewed.is_some() {
-                return Err(tr("Coldplate can only read these aquaero settings."));
-            }
-            (Access::ReadOnly, status)
-        };
-        check_status(status)?;
-        let followed = self
-            .followed
-            .get(serial)
-            .filter(|_| (self.primary.as_ref() == Some(serial)) == (access == Access::Primary))
-            .ok_or_else(changed)?;
-        let (status, connection) = lock(&followed.latest)
-            .as_ref()
-            .filter(|r| r.fresh() && AquaeroStatus::from(r.readings.status) == status)
-            .map(|r| (r.readings.status, Arc::clone(&r.connection)))
-            .ok_or_else(changed)?;
-        let found = followed.found.clone();
-        let latest = Arc::clone(&followed.latest);
-        let Some(mut job) = self.settings.request(
-            client,
-            found,
-            query,
-            Operation::settings(reviewed.is_some()),
-            || tr("This aquaero is busy. Wait for it to finish and read it again."),
-        )?
-        else {
-            return Ok(());
-        };
-        let write = if let Some(reviewed) = reviewed {
-            if !connected.load(Ordering::Acquire) {
-                return Err(changed());
-            }
-            let (_, old) = job
-                .review(reviewed)
-                .filter(|(_, old)| {
-                    old.access == Access::Primary
-                        && old.shown.status == status.into()
-                        && Arc::ptr_eq(&old.connection, &connection)
-                })
-                .ok_or_else(changed)?;
-            let change = edits::checked(request, &old.shown)?;
-            Some((old.settings, change))
-        } else {
-            None
-        };
-        let folder = edits::folder(folder, serial, status);
-        let stop = Arc::clone(stop);
-        let wrote = write.is_some();
-        job.spawn(move |found, writer| {
-            let check = || check_connection(access, &found, &latest, &connection);
-            check()?;
-            let node = found.node.as_ref().ok_or_else(changed)?;
-            let mut device = open(node, wrote)?;
-            check()?;
-            let (settings, writable, temperatures) = if let Some((before, change)) = write {
-                let stored =
-                    edits::change(&mut device, status, &before, change, &folder, |input| {
-                        let temperatures = check()?;
-                        if input.is_some_and(|i| temperatures[i].is_none()) {
-                            return Err(SettingsError::TargetMissing.to_string());
-                        }
-                        if writer.strong_count() == 0
-                            || stop.load(Ordering::Relaxed)
-                            || !connected.load(Ordering::Acquire)
-                        {
-                            return Err(changed());
-                        }
-                        Ok(())
-                    })?;
-                let temperatures = check().map_err(|_| edits::uncertain())?;
-                (stored, true, temperatures)
-            } else {
-                read_settings(&mut device, status, || check().map(|_| ()))?
-            };
-            let mut snapshot = Snapshot::read(status.into(), &settings)?;
-            snapshot.temperatures = Some(temperatures);
-            if access == Access::Primary {
-                snapshot.writable = writable;
-                snapshot.revision = Some(connection.hash_one(settings.as_report()));
-                if writable {
-                    edits::previous(&folder, &settings, status, &mut snapshot);
-                }
-            }
-            Ok(SettingsRead {
-                shown: snapshot,
-                settings,
-                connection,
-                access,
-                wrote,
-            })
-        })
-    }
-
-    pub(crate) fn answers(&mut self, on: bool) -> Vec<(u64, Event)> {
-        let mut answers = Vec::new();
-        self.settings.answers_if(
-            &mut answers,
-            |serial, query, result| {
-                let result = result.and_then(|read| {
-                    if let Some(followed) = self.followed.get(&serial)
-                        && on
-                        && (self.primary.as_ref() == Some(&serial))
-                            == (read.access == Access::Primary)
-                        && check_connection(
-                            read.access,
-                            &followed.found,
-                            &followed.latest,
-                            &read.connection,
-                        )
-                        .is_ok()
-                    {
-                        Ok(Box::new(read.shown))
-                    } else if read.wrote {
-                        Err(edits::uncertain())
-                    } else {
-                        Err(changed())
-                    }
-                });
-                Event::AquaeroSettings {
-                    serial,
-                    query,
-                    result,
-                }
-            },
-            changed,
-            edits::uncertain,
-            |read| read.access == Access::Primary,
-        );
-        for (client, event) in &answers {
-            if let Event::AquaeroSettings {
-                serial,
-                result: Err(_),
-                ..
-            } = event
-            {
-                self.settings.forget(*client, serial);
-            }
-        }
-        answers
-    }
-
     pub(crate) fn left(&mut self, client: u64) {
         self.settings.left(client);
     }
@@ -932,5 +687,91 @@ impl Watch {
             followed.checked = None;
             followed.since = Instant::now();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn unit(serial: &str, port: &str) -> hidraw::Found {
+        hidraw::Found {
+            product_id: USB_PRODUCT_ID,
+            name: "aquaero".into(),
+            serial: serial.into(),
+            driver: String::new(),
+            node: Some(format!("/dev/hidraw-{port}").into()),
+            hid: format!("{port}-2").into(),
+            usb_interface: format!("{port}:1.2"),
+        }
+    }
+
+    #[test]
+    fn readings_and_edits_without_a_code_follow_the_remembered_or_else_the_lowest_aquaero() {
+        let first = unit("20000-00002", "1-1");
+        let lower = unit("10000-00001", "1-2");
+        let remembered = Some(first.serial.as_str());
+        let alone = [first.clone()];
+        let pair = [first.clone(), lower.clone()];
+        let reversed = [lower.clone(), first.clone()];
+        assert_eq!(selected(&alone, None), Ok(&alone[0]));
+        assert_eq!(selected(&pair, None), Ok(&pair[1]));
+        assert_eq!(selected(&reversed, None), Ok(&reversed[0]));
+        assert_eq!(selected(&pair, remembered), Ok(&pair[0]));
+        assert_eq!(selected(&reversed, remembered), Ok(&reversed[1]));
+        assert!(selected(std::slice::from_ref(&lower), remembered).is_err());
+
+        let mut watch = Watch::default();
+        assert!(watch.look(&alone, &[], true, remembered));
+        assert_eq!(watch.serial(), remembered);
+        watch.look(&reversed, &[], true, remembered);
+        assert_eq!(watch.serial(), remembered);
+        assert!(watch.look(std::slice::from_ref(&lower), &[], true, remembered));
+        assert_eq!(watch.serial(), None);
+        assert!(watch.look(&reversed, &[], true, None));
+        assert_eq!(watch.serial(), Some(lower.serial.as_str()));
+        watch.look(std::slice::from_ref(&lower), &[], true, None);
+        assert_eq!(watch.serial(), Some(lower.serial.as_str()));
+        watch.look(&reversed, &[], false, remembered);
+        assert_eq!(watch.serial(), None);
+    }
+
+    #[test]
+    fn the_lowest_aquaero_is_saved_only_after_every_unit_reported_and_the_list_held() {
+        let higher = unit("20000-00002", "1-1");
+        let lower = unit("10000-00001", "1-2");
+        let mut starting = lower.clone();
+        starting.node = None;
+        let report = |watch: &mut Watch| {
+            for reader in watch.followed.values_mut() {
+                reader.checked.get_or_insert_with(Instant::now);
+            }
+        };
+        let later = || Instant::now() + SETTLE;
+        let both = [higher.clone(), lower.clone()];
+
+        let mut watch = Watch::default();
+        let early = [higher.clone(), starting];
+        watch.look(&early, &early, true, None);
+        report(&mut watch);
+        assert_eq!(watch.serial(), Some(higher.serial.as_str()));
+        assert_eq!(watch.settled(later()), None);
+        watch.look(&both, &both, true, None);
+        assert_eq!(watch.serial(), Some(lower.serial.as_str()));
+        assert_eq!(watch.settled(later()), None);
+        report(&mut watch);
+        assert_eq!(watch.settled(Instant::now()), None);
+        assert_eq!(watch.settled(later()), Some(lower.serial.as_str()));
+
+        let mut watch = Watch::default();
+        watch.look(std::slice::from_ref(&lower), &[], true, None);
+        report(&mut watch);
+        watch.look(&both, &[], true, None);
+        assert_eq!(watch.serial(), Some(lower.serial.as_str()));
+        assert_eq!(watch.settled(later()), None);
+        report(&mut watch);
+        assert_eq!(watch.settled(later()), Some(lower.serial.as_str()));
+        watch.look(&both, &[], false, None);
+        assert_eq!(watch.settled(later()), None);
     }
 }

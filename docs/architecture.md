@@ -179,7 +179,7 @@ for edits, imports and undo.
 | Device | Review and recovery |
 |---|---|
 | [QUADRO](devices/quadro-protocol.md) | Track names and settings separately. Either write clears both reviews for every client. Match firmware and profile too. JSON excludes names and preserves the aquabus address. Confirm moves between 28 and 29 separately. Before writing, stage a before-and-after pair per serial, firmware, profile and report. Offer the previous report only while the device still shows the staged or last confirmed after-state. A one-slot restore writes that report only if it differs from the device in that RGBpx slot alone. |
-| [aquaero](devices/aquaero-protocol.md) | Check all 12 assignments for controller edits. Confirm each affected local fan, including both groups on a move. Reject aquabus users. Recheck every byte even with a matching revision. Undo must reproduce the original report exactly. Curve temperature and power share one history. |
+| [aquaero](devices/aquaero-protocol.md) | Check all 12 assignments for controller edits. Confirm each affected local fan, including both groups on a move. Aquabus slots need the exact group and a second confirmation in the window. Recheck every byte even with a matching revision. Undo must reproduce the original report exactly. Curve temperature and power share one history. |
 | [D5 NEXT](devices/d5next-protocol.md) | Match firmware and power-up count. Block calibration, alarm limit, pump, fan and lighting writes on alarm, missing coolant or a reached coolant limit. Alarm limit writes also need the full alarm word before and after writing. A restore must match the undo files again before writing. The limit edit needs a `source` of `new`, `previous` or `original`. A `no-write` error means the worker refused before sending settings. Confirm the fan connector, or the lowest pump output. Pump and fan undo are separate groups. Undo preserves other groups. |
 | [farbwerk 360](devices/farbwerk360-protocol.md) | Review lighting or offsets separately. Check the report before writing and around the save. Undo requires the saved result. The CLI and window use the same service requests for settings on one page, controller edits and JSON page restores. Only restores write directly. They use the device lock and recheck the full report before writing. The service answers explicit settings requests during its start delay. |
 | [high flow NEXT](devices/highflow-protocol.md) | Compare every byte after writing and around the save. Check alarm limits again on fresh readings. Monitoring changes check all enabled alarms and both flows. Confirm disconnected wiring for signal risks. JSON skips aquabus and USB current. Volume reset sends once without saving. The CLI and window use the same service requests for one-page `set` changes, RGBpx effect copies, names, volume resets and JSON page restores. Only restores write directly. They use the device lock. The service answers explicit requests during its start delay. |
@@ -255,13 +255,20 @@ interface reads at most once per second and discards late results.
 Each [aquaero listener](../crates/coldplate-engine/src/aquaero.rs) checks
 the serial, port and status interface before and after opening. Each retries
 independently. `host/aquaero-usb/<id>/` follows one serial. Edits and
-`host/aquaero/` follow the lowest serial with a node on interface 2.
-An ambiguous choice blocks both. Both IDs share the speed scale for each fan or aquabus pump.
+`host/aquaero/` follow the serial in `[service] aquaero`. Without one, the
+service follows the lowest reachable serial. It stamps that serial once every
+listed unit has reported and none lacks its status interface. The list must
+also hold for 30 s. The event log notes the stamp. An ambiguous choice blocks both. Both IDs share the speed scale for each fan or aquabus pump.
 A fresh report gives the selected unit’s `aquaero` status and
 `aquaero-source` prefix. Others use `aquaero-monitor` and give older
 windows an update hint in `reading`. On those units `aquaero-read-only`
 allows settings reads. The service keeps no edit review for them.
 A change of role invalidates pending reads and reviews on both units.
+
+| aquaero choice | Service response |
+|---|---|
+| `follow-aquaero` | Checks the previous choice. Needs one live unit with that serial and no running settings job. Saves before switching. |
+| `set-service` | Keeps the saved serial, so an older window cannot clear it. |
 
 Match history by ID and leave new columns empty. Clear the shared history
 and speed scale links when the selected controller changes.

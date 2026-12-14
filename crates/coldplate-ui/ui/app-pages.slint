@@ -13,6 +13,7 @@ import { AmpinelReadingsPage } from "ampinel.slint";
 import { PoweradjustReadingsPage } from "poweradjust3.slint";
 import { LeakReadingsPage } from "leakshield.slint";
 import { StoredControllers, OutputMode } from "aquaero.slint";
+import { AquaeroFollow } from "aquaero-follow.slint";
 import { QuadroSetup } from "quadro-fans.slint";
 import { HighFlowLive, HighFlowSetup, MeterBackups } from "highflow.slint";
 import { App, Octo, Play, OtherDevice, FanReadings, PropRow, Updates } from "state.slint";
@@ -1389,7 +1390,8 @@ export component OtherDevicePage inherits Rectangle {
         if root.live-only && (App.other-view == DeviceView.fans || root.controllers) && App.service-connected: Panel {
             title: @tr("Monitoring Only");
             Label {
-                text: @tr("Coldplate shows live readings for this aquaero. Settings are available only for the aquaero with the lowest USB serial number among those with a status interface.");
+                text: App.can-follow-aquaero ? @tr("Coldplate shows live readings for this aquaero. Settings are available only for the aquaero chosen under Device Details.")
+                    : @tr("Coldplate shows live readings for this aquaero. Settings are available only for the aquaero with the lowest USB serial number among those with a status interface.");
             }
         }
 
@@ -1413,7 +1415,8 @@ export component OtherDevicePage inherits Rectangle {
                 }
             }
             if root.device.aquaero-read-only: Label {
-                text: @tr("Read only. You can change settings on the aquaero with the lowest USB serial number among those with a status interface.");
+                text: App.can-follow-aquaero ? @tr("Read only. You can change settings on the aquaero chosen under Device Details.")
+                    : @tr("Read only. You can change settings on the aquaero with the lowest USB serial number among those with a status interface.");
             }
             if App.aquaero-setup.firmware-note != "": Label { text: App.aquaero-setup.firmware-note; }
             if App.aquaero-setup.change-result != "": Label {
@@ -1568,7 +1571,7 @@ export component OtherDevicePage inherits Rectangle {
                 text: App.can-edit-d5-pump ? @tr("Restore the coolant offset under Sensors, the pump controller under Pump, the fan controller under Fan and the lighting under RGBpx. Alarms stay as read.")
                     : @tr("Restore the coolant offset under Sensors, the fan controller under Fan and the lighting under RGBpx. Pump control and alarms stay as read.");
             }
-            if !root.device.quadro && !root.device.highflow && !root.device.farbwerk && !(root.device.d5next && App.service-connected) && !(root.device.leakshield && App.service-connected && App.leak-readings.ready): Label {
+            if !root.device.quadro && !root.device.highflow && !root.device.farbwerk && !(root.device.d5next && App.service-connected) && !(root.device.leakshield && App.service-connected && App.leak-readings.ready) && !(root.device.aquaero && root.device.serial != "" && App.service-connected && App.can-follow-aquaero): Label {
                 text: root.device.ampinel && root.device.kind == "" ? @tr("Update and restart the Coldplate service to read the AMPINEL over USB.")
                     : root.readable ? @tr("This page is read-only.")
                     : root.device.usb-family != "" ? @tr("Coldplate shows the USB details only. It sends no commands to this device.")
@@ -1591,6 +1594,9 @@ export component OtherDevicePage inherits Rectangle {
             }
             if root.device.aquaero && App.service-connected && root.device.reading != "": Label {
                 text: root.device.reading;
+            }
+            if root.device.aquaero && root.device.serial != "" && App.service-connected && App.can-follow-aquaero: AquaeroFollow {
+                serial: root.device.serial;
             }
 
             if root.device.usb-family != "": Fact {
