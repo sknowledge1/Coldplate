@@ -2,7 +2,7 @@ use std::error::Error;
 use std::fmt::Write as _;
 
 use coldplate_device::hidraw::Found;
-use coldplate_ipc::highflow::{self, AlarmReview, Section};
+use coldplate_ipc::highflow::{self, AlarmReview, AlarmSample, Section};
 use coldplate_proto::highflow::{Alarm, Names, Setting, Settings, Status, alarms_firing_at_once};
 
 use super::{
@@ -22,7 +22,7 @@ pub(super) fn wiring(review: AlarmReview) -> &'static str {
     }
 }
 
-pub(super) fn standby_summary(after: &Settings, status: &Status) -> String {
+pub(super) fn standby_summary(after: &Settings, samples: &[AlarmSample; 4]) -> String {
     let mut text = String::from("Standby and alarm actions after this change:\n");
     for setting in Setting::all() {
         if highflow::section(setting) == Some(Section::Standby) {
@@ -44,7 +44,7 @@ pub(super) fn standby_summary(after: &Settings, status: &Status) -> String {
         };
         let _ = writeln!(text, "  {setting} = {value}");
     }
-    for (alarm, sample) in Alarm::ALL.into_iter().zip(highflow::samples(status)) {
+    for (alarm, sample) in Alarm::ALL.into_iter().zip(samples) {
         let switch = Setting::Alarm(alarm);
         if after.get(switch) == 0 {
             let _ = writeln!(text, "  {switch} = off");
@@ -80,7 +80,7 @@ pub(super) fn standby_review(
     force: bool,
 ) -> CommandResult {
     highflow::check_limits(before, after)?;
-    print(&standby_summary(after, status))?;
+    print(&standby_summary(after, &highflow::samples(status)))?;
     if let Some(review) = highflow::alarm_review(before, after) {
         print(wiring(review))?;
     }

@@ -2729,6 +2729,11 @@ msgstr ""
 msgid "Coldplate cannot read the farbwerk 360 settings the service sent."
 msgstr ""
 
+#. coldplatectl checking a meter before restoring a page from a backup
+#: crates/coldplatectl/src/highflow/shared.rs
+msgid "Coldplate cannot read the high flow NEXT settings and names the service sent."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 msgid "Coldplate cannot read the number of colours for this effect. Its settings are read-only."
 msgstr ""
@@ -10136,6 +10141,11 @@ msgstr ""
 msgid "Read the aquaero settings again."
 msgstr ""
 
+#. the service may have applied a high flow NEXT restore even though confirmation failed
+#: crates/coldplatectl/src/highflow/shared.rs
+msgid "Read the high flow NEXT again before retrying. To undo the change, check Restore Previous on that page in the window."
+msgstr ""
+
 #: crates/coldplate-ipc/src/highflow.rs
 msgid "Read the high flow NEXT again to check its alarms."
 msgstr ""
@@ -13841,7 +13851,9 @@ msgstr ""
 msgid "The selected farbwerk 360 has changed. Read it again."
 msgstr ""
 
+#. another meter appeared between review and restore in coldplatectl
 #: crates/coldplate-device/src/highflow.rs
+#: crates/coldplatectl/src/highflow/shared.rs
 msgid "The selected high flow NEXT has changed. Read it again."
 msgstr ""
 
@@ -13909,12 +13921,22 @@ msgstr ""
 msgid "The service"
 msgstr ""
 
+#. a backup page cannot be restored and undone exactly
+#: crates/coldplatectl/src/highflow/shared.rs
+msgid "The service cannot restore this page and undo it exactly. Nothing was written."
+msgstr ""
+
 #: crates/coldplatectl/src/aquaero/edits.rs
 msgid "The service checks every settings byte after writing. It sends no save command. Fan response and persistence after power loss are unknown."
 msgstr ""
 
 #: crates/coldplatectl/src/farbwerk360.rs
 msgid "The service could not confirm that the farbwerk 360 firmware is running."
+msgstr ""
+
+#. coldplatectl refuses to write during a firmware update
+#: crates/coldplatectl/src/highflow/shared.rs
+msgid "The service could not confirm that the high flow NEXT firmware is running."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -13963,6 +13985,11 @@ msgstr ""
 msgid "The service is stopping. It did not carry out this request."
 msgstr ""
 
+#. the connection failed after coldplatectl asked the service to restore a page
+#: crates/coldplatectl/src/highflow/shared.rs
+msgid "The service may already have written the page."
+msgstr ""
+
 #. printed by coldplatectl octo; {0} is a USB serial number
 #: crates/coldplatectl/src/choose.rs
 msgid "The service remembers OCTO {0}."
@@ -13971,6 +13998,11 @@ msgstr ""
 #. printed by coldplatectl octo
 #: crates/coldplatectl/src/choose.rs
 msgid "The service remembers no OCTO."
+msgstr ""
+
+#. the service saved a different result from the one the command reviewed
+#: crates/coldplatectl/src/highflow/shared.rs
+msgid "The service reported a save, but its reply differs from the review."
 msgstr ""
 
 #: crates/coldplatectl/src/farbwerk360.rs
@@ -14022,6 +14054,11 @@ msgstr ""
 #. a line of the event log
 #: crates/coldplate-engine/src/session.rs
 msgid "The service stopped"
+msgstr ""
+
+#. the high flow NEXT service checks alarm risks before restoring this page
+#: crates/coldplatectl/src/highflow/backup.rs
+msgid "The service will check for alarms again with fresh readings before writing."
 msgstr ""
 
 #. printed by coldplatectl octo remember; {0} is a USB serial number
