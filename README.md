@@ -188,6 +188,9 @@ tools/build-appimage.sh            # or tools/build-flatpak.sh
 
 [Build the standalone collector](collect_devices/README.md#build-from-source).
 
+No OCTO? [virtual_OCTO](https://github.com/sknowledge1/virtual_OCTO) simulates
+one. Serve it to a VM only.
+
 ## Independent
 
 Coldplate is not made, endorsed, sponsored or supported by Aqua Computer
