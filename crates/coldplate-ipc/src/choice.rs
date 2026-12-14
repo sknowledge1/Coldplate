@@ -121,9 +121,9 @@ impl OverrideReset {
     fn reset_preview(&self) -> (Option<String>, Vec<String>) {
         let octo = &self.octo;
         if self.firmware < coldplate_proto::versions::OCTO_OVERRIDE_FROM {
-            // i18n: {0} is a USB serial number, {1} the firmware version the OCTO reports, {2} a version number such as 1017
             return (
                 None,
+                // i18n: {0} is a USB serial number, {1} the firmware version the OCTO reports, {2} a version number such as 1017
                 vec![trf(
                     "OCTO {0} runs firmware {1}. Coldplate sends overrides only from firmware {2} on, so it resets none there. Overrides it holds stay.",
                     &[
@@ -135,9 +135,9 @@ impl OverrideReset {
             );
         }
         if !self.sends() {
-            // i18n: {0} is a USB serial number
             return (
                 None,
+                // i18n: {0} is a USB serial number
                 vec![trf(
                     "OCTO {0} holds no overrides. The service lets go of it without sending anything.",
                     &[octo],

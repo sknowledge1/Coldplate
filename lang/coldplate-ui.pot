@@ -8810,6 +8810,7 @@ msgstr[1] ""
 msgid "OCTO {0} held no overrides when the service let go of it."
 msgstr ""
 
+#. {0} is a USB serial number
 #: crates/coldplate-ipc/src/choice.rs
 msgid "OCTO {0} holds no overrides. The service lets go of it without sending anything."
 msgstr ""
@@ -8819,6 +8820,7 @@ msgstr ""
 msgid "OCTO {0} restarted or changed after the reset was sent. The service switched anyway. Its overrides are unknown."
 msgstr ""
 
+#. {0} is a USB serial number, {1} the firmware version the OCTO reports, {2} a version number such as 1017
 #: crates/coldplate-ipc/src/choice.rs
 msgid "OCTO {0} runs firmware {1}. Coldplate sends overrides only from firmware {2} on, so it resets none there. Overrides it holds stay."
 msgstr ""
