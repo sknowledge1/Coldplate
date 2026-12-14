@@ -101,8 +101,9 @@ Check the affected paths and report which ones changed.
 
 ## Git and publishing
 
-- Commit or push only when asked. Push only the branch you were asked to
-  push, never with `--all` or `--mirror`.
+- Publish within explicit task or standing roadmap authority. Check
+  the owner's private rules for scope. Push only the assigned branch,
+  never with `--all` or `--mirror`. Merge after checks and review.
 - A commit title names the area, then what holds now: `Service: waits at a
   start`. So does a pull request's, in at most 72 characters.
 - Follow `.github/pull_request_template.md`. Describe the merged result.

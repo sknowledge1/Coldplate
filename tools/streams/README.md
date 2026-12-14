@@ -1,7 +1,7 @@
 # Working in parallel
 
 [The twelve streams](areas.json) divide responsibility. Each active
-assignment reserves one stream and its paths. Keep plans, measurements,
+assignment reserves its paths. A stream can have several contributors. Keep plans, measurements,
 names and test results private. Run from a linked checkout.
 
 ## Build the queue
@@ -46,19 +46,39 @@ Sheet cells own feature status. N/A, firmware updates and factory resets
 stay out of the queue.
 
 The scheduler ranks open tasks by value from 100 down to 1, then by
-how many tasks they unblock. It checks dependencies, path overlap, active
-streams, idle CPUs and available memory. Use `--slots` to lower the limit.
+how many tasks they unblock. It checks dependencies, paths, idle CPUs
+and available memory. A whole path reserves its descendants. Append
+`#field-name` to reserve a distinct function or setting in separate
+worktrees. Agree on names first. The integrator still reviews shared files.
+Use `--slots` to cap all assignments. Research and docs use
+`"resource": "desk"` and `--desk` slots, two by default. They can
+proceed while builds wait. Use `"resource": "build"` for implementation.
 The next run reports newly unblocked tasks.
 
-With permission to assign work, reserve tasks for named owners.
+Reserve approved work for named owners. Repeat a stream for more workers.
 
 ```sh
-python3 -B "$tools/work.py" "$dir/backlog.json" --assign window=first service=second
+python3 -B "$tools/work.py" "$dir/backlog.json" --assign window=first window=second service=third
 python3 -B "$tools/work.py" "$dir/backlog.json" --release "$task"
 ```
 
 Reservations persist in `backlog.queue.json`. Release stale ones before
 reassigning. This starts no agents and grants no device access.
+
+Each reviewer writes a separate observation while holding the claim.
+The second command rebuilds a combined file grouped by family.
+Review the combined evidence before updating the matrix or support files.
+
+```sh
+python3 -B "$tools/evidence.py" "$dir/backlog.json" --submit "$task" "$owner" "$observation" "$source"
+python3 -B "$tools/evidence.py" "$dir/backlog.json"
+```
+
+For routine device issues, `issue.py` prepares report and screenshot
+requests, progress updates, confirmations and closures. Review current
+issue scope and evidence before sending. Supply a merged revision for
+updates. Confirmations and closure also require `--verified`. The script
+prints a proposal and contacts no service.
 
 ## Check a batch
 
@@ -96,5 +116,10 @@ Evidence has three arrays. Each entry needs a stable `id` and an
 | settings | `family`, `feature` and matching reviewed `protocol` beginning with seen, measured or verified |
 | loss | `category` of build, integration or duplication and `seconds` actually lost |
 
-Elapsed times and recorded losses stay separate. Missing timings remain
+Claims and releases record timestamps in `events/`. Record exceptions
+and milestones with `python3 -B "$tools/ledger.py" "$dir/events" "$task" "$event"`.
+Pair approval with authorised, conflict with resolved, and implemented
+with merged. Record a failed attempt with failed. The report lists
+reassignments as leads to investigate. Elapsed times and recorded losses
+stay separate. Missing timings remain
 unknown.
