@@ -217,6 +217,23 @@ fn open(found: &Found, writing: bool) -> Result<HighFlow, String> {
     .map_err(|e| hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly))
 }
 
+fn recall<T: serde::de::DeserializeOwned, U>(
+    path: &Path,
+    pick: impl Fn(T) -> Option<U>,
+) -> Option<U> {
+    ["pending", "json"].into_iter().find_map(|extension| {
+        let bytes = std::fs::read(path.with_extension(extension)).ok()?;
+        pick(serde_json::from_slice(&bytes).ok()?)
+    })
+}
+
+fn previous_settings(copy: Snapshot, firmware: u16, current: &Settings) -> Option<Settings> {
+    (copy.firmware == firmware && decode(&copy.settings).as_ref() == Some(current)).then_some(())?;
+    decode(&copy.previous?).filter(|old| {
+        highflow::apply(current, &highflow::changes(current, old)).as_ref() == Ok(old)
+    })
+}
+
 fn run(
     found: Found,
     awake: Weak<()>,
@@ -239,23 +256,17 @@ fn run(
         (current, None, status)
     };
     let dir = folder.join(&name);
-    let previous = std::fs::read(dir.join("last.json"))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Snapshot>(&bytes).ok())
-        .filter(|s| s.firmware == firmware && decode(&s.settings).as_ref() == Some(&current))
-        .and_then(|s| decode(&s.previous?))
-        .filter(|old| {
-            highflow::apply(&current, &highflow::changes(&current, old)).as_ref() == Ok(old)
-        });
+    let previous = recall(&dir.join("last.json"), |s: Snapshot| {
+        previous_settings(s, firmware, &current)
+    });
     let mut snapshot = Snapshot::new(firmware, &current, previous.as_ref())
         .with_alarms(highflow::samples(&status));
     if with_names || written_names.is_some() {
         let result = written_names.map_or_else(|| device.read_names(), Ok);
         snapshot.names = Some(result.map_err(|e| e.to_string()).map(|names| {
-            let previous = std::fs::read(dir.join("last-names.json"))
-                .ok()
-                .and_then(|bytes| serde_json::from_slice::<names::Snapshot>(&bytes).ok())
-                .and_then(|copy| copy.restore(&names));
+            let previous = recall(&dir.join("last-names.json"), |copy: names::Snapshot| {
+                copy.restore(&names)
+            });
             names::Snapshot::new(&names, previous.as_ref())
         }));
     }
@@ -357,5 +368,44 @@ impl Write {
         device.save().map_err(|e| format!("{} {e}", uncertain()))?;
         let status = confirm(device)?;
         Ok((settings, names, status))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use coldplate_proto::checksum::seal_report;
+    use coldplate_proto::highflow::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Setting};
+
+    use super::*;
+
+    #[test]
+    fn a_write_whose_read_back_was_lost_still_offers_its_exact_undo() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("last.json");
+        let mut bytes = vec![0; SETTINGS_REPORT_LEN];
+        bytes[..3].copy_from_slice(&[SETTINGS_REPORT_ID, 0, 1]);
+        for i in 0..10 {
+            let rate = 0x45 + 2 * i;
+            bytes[rate..rate + 2].copy_from_slice(&((i as u16 + 1) * 200).to_be_bytes());
+        }
+        bytes[0x290..0x296].copy_from_slice(&[0xff, 0xf1, 0, 128, 1, 244]);
+        bytes[0x298] = 0xa5;
+        seal_report(&mut bytes);
+        let older = Settings::from_report(&bytes).unwrap();
+        let mut before = older.clone();
+        before.set(Setting::InternalOffset, 100).unwrap();
+        let mut after = before.clone();
+        after.set(Setting::InternalOffset, 250).unwrap();
+        let pair = |new, old| serde_json::to_vec(&Snapshot::new(1017, new, Some(old))).unwrap();
+        std::fs::write(&path, pair(&before, &older)).unwrap();
+        std::fs::write(path.with_extension("pending"), pair(&after, &before)).unwrap();
+        let undo = |current: &Settings, firmware| {
+            recall(&path, |copy| previous_settings(copy, firmware, current))
+        };
+        assert_eq!(undo(&after, 1017), Some(before.clone()));
+        assert_eq!(undo(&before, 1017), Some(older));
+        assert_eq!(undo(&after, 1019), None);
+        std::fs::write(path.with_extension("pending"), b"incomplete").unwrap();
+        assert_eq!(undo(&after, 1017), None);
     }
 }

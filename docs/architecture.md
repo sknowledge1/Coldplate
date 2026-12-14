@@ -141,7 +141,8 @@ for edits, imports and undo.
 For D5 NEXT, farbwerk 360 and high flow NEXT, rebuild one page of JSON
 changes against a fresh review. Check the serial, firmware, demo flag and
 checksum. A fresh review is needed for the next page.
-For farbwerk 360, check the pending pair before the last confirmed pair.
+For farbwerk 360 and high flow NEXT, check the pending pair before the
+last confirmed pair.
 Offer undo only when the firmware and whole current report match and the
 service can reverse the change exactly.
 For D5 NEXT and aquaero, a synced `.pending` pair records both reports
