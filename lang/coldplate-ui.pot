@@ -2058,6 +2058,11 @@ msgstr ""
 msgid "Change the flow alarm separately. It must be off before and after calibrating the flow."
 msgstr ""
 
+#. coldplatectl farbwerk360 set refuses a change of offsets and lighting together. set stays as it is
+#: crates/coldplatectl/src/farbwerk360.rs
+msgid "Change the temperature offsets and the lighting with two set commands. Nothing written."
+msgstr ""
+
 #. a screen reader's name for the button "Change…" beside a chosen value; {} is the setting
 #: crates/coldplate-ui/ui/props.slint
 msgid "Change {}"
@@ -14556,6 +14561,11 @@ msgstr ""
 msgid "The service"
 msgstr ""
 
+#. coldplatectl farbwerk360 set, before it writes a setting the service refuses to change
+#: crates/coldplatectl/src/farbwerk360.rs
+msgid "The service and the window refuse this change: the effect does not use the setting, Coldplate does not know a current value, or the change cannot be undone the same way."
+msgstr ""
+
 #. a backup page cannot be restored and undone exactly
 #: crates/coldplatectl/src/highflow/shared.rs
 msgid "The service cannot restore this page and undo it exactly. Nothing was written."
@@ -16263,6 +16273,11 @@ msgstr ""
 
 #: crates/coldplatectl/src/homeassistant.rs
 msgid "Update and restart the Coldplate service to use these controls."
+msgstr ""
+
+#. error printed by coldplatectl when the running service is too old for a farbwerk 360 change; {0} is a protocol number
+#: crates/coldplatectl/src/farbwerk360.rs
+msgid "Update and restart the Coldplate service. This farbwerk 360 change needs service protocol {0} or later. Nothing written."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs

@@ -329,7 +329,7 @@ fn a_sensors_restore_from_a_backup_with_a_removed_controller_stays_a_page_edit()
 }
 
 #[test]
-fn a_set_reaches_the_service_only_as_the_named_reversible_change() {
+fn a_set_reaches_the_service_unless_only_a_direct_write_can_make_it() {
     use coldplate_ipc::SettingChange;
 
     let serial = "00000-00004";
@@ -352,28 +352,12 @@ fn a_set_reaches_the_service_only_as_the_named_reversible_change() {
     let offsets = [(offset, 150)];
     let mixed = [(offset, 150), (brightness, 99)];
 
-    assert_eq!(
-        named_since(&twice, true, Keep::Copy),
-        Some(FARBWERK_360_SINCE)
-    );
-    assert_eq!(
-        named_since(&offsets, true, Keep::Copy),
-        Some(FARBWERK_360_OFFSETS_SINCE)
-    );
-    assert_eq!(
-        named_since(&mixed, true, Keep::Copy),
-        Some(FARBWERK_360_OFFSETS_SINCE)
-    );
-    assert_eq!(named_since(&twice, false, Keep::Copy), None);
-    assert_eq!(named_since(&twice, true, Keep::Nothing), None);
-
     let brighter = changed(&before, &twice);
-    let edit = named_edit(&before, &brighter, &twice).unwrap();
-    let same_offset = [(offset, before.get(offset).unwrap()), (brightness, 99)];
     assert_eq!(
-        named_edit(&before, &brighter, &same_offset),
-        Some(edit.clone())
+        route(&before, &brighter),
+        Ok(Route::Service(FARBWERK_360_SINCE))
     );
+    let edit = farbwerk::edit(&before, &brighter, None, REVIEW, None).unwrap();
     assert_eq!(
         edit.changes,
         [SettingChange {
@@ -382,15 +366,18 @@ fn a_set_reaches_the_service_only_as_the_named_reversible_change() {
         }]
     );
     for from in [&before, &unknown_table] {
-        assert!(named_edit(from, &changed(from, &offsets), &offsets).is_some());
+        assert_eq!(
+            route(from, &changed(from, &offsets)),
+            Ok(Route::Service(FARBWERK_360_OFFSETS_SINCE))
+        );
     }
+    assert!(route(&before, &changed(&before, &mixed)).is_err());
     for (from, wanted) in [
-        (&before, &mixed[..]),
         (&before, &[(setting("rgbpx.led1.p9"), 1)][..]),
         (&before, &[(setting("rgbpx.led1.flags"), 0x40)][..]),
         (&unknown_table, &twice[..]),
     ] {
-        assert!(named_edit(from, &changed(from, wanted), wanted).is_none());
+        assert_eq!(route(from, &changed(from, wanted)), Ok(Route::Direct));
     }
 
     let expected = Snapshot::new(1025, &brighter, Some(&before));
