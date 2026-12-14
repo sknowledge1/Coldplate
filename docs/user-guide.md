@@ -302,6 +302,7 @@ Use `highflow-usb` for high flow USB and mps flow,
 
 | Device | Review before writing |
 |---|---|
+| Direct writes | Refused while the service monitors, feeds, reads or changes that device. The window makes settings changes and restores Coldplate backups while the service runs. A raw restore needs the device free: switch it off on the Service page, or stop the service. **Mainboard and other sensor chips** covers high flow NEXT and farbwerk 360. It also stops the mainboard sensors and the D5 NEXT, LEAKSHIELD, aquastream, poweradjust, ampinel and farbwerk readings. A switch stops its readings and any feed that uses them. A curve that reads one goes to its fallback when that reading's hold time runs out. A fallback of 0 stops a pump. |
 | `quadro` | Unless forced, settings and restores refuse power below 20 % for limits, fallback, preset or curve points and refuse turning off hold minimum. Changing a curve or its startup checks all 16 powers, including unchanged ones. Calibration checks affected outputs and followers. Raw `--file-address` requires all other settings to match. Change addresses separately. |
 | QUADRO XML | Compare with `quadro --serial NUMBER restore backup.xml`. Omit all write options. |
 | QUADRO writes | `set`, `name` and `curve --apply` go through the service. It must run with **QUADRO over USB** on, or they write nothing. The service keeps a copy, writes, reads back and saves. Only `restore --apply` writes directly. It takes the device lock. |

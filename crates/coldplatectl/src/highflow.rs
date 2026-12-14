@@ -23,6 +23,7 @@ use coldplate_proto::highflow::{
 use coldplate_proto::octo::LedField;
 use coldplate_proto::versions;
 
+use crate::before_write::{Monitoring, open_refused};
 use crate::{
     Access, CommandResult, DriverPwm, Keep, STATUS_FILE, STATUS_TIMEOUT, aquabus_address_warning,
     before_write_notice, firmware_note, keep_before_write, own_dump, print, refuse_foreign_bytes,
@@ -183,7 +184,7 @@ fn open_found(found: &hidraw::Found, access: Access) -> Result<HighFlow, Box<dyn
         Access::ReadOnly => HighFlow::open_read_only(node),
         Access::ReadWrite => HighFlow::open_read_write(node),
     }
-    .map_err(|error| hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install))?;
+    .map_err(|error| open_refused(node, &error, Monitoring::Boards))?;
     Ok(device)
 }
 

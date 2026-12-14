@@ -23,6 +23,7 @@ use coldplate_proto::quadro::{
 };
 use coldplate_proto::versions;
 
+use crate::before_write::{Monitoring, open_refused};
 use crate::{
     Access, CommandResult, Keep, STATUS_TIMEOUT, aquaero_for_quadro_present, firmware_note, print,
     unknown_setup_bits,
@@ -248,7 +249,7 @@ fn open_selected(found: &hidraw::Found, access: Access) -> Result<Quadro, Box<dy
         Access::ReadOnly => Quadro::open_read_only(node),
         Access::ReadWrite => Quadro::open_read_write(node),
     }
-    .map_err(|error| hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install))?;
+    .map_err(|error| open_refused(node, &error, Monitoring::Quadro))?;
     Ok(device)
 }
 

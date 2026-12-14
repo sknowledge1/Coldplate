@@ -252,6 +252,11 @@ msgstr ""
 msgid "A control sets an input value; choose one for it. Input values are made on the \"Input Values\" page of the automation."
 msgstr ""
 
+#. the end of an error printed by coldplatectl; a curve's fallback is its power without a reading
+#: crates/coldplatectl/src/before_write.rs
+msgid "A curve that reads one goes to its fallback when that reading's hold time runs out. A fallback of 0 stops a pump"
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 msgid "A data log needs a name of at most {n} character."
 msgid_plural "A data log needs a name of at most {n} characters."
@@ -7631,6 +7636,7 @@ msgid "Mainboard"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/service.rs
+#: crates/coldplatectl/src/before_write.rs
 msgid "Mainboard and other sensor chips"
 msgstr ""
 
@@ -10422,7 +10428,9 @@ msgid "QUADRO connected to aquaero by aquabus."
 msgstr ""
 
 #. QUADRO is the name of a device
+#. a switch on the Service page; QUADRO is the name of a device
 #: crates/coldplate-ui/src/controller/settings/service.rs
+#: crates/coldplatectl/src/before_write.rs
 msgid "QUADRO over USB: its own sensors and fans"
 msgstr ""
 
@@ -15064,6 +15072,11 @@ msgstr ""
 msgid "The strip is off or its brightness is zero. The colours below are the saved or proposed settings."
 msgstr ""
 
+#. follows the error above; {0} lists the readings the switch also stops
+#: crates/coldplatectl/src/before_write.rs
+msgid "The switch also stops {0}, and any feed that uses them. Stopping the service stops all its readings and feeds"
+msgstr ""
+
 #. a line of the event log; {0} is the name of a unit of systemd
 #: crates/coldplate-engine/src/session.rs
 msgid "The systemd unit {0} did not start."
@@ -17528,7 +17541,7 @@ msgstr ""
 msgid "amplifier at 80 °C"
 msgstr ""
 
-#: crates/coldplate-device/src/hidraw.rs
+#: crates/coldplate-device/src/hidraw/reservation.rs
 msgid "another Coldplate program is using the device"
 msgstr ""
 
@@ -17545,6 +17558,11 @@ msgstr ""
 #. why the OCTO cannot be used, after "No OCTO can be used right now:"
 #: crates/coldplate-ipc/src/package.rs
 msgid "another Coldplate service or another program is using the OCTO"
+msgstr ""
+
+#. why the service cannot use a device for now; coldplatectl is the command-line program
+#: crates/coldplate-device/src/hidraw/reservation.rs
+msgid "another program, such as coldplatectl, holds the device for a direct write"
 msgstr ""
 
 #. the device whose profile an action loads: whichever OCTO is connected
@@ -18380,6 +18398,22 @@ msgstr ""
 msgid "the Coldplate service is not running. Start it with the window."
 msgstr ""
 
+#. why a device cannot be written directly; the service reads or changes it
+#: crates/coldplate-device/src/hidraw/reservation.rs
+msgid "the Coldplate service is using the device"
+msgstr ""
+
+#. error printed by coldplatectl before a direct OCTO write
+#: crates/coldplatectl/src/octo.rs
+msgid "the Coldplate service is using the device, so nothing was written. Make the change in the window: it works while the service runs. Stopping the service stops all its readings and feeds"
+msgstr ""
+
+#. error printed by coldplatectl before a direct write; {0} is a switch on the Service page.
+#. The window is the Coldplate window
+#: crates/coldplatectl/src/before_write.rs
+msgid "the Coldplate service is using this device, so nothing was written. The window makes settings changes and restores Coldplate backups while the service runs. For anything else, switch off “{0}” on the Service page, or stop the service, and try again"
+msgstr ""
+
 #. error printed by coldplatectl homeassistant
 #: crates/coldplatectl/src/homeassistant.rs
 msgid "the Coldplate service that runs is older and has no Home Assistant API. Restart it after the update."
@@ -18408,6 +18442,11 @@ msgstr ""
 #. why the screen cannot be captured; {0} is what the system said went wrong
 #: crates/coldplate-engine/src/capture/pipewire.rs
 msgid "the PipeWire library cannot be loaded: {0}"
+msgstr ""
+
+#. what a switch on the Service page also stops; QUADRO is the name of a device
+#: crates/coldplatectl/src/before_write.rs
+msgid "the QUADRO's readings and the values sent to its software sensors"
 msgstr ""
 
 #. why the screen cannot be captured; {0} is what the system said went wrong
@@ -18575,6 +18614,11 @@ msgid "the length of this aquaero's report 0x0b could not be read from its repor
 msgid_plural "the length of this aquaero's report 0x0b could not be read from its report descriptor, so it cannot be checked against {n} bytes"
 msgstr[0] ""
 msgstr[1] ""
+
+#. what a switch on the Service page also stops; the names are devices, kept as they are
+#: crates/coldplatectl/src/before_write.rs
+msgid "the mainboard sensors and the readings of the D5 NEXT, LEAKSHIELD, aquastream, poweradjust, ampinel, farbwerk, high flow and farbwerk 360"
+msgstr ""
 
 #: crates/coldplate-proto/src/octo/names.rs
 msgid "the name has {n} character, but at most {0} fit"
@@ -19167,6 +19211,11 @@ msgstr ""
 #. error printed by coldplatectl record; {0} is a device file such as /dev/hidraw3; coldplatectl probe stays as it is
 #: crates/coldplatectl/src/record.rs
 msgid "{0} is not the node of an Aqua Computer device. coldplatectl probe names each device's node."
+msgstr ""
+
+#. {0} is a device file such as /dev/hidraw3; a container can make its own copy of it
+#: crates/coldplate-device/src/hidraw/reservation.rs
+msgid "{0} is not the system's own device file, so a Coldplate service elsewhere could not see this write. Nothing was written. Run coldplatectl from a normal terminal"
 msgstr ""
 
 #. error reason; {0} is the value given, {1} the highest value that can be sent

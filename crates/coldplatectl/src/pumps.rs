@@ -129,6 +129,16 @@ fn marks_reachable(own: &Folders, shared: &Folders) -> Result<(), Box<dyn Error>
 }
 
 impl Pumps {
+    pub(crate) fn read_holding<D>(
+        open: impl FnOnce() -> Result<D, Box<dyn Error>>,
+        skip: bool,
+        files: impl FnOnce(bool) -> Result<Vec<PathBuf>, Box<dyn Error>>,
+    ) -> Result<(D, Option<Self>), Box<dyn Error>> {
+        let held = open()?;
+        let pumps = Self::read(skip, &files(skip)?)?;
+        Ok((held, pumps))
+    }
+
     pub(crate) fn read(skip: bool, files: &[PathBuf]) -> Result<Option<Self>, Box<dyn Error>> {
         let mut pumps = Self::default();
         if skip {
@@ -427,6 +437,29 @@ pub(crate) mod tests {
         assert!(Pumps::read(false, &files).unwrap().is_some());
         fs::create_dir(folder.join(".coldplate-pending")).unwrap();
         assert!(Pumps::read(false, &files).is_err());
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_direct_writer_reads_pump_marks_only_once_it_holds_the_device() {
+        let folder = env::temp_dir().join(format!("coldplate-holding-{}", std::process::id()));
+        fs::create_dir(&folder).unwrap();
+        let file = folder.join("engine.toml");
+        fs::write(&file, "").unwrap();
+        let open = || {
+            fs::write(&file, "[pump_outputs.\"12345-00042\"]\nfan2 = true\n")?;
+            Ok(())
+        };
+        let ((), pumps) = Pumps::read_holding(open, false, |_| Ok(vec![file.clone()])).unwrap();
+        pumps
+            .unwrap()
+            .check(
+                "12345-00042",
+                &blank_settings(),
+                &blank_names(),
+                &[Fan::from_number(2).unwrap()],
+            )
+            .unwrap_err();
         fs::remove_dir_all(&folder).unwrap();
     }
 

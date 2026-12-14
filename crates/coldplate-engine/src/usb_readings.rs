@@ -112,9 +112,11 @@ impl<R: InputReport> Input<R> for Hidraw {
             .node
             .as_deref()
             .ok_or_else(|| trf("{0} has no hidraw device file.", &[&R::NAME]))?;
-        Hidraw::open_read_only_nonblocking(node).map_err(|e| {
-            hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly)
-        })
+        Hidraw::open_read_only_nonblocking(node)
+            .and_then(|hid| hid.reserve().map(|()| hid))
+            .map_err(|e| {
+                hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly)
+            })
     }
 
     fn read(reader: &mut Reader<R>, now: Instant) -> Result<(), String> {
@@ -233,5 +235,59 @@ impl<R: Report> Watch<R> {
                 || firmware != reader.status.as_ref().map(Report::firmware);
         }
         changed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::{self, File};
+    use std::path::PathBuf;
+
+    use coldplate_device::hidraw::{HeldByColdplate, held_by};
+    use coldplate_device::highflow::HighFlow;
+
+    use super::*;
+
+    fn stand_in(name: &str) -> (PathBuf, Found) {
+        let path = std::env::temp_dir().join(format!("coldplate-{name}-{}", std::process::id()));
+        File::create(&path).unwrap();
+        let found = Found {
+            product_id: coldplate_proto::highflow::USB_PRODUCT_ID,
+            name: String::new(),
+            serial: "00001-00002".to_owned(),
+            driver: String::new(),
+            node: Some(path.clone()),
+            hid: PathBuf::new(),
+            usb_interface: String::new(),
+        };
+        (path, found)
+    }
+
+    #[test]
+    fn a_monitored_meter_refuses_direct_writes_until_monitoring_stops() {
+        let (path, found) = stand_in("monitored-meter");
+        let nodes = [found];
+        let mut watch = Watch::<coldplate_proto::highflow::Status>::default();
+        watch.look(&nodes, &nodes, true);
+        assert!(watch.readers.values().all(|reader| reader.input.is_some()));
+        let refused = HighFlow::open_read_write(&path).err().unwrap();
+        assert_eq!(held_by(&refused), Some(HeldByColdplate::Service));
+        watch.look(&nodes, &nodes, false);
+        drop(HighFlow::open_read_write(&path).unwrap());
+        fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_meter_held_by_a_direct_writer_is_not_monitored() {
+        let (path, found) = stand_in("meter-held-directly");
+        let nodes = [found];
+        let held = HighFlow::open_read_write(&path).unwrap();
+        let mut watch = Watch::<coldplate_proto::highflow::Status>::default();
+        watch.look(&nodes, &nodes, true);
+        assert!(watch.readers.values().all(|reader| reader.input.is_none()));
+        drop(held);
+        watch.look(&nodes, &nodes, true);
+        assert!(watch.readers.values().all(|reader| reader.input.is_some()));
+        fs::remove_file(&path).unwrap();
     }
 }
