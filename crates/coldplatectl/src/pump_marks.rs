@@ -5,7 +5,7 @@ use std::io::{self, BufRead};
 use coldplate_i18n::{tr, trf};
 use coldplate_ipc::pumps::Marks;
 use coldplate_ipc::{Event, Request, hex, is_pump};
-use coldplate_proto::octo::{Fan, NameSlot, Names, Settings};
+use coldplate_proto::octo::{Fan, Names, Settings};
 
 use crate::pumps::{Pumps, engine_files, named};
 use crate::through::{Service, connect};
@@ -307,7 +307,7 @@ mod tests {
     use std::io::Cursor;
 
     use coldplate_ipc::{DeviceInfo, read_message, write_message};
-    use coldplate_proto::octo::FanMode;
+    use coldplate_proto::octo::{FanMode, NameSlot};
 
     use super::*;
     use crate::pumps::tests::{blank_names, blank_settings, pumps_from};
