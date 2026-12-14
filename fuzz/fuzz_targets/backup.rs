@@ -201,6 +201,13 @@ fn pump(text: &str, data: &[u8], before: &[u8]) {
         for page in [Page::Sensors, Page::Pump, Page::Fan, Page::Rgbpx] {
             let _ = file.preview(&state, page);
         }
+        for channel in coldplate_proto::d5next::Channel::ALL {
+            let _ = coldplate_ipc::d5next::source::missing_source(
+                &current,
+                channel,
+                coldplate_ipc::d5next::source::Inputs::from(&status),
+            );
+        }
     }
 }
 

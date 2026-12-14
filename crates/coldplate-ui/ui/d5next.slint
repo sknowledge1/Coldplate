@@ -201,6 +201,7 @@ component PumpControl inherits VerticalLayout {
     in property <FanSetup> setup;
     property <FanConfig> config: root.setup.fan;
     property <PumpChannel> live: root.config.pump ? App.d5-readings.pump : App.d5-readings.fan;
+    property <string> missing: root.config.pump ? App.d5-readings.pump-source : App.d5-readings.fan-source;
     spacing: Theme.panel-gap;
 
     Panel {
@@ -219,6 +220,7 @@ component PumpControl inherits VerticalLayout {
             if App.d5-readings.ready: Reading { label: @tr("Live output"); value: root.live.output; prominent: true; }
         }
         if App.d5-readings.ready && root.live.fraction >= 0: Gauge { fraction: root.live.fraction; }
+        if root.missing != "": Note { color: Theme.warning; text: root.missing; }
         HorizontalLayout {
             spacing: 16px;
             Reading { label: @tr("Power preset"); value: "\{(root.config.power / 100).to-fixed(2)} %"; }
@@ -348,6 +350,7 @@ component FanEditor inherits VerticalLayout {
             if root.fan.mode != 0: Reading { label: @tr("Source (unconfirmed)"); value: "\{root.fan.source-name} (\{root.fan.source})"; }
         }
         if App.d5-readings.ready && App.d5-readings.fan.fraction >= 0: Gauge { fraction: App.d5-readings.fan.fraction; }
+        if App.d5-readings.fan-source != "": Note { color: Theme.warning; text: App.d5-readings.fan-source; }
         if root.fan.mode == 0: HorizontalLayout {
             spacing: 16px;
             FanField { label: @tr("Output power"); key: "power"; value: root.fan.power; }

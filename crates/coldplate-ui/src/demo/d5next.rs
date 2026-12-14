@@ -56,6 +56,7 @@ pub(super) fn demo_pump_settings() -> coldplate_ipc::d5next::Snapshot {
     put(0x320, 0x8004);
     put(0x324, 4500);
     put(0x30, 2000);
+    put(0x44, 4);
     for (setup, control, rpm, power, start) in [
         (0x38, 0x96, 5000, 6050, 5500),
         (0x2f, 0x41, 2000, 4250, 2500),
@@ -137,25 +138,36 @@ impl Device {
         let mut pump = demo_pump();
         pump.coolant_centidegrees = self.pump.coolant;
         if let Some(settings) = self.pump.current() {
+            use coldplate_ipc::d5next::source::{Inputs, source_missing};
             use coldplate_proto::d5next::{Channel, Mode};
-            let fan = settings.control(Channel::Fan);
-            let limits = settings.setup(Channel::Fan);
-            if fan.mode == Mode::PowerPreset {
-                let output = fan
-                    .power_centipercent
-                    .clamp(limits.minimum_centipercent, limits.maximum_centipercent);
-                pump.fan.power_centipercent = output;
-                pump.fan.rpm = output / 5;
-                pump.fan.current_milliamps = output / 33;
-                pump.fan.power_centiwatts = output / 28;
-            }
-            let control = settings.control(Channel::Pump);
-            if control.mode == Mode::PowerPreset {
-                let output = control.power_centipercent;
-                pump.pump.power_centipercent = output;
-                pump.pump.rpm = (u32::from(output) * 47 / 100) as u16;
-                pump.pump.current_milliamps = output / 10;
-                pump.pump.power_centiwatts = (u32::from(output) * 2 / 17) as u16;
+            let inputs = Inputs::from(&pump);
+            for channel in Channel::ALL {
+                let control = settings.control(channel);
+                let limits = settings.setup(channel);
+                let output = match (control.mode, channel) {
+                    (Mode::PowerPreset, Channel::Fan) => control
+                        .power_centipercent
+                        .clamp(limits.minimum_centipercent, limits.maximum_centipercent),
+                    (Mode::PowerPreset, Channel::Pump) => control.power_centipercent,
+                    _ if source_missing(&settings, channel, inputs).is_some() => {
+                        limits.fallback_centipercent
+                    }
+                    _ => continue,
+                };
+                match channel {
+                    Channel::Fan => {
+                        pump.fan.power_centipercent = output;
+                        pump.fan.rpm = output / 5;
+                        pump.fan.current_milliamps = output / 33;
+                        pump.fan.power_centiwatts = output / 28;
+                    }
+                    Channel::Pump => {
+                        pump.pump.power_centipercent = output;
+                        pump.pump.rpm = (u32::from(output) * 47 / 100) as u16;
+                        pump.pump.current_milliamps = output / 10;
+                        pump.pump.power_centiwatts = (u32::from(output) * 2 / 17) as u16;
+                    }
+                }
             }
         }
         pump

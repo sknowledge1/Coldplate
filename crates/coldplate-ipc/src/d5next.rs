@@ -1,4 +1,5 @@
 pub mod backup;
+pub mod source;
 
 use coldplate_proto::d5next::{
     ALARM_LIMIT_HIGHEST, Channel, FanField, Lowest, SETTINGS_REPORT_LEN, Settings, Status,

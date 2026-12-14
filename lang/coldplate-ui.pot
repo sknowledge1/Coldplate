@@ -2965,6 +2965,10 @@ msgstr ""
 msgid "Coldplate does not reset devices to factory defaults."
 msgstr ""
 
+#: crates/coldplate-ipc/src/d5next/source.rs
+msgid "Coldplate does not send software sensors to the D5 NEXT, so a controller on one gets no value from Coldplate."
+msgstr ""
+
 #. coldplatectl dump, after the line naming a saved report file; {0} is the reason, which starts with a small letter
 #: crates/coldplatectl/src/octo.rs
 msgid "Coldplate does not understand these bytes: {0}. They are saved as the device sent them."
@@ -13964,6 +13968,11 @@ msgstr ""
 msgid "The fan can slow down or stop. Check cooling after saving."
 msgstr ""
 
+#. {0} is a source number, {1} the sensor it probably means, {2} a power such as 30.00 %
+#: crates/coldplate-ipc/src/d5next/source.rs
+msgid "The fan controller's source {0} ({1}, unconfirmed) reads missing. The fan is expected to run at its fallback power of {2}."
+msgstr ""
+
 #: crates/coldplate-ui/ui/aquastream-xt.slint
 msgid "The fan output could then run slower. Check what it drives first. Pump speed, pump mode, fan mode and all limits stay unchanged."
 msgstr ""
@@ -14469,6 +14478,11 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "The pump can slow down or stop, and the coolant flow with it. Check cooling and the pump speed after saving."
+msgstr ""
+
+#. {0} is a source number, {1} the sensor it probably means, {2} a power such as 30.00 %
+#: crates/coldplate-ipc/src/d5next/source.rs
+msgid "The pump controller's source {0} ({1}, unconfirmed) reads missing. The pump is expected to run at its fallback power of {2}."
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next-lighting.slint
@@ -17669,6 +17683,10 @@ msgstr ""
 msgid "connected, serial number {0}, firmware {1}"
 msgstr ""
 
+#: crates/coldplate-ipc/src/d5next/source.rs
+msgid "coolant"
+msgstr ""
+
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
 msgid "coolant temperature"
 msgstr ""
@@ -18271,6 +18289,10 @@ msgstr ""
 #. printed by coldplatectl pump-mark; {0} says what went wrong
 #: crates/coldplatectl/src/pump_marks.rs
 msgid "set, restore --apply and override cannot read Coldplate's settings files now, so without --force they change no fan: {0}"
+msgstr ""
+
+#: crates/coldplate-ipc/src/d5next/source.rs
+msgid "software sensor {0}"
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero.rs

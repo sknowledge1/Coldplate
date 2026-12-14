@@ -1,5 +1,6 @@
 mod backup;
 mod control;
+mod source;
 
 use coldplate_ipc::Request;
 use coldplate_ipc::d5next::{

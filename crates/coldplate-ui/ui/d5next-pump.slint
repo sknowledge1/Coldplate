@@ -152,6 +152,7 @@ export component PumpEditor inherits VerticalLayout {
             if root.pump.mode != 0: Reading { label: @tr("Source (unconfirmed)"); value: "\{root.pump.source-name} (\{root.pump.source})"; }
         }
         if App.d5-readings.ready && App.d5-readings.pump.fraction >= 0: Gauge { fraction: App.d5-readings.pump.fraction; }
+        if App.d5-readings.pump-source != "": Note { color: Theme.warning; text: App.d5-readings.pump-source; }
         if root.pump.mode == 0: HorizontalLayout {
             spacing: 16px;
             PumpField { label: @tr("Output power"); key: "power"; value: root.pump.power; }

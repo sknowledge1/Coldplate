@@ -60,7 +60,7 @@ Controller offsets include the mode byte (+1 here equals OCTO +0).
 | Offset | Field |
 |---|---|
 | +0, +1 | Mode byte (0 preset, 1 target, 2 curve), preset power |
-| +3, +5 | Source, target temperature. Coolant 0, as driver `9ae7fd5` writes. **Assumed** software 1..8 per open-aqua without a flow slot. |
+| +3, +5 | Source, target temperature. Coolant 0, as driver `9ae7fd5` writes. **Assumed** software 1..8 per open-aqua without a flow slot. A missing source reading gives fallback power (driver docs, measured on OCTO only). The window's **Pump** and **Fan** pages name it. |
 | +7 | 12 bytes PID and timing, subdivision unknown |
 | +0x13, +0x15+2i, +0x35+2i | Startup temperature, point temperature and power (i=0..15) |
 
