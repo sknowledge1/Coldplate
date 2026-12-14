@@ -70,6 +70,7 @@ fn a_device_that_started_again_with_other_settings_than_its_profile_is_asked_abo
         Request::SwitchProfile {
             profile: 1,
             alarm_now: false,
+            put_back: None,
         },
     );
     assert_eq!(outcome.reply, [Event::Done]);
@@ -187,6 +188,7 @@ fn a_change_not_saved_by_hand_comes_back_when_the_device_starts_with_older_setti
         Request::SwitchProfile {
             profile: 1,
             alarm_now: false,
+            put_back: None,
         },
     );
     assert_eq!(outcome.reply, [Event::Done]);
@@ -218,6 +220,7 @@ fn a_change_goes_into_the_active_profile_only_while_the_device_holds_it() {
         Request::SwitchProfile {
             profile: 2,
             alarm_now: false,
+            put_back: None,
         },
     );
     assert_eq!(stored(&f, 2), in_2);
@@ -431,4 +434,65 @@ fn a_device_seen_before_the_service_stopped_is_watched_across_its_restart() {
     );
     let events = again.connected(&mut f.port, info).unwrap();
     assert!(notice_in(&events).flatten().is_some());
+}
+
+#[test]
+fn an_answer_to_a_question_no_longer_asked_writes_nothing() {
+    let mut f = fixture();
+    let fan8 = Setting::PowerPreset(Fan::from_number(8).unwrap());
+    sample_report(&mut f, 1, &before_restart());
+    sample_report(&mut f, 2, &later(&before_restart(), 1, None));
+    f.port.settings.set(fan8, 500).unwrap();
+    let events = sample_change(&mut f, 3, &after_restart());
+    let notice = notice_in(&events).flatten().expect("the user is asked");
+    let writes = f.port.log.len();
+    let shown = |serial: &str, notice: &ChangedNotice| {
+        Some(coldplate_ipc::ShownNotice {
+            serial: serial.into(),
+            notice: notice.clone(),
+        })
+    };
+    let mut other = notice.clone();
+    other.differences += 1;
+    let put_back = |profile, put_back| Request::SwitchProfile {
+        profile,
+        alarm_now: false,
+        put_back,
+    };
+    let stale = [
+        put_back(notice.profile, shown(&octo().serial, &other)),
+        put_back(notice.profile, shown("99999-00001", &notice)),
+        put_back(notice.profile + 1, shown(&octo().serial, &notice)),
+        Request::KeepDeviceSettings {
+            shown: shown(&octo().serial, &other),
+        },
+        Request::KeepDeviceSettings {
+            shown: shown("99999-00001", &notice),
+        },
+    ];
+    for request in stale {
+        let outcome = handle(&mut f, request.clone());
+        assert!(
+            matches!(outcome.reply[..], [Event::Failed { .. }]),
+            "{request:?}"
+        );
+        assert_eq!(f.port.log.len(), writes, "{request:?}");
+        assert_eq!(f.session.changed_notice(), Some(&notice), "{request:?}");
+    }
+    assert_eq!(f.port.settings.get(fan8), 500);
+    let fresh = put_back(notice.profile, shown(&octo().serial, &notice));
+    assert_eq!(handle(&mut f, fresh.clone()).reply, [Event::Done]);
+    assert_eq!(f.port.settings.get(fan8), 0);
+    assert_eq!(f.session.changed_notice(), None);
+    let writes = f.port.log.len();
+    for answered in [
+        fresh,
+        Request::KeepDeviceSettings {
+            shown: shown(&octo().serial, &notice),
+        },
+    ] {
+        let outcome = handle(&mut f, answered);
+        assert!(matches!(outcome.reply[..], [Event::Failed { .. }]));
+        assert_eq!(f.port.log.len(), writes);
+    }
 }

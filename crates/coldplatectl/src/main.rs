@@ -53,7 +53,9 @@ use crate::octo::{
 use crate::probe::{blank_status_serial, probe, serial_is_blanked};
 use crate::programs::{DriverPwm, before_write_notice};
 use crate::pumps::{Pumps, engine_files};
-use crate::recovery::{AlarmChoice, StateChoice, alarm_recovery, state_recovery};
+use crate::recovery::{
+    AlarmChoice, SettingsChoice, StateChoice, alarm_recovery, settings_recovery, state_recovery,
+};
 use crate::reports::{
     STATUS_FILE, dump_warning, hex_lines, own_dump, preview_restore, refuse_foreign_bytes,
     save_file, serial_bytes, unknown_bytes, without_serial,
@@ -104,6 +106,19 @@ enum Command {
             long,
             requires = "choice",
             help = "Confirm the choice, including any immediate signal output"
+        )]
+        confirm: bool,
+    },
+    #[command(
+        about = "Review OCTO settings that differ from the active profile: keep them or put it back"
+    )]
+    SettingsRecovery {
+        #[arg(value_enum)]
+        choice: Option<SettingsChoice>,
+        #[arg(
+            long,
+            requires = "choice",
+            help = "Confirm the choice; the service refuses it if its question changed since"
         )]
         confirm: bool,
     },
@@ -579,6 +594,7 @@ fn main() -> ExitCode {
         Command::RetrySave => retry_save(),
         Command::AlarmRecovery { choice, confirm } => alarm_recovery(choice, confirm),
         Command::StateRecovery { choice, confirm } => state_recovery(choice, confirm),
+        Command::SettingsRecovery { choice, confirm } => settings_recovery(choice, confirm),
         Command::Get { filter } => get(filter.as_deref()),
         Command::Set {
             changes,
@@ -702,6 +718,10 @@ fn writes(command: &Command) -> bool {
             choice: Some(_), ..
         }
         | Command::AlarmRecovery {
+            choice: Some(_),
+            confirm: true,
+        }
+        | Command::SettingsRecovery {
             choice: Some(_),
             confirm: true,
         }
@@ -971,6 +991,8 @@ mod tests {
             "set fan1.mode=pwm",
             "alarm-recovery switch-on --confirm",
             "alarm-recovery leave-off --confirm",
+            "settings-recovery keep --confirm",
+            "settings-recovery put-back --confirm",
             "name fan1=Front",
             "feed soft1=30",
             "override fan1.output=50",

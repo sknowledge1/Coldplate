@@ -7946,6 +7946,7 @@ msgstr ""
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-engine/src/session/alarms.rs
 #: crates/coldplate-engine/src/session/asks.rs
+#: crates/coldplate-engine/src/session/profiles.rs
 #: crates/coldplate-engine/src/session/requests.rs
 #: crates/coldplate-engine/src/session/scheduling.rs
 #: crates/coldplate-engine/src/session/screen.rs
@@ -8343,6 +8344,11 @@ msgstr ""
 #. printed by coldplatectl octo remember; {0} is a command
 #: crates/coldplatectl/src/choose.rs
 msgid "Nothing changed. To choose it, run {0}"
+msgstr ""
+
+#. why an answer to the question about the OCTO's changed settings is refused
+#: crates/coldplate-engine/src/session/profiles.rs
+msgid "Nothing changed: the question about the OCTO's settings is no longer the one shown. Review it again."
 msgstr ""
 
 #. coldplatectl quadro restore, after the line that the device keeps its aquabus address
@@ -17255,6 +17261,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ui/src/controller.rs
 #: crates/coldplate-ui/src/controller/alarms.rs
+#: crates/coldplatectl/src/recovery.rs
 msgid "output {0}"
 msgstr ""
 
