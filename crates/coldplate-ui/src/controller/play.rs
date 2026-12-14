@@ -575,8 +575,8 @@ impl Controller {
             .map(|(index, action)| ItemRow {
                 name: action.name.as_str().into(),
                 detail: match self.play.fired.get(index).copied().flatten() {
-                    // i18n: {0} is the day and the time an output action last ran
-                    Some(time) => trf("ran {0}", &[&super::time_text(time)]),
+                    // i18n: {0} is the day and time Coldplate last tried an output action, even if it failed
+                    Some(time) => trf("tried {0}", &[&super::time_text(time)]),
                     None => tr(Action::KINDS[action.action.kind()]),
                 }
                 .into(),

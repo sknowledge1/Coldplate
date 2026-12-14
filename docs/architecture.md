@@ -219,6 +219,8 @@ Keep this and the preceding 604,800-sample week per output.
 once per second in wiring order. Cycles use the preceding sample.
 [Effects](../crates/coldplate-engine/src/effects.rs) separate system actions
 from simulation. Network deliveries report results asynchronously.
+A `run-action` request gets `failed` on refusal. A `done` reply confirms
+acceptance. The action can still fail later.
 
 ## Data logs and exports
 
