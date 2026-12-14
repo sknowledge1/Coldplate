@@ -116,12 +116,13 @@ of the selected checks. Keep the same fuzz runs. Use `--list` to preview either
 selection. The translation template alone needs the text check.
 A changed catalogue still brings the crates that use it.
 
-With `internal_use/locks/` in the main checkout, worktrees share Cargo
-slots. Call `tools/dev cargo` without an outer lock. New builds wait for
-available RAM and idle CPUs. Allow 6 GiB and about two idle CPUs per
-slot, with 8 GiB spare. Running builds keep their slots. Formatting,
-help and version queries skip the queue. See
-`tools/dev --help` to adjust these estimates or cap concurrency.
+With `internal_use/locks/` in the main checkout, `tools/dev cargo` shares
+slots by free RAM and idle CPUs. Use no outer lock. See `tools/dev --help`
+for limits, timing and smaller builds.
+
+After a trusted debug build, `tools/dev --save-deps` shares registry
+dependencies by reflink. New worktrees need shared slots and matching
+lockfile and toolchain. Set `COLDPLATE_CARGO_SEED=0` to skip reuse.
 
 ```sh
 tools/check-changed.py --full

@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 import fcntl
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
+
+import cargo_cache
 
 KIB_PER_GIB = 1024 * 1024
 
@@ -106,7 +109,7 @@ def take_cargo_slot(directory):
         slot = try_slot(directory, limit)
         now = time.monotonic()
         if slot is not None:
-            if now - start >= 1:
+            if now - start >= 1 or os.environ.get("COLDPLATE_CARGO_TIMING") == "1":
                 print(f"tools/dev: waited {now - start:.1f}s for a Cargo slot", file=sys.stderr)
             return slot
         if now >= next_report:
@@ -151,18 +154,33 @@ def self_test():
 def main():
     if sys.argv[1:] == ["--self-test"]:
         self_test()
+        cargo_cache.self_test()
+        return
+    if len(sys.argv) == 4 and sys.argv[1] in ("--save-deps", "--seed"):
+        root, cache = map(Path, sys.argv[2:])
+        if sys.argv[1] == "--save-deps":
+            print(f"tools/dev: saved {cargo_cache.publish(root, cache)} dependencies", file=sys.stderr)
+        else:
+            try:
+                if cargo_cache.seed(root, cache):
+                    print("tools/dev: reused compiled dependencies", file=sys.stderr)
+            except (OSError, subprocess.CalledProcessError) as error:
+                print(f"tools/dev: skipping dependency cache: {error}", file=sys.stderr)
         return
     if len(sys.argv) < 3:
         sys.exit("usage: cargo-slots.py DIRECTORY COMMAND [ARG ...] | --self-test")
     with take_cargo_slot(Path(sys.argv[1])) as slot:
         os.set_inheritable(slot.fileno(), True)
-        os.execvp(sys.argv[2], sys.argv[2:])
+        command = sys.argv[2:]
+        if os.environ.get("COLDPLATE_CARGO_TIMING") == "1":
+            command = ["/usr/bin/time", "-f", "tools/dev: command %es after admission", *command]
+        os.execvp(command[0], command)
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, KeyError) as error:
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
         sys.exit(f"tools/dev: {error}")
     except KeyboardInterrupt:
         sys.exit(130)
