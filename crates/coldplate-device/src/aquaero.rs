@@ -5,9 +5,9 @@ use std::time::{Duration, Instant};
 
 use coldplate_i18n::tr;
 use coldplate_proto::aquaero::{
-    self, OUTPUT_COUNT, OutputMode, Readings, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
-    STATUS_REPORT_ID, Settings, SettingsError, Status, USB_INTERFACE, USB_PRODUCT_ID,
-    USB_VENDOR_ID,
+    self, CONTROLLER_CURVE, CONTROLLER_PID, CONTROLLER_PRESET, CONTROLLER_TWO_POINT, OUTPUT_COUNT,
+    OutputMode, Readings, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID, Settings,
+    SettingsError, Status, USB_INTERFACE, USB_PRODUCT_ID, USB_VENDOR_ID,
 };
 use coldplate_proto::versions::FIRST_RUNNING;
 
@@ -202,6 +202,11 @@ pub enum FanChange {
         from_outputs: [bool; OUTPUT_COUNT],
         to_outputs: [bool; OUTPUT_COUNT],
     },
+    Controller {
+        index: usize,
+        from: u16,
+        to: u16,
+    },
     Preset {
         index: usize,
         preset: u16,
@@ -337,6 +342,9 @@ fn change_fan(
         } => before
             .with_shared_fan_assignment(model, index, from, to, from_outputs, to_outputs)
             .map_err(|e| e.to_string())?,
+        FanChange::Controller { index, from, to } => before
+            .with_fan_controller(model, index, from, to)
+            .map_err(|e| e.to_string())?,
         FanChange::Preset {
             index,
             preset,
@@ -408,6 +416,15 @@ fn change_fan(
         | FanChange::SharedPointTemperature { curve, .. } => {
             Some(usize::from(controls.curves[usize::from(curve - 1)].source))
         }
+        FanChange::Controller { to, .. } => match to {
+            CONTROLLER_PID..CONTROLLER_TWO_POINT => Some(usize::from(
+                controls.targets[usize::from(to - CONTROLLER_PID)].source,
+            )),
+            CONTROLLER_CURVE..CONTROLLER_PRESET => Some(usize::from(
+                controls.curves[usize::from(to - CONTROLLER_CURVE)].source,
+            )),
+            _ => None,
+        },
         FanChange::Mode { .. }
         | FanChange::Assignment { .. }
         | FanChange::SharedAssignment { .. }
@@ -809,6 +826,53 @@ mod tests {
             };
             check_report(status, &mut port, &before, &after, split);
             check_report(status, &mut port, &after, &before, join);
+        }
+    }
+
+    #[test]
+    fn a_fan_moves_to_a_curve_or_pid_and_back_in_one_reviewed_report_each() {
+        for hardware in [5600, 6000] {
+            let (status, settings, mut port) = reviewed(hardware, 2);
+            let mut raw = settings.as_report().to_vec();
+            for i in 0..12 {
+                raw[0x21C + 20 * i..0x21E + 20 * i].fill(0xff);
+            }
+            raw[0x238..0x23C].copy_from_slice(&[0, 0, 0x27, 0x10]);
+            raw[0x244..0x246].copy_from_slice(&[0, 0x60]);
+            raw[0x564..0x566].copy_from_slice(&4000u16.to_be_bytes());
+            raw[0x5AC..0x5B0].copy_from_slice(&[0, 0x11, 0x0D, 0xAC]);
+            let curve = 0x61C + 2 * 68;
+            raw[curve..curve + 4].copy_from_slice(&[0, 0x0A, 0x0B, 0xB8]);
+            for i in 0..16 {
+                let at = curve + 4 + 2 * i;
+                raw[at..at + 2].copy_from_slice(&(2000 + 400 * i as u16).to_be_bytes());
+                let power = if i == 15 { 10_000 } else { 600 * i as u16 };
+                raw[at + 32..at + 34].copy_from_slice(&power.to_be_bytes());
+            }
+            let on_preset = Settings::from_report(&raw).unwrap();
+            raw[0x244..0x246].copy_from_slice(&[0, 0x5A]);
+            let on_curve = Settings::from_report(&raw).unwrap();
+            raw[0x244..0x246].copy_from_slice(&[0, 0x41]);
+            let on_pid = Settings::from_report(&raw).unwrap();
+            let change = |from, to| FanChange::Controller { index: 2, from, to };
+            check_source(
+                status,
+                &mut port,
+                &on_preset,
+                &on_curve,
+                change(0x60, 0x5A),
+                0x0A,
+            );
+            check_source(
+                status,
+                &mut port,
+                &on_curve,
+                &on_pid,
+                change(0x5A, 0x41),
+                0x11,
+            );
+            check_report(status, &mut port, &on_pid, &on_preset, change(0x41, 0x60));
+            check_report(status, &mut port, &on_curve, &on_preset, change(0x5A, 0x60));
         }
     }
 

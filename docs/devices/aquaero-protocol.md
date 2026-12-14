@@ -214,6 +214,7 @@ refuses to write.
 |---|---|
 | Apply Mode | One local DC/PWM fan, model 5 output 4 or model 6 outputs 1–4. Confirm that it drives only a fan: DC can stop a PWM fan or pump. Write 2 for PWM, 0 for DC. Unknown mode blocks all edits, speed control blocks that output. |
 | Apply Assignment, Apply Shared Assignment | Move one local fan. Change only ID at `0x21C/230/244/258`. Preserve limits and both presets (each 0.01–100%). Check full source group before and destination group including moved fan. Use the shared move if either group has another local fan. |
+| Apply Move | One local fan between a preset, PID `0x40..47` and curve `0x58..5B`, or between two of them. Change only ID at `0x21C/230/244/258`. Keep both controllers' settings. A new PID needs a confirmed source with a reading and a 1–80 °C target. A new curve needs a confirmed source with a reading and valid points. Refuse two-point controllers, `FFFF` and any aquabus slot that follows either controller. The review lists every local fan on both controllers and asks that the output drives only a fan. |
 | Apply Preset, Apply Shared Preset | One preset word, old and new 0.01–100%. Acceptance without timestamp update unknown. |
 | Apply Target, Apply Shared Target | One PID target word, old and new 1–80 °C. Preserve source and tuning. |
 | Curve edits | One word. Preserve Start and the temperature of point 1. Start and all temperatures 0–100 °C, points strictly increasing. Outputs nondecreasing within 0–100%. Selected point positive before and after. |

@@ -8,6 +8,10 @@ use coldplate_i18n::{tr, trf, trn};
 
 use crate::hid_descriptor::{self, ReportKind};
 
+mod moves;
+
+pub use moves::{is_preset, movable};
+
 pub use crate::devices::USB_VENDOR_ID;
 pub const USB_INTERFACE: u8 = 2;
 
@@ -84,12 +88,12 @@ const CURVE_LEN: usize = 68;
 const CURVE_TEMPERATURE_OFFSET: usize = 4;
 const CURVE_POWER_OFFSET: usize = 36;
 const POINT_GAP: i16 = 40;
-const CONTROLLER_PID: u16 = 0x40;
-const CONTROLLER_TWO_POINT: u16 = 0x48;
-const CONTROLLER_CURVE: u16 = 0x58;
-const CONTROLLER_PRESET: u16 = 0x5C;
-const CONTROLLER_END: u16 = 0x7C;
-const CONTROLLER_NONE: u16 = 0xFFFF;
+pub const CONTROLLER_PID: u16 = 0x40;
+pub const CONTROLLER_TWO_POINT: u16 = 0x48;
+pub const CONTROLLER_CURVE: u16 = 0x58;
+pub const CONTROLLER_PRESET: u16 = 0x5C;
+pub const CONTROLLER_END: u16 = 0x7C;
+pub const CONTROLLER_NONE: u16 = 0xFFFF;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutputMode {
@@ -210,6 +214,8 @@ pub enum SettingsError {
     LastPointTemperature,
     PointTemperature,
     PointTemperatureUnchanged,
+    MoveAssignment,
+    MoveDestination,
     ShortStatus {
         found: usize,
     },
@@ -369,6 +375,12 @@ impl fmt::Display for SettingsError {
                 "Both temperatures must be between 20 °C and 100 °C, at least 0.40 °C from each neighbour and on the same side of Start. Neither may equal Start.",
             ),
             Self::PointTemperatureUnchanged => tr("This curve point already has that temperature."),
+            Self::MoveAssignment => tr(
+                "The fan must still use the reviewed preset, PID controller or curve, and no aquabus slot may follow either controller.",
+            ),
+            Self::MoveDestination => tr(
+                "Choose a PID controller, curve or preset other than the current one. Two-point controllers and No controller cannot be chosen. Move between presets with the preset assignment.",
+            ),
             // i18n: error reason
             Self::ShortStatus { found } => trn(
                 "the aquaero sent a status report of {n} byte, shorter than the 871 Coldplate reads",

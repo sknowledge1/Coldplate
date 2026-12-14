@@ -111,6 +111,11 @@ impl Watch {
                 query,
                 edit,
             } => (serial, *query, Some(edit.review)),
+            Request::SetAquaeroController {
+                serial,
+                query,
+                edit,
+            } => (serial, *query, Some(edit.review)),
             Request::SetAquaeroMode {
                 serial,
                 query,

@@ -49,7 +49,7 @@
     },
     {
       "part": "aquaero fan assignments",
-      "result": "Simulated aquaero 5 and 6 controllers checked moving one local fan between presets, including joining and leaving groups. Only the assignment word changed. A different group, unknown assignment, aquabus user or stale review blocked the write. We checked undo after restart. Firmware acceptance, fan response and persistence need hardware tests."
+      "result": "Simulated aquaero 5 and 6 controllers checked moving one local fan between presets, including joining and leaving groups. Only the assignment word changed. A different group, unknown assignment, aquabus user or stale review blocked the write. We checked undo after restart. USB stand-ins for both generations moved a fan from a preset to a curve, a PID controller and back. Each move wrote one controller word, and a missing source reading blocked it. A missing fan-only answer or an aquabus follower blocked the move. Undo after restart matched the exact report. Firmware acceptance, fan response and persistence need hardware tests."
     },
     {
       "part": "aquaero fan presets",

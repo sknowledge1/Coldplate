@@ -1,3 +1,4 @@
+mod aquaero_move;
 mod aquastream_xt;
 mod controller;
 mod d5next;
@@ -496,6 +497,7 @@ pub struct Device {
     aquaero_5_setup: Option<AquaeroSettings>,
     aquaero_mode: Option<(AquaeroSettings, ModeChange)>,
     aquaero_assignment: Option<(AquaeroSettings, Assignment)>,
+    aquaero_move: Option<(AquaeroSettings, coldplate_ipc::aquaero::ControllerChange)>,
     aquaero_preset: Option<(AquaeroSettings, PresetChange)>,
     aquaero_shared_preset: Option<(AquaeroSettings, SharedPresetChange)>,
     aquaero_target: Option<(AquaeroSettings, TargetChange)>,
@@ -870,6 +872,7 @@ fn aquaero_setup(
         previous_shared_point_temperature: None,
         temperatures: None,
         sources: None,
+        previous_controller: None,
         revision: None,
     }
 }
@@ -1979,6 +1982,7 @@ impl Device {
             aquaero_5_setup: controllers.pair().then(aquaero_5_settings),
             aquaero_mode: None,
             aquaero_assignment: None,
+            aquaero_move: None,
             aquaero_preset: None,
             aquaero_shared_preset: None,
             aquaero_target: None,
@@ -2063,6 +2067,7 @@ impl Device {
                 Assignment::Shared(change) => snapshot.previous_shared_assignment = Some(*change),
             }
         }
+        snapshot.previous_controller = self.previous_aquaero_move();
         snapshot.previous_preset = self
             .aquaero_preset
             .as_ref()
@@ -2264,6 +2269,9 @@ impl Device {
         | Request::SetAquaeroSharedAssignment {
             ref serial, query, ..
         }
+        | Request::SetAquaeroController {
+            ref serial, query, ..
+        }
         | Request::SetAquaeroSharedPointTemperature {
             ref serial, query, ..
         }
@@ -2314,6 +2322,8 @@ impl Device {
                 self.change_aquaero_assignment(edit)
             } else if let Request::SetAquaeroSharedAssignment { edit, .. } = request {
                 self.change_aquaero_shared_assignment(edit)
+            } else if let Request::SetAquaeroController { edit, .. } = request {
+                self.change_aquaero_controller(edit)
             } else if let Request::SetAquaeroPreset { edit, .. } = request {
                 self.change_aquaero_preset(edit)
             } else if let Request::SetAquaeroSharedPreset { edit, .. } = request {

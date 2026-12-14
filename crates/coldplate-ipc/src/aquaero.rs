@@ -8,6 +8,10 @@ use serde::{Deserialize, Serialize};
 use crate::AquaeroStatus;
 use crate::i18n::{tr, trf};
 
+mod moves;
+
+pub use moves::{ControllerChange, ControllerEdit, control_id};
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
     pub status: AquaeroStatus,
@@ -44,6 +48,8 @@ pub struct Snapshot {
     pub previous_shared_point_temperature: Option<SharedPointChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sources: Option<[Option<i16>; SOURCE_COUNT]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_controller: Option<ControllerChange>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -514,6 +520,7 @@ impl Snapshot {
             previous_shared_point_temperature: None,
             temperatures: None,
             sources: None,
+            previous_controller: None,
         })
     }
 
@@ -1132,7 +1139,9 @@ impl Snapshot {
             .and_then(|index| self.outputs.get(index))
             .ok_or_else(|| tr("Choose an aquaero output from 1 to 4."))?;
         let Control::Preset { number, .. } = fan.control else {
-            return Err(tr("Choose a local fan that already uses a preset."));
+            return Err(tr(
+                "Choose a local fan that already uses a preset. To move a fan on a PID controller or curve, use Outputs in the window.",
+            ));
         };
         Ok(number)
     }

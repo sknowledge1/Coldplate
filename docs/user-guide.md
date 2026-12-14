@@ -196,7 +196,7 @@ the feed. Values can remain for about five minutes. Restart by hand.
 |---|---|
 | OCTO | Only the OCTO imports backups from the Windows software. The Windows software cannot read Coldplate's exports. |
 | QUADRO | No profile switching, effects beyond the six recorded, or non-temperature feeds. |
-| aquaero 5 and 6 | No general restore, aquabus setup, alarm edits, PID tuning or software feeds. Assignment changes only between presets. |
+| aquaero 5 and 6 | No general restore, aquabus setup, alarm edits, PID tuning or software feeds. Fans cannot move to a two-point controller. |
 | D5 NEXT | Alarm choices, sources, boost and hold minimum stay as set. No software feeds. |
 | high flow NEXT and farbwerk 360 | No device profiles or software feeds. |
 | AMPINEL | Readings only. The six channel numbers follow report order. Their physical positions are unknown. No alarm or protection settings. |

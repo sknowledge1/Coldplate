@@ -1174,6 +1174,10 @@ msgid "Apply Mode"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
+msgid "Apply Move"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
 msgid "Apply Point"
 msgstr ""
 
@@ -1601,6 +1605,10 @@ msgstr ""
 #. the sound source of an LED controller: the level of both channels mixed
 #: crates/coldplate-ipc/src/audio.rs
 msgid "Both channels"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Both controllers keep their settings. Coldplate cannot predict the fan's output after the move."
 msgstr ""
 
 #. {0} is a folder
@@ -2395,6 +2403,10 @@ msgstr ""
 msgid "Choose a D5 NEXT alarm limit at least 2 °C (3.6 °F) above the coolant temperature."
 msgstr ""
 
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "Choose a PID controller, curve or preset other than the current one. Two-point controllers and No controller cannot be chosen. Move between presets with the preset assignment."
+msgstr ""
+
 #: crates/coldplate-ui/src/files.rs
 msgid "Choose a Picture"
 msgstr ""
@@ -2490,7 +2502,7 @@ msgid "Choose a live pump reading between 1000 and 32766 rpm."
 msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
-msgid "Choose a local fan that already uses a preset."
+msgid "Choose a local fan that already uses a preset. To move a fan on a PID controller or curve, use Outputs in the window."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/feeds.rs
@@ -2568,6 +2580,7 @@ msgid "Choose an aquaero curve from 1 to 4."
 msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
+#: crates/coldplate-ipc/src/aquaero/moves.rs
 msgid "Choose an aquaero output from 1 to 4."
 msgstr ""
 
@@ -2762,6 +2775,7 @@ msgid "Coldplate can duplicate or remove only LED controllers that follow no sen
 msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
+#: crates/coldplate-ipc/src/aquaero/moves.rs
 #: crates/coldplate-ui/src/demo.rs
 #: crates/coldplate-ui/src/demo/follow.rs
 msgid "Coldplate can only read these aquaero settings."
@@ -3504,6 +3518,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
 msgid "Confirm that this curve controls only this fan and the new point temperature is safe for it."
+msgstr ""
+
+#: crates/coldplate-ipc/src/aquaero/moves.rs
+msgid "Confirm that this output drives only a fan, no pump, and that it may run lower after the move."
 msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
@@ -5217,6 +5235,10 @@ msgid "Fan amplifier temperature {0}: {1} °C"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
+msgid "Fan and current controller"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
 msgid "Fan and current preset"
 msgstr ""
 
@@ -5356,6 +5378,7 @@ msgstr ""
 #. a row on a controller's page; {0} is the number of the fan
 #: crates/coldplate-engine/src/session/overrides.rs
 #: crates/coldplate-ui/src/controller/aquaero.rs
+#: crates/coldplate-ui/src/controller/aquaero/moves.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/quadro/aquabus.rs
 #: crates/coldplate-ui/src/controller/quadro/names.rs
@@ -5397,6 +5420,11 @@ msgstr ""
 msgid "Fan {0} now reads back on preset {1} at {2}. Check {3} in Live Readings. The settings may change after a restart."
 msgstr ""
 
+#. {0} is the fan's number, {1} its new controller such as PID 2 · Software sensor 2 · Target 35 °C
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "Fan {0} now reads back on {1}. Check the fan speed in Live Readings. The settings may change after a restart."
+msgstr ""
+
 #. a value a controller measures, in percent; {0} is the number of its fan
 #: crates/coldplate-engine/src/readings.rs
 msgid "Fan {0} output"
@@ -5434,6 +5462,11 @@ msgstr ""
 msgid "Fan {0} · {1}    Preset {2} ({3}) → Preset {4} ({5})"
 msgstr ""
 
+#. {0} is the fan's number, {1} its mode, {2} and {3} the old and new controllers
+#: crates/coldplate-ui/src/controller/aquaero/moves.rs
+msgid "Fan {0} · {1}    {2} → {3}"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "Fan {0} · {1} → {2}"
 msgstr ""
@@ -5441,6 +5474,10 @@ msgstr ""
 #. printed by coldplatectl aquaero status; {0} is the fan's number, then its speed, output in %, voltage, current and power, such as 741, 38.32, 4.51, 0.232 and 1.04
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Fan {0}: {1} rpm, output {2} %, {3} V, {4} A, {5} W"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Fan {} drives only a fan, no pump, and may run lower after the move"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
@@ -8059,6 +8096,10 @@ msgstr ""
 msgid "Move one local fan to a preset with no fan assigned. Both preset values stay the same."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Move one local fan to another controller. Both controllers keep their settings. Review every fan that follows either one."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Move the overview pages and the devices with the arrows beside them in the navigation. Pages move among the pages, devices among the devices; the sections keep their places. The order is kept at once."
 msgstr ""
@@ -8233,6 +8274,10 @@ msgstr ""
 #. the name a chart is saved under until it is given another
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "New chart"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "New controller"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
@@ -8475,6 +8520,10 @@ msgid "No live reading from this temperature input. Check the sensor and read th
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "No local fan can move to another preset, PID controller or curve."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "No local fan uses a preset."
 msgstr ""
 
@@ -8525,6 +8574,10 @@ msgstr ""
 msgid "No other controller holds these settings, and Coldplate cannot create them from defaults. Only restore with the kept copy or a backup of this farbwerk 360 brings it back."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "No other controller is available for these fans."
+msgstr ""
+
 #. an answer to a request to copy a fan's settings into the other device profiles
 #: crates/coldplate-engine/src/session/profiles.rs
 msgid "No other device profile is stored to copy into."
@@ -8547,6 +8600,7 @@ msgstr ""
 msgid "No point output can change while keeping the curve rising and each edited output above zero."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/aquaero/moves.rs
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/standby.rs
 #: crates/coldplate-ui/src/controller/leakshield.rs
@@ -8636,6 +8690,7 @@ msgstr ""
 #: crates/coldplate-ipc/src/play.rs
 #: crates/coldplate-ipc/src/state.rs
 #: crates/coldplate-ui/src/controller/aquaero.rs
+#: crates/coldplate-ui/src/controller/aquaero/moves.rs
 #: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/keys.rs
@@ -9912,6 +9967,11 @@ msgstr ""
 msgid "Points of light sparkle here and there."
 msgstr ""
 
+#. {0} lists the curve's 16 points, each a temperature → output such as 20 °C → 30 %
+#: crates/coldplate-ui/src/controller/aquaero/moves.rs
+msgid "Points · {0}"
+msgstr ""
+
 #. label; the number of the network port Home Assistant reaches Coldplate at follows
 #. label; the number of the network port the web page is served at follows
 #: crates/coldplate-ui/src/controller/settings/service.rs
@@ -10745,6 +10805,7 @@ msgid "Read the QUADRO settings again before applying a change."
 msgstr ""
 
 #: crates/coldplate-ui/src/demo.rs
+#: crates/coldplate-ui/src/demo/aquaero_move.rs
 msgid "Read the aquaero settings again."
 msgstr ""
 
@@ -11287,6 +11348,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/leakshield.slint
 msgid "Review Feed"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Review Move…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquastream-xt.slint
@@ -14058,6 +14123,10 @@ msgstr ""
 msgid "The fan controller's source {0} ({1}, unconfirmed) reads missing. The fan is expected to run at its fallback power of {2}."
 msgstr ""
 
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "The fan must still use the reviewed preset, PID controller or curve, and no aquabus slot may follow either controller."
+msgstr ""
+
 #: crates/coldplate-ui/ui/aquastream-xt.slint
 msgid "The fan output could then run slower. Check what it drives first. Pump speed, pump mode, fan mode and all limits stay unchanged."
 msgstr ""
@@ -14479,6 +14548,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 msgid "The new calibration could trigger an alarm or the reading is missing. Nothing was written."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "The new controller can slow or stop the fan at once. Check the wiring and both controllers. Speed and current cannot identify a pump. Never use this for a pump or another load."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -16389,6 +16462,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Undo Fan {} Assignment…"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Undo Fan {} Move…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
@@ -19137,6 +19214,7 @@ msgid "{0} and {1} share LEDs {2}–{3}."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
+#: crates/coldplate-ui/src/controller/aquaero/moves.rs
 msgid "{0} at last read · {1}"
 msgstr ""
 

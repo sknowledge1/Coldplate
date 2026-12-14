@@ -648,6 +648,7 @@ impl Session {
             | Request::SetAquaeroMode { .. }
             | Request::SetAquaeroAssignment { .. }
             | Request::SetAquaeroSharedAssignment { .. }
+            | Request::SetAquaeroController { .. }
             | Request::SetAquaeroPreset { .. }
             | Request::SetAquaeroSharedPreset { .. }
             | Request::SetAquaeroSharedTarget { .. }

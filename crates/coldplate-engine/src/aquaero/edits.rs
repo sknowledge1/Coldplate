@@ -7,8 +7,9 @@ pub(super) use coldplate_device::aquaero::change_unconfirmed as uncertain;
 use coldplate_device::aquaero::{Aquaero, FanChange};
 use coldplate_ipc::Request;
 use coldplate_ipc::aquaero::{
-    AssignmentChange, ModeChange, PointChange, PointField, PresetChange, SharedAssignmentChange,
-    SharedPointChange, SharedPresetChange, SharedTargetChange, Snapshot, TargetChange,
+    AssignmentChange, ControllerChange, ModeChange, PointChange, PointField, PresetChange,
+    SharedAssignmentChange, SharedPointChange, SharedPresetChange, SharedTargetChange, Snapshot,
+    TargetChange,
 };
 use coldplate_ipc::i18n::trf;
 use coldplate_proto::aquaero::{
@@ -69,6 +70,14 @@ pub(super) fn checked(request: &Request, snapshot: &Snapshot) -> Result<FanChang
         Request::SetAquaeroAssignment { edit, .. } => {
             snapshot.check_assignment(*edit)?;
             Ok(FanChange::Assignment {
+                index: usize::from(edit.change.output - 1),
+                from: edit.change.from,
+                to: edit.change.to,
+            })
+        }
+        Request::SetAquaeroController { edit, .. } => {
+            snapshot.check_controller(*edit)?;
+            Ok(FanChange::Controller {
                 index: usize::from(edit.change.output - 1),
                 from: edit.change.from,
                 to: edit.change.to,
@@ -173,6 +182,11 @@ const ASSIGNMENTS: History<AssignmentUndo> = History {
     confirmed: "assignment.bin",
     reverse: reverse_assignment,
 };
+const CONTROLLERS: History<ControllerChange> = History {
+    pending: "controller.pending",
+    confirmed: "controller.bin",
+    reverse: reverse_controller,
+};
 const PRESETS: History<PresetUndo> = History {
     pending: "preset.pending",
     confirmed: "preset.bin",
@@ -245,6 +259,22 @@ fn reverse_assignment(
         )
     };
     (restored == *before).then_some(undo)
+}
+
+fn reverse_controller(
+    before: &Settings,
+    current: &Settings,
+    status: Status,
+) -> Option<ControllerChange> {
+    let model = status.writable_model().ok()?;
+    let index = (0..OUTPUT_COUNT).find(|&i| before.controller_id(i) != current.controller_id(i))?;
+    let (from, to) = (current.controller_id(index), before.controller_id(index));
+    let restored = current.with_fan_controller(model, index, from, to).ok()?;
+    (restored == *before).then_some(ControllerChange {
+        output: u8::try_from(index + 1).ok()?,
+        from,
+        to,
+    })
 }
 
 fn reverse_mode(before: &Settings, current: &Settings, status: Status) -> Option<ModeChange> {
@@ -440,6 +470,7 @@ pub(super) fn previous(dir: &Path, current: &Settings, status: Status, shown: &m
     shown.previous = MODES.previous(dir, current, status);
     (shown.previous_assignment, shown.previous_shared_assignment) =
         ASSIGNMENTS.fan_changes(dir, current, status);
+    shown.previous_controller = CONTROLLERS.previous(dir, current, status);
     (shown.previous_preset, shown.previous_shared_preset) =
         PRESETS.fan_changes(dir, current, status);
     (shown.previous_target, shown.previous_shared_target) =
@@ -528,6 +559,7 @@ pub(super) fn change(
                 FanChange::Assignment { .. } | FanChange::SharedAssignment { .. } => {
                     ASSIGNMENTS.keep(dir, before, after, status)
                 }
+                FanChange::Controller { .. } => CONTROLLERS.keep(dir, before, after, status),
                 FanChange::Preset { .. } | FanChange::SharedPreset { .. } => {
                     PRESETS.keep(dir, before, after, status)
                 }
@@ -555,6 +587,7 @@ pub(super) fn change(
         FanChange::Assignment { .. } | FanChange::SharedAssignment { .. } => {
             ASSIGNMENTS.confirm(dir)
         }
+        FanChange::Controller { .. } => CONTROLLERS.confirm(dir),
         FanChange::Preset { .. } | FanChange::SharedPreset { .. } => PRESETS.confirm(dir),
         FanChange::Target { .. } | FanChange::SharedTarget { .. } => TARGETS.confirm(dir),
         FanChange::Point { .. }
@@ -750,6 +783,57 @@ mod tests {
             (None, Some(change))
         );
         assert_eq!(fs::read(dir.join("original.bin")).unwrap(), bytes);
+    }
+
+    #[test]
+    fn a_controller_move_has_an_exact_undo_after_restart_that_no_other_history_claims() {
+        for hardware in [5600, 6000] {
+            let (status, blank, _) = reports(hardware, 3);
+            let mut bytes = blank.as_report().to_vec();
+            for index in 0..12 {
+                let start = 0x21C + index * 20;
+                bytes[start..start + 2].fill(0xff);
+            }
+            bytes[0x258..0x25a].copy_from_slice(&0x0060u16.to_be_bytes());
+            bytes[0x24e..0x250].copy_from_slice(&10000u16.to_be_bytes());
+            bytes[0x564..0x566].copy_from_slice(&4000u16.to_be_bytes());
+            bytes[0x5ac..0x5b0].copy_from_slice(&[0, 0x11, 0x0d, 0xac]);
+            let before = Settings::from_report(&bytes).unwrap();
+            let model = status.model().unwrap();
+            let after = before.with_fan_controller(model, 3, 0x60, 0x41).unwrap();
+            let root = tempfile::tempdir().unwrap();
+            let dir = folder(root.path(), "move", status);
+            let undo = ControllerChange {
+                output: 4,
+                from: 0x41,
+                to: 0x60,
+            };
+            CONTROLLERS.keep(&dir, &before, &after, status).unwrap();
+            assert_eq!(CONTROLLERS.previous(&dir, &after, status), Some(undo));
+            assert_eq!(CONTROLLERS.previous(&dir, &before, status), None);
+            let mut pair = fs::read(dir.join("controller.pending")).unwrap();
+            assert_eq!(ASSIGNMENTS.undo(&pair, &after, status), None);
+            assert_eq!(TARGETS.undo(&pair, &after, status), None);
+            for offset in [3, 0x259, 0x5ad, SETTINGS_REPORT_LEN - 1] {
+                pair[offset] ^= 1;
+                assert_eq!(CONTROLLERS.undo(&pair, &after, status), None);
+                pair[offset] ^= 1;
+            }
+            CONTROLLERS.confirm(&dir).unwrap();
+            let mut shown = Snapshot::read(status.into(), &after).unwrap();
+            previous(&dir, &after, status, &mut shown);
+            assert_eq!(shown.previous_controller, Some(undo));
+            assert_eq!(shown.previous_assignment, None);
+            let restored = after.with_fan_controller(model, 3, 0x41, 0x60).unwrap();
+            assert_eq!(restored, before);
+            CONTROLLERS.keep(&dir, &after, &restored, status).unwrap();
+            CONTROLLERS.confirm(&dir).unwrap();
+            assert_eq!(
+                CONTROLLERS.previous(&dir, &restored, status),
+                Some(undo.inverse())
+            );
+            assert_eq!(fs::read(dir.join("original.bin")).unwrap(), bytes);
+        }
     }
 
     #[test]

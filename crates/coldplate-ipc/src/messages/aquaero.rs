@@ -1,3 +1,4 @@
+pub const AQUAERO_CONTROLLER_SINCE: u32 = 61;
 pub const AQUAERO_FOLLOW_SINCE: u32 = 61;
 pub const AQUAERO_FIRST_POINT_SINCE: u32 = 52;
 pub const AQUAERO_SHARED_ASSIGNMENT_SINCE: u32 = 41;
@@ -31,6 +32,11 @@ enum Request {
         serial: String,
         query: u32,
         edit: aquaero::SharedAssignmentEdit,
+    },
+    SetAquaeroController {
+        serial: String,
+        query: u32,
+        edit: aquaero::ControllerEdit,
     },
     SetAquaeroMode {
         serial: String,
