@@ -1853,6 +1853,7 @@ msgstr ""
 #. {0} is a file, {1} what the system said went wrong
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-engine/src/session/recovery.rs
+#: crates/coldplate-engine/src/session/selection.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Cannot save {0}: {1}"
 msgstr ""
@@ -2136,6 +2137,11 @@ msgstr ""
 msgid "Check the colours on LED controller {0}."
 msgstr ""
 
+#. printed by coldplatectl octo remember after the service accepted the choice
+#: crates/coldplatectl/src/choose.rs
+msgid "Check the cooling once it is open."
+msgstr ""
+
 #: crates/coldplatectl/src/aquaero/edits.rs
 msgid "Check the fan now. The service could not verify a previous value to restore."
 msgstr ""
@@ -2143,6 +2149,10 @@ msgstr ""
 #. {0} is the fan, preset, PID or curve and point numbers. Keep previous as written.
 #: crates/coldplatectl/src/aquaero/edits.rs
 msgid "Check the fan now. To review undo, repeat the command with {0} previous and no confirmation flags."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Check the pump wiring and make sure the pump is running. Pump marks stay with each OCTO. Fan settings from another OCTO could slow a pump on this one."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
@@ -2155,6 +2165,16 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 msgid "Check the value ID, name and limits. Use letters, numbers and hyphens for the ID."
+msgstr ""
+
+#. {0} lists the numbers of OCTO outputs that will receive fan overrides
+#: crates/coldplate-ipc/src/lib.rs
+msgid "Check the wiring on outputs {0}. This computer will override their fan settings."
+msgstr ""
+
+#. printed by coldplatectl octo remember, before the OCTO is chosen
+#: crates/coldplatectl/src/choose.rs
+msgid "Check which of its outputs have a pump connected before you choose it. Overrides and software sensor values reach it without a pump check."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
@@ -2415,6 +2435,14 @@ msgstr ""
 msgid "Choose the Folder…"
 msgstr ""
 
+#: crates/coldplate-engine/src/server.rs
+msgid "Choose the OCTO for this computer on the Service page."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Choose the OCTO this computer controls below."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Choose the Screenshot Folder…"
 msgstr ""
@@ -2445,6 +2473,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Choose when the meter may enter standby. Coldplate cannot tell whether it is in standby."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Choose which OCTO this computer should control. The service will wait for your choice."
 msgstr ""
 
 #: crates/coldplate-ui/src/pages/model.rs
@@ -3195,6 +3227,10 @@ msgstr ""
 msgid "Confirmed by the LEAKSHIELD · {0} · sent {1} s ago"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Connect an OCTO and choose it here to let the service control it."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Connect an OCTO first. For a QUADRO, choose Add Overview Page under System. For other supported devices, look under Device Details."
 msgstr ""
@@ -3206,6 +3242,16 @@ msgstr ""
 #. a screen reader's name for the dot of a block's input while a wire is being drawn by keyboard; {} is the input
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Connect the Wire to {}"
+msgstr ""
+
+#: crates/coldplate-engine/src/session/selection.rs
+#: crates/coldplatectl/src/choose.rs
+msgid "Connect the chosen OCTO and try again."
+msgstr ""
+
+#. printed by coldplatectl octo, one line for each OCTO; {0} is a USB serial number
+#: crates/coldplatectl/src/choose.rs
+msgid "Connected, not open: OCTO {0}."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -3944,6 +3990,11 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "Disconnect the Home Assistant value from the pump on output {0}."
+msgstr ""
+
+#: crates/coldplate-engine/src/server.rs
+#: crates/coldplate-engine/src/session/selection.rs
+msgid "Disconnect the open OCTO before choosing another one."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/home_assistant.rs
@@ -5556,6 +5607,11 @@ msgstr ""
 msgid "Global profile"
 msgstr ""
 
+#. printed by coldplatectl octo remember, before the OCTO is chosen
+#: crates/coldplatectl/src/choose.rs
+msgid "Global profile actions that name no OCTO load their device profile on it."
+msgstr ""
+
 #. {0} is the number of a global profile
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Global profile {0}"
@@ -5969,6 +6025,15 @@ msgid "If so, a star on GitHub helps other Linux users find it. Coldplate asks o
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
+msgid "If that OCTO was replaced, choose the new one below."
+msgstr ""
+
+#. printed by coldplatectl octo remember; {0} is a command
+#: crates/coldplatectl/src/choose.rs
+msgid "If the service used another OCTO before, that OCTO keeps the overrides it holds now. To reset them, stop the service, leave only that OCTO connected and run {0}."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
 msgid "If this is a flow meter, you can add a Linux overview in Device Details."
 msgstr ""
 
@@ -6271,7 +6336,14 @@ msgstr ""
 msgid "Issue #68 has a read-only collector for Linux and Windows. Review the report, then paste it into one public comment there."
 msgstr ""
 
+#. printed by coldplatectl octo; {0} is a USB serial number
+#: crates/coldplatectl/src/choose.rs
+msgid "It has OCTO {0} open."
+msgstr ""
+
+#. printed by coldplatectl octo
 #. printed by coldplatectl service
+#: crates/coldplatectl/src/choose.rs
 #: crates/coldplatectl/src/through.rs
 msgid "It has no OCTO open."
 msgstr ""
@@ -6294,6 +6366,21 @@ msgstr ""
 #. {0} and {1} are folders
 #: crates/coldplate-ui/src/choice.rs
 msgid "It kept only what it knew. The settings as the newer Coldplate left them are in {0}. Bring them back? The ones in use now are then kept in {1}, unchanged; what was changed since is only there."
+msgstr ""
+
+#. printed by coldplatectl octo; {0} is a command
+#: crates/coldplatectl/src/choose.rs
+msgid "It opens no OCTO until one is chosen with {0}."
+msgstr ""
+
+#. printed by coldplatectl octo remember after the service accepted the choice
+#: crates/coldplatectl/src/choose.rs
+msgid "It opens no other OCTO."
+msgstr ""
+
+#. printed by coldplatectl octo remember; {0} is a USB serial number
+#: crates/coldplatectl/src/choose.rs
+msgid "It replaces OCTO {0}."
 msgstr ""
 
 #. {0} is a folder
@@ -8053,6 +8140,16 @@ msgstr ""
 msgid "Note: {0} pulses per litre belongs to none of the flow sensors the Windows software offers on an OCTO. It is written all the same."
 msgstr ""
 
+#. printed by coldplatectl octo remember when the OCTO named is the one remembered already
+#: crates/coldplatectl/src/choose.rs
+msgid "Nothing changed."
+msgstr ""
+
+#. printed by coldplatectl octo remember; {0} is a command
+#: crates/coldplatectl/src/choose.rs
+msgid "Nothing changed. To choose it, run {0}"
+msgstr ""
+
 #. coldplatectl quadro restore, after the line that the device keeps its aquabus address
 #: crates/coldplatectl/src/quadro.rs
 msgid "Nothing else differs. Nothing written."
@@ -8180,6 +8277,11 @@ msgstr ""
 msgid "OCTO {0}: load device profile {1}"
 msgstr ""
 
+#. a connected OCTO that the service could use; {0} is its serial number
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "OCTO, serial number {0}"
+msgstr ""
+
 #. {0} is the number of one of the device's own profiles
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "OCTO: load device profile {0}"
@@ -8301,6 +8403,11 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/alarms-page.slint
 msgid "On while an alarm is raised"
+msgstr ""
+
+#. printed by coldplatectl octo remember, before the OCTO is chosen
+#: crates/coldplatectl/src/choose.rs
+msgid "Once it is open, the service sends it this computer's software sensor values and the overrides set up in Coldplate."
 msgstr ""
 
 #. how a ring's colours are laid along it: the whole ring in the colour of the value
@@ -8775,6 +8882,16 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow.rs
 msgid "Over 7 mm"
+msgstr ""
+
+#. {0} is the serial number of the OCTO the service used until now
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Overrides already sent to OCTO {0} can stay in effect after you switch."
+msgstr ""
+
+#. printed by coldplatectl octo remember; {0} is a USB serial number, {1} a command
+#: crates/coldplatectl/src/choose.rs
+msgid "Overrides already sent to OCTO {0} can stay in effect after you switch. To reset them, stop the service, leave only that OCTO connected and run {1}."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -10069,6 +10186,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 msgid "Remove {0}"
+msgstr ""
+
+#. printed by coldplatectl octo remember; {0} is an option of the service's start command
+#: crates/coldplatectl/src/choose.rs
+msgid "Remove {0} from the service's start command to choose here."
 msgstr ""
 
 #. a screen reader's name for the × beside a series of the chart; {} is the series
@@ -11567,6 +11689,10 @@ msgstr ""
 msgid "Start the service when I log in"
 msgstr ""
 
+#: crates/coldplate-engine/src/session/selection.rs
+msgid "Start the service without --octo to choose another OCTO."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Start with one LED. Choose the range and colour before saving."
 msgstr ""
@@ -12106,6 +12232,10 @@ msgstr ""
 msgid "Text of the axes"
 msgstr ""
 
+#: crates/coldplate-engine/src/session/selection.rs
+msgid "That OCTO is already selected."
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 msgid "That is not a number."
 msgstr ""
@@ -12394,6 +12524,10 @@ msgid "The OCTO restarted and came up with other settings than profile {0}: {n} 
 msgid_plural "The OCTO restarted and came up with other settings than profile {0}: {n} settings differ."
 msgstr[0] ""
 msgstr[1] ""
+
+#: crates/coldplate-ui/src/controller/octo_memory.rs
+msgid "The OCTO selection or connection changed. Nothing was chosen. Check the Service page and choose again."
+msgstr ""
 
 #. the title of a notification
 #: crates/coldplate-engine/src/session.rs
@@ -12705,6 +12839,11 @@ msgstr ""
 #. a line of the event log
 #: crates/coldplate-engine/src/session.rs
 msgid "The computer is going to sleep."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/selection.rs
+#: crates/coldplatectl/src/choose.rs
+msgid "The computer settings need a new review. Check the OCTO choice again."
 msgstr ""
 
 #. a line of the event log; {0} is a number of seconds
@@ -13450,6 +13589,10 @@ msgstr ""
 msgid "The save is unconfirmed. Read the high flow NEXT again before making another change."
 msgstr ""
 
+#: crates/coldplate-engine/src/config.rs
+msgid "The saved OCTO choice changed. Restart the service and check it again."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro/feeds.rs
 msgid "The saved source has no usable temperature."
 msgstr ""
@@ -13500,6 +13643,11 @@ msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "The selected temperature input has no reading."
+msgstr ""
+
+#. printed by coldplatectl octo remember; {0} and {1} are USB serial numbers or none, {2} an option
+#: crates/coldplatectl/src/choose.rs
+msgid "The selection changed from {1} to {0}. Review the choice again without {2}."
 msgstr ""
 
 #. a line of the event log; {0} is the name of a sensor chip of the computer, such as
@@ -13557,6 +13705,11 @@ msgstr ""
 msgid "The service could not match a Linux sensor chip to this device. Check the driver and USB connection, then allow a few seconds for the service to scan again."
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+#: crates/coldplatectl/src/choose.rs
+msgid "The service could not save the OCTO choice. It will keep trying. Check the event log."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "The service disconnected during a shared PID target change. Read the settings again."
 msgstr ""
@@ -13577,6 +13730,11 @@ msgstr ""
 msgid "The service disconnected during an aquaero change. Check the fan and read the settings again."
 msgstr ""
 
+#. printed by coldplatectl octo remember; {0} is a USB serial number
+#: crates/coldplatectl/src/choose.rs
+msgid "The service has OCTO {0} open. Choose another OCTO while that one is disconnected."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "The service has no readings for this device."
 msgstr ""
@@ -13587,6 +13745,16 @@ msgstr ""
 
 #: crates/coldplate-engine/src/server.rs
 msgid "The service is stopping. It did not carry out this request."
+msgstr ""
+
+#. printed by coldplatectl octo; {0} is a USB serial number
+#: crates/coldplatectl/src/choose.rs
+msgid "The service remembers OCTO {0}."
+msgstr ""
+
+#. printed by coldplatectl octo
+#: crates/coldplatectl/src/choose.rs
+msgid "The service remembers no OCTO."
 msgstr ""
 
 #. {} is a command to type
@@ -13634,6 +13802,19 @@ msgstr ""
 #. a line of the event log
 #: crates/coldplate-engine/src/session.rs
 msgid "The service stopped"
+msgstr ""
+
+#. printed by coldplatectl octo remember; {0} is a USB serial number
+#: crates/coldplatectl/src/choose.rs
+msgid "The service will open only OCTO {0}, even after it restarts."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "The service will remember this OCTO after a restart. It will receive this computer's software sensor values, overrides and device profile actions that name no OCTO."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/selection.rs
+msgid "The service will use the OCTO chosen for this computer."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/apply.rs
@@ -13737,6 +13918,20 @@ msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "The start and all point temperatures must be between 0 °C and 100 °C. Each point must be warmer than the last."
+msgstr ""
+
+#. printed by coldplatectl octo; {0} is a USB serial number
+#: crates/coldplatectl/src/choose.rs
+msgid "The start command chose OCTO {0} for this service run."
+msgstr ""
+
+#. printed by coldplatectl octo
+#: crates/coldplatectl/src/choose.rs
+msgid "The start command chose the OCTO for this service run."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "The start command fixes the OCTO for this run. To choose another, start the service without --octo."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/alarms.rs
@@ -14093,6 +14288,13 @@ msgstr ""
 #. {0} is a folder
 #: crates/coldplate-ui/src/choice.rs
 msgid "This Flatpak may not reach {0}, so the two keep their settings, profiles and logs apart, and a switch carries none over."
+msgstr ""
+
+#. a note on the Service page; --octo is a command line option, kept as it is
+#: crates/coldplate-engine/src/server.rs
+#: crates/coldplate-ui/ui/app-pages.slint
+#: crates/coldplatectl/src/choose.rs
+msgid "This OCTO has not been chosen for the computer's settings. Start without --octo and choose it on the Service page."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller.rs
@@ -14673,6 +14875,10 @@ msgstr ""
 msgid "To see these readings, turn on “Mainboard and other sensor chips” on the Service page."
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "To switch back, disconnect this OCTO and return here."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "To the value"
 msgstr ""
@@ -15132,6 +15338,11 @@ msgstr ""
 msgid "Update and restart the Coldplate service to choose all sound inputs."
 msgstr ""
 
+#. printed by coldplatectl octo when the service is too old to remember an OCTO
+#: crates/coldplatectl/src/choose.rs
+msgid "Update and restart the Coldplate service to choose an OCTO."
+msgstr ""
+
 #: crates/coldplatectl/src/through.rs
 msgid "Update and restart the Coldplate service to send sound to the OCTO."
 msgstr ""
@@ -15356,6 +15567,11 @@ msgstr ""
 msgid "Use 28 or 29 for the QUADRO aquabus address."
 msgstr ""
 
+#. the heading of a question before the service uses this OCTO from now on; {0} is its serial number
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Use OCTO {0}?"
+msgstr ""
+
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Use Original ({})"
 msgstr ""
@@ -15371,6 +15587,16 @@ msgstr ""
 #. a button: use on this computer the settings last used on another one
 #: crates/coldplate-ui/src/choice.rs
 msgid "Use Them Here"
+msgstr ""
+
+#. a button: the service uses this OCTO from now on
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Use This OCTO"
+msgstr ""
+
+#. a button on the Service page; it asks before the service uses this OCTO
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Use This OCTO…"
 msgstr ""
 
 #. a button; {0} is "AppImage" or "Flatpak"
@@ -15639,6 +15865,10 @@ msgstr ""
 #: crates/coldplate-engine/src/d5next.rs
 #: crates/coldplate-ipc/src/d5next.rs
 msgid "Wait for the D5 NEXT to finish starting."
+msgstr ""
+
+#: crates/coldplate-engine/src/server.rs
+msgid "Wait for the OCTO list to settle and check the connection again."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
@@ -16555,10 +16785,15 @@ msgid "not a known sensor's rate"
 msgstr ""
 
 #. the state of the link between the web page and the Coldplate service
-#. the state of the device; {0} is its serial number, {1} its firmware version
+#. the state of the device
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "not connected"
+msgstr ""
+
+#. the state of the device: the service waits for the OCTO with this serial number; {0} is the serial number
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "not connected, waiting for serial number {0}"
 msgstr ""
 
 #. said of a serial number
@@ -17030,7 +17265,7 @@ msgid "the screen is too large: {0} × {1} pixels"
 msgstr ""
 
 #: crates/coldplate-engine/src/server.rs
-msgid "the selected OCTO is not connected"
+msgid "the selected OCTO is not connected. To replace it, choose another on the Service page"
 msgstr ""
 
 #: crates/coldplate-engine/src/aquaero.rs
@@ -17958,6 +18193,13 @@ msgstr[1] ""
 #: crates/coldplatectl/src/main.rs
 msgid "{n} byte outside the known settings differs:"
 msgid_plural "{n} bytes outside the known settings differ:"
+msgstr[0] ""
+msgstr[1] ""
+
+#. printed by coldplatectl octo; {n} is a number of OCTOs
+#: crates/coldplatectl/src/choose.rs
+msgid "{n} connected OCTO has no USB serial number. It cannot be chosen."
+msgid_plural "{n} connected OCTOs have no USB serial number. They cannot be chosen."
 msgstr[0] ""
 msgstr[1] ""
 

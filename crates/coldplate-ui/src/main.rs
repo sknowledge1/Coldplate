@@ -180,6 +180,8 @@ struct Cli {
         help = "With --demo: show the OCTO as unusable for this reason, for a look at the text"
     )]
     demo_problem: Option<DemoProblem>,
+    #[arg(long, requires = "demo", conflicts_with = "demo_problem", hide = true)]
+    demo_octo_replacement: bool,
     #[arg(
         long,
         value_name = "STATE",
@@ -923,6 +925,7 @@ fn main() -> Result<(), slint::PlatformError> {
             seed,
             cli.demo_problem.map(DemoProblem::kind),
             demo::Controllers {
+                octo_replacement: cli.demo_octo_replacement,
                 aquaero: cli.demo_aquaero,
                 quadros: cli.demo_quadros.unwrap_or(1),
             },

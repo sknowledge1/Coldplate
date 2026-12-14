@@ -11,6 +11,7 @@ mod home_assistant;
 mod keys;
 mod language;
 mod leakshield;
+mod octo_memory;
 mod overrides;
 mod pages;
 mod play;
@@ -104,6 +105,8 @@ enum Awaiting {
     HighFlow(u32),
     Volume(u32),
     OctoQuestion,
+    OctoBinding(u64),
+    OctoChoice,
     Import,
     Settings,
     Name,
@@ -243,6 +246,7 @@ pub struct Controller {
     farbwerk: farbwerk::State,
     highflow: highflow::State,
     device_problem: Option<(String, ProblemKind)>,
+    octo_memory: octo_memory::OctoMemory,
     changes_desktop: bool,
     tray_missing: bool,
     language: language::LanguageState,
@@ -423,6 +427,7 @@ impl Controller {
             farbwerk: farbwerk::State::default(),
             highflow: highflow::State::default(),
             device_problem: None,
+            octo_memory: octo_memory::OctoMemory::install(&octo),
             changes_desktop: false,
             language: language::LanguageState::default(),
             audio: audio::AudioModels::install(&window.global::<Play>()),
@@ -533,6 +538,12 @@ impl Controller {
             .confirm_alarm_change());
         connect!(c, octo, on_cancel_alarm_change, |this| this
             .cancel_alarm_change());
+        connect!(c, octo, on_choose_octo, |this, serial| this
+            .ask_octo_choice(&serial));
+        connect!(c, octo, on_confirm_octo_choice, |this| this
+            .confirm_octo_choice());
+        connect!(c, octo, on_cancel_octo_choice, |this| this
+            .cancel_octo_choice());
         connect!(c, octo, on_forget_alarm, |this, alarm| {
             if let Ok(alarm) = u32::try_from(alarm)
                 && let Some(alarms) = 1u16.checked_shl(alarm)
@@ -1123,6 +1134,7 @@ impl Controller {
         self.can_share_screen = false;
         self.can_send_sound = false;
         self.forget_queries();
+        self.forget_octo_memory();
     }
 
     fn forget_device(&mut self) {
@@ -1201,7 +1213,7 @@ impl Controller {
                                 connection,
                                 serial: device.as_ref().map(|info| info.serial.clone()),
                             },
-                            Awaiting::Other,
+                            Awaiting::OctoBinding(connection),
                         );
                     }
                 }
@@ -1215,6 +1227,7 @@ impl Controller {
                 self.device = device;
                 self.refresh_device_names();
                 self.refresh_static();
+                self.refresh_octo_memory();
             }
             Event::Devices { devices } => {
                 self.seen = devices;
@@ -1228,6 +1241,7 @@ impl Controller {
                     self.refresh_sources();
                     self.refresh_elements();
                 }
+                self.refresh_octo_memory();
             }
             Event::AquaeroSettings {
                 serial,
@@ -1464,6 +1478,7 @@ impl Controller {
                 }
                 self.octo_connection =
                     (protocol >= coldplate_ipc::OCTO_CONNECTION_SINCE).then_some(0);
+                self.octo_memory_understood(protocol);
                 self.can_import = protocol >= coldplate_ipc::OCTO_REVIEW_SINCE;
                 self.can_share_screen = protocol >= coldplate_ipc::OCTO_SCREEN_SINCE;
                 self.can_set_inputs = protocol >= coldplate_ipc::OCTO_SOUND_INPUTS_SINCE;
@@ -1519,7 +1534,11 @@ impl Controller {
             Event::Service {
                 settings,
                 shutdowns,
-            } => self.service_arrived(settings, shutdowns),
+                octo,
+            } => {
+                self.service_arrived(settings, shutdowns);
+                self.octo_choice_arrived(octo.map(|choice| *choice));
+            }
             Event::Accounts { accounts } => self.accounts_arrived(accounts),
             Event::AccountTest {
                 kind,
@@ -1748,6 +1767,11 @@ impl Controller {
 
     fn answered(&mut self, failure: Option<String>) {
         let awaiting = self.awaiting.pop_front();
+        if let Some(Awaiting::OctoBinding(connection)) = awaiting
+            && self.octo_connection != Some(connection)
+        {
+            return;
+        }
         if let Some(message) = &failure
             && !matches!(
                 awaiting,
@@ -1849,12 +1873,13 @@ impl Controller {
                 }
             }
             Some(Awaiting::Pairing) => self.pairing_settled(),
+            Some(Awaiting::OctoChoice) => self.octo_choice_answered(),
             Some(Awaiting::Lighting) => {
                 if failure.is_some() {
                     self.refresh_led_settings();
                 }
             }
-            Some(Awaiting::OctoQuestion | Awaiting::Other) | None => {}
+            Some(Awaiting::OctoBinding(_) | Awaiting::OctoQuestion | Awaiting::Other) | None => {}
         }
     }
 

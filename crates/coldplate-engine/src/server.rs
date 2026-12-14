@@ -705,7 +705,6 @@ pub struct Service {
     next_host_sample: Instant,
     next_look: Instant,
     last_status: Instant,
-    octo_serial: Option<String>,
     dropouts: Dropouts,
     aquaero_noted: bool,
     usb_fix_noted: bool,
@@ -877,7 +876,6 @@ impl Service {
             next_host_sample: now,
             next_look: now,
             last_status: now,
-            octo_serial: None,
             dropouts: Dropouts::default(),
             aquaero_noted: false,
             usb_fix_noted: false,
@@ -923,12 +921,6 @@ impl Service {
     #[must_use]
     pub fn with_release(mut self, released: impl FnMut() -> Option<String> + 'static) -> Self {
         self.released = Box::new(released);
-        self
-    }
-
-    #[must_use]
-    pub fn with_octo(mut self, serial: Option<String>) -> Self {
-        self.octo_serial = serial;
         self
     }
 
@@ -1166,19 +1158,31 @@ impl Service {
         if self.listening.is_some() {
             return;
         }
-        let found = Target::find(self.octo_serial.as_deref()).and_then(|target| {
-            let Some(target) = target else {
-                return Ok(None);
+        if self.session.octo_choice().needs_choice {
+            let reason = if self.session.octo_choice().fixed {
+                tr(
+                    "This OCTO has not been chosen for the computer's settings. Start without --octo and choose it on the Service page.",
+                )
+            } else {
+                tr("Choose the OCTO for this computer on the Service page.")
             };
-            let octo = Octo::open_read_only(target.node())?;
-            Ok(Some(Listen {
-                octo,
-                target,
-                hearing: Listening::default(),
-                heard: now,
-                silent: 0,
-            }))
-        });
+            self.tell_waiting(reason, ProblemKind::Other);
+            return;
+        }
+        let found =
+            Target::find(self.session.octo_choice().selected.as_deref()).and_then(|target| {
+                let Some(target) = target else {
+                    return Ok(None);
+                };
+                let octo = Octo::open_read_only(target.node())?;
+                Ok(Some(Listen {
+                    octo,
+                    target,
+                    hearing: Listening::default(),
+                    heard: now,
+                    silent: 0,
+                }))
+            });
         if self.query_refused.as_ref().is_some_and(
             |refused| !matches!(&found, Ok(Some(listen)) if listen.target.node() == refused.node),
         ) {
@@ -1188,8 +1192,13 @@ impl Service {
             Ok(Some(listen)) => self.listening = Some(listen),
             Ok(None) => {
                 self.session.stand_by(false);
-                let (reason, kind) = if self.octo_serial.is_some() {
-                    (tr("the selected OCTO is not connected"), ProblemKind::Other)
+                let (reason, kind) = if self.session.octo_choice().selected.is_some() {
+                    (
+                        tr(
+                            "the selected OCTO is not connected. To replace it, choose another on the Service page",
+                        ),
+                        ProblemKind::Other,
+                    )
                 } else {
                     without_node()
                 };
@@ -1307,7 +1316,14 @@ impl Service {
         self.note_long_loss(Instant::now());
         let node = target.node().to_path_buf();
         let opened = OctoPort::open(target, firmware).and_then(|(mut port, info)| {
-            self.octo_serial = Some(info.serial.clone());
+            match self.session.claim_octo(&info.serial) {
+                Ok(Some(event)) => self.hub.broadcast(&[event]),
+                Ok(None) => {}
+                Err(message) => {
+                    self.hub.broadcast(&[self.session.service_event()]);
+                    return Err(io::Error::other(message).into());
+                }
+            }
             let events = self.session.connected(&mut port, info.clone())?;
             Ok((port, info, events))
         });
@@ -1688,7 +1704,7 @@ impl Service {
             .map(|port| port.target.node().to_path_buf())
             .or_else(|| {
                 Some(
-                    Target::find(self.octo_serial.as_deref())
+                    Target::find(self.session.octo_choice().selected.as_deref())
                         .ok()??
                         .node()
                         .to_path_buf(),
@@ -1713,7 +1729,13 @@ impl Service {
 
     fn tell_seen(&mut self) {
         let monitor = self.session.monitor();
-        let nodes = hidraw::nodes(USB_VENDOR_ID).unwrap_or_default();
+        let mut nodes = hidraw::nodes(USB_VENDOR_ID).unwrap_or_default();
+        for found in nodes
+            .iter_mut()
+            .filter(|found| found.product_id == USB_PRODUCT_ID)
+        {
+            found.serial = Target::listed_serial(found).unwrap_or_default();
+        }
         let devices = hidraw::devices(
             nodes
                 .iter()
@@ -1896,6 +1918,30 @@ impl Service {
                 {
                     entry.handled += 1;
                 }
+                let choosing = if let Request::RememberOcto { serial, .. } = &request {
+                    if self.port.is_some() {
+                        self.hub.reply(
+                            client,
+                            &[Event::Failed {
+                                message: tr(
+                                    "Disconnect the open OCTO before choosing another one.",
+                                ),
+                            }],
+                        );
+                        return;
+                    }
+                    if self.listening.is_some()
+                        || !matches!(Target::find(Some(serial)), Ok(Some(_)))
+                    {
+                        self.hub.reply(client, &[Event::Failed {
+                            message: tr("Wait for the OCTO list to settle and check the connection again."),
+                        }]);
+                        return;
+                    }
+                    true
+                } else {
+                    false
+                };
                 let settings = match &request {
                     Request::ReadAquaeroSettings { .. }
                     | Request::SetAquaeroMode { .. }
@@ -2107,6 +2153,11 @@ impl Service {
                         .handle_from(client, request, port, Some(queued), Instant::now());
                 self.hub.broadcast(&outcome.broadcast);
                 self.hub.reply(client, &outcome.reply);
+                if choosing && matches!(outcome.reply.as_slice(), [Event::Done]) {
+                    self.query_refused = None;
+                    self.waiting_for = None;
+                    self.next_connect = Instant::now();
+                }
                 if editing && !self.session.changing_log(client) {
                     self.log_answered(client);
                 }
