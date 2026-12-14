@@ -70,6 +70,9 @@ const SETTINGS_STRUCTURE_OFFSET: usize = 0x01;
 const SETTINGS_OPEN_BYTES: std::ops::RangeInclusive<usize> = 0x03..=0x06;
 const SOFTWARE_SETTINGS_START: usize = 0x177;
 const SOFTWARE_SETTINGS_LEN: usize = 5;
+const VIRTUAL_SETTINGS_START: usize = 0x15B;
+const VIRTUAL_SETTINGS_LEN: usize = 7;
+const NO_SOURCE: u16 = 0xFFFF;
 const FAN_BLOCK_START: usize = 0x20C;
 const FAN_BLOCK_LEN: usize = 20;
 const MIN_POWER_OFFSET: usize = 0x04;
@@ -1089,6 +1092,7 @@ pub struct Controls {
     pub two_point: [u16; 16],
     pub presets: [u16; 32],
     pub software: [Software; SOFTWARE_SENSOR_COUNT],
+    virtual_sensors: [VirtualSensor; VIRTUAL_SENSOR_COUNT],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1222,6 +1226,20 @@ pub struct Software {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct VirtualSensor {
+    sources: [u16; 2],
+    extra: u16,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SoftwareUsers {
+    pub virtual_sensors: Vec<usize>,
+    pub controllers: Vec<Controller>,
+    pub slots: Vec<usize>,
+    pub unclear: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Controller {
     Preset {
         number: u16,
@@ -1243,6 +1261,17 @@ pub enum Controller {
     },
     None,
     Unknown(u16),
+}
+
+impl Controller {
+    fn source(self) -> Option<u16> {
+        match self {
+            Self::Pid { source, .. }
+            | Self::TwoPoint { source, .. }
+            | Self::Curve { source, .. } => Some(source),
+            Self::Preset { .. } | Self::None | Self::Unknown(_) => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1375,6 +1404,13 @@ impl Settings {
             let block = fan_block(OUTPUT_COUNT + index);
             controller(self.word(block + CONTROLLER_OFFSET))
         });
+        let virtual_sensors = std::array::from_fn(|n| {
+            let block = VIRTUAL_SETTINGS_START + n * VIRTUAL_SETTINGS_LEN;
+            VirtualSensor {
+                sources: [self.word(block), self.word(block + 2)],
+                extra: self.word(block + 4),
+            }
+        });
         Some(Controls {
             outputs,
             aquabus,
@@ -1383,6 +1419,81 @@ impl Settings {
             two_point,
             presets,
             software,
+            virtual_sensors,
+        })
+    }
+}
+
+impl Controls {
+    pub fn software_users(&self) -> [SoftwareUsers; SOFTWARE_SENSOR_COUNT] {
+        let slots: Vec<Controller> = self
+            .outputs
+            .iter()
+            .map(|output| output.controller)
+            .chain(self.aquabus)
+            .collect();
+        let readers: Vec<Controller> = (1..)
+            .zip(self.targets)
+            .map(|(number, pid)| Controller::Pid {
+                number,
+                source: pid.source,
+                target: pid.target,
+            })
+            .chain(
+                (1..)
+                    .zip(self.two_point)
+                    .map(|(number, source)| Controller::TwoPoint { number, source }),
+            )
+            .chain(
+                (1..)
+                    .zip(self.curves)
+                    .map(|(number, curve)| Controller::Curve {
+                        number,
+                        source: curve.source,
+                        start: curve.start,
+                    }),
+            )
+            .collect();
+        let unknown = |raw| raw != NO_SOURCE && TemperatureSource::from_raw(raw).is_none();
+        let unclear = self
+            .virtual_sensors
+            .iter()
+            .any(|setup| setup.extra != NO_SOURCE || setup.sources.into_iter().any(unknown))
+            || readers.iter().any(|c| c.source().is_some_and(unknown))
+            || slots.iter().any(|c| matches!(c, Controller::Unknown(_)));
+        std::array::from_fn(|sensor| {
+            let mut sources = vec![TemperatureSource::Software(sensor as u16 + 1)];
+            let uses_source = |raw, sources: &[TemperatureSource]| {
+                TemperatureSource::from_raw(raw).is_some_and(|s| sources.contains(&s))
+            };
+            let mut virtual_sensors = Vec::new();
+            for _ in 0..VIRTUAL_SENSOR_COUNT {
+                let previous = sources.len();
+                for (n, setup) in self.virtual_sensors.iter().enumerate() {
+                    let source = TemperatureSource::Virtual(n as u16 + 1);
+                    if !sources.contains(&source)
+                        && setup.sources.iter().any(|&s| uses_source(s, &sources))
+                    {
+                        sources.push(source);
+                        virtual_sensors.push(n + 1);
+                    }
+                }
+                if previous == sources.len() {
+                    break;
+                }
+            }
+            virtual_sensors.sort_unstable();
+            let reads = |c: &Controller| c.source().is_some_and(|s| uses_source(s, &sources));
+            SoftwareUsers {
+                virtual_sensors,
+                controllers: readers.iter().copied().filter(reads).collect(),
+                slots: (1..)
+                    .zip(&slots)
+                    .filter(|&(_, controller)| reads(controller))
+                    .map(|(slot, _)| slot)
+                    .collect(),
+                unclear,
+            }
         })
     }
 }
@@ -2813,6 +2924,91 @@ mod tests {
         assert_eq!(sensor.state, 1);
         assert_eq!(sensor.fallback, Some(5000));
         assert_eq!(sensor.timeout, 300);
+    }
+
+    fn put_word(report: &mut [u8], offset: usize, word: u16) {
+        report[offset..offset + 2].copy_from_slice(&word.to_be_bytes());
+    }
+
+    fn issue_144_software_settings() -> Vec<u8> {
+        let mut report = vec![0; SETTINGS_REPORT_LEN];
+        report[..3].copy_from_slice(&[0x0B, 0x04, 0xB0]);
+        for n in 0..VIRTUAL_SENSOR_COUNT {
+            let block = VIRTUAL_SETTINGS_START + n * VIRTUAL_SETTINGS_LEN;
+            report[block..block + 6].fill(0xFF);
+        }
+        for n in 0..8 {
+            put_word(&mut report, PID_START + PID_LEN * n, 0xFFFF);
+        }
+        for n in 0..16 {
+            put_word(&mut report, TWO_POINT_START + TWO_POINT_LEN * n, 0xFFFF);
+        }
+        for n in 0..4 {
+            put_word(&mut report, CURVE_START + CURVE_LEN * n, 0xFFFF);
+        }
+        let slots = [
+            0x5C, 0x5D, 0x40, 0xFFFF, 0x59, 0x59, 0x59, 0x41, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF,
+        ];
+        for (n, id) in slots.into_iter().enumerate() {
+            let block = FAN_BLOCK_START + FAN_BLOCK_LEN * n;
+            put_word(&mut report, block + CONTROLLER_OFFSET, id);
+        }
+        report[0x15B..0x162].copy_from_slice(&hex("00 00 00 10 ff ff 03"));
+        report[0x59C..0x5A0].copy_from_slice(&hex("00 10 03 20"));
+        report[0x5AC..0x5B0].copy_from_slice(&hex("00 11 05 14"));
+        report[0x5BC..0x5C0].copy_from_slice(&hex("00 10 03 20"));
+        report[0x660..0x664].copy_from_slice(&hex("00 15 22 f1"));
+        report
+    }
+
+    #[test]
+    fn issue_144_software_sensors_reach_fan_3_and_aquabus_slots_5_to_8() {
+        let controls = Settings::from_report(&issue_144_software_settings())
+            .unwrap()
+            .controls()
+            .unwrap();
+        let users = controls.software_users();
+        let pid = |number| Controller::Pid {
+            number,
+            source: 0x10,
+            target: Some(800),
+        };
+        assert_eq!(
+            users[0],
+            SoftwareUsers {
+                virtual_sensors: vec![1],
+                controllers: vec![pid(1), pid(3)],
+                slots: vec![3],
+                unclear: false,
+            }
+        );
+        assert_eq!(
+            users[1],
+            SoftwareUsers {
+                controllers: vec![Controller::Pid {
+                    number: 2,
+                    source: 0x11,
+                    target: Some(1300),
+                }],
+                slots: vec![8],
+                ..SoftwareUsers::default()
+            }
+        );
+        assert_eq!(
+            users[5],
+            SoftwareUsers {
+                controllers: vec![Controller::Curve {
+                    number: 2,
+                    source: 0x15,
+                    start: Some(8945),
+                }],
+                slots: vec![5, 6, 7],
+                ..SoftwareUsers::default()
+            }
+        );
+        for sensor in [2, 3, 4, 6, 7] {
+            assert_eq!(users[sensor], SoftwareUsers::default());
+        }
     }
 
     #[test]

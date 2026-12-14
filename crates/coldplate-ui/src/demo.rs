@@ -559,7 +559,7 @@ fn aquaero_readings(status: ReportStatus, drift: f32, noise: &mut Noise) -> Read
 
 fn aquaero_settings(demo: Option<DemoAquaero>) -> AquaeroSettings {
     use coldplate_ipc::aquaero::{
-        Control, Controllers, Curve, Mode, Output, Point, Software, Target,
+        Control, Controllers, Curve, Mode, Output, Point, Software, SoftwareUsers, Target,
     };
     use coldplate_proto::aquaero::{FLAG_HOLD_MINIMUM_POWER, FLAG_START_BOOST};
 
@@ -601,6 +601,12 @@ fn aquaero_settings(demo: Option<DemoAquaero>) -> AquaeroSettings {
         target: targets[0].target,
     };
     aquabus[4] = pair.control;
+    let mut software_users: [SoftwareUsers; 8] = Default::default();
+    software_users[0] = SoftwareUsers {
+        controllers: vec![aquabus[3]],
+        slots: vec![8],
+        ..SoftwareUsers::default()
+    };
     let controllers = Controllers {
         aquabus: Some(aquabus),
         curves: std::array::from_fn(|index| {
@@ -631,6 +637,7 @@ fn aquaero_settings(demo: Option<DemoAquaero>) -> AquaeroSettings {
             fallback: Some(5000),
             timeout: 300,
         }; 8],
+        software_users: Some(software_users),
     };
     let preset = Control::Preset {
         number: 13,
@@ -724,6 +731,7 @@ fn aquaero_5_settings() -> AquaeroSettings {
             fallback: (i == 0).then_some(AQUAERO_5_FALLBACK),
             timeout: 90,
         }),
+        software_users: Some(Default::default()),
     };
     let fan = Output {
         mode: Mode::Power,

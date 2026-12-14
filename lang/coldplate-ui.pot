@@ -2607,6 +2607,11 @@ msgstr ""
 msgid "Coldplate cannot tell what this signal output does. Alarm changes are unavailable."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Coldplate cannot tell whether aquabus pumps, alarms, LED channels, the relay or power outputs use these sensors."
+msgstr ""
+
 #: crates/coldplate-ui/ui/aquastream.slint
 #: crates/coldplate-ui/ui/leakshield.slint
 msgid "Coldplate cannot tell whether the flow is measured or calculated."
@@ -6880,7 +6885,7 @@ msgstr ""
 msgid "Local outputs · {}"
 msgstr ""
 
-#. {0} lists the aquaero's own outputs on this controller, such as "1, 3"
+#. {0} lists the aquaero's own outputs, such as "1, 3"
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Local outputs: {0}"
 msgstr ""
@@ -7758,6 +7763,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/standby.rs
 msgid "No known standby trigger is selected."
+msgstr ""
+
+#. printed by coldplatectl aquaero controllers under a software sensor
+#: crates/coldplatectl/src/aquaero.rs
+msgid "No known virtual sensor or controller reads this sensor"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
@@ -9779,12 +9789,21 @@ msgstr ""
 msgid "Read Again refreshes these readings and flags. A flag may refer to an earlier alarm."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Read By"
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Read again after changes elsewhere. A backup contains the last settings read and the device serial number."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Read at {}. Read again after changing settings or switching profiles."
+msgstr ""
+
+#. printed by coldplatectl aquaero controllers under a software sensor; {0} lists virtual sensors and controllers, such as "Virtual sensor 1, PID 1"; {1} lists outputs, such as "Local outputs: 3"
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Read by {0}  {1}"
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -13101,6 +13120,11 @@ msgstr ""
 msgid "The limits must be numbers."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+#: crates/coldplatectl/src/aquaero.rs
+msgid "The list is incomplete. Coldplate could not identify every sensor source or fan assignment."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/logs.rs
 msgid "The log flush finished after its deadline."
 msgstr ""
@@ -15268,6 +15292,10 @@ msgstr ""
 msgid "Update the Coldplate service to see the volume counter."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Update the Coldplate service to see what reads each software sensor."
+msgstr ""
+
 #. on an aquaero's page, where its readings would be
 #: crates/coldplate-engine/src/aquaero.rs
 msgid "Update the Coldplate window to see readings from this aquaero."
@@ -15496,6 +15524,8 @@ msgstr ""
 #. a temperature the aquaero calculates from its other sensors
 #: crates/coldplate-engine/src/readings.rs
 #: crates/coldplate-ipc/src/aquaero.rs
+#: crates/coldplate-ui/src/controller/aquaero.rs
+#: crates/coldplatectl/src/aquaero.rs
 msgid "Virtual sensor {0}"
 msgstr ""
 
@@ -16064,7 +16094,7 @@ msgstr ""
 msgid "aquabus slot {0}: {1}"
 msgstr ""
 
-#. {0} lists the aquabus fan slots assigned to this controller, such as "5, 6, 7"
+#. {0} lists aquabus fan slots, such as "5, 6, 7"
 #: crates/coldplatectl/src/aquaero.rs
 msgid "aquabus slots: {0}"
 msgstr ""

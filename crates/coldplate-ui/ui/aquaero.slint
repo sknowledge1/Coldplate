@@ -626,7 +626,31 @@ export component StoredControllers inherits VerticalLayout {
                 values: entry.values;
             }
         }
-        if root.group != 4: Label {
+        if root.group == 4 && App.aquaero-setup.software-users.length > 0: VerticalLayout {
+            spacing: 4px;
+            Row {
+                heading: true;
+                name: @tr("Sensor");
+                values: [@tr("Read By"), root.outputs];
+            }
+            for entry in App.aquaero-setup.software-users: Row {
+                name: entry.name;
+                values: entry.values;
+            }
+        }
+        if root.group == 4 && App.aquaero-setup.software-users.length > 0: Label {
+            color: Theme.text-dim;
+            text: @tr("Coldplate cannot tell whether aquabus pumps, alarms, LED channels, the relay or power outputs use these sensors.");
+        }
+        if root.group == 4 && App.aquaero-setup.software-unclear: Label {
+            color: Theme.warning;
+            text: @tr("The list is incomplete. Coldplate could not identify every sensor source or fan assignment.");
+        }
+        if root.group == 4 && App.aquaero-setup.software-users.length == 0: Label {
+            color: Theme.text-dim;
+            text: @tr("Update the Coldplate service to see what reads each software sensor.");
+        }
+        if root.group != 4 || App.aquaero-setup.software-users.length > 0: Label {
             color: Theme.text-dim;
             text: root.with-bus ? @tr("Fans 1–4 are local outputs. Assignments to aquabus slots 5–12 do not tell you whether a fan is connected.")
                 : root.group == 5 ? @tr("Update the Coldplate service to see assignments to aquabus fan slots.")

@@ -61,7 +61,7 @@ pub enum Command {
     )]
     Get(Reader),
     #[command(
-        about = "Print stored curves, PID targets, two-point sources, presets, local and aquabus fan assignments and software sensor settings. Only reads"
+        about = "Print stored curves, PID targets, two-point sources, presets, local and aquabus fan assignments, software sensor settings and what reads each software sensor. Only reads"
     )]
     Controllers(Reader),
     #[command(
@@ -763,36 +763,51 @@ fn get(serial: Option<&str>) -> CommandResult {
     print(&text)
 }
 
-fn local_outputs(outputs: &[OutputControl], follows: impl Fn(Controller) -> bool) -> String {
-    let numbers = outputs
-        .iter()
-        .enumerate()
-        .filter(|(_, output)| follows(output.controller))
-        .map(|(i, _)| (i + 1).to_string())
-        .collect::<Vec<_>>();
-    if numbers.is_empty() {
+fn assigned_outputs(bank: &aquaero::Controls, follows: impl Fn(Controller) -> bool) -> String {
+    let slots: Vec<usize> = (1..)
+        .zip(
+            bank.outputs
+                .iter()
+                .map(|output| output.controller)
+                .chain(bank.aquabus),
+        )
+        .filter(|&(_, controller)| follows(controller))
+        .map(|(slot, _)| slot)
+        .collect();
+    slot_outputs(&slots)
+}
+
+fn slot_outputs(slots: &[usize]) -> String {
+    let numbers = |local: bool| {
+        slots
+            .iter()
+            .filter(|&&slot| (slot <= OUTPUT_COUNT) == local)
+            .map(usize::to_string)
+            .collect::<Vec<_>>()
+    };
+    let local = numbers(true);
+    let local = if local.is_empty() {
         tr("No local outputs")
     } else {
-        // i18n: {0} lists the aquaero's own outputs on this controller, such as "1, 3"
-        trf("Local outputs: {0}", &[&numbers.join(", ")])
+        // i18n: {0} lists the aquaero's own outputs, such as "1, 3"
+        trf("Local outputs: {0}", &[&local.join(", ")])
+    };
+    let bus = numbers(false);
+    if bus.is_empty() {
+        local
+    } else {
+        // i18n: {0} lists aquabus fan slots, such as "5, 6, 7"
+        let bus = trf("aquabus slots: {0}", &[&bus.join(", ")]);
+        format!("{local}  {bus}")
     }
 }
 
-fn assigned_outputs(bank: &aquaero::Controls, follows: impl Fn(Controller) -> bool) -> String {
-    let local = local_outputs(&bank.outputs, &follows);
-    let slots = bank
-        .aquabus
-        .iter()
-        .enumerate()
-        .filter(|(_, controller)| follows(**controller))
-        .map(|(i, _)| (OUTPUT_COUNT + i + 1).to_string())
-        .collect::<Vec<_>>();
-    if slots.is_empty() {
-        local
-    } else {
-        // i18n: {0} lists the aquabus fan slots assigned to this controller, such as "5, 6, 7"
-        let bus = trf("aquabus slots: {0}", &[&slots.join(", ")]);
-        format!("{local}  {bus}")
+fn controller_name(controller: Controller) -> Option<String> {
+    match controller {
+        Controller::Pid { number, .. } => Some(trf("PID {0}", &[&number])),
+        Controller::TwoPoint { number, .. } => Some(trf("Two-point {0}", &[&number])),
+        Controller::Curve { number, .. } => Some(trf("Curve {0}", &[&number])),
+        _ => None,
     }
 }
 
@@ -883,13 +898,47 @@ fn controllers(serial: Option<&str>) -> CommandResult {
         writeln!(text, "{name:<9}  {:>8}  {outputs}", power(raw))?;
     }
     text.push('\n');
-    for (i, sensor) in bank.software.iter().enumerate() {
+    let users = bank.software_users();
+    for (i, (sensor, reach)) in bank.software.iter().zip(&users).enumerate() {
         let name = trf("Software sensor {0}", &[&(i + 1)]);
         let state = software_state_name(sensor.state);
         let fallback = trf("Fallback {0}", &[&temperature(sensor.fallback)]);
         let timeout = trf("Timeout {0} s", &[&sensor.timeout]);
         writeln!(text, "{name}  {state}  {fallback}  {timeout}")?;
+        let names: Vec<String> = reach
+            .virtual_sensors
+            .iter()
+            .map(|n| trf("Virtual sensor {0}", &[n]))
+            .chain(
+                reach
+                    .controllers
+                    .iter()
+                    .copied()
+                    .filter_map(controller_name),
+            )
+            .collect();
+        let line = if names.is_empty() {
+            // i18n: printed by coldplatectl aquaero controllers under a software sensor
+            tr("No known virtual sensor or controller reads this sensor")
+        } else {
+            // i18n: printed by coldplatectl aquaero controllers under a software sensor; {0} lists virtual sensors and controllers, such as "Virtual sensor 1, PID 1"; {1} lists outputs, such as "Local outputs: 3"
+            trf(
+                "Read by {0}  {1}",
+                &[&names.join(", "), &slot_outputs(&reach.slots)],
+            )
+        };
+        writeln!(text, "  {line}")?;
     }
+    if users.iter().any(|sensor| sensor.unclear) {
+        let note = tr(
+            "The list is incomplete. Coldplate could not identify every sensor source or fan assignment.",
+        );
+        writeln!(text, "{note}")?;
+    }
+    let note = tr(
+        "Coldplate cannot tell whether aquabus pumps, alarms, LED channels, the relay or power outputs use these sensors.",
+    );
+    writeln!(text, "{note}")?;
     print(&text)
 }
 

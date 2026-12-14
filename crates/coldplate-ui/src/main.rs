@@ -283,6 +283,10 @@ enum StartPage {
     Presets,
     #[value(help = "Show PID targets on the aquaero selected by --other")]
     Targets,
+    #[value(
+        help = "Show stored software sensors and fan assignments on the aquaero selected by --other"
+    )]
+    AquaeroSoftwareSensors,
     Sensors,
     #[value(
         help = "Set RGBpx on a high flow NEXT, farbwerk 360 or QUADRO selected by --other, or on the OCTO"
@@ -724,6 +728,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 | StartPage::Controllers
                 | StartPage::Targets
                 | StartPage::Presets
+                | StartPage::AquaeroSoftwareSensors
         )
     ) || (cli.other.is_some()
         && matches!(
@@ -1005,6 +1010,7 @@ fn main() -> Result<(), slint::PlatformError> {
             | StartPage::Controllers
             | StartPage::Targets
             | StartPage::Presets
+            | StartPage::AquaeroSoftwareSensors
             | StartPage::Sensors
             | StartPage::Rgbpx
             | StartPage::Rgb
@@ -1020,11 +1026,18 @@ fn main() -> Result<(), slint::PlatformError> {
             let place = cli.other.map_or(0, |other| usize::from(other) - 1);
             let view = match cli.page {
                 Some(StartPage::Pump) => DeviceView::Pump,
-                Some(StartPage::Controllers | StartPage::Targets | StartPage::Presets) => {
+                Some(
+                    StartPage::Controllers
+                    | StartPage::Targets
+                    | StartPage::Presets
+                    | StartPage::AquaeroSoftwareSensors,
+                ) => {
                     if matches!(cli.page, Some(StartPage::Targets)) {
                         window.global::<App>().set_aquaero_group(1);
                     } else if matches!(cli.page, Some(StartPage::Presets)) {
                         window.global::<App>().set_aquaero_group(3);
+                    } else if matches!(cli.page, Some(StartPage::AquaeroSoftwareSensors)) {
+                        window.global::<App>().set_aquaero_group(4);
                     }
                     DeviceView::Controllers
                 }
@@ -1087,7 +1100,8 @@ fn main() -> Result<(), slint::PlatformError> {
             | StartPage::Pump
             | StartPage::Controllers
             | StartPage::Targets
-            | StartPage::Presets,
+            | StartPage::Presets
+            | StartPage::AquaeroSoftwareSensors,
         ) => {}
         None => {}
     }
