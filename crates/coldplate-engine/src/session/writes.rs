@@ -6,6 +6,8 @@ use super::{Device, Port, Session, WRITTEN_KEPT};
 use crate::effects::{Note, Shown};
 use crate::profiles::PROFILE_COUNT;
 
+pub(super) const NOT_FOR_A_DEVICE: &str = "That is not something a device is asked.";
+
 impl Session {
     fn checked_write(
         &mut self,
@@ -97,7 +99,7 @@ impl Session {
                 }
                 self.checked_write(port, Self::stored_profile(device, profile)?)
             }
-            _ => Err("That is not something a device is asked.".to_string()),
+            _ => Err(NOT_FOR_A_DEVICE.to_string()),
         }
     }
 
