@@ -150,6 +150,10 @@ def plan(files, *, full=False):
             ["tools/dev", "cargo", "clippy", "--bins", *fuzz, "--", "-D", "warnings"]
         )
 
+    if full or any(path.startswith(("crates/coldplate-proto/", "tools/device-definitions.py",
+                                    "crates/coldplate-ui/src/controller/fan_controls.rs",
+                                    "docs/devices/controller-fields.md")) for path in files):
+        commands.append(["python3", "tools/device-definitions.py", "--check"])
     if full or "tools/check-changed.py" in files:
         commands.append(["python3", "tools/check-changed.py", "--self-test"])
     if full or {"tools/dev", "tools/cargo-slots.py", "tools/cargo_cache.py"} & set(files):

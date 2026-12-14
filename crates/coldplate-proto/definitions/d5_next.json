@@ -1,0 +1,19 @@
+{
+  "model": "d5_next",
+  "name": "D5 NEXT",
+  "product_id": 61454,
+  "tested": [],
+  "reported": [
+    1019
+  ],
+  "status": {
+    "id": 1,
+    "min_length": 118
+  },
+  "settings": {
+    "id": 3,
+    "length": 809,
+    "checksum": "crc16-usb"
+  },
+  "save": "feature-02"
+}

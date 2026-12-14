@@ -1,0 +1,17 @@
+{
+  "model": "poweradjust_3",
+  "name": "poweradjust 3",
+  "product_id": 61629,
+  "tested": [],
+  "reported": [
+    1010
+  ],
+  "status": {
+    "id": 3,
+    "length": 50,
+    "lengths": [
+      49,
+      50
+    ]
+  }
+}

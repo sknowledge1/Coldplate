@@ -1596,7 +1596,7 @@ pub fn factory_led_record(controller: LedController) -> LedRecord {
 fn hardware() -> Hardware {
     let mut report = vec![0u8; SETTINGS_REPORT_LEN];
     report[0] = SETTINGS_REPORT_ID;
-    report[2] = 2;
+    report[1..3].copy_from_slice(&coldplate_proto::octo::STRUCTURE_VERSION.to_be_bytes());
     seal_report(&mut report);
     let mut settings = Settings::from_report(&report).expect("a sealed report is valid");
     let mut set = |setting: Setting, value: i32| {
@@ -1604,6 +1604,9 @@ fn hardware() -> Hardware {
             .set(setting, value)
             .expect("sample values are in range");
     };
+    for (field, value) in Setting::demo_defaults() {
+        set(field, value);
+    }
     let leader = Fan::from_number(3).expect("the OCTO has a fan 3");
     for fan in Fan::all() {
         let mode = match fan.number() {
@@ -1613,16 +1616,6 @@ fn hardware() -> Hardware {
         };
         set(Setting::Mode(fan), i32::from(mode));
         set(Setting::Source(fan), 0);
-        set(Setting::MinimumPower(fan), 300);
-        set(Setting::MaximumPower(fan), 10_000);
-        set(Setting::FallbackPower(fan), 10_000);
-        set(Setting::ChartMaximumSpeed(fan), 2000);
-        set(Setting::TargetTemperature(fan), 3500);
-        set(Setting::FactorP(fan), 1400);
-        set(Setting::FactorI(fan), 1200);
-        set(Setting::ResetTime(fan), 40);
-        set(Setting::Hysteresis(fan), 20);
-        set(Setting::StartupTemperature(fan), 1350);
         for point in CurvePoint::all() {
             let along = point.index() as f32 / 15.0;
             set(
@@ -1642,7 +1635,6 @@ fn hardware() -> Hardware {
     for sensor in TemperatureSensor::all() {
         set(Setting::TemperatureAlarmLimit(sensor), 5000);
     }
-    set(Setting::FlowPulsesPerLitre, 169);
     set(Setting::FlowAlarmLimit, 350);
     set(Setting::SignalOutput, 1);
     set(Setting::ActiveProfile, 1);

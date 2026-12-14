@@ -115,13 +115,15 @@ fn initial(index: u8) -> Settings {
 
     let mut report = [0; SETTINGS_REPORT_LEN];
     report[0] = SETTINGS_REPORT_ID;
-    report[2] = 3;
+    report[1..3].copy_from_slice(&coldplate_proto::quadro::STRUCTURE_VERSION.to_be_bytes());
     report[3] = 28 + index % 2;
     lighting(&mut report, index);
     seal_report(&mut report);
     let mut settings = Settings::from_report(&report).expect("a sealed QUADRO report");
     let mut set = |setting, value| settings.set(setting, value).expect("valid QUADRO setting");
-    set(Setting::FlowPulsesPerLitre, i32::from(FACTORY_FLOW_PULSES));
+    for (field, value) in Setting::demo_defaults() {
+        set(field, value);
+    }
     let offset = i32::from(index) * 100;
     for fan in Fan::all() {
         set(Setting::Mode(fan), [0, 2, 1, 4][fan.index()]);
@@ -142,14 +144,9 @@ fn initial(index: u8) -> Settings {
             Setting::FallbackPower(fan),
             [10000, 8000, 9000, 7500][fan.index()],
         );
-        set(Setting::ChartMaximumSpeed(fan), 2000);
         set(Setting::HoldMinimumPower(fan), i32::from(fan.number() == 3));
         set(Setting::StartBoost(fan), i32::from(fan.number() != 4));
         set(Setting::TargetTemperature(fan), 3000 + offset);
-        set(Setting::FactorP(fan), 1400);
-        set(Setting::FactorI(fan), 1200);
-        set(Setting::ResetTime(fan), 40);
-        set(Setting::Hysteresis(fan), 20);
         let (curve, start) =
             coldplate_engine::curve::automatic(2200 + offset, 4000 + offset, 1500, 10000, 3);
         set(Setting::StartupTemperature(fan), start);

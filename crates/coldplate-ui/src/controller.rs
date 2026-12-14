@@ -6,6 +6,8 @@ mod backup;
 mod d5next;
 mod data;
 mod design;
+#[rustfmt::skip]
+mod fan_controls;
 mod farbwerk;
 mod highflow;
 mod home_assistant;
@@ -2539,34 +2541,20 @@ impl Controller {
         let fans: Vec<FanConfig> = Fan::all()
             .map(|fan| {
                 let get = |setting: Setting| settings.get(setting);
-                let source = get(Setting::Source(fan));
+                let config = fan_controls::octo(settings, fan);
+                let source = config.source;
                 FanConfig {
                     name: names.get(NameSlot::Fan(fan)).into(),
-                    mode: i32::from(settings.mode(fan)),
-                    power: get(Setting::PowerPreset(fan)),
-                    source,
                     source_name: self.source_name(names, source).into(),
                     source_unfed: self.source_unfed(source),
-                    target: get(Setting::TargetTemperature(fan)),
-                    p: get(Setting::FactorP(fan)),
-                    i: get(Setting::FactorI(fan)),
-                    d: get(Setting::FactorD(fan)),
-                    reset_time: get(Setting::ResetTime(fan)),
-                    hysteresis: get(Setting::Hysteresis(fan)),
-                    startup: get(Setting::StartupTemperature(fan)),
-                    hold_min: get(Setting::HoldMinimumPower(fan)) != 0,
-                    start_boost: get(Setting::StartBoost(fan)) != 0,
                     pump: is_pump(
                         self.pump_marks.get(fan.index()).copied().flatten(),
                         &names.get(NameSlot::Fan(fan)),
                     ),
                     can_stop: guard::can_stop(settings, fan),
-                    min_power: get(Setting::MinimumPower(fan)),
-                    max_power: get(Setting::MaximumPower(fan)),
-                    fallback: get(Setting::FallbackPower(fan)),
-                    chart_max: get(Setting::ChartMaximumSpeed(fan)),
                     alarm: get(Setting::FanSpeedAlarm(fan)) != 0,
                     speed_choice: fans::speed_choice(settings, fan) as i32,
+                    ..config
                 }
             })
             .collect();

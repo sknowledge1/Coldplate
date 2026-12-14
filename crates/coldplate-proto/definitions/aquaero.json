@@ -1,0 +1,19 @@
+{
+  "model": "aquaero",
+  "name": "aquaero",
+  "product_id": 61441,
+  "tested": [
+    2009
+  ],
+  "reported": [
+    2104
+  ],
+  "status": {
+    "id": 1,
+    "min_length": 871
+  },
+  "settings": {
+    "id": 11,
+    "length": 2707
+  }
+}

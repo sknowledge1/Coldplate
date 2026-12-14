@@ -75,6 +75,10 @@ pub fn apply(
     keep(reviewed, after).map_err(Failure::Refused)?;
     let unsure = |error: String| Failure::Unconfirmed(format!("{} {error}", unconfirmed()));
     port.send(after.report()).map_err(unsure)?;
+    const _: () = assert!(matches!(
+        coldplate_proto::aquastream_xt::SAVE_KIND,
+        coldplate_proto::hid_descriptor::ReportKind::Feature
+    ));
     port.send(&SECONDARY_REPORT).map_err(unsure)?;
     if port.read().map_err(unsure)? != *after {
         return Err(Failure::Unconfirmed(unconfirmed()));

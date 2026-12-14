@@ -30,8 +30,8 @@ macro_rules! index_type {
     };
 }
 
-index_type!(Fan, 8);
-index_type!(TemperatureSensor, 4);
-index_type!(SoftwareSensor, 16);
-index_type!(CurvePoint, 16);
+index_type!(Fan, crate::catalogue::octo::FANS);
+index_type!(TemperatureSensor, crate::catalogue::TEMPERATURE_SENSORS);
+index_type!(SoftwareSensor, crate::catalogue::SOFTWARE_SENSORS);
+index_type!(CurvePoint, crate::catalogue::CURVE_POINTS);
 index_type!(LedController, 12);

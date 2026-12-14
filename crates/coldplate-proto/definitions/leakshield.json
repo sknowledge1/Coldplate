@@ -1,0 +1,9 @@
+{
+  "model": "leakshield",
+  "name": "LEAKSHIELD",
+  "product_id": 61460,
+  "status": {
+    "id": 1,
+    "min_length": 315
+  }
+}

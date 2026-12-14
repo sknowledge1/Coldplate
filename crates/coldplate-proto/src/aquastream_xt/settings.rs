@@ -2,8 +2,7 @@ use std::fmt;
 
 use coldplate_i18n::{tr, tr_later, trf};
 
-pub const SETTINGS_REPORT_ID: u8 = 0x06;
-pub const SETTINGS_REPORT_LENS: [usize; 2] = [52, 66];
+pub use crate::catalogue::aquastream_xt::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LENS};
 pub const SETTINGS_REQUEST_LEN: usize = 67;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

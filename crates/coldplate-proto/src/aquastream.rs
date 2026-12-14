@@ -1,11 +1,11 @@
+pub use crate::catalogue::aquastream_ultimate::{
+    STATUS_REPORT_ID, STATUS_REPORT_LEN, USB_PRODUCT_ID,
+};
 use std::fmt;
 
 use coldplate_i18n::{trf, trn};
 
 pub use crate::devices::USB_VENDOR_ID;
-pub const USB_PRODUCT_ID: u16 = 0xf00b;
-pub const STATUS_REPORT_ID: u8 = 0x01;
-pub const STATUS_REPORT_LEN: usize = 104;
 pub const FIRMWARE_OFFSET: usize = 0x0D;
 
 const NO_VALUE: u16 = 0x7FFF;

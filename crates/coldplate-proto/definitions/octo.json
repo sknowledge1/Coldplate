@@ -1,0 +1,59 @@
+{
+  "model": "octo",
+  "name": "OCTO",
+  "product_id": 61457,
+  "tested": [
+    1021
+  ],
+  "reported": [
+    1019,
+    1020
+  ],
+  "status": {
+    "id": 1,
+    "length": 327,
+    "firmware_offset": 13
+  },
+  "settings": {
+    "id": 3,
+    "length": 1631,
+    "checksum": "crc16-usb",
+    "structure": 2
+  },
+  "names": {
+    "id": 8,
+    "length": 1013,
+    "checksum": "crc16-usb"
+  },
+  "save": "output-02",
+  "backup": "octo",
+  "override_from": 1017,
+  "usb_fix": 1019,
+  "fans": 8,
+  "temperature_sensors": 4,
+  "software_sensors": 16,
+  "curve_points": 16,
+  "fields": [
+    {"variant": "FlowPulsesPerLitre", "key": "flow.pulses-per-litre", "offset": 6, "stride": 0, "count": 1, "encoding": "u16be", "min": 10, "max": 1000, "decimals": 0, "unit": "pulses/l", "demo": 169},
+    {"variant": "FlowCorrection", "key": "flow.correction", "offset": 8, "stride": 0, "count": 1, "encoding": "i16be", "min": -32768, "max": 32767, "decimals": 2, "unit": "%"},
+    {"variant": "TemperatureOffset", "key": "sensor{}.offset", "offset": 10, "stride": 2, "count": 4, "encoding": "i16be", "min": -1500, "max": 1500, "decimals": 2, "unit": "°C"},
+    {"variant": "HoldMinimumPower", "key": "fan{}.hold-minimum-power", "offset": 18, "stride": 9, "count": 8, "encoding": "bit", "min": 0, "max": 1, "decimals": 0, "unit": "", "editor": "hold_min", "mask": 1},
+    {"variant": "StartBoost", "key": "fan{}.start-boost", "offset": 18, "stride": 9, "count": 8, "encoding": "bit", "min": 0, "max": 1, "decimals": 0, "unit": "", "editor": "start_boost", "mask": 2},
+    {"variant": "MinimumPower", "key": "fan{}.minimum-power", "offset": 19, "stride": 9, "count": 8, "encoding": "u16be", "min": 0, "max": 10000, "decimals": 2, "unit": "%", "editor": "min_power", "demo": 300},
+    {"variant": "MaximumPower", "key": "fan{}.maximum-power", "offset": 21, "stride": 9, "count": 8, "encoding": "u16be", "min": 0, "max": 10000, "decimals": 2, "unit": "%", "editor": "max_power", "demo": 10000},
+    {"variant": "FallbackPower", "key": "fan{}.fallback-power", "offset": 23, "stride": 9, "count": 8, "encoding": "u16be", "min": 0, "max": 10000, "decimals": 2, "unit": "%", "editor": "fallback", "demo": 10000},
+    {"variant": "ChartMaximumSpeed", "key": "fan{}.chart-maximum-speed", "offset": 25, "stride": 9, "count": 8, "encoding": "u16be", "min": 0, "max": 65535, "decimals": 0, "unit": "rpm", "editor": "chart_max", "demo": 2000},
+    {"variant": "Mode", "key": "fan{}.mode", "offset": 90, "stride": 85, "count": 8, "encoding": "u8", "editor": "mode"},
+    {"variant": "PowerPreset", "key": "fan{}.power", "offset": 91, "stride": 85, "count": 8, "encoding": "u16be", "min": 0, "max": 10000, "decimals": 2, "unit": "%", "editor": "power"},
+    {"variant": "Source", "key": "fan{}.source", "offset": 93, "stride": 85, "count": 8, "encoding": "u16be", "editor": "source"},
+    {"variant": "TargetTemperature", "key": "fan{}.target-temperature", "offset": 95, "stride": 85, "count": 8, "encoding": "i16be", "min": -32768, "max": 32767, "decimals": 2, "unit": "°C", "editor": "target", "demo": 3500},
+    {"variant": "FactorP", "key": "fan{}.factor-p", "offset": 97, "stride": 85, "count": 8, "encoding": "u16be", "min": 0, "max": 65535, "decimals": 0, "unit": "", "editor": "p", "demo": 1400},
+    {"variant": "FactorI", "key": "fan{}.factor-i", "offset": 99, "stride": 85, "count": 8, "encoding": "u16be", "min": 0, "max": 65535, "decimals": 0, "unit": "", "editor": "i", "demo": 1200},
+    {"variant": "FactorD", "key": "fan{}.factor-d", "offset": 101, "stride": 85, "count": 8, "encoding": "u16be", "min": 0, "max": 65535, "decimals": 0, "unit": "", "editor": "d"},
+    {"variant": "ResetTime", "key": "fan{}.reset-time", "offset": 103, "stride": 85, "count": 8, "encoding": "u16be", "min": 0, "max": 65535, "decimals": 1, "unit": "s", "editor": "reset_time", "demo": 40},
+    {"variant": "Hysteresis", "key": "fan{}.hysteresis", "offset": 105, "stride": 85, "count": 8, "encoding": "u16be", "min": 0, "max": 65535, "decimals": 2, "unit": "K", "editor": "hysteresis", "demo": 20},
+    {"variant": "StartupTemperature", "key": "fan{}.startup-temperature", "offset": 109, "stride": 85, "count": 8, "encoding": "i16be", "min": -32768, "max": 32767, "decimals": 2, "unit": "°C", "editor": "startup", "demo": 1350},
+    {"variant": "CurveTemperature", "key": "fan{}.curve{}.temperature", "offset": 111, "stride": 85, "count": 8, "encoding": "i16be", "min": -32768, "max": 32767, "decimals": 2, "unit": "°C", "points": 16},
+    {"variant": "CurvePower", "key": "fan{}.curve{}.power", "offset": 143, "stride": 85, "count": 8, "encoding": "u16be", "min": 0, "max": 10000, "decimals": 2, "unit": "%", "points": 16}
+  ]
+}
