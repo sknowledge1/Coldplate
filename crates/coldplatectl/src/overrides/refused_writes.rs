@@ -12,7 +12,9 @@ const _: fn() = || {
     refused!(<crate::octo::OctoGuard>::save);
     refused!(crate::octo::finish_write);
     refused!(<dyn crate::overrides::Port>::send);
-    refused!(crate::overrides::restore as fn(&mut crate::overrides::Direct, &_, &_) -> _);
+    refused!(
+        crate::overrides::send_and_confirm as fn(&mut crate::overrides::Direct, &mut _, _) -> _
+    );
     refused!(crate::quadro::write::finish_write);
     refused!(crate::quadro::write::write_checked);
 };

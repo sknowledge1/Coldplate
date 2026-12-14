@@ -274,21 +274,15 @@ An unknown firmware can still allow reads.
 |---|---|
 | `status`, `get`, `diff`, `dump` | Follow the open OCTO by serial. If the service has none open, these commands can read a single connected OCTO directly. |
 | `set`, `name`, `restore` | Use the service when running, including restore previews. It saves changes and refuses `--no-save`. Otherwise writes are direct. Outside speed signal mode, immediate signal action needs `--alarm-now`. |
-| Pump marks | Unless given `--force`, `set`, `restore --apply`, `override` and `feed` protect pumps and fans whose settings they use. The service marks unmarked outputs whose names contain “pump”. Direct renaming keeps that word unless forced. Verify marks if names were lost. `pump-mark` shows each fan's protection. It marks fans of the OCTO the service has open, never on the device: `pump`, `not-pump`, or `automatic`, which removes the mark. Only `not-pump` takes a fan named “pump” out. Taking protection away needs `--confirm`. |
+| Pump marks | Unless given `--force`, `set`, `restore --apply` and `override --clear-all` protect pumps and fans whose settings they use. The service marks unmarked outputs whose names contain “pump”. Direct renaming keeps that word unless forced. Verify marks if names were lost. `pump-mark` shows each fan's protection. It marks fans of the OCTO the service has open, never on the device: `pump`, `not-pump`, or `automatic`, which removes the mark. Only `not-pump` takes a fan named “pump” out. Taking protection away needs `--confirm`. |
 | Profiles | `set profile=2` changes only the number. Use **Profiles** to load stored settings. `profile` selects a global profile. Like `input` and `hotkey`, it needs the service and bypasses pump marks. |
 | `settings-recovery` | Shows the question about settings that differ from the active profile. Add `keep` or `put-back` to see the effect, then `--confirm`. The service refuses the answer if the question changed or was answered after the command read it. Needs an updated service. |
-| `feed`, `override`, `info` | Require a single OCTO and the service stopped. Check fallback first. Overrides need firmware 1017 or later. |
+| `override --clear-all`, `info` | Require a single OCTO and the service stopped. Overrides need firmware 1017 or later. |
 
-Offsets accept ±100 K or percentage points. Scales run from 0 to 10.
-By default the command sends every second and restores starting values
-after 10 s or Ctrl+C. `--once` sends the change once. `--seconds 0`
-sends nothing. **`--keep` leaves the change in place.**
-
-Restoration requires the same OCTO still holding the change.
-A duplicate serial can prevent restoration or a delayed save. The change
-can remain active. Check `status` with only the intended OCTO connected. `override --clear-all` resets all fan
-offsets and fan and strip scales together unless a protected change
-blocks it. The service reapplies its own overrides on startup.
+`override --clear-all` resets all fan offsets and fan and strip scales
+together, such as those an OCTO keeps after the service moves to another.
+A protected change blocks it. Check `status` with only the intended OCTO
+connected. The service reapplies its own overrides on startup.
 
 ### Choosing other devices
 
@@ -320,7 +314,7 @@ Use `highflow-usb` for high flow USB and mps flow,
 | `d5next` | Preview calibration, the alarm limit, lighting, fan changes or a one-page restore with the serial. Repeat with `--apply CODE` from the preview. Fan changes also need `--confirm-fan`. |
 | `aquaero` | Review each controller or assignment change by serial. Use `assign-shared-preset` for group moves and `shared-` commands for shared controllers. Repeat with `--apply CODE` and `--confirm-fan` or `--confirm-fans`. Reconnects or changed settings require fresh review. Use `previous` to preview undo. |
 | Direct aquaero `set` | It requires exactly one aquaero and accepts no serial. It has no window undo. DC needs `--force`. An output may drive a pump. |
-| `leakshield` | Check `live` for sources and last send. Use `live --stop --apply` to stop. Manual `feed` cannot verify actual pump speed. Below 1,000 rpm it requires `--force`. |
+| `leakshield` | Check `live` for sources and last send. Use `live --stop --apply` to stop. |
 
 ## Web page
 

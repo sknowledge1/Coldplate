@@ -108,6 +108,8 @@ tools/check-changed.py              # while working: only what changed
 tools/dev cargo fmt --all
 tools/dev cargo clippy --workspace --all-targets -- -D warnings
 tools/dev cargo test --workspace
+tools/dev cargo clippy -p coldplatectl --all-targets --features bench -- -D warnings
+tools/dev cargo test -p coldplatectl --features bench
 python3 tools/extract-texts.py --check --lint
 python3 tools/lint-comments.py
 python3 tools/lint-writes.py
