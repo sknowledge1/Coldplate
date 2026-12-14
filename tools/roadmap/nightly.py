@@ -117,6 +117,18 @@ def execute(command, tree, path, guard):
                 child.wait()
 
 
+def retire_abandoned(receipt):
+    prior = read(receipt, {})
+    if prior.get("status") != "running":
+        return False
+    prior.update(status="interrupted", reason="lost the nightly runner")
+    for step in prior.get("steps", {}).values():
+        if step.get("status") == "running":
+            step["status"] = "interrupted"
+    persist(receipt, prior)
+    return True
+
+
 def run(private, day, enabled):
     folder = private / "tools/streams/campaign"
     nightly = folder / "nightly"
@@ -140,10 +152,7 @@ def run(private, day, enabled):
             dashboard.refresh(folder.parent)
             return queued
         if receipt.exists():
-            prior = read(receipt)
-            if prior["status"] == "running":
-                prior.update(status="interrupted", reason="lost the nightly runner")
-                persist(receipt, prior)
+            if retire_abandoned(receipt):
                 dashboard.refresh(folder.parent)
             raise ValueError(f"already attempted today, see {receipt}")
         start = time.monotonic()

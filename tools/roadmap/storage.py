@@ -73,10 +73,11 @@ class Store:
         self.tasks = work.index(read(self.root / "backlog.json")["tasks"])
         self.queue = read(self.queuefile)
         self.before = dict(self.queue["claims"])
+        self.slots = self.queue.get("capacity", 0)
         self.approvals = read(self.folder / "scope.json")
 
     def commit(self):
-        if self.before != self.queue["claims"]:
+        if self.before != self.queue["claims"] or self.slots != self.queue.get("capacity", 0):
             result = work.schedule(self.tasks, self.queue, self.queue.get("capacity", 0),
                                    desk=self.queue.get("desk_capacity", 2))
             result["selected"] = []

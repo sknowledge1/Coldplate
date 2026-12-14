@@ -126,6 +126,24 @@ class CampaignTests(unittest.TestCase):
         self.command("end", token)
         self.assertIn("Saved for later", (self.c.folder / "index.html").read_text())
 
+    def test_recovery_drops_stale_activity_and_retires_lost_night(self):
+        token = self.cycle()
+        self.dispatch()
+        self.command("focus", token, "one", note="Old step")
+        self.now += LIMITS["idle_seconds"]
+        receipt = self.c.folder / "nightly/1970-01-01.json"
+        persist(receipt, dict(status="running", steps={"visual": {"status": "running"}}))
+        self.cycle()
+        self.assertEqual(read(receipt)["status"], "interrupted")
+        self.assertEqual(read(receipt)["steps"]["visual"]["status"], "interrupted")
+        self.assertNotIn("activity", read(self.c.statefile)["jobs"]["one"])
+
+    def test_empty_dispatch_records_current_capacity(self):
+        self.seed([sample("one", resource="build")])
+        self.assertEqual(read(self.c.queuefile)["capacity"], 1)
+        self.assertFalse(self.dispatch(0))
+        self.assertEqual(read(self.c.queuefile)["capacity"], 0)
+
     def test_nightly_interlock(self):
         folder = self.c.folder / "nightly"
         folder.mkdir()

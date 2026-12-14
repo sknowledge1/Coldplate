@@ -1,6 +1,7 @@
 import fcntl
 import secrets
 import shutil
+from datetime import datetime, timezone
 from pathlib import Path
 
 import assurance
@@ -72,6 +73,10 @@ class Campaign(Store):
         lease = self.state["lease"]
         require(self.state["status"] == "running" and not self.flag.exists(), "campaign paused or stopped")
         require(not lease or now >= lease["until"], "coordinator cycle already active")
+        day = datetime.fromtimestamp(now, timezone.utc).date()
+        nightly.retire_abandoned(self.folder / "nightly" / f"{day}.json")
+        for job in self.state["jobs"].values():
+            job.pop("activity", None)
         token = secrets.token_hex(12)
         self.state["lease"] = dict(token=token, started=now, seen=now, until=now + LIMITS["idle_seconds"])
         self.log(now, "resume-cycle" if lease else "begin")
@@ -114,6 +119,7 @@ class Campaign(Store):
                            note=task.get("next_action") or task["title"])
             else:
                 owner = job["owner"]
+            job.pop("activity", None)
             job["scope"] = self.approvals[key]["identity"]
             job["title"] = task["title"]
             job["resource"] = task.get("resource", "build")

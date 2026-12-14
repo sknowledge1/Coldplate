@@ -84,7 +84,7 @@ class Dashboard(unittest.TestCase):
     def test_overnight_handoff_and_automatic_refresh(self):
         self.save("campaign/handoff.json", dict(status="waiting", title="Next owner request", benefit="Safer saves",
                                                 after="PR #10"))
-        self.save("campaign/nightly/2026-01-07.json", {"status": "running", "steps": {"visual": {"status": "running"}}})
+        self.save("campaign/nightly/2026-01-07.json", {"status": "running", "epoch": 1, "steps": {"visual": {"status": "running"}}})
         html = self.render()
         self.assertIn("Priority after PR #10", html)
         self.assertIn("Comparing light and dark screens", html)

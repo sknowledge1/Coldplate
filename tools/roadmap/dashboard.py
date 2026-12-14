@@ -82,7 +82,8 @@ def current(state, tasks, now, overnight):
     status = state["status"]
     if status != "running":
         return panel(f"Campaign {status}", "No new work can start. Unfinished work is saved.")
-    if overnight.get("status") == "running":
+    if (overnight.get("status") == "running" and overnight.get("epoch") == state.get("epoch")
+            and lease.get("until", 0) <= now.timestamp()):
         steps = overnight.get("steps", {})
         active = next((NIGHT.get(k, k) for k, v in steps.items() if v["status"] == "running"), "Preparing tests")
         return panel("Overnight verification", "Catch regressions before they reach your cooling system.", active)
