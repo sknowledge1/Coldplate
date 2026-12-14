@@ -213,6 +213,7 @@ pub enum SettingsError {
     CurveTemperatures,
     CurvePower,
     PointNumber,
+    FirstPointStart,
     PointPower,
     PointUnchanged,
     PointOff,
@@ -360,9 +361,12 @@ impl fmt::Display for SettingsError {
             Self::CurvePower => tr(
                 "Curve outputs must stay between 0 % and 100 % and must never decrease as the temperature rises.",
             ),
-            Self::PointNumber => tr("Choose a curve point from 2 to 15."),
+            Self::PointNumber => tr("Choose a curve point from 1 to 15."),
+            Self::FirstPointStart => {
+                tr("Point 1 stays fixed when Start is above the temperature at point 2.")
+            }
             Self::PointPower => tr(
-                "The current and new outputs must both be above 0 % and within the range set by the two neighbouring points.",
+                "The current and new outputs must both be above 0 % and within the range set by the neighbouring points.",
             ),
             Self::PointUnchanged => tr("This curve point already has that output."),
             Self::PointOff => tr("Choose a curve point with an output above 0 %."),
@@ -1129,18 +1133,30 @@ impl Curve {
         Ok(())
     }
 
-    pub fn check_fan_point(&self, point: u16, hundredths: u16) -> Result<(), SettingsError> {
+    pub fn point_power_range(&self, point: u16) -> Result<(u16, u16), SettingsError> {
         self.check_fan_curve()?;
-        if !(2..=15).contains(&point) {
+        if !(1..=15).contains(&point) {
             return Err(SettingsError::PointNumber);
         }
         let index = usize::from(point - 1);
-        let before = self.points[index].power;
-        let range = self.points[index - 1].power..=self.points[index + 1].power;
-        if before == 0 || hundredths == 0 || !range.contains(&hundredths) {
+        if self.points[index].power == 0 {
             return Err(SettingsError::PointPower);
         }
-        if before == hundredths {
+        if point == 1 && self.start > self.points[1].temperature {
+            return Err(SettingsError::FirstPointStart);
+        }
+        let low = index
+            .checked_sub(1)
+            .map_or(1, |i| self.points[i].power.max(1));
+        Ok((low, self.points[index + 1].power))
+    }
+
+    pub fn check_fan_point(&self, point: u16, hundredths: u16) -> Result<(), SettingsError> {
+        let (low, high) = self.point_power_range(point)?;
+        if !(low..=high).contains(&hundredths) {
+            return Err(SettingsError::PointPower);
+        }
+        if self.points[usize::from(point - 1)].power == hundredths {
             return Err(SettingsError::PointUnchanged);
         }
         Ok(())
@@ -2263,6 +2279,74 @@ mod tests {
     }
 
     #[test]
+    fn the_first_point_output_and_undo_change_only_its_word_up_to_point_2() {
+        for model in [Model::Aquaero5, Model::Aquaero6] {
+            let mut bytes = fan_curve_report();
+            for base in [0x61C, 0x660, 0x6A4, 0x6E8] {
+                bytes[base + 2..base + 4].copy_from_slice(&2400u16.to_be_bytes());
+                bytes[base + 36..base + 38].copy_from_slice(&300u16.to_be_bytes());
+            }
+            let before = Settings::from_report(&bytes).unwrap();
+            for (output, curve, offset, value) in [
+                (3, 1, 0x640, 1),
+                (3, 1, 0x640, 299),
+                (3, 1, 0x640, 600),
+                (1, 4, 0x70C, 301),
+            ] {
+                let after = before
+                    .with_fan_point(model, output, curve, 1, value)
+                    .unwrap();
+                let mut expected = bytes.clone();
+                expected[offset..offset + 2].copy_from_slice(&value.to_be_bytes());
+                assert_eq!(after.as_report(), expected.as_slice());
+                assert_eq!(
+                    after.with_fan_point(model, output, curve, 1, 300),
+                    Ok(before.clone())
+                );
+            }
+            for value in [0, 601, u16::MAX] {
+                assert_eq!(
+                    before.with_fan_point(model, 3, 1, 1, value),
+                    Err(SettingsError::PointPower)
+                );
+            }
+            assert_eq!(
+                before.with_fan_point(model, 3, 1, 1, 300),
+                Err(SettingsError::PointUnchanged)
+            );
+
+            bytes[0x244..0x246].copy_from_slice(&[0, 0x58]);
+            let outputs = [false, false, true, true];
+            let before = Settings::from_report(&bytes).unwrap();
+            assert_eq!(
+                before.with_fan_point(model, 3, 1, 1, 450),
+                Err(SettingsError::CurveAssignment)
+            );
+            let after = before.with_shared_point(model, outputs, 1, 1, 450).unwrap();
+            let mut expected = bytes.clone();
+            expected[0x640..0x642].copy_from_slice(&450u16.to_be_bytes());
+            assert_eq!(after.as_report(), expected.as_slice());
+            assert_eq!(
+                after.with_shared_point(model, outputs, 1, 1, 300),
+                Ok(before)
+            );
+            bytes[0x61E..0x620].copy_from_slice(&2401u16.to_be_bytes());
+            let high_start = Settings::from_report(&bytes).unwrap();
+            for value in [299, 301] {
+                assert_eq!(
+                    high_start.with_shared_point(model, outputs, 1, 1, value),
+                    Err(SettingsError::FirstPointStart)
+                );
+            }
+            assert!(
+                high_start
+                    .with_shared_point(model, outputs, 1, 2, 601)
+                    .is_ok()
+            );
+        }
+    }
+
+    #[test]
     fn moving_a_point_and_back_changes_only_its_temperature_word_among_identical_curves() {
         for model in [Model::Aquaero5, Model::Aquaero6] {
             for (output, curve, point, offset, value) in [
@@ -2635,7 +2719,7 @@ mod tests {
                 Err(SettingsError::CurveAssignment)
             );
         }
-        for point in [0, 1, 16, 17, u16::MAX] {
+        for point in [0, 16, 17, u16::MAX] {
             assert_eq!(
                 settings.with_fan_point(model, 3, 1, point, 601),
                 Err(SettingsError::PointNumber)
@@ -2647,7 +2731,15 @@ mod tests {
                 Err(SettingsError::PointTemperatureNumber)
             );
         }
-        for (point, value) in [(2, 0), (2, 1201), (3, 599), (15, 10_001), (15, u16::MAX)] {
+        for (point, value) in [
+            (1, 1),
+            (1, 600),
+            (2, 0),
+            (2, 1201),
+            (3, 599),
+            (15, 10_001),
+            (15, u16::MAX),
+        ] {
             assert_eq!(
                 settings.with_fan_point(model, 3, 1, point, value),
                 Err(SettingsError::PointPower)

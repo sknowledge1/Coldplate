@@ -23,7 +23,7 @@ mod edits;
 const SHOWN_OFFSETS: usize = 16;
 
 #[derive(clap::Args)]
-pub struct CurvePoint<const LAST: i64> {
+pub struct CurvePoint<const FIRST: i64, const LAST: i64> {
     #[arg(
         long,
         value_name = "NUMBER",
@@ -32,10 +32,10 @@ pub struct CurvePoint<const LAST: i64> {
     serial: String,
     #[arg(value_parser = clap::value_parser!(u16).range(1..=4), help = "Curve number from 1 to 4")]
     curve: u16,
-    #[arg(value_parser = clap::value_parser!(u16).range(2..=LAST), help = if LAST == 16 {
+    #[arg(value_parser = clap::value_parser!(u16).range(FIRST..=LAST), help = if LAST == 16 {
         "Point number from 2 to 16. Point 16 requires 100 % output and service protocol 39"
     } else {
-        "Point number from 2 to 15. Both endpoint outputs stay fixed"
+        "Point number from 1 to 15. Point 16's output stays fixed. Point 1 requires service protocol 52"
     })]
     point: u16,
 }
@@ -253,7 +253,7 @@ pub enum Command {
     )]
     Point {
         #[command(flatten)]
-        selection: CurvePoint<15>,
+        selection: CurvePoint<1, 15>,
         #[arg(
             value_name = "PERCENT|previous",
             help = "Controller output from 0.01 to 100 % with up to two decimal places, or previous if the last point change was this power. Stay within the neighbouring values"
@@ -278,7 +278,7 @@ pub enum Command {
     )]
     PointTemperature {
         #[command(flatten)]
-        selection: CurvePoint<16>,
+        selection: CurvePoint<2, 16>,
         #[arg(
             value_name = "CELSIUS|previous",
             help = "Temperature from 20 to 100 °C with up to two decimal places (point or comma), or previous if the last point change was this temperature. Stay at least 0.40 °C from each neighbour and on the same side of Start. Point 16 must stay above Start and at or above 28 °C"
@@ -303,7 +303,7 @@ pub enum Command {
     )]
     SharedPoint {
         #[command(flatten)]
-        selection: CurvePoint<15>,
+        selection: CurvePoint<1, 15>,
         #[arg(
             value_name = "PERCENT|previous",
             help = "Controller output from 0.01 to 100 % with up to two decimal places, or previous if the last point change was this power. Stay within the neighbouring values"
@@ -328,7 +328,7 @@ pub enum Command {
     )]
     SharedPointTemperature {
         #[command(flatten)]
-        selection: CurvePoint<16>,
+        selection: CurvePoint<2, 16>,
         #[arg(
             value_name = "CELSIUS|previous",
             help = "Temperature from 20 to 100 °C with up to two decimal places (point or comma), or previous if the last point change was this temperature. Stay at least 0.40 °C from each neighbour and on the same side of Start. Point 16 must stay above Start and at or above 28 °C"

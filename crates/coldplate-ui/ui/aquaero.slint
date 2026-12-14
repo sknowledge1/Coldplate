@@ -200,6 +200,10 @@ component ChangeReview inherits VerticalLayout {
         color: Theme.warning;
         text: @tr("Raising the temperature at point 16 can delay the curve reaching 100 % output.");
     }
+    if App.aquaero-setup.review-point == 1 && !App.aquaero-setup.review-temperature: Label {
+        color: Theme.warning;
+        text: @tr("Below Start, the curve may hold point 1's output. Lowering it can reduce cooling at every temperature below Start.");
+    }
     if root.target || root.point: Label {
         text: root.shared && !root.missing-input
             ? @tr("{0}    Live reading · {1}", App.aquaero-setup.review-source, App.aquaero-live-input)
@@ -359,6 +363,11 @@ component StoredCurve inherits VerticalLayout {
     if !root.device.aquaero-read-only && App.can-edit-aquaero-point && !App.can-edit-aquaero-point-temperature: Label {
         color: Theme.text-dim;
         text: @tr("Update the Coldplate service to change point temperatures.");
+    }
+    if (!root.temperature || root.curve.output-points.point-choices.length == 0)
+        && root.curve.output-points.first-notice != "": Label {
+        color: Theme.text-dim;
+        text: root.curve.output-points.first-notice;
     }
     if (root.temperature || root.curve.output-points.point-choices.length == 0)
         && root.curve.temperature-points.last-needs-update: Label {

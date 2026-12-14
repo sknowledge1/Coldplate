@@ -155,6 +155,7 @@ ID n uses block n. [Issue #144](#compared-with-the-manufacturers-software-issue-
 | PID | #144 blocks 1 and 3 matched with target `0320`. Fan 3 followed PID 1, none followed PID 3. #13 and both hwmon captures had eight unassigned targets at 35 °C. |
 | Curves | In #144 and both hwmon captures 11/12 sources were `FFFF` (unassigned), eight curves began at 0%. Keep all pairs. Signed temperatures and missing `7FFF` follow structure 1013, unconfirmed for 1200. |
 | Points | Across 192 points, temperatures ranged from 20 to 100 °C and rose within each curve. Smallest gap 0.40 °C (#144 curves 1/3). hwmon included 32.29 and 38.29 °C. #144 curve 2 Start 89.45 °C, first 20 °C/20%, second 25.30 °C/25.33%, last 100 °C/100%. |
+| Point 1 | +4/+36, outputs at `0x640/684/6C8/70C`. 20% on all four in #144. No isolated write captured. |
 | Point 16 | +34/+66, temperatures at `0x63E/682/6C6/70A`. All ended above Start at 100%, 40 °C throughout hwmon and 28/100/28/75 °C in #144. No isolated write captured. |
 
 **Presets are shared.** Neither driver write has isolated capture evidence.
@@ -224,8 +225,8 @@ refuses to write.
 | `assign-preset`, `assign-shared-preset` | Move one local fan. Change only ID at `0x21C/230/244/258`. Preserve limits and both presets (each 0.01–100%). Check full source group before and destination group including moved fan. Use shared command if either has another local fan. |
 | `preset`, `shared-preset` | One preset word, old and new 0.01–100%. Acceptance without timestamp update unknown. |
 | `target`, `shared-target` | One PID target word, old and new 1–80 °C. Preserve source and tuning. |
-| Curve edits | One word. Preserve point 1 and Start. Start and all temperatures 0–100 °C, points strictly increasing. Outputs nondecreasing within 0–100%. Selected point positive before and after. |
-| `point`, `shared-point` | Output at points 2–15 between neighbours inclusive |
+| Curve edits | One word. Preserve Start and the temperature of point 1. Start and all temperatures 0–100 °C, points strictly increasing. Outputs nondecreasing within 0–100%. Selected point positive before and after. |
+| `point`, `shared-point` | Points 2–15 between neighbours inclusive. Point 1 up to point 2's output, only with Start at or below point 2's temperature. Below Start the controller may hold point 1's output. See [#144](#compared-with-the-manufacturers-software-issue-144). |
 | `point-temperature`, `shared-point-temperature` | Old and new temperatures ≥0.40 °C from neighbours. Points 2–15 within 20–100 °C strictly on same side of Start. Point 16 within 28–100 °C above Start, already at 100%. |
 | All controller changes | Known assignments for all 12 slots. Only local DC/PWM fans following, each with 0% ≤ minimum < maximum ≤ 100%. Exactly one fan or exact shared group of 2–4, counting both presets for moves. Confirm exclusive use by listed fans on apply and undo. Other outputs and pumps outside these slots cannot be checked. |
 | Service transaction | Exclusive lock. Check status and entire reviewed report before and after backup. PID and curve edits require local input 1–8. Missing `7FFF` at either check or latest status before send blocks writing. Preserve timestamp and unrelated bytes. Send `0x0B` once without `0x06`, compare all 2707 bytes, never retry. |

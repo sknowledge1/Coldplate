@@ -680,6 +680,7 @@ export struct AquaeroPointOptions {
     point-ranges: [string],
     point-slots: [int],
     point-problem: string,
+    first-notice: string,
     last-needs-update: bool,
     undo-point: int,
 }
@@ -988,6 +989,7 @@ export global App {
     in property <bool> can-edit-aquaero-point;
     in property <bool> can-edit-aquaero-shared-point;
     in property <bool> can-edit-aquaero-last-temperature;
+    in property <bool> can-edit-aquaero-first-point;
     in property <bool> can-edit-aquaero-point-temperature;
     in property <bool> can-edit-aquaero-target;
     in property <bool> can-edit-aquaero-shared-target;

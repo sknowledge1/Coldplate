@@ -345,6 +345,7 @@ fn point_supported(app: &App, field: PointField, point: u16) -> bool {
         || (point == 16
             && field == PointField::Temperature
             && app.get_can_edit_aquaero_last_temperature())
+        || (point == 1 && field == PointField::Output && app.get_can_edit_aquaero_first_point())
 }
 
 fn point_controls(
@@ -383,21 +384,36 @@ fn point_controls(
     let mut ranges = Vec::<SharedString>::new();
     let mut numbers = Vec::new();
     let mut slots = [-1; 16];
+    let mut first_notice = String::new();
     let mut last_needs_update = false;
-    for (i, current) in curve.points.iter().enumerate().skip(1) {
+    for (i, current) in curve.points.iter().enumerate() {
         let point = (i + 1) as u16;
         let (low, high) = match field {
             PointField::Output => {
-                let Some(next) = curve.points.get(i + 1) else {
+                if point == 16 || current.power == 0 {
                     continue;
+                }
+                let (low, high) = match snapshot.point_power_range(number, point, shared) {
+                    Ok(range) => range,
+                    Err(reason) => {
+                        if point == 1 {
+                            first_notice = reason;
+                        }
+                        continue;
+                    }
                 };
-                let low = curve.points[i - 1].power.max(1);
-                let high = next.power;
-                if current.power == 0 || low >= high {
+                if low >= high {
+                    continue;
+                }
+                if !point_supported(app, field, point) {
+                    first_notice = tr(
+                        "Update the Coldplate service to change the output at aquaero curve point 1.",
+                    );
                     continue;
                 }
                 (percent(low), percent(high))
             }
+            PointField::Temperature if i == 0 => continue,
             PointField::Temperature => {
                 let range = if shared {
                     snapshot.shared_point_temperature_range(number, point)
@@ -434,6 +450,11 @@ fn point_controls(
                 "{0} · Enter {1} to {2} for point 16. Its output stays at 100 %.",
                 &[&fans, &low, &high],
             )
+        } else if point == 1 {
+            trf(
+                "{0} · Enter {1} to {2} for point 1, no higher than point 2.",
+                &[&fans, &low, &high],
+            )
         } else {
             trf(
                 "{0} · Enter {1} to {2} between points {3} and {4}.",
@@ -443,10 +464,10 @@ fn point_controls(
         ranges.push(range.into());
         numbers.push(i32::from(point));
     }
-    if choices.is_empty() && !last_needs_update {
+    if choices.is_empty() && !last_needs_update && first_notice.is_empty() {
         let reason = match field {
             PointField::Output => tr(
-                "No point between 2 and 15 can change while keeping the curve rising and each edited output above zero.",
+                "No point output can change while keeping the curve rising and each edited output above zero.",
             ),
             PointField::Temperature => tr(
                 "No temperature can change. Check the point spacing, output and Start temperature. Point 16 requires 100 % output.",
@@ -462,6 +483,7 @@ fn point_controls(
         point_ranges: ranges.as_slice().into(),
         point_numbers: numbers.as_slice().into(),
         point_slots: slots.as_slice().into(),
+        first_notice: first_notice.into(),
         last_needs_update,
         undo_point: if shared {
             undo_shared_point(snapshot, number, field, app).map_or(0, |c| i32::from(c.point))
@@ -2076,10 +2098,11 @@ impl Controller {
                         .temperature
                         .map_or_else(|| "—".to_owned(), |v| degrees(curve.source, v, fahrenheit)),
                 };
-                review_neighbours = if position == 16 {
+                review_neighbours = if position == 1 || position == 16 {
+                    let neighbour = if position == 1 { 2 } else { 15 };
                     trf(
                         "Point {0} · {1}",
-                        &[&(position - 1), &format_point(index - 1)],
+                        &[&neighbour, &format_point(neighbour - 1)],
                     )
                 } else {
                     trf(

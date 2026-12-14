@@ -613,13 +613,14 @@ fn aquaero_settings(demo: Option<DemoAquaero>) -> AquaeroSettings {
         curves: std::array::from_fn(|index| {
             let source = [0x0a, 0, 0x18, 0][index];
             let low: i16 = [2000, 1500, -1000, 1500][index];
+            let first = if index == 3 { 500 } else { 0 };
             let levels = [
-                0, 1000, 1450, 1900, 2400, 3100, 3900, 4800, 5800, 6900, 8000, 9000, 9500, 9800,
-                10000, 10000,
+                first, 1000, 1450, 1900, 2400, 3100, 3900, 4800, 5800, 6900, 8000, 9000, 9500,
+                9800, 10000, 10000,
             ];
             Curve {
                 source,
-                start: Some(low + 350),
+                start: Some(low + if index == 3 { 150 } else { 350 }),
                 points: std::array::from_fn(|i| Point {
                     temperature: Some(low + i as i16 * 200),
                     power: if index == 1 || index == 3 {
