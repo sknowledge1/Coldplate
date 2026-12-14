@@ -7,6 +7,8 @@ use crate::i18n::{tr, trf, trn};
 pub struct OctoChoice {
     pub selected: Option<String>,
     pub fixed: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub separate: Vec<String>,
     pub needs_choice: bool,
     #[serde(default)]
     pub unsaved: bool,

@@ -413,7 +413,15 @@ export component ServicePage inherits Rectangle {
                 text: @tr("The service could not save the OCTO choice. It will keep trying. Check the event log.");
             }
 
-            if App.service-connected && Octo.chosen-by-start: Label {
+            if App.service-connected && App.separate-octo: Label {
+                wrap: word-wrap;
+                text: @tr("This window controls only this OCTO. Closing it leaves the service running. Stop it here to prevent it from starting again with Coldplate.");
+            }
+            if App.service-connected && Octo.running-separately != "": Label {
+                wrap: word-wrap;
+                text: @tr("Running separately: {0}", Octo.running-separately);
+            }
+            if App.service-connected && Octo.chosen-by-start && !App.separate-octo: Label {
                 color: Theme.text-dim;
                 text: Octo.must-choose
                     // i18n: a note on the Service page; --octo is a command line option, kept as it is
@@ -443,6 +451,10 @@ export component ServicePage inherits Rectangle {
                     : @tr("Choose the OCTO this computer controls below.");
             }
 
+            if Octo.can-open-separately && Octo.octo-offers.length > 0: Label {
+                wrap: word-wrap;
+                text: @tr("Open a separate window to use both OCTOs. Each keeps its own profiles, overrides and sensor feeds. Stop the second OCTO on its Service page.");
+            }
             for serial in Octo.octo-offers: HorizontalLayout {
                 alignment: start;
                 spacing: 12px;
@@ -458,6 +470,11 @@ export component ServicePage inherits Rectangle {
                     clicked => {
                         Octo.choose-octo(serial);
                     }
+                }
+                if Octo.can-open-separately: Button {
+                    text: @tr("Open Separately");
+                    enabled: !Octo.octo-offer-sent;
+                    clicked => { Octo.open-octo(serial); }
                 }
             }
 
@@ -491,7 +508,7 @@ export component ServicePage inherits Rectangle {
                 }
             }
 
-            HorizontalLayout {
+            if !App.separate-octo: HorizontalLayout {
                 alignment: start;
                 autostart-toggle := Toggle {
                     text: @tr("Start the service when I log in");
@@ -503,7 +520,7 @@ export component ServicePage inherits Rectangle {
                 }
             }
 
-            if !Play.autostart-possible: Label {
+            if !App.separate-octo && !Play.autostart-possible: Label {
                 color: Theme.text-dim;
                 text: @tr("This copy of Coldplate cannot add itself to the programs started at login. The service still starts with this window.");
             }

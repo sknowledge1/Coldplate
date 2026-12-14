@@ -1872,6 +1872,10 @@ msgstr ""
 msgid "Cannot move the settings to {0}: {1}. They stay where they were and are used from there."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/octo_memory.rs
+msgid "Cannot open the other OCTO window: {0}"
+msgstr ""
+
 #. {0} is the error when opening or creating the device profiles
 #: crates/coldplate-engine/src/session/recovery.rs
 msgid "Cannot prepare the OCTO profiles: {0}"
@@ -2280,6 +2284,11 @@ msgstr ""
 msgid "Check the LED ranges and colours. This saves the lighting to the controller’s flash memory."
 msgstr ""
 
+#: crates/coldplate-engine/src/server/instances.rs
+#: crates/coldplate-ui/src/main.rs
+msgid "Check the OCTO serial number."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/feeds.rs
 msgid "Check the QUADRO sensor number, multiplier and offset."
 msgstr ""
@@ -2440,6 +2449,10 @@ msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "Choose a different preset from 1 to 32 that no local output or aquabus slot uses."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/selection.rs
+msgid "Choose a different primary OCTO first."
 msgstr ""
 
 #: crates/coldplate-proto/src/aquastream_xt/fan_power.rs
@@ -3260,6 +3273,10 @@ msgstr ""
 #. {0} is a version number
 #: crates/coldplate-ui/src/update.rs
 msgid "Coldplate {0} is the newest version."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app.slint
+msgid "Coldplate · OCTO {0}"
 msgstr ""
 
 #. follows "Install the Coldplate udev rule, then try again."
@@ -5519,6 +5536,14 @@ msgstr ""
 msgid "Finish"
 msgstr ""
 
+#: crates/coldplate-engine/src/server.rs
+msgid "Finish any alarm recovery and stop the separate service for this OCTO before switching to it."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/selection.rs
+msgid "Finish the pending save or alarm recovery on this OCTO first."
+msgstr ""
+
 #. label of the LEAKSHIELD's firmware version
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/system-page.slint
@@ -7676,6 +7701,10 @@ msgstr ""
 msgid "Makes an input value in the automation for each part switched on here and links it. The inputs can then be set from overview pages and the tray."
 msgstr ""
 
+#: crates/coldplate-engine/src/server/routing.rs
+msgid "Manage other devices in the main Coldplate window."
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/speed-scale.slint
 msgid "Manual"
@@ -9172,8 +9201,21 @@ msgstr ""
 msgid "Open Project Page"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Open Separately"
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Open Software Sensor"
+msgstr ""
+
+#: crates/coldplate-engine/src/server.rs
+#: crates/coldplate-engine/src/session/requests.rs
+msgid "Open a new connection to use another OCTO."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Open a separate window to use both OCTOs. Each keeps its own profiles, overrides and sensor feeds. Stop the second OCTO on its Service page."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -11359,6 +11401,10 @@ msgstr ""
 msgid "Run time"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Running separately: {0}"
+msgstr ""
+
 #. what an output action does to an input value: {0} is the name of one of the input value's actions
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Runs its action \"{0}\""
@@ -12485,6 +12531,10 @@ msgstr ""
 msgid "Start the Test"
 msgstr ""
 
+#: crates/coldplate-ui/src/client.rs
+msgid "Start the primary Coldplate service first."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Start the service when I log in"
 msgstr ""
@@ -12627,6 +12677,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 msgid "Stop the speed or flow signal"
+msgstr ""
+
+#: crates/coldplate-engine/src/server/instances.rs
+msgid "Stop this OCTO before starting it in safe mode."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
@@ -14693,6 +14747,10 @@ msgstr ""
 msgid "The service could not match a Linux sensor chip to this device. Check the driver and USB connection, then allow a few seconds for the service to scan again."
 msgstr ""
 
+#: crates/coldplate-ui/src/client.rs
+msgid "The service could not open this OCTO separately."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplatectl/src/choose.rs
 msgid "The service could not save the OCTO choice. It will keep trying. Check the event log."
@@ -14829,6 +14887,10 @@ msgstr ""
 #. a line of the event log
 #: crates/coldplate-engine/src/session.rs
 msgid "The service stopped"
+msgstr ""
+
+#: crates/coldplate-engine/src/server/instances.rs
+msgid "The service stopped before the OCTO could be opened."
 msgstr ""
 
 #. printed by coldplatectl pump-mark; {0} says what went wrong
@@ -15273,6 +15335,10 @@ msgstr ""
 msgid "These settings affect the meter’s screen. Coldplate keeps its own units."
 msgstr ""
 
+#: crates/coldplate-engine/src/server/instances.rs
+msgid "These settings belong to another OCTO."
+msgstr ""
+
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "These settings let the pump run lower than it can now."
 msgstr ""
@@ -15350,6 +15416,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplatectl/src/choose.rs
 msgid "This OCTO has not been chosen for the computer's settings. Start without --octo and choose it on the Service page."
+msgstr ""
+
+#: crates/coldplate-engine/src/server/instances.rs
+msgid "This OCTO is already in use."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller.rs
@@ -15771,6 +15841,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "This unused slot holds other settings. Coldplate leaves it unchanged."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "This window controls only this OCTO. Closing it leaves the service running. Stop it here to prevent it from starting again with Coldplate."
 msgstr ""
 
 #. {0} is the number of a pump output on the OCTO
@@ -16991,7 +17065,7 @@ msgid "Wait for a new reading and try again."
 msgstr ""
 
 #: crates/coldplate-engine/src/quadro.rs
-#: crates/coldplate-engine/src/server.rs
+#: crates/coldplate-engine/src/server/routing.rs
 msgid "Wait for live readings from this QUADRO and try again."
 msgstr ""
 
@@ -17005,6 +17079,7 @@ msgid "Wait for the D5 NEXT to finish starting."
 msgstr ""
 
 #: crates/coldplate-engine/src/server.rs
+#: crates/coldplate-engine/src/server/instances.rs
 msgid "Wait for the OCTO list to settle and check the connection again."
 msgstr ""
 

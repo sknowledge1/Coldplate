@@ -1,8 +1,6 @@
 mod change;
 
-use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
@@ -16,6 +14,7 @@ use coldplate_proto::aquastream_xt::{Settings, Status, USB_PRODUCT_ID};
 
 use crate::feature_status::Worker;
 use crate::readings::{Source, SpeedInput, serial_id};
+use crate::reviews::{Devices, Operation};
 use crate::usb_readings::{self, Report, STALE};
 
 impl Report for Status {
@@ -156,22 +155,40 @@ impl Watch {
 }
 
 struct SettingsRead {
-    client: Option<u64>,
-    serial: String,
-    query: u32,
-    found: Found,
-    writing: bool,
     answer: Receiver<change::Answer>,
     since: Instant,
 }
 
 const WRITE_WAIT: Duration = Duration::from_secs(30);
 
+fn failed(writing: bool) -> Failure {
+    if writing {
+        Failure::Unconfirmed(unconfirmed())
+    } else {
+        Failure::Refused(tr(
+            "The aquastream XT connection changed during the read. Read again.",
+        ))
+    }
+}
+
+impl SettingsRead {
+    fn poll(&mut self, now: Instant, writing: bool) -> Option<change::Answer> {
+        let waited = now.saturating_duration_since(self.since);
+        Some(match self.answer.try_recv() {
+            Ok(reply) => reply,
+            Err(TryRecvError::Disconnected) => Err(failed(writing)),
+            Err(TryRecvError::Empty) if writing && waited > WRITE_WAIT => Err(failed(true)),
+            Err(TryRecvError::Empty) if !writing && waited > STALE => Err(Failure::Refused(tr(
+                "The aquastream XT did not answer. Read again.",
+            ))),
+            Err(TryRecvError::Empty) => return None,
+        })
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct SettingsReads {
-    reads: Vec<SettingsRead>,
-    reviews: BTreeMap<(u64, String), (u32, Settings, Found)>,
-    awake: Arc<()>,
+    reads: Devices<Settings, SettingsRead>,
 }
 
 fn stale_review() -> String {
@@ -181,6 +198,10 @@ fn stale_review() -> String {
 }
 
 impl SettingsReads {
+    pub fn look(&mut self, nodes: &[Found]) {
+        self.reads.look::<Status>(nodes);
+    }
+
     #[expect(
         clippy::too_many_arguments,
         reason = "the request's fields plus the service state a read or write needs"
@@ -200,20 +221,6 @@ impl SettingsReads {
                 "To read the aquastream XT, turn on “Mainboard and other sensor chips” on the Service page.",
             ));
         }
-        if edit.is_none()
-            && let Some(read) = self
-                .reads
-                .iter_mut()
-                .find(|read| read.serial == serial && !read.writing && read.client == Some(client))
-        {
-            read.query = query;
-            return Ok(());
-        }
-        if self.reads.iter().any(|read| {
-            read.serial == serial && (read.writing || edit.is_some() || read.client == Some(client))
-        }) {
-            return Err(tr("Waiting for the previous aquastream XT read to finish."));
-        }
         let problem = watch.problem(serial);
         let reader = watch
             .readers
@@ -226,118 +233,84 @@ impl SettingsReads {
                     problem
                 }
             })?;
-        let found = reader.found.clone();
-        let dir = folder(before_write, serial);
-        let (reply, answer) = mpsc::sync_channel(1);
-        let task = if let Some(edit) = edit {
-            let (_, reviewed, _) = self
-                .reviews
-                .remove(&(client, serial.to_owned()))
-                .filter(|(read, _, seen)| *read == edit.read() && *seen == found)
-                .ok_or_else(stale_review)?;
-            let after = edit.after(&reviewed, &dir)?;
-            self.reviews.retain(|(_, s), _| s != serial);
-            change::write(
-                found.clone(),
-                dir,
-                reviewed,
-                after,
-                Arc::downgrade(&self.awake),
-                reply,
-            )
-        } else {
-            change::read(dir, reply)
-        };
-        if let Some(worker) = reader.input.as_mut() {
-            worker.queue(task);
-        }
-        self.reads.push(SettingsRead {
-            client: Some(client),
-            serial: serial.to_owned(),
+        let Some(mut request) = self.reads.request(
+            client,
+            reader.found.clone(),
             query,
-            found,
-            writing: edit.is_some(),
-            answer,
-            since: Instant::now(),
-        });
-        Ok(())
+            Operation::settings(edit.is_some()),
+            || tr("Waiting for the previous aquastream XT read to finish."),
+        )?
+        else {
+            return Ok(());
+        };
+        let dir = folder(before_write, serial);
+        let write = if let Some(edit) = edit {
+            let (_, reviewed) = request.review(edit.read()).ok_or_else(stale_review)?;
+            let after = edit.after(&reviewed, &dir)?;
+            Some((reviewed, after))
+        } else {
+            None
+        };
+        request.start(|found, awake| {
+            let worker = reader.input.as_mut().ok_or_else(stale_review)?;
+            let (reply, answer) = mpsc::sync_channel(1);
+            let task = match write {
+                Some((reviewed, after)) => change::write(found, dir, reviewed, after, awake, reply),
+                None => change::read(dir, reply),
+            };
+            worker.queue(task);
+            Ok(SettingsRead {
+                answer,
+                since: Instant::now(),
+            })
+        })
     }
 
     pub fn left(&mut self, client: u64) {
-        self.reviews.retain(|(id, _), _| *id != client);
-        self.reads
-            .retain(|read| read.writing || read.client != Some(client));
-        for read in &mut self.reads {
-            if read.client == Some(client) {
-                read.client = None;
-            }
-        }
+        self.reads.left(client);
     }
 
     pub fn invalidate(&mut self) {
-        self.awake = Arc::new(());
-        self.reviews.clear();
+        self.reads.invalidate();
     }
 
     pub fn finish(&mut self, watch: &mut Watch) {
         for worker in watch.readers.values_mut().filter_map(|r| r.input.as_mut()) {
             worker.forget_tasks();
         }
-        for read in self.reads.drain(..).filter(|read| read.writing) {
+        for read in self.reads.writes() {
             let _ = read.answer.recv_timeout(WRITE_WAIT);
         }
     }
 
     pub fn answers(&mut self, now: Instant) -> Vec<(u64, Event)> {
         let mut done = Vec::new();
-        let reviews = &mut self.reviews;
-        self.reads.retain(|read| {
-            let waited = now.saturating_duration_since(read.since);
-            let result = match read.answer.try_recv() {
-                Ok(reply) => reply,
-                Err(TryRecvError::Disconnected) if read.writing => {
-                    Err(Failure::Unconfirmed(unconfirmed()))
-                }
-                Err(TryRecvError::Disconnected) => Err(Failure::Refused(tr(
-                    "The aquastream XT connection changed during the read. Read again.",
-                ))),
-                Err(TryRecvError::Empty) if read.writing && waited > WRITE_WAIT => {
-                    Err(Failure::Unconfirmed(unconfirmed()))
-                }
-                Err(TryRecvError::Empty) if !read.writing && waited > STALE => Err(
-                    Failure::Refused(tr("The aquastream XT did not answer. Read again.")),
-                ),
-                Err(TryRecvError::Empty) => return true,
-            };
-            let Some(client) = read.client else {
-                return false;
-            };
-            let (report, (undo, original)) = match result {
-                Ok((bytes, offers)) => match Settings::parse(&bytes) {
-                    Ok(settings) => {
-                        let report = hex::encode(settings.report());
-                        reviews.insert(
-                            (client, read.serial.clone()),
-                            (read.query, settings, read.found.clone()),
-                        );
-                        (Ok(report), offers)
-                    }
-                    Err(error) => (Err(error.to_string()), (None, None)),
-                },
-                Err(failure) => (Err(failure.message()), (None, None)),
-            };
-            done.push((
-                client,
-                Event::AquastreamXtSettings {
-                    serial: read.serial.clone(),
-                    query: read.query,
-                    undo,
-                    original,
-                    report,
-                },
-            ));
-            false
-        });
+        self.reads.poll(
+            |read, writing| read.poll(now, writing),
+            failed,
+            |serial, client, query, result| {
+                let (report, (undo, original), snapshot) = match result {
+                    Ok((bytes, offers)) => match Settings::parse(bytes) {
+                        Ok(settings) => {
+                            (Ok(hex::encode(settings.report())), *offers, Some(settings))
+                        }
+                        Err(error) => (Err(error.to_string()), (None, None), None),
+                    },
+                    Err(failure) => (Err(failure.clone().message()), (None, None), None),
+                };
+                done.push((
+                    client,
+                    Event::AquastreamXtSettings {
+                        serial: serial.to_owned(),
+                        query,
+                        undo,
+                        original,
+                        report,
+                    },
+                ));
+                snapshot
+            },
+        );
         done
     }
 }

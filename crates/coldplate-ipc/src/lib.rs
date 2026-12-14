@@ -56,6 +56,10 @@ pub use play::{
 )]
 pub enum Request {
     Subscribe,
+    OpenOcto {
+        serial: String,
+        safe_mode: bool,
+    },
     UseOcto {
         connection: u64,
         serial: Option<String>,
@@ -446,7 +450,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 59;
+pub const PROTOCOL: u32 = 60;
+pub const OCTO_INSTANCE_SINCE: u32 = 60;
 pub const QUADRO_EFFECT_SLOTS_SINCE: u32 = 59;
 pub const OCTO_OPEN_SWITCH_SINCE: u32 = 58;
 pub const D5_NEXT_PUMP_SINCE: u32 = 57;
