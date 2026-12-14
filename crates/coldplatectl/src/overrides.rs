@@ -398,7 +398,7 @@ mod tests {
     use coldplate_proto::octo::{FanMode, NameSlot, override_packet};
 
     use super::*;
-    use crate::tests::{blank_names, blank_settings, pumps_from};
+    use crate::pumps::tests::{blank_names, blank_settings, pumps_from};
     use crate::{Cli, Command, Parser};
 
     struct StandIn {
@@ -751,12 +751,12 @@ mod tests {
     #[test]
     fn clippy_refuses_each_listed_write_of_the_cli() {
         let named: BTreeSet<String> = refused! {
-            crate::OctoGuard => save;
+            crate::octo::OctoGuard => save;
             dyn crate::overrides::Port => send;
         }
         .into_iter()
         .chain(refused!(fn
-            crate::finish_write,
+            crate::octo::finish_write,
             crate::overrides::restore as fn(&mut crate::overrides::Direct, &_, &_) -> _,
             crate::quadro::finish_write,
             crate::quadro::write_checked
