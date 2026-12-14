@@ -401,6 +401,11 @@ export struct FarbwerkSetup {
     position: FarbwerkPosition,
     shared: string,
     copy-sources: [string],
+    locked: bool,
+    slot-controller: int,
+    can-duplicate: bool,
+    can-remove: bool,
+    slot-note: string,
     current: QuadroLight,
     brightness: int,
     fields: [PropRow],
@@ -914,11 +919,14 @@ export global App {
     callback apply-quadro-address(review: FlowAddress);
     in property <bool> can-edit-farbwerk;
     in property <bool> can-edit-farbwerk-offsets;
+    in property <bool> can-edit-farbwerk-slots;
     in property <FarbwerkSetup> farbwerk;
     callback read-farbwerk();
     callback edit-farbwerk(key: string, value: string);
     callback place-farbwerk(start: FarbwerkPosition, strip: int, first: int);
     callback copy-farbwerk-effect(session: int, index: int);
+    callback duplicate-farbwerk(session: int, controller: int);
+    callback remove-farbwerk(session: int, controller: int);
     callback restore-farbwerk(previous: bool);
     callback apply-farbwerk();
     callback preview-farbwerk-page(view: DeviceView);
