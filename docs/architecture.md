@@ -255,13 +255,19 @@ interface reads at most once per second and discards late results.
 Each [aquaero listener](../crates/coldplate-engine/src/aquaero.rs) checks
 the serial, port and status interface before and after opening. Each retries
 independently. `host/aquaero-usb/<id>/` follows one serial. Edits and
-`host/aquaero/` follow the lowest serial with a node on interface 2.
-An ambiguous choice blocks both. Both IDs share the speed scale for each fan or aquabus pump.
+`host/aquaero/` follow the serial in `[service] aquaero`. The service stamps
+it the first time a lone unit reports. With several units and no stamp, none
+is followed. An ambiguous choice blocks both. Both IDs share the speed scale for each fan or aquabus pump.
 A fresh report gives the selected unit’s `aquaero` status and
 `aquaero-source` prefix. Others use `aquaero-monitor` and give older
 windows an update hint in `reading`. On those units `aquaero-read-only`
 allows settings reads. The service keeps no edit review for them.
 A change of role invalidates pending reads and reviews on both units.
+
+| aquaero choice | Service response |
+|---|---|
+| `follow-aquaero` | Checks the previous choice. Needs one live unit with that serial and no running settings job. Saves before switching. |
+| `set-service` | Keeps the saved serial, so an older window cannot clear it. |
 
 Match history by ID and leave new columns empty. Clear the shared history
 and speed scale links when the selected controller changes.

@@ -142,6 +142,9 @@ export global App {
     callback review-aquaero-controller(number: int, value: string) -> string;
     callback review-aquaero-point(curve: int, point: int, temperature: bool, value: string) -> string;
     callback apply-aquaero(fan-only: bool);
+    in property <bool> can-follow-aquaero;
+    in property <string> aquaero-followed;
+    callback follow-aquaero(serial: string);
     in property <bool> can-read-d5;
     in property <D5Setup> d5-setup;
     callback read-d5();

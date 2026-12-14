@@ -14,6 +14,8 @@ use coldplate_proto::aquaero::{
 use slint::{ComponentHandle, SharedString};
 
 use super::{Awaiting, Controller};
+
+mod follow;
 use crate::{
     App, AquaeroCurve, AquaeroDestinations, AquaeroPointOptions, AquaeroRow, AquaeroSetup,
     DeviceView, OtherDevice, PlotPoint,

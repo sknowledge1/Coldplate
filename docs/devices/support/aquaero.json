@@ -12,6 +12,10 @@
       "result": "With a simulated 5 and 6, the CLI read each by serial in both discovery orders. It refused ambiguous choices and discarded results when the selected device changed. We checked serial masking in both reports. No hardware test."
     },
     {
+      "part": "aquaero followed unit",
+      "result": "Session tests checked the first stamp, that an older window keeps the choice, and refusals of stale, offline and unchanged choices. The demo switched the followed unit under Device Details. With a simulated older service, the window hid the choice and kept the older texts. No hardware test."
+    },
+    {
       "part": "aquaero overview",
       "result": "A simulated 5 and 6 each reported 130 temperature, flow and fan readings in both discovery orders. Stopping either stream cleared only its values. Unplugging the selected unit cleared shared history. The other unit kept its own history and a QUADRO kept all 48 columns. Fan cards used the selected controller’s readings and kept their titles when offline. No hardware test."
     },

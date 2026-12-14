@@ -33,7 +33,7 @@ sudo packaging/udev/install-udev-rule.sh --group coldplate
 | Controller | Which device is in use |
 |---|---|
 | OCTO | The service remembers the primary OCTO across restarts. On first use it picks a single verified controller. On upgrade it follows a single known serial. If it cannot save that first choice, it keeps controlling the same OCTO and retries. If the choice is unclear, open **Service** or run `coldplatectl octo`. Direct writes need a single OCTO. |
-| aquaero 5 or 6 | Monitor several controllers at once. Each needs a unique serial and USB interface 2. Coded readings go blank when that unit stops reporting. Edits and the folder without a code follow the lowest serial with a node on interface 2. Unplugging a unit can change that choice. A blank or ambiguous serial there blocks both. Update the window first. Older windows can misread differences in °F. |
+| aquaero 5 or 6 | Monitor several controllers at once. Each needs a unique serial and USB interface 2. Coded readings go blank when that unit stops reporting. Edits and the folder without a code follow the unit chosen under **Device Details**. A lone unit is chosen when it first reports. Unplugging the chosen unit keeps the choice. A blank or ambiguous serial there blocks both. Update the window first. Older windows can misread differences in °F. |
 | Other devices | Match the sidebar code under **This computer** for pages, logs and automation. Linux readings under **Mainboard** have separate IDs. Without a serial, a page can follow the USB port. |
 
 ## Running alongside other fan programs

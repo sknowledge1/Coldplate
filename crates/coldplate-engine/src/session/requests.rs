@@ -232,6 +232,7 @@ impl Session {
 
     fn set_service(&mut self, mut settings: ServiceSettings) -> Outcome {
         settings.octo.clone_from(&self.config.service.octo);
+        settings.aquaero.clone_from(&self.config.service.aquaero);
         if !i18n::languages()
             .iter()
             .any(|language| language.code == settings.language)
@@ -630,6 +631,9 @@ impl Session {
                 port,
                 now,
             ),
+            Request::FollowAquaero { serial, replacing } => {
+                self.follow_aquaero(serial, replacing.as_deref())
+            }
             Request::SetService { settings } => self.set_service(settings),
             Request::SetSpeedScale { key, action } => self.set_speed_scale(key, action),
             Request::MarkPump { fan, pump } => self.mark_pump(fan, pump),

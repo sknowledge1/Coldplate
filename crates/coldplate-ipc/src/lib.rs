@@ -50,7 +50,7 @@ pub use play::{
 
 include!(concat!(env!("OUT_DIR"), "/messages.rs"));
 
-pub const PROTOCOL: u32 = 60;
+pub const PROTOCOL: u32 = 61;
 pub const CHANGED_NOTICE_SINCE: u32 = 54;
 pub const SPEED_SCALES_SINCE: u32 = 16;
 pub const HOME_CONTROL_SINCE: u32 = 7;
@@ -303,6 +303,8 @@ pub enum ExportFormat {
 pub struct ServiceSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub octo: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aquaero: Option<String>,
     pub monitor: Monitor,
     pub modules: Modules,
     pub maintenance: bool,
@@ -350,6 +352,7 @@ impl Default for ServiceSettings {
     fn default() -> Self {
         Self {
             octo: None,
+            aquaero: None,
             monitor: Monitor::default(),
             modules: Modules::default(),
             maintenance: false,

@@ -2,6 +2,7 @@ mod aquastream_xt;
 mod controller;
 mod d5next;
 mod farbwerk;
+mod follow;
 mod highflow;
 
 use std::collections::HashSet;
@@ -1934,6 +1935,9 @@ impl Device {
                 .expect("the made-up device answers");
         }
         session.set_seen(other_devices(&aquaero, controllers, monitor));
+        if aquaero == State::Reading {
+            session.stamp_aquaero(AQUAERO_SERIAL);
+        }
         if matches!(aquaero, State::NoInterface | State::Failed(_)) {
             session.note(&aquaero.text());
         }
@@ -2010,6 +2014,7 @@ impl Device {
             self.session.monitor(),
         );
         devices[0].leak_feed = self.leak_feed.state();
+        follow::mark(&mut devices, self.session.followed_aquaero());
         if self.reversed {
             let start = if self.controllers.pair() { 3 } else { 2 };
             devices[start..start + self.quadros.len()].reverse();
@@ -2272,11 +2277,16 @@ impl Device {
         } = request
         {
             let serial = serial.clone();
-            let result = if serial == AQUAERO_5_SERIAL
+            let read = matches!(request, Request::ReadAquaeroSettings { .. });
+            let followed = self.session.followed_aquaero().map(str::to_owned);
+            let result = if let Some(problem) = follow::refused(followed.as_deref(), &serial, read)
+            {
+                Err(problem)
+            } else if serial == AQUAERO_5_SERIAL
                 && self.session.monitor().aquaero
                 && let Some(settings) = &self.aquaero_5_setup
             {
-                if matches!(request, Request::ReadAquaeroSettings { .. }) {
+                if read {
                     Ok(settings.clone())
                 } else {
                     Err(tr("Coldplate can only read these aquaero settings."))
@@ -2310,6 +2320,7 @@ impl Device {
             } else {
                 Ok(self.aquaero_snapshot())
             };
+            let result = follow::shown(followed.as_deref(), &serial, result);
             if serial == AQUAERO_SERIAL {
                 self.aquaero_read = result.is_ok().then_some(query);
             }
@@ -2504,6 +2515,7 @@ impl Device {
         }
         let monitoring_quadro = self.session.monitor().quadro;
         let choosing = matches!(request, Request::RememberOcto { .. });
+        let following = matches!(request, Request::FollowAquaero { .. });
         let port = self
             .session
             .has_device()
@@ -2529,6 +2541,10 @@ impl Device {
             for device in &mut self.quadros {
                 device.restart();
             }
+        }
+        if following && matches!(outcome.reply.as_slice(), [Event::Done]) {
+            let seen = self.seen();
+            outcome.broadcast.extend(self.session.set_seen(seen));
         }
         let mut events = outcome.broadcast;
         events.extend(outcome.reply);

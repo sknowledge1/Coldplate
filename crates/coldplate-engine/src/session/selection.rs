@@ -538,3 +538,66 @@ fn held_text(held: &[Override; OVERRIDE_CHANNELS]) -> String {
     }
     parts.join("; ")
 }
+
+impl Session {
+    pub fn followed_aquaero(&self) -> Option<&str> {
+        self.config.service.aquaero.as_deref()
+    }
+
+    fn store_aquaero(&mut self, serial: &str) -> Result<(), String> {
+        if let Some(path) = self.config_path.as_deref() {
+            Config::save_aquaero(path, self.config.service.aquaero.as_deref(), serial).map_err(
+                |error| {
+                    coldplate_ipc::i18n::trf("Cannot save {0}: {1}", &[&path.display(), &error])
+                },
+            )?;
+        }
+        self.config.service.aquaero = Some(serial.to_owned());
+        self.aquaero_unsaved = false;
+        Ok(())
+    }
+
+    pub fn stamp_aquaero(&mut self, serial: &str) -> Option<Event> {
+        if self.config.service.aquaero.is_some() {
+            return None;
+        }
+        match self.store_aquaero(serial) {
+            Ok(()) => Some(self.service_event()),
+            Err(message) => {
+                if !std::mem::replace(&mut self.aquaero_unsaved, true) {
+                    self.note(&message);
+                }
+                None
+            }
+        }
+    }
+
+    pub(super) fn follow_aquaero(&mut self, serial: String, replacing: Option<&str>) -> Outcome {
+        if replacing != self.config.service.aquaero.as_deref() {
+            return Outcome::failed(tr(
+                "Another aquaero was chosen in the meantime. Check Device Details and try again.",
+            ));
+        }
+        if Some(serial.as_str()) == replacing {
+            return Outcome::failed(tr("Coldplate already follows that aquaero."));
+        }
+        let mut matching = self.seen.iter().filter(|d| {
+            d.product == coldplate_proto::aquaero::USB_PRODUCT_ID && d.serial == serial
+        });
+        let live = matching.next().is_some_and(|d| {
+            !d.unreachable && (d.aquaero.is_some() || d.aquaero_monitor.is_some())
+        });
+        if serial.trim().is_empty() || !live || matching.next().is_some() {
+            return Outcome::failed(tr(
+                "Wait for live readings from the chosen aquaero and try again.",
+            ));
+        }
+        if let Err(message) = self.store_aquaero(&serial) {
+            return Outcome::failed(message);
+        }
+        self.note(&tr(
+            "Readings, pages and edits that name no aquaero now follow the chosen one.",
+        ));
+        Outcome::done(vec![self.service_event()])
+    }
+}

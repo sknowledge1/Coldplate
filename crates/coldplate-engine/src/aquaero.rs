@@ -337,6 +337,7 @@ pub struct Watch {
     primary: Option<String>,
     missing: BTreeMap<String, State>,
     settings: Requests<SettingsRead>,
+    remembered: Option<String>,
 }
 
 fn reachable(found: &hidraw::Found) -> bool {
@@ -368,14 +369,20 @@ fn identifiable(nodes: &[hidraw::Found], found: &hidraw::Found) -> bool {
         })
 }
 
-fn selected(nodes: &[hidraw::Found]) -> Result<&hidraw::Found, State> {
-    let first = nodes
-        .iter()
-        .filter(|f| reachable(f))
-        .min_by_key(|f| &f.serial)
-        .ok_or(State::NoInterface)?;
-    identifiable(nodes, first)
-        .then_some(first)
+fn selected<'a>(
+    nodes: &'a [hidraw::Found],
+    remembered: Option<&str>,
+) -> Result<&'a hidraw::Found, State> {
+    let mut units = nodes.iter().filter(|f| reachable(f));
+    let chosen = match remembered {
+        Some(serial) => units.find(|f| f.serial == serial),
+        None => units
+            .next()
+            .filter(|first| units.all(|other| other.serial == first.serial)),
+    }
+    .ok_or(State::NoInterface)?;
+    identifiable(nodes, chosen)
+        .then_some(chosen)
         .ok_or(State::Ambiguous)
 }
 
@@ -523,8 +530,15 @@ impl Shown {
 }
 
 impl Watch {
-    pub fn look(&mut self, nodes: &[hidraw::Found], devices: &[hidraw::Found], on: bool) -> bool {
-        let primary = on.then(|| selected(nodes).ok()).flatten();
+    pub fn look(
+        &mut self,
+        nodes: &[hidraw::Found],
+        devices: &[hidraw::Found],
+        on: bool,
+        remembered: Option<&str>,
+    ) -> bool {
+        self.remembered = remembered.map(str::to_owned);
+        let primary = on.then(|| selected(nodes, remembered).ok()).flatten();
         let current = self.primary.as_ref().and_then(|s| self.followed.get(s));
         let changed = current.map(|f| &f.found) != primary;
         if changed {
@@ -610,6 +624,12 @@ impl Watch {
         self.primary.as_deref()
     }
 
+    pub(crate) fn busy(&self) -> bool {
+        self.primary
+            .as_ref()
+            .is_some_and(|serial| self.settings.busy(serial))
+    }
+
     pub(crate) fn sensors(&self) -> impl Iterator<Item = HostSensorInfo> + '_ {
         let shared = self
             .primary
@@ -646,5 +666,51 @@ impl Watch {
             followed.checked = None;
             followed.since = Instant::now();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn unit(serial: &str, port: &str) -> hidraw::Found {
+        hidraw::Found {
+            product_id: USB_PRODUCT_ID,
+            name: "aquaero".into(),
+            serial: serial.into(),
+            driver: String::new(),
+            node: Some(format!("/dev/hidraw-{port}").into()),
+            hid: format!("{port}-2").into(),
+            usb_interface: format!("{port}:1.2"),
+        }
+    }
+
+    #[test]
+    fn readings_and_edits_without_a_code_stay_on_the_remembered_aquaero() {
+        let first = unit("20000-00002", "1-1");
+        let lower = unit("10000-00001", "1-2");
+        let remembered = Some(first.serial.as_str());
+        let alone = [first.clone()];
+        let pair = [first.clone(), lower.clone()];
+        let reversed = [lower.clone(), first.clone()];
+        assert_eq!(selected(&alone, None), Ok(&alone[0]));
+        assert!(selected(&pair, None).is_err());
+        assert_eq!(selected(&pair, remembered), Ok(&pair[0]));
+        assert_eq!(selected(&reversed, remembered), Ok(&reversed[1]));
+        assert!(selected(std::slice::from_ref(&lower), remembered).is_err());
+
+        let mut watch = Watch::default();
+        assert!(watch.look(&alone, &[], true, remembered));
+        assert_eq!(watch.serial(), remembered);
+        watch.look(&reversed, &[], true, remembered);
+        assert_eq!(watch.serial(), remembered);
+        assert!(watch.look(std::slice::from_ref(&lower), &[], true, remembered));
+        assert_eq!(watch.serial(), None);
+        watch.look(&reversed, &[], true, None);
+        assert_eq!(watch.serial(), None);
+        watch.look(std::slice::from_ref(&lower), &[], true, None);
+        assert_eq!(watch.serial(), Some(lower.serial.as_str()));
+        watch.look(&reversed, &[], false, remembered);
+        assert_eq!(watch.serial(), None);
     }
 }

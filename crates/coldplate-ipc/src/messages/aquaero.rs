@@ -1,3 +1,4 @@
+pub const AQUAERO_FOLLOW_SINCE: u32 = 61;
 pub const AQUAERO_FIRST_POINT_SINCE: u32 = 52;
 pub const AQUAERO_SHARED_ASSIGNMENT_SINCE: u32 = 41;
 pub const AQUAERO_ASSIGNMENT_SINCE: u32 = 40;
@@ -13,6 +14,10 @@ pub const AQUAERO_MODE_SINCE: u32 = 31;
 pub const AQUAERO_SETTINGS_SINCE: u32 = 30;
 
 enum Request {
+    FollowAquaero {
+        serial: String,
+        replacing: Option<String>,
+    },
     ReadAquaeroSettings {
         serial: String,
         query: u32,

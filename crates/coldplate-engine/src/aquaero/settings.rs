@@ -7,7 +7,7 @@ use std::time::Duration;
 use coldplate_device::aquaero::Aquaero;
 use coldplate_device::hidraw;
 use coldplate_ipc::aquaero::{Snapshot, check_status};
-use coldplate_ipc::i18n::tr;
+use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{AquaeroStatus, Event, Request};
 use coldplate_proto::aquaero::{
     Readings, SETTINGS_REPORT_LEN, Settings, SettingsError, Status, USB_VENDOR_ID, check_writable,
@@ -33,24 +33,22 @@ pub(super) enum Access {
 }
 
 impl Access {
-    fn matches(self, found: &hidraw::Found) -> bool {
-        hidraw::nodes(USB_VENDOR_ID).is_ok_and(|nodes| {
-            let primary = selected(&nodes) == Ok(found);
-            match self {
-                Self::Primary => primary,
-                Self::ReadOnly => !primary && nodes.contains(found) && identifiable(&nodes, found),
-            }
+    fn matches(self, found: &hidraw::Found, remembered: Option<&str>) -> bool {
+        hidraw::nodes(USB_VENDOR_ID).is_ok_and(|nodes| match self {
+            Self::Primary => selected(&nodes, remembered) == Ok(found),
+            Self::ReadOnly => nodes.contains(found) && identifiable(&nodes, found),
         })
     }
 }
 
 fn check_connection(
     access: Access,
+    remembered: Option<&str>,
     found: &hidraw::Found,
     latest: &Latest,
     connection: &Arc<RandomState>,
 ) -> Result<[Option<i16>; 8], String> {
-    if !access.matches(found) {
+    if !access.matches(found, remembered) {
         return Err(changed());
     }
     lock(latest)
@@ -165,7 +163,7 @@ impl Watch {
         } else {
             let status = shown.monitor(serial).ok_or_else(changed)?;
             if reviewed.is_some() {
-                return Err(tr("Coldplate can only read these aquaero settings."));
+                return Err(self.read_only());
             }
             (Access::ReadOnly, status)
         };
@@ -211,9 +209,11 @@ impl Watch {
         };
         let folder = edits::folder(folder, serial, status);
         let stop = Arc::clone(stop);
+        let remembered = self.remembered.clone();
         let wrote = write.is_some();
         job.spawn(move |found, writer| {
-            let check = || check_connection(access, &found, &latest, &connection);
+            let check =
+                || check_connection(access, remembered.as_deref(), &found, &latest, &connection);
             check()?;
             let node = found.node.as_ref().ok_or_else(changed)?;
             let mut device = open(node, wrote)?;
@@ -269,6 +269,7 @@ impl Watch {
                             == (read.access == Access::Primary)
                         && check_connection(
                             read.access,
+                            self.remembered.as_deref(),
                             &followed.found,
                             &followed.latest,
                             &read.connection,
@@ -303,5 +304,21 @@ impl Watch {
             }
         }
         answers
+    }
+
+    fn read_only(&self) -> String {
+        match &self.remembered {
+            // i18n: {0} is the USB serial number of the aquaero that edits follow
+            Some(serial) if !self.followed.contains_key(serial) => trf(
+                "Edits follow the aquaero with serial number {0}, which is not connected. To edit this one, choose it under Device Details.",
+                &[serial],
+            ),
+            // i18n: {0} is the USB serial number of the aquaero that edits follow
+            Some(serial) => trf(
+                "Edits follow the aquaero with serial number {0}. To edit this one, choose it under Device Details.",
+                &[serial],
+            ),
+            None => tr("To edit this aquaero, choose it under Device Details."),
+        }
     }
 }

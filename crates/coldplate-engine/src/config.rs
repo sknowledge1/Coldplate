@@ -832,24 +832,46 @@ impl Config {
     }
 
     pub(crate) fn save_octo(path: &Path, previous: Option<&str>, serial: &str) -> io::Result<()> {
+        Self::save_choice(path, "octo", previous, serial, || {
+            coldplate_ipc::i18n::tr(
+                "The saved OCTO choice changed. Restart the service and check it again.",
+            )
+        })
+    }
+
+    pub(crate) fn save_aquaero(
+        path: &Path,
+        previous: Option<&str>,
+        serial: &str,
+    ) -> io::Result<()> {
+        Self::save_choice(path, "aquaero", previous, serial, || {
+            coldplate_ipc::i18n::tr(
+                "The saved aquaero choice changed. Check Device Details and choose again.",
+            )
+        })
+    }
+
+    fn save_choice(
+        path: &Path,
+        key: &str,
+        previous: Option<&str>,
+        serial: &str,
+        message: fn() -> String,
+    ) -> io::Result<()> {
         let mut locked = Locked::open(settings::parent(path))?;
         let mut table = match fs::read_to_string(path) {
             Ok(text) => toml::from_str::<toml::Table>(&text).map_err(io::Error::other)?,
             Err(error) if error.kind() == io::ErrorKind::NotFound => toml::Table::new(),
             Err(error) => return Err(error),
         };
-        let changed = || {
-            io::Error::other(coldplate_ipc::i18n::tr(
-                "The saved OCTO choice changed. Restart the service and check it again.",
-            ))
-        };
+        let changed = || io::Error::other(message());
         let service = table
             .entry("service")
             .or_insert_with(|| toml::Value::Table(toml::Table::new()))
             .as_table_mut()
             .ok_or_else(changed)?;
         let saved = service
-            .get("octo")
+            .get(key)
             .map(|v| v.as_str().ok_or_else(changed))
             .transpose()?;
         if saved == Some(serial) {
@@ -858,7 +880,7 @@ impl Config {
         if saved != previous {
             return Err(changed());
         }
-        service.insert("octo".into(), toml::Value::String(serial.to_owned()));
+        service.insert(key.into(), toml::Value::String(serial.to_owned()));
         let bytes = toml::to_string(&table)
             .map_err(io::Error::other)?
             .into_bytes();
