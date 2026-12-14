@@ -12397,6 +12397,11 @@ msgstr ""
 msgid "Stop Drawing the Wire"
 msgstr ""
 
+#. a button: stop taking a fan output for a pump after the question named what loses protection
+#: crates/coldplate-ui/ui/app.slint
+msgid "Stop Protecting"
+msgstr ""
+
 #: crates/coldplate-ui/ui/leakshield.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Stop Sending"
@@ -12408,6 +12413,11 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "Stop Sharing the Screen"
+msgstr ""
+
+#. the heading of a question before a fan output stops being taken for a pump; what loses protection follows
+#: crates/coldplate-ui/ui/app.slint
+msgid "Stop protecting this output as a pump?"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
@@ -18701,6 +18711,11 @@ msgstr ""
 msgid "{0} for {1} s"
 msgstr ""
 
+#. a line of the question before an output stops being taken for a pump; {0} and {1} are names of fan outputs
+#: crates/coldplate-ui/src/controller/alarms.rs
+msgid "{0} gives its settings to the pump {1}, so it would lose that protection too."
+msgstr ""
+
 #. printed by coldplatectl pump-mark before protection is taken away; {0} and {1} are fans such as fan7 ("Pump")
 #: crates/coldplatectl/src/pump_marks.rs
 msgid "{0} gives its settings to the pump {1}. set, restore --apply and override would no longer leave it alone, unless another of Coldplate's settings files still protects it."
@@ -18912,6 +18927,16 @@ msgstr ""
 #. {0} is the name of a block or the title of its kind, such as "Trend"
 #: crates/coldplate-ui/src/pages/sensor_import.rs
 msgid "{0} works out its result differently in the Windows software over exactly 2 s."
+msgstr ""
+
+#. a line of the question before an output stops being taken for a pump; {0} is the name of a fan output
+#: crates/coldplate-ui/src/controller/alarms.rs
+msgid "{0} would no longer be taken for a pump, so Coldplate would stop protecting it as one."
+msgstr ""
+
+#. a line of the question before an output stops being taken for a pump; {0} and {1} are names of fan outputs
+#: crates/coldplate-ui/src/controller/alarms.rs
+msgid "{0} would no longer be taken for a pump, so Coldplate would stop protecting it as one. The pump {1} still uses its settings."
 msgstr ""
 
 #. printed by coldplatectl pump-mark before protection is taken away; {0} is a fan such as fan7 ("Pump")
