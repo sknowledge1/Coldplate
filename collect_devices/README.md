@@ -1,20 +1,7 @@
 # Coldplate Device Collector
 
-One report covers your connected Aqua Computer devices. Choose one download.
-You can run it without installing Coldplate.
-
-| System | Download | How to start |
-|---|---|---|
-| Windows x64 | [coldplate-collect.exe](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/coldplate-collect.exe) | Double-click the file. |
-| Linux x86-64 | [Coldplate-Collect.AppImage](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/Coldplate-Collect.AppImage) | Allow the file to run in its properties, then open it outside Flatpak. |
-
-1. Choose **Create Report**. The read-only check takes about ten seconds.
-2. Untick any devices you want to leave out. The questions are optional.
-   Choose **Continue**, then **View Full Report**.
-3. Choose **Save As…** to keep a local copy. To share it, choose
-   **Copy Report and Open GitHub**. Paste the text into
-   [one public comment on #68](https://github.com/sknowledge1/Coldplate/issues/68).
-   Check it before choosing **Comment**.
+The collector makes one report of your connected Aqua Computer devices.
+Download and use it in [four steps with pictures](../CONTRIBUTING.md#help-with-a-device).
 
 The collector uploads nothing. It includes models, firmware, readings
 and selected settings where available. It omits serial numbers, custom

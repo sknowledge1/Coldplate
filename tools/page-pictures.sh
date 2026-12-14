@@ -64,6 +64,9 @@ if [[ "$pages" == *other-device* ]]; then
     if [[ "$help" == *"10 high flow USB"* ]]; then
         pages+=" highflow-usb-sensors highflow-usb-details highflow-usb-overview mps-sensors mps-details"
     fi
+    if [[ "$help" == *"18 AMPINEL"* ]]; then
+        pages+=" ampinel-sensors ampinel-details ampinel-overview"
+    fi
     if [[ "$help" == *"9 poweradjust 3"* ]]; then
         pages+=" poweradjust3-sensors poweradjust3-details poweradjust3-overview"
     fi
@@ -127,6 +130,7 @@ for page in $pages; do
         aquaero-pair-outputs) args=(--demo-aquaero pair --page fans --other 3 --size 1350x1060) ;;
         aquaero-pair-controllers) args=(--demo-aquaero pair --page controllers --other 3 --size 1350x1230) ;;
         controllers) page=aquaero-controllers; args=(--page controllers --other 2 --size 1350x1230) ;;
+        aquaero-software-sensors) args=(--page aquaero-software-sensors --other 2 --size 1350x1130) ;;
         targets) page=aquaero-targets; args=(--page targets --other 2 --size 1350x1160) ;;
         aquaero-shared-assignment) args=(--page fans --other 2 --demo-aquaero shared-preset --size 1350x1130) ;;
         aquaero-shared-preset) args=(--page presets --other 2 --demo-aquaero shared-preset --size 1350x1710) ;;
@@ -145,6 +149,9 @@ for page in $pages; do
         highflow-usb-overview) args=(--page overview --other 10 --size 1350x910) ;;
         mps-sensors) args=(--page sensors --other 11 --size 1350x850) ;;
         mps-details) args=(--page system --other 11 --size 1350x980) ;;
+        ampinel-sensors) args=(--page sensors --other 18 --size 1350x850) ;;
+        ampinel-details) args=(--page system --other 18 --size 1350x850) ;;
+        ampinel-overview) args=(--page overview --other 18 --size 1350x910) ;;
         poweradjust3-sensors) args=(--page sensors --other 9 --size 1350x850) ;;
         poweradjust3-details) args=(--page system --other 9 --size 1350x980) ;;
         poweradjust3-overview) args=(--page overview --other 9 --size 1350x910) ;;

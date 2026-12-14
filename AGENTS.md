@@ -11,8 +11,6 @@ another rule fights the task, say so and ask before breaking it.
 
 - Write to a real device only when asked. Before any write, save a
   baseline in `internal_use/`; afterwards restore it byte for byte.
-- Never set a minimum pump speed in a test. Never test on the output that
-  drives a pump.
 - Never run a firmware update or a factory reset.
 - Alarms only on an output nothing depends on. Stop if an alarm changes an
   output.
@@ -98,5 +96,3 @@ calling one done, say which of these it touched.
 - Never write, draft or edit the Flathub manifest, its pull request or
   replies there: Flathub accepts no AI help with them. A person writes
   them.
-- Subagents run at high reasoning effort.
-- A new subagent model holds for subagents started after it.

@@ -10,8 +10,8 @@ use coldplate_ipc::i18n::{self, tr, tr_later, tr_static, trc_static, trf};
 use coldplate_ipc::values::{FanValue, Source, ValueInfo};
 use coldplate_ipc::{ControlKind, InputControl, PageValues, Request, SeenDevice, Unit};
 use coldplate_proto::{
-    aquaero, aquastream, aquastream_xt, d5next, farbwerk_usb, farbwerk360, highflow, highflow_usb,
-    leakshield, octo::Setting, poweradjust3, quadro,
+    ampinel, aquaero, aquastream, aquastream_xt, d5next, farbwerk_usb, farbwerk360, highflow,
+    highflow_usb, leakshield, octo::Setting, poweradjust3, quadro,
 };
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -28,10 +28,10 @@ use crate::pages::drawing::{
 };
 use crate::pages::model::{
     AQUAERO_ROWS, ChartRange, ControlFace, DIAL_SWEEP, Element, Exchange, Handle, Look, NameLook,
-    NumberLook, PageDef, PagesFile, RingLook, StatisticsPlace, Style, ValueLook, starter_aquaero,
-    starter_farbwerk_usb, starter_farbwerk360, starter_flow_meter, starter_high_flow_next,
-    starter_high_flow_next_usb, starter_leakshield, starter_octo, starter_poweradjust3,
-    starter_pump, starter_quadro, whole_degrees,
+    NumberLook, PageDef, PagesFile, RingLook, StatisticsPlace, Style, ValueLook, starter_ampinel,
+    starter_aquaero, starter_farbwerk_usb, starter_farbwerk360, starter_flow_meter,
+    starter_high_flow_next, starter_high_flow_next_usb, starter_leakshield, starter_octo,
+    starter_poweradjust3, starter_pump, starter_quadro, whole_degrees,
 };
 use crate::pages::palette::Colour;
 use crate::pages::render::{self, Shown};
@@ -66,6 +66,7 @@ enum DeviceKind {
     Farbwerk360Linux,
     LinuxMeter,
     Leakshield,
+    Ampinel,
 }
 
 struct Starter {
@@ -131,6 +132,9 @@ impl Starter {
             DeviceKind::Leakshield => ["pressure", "target", "level", "filled"]
                 .iter()
                 .all(|key| has(key, false)),
+            DeviceKind::Ampinel => ["power", "current", "voltage", "hotspot"]
+                .iter()
+                .all(|key| has(key, false)),
         }
     }
 }
@@ -175,6 +179,7 @@ fn device_value(value: &str) -> Option<(&str, &str, &str)> {
             | "highflow-usb"
             | "highflow-next"
             | "leakshield"
+            | "ampinel"
     ) || device.len() != 16
         || !device.bytes().all(|b| b.is_ascii_hexdigit())
     {
@@ -191,11 +196,13 @@ fn device_speed(value: &str) -> Option<String> {
             Some(tr("Fan"))
         }
         ("aquaero-usb", _) => {
-            use coldplate_engine::aquaero::{FanPart, Slot, slot};
-            let Slot::Fan(index, FanPart::Speed) = slot(key)? else {
-                return None;
-            };
-            Some(trf("Fan {0}", &[&(index + 1)]))
+            use coldplate_engine::aquaero::{FanPart, PumpPart, Slot, slot};
+            match slot(key)? {
+                Slot::Fan(index, FanPart::Speed) => Some(trf("Fan {0}", &[&(index + 1)])),
+                // i18n: {0} is the aquabus pump slot on an aquaero
+                Slot::Pump(index, PumpPart::Speed) => Some(trf("Pump {0}", &[&(index + 1)])),
+                _ => None,
+            }
         }
         ("quadro", _) => {
             let number = key.strip_prefix("fan")?.strip_suffix("/speed")?;
@@ -1672,23 +1679,35 @@ impl Controller {
         }
         let label = match (label, family, key) {
             (Some(name), _, _) => name,
+            (None, "ampinel", _) => &coldplate_engine::ampinel::label(key)?,
             (None, "farbwerk360", _) => &coldplate_engine::farbwerk360::label(key)?,
             (None, "highflow-next", _) => &coldplate_engine::highflow_next::label(key)?,
             (None, "aquastreamxt", "pump/max-speed") => &tr("Maximum pump speed"),
             (None, "aquastreamxt", "fan/output") => &tr("Fan output"),
             _ => key,
         };
-        let code = if family == "quadro" {
-            &device[..6]
-        } else if let Some(code) = self.pages.device_codes.get(&format!("{family}/{device}/")) {
-            code
-        } else {
+        let Some(code) = self.device_code(family, device) else {
             return Some(label.to_owned());
         };
         Some(format!("{label} · {code}"))
     }
 
-    fn missing_aquaero_title(&self, id: &str) -> Option<String> {
+    fn device_code<'a>(&'a self, family: &str, device: &'a str) -> Option<&'a str> {
+        if matches!(family, "quadro" | "aquaero-usb") {
+            return Some(&device[..6]);
+        }
+        self.pages
+            .device_codes
+            .get(&format!("{family}/{device}/"))
+            .map(String::as_str)
+    }
+
+    pub(super) fn reading_code<'a>(&'a self, id: &'a str) -> Option<&'a str> {
+        let (family, device, _) = device_value(id)?;
+        self.device_code(family, device)
+    }
+
+    pub(super) fn missing_aquaero_title(&self, id: &str) -> Option<String> {
         id.strip_prefix("host/aquaero-usb/")?;
         self.device_title(id, None)
     }
@@ -1820,15 +1839,18 @@ impl Controller {
         self.pages.requested_overview = Some(OverviewRequest::Place(place));
     }
 
-    pub(super) fn resolve_device_overview(&mut self) {
+    pub(super) fn resolve_device_overview(&mut self) -> bool {
+        let mut coded = false;
         for device in &self.seen {
             if let Some(starter) = self.starter_source(device)
                 && !matches!(starter.kind, DeviceKind::Quadro | DeviceKind::Aquaero)
             {
-                self.pages.device_codes.insert(
-                    starter.prefix,
-                    format!("{:08x}", coldplate_ipc::short_hash(&device.serial)),
-                );
+                let code = format!("{:08x}", coldplate_ipc::short_hash(&device.serial));
+                coded |= self
+                    .pages
+                    .device_codes
+                    .insert(starter.prefix, code)
+                    .is_none();
             }
         }
         if let Some(OverviewRequest::Place(place)) = self.pages.requested_overview
@@ -1839,6 +1861,7 @@ impl Controller {
                 super::settings::device_key(device),
             ));
         }
+        coded
     }
 
     pub(super) fn overview_inventory_changed(&mut self) {
@@ -1897,6 +1920,7 @@ impl Controller {
             leakshield::USB_PRODUCT_ID => {
                 (DeviceSource::leakshield(serial), DeviceKind::Leakshield)
             }
+            ampinel::USB_PRODUCT_ID => (DeviceSource::ampinel(serial), DeviceKind::Ampinel),
             _ => return None,
         };
         Some(Starter {
@@ -1988,6 +2012,9 @@ impl Controller {
             DeviceKind::Leakshield => ["pressure", "target", "minimum", "maximum"]
                 .iter()
                 .all(|key| raw(key).is_some()),
+            DeviceKind::Ampinel => ["power", "current", "voltage"]
+                .iter()
+                .all(|key| raw(key).is_some()),
         }
     }
 
@@ -2021,6 +2048,7 @@ impl Controller {
             DeviceKind::FlowMeter => starter_flow_meter(&prefix, false),
             DeviceKind::Poweradjust3 => starter_poweradjust3(&prefix),
             DeviceKind::Leakshield => starter_leakshield(&prefix),
+            DeviceKind::Ampinel => starter_ampinel(&prefix),
         };
         let name = starter
             .name
@@ -2430,7 +2458,7 @@ impl Controller {
         };
         if matches!(element.look, Look::Fan { .. }) && !self.fan_source(value) {
             self.problem(&tr(
-                "Choose a fan speed from an OCTO, QUADRO, poweradjust 3 or aquaero with a device code, or a pump or fan speed from a D5 NEXT or aquastream.",
+                "Choose a fan speed from an OCTO, QUADRO or poweradjust 3, or a pump or fan speed from a D5 NEXT, aquastream or aquaero. For aquaero, choose a folder with a device code.",
             ));
             return;
         }
@@ -2710,7 +2738,7 @@ impl Controller {
         };
         if matches!(element.look, Look::Fan { .. }) && !self.fan_source(id) {
             self.problem(&tr(
-                "Choose a fan speed from an OCTO, QUADRO, poweradjust 3 or aquaero with a device code, or a pump or fan speed from a D5 NEXT or aquastream.",
+                "Choose a fan speed from an OCTO, QUADRO or poweradjust 3, or a pump or fan speed from a D5 NEXT, aquastream or aquaero. For aquaero, choose a folder with a device code.",
             ));
             return;
         }

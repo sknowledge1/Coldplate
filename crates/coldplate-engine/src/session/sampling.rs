@@ -166,10 +166,12 @@ impl Session {
 
         self.reading = (status.clone(), host.clone());
         let mut events = watched;
+        events.extend(self.retry_octo(now));
         events.extend(self.deliveries());
         if exports_changed {
             events.push(self.exports_event());
         }
+        let profiles_before = self.profile_status();
         events.extend(self.load_start_profile(running, &mut port, now));
         self.note_reads(&status, &host);
         if running.outputs {
@@ -203,6 +205,7 @@ impl Session {
         {
             events.extend(self.pending_device_profiles(port, now));
         }
+        self.tell_profile_status(profiles_before, &mut events);
         if last.is_some_and(|last| time != last.saturating_add(1)) {
             self.break_speed_runs();
         }
@@ -575,7 +578,8 @@ impl Session {
         }
         let any_ran = !due.run.is_empty();
         for (index, value) in due.run {
-            events.extend(self.run_action(index, value, time, lend(port), now));
+            let (ran, _) = self.run_action(index, value, time, lend(port), now);
+            events.extend(ran);
         }
         if any_ran {
             events.push(self.actions_event());

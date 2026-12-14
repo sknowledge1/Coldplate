@@ -12,10 +12,10 @@ use coldplate_ipc::play::is_id;
 use coldplate_ipc::taking;
 use coldplate_ipc::values::{self, STATE_PREFIX, Source};
 use coldplate_ipc::{
-    AccountKind, Action, Deed, DeviceInfo, Event, ExportSet, FanOverride, GlobalProfiles,
-    HostSensorInfo, Hotkey, InputControl, InputValue, LOG_INTERVAL, LOG_KEEP, LogSet, PageValues,
-    Payload, Power, ProblemKind, PumpFloor, Sample, SeenDevice, ServiceSettings, Unit,
-    VirtualSensor, hex,
+    AccountKind, Action, Deed, DeviceInfo, Event, ExportSet, FanOverride, GlobalProfileStatus,
+    GlobalProfiles, HostSensorInfo, Hotkey, InputControl, InputValue, LOG_INTERVAL, LOG_KEEP,
+    LogSet, PageValues, Payload, Power, ProblemKind, PumpFloor, Sample, SeenDevice,
+    ServiceSettings, Unit, VirtualSensor, hex,
 };
 use coldplate_proto::octo::{
     FIRST_STRIP_CHANNEL, Fan, LedController, NameSlot, Names, OVERRIDE_CHANNELS, Override,
@@ -50,6 +50,7 @@ mod saves;
 mod scales;
 mod scheduling;
 mod screen;
+mod selection;
 mod sound;
 mod writes;
 
@@ -134,6 +135,19 @@ impl Outcome {
     }
 }
 
+pub(crate) fn octo_changed_message() -> String {
+    tr(
+        "The OCTO connection changed while this request was waiting. Check the device and try again.",
+    )
+}
+
+#[derive(PartialEq)]
+enum OctoBinding {
+    Waiting,
+    Seen(u64),
+    Refused,
+}
+
 pub struct Session {
     config: Config,
     config_path: Option<PathBuf>,
@@ -146,6 +160,11 @@ pub struct Session {
         coldplate_proto::quadro::SoftwareValues,
     )>,
     device: Option<Device>,
+    octo_changed: Option<Instant>,
+    octo_connection: u64,
+    octo_choice: coldplate_ipc::OctoChoice,
+    octo_retry: Option<Instant>,
+    octo_clients: HashMap<u64, OctoBinding>,
     device_problem: Option<(String, ProblemKind)>,
     problems_noted: HashSet<(PathBuf, std::mem::Discriminant<ProblemKind>)>,
     listening: Listening,
@@ -516,11 +535,16 @@ impl Session {
             old_scale_uses_noted: HashSet::new(),
             page_values: BTreeMap::new(),
             unlisted_old: Vec::new(),
+            octo_choice: selection::initial(&config, &state),
+            octo_retry: None,
             config,
             config_path,
             newer_settings: None,
             folders,
             device: None,
+            octo_changed: None,
+            octo_connection: 0,
+            octo_clients: HashMap::new(),
             history: VecDeque::new(),
             scales: scales::Scales::default(),
             parked_saves: HashMap::new(),
@@ -897,9 +921,22 @@ impl Session {
             return Vec::new();
         }
         self.seen = seen;
-        vec![Event::Devices {
+        let mut events = vec![Event::Devices {
             devices: self.seen.clone(),
-        }]
+        }];
+        if self.octo_choice.selected.is_none()
+            && !self.octo_choice.needs_choice
+            && self
+                .seen
+                .iter()
+                .filter(|d| d.product == coldplate_proto::octo::USB_PRODUCT_ID)
+                .count()
+                > 1
+        {
+            self.octo_choice.needs_choice = true;
+            events.push(self.service_event());
+        }
+        events
     }
 
     pub fn sees(&self, product: u16) -> bool {
@@ -1078,6 +1115,29 @@ impl Session {
         }
     }
 
+    fn profile_status(&self) -> GlobalProfileStatus {
+        let disabled = !self.config.service.running().profiles;
+        GlobalProfileStatus {
+            choosing: !disabled
+                && self.active_profile == 0
+                && (self.start_profile.is_some() || self.config.play.profiles.automatic),
+            waiting_for_octo: !self.pending_profiles.is_empty(),
+            disabled,
+        }
+    }
+
+    fn tell_profile_status(&self, before: GlobalProfileStatus, events: &mut Vec<Event>) {
+        if let Some(Event::GlobalProfiles { status, .. }) = events
+            .iter_mut()
+            .rev()
+            .find(|event| matches!(event, Event::GlobalProfiles { .. }))
+        {
+            *status = self.profile_status();
+        } else if before != self.profile_status() {
+            events.push(self.global_profiles_event());
+        }
+    }
+
     fn hotkeys_event(&self) -> Event {
         Event::Hotkeys {
             hotkeys: self.config.play.hotkeys.clone(),
@@ -1085,9 +1145,10 @@ impl Session {
         }
     }
 
-    fn service_event(&self) -> Event {
+    pub(crate) fn service_event(&self) -> Event {
         Event::Service {
             settings: self.config.service.clone(),
+            octo: Some(Box::new(self.reviewed_choice())),
             shutdowns: self.state.stored.shutdown_times.clone(),
         }
     }
@@ -1260,6 +1321,7 @@ impl Session {
     }
 
     pub fn left(&mut self, client: u64) {
+        self.octo_clients.remove(&client);
         self.reads.left(client);
         if self.page_values.remove(&client).is_some() {
             self.rediscover |= self.old_scale_listing_changes();
@@ -1529,21 +1591,20 @@ impl Session {
         Outcome::done(events)
     }
 
-    fn deeds_ok(deeds: &[Deed], profiles: &GlobalProfiles, for_hotkey: bool) -> bool {
-        deeds.len() <= MOST_DEEDS
-            && deeds.iter().all(|deed| match deed {
-                Deed::GlobalProfile { profile } => for_hotkey && profiles.has(*profile),
-                Deed::DeviceProfile { profile, serial } => {
-                    !for_hotkey
-                        && (1..=PROFILE_COUNT).contains(profile)
-                        && (serial.is_empty() || is_id(serial))
-                }
-                Deed::Press { input, control } => input.len() <= 32 && control.len() <= 32,
-                Deed::DesktopPage { page } => page.chars().count() <= MOST_NAME_LEN,
-                Deed::ShowPage { page } => {
-                    !for_hotkey && !page.is_empty() && page.chars().count() <= MOST_NAME_LEN
-                }
-            })
+    fn deed_ok(deed: &Deed, profiles: &GlobalProfiles, for_hotkey: bool) -> bool {
+        match deed {
+            Deed::GlobalProfile { profile } => for_hotkey && profiles.has(*profile),
+            Deed::DeviceProfile { profile, serial } => {
+                !for_hotkey
+                    && (1..=PROFILE_COUNT).contains(profile)
+                    && (serial.is_empty() || is_id(serial))
+            }
+            Deed::Press { input, control } => input.len() <= 32 && control.len() <= 32,
+            Deed::DesktopPage { page } => page.chars().count() <= MOST_NAME_LEN,
+            Deed::ShowPage { page } => {
+                !for_hotkey && !page.is_empty() && page.chars().count() <= MOST_NAME_LEN
+            }
+        }
     }
 
     fn set_logs(&mut self, client: u64, logs: Vec<LogSet>) -> Outcome {
@@ -1691,9 +1752,9 @@ impl Session {
         time: u64,
         port: Option<&mut dyn Port>,
         now: Instant,
-    ) -> Vec<Event> {
+    ) -> (Vec<Event>, Option<String>) {
         let Some(action) = self.config.play.actions.get(index).cloned() else {
-            return Vec::new();
+            return (Vec::new(), None);
         };
         let filled = |text: &str| {
             text.replace("{value}", &plain_number(value))
@@ -1717,7 +1778,11 @@ impl Session {
             self.outputs.note_as(category.name(), &line);
         }
         let mut events = Vec::new();
+        let mut refused = None;
         match &action.action {
+            Action::None if !action.log => {
+                return (events, Some(tr("Choose an action first.")));
+            }
             Action::None => {}
             Action::Sound { sound } => self.doer.sound(sound),
             Action::Popup {
@@ -1764,10 +1829,10 @@ impl Session {
             Action::SwitchProfile { profile } => {
                 match self.switch_global(*profile, Chosen::Hand, port, now) {
                     Ok(changed) => events = changed,
-                    Err(message) => self
-                        .outputs
+                    Err(message) => {
                         // i18n: a line of the event log; the profile is a global profile, {0} says what went wrong
-                        .note(&trf("Cannot switch profile: {0}", &[&message])),
+                        refused = Some(trf("Cannot switch profile: {0}", &[&message]));
+                    }
                 }
             }
             Action::SetInput {
@@ -1781,20 +1846,26 @@ impl Session {
                     self.press_control(input, control, now)
                 };
                 if let Err(message) = set {
-                    self.outputs
-                        // i18n: {0} is the name of a thing, {1} what is wrong with it
-                        .note(&trf("{0}: {1}", &[&in_quotes(&action.name), &message]));
+                    // i18n: {0} is the name of a thing, {1} what is wrong with it
+                    refused = Some(trf("{0}: {1}", &[&in_quotes(&action.name), &message]));
                 }
             }
-            Action::RunCommand { command } if command.trim().is_empty() => {}
+            Action::RunCommand { command } if command.trim().is_empty() => {
+                return (events, Some(tr("Enter a command line first.")));
+            }
             Action::RunCommand { command } => self.doer.command(&filled(command)),
-            Action::StartUnit { unit } if unit.trim().is_empty() => {}
+            Action::StartUnit { unit } if unit.trim().is_empty() => {
+                return (events, Some(tr("Enter the name of a systemd unit first.")));
+            }
             Action::StartUnit { unit } => self.doer.start_unit(unit.trim()),
             Action::Computer { what } => {
                 let shutdown = matches!(what, Power::ShutDown | Power::Restart);
                 let guard = shutdown && self.config.service.guard_shutdown;
                 if guard && self.state.blocked() {
-                    return events;
+                    return (
+                        events,
+                        self.state_recovery().map(|recovery| recovery.text()),
+                    );
                 }
                 let previous = (
                     self.state.stored.shutdowns,
@@ -1820,8 +1891,11 @@ impl Session {
                             self.state.stored.shutdowns,
                             self.state.stored.shutdown_times,
                         ) = previous;
-                        self.warn_state(&tr("Coldplate could not save the shutdown count. The computer will stay on."));
-                        return events;
+                        let line = tr(
+                            "Coldplate could not save the shutdown count. The computer will stay on.",
+                        );
+                        self.warn_state(&line);
+                        return (events, Some(line));
                     }
                     self.events
                         // i18n: {0} is what went wrong when saving the service state
@@ -1886,11 +1960,13 @@ impl Session {
                     let errand = Errand::Action(AccountKind::Mail, action.name.clone());
                     self.doer.mail(account, &mail, errand);
                 }
-                // i18n: {0} is the name of an output action, {1} that of an account
-                None => self.outputs.note(&trf(
-                    "{0}: there is no e-mail account {1}",
-                    &[&in_quotes(&action.name), &in_quotes(account)],
-                )),
+                None => {
+                    // i18n: {0} is the name of an output action, {1} that of an account
+                    refused = Some(trf(
+                        "{0}: there is no e-mail account {1}",
+                        &[&in_quotes(&action.name), &in_quotes(account)],
+                    ));
+                }
             },
             Action::Mqtt {
                 account,
@@ -1932,14 +2008,19 @@ impl Session {
                     let errand = Errand::Action(AccountKind::Mqtt, action.name.clone());
                     self.doer.mqtt(account, &message, errand);
                 }
-                // i18n: {0} is the name of an output action, {1} that of an account
-                None => self.outputs.note(&trf(
-                    "{0}: there is no MQTT account {1}",
-                    &[&in_quotes(&action.name), &in_quotes(account)],
-                )),
+                None => {
+                    // i18n: {0} is the name of an output action, {1} that of an account
+                    refused = Some(trf(
+                        "{0}: there is no MQTT account {1}",
+                        &[&in_quotes(&action.name), &in_quotes(account)],
+                    ));
+                }
             },
         }
-        events
+        if let Some(line) = &refused {
+            self.outputs.note(line);
+        }
+        (events, refused)
     }
 
     fn overrides_now(&self, read: &dyn Fn(&str) -> Option<f64>) -> [Override; OVERRIDE_CHANNELS] {
@@ -2057,6 +2138,19 @@ impl Session {
     }
 
     fn put_override(&mut self, channel: usize, settings: FanOverride) -> Outcome {
+        if settings.linked
+            && [
+                &settings.input_source,
+                &settings.output_source,
+                &settings.scale_source,
+            ]
+            .iter()
+            .any(|id| !values::can_drive_override(id))
+        {
+            return Outcome::failed(tr(
+                "A raw output or torque reading cannot drive an override.",
+            ));
+        }
         let mut changed = self.config.clone();
         let length = changed
             .play
@@ -2314,6 +2408,15 @@ impl Session {
         }
         let mut settings = port.read_settings()?;
         let names = port.read_names()?;
+        if self
+            .state
+            .stored
+            .checked_alarms_for
+            .as_ref()
+            .is_some_and(|serial| *serial != info.serial)
+        {
+            self.state.stored.check_alarms = true;
+        }
         let restored = match self.reconcile_alarm(&info.serial, &mut settings, port, None) {
             Ok(written) => written.then(|| settings.checksum()),
             Err(error) => {
@@ -2366,12 +2469,21 @@ impl Session {
         self.home_assistant_connected();
         self.break_speed_runs();
         self.refresh_scales();
+        self.octo_connection += 1;
+        for binding in self.octo_clients.values_mut() {
+            if *binding == OctoBinding::Waiting {
+                *binding = OctoBinding::Seen(self.octo_connection);
+            }
+        }
+        self.octo_changed = Some(Instant::now());
         Ok(self.device_events())
     }
 
     pub fn disconnected(&mut self) -> Vec<Event> {
         self.park_save();
         self.device = None;
+        self.octo_connection += 1;
+        self.octo_changed = Some(Instant::now());
         self.screen = screen::Screen::default();
         self.sound = sound::Sound::default();
         self.forget_until = None;
@@ -2381,7 +2493,10 @@ impl Session {
         self.break_speed_runs();
         self.refresh_scales();
         vec![
-            Event::Device { device: None },
+            Event::Device {
+                device: None,
+                connection: self.octo_connection,
+            },
             self.state_event(),
             self.scales_event(),
         ]
@@ -2502,7 +2617,10 @@ impl Session {
         let Some(device) = &self.device else {
             let mut events = vec![
                 self.state_event(),
-                Event::Device { device: None },
+                Event::Device {
+                    device: None,
+                    connection: self.octo_connection,
+                },
                 self.scales_event(),
             ];
             if let Some((message, kind)) = &self.device_problem {
@@ -2515,6 +2633,7 @@ impl Session {
         };
         vec![
             Event::Device {
+                connection: self.octo_connection,
                 device: Some(device.info.clone()),
             },
             Event::Settings {
@@ -2786,6 +2905,16 @@ impl Session {
                 .cloned()
                 .unwrap_or_default(),
         })
+    }
+
+    pub(crate) fn octo_changed_since(&self, queued: Instant) -> bool {
+        self.octo_changed.is_some_and(|changed| queued <= changed)
+    }
+
+    fn other_octo() -> String {
+        tr(
+            "The OCTO connection changed. Reconnect to the service and check the device before retrying.",
+        )
     }
 
     pub fn going_to_sleep(

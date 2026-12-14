@@ -541,10 +541,11 @@ export component PropLine inherits Rectangle {
         }
     }
     if setting.kind == 6: prop-button := Button {
+        action-key: "\{root.scope}/\{setting.key}";
         x: 0px;
         y: 0px;
         text: setting.label;
-        enabled: root.enabled;
+        enabled: root.enabled && !setting.refuse;
         takes-focus: true;
         clicked => {
             root.set(setting.key, "");

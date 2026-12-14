@@ -6,7 +6,9 @@ use std::collections::{HashMap, HashSet};
 
 use coldplate_engine::readings::Source;
 use coldplate_ipc::i18n::{tr, trf, trn};
-use coldplate_ipc::quadro::{AquabusReview, SlotChange, Target, changes, preview};
+use coldplate_ipc::quadro::{
+    AquabusReview, EffectCopy, Target, changes, changes_animation, made_curve, preview,
+};
 use coldplate_ipc::{Request, hex};
 use coldplate_proto::quadro::{
     Coolant, CurvePoint, FACTORY_FLOW_PULSES, Fan, FlowSensorChoice, FlowSensorType, LedField,
@@ -75,7 +77,7 @@ fn source(index: i32) -> String {
     }
 }
 
-fn description(setting: Setting) -> String {
+fn description(setting: Setting, settings: &Settings) -> String {
     use Setting::*;
     let (fan, label) = match setting {
         Mode(f) => (f, tr("Controller")),
@@ -103,7 +105,7 @@ fn description(setting: Setting) -> String {
         FlowCorrection => return tr("Flow correction"),
         LedBrightness => return tr("Strip brightness"),
         LedStripsEnabled => return tr("RGBpx strip"),
-        Led(led, field) => return lighting::description(led, field),
+        Led(led, field) => return lighting::description(led, field, settings),
     };
     trf("Fan {0} · {1}", &[&fan.number(), &label])
 }
@@ -173,7 +175,7 @@ fn difference_lines(
                     value(d.setting, d.to, fahrenheit, after)
                 )
             };
-            Some(format!("{}   {change}", description(d.setting)))
+            Some(format!("{}   {change}", description(d.setting, after)))
         })
         .collect()
 }
@@ -454,7 +456,9 @@ impl Controller {
             if address {
                 return target.previous_address(&bytes, current);
             }
-            if let Some(saved) = target.previous_slot(&bytes, current) {
+            if let Some(saved) = target.previous_slot(&bytes, current)
+                && lighting::slot_changes(app, current, &saved).is_some()
+            {
                 return Some(saved);
             }
         }
@@ -463,8 +467,11 @@ impl Controller {
             .undo
             .get(target)
             .filter(|e| e.after == *current)?;
+        if !app.get_can_edit_quadro_effects() && changes_animation(current, &previous.before) {
+            return None;
+        }
         if lighting::changed_slot(previous).is_some() {
-            return (slots && SlotChange::between(current, &previous.before).is_some())
+            return (slots && lighting::slot_changes(app, current, &previous.before).is_some())
                 .then(|| previous.before.clone());
         }
         if lighting
@@ -514,11 +521,18 @@ impl Controller {
             app.set_only_lighting(true);
             app.set_review_outputs(ModelRc::default());
             app.set_setup_review(lighting::slot_summary(edit, led).join("\n").into());
-            if !app.get_can_change_quadro_slot() {
+            if !app.get_can_copy_quadro_effects()
+                && EffectCopy::between(&edit.before, &edit.after).is_some()
+            {
                 app.set_setup_error(
-                    tr("Update the Coldplate service to add or remove a single colour.").into(),
+                    tr("Update the Coldplate service to duplicate or remove this effect.").into(),
                 );
-            } else if SlotChange::between(&edit.before, &edit.after).is_none() {
+            } else if !app.get_can_change_quadro_slot() {
+                app.set_setup_error(
+                    tr("Update the Coldplate service to add, duplicate or remove a single colour.")
+                        .into(),
+                );
+            } else if lighting::slot_changes(app, &edit.before, &edit.after).is_none() {
                 app.set_setup_error(
                     trf(
                         "Keep LED controller {0} within LEDs 1 to 90.",
@@ -534,12 +548,24 @@ impl Controller {
         app.set_only_lighting(!list.is_empty() && list.iter().all(|d| d.setting.is_lighting()));
         let fahrenheit = self.play.ui.temperature == super::settings::TemperatureUnit::Fahrenheit;
         let mut lines = difference_lines(&list, &edit.before, &edit.after, fahrenheit);
+        if list
+            .iter()
+            .any(|d| matches!(d.setting, Setting::StartupTemperature(_)) && d.to > d.from)
+        {
+            lines.insert(
+                0,
+                tr("A higher startup temperature may delay the restart of a stopped fan or pump."),
+            );
+        }
         lines.extend(coldplate_ipc::quadro::changed_overlaps(
             &edit.before,
             &edit.after,
         ));
         if !list.is_empty() {
-            if !app.get_can_light_quadro() && list.iter().any(|d| d.setting.is_lighting()) {
+            if (!app.get_can_light_quadro() && list.iter().any(|d| d.setting.is_lighting()))
+                || (!app.get_can_edit_quadro_effects()
+                    && changes_animation(&edit.before, &edit.after))
+            {
                 app.set_setup_error(
                     tr("Update the Coldplate service to change QUADRO lighting.").into(),
                 );
@@ -583,6 +609,48 @@ impl Controller {
             return;
         };
         self.set_setup(&app, setting, value);
+    }
+
+    pub(super) fn make_quadro_curve(
+        &mut self,
+        fan: i32,
+        from: i32,
+        to: i32,
+        low: i32,
+        high: i32,
+        shape: i32,
+    ) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let app = window.global::<App>();
+        if !app.get_can_edit_setup()
+            || app.get_other_fan() != fan
+            || self.quadro.view != Some(DeviceView::Fans)
+        {
+            return;
+        }
+        let (Some(fan), Some(edit)) = (Fan::new(fan as usize), &mut self.quadro.edit) else {
+            return;
+        };
+        if edit.after.get(Setting::Mode(fan)) != 2 {
+            return;
+        }
+        let made = made_curve(fan, from, to, low, high, shape).and_then(|curve| {
+            let mut after = edit.after.clone();
+            for (setting, value) in curve {
+                after.set(setting, value).map_err(|e| e.to_string())?;
+            }
+            Ok(after)
+        });
+        match made {
+            Ok(after) => edit.after = after,
+            Err(problem) => {
+                app.set_setup_error(problem.into());
+                return;
+            }
+        }
+        self.show_setup(&app);
     }
 
     pub(super) fn calibrate_setup(&mut self, input: i32, value: i32) {
@@ -727,6 +795,12 @@ impl Controller {
             return Ok(());
         };
         let restored = target.restore(bytes, &edit.before)?;
+        if !app.get_can_edit_quadro_effects() && changes_animation(&edit.before, &restored.settings)
+        {
+            return Err(tr(
+                "Update the Coldplate service to change QUADRO lighting.",
+            ));
+        }
         let same = restored.settings == edit.before;
         edit.after = restored.settings;
         self.show_setup(&app);
@@ -834,18 +908,22 @@ impl Controller {
             }
             (vec![review.change()], Some(review))
         } else if lighting::changed_slot(edit).is_some() {
-            let Some(slot) = SlotChange::between(&edit.before, &edit.after) else {
+            let Some(changes) = lighting::slot_changes(&app, &edit.before, &edit.after) else {
                 return;
             };
-            if view != DeviceView::Rgbpx || !app.get_can_change_quadro_slot() || allow_low {
+            if view != DeviceView::Rgbpx || allow_low {
                 return;
             }
-            (slot.changes(), None)
+            (changes, None)
         } else {
-            if edit.before.aquabus_address() != edit.after.aquabus_address() {
+            let changes = changes(&edit.before, &edit.after);
+            if (!app.get_can_edit_quadro_effects() && changes_animation(&edit.before, &edit.after))
+                || !preview(&edit.before, &changes)
+                    .is_ok_and(|review| review.settings == edit.after)
+            {
                 return;
             }
-            (changes(&edit.before, &edit.after), None)
+            (changes, None)
         };
         if window.get_page() != crate::Page::OtherDevice
             || app.get_other_view() != view

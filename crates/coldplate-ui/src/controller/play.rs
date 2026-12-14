@@ -3,8 +3,9 @@ use std::rc::Rc;
 use coldplate_ipc::graph::{Block, Graph, Group, Input, Kind, Missing, Rounding};
 use coldplate_ipc::i18n::{tr, tr_static, trc, trc_static, trf};
 use coldplate_ipc::{
-    AccountKind, Accounts, Action, Category, ControlKind, GlobalProfiles, Hotkey, InputControl,
-    InputValue, OutputAction, Payload, Power, Press, Request, ServiceSettings, Unit, VirtualSensor,
+    AccountKind, Accounts, Action, Category, ControlKind, GlobalProfileStatus, GlobalProfiles,
+    Hotkey, InputControl, InputValue, OutputAction, Payload, Power, Press, Request,
+    ServiceSettings, Unit, VirtualSensor,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -122,6 +123,7 @@ pub(super) struct PlayState {
     pub(super) actions: Vec<OutputAction>,
     pub(super) profiles: GlobalProfiles,
     pub(super) active_profile: u8,
+    pub(super) profile_status: Option<GlobalProfileStatus>,
     pub(super) hotkeys: Vec<Hotkey>,
     pub(super) hotkeys_bound: bool,
     pub(super) rules_met: Vec<Option<bool>>,
@@ -271,6 +273,10 @@ fn output_place(block: &Block) -> (f32, f32) {
 }
 
 impl PlayState {
+    pub(super) fn hotkey_saved(&self, index: usize) -> bool {
+        self.confirmed.hotkeys.get(index) == self.hotkeys.get(index)
+    }
+
     pub(super) fn install(play: &Play, folder: Option<std::path::PathBuf>) -> Self {
         let ui_path = folder.map(|folder| folder.join("ui.json"));
         let ui = ui_path
@@ -284,6 +290,7 @@ impl PlayState {
             actions: Vec::new(),
             profiles: GlobalProfiles::default(),
             active_profile: 0,
+            profile_status: None,
             hotkeys: Vec::new(),
             hotkeys_bound: false,
             rules_met: Vec::new(),
@@ -475,11 +482,19 @@ impl Controller {
         }
     }
 
-    pub(super) fn global_profiles_arrived(&mut self, profiles: GlobalProfiles, active: u8) {
-        self.play.confirmed.profiles.clone_from(&profiles);
-        self.play.profiles = profiles;
-        self.refresh_home_assistant();
+    pub(super) fn global_profiles_arrived(
+        &mut self,
+        profiles: GlobalProfiles,
+        active: u8,
+        status: GlobalProfileStatus,
+    ) {
+        if self.play.profile_status.is_none() || self.play.confirmed.profiles != profiles {
+            self.play.confirmed.profiles.clone_from(&profiles);
+            self.play.profiles = profiles;
+            self.refresh_home_assistant();
+        }
         self.play.active_profile = active;
+        self.play.profile_status = Some(status);
         self.refresh_profiles_page();
         self.refresh_hotkeys();
     }
@@ -489,7 +504,10 @@ impl Controller {
         self.refresh_profiles_page();
     }
 
-    pub(super) fn hotkeys_arrived(&mut self, hotkeys: Vec<Hotkey>, bound: bool) {
+    pub(super) fn hotkeys_arrived(&mut self, mut hotkeys: Vec<Hotkey>, bound: bool) {
+        if hotkeys.iter().any(|key| key.id.is_empty()) {
+            coldplate_engine::hotkeys::pin_ids(&mut hotkeys);
+        }
         self.play.confirmed.hotkeys.clone_from(&hotkeys);
         self.play.hotkeys = hotkeys;
         self.play.hotkeys_bound = bound;
@@ -568,8 +586,8 @@ impl Controller {
             .map(|(index, action)| ItemRow {
                 name: action.name.as_str().into(),
                 detail: match self.play.fired.get(index).copied().flatten() {
-                    // i18n: {0} is the day and the time an output action last ran
-                    Some(time) => trf("ran {0}", &[&super::time_text(time)]),
+                    // i18n: {0} is the day and time Coldplate last tried an output action, even if it failed
+                    Some(time) => trf("tried {0}", &[&super::time_text(time)]),
                     None => tr(Action::KINDS[action.action.kind()]),
                 }
                 .into(),
@@ -1302,6 +1320,37 @@ impl Controller {
             .map(|block| block.id);
     }
 
+    pub(super) fn automation_source_rows(
+        &self,
+        rows: &mut Vec<PropRow>,
+        key: &str,
+        label: &str,
+        value: &str,
+    ) {
+        if let Some(info) = self.info(value) {
+            rows.push(value_row(key, label, &info.title));
+        } else if value.is_empty() {
+            // i18n: in place of a data source that has not been chosen yet
+            rows.push(value_row(key, label, &tr("nothing yet")));
+        } else {
+            rows.push(value_row(key, label, &tr("Unavailable")));
+            rows.push(note_row(value));
+        }
+    }
+
+    fn block_source_name(&self, value: &str) -> String {
+        if let Some(info) = self.info(value) {
+            return info.title.clone();
+        }
+        if value.is_empty() {
+            // i18n: on a data source block that reads no value yet, in place of the value's name
+            return tr("choose a value");
+        }
+        let name = self.missing_aquaero_title(value);
+        // i18n: {0} is the name or ID of a saved data source that is no longer listed
+        trf("Unavailable · {0}", &[&name.as_deref().unwrap_or(value)])
+    }
+
     pub(super) fn refresh_blocks(&mut self) {
         let Some(window) = self.play_global() else {
             return;
@@ -1360,10 +1409,7 @@ impl Controller {
                 })
                 .collect();
             let name = match &block.kind {
-                Kind::Source { value, .. } => self
-                    .info(value)
-                    // i18n: on a data source block that reads no value yet, in place of the value's name
-                    .map_or_else(|| tr("choose a value"), |info| info.title.clone()),
+                Kind::Source { value, .. } => self.block_source_name(value),
                 Kind::Out => String::new(),
                 _ => block.name.clone(),
             };
@@ -1652,11 +1698,7 @@ impl Controller {
                 test_seconds,
                 missing,
             } => {
-                let name = self
-                    .info(value)
-                    // i18n: in place of the name of the value a data source block reads, while none is chosen
-                    .map_or_else(|| tr("nothing yet"), |info| info.title.clone());
-                rows.push(value_row("source", &tr("Data source"), &name));
+                self.automation_source_rows(&mut rows, "source", &tr("Data source"), value);
                 let no_value = *missing == Missing::NoValue;
                 rows.push(choice_row(
                     "missing",

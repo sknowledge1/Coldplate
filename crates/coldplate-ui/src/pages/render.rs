@@ -90,10 +90,11 @@ pub fn fan_words(
     colour: Colour,
 ) -> Vec<Prim> {
     const INK: Colour = Colour::rgb(0xE9_EFF5);
+    let speed_x = (w - 188.0).max(0.0);
     let mut prims = vec![
         words(
             title,
-            (8.0, 4.0, (w - 170.0).max(0.0), 20.0),
+            (8.0, 4.0, (speed_x - 16.0).max(0.0), 20.0),
             14.0,
             INK,
             Align::Start,
@@ -101,7 +102,7 @@ pub fn fan_words(
         ),
         words(
             value,
-            (0.0, 4.0, (w - 150.0).max(0.0), 20.0),
+            (speed_x, 4.0, 82.0, 20.0),
             14.0,
             INK,
             Align::End,

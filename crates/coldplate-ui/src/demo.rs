@@ -34,7 +34,9 @@ use coldplate_ipc::{
     InputValue, LogSet, MailAccount, MqttAccount, OutputAction, Power, Press, ProblemKind, Request,
     SeenDevice, Unit, VirtualSensor,
 };
-use coldplate_proto::aquaero::{FanReading, Readings, Status as ReportStatus};
+use coldplate_proto::aquaero::{
+    FanReading, PUMP_COUNT, PumpReading, Readings, Status as ReportStatus,
+};
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::octo::{
     CONTROLLERS_PER_STRIP, CurvePoint, FIRST_STRIP_CHANNEL, Fan, FanMode, FanStatus, LedController,
@@ -59,6 +61,7 @@ pub struct Demo {
 
 #[derive(Clone, Copy)]
 pub struct Controllers {
+    pub octo_replacement: bool,
     pub aquaero: Option<DemoAquaero>,
     pub quadros: u8,
 }
@@ -150,12 +153,15 @@ fn run(
 ) {
     let mut device = Device::new(seed, controllers);
     let connect = |device: &mut Device| {
-        deliver(Incoming::Connected);
+        deliver(Incoming::Connected(0));
         for event in device.snapshot() {
             deliver(Incoming::Event(event));
         }
         if let Some(kind) = problem {
-            deliver(Incoming::Event(Event::Device { device: None }));
+            deliver(Incoming::Event(Event::Device {
+                device: None,
+                connection: 0,
+            }));
             deliver(Incoming::Event(Event::DeviceProblem {
                 message: String::new(),
                 kind,
@@ -500,8 +506,15 @@ fn aquaero_readings(status: ReportStatus, drift: f32, noise: &mut Noise) -> Read
         amplifiers: [None; 12],
         flows: [None; 14],
         fans: [None; 12],
+        pumps: [PumpReading::default(); PUMP_COUNT],
+        led_channels: [10000, 0, 1577],
+        relay: 0,
+        power_outputs: [5882, 3200],
     };
     if status == AQUAERO_5_STATUS {
+        readings.led_channels = [6400, 2500, 3421];
+        readings.relay = 1;
+        readings.power_outputs = [4200, 10000];
         readings.temperatures[0] = Some(wobble(2610.0, 35.0) as i16);
         readings.temperatures[1] = Some(wobble(2840.0, 30.0) as i16);
         readings.software_sensors[0] = Some(AQUAERO_5_FALLBACK);
@@ -509,6 +522,11 @@ fn aquaero_readings(status: ReportStatus, drift: f32, noise: &mut Noise) -> Read
         readings.flows[0] = Some(wobble(815.0, 12.0) as u16);
         readings.fans[0] = fan(wobble(730.0, 20.0), 4000, 480, 210.0, 101.0);
         readings.fans[1] = fan(wobble(1420.0, 20.0), 8000, 960, 270.0, 259.0);
+        readings.pumps[1] = PumpReading {
+            rpm: Some(wobble(2290.0, 20.0) as u16),
+            voltage_centivolts: Some(1192),
+            current_milliamps: None,
+        };
         return readings;
     }
     readings.temperatures[0] = Some(wobble(3300.0, 30.0) as i16);
@@ -532,12 +550,17 @@ fn aquaero_readings(status: ReportStatus, drift: f32, noise: &mut Noise) -> Read
     readings.fans[2] = fan(wobble(1978.0, 30.0), 3000, 1183, 0.0, 0.0);
     readings.fans[3] = fan(wobble(1947.0, 30.0), 3000, 1184, 0.0, 0.0);
     readings.fans[6] = fan(wobble(1105.0, 20.0), 6800, 817, seventh, seventh * 0.817);
+    readings.pumps[0] = PumpReading {
+        rpm: Some(wobble(3140.0, 30.0) as u16),
+        voltage_centivolts: Some(1201),
+        current_milliamps: Some(wobble(583.0, 12.0) as u16),
+    };
     readings
 }
 
 fn aquaero_settings(demo: Option<DemoAquaero>) -> AquaeroSettings {
     use coldplate_ipc::aquaero::{
-        Control, Controllers, Curve, Mode, Output, Point, Software, Target,
+        Control, Controllers, Curve, Mode, Output, Point, Software, SoftwareUsers, Target,
     };
     use coldplate_proto::aquaero::{FLAG_HOLD_MINIMUM_POWER, FLAG_START_BOOST};
 
@@ -579,18 +602,25 @@ fn aquaero_settings(demo: Option<DemoAquaero>) -> AquaeroSettings {
         target: targets[0].target,
     };
     aquabus[4] = pair.control;
+    let mut software_users: [SoftwareUsers; 8] = Default::default();
+    software_users[0] = SoftwareUsers {
+        controllers: vec![aquabus[3]],
+        slots: vec![8],
+        ..SoftwareUsers::default()
+    };
     let controllers = Controllers {
         aquabus: Some(aquabus),
         curves: std::array::from_fn(|index| {
             let source = [0x0a, 0, 0x18, 0][index];
             let low: i16 = [2000, 1500, -1000, 1500][index];
+            let first = if index == 3 { 500 } else { 0 };
             let levels = [
-                0, 1000, 1450, 1900, 2400, 3100, 3900, 4800, 5800, 6900, 8000, 9000, 9500, 9800,
-                10000, 10000,
+                first, 1000, 1450, 1900, 2400, 3100, 3900, 4800, 5800, 6900, 8000, 9000, 9500,
+                9800, 10000, 10000,
             ];
             Curve {
                 source,
-                start: Some(low + 350),
+                start: Some(low + if index == 3 { 150 } else { 350 }),
                 points: std::array::from_fn(|i| Point {
                     temperature: Some(low + i as i16 * 200),
                     power: if index == 1 || index == 3 {
@@ -609,6 +639,7 @@ fn aquaero_settings(demo: Option<DemoAquaero>) -> AquaeroSettings {
             fallback: Some(5000),
             timeout: 300,
         }; 8],
+        software_users: Some(software_users),
     };
     let preset = Control::Preset {
         number: 13,
@@ -702,6 +733,7 @@ fn aquaero_5_settings() -> AquaeroSettings {
             fallback: (i == 0).then_some(AQUAERO_5_FALLBACK),
             timeout: 90,
         }),
+        software_users: Some(Default::default()),
     };
     let fan = Output {
         mode: Mode::Power,
@@ -877,6 +909,19 @@ const LINUX_DEVICES: [(u16, &str, &str); 10] = [
     ),
 ];
 
+const AMPINEL_SERIAL: &str = "00000-00018";
+
+fn demo_ampinel() -> coldplate_proto::ampinel::Status {
+    coldplate_proto::ampinel::Status {
+        serial: (0, 18),
+        deciwatts: 3486,
+        centiamperes: 2905,
+        millivolts: 12000,
+        hotspot_centidegrees: Some(4125),
+        channel_milliamperes: [4930, 4650, 5090, 5010, 4410, 4960],
+    }
+}
+
 fn demo_farbwerk_usb() -> coldplate_proto::farbwerk_usb::Status {
     coldplate_proto::farbwerk_usb::Status {
         serial: (0, 17),
@@ -949,6 +994,8 @@ fn demo_aquastream() -> coldplate_proto::aquastream::Status {
             current_milliamps: 120,
             power_centiwatts: 135,
         },
+        fan_torque_raw: 342,
+        fan_output_raw: 4128,
     }
 }
 
@@ -1421,6 +1468,12 @@ fn host_sensors(
             .into_iter()
             .flatten(),
     )
+    .chain(
+        boards
+            .then(|| coldplate_engine::ampinel::sensors(AMPINEL_SERIAL))
+            .into_iter()
+            .flatten(),
+    )
     .chain(host_sensor_infos(clock))
     .collect()
 }
@@ -1439,6 +1492,8 @@ fn speed_slots(sensors: &[HostSensorInfo]) -> Vec<(usize, String)> {
         .map(|(index, sensor)| (index, sensor.id.clone()))
         .collect()
 }
+
+const REPLACEMENT: &str = "10000-00002";
 
 fn other_devices(
     aquaero: &State,
@@ -1540,6 +1595,29 @@ fn other_devices(
         (DEMO_MULTISWITCH_ID, "multiswitch 1.41", "2-5"),
     ] {
         devices.extend(SeenDevice::legacy(product, name, port));
+    }
+    devices.push(SeenDevice {
+        kernel_driver: false,
+        hwmon: Some(coldplate_ipc::LinuxSensors {
+            port: String::new(),
+            chip: String::new(),
+            usb_problem: String::new(),
+        }),
+        ..seen(
+            coldplate_proto::ampinel::USB_PRODUCT_ID,
+            AMPINEL_SERIAL,
+            String::new(),
+        )
+    });
+    if controllers.octo_replacement {
+        devices.push(SeenDevice {
+            supported: true,
+            ..seen(
+                coldplate_proto::octo::USB_PRODUCT_ID,
+                REPLACEMENT,
+                String::new(),
+            )
+        });
     }
     devices
 }
@@ -1802,6 +1880,16 @@ impl Device {
         if config.service.web.port == coldplate_ipc::WEB_PORT {
             config.service.web.port = DEMO_PORT;
         }
+        let settings = folder.join("config").join("engine.toml");
+        if controllers.octo_replacement {
+            let mut initial = Config::default();
+            initial.service.octo = Some("10000-00001".into());
+            if initial.save(&settings).is_ok() {
+                config.service.octo = initial.service.octo;
+            } else {
+                config.service.octo = None;
+            }
+        }
         let mut hardware = hardware();
         let clock = host::time_sensors();
         let monitor = config.service.monitor;
@@ -1810,23 +1898,25 @@ impl Device {
         let speed_slots = speed_slots(&sensors);
         let mut session = Session::new(
             config,
-            Some(folder.join("config").join("engine.toml")),
+            Some(settings),
             Folders::apart(&folder.join("config"), &folder.join("data"), &folder),
             sensors,
             Box::new(Quiet::default()),
         );
         session.set_mark(Some("00000000".into()));
-        session
-            .connected(
-                &mut hardware,
-                DeviceInfo {
-                    name: "OCTO".into(),
-                    serial: "00000-00000".into(),
-                    firmware: 1021,
-                    hardware: 1000,
-                },
-            )
-            .expect("the made-up device answers");
+        if !controllers.octo_replacement {
+            session
+                .connected(
+                    &mut hardware,
+                    DeviceInfo {
+                        name: "OCTO".into(),
+                        serial: "00000-00000".into(),
+                        firmware: 1021,
+                        hardware: 1000,
+                    },
+                )
+                .expect("the made-up device answers");
+        }
         session.set_seen(other_devices(&aquaero, controllers, monitor));
         if matches!(aquaero, State::NoInterface | State::Failed(_)) {
             session.note(&aquaero.text());
@@ -1930,12 +2020,22 @@ impl Device {
             .pump
             .current()
             .ok_or_else(|| tr("Read the D5 NEXT settings again."))?;
+        if let Some(original) = demo_pump_settings().current() {
+            self.pump
+                .original
+                .get_or_insert(original.coolant_correction_centidegrees());
+            self.pump
+                .original_alarm_limit
+                .get_or_insert(original.alarm_coolant_limit_centidegrees());
+        }
         match edit {
             Edit::Calibration(edit) => {
                 let offset = before.coolant_correction_centidegrees();
-                self.pump.original.get_or_insert(offset);
                 self.pump.previous = Some(offset);
                 self.pump.coolant = self.pump.coolant.map(|c| c + edit.offset - offset);
+            }
+            Edit::AlarmLimit(_) => {
+                self.pump.previous_alarm_limit = Some(before.alarm_coolant_limit_centidegrees());
             }
             Edit::Lighting(_) => {
                 self.pump.previous_lighting = Lighting::recovery(&next, &before);
@@ -2254,6 +2354,9 @@ impl Device {
         }
         | Request::CalibrateD5Next {
             ref serial, query, ..
+        }
+        | Request::SetD5NextAlarmLimit {
+            ref serial, query, ..
         } = request
         {
             let serial = serial.clone();
@@ -2261,6 +2364,8 @@ impl Device {
                 Err(tr("No matching D5 NEXT is connected."))
             } else if let Request::CalibrateD5Next { edit, .. } = request {
                 self.change_pump(coldplate_ipc::d5next::Edit::Calibration(edit))
+            } else if let Request::SetD5NextAlarmLimit { edit, .. } = request {
+                self.change_pump(coldplate_ipc::d5next::Edit::AlarmLimit(edit))
             } else if let Request::SetD5NextLighting { edit, .. } = request {
                 self.change_pump(coldplate_ipc::d5next::Edit::Lighting(edit))
             } else if let Request::SetD5NextFan { edit, .. } = request {
@@ -2274,6 +2379,7 @@ impl Device {
                 Event::D5NextSettings {
                     serial,
                     query,
+                    no_write: result.is_err(),
                     result,
                 },
             ];
@@ -2405,9 +2511,27 @@ impl Device {
             }];
         }
         let monitoring_quadro = self.session.monitor().quadro;
-        let outcome = self
+        let choosing = matches!(request, Request::RememberOcto { .. });
+        let port = self
             .session
-            .handle(request, Some(&mut self.hardware), Instant::now());
+            .has_device()
+            .then_some(&mut self.hardware as &mut dyn Port);
+        let mut outcome = self.session.handle(request, port, Instant::now());
+        if choosing && matches!(outcome.reply.as_slice(), [Event::Done]) {
+            outcome.broadcast.extend(
+                self.session
+                    .connected(
+                        &mut self.hardware,
+                        DeviceInfo {
+                            name: "OCTO".into(),
+                            serial: REPLACEMENT.into(),
+                            firmware: 1021,
+                            hardware: 1000,
+                        },
+                    )
+                    .expect("the made-up device answers"),
+            );
+        }
         if monitoring_quadro && !self.session.monitor().quadro {
             for device in &mut self.quadros {
                 device.restart();
@@ -2518,7 +2642,11 @@ impl Device {
         }
         self.uptime = self.uptime.saturating_add(10);
         Status {
-            serial: (0, 0),
+            serial: if self.controllers.octo_replacement {
+                (10000, 2)
+            } else {
+                (0, 0)
+            },
             hardware: 1000,
             firmware: 1021,
             settings_checksum: self.hardware.settings.checksum(),
@@ -2717,6 +2845,7 @@ impl Device {
             host.extend(coldplate_engine::farbwerk360::values(Some(
                 &self.farbwerk.status(),
             )));
+            host.extend(coldplate_engine::ampinel::values(Some(&demo_ampinel())));
         }
         host.extend(clock);
         self.session.speed_inputs(
@@ -2738,10 +2867,12 @@ impl Device {
                 })
                 .collect(),
         );
-        let report = self.status().to_report();
+        let connected = self.session.has_device();
+        let report = connected.then(|| self.status().to_report());
+        let port = connected.then_some(&mut self.hardware as &mut dyn Port);
         events.extend(
             self.session
-                .sample(time, Some(&report), host, Some(&mut self.hardware))
+                .sample(time, report.as_ref().map(|bytes| &bytes[..]), host, port)
                 .expect("the made-up device answers"),
         );
         for controller in self.quadros.iter_mut().take(usize::from(quadros)) {

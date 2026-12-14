@@ -210,6 +210,7 @@ fn same(a: &PropRow, b: &PropRow) -> bool {
         && a.decimals == b.decimals
         && a.minimum == b.minimum
         && a.maximum == b.maximum
+        && a.refuse == b.refuse
         && a.text == b.text
         && a.on == b.on
         && a.colour == b.colour

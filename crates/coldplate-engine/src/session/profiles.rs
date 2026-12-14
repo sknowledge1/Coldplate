@@ -8,7 +8,7 @@ use coldplate_ipc::{
 };
 use coldplate_proto::octo::{CurvePoint, Fan, NameSlot, Names, Setting, Settings, Status};
 
-use super::{Device, MOST_NAME_LEN, MOST_OF_A_KIND, Outcome, Port, Session, in_quotes};
+use super::{Device, MOST_DEEDS, MOST_NAME_LEN, MOST_OF_A_KIND, Outcome, Port, Session, in_quotes};
 use crate::effects::{Note, Shown};
 use crate::guard;
 use crate::profiles::{self, PROFILE_COUNT, ProfileStore};
@@ -50,6 +50,7 @@ impl Session {
         Event::GlobalProfiles {
             profiles: self.config.play.profiles.clone(),
             active: self.active_profile,
+            status: self.profile_status(),
         }
     }
 
@@ -61,7 +62,11 @@ impl Session {
             && profiles.profiles.iter().all(|profile| {
                 profile.name.chars().count() <= MOST_NAME_LEN
                     && profile.colour.is_none_or(|colour| colour <= 0xFF_FFFF)
-                    && Self::deeds_ok(&profile.actions, &profiles, false)
+                    && profile.actions.len() <= MOST_DEEDS
+                    && profile
+                        .actions
+                        .iter()
+                        .all(|deed| Self::deed_ok(deed, &profiles, false))
             })
             && profiles.rules.len() <= MOST_OF_A_KIND
             && profiles.rules.iter().all(|rule| {
