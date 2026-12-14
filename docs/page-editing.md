@@ -8,9 +8,8 @@ and use its controls. Blank pages start unlocked. Device pages start locked.
 **There is no undo.** Before deleting or replacing anything, choose
 **Copy Page** and paste into a new blank page, or export the page.
 
-Use the side panel to add an element and choose its value. Clicks in
-the panel never reach the page behind it. Set the grid there or override
-it under **Place** for one element. The grid starts at 5 pixels. Turn off
+Use the side panel to add an element and choose its value. Set the grid
+there or override it under **Place** for one element. The grid starts at 5 pixels. Turn off
 snapping for single pixels.
 
 | Task | Mouse or keyboard |

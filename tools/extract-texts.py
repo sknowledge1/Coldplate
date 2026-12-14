@@ -381,11 +381,13 @@ def collect():
     for path in sorted((ROOT / "crates").glob("*/src/**/*.rs")):
         where = path.relative_to(ROOT).as_posix()
         read[path], modules = without_tests(list(rust_tokens(path.read_text("utf-8"), where)))
+        own = path.name in ("lib.rs", "main.rs", "mod.rs")
+        folder = path.parent if own else path.with_suffix("")
         for module in modules:
-            tests.add(path.parent / f"{module}.rs")
-            tests.add(path.parent / module / "mod.rs")
+            tests.add(folder / f"{module}.rs")
+            tests.add(folder / module)
     for path, tokens in read.items():
-        if path not in tests:
+        if not tests.intersection([path, *path.parents]):
             read_rust(path.relative_to(ROOT).as_posix(), tokens, texts)
     return texts.found
 
