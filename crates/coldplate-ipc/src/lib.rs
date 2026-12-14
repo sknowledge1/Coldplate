@@ -15,6 +15,7 @@ pub mod logfile;
 pub mod octo;
 pub mod package;
 pub mod play;
+pub mod pumps;
 pub mod quadro;
 pub mod rgbpx;
 pub mod sandbox;
