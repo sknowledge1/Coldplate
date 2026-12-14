@@ -24,7 +24,7 @@ use coldplate_proto::versions;
 use crate::{
     Access, CommandResult, DriverPwm, Keep, STATUS_FILE, STATUS_TIMEOUT, aquabus_address_warning,
     before_write_notice, firmware_note, keep_before_write, own_dump, print, refuse_foreign_bytes,
-    save_after, save_file, unknown_bytes,
+    save_file, unknown_bytes,
 };
 
 const UNTESTED: &str = "Note: Coldplate's high flow NEXT support is not yet tested on real \
@@ -500,24 +500,6 @@ fn direct_notice() -> CommandResult {
     // i18n: coldplatectl highflow is about to write settings or names without window undo
     let note = tr("Writing directly to the meter. The window cannot undo this change.");
     print(&format!("{note}\n"))
-}
-
-fn finish_write(device: &mut HighFlow, save: bool) -> CommandResult {
-    if !save {
-        return print("Written and read back. Not saved: a power loss will undo this.\n");
-    }
-    let told = print(&format!(
-        "Written and read back. Saving in {:.1} s.\n",
-        SAVE_DELAY.as_secs_f32()
-    ));
-    save_after(SAVE_DELAY, told, || {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the delayed save of high flow NEXT settings or names just written and read back"
-        )]
-        device.save()?;
-        Ok(())
-    })
 }
 
 fn set(

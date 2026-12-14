@@ -9,9 +9,9 @@ use coldplate_proto::highflow::{
 
 use super::{
     CommandResult, DriverPwm, HighFlow, Keep, SAVE_DELAY, STATUS_TIMEOUT, UNTESTED,
-    before_write_notice, check_risks, finish_write, keep_before_write, print, save_after, shown,
-    wrapped,
+    before_write_notice, check_risks, keep_before_write, print, shown, wrapped,
 };
+use crate::saving::save_checked;
 
 pub(super) fn wiring(review: AlarmReview) -> &'static str {
     match review {
@@ -187,11 +187,7 @@ impl<'a> Review<'a> {
             reason = "high flow NEXT settings after their review"
         )]
         device.write_settings(after)?;
-        if verify {
-            self.finish(device, after, None, save)
-        } else {
-            finish_write(device, save)
-        }
+        self.finish(device, after, None, save)
     }
 
     pub fn finish(
@@ -208,15 +204,22 @@ impl<'a> Review<'a> {
             "Written and read back. Saving in {:.1} s.\n",
             SAVE_DELAY.as_secs_f32()
         ));
-        save_after(SAVE_DELAY, told, || {
-            self.verify(device, expected, names)?;
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "the high flow NEXT save, between two checks of the meter and what was written"
-            )]
-            device.save()?;
-            self.verify(device, expected, names)?;
-            Ok(())
-        })
+        save_checked(
+            SAVE_DELAY,
+            told,
+            device,
+            |device| {
+                self.verify(device, expected, names)?;
+                Ok(())
+            },
+            |device| {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the high flow NEXT save, between two checks of the meter and what was written"
+                )]
+                device.save()?;
+                Ok(())
+            },
+        )
     }
 }
