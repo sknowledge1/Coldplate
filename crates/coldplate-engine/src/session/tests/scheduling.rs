@@ -134,6 +134,30 @@ fn the_restart_question_and_the_settings_as_found_come_before_a_waiting_load() {
 }
 
 #[test]
+fn keeping_the_settings_as_found_drops_the_waiting_load() {
+    for keep in [false, true] {
+        let mut f = fixture();
+        let mut found = f.port.settings.clone();
+        found
+            .set(Setting::PowerPreset(Fan::from_number(8).unwrap()), 500)
+            .unwrap();
+        let profile_1 = load_waiting_behind_the_restart_question(&mut f, found);
+        if keep {
+            let kept = handle(&mut f, Request::KeepDeviceSettings);
+            assert_eq!(kept.reply, [Event::Done]);
+        }
+        profile_1_comes_back(&mut f, profile_1);
+        let (log, profile): (&[&str], i32) = if keep {
+            (&[], 1)
+        } else {
+            (&["write settings"], 3)
+        };
+        assert_eq!(f.port.log, log, "keep: {keep}");
+        assert_eq!(f.port.settings.get(Setting::ActiveProfile), profile);
+    }
+}
+
+#[test]
 fn a_waiting_profile_cannot_write_over_an_unresolved_alarm() {
     let mut f = failed_alarm_restore();
     f.session.config.play.profiles.profiles[1].actions = vec![device_profile(3)];
@@ -535,6 +559,37 @@ fn a_waiting_device_profile_is_loaded_only_with_a_status_report() {
     sample_report(&mut f, 4, &status_report());
     assert_eq!(f.port.log, ["write settings"]);
     assert_eq!(f.port.settings.get(Setting::ActiveProfile), 3);
+}
+
+#[test]
+fn a_pressed_hotkey_loads_its_device_profile_at_once_only_while_hotkeys_run() {
+    let mut f = fixture();
+    f.session.config.play.hotkeys.push(Hotkey {
+        id: "test".into(),
+        name: "Test".into(),
+        keys: String::new(),
+        actions: vec![device_profile(2)],
+    });
+    sample_report(&mut f, 1, &status_report());
+    f.port.log.clear();
+    let press = |f: &mut Fixture| {
+        handle(
+            f,
+            Request::PressHotkey {
+                hotkey: "test".into(),
+            },
+        )
+    };
+    f.session.config.service.modules.hotkeys = false;
+    assert!(matches!(
+        press(&mut f).reply.as_slice(),
+        [Event::Failed { .. }]
+    ));
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+    f.session.config.service.modules.hotkeys = true;
+    assert_eq!(press(&mut f).reply, [Event::Done]);
+    assert_eq!(f.port.log, ["write settings"]);
+    assert_eq!(f.port.settings.get(Setting::ActiveProfile), 2);
 }
 
 #[test]

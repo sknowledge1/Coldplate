@@ -209,6 +209,30 @@ fn an_external_change_cannot_pass_a_remote_temperature_to_a_pump_even_after_unbi
 }
 
 #[test]
+fn settings_that_let_a_remote_value_stop_a_fan_cannot_be_kept_and_the_load_still_waits() {
+    let mut f = remote_fixture();
+    assert_eq!(feed(&mut f, 1, "remote/room").reply, vec![Event::Done]);
+    let fan = Fan::from_number(8).unwrap();
+    let mut found = f.port.settings.clone();
+    found.set_mode(fan, FanMode::Curve).unwrap();
+    found
+        .set(Setting::Source(fan), SOFTWARE_SOURCE_FIRST)
+        .unwrap();
+    found.set(Setting::MaximumPower(fan), 10000).unwrap();
+    found.set(Setting::FallbackPower(fan), 0).unwrap();
+    let profile_1 = load_waiting_behind_the_restart_question(&mut f, found);
+    let kept = handle(&mut f, Request::KeepDeviceSettings);
+    assert!(
+        matches!(kept.reply.as_slice(), [Event::Failed { .. }]),
+        "{:?}",
+        kept.reply
+    );
+    profile_1_comes_back(&mut f, profile_1);
+    assert_eq!(f.port.log, ["write settings"]);
+    assert_eq!(f.port.settings.get(Setting::ActiveProfile), 3);
+}
+
+#[test]
 fn a_remote_profile_cannot_change_a_pump_or_an_alarm_or_keep_the_start_profile() {
     let mut f = remote_fixture();
     handle(

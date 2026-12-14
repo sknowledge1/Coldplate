@@ -286,7 +286,7 @@ msgid "A higher startup temperature may delay the restart of a stopped fan or pu
 msgstr ""
 
 #. refused when a hotkey from an old settings file that loads a device profile itself is changed or copied, or such an action is added
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "A hotkey cannot be given a device profile action. To change a hotkey that has one, remove that action first."
 msgstr ""
 
@@ -739,7 +739,7 @@ msgid "After each start, however it was started, the service waits this long bef
 msgstr ""
 
 #. {0} is the name of a hotkey from an old settings file that loads a device profile itself; refused when removing, renaming or moving another hotkey would make that name run it
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "After this change, the name {0} would run a hotkey that loads a device profile. Remove that hotkey or its device profile action first."
 msgstr ""
 
@@ -1008,7 +1008,7 @@ msgid_plural "An export holds at most {n} values."
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "An export is already writing this file or two exports are running. Try again when one finishes."
 msgstr ""
 
@@ -1038,7 +1038,7 @@ msgstr ""
 msgid "An output action has shut the computer down three times in a row. Maintenance mode is on; switch it off on the Service page."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "An output action needs a name of at most {n} character."
 msgid_plural "An output action needs a name of at most {n} characters."
 msgstr[0] ""
@@ -1889,8 +1889,8 @@ msgstr ""
 msgid "Cannot save the overview pages: {0}"
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-engine/src/session/profiles.rs
+#: crates/coldplate-engine/src/session/requests.rs
 #: crates/coldplate-engine/src/session/writes.rs
 msgid "Cannot save the profile: {0}"
 msgstr ""
@@ -1967,7 +1967,7 @@ msgid "Cannot write to the system's log: {0}"
 msgstr ""
 
 #. {0} is the name of a file, {1} what went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 #: crates/coldplate-ui/src/controller/data.rs
 #: crates/coldplate-ui/src/files.rs
 msgid "Cannot write {0}: {1}"
@@ -2573,7 +2573,7 @@ msgstr ""
 msgid "Choose two different LED controllers."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "Choose what feeds the software sensor before its multiplier and offset."
 msgstr ""
 
@@ -2896,7 +2896,7 @@ msgid "Coldplate does not update firmware."
 msgstr ""
 
 #. the subject of the test e-mail of an account; {0} is the name of the account
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "Coldplate e-mail test, {0}"
 msgstr ""
 
@@ -4375,7 +4375,7 @@ msgid "E-Mail and MQTT Accounts"
 msgstr ""
 
 #. all the test e-mail of an account says
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "E-mail test."
 msgstr ""
 
@@ -7345,11 +7345,11 @@ msgstr ""
 msgid "Maintenance Mode"
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "Maintenance mode switched off. Output actions do nothing for another minute."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "Maintenance mode switched on: the automation is left alone."
 msgstr ""
 
@@ -7914,7 +7914,7 @@ msgstr ""
 msgid "No"
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "No D5 NEXT is available."
 msgstr ""
 
@@ -7923,7 +7923,7 @@ msgstr ""
 msgid "No Icon"
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 #: crates/coldplate-ui/src/demo.rs
 msgid "No LEAKSHIELD is available."
 msgstr ""
@@ -7946,6 +7946,7 @@ msgstr ""
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-engine/src/session/alarms.rs
 #: crates/coldplate-engine/src/session/asks.rs
+#: crates/coldplate-engine/src/session/requests.rs
 #: crates/coldplate-engine/src/session/scheduling.rs
 #: crates/coldplate-engine/src/session/screen.rs
 #: crates/coldplate-engine/src/session/sound.rs
@@ -7958,7 +7959,7 @@ msgstr ""
 msgid "No OCTO is connected."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 #: crates/coldplate-ui/src/demo.rs
 msgid "No QUADRO is available."
 msgstr ""
@@ -7984,7 +7985,7 @@ msgstr ""
 msgid "No alarms are enabled."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "No aquaero is available."
 msgstr ""
 
@@ -8013,11 +8014,11 @@ msgstr ""
 msgid "No controllers on this output."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-engine/src/session/alarms.rs
 #: crates/coldplate-engine/src/session/apply.rs
 #: crates/coldplate-engine/src/session/asks.rs
 #: crates/coldplate-engine/src/session/profiles.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "No device is connected."
 msgstr ""
 
@@ -8033,7 +8034,7 @@ msgstr ""
 msgid "No fans"
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "No farbwerk 360 is available."
 msgstr ""
 
@@ -8049,7 +8050,7 @@ msgstr ""
 msgid "No global profile is active."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 #: crates/coldplate-ui/src/demo.rs
 msgid "No high flow NEXT is available."
 msgstr ""
@@ -8283,8 +8284,8 @@ msgid "Not seen working on real hardware: on an aquaero 6 PRO with firmware 2104
 msgstr ""
 
 #. why a change to the device is refused for now
-#: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-engine/src/session/alarms.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "Not sent: the OCTO's last status report was short or showed firmware below 1000."
 msgstr ""
 
@@ -12508,8 +12509,8 @@ msgstr ""
 msgid "That is not a request: {0}"
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-engine/src/session/logs.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "That is not a stretch of the log."
 msgstr ""
 
@@ -12746,7 +12747,7 @@ msgid "The OCTO keeps dropping out: {0}. Coldplate keeps trying, and notes it co
 msgstr ""
 
 #. a line of the event log
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "The OCTO keeps the settings it has, at the user's word."
 msgstr ""
 
@@ -12922,7 +12923,7 @@ msgstr ""
 msgid "The Windows software has no block like {0}."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "The accounts are not set up sensibly."
 msgstr ""
 
@@ -13028,7 +13029,7 @@ msgstr ""
 msgid "The audio analysis is off, so the device gets no sound."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "The audio filters are not set up sensibly."
 msgstr ""
 
@@ -13485,7 +13486,7 @@ msgstr ""
 msgid "The highest the input has been in the chosen stretch of time."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "The hotkeys are not set up sensibly."
 msgstr ""
 
@@ -13691,7 +13692,7 @@ msgid "The name of the program as the system lists it, for example \"steam\" or 
 msgstr ""
 
 #. {0} is a name that would call an old hotkey by name or by id
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "The name {0} would run a hotkey that loads a device profile. Choose another name."
 msgstr ""
 
@@ -13734,7 +13735,7 @@ msgstr ""
 msgid "The other Coldplate service let go of the device; this one takes over."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "The output actions are switched off."
 msgstr ""
@@ -13787,7 +13788,7 @@ msgid "The port could not be opened: {0}"
 msgstr ""
 
 #. {0} and {1} are the lowest and the highest port number
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "The port has to be between {0} and {1}."
 msgstr ""
 
@@ -13885,7 +13886,7 @@ msgstr ""
 msgid "The saved source is paused because the firmware or profile changed."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "The scale and the offset have to be numbers."
 msgstr ""
 
@@ -14385,7 +14386,7 @@ msgstr ""
 msgid "The {0} reader stopped."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "There are no hotkeys to ask the desktop for."
 msgstr ""
 
@@ -14421,7 +14422,7 @@ msgid_plural "There can be at most {n} input values."
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "There can be at most {n} output action."
 msgid_plural "There can be at most {n} output actions."
 msgstr[0] ""
@@ -14440,7 +14441,7 @@ msgid "There is no LED controller {0}."
 msgstr ""
 
 #. {0} is the name of an account
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "There is no MQTT account {0}."
 msgstr ""
 
@@ -14449,7 +14450,7 @@ msgid "There is no common holding temperature. The OCTO falls back after 15 seco
 msgstr ""
 
 #. {0} is the name of an account
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "There is no e-mail account {0}."
 msgstr ""
 
@@ -14491,7 +14492,7 @@ msgstr ""
 msgid "There is no service state to recover this way."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "There is no software sensor {0}."
 msgstr ""
 
@@ -14505,20 +14506,20 @@ msgid "There is no strip {0}."
 msgstr ""
 
 #: crates/coldplate-engine/src/logwrite.rs
-#: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-engine/src/session/logs.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "There is no such data log."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "There is no such data source block."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "There is no such output action."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "There is no such sound."
 msgstr ""
 
@@ -14862,7 +14863,7 @@ msgstr ""
 msgid "This log records nothing yet. Tick values under Log Settings."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "This machine has no sensor {0}."
 msgstr ""
 
@@ -17659,8 +17660,8 @@ msgid "the names use structure version {0}, but only version {1} is understood"
 msgstr ""
 
 #. why an export is not written
-#: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-engine/src/session/exports.rs
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "the path is not a full one, beginning with /"
 msgstr ""
 
@@ -18268,6 +18269,7 @@ msgstr ""
 #. {0} is the name of what is not set up sensibly
 #. {0} is the title of a kind of block, such as "Addition"
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 #: crates/coldplate-ipc/src/graph.rs
 msgid "{0} is not set up sensibly."
 msgstr ""
@@ -18575,6 +18577,7 @@ msgstr ""
 #. drive, "Time"), {1} the value's name
 #. a heading: {0} is a kind of control, such as "Slider", {1} the name the user gave the control
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/requests.rs
 #: crates/coldplate-engine/src/session/scheduling.rs
 #: crates/coldplate-engine/src/tray.rs
 #: crates/coldplate-engine/src/web/view.rs

@@ -199,3 +199,39 @@ fn an_output_action_that_switches_the_global_profile_writes_nothing_while_output
     assert_eq!(f.port.log, ["write settings"]);
     assert_eq!(f.port.settings.get(Setting::ActiveProfile), 3);
 }
+
+#[test]
+fn an_output_action_run_by_hand_loads_its_device_profile_only_while_output_actions_run() {
+    let mut f = fixture();
+    let mut profiles = GlobalProfiles::default();
+    profiles.profiles[1].actions = vec![device_profile(3)];
+    handle(&mut f, Request::SetGlobalProfiles { profiles });
+    sample_report(&mut f, 1, &status_report());
+    sample_report(&mut f, 2, &status_report());
+    let never = graph_of(vec![Block::new(2, Kind::Constant { value: 0.0 }, 0.0, 0.0)]);
+    let switching = OutputAction {
+        action: Action::SwitchProfile { profile: 2 },
+        ..shutting_down("Switch", never)
+    };
+    handle(
+        &mut f,
+        Request::SetActions {
+            actions: vec![switching],
+        },
+    );
+    sample_report(&mut f, 3, &status_report());
+    f.port.log.clear();
+    f.session.config.service.modules.outputs = false;
+    for index in [0, 1] {
+        let refused = handle(&mut f, Request::RunAction { index });
+        assert!(matches!(refused.reply.as_slice(), [Event::Failed { .. }]));
+    }
+    f.session.config.service.modules.outputs = true;
+    let refused = handle(&mut f, Request::RunAction { index: 1 });
+    assert!(matches!(refused.reply.as_slice(), [Event::Failed { .. }]));
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+    let ran = handle(&mut f, Request::RunAction { index: 0 });
+    assert_eq!(ran.reply, [Event::Done]);
+    assert_eq!(f.port.log, ["write settings"]);
+    assert_eq!(f.port.settings.get(Setting::ActiveProfile), 3);
+}
