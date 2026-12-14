@@ -600,13 +600,24 @@ fn current(serial: Option<&str>) -> Result<(Connection, Settings), Box<dyn Error
     Ok((connection, before))
 }
 
-#[derive(Debug, PartialEq)]
-enum Route {
-    Service(u32),
-    Direct,
+fn refused(reason: &str) -> String {
+    // i18n: coldplatectl farbwerk360, when the service refuses a change; {0} is the service's reason. farbwerk360 restore stays as it is
+    trf(
+        "The service refuses this change: {0} Nothing written. The window cannot make it either. Only farbwerk360 restore with a raw settings file writes such values, with its own checks.",
+        &[&reason],
+    )
 }
 
-fn route(before: &Settings, after: &Settings) -> Result<Route, String> {
+fn slot_since(before: &Settings, led: Controller, remove: bool) -> u32 {
+    if remove && !farbwerk::has_copy(before, led) {
+        FARBWERK_360_RETURN_SINCE
+    } else {
+        FARBWERK_360_SLOTS_SINCE
+    }
+}
+
+fn route(before: &Settings, after: &Settings) -> Result<u32, String> {
+    check_offsets(before, after).map_err(|error| error.to_string())?;
     let differences = before.differences(after);
     let offsets = differences
         .iter()
@@ -618,14 +629,14 @@ fn route(before: &Settings, after: &Settings) -> Result<Route, String> {
             "Change the temperature offsets and the lighting with two set commands. Nothing written.",
         ));
     }
-    if farbwerk::apply(before, &farbwerk::changes(before, after)).is_err() {
-        return Ok(Route::Direct);
+    if let Err(reason) = farbwerk::apply(before, &farbwerk::changes(before, after)) {
+        return Err(refused(&reason));
     }
-    Ok(Route::Service(if offsets > 0 {
+    Ok(if offsets > 0 {
         FARBWERK_360_OFFSETS_SINCE
     } else {
         FARBWERK_360_SINCE
-    }))
+    })
 }
 
 fn write_change(
@@ -636,46 +647,49 @@ fn write_change(
 ) -> CommandResult {
     let since = match slot {
         Some((_, since)) => since,
-        None => match route(before, after)? {
-            Route::Service(since) => since,
-            Route::Direct => return write_directly(connection, before, after),
-        },
+        None => route(before, after)?,
     };
     let Connection {
         found, firmware, ..
     } = connection;
     std::thread::sleep(hidraw::CONTROL_SPACING);
-    let mut service = crate::through::needed()?;
-    let (reviewed_firmware, reviewed_before, _) =
-        reviewed(&mut service, &found.serial, since)?.ok_or_else(|| older(since))?;
-    if Some(reviewed_firmware) != firmware || reviewed_before != *before {
-        return Err("the farbwerk 360 or its settings changed. Check the device again".into());
-    }
-    let edit = farbwerk::edit(before, after, None, REVIEW, slot.map(|(slot, _)| slot))?;
-    prepare_write(&found, before, Keep::Copy)?;
-    let expected = farbwerk::Snapshot::new(reviewed_firmware, after, Some(before));
-    written_through(&mut service, &found.serial, edit, &expected)
+    let change = Planned {
+        firmware,
+        before,
+        after,
+        slot: slot.map(|(slot, _)| slot),
+        since,
+    };
+    through_service(crate::through::needed(), &found, &change, || {
+        prepare_write(&found, before, Keep::Copy)
+    })
 }
 
-fn write_directly(connection: Connection, before: &Settings, after: &Settings) -> CommandResult {
-    let Connection {
-        found, firmware, ..
-    } = connection;
-    // i18n: coldplatectl farbwerk360 set, before it writes a setting the service refuses to change
-    let refused = tr(
-        "The service and the window refuse this change: the effect does not use the setting, Coldplate does not know a current value, or the change cannot be undone the same way.",
-    );
-    // i18n: coldplatectl writes the settings itself. restore is the command name.
-    let direct = tr(
-        "Writing directly. The window cannot undo this change. To undo, preview restore with the copy kept before writing.",
-    );
-    print(&format!("{refused}\n{direct}\n"))?;
-    check_selection(&found)?;
-    let mut connection = connect(found, Access::ReadWrite, true)?;
-    if connection.firmware != firmware {
-        return Err(tr("The selected farbwerk 360 has changed. Read it again.").into());
+struct Planned<'a> {
+    firmware: Option<u16>,
+    before: &'a Settings,
+    after: &'a Settings,
+    slot: Option<Slot>,
+    since: u32,
+}
+
+fn through_service<R: BufRead, W: Write>(
+    service: Result<crate::Service<R, W>, Box<dyn Error>>,
+    found: &hidraw::Found,
+    change: &Planned<'_>,
+    ready: impl FnOnce() -> CommandResult,
+) -> CommandResult {
+    let mut service = service?;
+    let since = change.since;
+    let (firmware, before, _) =
+        reviewed(&mut service, &found.serial, since)?.ok_or_else(|| older(since))?;
+    if Some(firmware) != change.firmware || before != *change.before {
+        return Err("the farbwerk 360 or its settings changed. Check the device again".into());
     }
-    write_and_save(&mut connection, before, after, true, Keep::Copy)
+    let edit = farbwerk::edit(change.before, change.after, None, REVIEW, change.slot)?;
+    ready()?;
+    let expected = farbwerk::Snapshot::new(firmware, change.after, Some(change.before));
+    written_through(&mut service, &found.serial, edit, &expected)
 }
 
 fn set(serial: Option<&str>, changes: &[String]) -> CommandResult {
@@ -701,7 +715,6 @@ fn set(serial: Option<&str>, changes: &[String]) -> CommandResult {
         return print("The device already holds these values. Nothing written.\n");
     }
     print(&list_differences(&differences))?;
-    check_offsets(&before, &after)?;
     write_change(connection, &before, &after, None)
 }
 
@@ -774,11 +787,7 @@ fn changed_controller(before: &Settings, after: &Settings) -> Result<Controller,
 
 fn change_slot(serial: Option<&str>, led: Controller, remove: bool, apply: bool) -> CommandResult {
     let (connection, before) = current(serial)?;
-    let since = if remove && !farbwerk::has_copy(&before, led) {
-        FARBWERK_360_RETURN_SINCE
-    } else {
-        FARBWERK_360_SLOTS_SINCE
-    };
+    let since = slot_since(&before, led, remove);
     let number = led.number() as u8;
     let (after, slot) = if remove {
         (

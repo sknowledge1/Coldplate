@@ -14639,11 +14639,6 @@ msgstr ""
 msgid "The service"
 msgstr ""
 
-#. coldplatectl farbwerk360 set, before it writes a setting the service refuses to change
-#: crates/coldplatectl/src/farbwerk360.rs
-msgid "The service and the window refuse this change: the effect does not use the setting, Coldplate does not know a current value, or the change cannot be undone the same way."
-msgstr ""
-
 #. a backup page cannot be restored and undone exactly
 #: crates/coldplatectl/src/highflow/shared.rs
 msgid "The service cannot restore this page and undo it exactly. Nothing was written."
@@ -14727,6 +14722,11 @@ msgstr ""
 #. coldplatectl highflow name, when the service refuses the names; {0} is the service's reason
 #: crates/coldplatectl/src/highflow.rs
 msgid "The service refuses these names: {0} Nothing written. The window cannot set them either."
+msgstr ""
+
+#. coldplatectl farbwerk360, when the service refuses a change; {0} is the service's reason. farbwerk360 restore stays as it is
+#: crates/coldplatectl/src/farbwerk360.rs
+msgid "The service refuses this change: {0} Nothing written. The window cannot make it either. Only farbwerk360 restore with a raw settings file writes such values, with its own checks."
 msgstr ""
 
 #. coldplatectl highflow set or copy-effect, when the service refuses the change; {0} is the service's reason. highflow restore stays as it is
@@ -17323,11 +17323,6 @@ msgstr ""
 #. coldplatectl highflow is about to write settings or names without window undo
 #: crates/coldplatectl/src/highflow.rs
 msgid "Writing directly to the meter. The window cannot undo this change."
-msgstr ""
-
-#. coldplatectl writes the settings itself. restore is the command name.
-#: crates/coldplatectl/src/farbwerk360.rs
-msgid "Writing directly. The window cannot undo this change. To undo, preview restore with the copy kept before writing."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
