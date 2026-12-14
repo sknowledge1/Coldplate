@@ -1,13 +1,11 @@
 use std::error::Error;
 use std::fmt::Write as _;
-use std::time::Instant;
 
 use clap::Subcommand;
 use coldplate_device::hidraw;
 use coldplate_device::leakshield::LeakShield;
 use coldplate_i18n::{tr, trf};
-use coldplate_ipc::leakshield::{Input, PressureComparison, Sources, Values};
-use coldplate_ipc::{Event, Request, write_message};
+use coldplate_ipc::leakshield::PressureComparison;
 use coldplate_proto::leakshield::Status;
 
 use crate::{CommandResult, STATUS_TIMEOUT, print};
@@ -19,19 +17,6 @@ pub mod feed;
 pub enum Command {
     #[command(about = "Print the current readings of the connected LEAKSHIELD. Only reads")]
     Status,
-    #[command(
-        about = "List live sources, preview sending them through the service or stop the feed"
-    )]
-    Live {
-        #[arg(long, help = "Pump speed ID listed by live")]
-        pump: Option<String>,
-        #[arg(long, help = "Flow ID listed by live")]
-        flow: Option<String>,
-        #[arg(long, conflicts_with_all = ["pump", "flow"], help = "Stop the service feed")]
-        stop: bool,
-        #[arg(long, help = "Carry out the previewed change")]
-        apply: bool,
-    },
     #[cfg(feature = "bench")]
     #[command(
         about = "Tell the LEAKSHIELD the pump's real speed and flow, which it uses to judge the pressure. It keeps a value for about 5 minutes"
@@ -42,12 +27,6 @@ pub enum Command {
 pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
     match command {
         Command::Status => status(serial),
-        Command::Live {
-            pump,
-            flow,
-            stop,
-            apply,
-        } => live(serial, Sources { pump, flow }, stop, apply),
         #[cfg(feature = "bench")]
         Command::Feed(options) => feed::feed(serial, options),
     }
@@ -205,189 +184,6 @@ fn status(serial: Option<&str>) -> CommandResult {
         writeln!(text, "{label}: {}{value}", " ".repeat(pad))?;
     }
     print(&text)
-}
-
-fn live_input(input: &Input) -> String {
-    let device = format!("{} {}", input.model, input.serial);
-    format!("{}  ({})", input.id, device.trim_start())
-}
-
-fn live(serial: Option<&str>, sources: Sources, stop: bool, apply: bool) -> CommandResult {
-    let serial = serial.ok_or("select the LEAKSHIELD with --serial NUMBER before live")?;
-    let mut service = crate::service()?.ok_or("start the Coldplate service first")?;
-    write_message(&mut service.writer, &Request::Subscribe)?;
-    let until = Instant::now() + crate::SERVICE_TIMEOUT;
-    let mut sensors = Vec::new();
-    let find = |devices: Vec<coldplate_ipc::SeenDevice>| {
-        devices
-            .into_iter()
-            .find(|d| {
-                d.product == coldplate_proto::leakshield::USB_PRODUCT_ID && d.serial == serial
-            })
-            .and_then(|d| d.leak_feed)
-            .ok_or(
-                "wait for live LEAKSHIELD readings, check Mainboard monitoring and leave safe mode",
-            )
-    };
-    let state = loop {
-        match service.next(until)? {
-            Event::Hello { protocol, .. } if protocol < coldplate_ipc::LEAKSHIELD_FEED_SINCE => {
-                return Err("update the Coldplate service to use live LEAKSHIELD feeds".into());
-            }
-            Event::HostSensors { sensors: list } => sensors = list,
-            Event::Devices { devices } => break find(devices)?,
-            Event::Failed { message } => return Err(crate::refusal(&message)),
-            _ => {}
-        }
-    };
-    let mut text = format!("LEAKSHIELD {serial}  firmware {}\n", state.firmware);
-    let selected = |source: &Option<String>| {
-        let Some(id) = source else {
-            return "off".to_owned();
-        };
-        state
-            .inputs
-            .iter()
-            .find(|i| &i.id == id)
-            .map_or_else(|| id.clone(), live_input)
-    };
-    if let Some(saved) = &state.active {
-        writeln!(
-            text,
-            "Service feed on. Pump {}  Flow {}",
-            selected(&saved.pump),
-            selected(&saved.flow)
-        )?;
-        if let Some(warning) = saved.mps_warning(&state.inputs) {
-            writeln!(text, "{warning}")?;
-        }
-    } else {
-        text.push_str("Service feed off.\n");
-    }
-    if !state.problem.is_empty() {
-        writeln!(text, "{}", state.problem)?;
-    }
-    if let Some(sent) = state.sent {
-        writeln!(
-            text,
-            "{}  {}",
-            if sent.confirmed {
-                "Confirmed"
-            } else {
-                "Unconfirmed"
-            },
-            describe(sent.values)
-        )?;
-    }
-    if sources == Sources::default() && !stop {
-        if apply {
-            return Err("choose --pump, --flow or --stop before --apply".into());
-        }
-        for input in &state.inputs {
-            writeln!(
-                text,
-                "{} {}",
-                if input.pump { "--pump" } else { "--flow" },
-                live_input(input)
-            )?;
-        }
-        return print(&text);
-    }
-    if stop != state.active.is_some() {
-        return Err("check live first. Stop a running feed before changing its sources".into());
-    }
-    if stop {
-        text.push_str("Stop sending. The device can keep each value for about five minutes.\n");
-    } else {
-        let sample = loop {
-            match service.next(until)? {
-                Event::History { mut samples } if !samples.is_empty() => {
-                    break samples.pop().ok_or("no reading")?;
-                }
-                Event::Sample(sample) => break sample,
-                Event::Failed { message } => return Err(crate::refusal(&message)),
-                _ => {}
-            }
-        };
-        let status = sample
-            .report
-            .as_deref()
-            .and_then(coldplate_ipc::hex::decode)
-            .and_then(|bytes| coldplate_proto::octo::Status::parse(&bytes).ok());
-        let values = sources.values(&state.inputs, |id| {
-            coldplate_ipc::values::Source::parse(id, &sensors, &[])?
-                .read(status.as_ref(), &sample.host)
-        })?;
-        writeln!(
-            text,
-            "Pump {}  Flow {}\n{}",
-            selected(&sources.pump),
-            selected(&sources.flow),
-            describe(values)
-        )?;
-        if sources.aquastream_flow() {
-            text.push_str("Coldplate cannot tell whether the flow is measured or calculated.\n");
-        }
-        if let Some(warning) = sources.mps_warning(&state.inputs) {
-            writeln!(text, "{warning}")?;
-        }
-        text.push_str("Untested on hardware. The pump speed unit is unconfirmed. Check the loop and stop other feeders. The service sends readings every 10 s with the window closed. Sleep, a restart or a failed check stops the feed. Values can stay on the device for about five minutes.\n");
-    }
-    if !apply {
-        text.push_str("Preview only. Add --apply to make this change.\n");
-        return print(&text);
-    }
-    print(&text)?;
-    write_message(
-        &mut service.writer,
-        &Request::SetLeakshieldFeed {
-            serial: serial.into(),
-            revision: state.revision,
-            sources: (!stop).then_some(sources),
-        },
-    )?;
-    let until = Instant::now() + crate::SERVICE_TIMEOUT;
-    let mut revision = None;
-    let mut accepted = false;
-    loop {
-        match service.next(until)? {
-            Event::Done if stop => return print("Feed stopped.\n"),
-            Event::Done => accepted = true,
-            Event::Devices { devices } if !stop => {
-                let result = find(devices)?;
-                if !accepted {
-                    revision = Some(result.revision);
-                    continue;
-                }
-                if !result.problem.is_empty() {
-                    return Err(crate::refusal(&result.problem));
-                }
-                if result.active.is_none() || Some(result.revision) != revision {
-                    return Err("the feed changed. Check live again".into());
-                }
-                if let Some(sent) = result.sent.filter(|s| s.confirmed) {
-                    return print(&format!(
-                        "Confirmed by the LEAKSHIELD. {}\n",
-                        describe(sent.values)
-                    ));
-                }
-            }
-            Event::Failed { message } => return Err(crate::refusal(&message)),
-            _ => {}
-        }
-    }
-}
-
-fn describe(values: Values) -> String {
-    format!(
-        "Pump {}  Flow {}",
-        given(values.rpm.map(|v| format!("{v} rpm"))),
-        given(
-            values
-                .flow
-                .map(|v| format!("{} l/h", decimal(i32::from(v), 1)))
-        )
-    )
 }
 
 #[cfg(test)]
