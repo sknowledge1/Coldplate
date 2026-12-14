@@ -2223,6 +2223,10 @@ msgstr ""
 msgid "Check the fan now. To review undo, repeat the command with {0} previous and no confirmation flags."
 msgstr ""
 
+#: crates/coldplatectl/src/farbwerk360.rs
+msgid "Check the farbwerk 360 settings before trying again."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Check the pump wiring and make sure the pump is running. Pump marks stay with each OCTO. Fan settings from another OCTO could slow a pump on this one."
 msgstr ""
@@ -2719,6 +2723,10 @@ msgstr ""
 #. a line of the event log, also shown on an aquaero's page; {0} says what went wrong
 #: crates/coldplate-engine/src/aquaero.rs
 msgid "Coldplate cannot read the aquaero over USB ({0}). This does not affect the kernel driver."
+msgstr ""
+
+#: crates/coldplatectl/src/farbwerk360.rs
+msgid "Coldplate cannot read the farbwerk 360 settings the service sent."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
@@ -13829,6 +13837,7 @@ msgid "The selected fan must be the only output assigned to this preset, includi
 msgstr ""
 
 #: crates/coldplate-device/src/farbwerk360.rs
+#: crates/coldplatectl/src/farbwerk360.rs
 msgid "The selected farbwerk 360 has changed. Read it again."
 msgstr ""
 
@@ -13904,6 +13913,10 @@ msgstr ""
 msgid "The service checks every settings byte after writing. It sends no save command. Fan response and persistence after power loss are unknown."
 msgstr ""
 
+#: crates/coldplatectl/src/farbwerk360.rs
+msgid "The service could not confirm that the farbwerk 360 firmware is running."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "The service could not match a Linux sensor chip to this device. Check the driver and USB connection, then allow a few seconds for the service to scan again."
 msgstr ""
@@ -13958,6 +13971,10 @@ msgstr ""
 #. printed by coldplatectl octo
 #: crates/coldplatectl/src/choose.rs
 msgid "The service remembers no OCTO."
+msgstr ""
+
+#: crates/coldplatectl/src/farbwerk360.rs
+msgid "The service says it saved the change, but its reply differs from the review. Read the farbwerk 360 settings again. To undo, check Restore Previous in the window or preview a restore from the kept copy."
 msgstr ""
 
 #. {} is a command to type
@@ -16644,7 +16661,7 @@ msgstr ""
 
 #. error printed by coldplatectl before a write; {0} is the reason. --no-keep stays as it is
 #: crates/coldplatectl/src/main.rs
-msgid "cannot keep a copy of what the device holds now: {0}. Nothing written. To write without a copy, add --no-keep"
+msgid "cannot keep a copy of what the device holds now: {0}. Nothing written. Commands that offer --no-keep can skip the copy."
 msgstr ""
 
 #. {0} is a device file such as /dev/hidraw3, {1} the reason
