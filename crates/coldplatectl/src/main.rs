@@ -485,7 +485,7 @@ enum Command {
         command: farbwerk360::Command,
     },
     #[command(
-        about = "Commands for the aquaero (reading tried on real hardware, writing not shown to work yet)"
+        about = "Commands that read the aquaero (tried on real hardware). Change it in the window"
     )]
     Aquaero {
         #[command(subcommand)]
@@ -787,7 +787,6 @@ fn writes(command: &Command) -> bool {
                 | farbwerk360::Command::RemoveController { apply: true, .. }
                 | farbwerk360::Command::Restore { apply: true, .. }
         ),
-        Command::Aquaero { command } => matches!(command, aquaero::Command::Set { .. }),
         #[cfg(feature = "bench")]
         Command::Leakshield {
             command: leakshield::Command::Feed(_),
@@ -923,15 +922,6 @@ struct Lifted {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn direct_aquaero_changes_are_writes_without_a_separate_device_lookup() {
-        let line = "aquaero set output1=pwm";
-        let cli =
-            Cli::try_parse_from(std::iter::once("coldplatectl").chain(line.split(' '))).unwrap();
-        assert!(writes(&cli.command));
-        assert!(heard_for(&cli.command).is_none());
-    }
 
     #[test]
     fn octo_changes_never_check_an_unrelated_device() {

@@ -310,7 +310,6 @@ Use `highflow-usb` for high flow USB and mps flow,
 | farbwerk 360 controllers | `farbwerk360 duplicate-controller 2` and `farbwerk360 remove-controller 7` preview a copy or removal. Add `--apply` to save. Preview `restore FILE` with that unit’s kept copy. `restore FILE --page rgbpx` puts back the next controller a JSON backup of this unit holds. |
 | farbwerk 360 placement | `farbwerk360 --serial NUMBER move-controller 2 --strip 2 --first-led 9` previews controller 2 on RGBpx 3 at LEDs 10–24. Check overlaps. Add `--apply` to write and save. Keep the backup for recovery. |
 | farbwerk 360 writes | The service can handle lighting from protocol 23, temperature offsets from 24 and controller duplication or removal from 53. Removal without a copy and putting back from a backup need 55. This includes `set` and restoring one JSON page. Choose **Read Again** in the window, then **Restore Previous**, even after a service restart. A `set` that changes both offsets and lighting or needs hidden settings goes directly to the controller. To undo, preview `restore` with the kept copy. Raw restores, `--no-save`, `--no-keep` and writes without a compatible service also go directly. The CLI never retries a service error directly. |
-| Direct aquaero `set` | It requires exactly one aquaero and accepts no serial. It has no window undo. DC needs `--force`. An output may drive a pump. |
 
 ## Web page
 

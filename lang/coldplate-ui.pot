@@ -5413,11 +5413,6 @@ msgstr ""
 msgid "Fastest (+2)"
 msgstr ""
 
-#. printed by coldplatectl after a change
-#: crates/coldplatectl/src/aquaero.rs
-msgid "Feature report 0x06 followed, as the kernel driver sends it. It most likely saves the settings, but whether the aquaero keeps them after a power loss is not known."
-msgstr ""
-
 #: crates/coldplate-ui/src/logchart.rs
 msgctxt "month, shortened"
 msgid "Feb"
@@ -8611,16 +8606,6 @@ msgstr ""
 msgid "Not yet tested on real hardware: this sends the feed packet of the out-of-tree aquacomputer_d5next driver.\n"
 msgstr ""
 
-#. printed by coldplatectl before it writes with --no-save; aquacontrol is the name of a program
-#: crates/coldplatectl/src/aquaero.rs
-msgid "Not yet tested on real hardware: this writes an output's mode byte as 0x02 for PWM, or 0x00 for DC from PWM, as aquacontrol does. Report 0x06 is not sent.\n"
-msgstr ""
-
-#. printed by coldplatectl before it writes; aquacontrol is the name of a program
-#: crates/coldplatectl/src/aquaero.rs
-msgid "Not yet tested on real hardware: this writes an output's mode byte as 0x02 for PWM, or 0x00 for DC from PWM, as aquacontrol does. The save then goes out on report 0x06, with the bytes the kernel driver sends.\n"
-msgstr ""
-
 #. the tools of the log chart: zoom into a frame, move what is shown, put a line across or down, put a note, remove a line or note
 #. what a new note on a chart says until it is written over
 #: crates/coldplate-ui/src/controller/data.rs
@@ -8692,9 +8677,7 @@ msgstr ""
 msgid "Nothing of it has been logged yet."
 msgstr ""
 
-#. printed by coldplatectl
 #. printed by coldplatectl pump-mark when the fan already has the mark asked for
-#: crates/coldplatectl/src/aquaero.rs
 #: crates/coldplatectl/src/pump_marks.rs
 msgid "Nothing to change."
 msgstr ""
@@ -10931,26 +10914,6 @@ msgstr ""
 #. a screen reader's name for the gear button in a profile's heading, which shows the field for its name
 #: crates/coldplate-ui/ui/profiles-page.slint
 msgid "Rename the Profile"
-msgstr ""
-
-#. error reason, after "the aquaero did not take the change"
-#: crates/coldplate-device/src/aquaero.rs
-msgid "Report 0x06 had already been sent"
-msgstr ""
-
-#. error reason, after "the aquaero did not take the change"; --no-save is an option
-#: crates/coldplate-device/src/aquaero.rs
-msgid "Report 0x06 was not sent, as --no-save asks"
-msgstr ""
-
-#. printed by coldplatectl after a change made with --no-save
-#: crates/coldplatectl/src/aquaero.rs
-msgid "Report 0x06 was not sent: whether the aquaero keeps the change through a power-off is not known."
-msgstr ""
-
-#. error reason, after "the aquaero did not take the change"
-#: crates/coldplate-device/src/aquaero.rs
-msgid "Report 0x06 was refused too"
 msgstr ""
 
 #: collect_devices/source/gui.rs
@@ -15508,10 +15471,6 @@ msgstr ""
 msgid "This device has no serial number. The page follows the USB port, even if you replace the device."
 msgstr ""
 
-#: crates/coldplatectl/src/aquaero.rs
-msgid "This direct change needs exactly one connected aquaero. Nothing was written."
-msgstr ""
-
 #: crates/coldplate-ipc/src/highflow.rs
 msgid "This display setting has an unknown value. Coldplate will leave it unchanged."
 msgstr ""
@@ -17054,11 +17013,6 @@ msgstr ""
 msgid "Warning: fan {0} still runs at {1} %, as before the change."
 msgstr ""
 
-#. printed by coldplatectl; {0} is an output's number
-#: crates/coldplatectl/src/aquaero.rs
-msgid "Warning: output{0} goes to DC; a pump or fan that needs PWM can stop."
-msgstr ""
-
 #. printed by coldplatectl after "Sent. The LEAKSHIELD now has: …" when the pump speed or flow it reports differs from what was sent
 #: crates/coldplatectl/src/leakshield/feed.rs
 msgid "Warning: the LEAKSHIELD does not show the values sent.\n"
@@ -17367,11 +17321,6 @@ msgstr ""
 msgid "Written and read back by the Coldplate service, which also saves it."
 msgstr ""
 
-#. printed by coldplatectl after a change to the aquaero
-#: crates/coldplatectl/src/aquaero.rs
-msgid "Written and read back."
-msgstr ""
-
 #. followed by the kind of file, such as "File, XML"
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Written as"
@@ -17442,13 +17391,6 @@ msgstr ""
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
 msgid "amplifier at 80 °C"
 msgstr ""
-
-#. printed by coldplatectl at the end of a list of offsets
-#: crates/coldplatectl/src/aquaero.rs
-msgid "and {n} more"
-msgid_plural "and {n} more"
-msgstr[0] ""
-msgstr[1] ""
 
 #: crates/coldplate-device/src/hidraw/reservation.rs
 msgid "another Coldplate program is using the device"
@@ -18197,21 +18139,6 @@ msgstr ""
 msgid "regulates speed"
 msgstr ""
 
-#. error reason; {0} is the reason; `coldplatectl aquaero get` is a command
-#: crates/coldplate-device/src/aquaero.rs
-msgid "report 0x0b was written and report 0x06 sent, but the aquaero could not be read afterwards: {0}. Check with `coldplatectl aquaero get`"
-msgstr ""
-
-#. error reason; {0} is the reason; `coldplatectl aquaero get` is a command
-#: crates/coldplate-device/src/aquaero.rs
-msgid "report 0x0b was written without report 0x06, but the aquaero could not be read afterwards: {0}. Check with `coldplatectl aquaero get`"
-msgstr ""
-
-#. error reason; {0} is the reason; `coldplatectl aquaero get` is a command
-#: crates/coldplate-device/src/aquaero.rs
-msgid "report 0x0b was written, but report 0x06 was refused and the aquaero could not be read afterwards: {0}. Check with `coldplatectl aquaero get`"
-msgstr ""
-
 #. coldplatectl highflow copy-effect, after a refusal; {0} is an LED controller number, {1} a list such as rgbpx.led1, rgbpx.led3. Keep rgbpx.led unchanged
 #: crates/coldplatectl/src/highflow.rs
 msgid "rgbpx.led{0} can take a copy from {1}."
@@ -18391,11 +18318,6 @@ msgstr ""
 msgid "the account has no server"
 msgstr ""
 
-#. error reason; {0} is an output's number, {1} and {2} bytes such as 0x02
-#: crates/coldplate-device/src/aquaero.rs
-msgid "the aquaero did not take the change: output{0} was sent {1} but reads back {2}."
-msgstr ""
-
 #. reason in parentheses after "Coldplate cannot read the aquaero over USB"
 #: crates/coldplate-engine/src/aquaero.rs
 msgid "the aquaero is connected, but its USB interface 2, which carries its status report, has no hidraw node"
@@ -18430,11 +18352,6 @@ msgstr[1] ""
 #. error reason
 #: crates/coldplate-device/src/aquaero.rs
 msgid "the aquaero sent no status report in time"
-msgstr ""
-
-#. error reason; {0} is the reason
-#: crates/coldplate-device/src/aquaero.rs
-msgid "the aquaero took the change, but refused report 0x06, which most likely saves it: {0}. The change may be lost at a power loss"
 msgstr ""
 
 #. what a switch on the Service page also stops; aquaero is a device's name, kept as it is
@@ -18721,11 +18638,6 @@ msgstr ""
 msgid "there is no setting called {0}"
 msgstr ""
 
-#. error; {0} is what was typed; output1 and output4 are typed as written
-#: crates/coldplatectl/src/aquaero.rs
-msgid "there is no {0}: the aquaero has output1 to output4"
-msgstr ""
-
 #. {0} is what was asked for, in quotes
 #: crates/coldplate-proto/src/octo/names.rs
 #: crates/coldplate-proto/src/quadro/names.rs
@@ -18991,11 +18903,6 @@ msgstr ""
 msgid "{0} cannot be set to {1}"
 msgstr ""
 
-#. {0} is a key such as preset3. Keep commands in backticks as written.
-#: crates/coldplatectl/src/aquaero.rs
-msgid "{0} cannot be set. `aquaero set` only switches output1 to output4 between PWM and DC. Use `aquaero assign-preset`, `aquaero preset`, `aquaero target`, `aquaero point` or `aquaero point-temperature` to review a change for one local fan through the service. For several local fans, use `aquaero assign-shared-preset`, `aquaero shared-preset`, `aquaero shared-target`, `aquaero shared-point` or `aquaero shared-point-temperature`. Power limits, calibration and offsets are read-only. Nothing was written"
-msgstr ""
-
 #: crates/coldplate-engine/src/session.rs
 msgid "{0} cannot be the ID of a data log."
 msgstr ""
@@ -19108,11 +19015,6 @@ msgstr ""
 msgid "{0} intensity"
 msgstr ""
 
-#. error; {0} is an output's name such as output2
-#: crates/coldplatectl/src/aquaero.rs
-msgid "{0} is given more than once"
-msgstr ""
-
 #. the text of a notification; {0} is a folder
 #: crates/coldplate-engine/src/main.rs
 msgid "{0} is missing. Coldplate leaves the device alone until the folder is back."
@@ -19133,11 +19035,6 @@ msgstr ""
 #: crates/coldplatectl/src/octo.rs
 #: crates/coldplatectl/src/quadro/write.rs
 msgid "{0} is not of the form SLOT=TEXT"
-msgstr ""
-
-#. error; {0} is what was typed; outputN=pwm and outputN=dc are typed as written
-#: crates/coldplatectl/src/aquaero.rs
-msgid "{0} is not of the form outputN=pwm or outputN=dc"
 msgstr ""
 
 #. {0} is the name of what is not set up sensibly
@@ -19288,11 +19185,6 @@ msgstr ""
 #. printed by coldplatectl pump-mark before protection is taken away; {0} and {1} are fans such as fan7 ("Pump")
 #: crates/coldplatectl/src/pump_marks.rs
 msgid "{0} would no longer be taken for a pump, so the service would stop protecting it as one. The pump {1} still uses its settings, so set, restore --apply and override leave it alone while they take {1} for a pump."
-msgstr ""
-
-#. error; {0} is a list of outputs such as "output1, output3"
-#: crates/coldplatectl/src/aquaero.rs
-msgid "{0} would switch from PWM to DC. A pump or fan that needs a PWM signal can stop in DC mode. If nothing on it needs PWM, repeat with --force"
 msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/alarms.rs
@@ -19591,13 +19483,6 @@ msgstr[1] ""
 #: crates/coldplate-ui/src/pages/page_import.rs
 msgid "{n} element uses effects that Coldplate leaves out"
 msgid_plural "{n} elements use effects that Coldplate leaves out"
-msgstr[0] ""
-msgstr[1] ""
-
-#. printed by coldplatectl after a change; {n} is a count of bytes, {0} a list of offsets such as "0x0a1, 0x0b2"
-#: crates/coldplatectl/src/aquaero.rs
-msgid "{n} other byte of the report read back differently, at {0}."
-msgid_plural "{n} other bytes of the report read back differently, at {0}."
 msgstr[0] ""
 msgstr[1] ""
 

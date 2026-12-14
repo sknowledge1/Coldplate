@@ -20,7 +20,6 @@ FOLDERS = ("crates/", "fuzz/", "tools/", "collect_devices/", "packaging/")
 SUFFIXES = {".rs", ".slint", ".py", ".sh", ".bash"}
 SCRIPT = re.compile(r"#!.*\b(?:python3?|(?:ba)?sh)\b")
 BUDGETS = {
-    "crates/coldplate-device/src/aquaero.rs": 1500,
     "crates/coldplate-engine/src/aquaero/edits.rs": 1500,
     "crates/coldplate-engine/src/host.rs": 2500,
     "crates/coldplate-engine/src/server.rs": 3000,
@@ -58,9 +57,7 @@ BUDGETS = {
     "crates/coldplate-ui/ui/play-pages.slint": 1500,
     "crates/coldplate-ui/ui/state.slint": 2000,
     "crates/coldplate-ui/ui/widgets.slint": 2000,
-    "crates/coldplatectl/src/aquaero.rs": 2000,
     "crates/coldplatectl/src/farbwerk360.rs": 1500,
-    "crates/coldplatectl/src/main.rs": 1500,
     "crates/coldplatectl/src/octo.rs": 1500,
     "tools/extract-texts.py": 1500,
     "tools/lint-comments.py": 1500,
