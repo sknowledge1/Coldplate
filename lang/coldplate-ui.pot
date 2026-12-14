@@ -16518,7 +16518,7 @@ msgstr ""
 msgid "Write the value"
 msgstr ""
 
-#. coldplatectl highflow name is about to write without window undo
+#. coldplatectl highflow is about to write settings or names without window undo
 #: crates/coldplatectl/src/highflow.rs
 msgid "Writing directly to the meter. The window cannot undo this change."
 msgstr ""

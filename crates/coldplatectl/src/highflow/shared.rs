@@ -6,16 +6,24 @@ use std::time::{Duration, Instant};
 use coldplate_device::hidraw::{self, Found};
 use coldplate_i18n::tr;
 use coldplate_ipc::highflow::backup::Target;
-use coldplate_ipc::highflow::{self, AlarmReview, AlarmSample, Change, Edit, Snapshot, names};
+use coldplate_ipc::highflow::{
+    self, AlarmReview, AlarmSample, Change, Edit, Section, Snapshot, names,
+};
 use coldplate_ipc::{Event, HIGH_FLOW_STANDBY_SINCE, Request, hex, write_message};
-use coldplate_proto::highflow::{Names, Settings};
+use coldplate_proto::highflow::{Names, Setting, Settings, Status, alarms_firing_at_once};
 use coldplate_proto::versions;
 
-use super::{CommandResult, DriverPwm, HighFlow, UNTESTED, before_write_notice, print};
+use super::{CommandResult, DriverPwm, HighFlow, Keep, UNTESTED, before_write_notice, print};
 
 const REVIEW: u32 = 1;
 const WRITE: u32 = 2;
 const ANSWER: Duration = Duration::from_secs(30);
+const ROUTED: [Section; 4] = [
+    Section::Calibration,
+    Section::Display,
+    Section::Standby,
+    Section::Lighting,
+];
 
 fn unreadable() -> String {
     // i18n: coldplatectl checking a meter before changing settings or names
@@ -94,12 +102,61 @@ impl Meter {
         thread::sleep(hidraw::CONTROL_SPACING);
         written_through(&mut self.service, &self.found.serial, change, &expected)
     }
+
+    pub fn write_set(self, firmware: u16, before: &Settings, after: Settings) -> CommandResult {
+        unchanged(&self.review, firmware, before)?;
+        self.write(Wanted::Settings {
+            after,
+            alarm_review: None,
+        })
+    }
 }
 
 pub(super) fn can_restore_names(before: &Names, after: &Names) -> bool {
     names::Snapshot::new(after, Some(before))
         .restore(after)
         .is_some()
+}
+
+pub(super) fn routable(
+    before: &Settings,
+    after: &Settings,
+    wanted: &[(Setting, i32)],
+    save: bool,
+    keep: Keep,
+) -> bool {
+    let named = |setting: Setting, value: i32| {
+        wanted
+            .iter()
+            .rev()
+            .find(|&&(asked, _)| asked == setting)
+            .is_some_and(|&(_, raw)| raw == value)
+    };
+    let edit = |from: &Settings, to: &Settings| Edit {
+        read: REVIEW,
+        changes: highflow::changes(from, to),
+        alarm_review: None,
+        aquabus_review: None,
+        usb_review: None,
+    };
+    let differences = before.differences(after);
+    save && keep == Keep::Copy
+        && !differences.is_empty()
+        && differences.iter().all(|d| {
+            named(d.setting, d.to)
+                && highflow::section(d.setting).is_some_and(|page| ROUTED.contains(&page))
+        })
+        && before.risks(after).is_empty()
+        && alarms_firing_at_once(before, after, &Status::default()).is_empty()
+        && edit(before, after).approved(before, None).as_ref() == Ok(after)
+        && edit(after, before).approved(after, None).as_ref() == Ok(before)
+}
+
+fn unchanged(review: &Reviewed, firmware: u16, before: &Settings) -> Result<(), String> {
+    if review.firmware != firmware || review.settings != *before {
+        return Err("the meter settings changed. Read the meter again".into());
+    }
+    Ok(())
 }
 
 fn decode(text: &str) -> Option<Settings> {
@@ -282,7 +339,6 @@ fn written_through(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use coldplate_ipc::highflow::Section;
     use coldplate_ipc::{MOST_REQUEST_LINE, read_message};
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::highflow::{
@@ -504,5 +560,137 @@ mod tests {
         let mut older = fake(HIGH_FLOW_STANDBY_SINCE - 1, &[]);
         assert_eq!(reviewed(&mut older, SERIAL).unwrap(), None);
         assert_eq!(sent(older), [Request::Subscribe]);
+    }
+
+    #[test]
+    fn a_set_reaches_the_service_only_when_it_needs_no_review_and_undoes_exactly() {
+        use coldplate_ipc::SettingChange;
+
+        let (before, labels) = meter();
+        let changed = |from: &Settings, wanted: &[(Setting, i32)]| {
+            let mut after = from.clone();
+            for &(setting, raw) in wanted {
+                after.set(setting, raw).unwrap();
+            }
+            after
+        };
+        let routes = |from: &Settings, wanted: &[(Setting, i32)]| {
+            routable(from, &changed(from, wanted), wanted, true, Keep::Copy)
+        };
+        let on = |alarm: Alarm| {
+            let mut settings = before.clone();
+            settings.set(Setting::Alarm(alarm), 1).unwrap();
+            settings
+        };
+        let first_page = Setting::Page(Page::new(0).unwrap());
+        let mut blank = before.clone();
+        blank.set(first_page, 0).unwrap();
+
+        for wanted in [
+            &[(Setting::Rotate, 1)][..],
+            &[(Setting::FlowUnit, 2), (Setting::TemperatureUnit, 1)][..],
+            &[(Setting::LedBrightness, 128)][..],
+            &[(Setting::InternalOffset, 50)][..],
+            &[(Setting::Connector, 1)][..],
+            &[(Setting::StandbyLedsOff, 1)][..],
+            &[(Setting::Rotate, 0), (Setting::Rotate, 1)][..],
+            &[(Setting::Rotate, 1), (Setting::Alarm(Alarm::Flow), 0)][..],
+        ] {
+            assert!(routes(&before, wanted), "{wanted:?}");
+        }
+        for (from, wanted) in [
+            (&before, &[(Setting::AlarmBuzzer, 1)][..]),
+            (&before, &[(Setting::Alarm(Alarm::Flow), 1)][..]),
+            (&before, &[(Setting::StandbyOnUsbSuspend, 1)][..]),
+            (&before, &[(Setting::AquabusAddress, 59)][..]),
+            (
+                &before,
+                &[(Setting::UsbOverLimit, 1), (Setting::UsbCurrent, 600)][..],
+            ),
+            (
+                &before,
+                &[(Setting::Rotate, 1), (Setting::InternalOffset, 50)][..],
+            ),
+            (&before, &[(Setting::PageChange, 10)][..]),
+            (&before, &[(Setting::Rotate, 1), (Setting::Rotate, 0)][..]),
+            (&on(Alarm::Internal), &[(Setting::InternalOffset, 50)][..]),
+            (&on(Alarm::External), &[(Setting::ExternalOffset, 50)][..]),
+            (
+                &on(Alarm::WaterQuality),
+                &[(Setting::WaterQualityFullAt, 100)][..],
+            ),
+            (&on(Alarm::Flow), &[(Setting::Connector, 1)][..]),
+            (&blank, &[(Setting::Rotate, 1)][..]),
+            (&blank, &[(first_page, 1)][..]),
+        ] {
+            assert!(!routes(from, wanted), "{wanted:?}");
+        }
+        let rotate = [(Setting::Rotate, 1)];
+        let rotated = changed(&before, &rotate);
+        assert!(!routable(&before, &rotated, &rotate, false, Keep::Copy));
+        assert!(!routable(&before, &rotated, &rotate, true, Keep::Nothing));
+
+        let samples = [AlarmSample {
+            value: Some(1000),
+            reported: false,
+            second_flow: None,
+            second_flow_missing: false,
+        }; 4];
+        let review = Reviewed {
+            firmware: 1017,
+            settings: before.clone(),
+            names: labels.clone(),
+            alarms: samples,
+            previous: None,
+            previous_names: None,
+        };
+        assert!(unchanged(&review, 1017, &before).is_ok());
+        assert!(unchanged(&review, 1018, &before).is_err());
+        assert!(unchanged(&review, 1017, &rotated).is_err());
+
+        let wanted = Wanted::Settings {
+            after: rotated,
+            alarm_review: None,
+        };
+        let (change, expected) = prepare(&review, wanted).unwrap();
+        assert_eq!(
+            change,
+            Change::Settings(Edit {
+                read: REVIEW,
+                changes: vec![SettingChange {
+                    name: "display.rotate".into(),
+                    value: 1,
+                }],
+                alarm_review: None,
+                aquabus_review: None,
+                usb_review: None,
+            })
+        );
+        assert_eq!(
+            expected.previous.as_deref().and_then(decode),
+            Some(before.clone())
+        );
+        let mut service = fake(
+            HIGH_FLOW_STANDBY_SINCE,
+            &[
+                (
+                    SERIAL,
+                    REVIEW,
+                    Ok(answered(1017, &before, &labels, samples)),
+                ),
+                (SERIAL, WRITE, Ok(expected.clone().with_alarms(samples))),
+            ],
+        );
+        let seen = reviewed(&mut service, SERIAL).unwrap().unwrap();
+        assert!(unchanged(&seen, 1017, &before).is_ok());
+        written_through(&mut service, SERIAL, change.clone(), &expected).unwrap();
+        assert_eq!(
+            sent(service),
+            [
+                Request::Subscribe,
+                request(REVIEW, None),
+                request(WRITE, Some(change))
+            ]
+        );
     }
 }
