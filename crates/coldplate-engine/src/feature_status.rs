@@ -58,6 +58,10 @@ impl<R> Worker<R> {
     pub fn queue(&mut self, task: Task<R>) {
         self.tasks.push_back(task);
     }
+
+    pub fn forget_tasks(&mut self) {
+        self.tasks.clear();
+    }
 }
 
 impl<R: Report<Input = Worker<R>> + FeatureStatus + Send + 'static> Input<R> for Worker<R> {

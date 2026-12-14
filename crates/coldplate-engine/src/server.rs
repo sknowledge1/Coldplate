@@ -1081,7 +1081,7 @@ impl Service {
         self.highflow.finish();
         self.farbwerk.finish();
         self.pump_settings.finish();
-        self.xt_settings.finish();
+        self.xt_settings.finish(&mut self.xt_pumps);
         let port = self.port.as_mut().map(|port| port as &mut dyn Port);
         let exported = self.session.finish(port);
         self.storage_updates();

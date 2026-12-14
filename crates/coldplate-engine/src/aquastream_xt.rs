@@ -200,6 +200,15 @@ impl SettingsReads {
                 "To read the aquastream XT, turn on “Mainboard and other sensor chips” on the Service page.",
             ));
         }
+        if edit.is_none()
+            && let Some(read) = self
+                .reads
+                .iter_mut()
+                .find(|read| read.serial == serial && !read.writing && read.client == Some(client))
+        {
+            read.query = query;
+            return Ok(());
+        }
         if self.reads.iter().any(|read| {
             read.serial == serial && (read.writing || edit.is_some() || read.client == Some(client))
         }) {
@@ -270,7 +279,10 @@ impl SettingsReads {
         self.reviews.clear();
     }
 
-    pub fn finish(&mut self) {
+    pub fn finish(&mut self, watch: &mut Watch) {
+        for worker in watch.readers.values_mut().filter_map(|r| r.input.as_mut()) {
+            worker.forget_tasks();
+        }
         for read in self.reads.drain(..).filter(|read| read.writing) {
             let _ = read.answer.recv_timeout(WRITE_WAIT);
         }
