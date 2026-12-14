@@ -119,7 +119,7 @@ def graph(values, tracker, folder, overrides):
                 requires.append(slug(name) + ".sensor-readings")
             if status == "open" and area == "Backup and restore" and cells[headers.index("Save to device")] in (None, ""):
                 requires.append(slug(name) + ".save-to-device")
-            tasks.append(task(key, title, stream, [f"plans/parity/matrix/{family}.md"], kind="feature", product=name, area=area,
+            tasks.append(task(key, title, stream, [f"tools/streams/submissions/{key}.json"], kind="feature", resource="desk", product=name, area=area,
                               family=family, phase=phase, level=level, notes=cells[-1],
                               source=f"{chr(65 + col)}{row}", details=features,
                               knowledge=f"{family}.md / {area}. {note}", implementation=state or "unbuilt",
@@ -137,11 +137,13 @@ def graph(values, tracker, folder, overrides):
         require(item["status"] != "excluded" and not set(edit) & {"id", "source", "area", "product", "kind"},
                 f"cannot override {key}")
         require(edit.get("reason"), f"missing review reason for {key}")
-        require(set(edit) <= {"reason", "requires", "value", "paths", "blockers", "stream", "missing",
+        require(set(edit) <= {"reason", "resource", "requires", "value", "paths", "blockers", "stream", "missing",
                                "acceptance", "status", "next_action", "hardware", "simulation", "implementation"},
                 f"unknown fields for {key}")
         if item["kind"] == "feature":
             require(not set(edit) & {"hardware", "status", "implementation"}, "the sheet owns feature status")
+        if "paths" in edit and "resource" not in edit:
+            item["resource"] = "build"
         item.update(edit)
     index(tasks)
     return {"products": len(products), "families": groups, "tasks": tasks}

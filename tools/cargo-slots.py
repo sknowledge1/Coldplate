@@ -94,6 +94,7 @@ def take_cargo_slot(directory):
     reserve = setting("COLDPLATE_CARGO_RESERVE_GIB", 8, 0) * KIB_PER_GIB
     cost = setting("COLDPLATE_CARGO_BUILD_GIB", 6, 1) * KIB_PER_GIB
     maximum = setting("COLDPLATE_CARGO_MAX_SLOTS", len(cpus), 1)
+    fallback = setting("COLDPLATE_CARGO_LOW_PRIORITY_AFTER", 0, 0)
     start = next_report = time.monotonic()
     while True:
         before = cpu_times(cpus)
@@ -106,9 +107,14 @@ def take_cargo_slot(directory):
         if reserve + cost > total:
             raise ValueError("build and reserve exceed RAM. Adjust COLDPLATE_CARGO_BUILD_GIB or COLDPLATE_CARGO_RESERVE_GIB")
         limit = capacity(available, idle, len(cpus), reserve, cost, maximum)
-        slot = try_slot(directory, limit)
+        background = not limit and fallback and time.monotonic() - start >= fallback and available >= reserve + cost
+        slot = try_slot(directory, 1 if background else limit)
         now = time.monotonic()
         if slot is not None:
+            if background:
+                os.nice(10)
+                os.environ["CARGO_BUILD_JOBS"] = "1"
+                print("tools/dev: using one low priority build job", file=sys.stderr)
             if now - start >= 1 or os.environ.get("COLDPLATE_CARGO_TIMING") == "1":
                 print(f"tools/dev: waited {now - start:.1f}s for a Cargo slot", file=sys.stderr)
             return slot

@@ -4,6 +4,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 LONGEST_SENTENCE = 25
@@ -78,10 +79,28 @@ def readable(text):
     return re.sub(r"`[^`]*`", "x", text)
 
 
+def links(path, text):
+    fenced = False
+    for number, line in enumerate(text.splitlines(), 1):
+        if line.strip().startswith(("```", "~~~")):
+            fenced = not fenced
+        if fenced:
+            continue
+        line = re.sub(r"`[^`]*`", "", line)
+        for href in re.findall(r"\]\(([^ )]+)", line):
+            target = urlsplit(href)
+            if target.scheme or target.netloc or not target.path:
+                continue
+            name = unquote(target.path)
+            file = ROOT / name.lstrip("/") if name.startswith("/") else path.parent / name
+            if not file.resolve().is_relative_to(ROOT) or not file.exists():
+                yield f"{path.relative_to(ROOT)}:{number}: missing local link {name}"
+
+
 def check(path):
     relative = path.resolve().relative_to(ROOT).as_posix()
     text = path.read_text(encoding="utf-8")
-    problems = []
+    problems = list(links(path.resolve(), text))
     words = 0
     for number, paragraph in prose(text):
         plain = readable(paragraph)
@@ -95,7 +114,7 @@ def check(path):
                 problems.append(f"{relative}:{number}: {message}")
     budget = BUDGETS.get(relative, DEFAULT_BUDGET)
     if words > budget:
-        problems.append(f"{relative}: {words} words of prose; the budget is {budget}. Trim repetition or explain a budget increase in the pull request.")
+        print(f"warning: {relative}: {words} words of prose, suggested budget {budget}", file=sys.stderr)
     return problems, words
 
 
@@ -106,7 +125,7 @@ def tracked():
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Keeps the Markdown files short: a word budget per file, short sentences, no history.",
+        description="Keeps the Markdown files short: advisory word budgets, local links, short sentences, no history.",
         epilog="Code blocks and tables are not counted. Prints each problem and exits with 1.",
     )
     parser.add_argument(

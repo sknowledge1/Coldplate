@@ -7,10 +7,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from evidence import collect, submit
+from ledger import record, measurements
+from issue import prepare
 from combine import git, plan, run
 from import_plan import graph, task
 from progress import summary
-from work import AREAS, index, schedule
+from work import AREAS, index, schedule, save, overlap
 
 
 def item(key, stream="service", path=None, **extra):
@@ -22,14 +25,31 @@ class Planning(unittest.TestCase):
         self.assertEqual(len(AREAS), 12)
         records = index([item("a", path="x", value=99), item("b", "window", "x/y"),
                          item("c", "service"), item("d", "lighting")])
-        self.assertEqual(schedule(records, {}, 2)["selected"], ["a", "d"])
+        self.assertEqual(schedule(records, {}, 2)["selected"], ["a", "c"])
         self.assertEqual(schedule(records, {}, 0)["selected"], [])
         result = schedule(records, {}, 2, {"service": "first", "lighting": "first"})
         self.assertEqual(list(result["claims"]), ["a"])
-        self.assertEqual(schedule(records, result, 2)["selected"], ["d"])
+        self.assertEqual(schedule(records, result, 2)["selected"], ["c"])
         records["a"] = item("a", value=98)
         with self.assertRaises(ValueError):
             schedule(records, result, 2)
+
+    def test_shared_stream(self):
+        records = index([item("a", path="x#power"), item("b", path="x#speed"), item("c", path="x"),
+                         item("d", resource="desk")])
+        self.assertEqual(schedule(records, {}, 0)["selected"], ["d"])
+        self.assertEqual(schedule(records, {}, 3)["selected"], ["a", "b", "d"])
+        self.assertTrue(overlap(["src"], ["src/one.rs#mode"]))
+        self.assertTrue(overlap(["src/x#mode"], ["src/x#mode"]))
+        self.assertEqual(schedule(records, {}, 2, {"service": ["one", "two"]})["claims"]["b"]["owner"], "two")
+
+    def test_templates(self):
+        self.assertIn("read-only", prepare("report", 1)["body"])
+        self.assertIn("unchanged", prepare("screenshot", 1)["body"])
+        self.assertTrue(prepare("close", 1, "a"*40, True)["close"])
+        for args in [("close", 1, "a"*40), ("update", 1, "bad"), ("write", 1), ("report", 0)]:
+            with self.assertRaises(ValueError):
+                prepare(*args)
 
     def test_ready_after_dependency(self):
         records = index([item("a", requires=["b"]), item("b"), item("c", blockers=["hardware"])])
@@ -53,6 +73,27 @@ class Inputs(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
+
+    def test_evidence_and_timings(self):
+        graph = self.root / "tasks.json"
+        data = {"tasks": [item("a"), item("b")]}
+        save(graph, data)
+        save(graph.with_suffix(".queue.json"), schedule(index(data["tasks"]), {}, 2, {"service": ["one", "two"]}))
+        for key, owner in (("a", "one"), ("b", "two")):
+            submit(graph, key, owner, "observed", "run")
+        with self.assertRaises(ValueError):
+            submit(graph, "a", "two", "overwritten", "run")
+        self.assertEqual(len(collect(data, self.root / "submissions")["service"]), 2)
+        path = self.root / "events"
+        for at, event in enumerate(("started", "failed", "released", "started", "approval",
+                                    "authorised", "conflict", "resolved", "implemented", "merged")):
+            record(path, "a", event, at=at, owner=str(at))
+        stats = measurements(path)
+        self.assertEqual(stats["failed_attempts"], ["a"])
+        self.assertEqual(stats["reassigned_tasks"], ["a"])
+        self.assertEqual(stats["intervals"]["implemented"][0]["seconds"], 5)
+        self.assertEqual(stats["intervals"]["merged"][0]["seconds"], 1)
+        self.assertEqual(stats["pending"], [])
 
     def test_both_product_tables(self):
         header = ["Product", "Detected", "Sensor readings", "Save to device", "Overview page",

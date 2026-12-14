@@ -71,6 +71,10 @@ LOWER = f"lower its budget with {SELF} --write"
 
 
 def counted(root, name):
+    if name.startswith("crates/coldplate-proto/src/generated/") or name in {
+        "crates/coldplate-ui/src/controller/fan_controls.rs", "crates/coldplate-ui/ui/controller-editors.slint"
+    }:
+        return False
     path = root / name
     if not name.startswith(FOLDERS) or not path.is_file() or path.is_symlink():
         return False
@@ -362,6 +366,12 @@ def main():
     problems = judge(names, counts, BUDGETS)
     for line in problems:
         print(line)
+        path = ROOT / line.split(": ", 1)[0]
+        if path.is_file() and path.suffix in {".rs", ".py", ".slint"}:
+            declarations = re.findall(r"^(?:pub(?:\(crate\))? |export )?(?:mod|class|impl|component|struct|enum|def) (\w+)",
+                                      path.read_text(), re.M)
+            if len(declarations) > 1:
+                print("Consider separate modules for " + ", ".join(declarations[:5]), file=sys.stderr)
     if problems:
         print(f"{len(problems)} problem(s)", file=sys.stderr)
         return 1

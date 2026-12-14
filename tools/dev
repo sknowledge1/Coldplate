@@ -14,6 +14,8 @@ RAM and idle CPUs. COLDPLATE_CARGO_LOCKS can name another directory.
 COLDPLATE_CARGO_RESERVE_GIB sets spare RAM (8), COLDPLATE_CARGO_BUILD_GIB
 sets RAM per build (6) and COLDPLATE_CARGO_MAX_SLOTS caps concurrent builds.
 
+COLDPLATE_CARGO_LOW_PRIORITY_AFTER allows one low priority build after
+the given seconds without idle CPUs, if memory permits (0 disables it).
 With shared slots, COLDPLATE_CARGO_TIMING=1 reports queue and command time
 separately (GNU time). Use --save-deps after a trusted debug build on a
 reflink filesystem. Fresh worktrees reuse those dependencies automatically.

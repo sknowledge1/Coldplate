@@ -53,7 +53,10 @@ def index(tasks):
             require(isinstance(items, list) and all(isinstance(x, str) and x.strip() for x in items),
                     f"{key}: bad {field}")
         require(task["acceptance"] and task["paths"], f"{key}: supply acceptance and paths")
-        for path in task["paths"]:
+        require(task.get("resource", "build") in ("build", "desk"), f"{key}: unknown resource")
+        for target in task["paths"]:
+            path, sep, part = target.partition("#")
+            require(path and (not sep or KEY.fullmatch(part)), f"{key}: bad reservation")
             require(not path.startswith("/") and ".." not in Path(path).parts
                     and str(Path(path)) == path.rstrip("/") and path != ".", f"{key}: bad path {path}")
         require(task["status"] != "excluded" or not task["requires"], f"{key}: excluded prerequisite")
@@ -65,11 +68,19 @@ def index(tasks):
 
 
 def overlap(first, second):
-    return any(a == b or a in b.parents or b in a.parents
-               for a in map(Path, first) for b in map(Path, second))
+    for left in first:
+        for right in second:
+            a, _, x = left.partition("#")
+            b, _, y = right.partition("#")
+            if Path(a) == Path(b):
+                if not x or not y or x == y:
+                    return True
+            elif Path(a) in Path(b).parents or Path(b) in Path(a).parents:
+                return True
+    return False
 
 
-def schedule(records, previous, slots, owners=None):
+def schedule(records, previous, slots, owners=None, desk=2, limit=None):
     claims = dict(previous.get("claims", {}))
     active = [t for t in records.values() if t["status"] == "active"]
     for key, claim in claims.items():
@@ -92,29 +103,39 @@ def schedule(records, previous, slots, owners=None):
         elif key not in claims:
             ready.append(key)
     ready.sort(key=lambda k: (-records[k]["value"], -needed.get(k, 0), k))
-    free = max(0, slots - len(active))
+    free = {"build": slots, "desk": desk}
+    for item in active:
+        free[item.get("resource", "build")] -= 1
     selected = []
     busy = {entry["owner"] for entry in claims.values()}
     for key in ready:
-        if len(selected) >= free:
+        if limit is not None and len(active) >= limit:
             break
         task = records[key]
         stream = task["stream"]
-        if owners is not None and (stream not in owners or owners[stream] in busy):
+        resource = task.get("resource", "build")
+        if free[resource] <= 0:
             continue
-        if any(t["stream"] == stream or overlap(task["paths"], t["paths"]) for t in active):
+        candidates = owners.get(stream, []) if owners is not None else []
+        if isinstance(candidates, str):
+            candidates = [candidates]
+        owner = next((name for name in candidates if name not in busy), None)
+        if owners is not None and owner is None:
             continue
+        if any(overlap(task["paths"], t["paths"]) for t in active):
+            continue
+        free[resource] -= 1
         selected.append(key)
         active.append(task)
         if owners is not None:
-            claims[key] = {"owner": owners[stream], "task": task}
-            busy.add(owners[stream])
+            claims[key] = {"owner": owner, "task": task}
+            busy.add(owner)
     old = previous.get("blocked", {})
     newly = [k for k in ready if k in old]
     if owners is not None:
         ready = [key for key in ready if key not in claims]
     return {"ready": ready, "blocked": blocked, "newly_unblocked": newly,
-            "capacity": slots, "selected": selected, "claims": claims}
+            "capacity": slots, "desk_capacity": desk, "selected": selected, "claims": claims}
 
 
 def save(path, data):
@@ -128,11 +149,14 @@ def main():
     parser = argparse.ArgumentParser(description="Rank work and reserve independent assignments.")
     parser.add_argument("graph", type=Path)
     parser.add_argument("--slots", type=int)
+    parser.add_argument("--desk", type=int, default=2)
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--assign", nargs="+", metavar="STREAM=OWNER")
     actions.add_argument("--release", nargs="+", metavar="TASK")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
+    from ledger import record
+    events = args.graph.parent / "events"
     path = args.graph.with_suffix(".queue.json")
     require(path != args.graph, "bad graph path")
     with path.with_suffix(".lock").open("a") as lock:
@@ -143,19 +167,25 @@ def main():
             for key in args.release:
                 del previous["claims"][key]
             save(path, previous)
+            for key in args.release:
+                record(events, key, "released")
         owners = None
         if args.assign:
             owners = {}
             for pair in args.assign:
                 stream, _, owner = pair.partition("=")
-                require(stream in AREAS and stream not in owners and owner.strip(), pair)
-                owners[stream] = owner.strip()
+                require(stream in AREAS and owner.strip(), pair)
+                owners.setdefault(stream, []).append(owner.strip())
         slots = capacity()
         if args.slots is not None:
             require(args.slots >= 0, "negative slots")
             slots = min(slots, args.slots)
-        result = schedule(records, previous, slots, owners)
+        require(args.desk >= 0, "negative desk slots")
+        result = schedule(records, previous, slots, owners, args.desk, args.slots)
         save(path, result)
+        if owners is not None:
+            for key in result["selected"]:
+                record(events, key, "started", owner=result["claims"][key]["owner"])
     if args.json:
         print(json.dumps(result, indent=2))
     else:
