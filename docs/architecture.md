@@ -55,6 +55,7 @@ Check `hello` against the relevant `*_SINCE` constant before offering an operati
 
 Each JSON message occupies one line. Except for `subscribe`, requests get
 one `done` or `failed`. An accepted background read can deliver its result later.
+A hotkey press gets `failed` if any of its own actions failed. Successful actions still send their events.
 Match the client, serial, connection and query before using a reply.
 An oversized request (over 4 MiB) gets `failed` and closes the socket.
 Clients disconnect on events over 64 MiB.

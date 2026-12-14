@@ -229,6 +229,13 @@ desktop settings. If the desktop cannot take the keys, bind the command
 shown on Hotkeys. Bind by name, as changing the keys changes the id.
 Desktop page actions need the window running.
 
+A press tries every action in order. If an action fails, the event log
+and the Test button say why. Both `coldplate --hotkey` and
+`coldplatectl hotkey` give the reason and exit with status 1. Check
+before trying again. A second press repeats the actions that worked.
+Loading a global profile counts as success even while its device action
+waits for an OCTO.
+
 ## E-mail and MQTT
 
 Configure **Accounts** before creating actions. Tests send real mail to

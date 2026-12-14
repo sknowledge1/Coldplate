@@ -3954,10 +3954,7 @@ impl Session {
             }
             Request::RemoveGlobalProfile { profile } => self.remove_global_profile(profile, now),
             Request::SetHotkeys { hotkeys } => self.set_hotkeys(hotkeys),
-            Request::PressHotkey { hotkey } => match self.press_hotkey(&hotkey, port, now) {
-                Ok(events) => Outcome::done(events),
-                Err(message) => Outcome::failed(message),
-            },
+            Request::PressHotkey { hotkey } => self.press_hotkey(&hotkey, port, now),
             Request::SetOverride { fan, settings } => self.set_override(fan, settings),
             Request::ReadState => self.recover_state(None, port),
             Request::ConfirmState { recovery } => self.recover_state(Some(recovery), port),
@@ -7485,7 +7482,7 @@ mod tests {
             None,
             f.start,
         );
-        assert_eq!(pressed.reply, [Event::Done]);
+        assert!(matches!(pressed.reply.as_slice(), [Event::Failed { .. }]));
         connect_again(&mut f);
         sample_report(&mut f, 1, &status_report());
         assert!(f.port.log.is_empty());
