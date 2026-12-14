@@ -12,6 +12,7 @@ pub trait FeatureStatus: Sized {
     const PRODUCT_ID: u16;
     const REPORT_ID: u8;
     const REPORT_LEN: usize;
+    const SETTINGS: Option<(u8, usize)> = None;
 
     fn check_identity(_found: &Found, _nodes: &[Found]) -> Result<(), String> {
         Ok(())
@@ -64,12 +65,28 @@ impl<R: FeatureStatus> Device<R> {
     }
 
     pub fn open_selected(found: &Found, how_to_install: fn() -> String) -> Result<Self, String> {
+        Self::open_with(found, how_to_install, false)
+    }
+
+    pub(crate) fn open_held(found: &Found, how_to_install: fn() -> String) -> Result<Self, String> {
+        Self::open_with(found, how_to_install, true)
+    }
+
+    fn open_with(
+        found: &Found,
+        how_to_install: fn() -> String,
+        writing: bool,
+    ) -> Result<Self, String> {
         let node = found
             .node
             .as_deref()
             .ok_or_else(|| trf("{0} has no hidraw device file.", &[&R::LABEL]))?;
-        let hid = Hidraw::open_read_only(node)
-            .map_err(|error| hidraw::open_refused(node, &error, how_to_install))?;
+        let opened = if writing {
+            Hidraw::open_read_write(node).and_then(|hid| hid.hold().map(|()| hid))
+        } else {
+            Hidraw::open_read_only(node)
+        };
+        let hid = opened.map_err(|error| hidraw::open_refused(node, &error, how_to_install))?;
         if Self::selected(Some(&found.serial))? != *found {
             return Err(trf("The {0} connection changed. Try again.", &[&R::LABEL]));
         }
@@ -84,6 +101,10 @@ impl<R: FeatureStatus> Device<R> {
         self.hid.path()
     }
 
+    pub(crate) fn hid(&self) -> &Hidraw {
+        &self.hid
+    }
+
     pub fn read_status(&self) -> Result<R, String> {
         let report = self
             .hid
@@ -94,5 +115,21 @@ impl<R: FeatureStatus> Device<R> {
             return Err(trf("Wait for the {0} to finish starting.", &[&R::LABEL]));
         }
         Ok(status)
+    }
+
+    pub fn read_status_if_idle(&self) -> Result<R, String> {
+        let unreadable = |error: std::io::Error| trf("Cannot read {0}. {1}", &[&R::LABEL, &error]);
+        self.hid.hold().map_err(unreadable)?;
+        let status = self.read_status();
+        self.hid.release().map_err(unreadable)?;
+        status
+    }
+
+    pub fn read_settings(&self) -> Result<Vec<u8>, String> {
+        let (id, len) = R::SETTINGS
+            .ok_or_else(|| trf("Coldplate reads no settings from the {0}.", &[&R::LABEL]))?;
+        self.hid
+            .get_feature_report_once(id, len)
+            .map_err(|error| trf("Cannot read {0}. {1}", &[&R::LABEL, &error]))
     }
 }

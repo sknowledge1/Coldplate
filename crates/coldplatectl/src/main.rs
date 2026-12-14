@@ -38,7 +38,9 @@ mod through;
 
 use clap::{Parser, Subcommand};
 use coldplate_device::hidraw::Found;
-use coldplate_i18n::{tr, trf};
+#[cfg(feature = "bench")]
+use coldplate_i18n::tr;
+use coldplate_i18n::trf;
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::package;
 use coldplate_proto::octo::STATUS_FIRMWARE_OFFSET;
@@ -49,8 +51,8 @@ use crate::before_write::{
     serial_key, warn_octo_if_aquaero_present,
 };
 use crate::octo::{
-    OctoGuard, diff, dump, feed, get, info, name, restore, retry_save, same_run, save_after, set,
-    status, unknown_setup_bits, warn_flow_source,
+    OctoGuard, diff, dump, get, info, name, restore, retry_save, same_run, save_after, set, status,
+    unknown_setup_bits, warn_flow_source,
 };
 use crate::probe::{blank_status_serial, probe, serial_is_blanked};
 use crate::programs::{DriverPwm, before_write_notice};
@@ -223,6 +225,7 @@ enum Command {
     },
     #[command(about = "Print the serial number, versions and active profile of the OCTO")]
     Info,
+    #[cfg(feature = "bench")]
     #[command(
         about = "Supply software sensor values for a while, for example: soft1=45.5 soft2=60%"
     )]
@@ -251,8 +254,17 @@ enum Command {
         )]
         force: bool,
     },
-    #[command(
-        about = "Lay offsets and a scale over fan controllers for a while, for example: fan8.input=1.5 fan8.output=10 fan8.scale=1.2"
+    #[cfg_attr(
+        feature = "bench",
+        command(
+            about = "Lay offsets and a scale over fan controllers for a while, for example: fan8.input=1.5 fan8.output=10 fan8.scale=1.2"
+        )
+    )]
+    #[cfg_attr(
+        not(feature = "bench"),
+        command(
+            about = "Reset the fan overrides and strip brightness scales an OCTO holds, for example ones left by a service that no longer uses it. Needs --clear-all"
+        )
     )]
     Override(overrides::Options),
     #[command(about = "Read all devices together and print one report to review for issue #68")]
@@ -570,6 +582,7 @@ fn main() -> ExitCode {
                     .map_err(Box::<dyn Error>::from)
                     .and_then(|found| selected(serial, found))
             }
+            #[cfg(feature = "bench")]
             Command::Leakshield { serial, .. } => {
                 coldplate_device::leakshield::LeakShield::selected(serial.as_deref())
                     .map_err(Box::<dyn Error>::from)
@@ -656,12 +669,13 @@ fn main() -> ExitCode {
         ),
         Command::Info => info(),
         Command::Override(options) => options.run(),
+        #[cfg(feature = "bench")]
         Command::Feed {
             values,
             seconds,
             watch_after,
             force,
-        } => feed(&values, seconds, watch_after, force),
+        } => octo::feed(&values, seconds, watch_after, force),
         Command::Collect(options) => coldplate_collect::print_report(options),
         Command::Probe {
             seconds,
@@ -743,7 +757,6 @@ fn writes(command: &Command) -> bool {
         Command::Set { .. }
         | Command::Name { .. }
         | Command::RetrySave
-        | Command::Feed { .. }
         | Command::Override(_)
         | Command::Restore { apply: true, .. }
         | Command::StateRecovery {
@@ -826,10 +839,17 @@ fn writes(command: &Command) -> bool {
                     | d5next::Command::Restore { apply: Some(_), .. }
             )
         }
-        Command::Leakshield { command, .. } => matches!(
-            command,
-            leakshield::Command::Feed { .. } | leakshield::Command::Live { apply: true, .. }
-        ),
+        Command::Leakshield {
+            command: leakshield::Command::Live { apply, .. },
+            ..
+        } => *apply,
+        #[cfg(feature = "bench")]
+        Command::Leakshield {
+            command: leakshield::Command::Feed(_),
+            ..
+        } => true,
+        #[cfg(feature = "bench")]
+        Command::Feed { .. } => true,
         Command::HomeAssistant { command } => !matches!(
             command,
             homeassistant::Command::Status | homeassistant::Command::Pairing
@@ -905,10 +925,11 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
             _ if writing => farbwerk,
             _ => return None,
         },
+        #[cfg(feature = "bench")]
         Command::Leakshield {
-            command: leakshield::Command::Feed { .. },
+            command: leakshield::Command::Feed(_),
             ..
-        } => leakshield::HEARD,
+        } => leakshield::feed::HEARD,
         _ => return None,
     };
     Some((heard, writing))
@@ -1020,19 +1041,21 @@ mod tests {
 
     #[test]
     fn octo_changes_never_check_an_unrelated_device() {
-        for line in [
+        let mut lines = vec![
             "set fan1.mode=pwm",
             "alarm-recovery switch-on --confirm",
             "alarm-recovery leave-off --confirm",
             "settings-recovery keep --confirm",
             "settings-recovery put-back --confirm",
             "name fan1=Front",
-            "feed soft1=30",
-            "override fan1.output=50",
             "override --clear-all",
             "restore settings.bin --apply",
             "octo remember 12345-00042 --apply none",
-        ] {
+        ];
+        if cfg!(feature = "bench") {
+            lines.extend(["feed soft1=30", "override fan1.output=50"]);
+        }
+        for line in lines {
             let cli = Cli::try_parse_from(std::iter::once("coldplatectl").chain(line.split(' ')))
                 .unwrap();
             assert!(writes(&cli.command), "{line}");
@@ -1042,7 +1065,7 @@ mod tests {
 
     #[test]
     fn commands_with_a_separate_firmware_check_use_the_write_rule_for_changes() {
-        for line in [
+        let mut lines = vec![
             "quadro set fan1.mode=pwm",
             "quadro name fan1=Front",
             "quadro restore settings.bin --apply",
@@ -1057,11 +1080,34 @@ mod tests {
             "farbwerk360 duplicate-controller 2 --apply",
             "farbwerk360 remove-controller 7 --apply",
             "farbwerk360 restore settings.bin --apply",
-            "leakshield feed --rpm 1000",
-        ] {
+        ];
+        if cfg!(feature = "bench") {
+            lines.push("leakshield feed --rpm 1000");
+        }
+        for line in lines {
             let cli = Cli::try_parse_from(std::iter::once("coldplatectl").chain(line.split(' ')))
                 .unwrap();
             assert!(matches!(heard_for(&cli.command), Some((_, true))), "{line}");
         }
+    }
+
+    #[cfg(not(feature = "bench"))]
+    #[test]
+    fn a_shipped_build_sends_no_test_values() {
+        let parse = |line: &str| {
+            Cli::try_parse_from(std::iter::once("coldplatectl").chain(line.split(' ')))
+        };
+        for line in [
+            "feed soft1=30",
+            "override fan1.output=50",
+            "override fan1.output=50 --clear-all",
+            "override --clear-all --seconds 5",
+            "override",
+            "leakshield feed --rpm 1000",
+            "homeassistant feed room 21",
+        ] {
+            assert!(parse(line).is_err(), "{line}");
+        }
+        assert!(writes(&parse("override --clear-all").unwrap().command));
     }
 }

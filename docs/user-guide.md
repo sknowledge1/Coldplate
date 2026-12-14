@@ -170,6 +170,7 @@ profile changes and leave device settings alone.
 | [aquaero 5 and 6](devices/aquaero-protocol.md) | **Outputs** and **Controllers** share one settings read for the unit you open. Choose **Read Again** after switching profiles. Opening a read-only unit keeps edits on the same controller. If you see **Monitoring Only**, update the service to read settings. Under **Controllers → Show → Software sensors**, check each sensor's timeout, fallback and what reads it. Coldplate sends no values there. Fans can stop. |
 | aquaero fan changes | Check wiring and limits for every listed fan. Only change outputs wired to fans. Leave pumps and relays alone. DC can stop a PWM fan. Fan mode is editable on output 4 of a 5 and outputs 1–4 of a 6. |
 | Shared controllers | Check both preset groups and powers before joining or splitting. A preset, PID target or curve point can affect four fans. Higher temperatures can delay cooling. Below Start, the controller may keep point 1's output. Even positive power can stall fans. Controller edits need known assignments, local DC or PWM fans and no assigned aquabus slot. Curves and targets need a live local temperature. |
+| [aquastream XT](devices/aquastream-xt-protocol.md) | **Fan → Manual Fan Power** changes one byte while the saved fan mode is manual. Coldplate does not switch the mode. Check what the fan output drives: it can run slower. **Review Undo** writes back the settings kept before the last change while the pump still holds that change, also after a restart. **Review Original** goes back to the power before Coldplate first wrote, while only the fan power differs. Standard editions may have no fan output. |
 | [D5 NEXT](devices/d5next-protocol.md) | **Sensors → Calibrate** takes the total coolant correction in kelvin. It can slow the pump and fan or change alarms. **Alarms** accepts a new limit from 5 to 50 °C. Leave at least 2 °C above the current coolant temperature. **Use Previous** and **Use Original** restore a limit this pump stored, up to 100 °C. An unconfirmed limit may persist after a restart. Read again before saving anything else. Save fan settings only with a fan attached. A pump or flow sensor must never be on that connector during a change. Leaving a page discards edits. |
 | [high flow NEXT](devices/highflow-protocol.md) | Disconnect the signal cable before changing modes, using a power mode or stopping the signal on alarm, including during restores. It can cut power immediately. Check wiring and mode before reconnecting. |
 | Copy an effect on high flow NEXT | Select a controller already in use and leave it unchanged. Choose **Copy effect from** on either strip and **Preview Copy**. This includes unsaved edits to the source. The destination keeps its name, strip and LED range. Two gradients need matching end values. **Discard** cancels all edits on the page. |
@@ -210,7 +211,7 @@ the feed. Values can remain for about five minutes. Restart by hand.
 | AMPINEL | Readings only. The six channel numbers follow report order. Their physical positions are unknown. No alarm or protection settings. |
 | farbwerk USB | Readings only. Trust temperatures only on inputs configured for temperature. |
 | high flow USB and mps flow | Readings only. Direct USB needs a named meter and unique serial. For generic MPS use Linux readings. |
-| aquastream ULTIMATE and XT, poweradjust 3 | Readings only. ULTIMATE flow can be calculated. XT readings depend on edition. |
+| aquastream ULTIMATE and XT, poweradjust 3 | Readings only, except the XT's manual fan power. The XT shows its other saved settings read-only, with the pump mode as a raw byte. ULTIMATE flow can be calculated. XT readings depend on edition. |
 | LEAKSHIELD | No mode, alarm or other settings changes. |
 | aquaero 4, aquaduct, tubemeter and multiswitch | USB details only. VISION is recognised only. |
 
@@ -273,28 +274,20 @@ An unknown firmware can still allow reads.
 |---|---|
 | `status`, `get`, `diff`, `dump` | Follow the open OCTO by serial. If the service has none open, these commands can read a single connected OCTO directly. |
 | `set`, `name`, `restore` | Use the service when running, including restore previews. It saves changes and refuses `--no-save`. Otherwise writes are direct. Outside speed signal mode, immediate signal action needs `--alarm-now`. |
-| Pump marks | Unless given `--force`, `set`, `restore --apply`, `override` and `feed` protect pumps and fans whose settings they use. The service marks unmarked outputs whose names contain “pump”. Direct renaming keeps that word unless forced. Verify marks if names were lost. `pump-mark` shows each fan's protection. It marks fans of the OCTO the service has open, never on the device: `pump`, `not-pump`, or `automatic`, which removes the mark. Only `not-pump` takes a fan named “pump” out. Taking protection away needs `--confirm`. |
+| Pump marks | Unless given `--force`, `set`, `restore --apply` and `override --clear-all` protect pumps and fans whose settings they use. The service marks unmarked outputs whose names contain “pump”. Direct renaming keeps that word unless forced. Verify marks if names were lost. `pump-mark` shows each fan's protection. It marks fans of the OCTO the service has open, never on the device: `pump`, `not-pump`, or `automatic`, which removes the mark. Only `not-pump` takes a fan named “pump” out. Taking protection away needs `--confirm`. |
 | Profiles | `set profile=2` changes only the number. Use **Profiles** to load stored settings. `profile` selects a global profile. Like `input` and `hotkey`, it needs the service and bypasses pump marks. |
 | `settings-recovery` | Shows the question about settings that differ from the active profile. Add `keep` or `put-back` to see the effect, then `--confirm`. The service refuses the answer if the question changed or was answered after the command read it. Needs an updated service. |
-| `feed`, `override`, `info` | Require a single OCTO and the service stopped. Check fallback first. Overrides need firmware 1017 or later. |
+| `override --clear-all`, `info` | Require a single OCTO and the service stopped. Overrides need firmware 1017 or later. |
 
-Offsets accept ±100 K or percentage points. Scales run from 0 to 10.
-By default the command sends every second and restores starting values
-after 10 s or Ctrl+C. `--once` sends the change once. `--seconds 0`
-sends nothing. **`--keep` leaves the change in place.**
-
-Restoring needs the same OCTO still holding the change. A duplicate
-serial can block that or a delayed save and leave the change active.
-Check `status` with only that OCTO connected. `override --clear-all`
-resets every override unless a pump check blocks it. An OCTO unplugged
-before a switch keeps its overrides. Run it with only that OCTO
-connected and the service stopped. The service reapplies its overrides
-at startup.
+`override --clear-all` resets all fan offsets and fan and strip scales
+together. A protected change blocks it. An OCTO unplugged before a switch
+keeps its overrides. Run the command with only that OCTO connected and
+the service stopped. The service reapplies its own overrides on startup.
 
 ### Choosing other devices
 
 With several of one model put `--serial NUMBER` before the subcommand.
-Find the serial under **Device Details** or QUADRO **System**.
+Find the serial under **Device Details** or **System**.
 For aquaero give it after the subcommand. A direct read leaves the
 service selection unchanged. For example,
 `coldplatectl aquaero status --serial NUMBER` reads one controller.
@@ -321,7 +314,7 @@ Use `highflow-usb` for high flow USB and mps flow,
 | `d5next` | Preview calibration, the alarm limit, lighting, fan changes or a one-page restore with the serial. Repeat with `--apply CODE` from the preview. Fan changes also need `--confirm-fan`. |
 | `aquaero` | Review each controller or assignment change by serial. Use `assign-shared-preset` for group moves and `shared-` commands for shared controllers. Repeat with `--apply CODE` and `--confirm-fan` or `--confirm-fans`. Reconnects or changed settings require fresh review. Use `previous` to preview undo. |
 | Direct aquaero `set` | It requires exactly one aquaero and accepts no serial. It has no window undo. DC needs `--force`. An output may drive a pump. |
-| `leakshield` | Check `live` for sources and last send. Use `live --stop --apply` to stop. Manual `feed` cannot verify actual pump speed. Below 1,000 rpm it requires `--force`. |
+| `leakshield` | Check `live` for sources and last send. Use `live --stop --apply` to stop. |
 
 ## Web page
 

@@ -56,6 +56,10 @@ Follow the [hardware rules](../../CONTRIBUTING.md#testing-on-a-real-device).
 Save a baseline, change one setting on an unused output, read back each
 write and restore the exact original bytes.
 
+Commands that send made-up values are left out of packages. A bench
+build adds `feed`, the timed `override`, `leakshield feed` and
+`homeassistant feed`: `tools/dev cargo build -p coldplatectl --features bench`.
+
 ## Devices without support yet
 
 | Device | What is known | Source |

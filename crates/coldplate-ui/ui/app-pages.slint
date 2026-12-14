@@ -7,6 +7,7 @@ import { FarbwerkUsbSensors, InputModeNote, RgbOutputs } from "farbwerk-usb.slin
 import { FarbwerkBackups, FarbwerkLive, FarbwerkSettings } from "farbwerk.slint";
 import { CoolantCalibration, PumpBackups, PumpReadingsPage, PumpSettingsPage } from "d5next.slint";
 import { AquastreamReadingsPage } from "aquastream.slint";
+import { XtSettings } from "aquastream-xt.slint";
 import { FlowMeterReadingsPage } from "highflow-usb.slint";
 import { AmpinelReadingsPage } from "ampinel.slint";
 import { PoweradjustReadingsPage } from "poweradjust3.slint";
@@ -1284,6 +1285,7 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> ampinel: root.device.ampinel && App.other-view == DeviceView.sensors && App.service-connected && App.ampinel-readings.ready;
     property <bool> poweradjust: root.device.poweradjust && App.other-view == DeviceView.sensors && App.service-connected && App.poweradjust-readings.ready;
     property <bool> aquastream: root.device.aquastream && App.other-view == DeviceView.sensors && App.service-connected && App.aquastream-readings.ready;
+    property <bool> xt-views: root.device.xt && App.service-connected && (App.other-view == DeviceView.pump || App.other-view == DeviceView.fans || App.other-view == DeviceView.alarms);
     property <bool> shield: root.device.leakshield && App.other-view == DeviceView.sensors && App.service-connected && App.leak-readings.ready;
     property <bool> controllers: root.device.aquaero && App.other-view == DeviceView.controllers;
     property <bool> live-only: root.device.aquaero-monitor && !root.device.aquaero-read-only;
@@ -1297,7 +1299,7 @@ export component OtherDevicePage inherits Rectangle {
     }
 
     PageScroll {
-        if (App.other-view != DeviceView.details || root.device.quadro) && !root.pump-settings && !root.usb-readings && !root.showing && ((App.other-view != DeviceView.display && App.other-view != DeviceView.standby && (App.other-view != DeviceView.aquabus || root.device.quadro) && App.other-view != DeviceView.usb-current && App.other-view != DeviceView.alarms && !((root.device.highflow || root.device.farbwerk) && App.other-view == DeviceView.rgbpx) && !(root.device.highflow && App.other-view == DeviceView.names)) || !App.service-connected): Panel {
+        if (App.other-view != DeviceView.details || root.device.quadro) && !root.pump-settings && !root.xt-views && !root.usb-readings && !root.showing && ((App.other-view != DeviceView.display && App.other-view != DeviceView.standby && (App.other-view != DeviceView.aquabus || root.device.quadro) && App.other-view != DeviceView.usb-current && App.other-view != DeviceView.alarms && !((root.device.highflow || root.device.farbwerk) && App.other-view == DeviceView.rgbpx) && !(root.device.highflow && App.other-view == DeviceView.names)) || !App.service-connected): Panel {
             title: root.device.name;
             Label {
                 text: !App.service-connected ? @tr("Waiting for the Coldplate service.")
@@ -1310,7 +1312,7 @@ export component OtherDevicePage inherits Rectangle {
             }
         }
 
-        if App.other-view == DeviceView.fans && !root.pump-settings && root.showing && App.other-fans.length > 0: Panel {
+        if App.other-view == DeviceView.fans && !root.pump-settings && !root.xt-views && root.showing && App.other-fans.length > 0: Panel {
             title: @tr("Live Readings");
             VerticalLayout {
                 spacing: 4px;
@@ -1436,6 +1438,7 @@ export component OtherDevicePage inherits Rectangle {
         if root.pump-settings: PumpSettingsPage { serial: root.device.serial; }
         if root.shield: LeakReadingsPage { }
         if root.aquastream: AquastreamReadingsPage { }
+        if root.xt-views || (root.device.xt && App.service-connected && App.other-view == DeviceView.details): XtSettings { view: App.other-view; }
         if root.ampinel: AmpinelReadingsPage { }
         if root.poweradjust: PoweradjustReadingsPage { }
 
