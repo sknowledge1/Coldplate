@@ -14,9 +14,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use aws_lc_rs::hmac;
 use coldplate_ipc::i18n::{self, tr, trc};
 use coldplate_ipc::{Event, WebPage};
-use ring::hmac;
 use serde_json::{Value, json};
 
 use crate::session::{Ask, Asked, SLEEP_GAP};

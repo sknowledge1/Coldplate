@@ -38,7 +38,7 @@ minisign-verify = "0.3"
 png = "0.18"
 qrcodegen = "1.8"
 rfd = "0.18"
-ring = "0.17"
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
 roxmltree = "0.21"
 semver = "1"
 serde = { version = "1", features = ["derive"] }
@@ -53,7 +53,7 @@ slint = { version = "=1.18.1", default-features = false, features = [
     "renderer-femtovg",
     "unstable-winit-030",
 ] }
-ureq = { version = "3", default-features = false, features = ["rustls"] }
+ureq = { version = "3.6", default-features = false, features = ["rustls"] }
 libc = "0.2"
 wayland-client = { version = "0.31", features = ["system"] }
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }

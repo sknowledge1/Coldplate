@@ -27,7 +27,7 @@ pub struct State {
 
 fn fingerprint(bytes: &[u8]) -> [u8; 32] {
     let mut result = [0; 32];
-    result.copy_from_slice(ring::digest::digest(&ring::digest::SHA256, bytes).as_ref());
+    result.copy_from_slice(aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, bytes).as_ref());
     result
 }
 

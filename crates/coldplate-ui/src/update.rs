@@ -575,7 +575,7 @@ impl Worker {
             .map_err(|error| problem_of(&error))?;
         let total = response.body().content_length().unwrap_or(size).max(1);
         let mut reader = response.into_body().into_reader();
-        let mut digest = ring::digest::Context::new(&ring::digest::SHA256);
+        let mut digest = aws_lc_rs::digest::Context::new(&aws_lc_rs::digest::SHA256);
         let mut buffer = vec![0; 64 * 1024];
         let mut received: u64 = 0;
         let mut shown = 0;

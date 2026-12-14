@@ -1,7 +1,7 @@
+use aws_lc_rs::digest::{SHA256, digest};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{HostSensorInfo, Unit, hex};
 use coldplate_proto::{aquaero, quadro};
-use ring::digest::{SHA256, digest};
 
 #[derive(Clone)]
 pub struct SpeedInput {
