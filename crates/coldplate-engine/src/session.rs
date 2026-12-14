@@ -14,10 +14,10 @@ use coldplate_ipc::taking;
 use coldplate_ipc::values::{self, STATE_PREFIX, Source};
 use coldplate_ipc::{
     AccountKind, Accounts, Action, AudioFilter, ChangedNotice, Deed, DeviceInfo, Event, ExportSet,
-    FanOverride, GlobalProfiles, HostSensorInfo, Hotkey, InputControl, InputValue, LOG_INTERVAL,
-    LOG_KEEP, LogSet, OutputAction, PageValues, Payload, Power, ProblemKind, PumpFloor, Request,
-    RestartChoice, Sample, SeenDevice, SensorScaling, ServiceSettings, Unit, VirtualSensor, hex,
-    i18n,
+    FanOverride, GlobalProfileStatus, GlobalProfiles, HostSensorInfo, Hotkey, InputControl,
+    InputValue, LOG_INTERVAL, LOG_KEEP, LogSet, OutputAction, PageValues, Payload, Power,
+    ProblemKind, PumpFloor, Request, RestartChoice, Sample, SeenDevice, SensorScaling,
+    ServiceSettings, Unit, VirtualSensor, hex, i18n,
 };
 use coldplate_proto::octo::{
     CurvePoint, FIRST_STRIP_CHANNEL, Fan, LedController, MAX_NAME_LEN, NameSlot, Names,
@@ -52,6 +52,7 @@ mod saves;
 mod scales;
 mod scheduling;
 mod screen;
+mod selection;
 mod sound;
 mod writes;
 
@@ -142,6 +143,19 @@ impl Outcome {
     }
 }
 
+pub(crate) fn octo_changed_message() -> String {
+    tr(
+        "The OCTO connection changed while this request was waiting. Check the device and try again.",
+    )
+}
+
+#[derive(PartialEq)]
+enum OctoBinding {
+    Waiting,
+    Seen(u64),
+    Refused,
+}
+
 pub struct Session {
     config: Config,
     config_path: Option<PathBuf>,
@@ -154,6 +168,11 @@ pub struct Session {
         coldplate_proto::quadro::SoftwareValues,
     )>,
     device: Option<Device>,
+    octo_changed: Option<Instant>,
+    octo_connection: u64,
+    octo_choice: coldplate_ipc::OctoChoice,
+    octo_retry: Option<Instant>,
+    octo_clients: HashMap<u64, OctoBinding>,
     device_problem: Option<(String, ProblemKind)>,
     problems_noted: HashSet<(PathBuf, std::mem::Discriminant<ProblemKind>)>,
     listening: Listening,
@@ -594,11 +613,16 @@ impl Session {
             old_scale_uses_noted: HashSet::new(),
             page_values: BTreeMap::new(),
             unlisted_old: Vec::new(),
+            octo_choice: selection::initial(&config, &state),
+            octo_retry: None,
             config,
             config_path,
             newer_settings: None,
             folders,
             device: None,
+            octo_changed: None,
+            octo_connection: 0,
+            octo_clients: HashMap::new(),
             history: VecDeque::new(),
             scales: scales::Scales::default(),
             parked_saves: HashMap::new(),
@@ -975,9 +999,22 @@ impl Session {
             return Vec::new();
         }
         self.seen = seen;
-        vec![Event::Devices {
+        let mut events = vec![Event::Devices {
             devices: self.seen.clone(),
-        }]
+        }];
+        if self.octo_choice.selected.is_none()
+            && !self.octo_choice.needs_choice
+            && self
+                .seen
+                .iter()
+                .filter(|d| d.product == coldplate_proto::octo::USB_PRODUCT_ID)
+                .count()
+                > 1
+        {
+            self.octo_choice.needs_choice = true;
+            events.push(self.service_event());
+        }
+        events
     }
 
     pub fn sees(&self, product: u16) -> bool {
@@ -1160,6 +1197,30 @@ impl Session {
         Event::GlobalProfiles {
             profiles: self.config.play.profiles.clone(),
             active: self.active_profile,
+            status: self.profile_status(),
+        }
+    }
+
+    fn profile_status(&self) -> GlobalProfileStatus {
+        let disabled = !self.config.service.running().profiles;
+        GlobalProfileStatus {
+            choosing: !disabled
+                && self.active_profile == 0
+                && (self.start_profile.is_some() || self.config.play.profiles.automatic),
+            waiting_for_octo: !self.pending_profiles.is_empty(),
+            disabled,
+        }
+    }
+
+    fn tell_profile_status(&self, before: GlobalProfileStatus, events: &mut Vec<Event>) {
+        if let Some(Event::GlobalProfiles { status, .. }) = events
+            .iter_mut()
+            .rev()
+            .find(|event| matches!(event, Event::GlobalProfiles { .. }))
+        {
+            *status = self.profile_status();
+        } else if before != self.profile_status() {
+            events.push(self.global_profiles_event());
         }
     }
 
@@ -1170,9 +1231,10 @@ impl Session {
         }
     }
 
-    fn service_event(&self) -> Event {
+    pub(crate) fn service_event(&self) -> Event {
         Event::Service {
             settings: self.config.service.clone(),
+            octo: Some(Box::new(self.reviewed_choice())),
             shutdowns: self.state.stored.shutdown_times.clone(),
         }
     }
@@ -1345,6 +1407,7 @@ impl Session {
     }
 
     pub fn left(&mut self, client: u64) {
+        self.octo_clients.remove(&client);
         self.reads.left(client);
         if self.page_values.remove(&client).is_some() {
             self.rediscover |= self.old_scale_listing_changes();
@@ -1749,21 +1812,20 @@ impl Session {
         }
     }
 
-    fn deeds_ok(deeds: &[Deed], profiles: &GlobalProfiles, for_hotkey: bool) -> bool {
-        deeds.len() <= MOST_DEEDS
-            && deeds.iter().all(|deed| match deed {
-                Deed::GlobalProfile { profile } => for_hotkey && profiles.has(*profile),
-                Deed::DeviceProfile { profile, serial } => {
-                    !for_hotkey
-                        && (1..=PROFILE_COUNT).contains(profile)
-                        && (serial.is_empty() || is_id(serial))
-                }
-                Deed::Press { input, control } => input.len() <= 32 && control.len() <= 32,
-                Deed::DesktopPage { page } => page.chars().count() <= MOST_NAME_LEN,
-                Deed::ShowPage { page } => {
-                    !for_hotkey && !page.is_empty() && page.chars().count() <= MOST_NAME_LEN
-                }
-            })
+    fn deed_ok(deed: &Deed, profiles: &GlobalProfiles, for_hotkey: bool) -> bool {
+        match deed {
+            Deed::GlobalProfile { profile } => for_hotkey && profiles.has(*profile),
+            Deed::DeviceProfile { profile, serial } => {
+                !for_hotkey
+                    && (1..=PROFILE_COUNT).contains(profile)
+                    && (serial.is_empty() || is_id(serial))
+            }
+            Deed::Press { input, control } => input.len() <= 32 && control.len() <= 32,
+            Deed::DesktopPage { page } => page.chars().count() <= MOST_NAME_LEN,
+            Deed::ShowPage { page } => {
+                !for_hotkey && !page.is_empty() && page.chars().count() <= MOST_NAME_LEN
+            }
+        }
     }
 
     fn set_global_profiles(&mut self, profiles: GlobalProfiles) -> Outcome {
@@ -1774,7 +1836,11 @@ impl Session {
             && profiles.profiles.iter().all(|profile| {
                 profile.name.chars().count() <= MOST_NAME_LEN
                     && profile.colour.is_none_or(|colour| colour <= 0xFF_FFFF)
-                    && Self::deeds_ok(&profile.actions, &profiles, false)
+                    && profile.actions.len() <= MOST_DEEDS
+                    && profile
+                        .actions
+                        .iter()
+                        .all(|deed| Self::deed_ok(deed, &profiles, false))
             })
             && profiles.rules.len() <= MOST_OF_A_KIND
             && profiles.rules.iter().all(|rule| {
@@ -1891,18 +1957,62 @@ impl Session {
         ])
     }
 
-    fn set_hotkeys(&mut self, hotkeys: Vec<Hotkey>) -> Outcome {
+    fn set_hotkeys(&mut self, mut hotkeys: Vec<Hotkey>) -> Outcome {
         let hotkeys_ok = hotkeys.len() <= MOST_OF_A_KIND
-            && hotkeys.iter().enumerate().all(|(place, hotkey)| {
+            && hotkeys.iter().all(|hotkey| {
                 name_ok(&hotkey.name)
                     && hotkey.keys.len() <= 60
-                    && (hotkey.id.is_empty()
-                        || (is_id(&hotkey.id)
-                            && !hotkeys[..place].iter().any(|other| other.id == hotkey.id)))
-                    && Self::deeds_ok(&hotkey.actions, &self.config.play.profiles, true)
+                    && (hotkey.id.is_empty() || is_id(&hotkey.id))
+                    && hotkey.actions.len() <= MOST_DEEDS
+                    && hotkey.actions.iter().all(|deed| {
+                        matches!(deed, Deed::DeviceProfile { .. })
+                            || Self::deed_ok(deed, &self.config.play.profiles, true)
+                    })
             });
         if !hotkeys_ok {
             return Outcome::failed(tr("The hotkeys are not set up sensibly."));
+        }
+        let stored = &self.config.play.hotkeys;
+        crate::hotkeys::renew_ids(&mut hotkeys, stored);
+        if hotkeys
+            .iter()
+            .any(|hotkey| hotkey.loads_device_profile() && !stored.contains(hotkey))
+        {
+            // i18n: refused when a hotkey from an old settings file that loads a device profile itself is changed or copied, or such an action is added
+            return Outcome::failed(tr(
+                "A hotkey cannot be given a device profile action. To change a hotkey that has one, \
+                 remove that action first.",
+            ));
+        }
+        for key in &hotkeys {
+            if stored
+                .iter()
+                .any(|old| old.id == key.id && old.name == key.name)
+            {
+                continue;
+            }
+            if hotkeys.iter().any(|direct| {
+                direct.loads_device_profile() && (key.name == direct.name || key.name == direct.id)
+            }) {
+                // i18n: {0} is a name that would call an old hotkey by name or by id
+                return Outcome::failed(trf(
+                    "The name {0} would run a hotkey that loads a device profile. Choose another name.",
+                    &[&in_quotes(&key.name)],
+                ));
+            }
+        }
+        let reaches = |list: &[Hotkey], direct: &Hotkey| {
+            crate::hotkeys::answering(list, &direct.name).is_some_and(|at| list[at].id == direct.id)
+        };
+        if let Some(direct) = hotkeys.iter().find(|direct| {
+            direct.loads_device_profile() && reaches(&hotkeys, direct) && !reaches(stored, direct)
+        }) {
+            // i18n: {0} is the name of a hotkey from an old settings file that loads a device profile itself; refused when removing, renaming or moving another hotkey would make that name run it
+            return Outcome::failed(trf(
+                "After this change, the name {0} would run a hotkey that loads a device profile. \
+                 Remove that hotkey or its device profile action first.",
+                &[&in_quotes(&direct.name)],
+            ));
         }
         let mut changed = self.config.clone();
         changed.play.hotkeys = hotkeys;
@@ -1916,6 +2026,7 @@ impl Session {
     }
 
     fn set_service(&mut self, mut settings: ServiceSettings) -> Outcome {
+        settings.octo.clone_from(&self.config.service.octo);
         if !i18n::languages()
             .iter()
             .any(|language| language.code == settings.language)
@@ -2174,9 +2285,9 @@ impl Session {
         time: u64,
         port: Option<&mut dyn Port>,
         now: Instant,
-    ) -> Vec<Event> {
+    ) -> (Vec<Event>, Option<String>) {
         let Some(action) = self.config.play.actions.get(index).cloned() else {
-            return Vec::new();
+            return (Vec::new(), None);
         };
         let filled = |text: &str| {
             text.replace("{value}", &plain_number(value))
@@ -2200,7 +2311,11 @@ impl Session {
             self.outputs.note_as(category.name(), &line);
         }
         let mut events = Vec::new();
+        let mut refused = None;
         match &action.action {
+            Action::None if !action.log => {
+                return (events, Some(tr("Choose an action first.")));
+            }
             Action::None => {}
             Action::Sound { sound } => self.doer.sound(sound),
             Action::Popup {
@@ -2247,10 +2362,10 @@ impl Session {
             Action::SwitchProfile { profile } => {
                 match self.switch_global(*profile, Chosen::Hand, port, now) {
                     Ok(changed) => events = changed,
-                    Err(message) => self
-                        .outputs
+                    Err(message) => {
                         // i18n: a line of the event log; the profile is a global profile, {0} says what went wrong
-                        .note(&trf("Cannot switch profile: {0}", &[&message])),
+                        refused = Some(trf("Cannot switch profile: {0}", &[&message]));
+                    }
                 }
             }
             Action::SetInput {
@@ -2264,20 +2379,26 @@ impl Session {
                     self.press_control(input, control, now)
                 };
                 if let Err(message) = set {
-                    self.outputs
-                        // i18n: {0} is the name of a thing, {1} what is wrong with it
-                        .note(&trf("{0}: {1}", &[&in_quotes(&action.name), &message]));
+                    // i18n: {0} is the name of a thing, {1} what is wrong with it
+                    refused = Some(trf("{0}: {1}", &[&in_quotes(&action.name), &message]));
                 }
             }
-            Action::RunCommand { command } if command.trim().is_empty() => {}
+            Action::RunCommand { command } if command.trim().is_empty() => {
+                return (events, Some(tr("Enter a command line first.")));
+            }
             Action::RunCommand { command } => self.doer.command(&filled(command)),
-            Action::StartUnit { unit } if unit.trim().is_empty() => {}
+            Action::StartUnit { unit } if unit.trim().is_empty() => {
+                return (events, Some(tr("Enter the name of a systemd unit first.")));
+            }
             Action::StartUnit { unit } => self.doer.start_unit(unit.trim()),
             Action::Computer { what } => {
                 let shutdown = matches!(what, Power::ShutDown | Power::Restart);
                 let guard = shutdown && self.config.service.guard_shutdown;
                 if guard && self.state.blocked() {
-                    return events;
+                    return (
+                        events,
+                        self.state_recovery().map(|recovery| recovery.text()),
+                    );
                 }
                 let previous = (
                     self.state.stored.shutdowns,
@@ -2303,8 +2424,11 @@ impl Session {
                             self.state.stored.shutdowns,
                             self.state.stored.shutdown_times,
                         ) = previous;
-                        self.warn_state(&tr("Coldplate could not save the shutdown count. The computer will stay on."));
-                        return events;
+                        let line = tr(
+                            "Coldplate could not save the shutdown count. The computer will stay on.",
+                        );
+                        self.warn_state(&line);
+                        return (events, Some(line));
                     }
                     self.events
                         // i18n: {0} is what went wrong when saving the service state
@@ -2369,11 +2493,13 @@ impl Session {
                     let errand = Errand::Action(AccountKind::Mail, action.name.clone());
                     self.doer.mail(account, &mail, errand);
                 }
-                // i18n: {0} is the name of an output action, {1} that of an account
-                None => self.outputs.note(&trf(
-                    "{0}: there is no e-mail account {1}",
-                    &[&in_quotes(&action.name), &in_quotes(account)],
-                )),
+                None => {
+                    // i18n: {0} is the name of an output action, {1} that of an account
+                    refused = Some(trf(
+                        "{0}: there is no e-mail account {1}",
+                        &[&in_quotes(&action.name), &in_quotes(account)],
+                    ));
+                }
             },
             Action::Mqtt {
                 account,
@@ -2415,14 +2541,19 @@ impl Session {
                     let errand = Errand::Action(AccountKind::Mqtt, action.name.clone());
                     self.doer.mqtt(account, &message, errand);
                 }
-                // i18n: {0} is the name of an output action, {1} that of an account
-                None => self.outputs.note(&trf(
-                    "{0}: there is no MQTT account {1}",
-                    &[&in_quotes(&action.name), &in_quotes(account)],
-                )),
+                None => {
+                    // i18n: {0} is the name of an output action, {1} that of an account
+                    refused = Some(trf(
+                        "{0}: there is no MQTT account {1}",
+                        &[&in_quotes(&action.name), &in_quotes(account)],
+                    ));
+                }
             },
         }
-        events
+        if let Some(line) = &refused {
+            self.outputs.note(line);
+        }
+        (events, refused)
     }
 
     fn alarm_level(status: &Status) -> i32 {
@@ -2548,6 +2679,19 @@ impl Session {
     }
 
     fn put_override(&mut self, channel: usize, settings: FanOverride) -> Outcome {
+        if settings.linked
+            && [
+                &settings.input_source,
+                &settings.output_source,
+                &settings.scale_source,
+            ]
+            .iter()
+            .any(|id| !values::can_drive_override(id))
+        {
+            return Outcome::failed(tr(
+                "A raw output or torque reading cannot drive an override.",
+            ));
+        }
         let mut changed = self.config.clone();
         let length = changed
             .play
@@ -2842,6 +2986,15 @@ impl Session {
         }
         let mut settings = port.read_settings()?;
         let names = port.read_names()?;
+        if self
+            .state
+            .stored
+            .checked_alarms_for
+            .as_ref()
+            .is_some_and(|serial| *serial != info.serial)
+        {
+            self.state.stored.check_alarms = true;
+        }
         let restored = match self.reconcile_alarm(&info.serial, &mut settings, port, None) {
             Ok(written) => written.then(|| settings.checksum()),
             Err(error) => {
@@ -2894,12 +3047,21 @@ impl Session {
         self.home_assistant_connected();
         self.break_speed_runs();
         self.refresh_scales();
+        self.octo_connection += 1;
+        for binding in self.octo_clients.values_mut() {
+            if *binding == OctoBinding::Waiting {
+                *binding = OctoBinding::Seen(self.octo_connection);
+            }
+        }
+        self.octo_changed = Some(Instant::now());
         Ok(self.device_events())
     }
 
     pub fn disconnected(&mut self) -> Vec<Event> {
         self.park_save();
         self.device = None;
+        self.octo_connection += 1;
+        self.octo_changed = Some(Instant::now());
         self.screen = screen::Screen::default();
         self.sound = sound::Sound::default();
         self.forget_until = None;
@@ -2909,7 +3071,10 @@ impl Session {
         self.break_speed_runs();
         self.refresh_scales();
         vec![
-            Event::Device { device: None },
+            Event::Device {
+                device: None,
+                connection: self.octo_connection,
+            },
             self.state_event(),
             self.scales_event(),
         ]
@@ -3030,7 +3195,10 @@ impl Session {
         let Some(device) = &self.device else {
             let mut events = vec![
                 self.state_event(),
-                Event::Device { device: None },
+                Event::Device {
+                    device: None,
+                    connection: self.octo_connection,
+                },
                 self.scales_event(),
             ];
             if let Some((message, kind)) = &self.device_problem {
@@ -3043,6 +3211,7 @@ impl Session {
         };
         vec![
             Event::Device {
+                connection: self.octo_connection,
                 device: Some(device.info.clone()),
             },
             Event::Settings {
@@ -3620,7 +3789,87 @@ impl Session {
         port: Option<&mut dyn Port>,
         now: Instant,
     ) -> Outcome {
-        self.handle_from(0, request, port, now)
+        self.handle_from(0, request, port, None, now)
+    }
+
+    pub(crate) fn octo_changed_since(&self, queued: Instant) -> bool {
+        self.octo_changed.is_some_and(|changed| queued <= changed)
+    }
+
+    fn targets_octo(&self, request: &Request) -> bool {
+        match request {
+            Request::SetSpeedScale { key, .. } => key.starts_with("octo/"),
+            Request::RunAction { index } => self
+                .config
+                .play
+                .actions
+                .get(*index as usize)
+                .is_some_and(|action| matches!(action.action, Action::SwitchProfile { .. })),
+            Request::SetSettings { .. }
+            | Request::ApplyOcto { .. }
+            | Request::WriteSettings { .. }
+            | Request::SetName { .. }
+            | Request::SetSoftwareSensor { .. }
+            | Request::SetSoftwareSensorScale { .. }
+            | Request::SetDeviceDescription { .. }
+            | Request::SaveProfile { .. }
+            | Request::SwitchProfile { .. }
+            | Request::RenameProfile { .. }
+            | Request::CopyFanToProfiles { .. }
+            | Request::SetGlobalProfiles { .. }
+            | Request::RemoveGlobalProfile { .. }
+            | Request::SwitchGlobalProfile { .. }
+            | Request::PressHotkey { .. }
+            | Request::MarkPump { .. }
+            | Request::KeepDeviceSettings
+            | Request::ReadState
+            | Request::ConfirmState { .. }
+            | Request::ResolveAlarm { .. }
+            | Request::ForgetAlarms { .. }
+            | Request::SetOverride { .. }
+            | Request::SetStripOverride { .. }
+            | Request::LinkStripOverride { .. }
+            | Request::LinkOverride { .. }
+            | Request::SetScreenArea { .. }
+            | Request::ShareScreen { .. }
+            | Request::SetSoundSource { .. }
+            | Request::SetSoundInput { .. } => true,
+            _ => false,
+        }
+    }
+
+    fn first_octo(&mut self, client: u64) -> &OctoBinding {
+        self.octo_clients
+            .entry(client)
+            .or_insert(if self.device.is_some() {
+                OctoBinding::Seen(self.octo_connection)
+            } else {
+                OctoBinding::Waiting
+            })
+    }
+
+    fn use_octo(&mut self, client: u64, connection: u64, serial: Option<&str>) -> Outcome {
+        let current = self
+            .device
+            .as_ref()
+            .map(|device| device.info.serial.as_str());
+        if connection != self.octo_connection || serial != current {
+            if client != 0 {
+                self.octo_clients.insert(client, OctoBinding::Refused);
+            }
+            return Outcome::failed(Self::other_octo());
+        }
+        if client != 0 {
+            self.octo_clients
+                .insert(client, OctoBinding::Seen(connection));
+        }
+        Outcome::done(Vec::new())
+    }
+
+    fn other_octo() -> String {
+        tr(
+            "The OCTO connection changed. Reconnect to the service and check the device before retrying.",
+        )
     }
 
     pub fn handle_from(
@@ -3628,11 +3877,48 @@ impl Session {
         client: u64,
         request: Request,
         port: Option<&mut dyn Port>,
+        queued: Option<Instant>,
         now: Instant,
     ) -> Outcome {
+        if self.targets_octo(&request) {
+            if queued.is_some_and(|at| self.octo_changed_since(at)) {
+                let message = octo_changed_message();
+                if client == 0 {
+                    self.note(&message);
+                }
+                return Outcome::failed(message);
+            }
+            if client != 0 {
+                let current = self.octo_connection;
+                match self.first_octo(client) {
+                    OctoBinding::Waiting => {}
+                    OctoBinding::Seen(connection) if *connection == current => {}
+                    _ => return Outcome::failed(Self::other_octo()),
+                }
+            }
+        }
+        let before = self.profile_status();
         let mut outcome = self.answer_request(client, request, port, now);
         if let Some(event) = self.stop_unused_screen() {
             outcome.broadcast.push(event);
+        }
+        self.tell_profile_status(before, &mut outcome.broadcast);
+        if !self.has_device()
+            && outcome.broadcast.iter().any(|e| {
+                matches!(
+                    e,
+                    Event::Overrides { .. }
+                        | Event::SoftwareSensors { .. }
+                        | Event::GlobalProfiles { .. }
+                        | Event::Hotkeys { .. }
+                )
+            })
+            && !outcome
+                .broadcast
+                .iter()
+                .any(|e| matches!(e, Event::Service { .. }))
+        {
+            outcome.broadcast.push(self.service_event());
         }
         outcome
     }
@@ -3647,10 +3933,18 @@ impl Session {
         let held = port.is_some() && self.listening.pending();
         let port = port.filter(|_| !held);
         match request {
-            Request::Subscribe => Outcome {
-                broadcast: Vec::new(),
-                reply: self.snapshot(),
-            },
+            Request::Subscribe => {
+                if client != 0 {
+                    self.first_octo(client);
+                }
+                Outcome {
+                    broadcast: Vec::new(),
+                    reply: self.snapshot(),
+                }
+            }
+            Request::UseOcto { connection, serial } => {
+                self.use_octo(client, connection, serial.as_deref())
+            }
             Request::SetLeakshieldFeed { .. } => Outcome::failed(tr("No LEAKSHIELD is available.")),
             Request::ReadAquaeroSettings { .. }
             | Request::SetAquaeroMode { .. }
@@ -3666,6 +3960,7 @@ impl Session {
             | Request::SetAquaeroPoint { .. } => Outcome::failed(tr("No aquaero is available.")),
             Request::ReadD5NextSettings { .. }
             | Request::CalibrateD5Next { .. }
+            | Request::SetD5NextAlarmLimit { .. }
             | Request::SetD5NextLighting { .. }
             | Request::SetD5NextFan { .. } => Outcome::failed(tr("No D5 NEXT is available.")),
             Request::Farbwerk360Settings { .. } => {
@@ -3770,9 +4065,15 @@ impl Session {
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |since| since.as_secs());
                 self.runtime.ran(index, time);
-                let mut events = self.run_action(index, 1.0, time, port, now);
+                let (mut events, refused) = self.run_action(index, 1.0, time, port, now);
                 events.push(self.actions_event());
-                Outcome::done(events)
+                match refused {
+                    None => Outcome::done(events),
+                    Some(message) => Outcome {
+                        broadcast: events,
+                        ..Outcome::failed(message)
+                    },
+                }
             }
             Request::TestBlock {
                 sensor,
@@ -3799,10 +4100,7 @@ impl Session {
             }
             Request::RemoveGlobalProfile { profile } => self.remove_global_profile(profile, now),
             Request::SetHotkeys { hotkeys } => self.set_hotkeys(hotkeys),
-            Request::PressHotkey { hotkey } => match self.press_hotkey(&hotkey, port, now) {
-                Ok(events) => Outcome::done(events),
-                Err(message) => Outcome::failed(message),
-            },
+            Request::PressHotkey { hotkey } => self.press_hotkey(&hotkey, port, now),
             Request::SetOverride { fan, settings } => self.set_override(fan, settings),
             Request::ReadState => self.recover_state(None, port),
             Request::ConfirmState { recovery } => self.recover_state(Some(recovery), port),
@@ -3834,6 +4132,18 @@ impl Session {
                     Outcome::done(Vec::new())
                 }
             }
+            Request::RememberOcto {
+                serial,
+                replacing,
+                connection,
+                review,
+            } => self.remember_octo(
+                serial,
+                replacing.as_deref(),
+                connection,
+                review.as_deref(),
+                now,
+            ),
             Request::SetService { settings } => self.set_service(settings),
             Request::SetSpeedScale { key, action } => self.set_speed_scale(key, action),
             Request::MarkPump { fan, pump } => self.mark_pump(fan, pump),
@@ -4017,7 +4327,12 @@ impl Session {
                 if switches {
                     self.pending_profiles.remove(&device.info.serial);
                     self.pending_profiles.remove("");
-                    Self::look_before_switching(port, true);
+                    if let Err(message) = Self::look_before_switching(port, true) {
+                        return Outcome {
+                            broadcast: back,
+                            ..Outcome::failed(message)
+                        };
+                    }
                 }
                 let answer = match request {
                     Request::SwitchProfile { profile, .. } if asked == Some(profile) => {
@@ -4488,10 +4803,12 @@ impl Session {
 
         self.reading = (status.clone(), host.clone());
         let mut events = watched;
+        events.extend(self.retry_octo(now));
         events.extend(self.deliveries());
         if exports_changed {
             events.push(self.exports_event());
         }
+        let profiles_before = self.profile_status();
         if running.profiles
             && let Some(start) = self.start_profile.take()
             && !self.config.play.profiles.automatic
@@ -4543,7 +4860,8 @@ impl Session {
             }
             let any_ran = !due.run.is_empty();
             for (index, value) in due.run {
-                events.extend(self.run_action(index, value, time, lend(&mut port), now));
+                let (ran, _) = self.run_action(index, value, time, lend(&mut port), now);
+                events.extend(ran);
             }
             if any_ran {
                 events.push(self.actions_event());
@@ -4596,6 +4914,7 @@ impl Session {
         {
             events.extend(self.pending_device_profiles(port, now));
         }
+        self.tell_profile_status(profiles_before, &mut events);
         if last.is_some_and(|last| time != last.saturating_add(1)) {
             self.break_speed_runs();
         }

@@ -1,6 +1,6 @@
 import { App, QuadroLight } from "state.slint";
-import { FocusRing, KeyFocus, Panel, SelectableText, Slider, Toggle } from "widgets.slint";
-import { PropList } from "props.slint";
+import { Button, FocusRing, KeyFocus, Panel, SelectableText, Slider, Toggle } from "widgets.slint";
+import { Picker, PropList } from "props.slint";
 import { Theme } from "theme.slint";
 
 component Label inherits SelectableText {
@@ -69,10 +69,12 @@ export component Slot inherits Rectangle {
 
 enum RangePart { idle, left, middle, right }
 
-component MeterRange inherits VerticalLayout {
+component LedRange inherits VerticalLayout {
     in property <QuadroLight> light;
     in property <int> capacity;
     in property <int> scope;
+    callback placed(first: int, count: int);
+    property <int> pressed-scope;
     property <int> end: root.light.first + root.light.count;
     property <RangePart> drag;
     property <length> unit: max(1px, track.width) / max(1, root.capacity);
@@ -99,7 +101,7 @@ component MeterRange inherits VerticalLayout {
     }
     function place(first: int, last: int) {
         if first != root.light.first || last != root.end {
-            App.edit-flow("range", "\{first},\{last - first}");
+            root.placed(first, last - first);
         }
     }
     function move(by: int) {
@@ -174,13 +176,14 @@ component MeterRange inherits VerticalLayout {
                 if event.button == PointerEventButton.left {
                     if event.kind == PointerEventKind.down {
                         keys.focus();
+                        root.pressed-scope = root.scope;
                         root.by = 0;
                         root.drag = root.part(self.mouse-x);
                     } else if event.kind == PointerEventKind.up && root.drag != RangePart.idle {
                         let first = root.first;
                         let last = root.last;
                         root.drag = RangePart.idle;
-                        root.place(first, last);
+                        if root.pressed-scope == root.scope { root.place(first, last); }
                     }
                 }
             }
@@ -209,11 +212,42 @@ component MeterRange inherits VerticalLayout {
     }
 }
 
+component MeterCopy inherits VerticalLayout {
+    property <string> key;
+    property <int> source;
+    property <int> choice: root.key == App.flow-setup.copy-key ? root.source : 0;
+    spacing: 4px;
+    HorizontalLayout {
+        spacing: 8px;
+        Picker {
+            horizontal-stretch: 1;
+            choices: App.flow-setup.copy-sources;
+            choice: root.choice;
+            label: @tr("Copy effect from");
+            chosen(index) => {
+                root.key = App.flow-setup.copy-key;
+                root.source = index;
+            }
+        }
+        Button {
+            text: @tr("Preview Copy");
+            enabled: root.choice > 0;
+            clicked => { App.edit-flow(root.key, "\{root.choice}"); }
+        }
+    }
+    Label {
+        color: Theme.text-dim;
+        text: @tr("Copy the effect and its data source. Keep this controller’s name and LEDs.");
+    }
+}
+
 export component Lighting inherits VerticalLayout {
     in property <bool> editing;
     in property <bool> meter;
     property <[QuadroLight]> lights: root.meter ? App.flow-setup.lights : App.light-rows;
     property <int> index: root.meter ? App.flow-setup.light-index : App.light-index;
+    property <int> scope: (root.meter ? App.flow-setup.session : App.setup-session) * 10 + root.index;
+    property <int> capacity: root.meter ? App.flow-setup.led-capacity : App.quadro-led-capacity;
     property <bool> edit-strip: root.editing && (root.meter || !App.changing-quadro-slot);
     property <bool> on: root.meter ? App.flow-setup.leds-on : App.strip-on;
     property <int> brightness: root.meter ? App.flow-setup.brightness : App.strip-brightness;
@@ -291,13 +325,18 @@ export component Lighting inherits VerticalLayout {
                     horizontal-stretch: 1;
                 }
             }
-            if root.meter && root.editing && App.flow-setup.led-capacity > 0: MeterRange {
+            if root.editing && root.capacity > 0: LedRange {
                 light: root.current;
-                capacity: App.flow-setup.led-capacity;
-                scope: App.flow-setup.session * 10 + root.index;
+                capacity: root.capacity;
+                scope: root.scope;
+                placed(first, count) => {
+                    if root.meter { App.edit-flow("range", "\{first},\{count}"); }
+                    else { App.place-light(App.setup-session, root.index, first, count); }
+                }
             }
+            if root.meter && root.editing && App.flow-setup.copy-key != "": MeterCopy { }
             PropList {
-                scope: (root.meter ? App.flow-setup.session : App.setup-session) * 10 + root.index;
+                scope: root.scope;
                 height: self.needed;
                 label-width: 172px;
                 enabled: root.editing;

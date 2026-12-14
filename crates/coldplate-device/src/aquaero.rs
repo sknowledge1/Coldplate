@@ -588,10 +588,7 @@ fn change_fan(
     Ok(stored)
 }
 
-pub fn interface_number(usb_interface: &str) -> Option<u8> {
-    let (_, configuration) = usb_interface.rsplit_once(':')?;
-    configuration.rsplit_once('.')?.1.parse().ok()
-}
+pub use crate::hidraw::interface_number;
 
 fn check_stored(sent: &Settings, stored: &Settings, save: Save) -> Result<(), Error> {
     for index in 0..OUTPUT_COUNT {

@@ -10,11 +10,11 @@ use coldplate_ipc::aquaero::{
     TargetChange, TargetEdit, parse_point_temperature, parse_preset, parse_target, source_name,
 };
 use coldplate_ipc::{
-    AQUAERO_ASSIGNMENT_SINCE, AQUAERO_LAST_TEMPERATURE_SINCE, AQUAERO_POINT_SINCE,
-    AQUAERO_POINT_TEMPERATURE_SINCE, AQUAERO_PRESET_SINCE, AQUAERO_SHARED_ASSIGNMENT_SINCE,
-    AQUAERO_SHARED_POINT_SINCE, AQUAERO_SHARED_PRESET_SINCE, AQUAERO_SHARED_TARGET_SINCE,
-    AQUAERO_TARGET_SINCE, AquaeroStatus, Event, HostSensorInfo, Request, Sample, SeenDevice,
-    short_hash, values, write_message,
+    AQUAERO_ASSIGNMENT_SINCE, AQUAERO_FIRST_POINT_SINCE, AQUAERO_LAST_TEMPERATURE_SINCE,
+    AQUAERO_POINT_SINCE, AQUAERO_POINT_TEMPERATURE_SINCE, AQUAERO_PRESET_SINCE,
+    AQUAERO_SHARED_ASSIGNMENT_SINCE, AQUAERO_SHARED_POINT_SINCE, AQUAERO_SHARED_PRESET_SINCE,
+    AQUAERO_SHARED_TARGET_SINCE, AQUAERO_TARGET_SINCE, AquaeroStatus, Event, HostSensorInfo,
+    Request, Sample, SeenDevice, short_hash, values, write_message,
 };
 use coldplate_proto::aquaero::{
     FLAG_HOLD_MINIMUM_POWER, Model, SETTINGS_REPORT_LEN, SettingsError, USB_PRODUCT_ID,
@@ -217,6 +217,9 @@ impl<'a> Review<'a> {
             match service.next(until)? {
                 Event::Hello { protocol, .. } if protocol < since => {
                     return Err(match since {
+                        AQUAERO_FIRST_POINT_SINCE => {
+                            tr("update the Coldplate service to change the output at aquaero curve point 1")
+                        }
                         AQUAERO_SHARED_ASSIGNMENT_SINCE => {
                             tr("update the Coldplate service to move a fan into or out of a shared aquaero preset")
                         }
@@ -836,7 +839,7 @@ fn point_action(
     let start = degrees(selected.start.ok_or(SettingsError::CurveTemperatures)?);
     let start = trf("Start {0}", &[&start]);
     let mut action = format!("{input}\n{name}  {start}");
-    for n in point - 1..=(point + 1).min(16) {
+    for n in point.max(2) - 1..=(point + 1).min(16) {
         let row = selected.points[usize::from(n - 1)];
         let label = trf("Point {0}", &[&n]);
         let temperature = degrees(row.temperature.ok_or(SettingsError::CurveTemperatures)?);
@@ -857,15 +860,24 @@ fn point_action(
             tr("Raising this temperature can delay 100 % curve output.")
         )?;
     }
+    if point == 1 {
+        write!(
+            action,
+            "\n{}",
+            tr(
+                "Below Start, the curve may hold point 1's output. Lowering it can reduce cooling at every temperature below Start."
+            )
+        )?;
+    }
     Ok(action)
 }
 
-pub(super) fn shared_point<const LAST: i64>(
+pub(super) fn shared_point<const FIRST: i64, const LAST: i64>(
     CurvePoint {
         serial,
         curve,
         point,
-    }: CurvePoint<LAST>,
+    }: CurvePoint<FIRST, LAST>,
     field: PointField,
     value: &str,
     apply: Option<&str>,
@@ -877,10 +889,10 @@ pub(super) fn shared_point<const LAST: i64>(
         PointField::Temperature => "aquaero shared-point-temperature",
     };
     let wanted = point_value(field, value, undo)?;
-    let since = if point == 16 {
-        AQUAERO_LAST_TEMPERATURE_SINCE
-    } else {
-        AQUAERO_SHARED_POINT_SINCE
+    let since = match (field, point) {
+        (PointField::Temperature, 16) => AQUAERO_LAST_TEMPERATURE_SINCE,
+        (PointField::Output, 1) => AQUAERO_FIRST_POINT_SINCE,
+        _ => AQUAERO_SHARED_POINT_SINCE,
     };
     let mut review = Review::read(&serial, since)?;
     let state = &review.state;
@@ -935,12 +947,12 @@ pub(super) fn shared_point<const LAST: i64>(
     )
 }
 
-pub(super) fn point<const LAST: i64>(
+pub(super) fn point<const FIRST: i64, const LAST: i64>(
     CurvePoint {
         serial,
         curve,
         point,
-    }: CurvePoint<LAST>,
+    }: CurvePoint<FIRST, LAST>,
     field: PointField,
     value: &str,
     apply: Option<&str>,
@@ -948,6 +960,7 @@ pub(super) fn point<const LAST: i64>(
 ) -> CommandResult {
     let undo = value == "previous";
     let (since, operation) = match field {
+        PointField::Output if point == 1 => (AQUAERO_FIRST_POINT_SINCE, "aquaero point"),
         PointField::Output => (AQUAERO_POINT_SINCE, "aquaero point"),
         PointField::Temperature if point == 16 => {
             (AQUAERO_LAST_TEMPERATURE_SINCE, "aquaero point-temperature")

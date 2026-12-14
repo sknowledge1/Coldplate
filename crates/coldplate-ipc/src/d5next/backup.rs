@@ -182,7 +182,7 @@ mod tests {
         saved[0x42..0x44].copy_from_slice(&5000_u16.to_be_bytes());
         saved[0xed] = 126;
         saved[0xef] = 2;
-        for i in [0x2f, 0x45, 0x96, 0x297 + 1, 0x320, 0x326] {
+        for i in [0x2f, 0x45, 0x96, 0x297 + 1, 0x320, 0x324, 0x325, 0x326] {
             saved[i] ^= 1;
         }
         seal_report(&mut saved);

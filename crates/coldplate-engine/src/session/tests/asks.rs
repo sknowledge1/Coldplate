@@ -13,6 +13,50 @@ fn web_set(name: &str, value: i32, alarm_now: bool) -> Ask {
 }
 
 #[test]
+fn a_web_edit_queued_before_reconnect_never_reaches_the_new_connection() {
+    use crate::web::{Web, WebRequest};
+
+    let web = Web::none();
+    for serial in ["12345-00042", "12345-00099"] {
+        let mut f = fixture();
+        let edit = Ask::Fan {
+            fan: 8,
+            key: "power".into(),
+            value: 500,
+        };
+        let queued = Instant::now();
+        let pending = WebRequest::Page(edit.clone(), queued);
+        f.session.disconnected();
+        let mut port = FakePort::new();
+        let info = DeviceInfo {
+            serial: serial.into(),
+            ..octo()
+        };
+        f.session.connected(&mut port, info).unwrap();
+
+        let now = Instant::now();
+        let (_, reply) = web.answer_request(&mut f.session, pending, Some(&mut port), now);
+        let refused: serde_json::Value = serde_json::from_str(&reply).unwrap();
+        assert_eq!(refused["ok"], false, "{reply}");
+        assert!(refused["error"].is_string(), "{reply}");
+        let fresh = now + SAVE_DELAY;
+        f.session.tick(Some(&mut port), fresh).unwrap();
+        assert!(port.log.is_empty(), "{:?}", port.log);
+
+        let (_, reply) = web.answer_request(
+            &mut f.session,
+            WebRequest::Page(edit, fresh),
+            Some(&mut port),
+            fresh,
+        );
+        let accepted: serde_json::Value = serde_json::from_str(&reply).unwrap();
+        assert_eq!(accepted["ok"], true, "{reply}");
+        assert_eq!(port.log, ["write settings"]);
+        assert_eq!(fan8_power(&port), 500);
+    }
+}
+
+#[test]
 fn the_web_page_writes_a_fan_setting_and_a_curve_point_as_the_window_does() {
     let mut f = fixture();
     let fan = Fan::from_number(8).unwrap();

@@ -22,7 +22,7 @@ starting the service or opening Coldplate.
 Use `status` to check or `on` to resume. The demo and standalone collector
 never report. Builds without a server remember your choice and collect nothing.
 
-### Before upgrading from 0.6.0 or earlier
+### Before upgrading from 0.6.1 or earlier
 
 These versions lack the command. The AppImage updater restarts the service
 immediately. Run this as your usual user before **Restart and Install**

@@ -12,7 +12,9 @@ The updater checks signatures against
 3. Set `version` in `Cargo.toml`. Run `tools/dev cargo update --workspace --offline`
    and `tools/third-party-notices.sh`. Check `fuzz/Cargo.lock` too.
 4. Update `CHANGELOG.md`, the release in `packaging/*.metainfo.xml`
-   and the README download links and installation version.
+   and the README download links and installation version. Update the
+   file names in `README.md`, [telemetry.md](telemetry.md) and the
+   [user guide](user-guide.md).
 5. Build from a clean checkout of that commit on `main`.
    Start with an empty `dist/`. Leftover packages could be signed by mistake.
 
@@ -31,17 +33,26 @@ python3 tools/release-notes.py VERSION > dist/notes.md
 ```
 
 Use those notes and upload six files together. Choose pre-release during beta.
+Every file carries the version in its name. The tools take it from
+`Cargo.toml`. Rename nothing by hand. For 0.7.0:
 
-- `Coldplate-x86_64.AppImage`, its `.zsync` and `.cdx.json`
-- `Coldplate.flatpak`
-- `SHA256SUMS` and `SHA256SUMS.minisig`
+- `Coldplate-0.7.0-x86_64.AppImage`, its `.zsync` and `.cdx.json`
+- `Coldplate-0.7.0.flatpak`
+- `Coldplate-0.7.0-SHA256SUMS` and its `.minisig`
+
+Releases up to 0.6.1 have no version in their file names. AppImages up
+to 0.6.0 find only those names, so they update to 0.6.1 first. Their
+updater reads the newest 20 releases. Keep 0.6.1 published. The bridge
+ends once 20 newer releases exist. AppImageUpdate in those AppImages reads
+only the newest release, so it finds no update once a versioned release
+is the newest. 0.6.1 comes from `maintenance/0.6`, a branch from `v0.6.0`.
 
 ## How the packages are built
 
 | Check | Requirement |
 |---|---|
 | [AppImage](../tools/build-appimage.sh) | Keep the glibc ceiling at 2.35 for Ubuntu 22.04 compatibility. Pin the image, archive snapshot, downloads and toolchain. Use a separate target directory. Leave `all-renderers` for benchmarks. |
-| Reproduction | Use the commit time or `SOURCE_DATE_EPOCH`. Reproduce rebuilds the published tag and compares the AppImage against `SHA256SUMS`. |
+| Reproduction | Use the commit time or `SOURCE_DATE_EPOCH`. Reproduce rebuilds the published tag and compares the AppImage against the release's checksums. |
 | Contents | Fallback libraries load only if missing. The [CycloneDX inventory](../tools/appimage-sbom.py) covers all three binaries and bundled Ubuntu libraries. |
 | [Flatpak](../tools/build-flatpak.sh) | Generate crate sources from `Cargo.lock` for the offline build. |
 | [Smoke test](../tools/smoke-test-package.sh) | Both builds need a desktop. Check all three versions and render `--demo` with fresh and older settings. |
