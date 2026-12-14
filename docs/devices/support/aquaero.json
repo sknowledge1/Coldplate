@@ -53,7 +53,7 @@
     },
     {
       "part": "aquaero fan presets",
-      "result": "USB stand-ins for both generations covered all 32 presets and all 11 groups of two to four local fans. We checked full read-back and undo after a restart. The single-fan command refused shared presets. A preset on fan 2 and aquabus slot 9 restored every byte after a restart. A missing slot, a changed report and missing confirmation blocked the write. No hardware test."
+      "result": "USB stand-ins for both generations covered all 32 presets and all 11 groups of two to four local fans. We checked full read-back and undo after a restart. The single-fan request refused shared presets. A preset on fan 2 and aquabus slot 9 restored every byte after a restart. A missing slot, a changed report and missing confirmation blocked the write. No hardware test."
     },
     {
       "part": "aquaero controllers",
