@@ -272,6 +272,7 @@ impl Session {
         let serial = device.info.serial.clone();
         let mut last = self.state.stored.devices.get(&serial).cloned();
         let kept_firmware = last.as_ref().map(|last| last.firmware);
+        let pending = self.restart_pending;
         let Some((seen, keep)) =
             guard::look(&mut last, &mut self.restart_pending, status, &|checksum| {
                 device.written.contains(&checksum)
@@ -279,6 +280,19 @@ impl Session {
         else {
             return Ok(Vec::new());
         };
+        let mut events = Vec::new();
+        let mut seen = seen;
+        if seen.restarted || seen.other_settings {
+            match self.read_again(port) {
+                Ok(read) => events.extend(read),
+                Err(error) if error.sent_nothing() => {
+                    self.restart_pending = pending;
+                    return Ok(events);
+                }
+                Err(error) => return Err(error),
+            }
+            self.observe_alarm(&mut events);
+        }
         if let Some(device) = self.device.as_mut()
             && let Some(shown) = device
                 .written
@@ -286,12 +300,6 @@ impl Session {
                 .rposition(|checksum| *checksum == status.settings_checksum)
         {
             device.written.drain(..shown);
-        }
-        let mut events = Vec::new();
-        let mut seen = seen;
-        if seen.restarted || seen.other_settings {
-            events.extend(self.read_again(port)?);
-            self.observe_alarm(&mut events);
         }
         if let Some(device) = self.device.as_mut()
             && !seen.restarted
@@ -407,6 +415,7 @@ impl Session {
         };
         let mut events = Vec::new();
         let settings = port.read_settings()?;
+        let names = port.read_names()?;
         if settings != device.settings {
             device.settings = settings;
             events.push(Event::Settings {
@@ -414,7 +423,6 @@ impl Session {
             });
             events.push(Self::profiles_event(device));
         }
-        let names = port.read_names()?;
         if names != device.names {
             device.names = names;
             events.push(Event::Names {

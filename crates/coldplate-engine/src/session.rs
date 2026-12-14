@@ -1916,7 +1916,7 @@ impl Session {
         let result = match port {
             Some(port) => {
                 self.let_go_of_sound(port);
-                self.save_now(port)
+                self.flush_save(port, true)
             }
             None => Ok(Vec::new()),
         };

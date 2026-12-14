@@ -344,3 +344,23 @@ fn switching_a_forgotten_alarm_back_on_keeps_a_copy_of_the_settings_it_replaces(
     assert_eq!(alarm_flags(&f.port), [0x00, 0x80]);
     assert_eq!(super::copies::copies(&f, "-feature-03.bin"), [off]);
 }
+
+#[test]
+fn a_refused_save_at_sleep_still_reports_the_restored_alarm() {
+    let mut f = fan8_alarm_raised_earlier();
+    handle(&mut f, set("fan8.power", 500));
+    let start = f.start;
+    forget_fan8(&mut f, false, start);
+    f.port.log.clear();
+    f.port.refuse_save = true;
+    let events = f.session.going_to_sleep(Some(&mut f.port)).unwrap();
+    assert!(events.contains(&Event::AlarmRecovery { recovery: None }));
+    assert_eq!(alarm_flags(&f.port), [0x00, 0x80]);
+    assert!(!f.session.alarms_pending());
+    f.port.refuse_save = false;
+    let due = start + SAVE_DELAY * 2;
+    assert_eq!(f.port.log, ["write settings"]);
+    f.session.woke();
+    f.session.tick(Some(&mut f.port), due).unwrap();
+    assert_eq!(f.port.log, ["write settings", "save"]);
+}

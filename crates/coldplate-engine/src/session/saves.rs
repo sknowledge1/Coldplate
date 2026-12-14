@@ -104,30 +104,78 @@ impl Session {
         if let Err(error) = self.state.save_if_due(now) {
             eprintln!("cannot keep the state: {error}");
         }
-        if let Some(port) = port
-            && !self.listening.pending()
+        let Some(port) = port else {
+            return Ok(Vec::new());
+        };
+        match self.save_due(port, Some(now)) {
+            Err(error) if error.sent_nothing() => {
+                if let Some(due) = self
+                    .device
+                    .as_mut()
+                    .and_then(|device| device.save_at.as_mut())
+                {
+                    due.at = now.max(Instant::now()) + SAVE_DELAY;
+                }
+                Ok(Vec::new())
+            }
+            result => result,
+        }
+    }
+
+    fn save_due(
+        &mut self,
+        port: &mut dyn Port,
+        timer: Option<Instant>,
+    ) -> Result<Vec<Event>, DeviceError> {
+        if !self.listening.pending()
             && !self.alarms_pending()
             && self.restart_pending.is_none_or(guard::Held::settled)
             && let Some(device) = &mut self.device
             && !device.save_held
-            && let Some(due) = device.save_at.clone().filter(|due| now >= due.at)
+            && let Some(due) = &device.save_at
+            && timer.is_none_or(|now| now >= due.at)
         {
-            let found = (port.read_settings()?, port.read_names()?);
-            if found != (due.settings, due.names.clone()) {
-                return Ok(self.hold_changed_save(found, due.names));
+            let settings = port.read_settings()?;
+            let names = port.read_names()?;
+            if settings != due.settings || names != due.names {
+                let wrote = due.names.clone();
+                return Ok(self.hold_changed_save((settings, names), wrote));
             }
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the save owed after the last write, once the OCTO still holds what was written"
+                reason = "the save owed after the last write, once the OCTO still holds both reports"
             )]
-            port.save()?;
+            if let Err(error) = port.save() {
+                if !error.sent_nothing() {
+                    device.save_at = None;
+                    device.saved = None;
+                    device.save_held = true;
+                    device.held_by_change = None;
+                    self.held_saves.insert(device.info.serial.clone());
+                    self.events.note_as(
+                        coldplate_ipc::Category::Warning.name(),
+                        &Self::save_held_message(),
+                    );
+                }
+                return Err(error);
+            }
             device.save_at = None;
-            device.saved = device.written.back().map(|checksum| (now, *checksum));
+            if let Some(now) = timer {
+                device.saved = device.written.back().map(|checksum| (now, *checksum));
+            }
         }
         Ok(Vec::new())
     }
 
     pub fn save_now(&mut self, port: &mut dyn Port) -> Result<Vec<Event>, DeviceError> {
+        self.flush_save(port, false)
+    }
+
+    pub(super) fn flush_save(
+        &mut self,
+        port: &mut dyn Port,
+        sleeping: bool,
+    ) -> Result<Vec<Event>, DeviceError> {
         let mut events = Vec::new();
         if !self.listening.pending() {
             events = self.alarms_back(port);
@@ -146,24 +194,13 @@ impl Session {
             self.events
                 .note_as(coldplate_ipc::Category::Warning.name(), &line);
         }
-        if !self.listening.pending()
-            && !self.alarms_pending()
-            && self.restart_pending.is_none_or(guard::Held::settled)
-            && let Some(device) = &mut self.device
-            && !device.save_held
-            && let Some(due) = device.save_at.clone()
-        {
-            let found = (port.read_settings()?, port.read_names()?);
-            if found != (due.settings, due.names.clone()) {
-                events.extend(self.hold_changed_save(found, due.names));
-                return Ok(events);
+        match self.save_due(port, None) {
+            Ok(saved) => events.extend(saved),
+            Err(error) if sleeping && error.sent_nothing() => {
+                self.events
+                    .note_as(coldplate_ipc::Category::Warning.name(), &error.to_string());
             }
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "the save owed, made at once, once the OCTO still holds what was written"
-            )]
-            port.save()?;
-            device.save_at = None;
+            Err(error) => return Err(error),
         }
         Ok(events)
     }

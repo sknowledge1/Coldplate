@@ -101,8 +101,10 @@ holder marks its end stamp with a lock. The next handle waits until
 210 ms after a marked stamp. After an unmarked stamp under 6.2 s old, it
 waits 210 ms from its own turn. One holder keeping a gate for 6 s is
 stuck and passed over. A request fails unsent when every held gate is
-stuck, no gate is free within 7 s, or the clock fails. The service does
-not count such a refresh as failed.
+stuck, no gate is free within 7 s, or the clock fails. An unsent request
+at refresh, at a status change or before a save leaves the OCTO connected.
+The service checks a change again on a later sample. It updates settings
+and names together once it has both reports.
 
 Stamping needs write access to the device file. Without it, without
 `/proc`, or while stamps are refused, a handle keeps its own 200 ms and
@@ -197,6 +199,10 @@ versions take no reservation.
 - [Save](../crates/coldplate-engine/src/session/saves.rs) 3.8 seconds after
   the last settings edit, sooner on sleep or stop. Wait while a restart or
   other settings are still being confirmed. Read both reports first.
+  If the clock refuses a read or the save, wait another 3.8 seconds.
+  At sleep, log the refusal and leave the save due for when the computer
+  wakes. At a stop, report the failure. If the save may have reached the
+  OCTO, hold it for **Retry Save** even after a reconnect.
   If either differs from what was written, hold the save and log why.
   A restart drops an owed save and releases a held one: the OCTO runs what
   it had saved. A save held because the OCTO changed lets through the

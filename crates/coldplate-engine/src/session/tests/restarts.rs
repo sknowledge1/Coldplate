@@ -841,3 +841,38 @@ fn refreshes_the_clock_refused_unsent_keep_the_device_and_real_failures_lose_it(
     assert!(f.session.refresh(&mut f.port).is_ok());
     assert!(f.session.refresh(&mut f.port).is_err());
 }
+
+#[test]
+fn a_clock_refusal_keeps_both_reports_until_the_restart_can_be_checked() {
+    for names in [false, true] {
+        let mut f = fixture();
+        let older = pump_kept_in_profile_1(&mut f);
+        sample_report(&mut f, 1, &before_restart());
+        sample_report(&mut f, 2, &later(&before_restart(), 1, None));
+        let before = f.port.settings.clone();
+        f.port.settings = older;
+        f.port.refuse_reads = !names;
+        f.port.refuse_names = names;
+        f.port.log.clear();
+        for time in 3..6 {
+            let events = sample_report(&mut f, time, &later(&after_restart(), time as u32, None));
+            assert_eq!(notice_in(&events), None);
+            assert_eq!(f.session.device.as_ref().unwrap().settings, before);
+            assert!(!f.session.restart_pending.unwrap().settled());
+        }
+        f.port.refuse_reads = false;
+        f.port.refuse_names = false;
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+            .unwrap();
+        assert!(f.port.log.is_empty());
+        let events = sample_report(&mut f, 6, &later(&after_restart(), 6, None));
+        assert!(notice_in(&events).flatten().unwrap().restarted);
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, Event::Settings { .. }))
+        );
+        assert!(f.session.device.as_ref().unwrap().save_at.is_none());
+    }
+}

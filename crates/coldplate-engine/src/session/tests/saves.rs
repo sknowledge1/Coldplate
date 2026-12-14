@@ -86,17 +86,17 @@ fn a_change_to_either_report_while_disconnected_cancels_the_pending_save() {
 }
 
 #[test]
-fn a_save_that_fails_before_sleep_is_sent_when_the_device_is_back() {
+fn a_save_blocked_by_a_failed_read_before_sleep_is_sent_when_the_device_is_back() {
     let mut f = fixture();
     f.session.going_to_sleep(Some(&mut f.port)).unwrap();
     assert!(f.port.log.is_empty());
     f.session.woke();
     f.session
         .handle(set("fan8.power", 500), Some(&mut f.port), f.start);
-    f.port.fail_saves = true;
+    f.port.fail_reads = true;
     assert!(f.session.going_to_sleep(Some(&mut f.port)).is_err());
     f.session.disconnected();
-    f.port.fail_saves = false;
+    f.port.fail_reads = false;
     f.session.connected(&mut f.port, octo()).unwrap();
     f.session
         .tick(Some(&mut f.port), f.start + SAVE_DELAY)
@@ -491,4 +491,124 @@ fn a_rename_whose_save_is_held_says_the_names_were_written() {
         "{:?}",
         outcome.reply
     );
+}
+
+#[test]
+fn a_clock_refusal_leaves_the_save_owed_and_checks_both_reports_again() {
+    for sleep in [false, true] {
+        for refused in 0..3 {
+            let mut f = fixture();
+            handle(&mut f, set("fan8.power", 500));
+            f.port.refuse_reads = refused == 0;
+            f.port.refuse_names = refused == 1;
+            f.port.refuse_save = refused == 2;
+            let due = f.start + SAVE_DELAY;
+            if sleep {
+                f.session.going_to_sleep(Some(&mut f.port)).unwrap();
+                f.session.woke();
+            } else {
+                f.session.tick(Some(&mut f.port), due).unwrap();
+            }
+            f.session.tick(Some(&mut f.port), due + SAVE_DELAY).unwrap();
+            assert!(f.session.device.as_ref().unwrap().save_at.is_some());
+            assert_eq!(f.port.log, ["write settings"]);
+            f.port.refuse_reads = false;
+            f.port.refuse_names = false;
+            f.port.refuse_save = false;
+            f.port.looked.clear();
+            f.session
+                .tick(
+                    Some(&mut f.port),
+                    due + SAVE_DELAY + Duration::from_millis(50),
+                )
+                .unwrap();
+            assert!(f.port.looked.is_empty());
+            assert_eq!(saves(&f), 0);
+            f.session
+                .tick(Some(&mut f.port), due + SAVE_DELAY * 2)
+                .unwrap();
+            f.session
+                .tick(Some(&mut f.port), due + SAVE_DELAY * 3)
+                .unwrap();
+            assert_eq!(f.port.looked, ["read names"]);
+            assert_eq!(f.port.log, ["write settings", "save"]);
+        }
+    }
+}
+
+#[test]
+fn a_clock_refusal_before_sleep_cannot_save_a_later_change() {
+    for names in [false, true] {
+        let mut f = fixture();
+        handle(&mut f, set("fan8.power", 500));
+        f.port.refuse_save = true;
+        f.session.going_to_sleep(Some(&mut f.port)).unwrap();
+        f.session.woke();
+        f.port.refuse_save = false;
+        let fan = Fan::from_number(8).unwrap();
+        if names {
+            f.port.names.set(NameSlot::Fan(fan), "Rear").unwrap();
+        } else {
+            f.port.settings.set(Setting::PowerPreset(fan), 700).unwrap();
+        }
+        let events = f
+            .session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+            .unwrap();
+        assert!(held_in(&events));
+        assert_eq!(f.port.log, ["write settings"]);
+    }
+}
+
+#[test]
+fn a_failed_transfer_or_a_refusal_at_stop_still_reports_the_failure() {
+    for sleep in [false, true] {
+        for read in [false, true] {
+            let mut f = fixture();
+            handle(&mut f, set("fan8.power", 500));
+            f.port.fail_reads = read;
+            f.port.fail_saves = !read;
+            let result = if sleep {
+                f.session.going_to_sleep(Some(&mut f.port))
+            } else {
+                f.session.tick(Some(&mut f.port), f.start + SAVE_DELAY)
+            };
+            assert!(!result.unwrap_err().sent_nothing());
+            assert_eq!(saves(&f), 0);
+        }
+    }
+    let mut f = fixture();
+    handle(&mut f, set("fan8.power", 500));
+    f.port.refuse_save = true;
+    assert!(f.session.save_now(&mut f.port).unwrap_err().sent_nothing());
+}
+
+#[test]
+fn an_unconfirmed_save_is_not_sent_again_when_the_device_returns() {
+    for sleep in [false, true] {
+        let mut f = fixture();
+        handle(&mut f, set("fan8.power", 500));
+        f.port.lose_save_reply = true;
+        let due = f.start + SAVE_DELAY;
+        let result = if sleep {
+            f.session.going_to_sleep(Some(&mut f.port))
+        } else {
+            f.session.tick(Some(&mut f.port), due)
+        };
+        assert!(!result.unwrap_err().sent_nothing());
+        assert_eq!(saves(&f), 1);
+        f.session.disconnected();
+        if sleep {
+            f.session.woke();
+        }
+        f.port.lose_save_reply = false;
+        let events = f.session.connected(&mut f.port, octo()).unwrap();
+        f.session.tick(Some(&mut f.port), due + SAVE_DELAY).unwrap();
+        f.session.save_now(&mut f.port).unwrap();
+        assert_eq!(saves(&f), 1);
+        assert!(held_in(&events));
+        let retry = reviewed(&f, Change::RetrySave);
+        assert_eq!(handle(&mut f, retry).reply, [Event::Done]);
+        assert_eq!(saves(&f), 2);
+    }
 }

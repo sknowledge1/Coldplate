@@ -151,7 +151,10 @@ struct FakePort {
     lose_answers: bool,
     fail_reads: bool,
     refuse_reads: bool,
+    refuse_names: bool,
+    refuse_save: bool,
     fail_saves: bool,
+    lose_save_reply: bool,
     fail_names: bool,
     lose_names_reply: bool,
     unplug_after_settings: bool,
@@ -186,7 +189,10 @@ impl FakePort {
             lose_answers: false,
             fail_reads: false,
             refuse_reads: false,
+            refuse_names: false,
+            refuse_save: false,
             fail_saves: false,
+            lose_save_reply: false,
             fail_names: false,
             lose_names_reply: false,
             unplug_after_settings: false,
@@ -196,16 +202,20 @@ impl FakePort {
     }
 }
 
+fn clock_refusal() -> DeviceError {
+    DeviceError::Io(io::Error::new(
+        io::ErrorKind::TimedOut,
+        coldplate_device::hidraw::Unsent("the clock refused the request".into()),
+    ))
+}
+
 impl Port for FakePort {
     fn read_settings(&mut self) -> Result<Settings, DeviceError> {
         if self.fail_reads {
             return Err(DeviceError::Io(io::Error::other("the read failed")));
         }
         if self.refuse_reads {
-            return Err(DeviceError::Io(io::Error::new(
-                io::ErrorKind::TimedOut,
-                coldplate_device::hidraw::Unsent("the clock refused the read".into()),
-            )));
+            return Err(clock_refusal());
         }
         Ok(self.settings.clone())
     }
@@ -229,6 +239,9 @@ impl Port for FakePort {
     }
 
     fn read_names(&mut self) -> Result<Names, DeviceError> {
+        if self.refuse_names {
+            return Err(clock_refusal());
+        }
         self.looked.push("read names".into());
         if self.unplug_after_settings && self.fail_reads {
             return Err(DeviceError::Io(io::Error::other("unplugged")));
@@ -258,11 +271,17 @@ impl Port for FakePort {
     }
 
     fn save(&mut self) -> Result<(), DeviceError> {
+        if self.refuse_save {
+            return Err(clock_refusal());
+        }
         if self.fail_saves {
             return Err(DeviceError::Io(io::Error::other("the save failed")));
         }
         self.log.push("save".into());
         self.writes.push(DeviceWrite::Save);
+        if self.lose_save_reply {
+            return Err(DeviceError::Io(io::ErrorKind::TimedOut.into()));
+        }
         Ok(())
     }
 
