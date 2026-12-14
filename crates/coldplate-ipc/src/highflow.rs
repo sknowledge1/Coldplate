@@ -6,15 +6,15 @@ mod volume;
 
 use std::collections::HashSet;
 
-use coldplate_proto::highflow::{Alarm, Problem, Setting, Settings, USB_SPEC_LIMIT};
+use coldplate_proto::highflow::{Problem, Setting, Settings, USB_SPEC_LIMIT};
 use serde::{Deserialize, Serialize};
 
 use crate::i18n::tr;
 use crate::{SettingChange, hex};
 
 pub use alarms::{
-    AlarmReview, AlarmSample, alarm_name, alarm_review, check_alarms, check_limits, check_status,
-    samples,
+    AlarmReview, AlarmSample, alarm_name, alarm_review, check_alarms, check_flow_calibration,
+    check_limits, check_status, samples,
 };
 pub use volume::{ResetVolume, Volume};
 
@@ -239,7 +239,6 @@ pub fn changes(before: &Settings, after: &Settings) -> Vec<SettingChange> {
 pub fn apply(before: &Settings, changes: &[SettingChange]) -> Result<Settings, String> {
     let mut after = before.clone();
     let mut seen = HashSet::new();
-    let mut flow = false;
     let mut group = None;
     for change in changes {
         let setting = change.name.parse::<Setting>().map_err(|e| e.to_string())?;
@@ -269,17 +268,6 @@ pub fn apply(before: &Settings, changes: &[SettingChange]) -> Result<Settings, S
         after
             .set(setting, change.value)
             .map_err(|e| e.to_string())?;
-        if before.get(setting) != change.value
-            && matches!(
-                setting,
-                Setting::Coolant
-                    | Setting::Connector
-                    | Setting::CalibrationRate(_)
-                    | Setting::CalibrationCorrection(_)
-            )
-        {
-            flow = true;
-        }
     }
     if before == &after {
         return Err(tr(
@@ -320,11 +308,7 @@ pub fn apply(before: &Settings, changes: &[SettingChange]) -> Result<Settings, S
     if group == Some(Section::Lighting) {
         lighting::check(before, &after)?;
     }
-    if flow && after.get(Setting::Alarm(Alarm::Flow)) != 0 {
-        return Err(tr(
-            "The flow alarm is on. Coldplate cannot predict the flow after calibration or whether the alarm would trip.",
-        ));
-    }
+    check_flow_calibration(before, &after)?;
     Ok(after)
 }
 
@@ -332,7 +316,9 @@ pub fn apply(before: &Settings, changes: &[SettingChange]) -> Result<Settings, S
 mod tests {
     use super::*;
     use coldplate_proto::checksum::seal_report;
-    use coldplate_proto::highflow::{LedController, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
+    use coldplate_proto::highflow::{
+        Alarm, CalibrationPoint, LedController, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
+    };
     use coldplate_proto::octo::{Effect, LED_RECORD_LEN, LedRecord};
 
     fn original() -> Settings {
@@ -1231,6 +1217,33 @@ mod tests {
         assert_eq!(after.as_report(), expected);
         let restored = apply(&after, &changes(&after, &before)).unwrap();
         assert_eq!(restored.as_report(), before.as_report());
+    }
+
+    #[test]
+    fn flow_calibration_and_its_restore_need_the_alarm_off_in_both_reports() {
+        let before = original();
+        let mut alarm = before.clone();
+        alarm.set(Setting::Alarm(Alarm::Flow), 1).unwrap();
+        assert!(check_flow_calibration(&before, &alarm).is_ok());
+        let points = CalibrationPoint::all().flat_map(|point| {
+            [
+                Setting::CalibrationRate(point),
+                Setting::CalibrationCorrection(point),
+            ]
+        });
+        for field in [Setting::Coolant, Setting::Connector]
+            .into_iter()
+            .chain(points)
+        {
+            let mut changed = before.clone();
+            changed.set(field, before.get(field) + 1).unwrap();
+            assert!(check_flow_calibration(&before, &changed).is_ok());
+            assert!(check_flow_calibration(&changed, &before).is_ok());
+            assert!(check_flow_calibration(&alarm, &changed).is_err());
+            assert!(check_flow_calibration(&changed, &alarm).is_err());
+            changed.set(Setting::Alarm(Alarm::Flow), 1).unwrap();
+            assert!(check_flow_calibration(&alarm, &changed).is_err());
+        }
     }
 
     #[test]
