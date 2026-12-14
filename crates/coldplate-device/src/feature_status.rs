@@ -117,6 +117,14 @@ impl<R: FeatureStatus> Device<R> {
         Ok(status)
     }
 
+    pub fn read_status_if_idle(&self) -> Result<R, String> {
+        let unreadable = |error: std::io::Error| trf("Cannot read {0}. {1}", &[&R::LABEL, &error]);
+        self.hid.hold().map_err(unreadable)?;
+        let status = self.read_status();
+        self.hid.release().map_err(unreadable)?;
+        status
+    }
+
     pub fn read_settings(&self) -> Result<Vec<u8>, String> {
         let (id, len) = R::SETTINGS
             .ok_or_else(|| trf("Coldplate reads no settings from the {0}.", &[&R::LABEL]))?;
