@@ -269,7 +269,7 @@ An unknown firmware can still allow reads.
 | `set`, `name`, `restore` | Use the service when running, including restore previews. It saves changes and refuses `--no-save`. Otherwise writes are direct. Outside speed signal mode, immediate signal action needs `--alarm-now`. |
 | Pump marks | Unless given `--force`, `set`, `restore --apply` and `override` protect pumps and fans whose settings they use. The service marks unmarked outputs whose names contain “pump”. Direct renaming keeps that word unless forced. Verify marks if names were lost. |
 | Profiles | `set profile=2` changes only the number. Use **Profiles** to load stored settings. `profile` selects a global profile. Like `input` and `hotkey`, it needs the service and bypasses pump marks. |
-| `settings-recovery` | Shows the question about settings that differ from the active profile. Add `keep` or `put-back` to see the effect, then `--confirm`. The service refuses the answer if the question changed or was answered since. Needs an updated service. |
+| `settings-recovery` | Shows the question about settings that differ from the active profile. Add `keep` or `put-back` to see the effect, then `--confirm`. The service refuses the answer if the question changed or was answered after the command read it. Needs an updated service. |
 | `feed`, `override`, `info` | Require a single OCTO and the service stopped. Check fallback first. Overrides need firmware 1017 or later. |
 
 Offsets accept ±100 K or percentage points. Scales run from 0 to 10.

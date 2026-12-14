@@ -454,6 +454,12 @@ fn an_answer_to_a_question_no_longer_asked_writes_nothing() {
     };
     let mut other = notice.clone();
     other.differences += 1;
+    let mut pumps = notice.clone();
+    pumps.pumps.push(coldplate_ipc::PumpFloor {
+        fan: 7,
+        lowest: 0,
+        kept: 2000,
+    });
     let put_back = |profile, put_back| Request::SwitchProfile {
         profile,
         alarm_now: false,
@@ -461,10 +467,14 @@ fn an_answer_to_a_question_no_longer_asked_writes_nothing() {
     };
     let stale = [
         put_back(notice.profile, shown(&octo().serial, &other)),
+        put_back(notice.profile, shown(&octo().serial, &pumps)),
         put_back(notice.profile, shown("99999-00001", &notice)),
         put_back(notice.profile + 1, shown(&octo().serial, &notice)),
         Request::KeepDeviceSettings {
             shown: shown(&octo().serial, &other),
+        },
+        Request::KeepDeviceSettings {
+            shown: shown(&octo().serial, &pumps),
         },
         Request::KeepDeviceSettings {
             shown: shown("99999-00001", &notice),
@@ -494,5 +504,44 @@ fn an_answer_to_a_question_no_longer_asked_writes_nothing() {
         let outcome = handle(&mut f, answered);
         assert!(matches!(outcome.reply[..], [Event::Failed { .. }]));
         assert_eq!(f.port.log.len(), writes);
+    }
+}
+
+#[test]
+fn an_answer_to_keep_the_question_shown_clears_it_and_writes_nothing() {
+    let mut f = fixture();
+    let fan8 = Setting::PowerPreset(Fan::from_number(8).unwrap());
+    sample_report(&mut f, 1, &before_restart());
+    sample_report(&mut f, 2, &later(&before_restart(), 1, None));
+    f.port.settings.set(fan8, 500).unwrap();
+    let events = sample_change(&mut f, 3, &after_restart());
+    let notice = notice_in(&events).flatten().expect("the user is asked");
+    let writes = f.port.log.len();
+    let keep = Request::KeepDeviceSettings {
+        shown: Some(coldplate_ipc::ShownNotice {
+            serial: octo().serial,
+            notice,
+        }),
+    };
+    assert_eq!(handle(&mut f, keep).reply, [Event::Done]);
+    assert_eq!(f.session.changed_notice(), None);
+    assert_eq!(f.port.log.len(), writes);
+    assert_eq!(f.port.settings.get(fan8), 500);
+}
+
+#[test]
+fn answers_without_the_question_shown_keep_their_bytes() {
+    let keep = Request::KeepDeviceSettings { shown: None };
+    let put_back = Request::SwitchProfile {
+        profile: 1,
+        alarm_now: false,
+        put_back: None,
+    };
+    for (request, bytes) in [
+        (keep, r#"{"type":"keep-device-settings"}"#),
+        (put_back, r#"{"type":"switch-profile","profile":1}"#),
+    ] {
+        assert_eq!(serde_json::to_string(&request).unwrap(), bytes);
+        assert_eq!(serde_json::from_str::<Request>(bytes).unwrap(), request);
     }
 }
