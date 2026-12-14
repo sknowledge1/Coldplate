@@ -14,17 +14,18 @@ use slint::{ComponentHandle, SharedString};
 
 use super::{Awaiting, Controller};
 
+mod aquabus;
 mod changes;
 mod follow;
 mod moves;
+use crate::{
+    App, AquaeroCurve, AquaeroDestinations, AquaeroPointOptions, AquaeroRow, AquaeroSetup,
+    DeviceView, OtherDevice, PlotPoint,
+};
 use changes::{
     check_point, preset_change, shared_preset_change, shared_target_change, target_change,
     undo_point, undo_preset, undo_shared_point, undo_shared_preset, undo_shared_target,
     undo_target,
-};
-use crate::{
-    App, AquaeroCurve, AquaeroDestinations, AquaeroPointOptions, AquaeroRow, AquaeroSetup,
-    DeviceView, OtherDevice, PlotPoint,
 };
 
 #[derive(Clone, PartialEq, Eq)]
@@ -302,6 +303,7 @@ fn shared_target(snapshot: &Snapshot, pid: u16) -> bool {
         .filter(|o| matches!(o.control, Control::Pid { number, .. } if number == pid))
         .count()
         > 1
+        || aquabus::target_on_bus(snapshot, pid)
 }
 
 #[derive(Default)]
@@ -349,6 +351,7 @@ fn shared_curve(snapshot: &Snapshot, curve: u16) -> bool {
         .filter(|o| matches!(o.control, Control::Curve { number, .. } if number == curve))
         .count()
         > 1
+        || aquabus::curve_on_bus(snapshot, curve)
 }
 
 fn point_supported(app: &App, field: PointField, point: u16) -> bool {
@@ -369,14 +372,16 @@ fn point_controls(
 ) -> AquaeroPointOptions {
     let shared = shared_curve(snapshot, number);
     let fans = if shared {
-        snapshot.shared_curve_outputs(number).and_then(|outputs| {
-            if !app.get_can_edit_aquaero_shared_point() {
-                return Err(tr(
-                    "Update the Coldplate service to change a shared aquaero curve.",
-                ));
-            }
-            Ok(shared_fan_names(outputs))
-        })
+        snapshot
+            .shared_curve_group(number)
+            .and_then(|(outputs, slots)| {
+                if !app.get_can_edit_aquaero_shared_point() {
+                    return Err(tr(
+                        "Update the Coldplate service to change a shared aquaero curve.",
+                    ));
+                }
+                Ok(aquabus::group_names(outputs, slots))
+            })
     } else {
         snapshot
             .curve_output(number)
@@ -735,7 +740,7 @@ fn stored_controllers(
             }
             let shared = shared_target(snapshot, number);
             let choice = if shared {
-                snapshot.shared_target_outputs(number).and_then(|_| {
+                snapshot.shared_target_group(number).and_then(|_| {
                     if !app.get_can_edit_aquaero_shared_target() {
                         return Err(tr(
                             "Update the Coldplate service to change a shared aquaero PID target.",
@@ -783,9 +788,9 @@ fn stored_controllers(
             if read_only || !app.get_can_edit_aquaero_preset() {
                 return row(name, [value, outputs]);
             }
-            let shared = shared_preset(snapshot, number);
+            let shared = aquabus::preset_on_bus(snapshot, number);
             let choice = if shared {
-                snapshot.shared_preset_outputs(number).and_then(|_| {
+                snapshot.shared_preset_group(number).and_then(|_| {
                     if !app.get_can_edit_aquaero_shared_preset() {
                         return Err(tr(
                             "Update the Coldplate service to change a shared aquaero preset.",
@@ -1086,7 +1091,7 @@ impl Edit {
                         }
             }
             Self::SharedPreset(SharedPresetEdit { change, .. }) => {
-                snapshot.shared_preset_outputs(change.preset) == Ok(change.outputs)
+                snapshot.shared_preset_group(change.preset) == Ok((change.outputs, change.aquabus))
                     && snapshot.controllers.as_ref().is_some_and(|bank| {
                         bank.presets[usize::from(change.preset) - 1] == change.hundredths
                     })
@@ -1102,10 +1107,8 @@ impl Edit {
             Self::SharedPoint { edit, .. } => edit.change.outputs,
             _ => return problem,
         };
-        trf(
-            "Check {0} now. {1}",
-            &[&shared_fan_names(outputs), &problem],
-        )
+        let fans = aquabus::group_names(outputs, aquabus::edit_slots(self));
+        trf("Check {0} now. {1}", &[&fans, &problem])
     }
 
     fn result(self, snapshot: &Snapshot, fahrenheit: bool) -> String {
@@ -1168,7 +1171,7 @@ impl Edit {
                                 degrees(source, change.hundredths as i16, fahrenheit)
                             }
                         },
-                        &shared_fan_names(change.outputs),
+                        &aquabus::group_names(change.outputs, change.aquabus),
                     ],
                 )
             }
@@ -1194,7 +1197,7 @@ impl Edit {
                     &[
                         &change.pid,
                         &degrees(source, change.hundredths, fahrenheit),
-                        &shared_fan_names(change.outputs),
+                        &aquabus::group_names(change.outputs, change.aquabus),
                     ],
                 )
             }
@@ -1203,7 +1206,7 @@ impl Edit {
                 &[&change.preset, &percent(change.hundredths), &change.output],
             ),
             Self::SharedPreset(SharedPresetEdit { change, .. }) => {
-                let fans = shared_fan_names(change.outputs);
+                let fans = aquabus::group_names(change.outputs, change.aquabus);
                 trf(
                     "Preset {0} reads back as {1}. Check {2} in Live Readings. The settings may change after a restart.",
                     &[&change.preset, &percent(change.hundredths), &fans],
@@ -1501,16 +1504,19 @@ impl Controller {
                 };
                 Ok(undo)
             } else {
-                snapshot.shared_curve_outputs(curve).and_then(|outputs| {
-                    let change = SharedPointChange {
-                        outputs,
-                        curve,
-                        point,
-                        hundredths: hundredths()?,
-                    };
-                    snapshot.check_shared_point_change(field, change)?;
-                    Ok(change)
-                })
+                snapshot
+                    .shared_curve_group(curve)
+                    .and_then(|(outputs, aquabus)| {
+                        let change = SharedPointChange {
+                            outputs,
+                            aquabus,
+                            curve,
+                            point,
+                            hundredths: hundredths()?,
+                        };
+                        snapshot.check_shared_point_change(field, change)?;
+                        Ok(change)
+                    })
             };
             change.map(|change| {
                 let profile = &bank.curves[usize::from(curve - 1)];
@@ -1522,6 +1528,7 @@ impl Controller {
                         review,
                         change,
                         fans_only: false,
+                        slots_checked: false,
                     },
                 }
             })
@@ -1602,6 +1609,7 @@ impl Controller {
                         review,
                         change,
                         fans_only: false,
+                        slots_checked: false,
                     },
                 })
             }
@@ -1624,7 +1632,9 @@ impl Controller {
                     })
                 })
             }
-            3 if app.get_can_edit_aquaero_shared_preset() && shared_preset(snapshot, number) => {
+            3 if app.get_can_edit_aquaero_shared_preset()
+                && aquabus::preset_on_bus(snapshot, number) =>
+            {
                 let change = if number == 0 {
                     let Some(undo) = undo_shared_preset(snapshot) else {
                         return SharedString::default();
@@ -1638,6 +1648,7 @@ impl Controller {
                         review,
                         change,
                         fans_only: false,
+                        slots_checked: false,
                     })
                 })
             }
@@ -1673,7 +1684,7 @@ impl Controller {
         }
     }
 
-    pub(super) fn apply_aquaero(&mut self, fan_only: bool) {
+    pub(super) fn apply_aquaero(&mut self, fan_only: bool, slots_checked: bool) {
         let (Some(window), Some(mut edit), Some((snapshot, _))) = (
             self.window.upgrade(),
             self.aquaero.review,
@@ -1717,6 +1728,7 @@ impl Controller {
                 ..
             } => {
                 edit.fans_only = fan_only;
+                edit.slots_checked = slots_checked;
                 edit.review == self.aquaero.query
                     && snapshot.check_shared_point(*field, *edit).is_ok()
                     && self.live_aquaero_input(*source).is_some()
@@ -1727,6 +1739,7 @@ impl Controller {
             }
             Edit::SharedTarget { edit, source } => {
                 edit.fans_only = fan_only;
+                edit.slots_checked = slots_checked;
                 edit.review == self.aquaero.query
                     && snapshot.check_shared_target(*edit).is_ok()
                     && self.live_aquaero_input(*source).is_some()
@@ -1737,6 +1750,7 @@ impl Controller {
             }
             Edit::SharedPreset(preset) => {
                 preset.fans_only = fan_only;
+                preset.slots_checked = slots_checked;
                 preset.review == self.aquaero.query && snapshot.check_shared_preset(*preset).is_ok()
             }
         };
@@ -2269,6 +2283,8 @@ impl Controller {
             }
             None => (0, 0, String::new()),
         };
+        let (review_slots, review_slot_details) =
+            aquabus::review_slots(self.aquaero.review, snapshot);
         let app = window.global::<App>();
         if let Some(source) = self.aquaero.review.and_then(Edit::live_source) {
             app.set_aquaero_live_input(self.live_aquaero_input(source).unwrap_or_default().into());
@@ -2330,6 +2346,14 @@ impl Controller {
             review_temperature,
             review_output: i32::from(review_output),
             review_fans: review_fans.as_slice().into(),
+            review_slots: review_slots.as_slice().into(),
+            review_slot_details: review_slot_details.as_slice().into(),
+            review_slot_names: review_slots
+                .iter()
+                .map(i32::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+                .into(),
             review_preset: i32::from(review_preset),
             review_title: review_title.into(),
             change_result: self

@@ -603,6 +603,8 @@ fn aquaero_readings(status: ReportStatus, drift: f32, noise: &mut Noise) -> Read
     readings.fans[2] = fan(wobble(1978.0, 30.0), 3000, 1183, 0.0, 0.0);
     readings.fans[3] = fan(wobble(1947.0, 30.0), 3000, 1184, 0.0, 0.0);
     readings.fans[6] = fan(wobble(1105.0, 20.0), 6800, 817, seventh, seventh * 0.817);
+    readings.fans[7] = fan(wobble(1240.0, 20.0), 5600, 0, 0.0, 0.0);
+    readings.fans[8] = fan(wobble(980.0, 15.0), 3000, 0, 0.0, 0.0);
     readings.pumps[0] = PumpReading {
         rpm: Some(wobble(3140.0, 30.0) as u16),
         voltage_centivolts: Some(1201),
@@ -613,7 +615,7 @@ fn aquaero_readings(status: ReportStatus, drift: f32, noise: &mut Noise) -> Read
 
 fn aquaero_settings(demo: Option<DemoAquaero>) -> AquaeroSettings {
     use coldplate_ipc::aquaero::{
-        Control, Controllers, Curve, Mode, Output, Point, Software, SoftwareUsers, Target,
+        BusFan, Control, Controllers, Curve, Mode, Output, Point, Software, SoftwareUsers, Target,
     };
     use coldplate_proto::aquaero::{FLAG_HOLD_MINIMUM_POWER, FLAG_START_BOOST};
 
@@ -663,6 +665,11 @@ fn aquaero_settings(demo: Option<DemoAquaero>) -> AquaeroSettings {
     };
     let mut controllers = Controllers {
         aquabus: Some(aquabus),
+        aquabus_fans: Some(std::array::from_fn(|slot| BusFan {
+            mode: if (2..=4).contains(&slot) { 2 } else { 0 },
+            min_power: if (2..=4).contains(&slot) { 2000 } else { 3500 },
+            max_power: 10000,
+        })),
         curves: std::array::from_fn(|index| {
             let source = [0x0a, 0, 0x18, 0][index];
             let low: i16 = [2000, 1500, -1000, 1500][index];
@@ -758,7 +765,7 @@ fn aquaero_settings(demo: Option<DemoAquaero>) -> AquaeroSettings {
 
 fn aquaero_5_settings() -> AquaeroSettings {
     use coldplate_ipc::aquaero::{
-        Control, Controllers, Curve, Mode, Output, Point, Software, Target,
+        BusFan, Control, Controllers, Curve, Mode, Output, Point, Software, Target,
     };
     use coldplate_proto::aquaero::FLAG_START_BOOST;
 
@@ -778,6 +785,13 @@ fn aquaero_5_settings() -> AquaeroSettings {
     ];
     let controllers = Controllers {
         aquabus: Some([Control::None; 8]),
+        aquabus_fans: Some(
+            [BusFan {
+                mode: 0,
+                min_power: 3500,
+                max_power: 10000,
+            }; 8],
+        ),
         curves: std::array::from_fn(|index| {
             let low = 2000 + index as i16 * 200;
             Curve {

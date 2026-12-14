@@ -1263,6 +1263,10 @@ msgstr ""
 msgid "Aquabus address: {}. Restoring keeps this address, device names and settings Coldplate cannot edit."
 msgstr ""
 
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Aquabus fan slots follow this controller too. Change it under Controllers in the window."
+msgstr ""
+
 #. printed by coldplatectl aquaero status; {0} is the slot number, {1} the available readings such as 3140 rpm, 12.01 V, 583 mA
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Aquabus pump {0}: {1}"
@@ -1271,6 +1275,21 @@ msgstr ""
 #. printed by coldplatectl aquaero status; aquabus is the name of a connection between devices; {0} is the sensor's number, {1} a temperature such as 27.50
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Aquabus sensor {0}: {1} °C"
+msgstr ""
+
+#. {0} is an aquabus fan slot from 5 to 12
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Aquabus slot {0} drives no pump and may run lower"
+msgstr ""
+
+#. {0} is an aquabus fan slot from 5 to 12, {1} its raw mode byte such as 0x02
+#: crates/coldplate-ui/src/controller/aquaero/aquabus.rs
+msgid "Aquabus slot {0} · Mode byte {1}    Power limits · {2}"
+msgstr ""
+
+#. {0} lists aquabus fan slots, such as "5, 6, 7"
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Aquabus slots {0} drive no pump and may run lower"
 msgstr ""
 
 #. how a chart finds the range of its value axis: from the values shown
@@ -2903,6 +2922,10 @@ msgstr ""
 msgid "Coldplate cannot tell whether the flow is measured or calculated."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Coldplate cannot tell which device or load sits on an aquabus slot."
+msgstr ""
+
 #: crates/coldplate-ipc/src/highflow/lighting.rs
 msgid "Coldplate cannot undo this copy exactly. Leave the controller unchanged."
 msgstr ""
@@ -3478,6 +3501,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Confirm Changes"
+msgstr ""
+
+#: crates/coldplate-ipc/src/aquaero/aquabus.rs
+msgid "Confirm that no listed aquabus slot drives a pump and that each may run lower."
 msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
@@ -4624,6 +4651,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Each QUADRO on the same bus needs a different address."
+msgstr ""
+
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "Each aquabus slot on this controller needs mode byte 0x00 or 0x02 and a minimum power below its maximum, which can be at most 100 %."
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
@@ -8612,6 +8643,7 @@ msgid "No reading"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/other_readings.rs
+#: crates/coldplate-ui/ui/aquaero.slint
 msgid "No recent fan readings."
 msgstr ""
 
@@ -11833,6 +11865,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Select an LED controller. Changes appear on the strip only after saving."
+msgstr ""
+
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "Select every local fan and aquabus slot that follows this controller. At least one aquabus slot must follow it."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
@@ -16718,6 +16754,10 @@ msgstr ""
 msgid "Update the Coldplate service to change QUADRO lighting."
 msgstr ""
 
+#: crates/coldplate-ipc/src/aquaero/aquabus.rs
+msgid "Update the Coldplate service to change a controller that drives aquabus fan slots."
+msgstr ""
+
 #: crates/coldplate-ipc/src/aquaero.rs
 msgid "Update the Coldplate service to change a controller that reads an expansion input or software sensor."
 msgstr ""
@@ -19455,6 +19495,7 @@ msgstr ""
 #. a range of two temperatures, such as 24.00 °C to 41.00 °C
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
 #: crates/coldplate-ui/src/controller/aquaero.rs
+#: crates/coldplate-ui/src/controller/aquaero/aquabus.rs
 msgid "{0} to {1}"
 msgstr ""
 

@@ -178,7 +178,8 @@ component ChangeReview inherits VerticalLayout {
     in property <OtherDevice> device;
     property <bool> assignment: App.aquaero-setup.review-assignment;
     property <bool> preset: App.aquaero-setup.review-preset != 0;
-    property <bool> shared: App.aquaero-setup.review-fans.length > 0;
+    property <bool> shared: App.aquaero-setup.review-fans.length > 0 || root.bus;
+    property <bool> bus: App.aquaero-setup.review-slots.length > 0;
     property <bool> point: App.aquaero-setup.review-point != 0;
     property <bool> target: !root.point && App.aquaero-setup.review-source != "";
     property <bool> shared-assignment: root.shared && root.assignment;
@@ -187,7 +188,8 @@ component ChangeReview inherits VerticalLayout {
     property <bool> move: App.aquaero-setup.review-move;
     property <bool> missing-input: (root.shared-target || root.shared-point) && App.aquaero-live-input == "";
     property <bool> confirmed;
-    changed missing-input => { root.confirmed = false; }
+    property <bool> slots-checked;
+    changed missing-input => { root.confirmed = false; root.slots-checked = false; }
     spacing: 8px;
     Label {
         text: @tr("{0} · {1} · Firmware {2}", root.device.name, root.device.serial, root.device.firmware);
@@ -263,6 +265,18 @@ component ChangeReview inherits VerticalLayout {
         }
         Label { text: App.aquaero-feedback[number - 1]; }
     }
+    for number[index] in App.aquaero-setup.review-slots: VerticalLayout {
+        spacing: 3px;
+        Label {
+            text: App.aquaero-setup.review-slot-details[index];
+            font-weight: 600;
+        }
+        Label { text: App.aquaero-feedback.length >= number ? App.aquaero-feedback[number - 1] : @tr("No recent fan readings."); }
+    }
+    if root.bus: Label {
+        color: Theme.text-dim;
+        text: @tr("Coldplate cannot tell which device or load sits on an aquabus slot.");
+    }
     Label {
         text: App.demo && root.assignment ? @tr("Only the simulated fan assignment will change.") :
             App.demo ? (root.point ? @tr("Only the simulated curve point will change.") : root.target ? @tr("Only the simulated target will change.") : root.preset ? @tr("Only the simulated preset will change.") : @tr("Only the simulated fan mode will change.")) :
@@ -303,9 +317,22 @@ component ChangeReview inherits VerticalLayout {
             toggled(on) => { root.confirmed = on; }
         }
     }
+    if root.bus: HorizontalLayout {
+        alignment: start;
+        Toggle {
+            text: App.aquaero-setup.review-slots.length == 1
+                // i18n: {0} is an aquabus fan slot from 5 to 12
+                ? @tr("Aquabus slot {0} drives no pump and may run lower", App.aquaero-setup.review-slot-names)
+                // i18n: {0} lists aquabus fan slots, such as "5, 6, 7"
+                : @tr("Aquabus slots {0} drive no pump and may run lower", App.aquaero-setup.review-slot-names);
+            on: root.slots-checked;
+            enabled: !root.missing-input;
+            toggled(on) => { root.slots-checked = on; }
+        }
+    }
     ConfirmationActions {
         alignment: start;
-        back => { root.confirmed = false; App.review-aquaero(0); }
+        back => { root.confirmed = false; root.slots-checked = false; App.review-aquaero(0); }
         accept-label: root.move ? @tr("Apply Move")
             : root.shared-assignment ? @tr("Apply Shared Assignment")
             : root.assignment ? @tr("Apply Assignment")
@@ -314,8 +341,8 @@ component ChangeReview inherits VerticalLayout {
             : App.aquaero-setup.review-temperature ? @tr("Apply Temperature") : root.point ? @tr("Apply Point")
             : root.shared-target ? @tr("Apply Shared Target") : root.target ? @tr("Apply Target")
             : root.shared ? @tr("Apply Shared Preset") : root.preset ? @tr("Apply Preset") : @tr("Apply Mode");
-        allowed: root.confirmed && !root.missing-input;
-        confirm => { App.apply-aquaero(root.confirmed); }
+        allowed: root.confirmed && (root.slots-checked || !root.bus) && !root.missing-input;
+        confirm => { App.apply-aquaero(root.confirmed, root.slots-checked); }
     }
 }
 

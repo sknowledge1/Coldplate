@@ -792,8 +792,9 @@ impl Controller {
                 &value
             )
         );
-        connect!(c, app, on_apply_aquaero, |this, fan_only| this
-            .apply_aquaero(fan_only));
+        connect!(c, app, on_apply_aquaero, |this, fan_only, slots_checked| {
+            this.apply_aquaero(fan_only, slots_checked)
+        });
         connect!(c, app, on_follow_aquaero, |this, serial| this
             .choose_aquaero(&serial));
         connect!(c, app, on_read_d5, |this| this.read_d5());

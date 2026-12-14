@@ -5,9 +5,10 @@ use std::time::{Duration, Instant};
 
 use coldplate_i18n::tr;
 use coldplate_proto::aquaero::{
-    self, CONTROLLER_CURVE, CONTROLLER_PID, CONTROLLER_PRESET, CONTROLLER_TWO_POINT, OUTPUT_COUNT,
-    OutputMode, Readings, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID, Settings,
-    SettingsError, Status, USB_INTERFACE, USB_PRODUCT_ID, USB_VENDOR_ID,
+    self, AQUABUS_FAN_COUNT, CONTROLLER_CURVE, CONTROLLER_PID, CONTROLLER_PRESET,
+    CONTROLLER_TWO_POINT, Group, OUTPUT_COUNT, OutputMode, Readings, SETTINGS_REPORT_ID,
+    SETTINGS_REPORT_LEN, STATUS_REPORT_ID, Settings, SettingsError, Status, USB_INTERFACE,
+    USB_PRODUCT_ID, USB_VENDOR_ID,
 };
 use coldplate_proto::versions::FIRST_RUNNING;
 
@@ -214,6 +215,7 @@ pub enum FanChange {
     },
     SharedPreset {
         outputs: [bool; OUTPUT_COUNT],
+        aquabus: [bool; AQUABUS_FAN_COUNT],
         preset: u16,
         hundredths: u16,
     },
@@ -224,6 +226,7 @@ pub enum FanChange {
     },
     SharedTarget {
         outputs: [bool; OUTPUT_COUNT],
+        aquabus: [bool; AQUABUS_FAN_COUNT],
         pid: u16,
         hundredths: i16,
     },
@@ -235,6 +238,7 @@ pub enum FanChange {
     },
     SharedPoint {
         outputs: [bool; OUTPUT_COUNT],
+        aquabus: [bool; AQUABUS_FAN_COUNT],
         curve: u16,
         point: u16,
         hundredths: u16,
@@ -247,6 +251,7 @@ pub enum FanChange {
     },
     SharedPointTemperature {
         outputs: [bool; OUTPUT_COUNT],
+        aquabus: [bool; AQUABUS_FAN_COUNT],
         curve: u16,
         point: u16,
         hundredths: u16,
@@ -354,10 +359,11 @@ fn change_fan(
             .map_err(|e| e.to_string())?,
         FanChange::SharedPreset {
             outputs,
+            aquabus,
             preset,
             hundredths,
         } => before
-            .with_shared_preset(model, outputs, preset, hundredths)
+            .with_group_preset(model, Group { outputs, aquabus }, preset, hundredths)
             .map_err(|e| e.to_string())?,
         FanChange::Target {
             index,
@@ -368,10 +374,11 @@ fn change_fan(
             .map_err(|e| e.to_string())?,
         FanChange::SharedTarget {
             outputs,
+            aquabus,
             pid,
             hundredths,
         } => before
-            .with_shared_target(model, outputs, pid, hundredths)
+            .with_group_target(model, Group { outputs, aquabus }, pid, hundredths)
             .map_err(|e| e.to_string())?,
         FanChange::Point {
             index,
@@ -383,11 +390,12 @@ fn change_fan(
             .map_err(|e| e.to_string())?,
         FanChange::SharedPoint {
             outputs,
+            aquabus,
             curve,
             point,
             hundredths,
         } => before
-            .with_shared_point(model, outputs, curve, point, hundredths)
+            .with_group_point(model, Group { outputs, aquabus }, curve, point, hundredths)
             .map_err(|e| e.to_string())?,
         FanChange::PointTemperature {
             index,
@@ -399,11 +407,18 @@ fn change_fan(
             .map_err(|e| e.to_string())?,
         FanChange::SharedPointTemperature {
             outputs,
+            aquabus,
             curve,
             point,
             hundredths,
         } => before
-            .with_shared_point_temperature(model, outputs, curve, point, hundredths)
+            .with_group_point_temperature(
+                model,
+                Group { outputs, aquabus },
+                curve,
+                point,
+                hundredths,
+            )
             .map_err(|e| e.to_string())?,
     };
     let input = match change {
@@ -614,6 +629,7 @@ mod tests {
             let before = Settings::from_report(&raw).unwrap();
             let shared = |hundredths| FanChange::SharedTarget {
                 outputs: [false, true, false, true],
+                aquabus: [false; AQUABUS_FAN_COUNT],
                 pid: 8,
                 hundredths,
             };
@@ -678,6 +694,7 @@ mod tests {
                     if shared {
                         FanChange::SharedPoint {
                             outputs,
+                            aquabus: [false; AQUABUS_FAN_COUNT],
                             curve: 4,
                             point: 15,
                             hundredths,
@@ -695,6 +712,7 @@ mod tests {
                     if shared {
                         FanChange::SharedPointTemperature {
                             outputs,
+                            aquabus: [false; AQUABUS_FAN_COUNT],
                             curve: 4,
                             point,
                             hundredths,
@@ -903,6 +921,7 @@ mod tests {
         let before = Settings::from_report(&raw).unwrap();
         let shared = |hundredths| FanChange::SharedPreset {
             outputs: [false, true, false, true],
+            aquabus: [false; AQUABUS_FAN_COUNT],
             preset: 3,
             hundredths,
         };
@@ -910,6 +929,106 @@ mod tests {
             let status = readings(hardware).status;
             check_report(status, &mut port, &before, &after, shared(6150));
             check_report(status, &mut port, &after, &before, shared(4000));
+        }
+    }
+
+    #[test]
+    fn aquabus_groups_send_one_reviewed_word_and_need_their_source_through_the_write() {
+        for hardware in [5600, 6000] {
+            let (status, settings, mut port) = reviewed(hardware, 1);
+            let mut raw = settings.as_report().to_vec();
+            for i in 0..12 {
+                raw[0x21C + 20 * i..0x21E + 20 * i].fill(0xff);
+            }
+            for (slot, id) in [(5, 0x59u16), (6, 0x59), (7, 0x59), (8, 0x41)] {
+                let block = 0x20C + 20 * (slot - 1);
+                raw[block + 4..block + 8].copy_from_slice(&[0, 0, 0x27, 0x10]);
+                raw[block + 0x0F] = 2;
+                raw[block + 0x10..block + 0x12].copy_from_slice(&u16::to_be_bytes(id));
+            }
+            raw[0x5AC..0x5B0].copy_from_slice(&[0, 0x11, 0x05, 0x14]);
+            let curve = 0x61C + 68;
+            raw[curve..curve + 4].copy_from_slice(&[0, 0x15, 0, 0]);
+            for i in 0..16 {
+                let level = if i == 15 {
+                    10_000
+                } else {
+                    2000 + 500 * i as u16
+                };
+                raw[curve + 4 + 2 * i..curve + 6 + 2 * i].copy_from_slice(&level.to_be_bytes());
+                raw[curve + 36 + 2 * i..curve + 38 + 2 * i].copy_from_slice(&level.to_be_bytes());
+            }
+            let before = Settings::from_report(&raw).unwrap();
+            let slots = |list: &[usize]| std::array::from_fn(|i| list.contains(&(i + 5)));
+            let point = |aquabus, hundredths| FanChange::SharedPoint {
+                outputs: [false; OUTPUT_COUNT],
+                aquabus,
+                curve: 2,
+                point: 5,
+                hundredths,
+            };
+            raw[curve + 44..curve + 46].copy_from_slice(&4200u16.to_be_bytes());
+            let after = Settings::from_report(&raw).unwrap();
+            check_source(
+                status,
+                &mut port,
+                &before,
+                &after,
+                point(slots(&[5, 6, 7]), 4200),
+                0x15,
+            );
+            check_report(
+                status,
+                &mut port,
+                &after,
+                &before,
+                point(slots(&[5, 6, 7]), 4000),
+            );
+
+            let target = |hundredths| FanChange::SharedTarget {
+                outputs: [false; OUTPUT_COUNT],
+                aquabus: slots(&[8]),
+                pid: 2,
+                hundredths,
+            };
+            raw[0x5AE..0x5B0].copy_from_slice(&1500i16.to_be_bytes());
+            let raised = Settings::from_report(&raw).unwrap();
+            check_source(status, &mut port, &after, &raised, target(1500), 0x11);
+            check_report(status, &mut port, &raised, &after, target(1300));
+
+            raw[0x20C + 20 * 6 + 0x0F] = 1;
+            let speed = Settings::from_report(&raw).unwrap();
+            for (from, change, problem) in [
+                (
+                    &before,
+                    point(slots(&[5, 6]), 4200),
+                    SettingsError::AquabusAssignment,
+                ),
+                (
+                    &before,
+                    point(slots(&[5, 6, 7, 8]), 4200),
+                    SettingsError::AquabusAssignment,
+                ),
+                (
+                    &speed,
+                    point(slots(&[5, 6, 7]), 4300),
+                    SettingsError::AquabusSlot,
+                ),
+            ] {
+                port.writes.clear();
+                port.statuses = [readings(hardware); 2].into();
+                port.reads = [from.clone(), from.clone()].into();
+                let result = change_fan(
+                    &mut port,
+                    status,
+                    from,
+                    change,
+                    |_| Err("no backup".to_owned()),
+                    |_| Ok(()),
+                );
+                assert_eq!(result, Err(problem.to_string()));
+                assert!(port.writes.is_empty());
+            }
         }
     }
 

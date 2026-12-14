@@ -142,7 +142,7 @@ export global App {
     callback review-aquaero-assignment(output: int, preset: int, shared: bool);
     callback review-aquaero-controller(number: int, value: string) -> string;
     callback review-aquaero-point(curve: int, point: int, temperature: bool, value: string) -> string;
-    callback apply-aquaero(fan-only: bool);
+    callback apply-aquaero(fan-only: bool, slots-checked: bool);
     in property <bool> can-follow-aquaero;
     in property <string> aquaero-followed;
     callback follow-aquaero(serial: string);

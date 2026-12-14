@@ -13,7 +13,7 @@ use coldplate_ipc::aquaero::{
 };
 use coldplate_ipc::i18n::trf;
 use coldplate_proto::aquaero::{
-    Controller, OUTPUT_COUNT, OutputMode, SETTINGS_REPORT_LEN, Settings, Status,
+    Controller, Group, OUTPUT_COUNT, OutputMode, SETTINGS_REPORT_LEN, Settings, Status,
 };
 
 pub(super) fn folder(root: &Path, serial: &str, status: Status) -> PathBuf {
@@ -98,6 +98,7 @@ pub(super) fn checked(request: &Request, snapshot: &Snapshot) -> Result<FanChang
             snapshot.check_shared_preset(*edit)?;
             Ok(FanChange::SharedPreset {
                 outputs: edit.change.outputs,
+                aquabus: edit.change.aquabus,
                 preset: edit.change.preset,
                 hundredths: edit.change.hundredths,
             })
@@ -114,6 +115,7 @@ pub(super) fn checked(request: &Request, snapshot: &Snapshot) -> Result<FanChang
             snapshot.check_shared_target(*edit)?;
             Ok(FanChange::SharedTarget {
                 outputs: edit.change.outputs,
+                aquabus: edit.change.aquabus,
                 pid: edit.change.pid,
                 hundredths: edit.change.hundredths,
             })
@@ -130,6 +132,7 @@ pub(super) fn checked(request: &Request, snapshot: &Snapshot) -> Result<FanChang
             snapshot.check_shared_point(PointField::Temperature, *edit)?;
             Ok(FanChange::SharedPointTemperature {
                 outputs: edit.change.outputs,
+                aquabus: edit.change.aquabus,
                 curve: edit.change.curve,
                 point: edit.change.point,
                 hundredths: edit.change.hundredths,
@@ -139,6 +142,7 @@ pub(super) fn checked(request: &Request, snapshot: &Snapshot) -> Result<FanChang
             snapshot.check_shared_point(PointField::Output, *edit)?;
             Ok(FanChange::SharedPoint {
                 outputs: edit.change.outputs,
+                aquabus: edit.change.aquabus,
                 curve: edit.change.curve,
                 point: edit.change.point,
                 hundredths: edit.change.hundredths,
@@ -318,19 +322,24 @@ fn reverse_point(before: &Settings, current: &Settings, status: Status) -> Optio
             u16::try_from(previous.temperature?).ok()?,
         )
     };
+    let aquabus = now
+        .aquabus
+        .map(|c| matches!(c, Controller::Curve { number, .. } if number == curve));
     let mut fans = outputs.iter().enumerate().filter(|(_, used)| **used);
-    let (fan, _) = fans.next()?;
-    let (restored, undo) = if fans.next().is_some() {
+    let first = fans.next();
+    let (restored, undo) = if first.is_none() || fans.next().is_some() || aquabus.contains(&true) {
         let restore = match field {
-            PointField::Output => Settings::with_shared_point,
-            PointField::Temperature => Settings::with_shared_point_temperature,
+            PointField::Output => Settings::with_group_point,
+            PointField::Temperature => Settings::with_group_point_temperature,
         };
+        let group = Group { outputs, aquabus };
         (
-            restore(current, model, outputs, curve, point, hundredths).ok()?,
+            restore(current, model, group, curve, point, hundredths).ok()?,
             PointUndo::Shared((
                 field,
                 SharedPointChange {
                     outputs,
+                    aquabus,
                     curve,
                     point,
                     hundredths,
@@ -338,6 +347,7 @@ fn reverse_point(before: &Settings, current: &Settings, status: Status) -> Optio
             )),
         )
     } else {
+        let (fan, _) = first?;
         let restore = match field {
             PointField::Output => Settings::with_fan_point,
             PointField::Temperature => Settings::with_fan_point_temperature,
@@ -398,20 +408,25 @@ fn reverse_target(before: &Settings, current: &Settings, status: Status) -> Opti
     let outputs = now
         .outputs
         .map(|fan| matches!(fan.controller, Controller::Pid { number, .. } if number == pid));
+    let aquabus = now
+        .aquabus
+        .map(|c| matches!(c, Controller::Pid { number, .. } if number == pid));
     let mut fans = outputs.iter().enumerate().filter(|(_, used)| **used);
-    let (fan, _) = fans.next()?;
-    let (restored, undo) = if fans.next().is_some() {
+    let first = fans.next();
+    let (restored, undo) = if first.is_none() || fans.next().is_some() || aquabus.contains(&true) {
         (
             current
-                .with_shared_target(model, outputs, pid, hundredths)
+                .with_group_target(model, Group { outputs, aquabus }, pid, hundredths)
                 .ok()?,
             TargetUndo::Shared(SharedTargetChange {
                 outputs,
+                aquabus,
                 pid,
                 hundredths,
             }),
         )
     } else {
+        let (fan, _) = first?;
         (
             current.with_fan_target(model, fan, pid, hundredths).ok()?,
             TargetUndo::Single(TargetChange {
@@ -438,20 +453,25 @@ fn reverse_preset(before: &Settings, current: &Settings, status: Status) -> Opti
     let outputs = now
         .outputs
         .map(|fan| matches!(fan.controller, Controller::Preset { number, .. } if number == preset));
+    let aquabus = now
+        .aquabus
+        .map(|c| matches!(c, Controller::Preset { number, .. } if number == preset));
     let mut fans = outputs.iter().enumerate().filter(|(_, used)| **used);
-    let (fan, _) = fans.next()?;
-    let (restored, undo) = if fans.next().is_some() {
+    let first = fans.next();
+    let (restored, undo) = if first.is_none() || fans.next().is_some() || aquabus.contains(&true) {
         (
             current
-                .with_shared_preset(model, outputs, preset, hundredths)
+                .with_group_preset(model, Group { outputs, aquabus }, preset, hundredths)
                 .ok()?,
             PresetUndo::Shared(SharedPresetChange {
                 outputs,
+                aquabus,
                 preset,
                 hundredths,
             }),
         )
     } else {
+        let (fan, _) = first?;
         (
             current
                 .with_fan_preset(model, fan, preset, hundredths)
@@ -919,6 +939,7 @@ mod tests {
                 outputs,
                 preset: 3,
                 hundredths: 7850,
+                aquabus: Default::default(),
             };
             let mut shown = Snapshot::read(status.into(), &after).unwrap();
             previous(&dir, &after, status, &mut shown);
@@ -1009,6 +1030,7 @@ mod tests {
             curve: 4,
             point: 16,
             hundredths: 4500,
+            aquabus: Default::default(),
         };
         previous(&dir, &second, status, &mut shown);
         assert_eq!(shown.previous_shared_point_temperature, Some(shared));
@@ -1050,6 +1072,7 @@ mod tests {
             curve: 4,
             point: 15,
             hundredths: 9400,
+            aquabus: Default::default(),
         };
         let mut shown = Snapshot::read(status.into(), &after).unwrap();
         previous(&dir, &after, status, &mut shown);
@@ -1242,6 +1265,7 @@ mod tests {
                 outputs,
                 pid: 8,
                 hundredths: 3500,
+                aquabus: Default::default(),
             };
             let mut shown = Snapshot::read(status.into(), &after).unwrap();
             previous(&dir, &after, status, &mut shown);
@@ -1267,6 +1291,83 @@ mod tests {
                 }))
             );
             assert_eq!(fs::read(dir.join("original.bin")).unwrap(), bytes);
+        }
+    }
+
+    #[test]
+    fn undo_after_restart_keeps_the_aquabus_followers_and_restores_every_byte() {
+        for hardware in [5600, 6000] {
+            let (status, blank, _) = reports(hardware, 3);
+            let model = status.model().unwrap();
+            let mut bytes = blank.as_report().to_vec();
+            for (fan, id) in [(1, 0x005eu16), (7, 0x0041), (8, 0x005e)] {
+                let block = 0x20C + 20 * fan;
+                bytes[block + 6..block + 8].copy_from_slice(&10000u16.to_be_bytes());
+                bytes[block + 0x10..block + 0x12].copy_from_slice(&id.to_be_bytes());
+            }
+            for index in [0, 2, 3, 4, 5, 6, 9, 10, 11] {
+                let block = 0x20C + 20 * index;
+                bytes[block + 0x10..block + 0x12].fill(0xff);
+            }
+            bytes[0x560..0x562].copy_from_slice(&3500u16.to_be_bytes());
+            bytes[0x5ae..0x5b0].copy_from_slice(&1300i16.to_be_bytes());
+            let before = Settings::from_report(&bytes).unwrap();
+            let fan_two = [false, true, false, false];
+            let slot = |n: usize| std::array::from_fn(|i| i + 5 == n);
+            let preset = Group {
+                outputs: fan_two,
+                aquabus: slot(9),
+            };
+            let pid = Group {
+                outputs: [false; OUTPUT_COUNT],
+                aquabus: slot(8),
+            };
+            let lowered = before.with_group_preset(model, preset, 3, 2500).unwrap();
+            let raised = before.with_group_target(model, pid, 2, 1500).unwrap();
+            let root = tempfile::tempdir().unwrap();
+            let dir = folder(root.path(), "bus", status);
+            PRESETS.keep(&dir, &before, &lowered, status).unwrap();
+            TARGETS.keep(&dir, &before, &raised, status).unwrap();
+            PRESETS.confirm(&dir).unwrap();
+            TARGETS.confirm(&dir).unwrap();
+            let undo = SharedPresetChange {
+                outputs: fan_two,
+                aquabus: slot(9),
+                preset: 3,
+                hundredths: 3500,
+            };
+            assert_eq!(
+                PRESETS.previous(&dir, &lowered, status),
+                Some(PresetUndo::Shared(undo))
+            );
+            let target = SharedTargetChange {
+                outputs: [false; OUTPUT_COUNT],
+                aquabus: slot(8),
+                pid: 2,
+                hundredths: 1300,
+            };
+            assert_eq!(
+                TARGETS.previous(&dir, &raised, status),
+                Some(TargetUndo::Shared(target))
+            );
+            let back = lowered.with_group_preset(model, preset, 3, 3500).unwrap();
+            assert_eq!(back.as_report(), bytes);
+            let back = raised.with_group_target(model, pid, 2, 1300).unwrap();
+            assert_eq!(back.as_report(), bytes);
+            let mut shown = Snapshot::read(status.into(), &raised).unwrap();
+            previous(&dir, &raised, status, &mut shown);
+            assert_eq!(shown.previous_shared_target, Some(target));
+            let mut pair = fs::read(dir.join("preset.bin")).unwrap();
+            for offset in [
+                0x2bb,
+                0x2bd,
+                SETTINGS_REPORT_LEN - 1,
+                SETTINGS_REPORT_LEN + 0x560,
+            ] {
+                pair[offset] ^= 1;
+                assert_eq!(PRESETS.undo(&pair, &lowered, status), None);
+                pair[offset] ^= 1;
+            }
         }
     }
 

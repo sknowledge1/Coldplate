@@ -6,7 +6,11 @@ use coldplate_ipc::aquaero::{
 use super::{point_supported, uses_fahrenheit};
 use crate::App;
 
-pub(super) fn check_point(snapshot: &Snapshot, field: PointField, change: PointChange) -> Result<(), String> {
+pub(super) fn check_point(
+    snapshot: &Snapshot,
+    field: PointField,
+    change: PointChange,
+) -> Result<(), String> {
     match field {
         PointField::Output => snapshot.check_point_change(change),
         PointField::Temperature => snapshot.check_point_temperature_change(change),
@@ -63,8 +67,10 @@ pub(super) fn shared_target_change(
     value: &str,
     fahrenheit: bool,
 ) -> Result<SharedTargetChange, String> {
+    let (outputs, aquabus) = snapshot.shared_target_group(pid)?;
     let change = SharedTargetChange {
-        outputs: snapshot.shared_target_outputs(pid)?,
+        outputs,
+        aquabus,
         pid,
         hundredths: parse_target(value, target_fahrenheit(snapshot, pid, fahrenheit))?,
     };
@@ -104,8 +110,10 @@ pub(super) fn shared_preset_change(
     preset: u16,
     value: &str,
 ) -> Result<SharedPresetChange, String> {
+    let (outputs, aquabus) = snapshot.shared_preset_group(preset)?;
     let change = SharedPresetChange {
-        outputs: snapshot.shared_preset_outputs(preset)?,
+        outputs,
+        aquabus,
         preset,
         hundredths: parse_preset(value)?,
     };
@@ -113,7 +121,11 @@ pub(super) fn shared_preset_change(
     Ok(change)
 }
 
-pub(super) fn preset_change(snapshot: &Snapshot, preset: u16, value: &str) -> Result<PresetChange, String> {
+pub(super) fn preset_change(
+    snapshot: &Snapshot,
+    preset: u16,
+    value: &str,
+) -> Result<PresetChange, String> {
     let change = PresetChange {
         output: snapshot.preset_output(preset)?,
         preset,

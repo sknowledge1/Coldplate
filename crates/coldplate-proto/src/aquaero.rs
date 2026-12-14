@@ -8,8 +8,10 @@ use coldplate_i18n::{tr, trf, trn};
 
 use crate::hid_descriptor::{self, ReportKind};
 
+mod aquabus;
 mod moves;
 
+pub use aquabus::{AQUABUS_FAN_COUNT, BusFan, Group};
 pub use moves::{is_preset, movable};
 
 pub use crate::devices::USB_VENDOR_ID;
@@ -216,6 +218,8 @@ pub enum SettingsError {
     PointTemperatureUnchanged,
     MoveAssignment,
     MoveDestination,
+    AquabusAssignment,
+    AquabusSlot,
     ShortStatus {
         found: usize,
     },
@@ -380,6 +384,12 @@ impl fmt::Display for SettingsError {
             ),
             Self::MoveDestination => tr(
                 "Choose a PID controller, curve or preset other than the current one. Two-point controllers and No controller cannot be chosen. Move between presets with the preset assignment.",
+            ),
+            Self::AquabusAssignment => tr(
+                "Select every local fan and aquabus slot that follows this controller. At least one aquabus slot must follow it.",
+            ),
+            Self::AquabusSlot => tr(
+                "Each aquabus slot on this controller needs mode byte 0x00 or 0x02 and a minimum power below its maximum, which can be at most 100 %.",
             ),
             // i18n: error reason
             Self::ShortStatus { found } => trn(
@@ -671,6 +681,7 @@ pub struct Settings {
 enum CurveFans {
     Single(usize),
     Shared([bool; OUTPUT_COUNT]),
+    Bus(Group),
 }
 
 impl Settings {
@@ -727,35 +738,37 @@ impl Settings {
     fn fan_controller<T>(
         &self,
         model: Model,
-        outputs: [bool; OUTPUT_COUNT],
+        group: Group,
         assignment: SettingsError,
         select: impl Fn(Controller, &Controls) -> Option<T>,
     ) -> Result<T, SettingsError> {
         let controls = self.controls().ok_or(SettingsError::Structure {
             found: self.word(SETTINGS_STRUCTURE_OFFSET),
         })?;
-        let first = outputs
+        let slots = group.slots();
+        let assignments = controls.outputs.iter().map(|fan| fan.controller);
+        let all: Vec<Controller> = assignments.chain(controls.aquabus).collect();
+        let first = slots
             .iter()
             .position(|&selected| selected)
             .ok_or(assignment)?;
-        let expected = controls.outputs[first].controller;
+        let expected = all[first];
         let before = select(expected, &controls).ok_or(assignment)?;
-        let assignments = controls.outputs.iter().map(|fan| fan.controller);
-        for (index, controller) in assignments.chain(controls.aquabus).enumerate() {
+        for (index, controller) in all.into_iter().enumerate() {
             if matches!(controller, Controller::Unknown(_)) {
                 return Err(SettingsError::UnknownAssignment);
             }
-            let selected = outputs.get(index).copied().unwrap_or(false);
-            if selected != (controller == expected) {
+            if slots[index] != (controller == expected) {
                 return Err(assignment);
             }
         }
+        self.check_aquabus(group.aquabus)?;
         for index in 0..OUTPUT_COUNT {
             if self.mode(index)? == OutputMode::Pwm && !model.can_pwm(index) {
                 return Err(SettingsError::PresetMode);
             }
         }
-        for (index, selected) in outputs.into_iter().enumerate() {
+        for (index, selected) in group.outputs.into_iter().enumerate() {
             if !selected {
                 continue;
             }
@@ -777,7 +790,7 @@ impl Settings {
         from: u16,
         to: u16,
     ) -> Result<Self, SettingsError> {
-        let outputs = std::array::from_fn(|i| i == index);
+        let outputs = Group::local(std::array::from_fn(|i| i == index));
         self.fan_preset(model, outputs, from, SettingsError::PresetAssignment)?;
         let after = self.reassign_fan(index, from, to, SettingsError::PresetDestination)?;
         after.fan_preset(model, outputs, to, SettingsError::PresetDestination)?;
@@ -800,10 +813,10 @@ impl Settings {
         {
             return Err(conflict);
         }
-        self.fan_preset(model, from_outputs, from, conflict)?;
+        self.fan_preset(model, Group::local(from_outputs), from, conflict)?;
         let after = self.reassign_fan(index, from, to, conflict)?;
         to_outputs[index] = true;
-        after.fan_preset(model, to_outputs, to, conflict)?;
+        after.fan_preset(model, Group::local(to_outputs), to, conflict)?;
         Ok(after)
     }
 
@@ -836,7 +849,7 @@ impl Settings {
     ) -> Result<Self, SettingsError> {
         self.with_preset(
             model,
-            std::array::from_fn(|i| i == output),
+            Group::local(std::array::from_fn(|i| i == output)),
             preset,
             hundredths,
             SettingsError::PresetAssignment,
@@ -855,7 +868,7 @@ impl Settings {
         }
         self.with_preset(
             model,
-            outputs,
+            Group::local(outputs),
             preset,
             hundredths,
             SettingsError::SharedPresetAssignment,
@@ -865,7 +878,7 @@ impl Settings {
     fn fan_preset(
         &self,
         model: Model,
-        outputs: [bool; OUTPUT_COUNT],
+        outputs: Group,
         preset: u16,
         assignment: SettingsError,
     ) -> Result<u16, SettingsError> {
@@ -890,7 +903,7 @@ impl Settings {
     fn with_preset(
         &self,
         model: Model,
-        outputs: [bool; OUTPUT_COUNT],
+        outputs: Group,
         preset: u16,
         hundredths: u16,
         assignment: SettingsError,
@@ -918,7 +931,7 @@ impl Settings {
     ) -> Result<Self, SettingsError> {
         self.with_target(
             model,
-            std::array::from_fn(|i| i == output),
+            Group::local(std::array::from_fn(|i| i == output)),
             pid,
             hundredths,
             SettingsError::TargetAssignment,
@@ -937,7 +950,7 @@ impl Settings {
         }
         self.with_target(
             model,
-            outputs,
+            Group::local(outputs),
             pid,
             hundredths,
             SettingsError::SharedTargetAssignment,
@@ -947,7 +960,7 @@ impl Settings {
     fn with_target(
         &self,
         model: Model,
-        outputs: [bool; OUTPUT_COUNT],
+        outputs: Group,
         pid: u16,
         hundredths: i16,
         assignment: SettingsError,
@@ -984,15 +997,16 @@ impl Settings {
     fn fan_curve(&self, model: Model, fans: CurveFans, curve: u16) -> Result<Curve, SettingsError> {
         let (outputs, assignment) = match fans {
             CurveFans::Single(output) => (
-                std::array::from_fn(|i| i == output),
+                Group::local(std::array::from_fn(|i| i == output)),
                 SettingsError::CurveAssignment,
             ),
             CurveFans::Shared(outputs) => {
                 if outputs.into_iter().filter(|&selected| selected).count() < 2 {
                     return Err(SettingsError::SharedCurveAssignment);
                 }
-                (outputs, SettingsError::SharedCurveAssignment)
+                (Group::local(outputs), SettingsError::SharedCurveAssignment)
             }
+            CurveFans::Bus(group) => (group, SettingsError::AquabusAssignment),
         };
         self.fan_controller(
             model,
