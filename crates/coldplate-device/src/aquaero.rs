@@ -6,9 +6,9 @@ use std::time::{Duration, Instant};
 
 use coldplate_i18n::{tr, trf};
 use coldplate_proto::aquaero::{
-    self, ControlReport, FanSpeed, OUTPUT_COUNT, OutputMode, Readings, SETTINGS_REPORT_ID,
-    SETTINGS_REPORT_LEN, STATUS_REPORT_ID, Settings, SettingsError, Status, Transport,
-    USB_INTERFACE, USB_PRODUCT_ID, USB_VENDOR_ID,
+    self, ControlReport, OUTPUT_COUNT, OutputMode, Readings, SETTINGS_REPORT_ID,
+    SETTINGS_REPORT_LEN, STATUS_REPORT_ID, Settings, SettingsError, Status, USB_INTERFACE,
+    USB_PRODUCT_ID, USB_VENDOR_ID,
 };
 use coldplate_proto::versions::FIRST_RUNNING;
 
@@ -296,17 +296,6 @@ impl Aquaero {
         Ok(stored)
     }
 
-    pub fn set_speed(
-        &mut self,
-        index: usize,
-        speed: FanSpeed,
-        status_timeout: Duration,
-    ) -> Result<(), Error> {
-        self.check_before_write(status_timeout)?;
-        let report = ControlReport::speed(index, speed)?;
-        Ok(self.send(&report)?)
-    }
-
     fn check_before_write(&mut self, status_timeout: Duration) -> Result<(), Error> {
         self.check_writable()?;
         self.read_status(status_timeout)?.writable_model()?;
@@ -314,10 +303,7 @@ impl Aquaero {
     }
 
     fn send(&mut self, report: &ControlReport) -> io::Result<()> {
-        match report.transport() {
-            Transport::Feature => self.hid.set_feature_report(report.as_bytes()),
-            Transport::Output => self.hid.write_output_report(report.as_bytes()),
-        }
+        self.hid.set_feature_report(report.as_bytes())
     }
 }
 

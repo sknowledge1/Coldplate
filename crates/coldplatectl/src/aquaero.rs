@@ -6,9 +6,8 @@ use coldplate_device::aquaero::{Aquaero, Error as DeviceError, status_interface,
 use coldplate_device::hidraw::{self, Found};
 use coldplate_i18n::{tr, trf, trn};
 use coldplate_ipc::aquaero::{PointField, software_state_name, source_name};
-use coldplate_ipc::package;
 use coldplate_proto::aquaero::{
-    self, Controller, FLAG_FUSE, FLAG_HOLD_MINIMUM_POWER, FLAG_START_BOOST, FanSpeed, OUTPUT_COUNT,
+    self, Controller, FLAG_FUSE, FLAG_HOLD_MINIMUM_POWER, FLAG_START_BOOST, OUTPUT_COUNT,
     OutputControl, OutputMode, Readings, Settings, Status, USB_PRODUCT_ID, USB_VENDOR_ID,
 };
 use coldplate_proto::versions;
@@ -375,25 +374,6 @@ pub enum Command {
         )]
         no_keep: bool,
     },
-    #[command(
-        about = "Ask the aquaero to hold an output at a speed, or give it back to its own control with \"auto\". On firmware 2104 it changed no output in a test. Whether a hold lasts after a restart or power loss is not known"
-    )]
-    Speed {
-        #[arg(value_parser = clap::value_parser!(u8).range(1..=4))]
-        output: u8,
-        #[arg(value_name = "PERCENT|auto")]
-        value: String,
-        #[arg(
-            long,
-            help = "Allow values below 100 %. An output may drive a pump, which a low value can slow or stop"
-        )]
-        force: bool,
-        #[arg(
-            long,
-            help = "Send the command, which Coldplate knows only from pyaquaero and has no recording of. Needed for every value, auto included"
-        )]
-        unrecorded: bool,
-    },
 }
 
 pub fn run(command: Command) -> CommandResult {
@@ -498,12 +478,6 @@ pub fn run(command: Command) -> CommandResult {
             no_save,
             no_keep,
         } => set(&changes, force, !no_save, Keep::unless(no_keep)),
-        Command::Speed {
-            output,
-            value,
-            force,
-            unrecorded,
-        } => speed(output, &value, force, unrecorded),
     }
 }
 
@@ -656,15 +630,6 @@ fn refused(error: impl std::fmt::Display) -> Box<dyn Error> {
         ],
     )
     .into()
-}
-
-fn may_write() -> CommandResult {
-    if let Some(look) = package::Look::read()
-        && !look.standing().may_drive()
-    {
-        return Err(crate::only_reads(&look).into());
-    }
-    Ok(())
 }
 
 fn get(serial: Option<&str>) -> CommandResult {
@@ -1423,95 +1388,6 @@ fn other_bytes(offsets: &[usize]) -> String {
     )
 }
 
-fn parse_speed(value: &str) -> Option<FanSpeed> {
-    if value.eq_ignore_ascii_case("auto") {
-        return Some(FanSpeed::Auto);
-    }
-    FanSpeed::percent(value.trim_end_matches('%').trim().parse().ok()?)
-}
-
-fn speed_allowed(output: u8, speed: FanSpeed, force: bool, unrecorded: bool) -> CommandResult {
-    if !unrecorded {
-        // i18n: error; pyaquaero is the name of a program; --unrecorded is an option and stays as it is
-        return Err(tr(
-            "Coldplate knows the speed command only from pyaquaero and has no recording of it from an aquaero. Nothing was sent. To send it anyway, repeat with --unrecorded",
-        )
-        .into());
-    }
-    match speed {
-        FanSpeed::Hundredths(value) if value < 10_000 && !force => {
-            // i18n: error; {0} is an output's number
-            Err(trf(
-                "An aquaero output may drive a pump, and Coldplate cannot tell which. Below 100 %, output{0} could slow or stop it. Nothing was sent. If no pump is on output{0}, repeat with --force",
-                &[&output],
-            )
-            .into())
-        }
-        _ => Ok(()),
-    }
-}
-
-fn speed(output: u8, value: &str, force: bool, unrecorded: bool) -> CommandResult {
-    let index = usize::from(output.saturating_sub(1));
-    let speed = parse_speed(value).ok_or_else(|| {
-        // i18n: error; {0} is what was typed; auto is typed as written
-        trf(
-            "{0} is neither a percentage from 0 to 100 nor auto",
-            &[&value],
-        )
-    })?;
-    speed_allowed(output, speed, force, unrecorded)?;
-    may_write()?;
-    // i18n: printed by coldplatectl before it writes; pyaquaero is the name of a program
-    print(&tr(
-        "Not seen working on real hardware: on an aquaero 6 PRO with firmware 2104, it changed no output. This sends the command pyaquaero sends, which its author used on an aquaero 6 XT. It goes out on report 0x06.\n",
-    ))?;
-
-    let Reports {
-        mut device,
-        found,
-        settings: report,
-        ..
-    } = open(Access::ReadWrite)?;
-    before_write_notice(device.path(), DriverPwm::Presets)?;
-    if let Ok(settings) = Settings::from_report(&report) {
-        if settings.regulates_speed(index) == Ok(true) {
-            // i18n: printed by coldplatectl before it sends a speed; {0} is an output's number
-            let note = trf(
-                "output{0} regulates speed (mode byte 0x01). What the speed command does on such an output is not known.",
-                &[&output],
-            );
-            print(&format!("{note}\n"))?;
-        }
-        if speed == FanSpeed::Hundredths(0) && settings.mode(index) == Ok(OutputMode::Pwm) {
-            // i18n: printed by coldplatectl before it sends 0 %; {0} is an output's number
-            let note = trf(
-                "output{0} is in PWM mode (mode byte 0x02). At 0 % an aquaero is reported to switch off the output's 12 V supply: a fan powered from the output stops. A pump powered elsewhere keeps its power; what its PWM signal then reads is not known.",
-                &[&output],
-            );
-            print(&format!("{note}\n"))?;
-        }
-    }
-    Access::ReadWrite.check(&found)?;
-    #[expect(clippy::disallowed_methods, reason = "the aquaero speed command")]
-    device
-        .set_speed(index, speed, STATUS_TIMEOUT)
-        .map_err(refused)?;
-    let text = match speed {
-        // i18n: printed by coldplatectl; {0} is an output's number, {1} a percentage; the command in backticks stays as it is
-        FanSpeed::Hundredths(value) => trf(
-            "Sent the command to hold output{0} at {1} %. `coldplatectl aquaero status` shows whether the aquaero follows it, and `coldplatectl aquaero speed --unrecorded {0} auto` gives the output back. Whether a hold lasts after a restart or power loss is not known.",
-            &[&output, &(f64::from(value) / 100.0)],
-        ),
-        // i18n: printed by coldplatectl; {0} is an output's number; the command in backticks stays as it is
-        FanSpeed::Auto => trf(
-            "Sent the command to give output{0} back to the aquaero's own settings. `coldplatectl aquaero status` shows whether it follows them.",
-            &[&output],
-        ),
-    };
-    print(&format!("{text}\n"))
-}
-
 #[cfg(test)]
 mod tests {
     use coldplate_proto::aquaero::{Model, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
@@ -1571,12 +1447,5 @@ mod tests {
         let after = all_pwm.with_modes(&wanted, Model::Aquaero6).unwrap();
         assert_eq!(switched_to_dc(&all_pwm, &after), [1]);
         assert!(dc_allowed(&switched_to_dc(&all_pwm, &after), false).is_err());
-    }
-
-    #[test]
-    fn a_speed_needs_unrecorded_and_below_100_percent_force() {
-        assert!(speed_allowed(1, parse_speed("99.9").unwrap(), false, true).is_err());
-        assert!(speed_allowed(1, parse_speed("100").unwrap(), false, true).is_ok());
-        assert!(speed_allowed(1, parse_speed("100").unwrap(), true, false).is_err());
     }
 }
