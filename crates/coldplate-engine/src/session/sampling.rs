@@ -166,6 +166,7 @@ impl Session {
 
         self.reading = (status.clone(), host.clone());
         let mut events = watched;
+        events.extend(self.tell_reset_preview());
         events.extend(self.retry_octo(now));
         events.extend(self.deliveries());
         if exports_changed {

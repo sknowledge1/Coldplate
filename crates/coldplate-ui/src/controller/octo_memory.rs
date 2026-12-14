@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use coldplate_ipc::i18n::tr;
-use coldplate_ipc::{OctoChoice, Request};
+use coldplate_ipc::{OctoChoice, OverrideReset, Request};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::{Awaiting, Controller, sync};
@@ -9,6 +9,7 @@ use crate::Octo;
 
 pub(super) struct OctoMemory {
     understood: bool,
+    switch_open: bool,
     choice: Option<OctoChoice>,
     asking: Option<Asking>,
     sent: bool,
@@ -19,6 +20,7 @@ struct Asking {
     serial: String,
     replacing: Option<String>,
     review: Option<String>,
+    reset: Option<String>,
     connection: u64,
 }
 
@@ -28,6 +30,7 @@ impl OctoMemory {
         octo.set_octo_offers(ModelRc::from(offers.clone()));
         Self {
             understood: false,
+            switch_open: false,
             choice: None,
             asking: None,
             sent: false,
@@ -46,6 +49,7 @@ fn stale_text() -> String {
 impl Controller {
     pub(super) fn octo_memory_understood(&mut self, protocol: u32) {
         self.octo_memory.understood = protocol >= coldplate_ipc::OCTO_MEMORY_SINCE;
+        self.octo_memory.switch_open = protocol >= coldplate_ipc::OCTO_OPEN_SWITCH_SINCE;
         if !self.octo_memory.understood {
             self.octo_memory.choice = None;
         }
@@ -60,6 +64,7 @@ impl Controller {
     pub(super) fn forget_octo_memory(&mut self) {
         let memory = &mut self.octo_memory;
         memory.understood = false;
+        memory.switch_open = false;
         memory.choice = None;
         memory.asking = None;
         memory.sent = false;
@@ -75,6 +80,17 @@ impl Controller {
         self.got_device_event && self.device.is_none()
     }
 
+    fn octo_reset(&self) -> Option<&OverrideReset> {
+        let memory = &self.octo_memory;
+        let open = self.device.as_ref()?;
+        memory
+            .choice
+            .as_ref()?
+            .reset
+            .as_ref()
+            .filter(|reset| memory.switch_open && reset.octo == open.serial)
+    }
+
     fn octo_offers(&self) -> Vec<String> {
         let memory = &self.octo_memory;
         let Some(choice) = memory.choice.as_ref() else {
@@ -82,17 +98,19 @@ impl Controller {
         };
         if !memory.understood
             || choice.fixed
-            || !self.octo_absent()
+            || !(self.octo_absent() || self.octo_reset().is_some())
             || self.octo_connection.is_none()
         {
             return Vec::new();
         }
+        let open = self.device.as_ref().map(|device| device.serial.as_str());
         let mut offers: Vec<String> = Vec::new();
         for device in &self.seen {
             if device.product == coldplate_proto::octo::USB_PRODUCT_ID
                 && coldplate_proto::octo::valid_serial(&device.serial)
                 && (choice.needs_choice
                     || choice.selected.as_deref() != Some(device.serial.as_str()))
+                && open != Some(device.serial.as_str())
                 && !offers.contains(&device.serial)
             {
                 offers.push(device.serial.clone());
@@ -110,6 +128,7 @@ impl Controller {
                     && choice.selected == asking.replacing
                     && choice.review == asking.review
             })
+            && self.octo_reset().map(|reset| &reset.code) == asking.reset.as_ref()
             && self.octo_connection == Some(asking.connection)
             && offers.contains(&asking.serial)
     }
@@ -158,6 +177,20 @@ impl Controller {
             })
             .unwrap_or_default();
         octo.set_choosing_instead_of(instead_of.into());
+        let reset = asking.and(self.octo_reset());
+        octo.set_choosing_reset(
+            reset
+                .map(|reset| reset.preview().join(" "))
+                .unwrap_or_default()
+                .into(),
+        );
+        octo.set_choosing_reset_pumps(reset.is_some_and(|reset| !reset.pumps.is_empty()));
+        octo.set_reset_result(
+            choice
+                .map(|choice| choice.reset_result.as_str())
+                .unwrap_or_default()
+                .into(),
+        );
         sync(
             &memory.offers,
             offers.into_iter().map(SharedString::from).collect(),
@@ -176,10 +209,12 @@ impl Controller {
             self.refresh_octo_memory();
             return;
         }
+        let reset = self.octo_reset().map(|reset| reset.code.clone());
         self.octo_memory.asking = Some(Asking {
             serial,
             replacing: choice.selected.clone(),
             review: choice.review.clone(),
+            reset,
             connection,
         });
         self.refresh_octo_memory();
@@ -203,6 +238,7 @@ impl Controller {
                     replacing: asking.replacing,
                     review: asking.review,
                     connection: asking.connection,
+                    reset: asking.reset,
                 },
                 Awaiting::OctoChoice,
             );

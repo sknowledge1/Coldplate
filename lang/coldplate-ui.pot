@@ -1096,6 +1096,11 @@ msgstr ""
 msgid "Announce Coldplate on this network"
 msgstr ""
 
+#. a note on the Service page while the service has one OCTO open and another is connected
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Another OCTO is connected. To control it instead, choose it below."
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Another device may already use the address. Changing it can leave an aquaero without a reading it needs to control cooling."
 msgstr ""
@@ -1470,6 +1475,11 @@ msgstr ""
 #. the name of a sound of the desktop's sound theme
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Beep (system)"
+msgstr ""
+
+#. {0} is a USB serial number; neutral overrides change nothing
+#: crates/coldplate-ipc/src/choice.rs
+msgid "Before it lets go of OCTO {0}, the service sets all its overrides back to neutral: offsets 0 and scale 1."
 msgstr ""
 
 #. {0} is the coolant alarm limit before an unconfirmed change, {1} the limit sent; both temperatures with their unit
@@ -2289,7 +2299,7 @@ msgid "Check the value ID, name and limits. Use letters, numbers and hyphens for
 msgstr ""
 
 #. {0} lists the numbers of OCTO outputs that will receive fan overrides
-#: crates/coldplate-ipc/src/lib.rs
+#: crates/coldplate-ipc/src/choice.rs
 msgid "Check the wiring on outputs {0}. This computer will override their fan settings."
 msgstr ""
 
@@ -6313,9 +6323,13 @@ msgstr ""
 msgid "If that OCTO was replaced, choose the new one below."
 msgstr ""
 
+#: crates/coldplate-ipc/src/choice.rs
+msgid "If the OCTO does not confirm the reset within a few seconds, the service still switches and says so."
+msgstr ""
+
 #. printed by coldplatectl octo remember; {0} is a command
 #: crates/coldplatectl/src/choose.rs
-msgid "If the service used another OCTO before, that OCTO keeps the overrides it holds now. To reset them, stop the service, leave only that OCTO connected and run {0}."
+msgid "If the service used another OCTO before, that OCTO keeps the overrides it holds now until something replaces them or it restarts. As a last resort, stop the service, leave only that OCTO connected and run {0}."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -6948,6 +6962,11 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-lighting.slint
 msgid "LED ranges can overlap on the same strip. Review and save changes before leaving RGBpx."
+msgstr ""
+
+#. one override the OCTO reported; {0} is an LED strip number, {1} a scale factor
+#: crates/coldplate-engine/src/session/selection.rs
+msgid "LED strip {0} with scale {1}"
 msgstr ""
 
 #: crates/coldplate-ipc/src/farbwerk.rs
@@ -8629,10 +8648,49 @@ msgstr ""
 msgid "OCTO open"
 msgstr ""
 
+#. {0} is a USB serial number
+#: crates/coldplate-engine/src/session/selection.rs
+msgid "OCTO {0} confirmed neutral overrides before the service let go of it."
+msgstr ""
+
 #. a line of the event log; {0} is "…" and the last three digits of a serial number, {1} a version
 #: crates/coldplate-engine/src/server.rs
 msgid "OCTO {0} connected (firmware {1})"
 msgstr ""
+
+#. {n} is a number of seconds, {0} a USB serial number, {1} lists the overrides the OCTO reported
+#: crates/coldplate-engine/src/session/selection.rs
+msgid "OCTO {0} did not confirm the reset within {n} second. The service switched anyway. It last reported {1}."
+msgid_plural "OCTO {0} did not confirm the reset within {n} seconds. The service switched anyway. It last reported {1}."
+msgstr[0] ""
+msgstr[1] ""
+
+#. {0} is a USB serial number
+#: crates/coldplate-engine/src/session/selection.rs
+msgid "OCTO {0} held no overrides when the service let go of it."
+msgstr ""
+
+#. {0} is a USB serial number
+#: crates/coldplate-ipc/src/choice.rs
+msgid "OCTO {0} holds no overrides. The service lets go of it without sending anything."
+msgstr ""
+
+#. {0} is a USB serial number
+#: crates/coldplate-engine/src/session/selection.rs
+msgid "OCTO {0} restarted or changed after the reset was sent. The service switched anyway. Its overrides are unknown."
+msgstr ""
+
+#. {0} is a USB serial number, {1} the firmware version the OCTO reports, {2} a version number such as 1017
+#: crates/coldplate-ipc/src/choice.rs
+msgid "OCTO {0} runs firmware {1}. Coldplate sends overrides only from firmware {2} on, so it resets none there. Overrides it holds stay."
+msgstr ""
+
+#. {n} is a number of seconds, {0} a USB serial number
+#: crates/coldplate-engine/src/session/selection.rs
+msgid "OCTO {0} sent no status within {n} second of the reset. The service switched anyway. Its overrides are unknown."
+msgid_plural "OCTO {0} sent no status within {n} seconds of the reset. The service switched anyway. Its overrides are unknown."
+msgstr[0] ""
+msgstr[1] ""
 
 #. {0} is the serial number of a device, {1} the number of one of its own profiles
 #: crates/coldplate-ui/src/controller/settings/deeds.rs
@@ -9228,6 +9286,13 @@ msgstr ""
 msgid "Output {0} blue"
 msgstr ""
 
+#. {0} lists the numbers of OCTO outputs, {n} how many there are
+#: crates/coldplate-ipc/src/choice.rs
+msgid "Output {0} drives a pump or gives its settings to one. The reset changes what the pump gets: if an override was raising it, the pump can run slower."
+msgid_plural "Outputs {0} drive a pump or give their settings to one. The reset changes what the pump gets: if an override was raising it, the pump can run slower."
+msgstr[0] ""
+msgstr[1] ""
+
 #: crates/coldplate-engine/src/farbwerk_usb.rs
 #: crates/coldplatectl/src/farbwerk_usb.rs
 msgid "Output {0} green"
@@ -9263,14 +9328,14 @@ msgstr ""
 msgid "Over 7 mm"
 msgstr ""
 
-#. {0} is the serial number of the OCTO the service used until now
-#: crates/coldplate-ui/ui/app-pages.slint
-msgid "Overrides already sent to OCTO {0} can stay in effect after you switch."
-msgstr ""
-
 #. printed by coldplatectl octo remember; {0} is a USB serial number, {1} a command
 #: crates/coldplatectl/src/choose.rs
-msgid "Overrides already sent to OCTO {0} can stay in effect after you switch. To reset them, stop the service, leave only that OCTO connected and run {1}."
+msgid "Overrides already sent to OCTO {0} stay until something replaces them or that OCTO restarts. Choosing it again puts back the overrides set up in Coldplate. As a last resort, stop the service, leave only that OCTO connected and run {1}."
+msgstr ""
+
+#. {0} is the serial number of the OCTO the service used until now; it is not connected
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Overrides already sent to OCTO {0} stay until something replaces them or that OCTO restarts. If you choose it again here, the service puts back the overrides set up in Coldplate."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/app.rs
@@ -11448,6 +11513,11 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/leakshield.slint
 msgid "Sending needs recent USB readings and a reported firmware version of 1000 or later."
+msgstr ""
+
+#. {0} is a USB serial number, {1} what went wrong
+#: crates/coldplate-engine/src/session/selection.rs
+msgid "Sending neutral overrides to OCTO {0} failed: {1}. The service switched anyway. The overrides on OCTO {0} may still be in effect."
 msgstr ""
 
 #: crates/coldplate-ui/ui/leakshield.slint
@@ -14022,6 +14092,14 @@ msgstr ""
 msgid "The notification is taken away after the display time; with 0 it is left until it is dismissed. An Error is critical for the desktop, the other categories are normal."
 msgstr ""
 
+#: crates/coldplate-engine/src/session/selection.rs
+msgid "The open OCTO is about to save a change. Wait a few seconds and choose again."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/selection.rs
+msgid "The open OCTO or its overrides changed since the preview. Nothing was sent or chosen. Check the choice again."
+msgstr ""
+
 #: crates/coldplatectl/src/highflow.rs
 msgid "The original USB current settings are unknown. Coldplate cannot restore them."
 msgstr ""
@@ -14348,7 +14426,7 @@ msgstr ""
 
 #. printed by coldplatectl octo remember; {0} is a USB serial number
 #: crates/coldplatectl/src/choose.rs
-msgid "The service has OCTO {0} open. Choose another OCTO while that one is disconnected."
+msgid "The service has OCTO {0} open. Choose the other OCTO on the window's Service page, which resets the overrides on OCTO {0} first, or here while OCTO {0} is disconnected."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -14361,6 +14439,11 @@ msgstr ""
 
 #: crates/coldplate-engine/src/server.rs
 msgid "The service is stopping. It did not carry out this request."
+msgstr ""
+
+#. {0} is a USB serial number, {1} a version number such as 1017
+#: crates/coldplate-engine/src/session/selection.rs
+msgid "The service let go of OCTO {0} without resetting overrides: Coldplate sends overrides only from firmware {1} on."
 msgstr ""
 
 #. printed by coldplatectl pump-mark after automatic, when the service marked the fan again
@@ -15058,6 +15141,20 @@ msgstr ""
 msgid "This change would act on the signal output at once."
 msgstr ""
 
+#. {0} lists the numbers of OCTO outputs, {n} how many there are
+#: crates/coldplate-ipc/src/choice.rs
+msgid "This changes output {0}."
+msgid_plural "This changes outputs {0}."
+msgstr[0] ""
+msgstr[1] ""
+
+#. {0} lists the numbers of LED strips, {n} how many there are
+#: crates/coldplate-ipc/src/choice.rs
+msgid "This changes the brightness scale of LED strip {0}."
+msgid_plural "This changes the brightness scale of LED strips {0}."
+msgstr[0] ""
+msgstr[1] ""
+
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "This chart is no longer saved"
 msgstr ""
@@ -15531,8 +15628,9 @@ msgstr ""
 msgid "To see these readings, turn on “Mainboard and other sensor chips” on the Service page."
 msgstr ""
 
+#. in the question before the service uses another OCTO
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "To switch back, disconnect this OCTO and return here."
+msgid "To switch back, return here and choose the other OCTO."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -17527,6 +17625,11 @@ msgstr ""
 msgid "no file chosen yet"
 msgstr ""
 
+#. what the OCTO reported when it holds no override
+#: crates/coldplate-engine/src/session/selection.rs
+msgid "no overrides"
+msgstr ""
+
 #. {0} is a device file such as /dev/hidraw3, {1} how to install the rule
 #: crates/coldplate-device/src/hidraw.rs
 msgid "no permission to open {0}. Install the Coldplate udev rule, then try again. {1}"
@@ -17652,6 +17755,11 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/alarms.rs
 #: crates/coldplatectl/src/recovery.rs
 msgid "output {0}"
+msgstr ""
+
+#. one override the OCTO reported; {0} is an output number, {1} and {2} offsets, {3} a scale factor
+#: crates/coldplate-engine/src/session/selection.rs
+msgid "output {0} with input offset {1}, output offset {2} and scale {3}"
 msgstr ""
 
 #. error reason; {0} is the output's number, {1} a byte such as 0x05

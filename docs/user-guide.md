@@ -84,8 +84,8 @@ Enabling both can start competing services. Copy the unit into
 
 | OCTO choice | Steps |
 |---|---|
-| Replacement | Clear unwanted overrides before disconnecting the old OCTO. Check pump wiring on the replacement. On **Service**, choose **Use This OCTO**. Review the affected outputs. Overrides, sensor values and future profile actions without a serial will follow it. A disabled alarm stays with its original OCTO. Reconnect that unit to recover it. Repeat with the original to go back. |
-| Terminal | Run `coldplatectl octo remember SERIAL` with the replacement connected. Use the confirmation command from the preview, including any settings code. Two units with the same serial cannot be told apart if only one is present. |
+| Replacement | Check pump wiring on the replacement. On **Service**, choose **Use This OCTO**. Review the affected outputs. If the old OCTO is still open, the service first sets its overrides back to neutral. The question names outputs whose reset reaches a pump; such a pump can run slower. **Service** then says whether the old OCTO confirmed the reset. An unconfirmed reset still switches. An OCTO already disconnected keeps its overrides until something replaces them or it restarts. Choosing it again puts back the overrides set up in Coldplate. Overrides, sensor values and future profile actions without a serial will follow the new OCTO. A disabled alarm stays with its original OCTO. Reconnect that unit to recover it. Repeat with the original to go back. |
+| Terminal | Run `coldplatectl octo remember SERIAL` with the replacement connected and no OCTO open. With an OCTO open, use **Service**. Use the confirmation command from the preview, including any settings code. Two units with the same serial cannot be told apart if only one is present. |
 | Service start | `--octo SERIAL` locks the choice for one run. A conflict with a saved or uniquely known serial pauses OCTO control. Remove the option and choose again. |
 
 ### Restart and recovery
@@ -282,11 +282,11 @@ By default the command sends every second and restores starting values
 after 10 s or Ctrl+C. `--once` sends the change once. `--seconds 0`
 sends nothing. **`--keep` leaves the change in place.**
 
-Restoration requires the same OCTO still holding the change.
-A duplicate serial can prevent restoration or a delayed save. The change
-can remain active. Check `status` with only the intended OCTO connected. `override --clear-all` resets all fan
-offsets and fan and strip scales together unless a protected change
-blocks it. The service reapplies its own overrides on startup.
+Restoring needs the same OCTO still holding the change. A duplicate
+serial can block that or a delayed save and leave the change active.
+Check `status` with only that OCTO connected. `override --clear-all`
+resets every override unless a pump check blocks it. It serves an OCTO unplugged before a switch. The service
+reapplies its overrides at startup.
 
 ### Choosing other devices
 

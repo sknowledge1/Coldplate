@@ -63,9 +63,9 @@ impl Session {
         Ok(settings)
     }
 
-    fn check_pumps(&self, device: &Device, settings: &Settings) -> Result<(), String> {
+    pub(super) fn reaching_pumps(&self, device: &Device, changes: &[Fan]) -> Vec<(Fan, Fan)> {
         let marks = self.config.pump_marks.get(&device.info.serial);
-        let changes = touched(&device.settings, settings);
+        let mut reached = Vec::new();
         for pump in Fan::all() {
             let mark = marks.and_then(|m| m.get(&(pump.number() as u8))).copied();
             if !is_pump(mark, &device.names.get(NameSlot::Fan(pump))) {
@@ -73,12 +73,8 @@ impl Session {
             }
             let mut fan = pump;
             for _ in 0..Fan::COUNT {
-                if changes.contains(&fan) {
-                    // i18n: {0} is the number of a pump output on the OCTO
-                    return Err(trf(
-                        "This would change pump output {0}. Check the file before using --force.",
-                        &[&pump.number()],
-                    ));
+                if changes.contains(&fan) && !reached.contains(&(pump, fan)) {
+                    reached.push((pump, fan));
                 }
                 let Some(next) = device.settings.mode(fan).leader() else {
                     break;
@@ -86,7 +82,19 @@ impl Session {
                 fan = next;
             }
         }
-        Ok(())
+        reached
+    }
+
+    fn check_pumps(&self, device: &Device, settings: &Settings) -> Result<(), String> {
+        let changes = touched(&device.settings, settings);
+        match self.reaching_pumps(device, &changes).first() {
+            // i18n: {0} is the number of a pump output on the OCTO
+            Some((pump, _)) => Err(trf(
+                "This would change pump output {0}. Check the file before using --force.",
+                &[&pump.number()],
+            )),
+            None => Ok(()),
+        }
     }
 
     fn prepare(&self, device: &Device, change: Change) -> Result<Candidate, String> {

@@ -62,6 +62,7 @@ pub struct Demo {
 #[derive(Clone, Copy)]
 pub struct Controllers {
     pub octo_replacement: bool,
+    pub second_octo: bool,
     pub aquaero: Option<DemoAquaero>,
     pub quadros: u8,
 }
@@ -358,6 +359,7 @@ struct Hardware {
     fed: SoftwareSensors,
     overrides: [Override; Fan::COUNT],
     strip_scales: [u16; STRIP_COUNT],
+    last: Option<Status>,
 }
 
 type DeviceError = coldplate_engine::session::DeviceError;
@@ -423,6 +425,22 @@ impl Port for Hardware {
     fn send_sound(&mut self, _: &[[u8; 4]; LedController::COUNT]) -> Result<(), DeviceError> {
         Ok(())
     }
+
+    fn read_status(&mut self, _: Duration) -> Result<Option<Status>, DeviceError> {
+        let Some(last) = &mut self.last else {
+            return Err(DeviceError::NoStatus);
+        };
+        last.uptime_deciseconds = last.uptime_deciseconds.saturating_add(10);
+        for (fan, held) in last.fans.iter_mut().zip(&self.overrides) {
+            fan.input_offset = held.input_offset;
+            fan.output_offset = held.output_offset;
+            fan.output_scale = held.output_scale as u16;
+        }
+        for (strip, scale) in last.strips.iter_mut().zip(self.strip_scales) {
+            strip.output_scale = scale;
+        }
+        Ok(Some(last.clone()))
+    }
 }
 
 enum Assignment {
@@ -433,6 +451,7 @@ enum Assignment {
 pub struct Device {
     session: Session,
     hardware: Hardware,
+    serial: (u16, u16),
     noise: Noise,
     firmware: Firmware,
     water: f32,
@@ -1494,6 +1513,7 @@ fn speed_slots(sensors: &[HostSensorInfo]) -> Vec<(usize, String)> {
 }
 
 const REPLACEMENT: &str = "10000-00002";
+const FIRST_OCTO: &str = "10000-00001";
 
 fn other_devices(
     aquaero: &State,
@@ -1609,14 +1629,17 @@ fn other_devices(
             String::new(),
         )
     });
-    if controllers.octo_replacement {
+    let octos: &[&str] = if controllers.second_octo {
+        &[FIRST_OCTO, REPLACEMENT]
+    } else if controllers.octo_replacement {
+        &[REPLACEMENT]
+    } else {
+        &[]
+    };
+    for serial in octos {
         devices.push(SeenDevice {
             supported: true,
-            ..seen(
-                coldplate_proto::octo::USB_PRODUCT_ID,
-                REPLACEMENT,
-                String::new(),
-            )
+            ..seen(coldplate_proto::octo::USB_PRODUCT_ID, serial, String::new())
         });
     }
     devices
@@ -1738,6 +1761,7 @@ fn hardware() -> Hardware {
         fed: SoftwareSensors::default(),
         overrides: [Override::NONE; Fan::COUNT],
         strip_scales: [1000; STRIP_COUNT],
+        last: None,
     }
 }
 
@@ -1881,14 +1905,24 @@ impl Device {
             config.service.web.port = DEMO_PORT;
         }
         let settings = folder.join("config").join("engine.toml");
-        if controllers.octo_replacement {
+        if controllers.octo_replacement || controllers.second_octo {
             let mut initial = Config::default();
-            initial.service.octo = Some("10000-00001".into());
+            initial.service.octo = Some(FIRST_OCTO.into());
             if initial.save(&settings).is_ok() {
                 config.service.octo = initial.service.octo;
             } else {
                 config.service.octo = None;
             }
+        }
+        if controllers.second_octo {
+            let raised = |output_offset| coldplate_ipc::FanOverride {
+                output_offset,
+                ..coldplate_ipc::FanOverride::default()
+            };
+            let mut overrides = vec![coldplate_ipc::FanOverride::default(); 7];
+            overrides[0] = raised(5.0);
+            overrides[6] = raised(10.0);
+            config.play.overrides = overrides;
         }
         let mut hardware = hardware();
         let clock = host::time_sensors();
@@ -1910,7 +1944,12 @@ impl Device {
                     &mut hardware,
                     DeviceInfo {
                         name: "OCTO".into(),
-                        serial: "00000-00000".into(),
+                        serial: if controllers.second_octo {
+                            FIRST_OCTO
+                        } else {
+                            "00000-00000"
+                        }
+                        .into(),
                         firmware: 1021,
                         hardware: 1000,
                     },
@@ -1924,6 +1963,13 @@ impl Device {
         let mut device = Self {
             session,
             hardware,
+            serial: if controllers.octo_replacement {
+                (10000, 2)
+            } else if controllers.second_octo {
+                (10000, 1)
+            } else {
+                (0, 0)
+            },
             noise: Noise(0x2F6E_2B1D),
             firmware: Firmware::default(),
             water: 33.5,
@@ -2518,6 +2564,7 @@ impl Device {
             .then_some(&mut self.hardware as &mut dyn Port);
         let mut outcome = self.session.handle(request, port, Instant::now());
         if choosing && matches!(outcome.reply.as_slice(), [Event::Done]) {
+            self.serial = (10000, 2);
             outcome.broadcast.extend(
                 self.session
                     .connected(
@@ -2642,11 +2689,7 @@ impl Device {
         }
         self.uptime = self.uptime.saturating_add(10);
         Status {
-            serial: if self.controllers.octo_replacement {
-                (10000, 2)
-            } else {
-                (0, 0)
-            },
+            serial: self.serial,
             hardware: 1000,
             firmware: 1021,
             settings_checksum: self.hardware.settings.checksum(),
@@ -2868,7 +2911,11 @@ impl Device {
                 .collect(),
         );
         let connected = self.session.has_device();
-        let report = connected.then(|| self.status().to_report());
+        let report = connected.then(|| {
+            let status = self.status();
+            self.hardware.last = Some(status.clone());
+            status.to_report()
+        });
         let port = connected.then_some(&mut self.hardware as &mut dyn Port);
         events.extend(
             self.session
