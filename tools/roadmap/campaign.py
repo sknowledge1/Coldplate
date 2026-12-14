@@ -9,11 +9,12 @@ from pathlib import Path
 
 from allocation import POLICY, scope, work
 from controller import Campaign
+from nightly import pending
 from storage import directory, git, persist, read, require
 
 CONTROLS = ("pause", "stop", "resume", "start", "redirect")
 TRANSITIONS = {
-    "bind": ["path"], "checkpoint": ["note"], "publish": ["pr"], "review": ["reviewer", "note"],
+    "focus": ["note"], "bind": ["path"], "checkpoint": ["note"], "publish": ["pr"], "review": ["reviewer", "note"],
     "handoff": [], "preflight": [], "merged": ["sha"], "observe": ["reviewer", "note"],
     "block": ["note"], "fail": ["note"], "reopen": ["note"],
 }
@@ -54,6 +55,14 @@ def activation(campaign):
 
 
 def run(campaign, args):
+    result = execute(campaign, args)
+    if args.action not in ("status", "report", "propose"):
+        from report import refresh
+        refresh(campaign.root)
+    return result
+
+
+def execute(campaign, args):
     action = args.action
     if action in ("start", "resume", "begin", "dispatch"):
         activation(campaign)
@@ -73,7 +82,7 @@ def run(campaign, args):
         if action == "status":
             return dict(status="stopped" if campaign.flag.exists() else state["status"], mode=state["mode"],
                         epoch=state["epoch"], until=(state["lease"] or {}).get("until"),
-                        pending=campaign.inspect(), suspended=list(state.get("waiting", {})))
+                        nightly=pending(campaign.folder, now), pending=campaign.inspect(), suspended=list(state.get("waiting", {})))
         if action == "propose":
             return scope(work.index(read(campaign.root / "backlog.json")["tasks"]))
         if action == "begin":
@@ -88,20 +97,20 @@ def run(campaign, args):
         if action == "check":
             if args.task:
                 campaign.claim(args.task)
-            return {"until": state["lease"]["until"]}
-        if action == "preflight":
-            return campaign.preflight(args.task)
-        if action == "handoff":
+            result = {"nightly": pending(campaign.folder, now)}
+        elif action == "preflight":
+            result = campaign.preflight(args.task)
+        elif action == "handoff":
             result = campaign.handoff(args.task, response)
-            campaign.check(args.token, int(time.time()))
-            return result
-        if action == "dispatch":
+        elif action == "dispatch":
             result = campaign.dispatch(now, slots)
         elif action == "reopen":
             result = campaign.reopen(args.task, now, args.note)
         else:
             result = campaign.change(args.task, action, now, **{k: getattr(args, k) for k in TRANSITIONS[action]})
-        campaign.check(args.token, int(time.time()))
+        campaign.renew(args.token, int(time.time()))
+        if action == "check":
+            result["until"] = state["lease"]["until"]
         campaign.commit()
         return result
 

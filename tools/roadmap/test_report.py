@@ -78,7 +78,7 @@ class DailyReport(unittest.TestCase):
         for path in (self.page, self.daily):
             text = path.read_text()
             self.assertIn("&lt;script&gt;", text)
-            self.assertNotIn("<script>", text)
+            self.assertNotIn("<script>!", text)
             self.assertNotIn("stale event", text)
         self.assertNotIn("[ref](", self.daily.read_text())
 

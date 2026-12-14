@@ -67,7 +67,7 @@ class CampaignTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.command("check", token)
         token = self.cycle()
-        self.now += LIMITS["minutes"] * 60
+        self.now += LIMITS["idle_seconds"]
         with self.assertRaises(ValueError):
             self.command("check", token)
         self.cycle()
@@ -89,6 +89,42 @@ class CampaignTests(unittest.TestCase):
         self.assertFalse(self.c.flag.exists())
         with self.assertRaises(ValueError):
             self.command("check", result["token"])
+
+    def test_active_token_has_no_wall_clock_limit(self):
+        token = self.cycle()
+        self.dispatch()
+        for _ in range(7):
+            self.now += LIMITS["idle_seconds"] - 1
+            reply = self.command("check", token, "one")
+            self.assertEqual(reply["until"], self.now + LIMITS["idle_seconds"])
+            with self.assertRaisesRegex(ValueError, "already active"):
+                self.cycle()
+        self.now += LIMITS["idle_seconds"]
+        other = self.cycle()
+        self.assertNotEqual(token, other)
+        with self.assertRaises(ValueError):
+            self.command("check", token)
+        self.assertTrue(self.command("check", other, "one"))
+
+    def test_owner_priority_is_subject_to_scope_and_prerequisites(self):
+        self.seed([sample("one"), sample("two"), sample("three", requires=["one"]), sample("four")])
+        entries = scope(self.tasks)
+        entries["two"]["priority"] = 0
+        for key in ("four", "three", "one"):
+            entries[key]["first"] = True
+        entries["one"]["identity"] = "stale"
+        persist(self.c.folder / "scope.json", entries)
+        self.assertEqual(list(self.dispatch()), ["four", "two"])
+
+    def test_activity_renews_lease_and_updates_page(self):
+        token = self.cycle()
+        self.dispatch()
+        self.now += 100
+        self.command("focus", token, "one", note="Checking the restart path")
+        self.assertIn("Checking the restart path", (self.c.folder / "index.html").read_text())
+        self.assertEqual(read(self.c.statefile)["lease"]["until"], self.now + LIMITS["idle_seconds"])
+        self.command("end", token)
+        self.assertIn("Saved for later", (self.c.folder / "index.html").read_text())
 
     def test_nightly_interlock(self):
         folder = self.c.folder / "nightly"
@@ -126,7 +162,7 @@ class CampaignTests(unittest.TestCase):
     def test_boundaries(self):
         self.seed([sample(f"item-{i}") for i in range(12)])
         token = self.cycle()
-        for _ in range(4):
+        for _ in range(5):
             assigned = self.dispatch()
             self.assertEqual(len(assigned), 2)
             for key in assigned:
@@ -134,8 +170,6 @@ class CampaignTests(unittest.TestCase):
                 self.assertIn(key, read(self.c.queuefile)["claims"])
                 self.command("fail", token, key, note="Retry exhausted")
                 self.assertNotIn(key, read(self.c.queuefile)["claims"])
-        self.assertEqual(self.dispatch(), {})
-        self.now += 86400
         with patch("controller.shutil.disk_usage", return_value=Namespace(free=2**30)):
             with self.assertRaises(ValueError):
                 self.dispatch()

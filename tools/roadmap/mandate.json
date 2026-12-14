@@ -29,9 +29,8 @@
   "limits": {
     "workers": 2,
     "builds": 1,
-    "assignments_per_day": 8,
     "attempts": 2,
-    "minutes": 45,
+    "idle_seconds": 1800,
     "minimum_free_gib": 30
   },
   "standing": ["implementation", "architecture", "compatible dependencies", "testing", "assignment", "review", "branch publication", "merge verified PRs"],

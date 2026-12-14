@@ -1,41 +1,23 @@
 import json
 import os
 import re
+import sys
 import tempfile
+import time
 from datetime import datetime, timedelta, timezone
 from html import escape
 from pathlib import Path
 
+from dashboard import DIGEST, SCRIPT, STYLE, overview
+from storage import Store
 
-STYLE = """
-:root {color-scheme:light dark;--ink:#112a38;--soft:#50616b;--line:#d4dfe3;--bg:#f1f5f7;--paper:white;
-       --teal:#037765;--blue:#3862bd;--tag:#dcf4ef}
-@media(prefers-color-scheme:dark){
-:root {--ink:#e2eff4;--soft:#afbfcb;--line:#344858;--bg:#0b1923;--paper:#142733;
-       --teal:#62dec9;--blue:#95baff;--tag:#133f41}}
-* {box-sizing:border-box}
-body {margin:auto;padding:clamp(14px,4vw,54px);max-width:1200px;font:15px/1.5 system-ui;color:var(--ink);
-      font-variant-numeric:tabular-nums;background:var(--bg);overflow-wrap:anywhere}
-header,.metrics,.columns,footer {display:flex;gap:14px;flex-wrap:wrap}
-header,footer {justify-content:space-between;align-items:center}
-h1 {font-size:clamp(26px,4vw,38px);letter-spacing:-.04em;margin:3px 0}
-h2 {font-size:18px;margin:0 0 10px;letter-spacing:-.02em}
-strong {display:block;font-size:34px;letter-spacing:-.03em}
-span,small,footer {color:var(--soft);font-size:14px}
-b {font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--teal)}
-em {background:var(--tag);color:var(--teal);border-radius:24px;padding:5px 12px;font-style:normal;font-weight:600}
-section,article {background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:20px;min-width:0}
-article {flex:1 1 160px}
-section {flex:1 1 400px}
-.metrics,.columns,footer {margin-top:16px}
-ul {list-style:none;padding:0;margin:0}
-li {padding:8px 0;border-top:1px solid var(--line)}
-.chart {display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;font-size:13px}
-i {display:block;height:7px;border-radius:0 6px 6px 0;background:var(--teal);margin:2px 0}
-i+i {background:var(--blue)}
-.chart span:first-child {color:var(--teal);font-weight:600}
-.chart span+span {color:var(--blue);font-weight:600}
-"""
+
+def refresh(root):
+    try:
+        with Store(root).locked() as store:
+            render(root, store.state, datetime.fromtimestamp(time.time(), timezone.utc))
+    except Exception as error:
+        print(f"dashboard refresh failed: {error}", file=sys.stderr)
 
 
 def read(path):
@@ -144,6 +126,8 @@ def nightly(folder, date):
 def render(root: Path, state: dict, now: datetime):
     now = now if now.tzinfo else now.replace(tzinfo=timezone.utc)
     folder = root / "campaign"
+    if (folder / "STOP").exists():
+        state = dict(state, status="stopped")
     date = now.date()
     stamp = now.isoformat(timespec="minutes")
     stats = read(root / "progress.json")
@@ -155,16 +139,18 @@ def render(root: Path, state: dict, now: datetime):
              ("Reviewed settings", "protocol_settings"), ("Hardware blockers", "hardware_only_blockers")]
     mode = f"{state['status'].capitalize()} · {state['mode']}"
     html = ['<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">',
-            """<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline'">""",
+            f"""<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';"""
+            f"""script-src 'sha256-{DIGEST}'">""",
             f"<title>Coldplate roadmap · {date}</title><style>{STYLE}</style><body>",
-            f"<header><div><b>Coldplate / Private</b><h1>Roadmap progress</h1><span>{stamp}</span></div>",
-            f'<em>{escape(mode)}</em></header><div class="metrics">']
+            overview(folder, tasks, queue, state, now, mode), '<div class="metrics">']
     md = [f"# Coldplate roadmap · {date}", "", f"{markdown(mode)} · {stamp}", "", "## Outcomes", ""]
     for name, key in cards:
         number = shown(count(stats, key))
-        html.append(f"<article><span>{name}</span><strong>{escape(number)}</strong></article>")
+        caption = {"Hardware cells": "Verified on hardware", "Passing workflows": "Workflows passed"}.get(name, name)
+        html.append(f"<article><span>{caption}</span><strong>{escape(number)}</strong></article>")
         md.append(f"- {name} · {markdown(number)}")
-    html.append('</div><div class="columns"><section><h2>Recorded coverage</h2>' + chart(rows) + "</section>")
+    html.append('</div><details><summary>Coverage, blockers and activity</summary>'
+                '<div class="columns"><section><h2>Recorded coverage</h2>' + chart(rows) + "</section>")
 
     def section(heading, lines):
         html.extend([f"<section><h2>{heading}</h2><ul>", *(f"<li>{escape(s)}</li>" for s in lines), "</ul></section>"])
@@ -215,9 +201,11 @@ def render(root: Path, state: dict, now: datetime):
     timing.extend(f"Recorded {key} delay · {duration(stats.get('recorded_loss_seconds', {}).get(key))}"
                   for key in ("build", "integration", "duplication"))
     section("Verification and timing", timing)
-    note = ("Workflows include passes on earlier revisions. Only Implemented cells count as hardware verification. "
+    note = ("Workflow counts include earlier versions. Hardware counts cover verified features. "
             "Elapsed timers can overlap. Unknown means there is no measurement.")
-    html.append(f"</div><footer>{note}</footer></body></html>")
+    html.append(f"</div><p>{note}</p></details><footer>Updates every 30 seconds. Refresh pauses while details are open. "
+                f"Research records findings. Merged changes have reached the main branch.</footer>"
+                f"<script>{SCRIPT}</script></body></html>")
     md.extend(["", note, ""])
     write(folder / "daily" / f"{date}.md", "\n".join(md))
     write(folder / "index.html", "\n".join(html))

@@ -4,6 +4,7 @@ import shutil
 from pathlib import Path
 
 import assurance
+import nightly
 from allocation import FINISHED, LIMITS, POLICY, approved, in_mode, select, work
 from storage import Store, directory, git, persist, read, require
 from regenerate import derived
@@ -54,11 +55,17 @@ class Campaign(Store):
         lease = self.state["lease"]
         require(lease and lease["token"] == token and now < lease["until"], "expired or invalid cycle")
 
+    def renew(self, token, now):
+        self.check(token, now)
+        lease = self.state["lease"]
+        lease.update(seen=now, until=now + LIMITS["idle_seconds"])
+
     def begin(self, now):
         folder = self.folder / "nightly"
         folder.mkdir(exist_ok=True)
         with (folder / "nightly.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            require(not nightly.pending(self.folder, now), "overnight verification queued")
             return self.start_cycle(now)
 
     def start_cycle(self, now):
@@ -66,7 +73,7 @@ class Campaign(Store):
         require(self.state["status"] == "running" and not self.flag.exists(), "campaign paused or stopped")
         require(not lease or now >= lease["until"], "coordinator cycle already active")
         token = secrets.token_hex(12)
-        self.state["lease"] = {"token": token, "until": now + LIMITS["minutes"] * 60}
+        self.state["lease"] = dict(token=token, started=now, seen=now, until=now + LIMITS["idle_seconds"])
         self.log(now, "resume-cycle" if lease else "begin")
         pending = self.inspect()
         persist(self.statefile, self.state)
@@ -89,11 +96,10 @@ class Campaign(Store):
         for key, job in self.state["jobs"].items():
             if job["phase"] not in FINISHED:
                 self.claim(key)
-        day = now // 86400
-        count = sum(e["event"] == "assigned" and e["at"] // 86400 == day for e in self.state["events"])
+        require(not nightly.pending(self.folder, now), "overnight verification queued")
         ranked = work.schedule(self.tasks, self.queue, slots)
         self.queue["capacity"] = slots
-        keys = select(self.tasks, ranked, self.approvals, self.state, slots, LIMITS["assignments_per_day"] - count)
+        keys = select(self.tasks, ranked, self.approvals, self.state, slots)
         assignments = {}
         for key in keys:
             task = self.tasks[key]
@@ -109,6 +115,8 @@ class Campaign(Store):
             else:
                 owner = job["owner"]
             job["scope"] = self.approvals[key]["identity"]
+            job["title"] = task["title"]
+            job["resource"] = task.get("resource", "build")
             self.state["jobs"][key] = job
             self.queue["claims"][key] = {"task": task, "owner": owner}
             self.log(now, "assigned", key, owner)
@@ -165,8 +173,8 @@ class Campaign(Store):
         require(job["phase"] in ("observed", "blocked"), "cannot reopen an active or merged task")
         require(approved(self.tasks[key], self.approvals.get(key)), "outside approved scope")
         require(key not in self.queue["claims"], "task already claimed")
-        self.log(now, "reopened", key, check_note(reason))
         self.state.setdefault("archive", []).append(dict(job, task=key))
+        self.log(now, "reopened", key, check_note(reason))
         if job.get("path"):
             job.pop("review", None)
             job.update(phase="working", attempts=0, note=reason)
@@ -193,7 +201,10 @@ class Campaign(Store):
         phase = job["phase"]
         require(phase not in FINISHED, "task already closed")
         note = fields.get("note")
-        if action == "bind":
+        job.pop("activity", None)
+        if action == "focus":
+            job["activity"] = check_note(note)
+        elif action == "bind":
             require(phase == "assigned", "checkout already assigned")
             require(self.tasks[key].get("resource", "build") == "build", "desk tasks cannot publish")
             self.bind(job, fields["path"])
