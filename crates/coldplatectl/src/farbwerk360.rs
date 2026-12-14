@@ -21,9 +21,10 @@ use coldplate_proto::farbwerk360::{
 };
 use coldplate_proto::versions;
 
+use crate::saving::save_checked;
 use crate::{
     Access, CommandResult, DriverPwm, Keep, STATUS_FILE, STATUS_TIMEOUT, before_write_notice,
-    firmware_note, own_dump, preview_restore, print, refuse_foreign_bytes, save_after, save_file,
+    firmware_note, own_dump, preview_restore, print, refuse_foreign_bytes, save_file,
 };
 
 const UNTESTED: &str = "Coldplate's farbwerk 360 support is not yet tested on real hardware.\n";
@@ -382,15 +383,20 @@ fn write_and_save(
         "Written and read back. Saving in {:.1} s.\n",
         SAVE_DELAY.as_secs_f32()
     ));
-    save_after(SAVE_DELAY, told, || {
-        connection.check(settings)?;
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the farbwerk 360 save, between two checks of device, firmware and written settings"
-        )]
-        connection.device.save()?;
-        connection.check(settings)
-    })
+    save_checked(
+        SAVE_DELAY,
+        told,
+        connection,
+        |connection| connection.check(settings),
+        |connection| {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the farbwerk 360 save, between two checks of device, firmware and written settings"
+            )]
+            connection.device.save()?;
+            Ok(())
+        },
+    )
 }
 
 fn prepare_write(found: &hidraw::Found, before: &Settings, keep: Keep) -> CommandResult {

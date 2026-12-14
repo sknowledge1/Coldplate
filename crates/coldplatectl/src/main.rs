@@ -33,6 +33,7 @@ mod quadro;
 mod record;
 mod recovery;
 mod reports;
+mod saving;
 mod through;
 
 use clap::{Parser, Subcommand};

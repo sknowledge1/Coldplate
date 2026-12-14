@@ -7,8 +7,7 @@ use coldplate_ipc::quadro::{self, AquabusReview, Target};
 use coldplate_proto::quadro::{LedController, Settings, Status};
 
 use super::write::{
-    address_warning, finish_write, list_differences, refuse_pump_risks, warn_if_aquaero_present,
-    write_checked,
+    address_warning, list_differences, refuse_pump_risks, warn_if_aquaero_present, write_checked,
 };
 use super::{RestoreFlags, UNTESTED, open, open_selected, overlap_notes, selected, verify};
 use crate::{
@@ -219,30 +218,10 @@ pub(super) fn restore(serial: Option<&str>, file: &Path, flags: RestoreFlags) ->
         current.as_report(),
         false,
     )?;
-    if address != 0 || quadro::changes_animation(&current, &wanted) {
-        let status = expected.as_ref().ok_or("missing QUADRO status")?;
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "a backup that changes the aquabus address or an RGBpx effect, from quadro restore --apply, after the backup review and the pump check unless --force"
-        )]
-        return write_checked(&mut device, &found, status, &current, &wanted, flags.save);
-    }
-    if let Some(status) = &expected
-        && portable
-        && (!device.still_connected(status)? || current != device.read_settings()?)
-    {
-        return Err(
-            "the QUADRO, its profile or its settings changed. Review the backup again".into(),
-        );
-    }
+    let status = expected.as_ref().ok_or("missing QUADRO status")?;
     #[expect(
         clippy::disallowed_methods,
-        reason = "QUADRO settings from quadro restore --apply"
+        reason = "QUADRO settings from quadro restore --apply, after the backup review and the pump check unless --force; write_checked checks device, profile and settings before the write and around the save"
     )]
-    device.write_settings(&wanted)?;
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the save after the write of quadro restore --apply, which passed the pump check unless --force; none with --no-save"
-    )]
-    finish_write(&device, flags.save)
+    write_checked(&mut device, &found, status, &current, &wanted, flags.save)
 }

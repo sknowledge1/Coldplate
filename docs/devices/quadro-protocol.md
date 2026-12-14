@@ -188,7 +188,7 @@ See [selection and service use](../user-guide.md#the-command-line).
 | Raw restore | Preserve address unless `--file-address`. Same move limits, all other non-checksum bytes identical for moves. List both values for each unknown difference. Apply requires `--unknown-bytes` unless [dump matches](../user-guide.md#the-command-line). |
 | Either restore | Reject out-of-range pulses, corrections and offsets unless already present. |
 | Write | Window, `set` and `name` preserve unedited bytes except checksum. Compare every byte on read-back. |
-| Save | After 3.8 s send feature `02 00 00 00 02 00 00 00 00 34 C6`, the form open-aqua and aquacontrol send, unless `--no-save`. Always save names. Service compares settings before and after. Persistence remains unproven. After preset changes `set` watches 4 s and warns on unchanged fan power. |
+| Save | After 3.8 s send feature `02 00 00 00 02 00 00 00 00 34 C6`, the form open-aqua and aquacontrol send, unless `--no-save`. Always save names. The service and CLI compare the device, profile and written report before and after. Persistence remains unproven. After preset changes `set` watches 4 s and warns on unchanged fan power. |
 
 | Firmware | Persistence evidence |
 |---|---|

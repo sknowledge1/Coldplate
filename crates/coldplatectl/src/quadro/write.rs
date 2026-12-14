@@ -15,10 +15,10 @@ use coldplate_proto::versions;
 
 use super::service::{report, writer};
 use super::{UNTESTED, known_flow_sensor, open_selected, overlap_notes, selected, shown, verify};
+use crate::saving::save_checked;
 use crate::{
     Access, CommandResult, DriverPwm, Keep, STATUS_TIMEOUT, aquabus_address_warning,
     aquaero_for_quadro_present, before_write_notice, firmware_note, keep_before_write, print,
-    save_after,
 };
 
 const FOLLOW_CHECK_TIME: Duration = Duration::from_secs(4);
@@ -149,7 +149,42 @@ fn check_followed(
     print(&text)
 }
 
-pub(crate) fn finish_write(device: &Quadro, save: bool) -> CommandResult {
+#[derive(Clone, Copy)]
+pub(crate) enum Written<'a> {
+    Settings(&'a Settings),
+    Names(&'a Names),
+}
+
+fn unchanged(
+    device: &mut Quadro,
+    found: &hidraw::Found,
+    status: &Status,
+    written: Written<'_>,
+) -> CommandResult {
+    let changed = selected(Some(&found.serial))? != *found
+        || !device.still_connected(status)?
+        || match written {
+            Written::Settings(settings) => device.read_settings()? != *settings,
+            Written::Names(names) => device.read_names()? != *names,
+        };
+    if changed {
+        return Err(match written {
+            Written::Settings(_) => tr("The QUADRO, its profile or its settings changed."),
+            // i18n: coldplatectl quadro name, when the QUADRO no longer holds the names just written
+            Written::Names(_) => tr("The QUADRO, its profile or its names changed."),
+        }
+        .into());
+    }
+    Ok(())
+}
+
+pub(crate) fn finish_write(
+    device: &mut Quadro,
+    found: &hidraw::Found,
+    status: &Status,
+    written: Written<'_>,
+    save: bool,
+) -> CommandResult {
     if !save {
         return print("Written and read back. Not saved: a power loss will undo this.\n");
     }
@@ -157,14 +192,20 @@ pub(crate) fn finish_write(device: &Quadro, save: bool) -> CommandResult {
         "Written and read back. Saving in {:.1} s.\n",
         SAVE_DELAY.as_secs_f32()
     ));
-    save_after(SAVE_DELAY, told, || {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the delayed QUADRO save; finish_write is listed, so each caller is marked"
-        )]
-        device.save()?;
-        Ok(())
-    })
+    save_checked(
+        SAVE_DELAY,
+        told,
+        device,
+        |device| unchanged(device, found, status, written),
+        |device| {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the delayed QUADRO save, between two checks of device, profile and the report just written; finish_write is listed, so each caller is marked"
+            )]
+            device.save()?;
+            Ok(())
+        },
+    )
 }
 
 fn parse_changes(changes: &[String]) -> Result<Vec<(Setting, i32)>, Box<dyn Error>> {
@@ -330,19 +371,19 @@ pub(crate) fn write_checked(
     after: &Settings,
     save: bool,
 ) -> CommandResult {
-    let check = |device: &mut Quadro, wanted: &Settings| -> CommandResult {
-        if selected(Some(&found.serial))? != *found
-            || !device.still_connected(status)?
-            || device.read_settings()? != *wanted
-        {
-            return Err(tr(
-                "The QUADRO, its profile or its settings changed. Read the device again.",
-            )
-            .into());
-        }
-        Ok(())
+    unchanged(device, found, status, Written::Settings(before))
+        .map_err(|error| format!("{error} {}", tr("Nothing written. Read the device again.")))?;
+    let address = before.aquabus_address() != after.aquabus_address();
+    let lighting = quadro::changes_animation(before, after);
+    let warning = if address {
+        tr(
+            "The address change is unconfirmed. Read the QUADRO again and check cooling before retrying.",
+        )
+    } else if lighting {
+        tr("The lighting change is unconfirmed. Read the QUADRO again before retrying.")
+    } else {
+        tr("The save is unconfirmed. Read the QUADRO again before making another change.")
     };
-    check(device, before)?;
     let mut write = || -> CommandResult {
         #[expect(
             clippy::disallowed_methods,
@@ -350,36 +391,21 @@ pub(crate) fn write_checked(
         )]
         device.write_settings(after)?;
         if !save {
-            check(device, after)?;
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "with --no-save finish_write sends nothing and only prints"
-            )]
-            return finish_write(device, false);
+            unchanged(device, found, status, Written::Settings(after))?;
         }
-        let told = print(&format!(
-            "Written and read back. Saving in {:.1} s.\n",
-            SAVE_DELAY.as_secs_f32()
-        ));
-        save_after(SAVE_DELAY, told, || {
-            check(device, after)?;
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "the QUADRO save, between two checks of device, profile and written settings"
-            )]
-            device.save()?;
-            check(device, after)
-        })
+        Ok(())
     };
-    write().map_err(|error| {
-        let warning = if before.aquabus_address() != after.aquabus_address() {
-            tr("The address change is unconfirmed. Read the QUADRO again and check cooling before retrying.")
-        } else if quadro::changes_animation(before, after) {
-            tr("The lighting change is unconfirmed. Read the QUADRO again before retrying.")
+    write().map_err(|error| format!("{error}\n{warning}"))?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the delayed save of the settings write_checked just wrote, between two checks of device, profile and settings; with --no-save it only prints"
+    )]
+    finish_write(device, found, status, Written::Settings(after), save).map_err(|error| {
+        if address || lighting {
+            format!("{error}\n{warning}").into()
         } else {
-            tr("The save is unconfirmed. Read the QUADRO again before making another change.")
-        };
-        format!("{error}\n{warning}").into()
+            error
+        }
     })
 }
 
@@ -527,25 +553,11 @@ pub(super) fn set(
         crate::written_by_service()?;
     } else {
         keep_before_write(keep, "quadro", device.path(), before.as_report(), false)?;
-        if curve.is_some() || aquabus_review.is_some() || quadro::changes_animation(&before, &after)
-        {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "QUADRO settings from quadro set with a curve, an aquabus address or an RGBpx effect, not through the service, after the pump check unless --force, or for the address the 28-or-29 check and the printed warning"
-            )]
-            write_checked(&mut device, &found, &status, &before, &after, save)?;
-        } else {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "QUADRO settings from quadro set, not through the service"
-            )]
-            device.write_settings(&after)?;
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "the save after the write of quadro set, which passed the pump check unless --force; none with --no-save"
-            )]
-            finish_write(&device, save)?;
-        }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "QUADRO settings from quadro set, not through the service, after the pump check unless --force, or for the address the 28-or-29 check and the printed warning; write_checked checks device, profile and settings before the write and around the save"
+        )]
+        write_checked(&mut device, &found, &status, &before, &after, save)?;
     }
     match baseline {
         Some(baseline) => check_followed(&mut device, &baseline, &watched, save),
@@ -580,7 +592,7 @@ pub(super) fn name(serial: Option<&str>, names: &[String], keep: Keep) -> Comman
         Access::ReadWrite
     };
     let mut device = open_selected(&found, access)?;
-    verify(&mut device, &found)?;
+    let status = verify(&mut device, &found)?;
     let before = if let Some(service) = &mut writer {
         let request = Request::ReadQuadroNames {
             serial: serial.clone(),
@@ -630,9 +642,9 @@ pub(super) fn name(serial: Option<&str>, names: &[String], keep: Keep) -> Comman
         device.write_names(&after)?;
         #[expect(
             clippy::disallowed_methods,
-            reason = "the save after the write of quadro name; names hold no fan values, so no pump check applies"
+            reason = "the save after the write of quadro name, between two checks of device, profile and names; names hold no fan values, so no pump check applies"
         )]
-        finish_write(&device, true)
+        finish_write(&mut device, &found, &status, Written::Names(&after), true)
     }
 }
 

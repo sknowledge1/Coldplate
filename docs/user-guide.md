@@ -254,7 +254,8 @@ or removal without the flag. Leave it in its original folder.
 Direct settings and name changes normally keep the old report under
 `before-write` (20 copies per kind). A failed copy stops the write.
 Where offered, `--no-keep` skips that protection. A change can take effect
-immediately even with `--no-save`.
+immediately even with `--no-save`. A delayed save rereads the report
+first. A change stops it.
 
 Missing or short status reports and firmware below 1000 normally block
 writes. Manual LEAKSHIELD feeds refuse version 1 and only warn for other
