@@ -24,7 +24,7 @@ impl Report for Status {
     }
 }
 
-fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 7] {
+fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 8] {
     let whole = |v: u16| Some(i64::from(v) * 100);
     [
         (
@@ -68,6 +68,12 @@ fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 7] 
             tr_later("Firmware version"),
             Unit::Number,
             whole(s.firmware),
+        ),
+        (
+            "output",
+            tr_later("Output (unverified)"),
+            Unit::Percent,
+            Some(i64::from(s.output_hundredths())),
         ),
     ]
 }

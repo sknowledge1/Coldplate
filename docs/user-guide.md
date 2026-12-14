@@ -170,6 +170,7 @@ profile changes and leave device settings alone.
 | [aquaero 5 and 6](devices/aquaero-protocol.md) | **Outputs** and **Controllers** share one settings read for the unit you open. Choose **Read Again** after switching profiles. Opening a read-only unit keeps edits on the same controller. If you see **Monitoring Only**, update the service to read settings. Under **Controllers → Show → Software sensors**, check each sensor's timeout, fallback and what reads it. Coldplate sends no values there. Fans can stop. |
 | aquaero fan changes | Check wiring and limits for every listed fan. Only change outputs wired to fans. Leave pumps and relays alone. DC can stop a PWM fan. Fan mode is editable on output 4 of a 5 and outputs 1–4 of a 6. |
 | Shared controllers | Check both preset groups and powers before joining or splitting. A preset, PID target or curve point can affect four fans. Higher temperatures can delay cooling. Below Start, the controller may keep point 1's output. Even positive power can stall fans. Controller edits need known assignments, local DC or PWM fans and no assigned aquabus slot. Curves and targets need a live local temperature. |
+| [aquastream XT](devices/aquastream-xt-protocol.md) | **Fan → Manual Fan Power** changes one byte while the saved fan mode is manual. Coldplate does not switch the mode. Check what the fan output drives: it can run slower. **Review Undo** writes back the settings kept before the last change while the pump still holds that change, also after a restart. **Review Original** goes back to the power before Coldplate first wrote, while only the fan power differs. Standard editions may have no fan output. |
 | [D5 NEXT](devices/d5next-protocol.md) | **Sensors → Calibrate** takes the total coolant correction in kelvin. It can slow the pump and fan or change alarms. **Alarms** accepts a new limit from 5 to 50 °C. Leave at least 2 °C above the current coolant temperature. **Use Previous** and **Use Original** restore a limit this pump stored, up to 100 °C. An unconfirmed limit may persist after a restart. Read again before saving anything else. Save fan settings only with a fan attached. A pump or flow sensor must never be on that connector during a change. Leaving a page discards edits. |
 | [high flow NEXT](devices/highflow-protocol.md) | Disconnect the signal cable before changing modes, using a power mode or stopping the signal on alarm, including during restores. It can cut power immediately. Check wiring and mode before reconnecting. |
 | Copy an effect on high flow NEXT | Select a controller already in use and leave it unchanged. Choose **Copy effect from** on either strip and **Preview Copy**. This includes unsaved edits to the source. The destination keeps its name, strip and LED range. Two gradients need matching end values. **Discard** cancels all edits on the page. |
@@ -210,7 +211,7 @@ the feed. Values can remain for about five minutes. Restart by hand.
 | AMPINEL | Readings only. The six channel numbers follow report order. Their physical positions are unknown. No alarm or protection settings. |
 | farbwerk USB | Readings only. Trust temperatures only on inputs configured for temperature. |
 | high flow USB and mps flow | Readings only. Direct USB needs a named meter and unique serial. For generic MPS use Linux readings. |
-| aquastream ULTIMATE and XT, poweradjust 3 | Readings only. ULTIMATE flow can be calculated. XT readings depend on edition. |
+| aquastream ULTIMATE and XT, poweradjust 3 | Readings only, except the XT's manual fan power. The XT shows its other saved settings read-only, with the pump mode as a raw byte. ULTIMATE flow can be calculated. XT readings depend on edition. |
 | LEAKSHIELD | No mode, alarm or other settings changes. |
 | aquaero 4, aquaduct, tubemeter and multiswitch | USB details only. VISION is recognised only. |
 
@@ -292,7 +293,7 @@ blocks it. The service reapplies its own overrides on startup.
 ### Choosing other devices
 
 With several of one model put `--serial NUMBER` before the subcommand.
-Find the serial under **Device Details** or QUADRO **System**.
+Find the serial under **Device Details** or **System**.
 For aquaero give it after the subcommand. A direct read leaves the
 service selection unchanged. For example,
 `coldplatectl aquaero status --serial NUMBER` reads one controller.

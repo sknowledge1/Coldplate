@@ -621,8 +621,9 @@ pub(crate) fn probe(seconds: u64, with_serial: bool) -> CommandResult {
             .find(|legacy| legacy.product_id == node.product_id)
             .map(|legacy| Asked {
                 report_id: legacy.report_id,
-                answer: Hidraw::open_read_only(path)
-                    .and_then(|device| device.get_feature_report(legacy.report_id, legacy.len)),
+                answer: Hidraw::open_read_only(path).and_then(|device| {
+                    device.get_feature_report_if_idle(legacy.report_id, legacy.len)
+                }),
             });
         let probed = Probed {
             descriptor: hidraw::report_descriptor(node),

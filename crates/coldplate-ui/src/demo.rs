@@ -1,3 +1,4 @@
+mod aquastream_xt;
 mod controller;
 mod farbwerk;
 mod highflow;
@@ -463,6 +464,7 @@ pub struct Device {
     pump: coldplate_ipc::d5next::Snapshot,
     pump_read: Option<u32>,
     highflow: highflow::Meter,
+    xt: aquastream_xt::Pump,
     leak_feed: coldplate_engine::leakshield::Feeder,
     shield: coldplate_proto::leakshield::Status,
     leak_expiry: [Option<u64>; 2],
@@ -954,6 +956,7 @@ fn demo_poweradjust3() -> coldplate_proto::poweradjust3::Status {
         fan_centivolts: 1190,
         fan_milliamps: 125,
         flow_centilitres_per_hour: 12856,
+        output_raw: 0xFF,
     }
 }
 
@@ -1955,6 +1958,7 @@ impl Device {
             pump: demo_pump_settings(),
             pump_read: None,
             highflow: highflow::Meter::new(),
+            xt: aquastream_xt::Pump::new(),
             leak_feed: Default::default(),
             shield: demo_shield(),
             leak_expiry: [None; 2],
@@ -2403,6 +2407,14 @@ impl Device {
                     result,
                 },
             ];
+        }
+        if let Request::AquastreamXtSettings {
+            serial,
+            query,
+            edit,
+        } = request
+        {
+            return self.xt.answer(serial, query, edit, LINUX_DEVICES[5].1);
         }
         if let Request::HighFlowVolume {
             serial,

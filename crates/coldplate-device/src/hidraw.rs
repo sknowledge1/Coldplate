@@ -256,6 +256,10 @@ impl Hidraw {
         hold(&self.file)
     }
 
+    pub(crate) fn release(&self) -> io::Result<()> {
+        self.file.unlock()
+    }
+
     pub fn read_input_report(&self, timeout: Duration) -> io::Result<Option<Vec<u8>>> {
         let timeout_ms = i32::try_from(timeout.as_millis()).unwrap_or(i32::MAX);
         let mut pollfd = libc::pollfd {
@@ -285,11 +289,7 @@ impl Hidraw {
         Ok(Some(report))
     }
 
-    pub(crate) fn get_feature_report_if_idle(
-        &self,
-        report_id: u8,
-        max_len: usize,
-    ) -> io::Result<Vec<u8>> {
+    pub fn get_feature_report_if_idle(&self, report_id: u8, max_len: usize) -> io::Result<Vec<u8>> {
         self.hold()?;
         let result = self.get_feature_report(report_id, max_len);
         self.file.unlock()?;
