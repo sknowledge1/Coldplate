@@ -20,6 +20,10 @@ another rule fights the task, say so and ask before breaking it.
 
 ## Read first
 
+If `internal_use/memory/README.md` exists, read it before anything else.
+From a worktree it is in the main checkout, the first path
+`git worktree list` prints.
+
 | Before work on | Read |
 |---|---|
 | Any crate | [docs/architecture.md](docs/architecture.md) |
@@ -88,6 +92,8 @@ calling one done, say which of these it touched.
   Update the description during review and check it against the final diff.
 - Plans, notes, snapshots and anything else that stays off GitHub live
   in `internal_use/`, which git ignores, sorted into subfolders.
+- The main checkout stays on `main` and matches GitHub. Work in a
+  worktree. In the main checkout, write only to `internal_use/`.
 - Tags, releases and making the repository public need the owner's word.
 - No real serial numbers or personal details in tracked files.
 - Name each contributing AI model once in the pull request.
