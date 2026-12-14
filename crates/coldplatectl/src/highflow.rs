@@ -928,11 +928,11 @@ mod tests {
         }
     }
 
-    fn reopened() -> Result<Handle, Box<dyn Error>> {
-        Ok(Handle {
+    fn reopened() -> Handle {
+        Handle {
             writable: true,
             checked: false,
-        })
+        }
     }
 
     #[test]
@@ -940,7 +940,7 @@ mod tests {
         let written = Cell::new(false);
         let refused = write_on_reopened(
             planned(),
-            reopened,
+            || Ok(reopened()),
             |device| {
                 assert!(device.writable);
                 Err("the device changed".into())
@@ -959,7 +959,7 @@ mod tests {
         let written = Cell::new(false);
         write_on_reopened(
             planned(),
-            reopened,
+            || Ok(reopened()),
             |device| {
                 device.checked = true;
                 Ok(())
