@@ -32,11 +32,6 @@ pub(crate) fn named(fan: Fan, names: &Names) -> String {
     }
 }
 
-fn loses_pump_name(fan: Fan, mark: Option<bool>, before: &Names, after: &Names) -> bool {
-    let slot = NameSlot::Fan(fan);
-    is_pump(mark, &before.get(slot)) && !is_pump(mark, &after.get(slot))
-}
-
 #[cfg(feature = "bench")]
 fn fed(settings: &Settings, values: &[Option<SoftwareSensorValue>]) -> Vec<Fan> {
     Fan::all()
@@ -206,27 +201,6 @@ impl Pumps {
             .iter()
             .map(|file| file.get(serial).and_then(|marks| marks.get(&fan).copied()))
             .collect()
-    }
-
-    pub(crate) fn check_names(&self, serial: &str, before: &Names, after: &Names) -> CommandResult {
-        if !Fan::all().any(|fan| loses_pump_name(fan, None, before, after)) {
-            return Ok(());
-        }
-        for fan in Fan::all() {
-            let marks = self.marks(serial, fan);
-            if marks
-                .into_iter()
-                .any(|mark| loses_pump_name(fan, mark, before, after))
-            {
-                return Err(format!(
-                    "{} is a pump by its name in Coldplate, and the new name would make it a fan; \
-                     nothing was changed. Add --force to rename it anyway",
-                    named(fan, before)
-                )
-                .into());
-            }
-        }
-        Ok(())
     }
 
     pub(crate) fn check_on(
@@ -528,29 +502,5 @@ pub(crate) mod tests {
         .unwrap_err()
         .to_string();
         assert!(unread.contains("--force"), "{unread}");
-    }
-
-    #[test]
-    fn a_new_name_takes_no_fan_out_of_the_pumps_without_force() {
-        let fan = |number| Fan::from_number(number).unwrap();
-        let mut before = blank_names();
-        before.set(NameSlot::Fan(fan(3)), "Pump").unwrap();
-        let rename = |text: &str| {
-            let mut after = before.clone();
-            after.set(NameSlot::Fan(fan(3)), text).unwrap();
-            after
-        };
-        let check = |pumps: &Pumps, text: &str| {
-            pumps
-                .check_names("12345-00042", &before, &rename(text))
-                .map_err(|error| error.to_string())
-        };
-        let freed = "[pump_outputs.\"12345-00042\"]\nfan3 = false\n";
-        let other = "[pump_outputs.\"12345-00043\"]\nfan3 = true\n";
-
-        check(&Pumps::default(), "Rear fan").unwrap_err();
-        check(&pumps_from(&[other]), "Rear fan").unwrap_err();
-        check(&pumps_from(&[freed, other]), "Rear fan").unwrap_err();
-        check(&pumps_from(&[freed]), "Rear fan").unwrap();
     }
 }

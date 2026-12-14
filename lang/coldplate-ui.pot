@@ -8699,6 +8699,11 @@ msgstr ""
 msgid "Nothing written. Read the device again."
 msgstr ""
 
+#. error printed by coldplatectl set and name when no service runs
+#: crates/coldplatectl/src/octo.rs
+msgid "Nothing written: OCTO changes go through the Coldplate service, and it is not running. Start it with the window, or make the change in the window."
+msgstr ""
+
 #. error printed by coldplatectl quadro set, curve and name when no service runs
 #: crates/coldplatectl/src/quadro/service.rs
 msgid "Nothing written: QUADRO changes go through the Coldplate service, and it is not running. Start it with the window, or make the change in the window."

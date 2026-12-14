@@ -138,17 +138,12 @@ enum Command {
         filter: Option<String>,
     },
     #[command(
-        about = "Change settings, for example: fan8.mode=power-preset fan8.power=25",
-        long_about = "Change settings, for example: fan8.mode=power-preset fan8.power=25\n\nSetting profile=N changes only the number. Use the Profiles page to load the stored settings."
+        about = "Change settings through the Coldplate service, for example: fan8.mode=power-preset fan8.power=25",
+        long_about = "Change settings through the Coldplate service, for example: fan8.mode=power-preset fan8.power=25\n\nThe service keeps a copy of the settings it replaces and saves the change. Setting profile=N changes only the number. Use the Profiles page to load the stored settings."
     )]
     Set {
         #[arg(required = true, value_name = "NAME=VALUE")]
         changes: Vec<String>,
-        #[arg(
-            long,
-            help = "Do not make the device keep the change across a power loss; refused while the Coldplate service runs"
-        )]
-        no_save: bool,
         #[arg(long, help = "Change fans that Coldplate takes for pumps too")]
         force: bool,
         #[arg(
@@ -156,31 +151,13 @@ enum Command {
             help = "Write alarm settings that would act on the signal output at once"
         )]
         alarm_now: bool,
-        #[arg(
-            long,
-            help = "Write without first keeping a copy of the settings read from the device in Coldplate's folder"
-        )]
-        no_keep: bool,
     },
-    #[command(about = "Change stored names, for example: fan8=\"Rear fan\"")]
+    #[command(
+        about = "Change stored names through the Coldplate service, for example: fan8=\"Rear fan\""
+    )]
     Name {
         #[arg(required = true, value_name = "SLOT=TEXT")]
         names: Vec<String>,
-        #[arg(
-            long,
-            help = "Do not make the device keep the names across a power loss; refused while the Coldplate service runs"
-        )]
-        no_save: bool,
-        #[arg(
-            long,
-            help = "With the service stopped, let a new name take a fan out of what Coldplate takes for pumps"
-        )]
-        force: bool,
-        #[arg(
-            long,
-            help = "Write without first keeping a copy of the names read from the device in Coldplate's folder"
-        )]
-        no_keep: bool,
     },
     #[command(
         about = "Show how a saved settings report differs from the OCTO, or from another saved report"
@@ -620,17 +597,10 @@ fn main() -> ExitCode {
         Command::Get { filter } => get(filter.as_deref()),
         Command::Set {
             changes,
-            no_save,
             force,
             alarm_now,
-            no_keep,
-        } => set(&changes, !no_save, force, alarm_now, Keep::unless(no_keep)),
-        Command::Name {
-            names,
-            no_save,
-            force,
-            no_keep,
-        } => name(&names, !no_save, force, Keep::unless(no_keep)),
+        } => set(&changes, force, alarm_now),
+        Command::Name { names } => name(&names),
         Command::Diff { file, other } => diff(&file, other.as_deref()),
         Command::Restore {
             file,

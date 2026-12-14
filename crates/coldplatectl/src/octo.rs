@@ -433,13 +433,7 @@ pub(crate) fn warn_flow_source() {
     );
 }
 
-pub(crate) fn set(
-    changes: &[String],
-    save: bool,
-    force: bool,
-    alarm_now: bool,
-    keep: Keep,
-) -> CommandResult {
+pub(crate) fn set(changes: &[String], force: bool, alarm_now: bool) -> CommandResult {
     let mut wanted = Vec::new();
     for change in changes {
         let (key, value) = change
@@ -459,39 +453,18 @@ pub(crate) fn set(
     }
 
     let pumps = Pumps::read(force, &engine_files(force)?)?;
-    if let Some(mut service) = service()? {
-        saved_by_service(save)?;
-        return set_through(&mut service, &wanted, pumps.as_ref(), alarm_now);
-    }
-    let (mut device, mut guard) = OctoGuard::open(Access::ReadWrite)?;
-    let before = device.read_settings()?;
-    let Some(after) = changed(&before, &wanted)? else {
-        return Ok(());
-    };
-    if let Some(pumps) = &pumps {
-        pumps.check_on(
-            &device,
-            guard.target.serial(),
-            &before,
-            &touched(&before, &after),
-        )?;
-    }
-    check_alarms(&before, &after, alarm_now, || {
-        Ok(guard.read(&mut device, STATUS_TIMEOUT)?)
-    })?;
-    check_direct_alarm(&mut device, &mut guard)?;
-    keep_before_write(keep, "octo", device.path(), before.as_report(), false)?;
-    guard.before_write(&mut device)?;
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "OCTO settings from set, without a service"
-    )]
-    device.write_settings(&after)?;
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the save after the write of set, after the unfinished-alarm check, between two checks of the OCTO and the settings written; none with --no-save"
-    )]
-    finish_write(&mut device, &mut guard, &after, save)
+    let mut service = required()?;
+    set_through(&mut service, &wanted, pumps.as_ref(), alarm_now)
+}
+
+fn required() -> Result<crate::through::Socket, Box<dyn Error>> {
+    service()?.ok_or_else(|| {
+        // i18n: error printed by coldplatectl set and name when no service runs
+        tr(
+            "Nothing written: OCTO changes go through the Coldplate service, and it is not running. Start it with the window, or make the change in the window.",
+        )
+        .into()
+    })
 }
 
 fn changed(
@@ -554,7 +527,7 @@ pub(crate) fn retry_save() -> CommandResult {
     print("Save sent for the current settings and names.\n")
 }
 
-pub(crate) fn name(names: &[String], save: bool, force: bool, keep: Keep) -> CommandResult {
+pub(crate) fn name(names: &[String]) -> CommandResult {
     let mut wanted = Vec::new();
     for entry in names {
         let (key, text) = entry.split_once('=').ok_or_else(|| {
@@ -564,77 +537,20 @@ pub(crate) fn name(names: &[String], save: bool, force: bool, keep: Keep) -> Com
         wanted.push((key.parse::<NameSlot>()?, text));
     }
 
-    if let Some(mut service) = service()? {
-        saved_by_service(save)?;
-        let (review, _, names) = service.reviewed()?;
-        if renamed(&names, &wanted)?.is_none() {
-            return Ok(());
-        }
-        let changes = wanted
-            .into_iter()
-            .map(|(slot, name)| (slot.to_string(), name.to_owned()))
-            .collect();
-        service.ask(&Request::ApplyOcto {
-            review: Box::new(review),
-            change: Change::Rename { changes },
-        })?;
-        return written_by_service();
-    }
-    let pumps = Pumps::read(force, &engine_files(force)?)?;
-    let (mut device, mut guard) = OctoGuard::open(Access::ReadWrite)?;
-    let before = device.read_names()?;
-    let Some(after) = renamed(&before, &wanted)? else {
+    let mut service = required()?;
+    let (review, _, names) = service.reviewed()?;
+    if renamed(&names, &wanted)?.is_none() {
         return Ok(());
-    };
-    if let Some(pumps) = &pumps {
-        pumps.check_names(guard.target.serial(), &before, &after)?;
     }
-    check_direct_alarm(&mut device, &mut guard)?;
-    keep_before_write(keep, "octo", device.path(), before.as_report(), true)?;
-    guard.before_write(&mut device)?;
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "OCTO names from name, without a service"
-    )]
-    let written = device.write_names(&after);
-    if let Err(error) = written {
-        let settings = device.read_settings();
-        let names = device.read_names();
-        let result = match names {
-            Ok(names) if names == before => "The previous names are still on the OCTO.",
-            Ok(names) if names == after => {
-                "The requested names are on the OCTO but have not been saved."
-            }
-            _ => "The names on the OCTO are uncertain.",
-        };
-        let check = if settings.is_ok() {
-            ""
-        } else {
-            " Settings could not be read."
-        };
-        return Err(
-            format!("{error}. {result}{check} Check the device before another write.").into(),
-        );
-    }
-    if !save {
-        return print("Written and read back. Not saved: a power loss will undo this.\n");
-    }
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the save that follows an OCTO names write"
-    )]
-    let saved = guard.save(&mut device);
-    if let Err(error) = saved {
-        let settings = device.read_settings();
-        let names = device.read_names();
-        let check = if settings.is_ok() && names.as_ref().is_ok_and(|names| names == &after) {
-            "The OCTO holds the requested names. They may be lost at power off."
-        } else {
-            "Check the settings and names before writing again."
-        };
-        return Err(format!("The save was not confirmed. {check} {error}").into());
-    }
-    print("Names written and read back. Save sent.\n")
+    let changes = wanted
+        .into_iter()
+        .map(|(slot, name)| (slot.to_string(), name.to_owned()))
+        .collect();
+    service.ask(&Request::ApplyOcto {
+        review: Box::new(review),
+        change: Change::Rename { changes },
+    })?;
+    written_by_service()
 }
 
 fn renamed(before: &Names, wanted: &[(NameSlot, &str)]) -> Result<Option<Names>, Box<dyn Error>> {
