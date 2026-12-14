@@ -322,6 +322,7 @@ pub(super) fn change(serial: Option<&str>, command: Command) -> CommandResult {
                     read: 1,
                     lighting: Lighting::from(&change.settings),
                 }),
+                Page::Pump => unreachable!(),
             };
             (edit, apply)
         }

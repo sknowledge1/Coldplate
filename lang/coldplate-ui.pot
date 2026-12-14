@@ -9020,7 +9020,7 @@ msgid "Only brightness is available until a controller is assigned to an output 
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
-msgid "Only editable fields can change. The pump keeps its fan temperature source, timing and flags."
+msgid "Only editable fields can change. The pump keeps its temperature sources, timing and flags."
 msgstr ""
 
 #: crates/coldplate-ui/src/choice.rs
@@ -10251,6 +10251,7 @@ msgstr ""
 msgid "Pulses per litre"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/aquastream.slint
@@ -11147,6 +11148,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Restore the coolant offset under Sensors, the fan controller under Fan and the lighting under RGBpx. Pump control and alarms stay as read."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Restore the coolant offset under Sensors, the pump controller under Pump, the fan controller under Fan and the lighting under RGBpx. Alarms stay as read."
 msgstr ""
 
 #: crates/coldplatectl/src/quadro/backup.rs
@@ -13708,6 +13713,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/d5next/backup.rs
 msgid "The backup uses a different fan temperature source. Check the fan settings on this pump."
+msgstr ""
+
+#: crates/coldplate-ipc/src/d5next/backup.rs
+msgid "The backup uses a different pump temperature source. Check the pump settings."
 msgstr ""
 
 #: crates/coldplate-ui/ui/system-page.slint
@@ -16627,6 +16636,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Update the Coldplate service to restore QUADRO JSON backups."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
+msgid "Update the Coldplate service to restore the pump settings."
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint

@@ -198,7 +198,7 @@ fn pump(text: &str, data: &[u8], before: &[u8]) {
             ..Default::default()
         };
         let state = Snapshot::new(&status, &current);
-        for page in [Page::Sensors, Page::Fan, Page::Rgbpx] {
+        for page in [Page::Sensors, Page::Pump, Page::Fan, Page::Rgbpx] {
             let _ = file.preview(&state, page);
         }
     }

@@ -1526,7 +1526,8 @@ export component OtherDevicePage inherits Rectangle {
                 text: @tr("Choose Sensors to adjust temperature offsets or RGBpx to change the lighting. For the command line, use coldplatectl farbwerk360 --serial NUMBER.");
             }
             if root.device.d5next && App.service-connected: Label {
-                text: @tr("Restore the coolant offset under Sensors, the fan controller under Fan and the lighting under RGBpx. Pump control and alarms stay as read.");
+                text: App.can-edit-d5-pump ? @tr("Restore the coolant offset under Sensors, the pump controller under Pump, the fan controller under Fan and the lighting under RGBpx. Alarms stay as read.")
+                    : @tr("Restore the coolant offset under Sensors, the fan controller under Fan and the lighting under RGBpx. Pump control and alarms stay as read.");
             }
             if !root.device.quadro && !root.device.highflow && !root.device.farbwerk && !(root.device.d5next && App.service-connected) && !(root.device.leakshield && App.service-connected && App.leak-readings.ready): Label {
                 text: root.device.ampinel && root.device.kind == "" ? @tr("Update and restart the Coldplate service to read the AMPINEL over USB.")
