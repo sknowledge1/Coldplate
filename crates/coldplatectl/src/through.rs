@@ -4,13 +4,14 @@ use std::io::{self, BufRead, BufReader};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use coldplate_i18n::{tr, trf};
 use coldplate_ipc::values::{self, Source, ValueInfo};
 use coldplate_ipc::{
-    APP_ID, DeviceInfo, Event, GlobalProfiles, HostSensorInfo, InputValue, OCTO_SOUND_INPUTS_SINCE,
-    OCTO_SOUND_SINCE, Request, Sample, SoundSource, SpeedScaleAction, hex, write_message,
+    APP_ID, DeviceInfo, Event, GlobalProfileStatus, GlobalProfiles, HostSensorInfo, InputValue,
+    OCTO_SOUND_INPUTS_SINCE, OCTO_SOUND_SINCE, Request, Sample, SoundSource, SpeedScaleAction, hex,
+    write_message,
 };
 use coldplate_proto::octo::{LedController, Names, Setting, Settings, Status};
 
@@ -51,7 +52,6 @@ struct Seen {
     problem: Option<String>,
     names: Option<Names>,
     description: String,
-    profiles: Option<(GlobalProfiles, u8)>,
     inputs: Option<Vec<InputValue>>,
 }
 
@@ -76,7 +76,6 @@ impl Seen {
                     hex::decode(&report).and_then(|report| Names::from_report(&report).ok());
             }
             Event::DeviceDescription { description } => self.description = description,
-            Event::GlobalProfiles { profiles, active } => self.profiles = Some((profiles, active)),
             Event::Inputs { inputs } => self.inputs = Some(inputs),
             Event::History { samples } => return Ok(samples.into_iter().last()),
             Event::Sample(sample) => return Ok(Some(sample)),
@@ -138,27 +137,59 @@ pub fn profile(number: Option<u8>) -> CommandResult {
         })?;
         // i18n: printed by coldplatectl profile; {0} is the number of a global profile
         let line = trf("Global profile {0} is the active one now.", &[&profile]);
-        return print(&format!("{line}\n"));
-    }
-    write_message(&mut service.writer, &Request::Subscribe)?;
-    let mut seen = Seen::default();
-    until(&mut service, &mut seen, |seen, _| seen.profiles.is_some())?;
-    let Some((profiles, active)) = seen.profiles else {
+        print(&format!("{line}\n"))?;
+        let limit = Duration::from_secs(1);
+        if service
+            .reader
+            .get_ref()
+            .set_read_timeout(Some(limit))
+            .is_ok()
+            && let Ok((_, active, status)) = profile_info(&mut service, limit)
+            && active == profile
+            && let Some(message) = status.notice(active)
+        {
+            print(&format!("{message}\n"))?;
+        }
         return Ok(());
-    };
-    let chosen = active
+    }
+    let (profiles, active, status) = profile_info(&mut service, SERVICE_TIMEOUT)?;
+    let mut text = String::new();
+    if let Some(chosen) = active
         .checked_sub(1)
-        .and_then(|place| profiles.profiles.get(usize::from(place)));
-    let mut text = match chosen {
-        Some(chosen) => format!("{active} {}\n", chosen.name),
-        // i18n: printed by coldplatectl profile
-        None => format!("{}\n", tr("No global profile is active.")),
-    };
+        .and_then(|place| profiles.profiles.get(usize::from(place)))
+    {
+        writeln!(text, "{active} {}", chosen.name)?;
+    }
+    if let Some(message) = status.notice(active) {
+        writeln!(text, "{message}")?;
+    }
+    if status.disabled {
+        writeln!(text, "{}", tr("The global profiles are switched off."))?;
+    }
     if profiles.automatic {
         // i18n: printed by coldplatectl profile, after the active global profile
         writeln!(text, "{}", tr("The rules choose the global profile."))?;
     }
     print(&text)
+}
+
+fn profile_info(
+    service: &mut Socket,
+    timeout: Duration,
+) -> Result<(GlobalProfiles, u8, GlobalProfileStatus), Box<dyn Error>> {
+    write_message(&mut service.writer, &Request::Subscribe)?;
+    let deadline = Instant::now() + timeout;
+    loop {
+        match service.next(deadline)? {
+            Event::GlobalProfiles {
+                profiles,
+                active,
+                status,
+            } => return Ok((profiles, active, status)),
+            Event::Failed { message } => return Err(refusal(&message)),
+            _ => {}
+        }
+    }
 }
 
 pub fn input(wanted: &str) -> CommandResult {

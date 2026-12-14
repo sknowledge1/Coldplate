@@ -170,7 +170,9 @@ impl Seen {
                 self.profile_names.clone_from(names);
                 &["profiles"]
             }
-            Event::GlobalProfiles { profiles, active } => {
+            Event::GlobalProfiles {
+                profiles, active, ..
+            } => {
                 self.global = Some((profiles.clone(), *active));
                 &["global"]
             }

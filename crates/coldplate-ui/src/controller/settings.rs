@@ -976,6 +976,11 @@ impl Controller {
         sync(&self.play.profile_rows, rows);
         play.set_active_profile(i32::from(self.play.active_profile));
         play.set_profiles_automatic(profiles.automatic);
+        let notice = self
+            .play
+            .profile_status
+            .and_then(|status| status.notice(self.play.active_profile));
+        play.set_profile_status(notice.unwrap_or_default().into());
 
         let names: Vec<String> = profiles
             .profiles

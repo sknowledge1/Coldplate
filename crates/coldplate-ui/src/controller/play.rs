@@ -3,8 +3,9 @@ use std::rc::Rc;
 use coldplate_ipc::graph::{Block, Graph, Group, Input, Kind, Missing, Rounding};
 use coldplate_ipc::i18n::{tr, tr_static, trc, trc_static, trf};
 use coldplate_ipc::{
-    AccountKind, Accounts, Action, Category, ControlKind, GlobalProfiles, Hotkey, InputControl,
-    InputValue, OutputAction, Payload, Power, Press, Request, ServiceSettings, Unit, VirtualSensor,
+    AccountKind, Accounts, Action, Category, ControlKind, GlobalProfileStatus, GlobalProfiles,
+    Hotkey, InputControl, InputValue, OutputAction, Payload, Power, Press, Request,
+    ServiceSettings, Unit, VirtualSensor,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -122,6 +123,7 @@ pub(super) struct PlayState {
     pub(super) actions: Vec<OutputAction>,
     pub(super) profiles: GlobalProfiles,
     pub(super) active_profile: u8,
+    pub(super) profile_status: Option<GlobalProfileStatus>,
     pub(super) hotkeys: Vec<Hotkey>,
     pub(super) hotkeys_bound: bool,
     pub(super) rules_met: Vec<Option<bool>>,
@@ -288,6 +290,7 @@ impl PlayState {
             actions: Vec::new(),
             profiles: GlobalProfiles::default(),
             active_profile: 0,
+            profile_status: None,
             hotkeys: Vec::new(),
             hotkeys_bound: false,
             rules_met: Vec::new(),
@@ -479,11 +482,19 @@ impl Controller {
         }
     }
 
-    pub(super) fn global_profiles_arrived(&mut self, profiles: GlobalProfiles, active: u8) {
-        self.play.confirmed.profiles.clone_from(&profiles);
-        self.play.profiles = profiles;
-        self.refresh_home_assistant();
+    pub(super) fn global_profiles_arrived(
+        &mut self,
+        profiles: GlobalProfiles,
+        active: u8,
+        status: GlobalProfileStatus,
+    ) {
+        if self.play.profile_status.is_none() || self.play.confirmed.profiles != profiles {
+            self.play.confirmed.profiles.clone_from(&profiles);
+            self.play.profiles = profiles;
+            self.refresh_home_assistant();
+        }
         self.play.active_profile = active;
+        self.play.profile_status = Some(status);
         self.refresh_profiles_page();
         self.refresh_hotkeys();
     }

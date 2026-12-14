@@ -989,6 +989,8 @@ impl Controller {
                 self.set_service_connected(true);
             }
             Incoming::Disconnected => {
+                self.play.profile_status = None;
+                self.play.active_profile = 0;
                 self.state_recovery = None;
                 self.service_takes_page_values(false);
                 self.home_assistant_offered(false);
@@ -1503,8 +1505,12 @@ impl Controller {
                 actions,
                 waiting,
             } => self.blocks_arrived(sensors, actions, waiting),
-            Event::GlobalProfiles { profiles, active } => {
-                self.global_profiles_arrived(profiles, active);
+            Event::GlobalProfiles {
+                profiles,
+                active,
+                status,
+            } => {
+                self.global_profiles_arrived(profiles, active, status);
             }
             Event::Rules { met } => self.rules_arrived(met),
             Event::ShowPage { page, desktop } => self.show_page_asked(&page, desktop),
