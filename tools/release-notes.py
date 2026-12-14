@@ -30,18 +30,22 @@ def entry(version):
 
 def downloads(version):
     numbers = tuple(int(part) for part in re.match(r"(\d+)\.(\d+)\.(\d+)", version).groups())
+    named = numbers > (0, 6, 1)
+    image = f"Coldplate-{version}-x86_64.AppImage" if named else "Coldplate-x86_64.AppImage"
+    flatpak = f"Coldplate-{version}.flatpak" if named else "Coldplate.flatpak"
+    sums = f"Coldplate-{version}-SHA256SUMS" if named else "SHA256SUMS"
     lines = [
-        "- `Coldplate-x86_64.AppImage`: make it executable and run it; `--install-udev-rule` allows access to the device once."
+        f"- `{image}`: make it executable and run it; `--install-udev-rule` allows access to the device once."
         + (" It updates itself." if numbers >= (0, 1, 2) else ""),
-        "- `Coldplate.flatpak`: `flatpak install --user Coldplate.flatpak`.",
+        f"- `{flatpak}`: `flatpak install --user {flatpak}`.",
     ]
     if numbers >= (0, 1, 2):
-        lines.append("- `Coldplate-x86_64.AppImage.zsync`: for AppImageUpdate.")
+        lines.append(f"- `{image}.zsync`: for AppImageUpdate.")
     if numbers > (0, 3, 1):
-        lines.append("- `Coldplate-x86_64.AppImage.cdx.json`: what the AppImage is built from, as a CycloneDX SBOM.")
-    lines.append("- `SHA256SUMS`: checksums.")
+        lines.append(f"- `{image}.cdx.json`: what the AppImage is built from, as a CycloneDX SBOM.")
+    lines.append(f"- `{sums}`: checksums.")
     if numbers > (0, 2, 0):
-        lines.append("- `SHA256SUMS.minisig`: their signature, for the key in `packaging/release-key.pub`.")
+        lines.append(f"- `{sums}.minisig`: their signature, for the key in `packaging/release-key.pub`.")
     return "\n".join(lines)
 
 

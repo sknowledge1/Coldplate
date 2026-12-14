@@ -1,6 +1,6 @@
 use coldplate_ipc::Unit;
 use coldplate_ipc::i18n::tr;
-use coldplate_ipc::leakshield::{Input, Sources, Values};
+use coldplate_ipc::leakshield::{GENERIC_MPS, Input, Sources, Values};
 use coldplate_ipc::quadro::{Feed, Feeds, Target};
 use coldplate_proto::quadro::{SoftwareSensor, SoftwareValues, Temperature};
 use coldplate_proto::{aquastream, aquastream_xt, d5next, devices, highflow, highflow_usb, quadro};
@@ -149,7 +149,7 @@ impl Session {
             let model = if product == highflow_usb::USB_PRODUCT_ID {
                 match highflow_usb::flow_meter_name(&device.name) {
                     Some(meter) => meter,
-                    None if highflow_usb::is_generic_mps(&device.name) => "MPS",
+                    None if highflow_usb::is_generic_mps(&device.name) => GENERIC_MPS,
                     None => continue,
                 }
             } else if let Some(known) = devices::lookup(product) {
@@ -185,7 +185,7 @@ impl Session {
                     aquastream_xt::USB_PRODUCT_ID => {
                         usb(&Source::aquastream_xt(serial), "pump/speed", true);
                     }
-                    highflow_usb::USB_PRODUCT_ID if model != "MPS" => {
+                    highflow_usb::USB_PRODUCT_ID if model != GENERIC_MPS => {
                         usb(&Source::highflow_usb(serial), "flow", false);
                     }
                     _ => {}

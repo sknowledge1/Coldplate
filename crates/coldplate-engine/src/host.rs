@@ -307,7 +307,8 @@ const IN_OWN_UNITS: [(&str, &str, &str, Unit, i64, i64); 6] = [
     ),
 ];
 const ERRNO_AS_U32: std::ops::RangeInclusive<i64> = (1 << 32) - 4095..=(1 << 32) - 1;
-const TEMPERATURES_READ_UNSIGNED: [&str; 9] = [
+const TEMPERATURES_READ_UNSIGNED: [&str; 10] = [
+    "ampinel",
     "d5next",
     "farbwerk",
     "farbwerk360",

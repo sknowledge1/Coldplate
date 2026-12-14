@@ -2,8 +2,10 @@ use std::error::Error;
 use std::fmt::Write as _;
 
 use coldplate_device::hidraw::Found;
-use coldplate_ipc::highflow::{self, AlarmReview, Section};
-use coldplate_proto::highflow::{Alarm, Names, Setting, Settings, Status, alarms_firing_at_once};
+use coldplate_ipc::highflow::{self, AlarmReview, AlarmSample, Section};
+use coldplate_proto::highflow::{
+    Alarm, Difference, Names, Setting, Settings, Status, alarms_firing_at_once,
+};
 
 use super::{
     CommandResult, DriverPwm, HighFlow, Keep, SAVE_DELAY, STATUS_TIMEOUT, UNTESTED,
@@ -22,7 +24,7 @@ pub(super) fn wiring(review: AlarmReview) -> &'static str {
     }
 }
 
-pub(super) fn standby_summary(after: &Settings, status: &Status) -> String {
+pub(super) fn standby_summary(after: &Settings, samples: &[AlarmSample; 4]) -> String {
     let mut text = String::from("Standby and alarm actions after this change:\n");
     for setting in Setting::all() {
         if highflow::section(setting) == Some(Section::Standby) {
@@ -44,7 +46,7 @@ pub(super) fn standby_summary(after: &Settings, status: &Status) -> String {
         };
         let _ = writeln!(text, "  {setting} = {value}");
     }
-    for (alarm, sample) in Alarm::ALL.into_iter().zip(highflow::samples(status)) {
+    for (alarm, sample) in Alarm::ALL.into_iter().zip(samples) {
         let switch = Setting::Alarm(alarm);
         if after.get(switch) == 0 {
             let _ = writeln!(text, "  {switch} = off");
@@ -80,27 +82,12 @@ pub(super) fn standby_review(
     force: bool,
 ) -> CommandResult {
     highflow::check_limits(before, after)?;
-    print(&standby_summary(after, status))?;
+    print(&standby_summary(after, &highflow::samples(status)))?;
     if let Some(review) = highflow::alarm_review(before, after) {
         print(wiring(review))?;
     }
     for risk in before.risks(after) {
         print(&wrapped(&format!("WARNING: {risk}")))?;
-    }
-    if after.get(Setting::Alarm(Alarm::Flow)) != 0
-        && before.differences(after).iter().any(|d| {
-            matches!(
-                d.setting,
-                Setting::Coolant
-                    | Setting::Connector
-                    | Setting::CalibrationRate(_)
-                    | Setting::CalibrationCorrection(_)
-            )
-        })
-    {
-        print(
-            "WARNING: changing flow calibration at the same time can affect the alarm. Coldplate cannot predict the new flow.\n",
-        )?;
     }
     print_readings(before, after, status)?;
     if !force {
@@ -114,6 +101,15 @@ fn print_readings(before: &Settings, after: &Settings, status: &Status) -> Comma
         print(&wrapped(&format!("WARNING: {risk}")))?;
     }
     Ok(())
+}
+
+pub(super) fn rechecks(differences: &[Difference]) -> bool {
+    differences.iter().any(|d| {
+        matches!(
+            highflow::section(d.setting),
+            Some(Section::Calibration | Section::Standby | Section::Aquabus | Section::UsbCurrent)
+        )
+    })
 }
 
 pub(super) struct Review<'a> {
@@ -157,14 +153,10 @@ impl<'a> Review<'a> {
         force: bool,
         save: bool,
     ) -> CommandResult {
-        let verify = before.differences(after).iter().any(|d| {
-            matches!(
-                highflow::section(d.setting),
-                Some(Section::Standby | Section::Aquabus | Section::UsbCurrent)
-            )
-        });
+        highflow::check_flow_calibration(before, after)?;
+        let verify = rechecks(&before.differences(after));
         let sensitive = before.standby_affects_alarms(after);
-        if sensitive {
+        let reviewed = if sensitive {
             standby_review(before, after, &self.status, force)?;
             if !force {
                 return Err(
@@ -172,21 +164,24 @@ impl<'a> Review<'a> {
                         .into(),
                 );
             }
+            alarms_firing_at_once(before, after, &self.status)
         } else {
-            check_risks(device, before, after, force)?;
-        }
+            check_risks(device, before, after, force)?
+        };
         print(UNTESTED)?;
         before_write_notice(device.path(), DriverPwm::Apart)?;
         keep_before_write(keep, "highflow", device.path(), before.as_report(), false)?;
         if verify {
             let live = self.verify(device, before, None)?;
-            if sensitive
-                && alarms_firing_at_once(before, after, &live)
-                    != alarms_firing_at_once(before, after, &self.status)
-            {
+            let risks = alarms_firing_at_once(before, after, &live);
+            if !risks.is_empty() && risks != reviewed {
                 print_readings(before, after, &live)?;
+                if !force {
+                    return Err("nothing written. Add --force to write it anyway".into());
+                }
             }
         }
+        super::direct_notice()?;
         device.write_settings(after)?;
         if verify {
             self.finish(device, after, None, save)

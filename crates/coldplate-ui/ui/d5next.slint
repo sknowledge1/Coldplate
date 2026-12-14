@@ -432,6 +432,109 @@ component FanEditor inherits VerticalLayout {
     }
 }
 
+component CoolantAlarmLimit inherits Panel {
+    property <D5Setup> setup: App.d5-setup;
+    property <bool> ready: root.setup.firmware > 0 && !root.setup.reading && App.can-limit-d5 && root.setup.has-alarms;
+    title: @tr("Coolant Alarm Limit");
+
+    pure function shown(value: int) -> string {
+        return "\{(Units.temperature(value) / 100).to-fixed(2)} \{Units.temperature-unit}";
+    }
+
+    if !App.can-limit-d5: Note { text: @tr("Update the Coldplate service to change the coolant alarm limit."); }
+    if root.setup.limit-unsure: Note {
+        color: Theme.warning;
+        // i18n: {0} is the coolant alarm limit before an unconfirmed change, {1} the limit sent; both temperatures with their unit
+        text: @tr("Before this change the limit was {0}. If the pump shows {1} after Read Again, choose Use Previous to return to {0}.", root.shown(root.setup.limit), root.shown(root.setup.limit-draft));
+    }
+    if root.ready && !root.setup.limit-review: HorizontalLayout {
+        spacing: 8px;
+        Note { text: @tr("New limit"); }
+        NumberField {
+            width: 94px;
+            label: @tr("New limit");
+            unit: Units.temperature-unit;
+            value: Units.temperature(root.setup.limit-draft);
+            step-enabled: root.setup.limit-draft >= 500 && root.setup.limit-draft <= 5000;
+            minimum: Units.temperature(500);
+            maximum: Units.temperature(5000);
+            scale: 100;
+            decimals: 2;
+            step: 50;
+            refuse-outside: true;
+            edited(value) => { App.draft-d5-limit(Units.celsius(value)); }
+        }
+        // i18n: {0} and {1} are temperatures with their unit, the range allowed for a new coolant alarm limit
+        Note { text: @tr("coolant alarm limit" => "{0} to {1}", root.shown(500), root.shown(5000)); color: Theme.text-dim; }
+        Rectangle { horizontal-stretch: 1; }
+        Button {
+            text: @tr("Review Change");
+            enabled: root.setup.limit-draft != root.setup.limit && root.setup.limit-warning == "";
+            clicked => { App.review-d5-limit(true); }
+        }
+    }
+    if root.ready && !root.setup.limit-review && (root.setup.has-limit-previous || root.setup.has-limit-original): HorizontalLayout {
+        spacing: 8px;
+        if root.setup.has-limit-previous: Button {
+            text: @tr("Use Previous ({})", root.shown(root.setup.limit-previous));
+            enabled: root.setup.limit-source != 1;
+            clicked => { App.recall-d5-limit(false); }
+        }
+        if root.setup.has-limit-original: Button {
+            text: @tr("Use Original ({})", root.shown(root.setup.limit-original));
+            enabled: root.setup.limit-source != 2 && root.setup.limit-original != root.setup.limit;
+            clicked => { App.recall-d5-limit(true); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    if root.ready && root.setup.saved: Note {
+        text: @tr("Alarm limit saved and read back. Check cooling. To undo, choose the previous limit and review the change.");
+    }
+    if root.ready && root.setup.limit-warning != "": Note { color: Theme.warning; text: root.setup.limit-warning; }
+    if root.setup.firmware > 0 && !root.setup.reading && App.can-limit-d5 && !root.setup.has-alarms: Note {
+        color: Theme.warning;
+        text: @tr("The D5 NEXT did not report its alarm state. Read the pump again before changing the limit.");
+    }
+    if root.ready && root.setup.limit-review: Note {
+        text: @tr("Change the coolant alarm limit from {0} to {1}? Coldplate will back up the settings first.", root.shown(root.setup.limit), root.shown(root.setup.limit-draft));
+    }
+    if root.ready && root.setup.limit-review && root.setup.limit-source == 1: Note {
+        text: @tr("This restores the limit the pump stored before the last change.");
+    }
+    if root.ready && root.setup.limit-review && root.setup.limit-source == 2: Note {
+        text: @tr("This restores the limit from before Coldplate first changed any setting on this pump and firmware.");
+    }
+    if root.ready && root.setup.limit-review: Note {
+        text: App.demo ? @tr("Only this simulated D5 NEXT will change.")
+            : @tr("The alarm choices, pump and fan control stay as set. Stop other programs that change this pump first.");
+    }
+    if root.ready && root.setup.limit-review && root.setup.limit-draft > 5000: Note {
+        color: Theme.warning;
+        // i18n: {0} is a temperature with its unit, the top of the coolant's rated range
+        text: @tr("This limit exceeds the rated maximum coolant temperature of {0}.", root.shown(5000));
+    }
+    if root.ready && root.setup.limit-review: Note {
+        color: Theme.warning;
+        text: @tr("Raising the limit can delay a coolant alarm. Check cooling after saving.");
+    }
+    if root.ready && !App.demo: Note {
+        color: Theme.text-dim;
+        text: @tr("Changing the alarm limit is untested on real hardware.") + "  https://github.com/sknowledge1/Coldplate/issues/60";
+    }
+    if root.ready && root.setup.limit-review: HorizontalLayout {
+        spacing: 8px;
+        Rectangle { horizontal-stretch: 1; }
+        Button {
+            text: @tr("Cancel");
+            clicked => { App.review-d5-limit(false); }
+        }
+        Button {
+            text: @tr("Save to Pump");
+            clicked => { App.save-d5-limit(); }
+        }
+    }
+}
+
 component AlarmBit inherits Reading {
     in property <int> bit;
     in property <string> name;
@@ -461,12 +564,13 @@ export component PumpSettingsPage inherits VerticalLayout {
                 text: !App.can-read-d5 ? @tr("Update the Coldplate service to read the D5 NEXT settings.")
                     : root.setup.problem != "" ? root.setup.problem
                     : root.setup.saving && root.lighting ? @tr("Saving the lighting settings and reading them back…")
+                    : root.setup.saving && root.alarms ? @tr("Saving the alarm limit and reading it back…")
                     : root.setup.saving ? @tr("Saving the fan settings and reading them back…")
                     : root.setup.firmware == 0 ? @tr("Reading the D5 NEXT settings…")
-                    : root.editable ? @tr("D5 NEXT {0} · Firmware {1}", root.serial, root.setup.firmware) + " " + root.setup.firmware-note
+                    : root.editable || (root.alarms && App.can-limit-d5) ? @tr("D5 NEXT {0} · Firmware {1}", root.serial, root.setup.firmware) + " " + root.setup.firmware-note
                     : @tr("D5 NEXT {0} · Firmware {1} · Read only", root.serial, root.setup.firmware);
             }
-            if App.can-read-d5 && !root.setup.review && !root.setup.lights-changed && root.setup.fan-changes.length == 0: Button {
+            if App.can-read-d5 && !root.setup.review && !root.setup.limit-review && !root.setup.lights-changed && root.setup.fan-changes.length == 0: Button {
                 text: @tr("Read Again");
                 enabled: !root.setup.reading;
                 clicked => { App.read-d5(); }
@@ -481,7 +585,7 @@ export component PumpSettingsPage inherits VerticalLayout {
                 : (root.lighting ? @tr("Lighting is untested on real hardware.") : @tr("Fan control is untested on real hardware.")) + "  https://github.com/sknowledge1/Coldplate/issues/60";
             color: Theme.text-dim;
         }
-        if root.setup.saved: Note { text: root.lighting ? @tr("Lighting saved and read back.") : @tr("Fan settings saved and read back."); }
+        if root.setup.saved && !root.alarms: Note { text: root.lighting ? @tr("Lighting saved and read back.") : @tr("Fan settings saved and read back."); }
     }
     if root.lighting && root.setup.firmware > 0 && !root.setup.saving: PumpLighting { }
     if root.fan && root.editable && !root.setup.review: FanEditor { }
@@ -509,6 +613,7 @@ export component PumpSettingsPage inherits VerticalLayout {
             Reading { label: @tr("Alarm enable mask"); value: root.setup.mask; }
         }
     }
+    if root.alarms && (root.setup.firmware > 0 || root.setup.limit-unsure): CoolantAlarmLimit { }
     if root.alarms && root.setup.firmware > 0: Panel {
         title: @tr("Alarm Choices (Unconfirmed)");
         Note { text: @tr("These are possible meanings of the saved bits. The live alarm word uses different bits."); }

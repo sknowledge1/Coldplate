@@ -57,11 +57,10 @@ CRC in those last two bytes, high byte first.
 
 Interrupt IN, 327 bytes. Mean interval 1.010 s over 300 reports.
 Coldplate requires ID `0x01` and at least 327 bytes. The service
-waits for firmware ≥1000 and checks the query too. A short report or
-lower firmware suspends writes. Three consecutive failures release the
-device. While open, a changed serial or firmware normally excludes a
-sample. After two device losses to this filter it stays off until service
-restart.
+requires firmware ≥1000. The serial must match USB. Both serial and
+firmware must match the bulk reply. A conflicting running status closes
+the connection. A short report or lower firmware suspends writes.
+Three consecutive failures release the device.
 
 | Offset | Bytes | Field and evidence |
 |---|---|---|
@@ -111,8 +110,8 @@ driver. A read-back after 150 ms worked once. The minimum is **open**.
 
 The manufacturer specifies **25 W per output and 100 W total**.
 [Save a baseline](../../CONTRIBUTING.md#testing-on-a-real-device) and
-restore it byte for byte. Test only an unused output, never a pump or
-an output it follows. Stop if an alarm changes an output.
+restore it byte for byte. Test only an unused output. Stop if an alarm
+changes an output.
 
 ### Saving
 
@@ -614,7 +613,7 @@ on such edits.
 
 ### Automatic curves
 
-[Coldplate](../../crates/coldplate-engine/src/curve.rs) generates 16
+[Coldplate](../../crates/coldplate-ipc/src/curve.rs) generates 16
 points and startup together. Inputs are tenths of °C, whole percentages
 (either order) and integer shape s from −30 to 30.
 

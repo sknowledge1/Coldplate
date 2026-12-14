@@ -135,9 +135,11 @@ impl Session {
             ));
         }
         match choice {
-            Some(Recovery::Alarms { .. }) => {
+            Some(Recovery::Alarms { serial, .. }) => {
+                let previous = self.state.stored.checked_alarms_for.replace(serial);
                 self.state.stored.check_alarms = false;
                 if let Err(error) = self.state.save_durable() {
+                    self.state.stored.checked_alarms_for = previous;
                     self.state.stored.check_alarms = true;
                     return Err(error.to_string());
                 }
@@ -162,6 +164,12 @@ impl Session {
             &mut self.state,
             &self.events,
         );
+        if self.octo_choice.selected.is_none() && !self.octo_choice.fixed {
+            let choice = super::selection::initial(&self.config, &self.state);
+            if choice.selected.is_some() {
+                self.octo_choice = choice;
+            }
+        }
         self.input_values = Self::starting_inputs(&self.config.play.inputs, &self.state);
         self.virtual_last = Self::starting_sensors(
             &self.config.play.sensors,

@@ -28,7 +28,7 @@ Offsets include ID at zero. Words are two bytes, big-endian.
 | 265, 287 | Electronics temperatures 1, 2 (maker’s product page), 0.01 °C | `temp1_input`, `temp2_input` ×10 m°C |
 | 275, 279 | Unsigned raw pressures 1, 2 in 0.01 mbar | USB only |
 | 281, 283, 285 | Signed average, air pressure correction and corrected gauge pressure in 0.1 mbar | Corrected `fan1_input` ×100 µbar |
-| 291, 293, 295 | Minimum, target, maximum in 0.1 mbar. Coldplate reads signed, kernel unsigned. They agree below 3276.7 mbar. | `fan1_min`, `fan1_target`, `fan1_max` ×100 µbar |
+| 291, 293, 295 | Minimum, target, maximum in 0.1 mbar. Coldplate reads signed, kernel unsigned. They agree from 0 to 3276.7 mbar. | `fan1_min`, `fan1_target`, `fan1_max` ×100 µbar |
 | 305, 307 | Signed changes, 0.1 mbar/min and ml/h | USB only |
 | 311, 313 | Filled volume and capacity, ml | `fan5_input`, `fan4_input` unchanged |
 
@@ -38,6 +38,10 @@ Both raw readings exceed signed range. No missing code is known.
 Raw `0x7FFF` gives 327.67 mbar. All four diagnostics come directly from USB.
 
 The service separates USB and Linux readings.
+Sensors and `status` compare corrected USB pressure with both limits, inclusive.
+This needs a nonnegative minimum below the maximum. As a precaution, Coldplate
+skips a maximum of `0x7FFF` or pressure of `0x7FFF` or `0x8000`.
+The gauge marks an in-range target. Coldplate cannot read LEAKSHIELD alarms.
 `coldplatectl leakshield status` calculates fill percentage.
 Zero capacity or overfill leaves it blank.
 `coldplatectl record --node N --changes` shows changing bytes with

@@ -101,13 +101,12 @@ impl Session {
         }
     }
 
-    pub(super) fn look_before_switching(port: &mut dyn Port, names: bool) {
-        if let Err(error) = port.query() {
-            eprintln!("the device query before a profile switch failed: {error}");
-        }
+    pub(super) fn look_before_switching(port: &mut dyn Port, names: bool) -> Result<(), String> {
+        port.query().map_err(|error| error.to_string())?;
         if names && let Err(error) = port.read_names() {
             eprintln!("reading the names before a profile switch failed: {error}");
         }
+        Ok(())
     }
 
     pub(super) fn load_profile(

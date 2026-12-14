@@ -7,7 +7,7 @@ use coldplate_proto::quadro::{
 };
 
 fn lighting(report: &mut [u8], index: u8) {
-    use coldplate_proto::octo::{Hsv, LED_RECORD_LEN};
+    use coldplate_proto::octo::{Curve, Hsv, LED_RECORD_LEN, LedRecord};
     use coldplate_proto::quadro::{LedController, SingleColour};
 
     report[0x18a] = 204 - index * 24;
@@ -17,9 +17,9 @@ fn lighting(report: &mut [u8], index: u8) {
             .copy_from_slice(&SingleColour::empty_slot().to_bytes());
     }
     for (slot, (start, count, colour)) in [
-        (0, 30, (32, 185, 209)),
-        (30, 15, (196, 103, 224)),
-        (45, 30, (242, 164, 80)),
+        (0, 15, (32, 185, 209)),
+        (15, 10, (196, 103, 224)),
+        (25, 10, (242, 164, 80)),
     ]
     .into_iter()
     .enumerate()
@@ -46,6 +46,54 @@ fn lighting(report: &mut [u8], index: u8) {
             led.colours[2] = Hsv::from_rgb(231, 71, 55);
         }
         bytes.copy_from_slice(&led.to_bytes());
+    }
+    let curve = Curve {
+        from: 0,
+        to: 1000,
+        at_from: 1,
+        at_to: 255,
+    };
+    let palette = [
+        (46, 187, 211),
+        (45, 108, 236),
+        (185, 104, 243),
+        (244, 98, 131),
+        (255, 164, 75),
+        (73, 214, 161),
+    ]
+    .map(|(r, g, b)| Hsv::from_rgb(r, g, b));
+    for (slot, (effect, first, count, parameters)) in [
+        (0x0b, 35, 15, &[30, 40, 1, 6, 80][..]),
+        (8, 50, 15, &[25, 40, 20]),
+        (4, 65, 10, &[40, 2]),
+        (3, 75, 12, &[50, 100]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut led = LedRecord {
+            first_led: first,
+            led_count: count,
+            effect,
+            flags: if effect == 4 { 6 } else { 0 },
+            rising: 15,
+            falling: 25,
+            speed: curve,
+            brightness: curve,
+            colours: [Hsv::RED; 6],
+            ..LedRecord::removed(0)
+        };
+        led.parameters[..parameters.len()].copy_from_slice(parameters);
+        led.parameters[0] += i16::from(index);
+        if effect == 0x0b {
+            led.colours = palette;
+        } else if effect != 3 {
+            led.colours[0] = Hsv::from_rgb(12, 16, 22);
+            led.colours[1] = palette[slot];
+            led.colours[2] = palette[slot + 2];
+        }
+        let begin = 0x18d + (slot + 3) * LED_RECORD_LEN;
+        report[begin..begin + LED_RECORD_LEN].copy_from_slice(&led.to_bytes());
     }
 }
 
