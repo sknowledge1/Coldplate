@@ -15,7 +15,6 @@ use coldplate_proto::devices;
 use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, Model};
 
-use super::data::free_id;
 use super::play::{Pick, Tested};
 use super::props::{
     SECOND_LINE, button_row, choice_row, colour_row, heading_row, icon_chosen, icon_row,
@@ -2283,10 +2282,9 @@ impl Controller {
                 &hotkey.actions,
                 &offered,
             );
-            rows.push(button_row(
-                &key("test"),
-                &tr("Test: Do What This Hotkey Does"),
-            ));
+            let mut test = button_row(&key("test"), &tr("Test: Do What This Hotkey Does"));
+            test.refuse = !self.play.hotkey_saved(index);
+            rows.push(test);
             rows.push(button_row(&key("remove"), &tr("Remove This Hotkey")));
         }
         rows.push(heading_row(""));
@@ -2329,15 +2327,11 @@ impl Controller {
         }
         let offered = self.deeds_offered(true);
         let hotkeys = &mut self.play.hotkeys;
+        let before = hotkeys.clone();
         if key == "hotkey-add" {
-            let taken: Vec<&str> = hotkeys.iter().map(|hotkey| hotkey.id.as_str()).collect();
-            let id = (1..)
-                .map(|number| format!("hotkey-{number}"))
-                .find(|id| !taken.contains(&id.as_str()))
-                .unwrap_or_else(|| free_id("hotkey", &taken));
             let number = hotkeys.len() + 1;
             hotkeys.push(Hotkey {
-                id,
+                id: String::new(),
                 // i18n: the name a new hotkey starts with; {0} is a number
                 name: trf("Hotkey {0}", &[&number]),
                 keys: format!("CTRL+ALT+{}", number % 10),
@@ -2408,7 +2402,8 @@ impl Controller {
                 }
             }
         }
-        let hotkeys = self.play.hotkeys.clone();
+        coldplate_engine::hotkeys::renew_ids(hotkeys, &before);
+        let hotkeys = hotkeys.clone();
         self.send(Request::SetHotkeys { hotkeys }, Awaiting::Play);
         self.refresh_hotkeys();
     }

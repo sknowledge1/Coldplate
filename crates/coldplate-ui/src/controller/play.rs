@@ -271,6 +271,10 @@ fn output_place(block: &Block) -> (f32, f32) {
 }
 
 impl PlayState {
+    pub(super) fn hotkey_saved(&self, index: usize) -> bool {
+        self.confirmed.hotkeys.get(index) == self.hotkeys.get(index)
+    }
+
     pub(super) fn install(play: &Play, folder: Option<std::path::PathBuf>) -> Self {
         let ui_path = folder.map(|folder| folder.join("ui.json"));
         let ui = ui_path
@@ -489,7 +493,10 @@ impl Controller {
         self.refresh_profiles_page();
     }
 
-    pub(super) fn hotkeys_arrived(&mut self, hotkeys: Vec<Hotkey>, bound: bool) {
+    pub(super) fn hotkeys_arrived(&mut self, mut hotkeys: Vec<Hotkey>, bound: bool) {
+        if hotkeys.iter().any(|key| key.id.is_empty()) {
+            coldplate_engine::hotkeys::pin_ids(&mut hotkeys);
+        }
         self.play.confirmed.hotkeys.clone_from(&hotkeys);
         self.play.hotkeys = hotkeys;
         self.play.hotkeys_bound = bound;

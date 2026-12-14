@@ -1911,19 +1911,18 @@ impl Session {
         ])
     }
 
-    fn set_hotkeys(&mut self, hotkeys: Vec<Hotkey>) -> Outcome {
+    fn set_hotkeys(&mut self, mut hotkeys: Vec<Hotkey>) -> Outcome {
         let hotkeys_ok = hotkeys.len() <= MOST_OF_A_KIND
-            && hotkeys.iter().enumerate().all(|(place, hotkey)| {
+            && hotkeys.iter().all(|hotkey| {
                 name_ok(&hotkey.name)
                     && hotkey.keys.len() <= 60
-                    && (hotkey.id.is_empty()
-                        || (is_id(&hotkey.id)
-                            && !hotkeys[..place].iter().any(|other| other.id == hotkey.id)))
+                    && (hotkey.id.is_empty() || is_id(&hotkey.id))
                     && Self::deeds_ok(&hotkey.actions, &self.config.play.profiles, true)
             });
         if !hotkeys_ok {
             return Outcome::failed(tr("The hotkeys are not set up sensibly."));
         }
+        crate::hotkeys::renew_ids(&mut hotkeys, &self.config.play.hotkeys);
         let mut changed = self.config.clone();
         changed.play.hotkeys = hotkeys;
         match self.commit(changed) {

@@ -218,8 +218,12 @@ and cooling before **Load It Again**.
 
 ## Hotkeys
 
-Choose **Ask the desktop for these keys** and confirm. Change bindings
-in desktop settings. If unavailable, bind the command shown on Hotkeys.
+Choose **Ask the desktop for these keys** and confirm. After adding a
+hotkey or changing its keys in Coldplate, ask again. Keys changed in
+desktop settings stay with their hotkey. The desktop can keep the old
+keys of a removed or changed hotkey. They do nothing. Remove them in
+desktop settings. If the desktop cannot take the keys, bind the command
+shown on Hotkeys. Bind by name, as changing the keys changes the id.
 Desktop page actions need the window running.
 
 ## E-mail and MQTT

@@ -442,6 +442,7 @@ impl Automation {
                 }
             }
         }
+        crate::hotkeys::pin_ids(&mut self.hotkeys);
         self.version = SETTINGS_VERSION;
     }
 
