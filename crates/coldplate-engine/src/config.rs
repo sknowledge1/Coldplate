@@ -831,6 +831,41 @@ impl Config {
         Ok(Self::newer_copy(path))
     }
 
+    pub(crate) fn save_octo(path: &Path, previous: Option<&str>, serial: &str) -> io::Result<()> {
+        let mut locked = Locked::open(settings::parent(path))?;
+        let mut table = match fs::read_to_string(path) {
+            Ok(text) => toml::from_str::<toml::Table>(&text).map_err(io::Error::other)?,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => toml::Table::new(),
+            Err(error) => return Err(error),
+        };
+        let changed = || {
+            io::Error::other(coldplate_ipc::i18n::tr(
+                "The saved OCTO choice changed. Restart the service and check it again.",
+            ))
+        };
+        let service = table
+            .entry("service")
+            .or_insert_with(|| toml::Value::Table(toml::Table::new()))
+            .as_table_mut()
+            .ok_or_else(changed)?;
+        let saved = service
+            .get("octo")
+            .map(|v| v.as_str().ok_or_else(changed))
+            .transpose()?;
+        if saved == Some(serial) {
+            return Ok(());
+        }
+        if saved != previous {
+            return Err(changed());
+        }
+        service.insert("octo".into(), toml::Value::String(serial.to_owned()));
+        let bytes = toml::to_string(&table)
+            .map_err(io::Error::other)?
+            .into_bytes();
+        Self::keep_newer_locked(path, &mut locked)?;
+        locked.publish(false, &[(path.to_path_buf(), Some(bytes))])
+    }
+
     pub fn save(&self, path: &Path) -> io::Result<()> {
         let settings = self.to_toml().map_err(io::Error::other)?;
         let automation = serde_json::to_vec_pretty(&self.play)?;

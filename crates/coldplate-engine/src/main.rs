@@ -450,6 +450,9 @@ fn run(
         server::host_sensor_infos(&sensors),
         Box::new(coldplate_engine::effects::System::default()),
     );
+    if let Some(serial) = octo {
+        session.fix_octo(serial)?;
+    }
     session.set_mark(folders::own_mark());
     for note in &notes {
         session.note(note);
@@ -487,7 +490,6 @@ fn run(
     let desktop = Desktop::start(&ask, finish);
     telemetry::start(Arc::clone(&stop));
     Service::new(session, sensors, stop)
-        .with_octo(octo)
         .with_hotkeys(keys)
         .with_desktop(desktop)
         .with_notify(notify)

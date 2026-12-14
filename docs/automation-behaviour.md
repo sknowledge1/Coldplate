@@ -220,7 +220,8 @@ While the service chooses its first profile, Global Profiles and
 
 Only a global profile's device action waits. Select the OCTO by serial
 and the device profile by number (1–4). An empty serial in an old
-file matches the first ready OCTO. Old direct hotkey actions skip absent
+file follows the chosen OCTO. Choosing a replacement cancels an old
+wait without a serial. Old direct hotkey actions skip absent
 devices. The service checks restarts, pending questions and current rules
 before writing. Maintenance mode and disabled profiles postpone the load.
 An already active device profile needs no write.

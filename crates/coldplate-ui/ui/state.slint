@@ -1080,6 +1080,18 @@ export global Octo {
     in property <string> firmware;
     in property <string> firmware-tested;
     in property <string> hardware;
+    in property <string> awaited-serial;
+    in property <bool> chosen-by-start;
+    in property <bool> choice-unsaved;
+    in property <string> choice-overrides;
+    in property <bool> must-choose;
+    in property <[string]> octo-offers;
+    in property <bool> octo-offer-sent;
+    in property <string> choosing;
+    in property <string> choosing-instead-of;
+    callback choose-octo(serial: string);
+    callback confirm-octo-choice();
+    callback cancel-octo-choice();
 
     in property <[FanLive]> fans-live;
     in property <[FanConfig]> fans;

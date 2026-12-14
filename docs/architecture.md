@@ -30,7 +30,7 @@ A full queue blocks socket readers and returns busy to the web page.
 A lost reply leaves the change unconfirmed.
 
 The service records when it receives an OCTO edit, before waiting for
-queue space. A disconnect or a successful open cancels earlier edits,
+queue space. A disconnect, a change of selection or a successful open cancels earlier edits,
 even if the serial and both reports match. This covers the socket, web
 page, Home Assistant commands, tray profile changes and hotkeys. Other
 controllers keep their own queues. Saves for edits already applied follow
@@ -39,7 +39,8 @@ the rules below.
 | OCTO state | Service response |
 |---|---|
 | New hidraw node | Check the selected serial on HID interface 1. Listen read-only for a full running status. Check again on the writable handle before claiming bulk USB. Match the query before reading settings or restoring alarms. |
-| Several OCTOs | Use the requested serial or wait for a single unit. Keep the first verified serial for the service run. An open handle survives another unit arriving. A new open needs a unique match. |
+| Several OCTOs | Follow the serial in `[service] octo` or the sole serial in the device history. Pin the verified choice before automatic writes. Retry a failed first save without interrupting cooling. Ambiguous history or unassigned settings need a choice. A new open needs a unique match. |
+| Changing OCTO | `remember-octo` checks the previous selection, connection number and a digest of computer settings that follow the OCTO. It needs a present controller and no open OCTO. It drops queued untargeted profile writes. `set-service` preserves the serial. A fixed start never replaces it. |
 | Identity changes | Close on a conflicting running status or a failed profile query. Check the USB paths again when reopening. |
 | Invalid status | Suspend sampling, edits and saves immediately. Release after three consecutive failures. Resume only on running firmware. |
 | Silence | Stop sending after 2.5 seconds. Notify after 7.5 seconds. |

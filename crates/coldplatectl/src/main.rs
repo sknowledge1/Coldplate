@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 mod aquaero;
 mod aquastream;
 mod aquastream_xt;
+mod choose;
 mod d5next;
 mod farbwerk360;
 mod farbwerk_usb;
@@ -331,6 +332,13 @@ enum Command {
         about = "Say whether the Coldplate service runs and has the OCTO open. Exit status 0: it runs with the OCTO; 1: it runs without; 2: it does not run or does not answer"
     )]
     Service,
+    #[command(
+        about = "Show which OCTO the Coldplate service remembers and has open, and the other OCTOs connected. Goes through the Coldplate service"
+    )]
+    Octo {
+        #[command(subcommand)]
+        action: Option<choose::Action>,
+    },
     #[command(about = "Commands for the QUADRO (reading tried on real hardware, writing not yet)")]
     Quadro {
         #[arg(
@@ -621,6 +629,7 @@ fn main() -> ExitCode {
             watch,
         } => through::values(filter.as_deref(), json, watch),
         Command::Service => Ok(()),
+        Command::Octo { action } => choose::run(action),
         Command::Record {
             file,
             node,
@@ -690,6 +699,9 @@ fn writes(command: &Command) -> bool {
         | Command::Profile { number: Some(_) }
         | Command::SpeedScale {
             action: Some(_), ..
+        }
+        | Command::Octo {
+            action: Some(choose::Action::Remember { apply: Some(_), .. }),
         }
         | Command::Hotkey { .. } => true,
         Command::Input { input } => input.contains('='),
@@ -908,7 +920,7 @@ fn open_octo(serial: Option<&str>, features: bool) -> Result<OctoRead, Box<dyn E
         [node] => node,
         _ => {
             return Err(
-                "several OCTOs are connected. Choose one with coldplated run --octo SERIAL".into(),
+                "several OCTOs are connected. Choose one on the Service page or with coldplatectl octo remember SERIAL".into(),
             );
         }
     };
@@ -4078,6 +4090,7 @@ mod tests {
             "override fan1.output=50",
             "override --clear-all",
             "restore settings.bin --apply",
+            "octo remember 12345-00042 --apply none",
         ] {
             let cli = Cli::try_parse_from(std::iter::once("coldplatectl").chain(line.split(' ')))
                 .unwrap();

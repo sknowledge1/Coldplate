@@ -31,7 +31,7 @@ sudo packaging/udev/install-udev-rule.sh --group coldplate
 
 | Controller | Which device is in use |
 |---|---|
-| OCTO | With several controllers, start the service with `coldplated run --octo SERIAL`. Use the full USB serial, for example `12345-00042`. The window and service commands use that one OCTO. Without a choice the service waits for a single OCTO. It keeps the serial until the service stops, even after an unplug. Direct writes need a single OCTO. |
+| OCTO | The service remembers one OCTO across restarts. On first use it picks a single verified controller. On upgrade it follows a single known serial. If it cannot save that first choice, it keeps controlling the same OCTO and retries. If the choice is unclear, open **Service** or run `coldplatectl octo`. Direct writes need a single OCTO. |
 | aquaero 5 or 6 | Monitor several controllers at once. Each needs a unique serial and USB interface 2. Coded readings go blank when that unit stops reporting. Edits and the folder without a code follow the lowest serial with a node on interface 2. Unplugging a unit can change that choice. A blank or ambiguous serial there blocks both. Update the window first. Older windows can misread differences in °F. |
 | Other devices | Match the sidebar code under **This computer** for pages, logs and automation. Linux readings under **Mainboard** have separate IDs. Without a serial, a page can follow the USB port. |
 
@@ -80,10 +80,13 @@ Enabling both can start competing services. Copy the unit into
 | AppImage | Set `ExecStart=/path/to/Coldplate-x86_64.AppImage coldplated run`. |
 | Flatpak | Set `ExecStart=flatpak run --command=coldplated io.github.sknowledge1.Coldplate run` and `Type=simple`. Remove `WatchdogSec`. The sandbox blocks notifications, so hangs cannot trigger restarts. |
 
-Append `--octo SERIAL` to the unit’s `run` command to keep the selection
-across starts. Remove the option to return to automatic selection.
-Check the serial in the window. Two units with the same serial cannot
-be told apart if only one is present.
+### Choosing an OCTO
+
+| OCTO choice | Steps |
+|---|---|
+| Replacement | Clear unwanted overrides before disconnecting the old OCTO. Check pump wiring on the replacement. On **Service**, choose **Use This OCTO**. Review the affected outputs. Overrides, sensor values and future profile actions without a serial will follow it. A disabled alarm stays with its original OCTO. Reconnect that unit to recover it. Repeat with the original to go back. |
+| Terminal | Run `coldplatectl octo remember SERIAL` with the replacement connected. Use the confirmation command from the preview, including any settings code. Two units with the same serial cannot be told apart if only one is present. |
+| Service start | `--octo SERIAL` locks the choice for one run. A conflict with a saved or uniquely known serial pauses OCTO control. Remove the option and choose again. |
 
 ### Restart and recovery
 
@@ -100,7 +103,7 @@ reports still match.
 | Repeated changes | Under **Service**, choose whether to ask, restore or do nothing. After three automatic restores in ten minutes Coldplate asks. Automatic loads and restores can operate the signal output immediately. |
 | An alarm may still be off | **Forget** briefly disables an alarm. Check the warning or `coldplatectl alarm-recovery`. Review **Switch On** or **Leave Off** before confirming. Leaving it off can hide a cooling failure. Settings, names, profiles and saves wait. Sensor feeds continue. |
 | Unreadable state | Restore access or a good `state/state.json` and choose **Read Again**. OCTO writes, automatic restoration and guarded shutdowns and restarts wait. Sensor feeds continue. |
-| No good state copy | **Reset State** keeps up to three damaged copies. Saved inputs, profile choice, shutdown count and pending questions are lost. **Review Alarms** before allowing saves. Restore missing alarms first. See `coldplatectl state-recovery --help`. |
+| No good state copy | **Reset State** keeps up to three damaged copies. Saved inputs, profile choice, shutdown count and pending questions are lost. **Review Alarms** before allowing saves on each OCTO. Restore missing alarms first. See `coldplatectl state-recovery --help`. |
 
 ## The window
 

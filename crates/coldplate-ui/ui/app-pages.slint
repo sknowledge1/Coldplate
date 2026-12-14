@@ -399,7 +399,56 @@ export component ServicePage inherits Rectangle {
             if App.service-connected: Fact {
                 name: App.device-name;
                 // i18n: the state of the device; {0} is its serial number, {1} its firmware version
-                value: Octo.connected ? @tr("connected, serial number {0}, firmware {1}", Octo.serial, Octo.firmware) : @tr("not connected");
+                value: Octo.connected ? @tr("connected, serial number {0}, firmware {1}", Octo.serial, Octo.firmware)
+                    // i18n: the state of the device: the service waits for the OCTO with this serial number; {0} is the serial number
+                    : Octo.awaited-serial != "" ? @tr("not connected, waiting for serial number {0}", Octo.awaited-serial)
+                    // i18n: the state of the device
+                    : @tr("not connected");
+            }
+
+            if App.service-connected && Octo.choice-unsaved: Notice {
+                warning: true;
+                text: @tr("The service could not save the OCTO choice. It will keep trying. Check the event log.");
+            }
+
+            if App.service-connected && Octo.chosen-by-start: Label {
+                color: Theme.text-dim;
+                text: Octo.must-choose
+                    // i18n: a note on the Service page; --octo is a command line option, kept as it is
+                    ? @tr("This OCTO has not been chosen for the computer's settings. Start without --octo and choose it on the Service page.")
+                    : @tr("The start command fixes the OCTO for this run. To choose another, start the service without --octo.");
+            }
+
+            if App.service-connected && !Octo.chosen-by-start && Octo.must-choose: Notice {
+                warning: true;
+                text: Octo.octo-offers.length > 0
+                    ? @tr("Choose which OCTO this computer should control. The service will wait for your choice.")
+                    : @tr("Connect an OCTO and choose it here to let the service control it.");
+            }
+
+            if App.service-connected && !Octo.chosen-by-start && !Octo.must-choose && Octo.octo-offers.length > 0: Label {
+                color: Theme.text-dim;
+                text: Octo.awaited-serial != ""
+                    ? @tr("If that OCTO was replaced, choose the new one below.")
+                    : @tr("Choose the OCTO this computer controls below.");
+            }
+
+            for serial in Octo.octo-offers: HorizontalLayout {
+                alignment: start;
+                spacing: 12px;
+                Label {
+                    // i18n: a connected OCTO that the service could use; {0} is its serial number
+                    text: @tr("OCTO, serial number {0}", serial);
+                }
+
+                Button {
+                    // i18n: a button on the Service page; it asks before the service uses this OCTO
+                    text: @tr("Use This OCTO…");
+                    enabled: !Octo.octo-offer-sent;
+                    clicked => {
+                        Octo.choose-octo(serial);
+                    }
+                }
             }
 
             HorizontalLayout {
@@ -627,6 +676,87 @@ export component ServicePage inherits Rectangle {
                         clicked => {
                             root.asking-safe = false;
                             App.start-service(true);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if Octo.choosing != "": DialogKeys {
+        cancel => {
+            Octo.cancel-octo-choice();
+        }
+        Rectangle {
+            background: Theme.shadow;
+        }
+
+        TouchArea { }
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: 80px;
+            width: Math.min(parent.width - 40px, 620px);
+            height: octo-dialog.preferred-height;
+            background: Theme.panel;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: Theme.field-border;
+            accessible-role: groupbox;
+            accessible-label: octo-heading.text;
+            octo-dialog := VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+                octo-heading := SelectableText {
+                    // i18n: the heading of a question before the service uses this OCTO from now on; {0} is its serial number
+                    text: @tr("Use OCTO {0}?", Octo.choosing);
+                    font-size: 15px;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+
+                Label {
+                    text: @tr("The service will remember this OCTO after a restart. It will receive this computer's software sensor values, overrides and device profile actions that name no OCTO.");
+                }
+
+                Notice {
+                    warning: true;
+                    text: @tr("Check the pump wiring and make sure the pump is running. Pump marks stay with each OCTO. Fan settings from another OCTO could slow a pump on this one.");
+                }
+
+                if Octo.choice-overrides != "": Label {
+                    text: Octo.choice-overrides;
+                }
+
+                if Octo.choosing-instead-of != "": Label {
+                    color: Theme.text-dim;
+                    // i18n: {0} is the serial number of the OCTO the service used until now
+                    text: @tr("Overrides already sent to OCTO {0} can stay in effect after you switch.", Octo.choosing-instead-of);
+                }
+
+                Label {
+                    color: Theme.text-dim;
+                    text: @tr("To switch back, disconnect this OCTO and return here.");
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    abort-octo := Button {
+                        text: @tr("Cancel");
+                        init => {
+                            self.show-focus();
+                        }
+                        clicked => {
+                            Octo.cancel-octo-choice();
+                        }
+                    }
+
+                    confirm-octo := Button {
+                        // i18n: a button: the service uses this OCTO from now on
+                        text: @tr("Use This OCTO");
+                        clicked => {
+                            Octo.confirm-octo-choice();
                         }
                     }
                 }

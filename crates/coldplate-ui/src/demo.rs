@@ -61,6 +61,7 @@ pub struct Demo {
 
 #[derive(Clone, Copy)]
 pub struct Controllers {
+    pub octo_replacement: bool,
     pub aquaero: Option<DemoAquaero>,
     pub quadros: u8,
 }
@@ -1472,6 +1473,8 @@ fn speed_slots(sensors: &[HostSensorInfo]) -> Vec<(usize, String)> {
         .collect()
 }
 
+const REPLACEMENT: &str = "10000-00002";
+
 fn other_devices(
     aquaero: &State,
     controllers: Controllers,
@@ -1572,6 +1575,16 @@ fn other_devices(
         (DEMO_MULTISWITCH_ID, "multiswitch 1.41", "2-5"),
     ] {
         devices.extend(SeenDevice::legacy(product, name, port));
+    }
+    if controllers.octo_replacement {
+        devices.push(SeenDevice {
+            supported: true,
+            ..seen(
+                coldplate_proto::octo::USB_PRODUCT_ID,
+                REPLACEMENT,
+                String::new(),
+            )
+        });
     }
     devices
 }
@@ -1834,6 +1847,16 @@ impl Device {
         if config.service.web.port == coldplate_ipc::WEB_PORT {
             config.service.web.port = DEMO_PORT;
         }
+        let settings = folder.join("config").join("engine.toml");
+        if controllers.octo_replacement {
+            let mut initial = Config::default();
+            initial.service.octo = Some("10000-00001".into());
+            if initial.save(&settings).is_ok() {
+                config.service.octo = initial.service.octo;
+            } else {
+                config.service.octo = None;
+            }
+        }
         let mut hardware = hardware();
         let clock = host::time_sensors();
         let monitor = config.service.monitor;
@@ -1842,23 +1865,25 @@ impl Device {
         let speed_slots = speed_slots(&sensors);
         let mut session = Session::new(
             config,
-            Some(folder.join("config").join("engine.toml")),
+            Some(settings),
             Folders::apart(&folder.join("config"), &folder.join("data"), &folder),
             sensors,
             Box::new(Quiet::default()),
         );
         session.set_mark(Some("00000000".into()));
-        session
-            .connected(
-                &mut hardware,
-                DeviceInfo {
-                    name: "OCTO".into(),
-                    serial: "00000-00000".into(),
-                    firmware: 1021,
-                    hardware: 1000,
-                },
-            )
-            .expect("the made-up device answers");
+        if !controllers.octo_replacement {
+            session
+                .connected(
+                    &mut hardware,
+                    DeviceInfo {
+                        name: "OCTO".into(),
+                        serial: "00000-00000".into(),
+                        firmware: 1021,
+                        hardware: 1000,
+                    },
+                )
+                .expect("the made-up device answers");
+        }
         session.set_seen(other_devices(&aquaero, controllers, monitor));
         if matches!(aquaero, State::NoInterface | State::Failed(_)) {
             session.note(&aquaero.text());
@@ -2453,9 +2478,27 @@ impl Device {
             }];
         }
         let monitoring_quadro = self.session.monitor().quadro;
-        let outcome = self
+        let choosing = matches!(request, Request::RememberOcto { .. });
+        let port = self
             .session
-            .handle(request, Some(&mut self.hardware), Instant::now());
+            .has_device()
+            .then_some(&mut self.hardware as &mut dyn Port);
+        let mut outcome = self.session.handle(request, port, Instant::now());
+        if choosing && matches!(outcome.reply.as_slice(), [Event::Done]) {
+            outcome.broadcast.extend(
+                self.session
+                    .connected(
+                        &mut self.hardware,
+                        DeviceInfo {
+                            name: "OCTO".into(),
+                            serial: REPLACEMENT.into(),
+                            firmware: 1021,
+                            hardware: 1000,
+                        },
+                    )
+                    .expect("the made-up device answers"),
+            );
+        }
         if monitoring_quadro && !self.session.monitor().quadro {
             for device in &mut self.quadros {
                 device.restart();
@@ -2566,7 +2609,11 @@ impl Device {
         }
         self.uptime = self.uptime.saturating_add(10);
         Status {
-            serial: (0, 0),
+            serial: if self.controllers.octo_replacement {
+                (10000, 2)
+            } else {
+                (0, 0)
+            },
             hardware: 1000,
             firmware: 1021,
             settings_checksum: self.hardware.settings.checksum(),
@@ -2786,10 +2833,12 @@ impl Device {
                 })
                 .collect(),
         );
-        let report = self.status().to_report();
+        let connected = self.session.has_device();
+        let report = connected.then(|| self.status().to_report());
+        let port = connected.then_some(&mut self.hardware as &mut dyn Port);
         events.extend(
             self.session
-                .sample(time, Some(&report), host, Some(&mut self.hardware))
+                .sample(time, report.as_ref().map(|bytes| &bytes[..]), host, port)
                 .expect("the made-up device answers"),
         );
         for controller in self.quadros.iter_mut().take(usize::from(quadros)) {

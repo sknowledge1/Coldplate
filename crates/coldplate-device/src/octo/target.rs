@@ -25,15 +25,7 @@ fn changed() -> io::Error {
 }
 
 pub fn parse_serial(serial: &str) -> Result<String, String> {
-    if !matches!(serial, "00000-00000" | "65535-65535")
-        && serial.split_once('-').is_some_and(|(a, b)| {
-            [a, b].iter().all(|half| {
-                half.len() == 5
-                    && half.bytes().all(|c| c.is_ascii_digit())
-                    && half.parse::<u16>().is_ok()
-            })
-        })
-    {
+    if coldplate_proto::octo::valid_serial(serial) {
         Ok(serial.to_owned())
     } else {
         Err(tr(
@@ -63,6 +55,10 @@ fn usb_serial(found: &hidraw::Found, wanted: Option<&str>) -> io::Result<Option<
 }
 
 impl Target {
+    pub fn listed_serial(found: &hidraw::Found) -> Option<String> {
+        usb_serial(found, None).ok().flatten()
+    }
+
     pub fn find(serial: Option<&str>) -> io::Result<Option<Self>> {
         let mut nodes = Vec::new();
         for mut found in hidraw::nodes(USB_VENDOR_ID)? {
@@ -81,7 +77,7 @@ impl Target {
             |_| true,
             serial.is_some(),
             "OCTO",
-            "coldplated run --octo SERIAL",
+            "coldplatectl octo remember SERIAL",
         )
         .map_err(io::Error::other)?;
         if !found.usb_interface.ends_with(".1") {

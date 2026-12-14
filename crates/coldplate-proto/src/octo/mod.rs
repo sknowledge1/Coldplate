@@ -53,6 +53,17 @@ pub const FAN_COUNT: usize = Fan::COUNT;
 pub const TEMP_SENSOR_COUNT: usize = TemperatureSensor::COUNT;
 pub const SOFTWARE_SENSOR_COUNT: usize = SoftwareSensor::COUNT;
 
+pub fn valid_serial(serial: &str) -> bool {
+    !matches!(serial, "00000-00000" | "65535-65535")
+        && serial.split_once('-').is_some_and(|(a, b)| {
+            [a, b].iter().all(|half| {
+                half.len() == 5
+                    && half.bytes().all(|c| c.is_ascii_digit())
+                    && half.parse::<u16>().is_ok()
+            })
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -52,6 +52,7 @@ mod saves;
 mod scales;
 mod scheduling;
 mod screen;
+mod selection;
 mod sound;
 mod writes;
 
@@ -169,6 +170,8 @@ pub struct Session {
     device: Option<Device>,
     octo_changed: Option<Instant>,
     octo_connection: u64,
+    octo_choice: coldplate_ipc::OctoChoice,
+    octo_retry: Option<Instant>,
     octo_clients: HashMap<u64, OctoBinding>,
     device_problem: Option<(String, ProblemKind)>,
     problems_noted: HashSet<(PathBuf, std::mem::Discriminant<ProblemKind>)>,
@@ -610,6 +613,8 @@ impl Session {
             old_scale_uses_noted: HashSet::new(),
             page_values: BTreeMap::new(),
             unlisted_old: Vec::new(),
+            octo_choice: selection::initial(&config, &state),
+            octo_retry: None,
             config,
             config_path,
             newer_settings: None,
@@ -994,9 +999,22 @@ impl Session {
             return Vec::new();
         }
         self.seen = seen;
-        vec![Event::Devices {
+        let mut events = vec![Event::Devices {
             devices: self.seen.clone(),
-        }]
+        }];
+        if self.octo_choice.selected.is_none()
+            && !self.octo_choice.needs_choice
+            && self
+                .seen
+                .iter()
+                .filter(|d| d.product == coldplate_proto::octo::USB_PRODUCT_ID)
+                .count()
+                > 1
+        {
+            self.octo_choice.needs_choice = true;
+            events.push(self.service_event());
+        }
+        events
     }
 
     pub fn sees(&self, product: u16) -> bool {
@@ -1213,9 +1231,10 @@ impl Session {
         }
     }
 
-    fn service_event(&self) -> Event {
+    pub(crate) fn service_event(&self) -> Event {
         Event::Service {
             settings: self.config.service.clone(),
+            octo: Some(Box::new(self.reviewed_choice())),
             shutdowns: self.state.stored.shutdown_times.clone(),
         }
     }
@@ -1959,6 +1978,7 @@ impl Session {
     }
 
     fn set_service(&mut self, mut settings: ServiceSettings) -> Outcome {
+        settings.octo.clone_from(&self.config.service.octo);
         if !i18n::languages()
             .iter()
             .any(|language| language.code == settings.language)
@@ -2918,6 +2938,15 @@ impl Session {
         }
         let mut settings = port.read_settings()?;
         let names = port.read_names()?;
+        if self
+            .state
+            .stored
+            .checked_alarms_for
+            .as_ref()
+            .is_some_and(|serial| *serial != info.serial)
+        {
+            self.state.stored.check_alarms = true;
+        }
         let restored = match self.reconcile_alarm(&info.serial, &mut settings, port, None) {
             Ok(written) => written.then(|| settings.checksum()),
             Err(error) => {
@@ -3826,6 +3855,23 @@ impl Session {
             outcome.broadcast.push(event);
         }
         self.tell_profile_status(before, &mut outcome.broadcast);
+        if !self.has_device()
+            && outcome.broadcast.iter().any(|e| {
+                matches!(
+                    e,
+                    Event::Overrides { .. }
+                        | Event::SoftwareSensors { .. }
+                        | Event::GlobalProfiles { .. }
+                        | Event::Hotkeys { .. }
+                )
+            })
+            && !outcome
+                .broadcast
+                .iter()
+                .any(|e| matches!(e, Event::Service { .. }))
+        {
+            outcome.broadcast.push(self.service_event());
+        }
         outcome
     }
 
@@ -4038,6 +4084,18 @@ impl Session {
                     Outcome::done(Vec::new())
                 }
             }
+            Request::RememberOcto {
+                serial,
+                replacing,
+                connection,
+                review,
+            } => self.remember_octo(
+                serial,
+                replacing.as_deref(),
+                connection,
+                review.as_deref(),
+                now,
+            ),
             Request::SetService { settings } => self.set_service(settings),
             Request::SetSpeedScale { key, action } => self.set_speed_scale(key, action),
             Request::MarkPump { fan, pump } => self.mark_pump(fan, pump),
@@ -4689,6 +4747,7 @@ impl Session {
 
         self.reading = (status.clone(), host.clone());
         let mut events = watched;
+        events.extend(self.retry_octo(now));
         events.extend(self.deliveries());
         if exports_changed {
             events.push(self.exports_event());
@@ -5364,7 +5423,7 @@ mod tests {
             .get(Setting::PowerPreset(Fan::from_number(8).unwrap()))
     }
 
-    fn leak_source(product: u16, serial: &str, name: &str) -> SeenDevice {
+    fn seen_device(product: u16, serial: &str, name: &str) -> SeenDevice {
         SeenDevice {
             usb_port: String::new(),
             product,
@@ -5395,7 +5454,7 @@ mod tests {
         let serial = "00000-00010";
         f.session
             .seen
-            .push(leak_source(USB_PRODUCT_ID, serial, "D5 NEXT"));
+            .push(seen_device(USB_PRODUCT_ID, serial, "D5 NEXT"));
         let mut pump = Status {
             pump: ChannelStatus {
                 rpm: 2840,
@@ -5458,7 +5517,7 @@ mod tests {
 
         let mut f = fixture();
         let serial = "00014-00000";
-        let mut xt = leak_source(aquastream_xt::USB_PRODUCT_ID, serial, "aquastream XT");
+        let mut xt = seen_device(aquastream_xt::USB_PRODUCT_ID, serial, "aquastream XT");
         xt.hwmon = Some(coldplate_ipc::LinuxSensors {
             chip: "hwmon/xt".into(),
             usb_problem: String::new(),
@@ -5466,7 +5525,7 @@ mod tests {
         });
         f.session.seen = vec![
             xt,
-            leak_source(aquastream::USB_PRODUCT_ID, serial, "aquastream ULTIMATE"),
+            seen_device(aquastream::USB_PRODUCT_ID, serial, "aquastream ULTIMATE"),
         ];
         let linux = [("fan1", Unit::Rpm), ("flow1", Unit::LitrePerHour)].map(|(slot, unit)| {
             HostSensorInfo {
@@ -5537,7 +5596,7 @@ mod tests {
 
         let mut f = fixture();
         let serial = "00016";
-        let mut meter = leak_source(USB_PRODUCT_ID, serial, "MPS");
+        let mut meter = seen_device(USB_PRODUCT_ID, serial, "MPS");
         meter.hwmon = Some(coldplate_ipc::LinuxSensors {
             chip: "hwmon/highflow".into(),
             usb_problem: String::new(),
@@ -7002,6 +7061,221 @@ mod tests {
             .reply
     }
 
+    #[test]
+    fn a_restart_never_gives_one_octos_settings_to_another() {
+        let mut f = fixture();
+        let first = "10000-00001";
+        let other = "10000-00002";
+        f.session.disconnected();
+        f.session
+            .state
+            .stored
+            .devices
+            .insert(first.into(), Default::default());
+        assert_eq!(
+            selection::initial(&f.session.config, &f.session.state)
+                .selected
+                .as_deref(),
+            Some(first)
+        );
+        f.session
+            .state
+            .stored
+            .devices
+            .insert(other.into(), Default::default());
+        f.session.octo_choice = selection::initial(&f.session.config, &f.session.state);
+        assert!(f.session.octo_choice().needs_choice);
+        f.session.fix_octo(first.into()).unwrap();
+        assert!(!f.session.octo_choice().needs_choice);
+        assert!(f.session.claim_octo(other).is_err());
+        assert!(f.session.claim_octo(first).unwrap().is_none());
+        assert!(f.session.config.service.octo.is_none());
+        f.session.state.stored.devices.clear();
+        f.session.octo_choice = selection::initial(&f.session.config, &f.session.state);
+        let mut unknown = Config::default();
+        unknown.play.profiles.profiles[0].actions = vec![device_profile(1)];
+        assert!(selection::initial(&unknown, &f.session.state).needs_choice);
+        unknown.service.octo = Some("00000-00000".into());
+        assert!(selection::initial(&unknown, &f.session.state).needs_choice);
+
+        f.session.claim_octo(first).unwrap();
+        let mut older = f.session.service_settings().clone();
+        older.octo = None;
+        assert_eq!(
+            handle(&mut f, Request::SetService { settings: older }).reply,
+            [Event::Done]
+        );
+        let config = Config::load(&f.config_path).unwrap();
+        assert_eq!(
+            selection::initial(&config, &f.session.state)
+                .selected
+                .as_deref(),
+            Some(first)
+        );
+        assert!(f.session.claim_octo(other).is_err());
+        f.session.fix_octo(other.into()).unwrap();
+        assert!(f.session.octo_choice().needs_choice);
+        assert!(f.session.claim_octo(other).is_err());
+        assert_eq!(f.session.service_settings().octo.as_deref(), Some(first));
+        assert!(f.port.log.is_empty());
+    }
+
+    #[test]
+    fn an_unsaved_first_choice_keeps_the_same_octo_and_retries_without_rewriting_automation() {
+        let mut f = fixture();
+        f.session.disconnected();
+        let serial = "10000-00001";
+        fs::create_dir_all(&f.config_path).unwrap();
+        let automation = f.config_path.with_file_name("automation.json");
+        let original = br#"{ "version": 5, "overrides": [] }"#;
+        fs::write(&automation, original).unwrap();
+        f.session.claim_octo(serial).unwrap();
+        assert!(f.session.reviewed_choice().unsaved);
+        assert!(f.session.claim_octo("10000-00002").is_err());
+        f.session
+            .connected(
+                &mut f.port,
+                DeviceInfo {
+                    serial: serial.into(),
+                    ..octo()
+                },
+            )
+            .unwrap();
+        assert!(f.session.has_device());
+        fs::remove_dir(&f.config_path).unwrap();
+        assert!(f.session.retry_octo(f.start).is_none());
+        assert!(
+            f.session
+                .retry_octo(Instant::now() + Duration::from_secs(31))
+                .is_some()
+        );
+        assert!(!f.session.reviewed_choice().unsaved);
+        assert_eq!(
+            Config::load(&f.config_path)
+                .unwrap()
+                .service
+                .octo
+                .as_deref(),
+            Some(serial)
+        );
+        assert_eq!(fs::read(&automation).unwrap(), original);
+        assert!(!f.config_path.with_file_name("accounts.json").exists());
+        assert!(f.port.log.is_empty());
+    }
+
+    #[test]
+    fn an_octo_replacement_requires_the_reviewed_fan_overrides_and_one_unique_device() {
+        let mut f = fixture();
+        f.session.disconnected();
+        let serial = "10000-00002";
+        let target = seen_device(coldplate_proto::octo::USB_PRODUCT_ID, serial, "OCTO");
+        let connection = f.session.octo_connection;
+        let change = |review| Request::RememberOcto {
+            serial: serial.into(),
+            replacing: None,
+            connection,
+            review,
+        };
+        f.session.config.play.overrides = vec![FanOverride {
+            output_scale: 1.1,
+            ..Default::default()
+        }];
+        let old = f.session.reviewed_choice();
+        assert_eq!(old.fan_overrides, [1]);
+        assert!(old.review.is_some());
+        f.session.set_seen(vec![target.clone()]);
+        f.session.config.play.overrides[0].output_scale = 1.2;
+        for review in [None, old.review] {
+            assert!(matches!(
+                handle(&mut f, change(review)).reply.first(),
+                Some(Event::Failed { .. })
+            ));
+        }
+        let current = f.session.reviewed_choice().review;
+        f.session.set_seen(vec![target.clone(), target.clone()]);
+        assert!(matches!(
+            handle(&mut f, change(current.clone())).reply.first(),
+            Some(Event::Failed { .. })
+        ));
+        f.session.set_seen(vec![target]);
+        let path = f.session.folders.state.clone();
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, "broken").unwrap();
+        f.session.state = State::load(Some(path.clone()));
+        assert!(matches!(
+            handle(&mut f, change(current.clone())).reply.first(),
+            Some(Event::Failed { .. })
+        ));
+        assert!(f.session.octo_choice().selected.is_none());
+        fs::write(&path, "{}").unwrap();
+        assert!(f.session.state.retry());
+        assert_eq!(handle(&mut f, change(current)).reply, [Event::Done]);
+        assert_eq!(f.session.octo_choice().selected.as_deref(), Some(serial));
+        assert!(f.port.log.is_empty());
+    }
+
+    #[test]
+    fn replacing_an_absent_octo_expires_waiting_edits_and_untargeted_profile_writes() {
+        let mut f = fixture();
+        let first = "10000-00001";
+        let other = "10000-00002";
+        f.session.claim_octo(first).unwrap();
+        f.session.set_seen(vec![seen_device(
+            coldplate_proto::octo::USB_PRODUCT_ID,
+            other,
+            "OCTO",
+        )]);
+        let change = |connection| Request::RememberOcto {
+            serial: other.into(),
+            replacing: Some(first.into()),
+            connection,
+            review: None,
+        };
+        let open = f.session.octo_connection;
+        assert!(matches!(
+            handle(&mut f, change(open)).reply.first(),
+            Some(Event::Failed { .. })
+        ));
+        f.session.disconnected();
+        let connection = f.session.octo_connection;
+        f.session
+            .pending_profiles
+            .extend([String::new(), first.into()]);
+        from_client(&mut f, 8, Request::Subscribe);
+        assert!(matches!(
+            handle(&mut f, change(open)).reply.first(),
+            Some(Event::Failed { .. })
+        ));
+        assert_eq!(handle(&mut f, change(connection)).reply, [Event::Done]);
+        assert_eq!(f.session.pending_profiles, HashSet::from([first.into()]));
+        assert!(matches!(
+            handle(&mut f, change(connection)).reply.first(),
+            Some(Event::Failed { .. })
+        ));
+        assert_eq!(
+            Config::load(&f.config_path)
+                .unwrap()
+                .service
+                .octo
+                .as_deref(),
+            Some(other)
+        );
+        f.session
+            .connected(
+                &mut f.port,
+                DeviceInfo {
+                    serial: other.into(),
+                    ..octo()
+                },
+            )
+            .unwrap();
+        assert!(matches!(
+            from_client(&mut f, 8, set("fan8.power", 500)).first(),
+            Some(Event::Failed { .. })
+        ));
+        assert!(f.port.log.is_empty());
+    }
+
     fn subscribed_octo(f: &mut Fixture, client: u64) -> Request {
         from_client(f, client, Request::Subscribe)
             .into_iter()
@@ -7792,6 +8066,19 @@ mod tests {
         );
         assert!(f.port.log.is_empty());
         assert_eq!(handle(&mut f, set("fan8.power", 500)).reply, [Event::Done]);
+        assert_eq!(f.port.log, ["write settings"]);
+
+        f.session.disconnected();
+        let other = DeviceInfo {
+            serial: "10000-00002".into(),
+            ..octo()
+        };
+        f.session.connected(&mut f.port, other).unwrap();
+        assert!(f.session.state_recovery().is_some());
+        assert!(matches!(
+            handle(&mut f, set("fan8.power", 600)).reply.first(),
+            Some(Event::Failed { .. })
+        ));
         assert_eq!(f.port.log, ["write settings"]);
     }
 

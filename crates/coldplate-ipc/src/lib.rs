@@ -336,6 +336,12 @@ pub enum Request {
     LinkStripOverride {
         strip: u8,
     },
+    RememberOcto {
+        serial: String,
+        replacing: Option<String>,
+        connection: u64,
+        review: Option<String>,
+    },
     SetService {
         settings: ServiceSettings,
     },
@@ -415,7 +421,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 50;
+pub const PROTOCOL: u32 = 51;
+pub const OCTO_MEMORY_SINCE: u32 = 51;
 pub const D5_NEXT_ALARM_LIMIT_SINCE: u32 = 50;
 pub const QUADRO_EFFECT_COPY_SINCE: u32 = 49;
 pub const OCTO_CONNECTION_SINCE: u32 = 48;
@@ -724,6 +731,8 @@ pub enum Event {
     },
     Service {
         settings: ServiceSettings,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        octo: Option<Box<OctoChoice>>,
         #[serde(default)]
         shutdowns: Vec<u64>,
     },
@@ -959,9 +968,44 @@ pub enum ExportFormat {
     Csv,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct OctoChoice {
+    pub selected: Option<String>,
+    pub fixed: bool,
+    pub needs_choice: bool,
+    #[serde(default)]
+    pub unsaved: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fan_overrides: Vec<u8>,
+}
+
+impl OctoChoice {
+    pub fn overrides_note(&self) -> String {
+        if self.fan_overrides.is_empty() {
+            return String::new();
+        }
+        let outputs = self
+            .fan_overrides
+            .iter()
+            .map(u8::to_string)
+            .collect::<Vec<_>>()
+            .join(", ");
+        // i18n: {0} lists the numbers of OCTO outputs that will receive fan overrides
+        trf(
+            "Check the wiring on outputs {0}. This computer will override their fan settings.",
+            &[&outputs],
+        )
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", default)]
 pub struct ServiceSettings {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub octo: Option<String>,
     pub monitor: Monitor,
     pub modules: Modules,
     pub maintenance: bool,
@@ -1008,6 +1052,7 @@ pub enum RestartChoice {
 impl Default for ServiceSettings {
     fn default() -> Self {
         Self {
+            octo: None,
             monitor: Monitor::default(),
             modules: Modules::default(),
             maintenance: false,
