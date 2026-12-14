@@ -1,6 +1,7 @@
 {
   "model": "poweradjust_3",
   "name": "poweradjust 3",
+  "kind": "fan_controller",
   "product_id": 61629,
   "tested": [],
   "reported": [

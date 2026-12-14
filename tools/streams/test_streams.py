@@ -1,0 +1,156 @@
+import io
+import json
+from contextlib import redirect_stdout
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from combine import git, plan, run
+from import_plan import graph, task
+from progress import summary
+from work import AREAS, index, schedule
+
+
+def item(key, stream="service", path=None, **extra):
+    return task(key, key, stream, [path or key], **extra)
+
+
+class Planning(unittest.TestCase):
+    def test_ownership_and_capacity(self):
+        self.assertEqual(len(AREAS), 12)
+        records = index([item("a", path="x", value=99), item("b", "window", "x/y"),
+                         item("c", "service"), item("d", "lighting")])
+        self.assertEqual(schedule(records, {}, 2)["selected"], ["a", "d"])
+        self.assertEqual(schedule(records, {}, 0)["selected"], [])
+        result = schedule(records, {}, 2, {"service": "first", "lighting": "first"})
+        self.assertEqual(list(result["claims"]), ["a"])
+        self.assertEqual(schedule(records, result, 2)["selected"], ["d"])
+        records["a"] = item("a", value=98)
+        with self.assertRaises(ValueError):
+            schedule(records, result, 2)
+
+    def test_ready_after_dependency(self):
+        records = index([item("a", requires=["b"]), item("b"), item("c", blockers=["hardware"])])
+        before = schedule(records, {}, 4)
+        self.assertEqual(before["ready"], ["b"])
+        records["b"]["status"] = "done"
+        after = schedule(records, before, 4, {"service": "operator"})
+        self.assertEqual(after["newly_unblocked"], ["a"])
+        self.assertEqual(list(after["claims"]), ["a"])
+
+    def test_bad_graph(self):
+        for tasks in ([item("a", requires=["b"])], [item("a"), item("a")],
+                      [item("a", requires=["b"]), item("b", requires=["a"])],
+                      [item("a", path="../outside")], [item("a", stream="missing")]):
+            with self.assertRaises(ValueError):
+                index(tasks)
+
+
+class Inputs(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+
+    def test_both_product_tables(self):
+        header = ["Product", "Detected", "Sensor readings", "Save to device", "Overview page",
+                  "Firmware update", "Factory reset", "Notes"]
+        data = [["Current"], header, ["First", "Implemented", "Testing", "N/A"],
+                ["Past"], header, ["Second", None]]
+        tracker = ("| 3 | [First](../parity/matrix/one.md) | 2 | Listed | read |\n"
+                   "| 6 | [Second](../parity/matrix/one.md) | 3 | Identify | unknown |\n")
+        (self.root / "one.md").write_text(
+            "| Area | Feature | Reference | Protocol | CLI | Window | Demo | Tested | Gap |\n"
+            "|---|---|---|---|---|---|---|---|---|\n"
+            "| Sensor readings | Flow | yes | seen | yes | yes | yes | simulated | physical |\n")
+        records = index(graph(data, tracker, self.root, {})["tasks"])
+        self.assertEqual(records["first.detected"]["hardware"], "verified")
+        self.assertEqual(records["first.sensor-readings"]["hardware"], "unknown")
+        self.assertEqual(records["first.sensor-readings"]["missing"], ["physical"])
+        self.assertEqual(records["second.overview-page"]["requires"], ["second.detected", "second.sensor-readings"])
+        for key in ("first.save-to-device", "first.firmware-update", "second.factory-reset"):
+            self.assertEqual(records[key]["status"], "excluded")
+            with self.assertRaises(ValueError):
+                graph(data, tracker, self.root, {key: {"reason": "test", "status": "open"}})
+        data[2][0] = "Renamed"
+        with self.assertRaises(ValueError):
+            graph(data, tracker, self.root, {})
+
+    def test_evidence_does_not_turn_into_hardware(self):
+        build = self.root / "run"
+        build.mkdir()
+        result = {"status": "passed", "source": {"head": "abc"}, "outcomes": [
+            {"id": name, "status": "passed"} for name in ("build", "pair-light", "pair-dark")]}
+        (build / "result.json").write_text(json.dumps(result))
+        graph_data = {"tasks": [item("a", blockers=["hardware"]), item("b", blockers=["hardware", "layout"]),
+                                item("c", blockers=["hardware"], requires=["a"])]}
+        delay = {"id": "run", "category": "build", "evidence": "clock", "seconds": 4}
+        evidence = {"settings": [], "loss": [delay, delay], "devices": [
+            {"id": "sample", "evidence": "record", "start": "2026-01-01T10:00:00Z", "end": "2026-01-01T10:01:00Z"}]}
+        report = summary(graph_data, evidence, self.root, [], [])
+        self.assertEqual(report["completed_workflows"], 1)
+        self.assertEqual(report["hardware_only_blockers"], ["a"])
+        self.assertEqual(report["hardware_verified"], [])
+        self.assertEqual(report["median_device_seconds"], 60)
+        self.assertEqual(report["recorded_loss_seconds"]["build"], 4)
+        self.assertIsNone(report["recorded_loss_seconds"]["duplication"])
+
+    def test_unverified_and_stale_setting_claims(self):
+        data = {"tasks": [], "families": {"one": [{"feature": "sample", "protocol": "unknown"}]}}
+        setting = {"id": "flow", "feature": "sample", "protocol": "unknown", "evidence": "trial", "family": "one"}
+        evidence = {"devices": [], "loss": [], "settings": [setting]}
+        for setting["protocol"] in ("unknown", "seen"):
+            with self.assertRaises(ValueError):
+                summary(data, evidence, None, [], [])
+        data["families"]["one"][0]["protocol"] = "seen"
+        self.assertEqual(summary(data, evidence, None, [], [])["protocol_settings"], ["flow"])
+
+    def test_generated_overlap_and_failed_build_cleanup(self):
+        repo = self.root / "repo"
+        repo.mkdir()
+        git(repo, "init", "-q", "-b", "base")
+        scripts = repo / "tools"
+        scripts.mkdir()
+        (scripts / "regenerate.py").write_text(
+            "from pathlib import Path\nPath('TESTED.md').write_text(Path('one').read_text() + Path('two').read_text())\n")
+        (scripts / "check-changed.py").write_text(
+            "from pathlib import Path\nassert Path('TESTED.md').read_text() == 'onetwo'\n")
+        for name in ["base", "one", "two", "three"]:
+            if name != "base":
+                git(repo, "switch", "-q", "-c", name, "base")
+            (repo / ("one" if name == "three" else name)).write_text(name)
+            (repo / "TESTED.md").write_text(name)
+            git(repo, "add", ".")
+            git(repo, "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+                "-c", "commit.gpgsign=false", "commit", "-qm", name)
+        refs = ["one", "two", "three"]
+        report = plan(repo, "base", refs)
+        self.assertEqual(list(report["selected"]), refs[:2])
+        self.assertEqual(report["deferred"], {"three": {"one": "one"}})
+        reports = self.root / "reports"
+        with patch("combine.combine", side_effect=ValueError("build failed")), self.assertRaises(ValueError):
+            with redirect_stdout(io.StringIO()):
+                run(repo, "base", refs, reports, True)
+        receipt, = reports.iterdir()
+        self.assertEqual(json.loads(receipt.read_text())["status"], "failed")
+        original_run = subprocess.run
+        builds = []
+
+        def build(command, **kwargs):
+            if command[0] != "tools/dev":
+                return original_run(command, **kwargs)
+            self.assertEqual((kwargs["cwd"] / "TESTED.md").read_text(), "onetwo")
+            builds.append(command)
+
+        with patch("combine.subprocess.run", side_effect=build), redirect_stdout(io.StringIO()):
+            run(repo, "base", refs[:2], reports, True)
+        self.assertEqual(builds, [["tools/dev", "cargo", "build", "--workspace", "--locked"]])
+        self.assertEqual(sorted(json.loads(p.read_text())["status"] for p in reports.iterdir()), ["failed", "passed"])
+        self.assertEqual((repo / "TESTED.md").read_text(), "three")
+        self.assertEqual(git(repo, "status", "--porcelain"), b"")
+
+
+if __name__ == "__main__":
+    unittest.main()

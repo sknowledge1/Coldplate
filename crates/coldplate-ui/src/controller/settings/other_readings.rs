@@ -125,7 +125,7 @@ impl Controller {
         let mut rows = Vec::new();
         let mut fans = BTreeMap::<usize, crate::FanReadings>::new();
         let mut aux = Vec::new();
-        let mut live = [false; coldplate_proto::aquaero::OUTPUT_COUNT];
+        let mut live = [false; coldplate_proto::aquaero::FAN_COUNT];
         app.set_monitor_boards(self.play.service.monitor.boards);
         if let Some(device) = selected.as_ref().filter(|device| device.hwmon) {
             if self.play.service.monitor.boards && !device.prefix.is_empty() {

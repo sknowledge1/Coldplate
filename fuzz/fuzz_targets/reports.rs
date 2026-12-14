@@ -355,6 +355,7 @@ fn aquaero(body: &[u8]) {
             );
             let shared = SharedPresetChange {
                 outputs: std::array::from_fn(|i| report[3] & (1 << i) != 0),
+                aquabus: std::array::from_fn(|i| report[2] & (1 << i) != 0),
                 preset: change.preset,
                 hundredths: change.hundredths,
             };
@@ -362,11 +363,16 @@ fn aquaero(body: &[u8]) {
                 review: 1,
                 change: shared,
                 fans_only: true,
+                slots_checked: report[1] & 1 != 0,
             });
             let _ = snapshot.apply_shared_preset(shared);
-            let _ = settings.with_shared_preset(
+            let bus = aquaero::Group {
+                outputs: shared.outputs,
+                aquabus: shared.aquabus,
+            };
+            let _ = settings.with_group_preset(
                 aquaero::Model::Aquaero6,
-                shared.outputs,
+                bus,
                 shared.preset,
                 shared.hundredths,
             );
@@ -389,6 +395,7 @@ fn aquaero(body: &[u8]) {
             );
             let group = SharedTargetChange {
                 outputs: shared.outputs,
+                aquabus: shared.aquabus,
                 pid: change.pid,
                 hundredths: change.hundredths,
             };
@@ -396,10 +403,11 @@ fn aquaero(body: &[u8]) {
                 review: 1,
                 change: group,
                 fans_only: true,
+                slots_checked: report[1] & 1 != 0,
             });
-            let _ = settings.with_shared_target(
+            let _ = settings.with_group_target(
                 aquaero::Model::Aquaero6,
-                group.outputs,
+                bus,
                 group.pid,
                 group.hundredths,
             );
@@ -455,6 +463,7 @@ fn aquaero(body: &[u8]) {
             );
             let group = SharedPointChange {
                 outputs: shared.outputs,
+                aquabus: shared.aquabus,
                 curve: change.curve,
                 point: change.point,
                 hundredths: change.hundredths,
@@ -466,19 +475,20 @@ fn aquaero(body: &[u8]) {
                         review: 1,
                         change: group,
                         fans_only: true,
+                        slots_checked: report[1] & 1 != 0,
                     },
                 );
                 let _ = snapshot.matches_shared_point(field, group, 0, Some(2500));
             }
             let _ = snapshot.shared_point_temperature_range(group.curve, group.point);
             for write in [
-                aquaero::Settings::with_shared_point,
-                aquaero::Settings::with_shared_point_temperature,
+                aquaero::Settings::with_group_point,
+                aquaero::Settings::with_group_point_temperature,
             ] {
                 let _ = write(
                     &settings,
                     aquaero::Model::Aquaero6,
-                    group.outputs,
+                    bus,
                     group.curve,
                     group.point,
                     group.hundredths,

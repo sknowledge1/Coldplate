@@ -1,5 +1,6 @@
 {
   "model": "aquaero_4",
   "name": "aquaero 4",
+  "kind": "fan_controller",
   "product_id": 61616
 }

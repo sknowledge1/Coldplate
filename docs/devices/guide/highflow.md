@@ -1,0 +1,10 @@
+# high flow NEXT
+
+[Back to the user guide](../../user-guide.md#other-devices)
+
+| Device | Before applying a change |
+|---|---|
+| [high flow NEXT](../highflow-protocol.md) | Disconnect the signal cable before changing modes, using a power mode or stopping the signal on alarm, including during restores. It can cut power immediately. Check wiring and mode before reconnecting. |
+| Copy an effect on high flow NEXT | Select a controller already in use and leave it unchanged. Choose **Copy effect from** on either strip and **Preview Copy**. This includes unsaved edits to the source. The destination keeps its name, strip and LED range. Two gradients need matching end values. **Discard** cancels all edits on the page. |
+| Alarms and standby | The window refuses changes that risk immediate alarms or lack required readings. It checks both flow readings. The flow alarm must be off before and after a change to the coolant type, connector or flow table, even with `--force`. If a raw backup also enables the alarm, restore the calibration separately first. Check the readings and wiring before restoring the alarm. Linux can suspend USB while running. Paused monitoring hides alarms. Active monitoring can trigger when the pump stops at shutdown. Check wiring before changing standby triggers or monitoring. |
+| Current and counters | Above 500 mA the USB header can suffer damage. Check its rating first. Reset Counter irreversibly clears volume, impulses and elapsed time. If uncertain, read again. |

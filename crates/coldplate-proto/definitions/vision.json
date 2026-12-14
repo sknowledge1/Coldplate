@@ -1,5 +1,6 @@
 {
   "model": "vision",
   "name": "VISION",
+  "kind": "display",
   "product_id": 61452
 }

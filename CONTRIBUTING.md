@@ -98,12 +98,13 @@ Coldplate controls cooling hardware, and a wrong setting can stop a pump.
   OCTO), and restore them when you are done.
 - Try things on an output nothing depends on.
 - Read back what you wrote and compare.
-- Afterwards, update [`TESTED.md`](TESTED.md).
+- Update the [device evidence](docs/devices/support). Run `python3 tools/regenerate.py` before integration.
 
 ## Before you open a pull request
 
-Run the affected checks while working and before pushing. Reuse a pass
-while the inputs, features, flags and toolchain stay the same.
+[Test parallel branches together](tools/streams/README.md). Run affected
+checks during development and before pushing. Reuse passes for unchanged
+inputs, features, flags and toolchains.
 
 ```sh
 tools/setup-dev-container.sh        # once
@@ -111,8 +112,8 @@ tools/check-changed.py
 tools/dev cargo +nightly fuzz run <target> -- -max_total_time=240  # each affected target
 ```
 
-For packages, releases or uncertain coverage, run the full suite instead
-of the selected checks. Keep the same fuzz runs. Use `--list` to preview either
+For packages, releases or uncertain coverage, run the full suite and
+the same fuzz targets. Use `--list` to preview either
 selection. The translation template alone needs the text check.
 A changed catalogue still brings the crates that use it.
 

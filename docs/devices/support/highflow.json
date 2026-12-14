@@ -1,0 +1,60 @@
+{
+  "device": "high flow NEXT",
+  "order": 50,
+  "coverage": "In progress",
+  "hardware": [],
+  "checks": [
+    {
+      "part": "high flow NEXT and farbwerk 360 overviews",
+      "result": "Two simulated meters and two controllers kept separate pages. We checked missing probes, zero readings, devices without serial numbers, a change of order and adding a copy. Both pages kept their settings through export and import."
+    },
+    {
+      "part": "high flow NEXT USB readings",
+      "result": "Two simulated meters reported different flow values. One also had Linux readings. We checked signed temperatures, a missing external sensor, power, both supplies and the separate Linux and USB IDs. Which flow includes corrections still needs a hardware check."
+    },
+    {
+      "part": "high flow NEXT calibration",
+      "result": "The demo changed and restored the coolant offset, coolant type and flow table. Two USB stand-ins checked device selection, firmware, alarm limits and failed read-back. The CLI refused all 22 flow calibration changes when the flow alarm was on before or after, including raw restores with `--force`. With it off, each change and its undo matched byte for byte. Undo after a service restart restored every byte."
+    },
+    {
+      "part": "high flow NEXT display",
+      "result": "The demo set units, page timing, keys, menu lock and a chart. It refused to turn off all pages. Two USB stand-ins checked the flags and all four charts. Undo after a service restart restored every byte. An older service allowed viewing only."
+    },
+    {
+      "part": "high flow NEXT alarms",
+      "result": "The demo changed and restored the flow alarm, buzzer, startup delay and signal output. Two USB stand-ins checked all four limits and actions. A lost reading or a drop in flow after review blocked the write. A failed read-back stopped the save. Undo after a service restart restored every byte."
+    },
+    {
+      "part": "high flow NEXT lighting",
+      "result": "The demo set a colour, a limit and a source. It moved and resized ranges within the strip limits. Report tests duplicated 19 effects and copied them between strips. With two USB stand-ins, the window and CLI copied to the selected meter. The window undid both copies after a restart. Names, LED ranges and the other meter stayed unchanged. Shared LEDs were shown. A failed read-back stopped the save. Older services allowed viewing only."
+    },
+    {
+      "part": "high flow NEXT CLI settings",
+      "result": "Two USB stand-ins checked `set` changes the service wrote. After a restart the window restored every byte on Sensors, Display, Standby and RGBpx. Protocol 42 offered undo. A stale review and a lost reply led to no second write. Two simulated meters that left during a settings write kept an exact undo. A file test covers lost read-back and an interrupted undo, for settings and names. The CLI's current requests and refusals ran only against a stand-in service. No hardware test."
+    },
+    {
+      "part": "high flow NEXT names",
+      "result": "The demo renamed a reading and a lighting controller, cleared a software sensor name and restored all three. Two USB stand-ins checked all 23 names, untouched slots and a failed read-back. After a service restart the window undid CLI name changes byte for byte. Names and settings kept separate undo records."
+    },
+    {
+      "part": "high flow NEXT backups",
+      "result": "The demo previewed Sensors, Alarms, Display, RGBpx and Names. It restored a display setting and a name. The next export matched the original file. On two USB stand-ins the command line restored all six pages separately. Only the selected meter changed. After a service restart the window undid each restore byte for byte. The wrong device, firmware or checksum blocked the restore."
+    },
+    {
+      "part": "high flow NEXT standby",
+      "result": "The demo changed the LED switch and restored it. Two USB stand-ins checked selection, the unknown bit, alarm review, backup restore and undo after a restart. Missing readings and conflicting flow values blocked changes to monitoring in the service and JSON restore. An older service allowed viewing only."
+    },
+    {
+      "part": "high flow NEXT aquabus",
+      "result": "Two USB stand-ins checked all addresses from 58 to 61. The service refused a stale review. Undo after a restart restored every byte. JSON restore kept the current address. A raw restore refused an unknown address even with `--force`."
+    },
+    {
+      "part": "high flow NEXT USB current",
+      "result": "Two USB stand-ins checked all 16 limits. Undo after a restart restored every byte. JSON restore kept both USB settings. Raw restore refused an invalid permission flag, a limit outside the supported steps and a higher limit without permission, even with `--force`."
+    },
+    {
+      "part": "high flow NEXT volume",
+      "result": "The demo cancelled a reset and confirmed one. On two USB stand-ins the window reset only the chosen meter. The command line's service request ran only against a stand-in service. A changed serial, firmware or falling count blocked the write. An unchanged zero-litre reading left the reset unconfirmed. Neither client sent a save."
+    }
+  ]
+}

@@ -178,15 +178,18 @@ component ChangeReview inherits VerticalLayout {
     in property <OtherDevice> device;
     property <bool> assignment: App.aquaero-setup.review-assignment;
     property <bool> preset: App.aquaero-setup.review-preset != 0;
-    property <bool> shared: App.aquaero-setup.review-fans.length > 0;
+    property <bool> shared: App.aquaero-setup.review-fans.length > 0 || root.bus;
+    property <bool> bus: App.aquaero-setup.review-slots.length > 0;
     property <bool> point: App.aquaero-setup.review-point != 0;
     property <bool> target: !root.point && App.aquaero-setup.review-source != "";
     property <bool> shared-assignment: root.shared && root.assignment;
     property <bool> shared-target: root.shared && root.target;
     property <bool> shared-point: root.shared && root.point;
+    property <bool> move: App.aquaero-setup.review-move;
     property <bool> missing-input: (root.shared-target || root.shared-point) && App.aquaero-live-input == "";
     property <bool> confirmed;
-    changed missing-input => { root.confirmed = false; }
+    property <bool> slots-checked;
+    changed missing-input => { root.confirmed = false; root.slots-checked = false; }
     spacing: 8px;
     Label {
         text: @tr("{0} · {1} · Firmware {2}", root.device.name, root.device.serial, root.device.firmware);
@@ -210,6 +213,10 @@ component ChangeReview inherits VerticalLayout {
             ? @tr("{0}    Live reading · {1}", App.aquaero-setup.review-source, App.aquaero-live-input)
             : App.aquaero-setup.review-source;
     }
+    if (root.target || root.point) && App.aquaero-setup.review-note != "": Label {
+        color: Theme.warning;
+        text: App.aquaero-setup.review-note;
+    }
     if root.missing-input: Label {
         color: Theme.warning;
         text: @tr("No live reading from this temperature input. Check the sensor and read the settings again.");
@@ -218,11 +225,11 @@ component ChangeReview inherits VerticalLayout {
         property <[string]> settings: App.aquaero-setup.outputs[App.aquaero-setup.review-output - 1].values;
         text: @tr("Power limits · {0}    Hold minimum · {1}", self.settings[1], self.settings[3]);
     }
-    if root.shared-assignment: VerticalLayout {
+    if root.shared-assignment || root.move: VerticalLayout {
         Row {
             heading: true;
-            name: @tr("Preset");
-            values: [@tr("Power"), @tr("Fans Before"), @tr("Fans After")];
+            name: root.move ? @tr("Controller") : @tr("Preset");
+            values: root.move ? [@tr("Setting"), @tr("Fans Before"), @tr("Fans After")] : [@tr("Power"), @tr("Fans Before"), @tr("Fans After")];
         }
         for group in App.aquaero-setup.review-groups: Row {
             name: group.name;
@@ -230,7 +237,16 @@ component ChangeReview inherits VerticalLayout {
         }
         Label {
             color: Theme.text-dim;
-            text: @tr("Both preset powers stay the same. Later changes to a preset affect every fan assigned to it.");
+            text: root.move ? @tr("Both controllers keep their settings. Coldplate cannot predict the fan's output after the move.")
+                : @tr("Both preset powers stay the same. Later changes to a preset affect every fan assigned to it.");
+        }
+    }
+    if root.move: VerticalLayout {
+        spacing: 6px;
+        for line in App.aquaero-setup.review-move-details: Label { text: line; }
+        if App.aquaero-setup.review-note != "": Label {
+            color: Theme.warning;
+            text: App.aquaero-setup.review-note;
         }
     }
     if root.assignment && !root.shared: Label {
@@ -249,6 +265,18 @@ component ChangeReview inherits VerticalLayout {
         }
         Label { text: App.aquaero-feedback[number - 1]; }
     }
+    for number[index] in App.aquaero-setup.review-slots: VerticalLayout {
+        spacing: 3px;
+        Label {
+            text: App.aquaero-setup.review-slot-details[index];
+            font-weight: 600;
+        }
+        Label { text: App.aquaero-feedback.length >= number ? App.aquaero-feedback[number - 1] : @tr("No recent fan readings."); }
+    }
+    if root.bus: Label {
+        color: Theme.text-dim;
+        text: @tr("Coldplate cannot tell which device or load sits on an aquabus slot.");
+    }
     Label {
         text: App.demo && root.assignment ? @tr("Only the simulated fan assignment will change.") :
             App.demo ? (root.point ? @tr("Only the simulated curve point will change.") : root.target ? @tr("Only the simulated target will change.") : root.preset ? @tr("Only the simulated preset will change.") : @tr("Only the simulated fan mode will change.")) :
@@ -256,7 +284,8 @@ component ChangeReview inherits VerticalLayout {
     }
     Label {
         color: Theme.warning;
-        text: root.shared-assignment ? @tr("Even above 0 %, a fan can stall. Check the wiring and both presets. Never use this for a pump, relay or other load.")
+        text: root.move ? @tr("The new controller can slow or stop the fan at once. Check the wiring and both controllers. Speed and current cannot identify a pump. Never use this for a pump or another load.")
+            : root.shared-assignment ? @tr("Even above 0 %, a fan can stall. Check the wiring and both presets. Never use this for a pump, relay or other load.")
             : root.assignment ? @tr("Lower power can stall a fan. Check the wiring and both presets. Speed and current cannot identify a pump. Never use this for a pump or another load.")
             : root.shared-point && App.aquaero-setup.review-temperature ? @tr("Raising the temperature can reduce cooling or stall any of these fans. Check the wiring and every assignment. Never use this for a pump, relay or other load.")
             : root.shared-point ? @tr("Even above 0 %, any of these fans can stall. Check the wiring and every assignment. Never use this for a pump, relay or other load.")
@@ -271,7 +300,8 @@ component ChangeReview inherits VerticalLayout {
     HorizontalLayout {
         alignment: start;
         Toggle {
-            text: root.shared-assignment ? @tr("Only these fans use either preset. Both powers are safe for all")
+            text: root.move ? @tr("Fan {} drives only a fan, no pump, and may run lower after the move", App.aquaero-setup.review-output)
+                : root.shared-assignment ? @tr("Only these fans use either preset. Both powers are safe for all")
                 : root.assignment ? @tr("Only a fan is connected. Neither preset serves another load. The new power is safe")
                 : root.shared-point && App.aquaero-setup.review-temperature ? @tr("Only these fans use the curve. The temperature is safe for all")
                 : root.shared-point ? @tr("Only these fans use the curve. The output is safe for all")
@@ -287,18 +317,32 @@ component ChangeReview inherits VerticalLayout {
             toggled(on) => { root.confirmed = on; }
         }
     }
+    if root.bus: HorizontalLayout {
+        alignment: start;
+        Toggle {
+            text: App.aquaero-setup.review-slots.length == 1
+                // i18n: {0} is an aquabus fan slot from 5 to 12
+                ? @tr("Aquabus slot {0} drives no pump and may run lower", App.aquaero-setup.review-slot-names)
+                // i18n: {0} lists aquabus fan slots, such as "5, 6, 7"
+                : @tr("Aquabus slots {0} drive no pump and may run lower", App.aquaero-setup.review-slot-names);
+            on: root.slots-checked;
+            enabled: !root.missing-input;
+            toggled(on) => { root.slots-checked = on; }
+        }
+    }
     ConfirmationActions {
         alignment: start;
-        back => { root.confirmed = false; App.review-aquaero(0); }
-        accept-label: root.shared-assignment ? @tr("Apply Shared Assignment")
+        back => { root.confirmed = false; root.slots-checked = false; App.review-aquaero(0); }
+        accept-label: root.move ? @tr("Apply Move")
+            : root.shared-assignment ? @tr("Apply Shared Assignment")
             : root.assignment ? @tr("Apply Assignment")
             : root.shared-point && App.aquaero-setup.review-temperature ? @tr("Apply Shared Temperature")
             : root.shared-point ? @tr("Apply Shared Output")
             : App.aquaero-setup.review-temperature ? @tr("Apply Temperature") : root.point ? @tr("Apply Point")
             : root.shared-target ? @tr("Apply Shared Target") : root.target ? @tr("Apply Target")
             : root.shared ? @tr("Apply Shared Preset") : root.preset ? @tr("Apply Preset") : @tr("Apply Mode");
-        allowed: root.confirmed && !root.missing-input;
-        confirm => { App.apply-aquaero(root.confirmed); }
+        allowed: root.confirmed && (root.slots-checked || !root.bus) && !root.missing-input;
+        confirm => { App.apply-aquaero(root.confirmed, root.slots-checked); }
     }
 }
 
@@ -310,7 +354,7 @@ component StoredCurve inherits VerticalLayout {
     property <bool> start-temperature: root.curve.temperature-points.undo-point > 0
         || (root.curve.output-points.point-choices.length == 0 && root.curve.temperature-points.point-choices.length > 0);
     property <bool> temperature: root.start-temperature;
-    property <bool> fahrenheit: Units.fahrenheit;
+    property <bool> fahrenheit: Units.fahrenheit && !root.curve.celsius;
     property <AquaeroPointOptions> options: root.temperature ? root.curve.temperature-points : root.curve.output-points;
     property <int> initial: root.options.undo-point > 0 ? root.options.point-slots[root.options.undo-point - 1] : 0;
     property <string> unit: root.temperature ? (root.fahrenheit ? "°F" : "°C") : "%";
@@ -479,7 +523,9 @@ component ControllerEditor inherits VerticalLayout {
     property <string> name: root.target ? @tr("PID controller") : @tr("Preset");
     property <int> undo: root.target ? App.aquaero-setup.undo-target : App.aquaero-setup.undo-preset;
     property <int> number: root.target ? App.aquaero-setup.target-numbers[root.selected] : App.aquaero-setup.preset-numbers[root.selected];
-    property <string> unit: root.target ? (Units.fahrenheit ? "°F" : "°C") : "%";
+    property <bool> fahrenheit: root.target && Units.fahrenheit
+        && !(root.selected < App.aquaero-setup.target-celsius.length && App.aquaero-setup.target-celsius[root.selected]);
+    property <string> unit: root.target ? (root.fahrenheit ? "°F" : "°C") : "%";
     property <string> draft;
     property <string> entry-problem;
     changed draft => { root.entry-problem = ""; }
@@ -528,10 +574,10 @@ component ControllerEditor inherits VerticalLayout {
     }
     Label {
         color: Theme.text-dim;
-        text: root.target && root.shared ? (Units.fahrenheit
+        text: root.target && root.shared ? (root.fahrenheit
             ? @tr("Enter 33.8 to 176 °F. Coldplate rounds to the nearest 0.01 °C. This changes every fan listed for this PID controller. Leave pumps and other loads alone.")
             : @tr("Enter 1 to 80 °C with up to two decimal places. This changes every fan listed for this PID controller. Leave pumps and other loads alone."))
-            : root.target ? (Units.fahrenheit
+            : root.target ? (root.fahrenheit
             ? @tr("Enter 33.8 to 176 °F. Coldplate rounds to the nearest 0.01 °C. Leave pump outputs alone.")
             : @tr("Enter 1 to 80 °C with up to two decimal places. Leave pump outputs alone."))
             : root.shared ? @tr("Enter 0.01 to 100 %. This changes every fan listed for this preset. Leave pumps and other loads alone.")
@@ -680,7 +726,8 @@ component AssignmentEditor inherits VerticalLayout {
         ? App.aquaero-setup.assignment-options[root.fan] : root.empty;
     property <bool> available: root.preset >= 0 && root.preset < root.options.numbers.length;
     property <bool> shared: root.available && root.options.shared[root.preset];
-    property <string> review-label: root.shared ? @tr("Review Shared Move…") : @tr("Review Assignment…");
+    property <bool> move: root.available && root.options.numbers[root.preset] >= 64;
+    property <string> review-label: root.shared ? @tr("Review Shared Move…") : root.move ? @tr("Review Move…") : @tr("Review Assignment…");
     function review() {
         if root.available {
             App.review-aquaero-assignment(root.options.output, root.options.numbers[root.preset], root.shared);
@@ -693,7 +740,7 @@ component AssignmentEditor inherits VerticalLayout {
         Label { text: @tr("Assignment"); }
         Picker {
             width: 215px;
-            label: @tr("Fan and current preset");
+            label: App.can-edit-aquaero-controller ? @tr("Fan and current controller") : @tr("Fan and current preset");
             choices: App.aquaero-setup.assignment-fans;
             choice: root.fan;
             chosen(index) => {
@@ -705,8 +752,8 @@ component AssignmentEditor inherits VerticalLayout {
         }
         Label { text: "→"; }
         Picker {
-            width: App.can-edit-aquaero-shared-assignment ? 190px : 165px;
-            label: @tr("New preset");
+            width: App.can-edit-aquaero-controller ? 330px : App.can-edit-aquaero-shared-assignment ? 190px : 165px;
+            label: App.can-edit-aquaero-controller ? @tr("New controller") : @tr("New preset");
             choices: root.options.presets;
             choice: root.preset;
             chosen(index) => { root.preset = index; }
@@ -718,9 +765,11 @@ component AssignmentEditor inherits VerticalLayout {
     }
     Label {
         color: Theme.text-dim;
-        text: root.shared ? @tr("Move one fan into or out of a group. Review both groups before applying. Both preset values stay the same.")
+        text: root.move ? @tr("Move one local fan to another controller. Both controllers keep their settings. Review every fan that follows either one.")
+            : root.shared ? @tr("Move one fan into or out of a group. Review both groups before applying. Both preset values stay the same.")
             : root.available ? @tr("Move one local fan to a preset with no fan assigned. Both preset values stay the same.")
             : App.aquaero-setup.assignment-problem != "" ? App.aquaero-setup.assignment-problem
+            : App.can-edit-aquaero-controller ? @tr("No other controller is available for these fans.")
             : App.can-edit-aquaero-shared-assignment ? @tr("No other preset is available for these fans.")
             : @tr("No unused preset has a power between 0.01 and 100 %.");
     }
@@ -732,7 +781,8 @@ component AssignmentEditor inherits VerticalLayout {
             clicked => { root.review(); }
         }
         if App.aquaero-setup.undo-assignment > 0: Button {
-            text: App.aquaero-setup.undo-shared-assignment ? @tr("Undo Fan {} Shared Move…", App.aquaero-setup.undo-assignment)
+            text: App.aquaero-setup.undo-controller ? @tr("Undo Fan {} Move…", App.aquaero-setup.undo-assignment)
+                : App.aquaero-setup.undo-shared-assignment ? @tr("Undo Fan {} Shared Move…", App.aquaero-setup.undo-assignment)
                 : @tr("Undo Fan {} Assignment…", App.aquaero-setup.undo-assignment);
             clicked => { App.review-aquaero-assignment(0, 0, App.aquaero-setup.undo-shared-assignment); }
         }
