@@ -1309,6 +1309,37 @@ impl Controller {
             .map(|block| block.id);
     }
 
+    pub(super) fn automation_source_rows(
+        &self,
+        rows: &mut Vec<PropRow>,
+        key: &str,
+        label: &str,
+        value: &str,
+    ) {
+        if let Some(info) = self.info(value) {
+            rows.push(value_row(key, label, &info.title));
+        } else if value.is_empty() {
+            // i18n: in place of a data source that has not been chosen yet
+            rows.push(value_row(key, label, &tr("nothing yet")));
+        } else {
+            rows.push(value_row(key, label, &tr("Unavailable")));
+            rows.push(note_row(value));
+        }
+    }
+
+    fn block_source_name(&self, value: &str) -> String {
+        if let Some(info) = self.info(value) {
+            return info.title.clone();
+        }
+        if value.is_empty() {
+            // i18n: on a data source block that reads no value yet, in place of the value's name
+            return tr("choose a value");
+        }
+        let name = self.missing_aquaero_title(value);
+        // i18n: {0} is the name or ID of a saved data source that is no longer listed
+        trf("Unavailable · {0}", &[&name.as_deref().unwrap_or(value)])
+    }
+
     pub(super) fn refresh_blocks(&mut self) {
         let Some(window) = self.play_global() else {
             return;
@@ -1367,10 +1398,7 @@ impl Controller {
                 })
                 .collect();
             let name = match &block.kind {
-                Kind::Source { value, .. } => self
-                    .info(value)
-                    // i18n: on a data source block that reads no value yet, in place of the value's name
-                    .map_or_else(|| tr("choose a value"), |info| info.title.clone()),
+                Kind::Source { value, .. } => self.block_source_name(value),
                 Kind::Out => String::new(),
                 _ => block.name.clone(),
             };
@@ -1659,11 +1687,7 @@ impl Controller {
                 test_seconds,
                 missing,
             } => {
-                let name = self
-                    .info(value)
-                    // i18n: in place of the name of the value a data source block reads, while none is chosen
-                    .map_or_else(|| tr("nothing yet"), |info| info.title.clone());
-                rows.push(value_row("source", &tr("Data source"), &name));
+                self.automation_source_rows(&mut rows, "source", &tr("Data source"), value);
                 let no_value = *missing == Missing::NoValue;
                 rows.push(choice_row(
                     "missing",

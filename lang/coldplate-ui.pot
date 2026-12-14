@@ -14860,10 +14860,13 @@ msgid "Unassigned (0xffff)"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
+#: crates/coldplate-ui/src/controller/play.rs
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Unavailable"
 msgstr ""
 
+#. {0} is the name or ID of a saved data source that is no longer listed
+#: crates/coldplate-ui/src/controller/play.rs
 #: crates/coldplate-ui/src/controller/quadro/feeds.rs
 msgid "Unavailable · {0}"
 msgstr ""
@@ -16521,11 +16524,9 @@ msgid "not yet"
 msgstr ""
 
 #. stands where the value an element shows is named
-#. in place of the name of the value a data source block reads, while none is chosen
-#. stands where the value a condition looks at has not been chosen
+#. in place of a data source that has not been chosen yet
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/play.rs
-#: crates/coldplate-ui/src/controller/settings.rs
 msgid "nothing yet"
 msgstr ""
 

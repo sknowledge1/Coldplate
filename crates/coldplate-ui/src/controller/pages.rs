@@ -1701,7 +1701,7 @@ impl Controller {
         self.device_code(family, device)
     }
 
-    fn missing_aquaero_title(&self, id: &str) -> Option<String> {
+    pub(super) fn missing_aquaero_title(&self, id: &str) -> Option<String> {
         id.strip_prefix("host/aquaero-usb/")?;
         self.device_title(id, None)
     }

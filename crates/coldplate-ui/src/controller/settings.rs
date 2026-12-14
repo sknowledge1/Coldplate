@@ -19,7 +19,6 @@ use super::play::{Pick, Tested};
 use super::props::{
     SECOND_LINE, button_row, choice_row, colour_row, heading_row, icon_chosen, icon_row,
     marked_heading_row, note_row, number_row, picker_row, refusing, switch_row, text_row,
-    value_row,
 };
 use super::{Awaiting, Controller, Installation, sync, sync_props};
 use crate::background;
@@ -1104,17 +1103,18 @@ impl Controller {
                         band,
                         release,
                     } => {
-                        let name = self
-                            .info(value)
-                            // i18n: stands where the value a condition looks at has not been chosen
-                            .map_or_else(|| tr("nothing yet"), |info| info.title.clone());
                         let signs: Vec<&str> =
                             Compare::ALL.iter().map(|test| test.sign()).collect();
                         let sign = Compare::ALL
                             .iter()
                             .position(|known| known == test)
                             .unwrap_or(0);
-                        rules.push(value_row(&key("value"), &inner(&tr("Data source")), &name));
+                        self.automation_source_rows(
+                            &mut rules,
+                            &key("value"),
+                            &inner(&tr("Data source")),
+                            value,
+                        );
                         rules.push(picker_row(
                             &key("test"),
                             // i18n: the label of how a value is compared: greater, less, equal

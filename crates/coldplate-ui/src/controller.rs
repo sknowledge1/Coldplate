@@ -2384,6 +2384,7 @@ impl Controller {
         self.apply_units();
         self.make_starter_page();
         self.refresh_play();
+        self.refresh_profiles_page();
         self.refresh_rows();
         self.refresh_quick_view();
         self.refresh_pages();
