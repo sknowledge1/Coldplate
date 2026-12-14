@@ -1115,7 +1115,19 @@ impl Session {
         }
         let answer = match request {
             Request::SwitchProfile { profile, .. } if asked == Some(profile) => {
-                Self::load_profile(device, port, profile, Keeping::Needed)
+                let lifted = device.lift_change_hold(&mut self.held_saves);
+                let loaded = Self::load_profile(device, port, profile, Keeping::Needed);
+                match loaded {
+                    Ok(mut events) if lifted => {
+                        events.push(Event::OctoSaveHeld { held: false });
+                        Ok(events)
+                    }
+                    Err(message) if lifted => {
+                        device.hold_for_change(&mut self.held_saves);
+                        Err(message)
+                    }
+                    loaded => loaded,
+                }
             }
             request => self.handle_device_request(request, port),
         };
@@ -1174,6 +1186,32 @@ impl Session {
             },
         };
 
+        let rename = host
+            .filter(|_| port.is_some() && !self.alarms_pending())
+            .and_then(|host| {
+                let device = self.device.as_ref().filter(|device| !device.save_held)?;
+                let name: String = host
+                    .name
+                    .chars()
+                    .filter(|c| (' '..='~').contains(c))
+                    .take(MAX_NAME_LEN)
+                    .collect();
+                let slot = NameSlot::SoftwareSensor(sensor);
+                (device.names.get(slot) != name).then(|| (slot.to_string(), name))
+            });
+        if rename.is_some()
+            && let Some(device) = self.device.as_ref()
+            && let Err(message) = super::writes::keep_before(
+                &device.kept,
+                &device.info.serial,
+                device.names.as_report(),
+                true,
+                Keeping::Needed,
+            )
+        {
+            return Outcome::failed(message);
+        }
+
         self.remember_software_units(now);
         let mut changed = self.config.clone();
         if source.is_none() {
@@ -1186,29 +1224,10 @@ impl Session {
         self.remember_software_units(now);
         let broadcast = vec![self.software_sensors_event()];
 
-        if !self.alarms_pending()
-            && let (Some(host), Some(port), Some(device)) = (host, port, self.device.as_ref())
-            && !device.save_held
-        {
-            let name: String = host
-                .name
-                .chars()
-                .filter(|c| (' '..='~').contains(c))
-                .take(MAX_NAME_LEN)
-                .collect();
-            let slot = NameSlot::SoftwareSensor(sensor);
-            if device.names.get(slot) != name {
-                let mut outcome = self.apply_octo(
-                    Request::SetName {
-                        slot: slot.to_string(),
-                        name,
-                    },
-                    port,
-                    now,
-                );
-                outcome.broadcast.splice(..0, broadcast);
-                return outcome;
-            }
+        if let (Some((slot, name)), Some(port)) = (rename, port) {
+            let mut outcome = self.apply_octo(Request::SetName { slot, name }, port, now);
+            outcome.broadcast.splice(..0, broadcast);
+            return outcome;
         }
         Outcome::done(broadcast)
     }

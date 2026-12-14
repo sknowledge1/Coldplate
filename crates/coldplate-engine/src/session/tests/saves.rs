@@ -220,3 +220,130 @@ fn a_write_whose_answer_was_lost_is_not_saved() {
         f.port.log
     );
 }
+
+#[test]
+fn a_rename_while_a_save_is_owed_holds_it_when_the_settings_changed() {
+    let mut f = fixture();
+    handle(&mut f, set("fan8.power", 500));
+    f.port
+        .settings
+        .set(Setting::PowerPreset(Fan::from_number(8).unwrap()), 900)
+        .unwrap();
+    f.port.log.clear();
+    let outcome = handle(
+        &mut f,
+        Request::SetName {
+            slot: "fan6".into(),
+            name: "Rear".into(),
+        },
+    );
+    assert!(
+        !f.port.log.iter().any(|op| op == "save"),
+        "saved settings the service did not write: {:?}",
+        f.port.log
+    );
+    assert!(matches!(&outcome.reply[..], [Event::Failed { .. }]));
+    assert!(held_in(&outcome.broadcast), "{:?}", outcome.broadcast);
+}
+
+#[test]
+fn a_rename_while_a_save_is_owed_saves_both_when_nothing_changed() {
+    let mut f = fixture();
+    handle(&mut f, set("fan8.power", 500));
+    let outcome = handle(
+        &mut f,
+        Request::SetName {
+            slot: "fan6".into(),
+            name: "Rear".into(),
+        },
+    );
+    assert_eq!(outcome.reply, [Event::Done]);
+    assert_eq!(f.port.log, ["write settings", "write names", "save"]);
+}
+
+#[test]
+fn a_save_at_sleep_is_held_when_only_the_names_changed() {
+    let mut f = fixture();
+    handle(&mut f, set("fan8.power", 500));
+    f.port
+        .names
+        .set(NameSlot::Fan(Fan::from_number(8).unwrap()), "Rear")
+        .unwrap();
+    let events = f.session.going_to_sleep(Some(&mut f.port)).unwrap();
+    assert_eq!(f.port.log, ["write settings"]);
+    assert!(held_in(&events), "{events:?}");
+}
+
+fn held_for_a_change_with_the_question_asked() -> (Fixture, u8) {
+    let mut f = fixture();
+    sample_report(&mut f, 1, &before_restart());
+    handle(&mut f, set("fan8.power", 4200));
+    let first = f.port.settings.clone();
+    handle(&mut f, set("fan8.power", 4300));
+    let second = f.port.settings.checksum();
+    sample_report(&mut f, 2, &later(&before_restart(), 1, Some(second)));
+    f.port.settings = first.clone();
+    let report = later(&before_restart(), 2, Some(first.checksum()));
+    sample_report(&mut f, 3, &report);
+    let events = sample_report(&mut f, 3, &later(&report, 1, None));
+    let notice = notice_in(&events).flatten().expect("the user is asked");
+    let events = f
+        .session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+        .unwrap();
+    assert!(held_in(&events), "{events:?}");
+    f.port.log.clear();
+    (f, notice.profile)
+}
+
+#[test]
+fn a_save_held_for_a_change_lets_the_profile_be_put_back() {
+    let (mut f, profile) = held_for_a_change_with_the_question_asked();
+    let outcome = handle(
+        &mut f,
+        Request::SwitchProfile {
+            profile,
+            alarm_now: false,
+            put_back: None,
+        },
+    );
+    assert_eq!(outcome.reply, [Event::Done]);
+    assert_eq!(fan8_power(&f.port), 4300);
+    assert!(
+        outcome
+            .broadcast
+            .iter()
+            .any(|event| matches!(event, Event::OctoSaveHeld { held: false })),
+        "{:?}",
+        outcome.broadcast
+    );
+    f.session
+        .tick(Some(&mut f.port), Instant::now() + SAVE_DELAY)
+        .unwrap();
+    assert_eq!(f.port.log, ["write settings", "save"]);
+}
+
+#[test]
+fn a_save_held_for_a_change_stays_held_when_the_settings_are_kept() {
+    let (mut f, _) = held_for_a_change_with_the_question_asked();
+    let outcome = handle(&mut f, Request::KeepDeviceSettings { shown: None });
+    assert_eq!(outcome.reply, [Event::Done]);
+    assert!(f.session.device.as_ref().unwrap().save_held);
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+}
+
+#[test]
+fn a_save_held_after_a_failed_transfer_still_refuses_the_put_back() {
+    let (mut f, profile) = held_for_a_change_with_the_question_asked();
+    f.session.device.as_mut().unwrap().held_by_change = false;
+    let outcome = handle(
+        &mut f,
+        Request::SwitchProfile {
+            profile,
+            alarm_now: false,
+            put_back: None,
+        },
+    );
+    assert!(matches!(&outcome.reply[..], [Event::Failed { .. }]));
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+}

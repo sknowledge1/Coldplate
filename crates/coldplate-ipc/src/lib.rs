@@ -446,7 +446,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 58;
+pub const PROTOCOL: u32 = 59;
+pub const OCTO_WRITE_PROTECTIONS_SINCE: u32 = 59;
 pub const OCTO_OPEN_SWITCH_SINCE: u32 = 58;
 pub const D5_NEXT_PUMP_SINCE: u32 = 57;
 pub const AQUASTREAM_XT_SETTINGS_SINCE: u32 = 56;

@@ -316,3 +316,31 @@ fn the_flow_alarm_is_forgotten_only_when_confirmed() {
     assert!(f.port.log.is_empty(), "{:?}", f.port.log);
     assert_eq!(flow_on(&f), 1);
 }
+
+#[test]
+fn forgetting_an_alarm_is_refused_when_no_copy_can_be_kept() {
+    let mut f = fan8_alarm_raised_earlier();
+    super::copies::no_room_for_copies(&f);
+    let start = f.start;
+    let outcome = forget_fan8(&mut f, false, start);
+    assert!(
+        matches!(&outcome.reply[..], [Event::Failed { message }] if message.contains("Nothing was written")),
+        "{:?}",
+        outcome.reply
+    );
+    assert_eq!(alarm_flags(&f.port), [0x00, 0x80]);
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+}
+
+#[test]
+fn switching_a_forgotten_alarm_back_on_keeps_a_copy_of_the_settings_it_replaces() {
+    let mut f = fan8_alarm_raised_earlier();
+    let start = f.start;
+    forget_fan8(&mut f, false, start);
+    let off = f.port.settings.as_report().to_vec();
+    sample_report(&mut f, 2, &status_with_alarms(0, FAN8_ALARM));
+    sample_report(&mut f, 3, &status_with_alarms(0, 0));
+    assert_eq!(alarm_flags(&f.port), [0x00, 0x80]);
+    let kept = super::copies::copies(&f, "-feature-03.bin");
+    assert_eq!(kept.last(), Some(&off));
+}

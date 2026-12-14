@@ -5,7 +5,10 @@ use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Event, hex};
 use coldplate_proto::octo::{Names, Settings};
 
+use std::collections::HashSet;
+
 use super::{Device, Port, Session};
+use crate::guard;
 
 const SAVE_SHOWN_WITHIN: Duration = Duration::from_secs(5);
 
@@ -30,6 +33,26 @@ impl Device {
             names: self.names.clone(),
         });
     }
+
+    pub(super) fn owed_settings(&self) -> Option<&Settings> {
+        self.save_at.as_ref().map(|due| &due.settings)
+    }
+
+    pub(super) fn lift_change_hold(&mut self, held: &mut HashSet<String>) -> bool {
+        if !self.save_held || !self.held_by_change {
+            return false;
+        }
+        self.save_held = false;
+        self.held_by_change = false;
+        held.remove(&self.info.serial);
+        true
+    }
+
+    pub(super) fn hold_for_change(&mut self, held: &mut HashSet<String>) {
+        self.save_held = true;
+        self.held_by_change = true;
+        held.insert(self.info.serial.clone());
+    }
 }
 
 impl Session {
@@ -49,15 +72,28 @@ impl Session {
     }
 
     pub(super) fn resume_save(&mut self) {
-        if !self.alarms_pending()
-            && let Some(device) = &mut self.device
-            && !device.save_held
-            && let Some(owed) = self.parked_saves.remove(&device.info.serial)
-            && owed.settings == device.settings
-            && owed.names == device.names
-        {
-            device.save_at = Some(owed.due);
+        if self.alarms_pending() {
+            return;
         }
+        let Some(device) = &mut self.device else {
+            return;
+        };
+        if device.save_held {
+            return;
+        }
+        let Some(owed) = self.parked_saves.remove(&device.info.serial) else {
+            return;
+        };
+        if owed.settings == device.settings && owed.names == device.names {
+            device.save_at = Some(owed.due);
+            return;
+        }
+        // i18n: a line of the event log
+        let line = tr(
+            "The OCTO came back with other settings or names than it had when Coldplate lost it, so Coldplate did not save its last change. Check its settings and names.",
+        );
+        self.events
+            .note_as(coldplate_ipc::Category::Warning.name(), &line);
     }
 
     pub fn tick(
@@ -71,6 +107,7 @@ impl Session {
         if let Some(port) = port
             && !self.listening.pending()
             && !self.alarms_pending()
+            && self.restart_pending.is_none_or(guard::Held::settled)
             && let Some(device) = &mut self.device
             && !device.save_held
             && let Some(due) = device.save_at.clone().filter(|due| now >= due.at)
@@ -98,6 +135,7 @@ impl Session {
         self.keep_state();
         if !self.listening.pending()
             && !self.alarms_pending()
+            && self.restart_pending.is_none_or(guard::Held::settled)
             && let Some(device) = &mut self.device
             && !device.save_held
             && let Some(due) = device.save_at.clone()
@@ -117,17 +155,16 @@ impl Session {
         Ok(events)
     }
 
-    fn hold_changed_save(&mut self, (settings, names): (Settings, Names)) -> Vec<Event> {
+    pub(super) fn hold_changed_save(&mut self, (settings, names): (Settings, Names)) -> Vec<Event> {
         let Some(device) = self.device.as_mut() else {
             return Vec::new();
         };
         device.save_at = None;
         device.saved = None;
-        device.save_held = true;
         device.told = None;
         device.settings = settings;
         device.names = names;
-        self.held_saves.insert(device.info.serial.clone());
+        device.hold_for_change(&mut self.held_saves);
         let mut events = Self::settings_events(device);
         events.push(Event::Names {
             report: hex::encode(device.names.as_report()),

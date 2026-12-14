@@ -126,13 +126,24 @@ fn keep_report(
         })
         .collect();
     older.sort();
-    if let Some(newest) = older.last()
-        && fs::read(newest).is_ok_and(|report| report == settings)
-    {
+    let same = older
+        .iter()
+        .rposition(|path| fs::read(path).is_ok_and(|report| report == settings));
+    let mut time = chrono::Utc::now();
+    let mut path;
+    loop {
+        path = dir.join(format!("{}{kind}", time.format("%Y-%m-%dT%H-%M-%S%.3fZ")));
+        if older.last().is_none_or(|newest| path > *newest) && !path.exists() {
+            break;
+        }
+        time += chrono::Duration::milliseconds(1);
+    }
+    if let Some(same) = same {
+        if same + 1 < older.len() {
+            fs::rename(&older[same], &path)?;
+        }
         return Ok(None);
     }
-    let time = chrono::Utc::now().format("%Y-%m-%dT%H-%M-%S%.3fZ");
-    let path = dir.join(format!("{time}{kind}"));
     write_whole(&path, settings)?;
     let surplus = older.len().saturating_sub(FOUND_KEPT - 1);
     for old in &older[..surplus] {

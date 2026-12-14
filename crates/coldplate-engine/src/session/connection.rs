@@ -140,6 +140,7 @@ impl Session {
             told: None,
             save_at: None,
             saved,
+            held_by_change: false,
             kept: self.folders.before_write.clone(),
         });
         self.resume_save();
@@ -316,16 +317,27 @@ impl Session {
                 "The OCTO started again (start {0})",
                 &[&status.starts],
             ));
-            if let Some(device) = self.device.as_mut()
-                && device.save_at.take().is_some()
-            {
-                device.saved = None;
-                // i18n: a line of the event log
-                let line = tr(
-                    "The OCTO started again before Coldplate saved its last change, so that change is gone. The OCTO runs the settings it had saved.",
-                );
-                self.events
-                    .note_as(coldplate_ipc::Category::Warning.name(), &line);
+            if let Some(device) = self.device.as_mut() {
+                if device.save_at.take().is_some() {
+                    // i18n: a line of the event log
+                    let line = tr(
+                        "The OCTO started again before Coldplate saved its last change, so that change is gone. The OCTO runs the settings it had saved.",
+                    );
+                    self.events
+                        .note_as(coldplate_ipc::Category::Warning.name(), &line);
+                }
+                if device.save_held {
+                    device.save_held = false;
+                    device.held_by_change = false;
+                    self.held_saves.remove(&device.info.serial);
+                    events.push(Event::OctoSaveHeld { held: false });
+                    // i18n: a line of the event log
+                    let line = tr(
+                        "The OCTO started again and runs the settings and names it had saved, so no unsaved change is held any more. Check its settings and names.",
+                    );
+                    self.events
+                        .note_as(coldplate_ipc::Category::Warning.name(), &line);
+                }
             }
         }
         if let Some((from, to)) = seen.firmware_changed {

@@ -466,16 +466,23 @@ impl Session {
             return back;
         };
         let risks = Self::profile_alarms(device, profile, Some(status));
+        let lifted = device.lift_change_hold(&mut self.held_saves);
         match Self::load_profile(device, port, profile, Keeping::Tried(&self.events)) {
             Ok(loaded) => {
                 let mut events = back;
                 events.extend(loaded);
+                if lifted {
+                    events.push(Event::OctoSaveHeld { held: false });
+                }
                 device.owe_save(now);
                 self.warn_profile_alarms(profile, &risks);
                 events.extend(self.set_changed_notice(None, now));
                 events
             }
             Err(message) => {
+                if lifted {
+                    device.hold_for_change(&mut self.held_saves);
+                }
                 self.events
                     // i18n: a line of the event log; {0} says what went wrong
                     .note(&trf("Cannot write to the OCTO: {0}", &[&message]));

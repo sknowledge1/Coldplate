@@ -119,15 +119,24 @@ names each listed write once; `tools/lint-writes.py` keeps the two in step.
   An uncertain transfer triggers fresh reads. A hold follows the serial
   across reconnects for this service run. **Retry Save** sends only the save.
 - [Before each OCTO write](../crates/coldplate-engine/src/session/writes.rs)
-  that changes settings or names, the service keeps the old report under
-  `before-write`, as the CLI does. A failed copy refuses a requested write.
-  Automatic writes, such as a scheduled profile, go ahead and log it.
+  of settings or names, the service keeps its view of the old report under
+  `before-write`, as the CLI does. This holds from protocol 59. That view can be about 5 s
+  old, or older while a save is owed. A copy equal to a kept one moves that
+  one to the newest place. A failed copy refuses a requested write,
+  including a device profile chosen in the window. Automatic writes and
+  global profiles, from the window, tray, hotkeys or `coldplatectl profile`,
+  go ahead and log it. Nothing writes a names copy back yet.
 - [Save](../crates/coldplate-engine/src/session/saves.rs) 3.8 seconds after
-  the last settings edit, sooner on sleep or stop. Read both reports first.
+  the last settings edit, sooner on sleep or stop. Wait while a restart or
+  other settings are still being confirmed. Read both reports first.
   If either differs from what was written, hold the save and log why.
-  A restart before the save drops it: the OCTO runs its saved settings.
+  A restart drops an owed save and releases a held one: the OCTO runs what
+  it had saved. A save held because the OCTO changed lets through the
+  answer that puts a profile back. Keeping the settings leaves **Retry Save**.
+  A parked save dropped at a reconnect is logged.
   The 5-second refresh waits while a save is owed. Names trigger a save at
-  the next control interval, including pending settings. Only settings have
+  the next control interval, including pending settings. With a save owed,
+  the settings are read first, and a change holds both. Only settings have
   a status checksum. A missing match after five seconds warns without retry.
 
 ### Other controllers
