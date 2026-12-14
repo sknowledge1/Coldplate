@@ -105,6 +105,7 @@ enum Awaiting {
     HighFlow(u32),
     Volume(u32),
     OctoQuestion,
+    PutBack(String, ChangedNotice),
     OctoBinding(u64),
     OctoChoice,
     Import,
@@ -190,6 +191,7 @@ pub struct Controller {
     import_offer: Option<coldplate_proto::octo::Backup>,
     import_alarms: Vec<coldplate_ipc::octo::Alarm>,
     can_import: bool,
+    protocol: u32,
     can_share_screen: bool,
     screen_areas: Vec<coldplate_ipc::ScreenArea>,
     sharing_screen: bool,
@@ -373,6 +375,7 @@ impl Controller {
             import_offer: None,
             import_alarms: Vec::new(),
             can_import: false,
+            protocol: 0,
             can_share_screen: false,
             screen_areas: Vec::new(),
             sharing_screen: false,
@@ -521,16 +524,14 @@ impl Controller {
                 this.ask_about_alarms(alarms::AlarmWait::Resolve(recovery, switch_on), &question);
             }
         });
-        connect!(c, octo, on_put_profile_back, |this| {
-            if let Some(notice) = &this.changed_notice {
-                let profile = i32::from(notice.profile);
-                this.profile_request(profile, true);
+        connect!(c, octo, on_put_profile_back, |this| this.put_profile_back());
+        connect!(c, octo, on_keep_device_settings, |this| {
+            if let (Some(device), Some(notice)) = (&this.device, &this.changed_notice) {
+                let request =
+                    coldplate_ipc::octo::keep_settings(this.protocol, &device.serial, notice);
+                this.send(request, Awaiting::Other);
             }
         });
-        connect!(c, octo, on_keep_device_settings, |this| this.send(
-            Request::KeepDeviceSettings { shown: None },
-            Awaiting::Other
-        ));
         connect!(c, octo, on_save_profile, |this, profile| this
             .profile_request(profile, false));
         connect!(c, octo, on_confirm_import, |this, risks_shown| this
@@ -1169,6 +1170,7 @@ impl Controller {
                     | Awaiting::Import
                     | Awaiting::Lighting
                     | Awaiting::OctoQuestion
+                    | Awaiting::PutBack(..)
             ) {
                 *awaiting = Awaiting::Other;
             }
@@ -1508,6 +1510,7 @@ impl Controller {
                     (protocol >= coldplate_ipc::OCTO_CONNECTION_SINCE).then_some(0);
                 self.octo_memory_understood(protocol);
                 self.can_import = protocol >= coldplate_ipc::OCTO_REVIEW_SINCE;
+                self.protocol = protocol;
                 self.can_share_screen = protocol >= coldplate_ipc::OCTO_SCREEN_SINCE;
                 self.can_set_inputs = protocol >= coldplate_ipc::OCTO_SOUND_INPUTS_SINCE;
                 self.can_send_sound = protocol >= coldplate_ipc::OCTO_SOUND_SINCE;
@@ -1729,9 +1732,21 @@ impl Controller {
             Event::ProfileAlarms { .. }
             | Event::FanCopy { .. }
             | Event::ForgetAlarmRisks { .. }
-                if !matches!(self.awaiting.front(), Some(Awaiting::OctoQuestion)) => {}
+                if !matches!(
+                    self.awaiting.front(),
+                    Some(Awaiting::OctoQuestion | Awaiting::PutBack(..))
+                ) => {}
             Event::ProfileAlarms { profile, risks } => {
-                self.ask_about_alarms(alarms::AlarmWait::Profile(profile), &risks.join("\n"));
+                let put_back = match self.awaiting.front() {
+                    Some(Awaiting::PutBack(serial, notice)) => {
+                        Some((serial.clone(), notice.clone()))
+                    }
+                    _ => None,
+                };
+                self.ask_about_alarms(
+                    alarms::AlarmWait::Profile(profile, put_back),
+                    &risks.join("\n"),
+                );
             }
             Event::FanCopy {
                 fan,
@@ -1909,7 +1924,13 @@ impl Controller {
                     self.refresh_led_settings();
                 }
             }
-            Some(Awaiting::OctoBinding(_) | Awaiting::OctoQuestion | Awaiting::Other) | None => {}
+            Some(
+                Awaiting::OctoBinding(_)
+                | Awaiting::OctoQuestion
+                | Awaiting::PutBack(..)
+                | Awaiting::Other,
+            )
+            | None => {}
         }
     }
 
@@ -2103,6 +2124,17 @@ impl Controller {
             ),
             None => (FlowSensorType::ALL.len() as i32, 1, fittings),
         }
+    }
+
+    fn put_profile_back(&mut self) {
+        let (Some(device), Some(notice)) = (&self.device, &self.changed_notice) else {
+            return;
+        };
+        let request =
+            coldplate_ipc::octo::put_profile_back(self.protocol, &device.serial, notice, false);
+        let sent = Awaiting::PutBack(device.serial.clone(), notice.clone());
+        self.send_pending();
+        self.send(request, sent);
     }
 
     fn profile_request(&mut self, profile: i32, switch: bool) {
