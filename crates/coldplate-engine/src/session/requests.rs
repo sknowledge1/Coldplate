@@ -15,6 +15,7 @@ use coldplate_ipc::{
 use coldplate_proto::octo::{MAX_NAME_LEN, NameSlot, Setting, SoftwareSensor};
 
 use super::scheduling::Chosen;
+use super::selection;
 use super::writes::{Keeping, NOT_FOR_A_DEVICE};
 use super::{
     EXPORT_THREAD, MOST_DEEDS, MOST_NAME_LEN, MOST_OF_A_KIND, MOST_VALUES, OctoBinding, Outcome,
@@ -459,6 +460,23 @@ impl Session {
         Outcome::done(Vec::new())
     }
 
+    pub fn handle_with_port<P: Port>(
+        &mut self,
+        client: u64,
+        request: Request,
+        port: &mut Option<P>,
+        queued: Option<Instant>,
+        now: Instant,
+    ) -> Outcome {
+        let choosing = matches!(request, Request::RememberOcto { .. });
+        let lent = port.as_mut().map(|port| port as &mut dyn Port);
+        let outcome = self.handle_from(client, request, lent, queued, now);
+        if choosing && outcome.reply.contains(&Event::Done) && !self.has_device() {
+            *port = None;
+        }
+        outcome
+    }
+
     pub fn handle_from(
         &mut self,
         client: u64,
@@ -533,7 +551,7 @@ impl Session {
         held: bool,
         now: Instant,
     ) -> ControlFlow<Outcome, Request> {
-        let request = self.answer_service(client, request, now)?;
+        let request = self.answer_service(client, request, lend(port), now)?;
         let request = Self::answer_other_devices(request)?;
         let request = self.answer_home_assistant(request, now)?;
         let request = self.answer_software_sensors(request, lend(port), now)?;
@@ -551,6 +569,7 @@ impl Session {
         &mut self,
         client: u64,
         request: Request,
+        port: Option<&mut dyn Port>,
         now: Instant,
     ) -> ControlFlow<Outcome, Request> {
         Break(match request {
@@ -595,11 +614,16 @@ impl Session {
                 replacing,
                 connection,
                 review,
+                reset,
             } => self.remember_octo(
                 serial,
-                replacing.as_deref(),
-                connection,
-                review.as_deref(),
+                selection::Asked {
+                    replacing: replacing.as_deref(),
+                    connection,
+                    review: review.as_deref(),
+                    reset: reset.as_deref(),
+                },
+                port,
                 now,
             ),
             Request::SetService { settings } => self.set_service(settings),

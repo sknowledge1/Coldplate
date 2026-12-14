@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::octo::{Alarm, Change, Review, touched};
-use coldplate_ipc::{Event, Request, hex, is_pump};
+use coldplate_ipc::{Event, Request, hex, is_pump, pumps};
 use coldplate_proto::octo::{
     Fan, NameSlot, Names, Settings, alarm_settings_differ, alarms_raised_at_once,
 };
@@ -63,30 +63,33 @@ impl Session {
         Ok(settings)
     }
 
-    fn check_pumps(&self, device: &Device, settings: &Settings) -> Result<(), String> {
+    pub(super) fn reaching_pumps(&self, device: &Device, changes: &[Fan]) -> Vec<(Fan, Fan)> {
         let marks = self.config.pump_marks.get(&device.info.serial);
-        let changes = touched(&device.settings, settings);
+        let mut reached = Vec::new();
         for pump in Fan::all() {
             let mark = marks.and_then(|m| m.get(&(pump.number() as u8))).copied();
             if !is_pump(mark, &device.names.get(NameSlot::Fan(pump))) {
                 continue;
             }
-            let mut fan = pump;
-            for _ in 0..Fan::COUNT {
+            for fan in pumps::chain(&device.settings, pump) {
                 if changes.contains(&fan) {
-                    // i18n: {0} is the number of a pump output on the OCTO
-                    return Err(trf(
-                        "This would change pump output {0}. Check the file before using --force.",
-                        &[&pump.number()],
-                    ));
+                    reached.push((pump, fan));
                 }
-                let Some(next) = device.settings.mode(fan).leader() else {
-                    break;
-                };
-                fan = next;
             }
         }
-        Ok(())
+        reached
+    }
+
+    fn check_pumps(&self, device: &Device, settings: &Settings) -> Result<(), String> {
+        let changes = touched(&device.settings, settings);
+        match self.reaching_pumps(device, &changes).first() {
+            // i18n: {0} is the number of a pump output on the OCTO
+            Some((pump, _)) => Err(trf(
+                "This would change pump output {0}. Check the file before using --force.",
+                &[&pump.number()],
+            )),
+            None => Ok(()),
+        }
     }
 
     fn prepare(&self, device: &Device, change: Change) -> Result<Candidate, String> {
