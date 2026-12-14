@@ -55,9 +55,9 @@ fn other_note(device: &coldplate_ipc::SeenDevice) -> String {
             )
         }
         coldplate_proto::leakshield::USB_PRODUCT_ID => {
-            // i18n: coldplatectl leakshield --serial NUMBER is a command.
+            // i18n: coldplatectl leakshield --serial NUMBER status is a command.
             tr(
-                "The two temperatures are measured on the electronics. Open Sensors to send live pump speed and flow. Use coldplatectl leakshield --serial NUMBER with status for a reading or feed to send values by hand.",
+                "The two temperatures are measured on the electronics. Open Sensors to send live pump speed and flow. Use coldplatectl leakshield --serial NUMBER status for a reading.",
             )
         }
         coldplate_proto::aquaero::USB_PRODUCT_ID => {
@@ -298,14 +298,15 @@ impl Controller {
             self.other_page_waits = None;
             if page == window.get_page() {
                 app.set_other_selected(place as i32);
-                device.expanded = device.hwmon || !device.prefix.is_empty() || device.farbwerk;
+                device.expanded =
+                    device.hwmon || !device.prefix.is_empty() || device.farbwerk || device.xt;
                 app.set_other_view(if view == crate::DeviceView::Rgb {
                     if device.farbwerk_usb && device.expanded {
                         view
                     } else {
                         crate::DeviceView::Details
                     }
-                } else if device.d5next
+                } else if (device.d5next
                     && device.expanded
                     && matches!(
                         view,
@@ -313,7 +314,14 @@ impl Controller {
                             | crate::DeviceView::Rgbpx
                             | crate::DeviceView::Fans
                             | crate::DeviceView::Alarms
-                    )
+                    ))
+                    || (device.xt
+                        && matches!(
+                            view,
+                            crate::DeviceView::Pump
+                                | crate::DeviceView::Fans
+                                | crate::DeviceView::Alarms
+                        ))
                 {
                     view
                 } else if view == crate::DeviceView::Pump

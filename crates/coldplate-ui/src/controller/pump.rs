@@ -1,4 +1,5 @@
 use coldplate_engine::readings::Source;
+use coldplate_ipc::d5next::source::Inputs;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::d5next::{SOFTWARE_SENSOR_COUNT, alarm_flags};
 use slint::SharedString;
@@ -212,6 +213,7 @@ impl Controller {
                 ..data.channel("fan")
             },
             firmware: data.value("firmware"),
+            output: data.value("output"),
             location: data.location(),
         })
     }
@@ -269,7 +271,14 @@ impl Controller {
             .map(|i| data.value(&format!("soft{i}")))
             .collect();
         let alarms = data.raw("alarms").map(|word| word as u32);
+        let inputs = Inputs {
+            coolant: data.raw("coolant").is_some(),
+            software: std::array::from_fn(|i| data.raw(&format!("soft{}", i + 1)).is_some()),
+        };
+        let [pump_source, fan_source] = self.d5_source_notes(serial, inputs);
         Some(D5Readings {
+            pump_source,
+            fan_source,
             ready: true,
             pump: data.channel_with_output("pump"),
             fan: data.channel_with_output("fan"),

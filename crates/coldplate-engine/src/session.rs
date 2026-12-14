@@ -91,6 +91,7 @@ pub trait Port {
         timeout: std::time::Duration,
     ) -> Result<(), DeviceError>;
     fn send_sound(&mut self, levels: &[[u8; 4]; LedController::COUNT]) -> Result<(), DeviceError>;
+    fn read_status(&mut self, timeout: Duration) -> Result<Option<Status>, DeviceError>;
     fn holders(&mut self) -> Vec<String> {
         Vec::new()
     }
@@ -161,6 +162,8 @@ pub struct Session {
     octo_connection: u64,
     octo_choice: coldplate_ipc::OctoChoice,
     octo_retry: Option<Instant>,
+    reset_shown: Option<coldplate_ipc::OverrideReset>,
+    overrides_unseen: Option<[Override; OVERRIDE_CHANNELS]>,
     octo_clients: HashMap<u64, OctoBinding>,
     device_problem: Option<(String, ProblemKind)>,
     problems_noted: HashSet<(PathBuf, std::mem::Discriminant<ProblemKind>)>,
@@ -510,6 +513,8 @@ impl Session {
             unlisted_old: Vec::new(),
             octo_choice: selection::initial(&config, &state),
             octo_retry: None,
+            reset_shown: None,
+            overrides_unseen: None,
             config,
             config_path,
             newer_settings: None,
@@ -1777,15 +1782,19 @@ impl Session {
     }
 
     fn pump_marks_event(&self) -> Event {
+        Event::PumpMarks {
+            marks: self.pump_mark_list(),
+        }
+    }
+
+    fn pump_mark_list(&self) -> Vec<Option<bool>> {
         let marks = self
             .device
             .as_ref()
             .and_then(|device| self.config.pump_marks.get(&device.info.serial));
-        Event::PumpMarks {
-            marks: (1..=Fan::COUNT as u8)
-                .map(|fan| marks.and_then(|marks| marks.get(&fan).copied()))
-                .collect(),
-        }
+        (1..=Fan::COUNT as u8)
+            .map(|fan| marks.and_then(|marks| marks.get(&fan).copied()))
+            .collect()
     }
 
     fn mark_named_pumps(&mut self) -> Vec<Event> {

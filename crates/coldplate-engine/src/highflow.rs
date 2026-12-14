@@ -207,7 +207,7 @@ fn identify(device: &mut HighFlow, found: &Found, awake: &Weak<()>) -> Result<St
     Ok(status)
 }
 
-fn open(found: &Found, writing: bool) -> Result<HighFlow, String> {
+pub(crate) fn open(found: &Found, writing: bool) -> Result<HighFlow, String> {
     let node = found.node.as_ref().ok_or_else(changed)?;
     HighFlow::open_for_service(node, writing)
         .map_err(|e| hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly))

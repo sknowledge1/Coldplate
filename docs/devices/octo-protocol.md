@@ -27,7 +27,7 @@ big-endian. A word is two bytes. Indices start at zero.
 
 Open-aqua reports hidraw feature requests failing with `EPROTO` after
 immediate release of interface 0. The service keeps it claimed.
-No such failure here with `coldplatectl info`, `override` or `feed`.
+No such failure here with `coldplatectl info`, `override` or a bench build's `feed`.
 Each reads a reply or status before release.
 
 ### Device query `C8 64`

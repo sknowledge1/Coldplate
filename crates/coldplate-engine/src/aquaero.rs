@@ -411,6 +411,11 @@ impl Access {
     }
 }
 
+pub(crate) fn open(node: &Path, writing: bool) -> Result<Aquaero, String> {
+    Aquaero::open_for_service(node, writing)
+        .map_err(|e| hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly))
+}
+
 fn changed() -> String {
     tr("The aquaero changed or stopped reporting. Wait for live readings and try again.")
 }
@@ -819,9 +824,7 @@ impl Watch {
                 let check = || check_connection(access, &found, &latest, &connection);
                 check()?;
                 let node = found.node.as_ref().ok_or_else(changed)?;
-                let mut device = Aquaero::open_for_service(node, wrote).map_err(|e| {
-                    hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly)
-                })?;
+                let mut device = open(node, wrote)?;
                 check()?;
                 let (settings, writable, temperatures) = if let Some((before, change, writer)) =
                     write

@@ -45,12 +45,23 @@ impl FanField {
     }
 
     pub fn named(name: &str) -> Result<Self, String> {
+        Self::named_on(Channel::Fan, name)
+    }
+
+    pub fn named_on(channel: Channel, name: &str) -> Result<Self, String> {
         Self::all()
             .find(|field| field.name() == name)
-            .ok_or_else(|| trf("Unknown D5 NEXT fan setting “{0}”.", &[&name]))
+            .ok_or_else(|| match channel {
+                Channel::Fan => trf("Unknown D5 NEXT fan setting “{0}”.", &[&name]),
+                Channel::Pump => trf("Unknown D5 NEXT pump setting “{0}”.", &[&name]),
+            })
     }
 
     pub fn parse(self, value: &str) -> Result<i32, String> {
+        self.parse_on(Channel::Fan, value)
+    }
+
+    pub fn parse_on(self, channel: Channel, value: &str) -> Result<i32, String> {
         let raw = if self == Self::Mode {
             match value {
                 "power-preset" => 0,
@@ -61,13 +72,13 @@ impl FanField {
         } else {
             parse_decimal(value, 2).map_err(|e| e.to_string())?
         };
-        self.check(raw)?;
+        self.check(channel, raw)?;
         Ok(raw)
     }
 
-    fn position(self) -> usize {
-        let setup = Channel::Fan.setup_offset();
-        let control = Channel::Fan.control_offset();
+    fn position(self, channel: Channel) -> usize {
+        let setup = channel.setup_offset();
+        let control = channel.control_offset();
         match self {
             Self::Minimum => setup + SETUP_MINIMUM,
             Self::Maximum => setup + SETUP_MAXIMUM,
@@ -85,7 +96,7 @@ impl FanField {
         matches!(self, Self::Target | Self::Startup | Self::Temperature(_))
     }
 
-    fn check(self, value: i32) -> Result<(), String> {
+    fn check(self, channel: Channel, value: i32) -> Result<(), String> {
         let range = if self == Self::Mode {
             0..=2
         } else if self.temperature() {
@@ -94,16 +105,27 @@ impl FanField {
             0..=10000
         };
         if !range.contains(&value) {
-            return Err(trf(
-                "The D5 NEXT fan setting “{0}” is outside the known range.",
-                &[&self.name()],
-            ));
+            let name = self.name();
+            return Err(match channel {
+                Channel::Fan => trf(
+                    "The D5 NEXT fan setting “{0}” is outside the known range.",
+                    &[&name],
+                ),
+                Channel::Pump => trf(
+                    "The D5 NEXT pump setting “{0}” is outside the known range.",
+                    &[&name],
+                ),
+            });
         }
         Ok(())
     }
 
     pub fn get(self, settings: &Settings) -> i32 {
-        let at = self.position();
+        self.get_on(Channel::Fan, settings)
+    }
+
+    pub fn get_on(self, channel: Channel, settings: &Settings) -> i32 {
+        let at = self.position(channel);
         if self == Self::Mode {
             settings.report[at].into()
         } else if self.temperature() {
@@ -116,9 +138,18 @@ impl FanField {
 
 impl Settings {
     pub fn set_fan(&mut self, field: FanField, value: i32) -> Result<(), String> {
-        field.check(value)?;
-        field.check(field.get(self))?;
-        let at = field.position();
+        self.set_control(Channel::Fan, field, value)
+    }
+
+    pub fn set_control(
+        &mut self,
+        channel: Channel,
+        field: FanField,
+        value: i32,
+    ) -> Result<(), String> {
+        field.check(channel, value)?;
+        field.check(channel, field.get_on(channel, self))?;
+        let at = field.position(channel);
         if field == FanField::Mode {
             self.report[at] = value as u8;
         } else {
@@ -129,29 +160,41 @@ impl Settings {
     }
 
     pub fn check_fan(&self) -> Result<(), String> {
+        self.check_control(Channel::Fan)
+    }
+
+    pub fn check_control(&self, channel: Channel) -> Result<(), String> {
         use FanField::*;
+        let get = |field: FanField| field.get_on(channel, self);
+        let check = |field: FanField| field.check(channel, get(field));
         for field in [Mode, Minimum, Maximum, Fallback] {
-            field.check(field.get(self))?;
+            check(field)?;
         }
-        if Minimum.get(self) > Maximum.get(self) {
-            return Err(tr("Minimum fan power cannot exceed maximum fan power."));
+        if get(Minimum) > get(Maximum) {
+            return Err(match channel {
+                Channel::Fan => tr("Minimum fan power cannot exceed maximum fan power."),
+                Channel::Pump => tr("Minimum pump power cannot exceed maximum pump power."),
+            });
         }
-        let mode = Mode.get(self);
+        let mode = get(Mode);
         if mode == 0 {
-            return Power.check(Power.get(self));
+            return check(Power);
         }
-        if self.control(Channel::Fan).source.0 > SOFTWARE_SENSOR_COUNT as u16 {
-            return Err(tr("The D5 NEXT fan has no known temperature source."));
+        if self.control(channel).source.0 > SOFTWARE_SENSOR_COUNT as u16 {
+            return Err(match channel {
+                Channel::Fan => tr("The D5 NEXT fan has no known temperature source."),
+                Channel::Pump => tr("The D5 NEXT pump has no known temperature source."),
+            });
         }
         if mode == 1 {
-            return Target.check(Target.get(self));
+            return check(Target);
         }
-        Startup.check(Startup.get(self))?;
+        check(Startup)?;
         let mut last = None;
         for point in Point::all() {
-            let temperature = Temperature(point).get(self);
-            Temperature(point).check(temperature)?;
-            Output(point).check(Output(point).get(self))?;
+            let temperature = get(Temperature(point));
+            check(Temperature(point))?;
+            check(Output(point))?;
             if last.is_some_and(|old| temperature <= old) {
                 return Err(tr(
                     "Each curve temperature must be higher than the previous one.",

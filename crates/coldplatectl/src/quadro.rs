@@ -1,12 +1,10 @@
 mod backup;
 mod feed;
-mod rgbpx;
 mod service;
 pub(crate) mod write;
 
 use backup::{dump, restore};
 use feed::feed;
-use rgbpx::{effect_copy, single_colour};
 use write::{curve, name, set};
 
 use std::error::Error;
@@ -18,10 +16,10 @@ use coldplate_device::hidraw;
 use coldplate_device::quadro::Quadro;
 use coldplate_i18n::{tr, trf};
 use coldplate_ipc::quadro;
-use coldplate_proto::octo::{Hsv, LedRecord};
+use coldplate_proto::octo::LedRecord;
 use coldplate_proto::quadro::{
     Coolant, FACTORY_FLOW_PULSES, Fan, FlowSensorChoice, LedController, Lighting, NameSlot,
-    Setting, SingleColour, Status,
+    Setting, Status,
 };
 use coldplate_proto::versions;
 
@@ -69,58 +67,6 @@ pub enum Command {
         filter: Option<String>,
     },
     #[command(
-        about = "Preview adding or removing a single-colour RGBpx controller through the service"
-    )]
-    SingleColour {
-        #[arg(value_parser = led_slot, help = "RGBpx controller number (1 to 8)")]
-        slot: LedController,
-        #[arg(value_parser = ["on", "off"], help = "Add to an empty slot or clear a single colour")]
-        state: String,
-        #[arg(long, value_parser = clap::value_parser!(u8).range(1..=90), help = "First LED (1 to 90), for on only")]
-        first: Option<u8>,
-        #[arg(long, value_parser = clap::value_parser!(u8).range(1..=90), help = "Number of LEDs (1 to 90), for on only")]
-        count: Option<u8>,
-        #[arg(long, value_parser = parse_colour, help = "Quoted '#RRGGBB', for on only")]
-        colour: Option<Hsv>,
-        #[arg(long, help = "Write and save the change after a fresh review")]
-        apply: bool,
-    },
-    #[command(
-        about = "Preview copying a single-colour RGBpx controller to an empty slot through the service"
-    )]
-    DuplicateSingleColour {
-        #[arg(value_parser = led_slot, help = "Single-colour controller number (1 to 8)")]
-        source: LedController,
-        #[arg(value_parser = led_slot, help = "Empty controller number (1 to 8)")]
-        destination: LedController,
-        #[arg(long, help = "Write and save the copy after a fresh review")]
-        apply: bool,
-    },
-    #[command(
-        about = "Preview copying a colour switch or animation to an empty RGBpx slot through the service"
-    )]
-    DuplicateEffect {
-        #[arg(value_parser = led_slot, help = "Controller number (1 to 8) holding a colour switch or animation")]
-        source: LedController,
-        #[arg(value_parser = led_slot, help = "Empty controller number (1 to 8)")]
-        destination: LedController,
-        #[arg(long, value_parser = clap::value_parser!(u8).range(1..=90), help = "First LED of the copy (1 to 90). Defaults to the source's first LED")]
-        first: Option<u8>,
-        #[arg(long, value_parser = clap::value_parser!(u8).range(1..=90), help = "Number of LEDs in the copy (1 to 90). Defaults to the source's count")]
-        count: Option<u8>,
-        #[arg(long, help = "Write and save the copy after a fresh review")]
-        apply: bool,
-    },
-    #[command(
-        about = "Preview clearing a colour switch or animation that another RGBpx slot also holds"
-    )]
-    RemoveEffect {
-        #[arg(value_parser = led_slot, help = "Controller number (1 to 8)")]
-        slot: LedController,
-        #[arg(long, help = "Write and save the change after a fresh review")]
-        apply: bool,
-    },
-    #[command(
         about = "Preview replacing a fan's 16 curve points and startup temperature with ones made from two temperatures and two powers, as Automatic Setup does in the window"
     )]
     Curve {
@@ -138,42 +84,27 @@ pub enum Command {
         shape: i32,
         #[arg(
             long,
-            help = "Write and save the curve after the same checks as set. The mode stays as it is"
+            help = "Write and save the curve through the service after the same checks as set. The mode stays as it is"
         )]
         apply: bool,
         #[arg(long, help = "Allow points that could run a pump below 20 %")]
         force: bool,
     },
     #[command(
-        about = "Change settings, for example: fan4.mode=power-preset fan4.power=25 Change aquabus.address to 28 or 29 separately, after checking the bus and dependent outputs"
+        about = "Change settings through the service, for example: fan4.mode=power-preset fan4.power=25 Change aquabus.address to 28 or 29 separately, after checking the bus and dependent outputs"
     )]
     Set {
         #[arg(required = true, value_name = "NAME=VALUE")]
         changes: Vec<String>,
-        #[arg(
-            long,
-            help = "Do not make the device keep the change across a power loss"
-        )]
-        no_save: bool,
         #[arg(long, help = "Allow values that could run a pump below 20 %")]
         force: bool,
-        #[arg(
-            long,
-            help = "Write without first keeping a copy of the settings read from the device in Coldplate's folder"
-        )]
-        no_keep: bool,
     },
     #[command(
-        about = "Change stored names, for example: fan1=\"Rear fan\". Names are always saved"
+        about = "Change stored names through the service, for example: fan1=\"Rear fan\". Names are always saved"
     )]
     Name {
         #[arg(required = true, value_name = "SLOT=TEXT")]
         names: Vec<String>,
-        #[arg(
-            long,
-            help = "Write without first keeping a copy of the names read from the device in Coldplate's folder"
-        )]
-        no_keep: bool,
     },
     #[command(about = "Save the raw reports and a Coldplate settings backup to a folder")]
     Dump {
@@ -236,53 +167,6 @@ pub fn run(command: Command, serial: Option<&str>) -> CommandResult {
             apply,
         } => feed(serial, assignment.as_deref(), scale, offset, apply),
         Command::Get { filter } => get(serial, filter.as_deref()),
-        Command::SingleColour {
-            slot,
-            state,
-            first,
-            count,
-            colour,
-            apply,
-        } => {
-            let single = match (state.as_str(), first, count, colour) {
-                ("off", None, None, None) => None,
-                ("off", ..) => return Err("off takes no --first, --count or --colour".into()),
-                ("on", Some(first), Some(count), Some(colour)) => {
-                    if first - 1 + count > 90 {
-                        return Err("the range must fit within LEDs 1 to 90".into());
-                    }
-                    Some(SingleColour {
-                        first_led: first - 1,
-                        led_count: count,
-                        colour,
-                    })
-                }
-                _ => return Err("on requires --first, --count and --colour '#RRGGBB'".into()),
-            };
-            single_colour(serial, slot, ColourEdit::Set(single), apply)
-        }
-        Command::DuplicateSingleColour {
-            source,
-            destination,
-            apply,
-        } => single_colour(serial, destination, ColourEdit::Duplicate(source), apply),
-        Command::DuplicateEffect {
-            source,
-            destination,
-            first,
-            count,
-            apply,
-        } => effect_copy(
-            serial,
-            destination,
-            Some(EffectSource {
-                source,
-                first,
-                count,
-            }),
-            apply,
-        ),
-        Command::RemoveEffect { slot, apply } => effect_copy(serial, slot, None, apply),
         Command::Curve {
             fan,
             from,
@@ -300,20 +184,8 @@ pub fn run(command: Command, serial: Option<&str>) -> CommandResult {
             apply,
             force,
         ),
-        Command::Set {
-            changes,
-            no_save,
-            force,
-            no_keep,
-        } => set(
-            serial,
-            &changes,
-            !no_save,
-            force,
-            Keep::unless(no_keep),
-            None,
-        ),
-        Command::Name { names, no_keep } => name(serial, &names, Keep::unless(no_keep)),
+        Command::Set { changes, force } => set(serial, &changes, force, None),
+        Command::Name { names } => name(serial, &names),
         Command::Dump { dir } => dump(serial, &dir),
         Command::Restore {
             file,
@@ -636,30 +508,4 @@ fn curve_power(text: &str) -> Result<i32, String> {
 fn exact(text: &str, setting: fn(Fan) -> Setting) -> Result<i32, String> {
     let fan = Fan::new(0).ok_or("the QUADRO has no fan 1")?;
     setting(fan).parse(text).map_err(|error| error.to_string())
-}
-
-fn led_slot(text: &str) -> Result<LedController, &'static str> {
-    text.parse()
-        .ok()
-        .and_then(LedController::from_number)
-        .ok_or("choose a slot from 1 to 8")
-}
-
-fn parse_colour(text: &str) -> Result<Hsv, &'static str> {
-    let bytes = text.strip_prefix('#').and_then(coldplate_ipc::hex::decode);
-    match bytes.as_deref() {
-        Some(&[r, g, b]) => Ok(Hsv::from_rgb(r, g, b)),
-        _ => Err("use a colour such as '#FF8000'"),
-    }
-}
-
-enum ColourEdit {
-    Set(Option<SingleColour>),
-    Duplicate(LedController),
-}
-
-struct EffectSource {
-    source: LedController,
-    first: Option<u8>,
-    count: Option<u8>,
 }

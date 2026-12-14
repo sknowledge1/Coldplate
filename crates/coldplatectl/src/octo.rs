@@ -14,13 +14,16 @@ use coldplate_ipc::{Event, Request, SettingChange, hex, package};
 use coldplate_proto::octo::{
     Difference, NAMES_REPORT_ID, NAMES_REPORT_LEN, NameSlot, Names, SETTINGS_REPORT_ID,
     SETTINGS_REPORT_LEN, STATUS_FIRMWARE_OFFSET, STATUS_REPORT_ID, STATUS_REPORT_LEN, Setting,
-    Settings, SoftwareSensor, SoftwareSensorValue, Status, Temperature, alarm_settings_differ,
-    alarms_raised_at_once,
+    Settings, Status, alarm_settings_differ, alarms_raised_at_once,
 };
+#[cfg(feature = "bench")]
+use coldplate_proto::octo::{SoftwareSensor, SoftwareSensorValue, Temperature};
 use coldplate_proto::versions::{self, Look};
 
 use crate::before_write::{Keep, keep_before_write, warn_octo_if_aquaero_present};
-use crate::pumps::{Pumps, check_feed, engine_files};
+#[cfg(feature = "bench")]
+use crate::pumps::check_feed;
+use crate::pumps::{Pumps, engine_files};
 use crate::recovery::check_direct_alarm;
 use crate::reports::{
     dump_warning, own_dump, preview_restore, refuse_foreign_bytes, save_file, unknown_bytes,
@@ -224,13 +227,18 @@ fn open_bulk(device: &Octo) -> Result<OctoBulk, Box<dyn Error>> {
 fn busy(error: &io::Error) -> Box<dyn Error> {
     match hidraw::held_by(error) {
         Some(HeldByColdplate::DirectWrite) => error.to_string().into(),
-        Some(HeldByColdplate::Service) => SERVICE_BUSY.into(),
-        _ if coldplate_ipc::connect().is_some() => SERVICE_BUSY.into(),
+        Some(HeldByColdplate::Service) => service_busy().into(),
+        _ if coldplate_ipc::connect().is_some() => service_busy().into(),
         held => package::held_elsewhere(held.is_some()).into(),
     }
 }
 
-const SERVICE_BUSY: &str = "the Coldplate service is using the device; stop it or use the window";
+fn service_busy() -> String {
+    // i18n: error printed by coldplatectl before a direct OCTO write
+    tr(
+        "the Coldplate service is using the device, so nothing was written. Make the change in the window: it works while the service runs. Stopping the service stops all its readings and feeds. A curve that reads one goes to its fallback within about 15 s",
+    )
+}
 
 pub(crate) fn status() -> CommandResult {
     let OctoRead { device, report } = open_octo(service_octo()?.as_deref(), false)?;
@@ -458,12 +466,13 @@ pub(crate) fn set(
         warn_flow_source();
     }
 
-    let pumps = Pumps::read(force, &engine_files(force)?)?;
     if let Some(mut service) = service()? {
+        let pumps = Pumps::read(force, &engine_files(force)?)?;
         saved_by_service(save)?;
         return set_through(&mut service, &wanted, pumps.as_ref(), alarm_now);
     }
-    let (mut device, mut guard) = OctoGuard::open(Access::ReadWrite)?;
+    let ((mut device, mut guard), pumps) =
+        Pumps::read_holding(|| OctoGuard::open(Access::ReadWrite), force, engine_files)?;
     let before = device.read_settings()?;
     let Some(after) = changed(&before, &wanted)? else {
         return Ok(());
@@ -580,8 +589,8 @@ pub(crate) fn name(names: &[String], save: bool, force: bool, keep: Keep) -> Com
         })?;
         return written_by_service();
     }
-    let pumps = Pumps::read(force, &engine_files(force)?)?;
-    let (mut device, mut guard) = OctoGuard::open(Access::ReadWrite)?;
+    let ((mut device, mut guard), pumps) =
+        Pumps::read_holding(|| OctoGuard::open(Access::ReadWrite), force, engine_files)?;
     let before = device.read_names()?;
     let Some(after) = renamed(&before, &wanted)? else {
         return Ok(());
@@ -793,8 +802,11 @@ pub(crate) fn restore(
         return written_by_service();
     }
     let (mut device, guard, preview_report, pumps) = if apply {
-        let (device, guard) = OctoGuard::open(Access::ReadWrite)?;
-        let pumps = Pumps::read(lifted.pumps, &engine_files(lifted.pumps)?)?;
+        let ((device, guard), pumps) = Pumps::read_holding(
+            || OctoGuard::open(Access::ReadWrite),
+            lifted.pumps,
+            engine_files,
+        )?;
         (device, Some(guard), None, pumps)
     } else {
         let OctoRead { device, report } = open_octo(None, true)?;
@@ -870,6 +882,7 @@ pub(crate) fn info() -> CommandResult {
     ))
 }
 
+#[cfg(feature = "bench")]
 fn parse_feed_value(text: &str) -> Option<SoftwareSensorValue> {
     let (number, percent) = match text.strip_suffix('%') {
         Some(number) => (number, true),
@@ -887,6 +900,7 @@ fn parse_feed_value(text: &str) -> Option<SoftwareSensorValue> {
     })
 }
 
+#[cfg(feature = "bench")]
 pub(crate) fn feed(
     entries: &[String],
     seconds: u32,
@@ -910,8 +924,8 @@ pub(crate) fn feed(
     }
 
     let skip = force || seconds == 0;
-    let (mut device, mut guard) = OctoGuard::open(Access::ReadWrite)?;
-    let pumps = Pumps::read(skip, &engine_files(skip)?)?;
+    let ((mut device, mut guard), pumps) =
+        Pumps::read_holding(|| OctoGuard::open(overrides::OPEN), skip, engine_files)?;
     check_feed(pumps.as_ref(), guard.target.serial(), &values, || {
         Ok((device.read_settings()?, device.read_names()?))
     })?;

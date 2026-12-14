@@ -181,8 +181,12 @@ mod tests {
         assert!(refuse_before_change(&OCTO, Some(octo(&with_firmware(0)))).is_err());
         assert!(refuse_before_change(&OCTO, Some(octo(&recorded()[..300]))).is_err());
         assert!(refuse_before_change(&OCTO, None).is_err());
+    }
 
-        let leakshield = &crate::leakshield::HEARD;
+    #[cfg(feature = "bench")]
+    #[test]
+    fn a_leakshield_feed_goes_only_to_a_device_that_shows_a_running_firmware() {
+        let leakshield = &crate::leakshield::feed::HEARD;
         let mut report = vec![0; 820];
         report[0] = coldplate_proto::leakshield::STATUS_REPORT_ID;
         let at = coldplate_proto::leakshield::FIRMWARE_OFFSET;

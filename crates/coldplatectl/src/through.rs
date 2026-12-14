@@ -11,10 +11,9 @@ use coldplate_ipc::octo::Review;
 use coldplate_ipc::values::{self, Source, ValueInfo};
 use coldplate_ipc::{
     APP_ID, DeviceInfo, Event, GlobalProfileStatus, GlobalProfiles, HostSensorInfo, InputValue,
-    MOST_EVENT_LINE, OCTO_SOUND_INPUTS_SINCE, OCTO_SOUND_SINCE, Request, Sample, SoundSource,
-    SpeedScaleAction, hex, read_message, write_message,
+    MOST_EVENT_LINE, Request, Sample, hex, read_message, write_message,
 };
-use coldplate_proto::octo::{LedController, Names, Setting, Settings, Status};
+use coldplate_proto::octo::{Names, Settings, Status};
 
 use crate::{CommandResult, SERVICE_TIMEOUT, print};
 
@@ -409,27 +408,10 @@ pub enum ScreenAction {
     Start,
     #[command(about = "End screen sharing without changing the effect")]
     Stop,
-    #[command(about = "Set one controller's screen area. Percentages have one decimal place")]
-    Area {
-        #[arg(value_parser=clap::value_parser!(u8).range(1..=12))]
-        led: u8,
-        #[arg(value_parser=["top","bottom","left","right"])]
-        edge: String,
-        #[arg(long, default_value = "0")]
-        start: f64,
-        #[arg(long, default_value = "100")]
-        end: f64,
-        #[arg(long, default_value = "15")]
-        depth: f64,
-        #[arg(long, default_value = "100")]
-        brightness: f64,
-        #[arg(long)]
-        reverse: bool,
-    },
 }
 
 pub fn screen(action: Option<ScreenAction>) -> CommandResult {
-    use coldplate_ipc::{Edge, ScreenArea};
+    use coldplate_ipc::Edge;
     let mut service = needed()?;
     write_message(&mut service.writer, &Request::Subscribe)?;
     let until = Instant::now() + SERVICE_TIMEOUT;
@@ -453,37 +435,6 @@ pub fn screen(action: Option<ScreenAction>) -> CommandResult {
     match action {
         Some(ScreenAction::Start) => service.ask(&Request::ShareScreen { on: true }),
         Some(ScreenAction::Stop) => service.ask(&Request::ShareScreen { on: false }),
-        Some(ScreenAction::Area {
-            led,
-            edge,
-            start,
-            end,
-            depth,
-            brightness,
-            reverse,
-        }) => {
-            let tenths = |value: f64| -> Result<u16, String> {
-                if !(0.0..=100.).contains(&value) {
-                    return Err(tr("Enter a percentage from 0 to 100."));
-                }
-                Ok((10. * value).round() as u16)
-            };
-            let edge = match edge.as_str() {
-                "bottom" => Edge::Bottom,
-                "left" => Edge::Left,
-                "right" => Edge::Right,
-                _ => Edge::Top,
-            };
-            let area = ScreenArea {
-                edge,
-                start: tenths(start)?,
-                end: tenths(end)?,
-                depth: tenths(depth)?,
-                brightness: tenths(brightness)?,
-                reverse,
-            };
-            service.ask(&Request::SetScreenArea { led, area })
-        }
         None => {
             let mut text = format!("sharing={}\n", if sharing { "on" } else { "off" });
             if let Some(problem) = problem {
@@ -512,205 +463,10 @@ pub fn screen(action: Option<ScreenAction>) -> CommandResult {
     }
 }
 
-pub fn sound(wanted: &[String]) -> CommandResult {
-    let mut chosen = Vec::new();
-    for item in wanted {
-        let parsed = item.split_once('=').and_then(|(led, source)| {
-            let key = led.trim().strip_prefix("led")?;
-            let (led, input) = key.split_once('.').unwrap_or((key, "1"));
-            let input = input.parse::<usize>().ok()?.checked_sub(1)?;
-            Some((
-                led.parse::<u8>().ok()?,
-                input,
-                SoundSource::from_key(source.trim())?,
-            ))
-        });
-        chosen.push(parsed.ok_or_else(|| {
-            // i18n: error printed by coldplatectl sound; {0} is what was typed. Leave ledN=SOURCE, ledN.M=SOURCE, none, both, left, right and filterN as they are
-            trf(
-                "{0} is not ledN=SOURCE or ledN.M=SOURCE, with none, both, left, right or filterN as the source.",
-                &[&format!("{item:?}")],
-            )
-        })?);
-    }
-    let mut service = needed()?;
-    write_message(&mut service.writer, &Request::Subscribe)?;
-    let until = Instant::now() + SERVICE_TIMEOUT;
-    let mut audio = None;
-    let mut settings = None;
-    let (sources, extra) = loop {
-        match service.next(until)? {
-            Event::Hello { protocol, .. }
-                if protocol < OCTO_SOUND_SINCE
-                    || (protocol < OCTO_SOUND_INPUTS_SINCE
-                        && chosen.iter().any(|(_, part, _)| *part != 0)) =>
-            {
-                return Err(tr(
-                    "Update and restart the Coldplate service to send sound to the OCTO.",
-                )
-                .into());
-            }
-            Event::Service { settings, .. } => audio = Some(settings.audio),
-            Event::Settings { report } => {
-                settings =
-                    hex::decode(&report).and_then(|report| Settings::from_report(&report).ok());
-            }
-            Event::Device { device: None, .. } => {
-                return Err(tr("No OCTO is connected.").into());
-            }
-            Event::SoundSources { sources, extra } => break (sources, extra),
-            Event::Failed { message } => return Err(refusal(&message)),
-            _ => {}
-        }
-    };
-    if !chosen.is_empty() {
-        let mut requests = Vec::new();
-        for (led, part, source) in chosen {
-            let controller = LedController::from_number(usize::from(led))
-                .ok_or_else(|| trf("There is no LED controller {0}.", &[&led]))?;
-            requests.push(if part == 0 {
-                Request::SetSoundSource { led, source }
-            } else {
-                let slot = settings
-                    .as_ref()
-                    .and_then(|s| s.led_record(controller).known_effect())
-                    .and_then(|effect| effect.sound_slots().get(part))
-                    .ok_or_else(|| tr("This sound effect has no such input."))?;
-                Request::SetSoundInput {
-                    led,
-                    slot: *slot as u8,
-                    source,
-                }
-            });
-        }
-        for request in requests {
-            service.ask(&request)?;
-        }
-        return Ok(());
-    }
-    let audio = audio.unwrap_or_default();
-    let mut text = String::new();
-    for controller in LedController::all() {
-        let Some(effect) = settings
-            .as_ref()
-            .map(|settings| settings.led_record(controller))
-            .filter(|record| record.present())
-            .and_then(|record| record.known_effect())
-            .filter(|effect| effect.follows_sound())
-        else {
-            continue;
-        };
-        for (part, &slot) in effect.sound_slots().iter().enumerate() {
-            let source = if slot == 0 {
-                sources.get(controller.index()).copied().unwrap_or_default()
-            } else if let Some(more) = extra.get(controller.index()) {
-                more[slot - 1]
-            } else {
-                continue;
-            };
-            write!(text, "led{}", controller.number())?;
-            if part > 0 {
-                write!(text, ".{}", part + 1)?;
-            }
-            write!(text, " {} {}", effect.key(), source.key())?;
-            if let SoundSource::Filter(_) = source {
-                write!(text, " ({})", source.name(&audio.filters))?;
-            }
-            text.push('\n');
-        }
-    }
-    if text.is_empty() {
-        // i18n: printed by coldplatectl sound
-        let none = tr("No LED controller of the OCTO has a sound effect.");
-        writeln!(text, "{none}")?;
-    } else if !audio.enabled {
-        // i18n: printed by coldplatectl sound, below the LED controllers with a sound effect
-        let note = tr(
-            "The audio analysis is off, so the OCTO gets no sound. Switch it on on the Audio and Video page.",
-        );
-        writeln!(text, "{note}")?;
-    }
-    print(&text)
-}
-
 pub fn hotkey(name: &str) -> CommandResult {
     needed()?.ask(&Request::PressHotkey {
         hotkey: name.to_string(),
     })
-}
-
-#[derive(Clone, Copy, clap::ValueEnum)]
-pub enum ScaleAction {
-    Automatic,
-    Manual,
-    Reset,
-}
-
-pub fn speed_scale(wanted: Option<&str>, action: Option<ScaleAction>) -> CommandResult {
-    let mut service = needed()?;
-    write_message(&mut service.writer, &Request::Subscribe)?;
-    let until = Instant::now() + SERVICE_TIMEOUT;
-    let mut settings = None;
-    let scales = loop {
-        match service.next(until)? {
-            Event::Hello { protocol, .. } if protocol < coldplate_ipc::SPEED_SCALES_SINCE => {
-                return Err(
-                    tr("Update and restart the Coldplate service to use these controls.").into(),
-                );
-            }
-            Event::Settings { report } => {
-                settings =
-                    hex::decode(&report).and_then(|bytes| Settings::from_report(&bytes).ok());
-            }
-            Event::SpeedScales { scales } => break scales,
-            Event::Failed { message } => return Err(refusal(&message)),
-            _ => {}
-        }
-    };
-    if let Some(id) = wanted {
-        let scale = scales.get(id).ok_or_else(|| {
-            // i18n: error printed by coldplatectl speed-scale; {0} is the ID typed
-            trf("There is no speed scale for {0}.", &[&format!("{id:?}")])
-        })?;
-        if let Some(action) = action {
-            return service.ask(&Request::SetSpeedScale {
-                key: scale.key.clone(),
-                action: match action {
-                    ScaleAction::Automatic => SpeedScaleAction::Automatic,
-                    ScaleAction::Manual => SpeedScaleAction::Manual,
-                    ScaleAction::Reset => SpeedScaleAction::Reset,
-                },
-            });
-        }
-    }
-    let mut text = String::new();
-    for (id, scale) in scales {
-        if wanted.is_some_and(|wanted| wanted != id) {
-            continue;
-        }
-        let manual = match (&settings, Source::parse(&id, &[], &[])) {
-            (Some(settings), Some(Source::Fan(fan, _))) => {
-                settings.get(Setting::ChartMaximumSpeed(fan))
-            }
-            _ => 0,
-        };
-        let mode = if scale.automatic {
-            tr("Automatic")
-        } else {
-            tr("Manual")
-        };
-        let range = match scale.effective(manual) {
-            0 => tr("Default chart range"),
-            top => trf("0–{} rpm", &[&top]),
-        };
-        let peak = match scale.peak {
-            0 if scale.automatic => tr("Waiting for a sustained speed"),
-            0 => tr("No peak recorded"),
-            peak => trf("Highest sustained: {} rpm", &[&peak]),
-        };
-        writeln!(text, "{id}  {mode}  {range}  {peak}")?;
-    }
-    print(&text)
 }
 
 fn shown(value: Option<f64>) -> String {

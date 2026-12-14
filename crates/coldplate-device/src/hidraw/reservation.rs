@@ -41,7 +41,7 @@ pub fn held_by(error: &io::Error) -> Option<HeldByColdplate> {
 }
 
 pub(super) fn share(file: &File) -> io::Result<()> {
-    if take(file, libc::F_RDLCK, RESERVED_BYTE)? {
+    if take(file, libc::F_RDLCK)? {
         Ok(())
     } else {
         Err(busy(HeldByColdplate::DirectWrite))
@@ -49,11 +49,19 @@ pub(super) fn share(file: &File) -> io::Result<()> {
 }
 
 pub(super) fn take_alone(file: &File, path: &Path) -> io::Result<()> {
-    seen_by_every_installation(file, path)?;
-    if take(file, libc::F_WRLCK, RESERVED_BYTE)? {
+    take_alone_with(file, path, || fs::read_to_string("/proc/self/mountinfo"))
+}
+
+fn take_alone_with(
+    file: &File,
+    path: &Path,
+    mountinfo: impl FnOnce() -> io::Result<String>,
+) -> io::Result<()> {
+    seen_by_every_installation(file, path, mountinfo)?;
+    if take(file, libc::F_WRLCK)? {
         return Ok(());
     }
-    let holder = match lock(file, libc::F_OFD_GETLK, libc::F_WRLCK, RESERVED_BYTE) {
+    let holder = match lock(file, libc::F_OFD_GETLK, libc::F_WRLCK, RESERVED_BYTE, 1) {
         Ok(found) if found.l_type == libc::F_RDLCK as libc::c_short => HeldByColdplate::Service,
         Ok(found) if found.l_type == libc::F_WRLCK as libc::c_short => HeldByColdplate::DirectWrite,
         _ => HeldByColdplate::Program,
@@ -61,8 +69,8 @@ pub(super) fn take_alone(file: &File, path: &Path) -> io::Result<()> {
     Err(busy(holder))
 }
 
-pub(super) fn take(file: &File, kind: libc::c_int, byte: libc::off_t) -> io::Result<bool> {
-    match lock(file, libc::F_OFD_SETLK, kind, byte) {
+fn take(file: &File, kind: libc::c_int) -> io::Result<bool> {
+    match lock(file, libc::F_OFD_SETLK, kind, RESERVED_BYTE, 1) {
         Ok(_) => Ok(true),
         Err(error) if matches!(error.raw_os_error(), Some(libc::EAGAIN | libc::EACCES)) => {
             Ok(false)
@@ -75,13 +83,14 @@ pub(super) fn lock(
     file: &File,
     command: libc::c_int,
     kind: libc::c_int,
-    byte: libc::off_t,
+    start: libc::off_t,
+    len: libc::off_t,
 ) -> io::Result<libc::flock> {
     let mut lock = libc::flock {
         l_type: kind as libc::c_short,
         l_whence: libc::SEEK_SET as libc::c_short,
-        l_start: byte,
-        l_len: 1,
+        l_start: start,
+        l_len: len,
         l_pid: 0,
     };
     // SAFETY: `lock` is a valid, exclusively borrowed `struct flock`, which
@@ -93,11 +102,13 @@ pub(super) fn lock(
     Ok(lock)
 }
 
-fn seen_by_every_installation(file: &File, path: &Path) -> io::Result<()> {
+fn seen_by_every_installation(
+    file: &File,
+    path: &Path,
+    mountinfo: impl FnOnce() -> io::Result<String>,
+) -> io::Result<()> {
     let metadata = file.metadata()?;
-    if !metadata.file_type().is_char_device()
-        || on_devtmpfs(&fs::read_to_string("/proc/self/mountinfo")?, metadata.dev())
-    {
+    if !metadata.file_type().is_char_device() || on_devtmpfs(&mountinfo()?, metadata.dev()) {
         return Ok(());
     }
     Err(io::Error::new(
@@ -111,9 +122,7 @@ fn seen_by_every_installation(file: &File, path: &Path) -> io::Result<()> {
 }
 
 fn on_devtmpfs(mountinfo: &str, dev: u64) -> bool {
-    let major = ((dev >> 8) & 0xfff) | ((dev >> 32) & !0xfff);
-    let minor = (dev & 0xff) | ((dev >> 12) & !0xff);
-    let wanted = format!("{major}:{minor}");
+    let wanted = format!("{}:{}", libc::major(dev), libc::minor(dev));
     mountinfo.lines().any(|line| {
         line.split(' ').nth(2) == Some(wanted.as_str())
             && line
@@ -138,5 +147,19 @@ mod tests {
         assert!(on_devtmpfs(MOUNTS, 5));
         assert!(!on_devtmpfs(MOUNTS, 24));
         assert!(!on_devtmpfs(MOUNTS, 91));
+        assert!(on_devtmpfs(
+            "30 1 511:1048575 / /dev rw - devtmpfs devtmpfs rw",
+            libc::makedev(511, 1_048_575)
+        ));
+    }
+
+    #[test]
+    fn a_direct_write_to_a_device_file_outside_the_systems_devtmpfs_is_refused() {
+        let null = File::options().write(true).open("/dev/null").unwrap();
+        let mounts = || Ok(MOUNTS.replace("devtmpfs", "tmpfs"));
+        let refused = take_alone_with(&null, Path::new("/dev/null"), mounts)
+            .err()
+            .unwrap();
+        assert_eq!(refused.kind(), io::ErrorKind::Unsupported);
     }
 }

@@ -9,7 +9,9 @@ use coldplate_device::octo::Octo;
 use coldplate_ipc::folders::{self, Folders};
 use coldplate_ipc::is_pump;
 use coldplate_ipc::pumps::chain;
-use coldplate_proto::octo::{Fan, NameSlot, Names, Settings, SoftwareSensorValue};
+#[cfg(feature = "bench")]
+use coldplate_proto::octo::SoftwareSensorValue;
+use coldplate_proto::octo::{Fan, NameSlot, Names, Settings};
 use serde::Deserialize;
 
 use crate::{APP_ID, CommandResult};
@@ -35,6 +37,7 @@ fn loses_pump_name(fan: Fan, mark: Option<bool>, before: &Names, after: &Names) 
     is_pump(mark, &before.get(slot)) && !is_pump(mark, &after.get(slot))
 }
 
+#[cfg(feature = "bench")]
 fn fed(settings: &Settings, values: &[Option<SoftwareSensorValue>]) -> Vec<Fan> {
     Fan::all()
         .filter(|&fan| {
@@ -46,6 +49,7 @@ fn fed(settings: &Settings, values: &[Option<SoftwareSensorValue>]) -> Vec<Fan> 
         .collect()
 }
 
+#[cfg(feature = "bench")]
 pub(crate) fn check_feed(
     pumps: Option<&Pumps>,
     serial: &str,
@@ -125,6 +129,16 @@ fn marks_reachable(own: &Folders, shared: &Folders) -> Result<(), Box<dyn Error>
 }
 
 impl Pumps {
+    pub(crate) fn read_holding<D>(
+        open: impl FnOnce() -> Result<D, Box<dyn Error>>,
+        skip: bool,
+        files: impl FnOnce(bool) -> Result<Vec<PathBuf>, Box<dyn Error>>,
+    ) -> Result<(D, Option<Self>), Box<dyn Error>> {
+        let held = open()?;
+        let pumps = Self::read(skip, &files(skip)?)?;
+        Ok((held, pumps))
+    }
+
     pub(crate) fn read(skip: bool, files: &[PathBuf]) -> Result<Option<Self>, Box<dyn Error>> {
         let mut pumps = Self::default();
         if skip {
@@ -302,9 +316,10 @@ impl Pumps {
 #[cfg(test)]
 pub(crate) mod tests {
     use coldplate_proto::checksum::seal_report;
+    #[cfg(feature = "bench")]
+    use coldplate_proto::octo::Setting;
     use coldplate_proto::octo::{
         FanMode, NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
-        Setting,
     };
 
     use super::*;
@@ -426,6 +441,29 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_direct_writer_reads_pump_marks_only_once_it_holds_the_device() {
+        let folder = env::temp_dir().join(format!("coldplate-holding-{}", std::process::id()));
+        fs::create_dir(&folder).unwrap();
+        let file = folder.join("engine.toml");
+        fs::write(&file, "").unwrap();
+        let open = || {
+            fs::write(&file, "[pump_outputs.\"12345-00042\"]\nfan2 = true\n")?;
+            Ok(())
+        };
+        let ((), pumps) = Pumps::read_holding(open, false, |_| Ok(vec![file.clone()])).unwrap();
+        pumps
+            .unwrap()
+            .check(
+                "12345-00042",
+                &blank_settings(),
+                &blank_names(),
+                &[Fan::from_number(2).unwrap()],
+            )
+            .unwrap_err();
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
     fn pumps_come_from_the_engine_files_and_one_that_cannot_be_read_stops_the_change() {
         let folder = env::temp_dir().join(format!("coldplate-pumps-{}", std::process::id()));
         let unreadable = folder.join("engine.toml.d");
@@ -466,6 +504,7 @@ pub(crate) mod tests {
         fs::remove_dir_all(&base).unwrap();
     }
 
+    #[cfg(feature = "bench")]
     #[test]
     fn a_feed_leaves_a_pumps_sensor_and_the_fans_it_follows_alone_without_force() {
         let fan = |number| Fan::from_number(number).unwrap();

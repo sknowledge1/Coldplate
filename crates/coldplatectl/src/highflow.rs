@@ -566,10 +566,24 @@ fn write_changes(
             return meter.write_set(review.status.firmware, &before, after);
         }
     }
-    drop(device);
-    let mut device = open_found(&found, Access::ReadWrite)?;
-    review.verify(&mut device, &before, None)?;
-    review.write(&mut device, &before, &after, keep, force, save)
+    write_on_reopened(
+        device,
+        || open_found(&found, Access::ReadWrite),
+        |device| review.verify(device, &before, None).map(drop),
+        |device| review.write(device, &before, &after, keep, force, save),
+    )
+}
+
+fn write_on_reopened<D>(
+    planned: D,
+    reopen: impl FnOnce() -> Result<D, Box<dyn Error>>,
+    check: impl FnOnce(&mut D) -> CommandResult,
+    write: impl FnOnce(&mut D) -> CommandResult,
+) -> CommandResult {
+    drop(planned);
+    let mut device = reopen()?;
+    check(&mut device)?;
+    write(&mut device)
 }
 
 fn led_controller(text: &str) -> Result<LedController, &'static str> {
@@ -894,4 +908,69 @@ fn reset_volume(serial: Option<&str>, yes: bool) -> CommandResult {
     )]
     let after = device.reset_and_check_volume(&found, &live)?;
     print(&format!("Reset. Volume counter: {}.\n", counters(&after)))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use super::*;
+
+    struct Handle {
+        writable: bool,
+        checked: bool,
+    }
+
+    fn planned() -> Handle {
+        Handle {
+            writable: false,
+            checked: false,
+        }
+    }
+
+    fn reopened() -> Handle {
+        Handle {
+            writable: true,
+            checked: false,
+        }
+    }
+
+    #[test]
+    fn a_direct_set_checks_the_device_again_once_it_is_reopened_for_writing() {
+        let written = Cell::new(false);
+        let refused = write_on_reopened(
+            planned(),
+            || Ok(reopened()),
+            |device| {
+                assert!(device.writable);
+                Err("the device changed".into())
+            },
+            |_| {
+                written.set(true);
+                Ok(())
+            },
+        );
+        assert!(refused.is_err());
+        assert!(!written.get());
+    }
+
+    #[test]
+    fn a_direct_set_writes_on_the_handle_it_reopened_and_checked() {
+        let written = Cell::new(false);
+        write_on_reopened(
+            planned(),
+            || Ok(reopened()),
+            |device| {
+                device.checked = true;
+                Ok(())
+            },
+            |device| {
+                assert!(device.writable && device.checked);
+                written.set(true);
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert!(written.get());
+    }
 }

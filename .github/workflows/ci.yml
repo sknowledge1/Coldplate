@@ -38,6 +38,8 @@ jobs:
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
           persist-credentials: false
 
+      - run: python3 tools/check-changed.py --self-test
+
       - name: Find the jobs this change needs
         id: detect
         env:
@@ -108,8 +110,10 @@ jobs:
         include:
           - name: Clippy
             command: cargo clippy --workspace --all-targets --locked -- -D warnings
+            bench: cargo clippy -p coldplatectl --all-targets --features bench --locked -- -D warnings
           - name: Test
             command: cargo test --workspace --locked
+            bench: cargo test -p coldplatectl --features bench --locked
           - name: Minimum Rust
             toolchain: "1.92"
             command: cargo +1.92 check --workspace --all-targets --locked
@@ -154,6 +158,12 @@ jobs:
       - name: Run ${{ matrix.name }}
         env:
           COMMAND: ${{ matrix.command }}
+        run: $COMMAND
+
+      - name: Run ${{ matrix.name }} on the bench commands
+        if: ${{ matrix.bench }}
+        env:
+          COMMAND: ${{ matrix.bench }}
         run: $COMMAND
 
   texts:

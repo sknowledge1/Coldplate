@@ -227,8 +227,12 @@ fn d5next(body: &[u8]) {
         );
         assert_eq!(copy.as_ref(), Ok(&settings));
         let mut draft = settings.clone();
-        for field in d5next::FanField::all() {
-            let _ = draft.set_fan(field, field.get(&settings));
+        for channel in d5next::Channel::ALL {
+            let _ = settings.check_control(channel);
+            let _ = settings.lowest_output(channel);
+            for field in d5next::FanField::all() {
+                let _ = draft.set_control(channel, field, field.get_on(channel, &settings));
+            }
         }
         assert_eq!(draft, settings);
         let _ = settings.alarm_enable();
@@ -549,6 +553,25 @@ fuzz_target!(|data: &[u8]| {
             let at = aquastream_xt::SERIAL_OFFSET;
             report[at..at + 2].copy_from_slice(&12u16.to_le_bytes());
             let _ = aquastream_xt::Status::parse(&report, 12);
+            let _ = aquastream_xt::Settings::parse(body);
+            let mut report = with_id(body, aquastream_xt::SETTINGS_REPORT_ID);
+            report.resize(aquastream_xt::SETTINGS_REQUEST_LEN, 0);
+            for len in aquastream_xt::SETTINGS_REPORT_LENS {
+                if let Ok(settings) = aquastream_xt::Settings::parse(&report[..len]) {
+                    let _ = settings.rows(false);
+                    let _ = settings.rows(true);
+                    let byte = body.last().copied().unwrap_or_default();
+                    if let Ok(after) = settings.with_fan_power(byte) {
+                        assert!(settings.only_fan_power_differs(&after));
+                        let pair = [settings.report(), after.report()].concat();
+                        assert_eq!(
+                            aquastream_xt::undo_target(&pair, &after),
+                            Some(settings.clone())
+                        );
+                    }
+                    let _ = aquastream_xt::undo_target(body, &settings);
+                }
+            }
         }
         10 => {
             let _ = poweradjust3::Status::parse(body, 12);

@@ -85,8 +85,8 @@ Enabling both can start competing services. Copy the unit into
 
 | OCTO choice | Steps |
 |---|---|
-| Replacement | Clear unwanted overrides before disconnecting the old OCTO. Check pump wiring on the replacement. On **Service**, choose **Use This OCTO**. Review the affected outputs. Overrides, sensor values and future profile actions without a serial will follow it. A disabled alarm stays with its original OCTO. Reconnect that unit to recover it. Repeat with the original to go back. |
-| Terminal | Run `coldplatectl octo remember SERIAL` with the replacement connected. Use the confirmation command from the preview, including any settings code. Two units with the same serial cannot be told apart if only one is present. |
+| Replacement | Check pump wiring on the replacement. On **Service**, choose **Use This OCTO**. If the old OCTO is still open, the service first sets its overrides back to neutral. The question names outputs whose reset reaches a pump; such a pump can run slower. It names outputs fed sensor values from here; 15 s later they take their fallback, and 0 stops a pump. Below firmware 1017 the switch resets nothing. **Service** then says whether the old OCTO confirmed the reset. An unconfirmed reset still switches. A disconnected OCTO keeps its overrides until replaced or restarted. Choosing it again puts back the overrides set up in Coldplate. Overrides, sensor values and future profile actions without a serial follow the new OCTO. A disabled alarm stays with its original OCTO. Reconnect that unit to recover it. Repeat with the original to go back. |
+| Terminal | Run `coldplatectl octo remember SERIAL` with the replacement connected and no OCTO open. With an OCTO open, use **Service**. Use the confirmation command from the preview, including any settings code. Two units with the same serial cannot be told apart if only one is present. |
 | Service start | `--octo SERIAL` locks the choice for one run. A conflict with a saved or uniquely known serial pauses OCTO control. Remove the option and choose again. |
 
 ### Restart and recovery
@@ -170,7 +170,8 @@ profile changes and leave device settings alone.
 | [aquaero 5 and 6](devices/aquaero-protocol.md) | **Outputs** and **Controllers** share one settings read for the unit you open. Choose **Read Again** after switching profiles. Opening a read-only unit keeps edits on the same controller. If you see **Monitoring Only**, update the service to read settings. Under **Controllers → Show → Software sensors**, check each sensor's timeout, fallback and what reads it. Coldplate sends no values there. Fans can stop. |
 | aquaero fan changes | Check wiring and limits for every listed fan. Only change outputs wired to fans. Leave pumps and relays alone. DC can stop a PWM fan. Fan mode is editable on output 4 of a 5 and outputs 1–4 of a 6. |
 | Shared controllers | Check both preset groups and powers before joining or splitting. A preset, PID target or curve point can affect four fans. Higher temperatures can delay cooling. Below Start, the controller may keep point 1's output. Even positive power can stall fans. Controller edits need known assignments, local DC or PWM fans and no assigned aquabus slot. Curves and targets need a live local temperature. |
-| [D5 NEXT](devices/d5next-protocol.md) | **Sensors → Calibrate** takes the total coolant correction in kelvin. It can slow the pump and fan or change alarms. **Alarms** accepts a new limit from 5 to 50 °C. Leave at least 2 °C above the current coolant temperature. **Use Previous** and **Use Original** restore a limit this pump stored, up to 100 °C. An unconfirmed limit may persist after a restart. Read again before saving anything else. Save fan settings only with a fan attached. A pump or flow sensor must never be on that connector during a change. Leaving a page discards edits. |
+| [aquastream XT](devices/aquastream-xt-protocol.md) | **Fan → Manual Fan Power** changes one byte while the saved fan mode is manual. Coldplate does not switch the mode. Check what the fan output drives: it can run slower. **Review Undo** writes back the settings kept before the last change while the pump still holds that change, also after a restart. **Review Original** goes back to the power before Coldplate first wrote, while only the fan power differs. Standard editions may have no fan output. |
+| [D5 NEXT](devices/d5next-protocol.md) | **Sensors → Calibrate** takes the total coolant correction in kelvin. It can slow the pump and fan or change alarms. **Alarms** accepts a new limit from 5 to 50 °C. Leave at least 2 °C above the current coolant temperature. **Use Previous** and **Use Original** restore a limit this pump stored, up to 100 °C. An unconfirmed limit may persist after a restart. Read again before saving anything else. Save fan settings only with a fan attached. A pump or flow sensor must never be on that connector during a change. **Pump** shows minimum power first. Its review names the lowest output the change allows. It counts a preset below the minimum, and a maximum below the preset. Target and curve modes may stop the pump. When their source reads missing, **Pump** and **Fan** name the expected fallback power. Leaving a page discards edits. |
 | [high flow NEXT](devices/highflow-protocol.md) | Disconnect the signal cable before changing modes, using a power mode or stopping the signal on alarm, including during restores. It can cut power immediately. Check wiring and mode before reconnecting. |
 | Copy an effect on high flow NEXT | Select a controller already in use and leave it unchanged. Choose **Copy effect from** on either strip and **Preview Copy**. This includes unsaved edits to the source. The destination keeps its name, strip and LED range. Two gradients need matching end values. **Discard** cancels all edits on the page. |
 | Duplicate an effect on QUADRO or high flow NEXT | **Duplicate to Controller** shows the first free slot on the same strip. On QUADRO, save or discard any edits first. Then select a single colour, colour switch or recognised animation. On high flow NEXT, save any removals first. The copy keeps the destination’s name and starts on the same LEDs as the original. Move the copy or review the shared LEDs before saving. Change other settings of a copied QUADRO switch or animation after saving. **Remove Effect** clears one while another controller holds the same effect. |
@@ -205,12 +206,12 @@ the feed. Values can remain for about five minutes. Restart by hand.
 | OCTO | Only the OCTO imports backups from the Windows software. The Windows software cannot read Coldplate's exports. |
 | QUADRO | No profile switching, adding other effects or non-temperature feeds. |
 | aquaero 5 and 6 | No general restore, aquabus setup, alarm edits, PID tuning or software feeds. Assignment changes only between presets. |
-| D5 NEXT | Pump controls, alarm choices, fan source, boost and hold minimum stay as set. No software feeds. |
+| D5 NEXT | Alarm choices, sources, boost and hold minimum stay as set. No software feeds. |
 | high flow NEXT and farbwerk 360 | No device profiles or software feeds. |
 | AMPINEL | Readings only. The six channel numbers follow report order. Their physical positions are unknown. No alarm or protection settings. |
 | farbwerk USB | Readings only. Trust temperatures only on inputs configured for temperature. |
 | high flow USB and mps flow | Readings only. Direct USB needs a named meter and unique serial. For generic MPS use Linux readings. |
-| aquastream ULTIMATE and XT, poweradjust 3 | Readings only. ULTIMATE flow can be calculated. XT readings depend on edition. |
+| aquastream ULTIMATE and XT, poweradjust 3 | Readings only, except the XT's manual fan power. The XT shows its other saved settings read-only, with the pump mode as a raw byte. ULTIMATE flow can be calculated. XT readings depend on edition. |
 | LEAKSHIELD | No mode, alarm or other settings changes. |
 | aquaero 4, aquaduct, tubemeter and multiswitch | USB details only. VISION is recognised only. |
 
@@ -228,7 +229,7 @@ For **Restore Previous**, check that current settings still match the last save.
 | QUADRO | Under **System**, save or preview Coldplate JSON for the same profile. Names and address stay. Use **Restore Previous** in the same window or **Preview Last Service Copy** later. Undo an address under **Aquabus**. JSON keeps the current lighting effects. Use **RGBpx** to undo the last single colour change, effect copy or removal, even after restart. |
 | QUADRO XML | Choose **Preview Backup** under **System**. Select a [Windows XML backup](devices/quadro-protocol.md#comparing-backups-from-the-windows-software) for this serial and firmware. Compare current values on the left with the backup on the right. **Dismiss** closes the comparison. XML cannot be applied. |
 | D5 NEXT, high flow NEXT, farbwerk 360 | In **Device Details**, read again, **Save Backup** or **Preview Backup**, then review and save one page at a time. JSON needs matching device and firmware. Demo files stay in demo. Unknown settings stay untouched. |
-| D5 NEXT | Restore coolant offset, fan or lighting independently. The alarm limit stays as set. Choose previous or original settings for this firmware, review and save. Targets and curves need the same fan source. |
+| D5 NEXT | Restore coolant offset, pump, fan or lighting independently. The alarm limit stays as set. Choose previous or original settings for this firmware, review and save. Targets and curves need the same source. A pump restore names its lowest output and needs confirmation. |
 | high flow NEXT | Restore Sensors, Alarms, Standby, Display, RGBpx or Names. JSON leaves USB current, address, protected names and counters alone. Undo remembers names separately from the last settings page. |
 | farbwerk 360 | Restore offsets or lighting. Lighting needs the same active controllers. If the backup holds the next controller, RGBpx first puts that one back. Preview again for the next. Open the last saved page for **Restore Previous**. |
 | aquaero | Review and confirm the reverse change. Undo remembers the last change of each kind across service restarts while settings match. Shared and individual moves share one undo. The service sends no save command. Changes may survive power loss. |
@@ -273,26 +274,20 @@ An unknown firmware can still allow reads.
 |---|---|
 | `status`, `get`, `diff`, `dump` | Follow the open OCTO by serial. If the service has none open, these commands can read a single connected OCTO directly. |
 | `set`, `name`, `restore` | Use the service when running, including restore previews. It saves changes and refuses `--no-save`. Otherwise writes are direct. Outside speed signal mode, immediate signal action needs `--alarm-now`. |
-| Pump marks | Unless given `--force`, `set`, `restore --apply`, `override` and `feed` protect pumps and fans whose settings they use. The service marks unmarked outputs whose names contain “pump”. Direct renaming keeps that word unless forced. Verify marks if names were lost. `pump-mark` shows each fan's protection. It marks fans of the OCTO the service has open, never on the device: `pump`, `not-pump`, or `automatic`, which removes the mark. Only `not-pump` takes a fan named “pump” out. Taking protection away needs `--confirm`. |
+| Pump marks | Unless given `--force`, `set`, `restore --apply` and `override --clear-all` protect pumps and fans whose settings they use. The service marks unmarked outputs whose names contain “pump”. Direct renaming keeps that word unless forced. Verify marks if names were lost. `pump-mark` shows each fan's protection. It marks fans of the OCTO the service has open, never on the device: `pump`, `not-pump`, or `automatic`, which removes the mark. Only `not-pump` takes a fan named “pump” out. Taking protection away needs `--confirm`. |
 | Profiles | `set profile=2` changes only the number. Use **Profiles** to load stored settings. `profile` selects a global profile. Like `input` and `hotkey`, it needs the service and bypasses pump marks. |
 | `settings-recovery` | Shows the question about settings that differ from the active profile. Add `keep` or `put-back` to see the effect, then `--confirm`. The service refuses the answer if the question changed or was answered after the command read it. Needs an updated service. |
-| `feed`, `override`, `info` | Require a single OCTO and the service stopped. Check fallback first. Overrides need firmware 1017 or later. |
+| `override --clear-all`, `info` | Require a single OCTO and the service stopped. Overrides need firmware 1017 or later. |
 
-Offsets accept ±100 K or percentage points. Scales run from 0 to 10.
-By default the command sends every second and restores starting values
-after 10 s or Ctrl+C. `--once` sends the change once. `--seconds 0`
-sends nothing. **`--keep` leaves the change in place.**
-
-Restoration requires the same OCTO still holding the change.
-A duplicate serial can prevent restoration or a delayed save. The change
-can remain active. Check `status` with only the intended OCTO connected. `override --clear-all` resets all fan
-offsets and fan and strip scales together unless a protected change
-blocks it. The service reapplies its own overrides on startup.
+`override --clear-all` resets all fan offsets and fan and strip scales
+together. A protected change blocks it. An OCTO unplugged before a switch
+keeps its overrides. Run the command with only that OCTO connected and
+the service stopped. The service reapplies its own overrides on startup.
 
 ### Choosing other devices
 
 With several of one model put `--serial NUMBER` before the subcommand.
-Find the serial under **Device Details** or QUADRO **System**.
+Find the serial under **Device Details** or **System**.
 For aquaero give it after the subcommand. A direct read leaves the
 service selection unchanged. For example,
 `coldplatectl aquaero status --serial NUMBER` reads one controller.
@@ -301,26 +296,21 @@ Use `highflow-usb` for high flow USB and mps flow,
 
 | Device | Review before writing |
 |---|---|
-| Direct writes | Refused while the service monitors, feeds, reads or changes that device. Stop the service, or switch the device off on the Service page. **Mainboard and other sensor chips** covers high flow NEXT and farbwerk 360. |
+| Direct writes | Refused while the service monitors, feeds, reads or changes that device. Make the change in the window instead: it works while the service runs. Otherwise switch the device off on the Service page, or stop the service. **Mainboard and other sensor chips** covers high flow NEXT and farbwerk 360. It also stops the mainboard sensors and the D5 NEXT, LEAKSHIELD, aquastream, poweradjust, ampinel and farbwerk readings. A switch stops its readings and any feed that uses them. A curve that reads one goes to its fallback within about 15 s. |
 | `quadro` | Unless forced, settings and restores refuse power below 20 % for limits, fallback, preset or curve points and refuse turning off hold minimum. Changing a curve or its startup checks all 16 powers, including unchanged ones. Calibration checks affected outputs and followers. Raw `--file-address` requires all other settings to match. Change addresses separately. |
 | QUADRO XML | Compare with `quadro --serial NUMBER restore backup.xml`. Omit all write options. |
-| QUADRO writes | With USB monitoring on, a compatible service handles `set`, `name` and `curve`. Without monitoring they write directly. Restores, `--no-keep` and `set --no-save` always write directly. All take the device lock. |
+| QUADRO writes | `set`, `name` and `curve --apply` go through the service. It must run with **QUADRO over USB** on, or they write nothing. The service keeps a copy, writes, reads back and saves. Only `restore --apply` writes directly. It takes the device lock. |
 | QUADRO RGBpx | Run `quadro get rgbpx` to see which fields the current effects have. For example, `rgbpx.led4.speed` sets the speed on controller 4. On Scanner and Blinking, `colour1` is the background and `colour2` is the first foreground. Update an older service before editing these effects. |
-| QUADRO single colour | Preview `quadro --serial NUMBER single-colour 4 on --first 1 --count 15 --colour '#FF8000'` or `quadro --serial NUMBER single-colour 4 off`. To preview copying controller 2 into empty slot 4, use `quadro --serial NUMBER duplicate-single-colour 2 4`. These commands need the service. Check the slots and range before adding `--apply`. |
-| QUADRO effect copies | Preview copying controller 1 into empty slot 4 with `quadro --serial NUMBER duplicate-effect 1 4 --first 31 --count 10`. Omit either option to keep that value from the original. `quadro --serial NUMBER remove-effect 4` clears a switch or animation that another controller also holds. Both need an updated service. Check overlaps before adding `--apply`. |
-| QUADRO curves | Preview `quadro --serial NUMBER curve 2 --from 25 --to 40 --low 20 --high 100`. `--shape` runs from −30 to 30. Check the listed changes, mode and affected outputs before adding `--apply`. The mode stays. Point 16 can differ from `--to` by up to 0.8 K. A service monitoring the QUADRO needs protocol 9 or later. |
+| QUADRO curves | Preview `quadro --serial NUMBER curve 2 --from 25 --to 40 --low 20 --high 100`. `--shape` runs from −30 to 30. Check the listed changes, mode and affected outputs before adding `--apply`. The mode stays. Point 16 can differ from `--to` by up to 0.8 K. `--apply` needs a service with protocol 9 or later. |
 | QUADRO feeds | Preview `quadro --serial NUMBER feed soft1=ID` with a temperature ID from `values`. Use `off` to clear even while unplugged. Add `--apply` to confirm. |
 | `highflow` (NEXT) | Signal changes, standby triggers and monitoring, exceeding 500 mA and accepting immediate alarm risk need `--force` for `set` or raw restore. JSON restore still blocks missing required readings and immediate alarms. Raw restores check USB current and can change the address. `reset-volume` needs `--yes`. |
 | high flow NEXT RGBpx | `highflow copy-effect 2 7` previews controller 2’s effect and data source on controller 7. Check the changes and add `--apply` to save. `rgbpx.led1.source` accepts `none`, `flow`, `internal-temperature`, `external-temperature`, `conductivity`, `water-quality` or `power`. |
 | high flow NEXT writes | From protocol 42 the service applies `restore FILE.json --page PAGE --apply`, `name` and `copy-effect --apply`. It also applies a `set` within one of the Sensors, Display, Standby and RGBpx pages. The change must leave alarms, their readings and monitoring alone and be exactly reversible. Choose **Read Again** in the window, then **Restore Previous**, even after a service restart. The CLI reports when it writes a name or setting directly. Names it cannot restore exactly, other `set` changes, raw restores, `--no-save`, `--no-keep` and writes without a compatible service go directly to the meter. The window cannot undo those. The CLI never retries a service error directly. A kept raw settings file can be restored. For names, use **Restore Previous** after a service write or set the names again with `highflow name`. |
-| `farbwerk360` | The `first-led` setting starts at 0 here, on QUADRO and on high flow NEXT. The window, `single-colour --first` and `duplicate-effect --first` start at 1. Outputs here also start at 0. `copy-effect` takes source then destination controller, 1–20. Preview before applying. |
+| `farbwerk360` | The `first-led` setting starts at 0 here, on QUADRO and on high flow NEXT. The window starts at 1. Outputs here also start at 0. `copy-effect` takes source then destination controller, 1–20. Preview before applying. |
 | farbwerk 360 controllers | `farbwerk360 duplicate-controller 2` and `farbwerk360 remove-controller 7` preview a copy or removal. Add `--apply` to save. Preview `restore FILE` with that unit’s kept copy. `restore FILE --page rgbpx` puts back the next controller a JSON backup of this unit holds. |
 | farbwerk 360 placement | `farbwerk360 --serial NUMBER move-controller 2 --strip 2 --first-led 9` previews controller 2 on RGBpx 3 at LEDs 10–24. Check overlaps. Add `--apply` to write and save. Keep the backup for recovery. |
 | farbwerk 360 writes | The service can handle lighting from protocol 23, temperature offsets from 24 and controller duplication or removal from 53. Removal without a copy and putting back from a backup need 55. This includes `set` and restoring one JSON page. Choose **Read Again** in the window, then **Restore Previous**, even after a service restart. A `set` that changes both offsets and lighting or needs hidden settings goes directly to the controller. To undo, preview `restore` with the kept copy. Raw restores, `--no-save`, `--no-keep` and writes without a compatible service also go directly. The CLI never retries a service error directly. |
-| `d5next` | Preview calibration, the alarm limit, lighting, fan changes or a one-page restore with the serial. Repeat with `--apply CODE` from the preview. Fan changes also need `--confirm-fan`. |
-| `aquaero` | Review each controller or assignment change by serial. Use `assign-shared-preset` for group moves and `shared-` commands for shared controllers. Repeat with `--apply CODE` and `--confirm-fan` or `--confirm-fans`. Reconnects or changed settings require fresh review. Use `previous` to preview undo. |
 | Direct aquaero `set` | It requires exactly one aquaero and accepts no serial. It has no window undo. DC needs `--force`. An output may drive a pump. |
-| `leakshield` | Check `live` for sources and last send. Use `live --stop --apply` to stop. Manual `feed` cannot verify actual pump speed. Below 1,000 rpm it requires `--force`. |
 
 ## Web page
 

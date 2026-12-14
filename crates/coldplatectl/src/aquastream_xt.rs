@@ -22,7 +22,7 @@ pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
 fn status(serial: Option<&str>) -> CommandResult {
     let found = AquastreamXt::selected(serial)?;
     let device = AquastreamXt::open_selected(&found, coldplate_ipc::udev::how_to_install)?;
-    let status = device.read_status()?;
+    let status = device.read_status_if_idle()?;
     let temperature = |raw: Option<i16>| {
         raw.map_or_else(
             || tr("no value"),

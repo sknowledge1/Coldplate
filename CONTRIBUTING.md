@@ -102,22 +102,29 @@ Coldplate controls cooling hardware, and a wrong setting can stop a pump.
 
 ## Before you open a pull request
 
+Run the affected checks while working and before pushing. Reuse a pass
+while the inputs, features, flags and toolchain stay the same.
+
 ```sh
 tools/setup-dev-container.sh        # once
-tools/check-changed.py              # while working: only what changed
-tools/dev cargo fmt --all
-tools/dev cargo clippy --workspace --all-targets -- -D warnings
-tools/dev cargo test --workspace
-python3 tools/extract-texts.py --check --lint
-python3 tools/lint-comments.py
-python3 tools/lint-writes.py
-python3 tools/lint-size.py
-python3 tools/lint-docs.py          # if you changed a .md file
-tools/dev cargo +nightly fuzz run <target> -- -max_total_time=240  # if you changed code a fuzz target runs
+tools/check-changed.py
+tools/dev cargo +nightly fuzz run <target> -- -max_total_time=240  # each affected target
 ```
 
-- **One problem** per pull request, with every change it needs: code,
-  tests, texts and docs. Cleanup goes in its own.
+For packages, releases or uncertain coverage, run the full suite instead
+of the selected checks. Keep the same fuzz runs. Use `--list` to preview either
+selection. The translation template alone needs the text check.
+A changed catalogue still brings the crates that use it.
+
+Worktrees share three Cargo slots when the main checkout has an
+`internal_use/locks/` directory. Call `tools/dev cargo` without an outer lock.
+
+```sh
+tools/check-changed.py --full
+```
+
+- **One problem** per pull request. Related features for one device area
+  can share a pull request. Keep unrelated cleanup separate.
 - **Ask first,** in an issue, before a large change.
 - **Breaking changes** are allowed during the beta. Say in the pull
   request what breaks and what users must do.
@@ -127,9 +134,9 @@ tools/dev cargo +nightly fuzz run <target> -- -max_total_time=240  # if you chan
   `coldplatectl` is frozen. Fix what it has; ask in an issue before adding
   a command or an option. It serves diagnosis, recovery where no window
   runs, and a few actions for scripts.
-- **Tests** only for what is written to the device, recorded protocol
-  bytes, and the pump and restart safety rules; changing those needs one.
-  Tests use a stand-in device, not hardware.
+- **Tests** are required for changes to device writes, recorded protocol
+  bytes and pump or restart safety. A focused regression test for any
+  reproduced bug is welcome. Use stand-ins for devices.
 - **No comments,** except `// i18n:` notes for translators and
   `// SAFETY:` notes. Command help is written as clap attributes.
   `tools/lint-comments.py` refuses the rest.
@@ -137,7 +144,7 @@ tools/dev cargo +nightly fuzz run <target> -- -max_total_time=240  # if you chan
 - **Trying the window:** `target/release/coldplate --demo` uses a made-up
   device; `--snapshot file.png --page fans --zoom 150 --design light`
   saves a page as a picture and exits. Without `--demo` the window uses
-  the real device. Stop a Flatpak service first, or a second one starts.
+  the real device. An active Flatpak service can leave two services running.
 - **Titles** name the area and what holds now in at most 72 characters.
   Split a list into separate pull requests.
 - **Follow the [template](.github/pull_request_template.md).** Explain
@@ -150,7 +157,9 @@ tools/dev cargo +nightly fuzz run <target> -- -max_total_time=240  # if you chan
   answers.
 - **Flathub:** a person writes its manifest, its pull request and the
   replies there. Flathub accepts no AI help with them.
-- **Docs:** short sentences; each thing once.
+- **Docs:** short sentences, each thing once. If new facts need more
+  room, adjust the word budget in `tools/lint-docs.py` and explain why
+  in the pull request.
 - **The changelog:** leave `CHANGELOG.md` alone. It is written at release
   time ([docs/releasing.md](docs/releasing.md)). Its form is
   [Common Changelog](https://common-changelog.org): one short imperative
