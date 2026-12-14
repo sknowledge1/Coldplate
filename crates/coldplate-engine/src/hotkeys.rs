@@ -96,7 +96,7 @@ pub fn pin_ids(hotkeys: &mut [Hotkey]) {
             continue;
         }
         let key = format!("{index}:{id}:{}:{}", hotkey.keys, hotkey.name);
-        let hash = ring::digest::digest(&ring::digest::SHA256, key.as_bytes());
+        let hash = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, key.as_bytes());
         let repaired = format!("recovered-{}", hex::encode(&hash.as_ref()[..8]));
         hotkey.id = if taken.insert(repaired.clone()) {
             repaired

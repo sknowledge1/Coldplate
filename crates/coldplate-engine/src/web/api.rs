@@ -7,10 +7,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use aws_lc_rs::hmac;
 use coldplate_ipc::values::{self, FanValue, Source, ValueInfo};
 use coldplate_ipc::{Unit, is_pump};
 use coldplate_proto::octo::{Fan, NameSlot, Setting, Status, TemperatureSensor};
-use ring::hmac;
 use serde_json::{Map, Value, json};
 
 use super::view::Seen;

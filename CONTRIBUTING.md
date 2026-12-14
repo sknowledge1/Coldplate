@@ -63,7 +63,7 @@ with the collector.
 |---|---|
 | The check | `tools/dev cargo deny check advisories bans licenses sources` reads `deny.toml`. CI's Dependencies job runs the same. |
 | Its licence | Every licence `deny.toml` allows can be combined with [Coldplate's own](#licence). |
-| `about.toml` | The licences cargo-about may pick, for `tools/third-party-notices.sh`, where a crate offers a choice. Keep the list in step with `deny.toml`. |
+| `about.toml` | The licences cargo-about may pick, for `tools/third-party-notices.sh`, where a crate offers a choice. Keep the list in step with `deny.toml`. Its `clarify` blocks name the one `LICENSE` of aws-lc-rs and aws-lc-sys by checksum. The script stops when one is stale. |
 | The order in `about.toml` | Of the licences a crate offers, cargo-about takes the first listed. So MPL-2.0, the LGPL versions and GPL-2.0-or-later stay last. |
 | After dependencies change | Run `tools/third-party-notices.sh`. It writes `THIRD-PARTY-NOTICES.md`: every crate the packages are built from, with the text of its licence. |
 | The advisory `deny.toml` ignores | `RUSTSEC-2026-0543`: chrono is flagged as unmaintained, with no fixed version. Slint depends on it as well. |
