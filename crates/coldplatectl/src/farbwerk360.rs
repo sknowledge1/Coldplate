@@ -1,14 +1,17 @@
 use std::error::Error;
 use std::fmt::Write as _;
 use std::fs;
+use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use clap::Subcommand;
 use coldplate_device::farbwerk360::{Farbwerk360, SAVE_DELAY};
 use coldplate_device::hidraw;
 use coldplate_i18n::{tr, trf};
-use coldplate_ipc::farbwerk;
 use coldplate_ipc::farbwerk::backup::{self, Target};
+use coldplate_ipc::farbwerk::{self, Slot};
+use coldplate_ipc::{Event, FARBWERK_360_SINCE, FARBWERK_360_SLOTS_SINCE, Request, write_message};
 use coldplate_proto::farbwerk360::{
     CONTROLLER_COUNT, CONTROLLER_LEDS, Controller, Difference, LedField, Setting, Settings, Status,
     TemperatureSensor,
@@ -17,11 +20,13 @@ use coldplate_proto::versions;
 
 use crate::{
     Access, CommandResult, DriverPwm, Keep, STATUS_FILE, STATUS_TIMEOUT, before_write_notice,
-    firmware_note, keep_before_write, own_dump, preview_restore, print, refuse_foreign_bytes,
-    save_after, save_file,
+    firmware_note, own_dump, preview_restore, print, refuse_foreign_bytes, save_after, save_file,
 };
 
 const UNTESTED: &str = "Coldplate's farbwerk 360 support is not yet tested on real hardware.\n";
+const REVIEW: u32 = 1;
+const WRITE: u32 = 2;
+const ANSWER: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Copy, clap::ValueEnum)]
 pub enum Page {
@@ -206,9 +211,16 @@ impl Connection {
 }
 
 fn open(serial: Option<&str>, access: Access) -> Result<Connection, Box<dyn Error>> {
-    let found = Farbwerk360::selected(serial)?;
+    connect(Farbwerk360::selected(serial)?, access, serial.is_some())
+}
+
+fn connect(
+    found: hidraw::Found,
+    access: Access,
+    by_serial: bool,
+) -> Result<Connection, Box<dyn Error>> {
     let mut device = open_found(&found, access)?;
-    let firmware = if serial.is_some() || access == Access::ReadWrite {
+    let firmware = if by_serial || access == Access::ReadWrite {
         Some(device.verified_status(&found, STATUS_TIMEOUT)?.firmware)
     } else {
         None
@@ -353,16 +365,7 @@ fn write_and_save(
     save: bool,
     keep: Keep,
 ) -> CommandResult {
-    let device = &connection.device;
-    print(UNTESTED)?;
-    before_write_notice(device.path(), DriverPwm::Apart)?;
-    keep_before_write(
-        keep,
-        "farbwerk360",
-        device.path(),
-        before.as_report(),
-        false,
-    )?;
+    prepare_write(&connection.found, before, keep)?;
     connection.check(before)?;
     connection.device.write_settings(settings)?;
     if !save {
@@ -377,6 +380,159 @@ fn write_and_save(
         connection.device.save()?;
         connection.check(settings)
     })
+}
+
+fn prepare_write(found: &hidraw::Found, before: &Settings, keep: Keep) -> CommandResult {
+    let node = found
+        .node
+        .as_ref()
+        .ok_or("the selected farbwerk 360 has no hidraw device file")?;
+    if Farbwerk360::selected(Some(&found.serial))? != *found {
+        return Err(tr("The selected farbwerk 360 has changed. Read it again.").into());
+    }
+    print(UNTESTED)?;
+    before_write_notice(node, DriverPwm::Apart)?;
+    if keep == Keep::Copy {
+        let key = crate::serial_key(&found.serial);
+        crate::keep_copy("farbwerk360", &key, before.as_report(), false)?;
+    }
+    Ok(())
+}
+
+enum Writer {
+    Direct(Connection),
+    Service(crate::through::Socket, hidraw::Found, u16),
+}
+
+impl Writer {
+    fn open(
+        serial: Option<&str>,
+        apply: bool,
+        since: Option<u32>,
+    ) -> Result<(Self, Settings), Box<dyn Error>> {
+        let found = Farbwerk360::selected(serial)?;
+        if apply
+            && let Some(since) = since
+            && !found.serial.is_empty()
+            && found.node.is_some()
+            && let Some(mut service) = crate::service()?
+            && let Some((firmware, before)) = reviewed(&mut service, &found.serial, since)?
+        {
+            return Ok((Self::Service(service, found, firmware), before));
+        }
+        let access = if apply {
+            Access::ReadWrite
+        } else {
+            Access::ReadOnly
+        };
+        let connection = connect(found, access, serial.is_some())?;
+        let before = connection.device.read_settings()?;
+        Ok((Self::Direct(connection), before))
+    }
+
+    fn serial(&self) -> &str {
+        match self {
+            Self::Direct(connection) => &connection.found.serial,
+            Self::Service(_, found, _) => &found.serial,
+        }
+    }
+
+    fn write(
+        self,
+        before: &Settings,
+        after: &Settings,
+        slot: Option<Slot>,
+        save: bool,
+        keep: Keep,
+    ) -> CommandResult {
+        match self {
+            Self::Direct(mut connection) => {
+                write_and_save(&mut connection, before, after, save, keep)
+            }
+            Self::Service(mut service, found, firmware) => {
+                let edit = farbwerk::edit(before, after, None, REVIEW, slot)?;
+                prepare_write(&found, before, keep)?;
+                let expected = farbwerk::Snapshot::new(firmware, after, Some(before));
+                written_through(&mut service, &found.serial, edit, &expected)
+            }
+        }
+    }
+}
+
+fn reviewed(
+    service: &mut crate::Service<impl BufRead, impl Write>,
+    serial: &str,
+    since: u32,
+) -> Result<Option<(u16, Settings)>, Box<dyn Error>> {
+    write_message(&mut service.writer, &Request::Subscribe)?;
+    let until = Instant::now() + crate::SERVICE_TIMEOUT;
+    loop {
+        match service.next(until)? {
+            Event::Hello { protocol, .. } if protocol < since => return Ok(None),
+            Event::Hello { .. } => break,
+            Event::Failed { message } => return Err(crate::refusal(&message)),
+            _ => {}
+        }
+    }
+    let snapshot = answer(service, serial, REVIEW, None)?;
+    let before = snapshot
+        .current()
+        .ok_or_else(|| tr("Coldplate cannot read the farbwerk 360 settings the service sent."))?;
+    if !matches!(
+        versions::of_firmware(snapshot.firmware),
+        versions::Look::Running(_)
+    ) {
+        return Err(
+            tr("The service could not confirm that the farbwerk 360 firmware is running.").into(),
+        );
+    }
+    Ok(Some((snapshot.firmware, before)))
+}
+
+fn answer(
+    service: &mut crate::Service<impl BufRead, impl Write>,
+    serial: &str,
+    query: u32,
+    edit: Option<farbwerk::Edit>,
+) -> Result<farbwerk::Snapshot, Box<dyn Error>> {
+    let request = Request::Farbwerk360Settings {
+        serial: serial.to_owned(),
+        query,
+        edit,
+    };
+    write_message(&mut service.writer, &request)?;
+    let until = Instant::now() + ANSWER;
+    loop {
+        match service.next(until)? {
+            Event::Farbwerk360Settings {
+                serial: id,
+                query: answered,
+                result,
+            } if id == serial && answered == query => {
+                return result.map_err(|message| crate::refusal(&message));
+            }
+            Event::Failed { message } => return Err(crate::refusal(&message)),
+            _ => {}
+        }
+    }
+}
+
+fn written_through(
+    service: &mut crate::Service<impl BufRead, impl Write>,
+    serial: &str,
+    edit: farbwerk::Edit,
+    expected: &farbwerk::Snapshot,
+) -> CommandResult {
+    let written = answer(service, serial, WRITE, Some(edit)).map_err(|error| {
+        let advice = tr("Check the farbwerk 360 settings before trying again.");
+        format!("{error}\n{advice}")
+    })?;
+    if written != *expected {
+        return Err(
+            tr("The service did not confirm the new farbwerk 360 settings and the copy for undo. Check the settings before trying again.").into(),
+        );
+    }
+    crate::written_by_service()
 }
 
 fn set(serial: Option<&str>, changes: &[String], save: bool, keep: Keep) -> CommandResult {
@@ -422,13 +578,8 @@ fn copy_effect(
     save: bool,
     keep: Keep,
 ) -> CommandResult {
-    let access = if apply {
-        Access::ReadWrite
-    } else {
-        Access::ReadOnly
-    };
-    let mut connection = open(serial, access)?;
-    let before = connection.device.read_settings()?;
+    let since = (save && keep == Keep::Copy).then_some(FARBWERK_360_SINCE);
+    let (writer, before) = Writer::open(serial, apply, since)?;
     let after = farbwerk::copy_effect(&before, from, to)?;
     let label = |led: Controller| -> Result<String, &'static str> {
         let strip = before
@@ -446,7 +597,7 @@ fn copy_effect(
         let message = tr("Preview only. Add --apply to copy the effect.");
         return print(&format!("{message}\n"));
     }
-    write_and_save(&mut connection, &before, &after, save, keep)
+    writer.write(&before, &after, None, save, keep)
 }
 
 fn range(settings: &Settings, led: Controller) -> Result<String, &'static str> {
@@ -483,19 +634,20 @@ fn changed_controller(before: &Settings, after: &Settings) -> Result<Controller,
 }
 
 fn change_slot(serial: Option<&str>, led: Controller, remove: bool, apply: bool) -> CommandResult {
-    let access = if apply {
-        Access::ReadWrite
+    let (writer, before) = Writer::open(serial, apply, Some(FARBWERK_360_SLOTS_SINCE))?;
+    let number = led.number() as u8;
+    let (after, slot) = if remove {
+        (
+            farbwerk::remove(&before, led)?,
+            Slot::Remove { led: number },
+        )
     } else {
-        Access::ReadOnly
+        (
+            farbwerk::duplicate(&before, led)?,
+            Slot::Duplicate { from: number },
+        )
     };
-    let mut connection = open(serial, access)?;
-    let before = connection.device.read_settings()?;
-    let after = if remove {
-        farbwerk::remove(&before, led)?
-    } else {
-        farbwerk::duplicate(&before, led)?
-    };
-    let mut text = format!("farbwerk 360 {}\n", connection.found.serial);
+    let mut text = format!("farbwerk 360 {}\n", writer.serial());
     if remove {
         writeln!(
             text,
@@ -543,7 +695,7 @@ fn change_slot(serial: Option<&str>, led: Controller, remove: bool, apply: bool)
         return print(&text);
     }
     print(&text)?;
-    write_and_save(&mut connection, &before, &after, true, Keep::Copy)
+    writer.write(&before, &after, Some(slot), true, Keep::Copy)
 }
 
 fn move_controller(
@@ -553,13 +705,7 @@ fn move_controller(
     first_led: u8,
     apply: bool,
 ) -> CommandResult {
-    let access = if apply {
-        Access::ReadWrite
-    } else {
-        Access::ReadOnly
-    };
-    let mut connection = open(serial, access)?;
-    let before = connection.device.read_settings()?;
+    let (writer, before) = Writer::open(serial, apply, Some(FARBWERK_360_SINCE))?;
     let after = farbwerk::move_controller(&before, led, strip, first_led)?;
     let mut text = format!(
         "rgbpx.led{}: {} -> {}\n",
@@ -586,7 +732,7 @@ fn move_controller(
         return print(&text);
     }
     print(&text)?;
-    write_and_save(&mut connection, &before, &after, true, Keep::Copy)
+    writer.write(&before, &after, None, true, Keep::Copy)
 }
 
 fn describe_differences(from: &Settings, to: &Settings) -> (usize, usize, String) {
@@ -622,10 +768,7 @@ fn kept_undo(
     let (Ok(file), Ok(root)) = (file.canonicalize(), before_write.canonicalize()) else {
         return false;
     };
-    let folder = root.join(format!(
-        "farbwerk360-{:08x}",
-        coldplate_ipc::short_hash(serial.trim())
-    ));
+    let folder = root.join(format!("farbwerk360-{}", crate::serial_key(serial)));
     if file.parent() != Some(folder.as_path()) {
         return false;
     }
@@ -815,10 +958,52 @@ fn dump(serial: Option<&str>, dir: &Path) -> CommandResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use coldplate_ipc::farbwerk::Snapshot;
+    use coldplate_ipc::{MOST_REQUEST_LINE, read_message};
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::farbwerk360::{
         SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID, STATUS_REPORT_LEN,
     };
+    use std::io::Cursor;
+
+    type Fake = crate::Service<Cursor<Vec<u8>>, Vec<u8>>;
+
+    fn lighting() -> Settings {
+        let mut report = settings(0, 0).as_report().to_vec();
+        report[19..27].copy_from_slice(&[15, 1, 0xf0, 0, 0, 0, 0xff, 0xff]);
+        report[1419] = 1;
+        seal_report(&mut report);
+        Settings::from_report(&report).unwrap()
+    }
+
+    fn fake(protocol: u32, answers: &[(&str, u32, Result<Snapshot, String>)]) -> Fake {
+        let mut lines = Vec::new();
+        let hello = Event::Hello {
+            version: String::new(),
+            protocol,
+            newer_settings: None,
+        };
+        write_message(&mut lines, &hello).unwrap();
+        for (serial, query, result) in answers {
+            write_message(&mut lines, &Event::Done).unwrap();
+            let answer = Event::Farbwerk360Settings {
+                serial: (*serial).into(),
+                query: *query,
+                result: result.clone(),
+            };
+            write_message(&mut lines, &answer).unwrap();
+        }
+        crate::Service {
+            reader: Cursor::new(lines),
+            writer: Vec::new(),
+        }
+    }
+
+    fn sent(service: Fake) -> Vec<Request> {
+        let mut sent = Cursor::new(service.writer);
+        std::iter::from_fn(|| read_message::<Request>(&mut sent, MOST_REQUEST_LINE).unwrap())
+            .collect()
+    }
 
     fn settings(offset: i16, unknown: u8) -> Settings {
         let mut report = vec![0; SETTINGS_REPORT_LEN];
@@ -860,11 +1045,7 @@ mod tests {
     fn only_a_kept_copy_for_this_unit_can_reverse_one_controller_change_without_permission() {
         use std::os::unix::fs::symlink;
 
-        let mut report = settings(0, 0).as_report().to_vec();
-        report[19..27].copy_from_slice(&[15, 1, 0xf0, 0, 0, 0, 0xff, 0xff]);
-        report[1419] = 1;
-        seal_report(&mut report);
-        let before = Settings::from_report(&report).unwrap();
+        let before = lighting();
         let first = Controller::new(0).unwrap();
         let copied = farbwerk::duplicate(&before, first).unwrap();
         let removed = farbwerk::remove(&copied, Controller::new(1).unwrap()).unwrap();
@@ -966,5 +1147,73 @@ mod tests {
         assert!(!check(false, true).unwrap());
         assert!(check(true, false).unwrap());
         fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn the_service_request_reproduces_the_reviewed_change_and_checks_the_undo_copy() {
+        let serial = "00000-00004";
+        let before = lighting();
+        let first = Controller::new(0).unwrap();
+        let second = Controller::new(1).unwrap();
+        let copied = farbwerk::duplicate(&before, first).unwrap();
+        let removed = farbwerk::remove(&copied, second).unwrap();
+        let mut different = copied.clone();
+        different
+            .set(Setting::Led(second, LedField::Intensity(0)), 42)
+            .unwrap();
+        let moved = farbwerk::move_controller(&before, first, 1, 0).unwrap();
+        let effect = farbwerk::copy_effect(&different, first, second).unwrap();
+        for (old, new, slot) in [
+            (&before, &copied, Some(Slot::Duplicate { from: 1 })),
+            (&copied, &removed, Some(Slot::Remove { led: 2 })),
+            (&before, &moved, None),
+            (&different, &effect, None),
+        ] {
+            let since = if slot.is_some() {
+                FARBWERK_360_SLOTS_SINCE
+            } else {
+                FARBWERK_360_SINCE
+            };
+            let read = Snapshot::new(1025, old, None);
+            let expected = Snapshot::new(1025, new, Some(old));
+            let mut service = fake(
+                since,
+                &[
+                    ("00000-00005", REVIEW, Err("another farbwerk 360".into())),
+                    (serial, REVIEW, Ok(read.clone())),
+                    (serial, WRITE, Ok(expected.clone())),
+                ],
+            );
+            let seen = reviewed(&mut service, serial, since).unwrap();
+            assert_eq!(seen, Some((1025, old.clone())));
+            let edit = farbwerk::edit(old, new, None, REVIEW, slot).unwrap();
+            written_through(&mut service, serial, edit.clone(), &expected).unwrap();
+            let request = |query, edit| Request::Farbwerk360Settings {
+                serial: serial.into(),
+                query,
+                edit,
+            };
+            assert_eq!(
+                sent(service),
+                [
+                    Request::Subscribe,
+                    request(REVIEW, None),
+                    request(WRITE, Some(edit.clone()))
+                ]
+            );
+            assert_eq!(farbwerk::apply_edit(old, None, &edit).as_ref(), Ok(new));
+            for reply in [
+                Err("busy".into()),
+                Ok(read),
+                Ok(Snapshot::new(1025, new, None)),
+                Ok(Snapshot::new(1022, new, Some(old))),
+            ] {
+                let mut failed = fake(since, &[(serial, WRITE, reply)]);
+                assert!(written_through(&mut failed, serial, edit.clone(), &expected).is_err());
+            }
+            let mut older = fake(since - 1, &[]);
+            assert_eq!(reviewed(&mut older, serial, since).unwrap(), None);
+            assert_eq!(sent(older), [Request::Subscribe]);
+        }
     }
 }
