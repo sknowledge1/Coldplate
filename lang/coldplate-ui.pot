@@ -1566,7 +1566,7 @@ msgid "Bold"
 msgstr ""
 
 #. the sound source of an LED controller: the level of both channels mixed
-#: crates/coldplate-ipc/src/lib.rs
+#: crates/coldplate-ipc/src/audio.rs
 msgid "Both channels"
 msgstr ""
 
@@ -5469,7 +5469,7 @@ msgid "Filter"
 msgstr ""
 
 #. {0} is the name of a filter of the audio analysis
-#: crates/coldplate-ipc/src/lib.rs
+#: crates/coldplate-ipc/src/audio.rs
 #: crates/coldplate-ui/src/controller/audio.rs
 msgid "Filter: {0}"
 msgstr ""
@@ -6107,7 +6107,7 @@ msgid "High"
 msgstr ""
 
 #. the name of the audio analysis's filter over the highest bands
-#: crates/coldplate-ipc/src/lib.rs
+#: crates/coldplate-ipc/src/audio.rs
 msgctxt "audio filter"
 msgid "High"
 msgstr ""
@@ -7111,7 +7111,7 @@ msgid "Left and right arrow move it, with Shift they change its length."
 msgstr ""
 
 #. the sound source of an LED controller: the level of the left channel
-#: crates/coldplate-ipc/src/lib.rs
+#: crates/coldplate-ipc/src/audio.rs
 msgid "Left channel"
 msgstr ""
 
@@ -7456,7 +7456,7 @@ msgid "Low"
 msgstr ""
 
 #. the name of the audio analysis's filter over the lowest bands
-#: crates/coldplate-ipc/src/lib.rs
+#: crates/coldplate-ipc/src/audio.rs
 msgctxt "audio filter"
 msgid "Low"
 msgstr ""
@@ -7732,7 +7732,7 @@ msgid "Meter Names"
 msgstr ""
 
 #. the name of the audio analysis's filter over the middle bands
-#: crates/coldplate-ipc/src/lib.rs
+#: crates/coldplate-ipc/src/audio.rs
 msgctxt "audio filter"
 msgid "Mid"
 msgstr ""
@@ -8447,7 +8447,7 @@ msgstr ""
 #. what an output action does: nothing
 #. a keyboard shortcut's action has no keys
 #: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ipc/src/lib.rs
+#: crates/coldplate-ipc/src/audio.rs
 #: crates/coldplate-ipc/src/play.rs
 #: crates/coldplate-ipc/src/state.rs
 #: crates/coldplate-ui/src/controller/aquaero.rs
@@ -10770,7 +10770,7 @@ msgid "Remove {}"
 msgstr ""
 
 #. the sound source of an LED controller: a filter of the audio analysis that was removed; {0} is its number
-#: crates/coldplate-ipc/src/lib.rs
+#: crates/coldplate-ipc/src/audio.rs
 msgid "Removed filter {0}"
 msgstr ""
 
@@ -11113,7 +11113,7 @@ msgid "Right"
 msgstr ""
 
 #. the sound source of an LED controller: the level of the right channel
-#: crates/coldplate-ipc/src/lib.rs
+#: crates/coldplate-ipc/src/audio.rs
 msgid "Right channel"
 msgstr ""
 
