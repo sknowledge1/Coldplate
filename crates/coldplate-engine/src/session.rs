@@ -5,7 +5,6 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 pub use coldplate_device::octo::Error as DeviceError;
-use coldplate_device::octo::SAVE_DELAY;
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::i18n::{tr, trf, trn};
 use coldplate_ipc::play::is_id;
@@ -104,8 +103,10 @@ struct Device {
     profiles: ProfileStore,
     written: VecDeque<u16>,
     told: Option<Vec<PumpFloor>>,
-    save_at: Option<Instant>,
+    save_at: Option<saves::Due>,
     save_held: bool,
+    held_by_change: Option<Names>,
+    kept: PathBuf,
     saved: Option<(Instant, u16)>,
 }
 
@@ -164,6 +165,7 @@ pub struct Session {
     octo_retry: Option<Instant>,
     reset_shown: Option<coldplate_ipc::OverrideReset>,
     overrides_unseen: Option<[Override; OVERRIDE_CHANNELS]>,
+    aquaero_unsaved: bool,
     octo_clients: HashMap<u64, OctoBinding>,
     device_problem: Option<(String, ProblemKind)>,
     problems_noted: HashSet<(PathBuf, std::mem::Discriminant<ProblemKind>)>,
@@ -515,6 +517,7 @@ impl Session {
             octo_retry: None,
             reset_shown: None,
             overrides_unseen: None,
+            aquaero_unsaved: false,
             config,
             config_path,
             newer_settings: None,

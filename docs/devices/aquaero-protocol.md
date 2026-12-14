@@ -125,7 +125,7 @@ Outputs 1–4 are local.
 | +0/+2, +4/+6 | Minimum/maximum rpm and power (pyquaero, hwmon, kernel, #13/#144). Output = minimum + controller fraction × range. In #144 20% over 20–100% gave 36%. |
 | +8/+10/+12 decimal | Boost power, seconds, pulses/revolution per pyquaero. #144 saw 100% for 2 s. |
 | +0x0E | Flags byte 1 hold minimum, 2 fuse, 4 boost (pyquaero, aerotools). #144 matched outputs 1–4 with fuse off. |
-| +0x0F | Mode byte at `0x21B/22F/243/257` (539/559/579/599) locally |
+| +0x0F | Mode byte at `0x21B/22F/243/257` (539/559/579/599) locally. Aquabus slots 5–12 at `0x26B + 20(n−5)`: #144 read `02` on slots 5–8 and `00` on 9–12. Their meaning there is unverified. |
 | +0x10/+0x12 | [Controller ID](#controllers-and-presets), fuse mA (pyquaero, #144 showed 1000 as 1.00 A) |
 
 | Mode | Evidence |
@@ -214,13 +214,15 @@ refuses to write.
 |---|---|
 | Apply Mode | One local DC/PWM fan, model 5 output 4 or model 6 outputs 1–4. Confirm that it drives only a fan: DC can stop a PWM fan or pump. Write 2 for PWM, 0 for DC. Unknown mode blocks all edits, speed control blocks that output. |
 | Apply Assignment, Apply Shared Assignment | Move one local fan. Change only ID at `0x21C/230/244/258`. Preserve limits and both presets (each 0.01–100%). Check full source group before and destination group including moved fan. Use the shared move if either group has another local fan. |
+| Apply Move | One local fan between a preset, PID `0x40..47` and curve `0x58..5B`, or between two of them. Change only ID at `0x21C/230/244/258`. Keep both controllers' settings. A new PID needs a confirmed source with a reading and a 1–80 °C target. A new curve needs a confirmed source with a reading and valid points. Refuse two-point controllers, `FFFF` and any aquabus slot that follows either controller. The review lists every local fan on both controllers and asks that the output drives only a fan. |
 | Apply Preset, Apply Shared Preset | One preset word, old and new 0.01–100%. Acceptance without timestamp update unknown. |
 | Apply Target, Apply Shared Target | One PID target word, old and new 1–80 °C. Preserve source and tuning. |
 | Curve edits | One word. Preserve Start and the temperature of point 1. Start and all temperatures 0–100 °C, points strictly increasing. Outputs nondecreasing within 0–100%. Selected point positive before and after. |
 | Point output, alone or shared | Points 2–15 between neighbours inclusive. Point 1 up to point 2's output, only with Start at or below point 2's temperature. Below Start the controller may hold point 1's output. See [#144](#compared-with-the-manufacturers-software-issue-144). |
 | Point temperature, alone or shared | Old and new temperatures ≥0.40 °C from neighbours. Points 2–15 within 20–100 °C strictly on same side of Start. Point 16 within 28–100 °C above Start, already at 100%. |
-| All controller changes | Known assignments for all 12 slots. Only local DC/PWM fans following, each with 0% ≤ minimum < maximum ≤ 100%. Exactly one fan or exact shared group of 2–4, counting both presets for moves. Confirm exclusive use by listed fans on apply and undo. Other outputs and pumps outside these slots cannot be checked. |
-| Service transaction | Exclusive lock. Check status and entire reviewed report before and after backup. PID and curve edits require local input 1–8. Missing `7FFF` at either check or latest status before send blocks writing. Preserve timestamp and unrelated bytes. Send `0x0B` once without `0x06`, compare all 2707 bytes, never retry. |
+| All controller changes | Known assignments for all 12 slots. Local followers are DC/PWM fans, each with 0% ≤ minimum < maximum ≤ 100%. Exactly one fan or exact shared group of 2–4, counting both presets for moves. Confirm exclusive use by listed fans on apply and undo. Other outputs and pumps outside these slots cannot be checked. |
+| Aquabus followers | A preset, PID target or curve point that slots 5–12 follow can change. The group lists every local fan and slot on that controller. Each slot needs mode byte `00` or `02` and 0% ≤ minimum < maximum ≤ 100%. A second confirmation names each slot. Undo keeps the group. |
+| Service transaction | Exclusive lock. Check status and entire reviewed report before and after backup. PID and curve edits require source `0x00..0B` (inputs 1–12) or `0x10..17` (software sensors 1–8). Inputs 13–16 and virtual sensors stay read-only. Missing `7FFF` at either check or latest status before send blocks writing. Preserve timestamp and unrelated bytes. Send `0x0B` once without `0x06`, compare all 2707 bytes, never retry. |
 
 Firmware limits, steps, spacing, side effects, persistence and fan response
 need hardware checks. The preset capture covers no PID or point change.

@@ -9,7 +9,6 @@ macro_rules! refused {
 }
 
 const _: fn() = || {
-    refused!(<crate::octo::OctoGuard>::save);
     refused!(crate::octo::finish_write);
     refused!(<dyn crate::overrides::Port>::send);
     refused!(

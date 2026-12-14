@@ -357,7 +357,7 @@ fn an_open_octo_is_never_switched_without_its_current_preview() {
     not_switched(&f, &outcome);
 
     let code = shown_code(&f);
-    f.session.device.as_mut().unwrap().save_at = Some(Instant::now());
+    f.session.device.as_mut().unwrap().owe_save(Instant::now());
     let outcome = switch(&mut f, Some(code.clone()));
     not_switched(&f, &outcome);
     f.session.device.as_mut().unwrap().save_at = None;
@@ -725,4 +725,51 @@ fn a_separate_service_cannot_take_over_recovery_or_a_parked_save() {
     assert!(f.session.separate_recovery(&serial));
     std::fs::remove_file(folders.root.join("enabled")).unwrap();
     assert!(!f.session.separate_recovery(&serial));
+}
+
+#[test]
+fn the_followed_aquaero_survives_restarts_and_older_windows_and_moves_only_when_chosen() {
+    let mut f = fixture();
+    let first = "aquaero-00002";
+    let other = "aquaero-00001";
+    let product = coldplate_proto::aquaero::USB_PRODUCT_ID;
+    assert!(f.session.stamp_aquaero(first).is_some());
+    assert!(f.session.stamp_aquaero(other).is_none());
+    let saved = |path: &std::path::Path| Config::load(path).unwrap().service.aquaero;
+    assert_eq!(saved(&f.config_path).as_deref(), Some(first));
+
+    let mut older = f.session.service_settings().clone();
+    older.aquaero = None;
+    assert_eq!(
+        handle(&mut f, Request::SetService { settings: older }).reply,
+        [Event::Done]
+    );
+    assert_eq!(saved(&f.config_path).as_deref(), Some(first));
+
+    let follow = |serial: &str, replacing: Option<&str>| Request::FollowAquaero {
+        serial: serial.into(),
+        replacing: replacing.map(str::to_owned),
+    };
+    let status = coldplate_ipc::AquaeroStatus {
+        structure: coldplate_proto::aquaero::STRUCTURE_VERSION,
+        firmware: 2104,
+        hardware: 6000,
+    };
+    f.session.seen = vec![seen_device(product, other, "aquaero")];
+    let before = fs::read(&f.config_path).unwrap();
+    for (serial, replacing) in [(other, Some(first)), (other, None), (first, Some(first))] {
+        let reply = handle(&mut f, follow(serial, replacing)).reply;
+        assert!(matches!(reply.as_slice(), [Event::Failed { .. }]));
+    }
+    f.session.seen[0].aquaero_monitor = Some(status);
+    let reply = handle(&mut f, follow(other, None)).reply;
+    assert!(matches!(reply.as_slice(), [Event::Failed { .. }]));
+    assert_eq!(fs::read(&f.config_path).unwrap(), before);
+    assert_eq!(
+        handle(&mut f, follow(other, Some(first))).reply,
+        [Event::Done]
+    );
+    assert_eq!(saved(&f.config_path).as_deref(), Some(other));
+    assert_eq!(f.session.followed_aquaero(), Some(other));
+    assert!(f.port.log.is_empty());
 }

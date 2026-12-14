@@ -141,9 +141,10 @@ after a refused QUADRO read stays per handle.
 These delays follow the kernel driver, acm-quadro and rgb-studio.
 See the [device notes](devices/adding-a-device.md) for evidence and limits.
 
-A delayed save from `coldplatectl` follows a fresh check of the device
-and the report written. A mismatch sends no save and fails. A second
-check follows the save. On the OCTO it reads the status only.
+A delayed save follows a fresh check of the device and the report
+written. A mismatch sends no save. In `coldplatectl` it fails, and a
+second check follows the save. On the OCTO that check reads the status
+only. The service reads both OCTO reports and holds the save.
 
 In the service and `coldplatectl`, Clippy refuses each write in
 `clippy.toml` outside places marked `#[expect]`. A `refused!` reference
@@ -182,13 +183,16 @@ versions take no reservation.
 
 ### OCTO edits, profiles and backups
 
-- The CLI reads directly. With a service, `set`, `name` and `restore --apply`
-  go through it. It refuses `--no-save`. Direct writes check recovery state.
+- The CLI reads directly. `set` and `name` write only through the service.
+  With a service, `restore --apply` goes through it too and refuses
+  `--no-save`. Direct writes check recovery state.
   A direct override restores only if the same device still holds it.
   A restart or falling uptime stops writes.
 - Pump marks in `engine.toml` follow serial and output. Check current and
   older settings. An unmarked name containing “pump” counts as a pump.
   The service records detected pumps and honours explicit exclusions.
+  A service rename that would end a pump by its name marks it first.
+  If the mark cannot be kept, the rename is refused.
   CLI protection extends to the fan a pump follows unless forced.
 - Initialise all four profiles from the first settings read. Confirmed edits
   and imports update the active profile. Selecting it normally writes nothing.
@@ -203,9 +207,33 @@ versions take no reservation.
   once, preserving slot 25 and unknown bytes. Read back each write.
   An uncertain transfer triggers fresh reads. A hold follows the serial
   across reconnects for this service run. **Retry Save** sends only the save.
+- [Before each OCTO write](../crates/coldplate-engine/src/session/writes.rs)
+  of settings or names, the service keeps its view of the old report under
+  `before-write`, as the CLI does. This holds from protocol 62. That view can be about 5 s
+  old, or older while a save is owed. A copy equal to the newest kept one
+  is not written again. An automatic write also skips one equal to any kept
+  copy. A copy never moves or replaces a file. Only names that are
+  Coldplate time stamps count as copies, for the newest and for the limit
+  of 20. A failed copy refuses a requested write,
+  including a device profile chosen in the window. Automatic writes and
+  global profiles, from the window, tray, hotkeys or `coldplatectl profile`,
+  go ahead and log it. Nothing writes a names copy back yet.
 - [Save](../crates/coldplate-engine/src/session/saves.rs) 3.8 seconds after
-  the last settings edit, sooner on sleep or stop. Names trigger a save at
-  the next control interval, including pending settings. Only settings have
+  the last settings edit, sooner on sleep or stop. Wait while a restart or
+  other settings are still being confirmed. Read both reports first.
+  If either differs from what was written, hold the save and log why.
+  A restart drops an owed save and releases a held one: the OCTO runs what
+  it had saved. A save held because the OCTO changed lets through the
+  answer that puts a profile back. Its checked save follows only while the
+  OCTO keeps the names Coldplate wrote; otherwise the save stays held and
+  the log says so. If that write fails, both reports are read again and the
+  save is held as after a failed transfer. Such a hold refuses the put-back.
+  Keeping the settings leaves **Retry Save**. A parked save dropped at a
+  reconnect is logged, and so is a save skipped at sleep or stop while a
+  restart is unconfirmed.
+  The 5-second refresh waits while a save is owed. Names trigger a save at
+  the next control interval, including pending settings. With a save owed,
+  the settings are read first, and a change holds both. Only settings have
   a status checksum. A missing match after five seconds warns without retry.
 
 ### Other controllers
@@ -220,7 +248,7 @@ for edits, imports and undo.
 | Device | Review and recovery |
 |---|---|
 | [QUADRO](devices/quadro-protocol.md) | Track names and settings separately. Either write clears both reviews for every client. Match firmware and profile too. JSON excludes names and preserves the aquabus address. Confirm moves between 28 and 29 separately. Before writing, stage a before-and-after pair per serial, firmware, profile and report. Offer the previous report only while the device still shows the staged or last confirmed after-state. A one-slot restore writes that report only if it differs from the device in that RGBpx slot alone. |
-| [aquaero](devices/aquaero-protocol.md) | Check all 12 assignments for controller edits. Confirm each affected local fan, including both groups on a move. Reject aquabus users. Recheck every byte even with a matching revision. Undo must reproduce the original report exactly. Curve temperature and power share one history. |
+| [aquaero](devices/aquaero-protocol.md) | Check all 12 assignments for controller edits. Confirm each affected local fan, including both groups on a move. Aquabus slots need the exact group and a second confirmation in the window. Recheck every byte even with a matching revision. Undo must reproduce the original report exactly. Curve temperature and power share one history. |
 | [D5 NEXT](devices/d5next-protocol.md) | Match firmware and power-up count. Block calibration, alarm limit, pump, fan and lighting writes on alarm, missing coolant or a reached coolant limit. Alarm limit writes also need the full alarm word before and after writing. A restore must match the undo files again before writing. The limit edit needs a `source` of `new`, `previous` or `original`. A `no-write` error means the worker refused before sending settings. Confirm the fan connector, or the lowest pump output. Pump and fan undo are separate groups. Undo preserves other groups. |
 | [farbwerk 360](devices/farbwerk360-protocol.md) | Review lighting or offsets separately. Check the report before writing and around the save. Undo requires the saved result. The CLI and window use the same service requests for settings on one page, controller edits and JSON page restores. Only restores write directly. They use the device lock and recheck the full report before writing. The service answers explicit settings requests during its start delay. |
 | [high flow NEXT](devices/highflow-protocol.md) | Compare every byte after writing and around the save. Check alarm limits again on fresh readings. Monitoring changes check all enabled alarms and both flows. Confirm disconnected wiring for signal risks. JSON skips aquabus and USB current. Volume reset sends once without saving. The CLI and window use the same service requests for one-page `set` changes, RGBpx effect copies, names, volume resets and JSON page restores. Only restores write directly. They use the device lock. The service answers explicit requests during its start delay. |
@@ -296,13 +324,20 @@ interface reads at most once per second and discards late results.
 Each [aquaero listener](../crates/coldplate-engine/src/aquaero.rs) checks
 the serial, port and status interface before and after opening. Each retries
 independently. `host/aquaero-usb/<id>/` follows one serial. Edits and
-`host/aquaero/` follow the lowest serial with a node on interface 2.
-An ambiguous choice blocks both. Both IDs share the speed scale for each fan or aquabus pump.
+`host/aquaero/` follow the serial in `[service] aquaero`. Without one, the
+service follows the lowest reachable serial. It stamps that serial once every
+listed unit has reported and none lacks its status interface. The list must
+also hold for 30 s. The event log notes the stamp. An ambiguous choice blocks both. Both IDs share the speed scale for each fan or aquabus pump.
 A fresh report gives the selected unit’s `aquaero` status and
 `aquaero-source` prefix. Others use `aquaero-monitor` and give older
 windows an update hint in `reading`. On those units `aquaero-read-only`
 allows settings reads. The service keeps no edit review for them.
 A change of role invalidates pending reads and reviews on both units.
+
+| aquaero choice | Service response |
+|---|---|
+| `follow-aquaero` | Checks the previous choice. Needs one live unit with that serial and no running settings job. Saves before switching. |
+| `set-service` | Keeps the saved serial, so an older window cannot clear it. |
 
 Match history by ID and leave new columns empty. Clear the shared history
 and speed scale links when the selected controller changes.

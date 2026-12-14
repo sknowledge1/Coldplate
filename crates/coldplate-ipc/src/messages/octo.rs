@@ -1,3 +1,4 @@
+pub const OCTO_WRITE_PROTECTIONS_SINCE: u32 = 62;
 pub const OCTO_INSTANCE_SINCE: u32 = 60;
 pub const OCTO_OPEN_SWITCH_SINCE: u32 = 58;
 pub const OCTO_MEMORY_SINCE: u32 = 51;

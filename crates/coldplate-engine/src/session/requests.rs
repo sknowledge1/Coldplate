@@ -4,7 +4,6 @@ use std::io;
 use std::ops::ControlFlow::{self, Break, Continue};
 use std::time::Instant;
 
-use coldplate_device::octo::SAVE_DELAY;
 use coldplate_ipc::i18n::{tr, trf, trn};
 use coldplate_ipc::logfile::{self, LogFile};
 use coldplate_ipc::play::{MQTT_TEST_TOPIC, is_id};
@@ -17,7 +16,7 @@ use coldplate_proto::octo::{MAX_NAME_LEN, NameSlot, Setting, SoftwareSensor};
 
 use super::scheduling::Chosen;
 use super::selection;
-use super::writes::NOT_FOR_A_DEVICE;
+use super::writes::{Keeping, NOT_FOR_A_DEVICE};
 use super::{
     EXPORT_THREAD, MOST_DEEDS, MOST_NAME_LEN, MOST_OF_A_KIND, MOST_VALUES, OctoBinding, Outcome,
     Port, Session, in_quotes, lend, name_ok, octo_changed_message,
@@ -232,6 +231,7 @@ impl Session {
 
     fn set_service(&mut self, mut settings: ServiceSettings) -> Outcome {
         settings.octo.clone_from(&self.config.service.octo);
+        settings.aquaero.clone_from(&self.config.service.aquaero);
         if !i18n::languages()
             .iter()
             .any(|language| language.code == settings.language)
@@ -630,6 +630,9 @@ impl Session {
                 port,
                 now,
             ),
+            Request::FollowAquaero { serial, replacing } => {
+                self.follow_aquaero(serial, replacing.as_deref())
+            }
             Request::SetService { settings } => self.set_service(settings),
             Request::SetSpeedScale { key, action } => self.set_speed_scale(key, action),
             Request::MarkPump { fan, pump } => self.mark_pump(fan, pump),
@@ -644,6 +647,7 @@ impl Session {
             | Request::SetAquaeroMode { .. }
             | Request::SetAquaeroAssignment { .. }
             | Request::SetAquaeroSharedAssignment { .. }
+            | Request::SetAquaeroController { .. }
             | Request::SetAquaeroPreset { .. }
             | Request::SetAquaeroSharedPreset { .. }
             | Request::SetAquaeroSharedTarget { .. }
@@ -1117,9 +1121,20 @@ impl Session {
                 };
             }
         }
+        let mut passed = None;
         let answer = match request {
             Request::SwitchProfile { profile, .. } if asked == Some(profile) => {
-                Self::load_profile(device, port, profile)
+                let found = (device.settings.clone(), device.names.clone());
+                passed = device.lift_change_hold(&mut self.held_saves);
+                match Self::load_profile(device, port, profile, Keeping::Needed) {
+                    Err(message) if passed.is_some() => {
+                        device.save_held = true;
+                        let mut outcome = self.transfer_failed(port, found, message);
+                        outcome.broadcast.splice(..0, back);
+                        return outcome;
+                    }
+                    loaded => loaded,
+                }
             }
             request => self.handle_device_request(request, port),
         };
@@ -1132,13 +1147,16 @@ impl Session {
                 events.extend(answered);
                 let wrote = device.settings != before;
                 if wrote {
-                    device.save_at = Some(now + SAVE_DELAY);
+                    device.owe_save(now);
                 }
                 if let Some((profile, risks)) = warned.filter(|_| wrote) {
                     self.warn_profile_alarms(profile, &risks);
                 }
                 if replaces {
                     self.cancel_device_profile();
+                }
+                if let Some(wrote) = passed {
+                    events = self.passed_change_hold(wrote, events);
                 }
                 if switches {
                     events.extend(self.set_changed_notice(None, now));
@@ -1178,6 +1196,32 @@ impl Session {
             },
         };
 
+        let rename = host
+            .filter(|_| port.is_some() && !self.alarms_pending())
+            .and_then(|host| {
+                let device = self.device.as_ref().filter(|device| !device.save_held)?;
+                let name: String = host
+                    .name
+                    .chars()
+                    .filter(|c| (' '..='~').contains(c))
+                    .take(MAX_NAME_LEN)
+                    .collect();
+                let slot = NameSlot::SoftwareSensor(sensor);
+                (device.names.get(slot) != name).then(|| (slot.to_string(), name))
+            });
+        if rename.is_some()
+            && let Some(device) = self.device.as_ref()
+            && let Err(message) = super::writes::keep_before(
+                &device.kept,
+                &device.info.serial,
+                device.names.as_report(),
+                true,
+                Keeping::Needed,
+            )
+        {
+            return Outcome::failed(message);
+        }
+
         self.remember_software_units(now);
         let mut changed = self.config.clone();
         if source.is_none() {
@@ -1190,29 +1234,10 @@ impl Session {
         self.remember_software_units(now);
         let broadcast = vec![self.software_sensors_event()];
 
-        if !self.alarms_pending()
-            && let (Some(host), Some(port), Some(device)) = (host, port, self.device.as_ref())
-            && !device.save_held
-        {
-            let name: String = host
-                .name
-                .chars()
-                .filter(|c| (' '..='~').contains(c))
-                .take(MAX_NAME_LEN)
-                .collect();
-            let slot = NameSlot::SoftwareSensor(sensor);
-            if device.names.get(slot) != name {
-                let mut outcome = self.apply_octo(
-                    Request::SetName {
-                        slot: slot.to_string(),
-                        name,
-                    },
-                    port,
-                    now,
-                );
-                outcome.broadcast.splice(..0, broadcast);
-                return outcome;
-            }
+        if let (Some((slot, name)), Some(port)) = (rename, port) {
+            let mut outcome = self.apply_octo(Request::SetName { slot, name }, port, now);
+            outcome.broadcast.splice(..0, broadcast);
+            return outcome;
         }
         Outcome::done(broadcast)
     }

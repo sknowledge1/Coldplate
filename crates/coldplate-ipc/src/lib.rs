@@ -11,6 +11,7 @@ pub mod d5next;
 pub mod farbwerk;
 pub mod folders;
 pub mod graph;
+pub mod hex;
 pub mod highflow;
 pub mod i18n;
 pub mod leakshield;
@@ -50,7 +51,7 @@ pub use play::{
 
 include!(concat!(env!("OUT_DIR"), "/messages.rs"));
 
-pub const PROTOCOL: u32 = 60;
+pub const PROTOCOL: u32 = 62;
 pub const CHANGED_NOTICE_SINCE: u32 = 54;
 pub const SPEED_SCALES_SINCE: u32 = 16;
 pub const HOME_CONTROL_SINCE: u32 = 7;
@@ -303,6 +304,8 @@ pub enum ExportFormat {
 pub struct ServiceSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub octo: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aquaero: Option<String>,
     pub monitor: Monitor,
     pub modules: Modules,
     pub maintenance: bool,
@@ -350,6 +353,7 @@ impl Default for ServiceSettings {
     fn default() -> Self {
         Self {
             octo: None,
+            aquaero: None,
             monitor: Monitor::default(),
             modules: Modules::default(),
             maintenance: false,
@@ -1053,32 +1057,6 @@ pub fn read_message<T: DeserializeOwned>(
     serde_json::from_slice(&line)
         .map(Some)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
-}
-
-pub mod hex {
-    pub fn encode(bytes: &[u8]) -> String {
-        const DIGITS: &[u8; 16] = b"0123456789abcdef";
-        let mut text = String::with_capacity(bytes.len() * 2);
-        for &byte in bytes {
-            text.push(DIGITS[usize::from(byte >> 4)] as char);
-            text.push(DIGITS[usize::from(byte & 0x0F)] as char);
-        }
-        text
-    }
-
-    pub fn decode(text: &str) -> Option<Vec<u8>> {
-        if !text.len().is_multiple_of(2) {
-            return None;
-        }
-        text.as_bytes()
-            .chunks(2)
-            .map(|pair| {
-                let high = (pair[0] as char).to_digit(16)?;
-                let low = (pair[1] as char).to_digit(16)?;
-                Some((high << 4 | low) as u8)
-            })
-            .collect()
-    }
 }
 
 #[derive(Debug, Default, Clone, Copy, Eq, PartialEq, Serialize, Deserialize)]

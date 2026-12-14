@@ -337,10 +337,12 @@ fn a_remote_profile_cannot_change_a_pump_or_an_alarm_or_keep_the_start_profile()
     }
     store(&f, &target);
     let start = f.session.state.stored.profile;
+    super::copies::no_room_for_copies(&f);
     let result = load(&mut f);
     assert_eq!(result["ok"], true, "{result}");
     assert_eq!(f.session.state.stored.profile, start);
     assert_eq!(fan8_power(&f.port), 2500);
+    assert!(super::copies::logged(&f).contains("before an automatic change"));
 }
 
 #[test]

@@ -12,6 +12,10 @@
       "result": "With a simulated 5 and 6, the CLI read each by serial in both discovery orders. It refused ambiguous choices and discarded results when the selected device changed. We checked serial masking in both reports. No hardware test."
     },
     {
+      "part": "aquaero followed unit",
+      "result": "Tests checked that the lowest serial is followed without a choice and becomes the one to stamp only after every listed unit reported and the list held, with units appearing in either order. A separate test saved a stamp in `engine.toml`. Tests also checked that an older window keeps the choice, and refusals of stale, offline and unchanged choices. The demo switched the followed unit under Device Details. The demo keeps the aquaero 5 read-only after it is followed. With a simulated older service, the window hid the choice and kept the older texts. No hardware test."
+    },
+    {
       "part": "aquaero overview",
       "result": "A simulated 5 and 6 each reported 130 temperature, flow and fan readings in both discovery orders. Stopping either stream cleared only its values. Unplugging the selected unit cleared shared history. The other unit kept its own history and a QUADRO kept all 48 columns. Fan cards used the selected controller’s readings and kept their titles when offline. No hardware test."
     },
@@ -37,19 +41,19 @@
     },
     {
       "part": "aquaero curve points",
-      "result": "USB stand-ins for both generations checked one to four local fans. We changed point 1 output for single and shared curves and restored all 2707 bytes. Start above point 2 blocked the change. We changed output and temperature at points 2 to 15. At point 16 we changed temperature with output fixed at 100 %. We checked duplicate curves, spacing, Start and exact undo after switching between edits. A wrong fan group, an aquabus follower or a missing input blocked the write. Firmware limits, fan response and persistence still need hardware tests."
+      "result": "USB stand-ins for both generations checked one to four local fans. We changed point 1 output for single and shared curves and restored all 2707 bytes. Start above point 2 blocked the change. We changed output and temperature at points 2 to 15. At point 16 we changed temperature with output fixed at 100 %. We checked duplicate curves, spacing, Start and exact undo after switching between edits. A wrong fan group or a missing input blocked the write. In #144's layout, curve 2 over aquabus slots 5 to 7 wrote one word and undid it exactly. A missing slot or a slot in speed mode blocked it. Curves on inputs 9 to 12 and software sensors wrote the same word as on a local input. Inputs 13 to 16 and virtual sensors were refused. Firmware limits, fan response and persistence still need hardware tests."
     },
     {
       "part": "aquaero PID targets",
-      "result": "USB stand-ins for both generations covered all eight targets and all 11 groups of two to four local fans. We checked identical controller settings, full read-back and undo after a restart. Losing the input before or after backup blocked the write. Firmware limits, fan response and persistence still need hardware tests."
+      "result": "USB stand-ins for both generations covered all eight targets and all 11 groups of two to four local fans. We checked identical controller settings, full read-back and undo after a restart. Losing the input before or after backup blocked the write. Targets on inputs 9 to 12 and software sensors wrote the same word as on a local input, and a missing reading blocked them. PID 2 on aquabus slot 8 alone wrote one word, and undo after a restart kept the slot. Firmware limits, fan response and persistence still need hardware tests."
     },
     {
       "part": "aquaero fan assignments",
-      "result": "Simulated aquaero 5 and 6 controllers checked moving one local fan between presets, including joining and leaving groups. Only the assignment word changed. A different group, unknown assignment, aquabus user or stale review blocked the write. We checked undo after restart. Firmware acceptance, fan response and persistence need hardware tests."
+      "result": "Simulated aquaero 5 and 6 controllers checked moving one local fan between presets, including joining and leaving groups. Only the assignment word changed. A different group, unknown assignment, aquabus user or stale review blocked the write. We checked undo after restart. USB stand-ins for both generations moved a fan from a preset to a curve, a PID controller and back. Each move wrote one controller word, and a missing source reading blocked it. A missing fan-only answer or an aquabus follower blocked the move. Undo after restart matched the exact report. Firmware acceptance, fan response and persistence need hardware tests."
     },
     {
       "part": "aquaero fan presets",
-      "result": "USB stand-ins for both generations covered all 32 presets and all 11 groups of two to four local fans. We checked full read-back and undo after a restart. The single-fan command refused shared presets. Aquabus users, a changed report and missing confirmation blocked the write. No hardware test."
+      "result": "USB stand-ins for both generations covered all 32 presets and all 11 groups of two to four local fans. We checked full read-back and undo after a restart. The single-fan request refused shared presets. A preset on fan 2 and aquabus slot 9 restored every byte after a restart. A missing slot, a changed report and missing confirmation blocked the write. No hardware test."
     },
     {
       "part": "aquaero controllers",

@@ -1879,10 +1879,20 @@ impl Service {
             self.tell_hardware();
         }
         let owner = self.aquaero.serial().map(str::to_owned);
-        if self.aquaero.look(&nodes, &devices, monitor.aquaero) {
+        let remembered = self.session.followed_aquaero();
+        if self
+            .aquaero
+            .look(&nodes, &devices, monitor.aquaero, remembered)
+        {
             let reset = owner.is_some() && owner.as_deref() != self.aquaero.serial();
             let events = self.session.replace_hardware(self.hardware(), reset);
             self.hub.broadcast(&events);
+        }
+        if self.session.followed_aquaero().is_none()
+            && let Some(serial) = self.aquaero.settled(Instant::now()).map(str::to_owned)
+            && let Some(event) = self.session.stamp_aquaero(&serial)
+        {
+            self.hub.broadcast(&[event]);
         }
         let shown = self.aquaero.key(monitor.aquaero);
         for problem in shown.problems(&self.aquaero_shown) {
@@ -2075,6 +2085,17 @@ impl Service {
                 } else {
                     false
                 };
+                if matches!(request, Request::FollowAquaero { .. }) && self.aquaero.busy() {
+                    self.hub.reply(
+                        client,
+                        &[Event::Failed {
+                            message: tr(
+                                "This aquaero is busy. Wait for it to finish and read it again.",
+                            ),
+                        }],
+                    );
+                    return;
+                }
                 if self.route_device(client, &request) {
                     return;
                 }
@@ -2091,6 +2112,7 @@ impl Service {
                     self.next_desktop = Instant::now();
                 }
                 let monitoring = self.session.monitor();
+                let following = self.session.followed_aquaero().map(str::to_owned);
                 let feeding = self.session.leak_enabled();
                 let about_hotkeys = match request {
                     Request::SetHotkeys { .. } => Some(false),
@@ -2127,6 +2149,9 @@ impl Service {
                 }
                 if monitoring.boards && !self.session.monitor().boards {
                     self.xt_settings.invalidate();
+                }
+                if following.as_deref() != self.session.followed_aquaero() {
+                    self.tell_seen();
                 }
                 if monitoring.quadro && !self.session.monitor().quadro {
                     self.quadros.invalidate();
@@ -2364,9 +2389,13 @@ impl Service {
             let _ = self.session.tick(None, now);
             return;
         };
-        if let Err(error) = self.session.tick(Some(port), now) {
-            self.lose_device(&error);
-            return;
+        match self.session.tick(Some(port), now) {
+            Ok(events) if events.is_empty() => {}
+            Ok(events) => self.hub.broadcast(&events),
+            Err(error) => {
+                self.lose_device(&error);
+                return;
+            }
         }
         if now >= self.next_refresh {
             self.next_refresh = now + REFRESH_INTERVAL;

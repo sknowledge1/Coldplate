@@ -5,7 +5,8 @@ with a made-up device. Check [what has been tested](../TESTED.md)
 before changing real hardware. Update the service and window together.
 
 **A wrong setting can stop a pump.** Trace the wiring and mark pump
-outputs on Fans. Unmarking one asks first. Set safe minimum and
+outputs on Fans. Unmarking one asks first. Renaming a pump away from
+“pump” marks it, so it stays protected. Set safe minimum and
 fallback power separately.
 For OCTO curves and targets, use **Never go below the minimum**.
 Presets and fallback ignore that minimum. At 0 % some pumps stop
@@ -33,7 +34,7 @@ sudo packaging/udev/install-udev-rule.sh --group coldplate
 | Controller | Which device is in use |
 |---|---|
 | OCTO | The service remembers the primary OCTO across restarts. On first use it picks a single verified controller. On upgrade it follows a single known serial. If it cannot save that first choice, it keeps controlling the same OCTO and retries. If the choice is unclear, open **Service** or run `coldplatectl octo`. Direct writes need a single OCTO. |
-| aquaero 5 or 6 | Monitor several controllers at once. Each needs a unique serial and USB interface 2. Coded readings go blank when that unit stops reporting. Edits and the folder without a code follow the lowest serial with a node on interface 2. Unplugging a unit can change that choice. A blank or ambiguous serial there blocks both. Update the window first. Older windows can misread differences in °F. |
+| aquaero 5 or 6 | Monitor several controllers at once. Each needs a unique serial and USB interface 2. Coded readings go blank when that unit stops reporting. Edits and the folder without a code follow the unit chosen under **Device Details**. Until you choose one, the service follows the lowest serial. It remembers that unit once every connected aquaero has reported and none has come or gone for 30 s. The event log says so. After that, a unit connected later does not take over. Unplugging the chosen unit keeps the choice. A blank or ambiguous serial there blocks both. Update the window first. Older windows can misread differences in °F. |
 | Other devices | Match the sidebar code under **This computer** for pages, logs and automation. Linux readings under **Mainboard** have separate IDs. Without a serial, a page can follow the USB port. |
 
 ## Running alongside other fan programs
@@ -196,7 +197,7 @@ the feed. Values can remain for about five minutes. Restart by hand.
 |---|---|
 | OCTO | Only the OCTO imports backups from the Windows software. The Windows software cannot read Coldplate's exports. |
 | QUADRO | No profile switching, effects beyond the six recorded, or non-temperature feeds. |
-| aquaero 5 and 6 | No general restore, aquabus setup, alarm edits, PID tuning or software feeds. Assignment changes only between presets. |
+| aquaero 5 and 6 | No general restore, aquabus setup, alarm edits, PID tuning or software feeds. Fans cannot move to a two-point controller. |
 | D5 NEXT | Alarm choices, sources, boost and hold minimum stay as set. No software feeds. |
 | high flow NEXT and farbwerk 360 | No device profiles or software feeds. |
 | AMPINEL | Readings only. The six channel numbers follow report order. Their physical positions are unknown. No alarm or protection settings. |
@@ -248,11 +249,17 @@ reports must be readable, equally long and have the same nonblank serial.
 On farbwerk 360, the unit’s own kept copy can also undo one duplication,
 removal or put-back without the flag. Leave it in its original folder.
 
-Direct settings and name changes normally keep the old report under
-`before-write` (20 copies per kind). A failed copy stops the write.
-Where offered, `--no-keep` skips that protection. A change can take effect
+Direct settings and name changes, and the service's OCTO changes,
+normally keep the old report under `before-write` (20 copies per kind).
+The service and the CLI share that folder and its limit, so many changes push
+out older copies.
+A failed copy stops the write. Automatic OCTO changes and global
+profiles go ahead and log it. Where offered, `--no-keep` skips that protection. A change can take effect
 immediately even with `--no-save`. A delayed save rereads the report
-first. A change stops it.
+first. A change stops it. On the OCTO the service then holds the save.
+Put the profile back when asked, or check settings and names and use
+**Retry Save**. If another program changed the names, Coldplate puts the
+profile back but does not save it. A restart of the OCTO ends the hold.
 
 Missing or short status reports and firmware below 1000 normally block
 writes. Manual LEAKSHIELD feeds refuse version 1 and only warn for other
@@ -264,8 +271,8 @@ An unknown firmware can still allow reads.
 | Task | Protection |
 |---|---|
 | `status`, `get`, `diff`, `dump` | Follow the open OCTO by serial. If the service has none open, these commands can read a single connected OCTO directly. |
-| `set`, `name`, `restore` | Use the service when running, including restore previews. It saves changes and refuses `--no-save`. Otherwise writes are direct. Outside speed signal mode, immediate signal action needs `--alarm-now`. |
-| Pump marks | Unless given `--force`, `set`, `restore --apply` and `override --clear-all` protect pumps and fans whose settings they use. The service marks unmarked outputs whose names contain “pump”. Direct renaming keeps that word unless forced. Verify marks if names were lost. `pump-mark` shows each fan's protection. It marks fans of the OCTO the service has open, never on the device: `pump`, `not-pump`, or `automatic`, which removes the mark. Only `not-pump` takes a fan named “pump” out. Taking protection away needs `--confirm`. |
+| `set`, `name`, `restore` | `set` and `name` need a running service from protocol 62. It keeps a copy, checks the OCTO and saves. Without it they write nothing, so names cannot be written then. `name` saves at once. `set` saves about 4 s later, or holds the save if the OCTO changed; `retry-save` then saves. `restore` takes a settings copy only. Nothing writes a names copy (`-feature-08.bin`) back yet; it shows the old names. `restore` uses the service when it runs, including previews, and then refuses `--no-save`. Otherwise it writes directly. Outside speed signal mode, immediate signal action needs `--alarm-now`. |
+| Pump marks | Unless given `--force`, `set`, `restore --apply` and `override --clear-all` protect pumps and fans whose settings they use. The service marks unmarked outputs whose names contain “pump”. A rename that drops that word marks the output first, or is refused. `name` also refuses it while another installation's settings file has no mark for that output. Mark it there first, with its window's switch or its `pump-mark`. Verify marks if names were lost. `pump-mark` shows each fan's protection. It marks fans of the OCTO the service has open, never on the device: `pump`, `not-pump`, or `automatic`, which removes the mark. Only `not-pump` takes a fan named “pump” out. Taking protection away needs `--confirm`. |
 | Profiles | `set profile=2` changes only the number. Use **Profiles** to load stored settings. `profile` selects a global profile. Like `input` and `hotkey`, it needs the service and bypasses pump marks. |
 | `settings-recovery` | Shows the question about settings that differ from the active profile. Add `keep` or `put-back` to see the effect, then `--confirm`. The service refuses the answer if the question changed or was answered after the command read it. Needs an updated service. |
 | `override --clear-all`, `info` | Require a single OCTO and the service stopped. Overrides need firmware 1017 or later. |
