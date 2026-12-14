@@ -2,6 +2,7 @@ use std::error::Error;
 use std::io::{BufRead, Write};
 use std::time::{Duration, Instant};
 
+use coldplate_i18n::tr;
 use coldplate_ipc::quadro::Target;
 use coldplate_ipc::{Event, Request, SeenDevice, write_message};
 use coldplate_proto::versions;
@@ -17,13 +18,38 @@ impl Writer {
     }
 }
 
-pub(super) fn writer(enabled: bool) -> Result<Option<Writer>, Box<dyn Error>> {
-    if !enabled {
-        return Ok(None);
-    }
-    let Some(mut service) = crate::service()? else {
+pub(super) fn writer() -> Result<Option<Writer>, Box<dyn Error>> {
+    let Some(service) = crate::service()? else {
         return Ok(None);
     };
+    monitoring(service)
+}
+
+pub(super) fn required(since: u32) -> Result<Writer, Box<dyn Error>> {
+    let Some(service) = crate::service()? else {
+        // i18n: error printed by coldplatectl quadro set, curve and name when no service runs
+        return Err(tr(
+            "Nothing written: QUADRO changes go through the Coldplate service, and it is not running. Start it with the window, or make the change in the window.",
+        )
+        .into());
+    };
+    let writer = monitoring(service)?.ok_or_else(|| {
+        // i18n: error printed by coldplatectl quadro set, curve and name; QUADRO over USB is a switch on the window's Service page
+        tr(
+            "Nothing written: the Coldplate service does not read the QUADRO. Switch on QUADRO over USB on the Service page in the window, then try again.",
+        )
+    })?;
+    if writer.protocol < since {
+        // i18n: error printed by coldplatectl quadro set, curve and name when the running service is older than the command
+        return Err(tr(
+            "Nothing written: this Coldplate service is too old for this QUADRO change. Update and restart it, or make the change in the window.",
+        )
+        .into());
+    }
+    Ok(writer)
+}
+
+fn monitoring(mut service: crate::through::Socket) -> Result<Option<Writer>, Box<dyn Error>> {
     write_message(&mut service.writer, &Request::Subscribe)?;
     let until = Instant::now() + crate::SERVICE_TIMEOUT;
     let mut hello = None;
