@@ -1,5 +1,4 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, hash_map::RandomState};
-use std::hash::BuildHasher;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
@@ -8,20 +7,22 @@ use std::time::{Duration, Instant};
 
 use coldplate_device::aquaero::{Aquaero, AquaeroListener, Error, status_interface, unique_status};
 use coldplate_device::hidraw;
-use coldplate_ipc::aquaero::{Snapshot, check_status};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::{AquaeroStatus, Event, HostSensorInfo, Request};
+use coldplate_ipc::{AquaeroStatus, HostSensorInfo};
 use coldplate_proto::aquaero::{
     AMPLIFIER_COUNT, AQUABUS_SENSOR_COUNT, FAN_COUNT, FLOW_COUNT, PUMP_COUNT, Readings,
-    SETTINGS_REPORT_LEN, SOFTWARE_SENSOR_COUNT, Settings, SettingsError, Status, TEMPERATURE_COUNT,
-    USB_PRODUCT_ID, USB_VENDOR_ID, VIRTUAL_SENSOR_COUNT, check_writable, described_length,
+    SOFTWARE_SENSOR_COUNT, Status, TEMPERATURE_COUNT, USB_PRODUCT_ID, USB_VENDOR_ID,
+    VIRTUAL_SENSOR_COUNT,
 };
 
 pub use crate::readings::{AuxOutput, FanPart, PumpPart, Slot};
 use crate::readings::{Source, SpeedInput, serial_id};
-use crate::reviews::{Operation, Requests};
+use crate::reviews::Requests;
 
 mod edits;
+mod settings;
+
+use settings::SettingsRead;
 
 const READ_WAIT: Duration = Duration::from_millis(200);
 const STALE: Duration = Duration::from_secs(10);
@@ -330,15 +331,6 @@ pub struct Shown {
     off: bool,
 }
 
-#[derive(Clone)]
-struct SettingsRead {
-    shown: Snapshot,
-    settings: Settings,
-    connection: Arc<RandomState>,
-    access: Access,
-    wrote: bool,
-}
-
 #[derive(Default)]
 pub struct Watch {
     followed: BTreeMap<String, Followed>,
@@ -392,24 +384,6 @@ fn still_connected(found: &hidraw::Found) -> bool {
         .is_ok_and(|nodes| nodes.contains(found) && identifiable(&nodes, found))
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Access {
-    Primary,
-    ReadOnly,
-}
-
-impl Access {
-    fn matches(self, found: &hidraw::Found) -> bool {
-        hidraw::nodes(USB_VENDOR_ID).is_ok_and(|nodes| {
-            let primary = selected(&nodes) == Ok(found);
-            match self {
-                Self::Primary => primary,
-                Self::ReadOnly => !primary && nodes.contains(found) && identifiable(&nodes, found),
-            }
-        })
-    }
-}
-
 pub(crate) fn open(node: &Path, writing: bool) -> Result<Aquaero, String> {
     Aquaero::open_for_service(node, writing)
         .map_err(|e| hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly))
@@ -417,53 +391,6 @@ pub(crate) fn open(node: &Path, writing: bool) -> Result<Aquaero, String> {
 
 fn changed() -> String {
     tr("The aquaero changed or stopped reporting. Wait for live readings and try again.")
-}
-
-fn check_connection(
-    access: Access,
-    found: &hidraw::Found,
-    latest: &Latest,
-    connection: &Arc<RandomState>,
-) -> Result<[Option<i16>; 8], String> {
-    if !access.matches(found) {
-        return Err(changed());
-    }
-    lock(latest)
-        .as_ref()
-        .filter(|r| r.fresh() && Arc::ptr_eq(connection, &r.connection))
-        .map(|r| r.readings.temperatures)
-        .ok_or_else(changed)
-}
-
-fn read_settings(
-    device: &mut Aquaero,
-    status: Status,
-    check: impl Fn() -> Result<(), String>,
-) -> Result<(Settings, bool, [Option<i16>; 8]), String> {
-    let descriptor = device.report_descriptor().map_err(|e| e.to_string())?;
-    let length = described_length(&descriptor);
-    if length != Some(SETTINGS_REPORT_LEN) {
-        return Err(SettingsError::DescribedLength {
-            expected: SETTINGS_REPORT_LEN,
-            found: length,
-        }
-        .to_string());
-    }
-    let report = device
-        .read_status_report(Duration::from_secs(3))
-        .map_err(|e| e.to_string())?;
-    let live = Readings::from_report(&report).map_err(|e| e.to_string())?;
-    if live.status != status {
-        return Err(changed());
-    }
-    check()?;
-    let settings = device.read_settings().map_err(|e| e.to_string())?;
-    check()?;
-    Ok((
-        settings,
-        check_writable(&descriptor).is_ok(),
-        live.temperatures,
-    ))
 }
 
 impl Followed {
@@ -701,219 +628,6 @@ impl Watch {
         for (serial, reader) in &mut self.followed {
             reader.sample(self.primary.as_ref() == Some(serial), values, speeds);
         }
-    }
-
-    pub(crate) fn settings(
-        &mut self,
-        client: u64,
-        request: &Request,
-        shown: &Shown,
-        folder: &Path,
-        stop: &Arc<AtomicBool>,
-        connected: Arc<AtomicBool>,
-    ) -> Result<(), String> {
-        let (serial, query, reviewed) = match request {
-            Request::ReadAquaeroSettings { serial, query } => (serial, *query, None),
-            Request::SetAquaeroAssignment {
-                serial,
-                query,
-                edit,
-            } => (serial, *query, Some(edit.review)),
-            Request::SetAquaeroSharedAssignment {
-                serial,
-                query,
-                edit,
-            } => (serial, *query, Some(edit.review)),
-            Request::SetAquaeroMode {
-                serial,
-                query,
-                edit,
-            } => (serial, *query, Some(edit.review)),
-            Request::SetAquaeroSharedPreset {
-                serial,
-                query,
-                edit,
-            } => (serial, *query, Some(edit.review)),
-            Request::SetAquaeroPreset {
-                serial,
-                query,
-                edit,
-            } => (serial, *query, Some(edit.review)),
-            Request::SetAquaeroSharedTarget {
-                serial,
-                query,
-                edit,
-            } => (serial, *query, Some(edit.review)),
-            Request::SetAquaeroTarget {
-                serial,
-                query,
-                edit,
-            } => (serial, *query, Some(edit.review)),
-            Request::SetAquaeroSharedPointTemperature {
-                serial,
-                query,
-                edit,
-            }
-            | Request::SetAquaeroSharedPoint {
-                serial,
-                query,
-                edit,
-            } => (serial, *query, Some(edit.review)),
-            Request::SetAquaeroPointTemperature {
-                serial,
-                query,
-                edit,
-            }
-            | Request::SetAquaeroPoint {
-                serial,
-                query,
-                edit,
-            } => (serial, *query, Some(edit.review)),
-            _ => return Err(changed()),
-        };
-        let (access, status) = if let Some(status) = shown.status(serial) {
-            (Access::Primary, status)
-        } else {
-            let status = shown.monitor(serial).ok_or_else(changed)?;
-            if reviewed.is_some() {
-                return Err(tr("Coldplate can only read these aquaero settings."));
-            }
-            (Access::ReadOnly, status)
-        };
-        check_status(status)?;
-        let followed = self
-            .followed
-            .get(serial)
-            .filter(|_| (self.primary.as_ref() == Some(serial)) == (access == Access::Primary))
-            .ok_or_else(changed)?;
-        let (status, connection) = lock(&followed.latest)
-            .as_ref()
-            .filter(|r| r.fresh() && AquaeroStatus::from(r.readings.status) == status)
-            .map(|r| (r.readings.status, Arc::clone(&r.connection)))
-            .ok_or_else(changed)?;
-        let found = followed.found.clone();
-        let latest = Arc::clone(&followed.latest);
-        let Some(mut job) = self.settings.request(
-            client,
-            found,
-            query,
-            Operation::settings(reviewed.is_some()),
-            || tr("This aquaero is busy. Wait for it to finish and read it again."),
-        )?
-        else {
-            return Ok(());
-        };
-        let write = if let Some(reviewed) = reviewed {
-            if !connected.load(Ordering::Acquire) {
-                return Err(changed());
-            }
-            let (_, old) = job
-                .review(reviewed)
-                .filter(|(_, old)| {
-                    old.access == Access::Primary
-                        && old.shown.status == status.into()
-                        && Arc::ptr_eq(&old.connection, &connection)
-                })
-                .ok_or_else(changed)?;
-            let change = edits::checked(request, &old.shown)?;
-            Some((old.settings, change))
-        } else {
-            None
-        };
-        let folder = edits::folder(folder, serial, status);
-        let stop = Arc::clone(stop);
-        let wrote = write.is_some();
-        job.spawn(move |found, writer| {
-            let check = || check_connection(access, &found, &latest, &connection);
-            check()?;
-            let node = found.node.as_ref().ok_or_else(changed)?;
-            let mut device = open(node, wrote)?;
-            check()?;
-            let (settings, writable, temperatures) = if let Some((before, change)) = write {
-                let stored =
-                    edits::change(&mut device, status, &before, change, &folder, |input| {
-                        let temperatures = check()?;
-                        if input.is_some_and(|i| temperatures[i].is_none()) {
-                            return Err(SettingsError::TargetMissing.to_string());
-                        }
-                        if writer.strong_count() == 0
-                            || stop.load(Ordering::Relaxed)
-                            || !connected.load(Ordering::Acquire)
-                        {
-                            return Err(changed());
-                        }
-                        Ok(())
-                    })?;
-                let temperatures = check().map_err(|_| edits::uncertain())?;
-                (stored, true, temperatures)
-            } else {
-                read_settings(&mut device, status, || check().map(|_| ()))?
-            };
-            let mut snapshot = Snapshot::read(status.into(), &settings)?;
-            snapshot.temperatures = Some(temperatures);
-            if access == Access::Primary {
-                snapshot.writable = writable;
-                snapshot.revision = Some(connection.hash_one(settings.as_report()));
-                if writable {
-                    edits::previous(&folder, &settings, status, &mut snapshot);
-                }
-            }
-            Ok(SettingsRead {
-                shown: snapshot,
-                settings,
-                connection,
-                access,
-                wrote,
-            })
-        })
-    }
-
-    pub(crate) fn answers(&mut self, on: bool) -> Vec<(u64, Event)> {
-        let mut answers = Vec::new();
-        self.settings.answers_if(
-            &mut answers,
-            |serial, query, result| {
-                let result = result.and_then(|read| {
-                    if let Some(followed) = self.followed.get(&serial)
-                        && on
-                        && (self.primary.as_ref() == Some(&serial))
-                            == (read.access == Access::Primary)
-                        && check_connection(
-                            read.access,
-                            &followed.found,
-                            &followed.latest,
-                            &read.connection,
-                        )
-                        .is_ok()
-                    {
-                        Ok(Box::new(read.shown))
-                    } else if read.wrote {
-                        Err(edits::uncertain())
-                    } else {
-                        Err(changed())
-                    }
-                });
-                Event::AquaeroSettings {
-                    serial,
-                    query,
-                    result,
-                }
-            },
-            changed,
-            edits::uncertain,
-            |read| read.access == Access::Primary,
-        );
-        for (client, event) in &answers {
-            if let Event::AquaeroSettings {
-                serial,
-                result: Err(_),
-                ..
-            } = event
-            {
-                self.settings.forget(*client, serial);
-            }
-        }
-        answers
     }
 
     pub(crate) fn left(&mut self, client: u64) {

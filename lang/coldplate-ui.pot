@@ -2752,7 +2752,7 @@ msgstr ""
 msgid "Coldplate can duplicate or remove only LED controllers that follow no sensor."
 msgstr ""
 
-#: crates/coldplate-engine/src/aquaero.rs
+#: crates/coldplate-engine/src/aquaero/settings.rs
 #: crates/coldplate-ipc/src/aquaero.rs
 #: crates/coldplate-ui/src/demo.rs
 msgid "Coldplate can only read these aquaero settings."
@@ -15484,7 +15484,7 @@ msgstr ""
 msgid "This alarm setting has an unknown value. Coldplate will leave it unchanged."
 msgstr ""
 
-#: crates/coldplate-engine/src/aquaero.rs
+#: crates/coldplate-engine/src/aquaero/settings.rs
 msgid "This aquaero is busy. Wait for it to finish and read it again."
 msgstr ""
 
