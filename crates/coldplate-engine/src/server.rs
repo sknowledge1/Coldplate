@@ -722,6 +722,7 @@ pub struct Service {
     xt_pumps: crate::aquastream_xt::Watch,
     poweradjusts: crate::poweradjust3::Watch,
     flow_meters: crate::highflow_usb::Watch,
+    ampinel: crate::ampinel::Watch,
     farbwerk_usb: crate::farbwerk_usb::Watch,
     highflow_next: crate::highflow_next::Watch,
     farbwerk360: crate::farbwerk360::Watch,
@@ -820,6 +821,7 @@ fn linux_sensors(
         | coldplate_proto::aquaero::USB_PRODUCT_ID
         | coldplate_proto::quadro::USB_PRODUCT_ID => false,
         coldplate_proto::highflow_usb::USB_PRODUCT_ID
+        | coldplate_proto::ampinel::USB_PRODUCT_ID
         | coldplate_proto::farbwerk_usb::USB_PRODUCT_ID
         | coldplate_proto::aquastream::USB_PRODUCT_ID
         | coldplate_proto::d5next::USB_PRODUCT_ID
@@ -893,6 +895,7 @@ impl Service {
             xt_pumps: crate::aquastream_xt::Watch::default(),
             poweradjusts: crate::poweradjust3::Watch::default(),
             flow_meters: crate::highflow_usb::Watch::default(),
+            ampinel: crate::ampinel::Watch::default(),
             farbwerk_usb: crate::farbwerk_usb::Watch::default(),
             highflow_next: crate::highflow_next::Watch::default(),
             farbwerk360: crate::farbwerk360::Watch::default(),
@@ -1667,6 +1670,7 @@ impl Service {
         self.xt_pumps.sample(&mut values, &mut speeds);
         self.poweradjusts.sample(&mut values, &mut speeds);
         self.flow_meters.sample(&mut values);
+        self.ampinel.sample(&mut values);
         self.farbwerk_usb.sample(&mut values);
         self.highflow_next.sample(&mut values);
         self.farbwerk360.sample(&mut values);
@@ -1684,6 +1688,7 @@ impl Service {
         sensors.extend(self.xt_pumps.sensors());
         sensors.extend(self.poweradjusts.sensors());
         sensors.extend(self.flow_meters.sensors());
+        sensors.extend(self.ampinel.sensors());
         sensors.extend(self.farbwerk_usb.sensors());
         sensors.extend(self.highflow_next.sensors());
         sensors.extend(self.farbwerk360.sensors());
@@ -1740,6 +1745,7 @@ impl Service {
             nodes
                 .iter()
                 .filter(|f| aquaero::for_display(&nodes, f))
+                .filter(|f| crate::ampinel::for_display(&nodes, f))
                 .cloned()
                 .collect(),
         );
@@ -1749,6 +1755,7 @@ impl Service {
         let xt_pumps_changed = self.xt_pumps.look(&nodes, &devices, monitor.boards);
         let poweradjusts_changed = self.poweradjusts.look(&nodes, &devices, monitor.boards);
         let flow_meters_changed = self.flow_meters.look(&nodes, &devices, monitor.boards);
+        let ampinel_changed = self.ampinel.look(&nodes, &devices, monitor.boards);
         let farbwerk_usb_changed = self.farbwerk_usb.look(&nodes, &devices, monitor.boards);
         let highflow_next_changed = self.highflow_next.look(&nodes, &devices, monitor.boards);
         let farbwerk360_changed = self.farbwerk360.look(&nodes, &devices, monitor.boards);
@@ -1759,6 +1766,7 @@ impl Service {
             || xt_pumps_changed
             || poweradjusts_changed
             || flow_meters_changed
+            || ampinel_changed
             || farbwerk_usb_changed
             || highflow_next_changed
             || farbwerk360_changed
@@ -1809,6 +1817,9 @@ impl Service {
                         }
                         coldplate_proto::poweradjust3::USB_PRODUCT_ID => {
                             self.poweradjusts.problem(&found.serial)
+                        }
+                        coldplate_proto::ampinel::USB_PRODUCT_ID => {
+                            self.ampinel.problem(&found.serial)
                         }
                         coldplate_proto::farbwerk_usb::USB_PRODUCT_ID => {
                             self.farbwerk_usb.problem(&found.serial)
@@ -2228,6 +2239,7 @@ impl Service {
                 self.xt_pumps.invalidate();
                 self.poweradjusts.invalidate();
                 self.flow_meters.invalidate();
+                self.ampinel.invalidate();
                 self.farbwerk_usb.invalidate();
                 self.highflow_next.invalidate();
                 self.farbwerk360.invalidate();
@@ -2253,6 +2265,7 @@ impl Service {
                 self.xt_pumps.invalidate();
                 self.poweradjusts.invalidate();
                 self.flow_meters.invalidate();
+                self.ampinel.invalidate();
                 self.farbwerk_usb.invalidate();
                 self.highflow_next.invalidate();
                 self.farbwerk360.invalidate();
@@ -2357,6 +2370,7 @@ impl Service {
         let xt_pumps_changed = self.xt_pumps.poll(now);
         let poweradjusts_changed = self.poweradjusts.poll(now);
         let flow_meters_changed = self.flow_meters.poll(now);
+        let ampinel_changed = self.ampinel.poll(now);
         let farbwerk_usb_changed = self.farbwerk_usb.poll(now);
         let highflow_next_changed = self.highflow_next.poll(now);
         let farbwerk360_changed = self.farbwerk360.poll(now);
@@ -2367,6 +2381,7 @@ impl Service {
             || xt_pumps_changed
             || poweradjusts_changed
             || flow_meters_changed
+            || ampinel_changed
             || farbwerk_usb_changed
             || highflow_next_changed
             || farbwerk360_changed

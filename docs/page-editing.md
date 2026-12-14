@@ -37,7 +37,7 @@ and devices within their sections. Each move saves immediately.
 | OCTO | First connection with no saved pages. Follows the one OCTO in use. | Settings |
 | QUADRO | First USB readings per controller | System |
 | aquaero 5 or 6 | First local reading per controller. Several pages can update together. | Device Details on each reporting controller |
-| D5 NEXT, both aquastream models, poweradjust 3, farbwerk USB, high flow USB, mps flow and LEAKSHIELD | First USB readings per device | Device Details |
+| D5 NEXT, both aquastream models, poweradjust 3, AMPINEL, farbwerk USB, high flow USB, mps flow and LEAKSHIELD | First USB readings per device | Device Details |
 | high flow NEXT and farbwerk 360 | Once per serial. Live Linux readings take priority, otherwise USB. Saved pages keep their source. | Device Details → Add USB Overview Page or Add Linux Overview Page |
 | Generic MPS flow meter or meter without a serial | By hand only. Check Linux supplies flow and both temperature inputs. | Device Details → Add Linux Overview Page |
 

@@ -50,6 +50,11 @@ fn chosen(node: Option<&Path>) -> Result<(Found, PathBuf), Box<dyn Error>> {
                 tr("no OCTO is connected. Name another device's node with --node.")
             })?,
     };
+    if picked.0.product_id == coldplate_proto::ampinel::USB_PRODUCT_ID
+        && !coldplate_device::ampinel::Ampinel::status_interface(&picked.0)
+    {
+        return Err(tr("Choose the AMPINEL sensor interface.").into());
+    }
     Ok(picked)
 }
 

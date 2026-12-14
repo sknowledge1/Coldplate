@@ -3,8 +3,8 @@
 use coldplate_proto::checksum::{report_checksum_is_valid, seal_report};
 use coldplate_proto::hid_descriptor::{self, ReportKind};
 use coldplate_proto::{
-    aquaero, aquastream, aquastream_xt, d5next, farbwerk_usb, farbwerk360, highflow, highflow_usb,
-    leakshield, octo, poweradjust3, quadro, versions,
+    ampinel, aquaero, aquastream, aquastream_xt, d5next, farbwerk_usb, farbwerk360, highflow,
+    highflow_usb, leakshield, octo, poweradjust3, quadro, versions,
 };
 use libfuzzer_sys::fuzz_target;
 
@@ -517,7 +517,7 @@ fuzz_target!(|data: &[u8]| {
             usize::from(which),
         ));
     }
-    match which % 13 {
+    match which % 14 {
         0 => octo(body),
         1 => quadro(body),
         2 => highflow(body),
@@ -568,7 +568,7 @@ fuzz_target!(|data: &[u8]| {
                 let _ = highflow_usb::Status::parse(&report[..len], 12);
             }
         }
-        _ => {
+        12 => {
             let _ = farbwerk_usb::Status::parse(body);
             let mut report = with_id(body, farbwerk_usb::STATUS_REPORT_ID);
             report.resize(farbwerk_usb::STATUS_REPORT_LENS[1], 0);
@@ -577,6 +577,15 @@ fuzz_target!(|data: &[u8]| {
                 if let Ok(status) = farbwerk_usb::Status::parse(&report[..len]) {
                     let _ = status.serial_number();
                 }
+            }
+        }
+        _ => {
+            let _ = ampinel::status_descriptor(body);
+            let _ = ampinel::Status::parse(body);
+            let mut report = with_id(body, ampinel::STATUS_REPORT_ID);
+            report.resize(ampinel::STATUS_REPORT_LEN, 0);
+            if let Ok(status) = ampinel::Status::parse(&report) {
+                let _ = status.serial_number();
             }
         }
     }

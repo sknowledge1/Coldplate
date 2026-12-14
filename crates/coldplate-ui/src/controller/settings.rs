@@ -391,6 +391,12 @@ fn other_note(device: &coldplate_ipc::SeenDevice) -> String {
             // i18n: coldplatectl highflow-usb --serial NUMBER status is a command.
             tr("Use coldplatectl highflow-usb --serial NUMBER status for a USB reading.")
         }
+        coldplate_proto::ampinel::USB_PRODUCT_ID => {
+            // i18n: coldplatectl ampinel --serial NUMBER status is a command.
+            tr(
+                "Use coldplatectl ampinel --serial NUMBER status for a USB reading. Coldplate cannot read alarms or change protection settings.",
+            )
+        }
         coldplate_proto::poweradjust3::USB_PRODUCT_ID => {
             // i18n: coldplatectl poweradjust3 --serial NUMBER status is a command.
             tr("Use coldplatectl poweradjust3 --serial NUMBER status for a USB reading.")
@@ -459,6 +465,7 @@ pub fn device_key(device: &coldplate_ipc::SeenDevice) -> String {
         device.product,
         coldplate_proto::highflow_usb::USB_PRODUCT_ID
             | coldplate_proto::farbwerk_usb::USB_PRODUCT_ID
+            | coldplate_proto::ampinel::USB_PRODUCT_ID
     ) {
         format!("{:04x}:sn-{}", device.product, device.serial)
     } else {
@@ -473,7 +480,7 @@ pub fn device_places(order: &[String], others: &[String]) -> Vec<i32> {
     let mut places: Vec<i32> = Vec::new();
     for key in order {
         let found = keys.iter().position(|known| known == key).or_else(|| {
-            ["f003", "f00a"].iter().find_map(|model| {
+            ["f003", "f00a", "f015"].iter().find_map(|model| {
                 let current = format!("{model}:sn-{key}");
                 if order.contains(&current) {
                     return None;
@@ -1524,6 +1531,7 @@ impl Controller {
                     xt: seen.product == coldplate_proto::aquastream_xt::USB_PRODUCT_ID,
                     flow_meter: seen.product == coldplate_proto::highflow_usb::USB_PRODUCT_ID
                         && coldplate_proto::highflow_usb::is_flow_meter(&seen.name),
+                    ampinel: seen.product == coldplate_proto::ampinel::USB_PRODUCT_ID,
                     poweradjust: seen.product == coldplate_proto::poweradjust3::USB_PRODUCT_ID,
                     leakshield: seen.product == coldplate_proto::leakshield::USB_PRODUCT_ID,
                     usb_problem: seen.hwmon.as_ref().map(|linux| linux.usb_problem.as_str()).unwrap_or_default().into(),
@@ -1701,6 +1709,15 @@ impl Controller {
                     d.flow_meter && d.usb_problem.is_empty() && self.play.service.monitor.boards
                 })
                 .and_then(|d| self.flow_meter_readings(&d.serial))
+                .unwrap_or_default(),
+        );
+        app.set_ampinel_readings(
+            selected
+                .as_ref()
+                .filter(|d| {
+                    d.ampinel && d.usb_problem.is_empty() && self.play.service.monitor.boards
+                })
+                .and_then(|d| self.ampinel_readings(&d.serial))
                 .unwrap_or_default(),
         );
         app.set_poweradjust_readings(

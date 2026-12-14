@@ -201,6 +201,7 @@ the feed. Values can remain for about five minutes. Restart by hand.
 | aquaero 5 and 6 | No general restore, aquabus setup, alarm edits, PID tuning or software feeds. Assignment changes only between presets. |
 | D5 NEXT | Pump controls, alarm choices, fan source, boost and hold minimum stay as set. No software feeds. |
 | high flow NEXT and farbwerk 360 | No device profiles or software feeds. |
+| AMPINEL | Readings only. The six channel numbers follow report order. Their physical positions are unknown. No alarm or protection settings. |
 | farbwerk USB | Readings only. Trust temperatures only on inputs configured for temperature. |
 | high flow USB and mps flow | Readings only. Direct USB needs a named meter and unique serial. For generic MPS use Linux readings. |
 | aquastream ULTIMATE and XT, poweradjust 3 | Readings only. ULTIMATE flow can be calculated. XT readings depend on edition. |
@@ -285,7 +286,7 @@ For aquaero give it after the subcommand. A direct read leaves the
 service selection unchanged. For example,
 `coldplatectl aquaero status --serial NUMBER` reads one controller.
 Use `highflow-usb` for high flow USB and mps flow,
-and `farbwerk` for farbwerk USB.
+`farbwerk` for farbwerk USB and `ampinel` for the power monitor.
 
 | Device | Review before writing |
 |---|---|

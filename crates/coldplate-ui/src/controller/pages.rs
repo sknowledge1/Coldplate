@@ -10,8 +10,8 @@ use coldplate_ipc::i18n::{self, tr, tr_later, tr_static, trc_static, trf};
 use coldplate_ipc::values::{FanValue, Source, ValueInfo};
 use coldplate_ipc::{ControlKind, InputControl, PageValues, Request, SeenDevice, Unit};
 use coldplate_proto::{
-    aquaero, aquastream, aquastream_xt, d5next, farbwerk_usb, farbwerk360, highflow, highflow_usb,
-    leakshield, octo::Setting, poweradjust3, quadro,
+    ampinel, aquaero, aquastream, aquastream_xt, d5next, farbwerk_usb, farbwerk360, highflow,
+    highflow_usb, leakshield, octo::Setting, poweradjust3, quadro,
 };
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -28,10 +28,10 @@ use crate::pages::drawing::{
 };
 use crate::pages::model::{
     AQUAERO_ROWS, ChartRange, ControlFace, DIAL_SWEEP, Element, Exchange, Handle, Look, NameLook,
-    NumberLook, PageDef, PagesFile, RingLook, StatisticsPlace, Style, ValueLook, starter_aquaero,
-    starter_farbwerk_usb, starter_farbwerk360, starter_flow_meter, starter_high_flow_next,
-    starter_high_flow_next_usb, starter_leakshield, starter_octo, starter_poweradjust3,
-    starter_pump, starter_quadro, whole_degrees,
+    NumberLook, PageDef, PagesFile, RingLook, StatisticsPlace, Style, ValueLook, starter_ampinel,
+    starter_aquaero, starter_farbwerk_usb, starter_farbwerk360, starter_flow_meter,
+    starter_high_flow_next, starter_high_flow_next_usb, starter_leakshield, starter_octo,
+    starter_poweradjust3, starter_pump, starter_quadro, whole_degrees,
 };
 use crate::pages::palette::Colour;
 use crate::pages::render::{self, Shown};
@@ -66,6 +66,7 @@ enum DeviceKind {
     Farbwerk360Linux,
     LinuxMeter,
     Leakshield,
+    Ampinel,
 }
 
 struct Starter {
@@ -131,6 +132,9 @@ impl Starter {
             DeviceKind::Leakshield => ["pressure", "target", "level", "filled"]
                 .iter()
                 .all(|key| has(key, false)),
+            DeviceKind::Ampinel => ["power", "current", "voltage", "hotspot"]
+                .iter()
+                .all(|key| has(key, false)),
         }
     }
 }
@@ -175,6 +179,7 @@ fn device_value(value: &str) -> Option<(&str, &str, &str)> {
             | "highflow-usb"
             | "highflow-next"
             | "leakshield"
+            | "ampinel"
     ) || device.len() != 16
         || !device.bytes().all(|b| b.is_ascii_hexdigit())
     {
@@ -1674,6 +1679,7 @@ impl Controller {
         }
         let label = match (label, family, key) {
             (Some(name), _, _) => name,
+            (None, "ampinel", _) => &coldplate_engine::ampinel::label(key)?,
             (None, "farbwerk360", _) => &coldplate_engine::farbwerk360::label(key)?,
             (None, "highflow-next", _) => &coldplate_engine::highflow_next::label(key)?,
             (None, "aquastreamxt", "pump/max-speed") => &tr("Maximum pump speed"),
@@ -1914,6 +1920,7 @@ impl Controller {
             leakshield::USB_PRODUCT_ID => {
                 (DeviceSource::leakshield(serial), DeviceKind::Leakshield)
             }
+            ampinel::USB_PRODUCT_ID => (DeviceSource::ampinel(serial), DeviceKind::Ampinel),
             _ => return None,
         };
         Some(Starter {
@@ -2005,6 +2012,9 @@ impl Controller {
             DeviceKind::Leakshield => ["pressure", "target", "minimum", "maximum"]
                 .iter()
                 .all(|key| raw(key).is_some()),
+            DeviceKind::Ampinel => ["power", "current", "voltage"]
+                .iter()
+                .all(|key| raw(key).is_some()),
         }
     }
 
@@ -2038,6 +2048,7 @@ impl Controller {
             DeviceKind::FlowMeter => starter_flow_meter(&prefix, false),
             DeviceKind::Poweradjust3 => starter_poweradjust3(&prefix),
             DeviceKind::Leakshield => starter_leakshield(&prefix),
+            DeviceKind::Ampinel => starter_ampinel(&prefix),
         };
         let name = starter
             .name

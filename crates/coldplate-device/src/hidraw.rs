@@ -43,6 +43,11 @@ pub struct Found {
     pub usb_interface: String,
 }
 
+pub fn interface_number(usb_interface: &str) -> Option<u8> {
+    let (_, configuration) = usb_interface.rsplit_once(':')?;
+    configuration.rsplit_once('.')?.1.parse().ok()
+}
+
 impl Found {
     pub fn usb_device(&self) -> &str {
         self.usb_interface

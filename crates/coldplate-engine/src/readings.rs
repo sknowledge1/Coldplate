@@ -93,6 +93,13 @@ impl Source {
         )
     }
 
+    pub fn ampinel(serial: &str) -> Self {
+        Self::new(
+            format!("ampinel/{}/", serial_id(serial)),
+            &format!("AMPINEL {:08x}", coldplate_ipc::short_hash(serial)),
+        )
+    }
+
     pub fn farbwerk_usb(serial: &str) -> Self {
         Self::new(
             format!("farbwerk-usb/{}/", serial_id(serial)),

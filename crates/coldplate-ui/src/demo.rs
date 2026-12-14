@@ -909,6 +909,19 @@ const LINUX_DEVICES: [(u16, &str, &str); 10] = [
     ),
 ];
 
+const AMPINEL_SERIAL: &str = "00000-00018";
+
+fn demo_ampinel() -> coldplate_proto::ampinel::Status {
+    coldplate_proto::ampinel::Status {
+        serial: (0, 18),
+        deciwatts: 3486,
+        centiamperes: 2905,
+        millivolts: 12000,
+        hotspot_centidegrees: Some(4125),
+        channel_milliamperes: [4930, 4650, 5090, 5010, 4410, 4960],
+    }
+}
+
 fn demo_farbwerk_usb() -> coldplate_proto::farbwerk_usb::Status {
     coldplate_proto::farbwerk_usb::Status {
         serial: (0, 17),
@@ -1455,6 +1468,12 @@ fn host_sensors(
             .into_iter()
             .flatten(),
     )
+    .chain(
+        boards
+            .then(|| coldplate_engine::ampinel::sensors(AMPINEL_SERIAL))
+            .into_iter()
+            .flatten(),
+    )
     .chain(host_sensor_infos(clock))
     .collect()
 }
@@ -1577,6 +1596,19 @@ fn other_devices(
     ] {
         devices.extend(SeenDevice::legacy(product, name, port));
     }
+    devices.push(SeenDevice {
+        kernel_driver: false,
+        hwmon: Some(coldplate_ipc::LinuxSensors {
+            port: String::new(),
+            chip: String::new(),
+            usb_problem: String::new(),
+        }),
+        ..seen(
+            coldplate_proto::ampinel::USB_PRODUCT_ID,
+            AMPINEL_SERIAL,
+            String::new(),
+        )
+    });
     if controllers.octo_replacement {
         devices.push(SeenDevice {
             supported: true,
@@ -2813,6 +2845,7 @@ impl Device {
             host.extend(coldplate_engine::farbwerk360::values(Some(
                 &self.farbwerk.status(),
             )));
+            host.extend(coldplate_engine::ampinel::values(Some(&demo_ampinel())));
         }
         host.extend(clock);
         self.session.speed_inputs(

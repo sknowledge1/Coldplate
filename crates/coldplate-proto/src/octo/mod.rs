@@ -9,6 +9,7 @@ mod setting;
 mod settings;
 mod status;
 
+pub use crate::devices::valid_serial;
 pub use alarm::{
     AlarmRisk, alarm_settings_differ, alarms_raised_at_once, is_alarm_setting, output_differs,
 };
@@ -52,17 +53,6 @@ pub const SAVE_REPORT: [u8; 11] = [0x02, 0, 0, 0, 0x02, 0, 0, 0, 0, 0x34, 0xC6];
 pub const FAN_COUNT: usize = Fan::COUNT;
 pub const TEMP_SENSOR_COUNT: usize = TemperatureSensor::COUNT;
 pub const SOFTWARE_SENSOR_COUNT: usize = SoftwareSensor::COUNT;
-
-pub fn valid_serial(serial: &str) -> bool {
-    !matches!(serial, "00000-00000" | "65535-65535")
-        && serial.split_once('-').is_some_and(|(a, b)| {
-            [a, b].iter().all(|half| {
-                half.len() == 5
-                    && half.bytes().all(|c| c.is_ascii_digit())
-                    && half.parse::<u16>().is_ok()
-            })
-        })
-}
 
 #[cfg(test)]
 mod tests {
