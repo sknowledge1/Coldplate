@@ -263,6 +263,8 @@ removal or put-back without the flag. Leave it in its original folder.
 
 Direct settings and name changes, and the service's OCTO changes,
 normally keep the old report under `before-write` (20 copies per kind).
+The service and the CLI share that folder and its limit, so many changes push
+out older copies.
 A failed copy stops the write. Automatic OCTO changes and global
 profiles go ahead and log it. `restore` takes a settings copy. Nothing
 writes a names copy (`-feature-08.bin`) back yet: it shows the old names.
@@ -270,7 +272,8 @@ Where offered, `--no-keep` skips that protection. A change can take effect
 immediately even with `--no-save`. A delayed save rereads the report
 first. A change stops it. On the OCTO the service then holds the save.
 Put the profile back when asked, or check settings and names and use
-**Retry Save**. A restart of the OCTO ends the hold.
+**Retry Save**. If another program changed the names, Coldplate puts the
+profile back but does not save it. A restart of the OCTO ends the hold.
 
 Missing or short status reports and firmware below 1000 normally block
 writes. Manual LEAKSHIELD feeds refuse version 1 and only warn for other

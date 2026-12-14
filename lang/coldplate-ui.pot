@@ -2957,6 +2957,11 @@ msgstr ""
 msgid "Coldplate could not verify the D5 NEXT settings. Read them again."
 msgstr ""
 
+#. a line of the event log, at sleep or when the service stops
+#: crates/coldplate-engine/src/session/saves.rs
+msgid "Coldplate did not save the OCTO's last change: the OCTO may have just started again, and that was not yet confirmed. Check its settings and names."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Coldplate does not know this effect. It stays on the device as it is."
 msgstr ""
@@ -3163,6 +3168,11 @@ msgstr ""
 #. a line of the event log; {0} is a device node such as /dev/hidraw3, {1} says why Coldplate sends the device nothing
 #: crates/coldplate-engine/src/session/connection.rs
 msgid "Coldplate only listens to the OCTO at {0}: {1}."
+msgstr ""
+
+#. a line of the event log; the System page is a page of the window
+#: crates/coldplate-engine/src/session/saves.rs
+msgid "Coldplate put the profile back but did not save it, because another program changed the OCTO's names. Check its names, then retry the save on the System page or with coldplatectl retry-save."
 msgstr ""
 
 #: crates/coldplate-device/src/feature_status.rs
@@ -14438,6 +14448,11 @@ msgstr ""
 
 #: crates/coldplate-device/src/octo.rs
 msgid "The names were sent to the OCTO but could not be checked. Read them again before making another change. ({0})"
+msgstr ""
+
+#. the answer to a rename; the text after it says what to do
+#: crates/coldplate-engine/src/session/apply.rs
+msgid "The names were written, but the OCTO's settings changed since Coldplate wrote them, so Coldplate did not save."
 msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/alarms.rs

@@ -23,10 +23,10 @@ pub(super) fn keep_before(
     keeping: Keeping<'_>,
 ) -> Result<(), String> {
     let folder = format!("octo-{:08x}", coldplate_ipc::short_hash(serial.trim()));
-    let kept = if names {
-        profiles::keep_names(root, &folder, report)
-    } else {
-        profiles::keep_found(root, &folder, report)
+    let kept = match keeping {
+        Keeping::Tried(_) => profiles::keep_unasked(root, &folder, report, names),
+        Keeping::Needed if names => profiles::keep_names(root, &folder, report),
+        Keeping::Needed => profiles::keep_found(root, &folder, report),
     };
     let Err(error) = kept else {
         return Ok(());

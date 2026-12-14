@@ -38,19 +38,19 @@ impl Device {
         self.save_at.as_ref().map(|due| &due.settings)
     }
 
-    pub(super) fn lift_change_hold(&mut self, held: &mut HashSet<String>) -> bool {
-        if !self.save_held || !self.held_by_change {
-            return false;
+    pub(super) fn lift_change_hold(&mut self, held: &mut HashSet<String>) -> Option<Names> {
+        if !self.save_held {
+            return None;
         }
+        let wrote = self.held_by_change.take()?;
         self.save_held = false;
-        self.held_by_change = false;
         held.remove(&self.info.serial);
-        true
+        Some(wrote)
     }
 
-    pub(super) fn hold_for_change(&mut self, held: &mut HashSet<String>) {
+    pub(super) fn hold_for_change(&mut self, held: &mut HashSet<String>, wrote: Names) {
         self.save_held = true;
-        self.held_by_change = true;
+        self.held_by_change = Some(wrote);
         held.insert(self.info.serial.clone());
     }
 }
@@ -113,8 +113,8 @@ impl Session {
             && let Some(due) = device.save_at.clone().filter(|due| now >= due.at)
         {
             let found = (port.read_settings()?, port.read_names()?);
-            if found != (due.settings, due.names) {
-                return Ok(self.hold_changed_save(found));
+            if found != (due.settings, due.names.clone()) {
+                return Ok(self.hold_changed_save(found, due.names));
             }
             #[expect(
                 clippy::disallowed_methods,
@@ -133,6 +133,19 @@ impl Session {
             events = self.alarms_back(port);
         }
         self.keep_state();
+        if self.restart_pending.is_some_and(|held| !held.settled())
+            && self
+                .device
+                .as_ref()
+                .is_some_and(|device| !device.save_held && device.save_at.is_some())
+        {
+            // i18n: a line of the event log, at sleep or when the service stops
+            let line = tr(
+                "Coldplate did not save the OCTO's last change: the OCTO may have just started again, and that was not yet confirmed. Check its settings and names.",
+            );
+            self.events
+                .note_as(coldplate_ipc::Category::Warning.name(), &line);
+        }
         if !self.listening.pending()
             && !self.alarms_pending()
             && self.restart_pending.is_none_or(guard::Held::settled)
@@ -141,8 +154,8 @@ impl Session {
             && let Some(due) = device.save_at.clone()
         {
             let found = (port.read_settings()?, port.read_names()?);
-            if found != (due.settings, due.names) {
-                events.extend(self.hold_changed_save(found));
+            if found != (due.settings, due.names.clone()) {
+                events.extend(self.hold_changed_save(found, due.names));
                 return Ok(events);
             }
             #[expect(
@@ -155,7 +168,11 @@ impl Session {
         Ok(events)
     }
 
-    pub(super) fn hold_changed_save(&mut self, (settings, names): (Settings, Names)) -> Vec<Event> {
+    pub(super) fn hold_changed_save(
+        &mut self,
+        (settings, names): (Settings, Names),
+        wrote: Names,
+    ) -> Vec<Event> {
         let Some(device) = self.device.as_mut() else {
             return Vec::new();
         };
@@ -164,7 +181,7 @@ impl Session {
         device.told = None;
         device.settings = settings;
         device.names = names;
-        device.hold_for_change(&mut self.held_saves);
+        device.hold_for_change(&mut self.held_saves, wrote);
         let mut events = Self::settings_events(device);
         events.push(Event::Names {
             report: hex::encode(device.names.as_report()),
@@ -173,6 +190,29 @@ impl Session {
         // i18n: a line of the event log; the System page is a page of the window
         let line = tr(
             "The OCTO no longer held the settings and names Coldplate wrote when their save was due, so Coldplate did not save. Check its settings and names, then retry the save on the System page or with coldplatectl retry-save.",
+        );
+        self.events
+            .note_as(coldplate_ipc::Category::Warning.name(), &line);
+        events
+    }
+
+    pub(super) fn passed_change_hold(
+        &mut self,
+        wrote: Names,
+        mut events: Vec<Event>,
+    ) -> Vec<Event> {
+        let Some(device) = self.device.as_mut() else {
+            return events;
+        };
+        if device.names == wrote {
+            events.push(Event::OctoSaveHeld { held: false });
+            return events;
+        }
+        device.save_at = None;
+        device.hold_for_change(&mut self.held_saves, wrote);
+        // i18n: a line of the event log; the System page is a page of the window
+        let line = tr(
+            "Coldplate put the profile back but did not save it, because another program changed the OCTO's names. Check its names, then retry the save on the System page or with coldplatectl retry-save.",
         );
         self.events
             .note_as(coldplate_ipc::Category::Warning.name(), &line);

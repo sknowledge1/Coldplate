@@ -168,8 +168,11 @@ versions take no reservation.
 - [Before each OCTO write](../crates/coldplate-engine/src/session/writes.rs)
   of settings or names, the service keeps its view of the old report under
   `before-write`, as the CLI does. This holds from protocol 61. That view can be about 5 s
-  old, or older while a save is owed. A copy equal to a kept one moves that
-  one to the newest place. A failed copy refuses a requested write,
+  old, or older while a save is owed. A copy equal to the newest kept one
+  is not written again. An automatic write also skips one equal to any kept
+  copy. A copy never moves or replaces a file. Only names that are
+  Coldplate time stamps count as copies, for the newest and for the limit
+  of 20. A failed copy refuses a requested write,
   including a device profile chosen in the window. Automatic writes and
   global profiles, from the window, tray, hotkeys or `coldplatectl profile`,
   go ahead and log it. Nothing writes a names copy back yet.
@@ -179,8 +182,13 @@ versions take no reservation.
   If either differs from what was written, hold the save and log why.
   A restart drops an owed save and releases a held one: the OCTO runs what
   it had saved. A save held because the OCTO changed lets through the
-  answer that puts a profile back. Keeping the settings leaves **Retry Save**.
-  A parked save dropped at a reconnect is logged.
+  answer that puts a profile back. Its checked save follows only while the
+  OCTO keeps the names Coldplate wrote; otherwise the save stays held and
+  the log says so. If that write fails, both reports are read again and the
+  save is held as after a failed transfer. Such a hold refuses the put-back.
+  Keeping the settings leaves **Retry Save**. A parked save dropped at a
+  reconnect is logged, and so is a save skipped at sleep or stop while a
+  restart is unconfirmed.
   The 5-second refresh waits while a save is owed. Names trigger a save at
   the next control interval, including pending settings. With a save owed,
   the settings are read first, and a change holds both. Only settings have

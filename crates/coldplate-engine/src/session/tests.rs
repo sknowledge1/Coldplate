@@ -33,6 +33,7 @@ mod assistant;
 mod copies;
 mod feeds;
 mod firmware;
+mod holds;
 mod overrides;
 mod recovery;
 mod requests;

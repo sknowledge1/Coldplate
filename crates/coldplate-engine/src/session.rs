@@ -105,7 +105,7 @@ struct Device {
     told: Option<Vec<PumpFloor>>,
     save_at: Option<saves::Due>,
     save_held: bool,
-    held_by_change: bool,
+    held_by_change: Option<Names>,
     kept: PathBuf,
     saved: Option<(Instant, u16)>,
 }

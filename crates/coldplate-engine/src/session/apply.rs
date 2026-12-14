@@ -339,11 +339,15 @@ impl Session {
                 Ok(found) if found == owed => {}
                 Ok(found) => {
                     let names = device.names.clone();
-                    let mut broadcast = self.hold_changed_save((found, names));
+                    let mut broadcast = self.hold_changed_save((found, names.clone()), names);
                     broadcast.extend(self.mark_named_pumps());
+                    // i18n: the answer to a rename; the text after it says what to do
+                    let written = tr(
+                        "The names were written, but the OCTO's settings changed since Coldplate wrote them, so Coldplate did not save.",
+                    );
                     return Outcome {
                         broadcast,
-                        ..Outcome::failed(Self::save_held_message())
+                        ..Outcome::failed(format!("{written} {}", Self::save_held_message()))
                     };
                 }
                 Err(error) => return self.transfer_failed(port, before, error.to_string()),
@@ -359,14 +363,14 @@ impl Session {
             )]
             if let Err(error) = port.save() {
                 device.save_held = true;
-                device.held_by_change = false;
+                device.held_by_change = None;
                 return self.transfer_failed(port, before, error.to_string());
             }
             if device.save_at.take().is_some() {
                 device.saved = device.written.back().map(|checksum| (now, *checksum));
             }
             device.save_held = false;
-            device.held_by_change = false;
+            device.held_by_change = None;
             self.held_saves.remove(&device.info.serial);
         }
         let mut events = reports(device);
@@ -376,7 +380,7 @@ impl Session {
         Outcome::done(events)
     }
 
-    fn transfer_failed(
+    pub(super) fn transfer_failed(
         &mut self,
         port: &mut dyn Port,
         before: (Settings, Names),
@@ -405,7 +409,7 @@ impl Session {
             device.save_at = None;
             device.saved = None;
             device.save_held = true;
-            device.held_by_change = false;
+            device.held_by_change = None;
             self.held_saves.insert(device.info.serial.clone());
             broadcast.push(Event::OctoSaveHeld { held: true });
             let result = if !known {
