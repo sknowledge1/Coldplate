@@ -32,6 +32,7 @@ mod quadro;
 mod record;
 mod recovery;
 mod reports;
+mod saving;
 mod through;
 
 use clap::{Parser, Subcommand};
@@ -243,6 +244,11 @@ enum Command {
             help = "How long to keep watching the device after the last value was sent"
         )]
         watch_after: u32,
+        #[arg(
+            long,
+            help = "Supply values that reach a fan Coldplate takes for a pump, or the fan a pump follows, too"
+        )]
+        force: bool,
     },
     #[command(
         about = "Lay offsets and a scale over fan controllers for a while, for example: fan8.input=1.5 fan8.output=10 fan8.scale=1.2"
@@ -635,7 +641,8 @@ fn main() -> ExitCode {
             values,
             seconds,
             watch_after,
-        } => feed(&values, seconds, watch_after),
+            force,
+        } => feed(&values, seconds, watch_after, force),
         Command::Probe {
             seconds,
             with_serial,

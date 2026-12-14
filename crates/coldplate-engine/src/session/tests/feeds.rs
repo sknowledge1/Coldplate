@@ -382,3 +382,56 @@ fn quadro_packets_follow_only_the_saved_controller_after_restart_and_drop_missin
             .is_empty()
     );
 }
+
+#[test]
+fn a_quadro_feed_from_a_virtual_sensor_holds_no_value_while_virtual_sensors_are_off() {
+    use coldplate_ipc::quadro::{Feed, Feeds, Target};
+    let mut f = fixture();
+    let sensor = VirtualSensor {
+        id: "water".into(),
+        name: "Water".into(),
+        active: true,
+        unit: Unit::Celsius,
+        keep: false,
+        graph: graph_of(vec![reading(2, "host/hwmon/cpu/temp1")]),
+    };
+    handle(
+        &mut f,
+        Request::SetVirtualSensors {
+            sensors: vec![sensor],
+        },
+    );
+    let target = Target {
+        serial: "00000-00004".into(),
+        firmware: 1033,
+        profile: Some(1),
+        demo: false,
+    };
+    let set = Feeds {
+        target: target.clone(),
+        slots: Vec::new(),
+    };
+    let water = Feed {
+        sensor: 1,
+        source: "virtual/water".into(),
+        thousandths: 1000,
+        offset_hundredths: 0,
+    };
+    assert_eq!(
+        f.session
+            .handle(set.change(1, Some(water)), None, f.start)
+            .reply,
+        [Event::Done]
+    );
+    let sample = |f: &mut Fixture, time| {
+        f.session
+            .sample(time, None, vec![Some(4550), None, None, None], None)
+            .unwrap();
+        f.session.quadro_values(&target).unwrap()[0]
+    };
+    assert_eq!(sample(&mut f, 1), Some(Temperature(4550)));
+    f.session.config.service.modules.virtual_sensors = false;
+    assert_eq!(sample(&mut f, 2), None);
+    f.session.config.service.modules.virtual_sensors = true;
+    assert_eq!(sample(&mut f, 3), Some(Temperature(4550)));
+}

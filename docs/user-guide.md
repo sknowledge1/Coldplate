@@ -254,7 +254,8 @@ or removal without the flag. Leave it in its original folder.
 Direct settings and name changes normally keep the old report under
 `before-write` (20 copies per kind). A failed copy stops the write.
 Where offered, `--no-keep` skips that protection. A change can take effect
-immediately even with `--no-save`.
+immediately even with `--no-save`. A delayed save rereads the report
+first. A change stops it.
 
 Missing or short status reports and firmware below 1000 normally block
 writes. Manual LEAKSHIELD feeds refuse version 1 and only warn for other
@@ -267,7 +268,7 @@ An unknown firmware can still allow reads.
 |---|---|
 | `status`, `get`, `diff`, `dump` | Follow the open OCTO by serial. If the service has none open, these commands can read a single connected OCTO directly. |
 | `set`, `name`, `restore` | Use the service when running, including restore previews. It saves changes and refuses `--no-save`. Otherwise writes are direct. Outside speed signal mode, immediate signal action needs `--alarm-now`. |
-| Pump marks | Unless given `--force`, `set`, `restore --apply` and `override` protect pumps and fans whose settings they use. The service marks unmarked outputs whose names contain “pump”. Direct renaming keeps that word unless forced. Verify marks if names were lost. |
+| Pump marks | Unless given `--force`, `set`, `restore --apply`, `override` and `feed` protect pumps and fans whose settings they use. The service marks unmarked outputs whose names contain “pump”. Direct renaming keeps that word unless forced. Verify marks if names were lost. |
 | Profiles | `set profile=2` changes only the number. Use **Profiles** to load stored settings. `profile` selects a global profile. Like `input` and `hotkey`, it needs the service and bypasses pump marks. |
 | `settings-recovery` | Shows the question about settings that differ from the active profile. Add `keep` or `put-back` to see the effect, then `--confirm`. The service refuses the answer if the question changed or was answered after the command read it. Needs an updated service. |
 | `feed`, `override`, `info` | Require a single OCTO and the service stopped. Check fallback first. Overrides need firmware 1017 or later. |

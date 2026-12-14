@@ -129,17 +129,9 @@ impl Reached {
     }
 
     fn feeds(&self, settings: &Settings, fan: Fan) -> bool {
-        let source = settings.get(Setting::Source(fan));
-        source
-            .checked_sub(SOFTWARE_SOURCE_FIRST)
-            .and_then(|index| usize::try_from(index).ok())
-            .and_then(|index| self.software.get(index))
-            .copied()
-            .unwrap_or(false)
-            && !matches!(
-                settings.mode(fan),
-                FanMode::PowerPreset | FanMode::Follows(_)
-            )
+        settings
+            .fed_by(fan)
+            .is_some_and(|sensor| self.software[sensor.index()])
     }
 
     fn check(

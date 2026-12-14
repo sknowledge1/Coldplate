@@ -16,6 +16,7 @@ use coldplate_ipc::{
 use coldplate_proto::octo::{MAX_NAME_LEN, NameSlot, Setting, SoftwareSensor};
 
 use super::scheduling::Chosen;
+use super::writes::NOT_FOR_A_DEVICE;
 use super::{
     EXPORT_THREAD, MOST_DEEDS, MOST_NAME_LEN, MOST_OF_A_KIND, MOST_VALUES, OctoBinding, Outcome,
     Port, Session, in_quotes, lend, name_ok, octo_changed_message,
@@ -1001,13 +1002,24 @@ impl Session {
         })
     }
 
-    fn answer_device_writes(
+    pub(super) fn answer_device_writes(
         &mut self,
         request: Request,
         port: Option<&mut dyn Port>,
         held: bool,
         now: Instant,
     ) -> Outcome {
+        if !matches!(
+            request,
+            Request::ApplyOcto { .. }
+                | Request::SetName { .. }
+                | Request::SetSettings { .. }
+                | Request::WriteSettings { .. }
+                | Request::SaveProfile { .. }
+                | Request::SwitchProfile { .. }
+        ) {
+            return Outcome::failed(NOT_FOR_A_DEVICE.to_string());
+        }
         if held {
             // i18n: why a change to the device is refused for now
             return Outcome::failed(tr(

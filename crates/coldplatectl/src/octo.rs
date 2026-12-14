@@ -20,11 +20,12 @@ use coldplate_proto::octo::{
 use coldplate_proto::versions::{self, Look};
 
 use crate::before_write::{Keep, keep_before_write, warn_octo_if_aquaero_present};
-use crate::pumps::{Pumps, engine_files};
+use crate::pumps::{Pumps, check_feed, engine_files};
 use crate::recovery::check_direct_alarm;
 use crate::reports::{
     dump_warning, own_dump, preview_restore, refuse_foreign_bytes, save_file, unknown_bytes,
 };
+use crate::saving::save_between;
 use crate::through::{Service, saved_by_service, service, written_by_service};
 use crate::{
     Access, CommandResult, Lifted, STATUS_TIMEOUT, firmware_note, highflow, listen, overrides,
@@ -367,7 +368,26 @@ fn list_differences(differences: &[Difference]) -> String {
     text
 }
 
-pub(crate) fn finish_write(device: &mut Octo, guard: &mut OctoGuard, save: bool) -> CommandResult {
+fn same_octo(device: &mut Octo, guard: &mut OctoGuard) -> CommandResult {
+    guard.read(device, STATUS_TIMEOUT)?;
+    guard.before_write(device)
+}
+
+fn unchanged(device: &mut Octo, guard: &mut OctoGuard, written: &Settings) -> CommandResult {
+    same_octo(device, guard)?;
+    if device.read_settings()? != *written {
+        // i18n: coldplatectl, when the OCTO no longer holds the settings just written
+        return Err(tr("The OCTO settings changed.").into());
+    }
+    Ok(())
+}
+
+pub(crate) fn finish_write(
+    device: &mut Octo,
+    guard: &mut OctoGuard,
+    written: &Settings,
+    save: bool,
+) -> CommandResult {
     if !save {
         return print("Written and read back. Not saved: a power loss will undo this.\n");
     }
@@ -375,18 +395,21 @@ pub(crate) fn finish_write(device: &mut Octo, guard: &mut OctoGuard, save: bool)
         "Written and read back. Saving in {:.1} s.\n",
         SAVE_DELAY.as_secs_f32()
     ));
-    save_after(SAVE_DELAY, told, || {
-        guard.read(device, STATUS_TIMEOUT)
-            .map_err(Box::<dyn Error>::from)
-            .and_then(|_| guard.before_write(device))
-            .map_err(|why| format!("The change may still be active. It was not saved because the OCTO could not be verified. {why}"))?;
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the delayed OCTO save, after the OCTO is read and checked again; finish_write is listed, so each caller is marked"
-        )]
-        device.save()?;
-        Ok(())
-    })
+    save_between(
+        SAVE_DELAY,
+        told,
+        &mut (device, guard),
+        |(device, guard)| unchanged(device, guard, written),
+        |(device, _)| {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the delayed OCTO save, after a check of the same OCTO in the same run and the settings just written, and before a check of the OCTO and run; finish_write is listed, so each caller is marked"
+            )]
+            device.save()?;
+            Ok(())
+        },
+        |(device, guard)| same_octo(device, guard),
+    )
 }
 
 pub(crate) fn save_after(
@@ -463,9 +486,9 @@ pub(crate) fn set(
     device.write_settings(&after)?;
     #[expect(
         clippy::disallowed_methods,
-        reason = "the save after the write of set, after the unfinished-alarm check; none with --no-save"
+        reason = "the save after the write of set, after the unfinished-alarm check, between two checks of the OCTO and the settings written; none with --no-save"
     )]
-    finish_write(&mut device, &mut guard, save)
+    finish_write(&mut device, &mut guard, &after, save)
 }
 
 fn changed(
@@ -591,11 +614,7 @@ pub(crate) fn name(names: &[String], save: bool, force: bool, keep: Keep) -> Com
         );
     }
     if !save {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "with --no-save finish_write sends nothing and only prints"
-        )]
-        return finish_write(&mut device, &mut guard, false);
+        return print("Written and read back. Not saved: a power loss will undo this.\n");
     }
     #[expect(
         clippy::disallowed_methods,
@@ -817,9 +836,9 @@ pub(crate) fn restore(
     device.write_settings(&wanted)?;
     #[expect(
         clippy::disallowed_methods,
-        reason = "the save after the write of restore --apply, after the unfinished-alarm check; none with --no-save"
+        reason = "the save after the write of restore --apply, after the unfinished-alarm check, between two checks of the OCTO and the settings written; none with --no-save"
     )]
-    finish_write(&mut device, &mut guard, save)
+    finish_write(&mut device, &mut guard, &wanted, save)
 }
 
 fn check_limits(wanted: &Settings, current: &Settings) -> CommandResult {
@@ -864,7 +883,12 @@ fn parse_feed_value(text: &str) -> Option<SoftwareSensorValue> {
     })
 }
 
-pub(crate) fn feed(entries: &[String], seconds: u32, watch_after: u32) -> CommandResult {
+pub(crate) fn feed(
+    entries: &[String],
+    seconds: u32,
+    watch_after: u32,
+    force: bool,
+) -> CommandResult {
     let mut values = [None; SoftwareSensor::COUNT];
     for entry in entries {
         let (key, value) = entry
@@ -881,7 +905,12 @@ pub(crate) fn feed(entries: &[String], seconds: u32, watch_after: u32) -> Comman
         );
     }
 
+    let skip = force || seconds == 0;
+    let pumps = Pumps::read(skip, &engine_files(skip)?)?;
     let (mut device, mut guard) = OctoGuard::open(Access::ReadOnly)?;
+    check_feed(pumps.as_ref(), guard.target.serial(), &values, || {
+        Ok((device.read_settings()?, device.read_names()?))
+    })?;
     let (bulk, _) = guard.bulk(&device)?;
     for second in 1..=seconds + watch_after {
         let sending = second <= seconds;
