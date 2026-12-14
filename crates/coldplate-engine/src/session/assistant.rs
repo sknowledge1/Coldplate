@@ -5,6 +5,7 @@ use coldplate_proto::octo::{
 };
 use serde_json::{Value, json};
 
+use super::writes::Keeping;
 use super::*;
 
 #[derive(Default)]
@@ -955,10 +956,15 @@ impl Session {
                             Self::look_before_switching(port, false)
                                 .map_err(|message| ("write-failed", message))?;
                             events.extend(
-                                Self::write_settings(device, port, next)
-                                    .map_err(|message| ("write-failed", message))?,
+                                Self::write_settings(
+                                    device,
+                                    port,
+                                    next,
+                                    Keeping::Tried(&self.events),
+                                )
+                                .map_err(|message| ("write-failed", message))?,
                             );
-                            device.save_at = Some(now + SAVE_DELAY);
+                            device.owe_save(now);
                         }
                     }
                     self.start_profile = None;

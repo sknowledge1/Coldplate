@@ -2488,9 +2488,13 @@ impl Service {
             let _ = self.session.tick(None, now);
             return;
         };
-        if let Err(error) = self.session.tick(Some(port), now) {
-            self.lose_device(&error);
-            return;
+        match self.session.tick(Some(port), now) {
+            Ok(events) if events.is_empty() => {}
+            Ok(events) => self.hub.broadcast(&events),
+            Err(error) => {
+                self.lose_device(&error);
+                return;
+            }
         }
         if now >= self.next_refresh {
             self.next_refresh = now + REFRESH_INTERVAL;

@@ -1,18 +1,35 @@
 use std::time::{Duration, Instant};
 
-use coldplate_device::octo::Error as DeviceError;
-use coldplate_ipc::Event;
-use coldplate_ipc::i18n::trf;
+use coldplate_device::octo::{Error as DeviceError, SAVE_DELAY};
+use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::{Event, hex};
 use coldplate_proto::octo::{Names, Settings};
 
-use super::{Port, Session};
+use super::{Device, Port, Session};
 
 const SAVE_SHOWN_WITHIN: Duration = Duration::from_secs(5);
+
+#[derive(Clone)]
+pub(super) struct Due {
+    at: Instant,
+    settings: Settings,
+    names: Names,
+}
 
 pub(super) struct Owed {
     settings: Settings,
     names: Names,
-    due: Instant,
+    due: Due,
+}
+
+impl Device {
+    pub(super) fn owe_save(&mut self, now: Instant) {
+        self.save_at = Some(Due {
+            at: now + SAVE_DELAY,
+            settings: self.settings.clone(),
+            names: self.names.clone(),
+        });
+    }
 }
 
 impl Session {
@@ -43,7 +60,11 @@ impl Session {
         }
     }
 
-    pub fn tick(&mut self, port: Option<&mut dyn Port>, now: Instant) -> Result<(), DeviceError> {
+    pub fn tick(
+        &mut self,
+        port: Option<&mut dyn Port>,
+        now: Instant,
+    ) -> Result<Vec<Event>, DeviceError> {
         if let Err(error) = self.state.save_if_due(now) {
             eprintln!("cannot keep the state: {error}");
         }
@@ -52,17 +73,21 @@ impl Session {
             && !self.alarms_pending()
             && let Some(device) = &mut self.device
             && !device.save_held
-            && device.save_at.is_some_and(|due| now >= due)
+            && let Some(due) = device.save_at.clone().filter(|due| now >= due.at)
         {
+            let found = (port.read_settings()?, port.read_names()?);
+            if found != (due.settings, due.names) {
+                return Ok(self.hold_changed_save(found));
+            }
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the save owed after the last write"
+                reason = "the save owed after the last write, once the OCTO still holds what was written"
             )]
             port.save()?;
             device.save_at = None;
             device.saved = device.written.back().map(|checksum| (now, *checksum));
         }
-        Ok(())
+        Ok(Vec::new())
     }
 
     pub fn save_now(&mut self, port: &mut dyn Port) -> Result<Vec<Event>, DeviceError> {
@@ -75,13 +100,46 @@ impl Session {
             && !self.alarms_pending()
             && let Some(device) = &mut self.device
             && !device.save_held
-            && device.save_at.is_some()
+            && let Some(due) = device.save_at.clone()
         {
-            #[expect(clippy::disallowed_methods, reason = "the save owed, made at once")]
+            let found = (port.read_settings()?, port.read_names()?);
+            if found != (due.settings, due.names) {
+                events.extend(self.hold_changed_save(found));
+                return Ok(events);
+            }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the save owed, made at once, once the OCTO still holds what was written"
+            )]
             port.save()?;
             device.save_at = None;
         }
         Ok(events)
+    }
+
+    fn hold_changed_save(&mut self, (settings, names): (Settings, Names)) -> Vec<Event> {
+        let Some(device) = self.device.as_mut() else {
+            return Vec::new();
+        };
+        device.save_at = None;
+        device.saved = None;
+        device.save_held = true;
+        device.told = None;
+        device.settings = settings;
+        device.names = names;
+        self.held_saves.insert(device.info.serial.clone());
+        let mut events = Self::settings_events(device);
+        events.push(Event::Names {
+            report: hex::encode(device.names.as_report()),
+        });
+        events.push(Event::OctoSaveHeld { held: true });
+        // i18n: a line of the event log; the System page is a page of the window
+        let line = tr(
+            "The OCTO no longer held the settings and names Coldplate wrote when their save was due, so Coldplate did not save. Check its settings and names, then retry the save on the System page or with coldplatectl retry-save.",
+        );
+        self.events
+            .note_as(coldplate_ipc::Category::Warning.name(), &line);
+        events
     }
 
     pub(super) fn watch_save(&mut self, shown: u16, now: Instant) {

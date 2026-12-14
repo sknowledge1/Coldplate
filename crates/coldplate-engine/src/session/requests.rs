@@ -4,7 +4,6 @@ use std::io;
 use std::ops::ControlFlow::{self, Break, Continue};
 use std::time::Instant;
 
-use coldplate_device::octo::SAVE_DELAY;
 use coldplate_ipc::i18n::{tr, trf, trn};
 use coldplate_ipc::logfile::{self, LogFile};
 use coldplate_ipc::play::{MQTT_TEST_TOPIC, is_id};
@@ -17,7 +16,7 @@ use coldplate_proto::octo::{MAX_NAME_LEN, NameSlot, Setting, SoftwareSensor};
 
 use super::scheduling::Chosen;
 use super::selection;
-use super::writes::NOT_FOR_A_DEVICE;
+use super::writes::{Keeping, NOT_FOR_A_DEVICE};
 use super::{
     EXPORT_THREAD, MOST_DEEDS, MOST_NAME_LEN, MOST_OF_A_KIND, MOST_VALUES, OctoBinding, Outcome,
     Port, Session, in_quotes, lend, name_ok, octo_changed_message,
@@ -1116,7 +1115,7 @@ impl Session {
         }
         let answer = match request {
             Request::SwitchProfile { profile, .. } if asked == Some(profile) => {
-                Self::load_profile(device, port, profile)
+                Self::load_profile(device, port, profile, Keeping::Needed)
             }
             request => self.handle_device_request(request, port),
         };
@@ -1129,7 +1128,7 @@ impl Session {
                 events.extend(answered);
                 let wrote = device.settings != before;
                 if wrote {
-                    device.save_at = Some(now + SAVE_DELAY);
+                    device.owe_save(now);
                 }
                 if let Some((profile, risks)) = warned.filter(|_| wrote) {
                     self.warn_profile_alarms(profile, &risks);

@@ -545,3 +545,72 @@ fn answers_without_the_question_shown_keep_their_bytes() {
         assert_eq!(serde_json::from_str::<Request>(bytes).unwrap(), request);
     }
 }
+
+#[test]
+fn a_restart_before_the_save_drops_it_and_the_restart_answer_is_written() {
+    let mut f = fixture();
+    let first = f.port.settings.clone();
+    handle(
+        &mut f,
+        Request::SetName {
+            slot: "fan7".into(),
+            name: "Pump".into(),
+        },
+    );
+    handle(&mut f, set("fan7.mode", 0));
+    handle(&mut f, set("fan7.power", 3000));
+    sample_report(&mut f, 1, &before_restart());
+    sample_report(&mut f, 2, &later(&before_restart(), 1, None));
+    f.port.settings = first;
+    let events = sample_change(&mut f, 3, &after_restart());
+    assert!(notice_in(&events).flatten().is_some());
+    assert!(f.session.take_reopen());
+    f.session.disconnected();
+    f.session.connected(&mut f.port, octo()).unwrap();
+    f.port.log.clear();
+    let events = f
+        .session
+        .tick(Some(&mut f.port), Instant::now() + SAVE_DELAY)
+        .unwrap();
+    assert!(events.is_empty(), "{events:?}");
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+    let outcome = handle(
+        &mut f,
+        Request::SwitchProfile {
+            profile: 1,
+            alarm_now: false,
+            put_back: None,
+        },
+    );
+    assert_eq!(outcome.reply, [Event::Done]);
+    assert_eq!(f.port.settings.get(Setting::PowerPreset(pump())), 3000);
+}
+
+#[test]
+fn a_save_is_not_sent_after_another_program_changed_the_settings() {
+    let mut f = fixture();
+    sample_report(&mut f, 1, &before_restart());
+    handle(&mut f, set("fan8.power", 4200));
+    let first = f.port.settings.clone();
+    handle(&mut f, set("fan8.power", 4300));
+    let second = f.port.settings.checksum();
+    let events = sample_report(&mut f, 2, &later(&before_restart(), 1, Some(second)));
+    assert_eq!(notice_in(&events), None);
+    f.port.settings = first.clone();
+    let events = sample_change(
+        &mut f,
+        3,
+        &later(&before_restart(), 2, Some(first.checksum())),
+    );
+    assert!(notice_in(&events).flatten().is_some());
+
+    assert_eq!(f.session.device.as_ref().unwrap().settings, first);
+    f.session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+        .unwrap();
+    assert!(
+        !f.port.log.iter().any(|op| op == "save"),
+        "unexpected command while the device change is unresolved: {:?}",
+        f.port.log
+    );
+}

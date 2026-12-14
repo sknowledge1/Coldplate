@@ -5,7 +5,6 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 pub use coldplate_device::octo::Error as DeviceError;
-use coldplate_device::octo::SAVE_DELAY;
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::i18n::{tr, trf, trn};
 use coldplate_ipc::play::is_id;
@@ -104,8 +103,9 @@ struct Device {
     profiles: ProfileStore,
     written: VecDeque<u16>,
     told: Option<Vec<PumpFloor>>,
-    save_at: Option<Instant>,
+    save_at: Option<saves::Due>,
     save_held: bool,
+    kept: PathBuf,
     saved: Option<(Instant, u16)>,
 }
 
