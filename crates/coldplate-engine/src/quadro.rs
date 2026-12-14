@@ -60,7 +60,11 @@ pub fn values(status: Option<&Status>) -> impl Iterator<Item = Option<i64>> {
                     fan.power_centiwatts,
                 ))
             }
-            Slot::Amplifier(_) | Slot::Virtual(_) | Slot::Aquabus(_) | Slot::Pump(_, _) => None,
+            Slot::Amplifier(_)
+            | Slot::Virtual(_)
+            | Slot::Aquabus(_)
+            | Slot::Pump(_, _)
+            | Slot::Aux(_) => None,
         }
     })
 }
@@ -199,6 +203,10 @@ impl Reader {
             Some(feed) => feed,
             None => self.feed.insert(Feed::claim(&self.found)?),
         };
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the service's one way to feed a QUADRO's software sensors"
+        )]
         feed.send(values)?;
         if empty {
             self.feed = None;

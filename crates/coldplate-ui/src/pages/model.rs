@@ -1168,6 +1168,31 @@ pub fn starter_leakshield(prefix: &str) -> Vec<Element> {
     elements
 }
 
+pub fn starter_ampinel(prefix: &str) -> Vec<Element> {
+    let mut elements = vec![
+        history_tile(10.0, &format!("{prefix}power"), SERIES[1]),
+        history_tile(410.0, &format!("{prefix}hotspot"), SERIES[2]),
+    ];
+    for (row, keys) in [
+        &["current", "voltage"][..],
+        &["channel1", "channel2", "channel3"],
+        &["channel4", "channel5", "channel6"],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        elements.extend(starter_values(
+            prefix,
+            keys,
+            800.0,
+            205.0 + row as f32 * 95.0,
+            85.0,
+            24.0,
+        ));
+    }
+    elements
+}
+
 pub const AQUAERO_ROWS: [&[&str]; 5] = [
     &["fan1/speed", "fan2/speed", "fan3/speed", "fan4/speed"],
     &["fan1/output", "fan2/output", "fan3/output", "fan4/output"],

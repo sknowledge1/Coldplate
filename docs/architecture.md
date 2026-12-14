@@ -29,9 +29,19 @@ pass those events on.
 A full queue blocks socket readers and returns busy to the web page.
 A lost reply leaves the change unconfirmed.
 
+The service records when it receives an OCTO edit, before waiting for
+queue space. A disconnect, a change of selection or a successful open cancels earlier edits,
+even if the serial and both reports match. This covers the socket, web
+page, Home Assistant commands, tray profile changes and hotkeys. Other
+controllers keep their own queues. Saves for edits already applied follow
+the rules below.
+
 | OCTO state | Service response |
 |---|---|
-| New hidraw node | Listen read-only. Require a status of at least 327 bytes and firmware ≥1000 before claiming bulk USB, querying firmware and reading settings. |
+| New hidraw node | Check the selected serial on HID interface 1. Listen read-only for a full running status. Check again on the writable handle before claiming bulk USB. Match the query before reading settings or restoring alarms. |
+| Several OCTOs | Follow the serial in `[service] octo` or the sole serial in the device history. Pin the verified choice before automatic writes. Retry a failed first save without interrupting cooling. Ambiguous history or unassigned settings need a choice. A new open needs a unique match. |
+| Changing OCTO | `remember-octo` checks the previous selection, connection number and a digest of computer settings that follow the OCTO. It needs a present controller and no open OCTO. It drops queued untargeted profile writes. `set-service` preserves the serial. A fixed start never replaces it. |
+| Identity changes | Close on a conflicting running status or a failed profile query. Check the USB paths again when reopening. |
 | Invalid status | Suspend sampling, edits and saves immediately. Release after three consecutive failures. Resume only on running firmware. |
 | Silence | Stop sending after 2.5 seconds. Notify after 7.5 seconds. |
 | Query reports firmware below 1000 | Wait for reconnect, changed firmware or a retry after one minute. Double successive delays up to 15 minutes. |
@@ -46,9 +56,19 @@ Check `hello` against the relevant `*_SINCE` constant before offering an operati
 
 Each JSON message occupies one line. Except for `subscribe`, requests get
 one `done` or `failed`. An accepted background read can deliver its result later.
+A hotkey press gets `failed` if any of its own actions failed. Successful actions still send their events.
 Match the client, serial, connection and query before using a reply.
 An oversized request (over 4 MiB) gets `failed` and closes the socket.
 Clients disconnect on events over 64 MiB.
+
+From protocol 48, each socket keeps its first live OCTO connection.
+Subscribing again refreshes the reports without changing the target.
+A socket opened offline can wait for its first OCTO. Each open and
+disconnect changes the connection number, even with the same serial.
+To accept a new target, send `use-octo` with the `connection` from the
+`device` event and the exact serial, or a null serial while offline.
+A mismatch blocks OCTO edits on that socket until a match or a new
+socket. Other controllers and subscriptions stay available.
 
 ## Writes to the device
 
@@ -63,6 +83,9 @@ per handle. Status and bulk transfers have separate timing.
 
 These delays follow the kernel driver, acm-quadro and rgb-studio.
 See the [device notes](devices/adding-a-device.md) for evidence and limits.
+
+In the service and `coldplatectl`, Clippy refuses each listed write outside
+places marked `#[expect]`; `clippy.toml` is the list.
 
 ### OCTO edits, profiles and backups
 
@@ -105,14 +128,17 @@ for edits, imports and undo.
 |---|---|
 | [QUADRO](devices/quadro-protocol.md) | Track names and settings separately. Either write clears both reviews for every client. Match firmware and profile too. JSON excludes names and preserves the aquabus address. Confirm moves between 28 and 29 separately. |
 | [aquaero](devices/aquaero-protocol.md) | Check all 12 assignments for controller edits. Confirm each affected local fan, including both groups on a move. Reject aquabus users. Recheck every byte even with a matching revision. Undo must reproduce the original report exactly. Curve temperature and power share one history. |
-| [D5 NEXT](devices/d5next-protocol.md) | Match firmware and power-up count. Block calibration, fan and lighting writes on alarm, missing coolant or a reached coolant limit. Confirm the fan connector. Pump control stays read-only. Undo preserves other groups. |
-| [farbwerk 360](devices/farbwerk360-protocol.md) | Review lighting or offsets separately. Check the report before writing and around the save. Undo requires the saved result. |
-| [high flow NEXT](devices/highflow-protocol.md) | Compare every byte after writing and around the save. Check alarm limits again on fresh readings. Monitoring changes check all enabled alarms and both flows. Confirm disconnected wiring for signal risks. JSON skips aquabus and USB current. Volume reset sends once without saving. |
+| [D5 NEXT](devices/d5next-protocol.md) | Match firmware and power-up count. Block calibration, alarm limit, fan and lighting writes on alarm, missing coolant or a reached coolant limit. Alarm limit writes also need the full alarm word before and after writing. A restore must match the undo files again before writing. The limit edit needs a `source` of `new`, `previous` or `original`. A `no-write` error means the worker refused before sending settings. Confirm the fan connector. Pump control stays read-only. Undo preserves other groups. |
+| [farbwerk 360](devices/farbwerk360-protocol.md) | Review lighting or offsets separately. Check the report before writing and around the save. Undo requires the saved result. The CLI and window use the same service requests for controller edits, reversible settings on one page and JSON page restores. A `set` outside those limits uses the device lock and rechecks the full report before writing. The service answers explicit settings requests during its start delay. |
+| [high flow NEXT](devices/highflow-protocol.md) | Compare every byte after writing and around the save. Check alarm limits again on fresh readings. Monitoring changes check all enabled alarms and both flows. Confirm disconnected wiring for signal risks. JSON skips aquabus and USB current. Volume reset sends once without saving. The CLI and window use the same service requests for JSON page restores, RGBpx effect copies, reversible name changes and reversible one-page `set` changes that leave alarms, their inputs and monitoring alone. Other CLI writes use the device lock. After waiting for the service, `set` rechecks the full report before a direct write. The service answers explicit requests during its start delay. |
 | [LEAKSHIELD](devices/leakshield-protocol.md) | Live feed only. Recheck revision and sources. A changed source identity stops the feed. A later status confirms it. Nothing persists. |
 
 For D5 NEXT, farbwerk 360 and high flow NEXT, rebuild one page of JSON
 changes against a fresh review. Check the serial, firmware, demo flag and
 checksum. A fresh review is needed for the next page.
+For farbwerk 360, check the pending pair before the last confirmed pair.
+Offer undo only when the firmware and whole current report match and the
+service can reverse the change exactly.
 For D5 NEXT and aquaero, a synced `.pending` pair records both reports
 before writing. Verification promotes it to `.bin`. Recovery checks the
 pair against current hardware.
@@ -200,6 +226,8 @@ Keep this and the preceding 604,800-sample week per output.
 once per second in wiring order. Cycles use the preceding sample.
 [Effects](../crates/coldplate-engine/src/effects.rs) separate system actions
 from simulation. Network deliveries report results asynchronously.
+A `run-action` request gets `failed` on refusal. A `done` reply confirms
+acceptance. The action can still fail later.
 
 ## Data logs and exports
 
@@ -217,11 +245,19 @@ See [export rules](automation-behaviour.md#automatic-exports).
 
 ## The desktop is asked, not assumed
 
-The service owns the tray and global shortcuts. Opening the window from
-the tray waits up to 20 ms for the activation token. The desktop may
-hand it over a moment after the click. The window starts a missing
-service once. Closing the window leaves it running. Safe mode persists
-disabled modules until individually restored. See [desktop pages](page-editing.md).
+The service owns the tray and global shortcuts. A hotkey keeps its
+portal id until its keys change. New hotkeys and new keys get fresh
+random ids so an old shortcut cannot run a new action. A hotkey that
+loads a device profile itself is saved only as stored, under its own id.
+It can lose that action, but no hotkey can gain, move or copy one. A
+save must keep any name or id that would run a direct device action
+pointing to the same hotkey as before.
+
+Opening the window from the tray waits up to 20 ms for the activation
+token. The desktop may hand it over a moment after the click. The window
+starts a missing service once. Closing the window leaves it running.
+Safe mode persists disabled modules until individually restored.
+See [desktop pages](page-editing.md).
 
 [Screen sharing](../crates/coldplate-engine/src/capture.rs) needs an explicit
 start. Profiles and imports cannot start it. Wayland asks through the portal.
@@ -235,13 +271,19 @@ named source must never silently select the microphone.
 [The controller](../crates/coldplate-ui/src/controller.rs) shows edits
 immediately. It merges later edits while one settings request is pending.
 Refusals restore the confirmed value and show the reason.
+When the OCTO changes, the window discards pending edits and rebuilds
+its editors so a focused field cannot submit a previous draft.
+It acknowledges the new connection in the same queue as edits.
+The window restores confirmed overrides on reconnect. It refuses global
+profile edits, manual actions and hotkeys until the first device report
+on a new socket. Requests for an old socket stay off the new one.
 On a 240 Hz 4K display, `--bench` measured 240 fps on Fans and 120 fps
 with eight copies of the sample dashboard.
 
 | Part | How |
 |---|---|
 | Zoom | [`apply_zoom`](../crates/coldplate-ui/src/controller/keys.rs) sets Slint's scale factor, then resends the visible window's size as a resize. Slint keeps the logical size on a scale change, so the window would grow or shrink. Zooming in stops where `SMALLEST_WINDOW` no longer fits. It copies the minimum size in `ui/app.slint`: change both together. |
-| First size | When the window opens, [placement](../crates/coldplate-ui/src/placement.rs) fits a window, or a maximised window's restore size, that is larger than the screen to 90% of it, then maximises it 300 ms later. The wait lets KWin see the fitted size drawn: it keeps the size it last saw drawn as the size to go back to. `PREFERRED_IN_APP_SLINT` copies the preferred size in `ui/app.slint`: change both together. |
+| First size | When the window opens, [placement](../crates/coldplate-ui/src/placement.rs) fits a window, or a maximised window's restore size, that is larger than the screen to 90% of it, then maximises it 300 ms later. KWin keeps the size from before maximising as the size to go back to. On Wayland, KWin learns a new size only when the window draws it, so the wait lets the fitted size be drawn first. On X11, KWin takes the new size as soon as it is asked. `PREFERRED_IN_APP_SLINT` copies the preferred size in `ui/app.slint`: change both together. |
 | Charts | `PlotPath` in `ui/widgets.slint` moves its view box in by half the stroke width. Slint draws a stroked path inside a box shrunk by the stroke's width; the view box undoes that. |
 | Rings | `RingElement` in `ui/elements.slint` caps the sweep at 359.9°. An arc cannot close on itself, so a full circle stops just short. |
 
@@ -282,8 +324,9 @@ updates separate totals in one batch.
 `Coldplate` under the user's Documents folder. An explicit `COLDPLATE_FOLDER`
 overrides it. Missing access to an established folder blocks startup.
 Flatpak without initial Documents access uses private storage.
-The Flatpak looks for autostart files in `~/.config/autostart`, not in
-the sandbox's own XDG folder, which the desktop does not read.
+The Flatpak asks the Background portal for login startup. The portal
+writes the entry in the host's `~/.config/autostart`. The desktop does not
+read the sandbox's own config folder.
 
 | Location | Contents |
 |---|---|

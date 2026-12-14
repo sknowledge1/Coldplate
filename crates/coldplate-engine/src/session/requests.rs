@@ -1,0 +1,1205 @@
+use std::collections::HashSet;
+use std::fs;
+use std::io;
+use std::ops::ControlFlow::{self, Break, Continue};
+use std::time::Instant;
+
+use coldplate_device::octo::SAVE_DELAY;
+use coldplate_ipc::i18n::{tr, trf, trn};
+use coldplate_ipc::logfile::{self, LogFile};
+use coldplate_ipc::play::{MQTT_TEST_TOPIC, is_id};
+use coldplate_ipc::values;
+use coldplate_ipc::{
+    AccountKind, Accounts, Action, AudioFilter, Deed, Event, Hotkey, OutputAction, Request,
+    SensorScaling, ServiceSettings, i18n,
+};
+use coldplate_proto::octo::{MAX_NAME_LEN, NameSlot, Setting, SoftwareSensor};
+
+use super::scheduling::Chosen;
+use super::{
+    EXPORT_THREAD, MOST_DEEDS, MOST_NAME_LEN, MOST_OF_A_KIND, MOST_VALUES, OctoBinding, Outcome,
+    Port, Session, in_quotes, lend, name_ok, octo_changed_message,
+};
+use crate::datalog::LogFiles;
+use crate::effects::{Errand, Mail, Message};
+use crate::logread::Read;
+
+impl Session {
+    fn test_account(&mut self, kind: AccountKind, name: &str) -> Outcome {
+        let errand = Errand::Test(kind, name.to_string());
+        match kind {
+            AccountKind::Mail => {
+                let Some(account) = self.config.accounts.mail.iter().find(|a| a.name == name)
+                else {
+                    // i18n: {0} is the name of an account
+                    return Outcome::failed(trf(
+                        "There is no e-mail account {0}.",
+                        &[&in_quotes(name)],
+                    ));
+                };
+                let mail = Mail {
+                    to: account.address().to_string(),
+                    to_name: account.name_shown().to_string(),
+                    // i18n: the subject of the test e-mail of an account; {0} is the name of the account
+                    subject: trf("Coldplate e-mail test, {0}", &[&account.name]),
+                    // i18n: all the test e-mail of an account says
+                    text: tr("E-mail test."),
+                };
+                self.doer.mail(account, &mail, errand);
+            }
+            AccountKind::Mqtt => {
+                let Some(account) = self.config.accounts.mqtt.iter().find(|a| a.name == name)
+                else {
+                    // i18n: {0} is the name of an account
+                    return Outcome::failed(trf(
+                        "There is no MQTT account {0}.",
+                        &[&in_quotes(name)],
+                    ));
+                };
+                let message = Message {
+                    topic: MQTT_TEST_TOPIC.to_string(),
+                    payload: format!("Account Test, {}", account.name),
+                    retain: false,
+                };
+                self.doer.mqtt(account, &message, errand);
+            }
+        }
+        Outcome::done(Vec::new())
+    }
+
+    fn set_actions(&mut self, actions: Vec<OutputAction>) -> Outcome {
+        if actions.len() > MOST_OF_A_KIND {
+            return Outcome::failed(trn(
+                "There can be at most {n} output action.",
+                "There can be at most {n} output actions.",
+                MOST_OF_A_KIND,
+                &[],
+            ));
+        }
+        for action in &actions {
+            if !name_ok(&action.name) {
+                return Outcome::failed(trn(
+                    "An output action needs a name of at most {n} character.",
+                    "An output action needs a name of at most {n} characters.",
+                    MOST_NAME_LEN,
+                    &[],
+                ));
+            }
+            if let Some(problem) = action.graph.problem() {
+                // i18n: {0} is the name of a thing, {1} what is wrong with it
+                return Outcome::failed(trf("{0}: {1}", &[&in_quotes(&action.name), &problem]));
+            }
+            let short = |texts: &[&String]| texts.iter().all(|text| text.len() <= 2000);
+            let data_ok = |data: &Vec<String>| {
+                data.len() <= coldplate_ipc::play::MOST_DATA
+                    && data.iter().all(|id| id.len() <= 300)
+            };
+            let unit_ok = |unit: &str| {
+                unit.len() <= 256
+                    && !unit.starts_with('-')
+                    && unit
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || ":-_.@\\".contains(c))
+            };
+            let action_ok = match &action.action {
+                Action::None => true,
+                Action::SwitchProfile { profile } => self.config.play.profiles.has(*profile),
+                Action::RunCommand { command } => short(&[command]),
+                Action::StartUnit { unit } => unit_ok(unit),
+                Action::Sound { sound } => short(&[sound]),
+                Action::Popup {
+                    title,
+                    text,
+                    seconds,
+                    sound,
+                } => short(&[title, text, sound]) && *seconds <= 86_400,
+                Action::Notification {
+                    title,
+                    text,
+                    seconds,
+                    sound,
+                } => short(&[title, text, sound]) && *seconds <= 86_400,
+                Action::Log { text } | Action::Journal { text } => short(&[text]),
+                Action::SetInput {
+                    input,
+                    value,
+                    control,
+                } => short(&[input, control]) && value.is_finite(),
+                Action::Computer { .. } => true,
+                Action::Email {
+                    account,
+                    to,
+                    to_name,
+                    subject,
+                    text,
+                    data,
+                } => short(&[account, to, to_name, subject, text]) && data_ok(data),
+                Action::Mqtt {
+                    account,
+                    topic,
+                    payload,
+                    data,
+                    ..
+                } => short(&[account, topic, payload]) && data_ok(data),
+            };
+            let times_ok =
+                action.delay <= 86_400 && action.limit <= 86_400 && action.repeat <= 86_400;
+            if !action_ok || !times_ok {
+                // i18n: {0} is the name of what is not set up sensibly
+                return Outcome::failed(trf(
+                    "{0} is not set up sensibly.",
+                    &[&in_quotes(&action.name)],
+                ));
+            }
+        }
+        let mut changed = self.config.clone();
+        changed.play.actions = actions;
+        match self.commit_play(changed) {
+            Ok(()) => Outcome::done(vec![self.actions_event()]),
+            Err(message) => Outcome::failed(message),
+        }
+    }
+
+    fn set_hotkeys(&mut self, mut hotkeys: Vec<Hotkey>) -> Outcome {
+        let hotkeys_ok = hotkeys.len() <= MOST_OF_A_KIND
+            && hotkeys.iter().all(|hotkey| {
+                name_ok(&hotkey.name)
+                    && hotkey.keys.len() <= 60
+                    && (hotkey.id.is_empty() || is_id(&hotkey.id))
+                    && hotkey.actions.len() <= MOST_DEEDS
+                    && hotkey.actions.iter().all(|deed| {
+                        matches!(deed, Deed::DeviceProfile { .. })
+                            || Self::deed_ok(deed, &self.config.play.profiles, true)
+                    })
+            });
+        if !hotkeys_ok {
+            return Outcome::failed(tr("The hotkeys are not set up sensibly."));
+        }
+        let stored = &self.config.play.hotkeys;
+        crate::hotkeys::renew_ids(&mut hotkeys, stored);
+        if hotkeys
+            .iter()
+            .any(|hotkey| hotkey.loads_device_profile() && !stored.contains(hotkey))
+        {
+            // i18n: refused when a hotkey from an old settings file that loads a device profile itself is changed or copied, or such an action is added
+            return Outcome::failed(tr(
+                "A hotkey cannot be given a device profile action. To change a hotkey that has one, \
+                 remove that action first.",
+            ));
+        }
+        for key in &hotkeys {
+            if stored
+                .iter()
+                .any(|old| old.id == key.id && old.name == key.name)
+            {
+                continue;
+            }
+            if hotkeys.iter().any(|direct| {
+                direct.loads_device_profile() && (key.name == direct.name || key.name == direct.id)
+            }) {
+                // i18n: {0} is a name that would call an old hotkey by name or by id
+                return Outcome::failed(trf(
+                    "The name {0} would run a hotkey that loads a device profile. Choose another name.",
+                    &[&in_quotes(&key.name)],
+                ));
+            }
+        }
+        let reaches = |list: &[Hotkey], direct: &Hotkey| {
+            crate::hotkeys::answering(list, &direct.name).is_some_and(|at| list[at].id == direct.id)
+        };
+        if let Some(direct) = hotkeys.iter().find(|direct| {
+            direct.loads_device_profile() && reaches(&hotkeys, direct) && !reaches(stored, direct)
+        }) {
+            // i18n: {0} is the name of a hotkey from an old settings file that loads a device profile itself; refused when removing, renaming or moving another hotkey would make that name run it
+            return Outcome::failed(trf(
+                "After this change, the name {0} would run a hotkey that loads a device profile. \
+                 Remove that hotkey or its device profile action first.",
+                &[&in_quotes(&direct.name)],
+            ));
+        }
+        let mut changed = self.config.clone();
+        changed.play.hotkeys = hotkeys;
+        match self.commit(changed) {
+            Ok(_) => {
+                self.hotkeys_bound = false;
+                Outcome::done(vec![self.hotkeys_event()])
+            }
+            Err(message) => Outcome::failed(message),
+        }
+    }
+
+    fn set_service(&mut self, mut settings: ServiceSettings) -> Outcome {
+        settings.octo.clone_from(&self.config.service.octo);
+        if !i18n::languages()
+            .iter()
+            .any(|language| language.code == settings.language)
+        {
+            settings.language.clear();
+        }
+        settings.start_delay = settings.start_delay.min(coldplate_ipc::MOST_START_DELAY);
+        settings.wake_hold = settings.wake_hold.min(coldplate_ipc::MOST_WAKE_HOLD);
+        if settings.web.port < coldplate_ipc::LOWEST_WEB_PORT {
+            // i18n: {0} and {1} are the lowest and the highest port number
+            return Outcome::failed(trf(
+                "The port has to be between {0} and {1}.",
+                &[&coldplate_ipc::LOWEST_WEB_PORT, &u16::MAX],
+            ));
+        }
+        let web_changed = settings.web != self.config.service.web;
+        let filters = &mut settings.audio.filters;
+        let ids: HashSet<u32> = filters.iter().map(|filter| filter.id).collect();
+        if filters.len() > MOST_OF_A_KIND
+            || ids.len() != filters.len()
+            || filters.iter().any(|filter| !name_ok(&filter.name))
+        {
+            return Outcome::failed(tr("The audio filters are not set up sensibly."));
+        }
+        filters.iter_mut().for_each(AudioFilter::tidy);
+        let monitor_changed = settings.monitor != self.config.service.monitor
+            || settings.audio != self.config.service.audio;
+        let maintenance_changed = settings.maintenance != self.config.service.maintenance;
+        let (before, after) = (self.config.service.running(), settings.running());
+        let language_changed = settings.language != self.config.service.language;
+        let mut changed = self.config.clone();
+        changed.service = settings;
+        if changed.service.safe_mode
+            && let Some(entry) = self
+                .mark
+                .as_ref()
+                .and_then(|mark| changed.accounts.home_assistant.get_mut(mark))
+        {
+            entry.access.control = false;
+            entry.access.values = false;
+        }
+        if let Err(message) = self.commit(changed) {
+            return Outcome::failed(message);
+        }
+        self.events.set_on(self.config.service.log_service);
+        self.outputs.set_on(self.config.service.log_outputs);
+        if language_changed {
+            i18n::set_language(i18n::language_for(&self.config.service.language));
+        }
+        self.rediscover |= monitor_changed || language_changed;
+        if maintenance_changed {
+            self.events.note(&if self.config.service.maintenance {
+                tr("Maintenance mode switched on: the automation is left alone.")
+            } else {
+                tr("Maintenance mode switched off. Output actions do nothing for another minute.")
+            });
+            self.hold_from_next = !self.config.service.maintenance;
+            if self.config.service.maintenance {
+                self.hold_until = None;
+            }
+        }
+        if after.inputs && !before.inputs {
+            self.input_values = Self::starting_inputs(&self.config.play.inputs, &self.state);
+        }
+        if after.virtual_sensors && !before.virtual_sensors {
+            self.runtime.restart_sensors(&self.config.play);
+        }
+        if after.outputs && !before.outputs {
+            self.runtime.restart_actions(&self.config.play);
+        }
+        let mut events = vec![self.service_event()];
+        if web_changed {
+            if !self.config.service.web.on {
+                self.web_shown = (Vec::new(), None);
+            }
+            events.push(self.web_event());
+        }
+        Outcome::done(events)
+    }
+
+    fn set_accounts(&mut self, accounts: Accounts) -> Outcome {
+        let text_ok = |text: &String| text.len() <= 300;
+        let accounts_ok = accounts.mail.len() <= 16
+            && accounts.mqtt.len() <= 16
+            && accounts.mail.iter().all(|account| {
+                name_ok(&account.name)
+                    && [
+                        &account.server,
+                        &account.user,
+                        &account.password,
+                        &account.from,
+                        &account.sender_name,
+                    ]
+                    .into_iter()
+                    .all(text_ok)
+            })
+            && accounts.mqtt.iter().all(|account| {
+                name_ok(&account.name)
+                    && [&account.server, &account.user, &account.password]
+                        .into_iter()
+                        .all(text_ok)
+            });
+        if !accounts_ok {
+            return Outcome::failed(tr("The accounts are not set up sensibly."));
+        }
+        let mut changed = self.config.clone();
+        changed.accounts = accounts.keeping_passwords_of(&self.config.accounts);
+        match self.commit(changed) {
+            Ok(_) => Outcome::done(vec![self.accounts_event()]),
+            Err(message) => Outcome::failed(message),
+        }
+    }
+
+    fn set_description(&mut self, description: String) -> Outcome {
+        let Some(device) = &self.device else {
+            return Outcome::failed(tr("No OCTO is connected."));
+        };
+        let serial = device.info.serial.clone();
+        let mut changed = self.config.clone();
+        if description.is_empty() {
+            changed.descriptions.remove(&serial);
+        } else {
+            changed.descriptions.insert(serial, description);
+        }
+        if let Err(message) = self.commit(changed) {
+            return Outcome::failed(message);
+        }
+        Outcome::done(self.description_event().into_iter().collect())
+    }
+
+    fn set_software_scaling(&mut self, sensor: u8, scaling: SensorScaling) -> Outcome {
+        let Some(sensor) = SoftwareSensor::from_number(usize::from(sensor)) else {
+            return Outcome::failed(trf("There is no software sensor {0}.", &[&sensor]));
+        };
+        if !scaling.scale.is_finite() || !scaling.offset.is_finite() {
+            return Outcome::failed(tr("The scale and the offset have to be numbers."));
+        }
+        if self.config.software_sensors[sensor.index()].is_none() {
+            return Outcome::failed(tr(
+                "Choose what feeds the software sensor before its multiplier and offset.",
+            ));
+        }
+        let mut changed = self.config.clone();
+        changed.software_scaling[sensor.index()] = scaling;
+        if let Err(message) = self.commit(changed) {
+            return Outcome::failed(message);
+        }
+        Outcome::done(vec![self.software_sensors_event()])
+    }
+
+    pub fn handle(
+        &mut self,
+        request: Request,
+        port: Option<&mut dyn Port>,
+        now: Instant,
+    ) -> Outcome {
+        self.handle_from(0, request, port, None, now)
+    }
+
+    fn targets_octo(&self, request: &Request) -> bool {
+        match request {
+            Request::SetSpeedScale { key, .. } => key.starts_with("octo/"),
+            Request::RunAction { index } => self
+                .config
+                .play
+                .actions
+                .get(*index as usize)
+                .is_some_and(|action| matches!(action.action, Action::SwitchProfile { .. })),
+            Request::SetSettings { .. }
+            | Request::ApplyOcto { .. }
+            | Request::WriteSettings { .. }
+            | Request::SetName { .. }
+            | Request::SetSoftwareSensor { .. }
+            | Request::SetSoftwareSensorScale { .. }
+            | Request::SetDeviceDescription { .. }
+            | Request::SaveProfile { .. }
+            | Request::SwitchProfile { .. }
+            | Request::RenameProfile { .. }
+            | Request::CopyFanToProfiles { .. }
+            | Request::SetGlobalProfiles { .. }
+            | Request::RemoveGlobalProfile { .. }
+            | Request::SwitchGlobalProfile { .. }
+            | Request::PressHotkey { .. }
+            | Request::MarkPump { .. }
+            | Request::KeepDeviceSettings
+            | Request::ReadState
+            | Request::ConfirmState { .. }
+            | Request::ResolveAlarm { .. }
+            | Request::ForgetAlarms { .. }
+            | Request::SetOverride { .. }
+            | Request::SetStripOverride { .. }
+            | Request::LinkStripOverride { .. }
+            | Request::LinkOverride { .. }
+            | Request::SetScreenArea { .. }
+            | Request::ShareScreen { .. }
+            | Request::SetSoundSource { .. }
+            | Request::SetSoundInput { .. } => true,
+            _ => false,
+        }
+    }
+
+    fn first_octo(&mut self, client: u64) -> &OctoBinding {
+        self.octo_clients
+            .entry(client)
+            .or_insert(if self.device.is_some() {
+                OctoBinding::Seen(self.octo_connection)
+            } else {
+                OctoBinding::Waiting
+            })
+    }
+
+    fn use_octo(&mut self, client: u64, connection: u64, serial: Option<&str>) -> Outcome {
+        let current = self
+            .device
+            .as_ref()
+            .map(|device| device.info.serial.as_str());
+        if connection != self.octo_connection || serial != current {
+            if client != 0 {
+                self.octo_clients.insert(client, OctoBinding::Refused);
+            }
+            return Outcome::failed(Self::other_octo());
+        }
+        if client != 0 {
+            self.octo_clients
+                .insert(client, OctoBinding::Seen(connection));
+        }
+        Outcome::done(Vec::new())
+    }
+
+    pub fn handle_from(
+        &mut self,
+        client: u64,
+        request: Request,
+        port: Option<&mut dyn Port>,
+        queued: Option<Instant>,
+        now: Instant,
+    ) -> Outcome {
+        if self.targets_octo(&request) {
+            if queued.is_some_and(|at| self.octo_changed_since(at)) {
+                let message = octo_changed_message();
+                if client == 0 {
+                    self.note(&message);
+                }
+                return Outcome::failed(message);
+            }
+            if client != 0 {
+                let current = self.octo_connection;
+                match self.first_octo(client) {
+                    OctoBinding::Waiting => {}
+                    OctoBinding::Seen(connection) if *connection == current => {}
+                    _ => return Outcome::failed(Self::other_octo()),
+                }
+            }
+        }
+        let before = self.profile_status();
+        let mut outcome = self.answer_request(client, request, port, now);
+        if let Some(event) = self.stop_unused_screen() {
+            outcome.broadcast.push(event);
+        }
+        self.tell_profile_status(before, &mut outcome.broadcast);
+        if !self.has_device()
+            && outcome.broadcast.iter().any(|e| {
+                matches!(
+                    e,
+                    Event::Overrides { .. }
+                        | Event::SoftwareSensors { .. }
+                        | Event::GlobalProfiles { .. }
+                        | Event::Hotkeys { .. }
+                )
+            })
+            && !outcome
+                .broadcast
+                .iter()
+                .any(|e| matches!(e, Event::Service { .. }))
+        {
+            outcome.broadcast.push(self.service_event());
+        }
+        outcome
+    }
+
+    fn answer_request(
+        &mut self,
+        client: u64,
+        request: Request,
+        port: Option<&mut dyn Port>,
+        now: Instant,
+    ) -> Outcome {
+        let held = port.is_some() && self.listening.pending();
+        let mut port = port.filter(|_| !held);
+        match self.answer_families(client, request, &mut port, held, now) {
+            Break(outcome) => outcome,
+            Continue(request) => self.answer_device_writes(request, port, held, now),
+        }
+    }
+
+    fn answer_families(
+        &mut self,
+        client: u64,
+        request: Request,
+        port: &mut Option<&mut dyn Port>,
+        held: bool,
+        now: Instant,
+    ) -> ControlFlow<Outcome, Request> {
+        let request = self.answer_service(client, request, now)?;
+        let request = Self::answer_other_devices(request)?;
+        let request = self.answer_home_assistant(request, now)?;
+        let request = self.answer_software_sensors(request, lend(port), now)?;
+        let request = self.answer_profiles(request, now)?;
+        let request = self.answer_automation(request, lend(port), now)?;
+        let request = self.answer_global_profiles(request, lend(port), now)?;
+        let request = self.answer_overrides(request)?;
+        let request = self.answer_alarms(request, lend(port), held, now)?;
+        let request = self.answer_screen_and_sound(request)?;
+        let request = self.answer_accounts_and_exports(request)?;
+        self.answer_data_logs(client, request)
+    }
+
+    fn answer_service(
+        &mut self,
+        client: u64,
+        request: Request,
+        now: Instant,
+    ) -> ControlFlow<Outcome, Request> {
+        Break(match request {
+            Request::Subscribe => {
+                if client != 0 {
+                    self.first_octo(client);
+                }
+                Outcome {
+                    broadcast: Vec::new(),
+                    reply: self.snapshot(),
+                }
+            }
+            Request::UseOcto { connection, serial } => {
+                self.use_octo(client, connection, serial.as_deref())
+            }
+            Request::Quit => {
+                self.quit = true;
+                Outcome::done(Vec::new())
+            }
+            Request::SetIcon { .. } => Outcome::done(Vec::new()),
+            Request::SetPageValues { pages } => {
+                if self.page_values.get(&client) != Some(&pages) {
+                    self.page_values.insert(client, pages);
+                    self.rediscover |= self.old_scale_listing_changes();
+                    self.note_old_scale_uses();
+                }
+                let mut reply = vec![Event::Done];
+                if !self.rediscover {
+                    reply.push(Event::HostSensors {
+                        sensors: self.host_sensors.clone(),
+                    });
+                }
+                Outcome {
+                    broadcast: Vec::new(),
+                    reply,
+                }
+            }
+            Request::NewWebPassword => self.new_web_password(),
+            Request::SetDeviceDescription { description } => self.set_description(description),
+            Request::RememberOcto {
+                serial,
+                replacing,
+                connection,
+                review,
+            } => self.remember_octo(
+                serial,
+                replacing.as_deref(),
+                connection,
+                review.as_deref(),
+                now,
+            ),
+            Request::SetService { settings } => self.set_service(settings),
+            Request::SetSpeedScale { key, action } => self.set_speed_scale(key, action),
+            Request::MarkPump { fan, pump } => self.mark_pump(fan, pump),
+            request => return Continue(request),
+        })
+    }
+
+    fn answer_other_devices(request: Request) -> ControlFlow<Outcome, Request> {
+        Break(match request {
+            Request::SetLeakshieldFeed { .. } => Outcome::failed(tr("No LEAKSHIELD is available.")),
+            Request::ReadAquaeroSettings { .. }
+            | Request::SetAquaeroMode { .. }
+            | Request::SetAquaeroAssignment { .. }
+            | Request::SetAquaeroSharedAssignment { .. }
+            | Request::SetAquaeroPreset { .. }
+            | Request::SetAquaeroSharedPreset { .. }
+            | Request::SetAquaeroSharedTarget { .. }
+            | Request::SetAquaeroTarget { .. }
+            | Request::SetAquaeroSharedPoint { .. }
+            | Request::SetAquaeroSharedPointTemperature { .. }
+            | Request::SetAquaeroPointTemperature { .. }
+            | Request::SetAquaeroPoint { .. } => Outcome::failed(tr("No aquaero is available.")),
+            Request::ReadD5NextSettings { .. }
+            | Request::CalibrateD5Next { .. }
+            | Request::SetD5NextAlarmLimit { .. }
+            | Request::SetD5NextLighting { .. }
+            | Request::SetD5NextFan { .. } => Outcome::failed(tr("No D5 NEXT is available.")),
+            Request::Farbwerk360Settings { .. } => {
+                Outcome::failed(tr("No farbwerk 360 is available."))
+            }
+            Request::HighFlowSettings { .. } | Request::HighFlowVolume { .. } => {
+                Outcome::failed(tr("No high flow NEXT is available."))
+            }
+            Request::ReadQuadroSettings { .. }
+            | Request::ApplyQuadroSettings { .. }
+            | Request::ReadQuadroNames { .. }
+            | Request::ApplyQuadroNames { .. } => Outcome::failed(tr("No QUADRO is available.")),
+            request => return Continue(request),
+        })
+    }
+
+    fn answer_home_assistant(
+        &mut self,
+        request: Request,
+        now: Instant,
+    ) -> ControlFlow<Outcome, Request> {
+        Break(match request {
+            Request::SetHomeAssistant { settings } => self.set_home_assistant(settings),
+            Request::MakeWaterDifference { room, water } => {
+                self.make_water_difference(&room, water)
+            }
+            Request::SupplyHomeAssistantValue { id, reading } => {
+                self.supply_reading(id, reading, now)
+            }
+            Request::ResetHomeAssistantInput { id } => self.reset_remote_input(&id),
+            Request::NewHomeAssistantKey => self.new_home_assistant_key(),
+            Request::HomeAssistantPairing => self.home_assistant_pairing(),
+            request => return Continue(request),
+        })
+    }
+
+    fn answer_software_sensors(
+        &mut self,
+        request: Request,
+        port: Option<&mut dyn Port>,
+        now: Instant,
+    ) -> ControlFlow<Outcome, Request> {
+        Break(match request {
+            Request::SetQuadroFeeds {
+                target,
+                before,
+                after,
+            } => self.set_quadro_feeds(target, before, after),
+            Request::SetSoftwareSensor { sensor, source } => {
+                self.set_software_sensor(sensor, source, port, now)
+            }
+            Request::SetSoftwareSensorScale {
+                sensor,
+                scale,
+                offset,
+            } => self.set_software_scaling(sensor, SensorScaling { scale, offset }),
+            request => return Continue(request),
+        })
+    }
+
+    fn answer_profiles(&mut self, request: Request, now: Instant) -> ControlFlow<Outcome, Request> {
+        Break(match request {
+            Request::RenameProfile { profile, name } => {
+                let Some(device) = self.device.as_ref() else {
+                    return Break(Outcome::failed(tr("No device is connected.")));
+                };
+                if let Err(message) = Self::check_profile(profile) {
+                    return Break(Outcome::failed(message));
+                }
+                match device.profiles.rename(profile, &name) {
+                    Ok(()) => Outcome::done(vec![Self::profiles_event(device)]),
+                    Err(error) => Outcome::failed(trf("Cannot save the profile: {0}", &[&error])),
+                }
+            }
+            Request::CopyFanToProfiles { .. } if self.alarms_pending() => {
+                Outcome::failed(self.alarm_blocked())
+            }
+            Request::CopyFanToProfiles { fan, confirmed } => self.copy_fan(fan, confirmed),
+            Request::KeepDeviceSettings => {
+                if let Err(message) = self.remote_settings(None, None) {
+                    return Break(Outcome::failed(message));
+                }
+                if self.device.is_none() {
+                    return Break(Outcome::failed(tr("No OCTO is connected.")));
+                }
+                if self.changed_notice().is_some() {
+                    // i18n: a line of the event log
+                    self.events.note(&tr(
+                        "The OCTO keeps the settings it has, at the user's word.",
+                    ));
+                    self.cancel_device_profile();
+                }
+                Outcome::done(self.set_changed_notice(None, now))
+            }
+            request => return Continue(request),
+        })
+    }
+
+    fn answer_automation(
+        &mut self,
+        request: Request,
+        port: Option<&mut dyn Port>,
+        now: Instant,
+    ) -> ControlFlow<Outcome, Request> {
+        Break(match request {
+            Request::SetInputs { inputs } => self.set_inputs(inputs),
+            Request::SetInput { id, value } => match self.set_input(&id, value, now) {
+                Ok(()) => Outcome::done(Vec::new()),
+                Err(message) => Outcome::failed(message),
+            },
+            Request::PressControl { input, control } => {
+                match self.press_control(&input, &control, now) {
+                    Ok(()) => Outcome::done(Vec::new()),
+                    Err(message) => Outcome::failed(message),
+                }
+            }
+            Request::SetVirtualSensors { sensors } => self.set_virtual_sensors(sensors),
+            Request::SetActions { actions } => self.set_actions(actions),
+            Request::PlaySound { sound } => {
+                if crate::sounds::NAMES.contains(&crate::sounds::current(&sound)) {
+                    self.doer.sound(&sound);
+                    Outcome::done(Vec::new())
+                } else {
+                    Outcome::failed(tr("There is no such sound."))
+                }
+            }
+            Request::RunAction { index } => {
+                let index = index as usize;
+                if index >= self.config.play.actions.len() {
+                    return Break(Outcome::failed(tr("There is no such output action.")));
+                }
+                if !self.running().outputs {
+                    return Break(Outcome::failed(tr("The output actions are switched off.")));
+                }
+                let time = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |since| since.as_secs());
+                self.runtime.ran(index, time);
+                let (mut events, refused) = self.run_action(index, 1.0, time, port, now);
+                events.push(self.actions_event());
+                match refused {
+                    None => Outcome::done(events),
+                    Some(message) => Outcome {
+                        broadcast: events,
+                        ..Outcome::failed(message)
+                    },
+                }
+            }
+            Request::TestBlock {
+                sensor,
+                action,
+                block,
+            } => {
+                let action = action.map(|index| index as usize);
+                if self
+                    .runtime
+                    .test(&self.config.play, sensor.as_deref(), action, block)
+                {
+                    Outcome::done(Vec::new())
+                } else {
+                    Outcome::failed(tr("There is no such data source block."))
+                }
+            }
+            request => return Continue(request),
+        })
+    }
+
+    fn answer_global_profiles(
+        &mut self,
+        request: Request,
+        port: Option<&mut dyn Port>,
+        now: Instant,
+    ) -> ControlFlow<Outcome, Request> {
+        Break(match request {
+            Request::SetGlobalProfiles { profiles } => self.set_global_profiles(profiles),
+            Request::SwitchGlobalProfile { profile, again } => {
+                let chosen = if again { Chosen::Again } else { Chosen::Hand };
+                match self.switch_global(profile, chosen, port, now) {
+                    Ok(events) => Outcome::done(events),
+                    Err(message) => Outcome::failed(message),
+                }
+            }
+            Request::RemoveGlobalProfile { profile } => self.remove_global_profile(profile, now),
+            Request::SetHotkeys { hotkeys } => self.set_hotkeys(hotkeys),
+            Request::PressHotkey { hotkey } => self.press_hotkey(&hotkey, port, now),
+            Request::BindHotkeys => {
+                if self.config.play.hotkeys.is_empty() {
+                    Outcome::failed(tr("There are no hotkeys to ask the desktop for."))
+                } else {
+                    Outcome::done(Vec::new())
+                }
+            }
+            request => return Continue(request),
+        })
+    }
+
+    fn answer_overrides(&mut self, request: Request) -> ControlFlow<Outcome, Request> {
+        Break(match request {
+            Request::SetOverride { fan, settings } => self.set_override(fan, settings),
+            Request::SetStripOverride { strip, settings } => {
+                self.set_strip_override(strip, settings)
+            }
+            Request::LinkStripOverride { strip } => self.link_strip_override(strip),
+            Request::LinkOverride {
+                fan,
+                input_offset,
+                output_offset,
+                output_scale,
+            } => self.link_override(fan, [input_offset, output_offset, output_scale]),
+            request => return Continue(request),
+        })
+    }
+
+    fn answer_alarms(
+        &mut self,
+        request: Request,
+        port: Option<&mut dyn Port>,
+        held: bool,
+        now: Instant,
+    ) -> ControlFlow<Outcome, Request> {
+        Break(match request {
+            Request::ReadState => self.recover_state(None, port),
+            Request::ConfirmState { recovery } => self.recover_state(Some(recovery), port),
+            Request::ResolveAlarm {
+                recovery,
+                switch_on,
+            } => self.resolve_alarm(port, recovery, switch_on),
+            Request::ForgetAlarms { alarms, confirmed } => {
+                self.forget_alarms(alarms, confirmed, port, held, now)
+            }
+            request => return Continue(request),
+        })
+    }
+
+    fn answer_screen_and_sound(&mut self, request: Request) -> ControlFlow<Outcome, Request> {
+        Break(match request {
+            Request::SetScreenArea { led, area } => self.set_screen_area(led, area),
+            Request::ShareScreen { on } => self.share_screen(on),
+            Request::SetSoundSource { led, source } => self.set_sound_source(led, 0, source),
+            Request::SetSoundInput { led, slot, source } => {
+                self.set_sound_source(led, slot, source)
+            }
+            request => return Continue(request),
+        })
+    }
+
+    fn answer_accounts_and_exports(&mut self, request: Request) -> ControlFlow<Outcome, Request> {
+        Break(match request {
+            Request::SetAccounts { accounts } => self.set_accounts(accounts),
+            Request::TestAccount { kind, name } => self.test_account(kind, &name),
+            Request::ExportLogData {
+                log,
+                value,
+                from,
+                to,
+                path,
+                format,
+                name,
+                unit,
+                factor,
+                offset,
+            } => {
+                if !self.logs.contains(&log) {
+                    return Break(Outcome::failed(tr("There is no such data log.")));
+                };
+                if to < from {
+                    return Break(Outcome::failed(tr("That is not a stretch of the log.")));
+                }
+                if !path.is_absolute() {
+                    return Break(Outcome::failed(trf(
+                        "Cannot write {0}: {1}",
+                        &[
+                            &path.display(),
+                            &tr("the path is not a full one, beginning with /"),
+                        ],
+                    )));
+                }
+                if self.exporting.len() >= 2
+                    || self.automatic.writing(&path)
+                    || self.exporting.iter().any(|(writing, _)| writing == &path)
+                {
+                    return Break(Outcome::failed(tr(
+                        "An export is already writing this file or two exports are running. Try again when one finishes.",
+                    )));
+                }
+                let files = match self.logs.read(&log) {
+                    Ok(files) => files,
+                    Err(message) => return Break(Outcome::failed(message)),
+                };
+                let file = Exported {
+                    name: if name.is_empty() { value.clone() } else { name },
+                    log,
+                    value,
+                    unit,
+                    scale: (factor, offset),
+                };
+                let written = path.clone();
+                let thread = std::thread::Builder::new()
+                    .name(EXPORT_THREAD.into())
+                    .spawn(move || {
+                        let files = files
+                            .recv()
+                            .map_err(|_| io::Error::other(crate::storage::stopped()))?;
+                        file.write(&files, from, to, &written, format)
+                    });
+                match thread {
+                    Ok(thread) => {
+                        self.exporting.push((path, thread));
+                        Outcome::done(Vec::new())
+                    }
+                    Err(error) => Outcome::failed(trf(
+                        "Cannot write {0}: {1}",
+                        &[&crate::portal::outside(&path).display(), &error],
+                    )),
+                }
+            }
+            Request::SetExports { exports } => self.set_exports(exports),
+            request => return Continue(request),
+        })
+    }
+
+    fn answer_data_logs(&mut self, client: u64, request: Request) -> ControlFlow<Outcome, Request> {
+        Break(match request {
+            Request::SetLogs { logs } => self.set_logs(client, logs),
+            Request::ClearLog { log } => self.erase(client, log, None),
+            Request::DeleteLogData {
+                log,
+                value,
+                from,
+                to,
+            } => self.erase(client, log, Some((value, from, to))),
+            Request::DescribeLogValue { query, log, value } => {
+                self.read_log(client, &log, Read::Held { query, value }, None)
+            }
+            Request::QueryLog {
+                query,
+                log,
+                values,
+                from,
+                to,
+                points,
+                replaces,
+            } => {
+                if values.len() > MOST_VALUES || to < from {
+                    return Break(Outcome::failed(tr("That is not a stretch of the log.")));
+                }
+                let read = Read::Series {
+                    query,
+                    values,
+                    from,
+                    to,
+                    points: points as usize,
+                };
+                self.read_log(client, &log, read, replaces)
+            }
+            request => return Continue(request),
+        })
+    }
+
+    fn answer_device_writes(
+        &mut self,
+        request: Request,
+        port: Option<&mut dyn Port>,
+        held: bool,
+        now: Instant,
+    ) -> Outcome {
+        if held {
+            // i18n: why a change to the device is refused for now
+            return Outcome::failed(tr(
+                "Not sent: the OCTO's last status report was short or showed firmware below 1000.",
+            ));
+        }
+        let Some(port) = port else {
+            return Outcome::failed(tr("No device is connected."));
+        };
+        let back = self.alarms_back(port);
+        if self.alarms_pending() {
+            return Outcome {
+                broadcast: back,
+                ..Outcome::failed(self.alarm_blocked())
+            };
+        }
+        let Some(device) = self.device.as_mut() else {
+            return Outcome::failed(tr("No device is connected."));
+        };
+        if matches!(request, Request::ApplyOcto { .. } | Request::SetName { .. }) {
+            let mut outcome = self.apply_octo(request, port, now);
+            outcome.broadcast.splice(..0, back);
+            return outcome;
+        }
+        let before = device.settings.clone();
+        let switches = matches!(request, Request::SwitchProfile { .. });
+        let replaces = matches!(request, Request::WriteSettings { .. });
+        let asked = self
+            .state
+            .stored
+            .devices
+            .get(&device.info.serial)
+            .and_then(|seen| seen.notice.as_ref())
+            .map(|notice| notice.profile);
+        let mut warned = None;
+        if let Request::SwitchProfile { profile, alarm_now } = request {
+            let risks = Self::profile_alarms(device, profile, self.reading.0.as_ref());
+            let active = device.settings.get(Setting::ActiveProfile) == i32::from(profile);
+            if asked == Some(profile) || alarm_now {
+                warned = Some((profile, risks));
+            } else if !risks.is_empty() && !active {
+                return Outcome {
+                    broadcast: back,
+                    reply: vec![
+                        Event::ProfileAlarms {
+                            profile,
+                            risks: risks.iter().map(ToString::to_string).collect(),
+                        },
+                        Event::Done,
+                    ],
+                };
+            }
+        }
+        if switches {
+            self.pending_profiles.remove(&device.info.serial);
+            self.pending_profiles.remove("");
+            if let Err(message) = Self::look_before_switching(port, true) {
+                return Outcome {
+                    broadcast: back,
+                    ..Outcome::failed(message)
+                };
+            }
+        }
+        let answer = match request {
+            Request::SwitchProfile { profile, .. } if asked == Some(profile) => {
+                Self::load_profile(device, port, profile)
+            }
+            request => self.handle_device_request(request, port),
+        };
+        match answer {
+            Ok(answered) => {
+                let Some(device) = self.device.as_mut() else {
+                    return Outcome::failed(tr("No OCTO is connected."));
+                };
+                let mut events = back;
+                events.extend(answered);
+                let wrote = device.settings != before;
+                if wrote {
+                    device.save_at = Some(now + SAVE_DELAY);
+                }
+                if let Some((profile, risks)) = warned.filter(|_| wrote) {
+                    self.warn_profile_alarms(profile, &risks);
+                }
+                if replaces {
+                    self.cancel_device_profile();
+                }
+                if switches {
+                    events.extend(self.set_changed_notice(None, now));
+                }
+                Outcome::done(events)
+            }
+            Err(message) => Outcome {
+                broadcast: back,
+                ..Outcome::failed(message)
+            },
+        }
+    }
+
+    fn set_software_sensor(
+        &mut self,
+        sensor: u8,
+        source: Option<String>,
+        port: Option<&mut dyn Port>,
+        now: Instant,
+    ) -> Outcome {
+        let Some(sensor) = SoftwareSensor::from_number(usize::from(sensor)) else {
+            return Outcome::failed(trf("There is no software sensor {0}.", &[&sensor]));
+        };
+        if let Some(problem) = source.as_deref().and_then(values::feed_problem) {
+            return Outcome::failed(problem);
+        }
+        let host = match &source {
+            None => None,
+            Some(id) => match self.host_sensors.iter().find(|host| &host.id == id) {
+                Some(host) => Some(host.clone()),
+                None => {
+                    return Outcome::failed(trf(
+                        "This machine has no sensor {0}.",
+                        &[&in_quotes(id)],
+                    ));
+                }
+            },
+        };
+
+        self.remember_software_units(now);
+        let mut changed = self.config.clone();
+        if source.is_none() {
+            changed.software_scaling[sensor.index()] = SensorScaling::NONE;
+        }
+        changed.software_sensors[sensor.index()] = source;
+        if let Err(message) = self.commit(changed) {
+            return Outcome::failed(message);
+        }
+        self.remember_software_units(now);
+        let broadcast = vec![self.software_sensors_event()];
+
+        if !self.alarms_pending()
+            && let (Some(host), Some(port), Some(device)) = (host, port, self.device.as_ref())
+            && !device.save_held
+        {
+            let name: String = host
+                .name
+                .chars()
+                .filter(|c| (' '..='~').contains(c))
+                .take(MAX_NAME_LEN)
+                .collect();
+            let slot = NameSlot::SoftwareSensor(sensor);
+            if device.names.get(slot) != name {
+                let mut outcome = self.apply_octo(
+                    Request::SetName {
+                        slot: slot.to_string(),
+                        name,
+                    },
+                    port,
+                    now,
+                );
+                outcome.broadcast.splice(..0, broadcast);
+                return outcome;
+            }
+        }
+        Outcome::done(broadcast)
+    }
+}
+
+struct Exported {
+    log: String,
+    value: String,
+    name: String,
+    unit: String,
+    scale: (f64, f64),
+}
+
+impl Exported {
+    fn write(
+        &self,
+        files: &LogFiles,
+        from: u64,
+        to: u64,
+        path: &std::path::Path,
+        format: LogFile,
+    ) -> io::Result<()> {
+        use std::io::Write as _;
+        let mut out = io::BufWriter::new(fs::File::create(path)?);
+        let (factor, offset) = self.scale;
+        let shown = |reading: f64| {
+            let text = format!("{:.3}", reading * factor + offset);
+            text.trim_end_matches('0').trim_end_matches('.').to_string()
+        };
+        match format {
+            LogFile::Csv => {
+                out.write_all(logfile::csv_heading([self.name.as_str()]).as_bytes())?;
+                files.readings(&self.value, from, to, |time, reading| {
+                    writeln!(out, "{time},{}", shown(reading))
+                })?;
+            }
+            LogFile::Xml => {
+                out.write_all(logfile::xml_begin(from, to).as_bytes())?;
+                out.write_all(
+                    logfile::xml_series(&self.log, &self.value, &self.name, &self.unit).as_bytes(),
+                )?;
+                files.readings(&self.value, from, to, |time, reading| {
+                    out.write_all(logfile::xml_value(time, shown(reading)).as_bytes())
+                })?;
+                out.write_all(logfile::XML_SERIES_END.as_bytes())?;
+                out.write_all(logfile::XML_END.as_bytes())?;
+            }
+        }
+        out.flush()
+    }
+}

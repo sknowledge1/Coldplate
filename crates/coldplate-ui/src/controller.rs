@@ -11,6 +11,7 @@ mod home_assistant;
 mod keys;
 mod language;
 mod leakshield;
+mod octo_memory;
 mod overrides;
 mod pages;
 mod play;
@@ -103,6 +104,9 @@ enum Awaiting {
     Farbwerk(u32),
     HighFlow(u32),
     Volume(u32),
+    OctoQuestion,
+    OctoBinding(u64),
+    OctoChoice,
     Import,
     Settings,
     Name,
@@ -137,6 +141,7 @@ struct Models {
     host_offered: Rc<VecModel<HostSensor>>,
     other_readings: Rc<VecModel<crate::DeviceReading>>,
     other_fans: Rc<VecModel<crate::FanReadings>>,
+    aquaero_aux: Rc<VecModel<crate::DeviceReading>>,
     profiles: Rc<VecModel<ProfileInfo>>,
     alarm_states: Rc<VecModel<i32>>,
 }
@@ -158,6 +163,9 @@ pub struct Controller {
     backend: Option<Box<dyn Backend>>,
 
     device: Option<DeviceInfo>,
+    octo_connection: Option<u64>,
+    got_device_event: bool,
+    octo_view: u64,
     confirmed: Option<Settings>,
     shown: Option<Settings>,
     names_confirmed: Option<Names>,
@@ -222,6 +230,7 @@ pub struct Controller {
     text_scale: f32,
     zoom_once: Option<u32>,
     overrides: Vec<FanOverride>,
+    confirmed_overrides: Vec<FanOverride>,
     override_links: [bool; 3],
     override_pick: Option<usize>,
     override_draft: Option<(usize, FanOverride)>,
@@ -237,6 +246,7 @@ pub struct Controller {
     farbwerk: farbwerk::State,
     highflow: highflow::State,
     device_problem: Option<(String, ProblemKind)>,
+    octo_memory: octo_memory::OctoMemory,
     changes_desktop: bool,
     tray_missing: bool,
     language: language::LanguageState,
@@ -300,6 +310,7 @@ impl Controller {
             host_offered: Rc::default(),
             other_readings: Rc::default(),
             other_fans: Rc::default(),
+            aquaero_aux: Rc::default(),
             profiles: Rc::default(),
             alarm_states: Rc::default(),
         };
@@ -322,6 +333,9 @@ impl Controller {
         window
             .global::<App>()
             .set_other_fans(ModelRc::from(models.other_fans.clone()));
+        window
+            .global::<App>()
+            .set_aquaero_aux(ModelRc::from(models.aquaero_aux.clone()));
         octo.set_profiles(ModelRc::from(models.profiles.clone()));
         octo.set_alarm_states(ModelRc::from(models.alarm_states.clone()));
         let override_settings: Rc<VecModel<crate::PropRow>> = Rc::default();
@@ -332,6 +346,9 @@ impl Controller {
             window: window.as_weak(),
             backend: None,
             device: None,
+            octo_connection: None,
+            got_device_event: false,
+            octo_view: 0,
             confirmed: None,
             shown: None,
             names_confirmed: None,
@@ -393,6 +410,7 @@ impl Controller {
             text_scale: 1.0,
             zoom_once: None,
             overrides: Vec::new(),
+            confirmed_overrides: Vec::new(),
             override_links: [false, true, false],
             override_pick: None,
             override_draft: None,
@@ -409,6 +427,7 @@ impl Controller {
             farbwerk: farbwerk::State::default(),
             highflow: highflow::State::default(),
             device_problem: None,
+            octo_memory: octo_memory::OctoMemory::install(&octo),
             changes_desktop: false,
             language: language::LanguageState::default(),
             audio: audio::AudioModels::install(&window.global::<Play>()),
@@ -519,6 +538,12 @@ impl Controller {
             .confirm_alarm_change());
         connect!(c, octo, on_cancel_alarm_change, |this| this
             .cancel_alarm_change());
+        connect!(c, octo, on_choose_octo, |this, serial| this
+            .ask_octo_choice(&serial));
+        connect!(c, octo, on_confirm_octo_choice, |this| this
+            .confirm_octo_choice());
+        connect!(c, octo, on_cancel_octo_choice, |this| this
+            .cancel_octo_choice());
         connect!(c, octo, on_forget_alarm, |this, alarm| {
             if let Ok(alarm) = u32::try_from(alarm)
                 && let Some(alarms) = 1u16.checked_shl(alarm)
@@ -761,6 +786,13 @@ impl Controller {
         connect!(c, app, on_draft_d5, |this, value| this.draft_d5(value));
         connect!(c, app, on_review_d5, |this, review| this.review_d5(review));
         connect!(c, app, on_save_d5, |this| this.save_d5());
+        connect!(c, app, on_draft_d5_limit, |this, value| this
+            .draft_d5_limit(value));
+        connect!(c, app, on_recall_d5_limit, |this, original| this
+            .recall_d5_limit(original));
+        connect!(c, app, on_review_d5_limit, |this, review| this
+            .review_d5_limit(review));
+        connect!(c, app, on_save_d5_limit, |this| this.save_d5_limit());
         connect!(c, app, on_edit_d5_fan, |this, field, value| this
             .edit_d5_fan(&field, value));
         connect!(c, app, on_save_d5_fan, |this, confirmed| this
@@ -775,8 +807,14 @@ impl Controller {
         connect!(c, app, on_read_farbwerk, |this| this.read_farbwerk());
         connect!(c, app, on_edit_farbwerk, |this, key, value| this
             .edit_farbwerk(&key, &value));
+        connect!(c, app, on_place_farbwerk, |this, start, strip, first| this
+            .place_farbwerk(start, strip, first));
         connect!(c, app, on_copy_farbwerk_effect, |this, session, index| this
             .copy_farbwerk_effect(session, index));
+        connect!(c, app, on_duplicate_farbwerk, |this, session, led| this
+            .change_farbwerk_slot(session, led, false));
+        connect!(c, app, on_remove_farbwerk, |this, session, led| this
+            .change_farbwerk_slot(session, led, true));
         connect!(c, app, on_restore_farbwerk, |this, previous| this
             .restore_farbwerk(previous));
         connect!(c, app, on_apply_farbwerk, |this| this.apply_farbwerk());
@@ -826,6 +864,13 @@ impl Controller {
         );
         connect!(c, app, on_edit_setup, |this, fan, field, value| this
             .edit_setup(fan, &field, value));
+        connect!(
+            c,
+            app,
+            on_make_quadro_curve,
+            |this, fan, from, to, low, high, shape| this
+                .make_quadro_curve(fan, from, to, low, high, shape)
+        );
         connect!(c, app, on_calibrate_setup, |this, input, value| this
             .calibrate_setup(input, value));
         connect!(c, app, on_edit_quadro_address, |this, address| this
@@ -901,6 +946,24 @@ impl Controller {
     }
 
     fn send(&mut self, request: Request, kind: Awaiting) {
+        if !self.got_device_event
+            && matches!(
+                request,
+                Request::SetGlobalProfiles { .. }
+                    | Request::SwitchGlobalProfile { .. }
+                    | Request::RemoveGlobalProfile { .. }
+                    | Request::PressHotkey { .. }
+                    | Request::RunAction { .. }
+            )
+        {
+            if matches!(kind, Awaiting::Play) {
+                self.play_refused();
+            }
+            self.problem(&tr(
+                "Wait for the service to report the connected devices, then try again.",
+            ));
+            return;
+        }
         if let Some(backend) = &self.backend {
             backend.send(request);
             self.awaiting.push_back(kind);
@@ -933,14 +996,23 @@ impl Controller {
         self.device.as_ref()
     }
 
+    pub fn octo_file_session(&self) -> Option<u64> {
+        self.device.as_ref().map(|_| self.octo_view)
+    }
+
     pub fn handle(&mut self, incoming: Incoming) {
         match incoming {
-            Incoming::Connected => {
+            Incoming::Connected(socket) => {
                 self.forget_requests();
+                if let Some(backend) = &mut self.backend {
+                    backend.connected(socket);
+                }
                 self.service_reached();
                 self.set_service_connected(true);
             }
             Incoming::Disconnected => {
+                self.play.profile_status = None;
+                self.play.active_profile = 0;
                 self.state_recovery = None;
                 self.service_takes_page_values(false);
                 self.home_assistant_offered(false);
@@ -1032,18 +1104,25 @@ impl Controller {
                 .set_can_edit_aquaero_last_temperature(false);
             window
                 .global::<App>()
+                .set_can_edit_aquaero_first_point(false);
+            window
+                .global::<App>()
                 .set_can_edit_aquaero_point_temperature(false);
             window.global::<App>().set_can_read_d5(false);
             window.global::<App>().set_can_calibrate_d5(false);
+            window.global::<App>().set_can_limit_d5(false);
             window.global::<App>().set_can_edit_d5_fan(false);
             window.global::<App>().set_can_light_d5(false);
             window.global::<App>().set_can_feed_leak(false);
             window.global::<App>().set_can_feed_quadro(false);
             window.global::<App>().set_can_light_quadro(false);
             window.global::<App>().set_can_change_quadro_slot(false);
+            window.global::<App>().set_can_edit_quadro_effects(false);
+            window.global::<App>().set_can_copy_quadro_effects(false);
             window.global::<App>().set_can_edit_quadro_aquabus(false);
             window.global::<App>().set_can_edit_farbwerk(false);
             window.global::<App>().set_can_edit_farbwerk_offsets(false);
+            window.global::<App>().set_can_edit_farbwerk_slots(false);
             window.global::<App>().set_can_calibrate_flow(false);
             window.global::<App>().set_can_edit_flow_display(false);
             window.global::<App>().set_can_edit_flow_standby(false);
@@ -1062,16 +1141,34 @@ impl Controller {
         self.clear_d5();
         self.disconnect_farbwerk();
         self.disconnect_flow();
+        self.octo_connection = None;
+        self.got_device_event = false;
+        self.confirmed_overrides.clear();
+        self.can_set_inputs = false;
         self.can_import = false;
         self.can_share_screen = false;
         self.can_send_sound = false;
-        self.pending.clear();
-        self.settings_in_flight = 0;
-        self.names_in_flight = 0;
         self.forget_queries();
+        self.forget_octo_memory();
     }
 
     fn forget_device(&mut self) {
+        self.octo_view = self.octo_view.wrapping_add(1);
+        self.pending.clear();
+        self.settings_in_flight = 0;
+        self.names_in_flight = 0;
+        for awaiting in &mut self.awaiting {
+            if matches!(
+                awaiting,
+                Awaiting::Settings
+                    | Awaiting::Name
+                    | Awaiting::Import
+                    | Awaiting::Lighting
+                    | Awaiting::OctoQuestion
+            ) {
+                *awaiting = Awaiting::Other;
+            }
+        }
         self.device = None;
         self.confirmed = None;
         self.shown = None;
@@ -1080,7 +1177,16 @@ impl Controller {
         self.drag = None;
         self.dragged = None;
         self.held_axis = None;
+        self.overrides.clone_from(&self.confirmed_overrides);
+        self.override_links = [false, true, false];
+        self.override_draft = None;
+        self.open_strip_override(-1);
+        self.profiles_saved.clear();
+        self.profile_names.clear();
+        self.profile_matches = true;
+        self.refresh_profiles();
         self.description.clear();
+        self.flow_small_fittings = false;
         self.flow_other = false;
         self.pump_marks.clear();
         self.screen_areas.clear();
@@ -1088,18 +1194,19 @@ impl Controller {
         self.screen_problem = None;
         self.sound_sources.clear();
         self.sound_extra.clear();
-        self.can_set_inputs = false;
         self.changed_notice = None;
         self.alarm_recovery = None;
         self.refresh_changed_notice();
-        self.import_offer = None;
+        self.cancel_import();
         self.alarm_wait = None;
         self.close_alarm_question();
         if let Some(window) = self.window.upgrade() {
+            window
+                .global::<Octo>()
+                .set_edit_session(self.octo_view as i32);
             window.global::<Octo>().set_device_description("".into());
             window.global::<Octo>().set_save_held(false);
-            window.global::<Octo>().set_import_offered(false);
-            window.global::<Octo>().set_import_asking(false);
+            window.global::<Octo>().set_picking_override(false);
             window
                 .global::<crate::App>()
                 .set_device_description("".into());
@@ -1108,10 +1215,22 @@ impl Controller {
 
     fn event(&mut self, event: Event) {
         match event {
-            Event::Device { device } => {
-                if device.is_none() {
-                    self.pending.clear();
+            Event::Device { device, connection } => {
+                self.got_device_event = true;
+                if self.octo_connection != Some(connection) || self.device != device {
                     self.forget_device();
+                }
+                if self.octo_connection.is_some_and(|old| old != connection) {
+                    self.octo_connection = Some(connection);
+                    if connection != 0 {
+                        self.send(
+                            Request::UseOcto {
+                                connection,
+                                serial: device.as_ref().map(|info| info.serial.clone()),
+                            },
+                            Awaiting::OctoBinding(connection),
+                        );
+                    }
                 }
                 if let Some(known) = device.as_ref().map(|device| &device.name)
                     && !known.is_empty()
@@ -1120,20 +1239,24 @@ impl Controller {
                     self.play.ui.known_device.clone_from(known);
                     self.save_ui();
                 }
-                if self.device != device {
-                    self.cancel_import();
-                }
                 self.device = device;
                 self.refresh_device_names();
                 self.refresh_static();
+                self.refresh_octo_memory();
             }
             Event::Devices { devices } => {
                 self.seen = devices;
                 self.aquaero.devices_current = true;
-                self.resolve_device_overview();
+                let coded = self.resolve_device_overview();
                 self.overview_inventory_changed();
                 self.refresh_device_names();
                 self.other_page_waits = None;
+                if coded {
+                    self.refresh_lines();
+                    self.refresh_sources();
+                    self.refresh_elements();
+                }
+                self.refresh_octo_memory();
             }
             Event::AquaeroSettings {
                 serial,
@@ -1144,7 +1267,8 @@ impl Controller {
                 serial,
                 query,
                 result,
-            } => self.d5_answer(&serial, query, result),
+                no_write,
+            } => self.d5_answer(&serial, query, result, no_write),
             Event::Farbwerk360Settings {
                 serial,
                 query,
@@ -1285,6 +1409,9 @@ impl Controller {
                         .set_can_edit_aquaero_last_temperature(
                             protocol >= coldplate_ipc::AQUAERO_LAST_TEMPERATURE_SINCE,
                         );
+                    window.global::<App>().set_can_edit_aquaero_first_point(
+                        protocol >= coldplate_ipc::AQUAERO_FIRST_POINT_SINCE,
+                    );
                     window.global::<App>().set_can_edit_aquaero_target(
                         protocol >= coldplate_ipc::AQUAERO_TARGET_SINCE,
                     );
@@ -1305,6 +1432,9 @@ impl Controller {
                         .set_can_calibrate_d5(protocol >= coldplate_ipc::D5_NEXT_CALIBRATION_SINCE);
                     window
                         .global::<App>()
+                        .set_can_limit_d5(protocol >= coldplate_ipc::D5_NEXT_ALARM_LIMIT_SINCE);
+                    window
+                        .global::<App>()
                         .set_can_edit_d5_fan(protocol >= coldplate_ipc::D5_NEXT_FAN_SINCE);
                     window
                         .global::<App>()
@@ -1312,6 +1442,12 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_light_quadro(protocol >= coldplate_ipc::QUADRO_RGBPX_SINCE);
+                    window.global::<App>().set_can_edit_quadro_effects(
+                        protocol >= coldplate_ipc::QUADRO_EFFECTS_SINCE,
+                    );
+                    window.global::<App>().set_can_copy_quadro_effects(
+                        protocol >= coldplate_ipc::QUADRO_EFFECT_COPY_SINCE,
+                    );
                     window.global::<App>().set_can_change_quadro_slot(
                         protocol >= coldplate_ipc::QUADRO_SINGLE_COLOUR_SINCE,
                     );
@@ -1326,6 +1462,9 @@ impl Controller {
                         .set_can_edit_farbwerk(protocol >= coldplate_ipc::FARBWERK_360_SINCE);
                     window.global::<App>().set_can_edit_farbwerk_offsets(
                         protocol >= coldplate_ipc::FARBWERK_360_OFFSETS_SINCE,
+                    );
+                    window.global::<App>().set_can_edit_farbwerk_slots(
+                        protocol >= coldplate_ipc::FARBWERK_360_SLOTS_SINCE,
                     );
                     window.global::<App>().set_can_edit_flow_display(
                         protocol >= coldplate_ipc::HIGH_FLOW_DISPLAY_SINCE,
@@ -1358,6 +1497,9 @@ impl Controller {
                 if let Some(folder) = newer_settings {
                     self.problem(&coldplate_ipc::newer_settings_text(&folder));
                 }
+                self.octo_connection =
+                    (protocol >= coldplate_ipc::OCTO_CONNECTION_SINCE).then_some(0);
+                self.octo_memory_understood(protocol);
                 self.can_import = protocol >= coldplate_ipc::OCTO_REVIEW_SINCE;
                 self.can_share_screen = protocol >= coldplate_ipc::OCTO_SCREEN_SINCE;
                 self.can_set_inputs = protocol >= coldplate_ipc::OCTO_SOUND_INPUTS_SINCE;
@@ -1399,8 +1541,12 @@ impl Controller {
                 actions,
                 waiting,
             } => self.blocks_arrived(sensors, actions, waiting),
-            Event::GlobalProfiles { profiles, active } => {
-                self.global_profiles_arrived(profiles, active);
+            Event::GlobalProfiles {
+                profiles,
+                active,
+                status,
+            } => {
+                self.global_profiles_arrived(profiles, active, status);
             }
             Event::Rules { met } => self.rules_arrived(met),
             Event::ShowPage { page, desktop } => self.show_page_asked(&page, desktop),
@@ -1409,7 +1555,11 @@ impl Controller {
             Event::Service {
                 settings,
                 shutdowns,
-            } => self.service_arrived(settings, shutdowns),
+                octo,
+            } => {
+                self.service_arrived(settings, shutdowns);
+                self.octo_choice_arrived(octo.map(|choice| *choice));
+            }
             Event::Accounts { accounts } => self.accounts_arrived(accounts),
             Event::AccountTest {
                 kind,
@@ -1564,6 +1714,10 @@ impl Controller {
                 self.changed_notice = notice;
                 self.refresh_changed_notice();
             }
+            Event::ProfileAlarms { .. }
+            | Event::FanCopy { .. }
+            | Event::ForgetAlarmRisks { .. }
+                if !matches!(self.awaiting.front(), Some(Awaiting::OctoQuestion)) => {}
             Event::ProfileAlarms { profile, risks } => {
                 self.ask_about_alarms(alarms::AlarmWait::Profile(profile), &risks.join("\n"));
             }
@@ -1634,6 +1788,11 @@ impl Controller {
 
     fn answered(&mut self, failure: Option<String>) {
         let awaiting = self.awaiting.pop_front();
+        if let Some(Awaiting::OctoBinding(connection)) = awaiting
+            && self.octo_connection != Some(connection)
+        {
+            return;
+        }
         if let Some(message) = &failure
             && !matches!(
                 awaiting,
@@ -1663,7 +1822,7 @@ impl Controller {
             }
             Some(Awaiting::D5Settings(query)) => {
                 if let Some(message) = failure {
-                    self.d5_failure(query, message);
+                    self.d5_failure(query, message, true);
                 }
             }
             Some(Awaiting::Farbwerk(query)) => {
@@ -1735,12 +1894,13 @@ impl Controller {
                 }
             }
             Some(Awaiting::Pairing) => self.pairing_settled(),
+            Some(Awaiting::OctoChoice) => self.octo_choice_answered(),
             Some(Awaiting::Lighting) => {
                 if failure.is_some() {
                     self.refresh_led_settings();
                 }
             }
-            Some(Awaiting::Other) | None => {}
+            Some(Awaiting::OctoBinding(_) | Awaiting::OctoQuestion | Awaiting::Other) | None => {}
         }
     }
 
@@ -1949,7 +2109,7 @@ impl Controller {
             Request::SaveProfile { profile }
         };
         self.send_pending();
-        self.send(request, Awaiting::Other);
+        self.send(request, Awaiting::OctoQuestion);
     }
 
     fn selected_fan(&self) -> Option<Fan> {
@@ -2276,6 +2436,7 @@ impl Controller {
         self.apply_units();
         self.make_starter_page();
         self.refresh_play();
+        self.refresh_profiles_page();
         self.refresh_rows();
         self.refresh_quick_view();
         self.refresh_pages();

@@ -167,6 +167,35 @@ impl Controller {
         })
     }
 
+    pub(super) fn ampinel_readings(&self, serial: &str) -> Option<crate::AmpinelReadings> {
+        let data = Readings {
+            controller: self,
+            source: Source::ampinel(serial),
+        };
+        data.raw("power")?;
+        let keys = [1, 2, 3, 4, 5, 6].map(|n| format!("channel{n}"));
+        let peak = keys
+            .iter()
+            .filter_map(|key| data.raw(key))
+            .fold(0.0, f64::max);
+        let channels = keys.map(|key| crate::AmpinelChannel {
+            current: data.value(&key),
+            fraction: data
+                .raw(&key)
+                .filter(|_| peak > 0.0)
+                .map_or(0.0, |value| (value / peak) as f32),
+        });
+        Some(crate::AmpinelReadings {
+            ready: true,
+            power: data.value("power"),
+            current: data.value("current"),
+            voltage: data.value("voltage"),
+            hotspot: data.value("hotspot"),
+            channels: channels.as_slice().into(),
+            location: data.location(),
+        })
+    }
+
     pub(super) fn poweradjust_readings(&self, serial: &str) -> Option<PoweradjustReadings> {
         let data = Readings {
             controller: self,
@@ -209,12 +238,18 @@ impl Controller {
         } else {
             data.channel("fan")
         };
+        let fan_raw = |key| match data.raw(key) {
+            Some(value) if !xt => format!("{value:.0}").into(),
+            _ => SharedString::default(),
+        };
         Some(AquastreamReadings {
             ready: true,
             xt,
             controller: data.value("controller"),
             pump,
             fan,
+            fan_torque_raw: fan_raw("fan/torque-raw"),
+            fan_output_raw: fan_raw("fan/output-raw"),
             coolant: data.value("coolant"),
             external: data.value("external"),
             flow: data.value("flow"),

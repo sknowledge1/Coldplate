@@ -130,7 +130,12 @@ impl Watch {
                         return Err(counter_changed());
                     }
                     check(&found, &awake)?;
-                    snapshot = Volume::from(&device.reset_and_check_volume(&found, &status)?);
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "the service's one way to reset a high flow NEXT's volume counter"
+                    )]
+                    let after = device.reset_and_check_volume(&found, &status)?;
+                    snapshot = Volume::from(&after);
                     check(&found, &awake).map_err(|_| reset_unconfirmed())?;
                 }
                 Ok(Review { found, snapshot })
@@ -308,6 +313,10 @@ impl Write {
             Target::Settings(after) => {
                 highflow::check_status(&self.before, &after, &live)?;
                 check(found, awake)?;
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the service's one way to write a high flow NEXT's settings"
+                )]
                 device
                     .write_settings(&after)
                     .map_err(|e| format!("{} {e}", uncertain()))?;
@@ -318,6 +327,10 @@ impl Write {
                     return Err(changed());
                 }
                 check(found, awake)?;
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the service's one way to write a high flow NEXT's names"
+                )]
                 device
                     .write_names(&after)
                     .map_err(|e| format!("{} {e}", uncertain()))?;
@@ -337,6 +350,10 @@ impl Write {
             Ok(status)
         };
         confirm(device)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the save that follows a high flow NEXT write"
+        )]
         device.save().map_err(|e| format!("{} {e}", uncertain()))?;
         let status = confirm(device)?;
         Ok((settings, names, status))

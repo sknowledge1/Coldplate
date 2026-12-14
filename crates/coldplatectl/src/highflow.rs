@@ -1,4 +1,5 @@
 mod backup;
+mod shared;
 mod write;
 
 use write::Review;
@@ -12,11 +13,12 @@ use clap::Subcommand;
 use coldplate_device::hidraw;
 use coldplate_device::highflow::{HighFlow, SAVE_DELAY};
 use coldplate_i18n::{tr, trf};
-use coldplate_ipc::highflow::{UsbLimits, Volume};
+use coldplate_ipc::highflow::{UsbLimits, Volume, check_flow_calibration, lighting};
 use coldplate_proto::highflow::{
-    Alarms, Difference, NameSlot, Names, Setting, Settings, Status, USB_SPEC_LIMIT,
-    alarms_firing_at_once,
+    AlarmRisk, Alarms, Difference, LedController, NameSlot, Names, Setting, Settings, Status,
+    USB_SPEC_LIMIT, alarms_firing_at_once, strip_leds,
 };
+use coldplate_proto::octo::LedField;
 use coldplate_proto::versions;
 
 use crate::{
@@ -57,6 +59,17 @@ pub enum Command {
             help = "Write without first keeping a copy of the settings read from the device in Coldplate's folder"
         )]
         no_keep: bool,
+    },
+    #[command(
+        about = "Preview copying the effect of one LED controller into another in use. The destination keeps its LEDs and name"
+    )]
+    CopyEffect {
+        #[arg(value_parser = led_controller, help = "Source LED controller number (1 to 8)")]
+        from: LedController,
+        #[arg(value_parser = led_controller, help = "Destination LED controller number (1 to 8), already in use")]
+        to: LedController,
+        #[arg(long, help = "Write and save the copy after a fresh review")]
+        apply: bool,
     },
     #[command(
         about = "Change stored names, for example: internal=\"Cold plate\". Names are always saved"
@@ -141,6 +154,7 @@ pub fn run(command: Command, serial: Option<&str>) -> CommandResult {
             force,
             no_keep,
         } => set(serial, &changes, !no_save, force, Keep::unless(no_keep)),
+        Command::CopyEffect { from, to, apply } => copy_effect(serial, from, to, apply),
         Command::Name { names, no_keep } => name(serial, &names, Keep::unless(no_keep)),
         Command::Dump { dir } => dump(serial, &dir),
         Command::Restore {
@@ -447,7 +461,8 @@ fn check_risks(
     before: &Settings,
     after: &Settings,
     force: bool,
-) -> CommandResult {
+) -> Result<Vec<AlarmRisk>, Box<dyn Error>> {
+    let mut readings = Vec::new();
     let mut warnings: Vec<String> = before
         .risks(after)
         .iter()
@@ -455,11 +470,10 @@ fn check_risks(
         .collect();
     if !alarms_firing_at_once(before, after, &Status::default()).is_empty() {
         match device.read_status(STATUS_TIMEOUT) {
-            Ok(status) => warnings.extend(
-                alarms_firing_at_once(before, after, &status)
-                    .iter()
-                    .map(ToString::to_string),
-            ),
+            Ok(status) => {
+                readings = alarms_firing_at_once(before, after, &status);
+                warnings.extend(readings.iter().map(ToString::to_string));
+            }
             Err(error) => warnings.push(format!(
                 "An alarm is switched on or its limit moved, but the readings it would see \
                  are unknown: {error}."
@@ -467,7 +481,7 @@ fn check_risks(
         }
     }
     if warnings.is_empty() {
-        return Ok(());
+        return Ok(readings);
     }
     let mut text = String::new();
     for warning in &warnings {
@@ -478,7 +492,14 @@ fn check_risks(
         return Err("nothing written. Add --force to write it anyway".into());
     }
     text.push_str("--force is given, so it is written anyway.\n");
-    print(&text)
+    print(&text)?;
+    Ok(readings)
+}
+
+fn direct_notice() -> CommandResult {
+    // i18n: coldplatectl highflow is about to write settings or names without window undo
+    let note = tr("Writing directly to the meter. The window cannot undo this change.");
+    print(&format!("{note}\n"))
 }
 
 fn finish_write(device: &mut HighFlow, save: bool) -> CommandResult {
@@ -489,7 +510,14 @@ fn finish_write(device: &mut HighFlow, save: bool) -> CommandResult {
         "Written and read back. Saving in {:.1} s.\n",
         SAVE_DELAY.as_secs_f32()
     ));
-    save_after(SAVE_DELAY, told, || Ok(device.save()?))
+    save_after(SAVE_DELAY, told, || {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the delayed save of high flow NEXT settings or names just written and read back"
+        )]
+        device.save()?;
+        Ok(())
+    })
 }
 
 fn set(
@@ -510,15 +538,29 @@ fn set(
             .map_err(|error| format!("{setting} cannot be set to {value:?}: {error}"))?;
         wanted.push((setting, raw));
     }
+    write_changes(serial, save, force, keep, |_, before| {
+        let mut after = before.clone();
+        for &(setting, raw) in &wanted {
+            after.set(setting, raw)?;
+        }
+        Ok((after, wanted))
+    })
+}
 
+type Plan = (Settings, Vec<(Setting, i32)>);
+
+fn write_changes(
+    serial: Option<&str>,
+    save: bool,
+    force: bool,
+    keep: Keep,
+    plan: impl FnOnce(&HighFlow, &Settings) -> Result<Plan, Box<dyn Error>>,
+) -> CommandResult {
     let found = HighFlow::selected(serial)?;
     let mut device = open_found(&found, Access::ReadWrite)?;
     let review = Review::read(&mut device, &found)?;
     let before = device.read_settings()?;
-    let mut after = before.clone();
-    for &(setting, raw) in &wanted {
-        after.set(setting, raw)?;
-    }
+    let (after, wanted) = plan(&device, &before)?;
     let differences = before.differences(&after);
     if differences.is_empty() {
         return print("The device already holds these values. Nothing written.\n");
@@ -534,22 +576,130 @@ fn set(
     print(&list_differences(&differences))?;
     check_address(&before, &after)?;
     check_usb(&before, &after, false)?;
+    if shared::routable(&before, &after, &wanted, save, keep) {
+        std::thread::sleep(hidraw::CONTROL_SPACING);
+        if let Some(meter) = shared::Meter::reviewed(&found)? {
+            drop(device);
+            return meter.write_set(review.status.firmware, &before, after);
+        }
+        if !write::rechecks(&differences) {
+            review.verify(&mut device, &before, None)?;
+        }
+    }
     review.write(&mut device, &before, &after, keep, force, save)
 }
 
+fn led_controller(text: &str) -> Result<LedController, &'static str> {
+    text.parse()
+        .ok()
+        .and_then(LedController::from_number)
+        .ok_or("choose an LED controller from 1 to 8")
+}
+
+fn copy_changes(before: &Settings, from: LedController, to: LedController) -> Option<Plan> {
+    let after = lighting::copy_into(before, before, from, to)?;
+    let wanted = before
+        .differences(&after)
+        .into_iter()
+        .map(|d| (d.setting, d.to))
+        .collect();
+    Some((after, wanted))
+}
+
+fn not_copied(before: &Settings, from: LedController, to: LedController) -> String {
+    // i18n: coldplatectl highflow copy-effect refuses; {0} and {1} are LED controller numbers. Keep rgbpx.led unchanged
+    let text = trf(
+        "Coldplate cannot copy rgbpx.led{0} into rgbpx.led{1}. Choose two different controllers in use with supported effects. The copy must change the destination and undo exactly. Nothing written.",
+        &[&from.number(), &to.number()],
+    );
+    let sources: Vec<String> = LedController::all()
+        .filter(|&led| lighting::copy_into(before, before, led, to).is_some())
+        .map(|led| format!("rgbpx.led{}", led.number()))
+        .collect();
+    if sources.is_empty() {
+        return text;
+    }
+    // i18n: coldplatectl highflow copy-effect, after a refusal; {0} is an LED controller number, {1} a list such as rgbpx.led1, rgbpx.led3. Keep rgbpx.led unchanged
+    let offered = trf(
+        "rgbpx.led{0} can take a copy from {1}.",
+        &[&to.number(), &sources.join(", ")],
+    );
+    format!("{text} {offered}")
+}
+
+fn copy_plan(
+    device: &HighFlow,
+    before: &Settings,
+    from: LedController,
+    to: LedController,
+) -> Result<Plan, Box<dyn Error>> {
+    let plan = copy_changes(before, from, to).ok_or_else(|| not_copied(before, from, to))?;
+    let names = device.read_names()?;
+    let described = |led: LedController| {
+        let record = before.led(led);
+        let effect = Setting::Led(led, LedField::Effect);
+        let first = i32::from(record.first_led);
+        // i18n: coldplatectl highflow copy-effect. {0} is an LED controller number, {1} its name in quotes, {2} its effect as get prints it, such as colour-switch, {3} and {4} its first and last LED, {5} the number of LEDs on its strip. Keep rgbpx.led unchanged
+        trf(
+            "rgbpx.led{0} {1} ({2}, LEDs {3}–{4} of {5})",
+            &[
+                &led.number(),
+                &format!("{:?}", names.get(NameSlot::LedController(led))),
+                &shown(effect, before.get(effect)),
+                &(first + 1),
+                &(first + i32::from(record.led_count)),
+                &strip_leds(led),
+            ],
+        )
+    };
+    // i18n: coldplatectl highflow copy-effect, before the changes; {0} and {1} each describe an LED controller, such as rgbpx.led2 "Reservoir" (colour-switch, LEDs 31–45 of 90)
+    let line = trf(
+        "Copy the effect of {0} into {1}. The destination keeps its LEDs and name.",
+        &[&described(from), &described(to)],
+    );
+    print(&format!("{line}\n"))?;
+    Ok(plan)
+}
+
+fn copy_effect(
+    serial: Option<&str>,
+    from: LedController,
+    to: LedController,
+    apply: bool,
+) -> CommandResult {
+    if apply {
+        return write_changes(serial, true, false, Keep::Copy, |device, before| {
+            copy_plan(device, before, from, to)
+        });
+    }
+    let found = HighFlow::selected(serial)?;
+    let mut device = open_found(&found, Access::ReadOnly)?;
+    device.verified_status(&found, STATUS_TIMEOUT)?;
+    let before = device.read_settings()?;
+    let (after, _) = copy_plan(&device, &before, from, to)?;
+    print(&list_differences(&before.differences(&after)))?;
+    let line = tr("Preview only. Add --apply to copy the effect.");
+    print(&format!("{line}\n"))
+}
+
 fn renamed(before: &Names, wanted: &[(NameSlot, &str)]) -> Result<Option<Names>, Box<dyn Error>> {
-    let mut after = before.clone();
-    let mut text = String::new();
+    let mut proposed = before.clone();
     for &(slot, new_name) in wanted {
-        let old_name = before.get(slot);
-        after.set(slot, new_name).map_err(|error| {
+        proposed.set(slot, new_name).map_err(|error| {
             // i18n: error printed by coldplatectl; {0} is a name slot such as flow or led1, {1} the name asked for in quotes, {2} the reason
             trf(
                 "{0} cannot be named {1}: {2}",
                 &[&slot, &format!("{new_name:?}"), &error],
             )
         })?;
+    }
+    let mut after = before.clone();
+    let mut text = String::new();
+    for slot in NameSlot::all() {
+        let old_name = before.get(slot);
+        let new_name = proposed.get(slot);
         if old_name != new_name {
+            after.set(slot, &new_name)?;
             writeln!(text, "name.{slot}: {old_name:?} -> {new_name:?}")?;
         }
     }
@@ -561,7 +711,6 @@ fn renamed(before: &Names, wanted: &[(NameSlot, &str)]) -> Result<Option<Names>,
         ))?;
         return Ok(None);
     }
-    print(UNTESTED)?;
     print(&text)?;
     Ok(Some(after))
 }
@@ -575,15 +724,56 @@ fn name(serial: Option<&str>, names: &[String], keep: Keep) -> CommandResult {
         })?;
         wanted.push((key.parse::<NameSlot>()?, text));
     }
-    let mut device = open(serial, Access::ReadWrite)?;
-    let before = device.read_names()?;
-    let Some(after) = renamed(&before, &wanted)? else {
-        return Ok(());
+    let found = HighFlow::selected(serial)?;
+    let reviewed = if keep == Keep::Copy
+        && let Some(meter) = shared::Meter::reviewed(&found)?
+    {
+        let Some(after) = renamed(&meter.review.names, &wanted)? else {
+            return Ok(());
+        };
+        if shared::can_restore_names(&meter.review.names, &after) {
+            return meter.write(shared::Wanted::Names(after));
+        }
+        Some((meter.review, after))
+    } else {
+        None
     };
+    if reviewed.is_some() {
+        std::thread::sleep(hidraw::CONTROL_SPACING);
+    }
+    let mut device = open_found(&found, Access::ReadWrite)?;
+    let review = Review::read(&mut device, &found)?;
+    let (settings, before, after) = if let Some((prior, after)) = reviewed {
+        if review.status.firmware != prior.firmware {
+            // i18n: the high flow NEXT changed after the service read its names
+            return Err(tr("The high flow NEXT firmware changed. Read the meter again.").into());
+        }
+        (prior.settings, prior.names, after)
+    } else {
+        let before = device.read_names()?;
+        let Some(after) = renamed(&before, &wanted)? else {
+            return Ok(());
+        };
+        (device.read_settings()?, before, after)
+    };
+    review.verify(&mut device, &settings, Some(&before))?;
+    print(UNTESTED)?;
+    direct_notice()?;
     before_write_notice(device.path(), DriverPwm::Apart)?;
-    keep_before_write(keep, "highflow", device.path(), before.as_report(), true)?;
+    if keep == Keep::Copy {
+        crate::keep_copy(
+            "highflow",
+            &crate::serial_key(&found.serial),
+            before.as_report(),
+            true,
+        )?;
+    }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "high flow NEXT names from highflow name"
+    )]
     device.write_names(&after)?;
-    finish_write(&mut device, true)
+    review.finish(&mut device, &settings, Some(&after), true)
 }
 
 fn dump(serial: Option<&str>, dir: &Path) -> CommandResult {
@@ -673,6 +863,7 @@ fn restore(
     check_address(&current, &wanted)?;
     check_usb(&current, &wanted, !flags.apply)?;
     if !flags.apply {
+        check_flow_calibration(&current, &wanted)?;
         if current.standby_affects_alarms(&wanted) {
             let status = device.verified_status(&found, STATUS_TIMEOUT)?;
             write::standby_review(&current, &wanted, &status, false)?;
@@ -714,6 +905,10 @@ fn reset_volume(serial: Option<&str>, yes: bool) -> CommandResult {
     if !Volume::from(&live).follows(Volume::from(&before)) || HighFlow::selected(serial)? != found {
         return Err("the high flow NEXT or its volume counter changed. Nothing was written".into());
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the high flow NEXT volume counter reset"
+    )]
     let after = device.reset_and_check_volume(&found, &live)?;
     print(&format!("Reset. Volume counter: {}.\n", counters(&after)))
 }

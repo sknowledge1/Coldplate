@@ -1,0 +1,585 @@
+use super::*;
+
+#[test]
+fn a_virtual_sensor_on_a_source_set_to_no_value_sends_nothing_while_it_is_missing() {
+    let celsius = |hundredths: i16| Some(SoftwareSensorValue::Temperature(Temperature(hundredths)));
+    for (missing, gone) in [
+        (Missing::Fallback, celsius(10_000)),
+        (Missing::NoValue, None),
+    ] {
+        let mut f = fixture();
+        let mut source = reading(2, "host/hwmon/cpu/temp1");
+        if let Kind::Source {
+            missing: mode,
+            fallback_seconds,
+            ..
+        } = &mut source.kind
+        {
+            *mode = missing;
+            *fallback_seconds = 2;
+        }
+        let sensor = VirtualSensor {
+            id: "water".into(),
+            name: "Water".into(),
+            active: true,
+            unit: Unit::Celsius,
+            keep: false,
+            graph: graph_of(vec![source]),
+        };
+        handle(
+            &mut f,
+            Request::SetVirtualSensors {
+                sensors: vec![sensor],
+            },
+        );
+        feed(&mut f, 1, "virtual/water");
+        let send = |f: &mut Fixture, time: u64, cpu: Option<i64>| {
+            f.session
+                .sample(
+                    time,
+                    Some(&status_report()),
+                    vec![cpu, None, None, None],
+                    Some(&mut f.port),
+                )
+                .unwrap();
+            f.port.sent.last().unwrap()[0]
+        };
+        assert_eq!(send(&mut f, 1, None), gone, "{missing:?}");
+        assert_eq!(send(&mut f, 2, Some(4550)), celsius(4550), "{missing:?}");
+        assert_eq!(send(&mut f, 3, None), celsius(4550), "{missing:?}");
+        assert_eq!(send(&mut f, 4, None), gone, "{missing:?}");
+    }
+
+    let mut f = fixture();
+    let mut source = reading(2, "host/hwmon/cpu/temp1");
+    if let Kind::Source { missing, .. } = &mut source.kind {
+        *missing = Missing::NoValue;
+    }
+    let mut rate = Block::new(
+        3,
+        Kind::Rate {
+            rise: 1.0,
+            fall: 1.0,
+        },
+        0.0,
+        0.0,
+    );
+    rate.set_input(0, Input::From { from: 2 });
+    let sensor = VirtualSensor {
+        id: "water".into(),
+        name: "Water".into(),
+        active: true,
+        unit: Unit::Celsius,
+        keep: false,
+        graph: graph_of(vec![rate, source]),
+    };
+    handle(
+        &mut f,
+        Request::SetVirtualSensors {
+            sensors: vec![sensor],
+        },
+    );
+    feed(&mut f, 1, "virtual/water");
+    let mut send = |time: u64, cpu: Option<i64>| {
+        f.session
+            .sample(
+                time,
+                Some(&status_report()),
+                vec![cpu, None, None, None],
+                Some(&mut f.port),
+            )
+            .unwrap();
+        f.port.sent.last().unwrap()[0]
+    };
+    assert_eq!(send(1, None), None);
+    assert_eq!(
+        send(2, Some(4000)),
+        celsius(4000),
+        "taken whole, not from 0"
+    );
+    assert_eq!(send(3, Some(4500)), celsius(4100));
+}
+
+#[test]
+fn a_sensor_a_controller_follows_gets_no_value_while_fed_with_no_temperature() {
+    let mut f = fixture();
+    feed(&mut f, 1, "hwmon/cpu/temp1");
+    feed(&mut f, 2, "hwmon/board/fan1");
+    feed(&mut f, 3, "cpu/load");
+    let host = || vec![Some(4550), Some(4000), Some(1234), Some(90_000)];
+    let send = |f: &mut Fixture| {
+        f.session
+            .sample(1, Some(&status_report()), host(), Some(&mut f.port))
+            .unwrap();
+        *f.port.sent.last().unwrap()
+    };
+    let celsius = Some(SoftwareSensorValue::Temperature(Temperature(4550)));
+    let rpm = Some(SoftwareSensorValue::Rpm(900));
+    let percent = Some(SoftwareSensorValue::Percent(1234));
+    assert_eq!(send(&mut f)[..3], [celsius, rpm, percent]);
+
+    f.session
+        .handle(set("fan7.source", 6), Some(&mut f.port), f.start);
+    assert_eq!(send(&mut f)[..3], [celsius, None, percent]);
+}
+
+#[test]
+fn software_sensors_get_value_times_scale_plus_offset_as_measured() {
+    let scaled = |hundredths: i64, unit: Unit, scale: f64, offset: f64| {
+        software_sensor_value(hundredths, unit, SensorScaling { scale, offset }).unwrap()
+    };
+    let celsius = |raw: i16| SoftwareSensorValue::Temperature(Temperature(raw));
+    assert_eq!(scaled(0, Unit::Celsius, 2.0, 25.5), celsius(2550));
+    assert_eq!(scaled(0, Unit::Celsius, 1.0, 400.0), celsius(32766));
+    assert_eq!(scaled(0, Unit::Celsius, 1.0, -400.0), celsius(-32766));
+    assert_eq!(scaled(0, Unit::Celsius, 1.0, 1.235), celsius(123));
+    assert_eq!(scaled(29, Unit::Celsius, 1.0, 0.0), celsius(29));
+    assert_eq!(scaled(-4525, Unit::Celsius, 1.0, 0.0), celsius(-4525));
+    assert_eq!(
+        scaled(3538, Unit::Percent, 1.0, 0.0),
+        SoftwareSensorValue::Percent(3538)
+    );
+    assert_eq!(
+        scaled(1234, Unit::Watt, 1.0, 0.0),
+        SoftwareSensorValue::Watts(12)
+    );
+    assert_eq!(
+        scaled(2600, Unit::Number, 1.0, 0.0),
+        SoftwareSensorValue::Number(26)
+    );
+    let flow = SoftwareSensorValue::Flow;
+    assert_eq!(scaled(1234, Unit::LitrePerHour, 1.0, 0.0), flow(123));
+    assert_eq!(scaled(1234, Unit::LitrePerMinute, 1.0, 0.0), flow(7404));
+    assert_eq!(scaled(1234, Unit::GallonPerHour, 1.0, 0.0), flow(467));
+    assert_eq!(scaled(1234, Unit::GallonPerMinute, 1.0, 0.0), flow(28027));
+    assert_eq!(scaled(10_000, Unit::Fahrenheit, 1.0, 0.0), celsius(3777));
+    assert_eq!(scaled(10_000, Unit::Fahrenheit, 1.0, 12.0), celsius(4444));
+    assert_eq!(scaled(30_000, Unit::Kelvin, 1.0, 0.0), celsius(2685));
+}
+
+#[test]
+fn a_software_sensor_scaled_into_no_number_sends_no_value() {
+    let mut f = fixture();
+    feed(&mut f, 1, "hwmon/cpu/temp1");
+    feed(&mut f, 2, "hwmon/board/fan1");
+    feed(&mut f, 3, "cpu/load");
+    f.session.config.software_scaling[0] = SensorScaling {
+        scale: f64::NAN,
+        offset: 0.0,
+    };
+    f.session.config.software_scaling[1] = SensorScaling {
+        scale: 1.0,
+        offset: f64::NAN,
+    };
+    f.session
+        .sample(
+            1,
+            Some(&status_report()),
+            vec![Some(0), Some(4000), Some(1234), Some(90_000)],
+            Some(&mut f.port),
+        )
+        .unwrap();
+    let percent = Some(SoftwareSensorValue::Percent(1234));
+    assert_eq!(f.port.sent.last().unwrap()[..3], [None, None, percent]);
+}
+
+#[test]
+fn a_kernel_flow_in_tenths_is_sent_as_flow_and_its_rpm_value_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let chip = dir.path().join("hwmon0");
+    fs::create_dir_all(&chip).unwrap();
+    for (file, text) in [
+        ("name", "quadro\n"),
+        ("fan5_input", "1500\n"),
+        ("fan5_label", "Flow speed [dL/h]\n"),
+        ("power1_input", "4294967235\n"),
+    ] {
+        fs::write(chip.join(file), text).unwrap();
+    }
+    let roots = crate::host::Roots {
+        block: dir.path().join("block"),
+        net: dir.path().join("net"),
+        board: None,
+    };
+    let sensors = crate::host::discover_in(dir.path(), &roots);
+    let sensor = |id: &str| sensors.iter().find(|sensor| sensor.id == id).unwrap();
+    let sent = |id: &str| {
+        let sensor = sensor(id);
+        software_sensor_value(sensor.read().unwrap(), sensor.unit, SensorScaling::NONE).unwrap()
+    };
+    assert_eq!(sensor("hwmon/quadro/flow5").read().unwrap(), 15_000);
+    assert_eq!(sent("hwmon/quadro/flow5"), SoftwareSensorValue::Flow(1500));
+    assert!(
+        sensor("hwmon/quadro/power1").read().is_err(),
+        "an error number read as unsigned feeds nothing"
+    );
+}
+
+#[test]
+fn a_stalled_automatic_export_leaves_sensor_packets_and_the_sleep_save_running() {
+    let mut f = fixture();
+    feed(&mut f, 1, "hwmon/cpu/temp1");
+    let (release, wait) = std::sync::mpsc::channel();
+    f.session
+        .automatic
+        .stall(f.session.folders.exports.clone(), wait);
+    let path = f._dir.path().join("panel.json");
+    let export = ExportSet {
+        path: path.display().to_string(),
+        interval: 1,
+        values: vec!["host/hwmon/cpu/temp1".into()],
+        ..Default::default()
+    };
+    assert!(
+        handle(
+            &mut f,
+            Request::SetExports {
+                exports: vec![export]
+            }
+        )
+        .reply
+        .contains(&Event::Done)
+    );
+    assert!(
+        handle(&mut f, set("fan8.power", 520))
+            .reply
+            .contains(&Event::Done)
+    );
+    for second in 1..=4 {
+        let before = f.port.sent.len();
+        sample_report(
+            &mut f,
+            second,
+            &later(&status_report(), second as u32, None),
+        );
+        assert_eq!(f.port.sent.len(), before + 1);
+        assert_eq!(
+            f.port.sent[before][0],
+            Some(SoftwareSensorValue::Temperature(Temperature(4000)))
+        );
+    }
+    assert!(f.session.automatic.writing(&path));
+    let before = f.port.log.len();
+    f.session.going_to_sleep(Some(&mut f.port)).unwrap();
+    assert_eq!(&f.port.log[before..], ["save"]);
+    assert!(!path.exists());
+    drop(release);
+    f.session.finish(Some(&mut f.port));
+}
+
+#[test]
+fn stalled_log_writes_leave_the_sensor_packets_and_sleep_save_running() {
+    let mut f = fixture();
+    feed(&mut f, 1, "hwmon/cpu/temp1");
+    let (release, wait) = std::sync::mpsc::channel();
+    f.session.logs.stall(wait);
+    let log = LogSet {
+        interval: 1,
+        values: vec!["host/hwmon/cpu/temp1".into()],
+        ..Default::default()
+    };
+    assert!(
+        handle(&mut f, Request::SetLogs { logs: vec![log] })
+            .reply
+            .is_empty()
+    );
+    assert!(
+        handle(&mut f, set("fan8.power", 520))
+            .reply
+            .contains(&Event::Done)
+    );
+    for second in 1..=260 {
+        let before = f.port.sent.len();
+        sample_report(
+            &mut f,
+            second,
+            &later(&status_report(), second as u32, None),
+        );
+        assert_eq!(f.port.sent.len(), before + 1);
+        assert_eq!(
+            f.port.sent[before][0],
+            Some(SoftwareSensorValue::Temperature(Temperature(4000)))
+        );
+    }
+    assert!(f.session.changing_log(0));
+    let before = f.port.log.len();
+    f.session.going_to_sleep(Some(&mut f.port)).unwrap();
+    assert_eq!(&f.port.log[before..], ["save"]);
+    drop(release);
+    f.session.finish(Some(&mut f.port));
+    assert!(
+        f.session
+            .storage_updates()
+            .iter()
+            .any(|(_, outcome)| outcome.reply.contains(&Event::Done))
+    );
+}
+
+#[test]
+fn queued_edits_leave_time_for_software_sensor_packets_and_the_sleep_save() {
+    use crate::server::{self, Command};
+    use crate::sleep::Sleep;
+
+    let mut f = fixture();
+    feed(&mut f, 1, "hwmon/cpu/temp1");
+    let (sender, inbox) = server::channel();
+    for edit in 1..=42 {
+        assert!(sender.send(Command::Request {
+            client: 1,
+            queued: f.start,
+            request: set("fan8.power", 500 + edit),
+        }));
+    }
+
+    let mut now = f.start;
+    let mut last = now;
+    let mut due = now;
+    let mut longest = Duration::ZERO;
+    let mut edits = 0;
+    while edits < 42 {
+        if now >= due {
+            let seconds = (due - f.start).as_secs();
+            let report = later(&status_report(), seconds as u32, None);
+            let before = f.port.sent.len();
+            sample_report(&mut f, seconds + 1, &report);
+            assert_eq!(f.port.sent.len(), before + 1);
+            assert_eq!(
+                f.port.sent[before][0],
+                Some(SoftwareSensorValue::Temperature(Temperature(4000)))
+            );
+            longest = longest.max(now - last);
+            last = now;
+            due += Duration::from_secs(1);
+        }
+        inbox.batch(now, last, |command| {
+            let Command::Request {
+                client,
+                request,
+                queued,
+            } = command
+            else {
+                panic!()
+            };
+            let outcome =
+                f.session
+                    .handle_from(client, request, Some(&mut f.port), Some(queued), now);
+            assert!(outcome.reply.contains(&Event::Done));
+            edits += 1;
+            assert_eq!(fan8_power(&f.port), 500 + edits);
+            now += Duration::from_millis(400);
+            Some(now)
+        });
+        assert!(now - last <= Duration::from_secs(2));
+        now += Duration::from_millis(20);
+    }
+    assert!(f.port.sent.len() >= 17);
+    assert!(longest <= Duration::from_secs(2));
+
+    assert!(sender.send(Command::Request {
+        client: 1,
+        queued: now,
+        request: set("fan8.power", 600)
+    }));
+    assert!(sender.send(Command::Sleep(Sleep::Going(None))));
+    inbox.batch(now, last, |command| {
+        assert!(matches!(command, Command::Sleep(Sleep::Going(_))));
+        f.session.going_to_sleep(Some(&mut f.port)).unwrap();
+        Some(now)
+    });
+    assert_eq!(fan8_power(&f.port), 542);
+    assert_eq!(f.port.log.last().unwrap(), "save");
+    let (reply, _) = std::sync::mpsc::sync_channel(1);
+    assert!(sender.send(Command::Quit {
+        client: 1,
+        sender: reply,
+        submitted: 1
+    }));
+    inbox.batch(now, last, |command| {
+        assert!(matches!(command, Command::Quit { .. }));
+        f.session.finish(Some(&mut f.port));
+        Some(now)
+    });
+    assert_eq!(fan8_power(&f.port), 542);
+}
+
+#[test]
+fn nothing_is_sent_while_no_software_sensor_has_a_source() {
+    let mut f = fixture();
+    f.session
+        .sample(
+            1,
+            Some(&status_report()),
+            vec![Some(6550); 4],
+            Some(&mut f.port),
+        )
+        .unwrap();
+    assert!(f.port.sent.is_empty());
+}
+
+#[test]
+fn a_software_sensor_fed_from_a_virtual_sensor_gets_no_value_while_virtual_sensors_are_off() {
+    let mut f = fixture();
+    let sensor = VirtualSensor {
+        id: "water".into(),
+        name: "Water".into(),
+        active: true,
+        unit: Unit::Celsius,
+        keep: false,
+        graph: graph_of(vec![reading(2, "host/hwmon/cpu/temp1")]),
+    };
+    handle(
+        &mut f,
+        Request::SetVirtualSensors {
+            sensors: vec![sensor],
+        },
+    );
+    feed(&mut f, 1, "virtual/water");
+    let send = |f: &mut Fixture, time: u64| {
+        f.session
+            .sample(
+                time,
+                Some(&status_report()),
+                vec![Some(4550), None, None, None],
+                Some(&mut f.port),
+            )
+            .unwrap();
+        f.port.sent.last().unwrap()[0]
+    };
+    let celsius = Some(SoftwareSensorValue::Temperature(Temperature(4550)));
+    assert_eq!(send(&mut f, 1), celsius);
+    f.session.config.service.modules.virtual_sensors = false;
+    assert_eq!(send(&mut f, 2), None);
+    f.session.config.service.modules.virtual_sensors = true;
+    assert_eq!(send(&mut f, 3), celsius);
+}
+
+#[test]
+fn a_software_sensor_fed_from_an_input_gets_no_value_while_inputs_are_off() {
+    let mut f = fixture();
+    let level = InputValue {
+        id: "level".into(),
+        name: "Level".into(),
+        active: true,
+        unit: Unit::Percent,
+        decimals: 0,
+        minimum: 0.0,
+        maximum: 100.0,
+        startup: 40.0,
+        restore: true,
+        controls: vec![InputControl::slider()],
+        icon: String::new(),
+    };
+    handle(
+        &mut f,
+        Request::SetInputs {
+            inputs: vec![level],
+        },
+    );
+    feed(&mut f, 1, "input/level");
+    let send = |f: &mut Fixture, time: u64| {
+        f.session
+            .sample(
+                time,
+                Some(&status_report()),
+                vec![None; 4],
+                Some(&mut f.port),
+            )
+            .unwrap();
+        f.port.sent.last().unwrap()[0]
+    };
+    let percent = Some(SoftwareSensorValue::Percent(4000));
+    assert_eq!(send(&mut f, 1), percent);
+    f.session.config.service.modules.inputs = false;
+    assert_eq!(send(&mut f, 2), None);
+    f.session.config.service.modules.inputs = true;
+    assert_eq!(send(&mut f, 3), percent);
+}
+
+#[test]
+fn a_failed_software_sensor_packet_ends_the_sample_before_overrides_and_the_start_profile() {
+    let mut f = fixture();
+    f.session.config.play.profiles.profiles[0].actions = vec![device_profile(3)];
+    feed(&mut f, 1, "hwmon/cpu/temp1");
+    f.port.log.clear();
+    f.port.writes.clear();
+    f.port.fail_software_sensors = true;
+    let failed = f.session.sample(
+        1,
+        Some(&status_report()),
+        vec![Some(4000); 4],
+        Some(&mut f.port),
+    );
+    assert_eq!(f.port.writes, []);
+    assert!(failed.is_err());
+    f.port.fail_software_sensors = false;
+    sample_report(&mut f, 2, &status_report());
+    assert_eq!((f.port.sent.len(), f.port.overrides.len()), (1, 1));
+    assert_eq!(f.port.log, ["write settings"]);
+}
+
+#[test]
+fn a_failed_override_packet_ends_the_sample_before_the_start_profile() {
+    let mut f = fixture();
+    f.session.config.play.profiles.profiles[0].actions = vec![device_profile(3)];
+    let settings = FanOverride {
+        input_offset: 1.5,
+        ..FanOverride::default()
+    };
+    handle(&mut f, Request::SetOverride { fan: 8, settings });
+    f.port.log.clear();
+    f.port.writes.clear();
+    f.port.fail_overrides = true;
+    let failed = f.session.sample(
+        1,
+        Some(&status_report()),
+        vec![Some(4000); 4],
+        Some(&mut f.port),
+    );
+    assert_eq!(f.port.writes, []);
+    assert!(failed.is_err());
+    f.port.fail_overrides = false;
+    sample_report(&mut f, 2, &status_report());
+    assert_eq!(f.port.overrides.last().unwrap()[7].input_offset, 150);
+    assert_eq!(f.port.log, ["write settings"]);
+}
+
+#[test]
+fn the_status_watch_writes_before_the_software_sensor_packet_of_its_sample() {
+    let mut f = fan8_alarm_raised_earlier();
+    feed(&mut f, 1, "hwmon/cpu/temp1");
+    let start = f.start;
+    forget_fan8(&mut f, false, start);
+    f.port.writes.clear();
+    sample_report(&mut f, 2, &status_with_alarms(0, 0));
+    assert_eq!(alarm_flags(&f.port), [0x00, 0x80]);
+    assert_eq!(
+        written(&f.port, &["settings", "software sensors"]),
+        ["settings", "software sensors"]
+    );
+}
+
+#[test]
+fn the_software_sensor_packet_goes_before_the_override_packet_of_its_sample() {
+    let mut f = fixture();
+    feed(&mut f, 1, "hwmon/cpu/temp1");
+    let settings = FanOverride {
+        input_offset: 1.5,
+        ..FanOverride::default()
+    };
+    handle(&mut f, Request::SetOverride { fan: 8, settings });
+    f.port.writes.clear();
+    sample_report(&mut f, 1, &status_report());
+    assert_eq!(
+        written(&f.port, &["software sensors", "overrides"]),
+        ["software sensors", "overrides"]
+    );
+}
+
+#[test]
+fn the_sample_event_comes_first_also_when_the_sample_loads_a_profile() {
+    let mut f = fixture();
+    f.session.config.play.profiles.profiles[0].actions = vec![device_profile(3)];
+    let events = sample_report(&mut f, 1, &status_report());
+    assert_eq!(f.port.log, ["write settings"]);
+    assert!(matches!(events.first(), Some(Event::Sample(_))));
+}

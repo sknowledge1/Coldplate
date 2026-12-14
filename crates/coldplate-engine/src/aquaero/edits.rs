@@ -514,6 +514,10 @@ pub(super) fn change(
     dir: &Path,
     check: impl Fn(Option<usize>) -> Result<(), String>,
 ) -> Result<Settings, String> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the service's one way to change an aquaero fan"
+    )]
     let stored = device.change_fan(
         status,
         before,
@@ -1064,6 +1068,48 @@ mod tests {
         previous(&dir, &before, status, &mut shown);
         assert_eq!(shown.previous_point_temperature, None);
         assert_eq!(shown.previous_point.unwrap().hundredths, 9401);
+        assert_eq!(fs::read(dir.join("original.bin")).unwrap(), bytes);
+    }
+
+    #[test]
+    fn after_restart_the_first_point_output_has_an_exact_undo() {
+        let (status, mut bytes) = identical_curves();
+        bytes[0x6ea..0x6ec].copy_from_slice(&1700i16.to_be_bytes());
+        let before = Settings::from_report(&bytes).unwrap();
+        let after = before
+            .with_fan_point(status.model().unwrap(), 3, 4, 1, 1)
+            .unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let dir = folder(root.path(), "first", status);
+        POINTS.keep(&dir, &before, &after, status).unwrap();
+        let undo = (
+            PointField::Output,
+            PointChange {
+                output: 4,
+                curve: 4,
+                point: 1,
+                hundredths: 1000,
+            },
+        );
+        assert_eq!(
+            POINTS.previous(&dir, &after, status),
+            Some(PointUndo::Single(undo))
+        );
+        POINTS.confirm(&dir).unwrap();
+        assert_eq!(
+            POINTS.previous(&dir, &after, status),
+            Some(PointUndo::Single(undo))
+        );
+        let pair = fs::read(dir.join("point.bin")).unwrap();
+        for offset in [6, 0x643, 0x70F, SETTINGS_REPORT_LEN - 1] {
+            let mut changed = pair.clone();
+            changed[offset] ^= 1;
+            assert_eq!(POINTS.undo(&changed, &after, status), None);
+        }
+        let mut shown = Snapshot::read(status.into(), &after).unwrap();
+        previous(&dir, &after, status, &mut shown);
+        assert_eq!(shown.previous_point, Some(undo.1));
+        assert_eq!(shown.previous_shared_point, None);
         assert_eq!(fs::read(dir.join("original.bin")).unwrap(), bytes);
     }
 

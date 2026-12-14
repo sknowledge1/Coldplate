@@ -93,6 +93,13 @@ impl Source {
         )
     }
 
+    pub fn ampinel(serial: &str) -> Self {
+        Self::new(
+            format!("ampinel/{}/", serial_id(serial)),
+            &format!("AMPINEL {:08x}", coldplate_ipc::short_hash(serial)),
+        )
+    }
+
     pub fn farbwerk_usb(serial: &str) -> Self {
         Self::new(
             format!("farbwerk-usb/{}/", serial_id(serial)),
@@ -210,6 +217,13 @@ pub enum PumpPart {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AuxOutput {
+    Led(usize),
+    Relay,
+    Power(usize),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Slot {
     Temperature(usize),
     Software(usize),
@@ -223,6 +237,7 @@ pub enum Slot {
     Supply,
     Firmware,
     Profile,
+    Aux(AuxOutput),
 }
 
 impl Slot {
@@ -242,6 +257,9 @@ impl Slot {
             Self::Pump(index, PumpPart::Voltage) => format!("pump{}/voltage", index + 1),
             Self::Pump(index, PumpPart::Current) => format!("pump{}/current", index + 1),
             Self::Controller(index) => format!("fan{}/controller", index + 1),
+            Self::Aux(AuxOutput::Led(index)) => format!("aux/led{}", index + 1),
+            Self::Aux(AuxOutput::Relay) => "aux/relay".into(),
+            Self::Aux(AuxOutput::Power(index)) => format!("aux/power{}", index + 1),
         }
     }
 
@@ -282,13 +300,19 @@ impl Slot {
                 trf("aquabus pump {0} current", &[&(index + 1)])
             }
             Self::Controller(index) => trf("Fan {0} controller output", &[&(index + 1)]),
+            // i18n: {0} is the number of an LED channel on an aquaero
+            Self::Aux(AuxOutput::Led(index)) => trf("LED channel {0}", &[&(index + 1)]),
+            // i18n: the electrical relay on an aquaero
+            Self::Aux(AuxOutput::Relay) => tr("Relay"),
+            // i18n: {0} is the number of a power output on an aquaero
+            Self::Aux(AuxOutput::Power(index)) => trf("Power output {0}", &[&(index + 1)]),
         }
     }
 
     pub fn unit(self) -> Unit {
         match self {
             Self::Supply => Unit::Volt,
-            Self::Firmware | Self::Profile => Unit::Number,
+            Self::Firmware | Self::Profile | Self::Aux(_) => Unit::Number,
             Self::Temperature(_)
             | Self::Software(_)
             | Self::Virtual(_)

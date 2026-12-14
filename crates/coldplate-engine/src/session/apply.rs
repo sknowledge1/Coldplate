@@ -249,12 +249,20 @@ impl Session {
             return Outcome::failed(stale());
         };
         if rename {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "names that differ from the OCTO's are written"
+            )]
             if let Err(error) = port.write_names(&wanted.names) {
                 return self.transfer_failed(port, before, error.to_string());
             }
             device.names = wanted.names;
         }
         if rename || wanted.retry {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the save after a names write, or one tried again"
+            )]
             if let Err(error) = port.save() {
                 device.save_held = true;
                 return self.transfer_failed(port, before, error.to_string());

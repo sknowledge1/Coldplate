@@ -17,7 +17,7 @@ use coldplate_proto::aquaero::{
     USB_PRODUCT_ID, USB_VENDOR_ID, VIRTUAL_SENSOR_COUNT, check_writable, described_length,
 };
 
-pub use crate::readings::{FanPart, PumpPart, Slot};
+pub use crate::readings::{AuxOutput, FanPart, PumpPart, Slot};
 use crate::readings::{Source, SpeedInput, serial_id};
 use crate::reviews::{Requests, Review};
 
@@ -72,6 +72,9 @@ fn slots() -> impl Iterator<Item = Slot> {
         .chain((0..PUMP_COUNT).flat_map(|i| {
             [PumpPart::Speed, PumpPart::Voltage, PumpPart::Current].map(|part| Slot::Pump(i, part))
         }))
+        .chain((0..3).map(|i| Slot::Aux(AuxOutput::Led(i))))
+        .chain([Slot::Aux(AuxOutput::Relay)])
+        .chain((0..2).map(|i| Slot::Aux(AuxOutput::Power(i))))
 }
 
 pub fn slot(key: &str) -> Option<Slot> {
@@ -126,6 +129,14 @@ pub fn hundredths(readings: &Readings, slot: Slot) -> Option<i64> {
         Slot::Pump(index, PumpPart::Current) => {
             Some(i64::from(readings.pumps.get(index)?.current_milliamps?) * 100)
         }
+        Slot::Aux(output) => {
+            let raw = match output {
+                AuxOutput::Led(index) => *readings.led_channels.get(index)?,
+                AuxOutput::Relay => readings.relay,
+                AuxOutput::Power(index) => *readings.power_outputs.get(index)?,
+            };
+            Some(i64::from(raw) * 100)
+        }
         Slot::Supply | Slot::Firmware | Slot::Profile | Slot::Controller(_) => None,
     }
 }
@@ -133,7 +144,7 @@ pub fn hundredths(readings: &Readings, slot: Slot) -> Option<i64> {
 fn problem_line(problem: &str) -> String {
     // i18n: a line of the event log, also shown on an aquaero's page; {0} says what went wrong
     trf(
-        "Coldplate cannot read the aquaero's sensors, fans and aquabus pumps: {0}. The kernel driver's readings of it are not affected.",
+        "Coldplate cannot read the aquaero over USB ({0}). This does not affect the kernel driver.",
         &[&problem],
     )
 }
@@ -156,8 +167,7 @@ impl State {
             Self::Reading => String::new(),
             // i18n: on an aquaero's page, where its readings would be
             Self::Waiting => tr("Coldplate is waiting for the aquaero's first status report."),
-            // i18n: why the aquaero's own sensors cannot be read, after "Coldplate cannot read the
-            // i18n: aquaero's sensors, fans and aquabus pumps:"
+            // i18n: reason in parentheses after "Coldplate cannot read the aquaero over USB"
             Self::NoInterface => problem_line(&tr(
                 "the aquaero is connected, but its USB interface 2, which carries its status report, has no hidraw node",
             )),
@@ -165,15 +175,12 @@ impl State {
                 "this aquaero needs a unique serial number and a single status interface",
             )),
             Self::Failed(problem) => problem_line(problem),
-            // i18n: why the aquaero's own sensors cannot be read, after "Coldplate cannot read the
-            // i18n: aquaero's sensors, fans and aquabus pumps:"
+            // i18n: reason in parentheses after "Coldplate cannot read the aquaero over USB"
             Self::Silent => problem_line(&tr("it sent no status report in the last 10 s")),
             // i18n: on an aquaero's page, where its readings would be
             Self::Monitor => tr("Update the Coldplate window to see readings from this aquaero."),
             // i18n: on an aquaero's page, where its readings would be
-            Self::Off => tr(
-                "Reading the aquaero's sensors, fans and aquabus pumps is switched off on the Service page.",
-            ),
+            Self::Off => tr("Reading the aquaero over USB is switched off on the Service page."),
         }
     }
 }

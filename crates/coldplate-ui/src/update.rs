@@ -15,9 +15,6 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 
 const RELEASES: &str = "https://api.github.com/repos/sknowledge1/Coldplate/releases?per_page=20";
-const IMAGE_ASSET: &str = "Coldplate-x86_64.AppImage";
-const SUMS_ASSET: &str = "SHA256SUMS";
-const SIGNATURE_ASSET: &str = "SHA256SUMS.minisig";
 const RELEASE_KEY: &str = include_str!("../../../packaging/release-key.pub");
 const FIRST_CHECK: Duration = Duration::from_secs(15);
 const CHECK_EVERY: Duration = Duration::from_secs(4 * 60 * 60);
@@ -226,6 +223,18 @@ struct Found {
     signature: Option<String>,
 }
 
+fn image_asset(version: &Version) -> String {
+    format!("Coldplate-{version}-x86_64.AppImage")
+}
+
+fn sums_asset(version: &Version) -> String {
+    format!("Coldplate-{version}-SHA256SUMS")
+}
+
+fn signature_asset(version: &Version) -> String {
+    format!("{}.minisig", sums_asset(version))
+}
+
 fn newest(releases: Vec<Release>, own: &Version, needs_image: bool) -> Option<Found> {
     releases
         .into_iter()
@@ -233,10 +242,11 @@ fn newest(releases: Vec<Release>, own: &Version, needs_image: bool) -> Option<Fo
         .filter_map(|release| {
             let version = Version::parse(release.tag_name.trim_start_matches('v')).ok()?;
             let asset = |name: &str| release.assets.iter().find(|asset| asset.name == name);
-            let image =
-                asset(IMAGE_ASSET).map(|asset| (asset.browser_download_url.clone(), asset.size));
-            let sums = asset(SUMS_ASSET).map(|asset| asset.browser_download_url.clone());
-            let signature = asset(SIGNATURE_ASSET).map(|asset| asset.browser_download_url.clone());
+            let image = asset(&image_asset(&version))
+                .map(|asset| (asset.browser_download_url.clone(), asset.size));
+            let sums = asset(&sums_asset(&version)).map(|asset| asset.browser_download_url.clone());
+            let signature =
+                asset(&signature_asset(&version)).map(|asset| asset.browser_download_url.clone());
             if needs_image && (image.is_none() || sums.is_none()) {
                 return None;
             }
@@ -252,10 +262,11 @@ fn newest(releases: Vec<Release>, own: &Version, needs_image: bool) -> Option<Fo
         .max_by(|a, b| a.version.cmp(&b.version))
 }
 
-fn expected_sum(sums: &str) -> Option<String> {
+fn expected_sum(sums: &str, version: &Version) -> Option<String> {
+    let image = image_asset(version);
     sums.lines().find_map(|line| {
         let (sum, name) = line.split_once(char::is_whitespace)?;
-        (name.trim().trim_start_matches('*') == IMAGE_ASSET).then(|| sum.to_ascii_lowercase())
+        (name.trim().trim_start_matches('*') == image).then(|| sum.to_ascii_lowercase())
     })
 }
 
@@ -268,7 +279,7 @@ fn signed_for(sums: &[u8], signature: &str, version: &Version) -> Result<(), Str
         // i18n: {0} is a file name
         trf(
             "{0} is not signed with Coldplate's release key. The update was refused.",
-            &[&SUMS_ASSET],
+            &[&sums_asset(version)],
         )
     };
     let key = PublicKey::decode(RELEASE_KEY).map_err(|_| refused())?;
@@ -278,7 +289,7 @@ fn signed_for(sums: &[u8], signature: &str, version: &Version) -> Result<(), Str
         // i18n: {0} is a file name, {1} a version number
         return Err(trf(
             "{0} is signed for another version than {1}. The update was refused.",
-            &[&SUMS_ASSET, version],
+            &[&sums_asset(version), version],
         ));
     }
     Ok(())
@@ -485,7 +496,7 @@ impl Worker {
                 // i18n: {0} is a file name
                 trf(
                     "The release has no signature, {0}. The update was refused.",
-                    &[&SIGNATURE_ASSET],
+                    &[&signature_asset(&found.version)],
                 ),
             );
             return;
@@ -537,9 +548,12 @@ impl Worker {
             .and_then(|mut response| response.body_mut().read_to_string())
             .map_err(|error| problem_of(&error))?;
         signed_for(&sums, &signature, version)?;
-        let expected = expected_sum(&String::from_utf8_lossy(&sums)).ok_or_else(|| {
+        let expected = expected_sum(&String::from_utf8_lossy(&sums), version).ok_or_else(|| {
             // i18n: {0} and {1} are file names
-            trf("{0} does not list {1}.", &[&SUMS_ASSET, &IMAGE_ASSET])
+            trf(
+                "{0} does not list {1}.",
+                &[&sums_asset(version), &image_asset(version)],
+            )
         })?;
         let mut file = OpenOptions::new()
             .write(true)
@@ -723,9 +737,9 @@ pub fn show(window: &crate::AppWindow, status: &Status) {
             true,
         ),
         Phase::Available => (
-            // i18n: {0} is a version number
+            // i18n: {0} is a version number; keep "Coldplate-{0}.flatpak" as it is, it names a file
             trf(
-                "Coldplate {0} is available. Install the new Coldplate.flatpak from its release page.",
+                "Coldplate {0} is available. Install Coldplate-{0}.flatpak from its release page.",
                 &[version],
             ),
             tr("Open the Release Page"),

@@ -13,7 +13,7 @@ use coldplate_ipc::{Event, MOST_EVENT_LINE, Request, read_message, write_message
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Incoming {
-    Connected,
+    Connected(u64),
     Disconnected,
     NotStarted,
     Event(Event),
@@ -22,6 +22,7 @@ pub enum Incoming {
 pub type Deliver = Arc<dyn Fn(Incoming) + Send + Sync>;
 
 pub trait Backend {
+    fn connected(&mut self, _socket: u64) {}
     fn send(&self, request: Request);
     fn stop_service(&self) {}
     fn start_service(&self, _safe_mode: bool) {}
@@ -35,13 +36,18 @@ enum Wish {
 }
 
 pub struct Client {
-    requests: Sender<Request>,
+    socket: u64,
+    requests: Sender<(u64, Request)>,
     wish: Arc<Mutex<Wish>>,
 }
 
 impl Backend for Client {
+    fn connected(&mut self, socket: u64) {
+        self.socket = socket;
+    }
+
     fn send(&self, request: Request) {
-        let _ = self.requests.send(request);
+        let _ = self.requests.send((self.socket, request));
     }
 
     fn stop_service(&self) {
@@ -62,16 +68,21 @@ pub fn start(deliver: Deliver) -> Client {
     let wish = Arc::new(Mutex::new(Wish::Running));
     let wished = Arc::clone(&wish);
     thread::spawn(move || run(&queue, &deliver, &wished));
-    Client { requests, wish }
+    Client {
+        socket: 0,
+        requests,
+        wish,
+    }
 }
 
-fn run(queue: &Receiver<Request>, deliver: &Deliver, wish: &Arc<Mutex<Wish>>) {
+fn run(queue: &Receiver<(u64, Request)>, deliver: &Deliver, wish: &Arc<Mutex<Wish>>) {
     let Some(path) = coldplate_ipc::socket_path() else {
         eprintln!(
             "coldplate: XDG_RUNTIME_DIR is not set or not absolute, so the service cannot be reached"
         );
         return;
     };
+    let mut socket = 0;
     let mut launched = false;
     let mut helper: Option<Child> = None;
     let mut awaited: Option<Instant> = None;
@@ -83,8 +94,8 @@ fn run(queue: &Receiver<Request>, deliver: &Deliver, wish: &Arc<Mutex<Wish>>) {
                     let _ = child.kill();
                     let _ = child.wait();
                 }
-                while queue.try_recv().is_ok() {}
-                serve(stream, queue, deliver, wish);
+                socket += 1;
+                serve(stream, socket, queue, deliver, wish);
                 deliver(Incoming::Disconnected);
             }
             Err(_) => {
@@ -125,7 +136,8 @@ fn to_start(wish: &mut Wish, launched: bool) -> Option<bool> {
 
 fn serve(
     stream: UnixStream,
-    queue: &Receiver<Request>,
+    socket: u64,
+    queue: &Receiver<(u64, Request)>,
     deliver: &Deliver,
     wish: &Arc<Mutex<Wish>>,
 ) {
@@ -135,7 +147,7 @@ fn serve(
     if write_message(&mut writer, &Request::Subscribe).is_err() {
         return;
     }
-    deliver(Incoming::Connected);
+    deliver(Incoming::Connected(socket));
 
     let alive = Arc::new(AtomicBool::new(true));
     let reader = thread::spawn({
@@ -164,8 +176,8 @@ fn serve(
 
     while alive.load(Ordering::Relaxed) {
         match queue.recv_timeout(Duration::from_millis(200)) {
-            Ok(request) => {
-                if write_message(&mut writer, &request).is_err() {
+            Ok((from, request)) => {
+                if from == socket && write_message(&mut writer, &request).is_err() {
                     break;
                 }
             }

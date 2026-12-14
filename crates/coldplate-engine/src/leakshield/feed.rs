@@ -184,6 +184,10 @@ impl Feeder {
                 {
                     return Err(changed());
                 }
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the service's one way to feed a LEAKSHIELD"
+                )]
                 sender.send(&packet).map_err(failed)?;
                 Ok(Transfer {
                     sender,

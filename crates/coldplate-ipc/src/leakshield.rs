@@ -5,6 +5,7 @@ use crate::i18n::tr;
 
 pub const PUMP_RPM_FLOOR: u16 = 1000;
 pub const INTERVAL: u64 = 10;
+pub const GENERIC_MPS: &str = "MPS";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Input {
@@ -41,6 +42,16 @@ impl Sources {
         })
     }
 
+    pub fn mps_warning(&self, inputs: &[Input]) -> Option<String> {
+        let id = self.flow.as_deref()?;
+        inputs
+            .iter()
+            .any(|i| !i.pump && i.id == id && i.model == GENERIC_MPS)
+            .then(|| {
+                tr("Only send this flow if your MPS is a flow meter. Its USB name does not say what it measures.")
+            })
+    }
+
     pub fn values(
         &self,
         inputs: &[Input],
@@ -66,6 +77,45 @@ impl Sources {
             rpm: self.pump.as_ref().map(|id| get(id, true)).transpose()?,
             flow: self.flow.as_ref().map(|id| get(id, false)).transpose()?,
         })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PressureComparison {
+    Within,
+    Below,
+    Above,
+    Skipped,
+}
+
+impl PressureComparison {
+    pub fn from_decimillibars(pressure: i16, minimum: i16, maximum: i16) -> Self {
+        if matches!(pressure, i16::MIN | i16::MAX)
+            || minimum < 0
+            || maximum == i16::MAX
+            || minimum >= maximum
+        {
+            Self::Skipped
+        } else if pressure < minimum {
+            Self::Below
+        } else if pressure > maximum {
+            Self::Above
+        } else {
+            Self::Within
+        }
+    }
+
+    pub fn text(self) -> String {
+        match self {
+            // i18n: Coldplate's own comparison of a LEAKSHIELD's pressure with the minimum and maximum it reports
+            Self::Within => tr("Within limits"),
+            // i18n: Coldplate's own comparison of a LEAKSHIELD's pressure with the minimum it reports
+            Self::Below => tr("Below minimum"),
+            // i18n: Coldplate's own comparison of a LEAKSHIELD's pressure with the maximum it reports
+            Self::Above => tr("Above maximum"),
+            // i18n: Coldplate did not compare a LEAKSHIELD's pressure with its limits, because a value could not be read with certainty
+            Self::Skipped => tr("Not compared"),
+        }
     }
 }
 

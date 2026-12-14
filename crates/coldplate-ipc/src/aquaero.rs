@@ -300,6 +300,8 @@ pub struct Controllers {
     pub two_point: [u16; 16],
     pub presets: [u16; 32],
     pub software: [Software; 8],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub software_users: Option<[SoftwareUsers; 8]>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -328,6 +330,18 @@ pub struct Software {
     pub timeout: u16,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SoftwareUsers {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub virtual_sensors: Vec<u8>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub controllers: Vec<Control>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slots: Vec<u8>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unclear: bool,
+}
+
 impl From<Controls> for Controllers {
     fn from(controls: Controls) -> Self {
         Self {
@@ -351,6 +365,12 @@ impl From<Controls> for Controllers {
                 fallback: sensor.fallback,
                 timeout: sensor.timeout,
             }),
+            software_users: Some(controls.software_users().map(|users| SoftwareUsers {
+                virtual_sensors: users.virtual_sensors.iter().map(|&n| n as u8).collect(),
+                controllers: users.controllers.into_iter().map(Control::from).collect(),
+                slots: users.slots.iter().map(|&n| n as u8).collect(),
+                unclear: users.unclear,
+            })),
         }
     }
 }
@@ -761,6 +781,17 @@ impl Snapshot {
             Some((PointField::Temperature, change)) => (None, Some(change)),
             None => (None, None),
         };
+    }
+
+    pub fn point_power_range(
+        &self,
+        curve: u16,
+        point: u16,
+        shared: bool,
+    ) -> Result<(u16, u16), String> {
+        let (_, profile) = self.fan_curve(curve, shared)?;
+        self.check_input(profile.source)?;
+        profile.point_power_range(point).map_err(|e| e.to_string())
     }
 
     pub fn point_temperature_range(&self, curve: u16, point: u16) -> Result<(u16, u16), String> {
