@@ -1,0 +1,43 @@
+import { DeviceReading, PumpChannel } from "state-shared.slint";
+
+export struct AquastreamReadings {
+    ready: bool,
+    xt: bool,
+    controller: string,
+    coolant: string,
+    external: string,
+    flow: string,
+    pressure: string,
+    pump: PumpChannel,
+    fan: PumpChannel,
+    fan-torque-raw: string,
+    fan-output-raw: string,
+    firmware: string,
+    location: string,
+}
+
+export struct XtSetup {
+    reading: bool,
+    problem: string,
+    read-at: string,
+    pump: [DeviceReading],
+    fan: [DeviceReading],
+    alarms: [DeviceReading],
+    system: [DeviceReading],
+    raw: string,
+    manual: bool,
+    hold-minimum: bool,
+    power: int,
+    power-text: string,
+    draft: int,
+    review: bool,
+    undoing: bool,
+    restoring: bool,
+    after-text: string,
+    saving: bool,
+    saved: bool,
+    has-undo: bool,
+    undo-text: string,
+    has-original: bool,
+    original-text: string,
+}

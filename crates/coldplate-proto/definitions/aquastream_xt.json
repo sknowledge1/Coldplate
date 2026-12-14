@@ -1,6 +1,7 @@
 {
   "model": "aquastream_xt",
   "name": "aquastream XT",
+  "kind": "pump",
   "product_id": 61622,
   "tested": [],
   "reported": [

@@ -1,5 +1,6 @@
 {
   "model": "aquaduct_ii_iii",
   "name": "aquaduct mark II / III",
+  "kind": "cooling_system",
   "product_id": 61624
 }
