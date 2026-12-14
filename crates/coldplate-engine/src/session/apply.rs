@@ -334,6 +334,24 @@ impl Session {
             }
             device.names = wanted.names;
         }
+        if rename && let Some(owed) = device.owed_settings().cloned() {
+            match port.read_settings() {
+                Ok(found) if found == owed => {}
+                Ok(found) => {
+                    let names = device.names.clone();
+                    let mut broadcast = self.hold_changed_save((found, names));
+                    broadcast.extend(self.mark_named_pumps());
+                    return Outcome {
+                        broadcast,
+                        ..Outcome::failed(Self::save_held_message())
+                    };
+                }
+                Err(error) => return self.transfer_failed(port, before, error.to_string()),
+            }
+        }
+        let Some(device) = self.device.as_mut() else {
+            return Outcome::failed(stale());
+        };
         if rename || wanted.retry {
             #[expect(
                 clippy::disallowed_methods,
@@ -341,12 +359,14 @@ impl Session {
             )]
             if let Err(error) = port.save() {
                 device.save_held = true;
+                device.held_by_change = false;
                 return self.transfer_failed(port, before, error.to_string());
             }
             if device.save_at.take().is_some() {
                 device.saved = device.written.back().map(|checksum| (now, *checksum));
             }
             device.save_held = false;
+            device.held_by_change = false;
             self.held_saves.remove(&device.info.serial);
         }
         let mut events = reports(device);
@@ -385,6 +405,7 @@ impl Session {
             device.save_at = None;
             device.saved = None;
             device.save_held = true;
+            device.held_by_change = false;
             self.held_saves.insert(device.info.serial.clone());
             broadcast.push(Event::OctoSaveHeld { held: true });
             let result = if !known {

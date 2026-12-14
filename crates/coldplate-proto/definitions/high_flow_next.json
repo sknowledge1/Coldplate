@@ -1,0 +1,25 @@
+{
+  "model": "high_flow_next",
+  "name": "high flow NEXT",
+  "product_id": 61458,
+  "tested": [],
+  "reported": [
+    1017
+  ],
+  "status": {
+    "id": 1,
+    "length": 164,
+    "min_length": 117
+  },
+  "settings": {
+    "id": 3,
+    "length": 682,
+    "checksum": "crc16-usb"
+  },
+  "names": {
+    "id": 8,
+    "length": 773,
+    "checksum": "crc16-usb"
+  },
+  "save": "output-02"
+}

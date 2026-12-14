@@ -238,6 +238,10 @@ impl HighFlow {
     }
 
     pub fn save(&mut self) -> Result<(), Error> {
+        const _: () = assert!(matches!(
+            coldplate_proto::highflow::SAVE_KIND,
+            coldplate_proto::hid_descriptor::ReportKind::Output
+        ));
         Ok(self.hid.write_output_report(&SAVE_REPORT)?)
     }
 

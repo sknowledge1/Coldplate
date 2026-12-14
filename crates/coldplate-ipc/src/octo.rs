@@ -174,17 +174,19 @@ mod tests {
                 put_back: shown
             }
         );
-        assert_eq!(
-            keep_settings(CHANGED_NOTICE_SINCE - 1, "12345-00042", &notice()),
-            Request::KeepDeviceSettings { shown: None }
-        );
-        assert_eq!(
-            put_profile_back(CHANGED_NOTICE_SINCE - 1, "12345-00042", &notice(), false),
-            Request::SwitchProfile {
-                profile: 2,
-                alarm_now: false,
-                put_back: None
-            }
-        );
+        let older = CHANGED_NOTICE_SINCE - 1;
+        for (request, bytes) in [
+            (
+                keep_settings(older, "12345-00042", &notice()),
+                r#"{"type":"keep-device-settings"}"#,
+            ),
+            (
+                put_profile_back(older, "12345-00042", &notice(), false),
+                r#"{"type":"switch-profile","profile":2}"#,
+            ),
+        ] {
+            assert_eq!(serde_json::to_string(&request).unwrap(), bytes);
+            assert_eq!(serde_json::from_str::<Request>(bytes).unwrap(), request);
+        }
     }
 }

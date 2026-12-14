@@ -132,6 +132,11 @@ fn an_output_switched_off_as_a_pump_stays_off_when_the_device_is_opened_again() 
         },
     );
 
+    connect_again(&mut f);
+    assert_eq!(
+        f.session.config.pump_marks[&octo().serial].get(&7),
+        Some(&false)
+    );
     let outcome = handle(&mut f, Request::MarkPump { fan: 7, pump: None });
     assert_eq!(pump_marks_in(&outcome.broadcast).unwrap()[6], Some(true));
 }
@@ -530,23 +535,6 @@ fn an_answer_to_keep_the_question_shown_clears_it_and_writes_nothing() {
 }
 
 #[test]
-fn answers_without_the_question_shown_keep_their_bytes() {
-    let keep = Request::KeepDeviceSettings { shown: None };
-    let put_back = Request::SwitchProfile {
-        profile: 1,
-        alarm_now: false,
-        put_back: None,
-    };
-    for (request, bytes) in [
-        (keep, r#"{"type":"keep-device-settings"}"#),
-        (put_back, r#"{"type":"switch-profile","profile":1}"#),
-    ] {
-        assert_eq!(serde_json::to_string(&request).unwrap(), bytes);
-        assert_eq!(serde_json::from_str::<Request>(bytes).unwrap(), request);
-    }
-}
-
-#[test]
 fn a_restart_before_the_save_drops_it_and_the_restart_answer_is_written() {
     let mut f = fixture();
     let first = f.port.settings.clone();
@@ -612,5 +600,170 @@ fn a_save_is_not_sent_after_another_program_changed_the_settings() {
         !f.port.log.iter().any(|op| op == "save"),
         "unexpected command while the device change is unresolved: {:?}",
         f.port.log
+    );
+}
+
+fn pump_written_then_restarted_once(f: &mut Fixture) {
+    let first = f.port.settings.clone();
+    handle(
+        f,
+        Request::SetName {
+            slot: "fan7".into(),
+            name: "Pump".into(),
+        },
+    );
+    handle(f, set("fan7.mode", 0));
+    handle(f, set("fan7.power", 3000));
+    sample_report(f, 1, &before_restart());
+    sample_report(f, 2, &later(&before_restart(), 1, None));
+    f.port.settings = first;
+    let once = sample_report(f, 3, &after_restart());
+    assert_eq!(notice_in(&once), None, "one report is not enough");
+    f.port.log.clear();
+    let events = f
+        .session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+        .unwrap();
+    assert!(events.is_empty(), "{events:?}");
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+    sample_report(f, 3, &later(&after_restart(), 1, None));
+    if f.session.take_reopen() {
+        f.session.disconnected();
+        f.session.connected(&mut f.port, octo()).unwrap();
+    }
+}
+
+#[test]
+fn a_restart_seen_once_before_the_save_holds_nothing_and_the_profile_goes_back() {
+    let mut f = fixture();
+    pump_written_then_restarted_once(&mut f);
+    let outcome = handle(
+        &mut f,
+        Request::SwitchProfile {
+            profile: 1,
+            alarm_now: false,
+            put_back: None,
+        },
+    );
+    assert_eq!(outcome.reply, [Event::Done]);
+    assert_eq!(f.port.settings.get(Setting::PowerPreset(pump())), 3000);
+}
+
+#[test]
+fn a_restart_seen_once_before_the_save_lets_the_automatic_put_back_through() {
+    let mut f = fixture();
+    let mut service = f.session.config.service.clone();
+    service.restart = RestartChoice::PutBack;
+    handle(&mut f, Request::SetService { settings: service });
+    pump_written_then_restarted_once(&mut f);
+    sample_report(&mut f, 4, &later(&after_restart(), 2, None));
+    assert_eq!(f.port.settings.get(Setting::PowerPreset(pump())), 3000);
+}
+
+#[test]
+fn a_save_held_at_sleep_is_released_by_a_restart() {
+    let mut f = fixture();
+    sample_report(&mut f, 1, &before_restart());
+    sample_report(&mut f, 2, &later(&before_restart(), 1, None));
+    let first = f.port.settings.clone();
+    handle(&mut f, set("fan8.power", 500));
+    f.port
+        .names
+        .set(NameSlot::Fan(Fan::from_number(8).unwrap()), "Rear")
+        .unwrap();
+    f.session.going_to_sleep(Some(&mut f.port)).unwrap();
+    f.session.woke();
+    assert!(f.session.device.as_ref().unwrap().save_held);
+    f.port.settings = first;
+    let events = sample_change(&mut f, 3, &after_restart());
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, Event::OctoSaveHeld { held: false })),
+        "{events:?}"
+    );
+    assert!(!f.session.device.as_ref().unwrap().save_held);
+    assert!(f.session.held_saves.is_empty());
+    assert!(
+        super::copies::logged(&f).contains("no unsaved change is held any more"),
+        "{}",
+        super::copies::logged(&f)
+    );
+}
+
+#[test]
+fn an_automatic_put_back_goes_ahead_and_logs_when_no_copy_can_be_kept() {
+    let mut f = fixture();
+    let mut service = f.session.config.service.clone();
+    service.restart = RestartChoice::PutBack;
+    handle(&mut f, Request::SetService { settings: service });
+    let older = pump_kept_in_profile_1(&mut f);
+    sample_report(&mut f, 1, &before_restart());
+    f.session
+        .tick(Some(&mut f.port), Instant::now() + SAVE_DELAY)
+        .unwrap();
+    super::copies::no_room_for_copies(&f);
+    f.port.settings = older;
+    sample_change(&mut f, 2, &after_restart());
+    assert_eq!(f.port.settings.get(Setting::PowerPreset(pump())), 3000);
+    assert!(super::copies::logged(&f).contains("before an automatic change"));
+}
+
+#[test]
+fn a_save_at_sleep_waits_while_a_restart_is_being_confirmed() {
+    let mut f = fixture();
+    let first = f.port.settings.clone();
+    handle(&mut f, set("fan8.power", 500));
+    sample_report(&mut f, 1, &before_restart());
+    sample_report(&mut f, 2, &later(&before_restart(), 1, None));
+    f.port.settings = first;
+    sample_report(&mut f, 3, &after_restart());
+    f.port.log.clear();
+    let events = f.session.going_to_sleep(Some(&mut f.port)).unwrap();
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, Event::OctoSaveHeld { held: true })),
+        "{events:?}"
+    );
+}
+
+#[test]
+fn an_automatic_put_back_passes_a_save_held_for_a_change() {
+    let mut f = fixture();
+    let mut service = f.session.config.service.clone();
+    service.restart = RestartChoice::PutBack;
+    handle(&mut f, Request::SetService { settings: service });
+    sample_report(&mut f, 1, &before_restart());
+    sample_report(&mut f, 2, &later(&before_restart(), 1, None));
+    handle(&mut f, set("fan8.power", 500));
+    let written = f.port.settings.checksum();
+    sample_report(&mut f, 3, &later(&before_restart(), 2, Some(written)));
+    f.port
+        .settings
+        .set(Setting::PowerPreset(Fan::from_number(8).unwrap()), 900)
+        .unwrap();
+    f.session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+        .unwrap();
+    assert!(f.session.device.as_ref().unwrap().save_held);
+    let other = f.port.settings.checksum();
+    sample_change(&mut f, 4, &later(&before_restart(), 3, Some(other)));
+    assert_eq!(fan8_power(&f.port), 500);
+    assert!(!f.session.device.as_ref().unwrap().save_held);
+}
+
+#[test]
+fn a_parked_save_dropped_at_a_reconnect_is_logged() {
+    let mut f = fixture();
+    handle(&mut f, set("fan8.power", 700));
+    f.session.disconnected();
+    let mut restarted = FakePort::new();
+    f.session.connected(&mut restarted, octo()).unwrap();
+    assert!(
+        super::copies::logged(&f).contains("did not save its last change"),
+        "{}",
+        super::copies::logged(&f)
     );
 }

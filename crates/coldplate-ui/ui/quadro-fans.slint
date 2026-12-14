@@ -1,3 +1,4 @@
+import { Editors, InputSpec } from "controller-editors.slint";
 import { SpeedDisplay } from "state.slint";
 import { SpeedScaleRow } from "speed-scale.slint";
 import { App, ChartData, DeviceView, FanConfig, FanInput, FanSetup, FlowAddress } from "state.slint";
@@ -348,6 +349,14 @@ component Field inherits FanValue {
     changed-value(field, value) => { App.edit-setup(App.other-fan, field, value); }
 }
 
+component ControllerInput inherits Field {
+    in property <InputSpec> spec;
+    key: root.spec.key;
+    unit: root.spec.unit;
+    maximum: root.spec.high;
+    decimals: root.spec.decimals;
+}
+
 component AutoCurve inherits VerticalLayout {
     in property <FanSetup> setup;
     property <int> fan: App.other-fan;
@@ -536,7 +545,7 @@ component Editor inherits Panel {
             choice: root.fan.source == 65535 ? 21 : root.fan.source;
             chosen(index) => { App.edit-setup(App.other-fan, "source", index == 21 ? 65535 : index); }
         }
-        if root.mode == 0: Field { label: @tr("Output power"); key: "power"; value: root.fan.power; }
+        if root.mode == 0: ControllerInput { label: @tr("Output power"); spec: Editors.quadro-power; value: root.fan.power; }
         if root.mode == 0: Slider {
             width: 170px;
             label: @tr("Output power");
@@ -552,15 +561,15 @@ component Editor inherits Panel {
         spacing: 20px;
         alignment: start;
         Field { label: @tr("Target"); key: "target-temperature"; value: root.fan.target; temperature: true; }
-        Field { label: @tr("Hysteresis"); key: "hysteresis"; value: root.fan.hysteresis; unit: "K"; maximum: 65535; }
-        Field { label: @tr("Reset time"); key: "reset-time"; value: root.fan.reset-time; unit: "s"; maximum: 65535; decimals: 1; }
+        ControllerInput { label: @tr("Hysteresis"); spec: Editors.quadro-hysteresis; value: root.fan.hysteresis; }
+        ControllerInput { label: @tr("Reset time"); spec: Editors.quadro-reset-time; value: root.fan.reset-time; }
     }
     if root.mode == 1: HorizontalLayout {
         spacing: 20px;
         alignment: start;
-        Field { label: @tr("P"); key: "factor-p"; value: root.fan.p; unit: ""; maximum: 65535; decimals: 0; }
-        Field { label: @tr("I"); key: "factor-i"; value: root.fan.i; unit: ""; maximum: 65535; decimals: 0; }
-        Field { label: @tr("D"); key: "factor-d"; value: root.fan.d; unit: ""; maximum: 65535; decimals: 0; }
+        ControllerInput { label: @tr("P"); spec: Editors.quadro-p; value: root.fan.p; }
+        ControllerInput { label: @tr("I"); spec: Editors.quadro-i; value: root.fan.i; }
+        ControllerInput { label: @tr("D"); spec: Editors.quadro-d; value: root.fan.d; }
     }
     if root.mode == 2: Curve {
         setup: root.setup;
@@ -592,9 +601,9 @@ component Editor inherits Panel {
     HorizontalLayout {
         spacing: 22px;
         alignment: start;
-        Field { label: @tr("Minimum"); key: "minimum-power"; value: root.fan.min-power; }
-        Field { label: @tr("Maximum"); key: "maximum-power"; value: root.fan.max-power; }
-        Field { label: @tr("Fallback"); key: "fallback-power"; value: root.fan.fallback; }
+        ControllerInput { label: @tr("Minimum"); spec: Editors.quadro-min-power; value: root.fan.min-power; }
+        ControllerInput { label: @tr("Maximum"); spec: Editors.quadro-max-power; value: root.fan.max-power; }
+        ControllerInput { label: @tr("Fallback"); spec: Editors.quadro-fallback; value: root.fan.fallback; }
     }
     HorizontalLayout {
         spacing: 22px;
@@ -691,9 +700,16 @@ export component QuadroSetup inherits VerticalLayout {
                 color: Theme.warning;
                 text: @tr("Changing the address can interrupt cooling control by an aquaero. Check the wiring, bus addresses and dependent controls before saving.");
             }
-            Label {
+            if App.quadro-aquabus-link == "": Label {
                 text: @tr("USB cannot tell which devices share the bus, which addresses are free, which aquaero slot matches this QUADRO or who controls its outputs.");
             }
+            if App.quadro-aquabus-link != "": Label {
+                text: @tr("USB cannot tell which devices share the bus or which addresses are free.");
+            }
+        }
+        if (root.aquabus || root.fans) && App.fan-setups.length > 0 && App.quadro-aquabus-link != "": Label {
+            color: Theme.warning;
+            text: App.quadro-aquabus-link;
         }
         if App.channel-error != "": Label { text: App.channel-error; color: Theme.warning; }
         if root.fans && App.fan-setups.length > 0: VerticalLayout {

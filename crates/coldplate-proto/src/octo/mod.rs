@@ -1,3 +1,9 @@
+pub use crate::catalogue::octo::SAVE_KIND;
+pub use crate::catalogue::octo::STRUCTURE_VERSION;
+pub use crate::catalogue::octo::{
+    NAMES_REPORT_ID, NAMES_REPORT_LEN, SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
+    STATUS_FIRMWARE_OFFSET, STATUS_REPORT_ID, STATUS_REPORT_LEN, USB_PRODUCT_ID,
+};
 mod alarm;
 mod backup;
 mod bulk;
@@ -35,32 +41,8 @@ pub(crate) use setting::{format_decimal, numbered, parse_decimal};
 pub use settings::{Difference, Settings, SettingsError, ValueError};
 pub use status::{Alarms, FanStatus, ParseError, Status, StripStatus, Temperature, blank_serial};
 
-pub const USB_VENDOR_ID: u16 = 0x0c70;
-pub const USB_PRODUCT_ID: u16 = 0xf011;
-
-pub const STATUS_REPORT_ID: u8 = 0x01;
-pub const STATUS_REPORT_LEN: usize = 327;
-pub const STATUS_FIRMWARE_OFFSET: usize = 0x0D;
-
-pub const SETTINGS_REPORT_ID: u8 = 0x03;
-pub const SETTINGS_REPORT_LEN: usize = 1631;
-
-pub const NAMES_REPORT_ID: u8 = 0x08;
-pub const NAMES_REPORT_LEN: usize = 1013;
-
-pub const SAVE_REPORT: [u8; 11] = [0x02, 0, 0, 0, 0x02, 0, 0, 0, 0, 0x34, 0xC6];
+pub use crate::devices::USB_VENDOR_ID;
 
 pub const FAN_COUNT: usize = Fan::COUNT;
 pub const TEMP_SENSOR_COUNT: usize = TemperatureSensor::COUNT;
 pub const SOFTWARE_SENSOR_COUNT: usize = SoftwareSensor::COUNT;
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::checksum::report_checksum_is_valid;
-
-    #[test]
-    fn the_save_report_carries_a_valid_checksum() {
-        assert!(report_checksum_is_valid(&SAVE_REPORT));
-    }
-}

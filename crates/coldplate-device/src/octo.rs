@@ -225,6 +225,10 @@ impl Octo {
     }
 
     pub fn save(&mut self) -> Result<(), Error> {
+        const _: () = assert!(matches!(
+            coldplate_proto::octo::SAVE_KIND,
+            coldplate_proto::hid_descriptor::ReportKind::Output
+        ));
         Ok(self.hid.write_output_report(&SAVE_REPORT)?)
     }
 }
@@ -313,7 +317,10 @@ mod tests {
     #[test]
     fn a_report_that_reads_back_differently_is_an_error_naming_how_much() {
         match check_stored(Written::Settings, &[1, 2, 3, 4], &[1, 9, 3, 8]) {
-            Err(Error::NotStored { .. }) => {}
+            Err(Error::NotStored {
+                report: Written::Settings,
+                differing_bytes: 2,
+            }) => {}
             other => panic!("unexpected result: {other:?}"),
         }
     }

@@ -13,6 +13,13 @@ FUZZ = ROOT / "fuzz" / "Cargo.toml"
 FUZZ_ALSO = ("fuzz/", "crates/coldplate-ui/src/pages/")
 EVERY_JOB = {".github/workflows/ci.yml", "tools/check-changed.py"}
 NO_RUST = ("docs/", ".github/", "packaging/", "tools/")
+DEVICE_DEFINITIONS = (
+    "crates/coldplate-proto/",
+    "tools/device-definitions.py",
+    "crates/coldplate-ui/src/controller/fan_controls.rs",
+    "crates/coldplate-ui/ui/controller-editors.slint",
+    "docs/devices/controller-fields.md",
+)
 BUILT_IN = {
     "collect_devices/source/": ("coldplate-ui", "coldplatectl"),
     "packaging/udev/": ("coldplate-ipc", "coldplate-ui"),
@@ -129,7 +136,13 @@ def plan(files, *, full=False):
             ["tools/dev", "cargo", "clippy", "--locked", "--all-targets", *packages,
              "--", "-D", "warnings"]
         )
-        commands.append(["tools/dev", "cargo", "test", "--locked", *packages])
+        tested = [name for name in affected if name != "coldplate-ui"]
+        if tested:
+            targets = (
+                ["--workspace", "--exclude", "coldplate-ui"]
+                if full else [part for name in tested for part in ("-p", name)]
+            )
+            commands.append(["tools/dev", "cargo", "test", "--locked", *targets])
         if "coldplatectl" in affected:
             bench = ["-p", "coldplatectl", "--features", "bench"]
             commands.append(
@@ -144,6 +157,8 @@ def plan(files, *, full=False):
             ["tools/dev", "cargo", "clippy", "--bins", *fuzz, "--", "-D", "warnings"]
         )
 
+    if full or any(path.startswith(DEVICE_DEFINITIONS) for path in files):
+        commands.append(["python3", "tools/device-definitions.py", "--check"])
     if full or "tools/check-changed.py" in files:
         commands.append(["python3", "tools/check-changed.py", "--self-test"])
     if full or {"tools/dev", "tools/cargo-slots.py", "tools/cargo_cache.py"} & set(files):
@@ -220,6 +235,9 @@ def jobs(files):
 
 
 def self_test():
+    for path in ("crates/coldplate-proto/definitions/octo.json", *DEVICE_DEFINITIONS[1:]):
+        if ["python3", "tools/device-definitions.py", "--check"] not in plan([path])[2]:
+            raise SystemExit(f"changes to {path} must check generated files")
     texts = ["python3", "tools/extract-texts.py", "--check", "--lint"]
     if plan([TEMPLATE]) != (set(), [], [texts]):
         raise SystemExit("template changes should select only the text check")
@@ -235,10 +253,17 @@ def self_test():
         raise SystemExit("the full suite must be independent of the diff")
     tests = [cmd for cmd in commands if cmd[:3] == ["tools/dev", "cargo", "test"]]
     if tests != [
-        ["tools/dev", "cargo", "test", "--locked", "--workspace"],
+        ["tools/dev", "cargo", "test", "--locked", "--workspace", "--exclude", "coldplate-ui"],
         ["tools/dev", "cargo", "test", "--locked", "-p", "coldplatectl", "--features", "bench"],
     ] or commands.count(texts) != 1:
         raise SystemExit("full checks should run workspace, bench and text checks once each")
+    for path, expected in [
+        ("crates/coldplate-ui/ui/app.slint", []),
+        ("crates/coldplate-engine/src/lib.rs", [["-p", "coldplate-engine"]]),
+    ]:
+        tests = [cmd[4:] for cmd in plan([path])[2] if cmd[:3] == ["tools/dev", "cargo", "test"]]
+        if tests != expected:
+            raise SystemExit(f"unexpected test targets for {path}: {tests}")
     print("template, mixed changes and full checks: fine")
 
 

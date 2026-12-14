@@ -1,14 +1,12 @@
+pub use crate::catalogue::leakshield::{STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN, USB_PRODUCT_ID};
 use std::fmt;
 
 use coldplate_i18n::{trf, trn};
 
 use crate::checksum::crc16_usb;
 
-pub const USB_VENDOR_ID: u16 = 0x0c70;
-pub const USB_PRODUCT_ID: u16 = 0xf014;
+pub use crate::devices::USB_VENDOR_ID;
 
-pub const STATUS_REPORT_ID: u8 = 0x01;
-pub const STATUS_REPORT_MIN_LEN: usize = RESERVOIR_VOLUME_OFFSET + 2;
 pub const FIRMWARE_OFFSET: usize = 0x0D;
 
 pub const FEED_ENDPOINT: u8 = 0x02;
@@ -204,16 +202,12 @@ mod tests {
     }
 
     #[test]
-    fn a_value_left_out_is_sent_as_no_value_without_a_unit() {
+    fn only_missing_values_use_the_sentinel_without_a_unit() {
         let mut expected = vec![0x04];
         expected.extend([0x7F, 0xFF].repeat(16));
         expected.extend([0x00; 16]);
         expected.extend([0x0C, 0x83]);
         assert_eq!(feed_packet(None, None).unwrap()[..], expected[..]);
-    }
-
-    #[test]
-    fn a_value_that_reads_as_no_value_is_refused() {
         assert_eq!(feed_packet(Some(0x7FFF), None), Err(OutOfRange(0x7FFF)));
     }
 }

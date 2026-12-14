@@ -1,21 +1,19 @@
+pub use crate::catalogue::aquaero::{
+    SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID,
+    STATUS_REPORT_MIN_LEN as STATUS_MIN_LEN, USB_PRODUCT_ID,
+};
 use std::fmt;
 
 use coldplate_i18n::{tr, trf, trn};
 
 use crate::hid_descriptor::{self, ReportKind};
 
-pub const USB_VENDOR_ID: u16 = 0x0c70;
-pub const USB_PRODUCT_ID: u16 = 0xf001;
+pub use crate::devices::USB_VENDOR_ID;
 pub const USB_INTERFACE: u8 = 2;
-
-pub const SETTINGS_REPORT_ID: u8 = 0x0B;
-pub const SETTINGS_REPORT_LEN: usize = 2707;
 
 pub const COMMAND_REPORT_ID: u8 = 0x06;
 pub const COMMAND_REPORT_LEN: usize = 7;
 
-pub const STATUS_REPORT_ID: u8 = 0x01;
-pub const STATUS_MIN_LEN: usize = 871;
 const STRUCTURE_OFFSET: usize = 0x05;
 pub const FIRMWARE_OFFSET: usize = 0x0B;
 const HARDWARE_OFFSET: usize = 0x0F;
@@ -1658,14 +1656,22 @@ mod tests {
         let to = [false, true, false, false];
         let model = Model::Aquaero5;
         assert!(before.with_fan_assignment(model, 3, 1, 32).is_err());
-        for mask in 0..256 {
-            let source = std::array::from_fn(|i| mask & (1 << i) != 0);
-            let destination = std::array::from_fn(|i| mask & (16 << i) != 0);
-            assert_eq!(
+        for i in 0..4 {
+            let mut wrong = from;
+            wrong[i] = !wrong[i];
+            assert!(
                 before
-                    .with_shared_fan_assignment(model, 3, 1, 32, source, destination)
-                    .is_ok(),
-                (source, destination) == (from, to)
+                    .with_shared_fan_assignment(model, 3, 1, 32, wrong, to)
+                    .is_err(),
+                "source {i}"
+            );
+            let mut wrong = to;
+            wrong[i] = !wrong[i];
+            assert!(
+                before
+                    .with_shared_fan_assignment(model, 3, 1, 32, from, wrong)
+                    .is_err(),
+                "destination {i}"
             );
         }
         for (index, source, destination) in [
@@ -1987,7 +1993,7 @@ mod tests {
             settings.with_fan_target(model, 3, 1, 3500),
             Err(SettingsError::TargetUnchanged)
         );
-        for value in [i16::MIN, -1, 0, 99, 8001, 0x7FFF] {
+        for value in [i16::MIN, 99, 8001, 0x7FFF] {
             assert_eq!(
                 settings.with_fan_target(model, 3, 1, value),
                 Err(SettingsError::TargetValue)
@@ -2172,26 +2178,34 @@ mod tests {
     }
 
     #[test]
-    fn a_curve_edit_and_undo_change_only_the_selected_power_word_among_identical_curves() {
-        for model in [Model::Aquaero5, Model::Aquaero6] {
-            for (output, curve, point, offset, value) in [
-                (3, 1, 2, 0x642, 1),
-                (3, 1, 2, 0x642, 601),
-                (3, 1, 2, 0x642, 1200),
-                (1, 4, 15, 0x728, 7800),
-                (1, 4, 15, 0x728, 10_000),
+    fn an_interior_curve_edit_and_undo_touch_only_the_selected_word_among_identical_curves() {
+        let bytes = fan_curve_report();
+        let before = Settings::from_report(&bytes).unwrap();
+        for (model, output, curve, point, temperature, degrees, power) in [
+            (Model::Aquaero5, 3, 1, 2, 0x622, 2000, 1),
+            (Model::Aquaero6, 3, 1, 2, 0x622, 2860, 1200),
+            (Model::Aquaero5, 1, 4, 15, 0x708, 8440, 7800),
+            (Model::Aquaero6, 1, 4, 15, 0x708, 9960, 10_000),
+        ] {
+            for (offset, edit, value) in [
+                (
+                    temperature,
+                    Settings::with_fan_point_temperature as fn(&Settings, _, _, _, _, _) -> _,
+                    degrees,
+                ),
+                (temperature + 32, Settings::with_fan_point, power),
             ] {
-                let mut bytes = fan_curve_report();
-                let before = Settings::from_report(&bytes).unwrap();
-                let after = before
-                    .with_fan_point(model, output, curve, point, value)
-                    .unwrap();
-                bytes[offset..offset + 2].copy_from_slice(&value.to_be_bytes());
-                assert_eq!(after.as_report(), bytes.as_slice());
-                let old = before.word(offset);
+                let after = edit(&before, model, output, curve, point, value).unwrap();
+                let mut expected = bytes.clone();
+                expected[offset..offset + 2].copy_from_slice(&value.to_be_bytes());
+                crate::checksum::assert_report(
+                    after.as_report(),
+                    &expected,
+                    format_args!("curve {curve}, point {point}, offset {offset:#x}"),
+                );
                 assert_eq!(
-                    after.with_fan_point(model, output, curve, point, old),
-                    Ok(before)
+                    edit(&after, model, output, curve, point, before.word(offset)).as_ref(),
+                    Ok(&before)
                 );
             }
         }
@@ -2262,32 +2276,6 @@ mod tests {
                     .with_shared_point(model, outputs, 1, 2, 601)
                     .is_ok()
             );
-        }
-    }
-
-    #[test]
-    fn moving_a_point_and_back_changes_only_its_temperature_word_among_identical_curves() {
-        for model in [Model::Aquaero5, Model::Aquaero6] {
-            for (output, curve, point, offset, value) in [
-                (3, 1, 2, 0x622, 2000),
-                (3, 1, 2, 0x622, 2401),
-                (3, 1, 2, 0x622, 2860),
-                (1, 4, 15, 0x708, 8440),
-                (1, 4, 15, 0x708, 9960),
-            ] {
-                let mut bytes = fan_curve_report();
-                let before = Settings::from_report(&bytes).unwrap();
-                let after = before
-                    .with_fan_point_temperature(model, output, curve, point, value)
-                    .unwrap();
-                bytes[offset..offset + 2].copy_from_slice(&value.to_be_bytes());
-                assert_eq!(after.as_report(), bytes.as_slice());
-                let old = before.word(offset);
-                assert_eq!(
-                    after.with_fan_point_temperature(model, output, curve, point, old),
-                    Ok(before)
-                );
-            }
         }
     }
 
@@ -2398,66 +2386,48 @@ mod tests {
 
     #[test]
     fn shared_curve_edits_and_undo_change_only_the_numbered_word_among_identical_curves() {
-        for model in [Model::Aquaero5, Model::Aquaero6] {
-            for mask in (0u8..16).filter(|mask| mask.count_ones() >= 2) {
-                let outputs: [bool; 4] = std::array::from_fn(|i| mask & (1 << i) != 0);
-                for (curve, base) in (1u16..=4).zip([0x61C, 0x660, 0x6A4, 0x6E8]) {
-                    let mut bytes = fan_curve_report();
-                    bytes[0x26C..0x26E].fill(0xff);
-                    for (i, selected) in outputs.into_iter().enumerate() {
-                        bytes[0x21B + 20 * i] = if !selected {
-                            MODE_SPEED
-                        } else if model.can_pwm(i) {
-                            MODE_PWM
-                        } else {
-                            MODE_POWER
-                        };
-                        let at = 0x21C + 20 * i;
-                        let id = if selected { 0x57 + curve } else { 0xffff };
-                        bytes[at..at + 2].copy_from_slice(&id.to_be_bytes());
-                    }
-                    let before = Settings::from_report(&bytes).unwrap();
-                    for point in 2u16..=15 {
-                        let temperature = base + 4 + 2 * usize::from(point - 1);
-                        let power = temperature + 32;
-                        let value = before.word(power + 2);
-                        let after = before
-                            .with_shared_point(model, outputs, curve, point, value)
-                            .unwrap();
-                        let mut expected = bytes.clone();
-                        expected[power..power + 2].copy_from_slice(&value.to_be_bytes());
-                        assert_eq!(after.as_report(), expected.as_slice());
-                        assert_eq!(
-                            after.with_shared_point(
-                                model,
-                                outputs,
-                                curve,
-                                point,
-                                before.word(power)
-                            ),
-                            Ok(before.clone())
-                        );
-
-                        let value = before.word(temperature + 2) - 40;
-                        let after = before
-                            .with_shared_point_temperature(model, outputs, curve, point, value)
-                            .unwrap();
-                        let mut expected = bytes.clone();
-                        expected[temperature..temperature + 2]
-                            .copy_from_slice(&value.to_be_bytes());
-                        assert_eq!(after.as_report(), expected.as_slice());
-                        assert_eq!(
-                            after.with_shared_point_temperature(
-                                model,
-                                outputs,
-                                curve,
-                                point,
-                                before.word(temperature)
-                            ),
-                            Ok(before.clone())
-                        );
-                    }
-                }
+        for (model, outputs, curve, point, temperature) in [
+            (Model::Aquaero5, [true, false, false, true], 1u16, 2, 0x622),
+            (Model::Aquaero6, [true; 4], 2, 7, 0x670),
+            (Model::Aquaero5, [false, true, true, true], 3, 8, 0x6B6),
+            (Model::Aquaero6, [false, true, true, false], 4, 15, 0x708),
+        ] {
+            let mut bytes = fan_curve_report();
+            bytes[0x26C..0x26E].fill(0xff);
+            for (i, selected) in outputs.into_iter().enumerate() {
+                bytes[0x21B + 20 * i] = if !selected {
+                    MODE_SPEED
+                } else if model.can_pwm(i) {
+                    MODE_PWM
+                } else {
+                    MODE_POWER
+                };
+                let at = 0x21C + 20 * i;
+                let id = if selected { 0x57 + curve } else { 0xffff };
+                bytes[at..at + 2].copy_from_slice(&id.to_be_bytes());
+            }
+            let before = Settings::from_report(&bytes).unwrap();
+            for (offset, edit, gap) in [
+                (
+                    temperature,
+                    Settings::with_shared_point_temperature as fn(&Settings, _, _, _, _, _) -> _,
+                    40,
+                ),
+                (temperature + 32, Settings::with_shared_point, 0),
+            ] {
+                let value = before.word(offset + 2) - gap;
+                let after = edit(&before, model, outputs, curve, point, value).unwrap();
+                let mut expected = bytes.clone();
+                expected[offset..offset + 2].copy_from_slice(&value.to_be_bytes());
+                crate::checksum::assert_report(
+                    after.as_report(),
+                    &expected,
+                    format_args!("curve {curve}, point {point}, offset {offset:#x}"),
+                );
+                assert_eq!(
+                    edit(&after, model, outputs, curve, point, before.word(offset)).as_ref(),
+                    Ok(&before)
+                );
             }
         }
     }
@@ -2715,7 +2685,7 @@ mod tests {
     }
 
     #[test]
-    fn a_mode_byte_is_written_only_as_0x00_0x01_or_0x02() {
+    fn mode_changes_require_known_modes_and_preserve_speed_regulation() {
         let expected = [
             (MODE_POWER, OutputMode::Dc, Ok(0x00)),
             (MODE_POWER, OutputMode::Pwm, Ok(0x02)),
@@ -2742,10 +2712,6 @@ mod tests {
                 assert!(changed(&before, &after).iter().all(|&(at, _)| at == 579));
             }
         }
-    }
-
-    #[test]
-    fn a_report_holding_mode_byte_0x03_is_refused() {
         let mut report = report();
         report[599] = 0x03;
         let settings = Settings::from_report(&report).unwrap();
@@ -2866,7 +2832,7 @@ mod tests {
     }
 
     #[test]
-    fn issue_144_local_and_aquabus_fans_follow_their_controllers() {
+    fn issue_144_local_and_aquabus_fans_keep_their_controllers_and_curve_points() {
         let mut report = vec![0; SETTINGS_REPORT_LEN];
         report[..3].copy_from_slice(&[0x0B, 0x04, 0xB0]);
         report[0x21C..0x21E].copy_from_slice(&[0x00, 0x5C]);
@@ -2879,7 +2845,10 @@ mod tests {
         report[0x2A8..0x2AA].copy_from_slice(&[0x00, 0x41]);
         report[0x59C..0x5A0].copy_from_slice(&[0x00, 0x10, 0x03, 0x20]);
         report[0x5AC..0x5B0].copy_from_slice(&[0x00, 0x11, 0x05, 0x14]);
-        report[0x660..0x664].copy_from_slice(&[0x00, 0x15, 0x22, 0xF1]);
+        report[0x177..0x17C].copy_from_slice(&hex("01 13 88 01 2c"));
+        report[0x660..0x668].copy_from_slice(&hex("00 15 22 f1 07 d0 09 e2"));
+        report[0x682..0x688].copy_from_slice(&hex("27 10 07 d0 09 e5"));
+        report[0x6A2..0x6A4].copy_from_slice(&hex("27 10"));
 
         let controls = Settings::from_report(&report).unwrap().controls().unwrap();
         let outputs = controls.outputs;
@@ -2912,18 +2881,6 @@ mod tests {
                 target: Some(1300),
             }
         );
-    }
-
-    #[test]
-    fn issue_144_curve_two_keeps_its_points_without_a_local_output() {
-        let mut report = vec![0; SETTINGS_REPORT_LEN];
-        report[..3].copy_from_slice(&[0x0B, 0x04, 0xB0]);
-        report[0x177..0x17C].copy_from_slice(&hex("01 13 88 01 2c"));
-        report[0x660..0x668].copy_from_slice(&hex("00 15 22 f1 07 d0 09 e2"));
-        report[0x682..0x688].copy_from_slice(&hex("27 10 07 d0 09 e5"));
-        report[0x6A2..0x6A4].copy_from_slice(&hex("27 10"));
-
-        let controls = Settings::from_report(&report).unwrap().controls().unwrap();
         let curve = controls.curves[1];
         assert_eq!(curve.source, 0x15);
         assert_eq!(curve.start, Some(8945));

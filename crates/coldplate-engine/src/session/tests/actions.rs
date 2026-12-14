@@ -44,44 +44,42 @@ fn after_maintenance_mode_a_shutdown_action_waits_a_minute_whichever_way_the_clo
             )
             .unwrap();
     };
-    for resumed in [20_008, 20_008 - 3600, 20_008 + 3600] {
-        for warm_after in [MAINTENANCE_HOLD - 9, MAINTENANCE_HOLD - 8] {
-            let mut f = fixture();
-            let warm = graph_of(vec![above_60(3, 2), reading(2, "octo/sensor1")]);
-            handle(
-                &mut f,
-                Request::SetActions {
-                    actions: vec![shutting_down("Too warm", warm)],
-                },
-            );
-            for time in 19_970..20_000 {
-                water(&mut f, time, 3400);
-            }
-            let mut service = f.session.config.service.clone();
-            service.maintenance = true;
-            handle(
-                &mut f,
-                Request::SetService {
-                    settings: service.clone(),
-                },
-            );
-            service.maintenance = false;
-            handle(&mut f, Request::SetService { settings: service });
-            for time in 20_000..20_008 {
-                water(&mut f, time, 3400);
-            }
-            for time in resumed..resumed + warm_after {
-                water(&mut f, time, 3400);
-            }
-            assert!(f.done.borrow().is_empty(), "{:?}", f.done.borrow());
-            water(&mut f, resumed + warm_after, 6500);
-            let ran = !f.done.borrow().is_empty();
-            assert_eq!(
-                ran,
-                warm_after == MAINTENANCE_HOLD - 8,
-                "{resumed} {warm_after}"
-            );
+    for (resumed, warm_after, should_run) in [
+        (20_008 + 3600, MAINTENANCE_HOLD - 9, false),
+        (20_008 - 3600, MAINTENANCE_HOLD - 8, true),
+        (20_008, MAINTENANCE_HOLD - 8, true),
+    ] {
+        let mut f = fixture();
+        let warm = graph_of(vec![above_60(3, 2), reading(2, "octo/sensor1")]);
+        handle(
+            &mut f,
+            Request::SetActions {
+                actions: vec![shutting_down("Too warm", warm)],
+            },
+        );
+        for time in 19_970..20_000 {
+            water(&mut f, time, 3400);
         }
+        let mut service = f.session.config.service.clone();
+        service.maintenance = true;
+        handle(
+            &mut f,
+            Request::SetService {
+                settings: service.clone(),
+            },
+        );
+        service.maintenance = false;
+        handle(&mut f, Request::SetService { settings: service });
+        for time in 20_000..20_008 {
+            water(&mut f, time, 3400);
+        }
+        for time in resumed..resumed + warm_after {
+            water(&mut f, time, 3400);
+        }
+        assert!(f.done.borrow().is_empty(), "{:?}", f.done.borrow());
+        water(&mut f, resumed + warm_after, 6500);
+        let ran = !f.done.borrow().is_empty();
+        assert_eq!(ran, should_run, "{resumed} {warm_after}");
     }
 }
 
@@ -147,32 +145,7 @@ fn a_shutdown_action_does_not_run_on_a_value_never_read_since_the_service_starte
 }
 
 #[test]
-fn an_output_action_that_switches_the_global_profile_loads_its_device_profile() {
-    let mut f = fixture();
-    let mut profiles = GlobalProfiles::default();
-    profiles.profiles[1].actions = vec![device_profile(3)];
-    handle(&mut f, Request::SetGlobalProfiles { profiles });
-    sample_report(&mut f, 1, &status_report());
-    sample_report(&mut f, 2, &status_report());
-    let always = graph_of(vec![Block::new(2, Kind::Constant { value: 1.0 }, 0.0, 0.0)]);
-    let switching = OutputAction {
-        action: Action::SwitchProfile { profile: 2 },
-        ..shutting_down("Switch", always)
-    };
-    handle(
-        &mut f,
-        Request::SetActions {
-            actions: vec![switching],
-        },
-    );
-    f.port.log.clear();
-    sample_report(&mut f, 3, &status_report());
-    assert_eq!(f.port.log, ["write settings"]);
-    assert_eq!(f.port.settings.get(Setting::ActiveProfile), 3);
-}
-
-#[test]
-fn an_output_action_that_switches_the_global_profile_writes_nothing_while_output_actions_are_off() {
+fn a_profile_switch_from_an_output_writes_only_when_actions_are_on() {
     let mut f = fixture();
     let mut profiles = GlobalProfiles::default();
     profiles.profiles[1].actions = vec![device_profile(3)];

@@ -1,7 +1,7 @@
 use super::{Fan, ParseError, STATUS_REPORT_ID, SoftwareSensor, Temperature, TemperatureSensor};
 
 const SERIAL_OFFSET: usize = 0x03;
-const FIRMWARE_OFFSET: usize = 0x0D;
+use crate::catalogue::quadro::STATUS_FIRMWARE_OFFSET as FIRMWARE_OFFSET;
 const POWER_UPS_OFFSET: usize = 0x18;
 const TEMP_SENSORS_OFFSET: usize = 0x34;
 const SOFTWARE_SENSORS_OFFSET: usize = 0x3C;
@@ -15,7 +15,7 @@ const CONTROLLER_LEN: usize = 8;
 const CONTROLLER_OUTPUT: usize = 6;
 const PROFILE_OFFSET: usize = 0xDB;
 
-pub const STATUS_REPORT_MIN_LEN: usize = FANS_OFFSET + FAN_LEN * (Fan::COUNT - 1) + FAN_RPM + 2;
+use super::STATUS_REPORT_MIN_LEN;
 
 const SENSOR_ABSENT: i16 = 0x7FFF;
 

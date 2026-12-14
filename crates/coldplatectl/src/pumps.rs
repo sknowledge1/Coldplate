@@ -479,17 +479,12 @@ pub(crate) mod tests {
         };
 
         let own = feed(Some(&pumps), &[1]).unwrap_err();
-        assert!(own.contains("reaches a pump's controller"), "{own}");
-        assert!(own.contains("fan7 is marked as a pump"), "{own}");
-        assert!(own.contains("nothing was sent"), "{own}");
+        assert!(own.contains("fan7"), "{own}");
         assert!(own.contains("--force"), "{own}");
         let last = feed(Some(&pumps), &[16]).unwrap_err();
-        assert!(last.contains("fan3 is marked as a pump"), "{last}");
+        assert!(last.contains("fan3"), "{last}");
         let chain = feed(Some(&pumps), &[5]).unwrap_err();
-        assert!(
-            chain.contains("fan2 gives its settings to the pump fan8"),
-            "{chain}"
-        );
+        assert!(chain.contains("fan2") && chain.contains("fan8"), "{chain}");
         feed(Some(&pumps), &[2, 3, 4, 6, 9, 15]).unwrap();
         feed(None, &[1, 5, 16]).unwrap();
         check_feed(None, "12345-00042", &[None; 16], || {

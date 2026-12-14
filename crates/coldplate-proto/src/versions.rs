@@ -2,8 +2,8 @@ use coldplate_i18n::trf;
 
 pub const UPDATE_MODE: u16 = 1;
 pub const FIRST_RUNNING: u16 = 1000;
-pub const OCTO_OVERRIDE_FROM: u16 = 1017;
-pub const OCTO_USB_FIX: u16 = 1019;
+pub use crate::catalogue::octo::OVERRIDE_FROM as OCTO_OVERRIDE_FROM;
+pub use crate::catalogue::octo::USB_FIX as OCTO_USB_FIX;
 const ODD_IN_A_ROW: u8 = 3;
 
 pub struct Known {
@@ -11,50 +11,17 @@ pub struct Known {
     pub reported: &'static [u16],
 }
 
-pub const OCTO: Known = Known {
-    tested: &[1021],
-    reported: &[1019, 1020],
-};
-pub const QUADRO: Known = Known {
-    tested: &[],
-    reported: &[1028, 1032, 1033, 1034],
-};
-pub const AQUASTREAM_ULTIMATE: Known = Known {
-    tested: &[],
-    reported: &[1011],
-};
-pub const AQUASTREAM_XT: Known = Known {
-    tested: &[],
-    reported: &[1017],
-};
-pub const POWERADJUST_3: Known = Known {
-    tested: &[],
-    reported: &[1010],
-};
-pub const D5_NEXT: Known = Known {
-    tested: &[],
-    reported: &[1019],
-};
-pub const HIGH_FLOW_USB: Known = Known {
-    tested: &[],
-    reported: &[1012],
-};
-pub const HIGH_FLOW_NEXT: Known = Known {
-    tested: &[],
-    reported: &[1017],
-};
-pub const FARBWERK_USB: Known = Known {
-    tested: &[],
-    reported: &[1009],
-};
-pub const FARBWERK_360: Known = Known {
-    tested: &[],
-    reported: &[1022, 1025],
-};
-pub const AQUAERO: Known = Known {
-    tested: &[2009],
-    reported: &[2104],
-};
+pub use crate::catalogue::aquaero::FIRMWARE as AQUAERO;
+pub use crate::catalogue::aquastream_ultimate::FIRMWARE as AQUASTREAM_ULTIMATE;
+pub use crate::catalogue::aquastream_xt::FIRMWARE as AQUASTREAM_XT;
+pub use crate::catalogue::d5_next::FIRMWARE as D5_NEXT;
+pub use crate::catalogue::farbwerk_360::FIRMWARE as FARBWERK_360;
+pub use crate::catalogue::farbwerk_usb::FIRMWARE as FARBWERK_USB;
+pub use crate::catalogue::high_flow_next::FIRMWARE as HIGH_FLOW_NEXT;
+pub use crate::catalogue::high_flow_usb::FIRMWARE as HIGH_FLOW_USB;
+pub use crate::catalogue::octo::FIRMWARE as OCTO;
+pub use crate::catalogue::poweradjust_3::FIRMWARE as POWERADJUST_3;
+pub use crate::catalogue::quadro::FIRMWARE as QUADRO;
 
 impl Known {
     pub fn knows(&self, firmware: u16) -> bool {
@@ -165,41 +132,19 @@ impl Listening {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::octo::{STATUS_REPORT_ID, STATUS_REPORT_LEN};
-
-    const FIRMWARE: usize = 0x0D;
-
-    fn recorded() -> Vec<u8> {
-        let text = include_str!("../testdata/status-firmware-1021.hex");
-        let digits: String = text.lines().filter(|line| !line.starts_with('#')).collect();
-        (0..digits.len())
-            .step_by(2)
-            .map(|at| u8::from_str_radix(&digits[at..at + 2], 16).unwrap())
-            .collect()
-    }
-
-    fn with_firmware(firmware: u16) -> Vec<u8> {
-        let mut report = recorded();
-        report[FIRMWARE..FIRMWARE + 2].copy_from_slice(&firmware.to_be_bytes());
-        report
-    }
-
-    fn octo(report: &[u8]) -> Look {
-        look(report, STATUS_REPORT_ID, FIRMWARE, STATUS_REPORT_LEN)
-    }
 
     #[test]
     fn three_odd_reports_in_a_row_give_a_verdict_and_a_running_one_resets_the_count() {
         let mut listening = Listening::default();
-        let odd = octo(&with_firmware(1));
+        let odd = Look::Not(NotRunning::UpdateMode);
         assert_eq!(listening.hear(odd), None);
         assert_eq!(listening.hear(odd), None);
         assert_eq!(listening.hear(Look::NotAStatus), None);
         assert_eq!(listening.hear(odd), Some(Err(NotRunning::UpdateMode)));
-        assert_eq!(listening.hear(octo(&recorded())), Some(Ok(1021)));
+        assert_eq!(listening.hear(Look::Running(1021)), Some(Ok(1021)));
         assert_eq!(listening.hear(odd), None);
         assert_eq!(listening.hear(odd), None);
-        assert_eq!(listening.hear(octo(&recorded())), Some(Ok(1021)));
+        assert_eq!(listening.hear(Look::Running(1021)), Some(Ok(1021)));
         assert_eq!(listening.hear(odd), None);
     }
 }

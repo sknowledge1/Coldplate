@@ -1,3 +1,4 @@
+mod aquabus;
 mod feeds;
 mod lighting;
 mod names;
@@ -47,6 +48,7 @@ pub(super) struct Read {
     feeds: Vec<coldplate_ipc::quadro::Feeds>,
     draft: Option<coldplate_ipc::quadro::Feed>,
     lights: lighting::Lights,
+    aquabus: aquabus::Links,
 }
 
 impl Read {
@@ -357,6 +359,7 @@ impl Controller {
         serial: &str,
         query: u32,
         report: Result<String, String>,
+        previous: Option<String>,
     ) {
         let pending = self.quadro.pending.get(&query);
         let target = match pending {
@@ -403,6 +406,15 @@ impl Controller {
             self.quadro.undo.insert(device, edit);
             Some(view)
         } else {
+            if let Some(before) = previous
+                .and_then(|text| hex::decode(&text))
+                .and_then(|bytes| Settings::from_report(&bytes).ok())
+            {
+                let after = settings.clone();
+                self.quadro
+                    .undo
+                    .insert(target.clone(), Edit { before, after });
+            }
             None
         };
         if self.quadro.target.as_ref() != Some(&target)
@@ -457,7 +469,7 @@ impl Controller {
                 return target.previous_address(&bytes, current);
             }
             if let Some(saved) = target.previous_slot(&bytes, current)
-                && lighting::slot_changes(app, current, &saved).is_some()
+                && lighting::slot_changes(app, current, &saved, self.kept_quadro()).is_some()
             {
                 return Some(saved);
             }
@@ -471,8 +483,10 @@ impl Controller {
             return None;
         }
         if lighting::changed_slot(previous).is_some() {
-            return (slots && lighting::slot_changes(app, current, &previous.before).is_some())
-                .then(|| previous.before.clone());
+            let kept = Some(&previous.before);
+            return (slots
+                && lighting::slot_changes(app, current, &previous.before, kept).is_some())
+            .then(|| previous.before.clone());
         }
         if lighting
             && !previous
@@ -520,7 +534,12 @@ impl Controller {
         if let Some(led) = lighting::changed_slot(edit) {
             app.set_only_lighting(true);
             app.set_review_outputs(ModelRc::default());
-            app.set_setup_review(lighting::slot_summary(edit, led).join("\n").into());
+            let restoring = self.kept_quadro() == Some(&edit.after);
+            app.set_setup_review(
+                lighting::slot_summary(edit, led, restoring)
+                    .join("\n")
+                    .into(),
+            );
             if !app.get_can_copy_quadro_effects()
                 && EffectCopy::between(&edit.before, &edit.after).is_some()
             {
@@ -532,7 +551,9 @@ impl Controller {
                     tr("Update the Coldplate service to add, duplicate or remove a single colour.")
                         .into(),
                 );
-            } else if lighting::slot_changes(app, &edit.before, &edit.after).is_none() {
+            } else if lighting::slot_changes(app, &edit.before, &edit.after, self.kept_quadro())
+                .is_none()
+            {
                 app.set_setup_error(
                     trf(
                         "Keep LED controller {0} within LEDs 1 to 90.",
@@ -561,6 +582,15 @@ impl Controller {
             &edit.before,
             &edit.after,
         ));
+        if list.iter().any(|d| !d.setting.is_lighting())
+            && let Some(line) = self
+                .quadro
+                .target
+                .as_ref()
+                .and_then(|target| self.aquabus_review_line(&target.serial))
+        {
+            lines.insert(0, line);
+        }
         if !list.is_empty() {
             if (!app.get_can_light_quadro() && list.iter().any(|d| d.setting.is_lighting()))
                 || (!app.get_can_edit_quadro_effects()
@@ -908,7 +938,9 @@ impl Controller {
             }
             (vec![review.change()], Some(review))
         } else if lighting::changed_slot(edit).is_some() {
-            let Some(changes) = lighting::slot_changes(&app, &edit.before, &edit.after) else {
+            let kept = self.kept_quadro();
+            let Some(changes) = lighting::slot_changes(&app, &edit.before, &edit.after, kept)
+            else {
                 return;
             };
             if view != DeviceView::Rgbpx || allow_low {
@@ -1040,25 +1072,7 @@ fn sensors(settings: &Settings) -> SensorSetup {
 
 fn setup(settings: &Settings, fan: Fan) -> FanSetup {
     let get = |setting| settings.get(setting);
-    let config = FanConfig {
-        mode: get(Setting::Mode(fan)),
-        power: get(Setting::PowerPreset(fan)),
-        source: get(Setting::Source(fan)),
-        target: get(Setting::TargetTemperature(fan)),
-        p: get(Setting::FactorP(fan)),
-        i: get(Setting::FactorI(fan)),
-        d: get(Setting::FactorD(fan)),
-        reset_time: get(Setting::ResetTime(fan)),
-        hysteresis: get(Setting::Hysteresis(fan)),
-        startup: get(Setting::StartupTemperature(fan)),
-        hold_min: get(Setting::HoldMinimumPower(fan)) != 0,
-        start_boost: get(Setting::StartBoost(fan)) != 0,
-        min_power: get(Setting::MinimumPower(fan)),
-        max_power: get(Setting::MaximumPower(fan)),
-        fallback: get(Setting::FallbackPower(fan)),
-        chart_max: get(Setting::ChartMaximumSpeed(fan)),
-        ..Default::default()
-    };
+    let config = super::fan_controls::quadro(settings, fan);
     if config.mode != 2 {
         return FanSetup {
             fan: config,

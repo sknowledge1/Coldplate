@@ -1,12 +1,11 @@
+pub use crate::catalogue::poweradjust_3::{
+    STATUS_REPORT_ID, STATUS_REPORT_LEN, STATUS_REPORT_LENS, USB_PRODUCT_ID,
+};
 use std::fmt;
 
 use coldplate_i18n::{tr, trf};
 
 pub use crate::devices::USB_VENDOR_ID;
-pub const USB_PRODUCT_ID: u16 = 0xf0bd;
-pub const STATUS_REPORT_ID: u8 = 0x03;
-pub const STATUS_REPORT_LEN: usize = 50;
-pub const STATUS_REPORT_LENS: [usize; 2] = [49, STATUS_REPORT_LEN];
 pub const SERIAL_OFFSET: usize = 0x27;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -1,13 +1,13 @@
 use super::*;
 
-fn kept_folder(f: &Fixture) -> PathBuf {
+pub(super) fn kept_folder(f: &Fixture) -> PathBuf {
     f.session.folders.before_write.join(format!(
         "octo-{:08x}",
         coldplate_ipc::short_hash("12345-00042")
     ))
 }
 
-fn copies(f: &Fixture, kind: &str) -> Vec<Vec<u8>> {
+pub(super) fn copies(f: &Fixture, kind: &str) -> Vec<Vec<u8>> {
     let Ok(entries) = fs::read_dir(kept_folder(f)) else {
         return Vec::new();
     };
@@ -20,13 +20,13 @@ fn copies(f: &Fixture, kind: &str) -> Vec<Vec<u8>> {
     paths.iter().map(|path| fs::read(path).unwrap()).collect()
 }
 
-fn no_room_for_copies(f: &Fixture) {
+pub(super) fn no_room_for_copies(f: &Fixture) {
     fs::create_dir_all(&f.session.folders.before_write).unwrap();
     fs::remove_dir_all(kept_folder(f)).ok();
     fs::write(kept_folder(f), b"").unwrap();
 }
 
-fn logged(f: &Fixture) -> String {
+pub(super) fn logged(f: &Fixture) -> String {
     fs::read_to_string(f.session.folders.events.join("events.log")).unwrap_or_default()
 }
 
@@ -99,7 +99,7 @@ fn copies_stay_few_however_many_changes_are_made() {
     let mut f = fixture();
     fs::create_dir_all(kept_folder(&f)).unwrap();
     for minute in 10..40 {
-        let old = kept_folder(&f).join(format!("2026-01-01T00-{minute}-00.000Z-feature-03.bin"));
+        let old = kept_folder(&f).join(format!("2000-01-01T00-{minute}-00.000Z-feature-03.bin"));
         fs::write(old, [minute]).unwrap();
     }
     let before = f.port.settings.as_report().to_vec();
@@ -160,4 +160,78 @@ fn a_rename_refused_for_want_of_a_copy_leaves_the_pump_marks_alone() {
         [Event::Failed { .. }]
     ));
     assert!(f.session.config.pump_marks.is_empty());
+}
+
+#[test]
+fn copies_alternating_between_two_reports_stay_two_and_leave_an_older_one_alone() {
+    let f = fixture();
+    let folder = kept_folder(&f);
+    fs::create_dir_all(&folder).unwrap();
+    let older = folder.join("2000-01-01T00-00-00.000Z-feature-03.bin");
+    fs::write(&older, b"C").unwrap();
+    let root = &f.session.folders.before_write;
+    let name = folder.file_name().unwrap().to_str().unwrap();
+    for report in [b"A", b"B", b"A", b"B"] {
+        crate::profiles::keep_found(root, name, report).unwrap();
+    }
+    assert_eq!(
+        copies(&f, "-feature-03.bin"),
+        [b"C".to_vec(), b"A".to_vec(), b"B".to_vec()]
+    );
+    assert_eq!(fs::read(&older).unwrap(), b"C");
+}
+
+#[test]
+fn a_software_sensor_source_is_not_chosen_when_its_rename_cannot_keep_a_copy() {
+    let mut f = fixture();
+    no_room_for_copies(&f);
+    let before = f.session.config.software_sensors.clone();
+    let outcome = handle(
+        &mut f,
+        Request::SetSoftwareSensor {
+            sensor: 1,
+            source: Some("hwmon/cpu/temp1".into()),
+        },
+    );
+    assert!(
+        matches!(&outcome.reply[..], [Event::Failed { message }] if message.contains("Nothing was written")),
+        "{:?}",
+        outcome.reply
+    );
+    assert_eq!(f.session.config.software_sensors, before);
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+}
+
+#[test]
+fn the_answer_that_puts_a_profile_back_is_refused_when_no_copy_can_be_kept() {
+    let mut f = fixture();
+    let first = f.port.settings.clone();
+    handle(&mut f, set("fan8.power", 500));
+    f.session.save_now(&mut f.port).unwrap();
+    sample_report(&mut f, 1, &before_restart());
+    sample_report(&mut f, 2, &later(&before_restart(), 1, None));
+    f.port.settings = first;
+    let held = sample_report(&mut f, 3, &after_restart());
+    assert_eq!(notice_in(&held), None);
+    let events = sample_report(&mut f, 3, &later(&after_restart(), 1, None));
+    let notice = notice_in(&events).flatten().expect("the user is asked");
+    assert!(f.session.take_reopen());
+    f.session.disconnected();
+    f.session.connected(&mut f.port, octo()).unwrap();
+    no_room_for_copies(&f);
+    f.port.log.clear();
+    let outcome = handle(
+        &mut f,
+        Request::SwitchProfile {
+            profile: notice.profile,
+            alarm_now: false,
+            put_back: None,
+        },
+    );
+    assert!(
+        matches!(&outcome.reply[..], [Event::Failed { message }] if message.contains("Nothing was written")),
+        "{:?}",
+        outcome.reply
+    );
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
 }

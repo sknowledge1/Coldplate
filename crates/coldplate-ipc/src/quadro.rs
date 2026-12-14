@@ -1,7 +1,12 @@
+pub mod aquabus;
+mod effects;
 mod lighting;
+mod undo;
 mod windows;
 
+pub use effects::{EffectSlot, Placed, SlotRestore, checked_against};
 pub use lighting::{CopyOf, EffectCopy, SlotChange, changed_overlaps, overlaps};
+pub use undo::Part;
 pub use windows::{WindowsBackup, is_windows_xml};
 
 use std::collections::HashSet;
@@ -139,7 +144,7 @@ pub struct Restore {
 }
 
 pub const BACKUP_NAME: &str = "quadro-settings.json";
-const FORMAT: &str = "coldplate-quadro-1";
+use coldplate_proto::quadro::BACKUP_FORMAT as FORMAT;
 
 pub fn read_file(path: &Path) -> Result<Vec<u8>, String> {
     crate::folders::read_backup(path, || tr("Choose a small QUADRO settings file."))
@@ -218,7 +223,8 @@ impl Target {
     pub fn previous_slot(&self, bytes: &[u8], current: &Settings) -> Option<Settings> {
         let saved = self.saved_settings(bytes).ok()?;
         let known = SlotChange::between(current, &saved).is_some()
-            || EffectCopy::between(current, &saved).is_some();
+            || EffectCopy::between(current, &saved).is_some()
+            || EffectSlot::between(current, &saved).is_some();
         known.then_some(saved)
     }
 
@@ -247,30 +253,6 @@ pub fn changes(before: &Settings, after: &Settings) -> Vec<SettingChange> {
             value: d.to,
         })
         .collect()
-}
-
-fn output(setting: Setting) -> Option<Fan> {
-    match setting {
-        Setting::Mode(fan)
-        | Setting::Source(fan)
-        | Setting::PowerPreset(fan)
-        | Setting::StartBoost(fan)
-        | Setting::HoldMinimumPower(fan)
-        | Setting::MinimumPower(fan)
-        | Setting::MaximumPower(fan)
-        | Setting::FallbackPower(fan)
-        | Setting::ChartMaximumSpeed(fan)
-        | Setting::TargetTemperature(fan)
-        | Setting::FactorP(fan)
-        | Setting::FactorI(fan)
-        | Setting::FactorD(fan)
-        | Setting::ResetTime(fan)
-        | Setting::Hysteresis(fan)
-        | Setting::StartupTemperature(fan)
-        | Setting::CurveTemperature(fan, _)
-        | Setting::CurvePower(fan, _) => Some(fan),
-        _ => None,
-    }
 }
 
 pub fn changes_animation(before: &Settings, after: &Settings) -> bool {
@@ -339,7 +321,7 @@ pub fn preview(before: &Settings, changes: &[SettingChange]) -> Result<Preview, 
         }
         settings.set(key, change.value).map_err(|e| e.to_string())?;
         if change.value != before.get(key) {
-            if let Some(fan) = output(key) {
+            if let Some(fan) = key.controller_output() {
                 touched[fan.index()] = true;
             }
             match key {
@@ -505,7 +487,8 @@ pub fn checked_review(
     let Some(review) = aquabus_review else {
         let slot = SlotChange::parse(changes)
             .map(|slot| slot.apply(before))
-            .or_else(|| EffectCopy::parse(changes).map(|copy| copy.apply(before)));
+            .or_else(|| EffectCopy::parse(changes).map(|copy| copy.apply(before)))
+            .or_else(|| EffectSlot::parse(changes).map(|slot| slot.apply(before)));
         let Some(after) = slot else {
             return checked(before, changes, allow_low);
         };
@@ -1216,9 +1199,8 @@ mod tests {
     fn only_a_review_matching_one_address_change_can_move_the_quadro() {
         let before = settings();
         let review = AquabusReview { from: 29, to: 28 };
-        let json = serde_json::to_string(&review).unwrap();
         assert_eq!(
-            serde_json::from_str::<AquabusReview>(&json).unwrap(),
+            serde_json::from_str::<AquabusReview>(r#"{"from":29,"to":28}"#).unwrap(),
             review
         );
         for invalid in [
@@ -1343,20 +1325,6 @@ mod tests {
             device
                 .restore(&device.backup(&invalid).unwrap(), &before)
                 .is_err()
-        );
-    }
-
-    #[test]
-    fn editing_and_undoing_a_preset_preserves_the_bus_address_and_every_other_byte() {
-        let before = settings();
-        let after = checked(&before, &[change("fan1.power", 5600)], false).unwrap();
-        assert_eq!(after.aquabus_address(), 29);
-        assert_eq!(after.as_report()[512], 0xa5);
-        assert_eq!(Settings::from_report(after.as_report()).unwrap(), after);
-        assert_eq!(before.differences(&after).len(), 1);
-        assert_eq!(
-            checked(&after, &changes(&after, &before), false).unwrap(),
-            before
         );
     }
 

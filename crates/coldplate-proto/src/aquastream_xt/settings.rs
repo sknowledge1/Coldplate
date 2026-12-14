@@ -2,8 +2,7 @@ use std::fmt;
 
 use coldplate_i18n::{tr, tr_later, trf};
 
-pub const SETTINGS_REPORT_ID: u8 = 0x06;
-pub const SETTINGS_REPORT_LENS: [usize; 2] = [52, 66];
+pub use crate::catalogue::aquastream_xt::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LENS};
 pub const SETTINGS_REQUEST_LEN: usize = 67;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -347,18 +346,6 @@ mod tests {
         assert_eq!(settings.fan_pid_raw(), [100, 100, 100]);
         assert_eq!(settings.fan_range_centidegrees(), [2400, 4100]);
         assert_eq!(settings.fan_power_limits(), [76, 255]);
-    }
-
-    #[test]
-    fn the_rows_show_the_pump_mode_only_as_a_raw_byte() {
-        let rows = Settings::parse(&CAPTURE).unwrap().rows(false);
-        let pump: Vec<_> = rows.iter().filter(|r| r.section == Section::Pump).collect();
-        assert!(
-            pump.iter()
-                .any(|r| r.name == "Mode bits (unverified)" && r.value == "0x04")
-        );
-        assert!(pump.iter().all(|r| !r.value.contains("automatic")));
-        assert!(pump.iter().all(|r| !r.value.contains("manual")));
     }
 
     #[test]

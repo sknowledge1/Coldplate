@@ -61,8 +61,33 @@ pub struct Demo {
     requests: Sender<Asked>,
 }
 
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub enum Water {
+    #[value(help = "Climb from 25 to 45 °C and back")]
+    Ramp,
+    #[value(help = "Jump from 30 to 48 °C for one second")]
+    Spike,
+    #[value(help = "Lose the reading for ten seconds, then return to 30 °C")]
+    Missing,
+    #[value(help = "Stay at 30 °C")]
+    Constant,
+}
+
+impl Water {
+    fn reading(self, second: u32) -> Option<f32> {
+        let phase = second % 20;
+        match self {
+            Self::Ramp => Some(45.0 - 2.0 * phase.abs_diff(10) as f32),
+            Self::Spike if phase == 10 => Some(48.0),
+            Self::Missing if phase < 10 => None,
+            Self::Spike | Self::Missing | Self::Constant => Some(30.0),
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Controllers {
+    pub water: Option<Water>,
     pub octo_replacement: bool,
     pub second_octo: bool,
     pub aquaero: Option<DemoAquaero>,
@@ -502,6 +527,7 @@ const AQUAERO_STATUS: ReportStatus = ReportStatus {
 };
 
 const AQUAERO_5_FALLBACK: i16 = 4700;
+const AQUABUS_POWER: [u16; 4] = [10000, 10000, 6800, 5800];
 const AQUAERO_5_STATUS: ReportStatus = ReportStatus {
     hardware: 5600,
     ..AQUAERO_STATUS
@@ -833,15 +859,25 @@ fn aquaero_setup(
     }
 }
 
-fn aquaero_layout(status: ReportStatus) -> Vec<Slot> {
-    aquaero::present(&aquaero_readings(status, 0.0, &mut Noise(1)))
+fn aquaero_layout(status: ReportStatus, bus: bool) -> Vec<Slot> {
+    let mut readings = aquaero_readings(status, 0.0, &mut Noise(1));
+    if bus {
+        readings.fans[4..8].fill(Some(FanReading {
+            rpm: 0,
+            power_centipercent: 0,
+            voltage_centivolts: 0,
+            current_milliamps: 0,
+            power_centiwatts: 0,
+        }));
+    }
+    aquaero::present(&readings)
 }
 
-fn aquaero_values(report: &Readings) -> Vec<Option<i64>> {
+fn aquaero_values(report: &Readings, bus: bool) -> Vec<Option<i64>> {
     let status = report.status;
     let readings = Readings::from_report(&report.to_report(status.firmware, status.hardware))
         .expect("the made-up aquaero report reads back");
-    aquaero_layout(status)
+    aquaero_layout(status, bus)
         .into_iter()
         .map(|slot| aquaero::hundredths(&readings, slot))
         .collect()
@@ -1304,12 +1340,12 @@ fn host_sensors(
         0
     };
     let aquaero = if aquaero_state(monitor.aquaero, controllers.aquaero) == State::Reading {
-        aquaero_layout(AQUAERO_STATUS)
+        aquaero_layout(AQUAERO_STATUS, quadros > 0)
     } else {
         Vec::new()
     };
     let second = if monitor.aquaero && controllers.pair() {
-        aquaero_layout(AQUAERO_5_STATUS)
+        aquaero_layout(AQUAERO_5_STATUS, false)
     } else {
         Vec::new()
     };
@@ -1596,7 +1632,7 @@ pub fn factory_led_record(controller: LedController) -> LedRecord {
 fn hardware() -> Hardware {
     let mut report = vec![0u8; SETTINGS_REPORT_LEN];
     report[0] = SETTINGS_REPORT_ID;
-    report[2] = 2;
+    report[1..3].copy_from_slice(&coldplate_proto::octo::STRUCTURE_VERSION.to_be_bytes());
     seal_report(&mut report);
     let mut settings = Settings::from_report(&report).expect("a sealed report is valid");
     let mut set = |setting: Setting, value: i32| {
@@ -1604,6 +1640,9 @@ fn hardware() -> Hardware {
             .set(setting, value)
             .expect("sample values are in range");
     };
+    for (field, value) in Setting::demo_defaults() {
+        set(field, value);
+    }
     let leader = Fan::from_number(3).expect("the OCTO has a fan 3");
     for fan in Fan::all() {
         let mode = match fan.number() {
@@ -1613,16 +1652,6 @@ fn hardware() -> Hardware {
         };
         set(Setting::Mode(fan), i32::from(mode));
         set(Setting::Source(fan), 0);
-        set(Setting::MinimumPower(fan), 300);
-        set(Setting::MaximumPower(fan), 10_000);
-        set(Setting::FallbackPower(fan), 10_000);
-        set(Setting::ChartMaximumSpeed(fan), 2000);
-        set(Setting::TargetTemperature(fan), 3500);
-        set(Setting::FactorP(fan), 1400);
-        set(Setting::FactorI(fan), 1200);
-        set(Setting::ResetTime(fan), 40);
-        set(Setting::Hysteresis(fan), 20);
-        set(Setting::StartupTemperature(fan), 1350);
         for point in CurvePoint::all() {
             let along = point.index() as f32 / 15.0;
             set(
@@ -1642,7 +1671,6 @@ fn hardware() -> Hardware {
     for sensor in TemperatureSensor::all() {
         set(Setting::TemperatureAlarmLimit(sensor), 5000);
     }
-    set(Setting::FlowPulsesPerLitre, 169);
     set(Setting::FlowAlarmLimit, 350);
     set(Setting::SignalOutput, 1);
     set(Setting::ActiveProfile, 1);
@@ -2437,12 +2465,14 @@ impl Device {
                             serial: serial.clone(),
                             query: *query,
                             report: device.answer_names(*query, &request),
+                            previous: device.previous_names(),
                         }
                     } else {
                         Event::QuadroSettings {
                             serial: serial.clone(),
                             query: *query,
                             report: device.answer(*query, &request),
+                            previous: device.previous(),
                         }
                     },
                 ];
@@ -2500,9 +2530,13 @@ impl Device {
             (self.water + self.noise.next() * 0.06 + (33.5 - self.water) * 0.01).clamp(20.0, 45.0);
         let turning: [bool; 8] = std::array::from_fn(|index| self.fans[index].signal());
         self.hardware.fed.pass(1000);
-        let (water, fed) = (self.water, self.hardware.fed.values());
+        let water = match self.controllers.water {
+            Some(pattern) => pattern.reading(self.uptime / 10),
+            None => Some(self.water),
+        };
+        let fed = self.hardware.fed.values();
         let source = move |number: i32| match usize::try_from(number) {
-            Ok(0) => Some(water),
+            Ok(0) => water,
             Ok(index @ 5..=20) => fed[index - 5].map(|value| f32::from(value.held()) / 100.0),
             _ => None,
         };
@@ -2514,7 +2548,7 @@ impl Device {
         );
         let (alarms_now, alarms_seen) = self.firmware.alarms(
             &self.hardware.settings,
-            [Some(self.water), None, None, None],
+            [water, None, None, None],
             0.0,
             &drives,
             turning,
@@ -2596,7 +2630,7 @@ impl Device {
             total_power_centiwatts: total_power,
             flow_decilitres_per_hour: 0,
             temperatures: [
-                Some(Temperature((self.water * 100.0) as i16)),
+                water.map(|value| Temperature((value * 100.0) as i16)),
                 None,
                 None,
                 None,
@@ -2621,7 +2655,7 @@ impl Device {
         aquaero_state(self.session.monitor().aquaero, self.controllers.aquaero)
     }
 
-    fn aquaero(&mut self) -> Vec<Option<i64>> {
+    fn aquaero(&mut self, bus: Option<&mut coldplate_proto::quadro::Status>) -> Vec<Option<i64>> {
         if self.aquaero_state() != State::Reading {
             return Vec::new();
         }
@@ -2693,12 +2727,27 @@ impl Device {
                 }
             }
         }
-        let mut values = aquaero_values(&made_up);
+        let linked = bus.is_some();
+        if let Some(status) = bus {
+            let wobble = noise.next() * 15.0;
+            for (fan, power) in made_up.fans[4..8].iter_mut().zip(AQUABUS_POWER) {
+                let current = power / 35;
+                *fan = Some(FanReading {
+                    rpm: (f32::from(power) / 5.0 + wobble) as u16,
+                    power_centipercent: power,
+                    voltage_centivolts: 1200,
+                    current_milliamps: current,
+                    power_centiwatts: current * 12 / 10,
+                });
+            }
+            controller::on_aquabus(status, &made_up.fans[4..8]);
+        }
+        let mut values = aquaero_values(&made_up, linked);
         values.extend_from_within(..);
         if let Some(settings) = &mut self.aquaero_5_setup {
             let second = aquaero_readings(AQUAERO_5_STATUS, -self.aquaero_drift, noise);
             settings.temperatures = Some(second.temperatures);
-            values.extend(aquaero_values(&second));
+            values.extend(aquaero_values(&second, false));
         }
         values
     }
@@ -2724,9 +2773,15 @@ impl Device {
             Some(3800),
             Some(5261),
         ];
-        host.extend(self.aquaero());
-        for device in self.quadros.iter_mut().take(usize::from(quadros)) {
-            host.extend(quadro::values(Some(&device.status(time))));
+        let mut statuses: Vec<_> = self
+            .quadros
+            .iter_mut()
+            .take(usize::from(quadros))
+            .map(|device| device.status(time))
+            .collect();
+        host.extend(self.aquaero(statuses.first_mut()));
+        for status in &statuses {
+            host.extend(quadro::values(Some(status)));
         }
         if self.session.monitor().boards {
             host.extend(linux_readings().map(|(index, slot, _, _, value)| {

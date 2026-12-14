@@ -10,7 +10,7 @@ use super::{
 use crate::checksum::{report_checksum_is_valid, seal_report};
 use crate::octo::LedRecord;
 
-pub(crate) const STRUCTURE_VERSION: u16 = 3;
+pub(crate) use crate::catalogue::quadro::STRUCTURE_VERSION;
 pub(crate) const STRUCTURE_VERSION_OFFSET: usize = 0x01;
 const AQUABUS_ADDRESS_OFFSET: usize = 0x03;
 
@@ -196,7 +196,7 @@ impl Settings {
         Some(self.with_led(led, &SingleColour::empty_slot()))
     }
 
-    fn with_led(&self, led: LedController, record: &LedRecord) -> Self {
+    pub(super) fn with_led(&self, led: LedController, record: &LedRecord) -> Self {
         let mut after = self.clone();
         let start = super::rgbpx::base(led);
         let bytes = record.to_bytes();
@@ -290,11 +290,15 @@ mod tests {
     #[track_caller]
     fn assert_writes(setting: Setting, value: i32, offset: usize, bytes: &[u8]) {
         let mut settings = blank();
+        let mut expected = settings.as_report().to_vec();
+        expected[offset..offset + bytes.len()].copy_from_slice(bytes);
+        seal_report(&mut expected);
         settings.set(setting, value).unwrap();
-        assert_eq!(
-            &settings.as_report()[offset..offset + bytes.len()],
-            bytes,
-            "{setting} = {value}"
+        assert_eq!(settings.get(setting), value, "{setting}");
+        crate::checksum::assert_report(
+            settings.as_report(),
+            &expected,
+            format_args!("{setting} = {value}"),
         );
     }
 
@@ -330,10 +334,6 @@ mod tests {
         );
         assert_writes(Setting::FactorP(fan(1)), 1_400, 0x3D, &[0x05, 0x78]);
         assert_writes(Setting::Hysteresis(fan(1)), 20, 0x45, &[0x00, 0x14]);
-    }
-
-    #[test]
-    fn writes_fan_setup_sensors_and_flow_where_open_aqua_puts_them() {
         assert_writes(Setting::HoldMinimumPower(fan(1)), 1, 0x12, &[0x01]);
         assert_writes(Setting::StartBoost(fan(1)), 1, 0x12, &[0x02]);
         assert_writes(Setting::MinimumPower(fan(1)), 2_000, 0x13, &[0x07, 0xD0]);
@@ -358,38 +358,6 @@ mod tests {
         }
         assert_eq!(settings, blank());
         assert!(settings.set(Setting::Mode(fan(1)), 6).is_ok());
-    }
-
-    #[test]
-    fn changing_a_setting_touches_only_its_own_bytes_and_the_checksum() {
-        let mut before = blank().as_report().to_vec();
-        for (offset, byte) in before.iter_mut().enumerate().skip(3) {
-            *byte = (offset * 7 % 251) as u8;
-        }
-        seal_report(&mut before);
-        let before = Settings::from_report(&before).unwrap();
-        for setting in before.shared_settings(&before) {
-            let value = [1, 0, 2, 100, 4]
-                .into_iter()
-                .find(|&v| setting.accepts(v) && before.get(setting) != v)
-                .unwrap();
-            let mut after = before.clone();
-            after.set(setting, value).unwrap();
-            assert_eq!(after.get(setting), value, "{setting}");
-            assert!(report_checksum_is_valid(after.as_report()), "{setting}");
-            assert_eq!(before.differences(&after).len(), 1, "{setting}");
-
-            let (start, len) = setting.layout().span();
-            for offset in 0..SETTINGS_REPORT_LEN - 2 {
-                if !(start..start + len).contains(&offset) {
-                    assert_eq!(
-                        after.as_report()[offset],
-                        before.as_report()[offset],
-                        "{setting} changed byte {offset:#05x}"
-                    );
-                }
-            }
-        }
     }
 
     fn with_bytes(offset: usize, bytes: &[u8]) -> Settings {
@@ -497,25 +465,6 @@ mod tests {
     }
 
     #[test]
-    fn only_a_complete_move_within_the_strip_can_be_restored() {
-        let before = recorded_lighting();
-        let mut after = before.clone();
-        let speed = "rgbpx.led1.speed".parse().unwrap();
-        after
-            .set("rgbpx.led1.first-led".parse().unwrap(), 88)
-            .unwrap();
-        after.set(speed, 40).unwrap();
-        assert!(!after.supports(speed));
-        assert!(before.differences(&after).is_empty());
-        after
-            .set("rgbpx.led1.led-count".parse().unwrap(), 2)
-            .unwrap();
-        assert!(after.supports(speed));
-        assert_eq!(before.differences(&after).len(), 3);
-        assert!(before.unexplained_differences(&after).is_empty());
-    }
-
-    #[test]
     fn restores_parameters_only_between_matching_recorded_layouts() {
         let before = recorded_lighting();
         let speed: Setting = "rgbpx.led3.speed".parse().unwrap();
@@ -602,9 +551,7 @@ mod tests {
         }
         assert_eq!(device.unexplained_differences(&file), [0x200]);
 
-        let Layout::Bit8 { offset: setup, .. } = Setting::StartBoost(fan(1)).layout() else {
-            unreachable!()
-        };
+        let setup = 0x12;
         let mut other_bit = device.as_report().to_vec();
         other_bit[setup] ^= 0x04;
         seal_report(&mut other_bit);

@@ -186,8 +186,8 @@ tools/build-appimage.sh            # or tools/build-flatpak.sh
 
 [Build the standalone collector](collect_devices/README.md#build-from-source).
 
-No OCTO? [virtual_OCTO](https://github.com/sknowledge1/virtual_OCTO) simulates
-one. Serve it to a VM only.
+Test one or more devices with [virtual_devices](https://github.com/sknowledge1/virtual_devices).
+Serve them to a VM only.
 
 ## Independent
 

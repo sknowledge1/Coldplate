@@ -92,7 +92,11 @@ fn an_override_is_sent_when_the_device_holds_something_else() {
         ..FanOverride::default()
     };
     handle(&mut f, Request::SetOverride { fan: 8, settings });
+    f.session.device.as_mut().unwrap().info.firmware = 1016;
     sample(&mut f, 2, &neutral);
+    assert!(f.port.overrides.is_empty());
+    f.session.device.as_mut().unwrap().info.firmware = 1017;
+    sample(&mut f, 3, &neutral);
     let mut wanted = neutral;
     wanted[7] = Override {
         input_offset: 150,
@@ -100,9 +104,9 @@ fn an_override_is_sent_when_the_device_holds_something_else() {
         output_scale: 1200,
     };
     assert_eq!(f.port.overrides, [wanted]);
-    sample(&mut f, 3, &wanted);
+    sample(&mut f, 4, &wanted);
     assert_eq!(f.port.overrides.len(), 1);
-    sample(&mut f, 4, &neutral);
+    sample(&mut f, 5, &neutral);
     assert_eq!(f.port.overrides.len(), 2);
 
     handle(
@@ -112,8 +116,28 @@ fn an_override_is_sent_when_the_device_holds_something_else() {
             settings: FanOverride::default(),
         },
     );
-    sample(&mut f, 5, &wanted);
+    sample(&mut f, 6, &wanted);
     assert_eq!(f.port.overrides.last(), Some(&neutral));
+
+    let settings = FanOverride {
+        input_offset: 5.0,
+        output_offset: 5.0,
+        output_scale: 0.5,
+        ..FanOverride::default()
+    };
+    handle(&mut f, Request::SetStripOverride { strip: 2, settings });
+    sample(&mut f, 7, &neutral);
+    let mut strips = neutral;
+    strips[9].output_scale = 500;
+    assert_eq!(f.port.overrides.last(), Some(&strips));
+    let refused = handle(
+        &mut f,
+        Request::SetStripOverride {
+            strip: 0,
+            settings: FanOverride::default(),
+        },
+    );
+    assert!(matches!(&refused.reply[..], [Event::Failed { .. }]));
 
     for settings in [
         FanOverride {
@@ -128,67 +152,6 @@ fn an_override_is_sent_when_the_device_holds_something_else() {
         let refused = handle(&mut f, Request::SetOverride { fan: 8, settings });
         assert!(matches!(&refused.reply[..], [Event::Failed { .. }]));
     }
-}
-
-fn wanting_an_override_on_fan_8(firmware: u16) -> Fixture {
-    let mut f = fixture();
-    let settings = FanOverride {
-        input_offset: 1.5,
-        ..FanOverride::default()
-    };
-    handle(&mut f, Request::SetOverride { fan: 8, settings });
-    f.session.device.as_mut().unwrap().info.firmware = firmware;
-    let neutral = status_holding(&[Override::NONE; OVERRIDE_CHANNELS]);
-    for time in 1..=3 {
-        f.session
-            .sample(time, Some(&neutral), vec![None; 4], Some(&mut f.port))
-            .unwrap();
-    }
-    f
-}
-
-#[test]
-fn no_override_packet_goes_to_an_octo_below_firmware_1017() {
-    let f = wanting_an_override_on_fan_8(1016);
-    assert!(f.port.overrides.is_empty());
-    let f = wanting_an_override_on_fan_8(1017);
-    assert_eq!(f.port.overrides.len(), 3);
-}
-
-#[test]
-fn a_strip_override_scales_its_brightness_as_recorded() {
-    let mut f = fixture();
-    let neutral = [Override::NONE; OVERRIDE_CHANNELS];
-    let sample = |f: &mut Fixture, time: u64, held: &[Override; OVERRIDE_CHANNELS]| {
-        f.session
-            .sample(
-                time,
-                Some(&status_holding(held)),
-                vec![Some(6550); 4],
-                Some(&mut f.port),
-            )
-            .unwrap();
-    };
-    let mut wanted = neutral;
-    let settings = FanOverride {
-        input_offset: 5.0,
-        output_offset: 5.0,
-        output_scale: 0.5,
-        ..FanOverride::default()
-    };
-    handle(&mut f, Request::SetStripOverride { strip: 2, settings });
-    sample(&mut f, 1, &neutral);
-    wanted[9].output_scale = 500;
-    assert_eq!(f.port.overrides.last(), Some(&wanted));
-
-    let refused = handle(
-        &mut f,
-        Request::SetStripOverride {
-            strip: 0,
-            settings: FanOverride::default(),
-        },
-    );
-    assert!(matches!(&refused.reply[..], [Event::Failed { .. }]));
 }
 
 #[test]
