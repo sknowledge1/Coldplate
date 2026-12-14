@@ -648,6 +648,17 @@ export struct AquastreamReadings {
     location: string,
 }
 
+export struct XtSetup {
+    reading: bool,
+    problem: string,
+    read-at: string,
+    pump: [DeviceReading],
+    fan: [DeviceReading],
+    alarms: [DeviceReading],
+    system: [DeviceReading],
+    raw: string,
+}
+
 export struct D5Readings {
     ready: bool,
     coolant: string,
@@ -1053,6 +1064,9 @@ export global App {
     callback save-d5-light();
     in property <D5Readings> d5-readings;
     in property <AquastreamReadings> aquastream-readings;
+    in property <bool> can-read-xt;
+    in property <XtSetup> xt-setup;
+    callback read-xt();
     in property <FarbwerkUsbReadings> farbwerk-usb-readings;
     in property <Farbwerk360Readings> farbwerk360-readings;
     in property <HighFlowReadings> high-flow-readings;

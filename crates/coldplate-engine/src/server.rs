@@ -748,6 +748,7 @@ pub struct Service {
     pumps: crate::d5next::Watch,
     aquastreams: crate::aquastream::Watch,
     xt_pumps: crate::aquastream_xt::Watch,
+    xt_settings: crate::aquastream_xt::SettingsReads,
     poweradjusts: crate::poweradjust3::Watch,
     flow_meters: crate::highflow_usb::Watch,
     ampinel: crate::ampinel::Watch,
@@ -921,6 +922,7 @@ impl Service {
             pumps: crate::d5next::Watch::default(),
             aquastreams: crate::aquastream::Watch::default(),
             xt_pumps: crate::aquastream_xt::Watch::default(),
+            xt_settings: crate::aquastream_xt::SettingsReads::default(),
             poweradjusts: crate::poweradjust3::Watch::default(),
             flow_meters: crate::highflow_usb::Watch::default(),
             ampinel: crate::ampinel::Watch::default(),
@@ -1954,6 +1956,7 @@ impl Service {
                 self.highflow.left(client);
                 self.farbwerk.left(client);
                 self.pump_settings.left(client);
+                self.xt_settings.left(client);
             }
             Command::Request {
                 client,
@@ -2101,6 +2104,15 @@ impl Service {
                         query,
                         reset,
                     } => Some(self.highflow.volume(client, serial.clone(), *query, *reset)),
+                    Request::ReadAquastreamXtSettings { serial, query } => {
+                        Some(self.xt_settings.start(
+                            &mut self.xt_pumps,
+                            client,
+                            serial,
+                            *query,
+                            self.session.monitor().boards,
+                        ))
+                    }
                     _ => None,
                 };
                 if let Some(result) = settings {
@@ -2435,6 +2447,7 @@ impl Service {
             .chain(self.farbwerk.answers())
             .chain(self.pump_settings.answers())
             .chain(self.aquaero.answers(self.session.monitor().aquaero))
+            .chain(self.xt_settings.answers(now))
         {
             self.hub.reply(client, &[event]);
         }

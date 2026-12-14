@@ -1,3 +1,4 @@
+mod aquastream_xt;
 mod controller;
 mod farbwerk;
 mod highflow;
@@ -2404,6 +2405,9 @@ impl Device {
                     result,
                 },
             ];
+        }
+        if let Request::ReadAquastreamXtSettings { serial, query } = request {
+            return aquastream_xt::answer(serial, query, LINUX_DEVICES[5].1);
         }
         if let Request::HighFlowVolume {
             serial,

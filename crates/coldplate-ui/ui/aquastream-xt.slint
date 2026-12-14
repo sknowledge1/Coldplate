@@ -1,0 +1,71 @@
+import { App, DeviceReading, DeviceView } from "state.slint";
+import { Theme } from "theme.slint";
+import { Button, Panel } from "widgets.slint";
+import { Note } from "device-readings.slint";
+
+component SettingRow inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> value;
+    alignment: start;
+    spacing: 12px;
+    Note {
+        width: 290px;
+        text: root.name;
+    }
+    Note {
+        text: root.value;
+        font-weight: 600;
+    }
+}
+
+export component XtSettings inherits VerticalLayout {
+    in property <DeviceView> view;
+    property <[DeviceReading]> rows: root.view == DeviceView.pump ? App.xt-setup.pump
+        : root.view == DeviceView.fans ? App.xt-setup.fan
+        : root.view == DeviceView.alarms ? App.xt-setup.alarms
+        : App.xt-setup.system;
+    spacing: Theme.panel-gap;
+
+    Panel {
+        title: root.view == DeviceView.pump ? @tr("Saved Pump Settings")
+            : root.view == DeviceView.fans ? @tr("Saved Fan Settings")
+            : root.view == DeviceView.alarms ? @tr("Saved Alarm Settings")
+            : @tr("Saved System Settings");
+        HorizontalLayout {
+            spacing: 8px;
+            Note {
+                horizontal-stretch: 1;
+                text: !App.can-read-xt ? @tr("Update the Coldplate service to read the aquastream XT settings.")
+                    : App.xt-setup.reading ? @tr("Reading the aquastream XT settings…")
+                    : App.xt-setup.problem != "" ? App.xt-setup.problem
+                    : App.xt-setup.read-at == "" ? @tr("Coldplate has not read the settings yet.")
+                    : @tr("Read at {}. Read again after changing settings in other software.", App.xt-setup.read-at);
+            }
+            if App.can-read-xt: Button {
+                text: @tr("Read Again");
+                enabled: !App.xt-setup.reading;
+                clicked => { App.read-xt(); }
+            }
+        }
+        for row in root.rows: SettingRow {
+            name: row.name;
+            value: row.value;
+        }
+        if root.rows.length > 0: Note {
+            color: Theme.text-dim;
+            text: root.view == DeviceView.pump ? @tr("Coldplate shows the pump mode only as a raw byte. Sources disagree on what its bits mean. Pump settings stay read-only.")
+                : root.view == DeviceView.fans ? @tr("The fan output needs an Advanced or Ultra edition, its controller an Ultra. Coldplate cannot tell the edition.")
+                : root.view == DeviceView.alarms ? @tr("Names follow another project’s layout. Coldplate has not checked them on a pump.")
+                : @tr("Coldplate never changes the address or the connector. By the manual, a wrong connector choice can destroy the controller.");
+        }
+    }
+
+    if root.view == DeviceView.details && App.xt-setup.raw != "": Panel {
+        title: @tr("Raw Settings Report");
+        Note { text: App.xt-setup.raw; }
+        Note {
+            color: Theme.text-dim;
+            text: @tr("Bytes without a row above are unknown. Coldplate reads this report and writes nothing.");
+        }
+    }
+}

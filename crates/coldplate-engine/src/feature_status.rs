@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError, TrySendError};
 use std::sync::{Mutex, PoisonError};
@@ -39,11 +39,25 @@ impl Drop for Lease {
     }
 }
 
+pub(crate) type SettingsReply = SyncSender<Result<Vec<u8>, String>>;
+
+enum Job {
+    Status,
+    Settings(SettingsReply),
+}
+
 pub(crate) struct Worker<R> {
-    request: SyncSender<()>,
+    request: SyncSender<Job>,
     result: Receiver<Result<R, String>>,
     pending: Option<Instant>,
     next: Instant,
+    settings: VecDeque<SettingsReply>,
+}
+
+impl<R> Worker<R> {
+    pub fn queue_settings(&mut self, reply: SettingsReply) {
+        self.settings.push_back(reply);
+    }
 }
 
 impl<R: Report<Input = Worker<R>> + FeatureStatus + Send + 'static> Input<R> for Worker<R> {
@@ -57,7 +71,7 @@ impl<R: Report<Input = Worker<R>> + FeatureStatus + Send + 'static> Input<R> for
             .spawn(move || {
                 let _lease = lease;
                 let mut device = None;
-                while requests.recv().is_ok() {
+                while let Ok(job) = requests.recv() {
                     let opened = match device.take() {
                         Some(handle) => Ok(handle),
                         None => Device::<R>::open_selected(
@@ -65,13 +79,21 @@ impl<R: Report<Input = Worker<R>> + FeatureStatus + Send + 'static> Input<R> for
                             coldplate_ipc::udev::how_to_install_briefly,
                         ),
                     };
-                    let reply = opened.and_then(|handle| {
-                        let status = handle.read_status()?;
-                        device = Some(handle);
-                        Ok(status)
-                    });
-                    if send.send(reply).is_err() {
-                        break;
+                    let checked = opened.and_then(|handle| Ok((handle.read_status()?, handle)));
+                    let checked = match checked {
+                        Ok((status, handle)) => Ok((status, &*device.insert(handle))),
+                        Err(error) => Err(error),
+                    };
+                    match job {
+                        Job::Status => {
+                            if send.send(checked.map(|(status, _)| status)).is_err() {
+                                break;
+                            }
+                        }
+                        Job::Settings(reply) => {
+                            let _ =
+                                reply.send(checked.and_then(|(_, handle)| handle.read_settings()));
+                        }
                     }
                 }
             })
@@ -81,6 +103,7 @@ impl<R: Report<Input = Worker<R>> + FeatureStatus + Send + 'static> Input<R> for
             result,
             pending: None,
             next: Instant::now(),
+            settings: VecDeque::new(),
         })
     }
 
@@ -88,7 +111,20 @@ impl<R: Report<Input = Worker<R>> + FeatureStatus + Send + 'static> Input<R> for
         let Some(worker) = reader.input.as_mut() else {
             return Ok(());
         };
-        if let Some(start) = worker.pending {
+        if worker.pending.is_none()
+            && let Some(reply) = worker.settings.pop_front()
+        {
+            match worker.request.try_send(Job::Settings(reply)) {
+                Ok(()) => return Ok(()),
+                Err(TrySendError::Full(job)) => {
+                    if let Job::Settings(reply) = job {
+                        worker.settings.push_front(reply);
+                    }
+                    return Ok(());
+                }
+                Err(TrySendError::Disconnected(_)) => {}
+            }
+        } else if let Some(start) = worker.pending {
             match worker.result.try_recv() {
                 Ok(reply) => {
                     worker.pending = None;
@@ -104,7 +140,7 @@ impl<R: Report<Input = Worker<R>> + FeatureStatus + Send + 'static> Input<R> for
         } else if now < worker.next {
             return Ok(());
         } else {
-            match worker.request.try_send(()) {
+            match worker.request.try_send(Job::Status) {
                 Ok(()) => {
                     worker.pending = Some(now);
                     worker.next = now + Duration::from_secs(1);

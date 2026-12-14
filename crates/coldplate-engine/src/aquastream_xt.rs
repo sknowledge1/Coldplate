@@ -1,13 +1,16 @@
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::time::Instant;
+
 use coldplate_device::aquastream_xt::AquastreamXt;
 use coldplate_device::feature_status::FeatureStatus;
 use coldplate_device::hidraw::Found;
 use coldplate_ipc::i18n::{tr, tr_later};
-use coldplate_ipc::{HostSensorInfo, Unit};
-use coldplate_proto::aquastream_xt::{Status, USB_PRODUCT_ID};
+use coldplate_ipc::{Event, HostSensorInfo, Unit, hex};
+use coldplate_proto::aquastream_xt::{Settings, Status, USB_PRODUCT_ID};
 
 use crate::feature_status::Worker;
 use crate::readings::{Source, SpeedInput, serial_id};
-use crate::usb_readings::{self, Report};
+use crate::usb_readings::{self, Report, STALE};
 
 impl Report for Status {
     type Feeder = ();
@@ -143,5 +146,96 @@ impl Watch {
                 ));
             }
         }
+    }
+}
+
+struct SettingsRead {
+    client: u64,
+    serial: String,
+    query: u32,
+    answer: Receiver<Result<Vec<u8>, String>>,
+    since: Instant,
+}
+
+#[derive(Default)]
+pub(crate) struct SettingsReads(Vec<SettingsRead>);
+
+impl SettingsReads {
+    pub fn start(
+        &mut self,
+        watch: &mut Watch,
+        client: u64,
+        serial: &str,
+        query: u32,
+        on: bool,
+    ) -> Result<(), String> {
+        if !on {
+            return Err(tr(
+                "To read the aquastream XT, turn on “Mainboard and other sensor chips” on the Service page.",
+            ));
+        }
+        if self
+            .0
+            .iter()
+            .any(|read| read.client == client && read.serial == serial)
+        {
+            return Err(tr("Waiting for the previous aquastream XT read to finish."));
+        }
+        let problem = watch.problem(serial);
+        let worker = watch
+            .readers
+            .get_mut(serial)
+            .and_then(|reader| reader.input.as_mut())
+            .ok_or_else(|| {
+                if problem.is_empty() {
+                    tr("No matching aquastream XT is connected.")
+                } else {
+                    problem
+                }
+            })?;
+        let (reply, answer) = mpsc::sync_channel(1);
+        worker.queue_settings(reply);
+        self.0.push(SettingsRead {
+            client,
+            serial: serial.to_owned(),
+            query,
+            answer,
+            since: Instant::now(),
+        });
+        Ok(())
+    }
+
+    pub fn left(&mut self, client: u64) {
+        self.0.retain(|read| read.client != client);
+    }
+
+    pub fn answers(&mut self, now: Instant) -> Vec<(u64, Event)> {
+        let mut done = Vec::new();
+        self.0.retain(|read| {
+            let report = match read.answer.try_recv() {
+                Ok(reply) => reply.and_then(|bytes| {
+                    Settings::parse(&bytes)
+                        .map(|settings| hex::encode(settings.report()))
+                        .map_err(|error| error.to_string())
+                }),
+                Err(TryRecvError::Disconnected) => Err(tr(
+                    "The aquastream XT connection changed during the read. Read again.",
+                )),
+                Err(TryRecvError::Empty) if now.saturating_duration_since(read.since) > STALE => {
+                    Err(tr("The aquastream XT did not answer. Read again."))
+                }
+                Err(TryRecvError::Empty) => return true,
+            };
+            done.push((
+                read.client,
+                Event::AquastreamXtSettings {
+                    serial: read.serial.clone(),
+                    query: read.query,
+                    report,
+                },
+            ));
+            false
+        });
+        done
     }
 }

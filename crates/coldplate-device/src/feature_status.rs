@@ -12,6 +12,7 @@ pub trait FeatureStatus: Sized {
     const PRODUCT_ID: u16;
     const REPORT_ID: u8;
     const REPORT_LEN: usize;
+    const SETTINGS: Option<(u8, usize)> = None;
 
     fn check_identity(_found: &Found, _nodes: &[Found]) -> Result<(), String> {
         Ok(())
@@ -94,5 +95,13 @@ impl<R: FeatureStatus> Device<R> {
             return Err(trf("Wait for the {0} to finish starting.", &[&R::LABEL]));
         }
         Ok(status)
+    }
+
+    pub fn read_settings(&self) -> Result<Vec<u8>, String> {
+        let (id, len) = R::SETTINGS
+            .ok_or_else(|| trf("Coldplate reads no settings from the {0}.", &[&R::LABEL]))?;
+        self.hid
+            .get_feature_report_once(id, len)
+            .map_err(|error| trf("Cannot read {0}. {1}", &[&R::LABEL, &error]))
     }
 }

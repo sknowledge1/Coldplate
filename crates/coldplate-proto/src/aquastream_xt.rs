@@ -2,6 +2,13 @@ use std::fmt;
 
 use coldplate_i18n::{tr, trf, trn};
 
+mod settings;
+
+pub use settings::{
+    Row, SETTINGS_REPORT_ID, SETTINGS_REPORT_LENS, SETTINGS_REQUEST_LEN, Section, Settings,
+    SettingsError,
+};
+
 pub use crate::devices::USB_VENDOR_ID;
 pub const USB_PRODUCT_ID: u16 = 0xf0b6;
 pub const STATUS_REPORT_ID: u8 = 0x04;

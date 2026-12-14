@@ -549,6 +549,15 @@ fuzz_target!(|data: &[u8]| {
             let at = aquastream_xt::SERIAL_OFFSET;
             report[at..at + 2].copy_from_slice(&12u16.to_le_bytes());
             let _ = aquastream_xt::Status::parse(&report, 12);
+            let _ = aquastream_xt::Settings::parse(body);
+            let mut report = with_id(body, aquastream_xt::SETTINGS_REPORT_ID);
+            report.resize(aquastream_xt::SETTINGS_REQUEST_LEN, 0);
+            for len in aquastream_xt::SETTINGS_REPORT_LENS {
+                if let Ok(settings) = aquastream_xt::Settings::parse(&report[..len]) {
+                    let _ = settings.rows(false);
+                    let _ = settings.rows(true);
+                }
+            }
         }
         10 => {
             let _ = poweradjust3::Status::parse(body, 12);

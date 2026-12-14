@@ -210,7 +210,7 @@ the feed. Values can remain for about five minutes. Restart by hand.
 | AMPINEL | Readings only. The six channel numbers follow report order. Their physical positions are unknown. No alarm or protection settings. |
 | farbwerk USB | Readings only. Trust temperatures only on inputs configured for temperature. |
 | high flow USB and mps flow | Readings only. Direct USB needs a named meter and unique serial. For generic MPS use Linux readings. |
-| aquastream ULTIMATE and XT, poweradjust 3 | Readings only. ULTIMATE flow can be calculated. XT readings depend on edition. |
+| aquastream ULTIMATE and XT, poweradjust 3 | Readings only. The XT also shows its saved settings, read-only, with the pump mode as a raw byte. ULTIMATE flow can be calculated. XT readings depend on edition. |
 | LEAKSHIELD | No mode, alarm or other settings changes. |
 | aquaero 4, aquaduct, tubemeter and multiswitch | USB details only. VISION is recognised only. |
 
@@ -292,7 +292,7 @@ blocks it. The service reapplies its own overrides on startup.
 ### Choosing other devices
 
 With several of one model put `--serial NUMBER` before the subcommand.
-Find the serial under **Device Details** or QUADRO **System**.
+Find the serial under **Device Details**, or **System** on QUADRO and aquastream XT.
 For aquaero give it after the subcommand. A direct read leaves the
 service selection unchanged. For example,
 `coldplatectl aquaero status --serial NUMBER` reads one controller.
