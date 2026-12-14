@@ -374,7 +374,8 @@ fn editor(
             (STRIP_LEDS, STRIP_LEDS)
         };
     let mut rows = Vec::new();
-    if clean && app.get_can_set_quadro_effects() {
+    let checked = check_led(&edit.after, led).is_ok();
+    if clean && checked && app.get_can_set_quadro_effects() {
         rows.push(effect_picker(
             "effect",
             &tr("Effect"),
@@ -462,7 +463,7 @@ fn editor(
                 });
             }
             rows.push(slot_action("remove", tr("Remove Single Colour")));
-        } else if clean && app.get_can_set_quadro_effects() {
+        } else if clean && checked && app.get_can_set_quadro_effects() {
             rows.push(note_row(&tr(
                 "Other settings in this slot prevent duplication.",
             )));
@@ -482,7 +483,7 @@ fn editor(
     rows
 }
 
-pub(super) fn slot_summary(edit: &Edit, led: LedController) -> Vec<String> {
+pub(super) fn slot_summary(edit: &Edit, led: LedController, restoring: bool) -> Vec<String> {
     let adding = edit.after.led(led).present();
     let active = if adding { &edit.after } else { &edit.before };
     let record = active.led(led);
@@ -553,6 +554,7 @@ pub(super) fn slot_summary(edit: &Edit, led: LedController) -> Vec<String> {
     if let Some(Placed { template, .. }) =
         EffectSlot::between(&edit.before, &edit.after).and_then(|slot| slot.effect)
         && template != Template::Single
+        && !restoring
     {
         lines.push(trf(
             "These settings were recorded on QUADRO firmware {0} only. Writing them on other firmware is untested.",

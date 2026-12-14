@@ -532,7 +532,12 @@ impl Controller {
         if let Some(led) = lighting::changed_slot(edit) {
             app.set_only_lighting(true);
             app.set_review_outputs(ModelRc::default());
-            app.set_setup_review(lighting::slot_summary(edit, led).join("\n").into());
+            let restoring = self.kept_quadro() == Some(&edit.after);
+            app.set_setup_review(
+                lighting::slot_summary(edit, led, restoring)
+                    .join("\n")
+                    .into(),
+            );
             if !app.get_can_copy_quadro_effects()
                 && EffectCopy::between(&edit.before, &edit.after).is_some()
             {
