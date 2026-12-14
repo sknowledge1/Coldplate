@@ -502,6 +502,7 @@ const AQUAERO_STATUS: ReportStatus = ReportStatus {
 };
 
 const AQUAERO_5_FALLBACK: i16 = 4700;
+const AQUABUS_POWER: [u16; 4] = [10000, 10000, 6800, 5800];
 const AQUAERO_5_STATUS: ReportStatus = ReportStatus {
     hardware: 5600,
     ..AQUAERO_STATUS
@@ -2633,7 +2634,7 @@ impl Device {
         aquaero_state(self.session.monitor().aquaero, self.controllers.aquaero)
     }
 
-    fn aquaero(&mut self, bus: Option<&coldplate_proto::quadro::Status>) -> Vec<Option<i64>> {
+    fn aquaero(&mut self, bus: Option<&mut coldplate_proto::quadro::Status>) -> Vec<Option<i64>> {
         if self.aquaero_state() != State::Reading {
             return Vec::new();
         }
@@ -2705,10 +2706,22 @@ impl Device {
                 }
             }
         }
+        let linked = bus.is_some();
         if let Some(status) = bus {
-            made_up.fans[4..8].copy_from_slice(&controller::on_aquabus(status));
+            let wobble = noise.next() * 15.0;
+            for (fan, power) in made_up.fans[4..8].iter_mut().zip(AQUABUS_POWER) {
+                let current = power / 35;
+                *fan = Some(FanReading {
+                    rpm: (f32::from(power) / 5.0 + wobble) as u16,
+                    power_centipercent: power,
+                    voltage_centivolts: 1200,
+                    current_milliamps: current,
+                    power_centiwatts: current * 12 / 10,
+                });
+            }
+            controller::on_aquabus(status, &made_up.fans[4..8]);
         }
-        let mut values = aquaero_values(&made_up, bus.is_some());
+        let mut values = aquaero_values(&made_up, linked);
         values.extend_from_within(..);
         if let Some(settings) = &mut self.aquaero_5_setup {
             let second = aquaero_readings(AQUAERO_5_STATUS, -self.aquaero_drift, noise);
@@ -2739,13 +2752,13 @@ impl Device {
             Some(3800),
             Some(5261),
         ];
-        let statuses: Vec<_> = self
+        let mut statuses: Vec<_> = self
             .quadros
             .iter_mut()
             .take(usize::from(quadros))
             .map(|device| device.status(time))
             .collect();
-        host.extend(self.aquaero(statuses.first()));
+        host.extend(self.aquaero(statuses.first_mut()));
         for status in &statuses {
             host.extend(quadro::values(Some(status)));
         }
