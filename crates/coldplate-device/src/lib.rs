@@ -22,7 +22,7 @@ mod tests {
     use std::fs::{self, File};
     use std::path::{Path, PathBuf};
 
-    use coldplate_proto::{aquaero as a, highflow as hf, octo as o};
+    use coldplate_proto::aquaero as a;
 
     use super::*;
 
@@ -45,16 +45,23 @@ mod tests {
         let octo = sent("octo-save", |path| {
             octo::Octo::open_read_write(path).unwrap().save().unwrap();
         });
-        assert_eq!(octo, o::SAVE_REPORT);
+        let save = [0x02, 0, 0, 0, 0x02, 0, 0, 0, 0, 0x34, 0xc6];
+        let reset = [0x02, 0, 0, 0, 0x64, 0, 0, 0, 0, 0x3c, 0xce];
+        assert_eq!(octo, save);
         let high_flow = sent("highflow-save", |path| {
-            let mut high_flow = highflow::HighFlow::open_read_write(path).unwrap();
-            high_flow.save().unwrap();
-            high_flow.reset_volume().unwrap();
+            highflow::HighFlow::open_read_write(path)
+                .unwrap()
+                .save()
+                .unwrap();
         });
-        assert_eq!(
-            high_flow,
-            [hf::SAVE_REPORT, hf::VOLUME_RESET_REPORT].concat()
-        );
+        assert_eq!(high_flow, save);
+        let volume = sent("highflow-reset", |path| {
+            highflow::HighFlow::open_read_write(path)
+                .unwrap()
+                .reset_volume()
+                .unwrap();
+        });
+        assert_eq!(volume, reset);
     }
 
     #[test]

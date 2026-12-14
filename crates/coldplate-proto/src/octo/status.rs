@@ -379,7 +379,7 @@ mod tests {
     }
 
     #[test]
-    fn decodes_the_torque_of_each_fan_from_a_recorded_report() {
+    fn decodes_fan_readings_checksum_and_counters_from_the_recorded_report() {
         let status = Status::parse(&recorded_report()).unwrap();
         let torques: Vec<u16> = status
             .fans
@@ -388,11 +388,6 @@ mod tests {
             .collect();
         assert_eq!(torques, [28, 7, 4, 7, 9, 4, 0, 0]);
         assert_eq!(status.fans[0].rpm, 478);
-    }
-
-    #[test]
-    fn decodes_the_settings_checksum_and_the_counters_from_a_recorded_report() {
-        let status = Status::parse(&recorded_report()).unwrap();
         assert_eq!(status.settings_checksum, 0x3FF8);
         assert_eq!(status.uptime_deciseconds, 1586);
         assert_eq!(status.starts, 4188);

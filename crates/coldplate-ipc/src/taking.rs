@@ -873,7 +873,17 @@ mod tests {
             assert!(!has_old(&old, &new));
             let first = fs::read_dir(new.root.join("kept")).map_or(0, Iterator::count);
 
-            thread::sleep(Duration::from_millis(50));
+            let marker = if there.is_some() {
+                old.copied_file()
+            } else {
+                new.taking_file()
+            };
+            File::options()
+                .write(true)
+                .open(marker)
+                .unwrap()
+                .set_modified(UNIX_EPOCH)
+                .unwrap();
             fs::write(old.engine_file(), later).unwrap();
             let kept = || -> Vec<PathBuf> {
                 fs::read_dir(new.root.join("kept")).map_or_else(
