@@ -55,6 +55,8 @@ def summary(graph, evidence, journeys, logs, combined):
         elapsed[row["id"]] = seconds((end - start).total_seconds())
     verified = unique(evidence["settings"])
     for row in verified:
+        require(re.match(r"^(seen|measured|verified)\b", row["protocol"], re.I),
+                f"unverified behaviour for {row['id']}")
         require(any(detail["feature"] == row["feature"] and detail["protocol"] == row["protocol"]
                     for detail in graph["families"][row["family"]]), f"refresh evidence for {row['id']}")
     loss = {"build": [], "integration": [], "duplication": []}
@@ -66,8 +68,10 @@ def summary(graph, evidence, journeys, logs, combined):
         commands.extend(map(float, re.findall(r"tools/dev: command ([0-9.]+)s after admission", text)))
         waits.extend(map(float, re.findall(r"tools/dev: waited ([0-9.]+)s for a Cargo slot", text)))
     trials = [json.loads(path.read_text()) for path in sorted({p.resolve() for p in combined})]
+    require(all(row["status"] in ("passed", "failed") for row in trials), "incomplete integration record")
     completed = workflows(journeys)
     return {
+        "source": graph.get("source"),
         "completed_workflows": len(completed), "passing_revisions": completed,
         "device_elapsed_seconds": elapsed,
         "median_device_seconds": statistics.median(elapsed.values()) if elapsed else None,

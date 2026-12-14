@@ -1,6 +1,7 @@
 import io
 import json
 from contextlib import redirect_stdout
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -96,10 +97,26 @@ class Inputs(unittest.TestCase):
         self.assertEqual(report["recorded_loss_seconds"]["build"], 4)
         self.assertIsNone(report["recorded_loss_seconds"]["duplication"])
 
+    def test_unverified_and_stale_setting_claims(self):
+        data = {"tasks": [], "families": {"one": [{"feature": "sample", "protocol": "unknown"}]}}
+        setting = {"id": "flow", "feature": "sample", "protocol": "unknown", "evidence": "trial", "family": "one"}
+        evidence = {"devices": [], "loss": [], "settings": [setting]}
+        for setting["protocol"] in ("unknown", "seen"):
+            with self.assertRaises(ValueError):
+                summary(data, evidence, None, [], [])
+        data["families"]["one"][0]["protocol"] = "seen"
+        self.assertEqual(summary(data, evidence, None, [], [])["protocol_settings"], ["flow"])
+
     def test_generated_overlap_and_failed_build_cleanup(self):
         repo = self.root / "repo"
         repo.mkdir()
         git(repo, "init", "-q", "-b", "base")
+        scripts = repo / "tools"
+        scripts.mkdir()
+        (scripts / "regenerate.py").write_text(
+            "from pathlib import Path\nPath('TESTED.md').write_text(Path('one').read_text() + Path('two').read_text())\n")
+        (scripts / "check-changed.py").write_text(
+            "from pathlib import Path\nassert Path('TESTED.md').read_text() == 'onetwo'\n")
         for name in ["base", "one", "two", "three"]:
             if name != "base":
                 git(repo, "switch", "-q", "-c", name, "base")
@@ -118,6 +135,20 @@ class Inputs(unittest.TestCase):
                 run(repo, "base", refs, reports, True)
         receipt, = reports.iterdir()
         self.assertEqual(json.loads(receipt.read_text())["status"], "failed")
+        original_run = subprocess.run
+        builds = []
+
+        def build(command, **kwargs):
+            if command[0] != "tools/dev":
+                return original_run(command, **kwargs)
+            self.assertEqual((kwargs["cwd"] / "TESTED.md").read_text(), "onetwo")
+            builds.append(command)
+
+        with patch("combine.subprocess.run", side_effect=build), redirect_stdout(io.StringIO()):
+            run(repo, "base", refs[:2], reports, True)
+        self.assertEqual(builds, [["tools/dev", "cargo", "build", "--workspace", "--locked"]])
+        self.assertEqual(sorted(json.loads(p.read_text())["status"] for p in reports.iterdir()), ["failed", "passed"])
+        self.assertEqual((repo / "TESTED.md").read_text(), "three")
         self.assertEqual(git(repo, "status", "--porcelain"), b"")
 
 

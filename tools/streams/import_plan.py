@@ -27,11 +27,14 @@ def details(path):
     table = False
     for number, line in enumerate(path.read_text().splitlines(), 1):
         if line.startswith("| Area | Feature |"):
+            columns = [x.strip() for x in line.strip("|").split("|")]
+            require(len(columns) == 9 and columns[3] == "Protocol" and columns[5:8] == ["Window", "Demo", "Tested"],
+                    f"{path}:{number}: unexpected evidence columns")
             table = True
             continue
         if table and not line.startswith("|"):
             break
-        if not table or line.startswith("|-"):
+        if not table or re.fullmatch(r"[| :\-]+", line):
             continue
         cells = [x.strip() for x in re.split(r"(?<!\\)\|", line)[1:-1]]
         require(len(cells) == 9, f"{path}:{number}: expected nine columns")
@@ -58,6 +61,7 @@ def actions(plan, checks):
             phase = None
         if phase is None or not (match := re.match(r"- \[([ xX])\] (.+)", line)):
             continue
+        require(phase < len(PHASES), f"unknown phase {phase}")
         title = match[2].split(" [")[0].strip()
         key = hashlib.sha256(title.encode()).hexdigest()[:12]
         done = match[1] != " "
@@ -81,8 +85,8 @@ def graph(values, tracker, folder, overrides):
     all_rows = {n for n, row in enumerate(values, 1) if row and row[0] and len(row) > 1 and row[0] != "Product"}
     require(products and products.keys() == all_rows, "product inventory and tracker differ")
     groups = {f: details(folder / (f + ".md")) for f in sorted({v[1] for v in products.values()})}
-    checks = [f"{area}: {text}" for area, text in re.findall(r"^\| (Window|Target|Feedback|Recovery|Delivery) \| (.*?) \|$", tracker, re.M)]
-    checks = list(dict.fromkeys(checks))
+    checks = [f"{area} — {text}" for area, text in re.findall(r"^\| (Window|Target|Feedback|Recovery|Delivery) \| (.*?) \|$", tracker, re.M)]
+    checks = list(dict.fromkeys(check for check in checks if check != "Window — Meaning"))
     tasks = list(actions(tracker, checks))
     by_area = defaultdict(list)
     for family, entries in groups.items():
@@ -90,7 +94,9 @@ def graph(values, tracker, folder, overrides):
             for area in detail["area"].split(", "):
                 by_area[family, area].append(detail)
     for row, (name, family, phase, level, note) in products.items():
-        cells = values[row - 1] + [None] * len(headers)
+        cells = values[row - 1]
+        require(len(cells) <= len(headers), f"unexpected columns in row {row}")
+        cells = cells + [None] * (len(headers) - len(cells))
         require(cells[0] == name, f"row {row} no longer matches {name}")
         for col, area in enumerate(headers[1:-1], 1):
             state = cells[col]
@@ -100,7 +106,7 @@ def graph(values, tracker, folder, overrides):
             done = state == "Implemented"
             features = by_area[family, area]
             missing = list(dict.fromkeys(x["gap"] for x in features if x["gap"].lower() not in EMPTY))
-            simulated = [x["feature"] for x in features if x["demo"].lower() not in EMPTY]
+            simulated = [f"{x['feature']} ({x['demo']})" for x in features if x["demo"].lower() not in EMPTY]
             stream = "lighting" if area in ("RGB lighting", "Display") else GROUPS.get(family, "remaining")
             title = f"{name} / {area}"
             status = "excluded" if excluded else "done" if done else "open"
@@ -114,11 +120,12 @@ def graph(values, tracker, folder, overrides):
             if status == "open" and area == "Backup and restore" and cells[headers.index("Save to device")] in (None, ""):
                 requires.append(slug(name) + ".save-to-device")
             tasks.append(task(key, title, stream, [f"plans/parity/matrix/{family}.md"], kind="feature", product=name, area=area,
-                              family=family, phase=phase, level=level, source=f"{chr(65 + col)}{row}", details=features,
+                              family=family, phase=phase, level=level, notes=cells[-1],
+                              source=f"{chr(65 + col)}{row}", details=features,
                               knowledge=f"{family}.md / {area}. {note}", implementation=state or "unbuilt",
                               missing=(missing or [f"Verify {title} against the product requirements."]) if status == "open" else [],
-                              simulation="Family demo: " + ", ".join(simulated) if simulated else "unknown",
-                              hardware="verified" if done else "unknown", status=status, requires=requires,
+                              simulation="Family demo records — " + ", ".join(simulated) if simulated else "unknown",
+                              hardware="verified" if done and not excluded else "unknown", status=status, requires=requires,
                               value=100 if risk else 80 if state == "Testing" else 55 if area == "Detected" else 40,
                               blockers=["diagnosis"] if risk else [],
                               next_action=review if status == "open" else "None",

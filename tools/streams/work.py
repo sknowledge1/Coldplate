@@ -130,7 +130,7 @@ def main():
     parser.add_argument("--slots", type=int)
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--assign", nargs="+", metavar="STREAM=OWNER")
-    actions.add_argument("--release", metavar="TASK")
+    actions.add_argument("--release", nargs="+", metavar="TASK")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
     path = args.graph.with_suffix(".queue.json")
@@ -140,7 +140,8 @@ def main():
         records = index(json.loads(args.graph.read_text())["tasks"])
         previous = json.loads(path.read_text()) if path.exists() else {}
         if args.release:
-            del previous["claims"][args.release]
+            for key in args.release:
+                del previous["claims"][key]
             save(path, previous)
         owners = None
         if args.assign:
@@ -148,7 +149,7 @@ def main():
             for pair in args.assign:
                 stream, _, owner = pair.partition("=")
                 require(stream in AREAS and stream not in owners and owner.strip(), pair)
-                owners[stream] = owner
+                owners[stream] = owner.strip()
         slots = capacity()
         if args.slots is not None:
             require(args.slots >= 0, "negative slots")
