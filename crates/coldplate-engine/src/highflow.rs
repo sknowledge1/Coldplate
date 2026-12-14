@@ -227,6 +227,23 @@ fn recall<T: serde::de::DeserializeOwned, U>(
     })
 }
 
+fn stage<T: serde::de::DeserializeOwned, U>(
+    path: &Path,
+    copy: &[u8],
+    pick: impl FnOnce(T) -> Option<U>,
+) -> std::io::Result<()> {
+    let pending = path.with_extension("pending");
+    if pending.try_exists()?
+        && serde_json::from_slice(&std::fs::read(&pending)?)
+            .ok()
+            .and_then(pick)
+            .is_some()
+    {
+        std::fs::rename(&pending, path)?;
+    }
+    crate::profiles::write_whole(&pending, copy)
+}
+
 fn previous_settings(copy: Snapshot, firmware: u16, current: &Settings) -> Option<Settings> {
     (copy.firmware == firmware && decode(&copy.settings).as_ref() == Some(current)).then_some(())?;
     decode(&copy.previous?).filter(|old| {
@@ -275,6 +292,17 @@ fn run(
 }
 
 impl Write {
+    fn stage_copy(&self, path: &Path, copy: &[u8]) -> std::io::Result<()> {
+        match &self.target {
+            Target::Settings(_) => stage(path, copy, |s: Snapshot| {
+                previous_settings(s, self.firmware, &self.before)
+            }),
+            Target::Names { before, .. } => {
+                stage(path, copy, |s: names::Snapshot| s.restore(before))
+            }
+        }
+    }
+
     fn save(
         self,
         device: &mut HighFlow,
@@ -303,7 +331,7 @@ impl Write {
         let copy = copy.map_err(|e| e.to_string())?;
         let path = folder.join(name).join(file);
         let pending = path.with_extension("pending");
-        keep.and_then(|_| crate::profiles::write_whole(&pending, &copy))
+        keep.and_then(|_| self.stage_copy(&path, &copy))
             .map_err(|e| {
                 trf(
                     "Could not keep a copy of the original high flow NEXT data. Nothing was written. {0}",
@@ -374,7 +402,9 @@ impl Write {
 #[cfg(test)]
 mod tests {
     use coldplate_proto::checksum::seal_report;
-    use coldplate_proto::highflow::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Setting};
+    use coldplate_proto::highflow::{
+        NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Setting,
+    };
 
     use super::*;
 
@@ -397,15 +427,60 @@ mod tests {
         let mut after = before.clone();
         after.set(Setting::InternalOffset, 250).unwrap();
         let pair = |new, old| serde_json::to_vec(&Snapshot::new(1017, new, Some(old))).unwrap();
-        std::fs::write(&path, pair(&before, &older)).unwrap();
-        std::fs::write(path.with_extension("pending"), pair(&after, &before)).unwrap();
         let undo = |current: &Settings, firmware| {
             recall(&path, |copy| previous_settings(copy, firmware, current))
         };
-        assert_eq!(undo(&after, 1017), Some(before.clone()));
-        assert_eq!(undo(&before, 1017), Some(older));
+        let staged = |current: &Settings, copy: Vec<u8>| {
+            stage(&path, &copy, |s| previous_settings(s, 1017, current)).unwrap();
+        };
+        std::fs::write(&path, pair(&before, &older)).unwrap();
+        staged(&before, pair(&after, &before));
+        assert_eq!(undo(&after, 1017).as_ref(), Some(&before));
+        assert_eq!(undo(&before, 1017).as_ref(), Some(&older));
         assert_eq!(undo(&after, 1019), None);
+
+        staged(&after, pair(&before, &after));
+        assert_eq!(undo(&after, 1017).as_ref(), Some(&before));
+        assert_eq!(undo(&before, 1017).as_ref(), Some(&after));
         std::fs::write(path.with_extension("pending"), b"incomplete").unwrap();
-        assert_eq!(undo(&after, 1017), None);
+        assert_eq!(undo(&after, 1017).as_ref(), Some(&before));
+        assert_eq!(undo(&before, 1017), None);
+    }
+
+    #[test]
+    fn lost_names_read_back_and_an_interrupted_undo_keep_the_exact_undo() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("last-names.json");
+        let mut bytes = [0; NAMES_REPORT_LEN];
+        bytes[0] = NAMES_REPORT_ID;
+        bytes[2] = 1;
+        bytes[3..8].copy_from_slice(b"Meter");
+        seal_report(&mut bytes);
+        let older = Names::from_report(&bytes).unwrap();
+        let rename = |names: &Names, name: &str| {
+            let change = names::Change {
+                slot: "flow".into(),
+                name: name.into(),
+            };
+            names::renamed(names, &[change]).unwrap()
+        };
+        let before = rename(&older, "Loop");
+        let after = rename(&before, "Pump");
+        let pair = |new, old| serde_json::to_vec(&names::Snapshot::new(new, Some(old))).unwrap();
+        let undo = |current: &Names| recall(&path, |copy: names::Snapshot| copy.restore(current));
+        let staged = |current: &Names, copy: Vec<u8>| {
+            stage(&path, &copy, |s: names::Snapshot| s.restore(current)).unwrap();
+        };
+        std::fs::write(&path, pair(&before, &older)).unwrap();
+        staged(&before, pair(&after, &before));
+        assert_eq!(undo(&after).as_ref(), Some(&before));
+        assert_eq!(undo(&before).as_ref(), Some(&older));
+
+        staged(&after, pair(&before, &after));
+        assert_eq!(undo(&after).as_ref(), Some(&before));
+        assert_eq!(undo(&before).as_ref(), Some(&after));
+        std::fs::write(path.with_extension("pending"), b"incomplete").unwrap();
+        assert_eq!(undo(&after).as_ref(), Some(&before));
+        assert_eq!(undo(&before), None);
     }
 }
