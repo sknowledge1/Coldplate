@@ -1,7 +1,9 @@
 mod fan;
 mod lighting;
+mod pump;
 pub use fan::FanField;
 pub use lighting::LIGHT_EFFECTS;
+pub use pump::{Lowest, LowestOutput};
 
 use std::fmt;
 

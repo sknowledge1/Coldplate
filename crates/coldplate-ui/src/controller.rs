@@ -811,6 +811,10 @@ impl Controller {
             .edit_d5_fan(&field, value));
         connect!(c, app, on_save_d5_fan, |this, confirmed| this
             .save_d5_control(Some(confirmed)));
+        connect!(c, app, on_edit_d5_pump, |this, field, value| this
+            .edit_d5_pump(&field, value));
+        connect!(c, app, on_save_d5_pump, |this, confirmed| this
+            .save_d5_control(Some(confirmed)));
         connect!(c, app, on_edit_d5_light, |this, field, value| this
             .edit_d5_light(&field, &value));
         connect!(c, app, on_save_d5_light, |this| this.save_d5_control(None));
@@ -1126,6 +1130,7 @@ impl Controller {
             window.global::<App>().set_can_calibrate_d5(false);
             window.global::<App>().set_can_limit_d5(false);
             window.global::<App>().set_can_edit_d5_fan(false);
+            window.global::<App>().set_can_edit_d5_pump(false);
             window.global::<App>().set_can_light_d5(false);
             window.global::<App>().set_can_read_xt(false);
             window.global::<App>().set_can_feed_leak(false);
@@ -1461,6 +1466,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_edit_d5_fan(protocol >= coldplate_ipc::D5_NEXT_FAN_SINCE);
+                    window
+                        .global::<App>()
+                        .set_can_edit_d5_pump(protocol >= coldplate_ipc::D5_NEXT_PUMP_SINCE);
                     window
                         .global::<App>()
                         .set_can_light_d5(protocol >= coldplate_ipc::D5_NEXT_LIGHTING_SINCE);

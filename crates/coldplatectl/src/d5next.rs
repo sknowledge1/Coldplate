@@ -236,10 +236,16 @@ fn entries(settings: &Settings) -> Vec<(String, String)> {
             ));
         }
         if let Some(on) = setup.hold_minimum {
-            entries.push((format!("{key}.hold-minimum-power"), on_off(on)));
+            entries.push((
+                format!("{key}.hold-minimum-power"),
+                format!("{} (unconfirmed)", on_off(on)),
+            ));
         }
         if let Some(on) = setup.start_boost {
-            entries.push((format!("{key}.start-boost"), on_off(on)));
+            entries.push((
+                format!("{key}.start-boost"),
+                format!("{} (unconfirmed)", on_off(on)),
+            ));
         }
         entries.extend([
             (
