@@ -105,6 +105,7 @@ count as part of their device.
 | QUADRO channel names | In the demo, renaming a fan and input changed the labels on one controller. Restore Previous brought both back. A stand-in checked the saved bytes, backup and refusal on a failed read-back. No hardware write yet. |
 | QUADRO aquabus | The demo moved one controller from 28 to 29 and back. Two USB stand-ins checked both directions, failed read-back, a profile switch and exact undo after restart. No hardware write or check of a connected aquaero yet. |
 | QUADRO calibration and backups | In the demo, a JSON backup restored the offset and flow on one controller. The second refused it. A stand-in kept the current aquabus address and unknown bytes. No hardware test yet. |
+| Hotkeys | With a simulated desktop, old keys for removed and changed hotkeys did nothing after a restart. Desktop remaps and bindings from older settings still worked. The window and CLI ran the chosen hotkey. |
 | Home Assistant | Home Assistant 2026.12.2 paired with `coldplate --demo`. It read values, chose a profile, set an input and sent room temperature. The room reading and the difference expired together |
 | Local discovery | In an isolated network the demo answered mDNS beside a second listener. It stopped announcing when a public address appeared |
 | OCTO screen lighting | A Linux guest matched 18 greys recorded in Windows on a virtual OCTO. A rejected packet stopped sharing without losing the device. Private X11 display and mock portal with PipeWire tested. Real portals, Flatpak capture and physical LEDs untested. |

@@ -2158,7 +2158,9 @@ impl Service {
                 self.hub.broadcast(&events);
             }
             Command::Hotkeys(Report::Pressed(hotkey), queued) => {
-                self.local_request(Request::PressHotkey { hotkey }, queued);
+                if self.session.hotkeys().iter().any(|key| key.id == hotkey) {
+                    self.local_request(Request::PressHotkey { hotkey }, queued);
+                }
             }
             Command::Hotkeys(Report::Note(text), _) => self.session.note(&text),
             Command::Sleep(Sleep::Going(lock)) => {

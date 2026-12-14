@@ -235,11 +235,15 @@ See [export rules](automation-behaviour.md#automatic-exports).
 
 ## The desktop is asked, not assumed
 
-The service owns the tray and global shortcuts. Opening the window from
-the tray waits up to 20 ms for the activation token. The desktop may
-hand it over a moment after the click. The window starts a missing
-service once. Closing the window leaves it running. Safe mode persists
-disabled modules until individually restored. See [desktop pages](page-editing.md).
+The service owns the tray and global shortcuts. A hotkey keeps its
+portal id until its keys change. New hotkeys and new keys get fresh
+random ids so an old shortcut cannot run a new action.
+
+Opening the window from the tray waits up to 20 ms for the activation
+token. The desktop may hand it over a moment after the click. The window
+starts a missing service once. Closing the window leaves it running.
+Safe mode persists disabled modules until individually restored.
+See [desktop pages](page-editing.md).
 
 [Screen sharing](../crates/coldplate-engine/src/capture.rs) needs an explicit
 start. Profiles and imports cannot start it. Wayland asks through the portal.

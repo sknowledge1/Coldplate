@@ -545,7 +545,7 @@ export component PropLine inherits Rectangle {
         x: 0px;
         y: 0px;
         text: setting.label;
-        enabled: root.enabled;
+        enabled: root.enabled && !setting.refuse;
         takes-focus: true;
         clicked => {
             root.set(setting.key, "");
