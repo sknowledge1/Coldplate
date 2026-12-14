@@ -613,7 +613,7 @@ on such edits.
 
 ### Automatic curves
 
-[Coldplate](../../crates/coldplate-engine/src/curve.rs) generates 16
+[Coldplate](../../crates/coldplate-ipc/src/curve.rs) generates 16
 points and startup together. Inputs are tenths of °C, whole percentages
 (either order) and integer shape s from −30 to 30.
 

@@ -8,7 +8,6 @@ pub mod aquastream_xt;
 pub mod audio;
 mod capture;
 pub mod config;
-pub mod curve;
 pub mod d5next;
 pub mod datalog;
 pub mod desktop;
@@ -53,3 +52,5 @@ pub mod typed;
 mod usb_readings;
 pub mod web;
 mod wifi;
+
+pub use coldplate_ipc::curve;

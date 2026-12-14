@@ -983,6 +983,7 @@ export global App {
     callback add-device-page(string, string, string);
     callback add-linux-page(string, string);
     callback edit-setup(fan: int, field: string, value: int);
+    callback make-quadro-curve(fan: int, from: int, to: int, low: int, high: int, shape: int);
     callback calibrate-setup(input: int, value: int);
     callback save-setup-file();
     callback open-setup-file();

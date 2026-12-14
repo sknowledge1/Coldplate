@@ -42,6 +42,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "0 is a straight line. Above 0 the curve rises late and steeply, below 0 early."
 msgstr ""
 
@@ -278,6 +279,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "A graph has exactly one output block."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro.rs
+msgid "A higher startup temperature may delay the restart of a stopped fan or pump."
 msgstr ""
 
 #. refused when a hotkey from an old settings file that loads a device profile itself is changed or copied, or such an action is added
@@ -1300,6 +1305,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Automatic Setup"
 msgstr ""
 
@@ -2028,6 +2034,10 @@ msgid "Changing a reading can trigger an alarm or change a fan or pump speed. Ch
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Changing a value replaces all 16 points and the startup temperature. Rounding the step can move the last point. Check it on the chart."
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Changing the address can interrupt cooling control by an aquaero. Check the wiring, bus addresses and dependent controls before saving."
 msgstr ""
 
@@ -2334,6 +2344,10 @@ msgstr ""
 msgid "Choose a curve point with an output above 0 %."
 msgstr ""
 
+#: crates/coldplate-ipc/src/quadro.rs
+msgid "Choose a curve shape from −30 to 30."
+msgstr ""
+
 #: crates/coldplate-ipc/src/aquaero.rs
 msgid "Choose a different aquaero preset."
 msgstr ""
@@ -2463,6 +2477,14 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "Choose another source for software sensor {0} or change the controller. Outputs and fallback power in brackets: {1}. {2}"
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro.rs
+msgid "Choose curve powers from 0 to 100 %."
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro.rs
+msgid "Choose curve temperatures from −20 to 110 °C."
 msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/names.rs
@@ -3716,6 +3738,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Curve shape"
 msgstr ""
 
@@ -7279,6 +7302,10 @@ msgstr ""
 msgid "Make the Curve"
 msgstr ""
 
+#: crates/coldplate-ipc/src/quadro.rs
+msgid "Make the highest curve temperature at least 1 K above the lowest."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Makes an input value from 0 to 2 in the automation, starting at 1, and links the output scale to it. It can then be set from overview pages and the tray."
 msgstr ""
@@ -7348,6 +7375,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Maximum power in %"
 msgstr ""
 
@@ -7368,6 +7396,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Maximum temperature"
 msgstr ""
 
@@ -7495,6 +7524,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Minimum power in %"
 msgstr ""
 
@@ -7505,6 +7535,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Minimum temperature"
 msgstr ""
 
@@ -10668,6 +10699,10 @@ msgstr ""
 msgid "Rounded corners"
 msgstr ""
 
+#: crates/coldplate-ipc/src/quadro.rs
+msgid "Rounding the step puts the last curve point above 110 °C. Lower the maximum temperature."
+msgstr ""
+
 #. the input of a table's row; {0} is the row's number. The row's output follows it under "output"
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Row {0} input"
@@ -13678,6 +13713,7 @@ msgid "The save is still unconfirmed."
 msgstr ""
 
 #: crates/coldplate-engine/src/quadro/write.rs
+#: crates/coldplatectl/src/quadro.rs
 msgid "The save is unconfirmed. Read the QUADRO again before making another change."
 msgstr ""
 

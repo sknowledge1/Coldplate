@@ -728,6 +728,7 @@ fn writes(command: &Command) -> bool {
                 | quadro::Command::DuplicateSingleColour { apply: true, .. }
                 | quadro::Command::DuplicateEffect { apply: true, .. }
                 | quadro::Command::RemoveEffect { apply: true, .. }
+                | quadro::Command::Curve { apply: true, .. }
                 | quadro::Command::Name { .. }
                 | quadro::Command::Restore { apply: true, .. }
         ),
@@ -827,6 +828,7 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
             | quadro::Command::RemoveEffect { .. } => return None,
             quadro::Command::Get { .. }
             | quadro::Command::Dump { .. }
+            | quadro::Command::Curve { apply: false, .. }
             | quadro::Command::Restore { apply: false, .. } => quadro,
             _ if writing => quadro,
             _ => return None,

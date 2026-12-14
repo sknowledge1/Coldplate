@@ -115,6 +115,30 @@ pub enum Command {
         apply: bool,
     },
     #[command(
+        about = "Preview replacing a fan's 16 curve points and startup temperature with ones made from two temperatures and two powers, as Automatic Setup does in the window"
+    )]
+    Curve {
+        #[arg(value_parser = fan_output, help = "Fan output (1 to 4)")]
+        fan: Fan,
+        #[arg(long, value_parser = curve_temperature, allow_negative_numbers = true, help = "Temperature of point 1 in °C (-20 to 109)")]
+        from: i32,
+        #[arg(long, value_parser = curve_temperature, allow_negative_numbers = true, help = "Temperature near point 16 in °C, at least 1 above --from. The 15 steps are rounded to 0.1 K, so point 16 lands within 0.8 of this, and no higher than 110")]
+        to: i32,
+        #[arg(long, value_parser = curve_power, help = "Power at point 1 in % (0 to 100)")]
+        low: i32,
+        #[arg(long, value_parser = curve_power, help = "Power at point 16 in % (0 to 100)")]
+        high: i32,
+        #[arg(long, default_value_t = 0, allow_negative_numbers = true, value_parser = clap::value_parser!(i32).range(-30..=30), help = "0 is a straight line. Above 0 the curve rises late, below 0 early (-30 to 30)")]
+        shape: i32,
+        #[arg(
+            long,
+            help = "Write and save the curve after the same checks as set. The mode stays as it is"
+        )]
+        apply: bool,
+        #[arg(long, help = "Allow points that could run a pump below 20 %")]
+        force: bool,
+    },
+    #[command(
         about = "Change settings, for example: fan4.mode=power-preset fan4.power=25 Change aquabus.address to 28 or 29 separately, after checking the bus and dependent outputs"
     )]
     Set {
@@ -253,12 +277,36 @@ pub fn run(command: Command, serial: Option<&str>) -> CommandResult {
             apply,
         ),
         Command::RemoveEffect { slot, apply } => effect_copy(serial, slot, None, apply),
+        Command::Curve {
+            fan,
+            from,
+            to,
+            low,
+            high,
+            shape,
+            apply,
+            force,
+        } => curve(
+            serial,
+            fan,
+            to,
+            &quadro::made_curve(fan, from, to, low, high, shape)?,
+            apply,
+            force,
+        ),
         Command::Set {
             changes,
             no_save,
             force,
             no_keep,
-        } => set(serial, &changes, !no_save, force, Keep::unless(no_keep)),
+        } => set(
+            serial,
+            &changes,
+            !no_save,
+            force,
+            Keep::unless(no_keep),
+            None,
+        ),
         Command::Name { names, no_keep } => name(serial, &names, Keep::unless(no_keep)),
         Command::Dump { dir } => dump(serial, &dir),
         Command::Restore {
@@ -958,6 +1006,26 @@ fn report(
     }
 }
 
+fn fan_output(text: &str) -> Result<Fan, &'static str> {
+    text.parse()
+        .ok()
+        .and_then(Fan::from_number)
+        .ok_or("choose a fan from 1 to 4")
+}
+
+fn curve_temperature(text: &str) -> Result<i32, String> {
+    exact(text, Setting::StartupTemperature)
+}
+
+fn curve_power(text: &str) -> Result<i32, String> {
+    exact(text, Setting::PowerPreset)
+}
+
+fn exact(text: &str, setting: fn(Fan) -> Setting) -> Result<i32, String> {
+    let fan = Fan::new(0).ok_or("the QUADRO has no fan 1")?;
+    setting(fan).parse(text).map_err(|error| error.to_string())
+}
+
 fn led_slot(text: &str) -> Result<LedController, &'static str> {
     text.parse()
         .ok()
@@ -1229,6 +1297,103 @@ fn effect_copy(
     write_slot(service, &target, change.changes(), &after)
 }
 
+#[derive(Clone, Copy)]
+struct MadeCurve {
+    fan: Fan,
+    to: i32,
+    last: (Setting, i32),
+    apply: bool,
+}
+
+fn curve(
+    serial: Option<&str>,
+    fan: Fan,
+    to: i32,
+    made: &[(Setting, i32)],
+    apply: bool,
+    force: bool,
+) -> CommandResult {
+    let last = made
+        .iter()
+        .copied()
+        .rfind(|(setting, _)| matches!(setting, Setting::CurveTemperature(..)))
+        .ok_or("the generated curve has no points")?;
+    let changes: Vec<String> = made
+        .iter()
+        .map(|&(setting, value)| format!("{setting}={}", setting.format(value)))
+        .collect();
+    let made = MadeCurve {
+        fan,
+        to,
+        last,
+        apply,
+    };
+    set(serial, &changes, true, force, Keep::Copy, Some(made))
+}
+
+fn curve_notes(
+    before: &Settings,
+    after: &Settings,
+    made: MadeCurve,
+    wanted: &[(Setting, i32)],
+) -> Result<String, Box<dyn Error>> {
+    let review = quadro::preview(before, &quadro::changes(before, after))?;
+    let mode = Setting::Mode(made.fan);
+    let mut text = format!("{mode}: {}. ", shown(mode, before.get(mode)));
+    if before.get(mode) == 2 {
+        text.push_str("The new curve takes effect when written.\n");
+    } else {
+        writeln!(
+            text,
+            "The mode stays, so the new curve takes effect only after {mode}=curve."
+        )?;
+    }
+    let (point, last) = made.last;
+    if last != made.to {
+        writeln!(
+            text,
+            "Point 16 lands at {} for a requested {}. Each of the 15 steps is rounded to 0.1 K.",
+            shown(point, last),
+            shown(point, made.to)
+        )?;
+    }
+    let startup = Setting::StartupTemperature(made.fan);
+    let (old, new) = (before.get(startup), after.get(startup));
+    if new > old {
+        writeln!(
+            text,
+            "{startup} rises from {} to {}. This may delay the restart of a stopped fan or pump.",
+            shown(startup, old),
+            shown(startup, new)
+        )?;
+    }
+    let outputs: Vec<String> = review
+        .outputs
+        .iter()
+        .map(|&fan| {
+            let mode = Setting::Mode(fan);
+            if before.get(mode) >= 3 {
+                format!(
+                    "fan{} (follows {})",
+                    fan.number(),
+                    shown(mode, before.get(mode))
+                )
+            } else {
+                format!("fan{}", fan.number())
+            }
+        })
+        .collect();
+    writeln!(text, "Affected outputs: {}.", outputs.join(", "))?;
+    if review.low
+        || wanted
+            .iter()
+            .any(|&(setting, value)| pump_risk(setting, value).is_some())
+    {
+        text.push_str("Points below 20 % could stop a pump on an affected output. Writing them needs --force.\n");
+    }
+    Ok(text)
+}
+
 fn requested_address(changes: &[String]) -> Result<Option<u8>, String> {
     let Some(value) = changes
         .iter()
@@ -1300,8 +1465,10 @@ fn write_checked(
     write().map_err(|error| {
         let warning = if before.aquabus_address() != after.aquabus_address() {
             tr("The address change is unconfirmed. Read the QUADRO again and check cooling before retrying.")
-        } else {
+        } else if quadro::changes_animation(before, after) {
             tr("The lighting change is unconfirmed. Read the QUADRO again before retrying.")
+        } else {
+            tr("The save is unconfirmed. Read the QUADRO again before making another change.")
         };
         format!("{error}\n{warning}").into()
     })
@@ -1313,6 +1480,7 @@ fn set(
     save: bool,
     force: bool,
     keep: Keep,
+    curve: Option<MadeCurve>,
 ) -> CommandResult {
     let address = requested_address(changes)?;
     let wanted = if address.is_some() {
@@ -1320,7 +1488,9 @@ fn set(
     } else {
         parse_changes(changes)?
     };
-    refuse_pump_risks(wanted.iter().copied(), force)?;
+    if curve.is_none() {
+        refuse_pump_risks(wanted.iter().copied(), force)?;
+    }
     if wanted
         .iter()
         .any(|&(setting, raw)| matches!(setting, Setting::Source(_)) && raw == 4)
@@ -1338,18 +1508,31 @@ fn set(
         coldplate_ipc::QUADRO_EDITS_SINCE
     };
     let service = writer(save && keep == Keep::Copy)?;
+    if curve.is_some() && service.as_ref().is_some_and(|w| w.protocol < since) {
+        return Err("update the Coldplate service to change QUADRO curves".into());
+    }
     let old_effects = service
         .as_ref()
         .is_some_and(|w| w.protocol < coldplate_ipc::QUADRO_EFFECTS_SINCE);
     let mut writer = service.and_then(|w| w.since(since));
     let serial = &found.serial;
-    let access = if writer.is_some() {
+    let access = if writer.is_some() || curve.is_some_and(|made| !made.apply) {
         Access::ReadOnly
     } else {
         Access::ReadWrite
     };
     let mut device = open_selected(&found, access)?;
     let status = verify(&mut device, &found)?;
+    if curve.is_some() {
+        print(&format!(
+            "QUADRO {serial}  firmware {}{}  profile {}\n",
+            status.firmware,
+            firmware_note(&versions::QUADRO, status.firmware),
+            status
+                .profile
+                .map_or_else(|| "—".to_owned(), |p| p.to_string())
+        ))?;
+    }
     let before = if let Some(service) = &mut writer {
         Settings::from_report(&report(
             service,
@@ -1384,7 +1567,9 @@ fn set(
         }
         None => {
             let changes = quadro::changes(&before, &after);
-            quadro::checked(&before, &changes, force)?;
+            if curve.is_none() {
+                quadro::checked(&before, &changes, force)?;
+            }
             if lighting && !save {
                 print("Without a save the lighting may stay unchanged until the next save.\n")?;
             }
@@ -1394,6 +1579,16 @@ fn set(
                 print(&overlap_notes(quadro::changed_overlaps(&before, &after)))?;
             }
             note_unknown_flow_rate(&differences)?;
+            if let Some(made) = curve {
+                print(&curve_notes(&before, &after, made, &wanted)?)?;
+                if !made.apply {
+                    return print(&format!(
+                        "{UNTESTED}Preview only. Add --apply to write and save this curve.\n"
+                    ));
+                }
+                refuse_pump_risks(wanted.iter().copied(), force)?;
+                quadro::checked(&before, &changes, force)?;
+            }
             changes
         }
     };
@@ -1423,7 +1618,8 @@ fn set(
         crate::written_by_service()?;
     } else {
         keep_before_write(keep, "quadro", device.path(), before.as_report(), false)?;
-        if aquabus_review.is_some() || quadro::changes_animation(&before, &after) {
+        if curve.is_some() || aquabus_review.is_some() || quadro::changes_animation(&before, &after)
+        {
             write_checked(&mut device, &found, &status, &before, &after, save)?;
         } else {
             device.write_settings(&after)?;

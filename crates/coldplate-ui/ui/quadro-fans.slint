@@ -4,7 +4,7 @@ import { App, ChartData, DeviceView, FanConfig, FanInput, FanSetup, FlowAddress 
 import { ChannelEditor } from "quadro-names.slint";
 import { Lighting } from "quadro-lighting.slint";
 import { Calibration, Backups, SoftwareSensors } from "quadro-sensors.slint";
-import { AreaChart, Button, KeyFocus, Panel, SelectableText, Units, NumberField, Toggle, Slider } from "widgets.slint";
+import { AreaChart, Button, Expander, KeyFocus, Panel, SelectableText, Units, NumberField, Toggle, Slider } from "widgets.slint";
 import { Picker } from "props.slint";
 import { Theme } from "theme.slint";
 
@@ -348,11 +348,168 @@ component Field inherits FanValue {
     changed-value(field, value) => { App.edit-setup(App.other-fan, field, value); }
 }
 
+component AutoCurve inherits VerticalLayout {
+    in property <FanSetup> setup;
+    property <int> fan: App.other-fan;
+    in-out property <bool> open;
+    property <int> session: App.setup-session;
+    property <bool> pending: App.setup-review != "";
+    property <int> from: 2500;
+    property <int> to: 4000;
+    property <int> low: 2000;
+    property <int> high: 10000;
+    property <int> shape;
+    changed fan => {
+        root.open = false;
+    }
+    changed session => {
+        root.open = false;
+    }
+    changed pending => {
+        if !root.pending { root.open = false; }
+    }
+    function read-curve() {
+        let last = root.setup.temperatures.length - 1;
+        root.from = Math.clamp(root.setup.temperatures[0], -2000, 10900);
+        root.to = Math.clamp(root.setup.temperatures[last], root.from + 100, 11000);
+        root.low = Math.clamp(root.setup.powers[0], 0, 10000);
+        root.high = Math.clamp(root.setup.powers[last], 0, 10000);
+        root.shape = 0;
+    }
+    function make() {
+        App.make-quadro-curve(root.fan, root.from, root.to, root.low, root.high, root.shape);
+    }
+    spacing: 8px;
+    HorizontalLayout {
+        alignment: start;
+        height: 22px;
+        Expander {
+            text: @tr("Automatic Setup");
+            open: root.open;
+            clicked => {
+                root.open = !root.open;
+                if root.open {
+                    root.read-curve();
+                }
+            }
+        }
+    }
+    if root.open: Label {
+        text: @tr("Changing a value replaces all 16 points and the startup temperature. Rounding the step can move the last point. Check it on the chart.");
+        color: Theme.text-dim;
+    }
+    if root.open: HorizontalLayout {
+        alignment: start;
+        spacing: 10px;
+        Label { text: @tr("Curve shape"); }
+        Slider {
+            width: 180px;
+            label: @tr("Curve shape");
+            value: root.shape;
+            minimum: -30;
+            maximum: 30;
+            edited(value) => {
+                root.shape = value;
+                root.make();
+            }
+        }
+        Label {
+            width: 26px;
+            text: root.shape;
+            horizontal-alignment: right;
+        }
+    }
+    if root.open: Label {
+        text: @tr("0 is a straight line. Above 0 the curve rises late and steeply, below 0 early.");
+        color: Theme.text-dim;
+    }
+    if root.open: HorizontalLayout {
+        alignment: start;
+        spacing: 10px;
+        Label { text: @tr("Minimum temperature"); }
+        NumberField {
+            width: 82px;
+            decimals: 2;
+            scope: root.session * 4 + root.fan;
+            label: @tr("Minimum temperature");
+            unit: Units.temperature-unit;
+            refuse-outside: true;
+            value: Units.temperature(root.from);
+            scale: 100;
+            step: 100;
+            minimum: Units.temperature(-2000);
+            maximum: Units.temperature(root.to - 100);
+            edited(value) => {
+                root.from = Math.clamp(Units.celsius(value), -2000, root.to - 100);
+                root.make();
+            }
+        }
+        Label { text: Units.temperature-unit; }
+        Label { text: @tr("Maximum temperature"); }
+        NumberField {
+            width: 82px;
+            decimals: 2;
+            scope: root.session * 4 + root.fan;
+            label: @tr("Maximum temperature");
+            unit: Units.temperature-unit;
+            refuse-outside: true;
+            value: Units.temperature(root.to);
+            scale: 100;
+            step: 100;
+            minimum: Units.temperature(root.from + 100);
+            maximum: Units.temperature(11000);
+            edited(value) => {
+                root.to = Math.clamp(Units.celsius(value), root.from + 100, 11000);
+                root.make();
+            }
+        }
+        Label { text: Units.temperature-unit; }
+    }
+    if root.open: HorizontalLayout {
+        alignment: start;
+        spacing: 10px;
+        Label { text: @tr("Minimum power in %"); }
+        NumberField {
+            width: 82px;
+            decimals: 2;
+            scope: root.session * 4 + root.fan;
+            label: @tr("Minimum power in %");
+            unit: "%";
+            refuse-outside: true;
+            value: root.low;
+            scale: 100;
+            maximum: 10000;
+            edited(value) => {
+                root.low = value;
+                root.make();
+            }
+        }
+        Label { text: @tr("Maximum power in %"); }
+        NumberField {
+            width: 82px;
+            decimals: 2;
+            scope: root.session * 4 + root.fan;
+            label: @tr("Maximum power in %");
+            unit: "%";
+            refuse-outside: true;
+            value: root.high;
+            scale: 100;
+            maximum: 10000;
+            edited(value) => {
+                root.high = value;
+                root.make();
+            }
+        }
+    }
+}
+
 component Editor inherits Panel {
     in property <FanSetup> setup;
     property <SpeedDisplay> speed-scale: App.other-fans[App.other-fan].speed-scale;
     property <FanConfig> fan: root.setup.fan;
     property <int> point;
+    property <bool> automatic;
+    changed mode => { root.automatic = false; }
     property <int> mode: root.fan.mode;
     property <int> skip: App.other-fan + 3;
 
@@ -408,11 +565,12 @@ component Editor inherits Panel {
     if root.mode == 2: Curve {
         setup: root.setup;
         reading: App.fan-inputs[App.other-fan];
-        editing: true;
+        editing: !root.automatic;
         selected <=> root.point;
         edited(field, value) => { App.edit-setup(App.other-fan, field, value); }
     }
-    if root.mode == 2: HorizontalLayout {
+    if root.mode == 2: AutoCurve { setup: root.setup; open <=> root.automatic; }
+    if root.mode == 2 && !root.automatic: HorizontalLayout {
         spacing: 14px;
         alignment: start;
         Label { text: @tr("Point"); }
@@ -426,7 +584,11 @@ component Editor inherits Panel {
         Field { label: @tr("Temperature"); key: "curve\{root.point + 1}.temperature"; value: root.setup.temperatures[root.point]; temperature: true; slot: root.point; }
         Field { label: @tr("Output"); key: "curve\{root.point + 1}.power"; value: root.setup.powers[root.point]; slot: root.point; }
     }
-    if root.mode == 2: Field { label: @tr("Startup temperature"); key: "startup-temperature"; value: root.fan.startup; temperature: true; }
+    if root.mode == 2 && !root.automatic: Field { label: @tr("Startup temperature"); key: "startup-temperature"; value: root.fan.startup; temperature: true; }
+    if root.mode == 2 && root.automatic: Label {
+        text: @tr("Startup temperature: {0} {1}", (Units.temperature(root.fan.startup) / 100).to-fixed(2), Units.temperature-unit);
+    }
+    if App.setup-error != "" && App.setup-review == "": Label { color: Theme.warning; text: App.setup-error; }
     HorizontalLayout {
         spacing: 22px;
         alignment: start;
