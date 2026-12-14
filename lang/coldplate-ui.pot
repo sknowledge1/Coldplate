@@ -17541,6 +17541,11 @@ msgstr ""
 msgid "a message needs a topic without # or +"
 msgstr ""
 
+#. {0} is a device file such as /dev/hidraw3; a stopped or hung Coldplate program holds every turn
+#: crates/coldplate-device/src/hidraw/clock.rs
+msgid "a stopped Coldplate program holds every turn on {0}, so nothing was sent"
+msgstr ""
+
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
 msgid "amplifier at 100 °C"
 msgstr ""

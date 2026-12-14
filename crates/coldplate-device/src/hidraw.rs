@@ -226,7 +226,9 @@ impl Hidraw {
     }
 
     pub fn open_read_write(path: impl Into<PathBuf>) -> io::Result<Self> {
-        Self::open(path.into(), OpenOptions::new().read(true).write(true))
+        let hid = Self::open(path.into(), OpenOptions::new().read(true).write(true))?;
+        hid.pacing.open_clock();
+        Ok(hid)
     }
 
     pub fn open_direct(path: impl Into<PathBuf>) -> io::Result<Self> {
@@ -467,6 +469,11 @@ impl Pacing {
             after_refusal: CONTROL_SPACING,
             limits: clock::Limits::default(),
         }
+    }
+
+    fn open_clock(&self) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.1.open(self.device, &self.path);
     }
 
     fn run<T>(

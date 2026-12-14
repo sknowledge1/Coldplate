@@ -14,6 +14,8 @@ use super::reservation::lock;
 
 const LINE: libc::off_t = 2;
 const GATE_STEP: libc::off_t = 1 << 40;
+const DONE: libc::off_t = 5 * GATE_STEP;
+const DONE_SPAN: u128 = 1 << 39;
 const GATES: usize = 4;
 const COARSE: Duration = Duration::from_millis(10);
 const POLL: Duration = Duration::from_millis(2);
@@ -23,13 +25,16 @@ const KERNEL_TIMEOUT: Duration = Duration::from_secs(5);
 pub(super) struct Limits {
     pub(super) wait: Duration,
     pub(super) stuck: Duration,
+    pub(super) pause: Duration,
 }
 
 impl Default for Limits {
     fn default() -> Self {
+        let stuck = KERNEL_TIMEOUT + Duration::from_secs(1);
         Self {
-            wait: Duration::from_secs(10),
-            stuck: KERNEL_TIMEOUT + Duration::from_secs(1),
+            wait: Duration::from_secs(7),
+            stuck,
+            pause: stuck - KERNEL_TIMEOUT,
         }
     }
 }
@@ -51,11 +56,14 @@ enum Shared {
 #[derive(Default)]
 struct State {
     mine: Option<SystemTime>,
+    done: Option<libc::off_t>,
     gate: Option<(libc::off_t, Instant)>,
     stuck: Vec<Holder>,
     watched: [Option<(Holder, Instant)>; GATES],
     #[cfg(test)]
     naps: usize,
+    #[cfg(test)]
+    slept: Duration,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -67,9 +75,14 @@ struct Holder {
 enum Scan {
     Take(libc::off_t),
     Busy,
+    Blocked,
 }
 
 impl Clock {
+    pub(super) fn open(&mut self, device: RawFd, path: &Path) {
+        let _ = self.shared.file(device, path);
+    }
+
     pub(super) fn begin(&mut self, device: RawFd, path: &Path, limits: Limits) -> io::Result<()> {
         let Self { shared, state } = self;
         let Some(file) = shared.file(device, path) else {
@@ -91,7 +104,7 @@ impl Clock {
         let (Shared::On(file), Some((gate, taken))) = (&*shared, state.gate) else {
             return Ok(());
         };
-        if taken.elapsed() < limits.stuck {
+        if taken.elapsed() < limits.pause {
             return Ok(());
         }
         state.gate = None;
@@ -105,6 +118,14 @@ impl Clock {
             return;
         };
         state.mine = touch(file).and_then(|()| stamp_of(file)).ok();
+        let done = state.mine.map(done_at);
+        if let Some(done) = done.filter(|&done| state.done != Some(done)) {
+            let _ = take(file, done, 1);
+        }
+        if let Some(old) = state.done.filter(|&old| done != Some(old)) {
+            let _ = lock(file, libc::F_OFD_SETLK, libc::F_UNLCK, old, 1);
+        }
+        state.done = done;
         release(file, gate);
     }
 }
@@ -148,13 +169,15 @@ impl State {
         let unshared = |error: io::Error| unshared(path, &error);
         let until = Instant::now() + limits.wait;
         let mut seen: Option<(SystemTime, Duration, Instant)> = None;
-        let mut held: Option<SystemTime> = None;
         let mut waiting = false;
         let (gate, taken) = loop {
             let gate = match self.scan(file, limits.stuck).map_err(unshared)? {
                 Scan::Take(gate) => gate,
+                Scan::Blocked => {
+                    leave_line(file, waiting);
+                    return Err(all_stuck(path));
+                }
                 Scan::Busy => {
-                    held = Some(stamp_of(file).map_err(unshared)?);
                     if Instant::now() >= until {
                         leave_line(file, waiting);
                         return Err(kept_busy(path, limits.wait));
@@ -166,15 +189,7 @@ impl State {
             };
             let taken = Instant::now();
             let stamp = stamp_of(file).map_err(unshared)?;
-            let spacing = if held == Some(stamp) {
-                held = None;
-                seen = Some((
-                    stamp,
-                    CONTROL_SPACING + COARSE,
-                    taken + CONTROL_SPACING + COARSE,
-                ));
-                CONTROL_SPACING + COARSE
-            } else if Some(stamp) != self.mine {
+            let spacing = if Some(stamp) != self.mine {
                 CONTROL_SPACING + COARSE
             } else if others_waiting(file).map_err(unshared)? {
                 CONTROL_SPACING + 2 * COARSE
@@ -184,7 +199,15 @@ impl State {
             let ready = match seen {
                 Some((last, was, ready)) if last == stamp && was == spacing => ready,
                 _ => {
-                    let ready = taken + remaining(stamp, spacing);
+                    let open = Some(stamp) != self.mine
+                        && unfinished(stamp)
+                        && !finished(file, stamp).map_err(unshared)?;
+                    let ready = taken
+                        + if open {
+                            spacing
+                        } else {
+                            remaining(stamp, spacing)
+                        };
                     seen = Some((stamp, spacing, ready));
                     ready
                 }
@@ -236,7 +259,7 @@ impl State {
             }
         }
         let Some(gate) = free.filter(|_| !busy) else {
-            return Ok(Scan::Busy);
+            return Ok(if busy { Scan::Busy } else { Scan::Blocked });
         };
         if !take(file, gate, identity())? {
             return Ok(Scan::Busy);
@@ -254,6 +277,7 @@ impl State {
         #[cfg(test)]
         {
             self.naps += 1;
+            self.slept += time;
         }
         thread::sleep(time);
     }
@@ -319,6 +343,24 @@ fn leave_line(file: &File, waiting: bool) {
     }
 }
 
+fn done_at(stamp: SystemTime) -> libc::off_t {
+    let nanos = stamp
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos());
+    DONE + libc::off_t::try_from(nanos % DONE_SPAN).unwrap_or(0)
+}
+
+fn finished(file: &File, stamp: SystemTime) -> io::Result<bool> {
+    let found = lock(file, libc::F_OFD_GETLK, libc::F_WRLCK, done_at(stamp), 1)?;
+    Ok(found.l_type != libc::F_UNLCK as libc::c_short)
+}
+
+fn unfinished(stamp: SystemTime) -> bool {
+    SystemTime::now()
+        .duration_since(stamp)
+        .map_or(true, |age| age < KERNEL_TIMEOUT + CONTROL_SPACING + COARSE)
+}
+
 fn stamp_of(file: &File) -> io::Result<SystemTime> {
     file.metadata()?.modified()
 }
@@ -345,6 +387,17 @@ fn unshared(path: &Path, error: &io::Error) -> io::Error {
         trf(
             "cannot keep 200 ms between Coldplate programs on {0}, so nothing was sent: {1}",
             &[&path.display(), error],
+        ),
+    )
+}
+
+fn all_stuck(path: &Path) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::TimedOut,
+        // i18n: {0} is a device file such as /dev/hidraw3; a stopped or hung Coldplate program holds every turn
+        trf(
+            "a stopped Coldplate program holds every turn on {0}, so nothing was sent",
+            &[&path.display()],
         ),
     )
 }
@@ -392,7 +445,11 @@ mod tests {
 
     fn with_limits(path: &Path, stuck: Duration, wait: Duration) -> Hidraw {
         let mut device = open(path);
-        device.pacing.limits = Limits { wait, stuck };
+        device.pacing.limits = Limits {
+            wait,
+            stuck,
+            pause: stuck,
+        };
         device
     }
 
@@ -436,6 +493,10 @@ mod tests {
         device.pacing.state.lock().unwrap().1.state.naps
     }
 
+    fn slept(device: &Hidraw) -> Duration {
+        device.pacing.state.lock().unwrap().1.state.slept
+    }
+
     #[test]
     fn requests_from_two_handles_start_the_spacing_apart_in_every_order() {
         let path = stand_in("two-handles");
@@ -473,7 +534,32 @@ mod tests {
         let ended = hold_for(&path, FIRST, Duration::ZERO, true);
         let next = started(&open(&path));
         assert!(next - ended >= CONTROL_SPACING, "{:?}", next - ended);
-        assert!(next - ended < 3 * CONTROL_SPACING, "{:?}", next - ended);
+        assert!(next - ended < Duration::from_secs(1), "{:?}", next - ended);
+    }
+
+    #[test]
+    fn a_holder_killed_during_a_request_spaces_a_later_arrival_from_its_end() {
+        for time in [150, 400] {
+            let path = stand_in(&format!("killed-before-{time}"));
+            let ended = hold_for(&path, FIRST, Duration::from_millis(time), false);
+            let next = started(&open(&path));
+            assert!(
+                next - ended >= CONTROL_SPACING,
+                "{time} ms: {:?}",
+                next - ended
+            );
+        }
+    }
+
+    #[test]
+    fn a_live_senders_finished_request_costs_the_next_sender_no_extra_wait() {
+        let path = stand_in("healthy");
+        let first = open(&path);
+        let second = open(&path);
+        started(&first);
+        thread::sleep(Duration::from_millis(150));
+        started(&second);
+        assert!(slept(&second) < CONTROL_SPACING / 2, "{:?}", slept(&second));
     }
 
     #[test]
@@ -551,8 +637,9 @@ mod tests {
     #[test]
     fn a_request_soon_after_a_slow_one_is_spaced_from_its_end() {
         let path = stand_in("after-slow");
+        let slow = open(&path);
         let mut ended = None;
-        let _ = open(&path).set_feature_report_once(&[3, 0], || {
+        let _ = slow.set_feature_report_once(&[3, 0], || {
             thread::sleep(Duration::from_millis(300));
             ended = Some(Instant::now());
             Ok(())
@@ -599,15 +686,44 @@ mod tests {
         let device = with_limits(&path, Duration::from_secs(1), Duration::from_secs(3));
         let asked = Instant::now();
         let first = started(&device);
-        let second = started(&device);
         let waited = first - asked;
+        let naps_before = naps(&device);
+        started(&device);
         assert!(waited >= Duration::from_secs(1), "{waited:?}");
         assert!(waited < Duration::from_secs(2), "{waited:?}");
-        assert!(
-            second - first < Duration::from_millis(800),
-            "{:?}",
-            second - first
-        );
+        assert_eq!(naps(&device), naps_before);
+    }
+
+    #[test]
+    fn a_request_fails_at_once_when_every_held_gate_is_stuck() {
+        let path = stand_in("all-stuck");
+        let holders: Vec<File> = gates()
+            .map(|gate| {
+                let file = other_program(&path);
+                assert!(take(&file, gate, identity()).unwrap());
+                file
+            })
+            .collect();
+        let device = with_limits(&path, Duration::from_millis(300), Duration::from_secs(5));
+        let asked = Instant::now();
+        let first = sent(&device).unwrap_err();
+        let waited = asked.elapsed();
+        let naps_before = naps(&device);
+        let second = sent(&device).unwrap_err();
+        drop(holders);
+        assert_eq!(first.kind(), io::ErrorKind::TimedOut);
+        assert_eq!(second.kind(), io::ErrorKind::TimedOut);
+        assert!(waited < Duration::from_secs(2), "{waited:?}");
+        assert_eq!(naps(&device), naps_before);
+    }
+
+    #[test]
+    fn the_wait_limit_passes_one_stuck_holder_and_no_more() {
+        let limits = Limits::default();
+        let turn = CONTROL_SPACING + 2 * COARSE;
+        assert!(limits.stuck + 2 * turn <= limits.wait);
+        assert!(limits.wait <= limits.stuck + Duration::from_secs(1));
+        assert_eq!(limits.pause + KERNEL_TIMEOUT, limits.stuck);
     }
 
     #[test]
@@ -703,10 +819,11 @@ mod tests {
         let refused = sent(&device).unwrap_err();
         assert_eq!(refused.kind(), io::ErrorKind::TimedOut);
         assert!(
-            asked.elapsed() < Duration::from_millis(150),
+            asked.elapsed() < Duration::from_secs(1),
             "{:?}",
             asked.elapsed()
         );
+        assert_eq!(naps(&device), 0);
     }
 
     #[test]
@@ -787,6 +904,36 @@ mod tests {
     }
 
     #[test]
+    fn a_holder_that_paused_past_its_check_takes_its_turn_again() {
+        let path = stand_in("paused-briefly");
+        let mut device = open(&path);
+        device.pacing.limits = Limits {
+            wait: Duration::from_secs(3),
+            stuck: Duration::from_secs(1),
+            pause: Duration::from_millis(300),
+        };
+        let mut woke = None;
+        let _ = device.set_feature_report_once(&[3, 0], || {
+            thread::sleep(Duration::from_millis(500));
+            woke = Some(Instant::now());
+            Ok(())
+        });
+        let sent = Instant::now();
+        let woke = woke.unwrap();
+        assert!(sent - woke >= CONTROL_SPACING, "{:?}", sent - woke);
+    }
+
+    #[test]
+    fn a_handle_that_may_write_keeps_the_shared_clock_when_access_goes_later() {
+        let path = stand_in("opened-early");
+        let device = Hidraw::open_read_write(&*path).unwrap();
+        fs::set_permissions(&*path, fs::Permissions::from_mode(0o444)).unwrap();
+        started(&device);
+        let state = device.pacing.state.lock().unwrap();
+        assert!(matches!(state.1.shared, Shared::On(_)));
+    }
+
+    #[test]
     fn a_handle_that_cannot_reopen_the_device_file_keeps_its_own_spacing() {
         let path = stand_in("unwritable");
         fs::set_permissions(&*path, fs::Permissions::from_mode(0o444)).unwrap();
@@ -808,10 +955,11 @@ mod tests {
         let refused = sent(&device).unwrap_err();
         assert_ne!(refused.kind(), io::ErrorKind::TimedOut);
         assert!(
-            asked.elapsed() < Duration::from_millis(100),
+            asked.elapsed() < Duration::from_secs(1),
             "{:?}",
             asked.elapsed()
         );
+        assert_eq!(naps(&device), 0);
         let state = device.pacing.state.lock().unwrap();
         assert!(matches!(state.1.shared, Shared::On(_)));
     }
