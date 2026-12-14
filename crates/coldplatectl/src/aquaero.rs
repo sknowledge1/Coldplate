@@ -13,6 +13,7 @@ use coldplate_proto::aquaero::{
 };
 use coldplate_proto::versions;
 
+use crate::before_write::{Monitoring, open_refused};
 use crate::{
     CommandResult, DriverPwm, Keep, STATUS_TIMEOUT, before_write_notice, firmware_note,
     keep_before_write, listen, print,
@@ -607,7 +608,7 @@ impl Access<'_> {
             Self::ReadOnly(_) => Aquaero::open_read_only(node),
             Self::ReadWrite => Aquaero::open_read_write(node),
         }
-        .map_err(|error| hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install))?;
+        .map_err(|error| open_refused(node, &error, Monitoring::Aquaero))?;
         self.check(found)?;
         Ok((device, found.clone()))
     }

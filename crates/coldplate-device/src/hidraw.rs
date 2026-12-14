@@ -7,7 +7,11 @@ use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use coldplate_i18n::{tr, trf, trn};
+use coldplate_i18n::{trf, trn};
+
+mod reservation;
+
+pub use reservation::{HeldByColdplate, held_by};
 
 const MAX_REPORT_LEN: usize = (1 << 14) - 1;
 
@@ -224,6 +228,26 @@ impl Hidraw {
         Self::open(path.into(), OpenOptions::new().read(true).write(true))
     }
 
+    pub fn open_direct(path: impl Into<PathBuf>) -> io::Result<Self> {
+        let hid = Self::open_read_write(path)?;
+        reservation::take_alone(&hid.file, &hid.path)?;
+        hid.hold()?;
+        Ok(hid)
+    }
+
+    pub fn open_for_service(path: impl Into<PathBuf>, write: bool) -> io::Result<Self> {
+        let hid = if write {
+            Self::open_read_write(path)?
+        } else {
+            Self::open_read_only(path)?
+        };
+        hid.reserve()?;
+        if write {
+            hid.hold()?;
+        }
+        Ok(hid)
+    }
+
     fn open(path: PathBuf, options: &OpenOptions) -> io::Result<Self> {
         let file = options.open(&path)?;
         Ok(Self {
@@ -254,6 +278,10 @@ impl Hidraw {
 
     pub fn hold(&self) -> io::Result<()> {
         hold(&self.file)
+    }
+
+    pub fn reserve(&self) -> io::Result<()> {
+        reservation::share(&self.file)
     }
 
     pub fn read_input_report(&self, timeout: Duration) -> io::Result<Option<Vec<u8>>> {
@@ -463,29 +491,14 @@ fn write_refused(error: &io::Error) -> bool {
     matches!(error.raw_os_error(), Some(libc::EPIPE | libc::EAGAIN))
 }
 
-#[derive(Debug)]
-pub struct HeldByColdplate;
-
-impl std::fmt::Display for HeldByColdplate {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&tr("another Coldplate program is using the device"))
-    }
-}
-
-impl std::error::Error for HeldByColdplate {}
-
 pub fn held_by_coldplate(error: &io::Error) -> bool {
-    error
-        .get_ref()
-        .is_some_and(|inner| inner.is::<HeldByColdplate>())
+    held_by(error).is_some()
 }
 
 fn hold(file: &File) -> io::Result<()> {
     match file.try_lock() {
         Ok(()) => Ok(()),
-        Err(fs::TryLockError::WouldBlock) => {
-            Err(io::Error::new(io::ErrorKind::ResourceBusy, HeldByColdplate))
-        }
+        Err(fs::TryLockError::WouldBlock) => Err(reservation::busy(HeldByColdplate::Program)),
         Err(fs::TryLockError::Error(error)) => Err(error),
     }
 }

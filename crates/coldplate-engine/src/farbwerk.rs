@@ -149,12 +149,8 @@ fn run(
     write: Option<Write>,
 ) -> Result<Review<Snapshot>, String> {
     let node = found.node.as_ref().ok_or_else(changed)?;
-    let mut device = if write.is_some() {
-        Farbwerk360::open_read_write(node)
-    } else {
-        Farbwerk360::open_read_only(node)
-    }
-    .map_err(|e| hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly))?;
+    let mut device = Farbwerk360::open_for_service(node, write.is_some())
+        .map_err(|e| hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly))?;
     let (firmware, current) = read(&mut device, &found, &awake)?;
     let name = format!("farbwerk360-{}-{firmware}", found.serial);
     let path = folder.join(&name).join("last.json");

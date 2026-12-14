@@ -97,9 +97,10 @@ impl Feed {
 
 impl Monitor {
     pub fn open(path: impl Into<PathBuf>) -> io::Result<Self> {
-        Ok(Self(
-            Hidraw::open_read_only_nonblocking(path)?.with_pause_after_refusal(PAUSE_AFTER_REFUSAL),
-        ))
+        let hid =
+            Hidraw::open_read_only_nonblocking(path)?.with_pause_after_refusal(PAUSE_AFTER_REFUSAL);
+        hid.reserve()?;
+        Ok(Self(hid))
     }
 
     pub fn next_report(&self) -> io::Result<Option<Vec<u8>>> {
@@ -133,9 +134,16 @@ impl Quadro {
     }
 
     pub fn open_read_write(path: impl Into<PathBuf>) -> io::Result<Self> {
-        let hid = Hidraw::open_read_write(path)?.with_pause_after_refusal(PAUSE_AFTER_REFUSAL);
-        hid.hold()?;
-        Ok(Self { hid })
+        Ok(Self {
+            hid: Hidraw::open_direct(path)?.with_pause_after_refusal(PAUSE_AFTER_REFUSAL),
+        })
+    }
+
+    pub fn open_for_service(path: impl Into<PathBuf>, write: bool) -> io::Result<Self> {
+        Ok(Self {
+            hid: Hidraw::open_for_service(path, write)?
+                .with_pause_after_refusal(PAUSE_AFTER_REFUSAL),
+        })
     }
 
     pub fn path(&self) -> &Path {

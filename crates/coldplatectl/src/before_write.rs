@@ -10,6 +10,41 @@ use coldplate_proto::devices::AQUAERO_4;
 
 use crate::{AQUAERO, CommandResult, print};
 
+pub(crate) enum Monitoring {
+    Quadro,
+    Aquaero,
+    Boards,
+}
+
+impl Monitoring {
+    fn switch(&self) -> String {
+        match self {
+            // i18n: a switch on the Service page; QUADRO is the name of a device
+            Self::Quadro => tr("QUADRO over USB: its own sensors and fans"),
+            // i18n: a switch on the Service page; aquaero is a device's name, kept as it is
+            Self::Aquaero => tr("aquaero over USB: sensors, aquabus pumps, fans and other outputs"),
+            Self::Boards => tr("Mainboard and other sensor chips"),
+        }
+    }
+}
+
+pub(crate) fn open_refused(node: &Path, error: &io::Error, monitoring: Monitoring) -> String {
+    if coldplate_device::hidraw::held_by(error)
+        != Some(coldplate_device::hidraw::HeldByColdplate::Service)
+    {
+        return coldplate_device::hidraw::open_refused(
+            node,
+            error,
+            coldplate_ipc::udev::how_to_install,
+        );
+    }
+    // i18n: error printed by coldplatectl before a direct write; {0} is a switch on the Service page
+    trf(
+        "the Coldplate service is using this device, so nothing was written. Switch off “{0}” on the Service page, or stop the service, and try again",
+        &[&monitoring.switch()],
+    )
+}
+
 fn connected(products: &[u16]) -> bool {
     coldplate_device::hidraw::nodes(coldplate_proto::devices::USB_VENDOR_ID).is_ok_and(|found| {
         found

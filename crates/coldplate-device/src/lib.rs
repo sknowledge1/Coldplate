@@ -58,6 +58,132 @@ mod tests {
         );
     }
 
+    type Held = Box<dyn std::any::Any>;
+    type Direct = fn(&Path) -> std::io::Result<Held>;
+    type Open = fn(&Path, bool) -> std::io::Result<Held>;
+    type Opener = Box<dyn Fn(&Path) -> std::io::Result<Held>>;
+
+    fn writers() -> [(&'static str, Direct, Open); 6] {
+        [
+            (
+                "OCTO",
+                |p| Ok(Box::new(octo::Octo::open_read_write(p)?)),
+                |p, w| Ok(Box::new(octo::Octo::open_for_service(p, w)?)),
+            ),
+            (
+                "QUADRO",
+                |p| Ok(Box::new(quadro::Quadro::open_read_write(p)?)),
+                |p, w| Ok(Box::new(quadro::Quadro::open_for_service(p, w)?)),
+            ),
+            (
+                "high flow NEXT",
+                |p| Ok(Box::new(highflow::HighFlow::open_read_write(p)?)),
+                |p, w| Ok(Box::new(highflow::HighFlow::open_for_service(p, w)?)),
+            ),
+            (
+                "farbwerk 360",
+                |p| Ok(Box::new(farbwerk360::Farbwerk360::open_read_write(p)?)),
+                |p, w| Ok(Box::new(farbwerk360::Farbwerk360::open_for_service(p, w)?)),
+            ),
+            (
+                "aquaero",
+                |p| Ok(Box::new(aquaero::Aquaero::open_read_write(p)?)),
+                |p, w| Ok(Box::new(aquaero::Aquaero::open_for_service(p, w)?)),
+            ),
+            (
+                "D5 NEXT",
+                |p| Ok(Box::new(d5next::D5Next::open_read_write(p)?)),
+                |p, w| Ok(Box::new(d5next::D5Next::open_for_service(p, w)?)),
+            ),
+        ]
+    }
+
+    fn monitors() -> [Direct; 3] {
+        [
+            |p| Ok(Box::new(quadro::Monitor::open(p)?)),
+            |p| Ok(Box::new(aquaero::AquaeroListener::open(p)?)),
+            |p| {
+                let hid = hidraw::Hidraw::open_read_only_nonblocking(p)?;
+                hid.reserve()?;
+                Ok(Box::new(hid))
+            },
+        ]
+    }
+
+    fn held_by(result: std::io::Result<Held>) -> Option<hidraw::HeldByColdplate> {
+        result.err().and_then(|error| hidraw::held_by(&error))
+    }
+
+    #[test]
+    fn a_direct_write_is_refused_while_the_service_monitors_reads_or_writes_the_device() {
+        let path = plain_file("reserved-by-service");
+        for (name, direct, service) in writers() {
+            let uses: Vec<Opener> = [false, true]
+                .map(|write| Box::new(move |p: &Path| service(p, write)) as Box<_>)
+                .into_iter()
+                .chain(monitors().map(|monitor| Box::new(monitor) as Box<_>))
+                .collect();
+            for open in uses {
+                let using = open(&path).unwrap();
+                assert_eq!(
+                    held_by(direct(&path)),
+                    Some(hidraw::HeldByColdplate::Service),
+                    "{name}"
+                );
+                drop(using);
+                drop(direct(&path).unwrap());
+            }
+        }
+        fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn the_service_neither_monitors_nor_writes_a_device_a_direct_writer_holds() {
+        let path = plain_file("held-directly");
+        for (name, direct, service) in writers() {
+            let held = direct(&path).unwrap();
+            for write in [false, true] {
+                assert_eq!(
+                    held_by(service(&path, write)),
+                    Some(hidraw::HeldByColdplate::DirectWrite),
+                    "{name}"
+                );
+            }
+            for monitor in monitors() {
+                assert_eq!(
+                    held_by(monitor(&path)),
+                    Some(hidraw::HeldByColdplate::DirectWrite)
+                );
+            }
+            assert_eq!(
+                held_by(direct(&path)),
+                Some(hidraw::HeldByColdplate::DirectWrite)
+            );
+            drop(held);
+            drop(service(&path, true).unwrap());
+        }
+        fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn the_services_own_write_goes_out_beside_its_own_reservation() {
+        let octo = sent("octo-service-save", |path| {
+            let monitor = monitors()[2](path).unwrap();
+            let reading = octo::Octo::open_for_service(path, false).unwrap();
+            let mut port = octo::Octo::open_for_service(path, true).unwrap();
+            port.save().unwrap();
+            drop((monitor, reading));
+        });
+        assert_eq!(octo, o::SAVE_REPORT);
+        let high_flow = sent("highflow-service-save", |path| {
+            let monitor = monitors()[2](path).unwrap();
+            let mut job = highflow::HighFlow::open_for_service(path, true).unwrap();
+            job.save().unwrap();
+            drop(monitor);
+        });
+        assert_eq!(high_flow, hf::SAVE_REPORT);
+    }
+
     #[test]
     fn an_aquaero_whose_report_descriptor_cannot_be_checked_is_sent_nothing() {
         let aquaero = sent("aquaero", |path| {

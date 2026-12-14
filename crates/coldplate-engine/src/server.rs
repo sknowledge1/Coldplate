@@ -577,7 +577,7 @@ struct Refused {
 impl OctoPort {
     fn open(mut target: Target, firmware: u16) -> Result<(Self, DeviceInfo), DeviceError> {
         target.recheck()?;
-        let mut octo = Octo::open_read_write(target.node())?;
+        let mut octo = Octo::open_for_service(target.node(), true)?;
         let status = octo.read_status(SILENT_AFTER)?;
         target.check_status(&status)?;
         if status.firmware != firmware {
@@ -1405,8 +1405,14 @@ impl Service {
                 return;
             }
             Err(DeviceError::Io(error)) if error.kind() == io::ErrorKind::ResourceBusy => {
-                let by_coldplate = coldplate_device::hidraw::held_by_coldplate(&error);
-                let reason = coldplate_ipc::package::held_elsewhere(by_coldplate);
+                let held = coldplate_device::hidraw::held_by(&error);
+                let by_coldplate = held.is_some();
+                let reason = match held {
+                    Some(holder @ coldplate_device::hidraw::HeldByColdplate::DirectWrite) => {
+                        holder.to_string()
+                    }
+                    _ => coldplate_ipc::package::held_elsewhere(by_coldplate),
+                };
                 if !by_coldplate {
                     self.session.stand_by(false);
                 } else if self.session.stand_by(true) {

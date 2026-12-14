@@ -92,6 +92,29 @@ In the service and `coldplatectl`, Clippy refuses each write in
 `clippy.toml` outside places marked `#[expect]`. A `refused!` reference
 names each listed write once; `tools/lint-writes.py` keeps the two in step.
 
+### Who may write when
+
+Two kernel locks on the device file keep writers apart. A crash
+releases both. Neither ever waits: a conflict fails busy.
+
+| Lock | Holder | Effect |
+|---|---|---|
+| Write lock (`flock`) | Each writing handle, for its whole change | A second writer is refused. |
+| Shared reservation (open file description lock on byte 0) | Every handle the service opens: monitoring, a QUADRO feed, settings and names reads, write jobs | A direct write is refused and names the service. The service's own writer shares it. |
+| Exclusive reservation, same byte | A direct `coldplatectl` write, before it reads pump marks or settings, until its last check | The service neither monitors, reads nor writes that device. It retries at its next look, every 5 s. |
+
+Reading in `coldplatectl` takes neither lock. The OCTO listener takes
+none either. Its port reserves before it reads settings.
+`override` and `feed` take the OCTO's write lock and reservation before
+claiming bulk. A QUADRO feed keeps its monitor's handle.
+The LEAKSHIELD feed in `coldplatectl` takes no reservation. Its interface
+claim excludes the service's feed.
+
+Host, Flatpak and AppImage share the device file in devtmpfs, so they
+see each other's locks. A direct write refuses a device file elsewhere,
+such as a container's own `/dev`. A service there is not seen. Older
+versions take no reservation.
+
 ### OCTO edits, profiles and backups
 
 - The CLI reads directly. With a service, `set`, `name` and `restore --apply`

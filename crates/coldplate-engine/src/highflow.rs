@@ -209,12 +209,8 @@ fn identify(device: &mut HighFlow, found: &Found, awake: &Weak<()>) -> Result<St
 
 fn open(found: &Found, writing: bool) -> Result<HighFlow, String> {
     let node = found.node.as_ref().ok_or_else(changed)?;
-    if writing {
-        HighFlow::open_read_write(node)
-    } else {
-        HighFlow::open_read_only(node)
-    }
-    .map_err(|e| hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly))
+    HighFlow::open_for_service(node, writing)
+        .map_err(|e| hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly))
 }
 
 fn recall<T: serde::de::DeserializeOwned, U>(

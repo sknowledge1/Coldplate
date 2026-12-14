@@ -300,9 +300,10 @@ Use `highflow-usb` for high flow USB and mps flow,
 
 | Device | Review before writing |
 |---|---|
+| Direct writes | Refused while the service monitors, feeds, reads or changes that device. Stop the service, or switch the device off on the Service page. **Mainboard and other sensor chips** covers high flow NEXT and farbwerk 360. |
 | `quadro` | Unless forced, settings and restores refuse power below 20 % for limits, fallback, preset or curve points and refuse turning off hold minimum. Changing a curve or its startup checks all 16 powers, including unchanged ones. Calibration checks affected outputs and followers. Raw `--file-address` requires all other settings to match. Change addresses separately. |
 | QUADRO XML | Compare with `quadro --serial NUMBER restore backup.xml`. Omit all write options. |
-| QUADRO writes | With USB monitoring on, a compatible service handles `set`, `name` and `curve`. Without monitoring they write directly. Restores, `--no-keep` and `set --no-save` also write directly. All take the device lock. |
+| QUADRO writes | With USB monitoring on, a compatible service handles `set`, `name` and `curve`. Without monitoring they write directly. Restores, `--no-keep` and `set --no-save` always write directly. All take the device lock. |
 | QUADRO RGBpx | Run `quadro get rgbpx` to see which fields the current effects have. For example, `rgbpx.led4.speed` sets the speed on controller 4. On Scanner and Blinking, `colour1` is the background and `colour2` is the first foreground. Update an older service before editing these effects. |
 | QUADRO single colour | Preview `quadro --serial NUMBER single-colour 4 on --first 1 --count 15 --colour '#FF8000'` or `quadro --serial NUMBER single-colour 4 off`. To preview copying controller 2 into empty slot 4, use `quadro --serial NUMBER duplicate-single-colour 2 4`. These commands need the service. Check the slots and range before adding `--apply`. |
 | QUADRO effect copies | Preview copying controller 1 into empty slot 4 with `quadro --serial NUMBER duplicate-effect 1 4 --first 31 --count 10`. Omit either option to keep that value from the original. `quadro --serial NUMBER remove-effect 4` clears a switch or animation that another controller also holds. Both need an updated service. Check overlaps before adding `--apply`. |

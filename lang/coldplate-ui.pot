@@ -7459,6 +7459,7 @@ msgid "Mainboard"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/service.rs
+#: crates/coldplatectl/src/before_write.rs
 msgid "Mainboard and other sensor chips"
 msgstr ""
 
@@ -10152,7 +10153,9 @@ msgid "QUADRO connected to aquaero by aquabus."
 msgstr ""
 
 #. QUADRO is the name of a device
+#. a switch on the Service page; QUADRO is the name of a device
 #: crates/coldplate-ui/src/controller/settings/service.rs
+#: crates/coldplatectl/src/before_write.rs
 msgid "QUADRO over USB: its own sensors and fans"
 msgstr ""
 
@@ -17048,6 +17051,11 @@ msgstr ""
 msgid "a device from Aqua Computer is plugged in (USB ID {0}) but shows no HID interface"
 msgstr ""
 
+#. why the service cannot use a device for now; coldplatectl is the command-line program
+#: crates/coldplate-device/src/hidraw/reservation.rs
+msgid "a direct write from coldplatectl holds the device"
+msgstr ""
+
 #. what went wrong with publishing an MQTT message; # and + are signs a topic cannot hold
 #: crates/coldplate-engine/src/mqtt.rs
 msgid "a message needs a topic without # or +"
@@ -17060,7 +17068,7 @@ msgid_plural "and {n} more"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/coldplate-device/src/hidraw.rs
+#: crates/coldplate-device/src/hidraw/reservation.rs
 msgid "another Coldplate program is using the device"
 msgstr ""
 
@@ -17144,6 +17152,7 @@ msgstr ""
 
 #. a switch on the Service page; aquaero is a device's name, kept as it is
 #: crates/coldplate-ui/src/controller/settings/service.rs
+#: crates/coldplatectl/src/before_write.rs
 msgid "aquaero over USB: sensors, aquabus pumps, fans and other outputs"
 msgstr ""
 
@@ -17842,6 +17851,16 @@ msgstr ""
 #. error printed by coldplatectl when a command that goes through the service finds none
 #: crates/coldplatectl/src/through.rs
 msgid "the Coldplate service is not running. Start it with the window."
+msgstr ""
+
+#. why a device cannot be written directly; the service reads or changes it
+#: crates/coldplate-device/src/hidraw/reservation.rs
+msgid "the Coldplate service is using the device"
+msgstr ""
+
+#. error printed by coldplatectl before a direct write; {0} is a switch on the Service page
+#: crates/coldplatectl/src/before_write.rs
+msgid "the Coldplate service is using this device, so nothing was written. Switch off “{0}” on the Service page, or stop the service, and try again"
 msgstr ""
 
 #. error printed by coldplatectl homeassistant
@@ -18699,6 +18718,11 @@ msgstr ""
 #. error printed by coldplatectl record; {0} is a device file such as /dev/hidraw3; coldplatectl probe stays as it is
 #: crates/coldplatectl/src/record.rs
 msgid "{0} is not the node of an Aqua Computer device. coldplatectl probe names each device's node."
+msgstr ""
+
+#. {0} is a device file such as /dev/hidraw3; a container can make its own copy of it
+#: crates/coldplate-device/src/hidraw/reservation.rs
+msgid "{0} is not the system's own device file, so a Coldplate service elsewhere could not see this write. Nothing was written. Run coldplatectl from a normal terminal"
 msgstr ""
 
 #. error reason; {0} is the value given, {1} the highest value that can be sent

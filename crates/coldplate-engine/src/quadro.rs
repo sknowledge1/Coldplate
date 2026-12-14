@@ -147,7 +147,7 @@ impl Kind {
 
 struct Reader {
     found: Found,
-    feed: Option<Feed>,
+    feed: Option<(Arc<Monitor>, Feed)>,
     feed_problem: String,
     hid: Option<Arc<Monitor>>,
     last: Instant,
@@ -200,8 +200,11 @@ impl Reader {
             return Ok(());
         }
         let feed = match &self.feed {
-            Some(feed) => feed,
-            None => self.feed.insert(Feed::claim(&self.found)?),
+            Some((_, feed)) => feed,
+            None => {
+                let reserved = self.hid.clone().ok_or(std::io::ErrorKind::NotConnected)?;
+                &self.feed.insert((reserved, Feed::claim(&self.found)?)).1
+            }
         };
         #[expect(
             clippy::disallowed_methods,
@@ -599,5 +602,48 @@ impl Watch {
                 speeds.push(SpeedInput::new(format!("host/quadro/{id}/{slot}"), rpm));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::{self, File};
+    use std::path::PathBuf;
+
+    use coldplate_device::hidraw::{HeldByColdplate, held_by};
+    use coldplate_device::quadro::Quadro;
+
+    use super::*;
+
+    #[test]
+    fn a_quadro_the_service_can_feed_refuses_direct_writes_until_monitoring_stops() {
+        let path =
+            std::env::temp_dir().join(format!("coldplate-fed-quadro-{}", std::process::id()));
+        File::create(&path).unwrap();
+        let serial = "00001-00002";
+        let nodes = [Found {
+            product_id: USB_PRODUCT_ID,
+            name: String::new(),
+            serial: serial.to_owned(),
+            driver: String::new(),
+            node: Some(path.clone()),
+            hid: PathBuf::new(),
+            usb_interface: String::new(),
+        }];
+        let mut watch = Watch::default();
+        watch.look(&nodes, true);
+        let reader = watch.readers.get_mut(serial).unwrap();
+        reader.status = Some(Status::default());
+        reader.last = Instant::now();
+        assert!(watch.target(serial).is_some());
+        let refused = Quadro::open_read_write(&path).err().unwrap();
+        assert_eq!(held_by(&refused), Some(HeldByColdplate::Service));
+        let job = Quadro::open_for_service(&path, true).unwrap();
+        watch.look(&nodes, false);
+        let refused = Quadro::open_read_write(&path).err().unwrap();
+        assert_eq!(held_by(&refused), Some(HeldByColdplate::Service));
+        drop(job);
+        drop(Quadro::open_read_write(&path).unwrap());
+        fs::remove_file(&path).unwrap();
     }
 }

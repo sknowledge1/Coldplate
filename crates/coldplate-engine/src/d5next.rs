@@ -460,12 +460,8 @@ fn run(
         .node
         .as_ref()
         .ok_or_else(|| tr("The D5 NEXT has no hidraw device file."))?;
-    let mut device = if write.is_some() {
-        D5Next::open_read_write(node)
-    } else {
-        D5Next::open_read_only(node)
-    }
-    .map_err(|e| hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly))?;
+    let mut device = D5Next::open_for_service(node, write.is_some())
+        .map_err(|e| hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly))?;
     let (status, current) = read(&mut device, &found, &awake)?;
     let name = format!("d5next-{}-{}", found.serial, status.firmware);
     let dir = folder.join(&name);

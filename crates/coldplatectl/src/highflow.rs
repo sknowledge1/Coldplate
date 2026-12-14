@@ -21,6 +21,7 @@ use coldplate_proto::highflow::{
 use coldplate_proto::octo::LedField;
 use coldplate_proto::versions;
 
+use crate::before_write::{Monitoring, open_refused};
 use crate::{
     Access, CommandResult, DriverPwm, Keep, STATUS_FILE, STATUS_TIMEOUT, aquabus_address_warning,
     before_write_notice, firmware_note, keep_before_write, own_dump, print, refuse_foreign_bytes,
@@ -199,7 +200,7 @@ fn open_found(found: &hidraw::Found, access: Access) -> Result<HighFlow, Box<dyn
         Access::ReadOnly => HighFlow::open_read_only(node),
         Access::ReadWrite => HighFlow::open_read_write(node),
     }
-    .map_err(|error| hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install))?;
+    .map_err(|error| open_refused(node, &error, Monitoring::Boards))?;
     Ok(device)
 }
 
@@ -539,7 +540,7 @@ fn write_changes(
     plan: impl FnOnce(&HighFlow, &Settings) -> Result<Plan, Box<dyn Error>>,
 ) -> CommandResult {
     let found = HighFlow::selected(serial)?;
-    let mut device = open_found(&found, Access::ReadWrite)?;
+    let mut device = open_found(&found, Access::ReadOnly)?;
     let review = Review::read(&mut device, &found)?;
     let before = device.read_settings()?;
     let (after, wanted) = plan(&device, &before)?;
@@ -564,10 +565,10 @@ fn write_changes(
             drop(device);
             return meter.write_set(review.status.firmware, &before, after);
         }
-        if !write::rechecks(&differences) {
-            review.verify(&mut device, &before, None)?;
-        }
     }
+    drop(device);
+    let mut device = open_found(&found, Access::ReadWrite)?;
+    review.verify(&mut device, &before, None)?;
     review.write(&mut device, &before, &after, keep, force, save)
 }
 

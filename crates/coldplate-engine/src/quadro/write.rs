@@ -168,7 +168,7 @@ pub(super) fn run(
     after: Report,
 ) -> Result<Report, String> {
     let node = found.node.as_ref().ok_or_else(changed)?;
-    let device = Quadro::open_read_write(node)
+    let device = Quadro::open_for_service(node, true)
         .map_err(|e| hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly))?;
     let mut port = Hardware {
         found,

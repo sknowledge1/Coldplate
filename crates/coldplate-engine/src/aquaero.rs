@@ -819,12 +819,7 @@ impl Watch {
                 let check = || check_connection(access, &found, &latest, &connection);
                 check()?;
                 let node = found.node.as_ref().ok_or_else(changed)?;
-                let mut device = if wrote {
-                    Aquaero::open_read_write(node)
-                } else {
-                    Aquaero::open_read_only(node)
-                }
-                .map_err(|e| {
+                let mut device = Aquaero::open_for_service(node, wrote).map_err(|e| {
                     hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly)
                 })?;
                 check()?;
