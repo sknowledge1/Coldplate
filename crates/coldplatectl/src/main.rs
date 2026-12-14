@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+#![deny(clippy::disallowed_methods)]
 
 use std::collections::BTreeMap;
 use std::env;
@@ -1062,6 +1063,10 @@ impl OctoGuard {
 
     fn save(&mut self, device: &mut Octo) -> CommandResult {
         self.before_write(device)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the OCTO save after the same device and run check; OctoGuard::save is listed, so each caller is marked"
+        )]
         device.save()?;
         Ok(())
     }
@@ -1553,7 +1558,12 @@ fn finish_write(device: &mut Octo, guard: &mut OctoGuard, save: bool) -> Command
             .map_err(Box::<dyn Error>::from)
             .and_then(|_| guard.before_write(device))
             .map_err(|why| format!("The change may still be active. It was not saved because the OCTO could not be verified. {why}"))?;
-        Ok(device.save()?)
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the delayed OCTO save, after the OCTO is read and checked again; finish_write is listed, so each caller is marked"
+        )]
+        device.save()?;
+        Ok(())
     })
 }
 
@@ -1618,7 +1628,15 @@ fn set(changes: &[String], save: bool, force: bool, alarm_now: bool, keep: Keep)
     check_direct_alarm(&mut device, &mut guard)?;
     keep_before_write(keep, "octo", device.path(), before.as_report(), false)?;
     guard.before_write(&mut device)?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "OCTO settings from set, without a service"
+    )]
     device.write_settings(&after)?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the save after the write of set, after the unfinished-alarm check; none with --no-save"
+    )]
     finish_write(&mut device, &mut guard, save)
 }
 
@@ -1720,7 +1738,12 @@ fn name(names: &[String], save: bool, force: bool, keep: Keep) -> CommandResult 
     check_direct_alarm(&mut device, &mut guard)?;
     keep_before_write(keep, "octo", device.path(), before.as_report(), true)?;
     guard.before_write(&mut device)?;
-    if let Err(error) = device.write_names(&after) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "OCTO names from name, without a service"
+    )]
+    let written = device.write_names(&after);
+    if let Err(error) = written {
         let settings = device.read_settings();
         let names = device.read_names();
         let result = match names {
@@ -1740,9 +1763,18 @@ fn name(names: &[String], save: bool, force: bool, keep: Keep) -> CommandResult 
         );
     }
     if !save {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "with --no-save finish_write sends nothing and only prints"
+        )]
         return finish_write(&mut device, &mut guard, false);
     }
-    if let Err(error) = guard.save(&mut device) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the save that follows an OCTO names write"
+    )]
+    let saved = guard.save(&mut device);
+    if let Err(error) = saved {
         let settings = device.read_settings();
         let names = device.read_names();
         let check = if settings.is_ok() && names.as_ref().is_ok_and(|names| names == &after) {
@@ -2183,7 +2215,15 @@ fn restore(file: &Path, apply: bool, save: bool, lifted: Lifted, keep: Keep) -> 
     check_direct_alarm(&mut device, &mut guard)?;
     keep_before_write(keep, "octo", device.path(), current.as_report(), false)?;
     guard.before_write(&mut device)?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "OCTO settings from restore --apply, without a service"
+    )]
     device.write_settings(&wanted)?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the save after the write of restore --apply, after the unfinished-alarm check; none with --no-save"
+    )]
     finish_write(&mut device, &mut guard, save)
 }
 
@@ -3473,6 +3513,10 @@ fn feed(entries: &[String], seconds: u32, watch_after: u32) -> CommandResult {
         let sending = second <= seconds;
         if sending {
             guard.before_write(&mut device)?;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "OCTO software sensor values from feed, sent each second"
+            )]
             bulk.send_software_sensors(&values)?;
         }
         let status = guard.read(&mut device, STATUS_TIMEOUT)?;

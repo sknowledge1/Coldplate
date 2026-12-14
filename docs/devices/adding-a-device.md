@@ -44,7 +44,7 @@ Only real hardware can establish physical behaviour.
 4. Plan writable support in an issue using the
    [service design](https://github.com/sknowledge1/Coldplate/issues/224).
    Test writes against a `Port` stand-in. List new write functions in
-   `crates/coldplate-engine/clippy.toml`. Stay read-only until limits
+   `clippy.toml` and `refused_writes.rs`. Stay read-only until limits
    are known or working code demonstrates the write.
 5. Register [value IDs](../../crates/coldplate-ipc/src/values.rs) for
    pages, logs and automation. Cover the window, CLI and `--demo`.

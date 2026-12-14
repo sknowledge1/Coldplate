@@ -370,6 +370,10 @@ fn write_and_save(
 ) -> CommandResult {
     prepare_write(&connection.found, before, keep)?;
     connection.check(before)?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "farbwerk 360 settings, after the device, firmware and settings check"
+    )]
     connection.device.write_settings(settings)?;
     if !save {
         return print("Written and read back. Not saved: a power loss will undo this.\n");
@@ -380,6 +384,10 @@ fn write_and_save(
     ));
     save_after(SAVE_DELAY, told, || {
         connection.check(settings)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the farbwerk 360 save, between two checks of device, firmware and written settings"
+        )]
         connection.device.save()?;
         connection.check(settings)
     })
