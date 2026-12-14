@@ -12,7 +12,6 @@ use crate::{AQUAERO, CommandResult, print};
 
 pub(crate) enum Monitoring {
     Quadro,
-    Aquaero,
     Boards,
 }
 
@@ -21,8 +20,6 @@ impl Monitoring {
         match self {
             // i18n: a switch on the Service page; QUADRO is the name of a device
             Self::Quadro => tr("QUADRO over USB: its own sensors and fans"),
-            // i18n: a switch on the Service page; aquaero is a device's name, kept as it is
-            Self::Aquaero => tr("aquaero over USB: sensors, aquabus pumps, fans and other outputs"),
             Self::Boards => tr("Mainboard and other sensor chips"),
         }
     }
@@ -31,8 +28,6 @@ impl Monitoring {
         match self {
             // i18n: what a switch on the Service page also stops; QUADRO is the name of a device
             Self::Quadro => tr("the QUADRO's readings and the values sent to its software sensors"),
-            // i18n: what a switch on the Service page also stops; aquaero is a device's name, kept as it is
-            Self::Aquaero => tr("the aquaero's readings"),
             // i18n: what a switch on the Service page also stops; the names are devices, kept as they are
             Self::Boards => tr(
                 "the mainboard sensors and the readings of the D5 NEXT, LEAKSHIELD, aquastream, poweradjust, ampinel, farbwerk, high flow and farbwerk 360",
@@ -51,11 +46,24 @@ pub(crate) fn open_refused(node: &Path, error: &io::Error, monitoring: Monitorin
             coldplate_ipc::udev::how_to_install,
         );
     }
-    // i18n: error printed by coldplatectl before a direct write; {0} is a switch on the Service page,
-    // i18n: {1} lists the readings it also stops. The window is the Coldplate window
-    trf(
-        "the Coldplate service is using this device, so nothing was written. Make the change in the window: it works while the service runs. Otherwise switch off “{0}” on the Service page, or stop the service, and try again. The switch also stops {1}, and any feed that uses them. Stopping the service stops all its readings and feeds. A curve that reads one goes to its fallback within about 15 s",
-        &[&monitoring.switch(), &monitoring.stops()],
+    // i18n: error printed by coldplatectl before a direct write; {0} is a switch on the Service page.
+    // i18n: The window is the Coldplate window
+    let refused = trf(
+        "the Coldplate service is using this device, so nothing was written. The window makes settings changes and restores Coldplate backups while the service runs. For anything else, switch off “{0}” on the Service page, or stop the service, and try again",
+        &[&monitoring.switch()],
+    );
+    // i18n: follows the error above; {0} lists the readings the switch also stops
+    let stops = trf(
+        "The switch also stops {0}, and any feed that uses them. Stopping the service stops all its readings and feeds",
+        &[&monitoring.stops()],
+    );
+    format!("{refused}. {stops}. {}", fallback())
+}
+
+pub(crate) fn fallback() -> String {
+    // i18n: the end of an error printed by coldplatectl; a curve's fallback is its power without a reading
+    tr(
+        "A curve that reads one goes to its fallback when that reading's hold time runs out. A fallback of 0 stops a pump",
     )
 }
 
