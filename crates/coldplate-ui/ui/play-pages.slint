@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { Button, KeyFocus, PlotPath, SelectableText, Slider, TextField } from "widgets.slint";
+import { Button, KeyFocus, Notice, PlotPath, SelectableText, Slider, TextField } from "widgets.slint";
 import { PropList } from "props.slint";
 import { Play, BlockRow, ItemRow } from "state.slint";
 import { ValueTree } from "value-tree.slint";
@@ -962,6 +962,10 @@ export component GlobalProfilesPage inherits Rectangle {
         padding: 10px;
         padding-top: 6px;
         spacing: 10px;
+
+        if Play.profile-status != "": Notice {
+            text: Play.profile-status;
+        }
 
         Rectangle {
             property <int> columns: Math.max(1, Math.floor((self.width - 24px + 8px) / 158px));

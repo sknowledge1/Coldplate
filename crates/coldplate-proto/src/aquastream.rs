@@ -66,6 +66,8 @@ pub struct Status {
     pub pressure_millibar: u16,
     pub pump: ChannelStatus,
     pub fan: ChannelStatus,
+    pub fan_torque_raw: u16,
+    pub fan_output_raw: u16,
 }
 
 impl Status {
@@ -102,6 +104,8 @@ impl Status {
                 current_milliamps: word(0x41),
                 power_centiwatts: word(0x45),
             },
+            fan_torque_raw: word(0x49),
+            fan_output_raw: word(0x4B),
         })
     }
 }
@@ -117,7 +121,7 @@ mod tests {
         report[0x0D..0x0F].copy_from_slice(&[0x03, 0xF3]);
         report[0x2D..0x31].copy_from_slice(&[0x0B, 0xB7, 0x7F, 0xFF]);
         report[0x3D..0x3F].copy_from_slice(&[0x04, 0xC7]);
-        report[0x41..0x49].copy_from_slice(&[0, 0, 0x04, 0x67, 0, 0, 0, 0]);
+        report[0x41..0x4D].copy_from_slice(&[0, 0, 0x04, 0x67, 0, 0, 0, 0, 0, 0, 0x27, 0x10]);
         report[0x51..0x59].copy_from_slice(&[0x12, 0xBB, 0x02, 0xAB, 0x03, 0x43, 0x01, 0x32]);
         report
     }
@@ -131,6 +135,8 @@ mod tests {
         assert_eq!(status.external_centidegrees, None);
         assert_eq!(status.flow_decilitres_per_hour, Some(0));
         assert_eq!(status.pressure_millibar, 306);
+        assert_eq!(status.fan_torque_raw, 0);
+        assert_eq!(status.fan_output_raw, 10000);
         assert_eq!(
             status.pump,
             ChannelStatus {

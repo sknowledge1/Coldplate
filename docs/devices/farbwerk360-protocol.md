@@ -59,11 +59,27 @@ The window also requires each placed record to start with `0x0F`
 and checks first LED limits. Any layout failure blocks all window lighting
 edits. CLI brightness and temperature offsets remain independent.
 
+A move changes the output and first LED together. The window and
+`move-controller` require a known effect and valid colour count.
+Check that named edits reproduce the move and its inverse exactly.
+Only the sorted triples and checksum may change. The overlap warnings
+assume 15 LEDs per controller. The [manual §§10.3–10.5](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/farbwerk_360_english.pdf)
+gives higher rows priority where ranges overlap. Where the report keeps
+that order is unknown.
+
+A duplicate copies all 70 bytes of a placed controller into the next
+empty record. Its triple takes the same strip and first LED. A removal
+clears +0, +1 and the last controller’s triple. Another placed controller
+must keep the same 70 bytes. Neither change renumbers controllers.
+Both need controllers 1..k placed, +0 and +1 zero in later records and
+`0x5C7..0x641` zero. The controller needs a known effect, valid
+parameters, +4 zero and source `FFFF`. These changes need protocol 53.
+
 ### LED controllers
 
 | Offset | aquacontrol bytes and interpretation |
 |---|---|
-| +0/+1 | `0x0F` and effect when used, both zero otherwise. Meaning of “on” byte open, preserved. OCTO stores strip and first LED here. |
+| +0/+1 | `0x0F` and effect when used, both zero otherwise. aquacontrol’s empty records 1–9 keep `F0`, source `FFFF`, curves and red colours; 10–20 are zero. Meaning of “on” byte open. The manual switches each controller per profile, so it may be a mask of four. OCTO stores strip and first LED here. |
 | +2..4/+5 | `F0 00 00` unexplained, then effect flags byte. OCTO stores length, effect and flags word here. |
 | +6..21 | Matches OCTO per effect. Assumed source `0xFFFF`, attenuation 10 and 15, speed and brightness curves. Preserved. |
 | +22+2i, +40..45 | Nine [parameter words](#byte-order-of-the-parameters), then six zeros |
@@ -113,4 +129,4 @@ The CLI rejects unseen codes 06, 0D, 12, 14–17 (sound), 18 and 21.
 | Brightness | OCTO rounding, 50% → 127. Rounding by the Windows software unknown. | Round percent ×255/100, 50% → 128 |
 | Choose effect | `coldplatectl farbwerk360 set` edits placed records only. Specify parameters and colours too. | Replaces record with defaults. Controllers follow creation order and renumber after removal. |
 | Copy | Require both placed. Copy effect, visible switches and parameters, used colours and intensities onto destination. Preserve placement, sources, curves, remaining flags and colours. Skip wave parameter 4 and colour sequence parameter 2 (menu selection can set defaults). Verify named edits reproduce report and reverse byte-for-byte. | |
-| Restore | JSON preserves unknown bytes and unused controllers. Raw preview lists each changed offset once in °C and unknown byte pairs in hex. Unknown changes require [matching dump or `--unknown-bytes`](../user-guide.md#the-command-line). | |
+| Restore | JSON preserves unknown bytes and unused controllers. Raw preview lists each changed offset once in °C and unknown byte pairs in hex. An exact reversal of one duplicate or removal from this unit’s kept CLI copy needs no flag. Other unknown changes require a [matching dump or `--unknown-bytes`](../user-guide.md#the-command-line). | |

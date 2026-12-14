@@ -86,7 +86,7 @@ impl Seen {
                 self.version.clone_from(version);
                 &["hello"]
             }
-            Event::Device { device } => {
+            Event::Device { device, .. } => {
                 self.device.clone_from(device);
                 if device.is_some() {
                     self.problem = None;
@@ -170,7 +170,9 @@ impl Seen {
                 self.profile_names.clone_from(names);
                 &["profiles"]
             }
-            Event::GlobalProfiles { profiles, active } => {
+            Event::GlobalProfiles {
+                profiles, active, ..
+            } => {
                 self.global = Some((profiles.clone(), *active));
                 &["global"]
             }

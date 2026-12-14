@@ -1,6 +1,6 @@
 import { App, QuadroLight } from "state.slint";
-import { FocusRing, KeyFocus, Panel, SelectableText, Slider, Toggle } from "widgets.slint";
-import { PropList } from "props.slint";
+import { Button, FocusRing, KeyFocus, Panel, SelectableText, Slider, Toggle } from "widgets.slint";
+import { Picker, PropList } from "props.slint";
 import { Theme } from "theme.slint";
 
 component Label inherits SelectableText {
@@ -212,6 +212,35 @@ component LedRange inherits VerticalLayout {
     }
 }
 
+component MeterCopy inherits VerticalLayout {
+    property <string> key;
+    property <int> source;
+    property <int> choice: root.key == App.flow-setup.copy-key ? root.source : 0;
+    spacing: 4px;
+    HorizontalLayout {
+        spacing: 8px;
+        Picker {
+            horizontal-stretch: 1;
+            choices: App.flow-setup.copy-sources;
+            choice: root.choice;
+            label: @tr("Copy effect from");
+            chosen(index) => {
+                root.key = App.flow-setup.copy-key;
+                root.source = index;
+            }
+        }
+        Button {
+            text: @tr("Preview Copy");
+            enabled: root.choice > 0;
+            clicked => { App.edit-flow(root.key, "\{root.choice}"); }
+        }
+    }
+    Label {
+        color: Theme.text-dim;
+        text: @tr("Copy the effect and its data source. Keep this controller’s name and LEDs.");
+    }
+}
+
 export component Lighting inherits VerticalLayout {
     in property <bool> editing;
     in property <bool> meter;
@@ -305,6 +334,7 @@ export component Lighting inherits VerticalLayout {
                     else { App.place-light(App.setup-session, root.index, first, count); }
                 }
             }
+            if root.meter && root.editing && App.flow-setup.copy-key != "": MeterCopy { }
             PropList {
                 scope: root.scope;
                 height: self.needed;

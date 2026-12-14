@@ -136,7 +136,10 @@ fn meter(text: &str, settings_data: &[u8], name_data: &[u8]) {
 }
 
 fn farbwerk(text: &str, data: &[u8], before: &[u8]) {
-    use coldplate_ipc::farbwerk::backup::{Page, Target};
+    use coldplate_ipc::farbwerk::{
+        self, Snapshot,
+        backup::{Page, Target},
+    };
     use coldplate_proto::farbwerk360::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Settings};
     let target = Target {
         serial: "00000-00004".into(),
@@ -149,10 +152,20 @@ fn farbwerk(text: &str, data: &[u8], before: &[u8]) {
         bytes[0] = SETTINGS_REPORT_ID;
         Settings::from_report(&bytes)
     };
-    if let (Ok(saved), Ok(current)) = (settings(data), settings(before))
-        && let Ok(bytes) = target.backup(&saved)
-        && let Ok(file) = target.open(&bytes)
-    {
+    if let (Ok(saved), Ok(current)) = (settings(data), settings(before)) {
+        let history = Snapshot::new(target.firmware, &current, Some(&saved));
+        if let Some(previous) = history.restore(&current)
+            && let Some(slot) = farbwerk::slot_undo(&current, &previous)
+        {
+            let _ = farbwerk::edit(&current, &previous, Some(&previous), 1, Some(slot));
+        }
+        let Some(file) = target
+            .backup(&saved)
+            .ok()
+            .and_then(|bytes| target.open(&bytes).ok())
+        else {
+            return;
+        };
         let _ = file.keeps_other_values(&current);
         for page in [Page::Sensors, Page::Rgbpx] {
             let _ = file.settings(&current, page);

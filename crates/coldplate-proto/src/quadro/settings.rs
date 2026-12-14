@@ -4,9 +4,11 @@ use coldplate_i18n::{tr, trf, trn};
 
 use super::setting::{KNOWN_SETUP_BITS, Layout, Setting, setup};
 use super::{
-    Fan, LedController, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, SingleColour, TemperatureSensor,
+    Fan, LedController, Lighting, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, SingleColour,
+    TemperatureSensor,
 };
 use crate::checksum::{report_checksum_is_valid, seal_report};
+use crate::octo::LedRecord;
 
 pub(crate) const STRUCTURE_VERSION: u16 = 3;
 pub(crate) const STRUCTURE_VERSION_OFFSET: usize = 0x01;
@@ -128,7 +130,7 @@ impl Settings {
     }
 
     pub fn set(&mut self, setting: Setting, value: i32) -> Result<(), ValueError> {
-        if !setting.accepts(value) || !self.supports(setting) {
+        if !setting.accepts(value) || !self.can_set(setting, value) {
             return Err(ValueError { setting, value });
         }
         let report = &mut self.report;
@@ -163,12 +165,44 @@ impl Settings {
             None if SingleColour::from_record(&current).is_some() => SingleColour::empty_slot(),
             _ => return None,
         };
+        Some(self.with_led(led, &replacement))
+    }
+
+    pub fn with_copy(
+        &self,
+        led: LedController,
+        from: LedController,
+        first_led: u8,
+        led_count: u8,
+    ) -> Option<Self> {
+        let source = self.led(from);
+        let effect = Lighting::for_copy(&source)?;
+        let copy = LedRecord {
+            first_led,
+            led_count,
+            ..source
+        };
+        if led == from
+            || self.led(led) != SingleColour::empty_slot()
+            || Lighting::for_copy(&copy) != Some(effect)
+        {
+            return None;
+        }
+        Some(self.with_led(led, &copy))
+    }
+
+    pub fn without_copy(&self, led: LedController) -> Option<Self> {
+        self.twin(led)?;
+        Some(self.with_led(led, &SingleColour::empty_slot()))
+    }
+
+    fn with_led(&self, led: LedController, record: &LedRecord) -> Self {
         let mut after = self.clone();
         let start = super::rgbpx::base(led);
-        let bytes = replacement.to_bytes();
+        let bytes = record.to_bytes();
         after.report[start..start + bytes.len()].copy_from_slice(&bytes);
         seal_report(&mut after.report);
-        Some(after)
+        after
     }
 
     pub fn aquabus_address(&self) -> u8 {
@@ -363,6 +397,168 @@ mod tests {
         report[offset..offset + bytes.len()].copy_from_slice(bytes);
         seal_report(&mut report);
         Settings::from_report(&report).unwrap()
+    }
+
+    fn recorded_lighting() -> Settings {
+        let hex = concat!(
+            "00000f030000ffff0f19000003e801ff000003e801ff0032006400000000000000000000",
+            "000000000000000000000000ffff0000ffff0000ffff0000ffff0000ffff0000ffff",
+            "000f0f080000ffff0f19000003e801ff000003e801ff0019002800140000000000000000",
+            "000000000000000000000000000f03e7ffff00feffff0000ffff0000ffff0000ffff",
+            "001e0f0b0000ffff0f19000003e801ff000003e801ff001e002800010006005000000000",
+            "0000000000000000000002ff02ff01fbffff0525ffff00c5ffff03f5ffff05f3ffff",
+            "002d0f040006ffff0f19000003e801ff000003e801ff0028000500000000000000000000",
+            "000000000000000000000000000f0000ffff01fdffff03ffffff00faffff01ce10ff",
+            "003c0f040006ffff0f19000003e801ff000003e801ff0028000200000000000000000000",
+            "000000000000000000000000000f03ffffff07d0ffff0000ffff0000ffff0000ffff",
+            "004b0f040006ffff0f19000003e801ff000003e801ff0028000200000000000000000000",
+            "000000000000000000000000000f01ceffff03ffffff0000ffff0000ffff0000ffff",
+            "002d0f000006ffff0f19000003e801ff000003e801ff0028000200000000000000000000",
+            "000000000000000000000000000f00faffff01ce10ff0000ffff0000ffff0000ffff",
+            "002d0f000006ffff0f19000003e801ff000003e801ff0028000500000000000000000000",
+            "000000000000000000000000000f0000ffff01fdffff03ffffff00faffff01ce10ff",
+        );
+        let bytes: Vec<_> = (0..hex.len())
+            .step_by(2)
+            .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap())
+            .collect();
+        with_bytes(0x18d, &bytes)
+    }
+
+    #[test]
+    fn changes_only_the_recorded_effect_parameter_or_colour_and_checksum() {
+        let before = recorded_lighting();
+        for (name, at, min, max) in [
+            ("led1.speed", 0x18d + 22, 0, 100),
+            ("led1.rainbow-range", 0x18d + 24, 0, 100),
+            ("led2.speed", 0x1d3 + 22, 0, 100),
+            ("led2.smoothing", 0x1d3 + 24, 0, 100),
+            ("led2.width", 0x1d3 + 26, 1, 100),
+            ("led2.colour1.hue", 0x1d3 + 46, 0, 1535),
+            ("led3.speed", 0x219 + 22, 1, 100),
+            ("led3.smoothing", 0x219 + 24, 0, 100),
+            ("led3.change-speed", 0x219 + 30, 1, 100),
+            ("led3.colour6.hue", 0x219 + 66, 0, 1535),
+            ("led4.speed", 0x25f + 22, 1, 100),
+            ("led4.colour6.hue", 0x25f + 66, 0, 1535),
+            ("led6.colour3.hue", 0x2eb + 54, 0, 1535),
+        ] {
+            let setting: Setting = format!("rgbpx.{name}").parse().unwrap();
+            let from = before.get(setting);
+            let mut after = before.clone();
+            for bad in [min - 1, max + 1] {
+                assert!(after.set(setting, bad).is_err(), "{name} = {bad}");
+                assert_eq!(after, before);
+            }
+            for to in [min, max].into_iter().filter(|&v| v != from) {
+                after.set(setting, to).unwrap();
+                let mut expected = before.as_report().to_vec();
+                expected[at..at + 2].copy_from_slice(&(to as i16).to_be_bytes());
+                seal_report(&mut expected);
+                assert_eq!(after.as_report(), expected, "{name}");
+                assert_eq!(
+                    before.differences(&after),
+                    [Difference { setting, from, to }]
+                );
+                assert!(before.unexplained_differences(&after).is_empty());
+                after.set(setting, from).unwrap();
+                assert_eq!(after, before);
+            }
+        }
+    }
+
+    #[test]
+    fn refuses_aliases_hidden_colours_bad_hues_and_dormant_slots() {
+        let mut settings = recorded_lighting();
+        for name in [
+            "led1.colour1.value",
+            "led1.smoothing",
+            "led2.rainbow-range",
+            "led2.threshold1",
+            "led2.colour4.hue",
+            "led3.blink",
+            "led3.width",
+            "led3.threshold3",
+            "led4.source",
+            "led4.fade",
+            "led4.smoothing",
+            "led4.brightness-by-source",
+            "led5.speed",
+            "led5.colour3.hue",
+            "led6.colour4.saturation",
+            "led7.speed",
+            "led8.led-count",
+        ] {
+            let setting: Setting = format!("rgbpx.{name}").parse().unwrap();
+            assert!(!settings.supports(setting), "{name}");
+            assert!(settings.set(setting, 1).is_err(), "{name}");
+        }
+        assert_eq!(settings, recorded_lighting());
+    }
+
+    #[test]
+    fn only_a_complete_move_within_the_strip_can_be_restored() {
+        let before = recorded_lighting();
+        let mut after = before.clone();
+        let speed = "rgbpx.led1.speed".parse().unwrap();
+        after
+            .set("rgbpx.led1.first-led".parse().unwrap(), 88)
+            .unwrap();
+        after.set(speed, 40).unwrap();
+        assert!(!after.supports(speed));
+        assert!(before.differences(&after).is_empty());
+        after
+            .set("rgbpx.led1.led-count".parse().unwrap(), 2)
+            .unwrap();
+        assert!(after.supports(speed));
+        assert_eq!(before.differences(&after).len(), 3);
+        assert!(before.unexplained_differences(&after).is_empty());
+    }
+
+    #[test]
+    fn restores_parameters_only_between_matching_recorded_layouts() {
+        let before = recorded_lighting();
+        let speed: Setting = "rgbpx.led3.speed".parse().unwrap();
+        let slot = 0x219;
+        for (offset, value) in [
+            (0, 1),
+            (1, 88),
+            (2, 0),
+            (5, 8),
+            (6, 0),
+            (8, 1),
+            (15, 100),
+            (21, 100),
+            (25, 101),
+            (27, 2),
+            (29, 5),
+            (31, 0),
+            (45, 1),
+            (66, 6),
+        ] {
+            let mut bytes = before.as_report().to_vec();
+            bytes[slot + 23] = 21;
+            bytes[slot + offset] = value;
+            seal_report(&mut bytes);
+            let saved = Settings::from_report(&bytes).unwrap();
+            assert!(!saved.supports(speed), "{offset}");
+            assert!(before.differences(&saved).is_empty());
+            assert!(
+                before
+                    .unexplained_differences(&saved)
+                    .contains(&(slot + 23))
+            );
+        }
+        let mut configured = before.as_report().to_vec();
+        for (offset, value) in [(5, 8), (15, 100), (23, 21), (25, 100), (31, 100)] {
+            configured[slot + offset] = value;
+        }
+        seal_report(&mut configured);
+        let mut configured = Settings::from_report(&configured).unwrap();
+        assert!(configured.supports(speed));
+        assert!(before.differences(&configured).is_empty());
+        configured.set(speed, 1).unwrap();
+        assert_eq!(configured.get(speed), 1);
     }
 
     #[test]

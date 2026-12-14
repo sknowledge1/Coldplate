@@ -245,13 +245,43 @@ fn leakshield_key(id: &str) -> Option<&str> {
     Some(key)
 }
 
+fn raw_output(id: &str) -> bool {
+    let id = id.strip_prefix("host/").unwrap_or(id);
+    if let Some(device) = id.strip_prefix("aquastreamultimate/") {
+        return matches!(
+            device.split_once('/'),
+            Some((serial, "fan/torque-raw" | "fan/output-raw")) if !serial.is_empty()
+        );
+    }
+    let key = id.strip_prefix("aquaero/").or_else(|| {
+        let (serial, key) = id.strip_prefix("aquaero-usb/")?.split_once('/')?;
+        (!serial.is_empty()).then_some(key)
+    });
+    matches!(
+        key,
+        Some("aux/led1" | "aux/led2" | "aux/led3" | "aux/relay" | "aux/power1" | "aux/power2")
+    )
+}
+
+pub fn can_drive_override(id: &str) -> bool {
+    !raw_output(id)
+}
+
 pub fn feed_problem(id: &str) -> Option<&'static str> {
-    if matches!(
+    if raw_output(id) {
+        Some(tr_static(
+            "A raw output or torque reading cannot feed a software sensor.",
+        ))
+    } else if matches!(
         leakshield_key(id),
         Some("raw-pressure1" | "raw-pressure2" | "pressure-average" | "pressure-correction")
     ) {
         Some(tr_static(
             "A LEAKSHIELD pressure diagnostic cannot feed a software sensor.",
+        ))
+    } else if id.starts_with("ampinel/") {
+        Some(tr_static(
+            "An AMPINEL USB reading cannot feed a software sensor.",
         ))
     } else if id.starts_with("farbwerk-usb/") {
         Some(tr_static(
@@ -356,6 +386,13 @@ pub fn unlisted_software_sensors(
 }
 
 pub fn measured_decimals(id: &str, unit: Unit) -> usize {
+    if id.starts_with("ampinel/") {
+        return match unit {
+            Unit::Millivolt | Unit::Milliampere => 0,
+            Unit::Watt => 1,
+            _ => 2,
+        };
+    }
     if id.starts_with("highflow-next/") {
         return match unit {
             Unit::Number | Unit::Watt => 0,
@@ -458,7 +495,18 @@ pub fn catalogue(
         if sensor.id.starts_with(STATE_PREFIX) {
             continue;
         }
-        let (mut decimals, scale) = presentation(sensor.unit);
+        let (mut decimals, mut scale) = presentation(sensor.unit);
+        if raw_output(&sensor.id) {
+            scale = f64::from(u16::MAX);
+        } else if sensor.id.starts_with("ampinel/") {
+            scale = match sensor.unit {
+                Unit::Watt => 750.0,
+                Unit::Ampere => 60.0,
+                Unit::Millivolt => 13_000.0,
+                Unit::Milliampere => 10_000.0,
+                _ => scale,
+            };
+        }
         let made_here = sensor.id.starts_with("remote/")
             || sensor.id.starts_with("virtual/")
             || sensor.id.starts_with("input/");

@@ -59,6 +59,15 @@ impl Controller {
                 .and_then(|d| self.flow_meter_readings(&d.serial))
                 .unwrap_or_default(),
         );
+        app.set_ampinel_readings(
+            selected
+                .as_ref()
+                .filter(|d| {
+                    d.ampinel && d.usb_problem.is_empty() && self.play.service.monitor.boards
+                })
+                .and_then(|d| self.ampinel_readings(&d.serial))
+                .unwrap_or_default(),
+        );
         app.set_poweradjust_readings(
             selected
                 .as_ref()
@@ -112,6 +121,7 @@ impl Controller {
         self.show_quadro_feed(&app);
         let mut rows = Vec::new();
         let mut fans = BTreeMap::<usize, crate::FanReadings>::new();
+        let mut aux = Vec::new();
         let mut live = [false; coldplate_proto::aquaero::OUTPUT_COUNT];
         app.set_monitor_boards(self.play.service.monitor.boards);
         if let Some(device) = selected.as_ref().filter(|device| device.hwmon) {
@@ -138,7 +148,14 @@ impl Controller {
                 }
                 let reading = self.reading(&info.id);
                 let value = self.value_text(info, reading).into();
-                if let Some((fan, part)) = slot
+                if device.aquaero && slot.starts_with("aux/") {
+                    aux.push(crate::DeviceReading {
+                        name: info.name.clone().into(),
+                        value,
+                        missing: reading.is_none(),
+                        ..Default::default()
+                    });
+                } else if let Some((fan, part)) = slot
                     .strip_prefix("fan")
                     .and_then(|rest| rest.split_once('/'))
                     && let Ok(number) = fan.parse::<usize>()
@@ -226,6 +243,7 @@ impl Controller {
         }
         sync(&self.models.other_readings, rows);
         sync(&self.models.other_fans, fans.into_values().collect());
+        sync(&self.models.aquaero_aux, aux);
     }
 
     fn kernel_readings(&self, prefix: &str) -> Vec<crate::DeviceReading> {

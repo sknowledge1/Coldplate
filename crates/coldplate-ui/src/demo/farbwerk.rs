@@ -101,7 +101,7 @@ impl Device {
                     "The farbwerk 360 or its settings changed. Read the device again and review the change.",
                 ));
             }
-            let next = farbwerk::apply(&self.settings, &edit.changes)?;
+            let next = farbwerk::apply_edit(&self.settings, self.previous.as_ref(), &edit)?;
             self.previous = Some(std::mem::replace(&mut self.settings, next));
         }
         self.read = Some(query);

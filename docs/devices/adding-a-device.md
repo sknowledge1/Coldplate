@@ -52,7 +52,7 @@ Only real hardware can establish physical behaviour.
 
 Follow the [hardware rules](../../CONTRIBUTING.md#testing-on-a-real-device).
 Save a baseline, change one setting on an unused output, read back each
-write and restore the exact original bytes. Never test a pump output.
+write and restore the exact original bytes.
 
 ## Devices without support yet
 

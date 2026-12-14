@@ -36,7 +36,7 @@ fn device_profile_words(profile: u8, serial: &str, name: &str) -> String {
     format!("{words}{SECOND_LINE}{detail}")
 }
 
-fn deed_words(deed: &Deed) -> String {
+pub(super) fn deed_words(deed: &Deed) -> String {
     match deed {
         // i18n: {0} is the number of a global profile
         Deed::GlobalProfile { profile } => trf("Global profile {0}", &[profile]),

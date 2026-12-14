@@ -1,7 +1,7 @@
 mod lighting;
 mod windows;
 
-pub use lighting::{SlotChange, changed_overlaps, overlaps};
+pub use lighting::{CopyOf, EffectCopy, SlotChange, changed_overlaps, overlaps};
 pub use windows::{WindowsBackup, is_windows_xml};
 
 use std::collections::HashSet;
@@ -12,8 +12,8 @@ use coldplate_proto::quadro::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::SettingChange;
 use crate::i18n::{tr, trf};
+use crate::{SettingChange, curve};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NameChange {
@@ -217,7 +217,9 @@ impl Target {
 
     pub fn previous_slot(&self, bytes: &[u8], current: &Settings) -> Option<Settings> {
         let saved = self.saved_settings(bytes).ok()?;
-        SlotChange::between(current, &saved).map(|_| saved)
+        let known = SlotChange::between(current, &saved).is_some()
+            || EffectCopy::between(current, &saved).is_some();
+        known.then_some(saved)
     }
 
     pub fn restore(&self, bytes: &[u8], current: &Settings) -> Result<Restore, String> {
@@ -271,6 +273,13 @@ fn output(setting: Setting) -> Option<Fan> {
     }
 }
 
+pub fn changes_animation(before: &Settings, after: &Settings) -> bool {
+    LedController::all().any(|led| {
+        let record = before.led(led);
+        record != after.led(led) && Lighting::of(&record).is_some_and(Lighting::animated)
+    })
+}
+
 pub fn check_led(settings: &Settings, led: LedController) -> Result<(), String> {
     let record = settings.led(led);
     let Some(lighting) = Lighting::of(&record) else {
@@ -282,7 +291,7 @@ pub fn check_led(settings: &Settings, led: LedController) -> Result<(), String> 
             &[&led.number()],
         ));
     }
-    if record.colours[..=lighting.thresholds()]
+    if record.colours[..lighting.colours()]
         .iter()
         .any(|c| c.hue >= 1536)
     {
@@ -316,6 +325,7 @@ pub fn preview(before: &Settings, changes: &[SettingChange]) -> Result<Preview, 
     let mut settings = before.clone();
     let mut seen = HashSet::new();
     let mut touched = [false; Fan::COUNT];
+    let mut curves = [false; Fan::COUNT];
     let mut lights = [false; LedController::COUNT];
     let mut inputs = [false; 5];
     let mut low = false;
@@ -333,6 +343,9 @@ pub fn preview(before: &Settings, changes: &[SettingChange]) -> Result<Preview, 
                 touched[fan.index()] = true;
             }
             match key {
+                Setting::StartupTemperature(fan)
+                | Setting::CurveTemperature(fan, _)
+                | Setting::CurvePower(fan, _) => curves[fan.index()] = true,
                 Setting::TemperatureOffset(sensor) => inputs[sensor.index()] = true,
                 Setting::FlowPulsesPerLitre | Setting::FlowCorrection => inputs[4] = true,
                 Setting::Led(led, _) => lights[led.index()] = true,
@@ -340,6 +353,12 @@ pub fn preview(before: &Settings, changes: &[SettingChange]) -> Result<Preview, 
             }
             low |= pump_risk(key, change.value).is_some();
         }
+    }
+    for fan in Fan::all().filter(|fan| curves[fan.index()]) {
+        low |= CurvePoint::all().any(|point| {
+            let key = Setting::CurvePower(fan, point);
+            pump_risk(key, settings.get(key)).is_some()
+        });
     }
     for led in LedController::all().filter(|led| lights[led.index()]) {
         check_led(&settings, led)?;
@@ -484,15 +503,18 @@ pub fn checked_review(
     aquabus_review: Option<AquabusReview>,
 ) -> Result<Settings, String> {
     let Some(review) = aquabus_review else {
-        if let Some(slot) = SlotChange::parse(changes) {
-            if allow_low {
-                return Err(tr(
-                    "Review the LED controller separately from other settings.",
-                ));
-            }
-            return slot.apply(before);
+        let slot = SlotChange::parse(changes)
+            .map(|slot| slot.apply(before))
+            .or_else(|| EffectCopy::parse(changes).map(|copy| copy.apply(before)));
+        let Some(after) = slot else {
+            return checked(before, changes, allow_low);
+        };
+        if allow_low {
+            return Err(tr(
+                "Review the LED controller separately from other settings.",
+            ));
         }
-        return checked(before, changes, allow_low);
+        return after;
     };
     if allow_low || changes != [review.change()] {
         return Err(tr(
@@ -519,11 +541,53 @@ pub fn checked(
     Ok(review.settings)
 }
 
+pub fn made_curve(
+    fan: Fan,
+    from: i32,
+    to: i32,
+    low: i32,
+    high: i32,
+    shape: i32,
+) -> Result<Vec<(Setting, i32)>, String> {
+    let temperatures = curve::LOWEST..=curve::HIGHEST;
+    if !temperatures.contains(&from) || !temperatures.contains(&to) {
+        return Err(tr("Choose curve temperatures from −20 to 110 °C."));
+    }
+    if to - from < 100 {
+        return Err(tr(
+            "Make the highest curve temperature at least 1 K above the lowest.",
+        ));
+    }
+    if !(0..=10_000).contains(&low) || !(0..=10_000).contains(&high) {
+        return Err(tr("Choose curve powers from 0 to 100 %."));
+    }
+    if !curve::SHAPES.contains(&shape) {
+        return Err(tr("Choose a curve shape from −30 to 30."));
+    }
+    let (points, startup) = curve::automatic(from, to, low, high, shape);
+    if points[curve::POINTS - 1].0 > curve::HIGHEST {
+        return Err(tr(
+            "Rounding the step puts the last curve point above 110 °C. Lower the maximum temperature.",
+        ));
+    }
+    let mut made: Vec<_> = CurvePoint::all()
+        .zip(points)
+        .flat_map(|(point, (temperature, power))| {
+            [
+                (Setting::CurveTemperature(fan, point), temperature),
+                (Setting::CurvePower(fan, point), power),
+            ]
+        })
+        .collect();
+    made.push((Setting::StartupTemperature(fan), startup));
+    Ok(made)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use coldplate_proto::checksum::seal_report;
-    use coldplate_proto::quadro::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
+    use coldplate_proto::quadro::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, SingleColour};
 
     #[test]
     fn only_edited_name_slots_and_the_checksum_change() {
@@ -669,6 +733,42 @@ mod tests {
     }
 
     #[test]
+    fn duplicating_a_single_colour_copies_the_exact_range_and_hsv_and_undoes_cleanly() {
+        let empty = empty_last_slot();
+        let active = checked_review(&empty, &add_last_led(), false, None).unwrap();
+        let mut bytes = active.as_report().to_vec();
+        bytes[0x1d3..0x219].copy_from_slice(&empty.as_report()[0x377..0x3bd]);
+        seal_report(&mut bytes);
+        let before = Settings::from_report(&bytes).unwrap();
+        let source = LedController::from_number(8).unwrap();
+        let target = LedController::from_number(2).unwrap();
+        let copy = SlotChange::duplicate(&before, source, target).unwrap();
+        let after = checked_review(&before, &copy.changes(), false, None).unwrap();
+        bytes.copy_within(0x377..0x3bd, 0x1d3);
+        seal_report(&mut bytes);
+        assert_eq!(after.as_report(), bytes);
+        assert_eq!(SlotChange::between(&before, &after), Some(copy));
+        let undo = SlotChange::between(&after, &before).unwrap();
+        assert_eq!(
+            checked_review(&after, &undo.changes(), false, None).unwrap(),
+            before
+        );
+
+        let switch = LedController::from_number(1).unwrap();
+        assert!(SlotChange::duplicate(&before, switch, target).is_err());
+        assert!(SlotChange::duplicate(&before, source, switch).is_err());
+        assert!(SlotChange::duplicate(&before, source, source).is_err());
+        assert!(SlotChange::duplicate(&after, source, target).is_err());
+        for offset in [0x1d3 + 50, 0x377 + 50, 0x377 + 2] {
+            let mut hidden = before.as_report().to_vec();
+            hidden[offset] ^= 2;
+            seal_report(&mut hidden);
+            let changed = Settings::from_report(&hidden).unwrap();
+            assert!(SlotChange::duplicate(&changed, source, target).is_err());
+        }
+    }
+
+    #[test]
     fn a_slot_change_refuses_hidden_data_other_effects_and_mixed_edits() {
         let empty = empty_last_slot();
         let add = add_last_led();
@@ -709,6 +809,213 @@ mod tests {
         other[2].name = "rgbpx.led7.led-count".into();
         assert!(checked_review(&empty, &other, false, None).is_err());
         assert!(checked_review(&empty, &add[0..5], false, None).is_err());
+    }
+
+    fn copy_of(led: usize, from: i32, first: i32, count: i32) -> Vec<SettingChange> {
+        vec![
+            change(&format!("rgbpx.led{led}.copy-of"), from),
+            change(&format!("rgbpx.led{led}.first-led"), first),
+            change(&format!("rgbpx.led{led}.led-count"), count),
+        ]
+    }
+
+    #[test]
+    fn a_copied_switch_keeps_every_byte_but_its_range_and_either_twin_can_go() {
+        let before = empty_last_slot();
+        let switch = LedController::from_number(1).unwrap();
+        let target = LedController::from_number(8).unwrap();
+        let copy = EffectCopy::duplicate(&before, switch, target).unwrap();
+        assert_eq!(copy.changes(), copy_of(8, 1, 0, 30));
+        let moved = copy_of(8, 1, 60, 30);
+        let after = checked_review(&before, &moved, false, None).unwrap();
+        let mut bytes = before.as_report().to_vec();
+        bytes.copy_within(0x18d..0x1d3, 0x377);
+        bytes[0x378] = 60;
+        seal_report(&mut bytes);
+        assert_eq!(after.as_report(), bytes);
+        assert_eq!(after.twin(target), Some(switch));
+        assert!(SlotChange::between(&before, &after).is_none());
+        assert_eq!(
+            EffectCopy::between(&before, &after).unwrap().changes(),
+            moved
+        );
+        let undo = EffectCopy::between(&after, &before).unwrap();
+        assert_eq!(undo.changes(), [change("rgbpx.led8.copy-of", 0)]);
+        assert_eq!(
+            checked_review(&after, &undo.changes(), false, None).unwrap(),
+            before
+        );
+        let original = [change("rgbpx.led1.copy-of", 0)];
+        let kept = checked_review(&after, &original, false, None).unwrap();
+        let back = EffectCopy::between(&kept, &after).unwrap();
+        assert_eq!(back.changes(), copy_of(1, 8, 0, 30));
+        assert_eq!(
+            checked_review(&kept, &back.changes(), false, None).unwrap(),
+            after
+        );
+
+        for (from, edits) in [
+            (&before, original.to_vec()),
+            (&before, copy_of(8, 8, 0, 30)),
+            (&before, copy_of(8, 2, 0, 30)),
+            (&before, copy_of(2, 1, 0, 30)),
+            (&before, copy_of(8, 1, 61, 30)),
+            (&before, copy_of(8, 1, 0, 0)),
+            (&before, copy_of(8, 9, 0, 30)),
+            (&before, copy_of(8, 1, 0, 30)[..1].to_vec()),
+            (&after, moved.clone()),
+            (&after, vec![change("rgbpx.led8.copy-of", 1)]),
+            (&after, vec![change("rgbpx.led08.copy-of", 0)]),
+        ] {
+            assert!(
+                checked_review(from, &edits, false, None).is_err(),
+                "{edits:?}"
+            );
+        }
+        let mut swapped = moved.clone();
+        swapped.swap(1, 2);
+        let mut elsewhere = moved.clone();
+        elsewhere[2].name = "rgbpx.led7.led-count".into();
+        let mut mixed = moved.clone();
+        mixed.push(change("fan1.power", 6000));
+        for edits in [swapped, elsewhere, mixed] {
+            assert!(checked_review(&before, &edits, false, None).is_err());
+        }
+        assert!(checked_review(&before, &moved, true, None).is_err());
+        assert!(
+            checked_review(
+                &before,
+                &moved,
+                false,
+                Some(AquabusReview { from: 29, to: 28 })
+            )
+            .is_err()
+        );
+        for offset in [0, 3, 4, 8, 22, 50, 69] {
+            let mut bytes = after.as_report().to_vec();
+            bytes[0x377 + offset] ^= 0x10;
+            seal_report(&mut bytes);
+            let changed = Settings::from_report(&bytes).unwrap();
+            assert!(EffectCopy::between(&changed, &before).is_none());
+            assert!(checked_review(&changed, &undo.changes(), false, None).is_err());
+            assert!(checked_review(&changed, &original, false, None).is_err());
+        }
+    }
+
+    #[test]
+    fn removing_an_effect_needs_a_usable_copy_for_undo() {
+        let initial = empty_last_slot();
+        let copied = checked_review(&initial, &copy_of(8, 1, 80, 10), false, None).unwrap();
+        let remove = [change("rgbpx.led1.copy-of", 0)];
+        let original = LedController::from_number(1).unwrap();
+        let last = LedController::from_number(8).unwrap();
+        for range in [[85, 10], [0, 0], [255, 255]] {
+            let mut bytes = copied.as_report().to_vec();
+            bytes[0x378..0x37a].copy_from_slice(&range);
+            seal_report(&mut bytes);
+            let broken = Settings::from_report(&bytes).unwrap();
+            assert!(checked_review(&broken, &remove, false, None).is_err());
+            assert!(broken.twin(original).is_none());
+            assert!(broken.without_copy(original).is_none());
+        }
+
+        let mut bytes = copied.as_report().to_vec();
+        bytes.copy_within(0x18d..0x1d3, 0x1d3);
+        bytes[0x1d5] = 0;
+        seal_report(&mut bytes);
+        let before = Settings::from_report(&bytes).unwrap();
+        assert_eq!(before.twin(original), Some(last));
+        let cleared = checked_review(&before, &remove, false, None).unwrap();
+        let recovered = EffectCopy::between(&cleared, &before).unwrap();
+        assert_eq!(recovered.changes(), copy_of(1, 8, 0, 30));
+        assert_eq!(recovered.apply(&cleared).unwrap(), before);
+    }
+
+    #[test]
+    fn service_copies_can_reverse_an_effect_copy_or_removal_but_json_keeps_the_current_effect() {
+        let target = Target {
+            serial: "demo".into(),
+            firmware: 1033,
+            profile: Some(1),
+            demo: true,
+        };
+        let empty = empty_last_slot();
+        let copied = checked_review(&empty, &copy_of(8, 1, 80, 10), false, None).unwrap();
+        let removed =
+            checked_review(&copied, &[change("rgbpx.led1.copy-of", 0)], false, None).unwrap();
+        for (current, previous) in [(&copied, &empty), (&removed, &copied)] {
+            let saved = target.backup(previous).unwrap();
+            let restore = target.restore(&saved, current).unwrap();
+            assert_eq!(restore.settings, *current);
+            assert!(restore.skipped > 0);
+            let undo = target.previous_slot(&saved, current).unwrap();
+            assert_eq!(undo, *previous);
+            let edits = EffectCopy::between(current, &undo).unwrap().changes();
+            assert_eq!(
+                checked_review(current, &edits, false, None).unwrap(),
+                *previous
+            );
+            let mut other = target.clone();
+            other.profile = Some(2);
+            assert!(other.previous_slot(&saved, current).is_none());
+            let mut changed = current.clone();
+            changed.set(Setting::LedBrightness, 42).unwrap();
+            assert!(target.previous_slot(&saved, &changed).is_none());
+        }
+    }
+
+    #[test]
+    fn a_recorded_scanner_copies_to_the_end_of_the_strip_and_back() {
+        let mut bytes = empty_last_slot().as_report().to_vec();
+        let scanner = &mut bytes[0x1d3..0x219];
+        scanner.fill(0);
+        scanner[..28].copy_from_slice(&[
+            0, 15, 15, 8, 0, 0, 255, 255, 15, 25, 0, 0, 3, 232, 1, 100, 0, 0, 3, 232, 1, 255, 0,
+            25, 0, 40, 0, 20,
+        ]);
+        scanner[46..].copy_from_slice(&[
+            0, 0, 0, 15, 3, 231, 255, 255, 0, 254, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0,
+            255, 255,
+        ]);
+        seal_report(&mut bytes);
+        let before = Settings::from_report(&bytes).unwrap();
+        let source = LedController::from_number(2).unwrap();
+        let target = LedController::from_number(8).unwrap();
+        assert_eq!(Lighting::of(&before.led(source)), Some(Lighting::Scanner));
+        let copy = EffectCopy::duplicate(&before, source, target).unwrap();
+        assert_eq!(copy.changes(), copy_of(8, 2, 15, 15));
+        let after = checked_review(&before, &copy_of(8, 2, 75, 15), false, None).unwrap();
+        bytes.copy_within(0x1d3..0x219, 0x377);
+        bytes[0x378] = 75;
+        seal_report(&mut bytes);
+        assert_eq!(after.as_report(), bytes);
+        let undo = EffectCopy::between(&after, &before).unwrap();
+        assert_eq!(
+            checked_review(&after, &undo.changes(), false, None).unwrap(),
+            before
+        );
+        assert!(checked_review(&before, &copy_of(8, 2, 76, 15), false, None).is_err());
+        assert!(EffectCopy::duplicate(&after, source, target).is_err());
+        let single = empty_last_slot();
+        let mut colour = single.as_report().to_vec();
+        colour[0x1d3..0x219].copy_from_slice(&SingleColour::empty_slot().to_bytes());
+        seal_report(&mut colour);
+        let colour = checked_review(
+            &Settings::from_report(&colour).unwrap(),
+            &[
+                change("rgbpx.led2.single-colour", 1),
+                change("rgbpx.led2.first-led", 0),
+                change("rgbpx.led2.led-count", 5),
+                change("rgbpx.led2.colour1.hue", 10),
+                change("rgbpx.led2.colour1.saturation", 255),
+                change("rgbpx.led2.colour1.value", 255),
+            ],
+            false,
+            None,
+        )
+        .unwrap();
+        assert!(EffectCopy::duplicate(&colour, source, target).is_err());
+        assert!(checked_review(&colour, &copy_of(8, 2, 0, 5), false, None).is_err());
     }
 
     #[test]
@@ -772,6 +1079,48 @@ mod tests {
                 "{field}"
             );
         }
+    }
+
+    #[test]
+    fn a_scanner_move_and_recolour_must_fit_together_and_undo_exactly() {
+        let mut bytes = rgbpx().as_report().to_vec();
+        let start = 0x1d3;
+        let slot = &mut bytes[start..start + 70];
+        slot.fill(0);
+        slot[..28].copy_from_slice(&[
+            0, 15, 15, 8, 0, 0, 255, 255, 15, 25, 0, 0, 3, 232, 1, 255, 0, 0, 3, 232, 1, 255, 0,
+            25, 0, 40, 0, 20,
+        ]);
+        slot[46..].as_chunks_mut::<4>().0.fill([0, 0, 255, 255]);
+        seal_report(&mut bytes);
+        let before = Settings::from_report(&bytes).unwrap();
+        let batch = [
+            change("rgbpx.led2.first-led", 88),
+            change("rgbpx.led2.speed", 15),
+            change("rgbpx.led2.led-count", 2),
+            change("rgbpx.led2.colour3.hue", 1021),
+        ];
+        assert!(checked(&before, &batch[..2], true).is_err());
+        let after = checked(&before, &batch, false).unwrap();
+        assert!(changes_animation(&before, &after));
+        assert_eq!(
+            checked(&after, &changes(&after, &before), false).unwrap(),
+            before
+        );
+        let target = Target {
+            serial: "00000-00001".into(),
+            firmware: 1028,
+            profile: Some(1),
+            demo: true,
+        };
+        let backup = target.backup(&after).unwrap();
+        assert_eq!(target.restore(&backup, &before).unwrap().settings, after);
+        bytes[start + 15] = 100;
+        seal_report(&mut bytes);
+        let different = Settings::from_report(&bytes).unwrap();
+        let restored = target.restore(&backup, &different).unwrap();
+        assert!(restored.skipped > 0);
+        assert_eq!(restored.settings, different);
     }
 
     #[test]
@@ -1048,5 +1397,72 @@ mod tests {
         ] {
             assert!(checked(&before, &changes, true).is_err());
         }
+    }
+
+    #[test]
+    fn an_automatic_curve_writes_one_fans_points_and_startup_and_checks_its_followers() {
+        let fan2 = Fan::from_number(2).unwrap();
+        let mut before = settings();
+        before.set(Setting::Mode(fan2), 2).unwrap();
+        before.set(Setting::StartupTemperature(fan2), 2300).unwrap();
+        for (i, point) in CurvePoint::all().enumerate() {
+            let at = i as i32;
+            before
+                .set(Setting::CurveTemperature(fan2, point), 2000 + 200 * at)
+                .unwrap();
+            before.set(Setting::CurvePower(fan2, point), 3000).unwrap();
+        }
+        before
+            .set(Setting::Mode(Fan::from_number(4).unwrap()), 4)
+            .unwrap();
+        let made = |low, high| -> Vec<SettingChange> {
+            made_curve(fan2, 2500, 4000, low, high, 0)
+                .unwrap()
+                .into_iter()
+                .map(|(setting, value)| change(&setting.to_string(), value))
+                .collect()
+        };
+
+        let review = preview(&before, &made(2000, 10_000)).unwrap();
+        assert!(!review.low);
+        assert_eq!(
+            review
+                .outputs
+                .iter()
+                .map(|f| f.number())
+                .collect::<Vec<_>>(),
+            [2, 4]
+        );
+        let after = checked(&before, &made(2000, 10_000), false).unwrap();
+        let channel = 0x37 + 0x55;
+        let mut expected = before.as_report().to_vec();
+        expected[channel + 0x12..channel + 0x14].copy_from_slice(&2650_i16.to_be_bytes());
+        for i in 0..16 {
+            let temperature = (2500 + 100 * i) as i16;
+            let power = (2000 + 8000 * i / 15) as u16;
+            let at = channel + 0x14 + 2 * i;
+            expected[at..at + 2].copy_from_slice(&temperature.to_be_bytes());
+            let at = channel + 0x34 + 2 * i;
+            expected[at..at + 2].copy_from_slice(&power.to_be_bytes());
+        }
+        seal_report(&mut expected);
+        assert_eq!(after.as_report(), expected);
+        assert_eq!(after.aquabus_address(), 29);
+        assert_eq!(
+            checked(&after, &changes(&after, &before), false).unwrap(),
+            before
+        );
+
+        assert!(preview(&before, &made(0, 10_000)).unwrap().low);
+        assert!(checked(&before, &made(0, 10_000), false).is_err());
+        let stopped = checked(&before, &made(0, 10_000), true).unwrap();
+        let startup = [change("fan2.startup-temperature", 2700)];
+        assert!(checked(&stopped, &startup, false).is_err());
+        assert_eq!(
+            checked(&stopped, &startup, true)
+                .unwrap()
+                .get(Setting::StartupTemperature(fan2)),
+            2700
+        );
     }
 }

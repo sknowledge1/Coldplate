@@ -4,7 +4,7 @@ use slint::ComponentHandle;
 
 use super::super::props::{
     button_row, colour_row, heading_row, icon_chosen, icon_row, marked_heading_row, note_row,
-    number_row, picker_row, switch_row, text_row, value_row,
+    number_row, picker_row, switch_row, text_row,
 };
 use super::super::{Awaiting, Controller, sync, sync_props};
 use super::deeds::{change_deeds, deed_rows};
@@ -43,6 +43,11 @@ impl Controller {
         sync(&self.play.profile_rows, rows);
         play.set_active_profile(i32::from(self.play.active_profile));
         play.set_profiles_automatic(profiles.automatic);
+        let notice = self
+            .play
+            .profile_status
+            .and_then(|status| status.notice(self.play.active_profile));
+        play.set_profile_status(notice.unwrap_or_default().into());
 
         let names: Vec<String> = profiles
             .profiles
@@ -170,17 +175,18 @@ impl Controller {
                         band,
                         release,
                     } => {
-                        let name = self
-                            .info(value)
-                            // i18n: stands where the value a condition looks at has not been chosen
-                            .map_or_else(|| tr("nothing yet"), |info| info.title.clone());
                         let signs: Vec<&str> =
                             Compare::ALL.iter().map(|test| test.sign()).collect();
                         let sign = Compare::ALL
                             .iter()
                             .position(|known| known == test)
                             .unwrap_or(0);
-                        rules.push(value_row(&key("value"), &inner(&tr("Data source")), &name));
+                        self.automation_source_rows(
+                            &mut rules,
+                            &key("value"),
+                            &inner(&tr("Data source")),
+                            value,
+                        );
                         rules.push(picker_row(
                             &key("test"),
                             // i18n: the label of how a value is compared: greater, less, equal
