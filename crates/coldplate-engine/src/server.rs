@@ -1889,7 +1889,7 @@ impl Service {
             self.hub.broadcast(&events);
         }
         if self.session.followed_aquaero().is_none()
-            && let Some(serial) = self.aquaero.serial().map(str::to_owned)
+            && let Some(serial) = self.aquaero.settled(Instant::now()).map(str::to_owned)
             && let Some(event) = self.session.stamp_aquaero(&serial)
         {
             self.hub.broadcast(&[event]);

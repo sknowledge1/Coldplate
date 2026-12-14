@@ -28,6 +28,7 @@ const READ_WAIT: Duration = Duration::from_millis(200);
 const STALE: Duration = Duration::from_secs(10);
 const FIRST_RETRY: Duration = Duration::from_secs(5);
 const LONGEST_RETRY: Duration = Duration::from_secs(300);
+pub(crate) const SETTLE: Duration = Duration::from_secs(30);
 
 #[derive(Debug)]
 struct Report {
@@ -338,6 +339,8 @@ pub struct Watch {
     missing: BTreeMap<String, State>,
     settings: Requests<SettingsRead>,
     remembered: Option<String>,
+    listed: BTreeSet<String>,
+    listed_since: Option<Instant>,
 }
 
 fn reachable(found: &hidraw::Found) -> bool {
@@ -584,7 +587,27 @@ impl Watch {
                 .get(&found.serial)
                 .is_some_and(|reader| reader.found == *found)
         });
+        let listed: BTreeSet<String> = self
+            .followed
+            .keys()
+            .chain(self.missing.keys())
+            .cloned()
+            .collect();
+        if self.listed_since.is_none() || listed != self.listed {
+            self.listed = listed;
+            self.listed_since = Some(Instant::now());
+        }
         changed || removed || previous.values().any(|f| !f.seen.is_empty())
+    }
+
+    pub(crate) fn settled(&self, now: Instant) -> Option<&str> {
+        let quiet = self
+            .listed_since
+            .is_some_and(|since| now.saturating_duration_since(since) >= SETTLE);
+        let reported = self.followed.values().all(|f| f.checked.is_some());
+        self.primary
+            .as_deref()
+            .filter(|_| quiet && reported && self.missing.is_empty())
     }
 
     pub fn check(&mut self, now: Instant) -> (bool, Vec<String>) {
@@ -711,5 +734,44 @@ mod tests {
         assert_eq!(watch.serial(), Some(lower.serial.as_str()));
         watch.look(&reversed, &[], false, remembered);
         assert_eq!(watch.serial(), None);
+    }
+
+    #[test]
+    fn the_lowest_aquaero_is_saved_only_after_every_unit_reported_and_the_list_held() {
+        let higher = unit("20000-00002", "1-1");
+        let lower = unit("10000-00001", "1-2");
+        let mut starting = lower.clone();
+        starting.node = None;
+        let report = |watch: &mut Watch| {
+            for reader in watch.followed.values_mut() {
+                reader.checked.get_or_insert_with(Instant::now);
+            }
+        };
+        let later = || Instant::now() + SETTLE;
+        let both = [higher.clone(), lower.clone()];
+
+        let mut watch = Watch::default();
+        let early = [higher.clone(), starting];
+        watch.look(&early, &early, true, None);
+        report(&mut watch);
+        assert_eq!(watch.serial(), Some(higher.serial.as_str()));
+        assert_eq!(watch.settled(later()), None);
+        watch.look(&both, &both, true, None);
+        assert_eq!(watch.serial(), Some(lower.serial.as_str()));
+        assert_eq!(watch.settled(later()), None);
+        report(&mut watch);
+        assert_eq!(watch.settled(Instant::now()), None);
+        assert_eq!(watch.settled(later()), Some(lower.serial.as_str()));
+
+        let mut watch = Watch::default();
+        watch.look(std::slice::from_ref(&lower), &[], true, None);
+        report(&mut watch);
+        watch.look(&both, &[], true, None);
+        assert_eq!(watch.serial(), Some(lower.serial.as_str()));
+        assert_eq!(watch.settled(later()), None);
+        report(&mut watch);
+        assert_eq!(watch.settled(later()), Some(lower.serial.as_str()));
+        watch.look(&both, &[], false, None);
+        assert_eq!(watch.settled(later()), None);
     }
 }

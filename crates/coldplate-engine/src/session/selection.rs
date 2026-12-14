@@ -562,7 +562,14 @@ impl Session {
             return None;
         }
         match self.store_aquaero(serial) {
-            Ok(()) => Some(self.service_event()),
+            Ok(()) => {
+                // i18n: a line of the event log; {0} is an aquaero's USB serial number
+                self.note(&trf(
+                    "Coldplate now follows aquaero {0} for readings, pages and edits that name no aquaero. Choose another under Device Details.",
+                    &[&serial],
+                ));
+                Some(self.service_event())
+            }
             Err(message) => {
                 if !std::mem::replace(&mut self.aquaero_unsaved, true) {
                     self.note(&message);

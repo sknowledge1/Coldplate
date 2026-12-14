@@ -3220,6 +3220,11 @@ msgstr ""
 msgid "Coldplate notification, {name}"
 msgstr ""
 
+#. a line of the event log; {0} is an aquaero's USB serial number
+#: crates/coldplate-engine/src/session/selection.rs
+msgid "Coldplate now follows aquaero {0} for readings, pages and edits that name no aquaero. Choose another under Device Details."
+msgstr ""
+
 #. a line of the event log; {0} is a device node such as /dev/hidraw3, {1} says why Coldplate sends the device nothing
 #: crates/coldplate-engine/src/session/connection.rs
 msgid "Coldplate only listens to the OCTO at {0}: {1}."
