@@ -495,10 +495,14 @@ pub(super) fn slot_summary(before: &Settings, after: &Settings, slot: Slot) -> S
         });
         lines.push(span(route));
     }
-    if matches!(slot, Slot::Duplicate { .. }) {
-        lines.push(tr(
+    match slot {
+        Slot::Duplicate { .. } => lines.push(tr(
             "The copy keeps all settings, including hidden ones. Overlapping effects may change the colours. Apply before moving the copy.",
-        ));
+        )),
+        Slot::Return { .. } => lines.push(tr(
+            "The controller comes back with every setting the backup holds for it, including hidden ones.",
+        )),
+        _ => {}
     }
     if !added.is_empty() {
         lines.push(tr("Coldplate assumes each controller lights 15 LEDs."));

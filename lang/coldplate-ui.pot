@@ -4464,6 +4464,7 @@ msgstr ""
 
 #. one part of a sound effect on an LED strip, numbered from 1
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 #: crates/coldplate-ui/src/controller/rgbpx/foreign.rs
 msgid "Effect {0}"
@@ -13192,6 +13193,11 @@ msgstr ""
 #. a line of the event log; {0} is a number of seconds
 #: crates/coldplate-engine/src/session.rs
 msgid "The computer woke up. Output actions that alert wait {0} s."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
+#: crates/coldplatectl/src/farbwerk360.rs
+msgid "The controller comes back with every setting the backup holds for it, including hidden ones."
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js

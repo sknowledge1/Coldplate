@@ -1007,6 +1007,13 @@ fn review_backup(
                             &[&led.number(), &range(&after, led)?]
                         )
                     )?;
+                    writeln!(
+                        text,
+                        "{}",
+                        tr(
+                            "The controller comes back with every setting the backup holds for it, including hidden ones."
+                        )
+                    )?;
                     overlaps(&mut text, &after, led)?;
                 }
                 text.push_str(&list_differences(&current.differences(&after)));
