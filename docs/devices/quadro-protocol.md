@@ -101,8 +101,7 @@ Ranges can overlap within [90 LEDs, manual §§5.8 and 11](https://aquacomputer.
 
 [A 1028 report](https://github.com/leoratte/aquacomputer-quadro-control/blob/1bfbe3d4400b329264bd6e1b6ca4ce6ddef4f41f/data/data-fan1-100.bin)
 and [a 1033 report](https://github.com/stefanriegel/aquacontrol/blob/428bcd7388c4c95f73bbfee78aaa73ea74a47eba/tests/fixtures/settings_live.bin)
-show the same two layouts. Adding and removing a single colour is inferred.
-Neither report shows a transition.
+show the same two layouts.
 
 | Bytes | Empty slot | Single colour |
 |---|---|---|
@@ -138,12 +137,35 @@ are inferred from [OCTO](octo-protocol.md#rgbpx), untested on QUADRO.
 | Curves at +10 and +16 | 0..1000 maps to 1..255, except +15 as above |
 | Unused parameter words and colours | Zero words and red (0, 255, 255). Invalid hues leave the whole slot read-only, including factory controller 5 with hue 2000. |
 
+#### Templates
+
+| Record | Source and use |
+|---|---|
+| Change | Seen: from the factory to the 1028 report, slot 1 went from rotating rainbow to single colour on the same LEDs. Its +3..69 then matched the single-colour layout; 46 of its 70 bytes were equal in both. Slot 7 went from a dormant record to the empty slot. No single step was observed. |
+| Writes | Assumed: an added or changed effect is a whole template below, keeping +0..2 on a change. Removal writes the empty slot. |
+| Single colour | 1028 report slot 1 |
+| Empty slot | 1028 report slot 7, and 1033 slots 3–6 |
+| Colour switch | 1033 report slot 1: input 1, 20..70 °C, thresholds 35 and 45 |
+| Rotating rainbow | Factory slot 1 |
+| Blinking | 1028 report slot 4, five colours |
+| Scanner | 1028 report slot 2 |
+| Colour sequence | 1028 report slot 3 |
+| Open | Animation templates on firmware other than 1028, and the switch on firmware other than 1033 |
+
 ### aquabus
 
 The aquaero controls outputs. QUADRO stores USB writes without acting
 on them (driver #113, CoolerControl #607, #142 output mismatch).
-With aquaero 4/5/6 on USB, `quadro set`, `restore --apply` and
+With aquaero 4/5/6 on USB, the window's settings reviews, `quadro set`, `restore --apply` and
 `quadro status` warn. Change `aquabus.address` alone between 28 and 29.
+
+| Live link | Rule |
+|---|---|
+| Seen | One unit at address 28, in #144 and #68: QUADRO fans 1–4 read the same as [aquaero fans 5–8](aquaero-protocol.md#devices-on-aquabus). |
+| Window | Links a QUADRO to an aquaero 5 or 6 whose fans 5–8 or 9–12 match its fans 1–4 in order for 5 readings. |
+| Match | At least one fan turning. Speeds within 10 rpm or 1 %, voltages within 0.1 V where both report one. Each QUADRO links once, and each group of aquaero fans once. |
+| Shown | The QUADRO **Fans** and **Aquabus** pages, its settings reviews and the aquaero's fan rows. Otherwise the **Aquabus** page says USB cannot tell. |
+| Open | Slots for address 29, a second QUADRO or an aquaero 4. No address-to-slot table. |
 
 ## Names report `0x08`
 
@@ -167,10 +189,12 @@ Read exactly two base64 items under `Data`. Check both IDs, structures and check
 |---|---|
 | `settings` | 961-byte `0x03` report followed by 52 zero bytes |
 | `flash` | 1013-byte `0x08` names report |
+| First byte 0 | Read as the report ID before the checks. A guard: [OCTO exports](octo-protocol.md#backup-files) began with 0 or the ID. No QUADRO export seen |
+| Byte `0x3BD` | Compared with the current settings for equality only. A difference warns of another profile. Meaning unverified |
 
-Show the numeric `DataVersion` if present. Its meaning, the outer `Hash`
-and the backup profile are unverified. Only compare shared settings and the
-address. Count other differing settings bytes. Never apply XML or use it for undo.
+Show the numeric `DataVersion` if present. Its meaning and the outer `Hash`
+are unverified. Only compare shared settings and the address. Count other
+differing settings bytes. Never apply XML or use it for undo.
 
 ## Saving
 
@@ -181,9 +205,9 @@ See [selection and service use](../user-guide.md#the-command-line).
 | Review | Warn writes untested. [Service](../architecture.md) checks both serials, firmware, power-up count, available profile and unchanged reviewed report. |
 | Window, `set`, `restore --apply` | Reject loops, reversed limits, targets or curves without sources and non-increasing curve temperatures on affected outputs. Edited LED ranges must fit. |
 | Pump risk | Any output could drive a pump. Minimum, maximum, fallback, preset or curve below 20%, or disabling hold minimum, needs `--force`. Check activated settings on mode changes and active users of calibrated inputs. Window asks for every affected output including followers. Apply to changed restore values too. |
-| Add, duplicate or remove | Service protocol 46. Change one slot alone. A duplicate adds the original range and raw HSV to an empty slot. Check the [70-byte layouts](#rgbpx) on both sides. Retain names and slot order. Undo requires the exact inverse on the same device, firmware and profile. |
+| Add, change, duplicate or remove | Service protocol 46. Change one slot alone. A duplicate adds the original range and raw HSV to an empty slot. A current service also adds a [template](#templates), changes a recognised effect on the same LEDs and removes a unique one. Check the [70-byte layouts](#rgbpx) on both sides. Retain names and slot order. Undo uses the exact inverse, or the service's kept report when it differs only in that slot. Both need the same device, firmware and profile. |
 | Automatic curve | The Windows software generates curves from start and end points ([manual §10.3](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/QUADRO_english.pdf)). **Automatic Setup** and `quadro curve` write all 16 points and startup with the [OCTO generator](octo-protocol.md#automatic-curves). Reject rounded endpoints over 110 °C. Matching values and restart behaviour on QUADRO are unverified. |
-| Copy an effect | Service protocol 49. Copy a recognised switch or animation into an empty slot. Only the first LED and count may differ from the source. Removal needs a matching record with a valid range for undo. Hardware copies remain untested. |
+| Copy an effect | Service protocol 49. Copy a recognised switch or animation into an empty slot. Only the first LED and count may differ from the source. Older services remove only an effect with a matching record. Hardware copies remain untested. |
 | JSON restore | Check device, firmware, profile, demo flag and checksum. Only known fields, preserve address. RGBpx needs matching layouts. Check source units, limits and threshold count on switches. Match flags, curves and colour count on animated effects. |
 | Raw restore | Preserve address unless `--file-address`. Same move limits, all other non-checksum bytes identical for moves. List both values for each unknown difference. Apply requires `--unknown-bytes` unless [dump matches](../user-guide.md#the-command-line). |
 | Either restore | Reject out-of-range pulses, corrections and offsets unless already present. |

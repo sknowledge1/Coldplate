@@ -700,9 +700,16 @@ export component QuadroSetup inherits VerticalLayout {
                 color: Theme.warning;
                 text: @tr("Changing the address can interrupt cooling control by an aquaero. Check the wiring, bus addresses and dependent controls before saving.");
             }
-            Label {
+            if App.quadro-aquabus-link == "": Label {
                 text: @tr("USB cannot tell which devices share the bus, which addresses are free, which aquaero slot matches this QUADRO or who controls its outputs.");
             }
+            if App.quadro-aquabus-link != "": Label {
+                text: @tr("USB cannot tell which devices share the bus or which addresses are free.");
+            }
+        }
+        if (root.aquabus || root.fans) && App.fan-setups.length > 0 && App.quadro-aquabus-link != "": Label {
+            color: Theme.warning;
+            text: App.quadro-aquabus-link;
         }
         if App.channel-error != "": Label { text: App.channel-error; color: Theme.warning; }
         if root.fans && App.fan-setups.length > 0: VerticalLayout {

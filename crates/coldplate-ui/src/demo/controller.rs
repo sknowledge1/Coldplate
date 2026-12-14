@@ -195,6 +195,8 @@ pub(super) struct Quadro {
     saved: Settings,
     names: Names,
     names_read: Option<u32>,
+    undo: Option<(Settings, Settings)>,
+    undo_names: Option<(Names, Names)>,
     targets: [TargetController; Fan::COUNT],
     running: [bool; Fan::COUNT],
     sent: Option<(u64, coldplate_proto::quadro::SoftwareValues)>,
@@ -209,6 +211,8 @@ impl Quadro {
             saved: initial(index),
             names: initial_names(index),
             names_read: None,
+            undo: None,
+            undo_names: None,
             targets: Default::default(),
             running: [true; Fan::COUNT],
             sent: None,
@@ -238,13 +242,21 @@ impl Quadro {
                 ));
             }
             self.names_read = None;
-            let after = coldplate_ipc::quadro::checked_review(
+            let kept = self
+                .undo
+                .as_ref()
+                .filter(|(_, after)| *after == self.saved)
+                .map(|(before, _)| before);
+            let after = coldplate_ipc::quadro::checked_against(
                 &self.saved,
                 changes,
                 *allow_low,
                 *aquabus_review,
+                kept,
             )?;
-            self.saved = Settings::from_report(after.as_report()).map_err(|e| e.to_string())?;
+            let after = Settings::from_report(after.as_report()).map_err(|e| e.to_string())?;
+            let before = std::mem::replace(&mut self.saved, after.clone());
+            self.undo = Some((before, after));
         }
         self.read = Some(query);
         Ok(hex::encode(self.saved.as_report()))
@@ -257,10 +269,22 @@ impl Quadro {
             }
             self.read = None;
             let after = coldplate_ipc::quadro::renamed(&self.names, changes)?;
-            self.names = Names::from_report(after.as_report()).map_err(|e| e.to_string())?;
+            let after = Names::from_report(after.as_report()).map_err(|e| e.to_string())?;
+            let before = std::mem::replace(&mut self.names, after.clone());
+            self.undo_names = Some((before, after));
         }
         self.names_read = Some(query);
         Ok(hex::encode(self.names.as_report()))
+    }
+
+    pub fn previous(&self) -> Option<String> {
+        let (before, after) = self.undo.as_ref()?;
+        (*after == self.saved).then(|| hex::encode(before.as_report()))
+    }
+
+    pub fn previous_names(&self) -> Option<String> {
+        let (before, after) = self.undo_names.as_ref()?;
+        (*after == self.names).then(|| hex::encode(before.as_report()))
     }
 
     fn output(&mut self, fan: Fan, status: &Status) -> Option<i32> {
@@ -397,5 +421,17 @@ impl Quadro {
             };
         }
         status
+    }
+}
+
+pub fn on_aquabus(status: &mut Status, fans: &[Option<coldplate_proto::aquaero::FanReading>]) {
+    for (fan, reading) in status.fans.iter_mut().zip(fans) {
+        if let Some(reading) = reading {
+            fan.rpm = reading.rpm;
+            fan.power_centipercent = reading.power_centipercent;
+            fan.voltage_centivolts = reading.voltage_centivolts;
+            fan.current_milliamps = reading.current_milliamps;
+            fan.power_centiwatts = reading.power_centiwatts;
+        }
     }
 }

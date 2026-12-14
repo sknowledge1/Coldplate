@@ -255,3 +255,4 @@ The aquaero listed QUADRO 1 at 50..53.
 | Temperatures 1–4 → 9–12 | First two missing on both, others within 0.14 °C |
 | Flow 1 → 3 (`0xFD`) | Both zero |
 | Fans 1–4 → 5–8 | Same rpm, output and voltage. Current and power within 3 mA and 0.04 W. Slots 5–7 held `0059`, 8 held `0041`, 9–12 held `FFFF`. |
+| Fans 1–4 → 5–8, #68 | Same rpm in all 10 concurrent samples over about 10 s, two fans turning. The QUADRO reported address 28. |

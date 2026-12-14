@@ -10,6 +10,7 @@ mod rgbpx;
 mod setting;
 mod settings;
 mod status;
+mod templates;
 
 use std::fmt;
 
@@ -19,6 +20,7 @@ pub use rgbpx::{LedField, Lighting, SingleColour};
 pub use setting::{Kind, ParseSettingError, Setting};
 pub use settings::{Difference, Settings, SettingsError, ValueError};
 pub use status::{FanStatus, Status};
+pub use templates::Template;
 
 pub use crate::octo::{
     Coolant, CurvePoint, FlowSensorChoice, FlowSensorType, MAX_NAME_LEN, NameError, ParseError,

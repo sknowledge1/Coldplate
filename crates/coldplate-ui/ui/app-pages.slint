@@ -1223,10 +1223,17 @@ component FanRow inherits HorizontalLayout {
     in property <bool> quadro;
     in property <bool> scaled;
     min-height: 22px;
-    Label {
+    VerticalLayout {
         width: 16%;
-        text: root.readings.name;
-        font-weight: 600;
+        alignment: center;
+        Label {
+            text: root.readings.name;
+            font-weight: 600;
+        }
+        if root.readings.link != "": Label {
+            text: root.readings.link;
+            color: Theme.text-dim;
+        }
     }
     if root.scaled: Label {
         width: 12%;
@@ -1324,6 +1331,7 @@ export component OtherDevicePage inherits Rectangle {
                         number: 0,
                         speed-scale: { key: "", automatic: false, peak: 0, top: 0 },
                         name: "",
+                        link: "",
                         speed: @tr("Speed"),
                         controller: @tr("Controller"),
                         output: root.device.quadro ? @tr("Fan Output") : @tr("Output"),
