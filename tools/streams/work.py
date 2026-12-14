@@ -1,0 +1,173 @@
+import argparse
+import fcntl
+import graphlib
+import importlib.util
+import json
+import os
+import re
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+AREAS = json.loads((HERE / "areas.json").read_text())
+KEY = re.compile(r"[a-z0-9][a-z0-9._-]*")
+LISTS = ("paths", "requires", "blockers", "missing", "acceptance")
+TEXT = ("title", "knowledge", "simulation", "hardware", "implementation")
+
+
+def require(condition, reason):
+    if not condition:
+        raise ValueError(reason)
+
+
+def capacity():
+    sys.path.insert(0, str(HERE.parent))
+    spec = importlib.util.spec_from_file_location("slots", HERE.parent / "cargo-slots.py")
+    slots = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(slots)
+    cpus = {f"cpu{number}" for number in os.sched_getaffinity(0)}
+    before = slots.cpu_times(cpus)
+    time.sleep(0.25)
+    idle = slots.idle_cpus(before, slots.cpu_times(cpus))
+    available, _ = slots.memory()
+    return slots.capacity(available, idle, len(cpus),
+                          slots.setting("COLDPLATE_CARGO_RESERVE_GIB", 8, 0) * slots.KIB_PER_GIB,
+                          slots.setting("COLDPLATE_CARGO_BUILD_GIB", 6, 1) * slots.KIB_PER_GIB,
+                          slots.setting("COLDPLATE_CARGO_MAX_SLOTS", len(cpus), 1))
+
+
+def index(tasks):
+    records = {}
+    for task in tasks:
+        key = task["id"]
+        require(KEY.fullmatch(key) and key not in records, f"bad or repeated id {key}")
+        require(task["stream"] in AREAS, f"{key}: unknown stream")
+        require(task["status"] in ("open", "active", "done", "excluded"), f"{key}: bad status")
+        require(type(task["value"]) is int and 1 <= task["value"] <= 100, f"{key}: bad value")
+        for field in TEXT:
+            require(isinstance(task[field], str) and task[field].strip(), f"{key}: missing {field}")
+        for field in LISTS:
+            items = task[field]
+            require(isinstance(items, list) and all(isinstance(x, str) and x.strip() for x in items),
+                    f"{key}: bad {field}")
+        require(task["acceptance"] and task["paths"], f"{key}: supply acceptance and paths")
+        for path in task["paths"]:
+            require(not path.startswith("/") and ".." not in Path(path).parts
+                    and str(Path(path)) == path.rstrip("/") and path != ".", f"{key}: bad path {path}")
+        require(task["status"] != "excluded" or not task["requires"], f"{key}: excluded prerequisite")
+        records[key] = task
+    for key, task in records.items():
+        require(set(task["requires"]) <= records.keys(), f"{key}: missing prerequisite")
+    tuple(graphlib.TopologicalSorter({k: t["requires"] for k, t in records.items()}).static_order())
+    return records
+
+
+def overlap(first, second):
+    return any(a == b or a in b.parents or b in a.parents
+               for a in map(Path, first) for b in map(Path, second))
+
+
+def schedule(records, previous, slots, owners=None):
+    claims = dict(previous.get("claims", {}))
+    active = [t for t in records.values() if t["status"] == "active"]
+    for key, claim in claims.items():
+        require(key in records and claim["task"] == records[key], f"release stale assignment {key}")
+        require(all(records[d]["status"] == "done" for d in records[key]["requires"]),
+                f"release assignment with changed prerequisites {key}")
+        active.append(records[key])
+    needed = {}
+    ready = []
+    blocked = {}
+    for key, task in records.items():
+        if task["status"] != "open":
+            continue
+        waiting = [k for k in task["requires"] if records[k]["status"] != "done"]
+        if waiting or task["blockers"]:
+            blocked[key] = {"requires": waiting, "blockers": task["blockers"]}
+            if len(waiting) == 1 and not task["blockers"]:
+                target = waiting[0]
+                needed[target] = needed.get(target, 0) + 1
+        elif key not in claims:
+            ready.append(key)
+    ready.sort(key=lambda k: (-records[k]["value"], -needed.get(k, 0), k))
+    free = max(0, slots - len(active))
+    selected = []
+    busy = {entry["owner"] for entry in claims.values()}
+    for key in ready:
+        if len(selected) >= free:
+            break
+        task = records[key]
+        stream = task["stream"]
+        if owners is not None and (stream not in owners or owners[stream] in busy):
+            continue
+        if any(t["stream"] == stream or overlap(task["paths"], t["paths"]) for t in active):
+            continue
+        selected.append(key)
+        active.append(task)
+        if owners is not None:
+            claims[key] = {"owner": owners[stream], "task": task}
+            busy.add(owners[stream])
+    old = previous.get("blocked", {})
+    newly = [k for k in ready if k in old]
+    if owners is not None:
+        ready = [key for key in ready if key not in claims]
+    return {"ready": ready, "blocked": blocked, "newly_unblocked": newly,
+            "capacity": slots, "selected": selected, "claims": claims}
+
+
+def save(path, data):
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as out:
+        json.dump(data, out, indent=2, ensure_ascii=False)
+        out.write("\n")
+    os.replace(out.name, path)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Rank work and reserve independent assignments.")
+    parser.add_argument("graph", type=Path)
+    parser.add_argument("--slots", type=int)
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--assign", nargs="+", metavar="STREAM=OWNER")
+    actions.add_argument("--release", metavar="TASK")
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args()
+    path = args.graph.with_suffix(".queue.json")
+    require(path != args.graph, "bad graph path")
+    with path.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        records = index(json.loads(args.graph.read_text())["tasks"])
+        previous = json.loads(path.read_text()) if path.exists() else {}
+        if args.release:
+            del previous["claims"][args.release]
+            save(path, previous)
+        owners = None
+        if args.assign:
+            owners = {}
+            for pair in args.assign:
+                stream, _, owner = pair.partition("=")
+                require(stream in AREAS and stream not in owners and owner.strip(), pair)
+                owners[stream] = owner
+        slots = capacity()
+        if args.slots is not None:
+            require(args.slots >= 0, "negative slots")
+            slots = min(slots, args.slots)
+        result = schedule(records, previous, slots, owners)
+        save(path, result)
+    if args.json:
+        print(json.dumps(result, indent=2))
+    else:
+        print(f"{len(records)} tasks, {len(result['ready'])} ready, {len(result['blocked'])} blocked")
+        for name in ("newly_unblocked", "selected"):
+            for key in result[name]:
+                print(name, key, records[key]["stream"], records[key]["title"])
+        for key, claim in result["claims"].items():
+            print("assigned", key, claim["owner"])
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, KeyError, ValueError, TypeError) as error:
+        sys.exit(f"work: {error}")
