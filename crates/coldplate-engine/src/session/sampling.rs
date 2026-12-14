@@ -166,6 +166,7 @@ impl Session {
 
         self.reading = (status.clone(), host.clone());
         let mut events = watched;
+        events.extend(self.tell_reset_preview());
         events.extend(self.retry_octo(now));
         events.extend(self.deliveries());
         if exports_changed {
@@ -477,6 +478,9 @@ impl Session {
                 self.overrides_now(&read)
             };
             let held = status.overrides();
+            if self.overrides_unseen == Some(held) {
+                self.overrides_unseen = None;
+            }
             let firmware = self
                 .device
                 .as_ref()
@@ -495,6 +499,7 @@ impl Session {
                     reason = "overrides, sent when they differ from what the OCTO holds"
                 )]
                 port.send_overrides(&wanted)?;
+                self.overrides_unseen = Some(wanted);
             }
         }
         Ok(())

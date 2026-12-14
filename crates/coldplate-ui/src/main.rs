@@ -190,6 +190,13 @@ struct Cli {
     demo_octo_replacement: bool,
     #[arg(
         long,
+        requires = "demo",
+        conflicts_with_all = ["demo_problem", "demo_octo_replacement"],
+        hide = true
+    )]
+    demo_second_octo: bool,
+    #[arg(
+        long,
         value_name = "STATE",
         requires = "demo",
         help = "With --demo, try --demo-aquaero shared-curve --page controllers --other 2 for two fans on one curve, or --demo-aquaero shared-target --page targets --other 2 for a shared PID controller"
@@ -948,6 +955,7 @@ fn main() -> Result<(), slint::PlatformError> {
             cli.demo_problem.map(DemoProblem::kind),
             demo::Controllers {
                 octo_replacement: cli.demo_octo_replacement,
+                second_octo: cli.demo_second_octo,
                 aquaero: cli.demo_aquaero,
                 quadros: cli.demo_quadros.unwrap_or(1),
             },
