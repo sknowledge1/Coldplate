@@ -62,6 +62,53 @@ impl Session {
         Ok(())
     }
 
+    pub(crate) fn instance_folders(&self, serial: &str) -> Option<coldplate_ipc::folders::Folders> {
+        self.folders.octo_instance(serial)
+    }
+
+    pub(crate) fn show_instances(&mut self, serials: Vec<String>) -> Option<Event> {
+        if self.octo_choice.separate == serials {
+            return None;
+        }
+        self.octo_choice.separate = serials;
+        Some(self.service_event())
+    }
+
+    pub(crate) fn separate_recovery(&self, serial: &str) -> bool {
+        let Some(folders) = self.instance_folders(serial) else {
+            return false;
+        };
+        if folders.root.join("enabled").is_file() {
+            return true;
+        }
+        let state = State::load(Some(folders.state));
+        state.holds_settings() || state.stored.alarms_off.contains_key(serial)
+    }
+
+    pub(crate) fn can_open_separately(&self, serial: &str) -> Result<(), String> {
+        parse_serial(serial)?;
+        let choice = &self.octo_choice;
+        if choice.fixed
+            || choice.needs_choice
+            || self.octo_retry.is_some()
+            || choice
+                .selected
+                .as_deref()
+                .is_none_or(|selected| selected == serial)
+        {
+            return Err(tr("Choose a different primary OCTO first."));
+        }
+        if self.parked_saves.contains_key(serial)
+            || self.held_saves.contains(serial)
+            || self.state.stored.alarms_off.contains_key(serial)
+        {
+            return Err(tr(
+                "Finish the pending save or alarm recovery on this OCTO first.",
+            ));
+        }
+        Ok(())
+    }
+
     pub(crate) fn octo_choice(&self) -> &OctoChoice {
         &self.octo_choice
     }

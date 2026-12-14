@@ -1,0 +1,182 @@
+import { Theme } from "theme.slint";
+import { Button, NumberField, SelectableText, Toggle } from "widgets.slint";
+import { MeterAlarm } from "state.slint";
+
+component Label inherits SelectableText {
+    font-size: 12px;
+    color: Theme.text;
+    vertical-alignment: center;
+    wrap: word-wrap;
+}
+
+export component AlarmMark inherits Rectangle {
+    in property <int> state;
+    width: 14px;
+    height: 14px;
+    border-radius: root.state == 1 ? 7px : 0px;
+    background: root.state == 2 ? Theme.alarm-now : Theme.alarm-earlier;
+}
+
+export component AlarmRow inherits Rectangle {
+    in property <string> name;
+    in property <string> value;
+    in property <string> second-value;
+    in property <int> state;
+    in property <bool> forgettable;
+    callback forget();
+    height: 62px;
+    border-radius: 3px;
+    border-width: 1px;
+    border-color: Theme.frame;
+    accessible-role: groupbox;
+    accessible-label: root.second-value == "" ? "\{root.name}: \{root.value}" : "\{root.name}: \{root.value}, \{root.second-value}";
+    accessible-description: root.state == 2 ? @tr("raised now") : root.state == 1 ? @tr("raised earlier, since the device was switched on") : "";
+
+    SelectableText {
+        x: 10px;
+        y: 8px;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        text: root.name;
+        font-size: 12px;
+        color: Theme.text;
+        accessible-role: none;
+    }
+
+    SelectableText {
+        x: 240px;
+        y: 8px;
+        width: 70px;
+        height: self.preferred-height;
+        text: root.value;
+        font-size: 12px;
+        color: Theme.text;
+        horizontal-alignment: right;
+        accessible-role: none;
+    }
+
+    SelectableText {
+        x: 330px;
+        y: 8px;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        text: root.second-value;
+        font-size: 12px;
+        color: Theme.text;
+        accessible-role: none;
+    }
+
+    if root.state > 0: AlarmMark {
+        x: 200px;
+        y: 9px;
+        state: root.state;
+    }
+
+    if root.forgettable: Button {
+        x: parent.width - self.width - 10px;
+        y: 4px;
+        // i18n: a button beside an alarm raised earlier: switch it off for a moment so the device forgets the mark
+        text: @tr("Forget");
+        clicked => {
+            root.forget();
+        }
+    }
+
+    HorizontalLayout {
+        x: 10px;
+        y: 31px;
+        height: 25px;
+        width: parent.width - 20px;
+        alignment: start;
+        spacing: 20px;
+        @children
+    }
+}
+
+export component AlarmLimit inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> unit;
+    in property <bool> show-label: true;
+    in property <bool> enabled: true;
+    in property <int> scope;
+    in property <int> value;
+    in property <int> scale;
+    in property <int> decimals;
+    in property <int> minimum;
+    in property <int> maximum;
+    in property <length> field-width: 60px;
+    callback edited(int);
+    spacing: root.show-label ? 20px : 5px;
+    if root.show-label: Label { text: root.label; }
+    NumberField {
+        width: root.field-width;
+        label: root.label;
+        unit: root.unit;
+        enabled: root.enabled;
+        scope: root.scope;
+        value: root.value;
+        scale: root.scale;
+        decimals: root.decimals;
+        minimum: root.minimum;
+        maximum: root.maximum;
+        refuse-outside: true;
+        edited(value) => { root.edited(value); }
+    }
+    Label { text: root.unit; }
+}
+
+export component AlarmTable inherits VerticalLayout {
+    in property <[MeterAlarm]> alarms;
+    in property <int> session;
+    callback edit(string, string);
+    in property <bool> enabled;
+    spacing: 8px;
+    HorizontalLayout {
+        spacing: 6px;
+        Label { horizontal-stretch: 1; text: @tr("Alarm"); font-weight: 600; }
+        Label { width: 94px; text: @tr("Last reading"); font-weight: 600; }
+        Label { width: 54px; text: @tr("Trigger"); font-weight: 600; }
+        Label { width: 134px; text: @tr("Limit"); font-weight: 600; }
+        Label { width: 75px; text: @tr("Alarm flag"); font-weight: 600; }
+    }
+    for row in root.alarms: HorizontalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            alignment: start;
+            Toggle {
+                text: row.enabled.label;
+                on: row.enabled.on;
+                enabled: root.enabled;
+                toggled(on) => { root.edit(row.enabled.key, on ? "1" : "0"); }
+            }
+        }
+        Label { width: 94px; text: row.reading; }
+        Label { width: 54px; text: row.trigger; }
+        if row.limit.kind == 1: AlarmLimit {
+            width: 134px;
+            field-width: 102px;
+            show-label: false;
+            label: row.limit.label;
+            unit: row.unit;
+            enabled: root.enabled;
+            scope: root.session;
+            value: row.limit.number;
+            scale: row.limit.scale;
+            decimals: row.limit.decimals;
+            minimum: row.limit.minimum;
+            maximum: row.limit.maximum;
+            edited(raw) => { root.edit(row.limit.key, "\{raw}"); }
+        }
+        if row.limit.kind != 1: Label { width: 134px; text: row.limit.label; }
+        Label {
+            width: 75px;
+            text: row.reported ? @tr("Reported") : "—";
+            color: row.reported ? Theme.warning : Theme.text-dim;
+        }
+    }
+    Label {
+        text: @tr("Read Again refreshes these readings and flags. A flag may refer to an earlier alarm.");
+        color: Theme.text-dim;
+    }
+}

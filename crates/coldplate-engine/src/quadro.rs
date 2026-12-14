@@ -19,6 +19,7 @@ use coldplate_proto::quadro::{
 use coldplate_proto::versions::{self, Look};
 
 use crate::readings::{FanPart, Slot, Source, SpeedInput, serial_id};
+use crate::reviews::Reviews;
 
 const STALE: Duration = Duration::from_secs(10);
 
@@ -199,8 +200,7 @@ struct Reader {
     new_status: bool,
     problem: String,
     listed: bool,
-    connection: Arc<()>,
-    reviews: BTreeMap<(u64, Kind), (u32, Report, Option<Report>)>,
+    reviews: Reviews<Answer, Kind>,
 }
 
 impl Reader {
@@ -215,16 +215,14 @@ impl Reader {
             new_status: false,
             problem: tr("Waiting for the first QUADRO status report."),
             listed: false,
-            connection: Arc::default(),
-            reviews: BTreeMap::new(),
+            reviews: Reviews::default(),
         }
     }
 
     fn invalidate(&mut self) {
         self.feed = None;
         self.feed_problem.clear();
-        self.connection = Arc::default();
-        self.reviews.clear();
+        self.reviews = Reviews::default();
     }
 
     fn target(&self) -> Option<Target> {
@@ -409,7 +407,7 @@ impl Watch {
             }
             let mut reader = previous
                 .remove(serial)
-                .filter(|reader| reader.found.hid == found.hid && reader.found.node == found.node)
+                .filter(|reader| reader.found == *found)
                 .unwrap_or_else(|| Reader::new(found));
             reader.open();
             self.readers.insert(serial.clone(), reader);
@@ -491,7 +489,7 @@ impl Watch {
             return Err(tr("Wait for live readings from this QUADRO and try again."));
         };
         let status = reader.status.as_ref().ok_or_else(write::changed)?;
-        let connection = Arc::downgrade(&reader.connection);
+        let connection = reader.reviews.connection();
         let writing = read.is_some();
         if let Some(job) = self.jobs.get_mut(serial) {
             if job.writing || writing || !job.connection.ptr_eq(&connection) {
@@ -505,14 +503,14 @@ impl Watch {
                 &mut job.waiting
             };
             clients.insert(client, query);
-            reader.reviews.remove(&(client, kind));
+            reader.reviews.take(client, kind);
             return Ok(());
         }
-        let review = reader.reviews.remove(&(client, kind));
         let undo = (folder.to_owned(), Target::from_status(status));
         let worker = if let Some(read) = read {
-            let (_, before, previous) = review
-                .filter(|(q, ..)| *q == read)
+            let (_, (before, previous)) = reader
+                .reviews
+                .approved(client, kind, read)
                 .ok_or_else(write::changed)?;
             let after = before.edit(request, previous.as_ref())?;
             let found = reader.found.clone();
@@ -527,6 +525,7 @@ impl Watch {
             })
             .map_err(|error| crate::threads::problem(&error))?
         } else {
+            reader.reviews.take(client, kind);
             kind.read(reader.hid.clone().ok_or_else(write::changed)?, undo.clone())?
         };
         self.jobs.insert(
@@ -545,12 +544,18 @@ impl Watch {
     }
 
     pub fn left(&mut self, client: u64) {
-        for job in self.jobs.values_mut() {
-            job.clients.remove(&client);
+        for (serial, job) in &mut self.jobs {
+            if job.clients.remove(&client).is_some()
+                && job.writing
+                && let Some(reader) = self.readers.get_mut(serial)
+                && job.connection.ptr_eq(&reader.reviews.connection())
+            {
+                reader.reviews = Reviews::default();
+            }
             job.waiting.remove(&client);
         }
         for reader in self.readers.values_mut() {
-            reader.reviews.retain(|(id, _), _| *id != client);
+            reader.reviews.left(client);
         }
     }
 
@@ -575,7 +580,7 @@ impl Watch {
                 }
             };
             let mut reader = self.readers.get_mut(&serial).filter(|r| {
-                job.connection.ptr_eq(&Arc::downgrade(&r.connection)) && r.last.elapsed() <= STALE
+                job.connection.ptr_eq(&r.reviews.connection()) && r.last.elapsed() <= STALE
             });
             let result = if reader.is_some() {
                 job.worker.join().unwrap_or_else(|_| Err(failed()))
@@ -595,7 +600,7 @@ impl Watch {
                 if let (Some(reader), Ok((data, kept))) = (&mut reader, &result) {
                     reader
                         .reviews
-                        .insert((client, job.kind), (query, data.clone(), kept.clone()));
+                        .remember(client, job.kind, query, (data.clone(), kept.clone()));
                 }
                 answers.push((
                     client,

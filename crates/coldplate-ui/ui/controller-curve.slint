@@ -1,0 +1,163 @@
+import { App, ChartData, FanInput, FanSetup } from "state.slint";
+import { AreaChart, NumberField, Units } from "widgets.slint";
+import { Theme } from "theme.slint";
+import { FanValue } from "controller-controls.slint";
+import { Note } from "device-readings.slint";
+
+export component Curve inherits HorizontalLayout {
+    in property <FanSetup> setup;
+    in property <FanInput> reading;
+    in property <bool> editing;
+    callback edited(string, int);
+    in-out property <int> selected;
+    property <int> left-edge;
+    property <int> right-edge;
+    height: 190px;
+    spacing: 18px;
+
+    if root.setup.points.length > 0: Rectangle {
+        horizontal-stretch: 1;
+        plot := Rectangle {
+            x: 48px;
+            width: parent.width - self.x - 10px;
+            y: 10px;
+            height: parent.height - 36px;
+            background: Theme.field;
+
+            for power in [0, 25, 50, 75, 100]: Rectangle {
+                height: 1px;
+                y: (1 - power / 100) * parent.height;
+                background: Theme.grid;
+                Text {
+                    x: -48px;
+                    y: -10px;
+                    height: 20px;
+                    width: 40px;
+                    color: Theme.text-dim;
+                    text: "\{power} %";
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+            }
+            AreaChart {
+                property <ChartData> data: App.setup-chart(root.setup.points, plot.width / 1px, plot.height / 1px);
+                label: root.setup.fan.pump ? @tr("Pump curve by source temperature") : @tr("Fan curve: controller output over the temperature of the source");
+                area: self.data.area;
+                line: self.data.line;
+                made-width: self.data.width;
+                made-height: self.data.height;
+            }
+            if root.reading.present && root.reading.source != 4 && root.setup.low < root.setup.high
+                && root.reading.value >= root.setup.low && root.reading.value <= root.setup.high: Rectangle {
+                x: (root.reading.value - root.setup.low) * parent.width / (root.setup.high - root.setup.low) - self.width / 2;
+                width: 2px;
+                background: Theme.text;
+                Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: -3px;
+                    width: 8px;
+                    height: 8px;
+                    background: Theme.text;
+                    border-radius: 4px;
+                }
+            }
+            for point[i] in root.setup.points: Rectangle {
+                property <bool> chosen: root.editing && root.selected == i;
+                visible: point.y >= 0 && point.y <= 1;
+                x: point.x * parent.width - self.width / 2;
+                y: point.y * parent.height - self.height / 2;
+                width: self.chosen ? 12px : 7px;
+                height: self.width;
+                border-radius: self.width / 2;
+                background: self.chosen ? Theme.line2 : Theme.accent-line;
+            }
+            if root.editing: TouchArea {
+                pointer-event(event) => {
+                    if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                        root.left-edge = root.setup.low;
+                        root.right-edge = root.setup.high;
+                        root.selected = App.nearest-setup-point(root.setup.points, self.mouse-x / self.width, self.mouse-y / self.height);
+                    }
+                }
+                moved => {
+                    if self.pressed {
+                        let x = Math.round(root.left-edge + (root.right-edge - root.left-edge) * Math.clamp(self.mouse-x / self.width, 0, 1));
+                        let y = Math.round(10000 * (1 - Math.clamp(self.mouse-y / self.height, 0, 1)));
+                        let low = root.selected == 0 ? -5000 : root.setup.temperatures[root.selected - 1] + 1;
+                        let high = root.selected == 15 ? 15000 : root.setup.temperatures[root.selected + 1] - 1;
+                        if low <= high {
+                            root.edited("curve\{root.selected + 1}.temperature", Math.clamp(x, low, high));
+                        }
+                        root.edited("curve\{root.selected + 1}.power", y);
+                    }
+                }
+            }
+            Text {
+                y: parent.height + 6px;
+                width: parent.width;
+                color: Theme.text-dim;
+                text: @tr("Temperature in {}", Units.temperature-unit);
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+            for limit[i] in [root.setup.low, root.setup.high]: Text {
+                visible: root.setup.low < root.setup.high && parent.width > 215px;
+                y: parent.height + 6px;
+                width: parent.width;
+                text: (Units.temperature(limit) / 100).to-fixed(2);
+                color: Theme.text-dim;
+                horizontal-alignment: i == 0 ? left : right;
+            }
+        }
+    }
+    for offset in [0, 8]: VerticalLayout {
+        width: 134px;
+        for n in [0, 1, 2, 3, 4, 5, 6, 7]: HorizontalLayout {
+            Note {
+                width: 70px;
+                text: "\{(Units.temperature(root.setup.temperatures[n + offset]) / 100).to-fixed(2)} \{Units.temperature-unit}";
+                horizontal-alignment: right;
+            }
+            Note {
+                width: 64px;
+                text: "\{(root.setup.powers[n + offset] / 100).to-fixed(2)} %";
+                horizontal-alignment: right;
+            }
+        }
+    }
+}
+
+export component CurvePointEditor inherits HorizontalLayout {
+    in property <int> session;
+    in property <FanSetup> setup;
+    in-out property <int> point;
+    callback edited(string, int);
+
+    spacing: 12px;
+    alignment: start;
+    Note { text: @tr("Point"); }
+    NumberField {
+        label: @tr("Point");
+        value: root.point + 1;
+        minimum: 1;
+        maximum: 16;
+        edited(value) => { root.point = value - 1; }
+    }
+    FanValue {
+        session: root.session;
+        label: @tr("Temperature");
+        key: "curve\{root.point + 1}.temperature";
+        value: root.setup.temperatures[root.point];
+        temperature: true;
+        slot: root.point;
+        changed-value(field, value) => { root.edited(field, value); }
+    }
+    FanValue {
+        session: root.session;
+        label: @tr("Output");
+        key: "curve\{root.point + 1}.power";
+        value: root.setup.powers[root.point];
+        slot: root.point;
+        changed-value(field, value) => { root.edited(field, value); }
+    }
+}
