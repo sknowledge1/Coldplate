@@ -510,7 +510,14 @@ fn finish_write(device: &mut HighFlow, save: bool) -> CommandResult {
         "Written and read back. Saving in {:.1} s.\n",
         SAVE_DELAY.as_secs_f32()
     ));
-    save_after(SAVE_DELAY, told, || Ok(device.save()?))
+    save_after(SAVE_DELAY, told, || {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the delayed save of high flow NEXT settings or names just written and read back"
+        )]
+        device.save()?;
+        Ok(())
+    })
 }
 
 fn set(
@@ -761,6 +768,10 @@ fn name(serial: Option<&str>, names: &[String], keep: Keep) -> CommandResult {
             true,
         )?;
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "high flow NEXT names from highflow name"
+    )]
     device.write_names(&after)?;
     review.finish(&mut device, &settings, Some(&after), true)
 }
@@ -894,6 +905,10 @@ fn reset_volume(serial: Option<&str>, yes: bool) -> CommandResult {
     if !Volume::from(&live).follows(Volume::from(&before)) || HighFlow::selected(serial)? != found {
         return Err("the high flow NEXT or its volume counter changed. Nothing was written".into());
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the high flow NEXT volume counter reset"
+    )]
     let after = device.reset_and_check_volume(&found, &live)?;
     print(&format!("Reset. Volume counter: {}.\n", counters(&after)))
 }

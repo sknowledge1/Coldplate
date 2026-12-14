@@ -9,13 +9,9 @@ use crate::{
 };
 
 pub(super) fn discover() -> Vec<Target> {
-    HidApi::disable_device_discovery();
-    let Ok(mut api) = HidApi::new() else {
+    let Ok(api) = HidApi::new() else {
         return vec![];
     };
-    if api.add_devices(USB_VENDOR_ID, 0).is_err() {
-        return vec![];
-    }
     let mut groups = BTreeMap::new();
     for info in api
         .device_list()

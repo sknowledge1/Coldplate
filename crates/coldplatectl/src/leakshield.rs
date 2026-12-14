@@ -488,6 +488,10 @@ fn feed(
         if LeakShield::selected(Some(&found.serial))? != found {
             return Err(tr("The LEAKSHIELD changed or stopped. The feed has stopped.").into());
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a LEAKSHIELD feed packet, sent each interval"
+        )]
         sender.send(&packet)?;
         let settled = Instant::now() + SETTLE;
         let mut status = device.read_status(STATUS_TIMEOUT)?;
