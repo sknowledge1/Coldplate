@@ -1,6 +1,6 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
-use std::os::fd::AsRawFd;
+use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
@@ -252,8 +252,8 @@ impl Hidraw {
     fn open(path: PathBuf, options: &OpenOptions) -> io::Result<Self> {
         let file = options.open(&path)?;
         Ok(Self {
+            pacing: Pacing::new(file.as_raw_fd(), path.clone()),
             file,
-            pacing: Pacing::new(path.clone()),
             path,
         })
     }
@@ -444,18 +444,20 @@ impl Hidraw {
 
 struct Pacing {
     state: Mutex<(Instant, clock::Clock)>,
+    device: RawFd,
     path: PathBuf,
     after_refusal: Duration,
-    wait_limit: Duration,
+    limits: clock::Limits,
 }
 
 impl Pacing {
-    fn new(path: PathBuf) -> Self {
+    fn new(device: RawFd, path: PathBuf) -> Self {
         Self {
             state: Mutex::new((Instant::now(), clock::Clock::default())),
+            device,
             path,
             after_refusal: CONTROL_SPACING,
-            wait_limit: clock::WAIT_LIMIT,
+            limits: clock::Limits::default(),
         }
     }
 
@@ -471,7 +473,7 @@ impl Pacing {
             if let Some(wait) = next.checked_duration_since(Instant::now()) {
                 thread::sleep(wait);
             }
-            clock.begin(&self.path, self.wait_limit)?;
+            clock.begin(self.device, &self.path, self.limits)?;
             let result = operation();
             clock.end();
             let pause = if result.is_ok() {
@@ -532,7 +534,8 @@ mod tests {
     #[test]
     fn a_refused_write_is_sent_once_more_and_a_second_refusal_stays_an_error() {
         let path = plain_file("pacing-refused");
-        let pacing = Pacing::new(path.clone());
+        let file = File::open(&path).unwrap();
+        let pacing = Pacing::new(file.as_raw_fd(), path.clone());
         let mut sent = 0;
         let result: io::Result<()> = pacing.run(write_refused, || {
             sent += 1;
@@ -546,7 +549,8 @@ mod tests {
     #[test]
     fn a_write_that_timed_out_is_not_sent_again() {
         let path = plain_file("pacing-timed-out");
-        let pacing = Pacing::new(path.clone());
+        let file = File::open(&path).unwrap();
+        let pacing = Pacing::new(file.as_raw_fd(), path.clone());
         let mut sent = 0;
         let result: io::Result<()> = pacing.run(write_refused, || {
             sent += 1;
@@ -583,7 +587,8 @@ mod tests {
     #[test]
     fn reports_go_out_at_least_the_control_spacing_apart() {
         let path = plain_file("pacing-spacing");
-        let pacing = Pacing::new(path.clone());
+        let file = File::open(&path).unwrap();
+        let pacing = Pacing::new(file.as_raw_fd(), path.clone());
         let start = Instant::now();
         for _ in 0..2 {
             pacing.run(write_refused, || Ok(())).unwrap();

@@ -17576,11 +17576,6 @@ msgstr ""
 msgid "cannot be written: {0}"
 msgstr ""
 
-#. {0} is a device file such as /dev/hidraw3, {1} the reason; nothing was sent to the device
-#: crates/coldplate-device/src/hidraw/clock.rs
-msgid "cannot keep 200 ms between Coldplate programs on {0}, so nothing was sent: {1}"
-msgstr ""
-
 #. error printed by coldplatectl before a write; {0} is the reason. --no-keep stays as it is
 #: crates/coldplatectl/src/before_write.rs
 msgid "cannot keep a copy of what the device holds now: {0}. Nothing written. Commands that offer --no-keep can skip the copy."

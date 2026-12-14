@@ -76,16 +76,28 @@ socket. Other controllers and subscriptions stay available.
 per handle and across programs. Status and bulk transfers have separate timing.
 
 The shared clock is the device file's modification time. Each feature
-read, feature write and output report stamps it before and after, under
-an open file description lock on byte 1. A handle that finds another
-program's stamp waits until 210 ms after it. The extra 10 ms covers the
-kernel's coarse timestamps. After its own stamp, its own timer is enough.
+read, feature write and output report stamps it before and after. In
+between it holds a gate: an open file description lock on a range whose
+random length names the holder. A handle that finds another program's
+stamp waits until 210 ms after it. The extra 10 ms covers the kernel's
+coarse timestamps. After its own stamp, its own timer is enough. If
+another handle waits, it waits 220 ms instead, so the other goes first.
+Nobody holds a gate while sleeping.
+
 The stamp lives in devtmpfs, so it outlasts a crashed program. Host,
-Flatpak and AppImage see the same one. A crash releases the lock. A
-request waits at most 10 s, then fails unsent. Stamping needs write access
-to the device file, which the udev rule gives. A wall clock step forward
-can shorten one gap. The 1 s pause after a refused QUADRO read stays per
-handle.
+Flatpak and AppImage see the same one. A crash releases the gate. A
+stopped or hung program may keep it. No request lasts past the kernel's
+5 s control timeout. So a gate one holder keeps for 6 s is stuck. The
+handle then uses the next of four gates, still spaced by the stamps. It
+remembers the stuck holder and does not wait for it again. A request
+that finds no gate within 10 s fails unsent.
+
+The clock is reopened through `/proc/self/fd`, so it follows the open
+file. Stamping needs write access to the device file. The udev rule
+gives it, and every program that may write has it. Without it, or
+without `/proc`, a handle keeps only its own 200 ms. A wall clock step
+forward can shorten one gap. The 1 s pause after a refused QUADRO read
+stays per handle.
 
 | Operation | Interval or retry |
 |---|---|
@@ -106,8 +118,10 @@ names each listed write once; `tools/lint-writes.py` keeps the two in step.
 
 ### Who may write when
 
-Two kernel locks on the device file keep writers apart. A crash
-releases both. Neither ever waits: a conflict fails busy.
+The write lock and the reservation keep writers apart. A crash releases
+both. Neither waits: a conflict fails busy. The shared clock's gates,
+under [Writes to the device](#writes-to-the-device), are separate and
+wait.
 
 | Lock | Holder | Effect |
 |---|---|---|
