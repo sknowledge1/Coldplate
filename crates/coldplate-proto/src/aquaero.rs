@@ -122,14 +122,6 @@ impl OutputMode {
             Self::Pwm => "pwm",
         }
     }
-
-    pub fn from_key(text: &str) -> Option<Self> {
-        match text.to_ascii_lowercase().as_str() {
-            "dc" => Some(Self::Dc),
-            "pwm" => Some(Self::Pwm),
-            _ => None,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
