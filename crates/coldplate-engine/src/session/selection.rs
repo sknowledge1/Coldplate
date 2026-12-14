@@ -81,7 +81,7 @@ impl Session {
             &play.hotkeys,
         );
         if let Ok(bytes) = serde_json::to_vec(&data) {
-            let hash = ring::digest::digest(&ring::digest::SHA256, &bytes);
+            let hash = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, &bytes);
             choice.review = Some(coldplate_ipc::hex::encode(&hash.as_ref()[..16]));
         }
         choice

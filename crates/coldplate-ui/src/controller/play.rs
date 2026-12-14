@@ -1116,7 +1116,7 @@ impl Controller {
     pub fn sensor_file_export(
         &self,
     ) -> Option<(String, Result<sensor_import::ExportedSensor, String>)> {
-        use ring::rand::SecureRandom as _;
+        use aws_lc_rs::rand::SecureRandom as _;
         let sensor = &self.play.sensors[self.selected_sensor()?];
         let catalogue = &self.catalogue;
         let title = |value: &str| {
@@ -1125,7 +1125,7 @@ impl Controller {
                 .find(|info| info.id == value)
                 .map(|info| info.title.clone())
         };
-        let random = ring::rand::SystemRandom::new();
+        let random = aws_lc_rs::rand::SystemRandom::new();
         let started = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| since.as_nanos() as u64);
