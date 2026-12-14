@@ -59,17 +59,6 @@ fn status(serial: Option<&str>) -> CommandResult {
             format!("{:.2} V", f32::from(status.fan_centivolts) / 100.0),
         ),
         (tr("Fan current"), format!("{} mA", status.fan_milliamps)),
-        (
-            tr("Output (unverified)"),
-            // i18n: {0} is a percentage such as 100.00 %, {1} the raw byte such as 0xff.
-            trf(
-                "{0} (raw byte {1})",
-                &[
-                    &format!("{:.2} %", f64::from(status.output_hundredths()) / 100.0),
-                    &format!("{:#04x}", status.output_raw),
-                ],
-            ),
-        ),
     ];
     let width = rows
         .iter()

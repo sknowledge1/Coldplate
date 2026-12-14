@@ -9200,7 +9200,6 @@ msgstr ""
 
 #: crates/coldplate-engine/src/poweradjust3.rs
 #: crates/coldplate-ui/ui/poweradjust3.slint
-#: crates/coldplatectl/src/poweradjust3.rs
 msgid "Output (unverified)"
 msgstr ""
 
@@ -18792,11 +18791,6 @@ msgstr ""
 #. coldplatectl, before it writes to a device; {0} is a program's name, {1} its process number
 #: crates/coldplatectl/src/programs.rs
 msgid "{0} (pid {1}) holds this device."
-msgstr ""
-
-#. {0} is a percentage such as 100.00 %, {1} the raw byte such as 0xff.
-#: crates/coldplatectl/src/poweradjust3.rs
-msgid "{0} (raw byte {1})"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk.rs

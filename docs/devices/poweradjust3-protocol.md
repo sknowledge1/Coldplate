@@ -41,6 +41,6 @@ require one matching interface, firmware ≥1000 and the
 
 ## Open questions
 
-The layout calls byte `0x0D` fan PWM. Sensors and the CLI show it as output, unverified.
+The layout calls byte `0x0D` fan PWM. The Sensors page shows it as output, unverified.
 Its meaning, scale, settings layout and [output control](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/109) remain unknown.
 Coldplate cannot distinguish Standard from Ultra or identify pumps by speed.
