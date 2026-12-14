@@ -1,5 +1,5 @@
 use coldplate_ipc::i18n::{tr, tr_static, trf};
-use coldplate_ipc::values::Source;
+use coldplate_ipc::values::{self, Source};
 use coldplate_ipc::{Event, FanOverride, InputControl, InputValue, Unit};
 use coldplate_proto::octo::{
     FIRST_STRIP_CHANNEL, Fan, NameSlot, OVERRIDE_CHANNELS, Override, STRIP_COUNT,
@@ -127,6 +127,19 @@ impl Session {
     }
 
     fn put_override(&mut self, channel: usize, settings: FanOverride) -> Outcome {
+        if settings.linked
+            && [
+                &settings.input_source,
+                &settings.output_source,
+                &settings.scale_source,
+            ]
+            .iter()
+            .any(|id| !values::can_drive_override(id))
+        {
+            return Outcome::failed(tr(
+                "A raw output or torque reading cannot drive an override.",
+            ));
+        }
         let mut changed = self.config.clone();
         let length = changed
             .play

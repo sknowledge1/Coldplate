@@ -68,7 +68,12 @@ pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) {
     octo.on_import_settings({
         let controller = Rc::downgrade(controller);
         move || {
-            let _ = slint::spawn_local(import(controller.clone()));
+            if let Some(session) = controller
+                .upgrade()
+                .and_then(|c| c.borrow().octo_file_session())
+            {
+                let _ = slint::spawn_local(import(controller.clone(), session));
+            }
         }
     });
 
@@ -714,7 +719,7 @@ async fn export(controller: Weak<RefCell<Controller>>, title: String, comment: S
     }
 }
 
-async fn import(controller: Weak<RefCell<Controller>>) {
+async fn import(controller: Weak<RefCell<Controller>>, session: u64) {
     let chosen = rfd::AsyncFileDialog::new()
         .set_title(tr("Import Settings From File"))
         .add_filter(tr(FILTER_NAME), FILTER_EXTENSIONS)
@@ -730,7 +735,10 @@ async fn import(controller: Weak<RefCell<Controller>>) {
     match parsed {
         Ok(backup) => {
             if let Some(controller) = controller.upgrade() {
-                controller.borrow_mut().offer_import(backup);
+                let mut controller = controller.borrow_mut();
+                if controller.octo_file_session() == Some(session) {
+                    controller.offer_import(backup);
+                }
             }
         }
         Err(error) => report(

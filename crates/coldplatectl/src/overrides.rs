@@ -11,7 +11,7 @@ use coldplate_proto::octo::{
 use coldplate_proto::versions::OCTO_OVERRIDE_FROM;
 
 use crate::{
-    Access, CommandResult, Pumps, STATUS_TIMEOUT, engine_files, open_bulk, open_octo, print,
+    Access, CommandResult, OctoGuard, Pumps, STATUS_TIMEOUT, engine_files, print,
     warn_octo_if_aquaero_present,
 };
 
@@ -90,20 +90,27 @@ trait Port {
 }
 
 struct Direct {
+    guard: OctoGuard,
     device: Octo,
     bulk: OctoBulk,
 }
 
 impl Port for Direct {
     fn read(&mut self, timeout: Duration) -> Result<Status, DeviceError> {
-        self.device.read_status(timeout)
+        self.guard.read(&mut self.device, timeout)
     }
 
     fn settings_and_names(&self) -> Result<(Settings, Names), DeviceError> {
         Ok((self.device.read_settings()?, self.device.read_names()?))
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the CLI's one way to send OCTO overrides"
+    )]
     fn send(&mut self, values: &Channels) -> CommandResult {
+        self.guard.target.recheck()?;
+        self.guard.target.pin();
         Ok(self.bulk.send_overrides(values)?)
     }
 }
@@ -123,12 +130,7 @@ fn fresh(port: &mut impl Port) -> Result<Status, DeviceError> {
 }
 
 fn same_run(last: &Status, now: &Status) -> CommandResult {
-    if last.serial != now.serial
-        || last.hardware != now.hardware
-        || last.firmware != now.firmware
-        || last.starts != now.starts
-        || last.uptime_deciseconds > now.uptime_deciseconds
-    {
+    if !crate::same_run(last, now) {
         return Err(
             "the OCTO changed or restarted. No further packet was sent. Its overrides are unknown"
                 .into(),
@@ -143,14 +145,23 @@ impl Options {
             return Ok(());
         }
         let pumps = Pumps::read(self.force, &engine_files(self.force)?)?;
-        let device = open_octo(Access::ReadOnly)?;
+        let (device, guard) = OctoGuard::open(Access::ReadOnly)?;
         warn_octo_if_aquaero_present()?;
-        let bulk = open_bulk(&device)?;
+        let (bulk, _) = guard.bulk(&device)?;
         let stop = Arc::new(AtomicBool::new(false));
         for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
             signal_hook::flag::register(signal, Arc::clone(&stop))?;
         }
-        self.apply(&mut Direct { device, bulk }, pumps.as_ref(), &stop, print)
+        self.apply(
+            &mut Direct {
+                guard,
+                device,
+                bulk,
+            },
+            pumps.as_ref(),
+            &stop,
+            print,
+        )
     }
 
     fn wanted(&self, mut held: Channels) -> Channels {
@@ -218,15 +229,26 @@ impl Options {
                 break;
             }
             if second == 1 || !self.once {
-                result = port.send(&wanted);
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the requested OCTO overrides, sent after the pump check unless --force"
+                )]
+                let sent = port.send(&wanted);
+                result = sent;
             }
             let now = match fresh(port) {
                 Ok(now) => now,
-                Err(error) => {
+                Err(error @ DeviceError::NoStatus) => {
                     result = Err(error.into());
                     fresh(port).map_err(|why| {
                         format!("{why}. The overrides are unknown. No further packet was sent")
                     })?
+                }
+                Err(error) => {
+                    return Err(format!(
+                        "{error}. The overrides are unknown. No further packet was sent"
+                    )
+                    .into());
                 }
             };
             same_run(&last, &now)?;
@@ -257,6 +279,10 @@ impl Options {
         if self.keep || self.clear_all {
             return result.map_err(|why| format!("{why}. {}", remaining(&before, &last)).into());
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the starting OCTO overrides, read before the change, sent back at the end"
+        )]
         restore(port, &last, &before)?;
         result
     }
@@ -286,6 +312,10 @@ fn check_after_printing(
 }
 
 fn restore(port: &mut impl Port, last: &Status, before: &Channels) -> CommandResult {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the starting OCTO overrides, sent back at the end"
+    )]
     let sent = port.send(before);
     let now = fresh(port).map_err(|why| {
         format!("{why}. Could not confirm the starting values. The overrides are unknown")
@@ -361,11 +391,14 @@ fn readings(status: &Status, second: u32, changed: &[Fan]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+    use std::path::Path;
+
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::octo::{FanMode, NameSlot, override_packet};
 
     use super::*;
-    use crate::tests::{blank_names, blank_settings, pumps_from};
+    use crate::pumps::tests::{blank_names, blank_settings, pumps_from};
     use crate::{Cli, Command, Parser};
 
     struct StandIn {
@@ -680,6 +713,8 @@ mod tests {
         };
         stopped(|p| p.status.starts += 1);
         stopped(|p| p.status.serial.1 += 1);
+        stopped(|p| p.status.firmware += 1);
+        stopped(|p| p.status.hardware += 1);
         stopped(|p| p.status.uptime_deciseconds = 0);
         stopped(|p| p.missing = 2);
         stopped(|p| p.status.strips[0].output_scale = 1000);
@@ -688,5 +723,73 @@ mod tests {
             queued.starts += 1;
             p.queued = Some(queued);
         });
+    }
+
+    macro_rules! refused {
+        (fn $($write:path $(as $shape:ty)?),+) => {
+            [$({
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "names a listed write, so an entry that names nothing fails"
+                )]
+                let _ = $write $(as $shape)?;
+                stringify!($write)
+            }),+]
+        };
+        ($($owner:ty => $($write:ident),+;)+) => {
+            [$($({
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "names a listed write, so an entry that names nothing fails"
+                )]
+                let _ = <$owner>::$write;
+                concat!(stringify!($owner), "::", stringify!($write))
+            }),+),+]
+        };
+    }
+
+    #[test]
+    fn clippy_refuses_each_listed_write_of_the_cli() {
+        let named: BTreeSet<String> = refused! {
+            crate::octo::OctoGuard => save;
+            dyn crate::overrides::Port => send;
+        }
+        .into_iter()
+        .chain(refused!(fn
+            crate::octo::finish_write,
+            crate::overrides::restore as fn(&mut crate::overrides::Direct, &_, &_) -> _,
+            crate::quadro::finish_write,
+            crate::quadro::write_checked
+        ))
+        .map(|path| {
+            path.replace("dyn ", "")
+                .replace("crate::", "coldplatectl::")
+        })
+        .collect();
+        let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let shadowing = crate_dir
+            .ancestors()
+            .take(2)
+            .flat_map(|dir| [dir.join("clippy.toml"), dir.join(".clippy.toml")])
+            .chain(
+                crate_dir
+                    .ancestors()
+                    .nth(2)
+                    .map(|root| root.join(".clippy.toml")),
+            )
+            .find(|file| file.exists());
+        assert_eq!(shadowing, None);
+        let config: toml::Table = include_str!("../../../clippy.toml").parse().unwrap();
+        let listed: BTreeSet<String> = config["disallowed-methods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["path"].as_str().unwrap().to_owned())
+            .filter(|path| path.starts_with("coldplatectl::"))
+            .collect();
+        assert_eq!(
+            named.symmetric_difference(&listed).collect::<Vec<_>>(),
+            Vec::<&String>::new()
+        );
     }
 }

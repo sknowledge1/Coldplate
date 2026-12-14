@@ -8,9 +8,8 @@ and use its controls. Blank pages start unlocked. Device pages start locked.
 **There is no undo.** Before deleting or replacing anything, choose
 **Copy Page** and paste into a new blank page, or export the page.
 
-Use the side panel to add an element and choose its value. Clicks in
-the panel never reach the page behind it. Set the grid there or override
-it under **Place** for one element. The grid starts at 5 pixels. Turn off
+Use the side panel to add an element and choose its value. Set the grid
+there or override it under **Place** for one element. The grid starts at 5 pixels. Turn off
 snapping for single pixels.
 
 | Task | Mouse or keyboard |
@@ -37,12 +36,13 @@ and devices within their sections. Each move saves immediately.
 | OCTO | First connection with no saved pages. Follows the one OCTO in use. | Settings |
 | QUADRO | First USB readings per controller | System |
 | aquaero 5 or 6 | First local reading per controller. Several pages can update together. | Device Details on each reporting controller |
-| D5 NEXT, both aquastream models, poweradjust 3, farbwerk USB, high flow USB, mps flow and LEAKSHIELD | First USB readings per device | Device Details |
+| D5 NEXT, both aquastream models, poweradjust 3, AMPINEL, farbwerk USB, high flow USB, mps flow and LEAKSHIELD | First USB readings per device | Device Details |
 | high flow NEXT and farbwerk 360 | Once per serial. Live Linux readings take priority, otherwise USB. Saved pages keep their source. | Device Details → Add USB Overview Page or Add Linux Overview Page |
 | Generic MPS flow meter or meter without a serial | By hand only. Check Linux supplies flow and both temperature inputs. | Device Details → Add Linux Overview Page |
 
 Match the short code under **This computer**. For an aquaero Fan card,
-choose the speed in the coded folder to keep following that controller. Cards follow the serial
+choose a fan or aquabus pump speed from that controller’s coded folder.
+The pump card shows available current and voltage. Cards follow the serial
 number or, without one, the USB port. For a farbwerk 360 without a serial,
 add a Linux page by hand. A dash means no reading. Deleting a starting page
 prevents automatic recreation.

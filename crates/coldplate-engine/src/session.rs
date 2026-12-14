@@ -12,13 +12,13 @@ use coldplate_ipc::play::is_id;
 use coldplate_ipc::taking;
 use coldplate_ipc::values::{self, STATE_PREFIX, Source};
 use coldplate_ipc::{
-    AccountKind, Action, Deed, DeviceInfo, Event, ExportSet, GlobalProfiles, HostSensorInfo,
-    Hotkey, InputValue, LOG_INTERVAL, LOG_KEEP, LogSet, PageValues, Power, ProblemKind, PumpFloor,
-    Sample, SeenDevice, ServiceSettings, Unit, VirtualSensor, hex,
+    AccountKind, Action, Deed, DeviceInfo, Event, ExportSet, GlobalProfileStatus, GlobalProfiles,
+    HostSensorInfo, Hotkey, InputValue, LOG_INTERVAL, LOG_KEEP, LogSet, PageValues, Power,
+    ProblemKind, PumpFloor, Sample, SeenDevice, ServiceSettings, Unit, VirtualSensor, hex,
 };
 use coldplate_proto::octo::{
-    Fan, LedController, NameSlot, Names, OVERRIDE_CHANNELS, Override, Setting, Settings,
-    SoftwareSensor, SoftwareSensorValue, Status, Temperature,
+    FIRST_STRIP_CHANNEL, Fan, LedController, NameSlot, Names, OVERRIDE_CHANNELS, Override, Setting,
+    Settings, SoftwareSensor, SoftwareSensorValue, Status, Temperature,
 };
 use coldplate_proto::versions::{Listening, NotRunning};
 
@@ -51,6 +51,7 @@ mod saves;
 mod scales;
 mod scheduling;
 mod screen;
+mod selection;
 mod sound;
 mod writes;
 
@@ -131,6 +132,19 @@ impl Outcome {
     }
 }
 
+pub(crate) fn octo_changed_message() -> String {
+    tr(
+        "The OCTO connection changed while this request was waiting. Check the device and try again.",
+    )
+}
+
+#[derive(PartialEq)]
+enum OctoBinding {
+    Waiting,
+    Seen(u64),
+    Refused,
+}
+
 pub struct Session {
     config: Config,
     config_path: Option<PathBuf>,
@@ -143,6 +157,11 @@ pub struct Session {
         coldplate_proto::quadro::SoftwareValues,
     )>,
     device: Option<Device>,
+    octo_changed: Option<Instant>,
+    octo_connection: u64,
+    octo_choice: coldplate_ipc::OctoChoice,
+    octo_retry: Option<Instant>,
+    octo_clients: HashMap<u64, OctoBinding>,
     device_problem: Option<(String, ProblemKind)>,
     problems_noted: HashSet<(PathBuf, std::mem::Discriminant<ProblemKind>)>,
     listening: Listening,
@@ -489,11 +508,16 @@ impl Session {
             old_scale_uses_noted: HashSet::new(),
             page_values: BTreeMap::new(),
             unlisted_old: Vec::new(),
+            octo_choice: selection::initial(&config, &state),
+            octo_retry: None,
             config,
             config_path,
             newer_settings: None,
             folders,
             device: None,
+            octo_changed: None,
+            octo_connection: 0,
+            octo_clients: HashMap::new(),
             history: VecDeque::new(),
             scales: scales::Scales::default(),
             parked_saves: HashMap::new(),
@@ -870,9 +894,22 @@ impl Session {
             return Vec::new();
         }
         self.seen = seen;
-        vec![Event::Devices {
+        let mut events = vec![Event::Devices {
             devices: self.seen.clone(),
-        }]
+        }];
+        if self.octo_choice.selected.is_none()
+            && !self.octo_choice.needs_choice
+            && self
+                .seen
+                .iter()
+                .filter(|d| d.product == coldplate_proto::octo::USB_PRODUCT_ID)
+                .count()
+                > 1
+        {
+            self.octo_choice.needs_choice = true;
+            events.push(self.service_event());
+        }
+        events
     }
 
     pub fn sees(&self, product: u16) -> bool {
@@ -1051,6 +1088,29 @@ impl Session {
         }
     }
 
+    fn profile_status(&self) -> GlobalProfileStatus {
+        let disabled = !self.config.service.running().profiles;
+        GlobalProfileStatus {
+            choosing: !disabled
+                && self.active_profile == 0
+                && (self.start_profile.is_some() || self.config.play.profiles.automatic),
+            waiting_for_octo: !self.pending_profiles.is_empty(),
+            disabled,
+        }
+    }
+
+    fn tell_profile_status(&self, before: GlobalProfileStatus, events: &mut Vec<Event>) {
+        if let Some(Event::GlobalProfiles { status, .. }) = events
+            .iter_mut()
+            .rev()
+            .find(|event| matches!(event, Event::GlobalProfiles { .. }))
+        {
+            *status = self.profile_status();
+        } else if before != self.profile_status() {
+            events.push(self.global_profiles_event());
+        }
+    }
+
     fn hotkeys_event(&self) -> Event {
         Event::Hotkeys {
             hotkeys: self.config.play.hotkeys.clone(),
@@ -1058,9 +1118,10 @@ impl Session {
         }
     }
 
-    fn service_event(&self) -> Event {
+    pub(crate) fn service_event(&self) -> Event {
         Event::Service {
             settings: self.config.service.clone(),
+            octo: Some(Box::new(self.reviewed_choice())),
             shutdowns: self.state.stored.shutdown_times.clone(),
         }
     }
@@ -1233,6 +1294,7 @@ impl Session {
     }
 
     pub fn left(&mut self, client: u64) {
+        self.octo_clients.remove(&client);
         self.reads.left(client);
         if self.page_values.remove(&client).is_some() {
             self.rediscover |= self.old_scale_listing_changes();
@@ -1502,21 +1564,20 @@ impl Session {
         Outcome::done(events)
     }
 
-    fn deeds_ok(deeds: &[Deed], profiles: &GlobalProfiles, for_hotkey: bool) -> bool {
-        deeds.len() <= MOST_DEEDS
-            && deeds.iter().all(|deed| match deed {
-                Deed::GlobalProfile { profile } => for_hotkey && profiles.has(*profile),
-                Deed::DeviceProfile { profile, serial } => {
-                    !for_hotkey
-                        && (1..=PROFILE_COUNT).contains(profile)
-                        && (serial.is_empty() || is_id(serial))
-                }
-                Deed::Press { input, control } => input.len() <= 32 && control.len() <= 32,
-                Deed::DesktopPage { page } => page.chars().count() <= MOST_NAME_LEN,
-                Deed::ShowPage { page } => {
-                    !for_hotkey && !page.is_empty() && page.chars().count() <= MOST_NAME_LEN
-                }
-            })
+    fn deed_ok(deed: &Deed, profiles: &GlobalProfiles, for_hotkey: bool) -> bool {
+        match deed {
+            Deed::GlobalProfile { profile } => for_hotkey && profiles.has(*profile),
+            Deed::DeviceProfile { profile, serial } => {
+                !for_hotkey
+                    && (1..=PROFILE_COUNT).contains(profile)
+                    && (serial.is_empty() || is_id(serial))
+            }
+            Deed::Press { input, control } => input.len() <= 32 && control.len() <= 32,
+            Deed::DesktopPage { page } => page.chars().count() <= MOST_NAME_LEN,
+            Deed::ShowPage { page } => {
+                !for_hotkey && !page.is_empty() && page.chars().count() <= MOST_NAME_LEN
+            }
+        }
     }
 
     fn set_logs(&mut self, client: u64, logs: Vec<LogSet>) -> Outcome {
@@ -1670,7 +1731,10 @@ impl Session {
         let Some(device) = &self.device else {
             let mut events = vec![
                 self.state_event(),
-                Event::Device { device: None },
+                Event::Device {
+                    device: None,
+                    connection: self.octo_connection,
+                },
                 self.scales_event(),
             ];
             if let Some((message, kind)) = &self.device_problem {
@@ -1683,6 +1747,7 @@ impl Session {
         };
         vec![
             Event::Device {
+                connection: self.octo_connection,
                 device: Some(device.info.clone()),
             },
             Event::Settings {
@@ -1811,6 +1876,16 @@ impl Session {
                 .cloned()
                 .unwrap_or_default(),
         })
+    }
+
+    pub(crate) fn octo_changed_since(&self, queued: Instant) -> bool {
+        self.octo_changed.is_some_and(|changed| queued <= changed)
+    }
+
+    fn other_octo() -> String {
+        tr(
+            "The OCTO connection changed. Reconnect to the service and check the device before retrying.",
+        )
     }
 
     pub fn going_to_sleep(

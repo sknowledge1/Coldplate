@@ -7,7 +7,8 @@ use coldplate_proto::octo::{SoftwareSensor, Status};
 use coldplate_proto::versions::{self, Listening, Look, NotRunning};
 
 use super::{
-    Device, DeviceError, Port, Session, WRITTEN_KEPT, problem_kind, screen, sound, upper_first,
+    Device, DeviceError, OctoBinding, Port, Session, WRITTEN_KEPT, problem_kind, screen, sound,
+    upper_first,
 };
 use crate::effects::{Note, Shown};
 use crate::guard;
@@ -88,6 +89,15 @@ impl Session {
         }
         let mut settings = port.read_settings()?;
         let names = port.read_names()?;
+        if self
+            .state
+            .stored
+            .checked_alarms_for
+            .as_ref()
+            .is_some_and(|serial| *serial != info.serial)
+        {
+            self.state.stored.check_alarms = true;
+        }
         let restored = match self.reconcile_alarm(&info.serial, &mut settings, port, None) {
             Ok(written) => written.then(|| settings.checksum()),
             Err(error) => {
@@ -140,12 +150,21 @@ impl Session {
         self.home_assistant_connected();
         self.break_speed_runs();
         self.refresh_scales();
+        self.octo_connection += 1;
+        for binding in self.octo_clients.values_mut() {
+            if *binding == OctoBinding::Waiting {
+                *binding = OctoBinding::Seen(self.octo_connection);
+            }
+        }
+        self.octo_changed = Some(Instant::now());
         Ok(self.device_events())
     }
 
     pub fn disconnected(&mut self) -> Vec<Event> {
         self.park_save();
         self.device = None;
+        self.octo_connection += 1;
+        self.octo_changed = Some(Instant::now());
         self.screen = screen::Screen::default();
         self.sound = sound::Sound::default();
         self.forget_until = None;
@@ -155,7 +174,10 @@ impl Session {
         self.break_speed_runs();
         self.refresh_scales();
         vec![
-            Event::Device { device: None },
+            Event::Device {
+                device: None,
+                connection: self.octo_connection,
+            },
             self.state_event(),
             self.scales_event(),
         ]

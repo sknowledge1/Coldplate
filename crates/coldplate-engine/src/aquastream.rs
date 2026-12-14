@@ -30,7 +30,7 @@ impl InputReport for Status {
     }
 }
 
-fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 13] {
+fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 15] {
     let whole = |value: u16| Some(i64::from(value) * 100);
     let centi = |value: u16| Some(i64::from(value));
     [
@@ -111,6 +111,18 @@ fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 13]
             tr_later("Firmware version"),
             Unit::Number,
             whole(s.firmware),
+        ),
+        (
+            "fan/torque-raw",
+            tr_later("Fan torque (raw)"),
+            Unit::Number,
+            whole(s.fan_torque_raw),
+        ),
+        (
+            "fan/output-raw",
+            tr_later("Fan output (raw)"),
+            Unit::Number,
+            whole(s.fan_output_raw),
         ),
     ]
 }

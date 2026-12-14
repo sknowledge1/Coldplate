@@ -107,6 +107,32 @@ fn check_reading(before: &Settings, after: &Settings, alarm: Alarm) -> bool {
             .any(|s| changed(s) && after.get(s) != 0))
 }
 
+pub fn check_flow_calibration(before: &Settings, after: &Settings) -> Result<(), String> {
+    let alarm = Setting::Alarm(Alarm::Flow);
+    if (before.get(alarm) != 0 || after.get(alarm) != 0)
+        && before.differences(after).iter().any(|d| {
+            matches!(
+                d.setting,
+                Setting::Coolant
+                    | Setting::Connector
+                    | Setting::CalibrationRate(_)
+                    | Setting::CalibrationCorrection(_)
+            )
+        })
+    {
+        if before.get(alarm) != after.get(alarm) {
+            // i18n: coldplatectl highflow set or a raw restore changes the flow alarm switch and the calibration together
+            return Err(tr(
+                "Change the flow alarm separately. It must be off before and after calibrating the flow.",
+            ));
+        }
+        return Err(tr(
+            "The flow alarm is on. Coldplate cannot predict the flow after calibration or whether the alarm would trip.",
+        ));
+    }
+    Ok(())
+}
+
 pub fn check_limits(before: &Settings, after: &Settings) -> Result<(), String> {
     if !Setting::SignalOutput.accepts(before.get(Setting::SignalOutput))
         || !Setting::SignalOutput.accepts(after.get(Setting::SignalOutput))

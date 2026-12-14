@@ -3,6 +3,7 @@
 
 pub mod aquaero;
 pub mod assistant;
+pub mod curve;
 pub mod d5next;
 pub mod farbwerk;
 pub mod folders;
@@ -36,9 +37,9 @@ use serde::{Deserialize, Serialize};
 use i18n::{tr, tr_static, trc, trf, trn};
 pub use play::{
     AccountKind, Accounts, Action, AutoRule, Category, Compare, ControlKind, Deed, FanOverride,
-    GlobalProfile, GlobalProfiles, HomeAssistant, Hotkey, InputControl, InputValue, MailAccount,
-    MqttAccount, OutputAction, Payload, Power, Press, ProcessNeed, RuleCondition, Security,
-    VirtualSensor, WhenNone,
+    GlobalProfile, GlobalProfileStatus, GlobalProfiles, HomeAssistant, Hotkey, InputControl,
+    InputValue, MailAccount, MqttAccount, OutputAction, Payload, Power, Press, ProcessNeed,
+    RuleCondition, Security, VirtualSensor, WhenNone,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -49,6 +50,10 @@ pub use play::{
 )]
 pub enum Request {
     Subscribe,
+    UseOcto {
+        connection: u64,
+        serial: Option<String>,
+    },
     SetD5NextLighting {
         serial: String,
         query: u32,
@@ -63,6 +68,11 @@ pub enum Request {
         serial: String,
         query: u32,
         edit: d5next::Calibration,
+    },
+    SetD5NextAlarmLimit {
+        serial: String,
+        query: u32,
+        edit: d5next::AlarmLimit,
     },
     ReadAquaeroSettings {
         serial: String,
@@ -327,6 +337,12 @@ pub enum Request {
     LinkStripOverride {
         strip: u8,
     },
+    RememberOcto {
+        serial: String,
+        replacing: Option<String>,
+        connection: u64,
+        review: Option<String>,
+    },
     SetService {
         settings: ServiceSettings,
     },
@@ -406,7 +422,14 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 46;
+pub const PROTOCOL: u32 = 53;
+pub const FARBWERK_360_SLOTS_SINCE: u32 = 53;
+pub const AQUAERO_FIRST_POINT_SINCE: u32 = 52;
+pub const OCTO_MEMORY_SINCE: u32 = 51;
+pub const D5_NEXT_ALARM_LIMIT_SINCE: u32 = 50;
+pub const QUADRO_EFFECT_COPY_SINCE: u32 = 49;
+pub const OCTO_CONNECTION_SINCE: u32 = 48;
+pub const QUADRO_EFFECTS_SINCE: u32 = 47;
 pub const QUADRO_SINGLE_COLOUR_SINCE: u32 = 46;
 pub const QUADRO_AQUABUS_SINCE: u32 = 45;
 pub const HIGH_FLOW_USB_CURRENT_SINCE: u32 = 44;
@@ -550,6 +573,8 @@ pub enum Event {
     },
     Device {
         device: Option<DeviceInfo>,
+        #[serde(default)]
+        connection: u64,
     },
     Devices {
         devices: Vec<SeenDevice>,
@@ -562,6 +587,8 @@ pub enum Event {
     D5NextSettings {
         serial: String,
         query: u32,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        no_write: bool,
         result: Result<d5next::Snapshot, String>,
     },
     Farbwerk360Settings {
@@ -688,6 +715,8 @@ pub enum Event {
     GlobalProfiles {
         profiles: GlobalProfiles,
         active: u8,
+        #[serde(default)]
+        status: GlobalProfileStatus,
     },
     Rules {
         met: Vec<Option<bool>>,
@@ -705,6 +734,8 @@ pub enum Event {
     },
     Service {
         settings: ServiceSettings,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        octo: Option<Box<OctoChoice>>,
         #[serde(default)]
         shutdowns: Vec<u64>,
     },
@@ -940,9 +971,44 @@ pub enum ExportFormat {
     Csv,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct OctoChoice {
+    pub selected: Option<String>,
+    pub fixed: bool,
+    pub needs_choice: bool,
+    #[serde(default)]
+    pub unsaved: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fan_overrides: Vec<u8>,
+}
+
+impl OctoChoice {
+    pub fn overrides_note(&self) -> String {
+        if self.fan_overrides.is_empty() {
+            return String::new();
+        }
+        let outputs = self
+            .fan_overrides
+            .iter()
+            .map(u8::to_string)
+            .collect::<Vec<_>>()
+            .join(", ");
+        // i18n: {0} lists the numbers of OCTO outputs that will receive fan overrides
+        trf(
+            "Check the wiring on outputs {0}. This computer will override their fan settings.",
+            &[&outputs],
+        )
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", default)]
 pub struct ServiceSettings {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub octo: Option<String>,
     pub monitor: Monitor,
     pub modules: Modules,
     pub maintenance: bool,
@@ -989,6 +1055,7 @@ pub enum RestartChoice {
 impl Default for ServiceSettings {
     fn default() -> Self {
         Self {
+            octo: None,
             monitor: Monitor::default(),
             modules: Modules::default(),
             maintenance: false,

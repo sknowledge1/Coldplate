@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.1] - 2026-12-14
+
+_Later releases carry their version in their file names, and an AppImage before 0.6.1 finds them only after this update._
+
+### Changed
+
+- Find releases whose AppImage and checksum files carry their version ([#352](https://github.com/sknowledge1/Coldplate/pull/352))
+
 ## [0.6.0] - 2026-12-12
 
 ### Changed
@@ -211,6 +219,7 @@ _Settings move to `Coldplate` in the documents folder at the first start, and a 
 
 _First release._
 
+[0.6.1]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.6.1
 [0.6.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.6.0
 [0.5.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.5.0
 [0.4.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.4.0

@@ -7,8 +7,8 @@ usage() {
     cat <<'EOF'
 usage: tools/sign-release.sh
 
-Writes dist/SHA256SUMS for the packages in dist/ and signs it into
-dist/SHA256SUMS.minisig. Then it checks the signature with
+Writes dist/Coldplate-<version>-SHA256SUMS for the packages in dist/ and
+signs it into a .minisig file beside it. Then it checks the signature with
 packaging/release-key.pub. Run it on the host, or as
 tools/dev tools/sign-release.sh.
 
@@ -33,7 +33,9 @@ if [ -z "$key" ]; then
 fi
 version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
 comment="Coldplate $version"
-files=(Coldplate-x86_64.AppImage Coldplate-x86_64.AppImage.zsync Coldplate-x86_64.AppImage.cdx.json Coldplate.flatpak)
+image="Coldplate-$version-x86_64.AppImage"
+files=("$image" "$image.zsync" "$image.cdx.json" "Coldplate-$version.flatpak")
+sums="Coldplate-$version-SHA256SUMS"
 
 if command -v minisign >/dev/null; then
     minisign=(minisign)
@@ -52,14 +54,14 @@ for file in "${files[@]}"; do
     fi
 done
 
-(cd dist && sha256sum "${files[@]}" > SHA256SUMS)
-rm -f dist/SHA256SUMS.minisig
-"${minisign[@]}" -S -s "$key" -m dist/SHA256SUMS -t "$comment"
+(cd dist && sha256sum "${files[@]}" > "$sums")
+rm -f "dist/$sums.minisig"
+"${minisign[@]}" -S -s "$key" -m "dist/$sums" -t "$comment"
 
-signed="$("${minisign[@]}" -V -Q -p packaging/release-key.pub -m dist/SHA256SUMS)"
+signed="$("${minisign[@]}" -V -Q -p packaging/release-key.pub -m "dist/$sums")"
 if [ "$signed" != "$comment" ]; then
     echo "the signature says \"$signed\", not \"$comment\"" >&2
     exit 1
 fi
-cat dist/SHA256SUMS
-echo "Signed for $comment. Upload dist/SHA256SUMS and dist/SHA256SUMS.minisig with the packages."
+cat "dist/$sums"
+echo "Signed for $comment. Upload dist/$sums and dist/$sums.minisig with the packages."

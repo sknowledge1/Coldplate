@@ -6,15 +6,15 @@ mod volume;
 
 use std::collections::HashSet;
 
-use coldplate_proto::highflow::{Alarm, Problem, Setting, Settings, USB_SPEC_LIMIT};
+use coldplate_proto::highflow::{Problem, Setting, Settings, USB_SPEC_LIMIT};
 use serde::{Deserialize, Serialize};
 
 use crate::i18n::tr;
 use crate::{SettingChange, hex};
 
 pub use alarms::{
-    AlarmReview, AlarmSample, alarm_name, alarm_review, check_alarms, check_limits, check_status,
-    samples,
+    AlarmReview, AlarmSample, alarm_name, alarm_review, check_alarms, check_flow_calibration,
+    check_limits, check_status, samples,
 };
 pub use volume::{ResetVolume, Volume};
 
@@ -239,7 +239,6 @@ pub fn changes(before: &Settings, after: &Settings) -> Vec<SettingChange> {
 pub fn apply(before: &Settings, changes: &[SettingChange]) -> Result<Settings, String> {
     let mut after = before.clone();
     let mut seen = HashSet::new();
-    let mut flow = false;
     let mut group = None;
     for change in changes {
         let setting = change.name.parse::<Setting>().map_err(|e| e.to_string())?;
@@ -269,17 +268,6 @@ pub fn apply(before: &Settings, changes: &[SettingChange]) -> Result<Settings, S
         after
             .set(setting, change.value)
             .map_err(|e| e.to_string())?;
-        if before.get(setting) != change.value
-            && matches!(
-                setting,
-                Setting::Coolant
-                    | Setting::Connector
-                    | Setting::CalibrationRate(_)
-                    | Setting::CalibrationCorrection(_)
-            )
-        {
-            flow = true;
-        }
     }
     if before == &after {
         return Err(tr(
@@ -320,11 +308,7 @@ pub fn apply(before: &Settings, changes: &[SettingChange]) -> Result<Settings, S
     if group == Some(Section::Lighting) {
         lighting::check(before, &after)?;
     }
-    if flow && after.get(Setting::Alarm(Alarm::Flow)) != 0 {
-        return Err(tr(
-            "The flow alarm is on. Coldplate cannot predict the flow after calibration or whether the alarm would trip.",
-        ));
-    }
+    check_flow_calibration(before, &after)?;
     Ok(after)
 }
 
@@ -332,7 +316,9 @@ pub fn apply(before: &Settings, changes: &[SettingChange]) -> Result<Settings, S
 mod tests {
     use super::*;
     use coldplate_proto::checksum::seal_report;
-    use coldplate_proto::highflow::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
+    use coldplate_proto::highflow::{
+        Alarm, CalibrationPoint, LedController, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
+    };
     use coldplate_proto::octo::{Effect, LED_RECORD_LEN, LedRecord};
 
     fn original() -> Settings {
@@ -529,7 +515,6 @@ mod tests {
 
     #[test]
     fn every_local_effect_can_be_added_and_removed_on_either_strip() {
-        use coldplate_proto::highflow::LedController;
         let before = lit();
         for number in [6, 8] {
             let led = LedController::from_number(number).unwrap();
@@ -547,6 +532,314 @@ mod tests {
                 assert_eq!(restored.as_report(), before.as_report());
             }
         }
+    }
+
+    fn with_led(settings: &Settings, led: LedController, record: &LedRecord) -> Settings {
+        let mut bytes = settings.as_report().to_vec();
+        let start = 0x05c + led.index() * LED_RECORD_LEN;
+        bytes[start..start + LED_RECORD_LEN].copy_from_slice(&record.to_bytes());
+        seal_report(&mut bytes);
+        Settings::from_report(&bytes).unwrap()
+    }
+
+    #[test]
+    fn duplicates_on_both_strips_copy_only_active_fields_and_undo_exactly() {
+        use Effect::*;
+        let cases: [(Effect, &[usize], u16, usize); 19] = [
+            (SingleColour, &[], 0, 1),
+            (Breathing, &[0, 1, 2, 3], 0, 1),
+            (RotatingRainbow, &[0, 1], 0xc002, 1),
+            (Blinking, &[0, 1], 0x1e, 2),
+            (ColourChange, &[0, 1], 0x1c, 2),
+            (Sequence, &[0, 1, 2, 3, 4], 0x0e, 3),
+            (Scanner, &[0, 1, 2, 3, 4, 5], 0xea, 3),
+            (Laser, &[0, 1, 2, 3, 4, 5], 0xea, 3),
+            (Wave, &[0, 1, 2, 3, 5, 7], 0x8a, 2),
+            (ColourSequence, &[0, 1, 3, 4], 0x0a, 2),
+            (ColourShift, &[0, 1, 2], 0x02, 1),
+            (BarGraph, &[0, 1, 2, 3, 4], 0xa7, 4),
+            (Flame, &[0], 0x8000, 3),
+            (Rain, &[0, 1, 2, 3, 4, 5, 6], 0x1a, 2),
+            (Snowfall, &[0, 1, 2, 3, 4, 5, 6], 0x1a, 2),
+            (Stardust, &[0, 1, 2, 3, 4, 5, 6], 0x1a, 2),
+            (ColourSwitch, &[0, 1, 2, 7], 0x4003, 2),
+            (SwipingRainbow, &[0, 1, 2, 3, 4], 0x01, 2),
+            (ColourGradient, &[0, 1, 2, 3, 4], 0x1f, 4),
+        ];
+        for (from, to) in [(1, 4), (7, 8)] {
+            let source = LedController::from_number(from).unwrap();
+            let destination = LedController::from_number(to).unwrap();
+            let initial = lit();
+            let mut slot = initial.led(destination);
+            slot.parameters[5] = -19;
+            slot.colours[5].hue = 199;
+            slot.speed.from = -55;
+            let base = with_led(&initial, destination, &slot);
+            for (effect, parameters, flags, colours) in cases {
+                let mut record = effect.defaults(slot.strip, 0, 7);
+                record.flags = 0x10ff
+                    | match effect {
+                        SingleColour | RotatingRainbow => 0xc000,
+                        ColourSwitch => 0x4000,
+                        Flame => 0x8000,
+                        _ => 0,
+                    };
+                record.parameters[11] = 333;
+                record.rising = 31;
+                record.falling = 47;
+                record.speed.at_from = 17;
+                record.brightness.at_to = 181;
+                for (i, colour) in record.colours.iter_mut().enumerate() {
+                    colour.hue = 777 + i as u16;
+                    colour.saturation = 88;
+                    colour.value = 173;
+                }
+                if effect != SingleColour {
+                    record.source = 4;
+                    if effect.limits().is_none() {
+                        record.parameters[0] = 39;
+                    }
+                }
+                if effect == ColourGradient {
+                    record.flags &= !0x07;
+                    record.parameters[3] = 1;
+                } else if effect == ColourSequence {
+                    record.parameters[2] = 23;
+                }
+                let before = with_led(&base, source, &record);
+                record.first_led = 3;
+                let draft = with_led(&before, source, &record);
+                let mut expected = slot.clone();
+                expected.effect = effect.code();
+                expected.first_led = 3;
+                expected.led_count = 7;
+                expected.flags |= flags;
+                if effect != SingleColour {
+                    expected.source = 4;
+                    expected.rising = 31;
+                    expected.falling = 47;
+                }
+                if effect == RotatingRainbow {
+                    expected.speed = record.speed;
+                }
+                if matches!(effect, RotatingRainbow | ColourSwitch | Flame) {
+                    expected.brightness = record.brightness;
+                }
+                for &index in parameters {
+                    expected.parameters[index] = record.parameters[index];
+                }
+                expected.colours[..colours].copy_from_slice(&record.colours[..colours]);
+                if effect == ColourGradient {
+                    expected.parameters[5..7].fill(record.parameters[4]);
+                    expected.colours[4..].fill(record.colours[3]);
+                } else if effect == ColourSequence {
+                    expected.parameters[2] = 1;
+                }
+                let (target, after) = lighting::duplicate(&before, &draft, source).unwrap();
+                assert_eq!(target, destination);
+                assert_eq!(after.led(target), expected, "{effect:?}");
+                assert_eq!(after, with_led(&draft, destination, &expected));
+                assert_eq!(apply(&before, &changes(&before, &after)).unwrap(), after);
+                assert_eq!(apply(&after, &changes(&after, &before)), Ok(before));
+            }
+        }
+    }
+
+    #[test]
+    fn duplication_needs_a_supported_source_and_a_free_slot_on_the_same_strip() {
+        let before = lit();
+        let led = |n| LedController::from_number(n).unwrap();
+        for n in [2, 4] {
+            assert!(lighting::duplicate(&before, &before, led(n)).is_err());
+        }
+        let mut invalid = before.led(led(1));
+        invalid.source = 6;
+        let unknown = with_led(&before, led(1), &invalid);
+        assert!(lighting::duplicate(&unknown, &unknown, led(1)).is_err());
+        invalid.source = 1;
+        invalid.first_led = 61;
+        let too_long = with_led(&before, led(1), &invalid);
+        assert!(lighting::duplicate(&before, &too_long, led(1)).is_err());
+        let mut reserved = before.led(led(4));
+        reserved.source = 28;
+        let skip = with_led(&before, led(4), &reserved);
+        let (target, after) = lighting::duplicate(&skip, &skip, led(1)).unwrap();
+        assert_eq!(target, led(5));
+        assert_eq!(after.led(led(4)), reserved);
+        let (target, full) = lighting::duplicate(&before, &before, led(7)).unwrap();
+        assert!(lighting::duplicate(&before, &full, led(7)).is_err());
+        assert!(lighting::duplicate(&full, &before, led(7)).is_err());
+        assert!(lighting::duplicate(&full, &full, target).is_err());
+    }
+
+    fn copied(before: &Settings, draft: &Settings, from: usize, to: usize) -> Option<Settings> {
+        let led = |n| LedController::from_number(n).unwrap();
+        lighting::copy_into(before, draft, led(from), led(to))
+    }
+
+    #[test]
+    fn a_copy_into_an_existing_controller_writes_its_visible_fields_and_keeps_the_rest() {
+        let led = |n| LedController::from_number(n).unwrap();
+        let mut target = Effect::Breathing.defaults(1, 2, 7);
+        target.flags = 0x0800;
+        target.parameters[11] = -73;
+        target.colours[3].hue = 321;
+        let mut from = Effect::Breathing.defaults(0, 40, 20);
+        from.flags = 0xc801;
+        from.source = 4;
+        from.rising = 31;
+        from.falling = 47;
+        from.speed.from = 100;
+        from.speed.to = 900;
+        from.speed.at_from = 5;
+        from.speed.at_to = 95;
+        from.brightness.from = 200;
+        from.brightness.to = 800;
+        from.brightness.at_to = 250;
+        from.parameters[..4].copy_from_slice(&[11, 22, 33, 44]);
+        from.parameters[11] = 99;
+        from.colours[0].hue = 777;
+        from.colours[0].saturation = 88;
+        from.colours[0].value = 173;
+        from.colours[3].hue = 555;
+        let before = with_led(&with_led(&lit(), led(8), &target), led(1), &from);
+        let after = copied(&before, &before, 1, 8).unwrap();
+        let mut expected = before.as_report().to_vec();
+        let source = 0x05c;
+        let destination = 0x05c + 7 * LED_RECORD_LEN;
+        for range in [6..30, 46..50] {
+            expected.copy_within(
+                source + range.start..source + range.end,
+                destination + range.start,
+            );
+        }
+        expected[destination + 4..destination + 6].copy_from_slice(&0xc800_u16.to_be_bytes());
+        seal_report(&mut expected);
+        assert_eq!(after.as_report(), expected);
+        assert_eq!(apply(&before, &changes(&before, &after)), Ok(after.clone()));
+        assert_eq!(apply(&after, &changes(&after, &before)), Ok(before));
+        assert!(copied(&after, &after, 1, 8).is_none());
+    }
+
+    #[test]
+    fn copies_of_every_local_effect_change_only_the_destination_and_undo_exactly() {
+        use crate::rgbpx::{Control, controls};
+        use Effect::*;
+        let led = |n| LedController::from_number(n).unwrap();
+        for effect in Effect::ALL.into_iter().filter(|e| lighting::local(*e)) {
+            let mut record = effect.defaults(0, 70, 9);
+            record.flags = 0x10ff
+                | match effect {
+                    SingleColour | RotatingRainbow => 0xc000,
+                    ColourSwitch => 0x4000,
+                    Flame => 0x8000,
+                    _ => 0,
+                };
+            record.parameters[11] = 333;
+            record.rising = 31;
+            record.falling = 47;
+            record.speed.at_from = 17;
+            record.brightness.at_to = 181;
+            for (i, colour) in record.colours.iter_mut().enumerate() {
+                colour.hue = 777 + i as u16;
+                colour.saturation = 88;
+                colour.value = 173;
+            }
+            if effect != SingleColour {
+                record.source = 4;
+                if effect.limits().is_none() {
+                    record.parameters[0] = 39;
+                }
+            }
+            if effect == ColourGradient {
+                record.flags &= !0x07;
+                record.parameters[3] = 1;
+            } else if effect == ColourSequence {
+                record.parameters[2] = 23;
+            }
+            let before = with_led(&lit(), led(5), &record);
+            for to in [1, 3, 7] {
+                let old = before.led(led(to));
+                let after =
+                    copied(&before, &before, 5, to).unwrap_or_else(|| panic!("{effect:?} to {to}"));
+                let copy = after.led(led(to));
+                assert_eq!(after, with_led(&before, led(to), &copy), "{effect:?}");
+                assert_eq!(
+                    (copy.strip, copy.first_led, copy.led_count),
+                    (old.strip, old.first_led, old.led_count)
+                );
+                assert_eq!(copy.effect, effect.code());
+                assert_eq!(copy.parameters[11], -73);
+                assert_eq!(copy.flags & 0x0800, 0x0800);
+                if effect != SingleColour {
+                    assert_eq!((copy.source, copy.rising, copy.falling), (4, 31, 47));
+                }
+                for control in controls(effect) {
+                    match control {
+                        Control::Slider(i, ..) => {
+                            assert_eq!(copy.parameters[i], record.parameters[i])
+                        }
+                        Control::Switch(bit, _) => {
+                            assert_eq!(copy.flags & bit as u16, record.flags & bit as u16)
+                        }
+                        Control::Colour(i, _) => assert_eq!(copy.colours[i], record.colours[i]),
+                        Control::Colours => {
+                            assert_eq!(copy.listed_colours(), record.listed_colours())
+                        }
+                        Control::Limits => assert_eq!(copy.limit_count(), record.limit_count()),
+                    }
+                }
+                assert_eq!(apply(&before, &changes(&before, &after)), Ok(after.clone()));
+                assert_eq!(apply(&after, &changes(&after, &before)), Ok(before.clone()));
+                assert!(
+                    copied(&after, &after, 5, to).is_none(),
+                    "{effect:?} to {to}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn copies_need_a_saved_supported_destination_and_another_supported_source() {
+        let led = |n| LedController::from_number(n).unwrap();
+        let before = lit();
+        for (from, to) in [(1, 1), (2, 1), (1, 2), (1, 4), (4, 1)] {
+            assert!(copied(&before, &before, from, to).is_none());
+        }
+        let mut moved = before.led(led(1));
+        moved.first_led = 5;
+        let draft = with_led(&before, led(1), &moved);
+        assert!(copied(&before, &draft, 3, 1).is_none());
+        let after = copied(&before, &draft, 1, 7).unwrap();
+        assert_eq!(after.led(led(1)), moved);
+        assert_eq!(after.led(led(7)).first_led, 0);
+        let mut unknown = before.led(led(3));
+        unknown.source = 6;
+        let odd = with_led(&before, led(3), &unknown);
+        assert!(copied(&odd, &odd, 1, 3).is_none());
+        assert!(copied(&odd, &odd, 3, 1).is_none());
+
+        let mut narrow = Effect::ColourGradient.defaults(0, 0, 30);
+        narrow.flags |= 0x0800;
+        let mut wide = narrow.clone();
+        wide.first_led = 40;
+        wide.parameters[1] = 2000;
+        wide.parameters[6] = 1500;
+        let gradients = with_led(&with_led(&before, led(1), &narrow), led(3), &wide);
+        assert!(copied(&gradients, &gradients, 3, 1).is_none());
+        assert!(copied(&gradients, &gradients, 1, 3).is_none());
+        wide.parameters[1] = 1000;
+        wide.parameters[6] = 850;
+        let equal_ends = with_led(&gradients, led(3), &wide);
+        let after = copied(&equal_ends, &equal_ends, 1, 3).unwrap();
+        assert_eq!(after.led(led(3)).parameters[4..7], [250, 500, 750]);
+
+        let original = Effect::Breathing.defaults(0, 0, 10);
+        let mut hidden = original.clone();
+        hidden.first_led = 40;
+        hidden.flags |= 0xc800;
+        let invisible = with_led(&with_led(&before, led(1), &original), led(3), &hidden);
+        assert!(copied(&invisible, &invisible, 1, 3).is_none());
     }
 
     #[test]
@@ -1094,6 +1387,33 @@ mod tests {
         assert_eq!(after.as_report(), expected);
         let restored = apply(&after, &changes(&after, &before)).unwrap();
         assert_eq!(restored.as_report(), before.as_report());
+    }
+
+    #[test]
+    fn flow_calibration_and_its_restore_need_the_alarm_off_in_both_reports() {
+        let before = original();
+        let mut alarm = before.clone();
+        alarm.set(Setting::Alarm(Alarm::Flow), 1).unwrap();
+        assert!(check_flow_calibration(&before, &alarm).is_ok());
+        let points = CalibrationPoint::all().flat_map(|point| {
+            [
+                Setting::CalibrationRate(point),
+                Setting::CalibrationCorrection(point),
+            ]
+        });
+        for field in [Setting::Coolant, Setting::Connector]
+            .into_iter()
+            .chain(points)
+        {
+            let mut changed = before.clone();
+            changed.set(field, before.get(field) + 1).unwrap();
+            assert!(check_flow_calibration(&before, &changed).is_ok());
+            assert!(check_flow_calibration(&changed, &before).is_ok());
+            assert!(check_flow_calibration(&alarm, &changed).is_err());
+            assert!(check_flow_calibration(&changed, &alarm).is_err());
+            changed.set(Setting::Alarm(Alarm::Flow), 1).unwrap();
+            assert!(check_flow_calibration(&alarm, &changed).is_err());
+        }
     }
 
     #[test]

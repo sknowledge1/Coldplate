@@ -30,10 +30,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir "$RUNNER_TEMP"
-          released="$(awk '$2 == "Coldplate-x86_64.AppImage" { print $1 }' "$RUNNER_TEMP/SHA256SUMS")"
-          rebuilt="$(sha256sum dist/Coldplate-x86_64.AppImage | cut -d ' ' -f 1)"
-          echo "released: ${released:-not in SHA256SUMS}"
+          image="Coldplate-${TAG#v}-x86_64.AppImage"
+          sums="Coldplate-${TAG#v}-SHA256SUMS"
+          if [ ! -f "dist/$image" ]; then
+            image=Coldplate-x86_64.AppImage
+            sums=SHA256SUMS
+          fi
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$sums" --dir "$RUNNER_TEMP"
+          released="$(awk -v image="$image" '$2 == image { print $1 }' "$RUNNER_TEMP/$sums")"
+          rebuilt="$(sha256sum "dist/$image" | cut -d ' ' -f 1)"
+          echo "released: ${released:-not in $sums}"
           echo "rebuilt:  $rebuilt"
           if [ "$released" != "$rebuilt" ]; then
             echo "::error::the rebuilt AppImage differs from the one in release $TAG"

@@ -257,6 +257,50 @@ fn an_override_from_a_percentage_scales_by_its_share() {
 }
 
 #[test]
+fn raw_outputs_cannot_change_an_octo_override() {
+    for settings in [
+        FanOverride {
+            linked: true,
+            input_source: "host/aquaero/aux/led3".into(),
+            output_source: "host/aquaero-usb/abc/aux/power2".into(),
+            scale_source: "host/aquaero/aux/relay".into(),
+            ..FanOverride::default()
+        },
+        FanOverride {
+            linked: true,
+            scale_source: "host/aquastreamultimate/abc/fan/torque-raw".into(),
+            ..FanOverride::default()
+        },
+        FanOverride {
+            linked: true,
+            scale_source: "host/aquastreamultimate/abc/fan/output-raw".into(),
+            ..FanOverride::default()
+        },
+    ] {
+        let mut f = fixture();
+        for request in [
+            Request::SetOverride {
+                fan: 8,
+                settings: settings.clone(),
+            },
+            Request::SetStripOverride {
+                strip: 1,
+                settings: settings.clone(),
+            },
+        ] {
+            let refused = handle(&mut f, request);
+            assert!(matches!(&refused.reply[..], [Event::Failed { .. }]));
+        }
+        assert!(f.session.config.play.overrides.is_empty());
+        f.session.config.play.overrides = vec![settings; OVERRIDE_CHANNELS];
+        let held = f
+            .session
+            .overrides_now(&|id| Some(if id.ends_with("relay") { 0.0 } else { 5882.0 }));
+        assert_eq!(held, [Override::NONE; OVERRIDE_CHANNELS]);
+    }
+}
+
+#[test]
 fn a_linked_override_is_held_to_the_typed_ranges() {
     let mut f = fixture();
     let mut big = input("big");

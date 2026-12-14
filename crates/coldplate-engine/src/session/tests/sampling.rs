@@ -326,6 +326,7 @@ fn queued_edits_leave_time_for_software_sensor_packets_and_the_sleep_save() {
     for edit in 1..=42 {
         assert!(sender.send(Command::Request {
             client: 1,
+            queued: f.start,
             request: set("fan8.power", 500 + edit),
         }));
     }
@@ -351,10 +352,17 @@ fn queued_edits_leave_time_for_software_sensor_packets_and_the_sleep_save() {
             due += Duration::from_secs(1);
         }
         inbox.batch(now, last, |command| {
-            let Command::Request { request, .. } = command else {
+            let Command::Request {
+                client,
+                request,
+                queued,
+            } = command
+            else {
                 panic!()
             };
-            let outcome = f.session.handle(request, Some(&mut f.port), now);
+            let outcome =
+                f.session
+                    .handle_from(client, request, Some(&mut f.port), Some(queued), now);
             assert!(outcome.reply.contains(&Event::Done));
             edits += 1;
             assert_eq!(fan8_power(&f.port), 500 + edits);
@@ -369,6 +377,7 @@ fn queued_edits_leave_time_for_software_sensor_packets_and_the_sleep_save() {
 
     assert!(sender.send(Command::Request {
         client: 1,
+        queued: now,
         request: set("fan8.power", 600)
     }));
     assert!(sender.send(Command::Sleep(Sleep::Going(None))));

@@ -10,15 +10,15 @@ use coldplate_ipc::logfile::{self, LogFile};
 use coldplate_ipc::play::{MQTT_TEST_TOPIC, is_id};
 use coldplate_ipc::values;
 use coldplate_ipc::{
-    AccountKind, Accounts, Action, AudioFilter, Event, Hotkey, OutputAction, Request,
+    AccountKind, Accounts, Action, AudioFilter, Deed, Event, Hotkey, OutputAction, Request,
     SensorScaling, ServiceSettings, i18n,
 };
 use coldplate_proto::octo::{MAX_NAME_LEN, NameSlot, Setting, SoftwareSensor};
 
 use super::scheduling::Chosen;
 use super::{
-    EXPORT_THREAD, MOST_NAME_LEN, MOST_OF_A_KIND, MOST_VALUES, Outcome, Port, Session, in_quotes,
-    lend, name_ok,
+    EXPORT_THREAD, MOST_DEEDS, MOST_NAME_LEN, MOST_OF_A_KIND, MOST_VALUES, OctoBinding, Outcome,
+    Port, Session, in_quotes, lend, name_ok, octo_changed_message,
 };
 use crate::datalog::LogFiles;
 use crate::effects::{Errand, Mail, Message};
@@ -160,18 +160,62 @@ impl Session {
         }
     }
 
-    fn set_hotkeys(&mut self, hotkeys: Vec<Hotkey>) -> Outcome {
+    fn set_hotkeys(&mut self, mut hotkeys: Vec<Hotkey>) -> Outcome {
         let hotkeys_ok = hotkeys.len() <= MOST_OF_A_KIND
-            && hotkeys.iter().enumerate().all(|(place, hotkey)| {
+            && hotkeys.iter().all(|hotkey| {
                 name_ok(&hotkey.name)
                     && hotkey.keys.len() <= 60
-                    && (hotkey.id.is_empty()
-                        || (is_id(&hotkey.id)
-                            && !hotkeys[..place].iter().any(|other| other.id == hotkey.id)))
-                    && Self::deeds_ok(&hotkey.actions, &self.config.play.profiles, true)
+                    && (hotkey.id.is_empty() || is_id(&hotkey.id))
+                    && hotkey.actions.len() <= MOST_DEEDS
+                    && hotkey.actions.iter().all(|deed| {
+                        matches!(deed, Deed::DeviceProfile { .. })
+                            || Self::deed_ok(deed, &self.config.play.profiles, true)
+                    })
             });
         if !hotkeys_ok {
             return Outcome::failed(tr("The hotkeys are not set up sensibly."));
+        }
+        let stored = &self.config.play.hotkeys;
+        crate::hotkeys::renew_ids(&mut hotkeys, stored);
+        if hotkeys
+            .iter()
+            .any(|hotkey| hotkey.loads_device_profile() && !stored.contains(hotkey))
+        {
+            // i18n: refused when a hotkey from an old settings file that loads a device profile itself is changed or copied, or such an action is added
+            return Outcome::failed(tr(
+                "A hotkey cannot be given a device profile action. To change a hotkey that has one, \
+                 remove that action first.",
+            ));
+        }
+        for key in &hotkeys {
+            if stored
+                .iter()
+                .any(|old| old.id == key.id && old.name == key.name)
+            {
+                continue;
+            }
+            if hotkeys.iter().any(|direct| {
+                direct.loads_device_profile() && (key.name == direct.name || key.name == direct.id)
+            }) {
+                // i18n: {0} is a name that would call an old hotkey by name or by id
+                return Outcome::failed(trf(
+                    "The name {0} would run a hotkey that loads a device profile. Choose another name.",
+                    &[&in_quotes(&key.name)],
+                ));
+            }
+        }
+        let reaches = |list: &[Hotkey], direct: &Hotkey| {
+            crate::hotkeys::answering(list, &direct.name).is_some_and(|at| list[at].id == direct.id)
+        };
+        if let Some(direct) = hotkeys.iter().find(|direct| {
+            direct.loads_device_profile() && reaches(&hotkeys, direct) && !reaches(stored, direct)
+        }) {
+            // i18n: {0} is the name of a hotkey from an old settings file that loads a device profile itself; refused when removing, renaming or moving another hotkey would make that name run it
+            return Outcome::failed(trf(
+                "After this change, the name {0} would run a hotkey that loads a device profile. \
+                 Remove that hotkey or its device profile action first.",
+                &[&in_quotes(&direct.name)],
+            ));
         }
         let mut changed = self.config.clone();
         changed.play.hotkeys = hotkeys;
@@ -185,6 +229,7 @@ impl Session {
     }
 
     fn set_service(&mut self, mut settings: ServiceSettings) -> Outcome {
+        settings.octo.clone_from(&self.config.service.octo);
         if !i18n::languages()
             .iter()
             .any(|language| language.code == settings.language)
@@ -341,7 +386,77 @@ impl Session {
         port: Option<&mut dyn Port>,
         now: Instant,
     ) -> Outcome {
-        self.handle_from(0, request, port, now)
+        self.handle_from(0, request, port, None, now)
+    }
+
+    fn targets_octo(&self, request: &Request) -> bool {
+        match request {
+            Request::SetSpeedScale { key, .. } => key.starts_with("octo/"),
+            Request::RunAction { index } => self
+                .config
+                .play
+                .actions
+                .get(*index as usize)
+                .is_some_and(|action| matches!(action.action, Action::SwitchProfile { .. })),
+            Request::SetSettings { .. }
+            | Request::ApplyOcto { .. }
+            | Request::WriteSettings { .. }
+            | Request::SetName { .. }
+            | Request::SetSoftwareSensor { .. }
+            | Request::SetSoftwareSensorScale { .. }
+            | Request::SetDeviceDescription { .. }
+            | Request::SaveProfile { .. }
+            | Request::SwitchProfile { .. }
+            | Request::RenameProfile { .. }
+            | Request::CopyFanToProfiles { .. }
+            | Request::SetGlobalProfiles { .. }
+            | Request::RemoveGlobalProfile { .. }
+            | Request::SwitchGlobalProfile { .. }
+            | Request::PressHotkey { .. }
+            | Request::MarkPump { .. }
+            | Request::KeepDeviceSettings
+            | Request::ReadState
+            | Request::ConfirmState { .. }
+            | Request::ResolveAlarm { .. }
+            | Request::ForgetAlarms { .. }
+            | Request::SetOverride { .. }
+            | Request::SetStripOverride { .. }
+            | Request::LinkStripOverride { .. }
+            | Request::LinkOverride { .. }
+            | Request::SetScreenArea { .. }
+            | Request::ShareScreen { .. }
+            | Request::SetSoundSource { .. }
+            | Request::SetSoundInput { .. } => true,
+            _ => false,
+        }
+    }
+
+    fn first_octo(&mut self, client: u64) -> &OctoBinding {
+        self.octo_clients
+            .entry(client)
+            .or_insert(if self.device.is_some() {
+                OctoBinding::Seen(self.octo_connection)
+            } else {
+                OctoBinding::Waiting
+            })
+    }
+
+    fn use_octo(&mut self, client: u64, connection: u64, serial: Option<&str>) -> Outcome {
+        let current = self
+            .device
+            .as_ref()
+            .map(|device| device.info.serial.as_str());
+        if connection != self.octo_connection || serial != current {
+            if client != 0 {
+                self.octo_clients.insert(client, OctoBinding::Refused);
+            }
+            return Outcome::failed(Self::other_octo());
+        }
+        if client != 0 {
+            self.octo_clients
+                .insert(client, OctoBinding::Seen(connection));
+        }
+        Outcome::done(Vec::new())
     }
 
     pub fn handle_from(
@@ -349,11 +464,48 @@ impl Session {
         client: u64,
         request: Request,
         port: Option<&mut dyn Port>,
+        queued: Option<Instant>,
         now: Instant,
     ) -> Outcome {
+        if self.targets_octo(&request) {
+            if queued.is_some_and(|at| self.octo_changed_since(at)) {
+                let message = octo_changed_message();
+                if client == 0 {
+                    self.note(&message);
+                }
+                return Outcome::failed(message);
+            }
+            if client != 0 {
+                let current = self.octo_connection;
+                match self.first_octo(client) {
+                    OctoBinding::Waiting => {}
+                    OctoBinding::Seen(connection) if *connection == current => {}
+                    _ => return Outcome::failed(Self::other_octo()),
+                }
+            }
+        }
+        let before = self.profile_status();
         let mut outcome = self.answer_request(client, request, port, now);
         if let Some(event) = self.stop_unused_screen() {
             outcome.broadcast.push(event);
+        }
+        self.tell_profile_status(before, &mut outcome.broadcast);
+        if !self.has_device()
+            && outcome.broadcast.iter().any(|e| {
+                matches!(
+                    e,
+                    Event::Overrides { .. }
+                        | Event::SoftwareSensors { .. }
+                        | Event::GlobalProfiles { .. }
+                        | Event::Hotkeys { .. }
+                )
+            })
+            && !outcome
+                .broadcast
+                .iter()
+                .any(|e| matches!(e, Event::Service { .. }))
+        {
+            outcome.broadcast.push(self.service_event());
         }
         outcome
     }
@@ -381,7 +533,7 @@ impl Session {
         held: bool,
         now: Instant,
     ) -> ControlFlow<Outcome, Request> {
-        let request = self.answer_service(client, request)?;
+        let request = self.answer_service(client, request, now)?;
         let request = Self::answer_other_devices(request)?;
         let request = self.answer_home_assistant(request, now)?;
         let request = self.answer_software_sensors(request, lend(port), now)?;
@@ -395,12 +547,25 @@ impl Session {
         self.answer_data_logs(client, request)
     }
 
-    fn answer_service(&mut self, client: u64, request: Request) -> ControlFlow<Outcome, Request> {
+    fn answer_service(
+        &mut self,
+        client: u64,
+        request: Request,
+        now: Instant,
+    ) -> ControlFlow<Outcome, Request> {
         Break(match request {
-            Request::Subscribe => Outcome {
-                broadcast: Vec::new(),
-                reply: self.snapshot(),
-            },
+            Request::Subscribe => {
+                if client != 0 {
+                    self.first_octo(client);
+                }
+                Outcome {
+                    broadcast: Vec::new(),
+                    reply: self.snapshot(),
+                }
+            }
+            Request::UseOcto { connection, serial } => {
+                self.use_octo(client, connection, serial.as_deref())
+            }
             Request::Quit => {
                 self.quit = true;
                 Outcome::done(Vec::new())
@@ -425,6 +590,18 @@ impl Session {
             }
             Request::NewWebPassword => self.new_web_password(),
             Request::SetDeviceDescription { description } => self.set_description(description),
+            Request::RememberOcto {
+                serial,
+                replacing,
+                connection,
+                review,
+            } => self.remember_octo(
+                serial,
+                replacing.as_deref(),
+                connection,
+                review.as_deref(),
+                now,
+            ),
             Request::SetService { settings } => self.set_service(settings),
             Request::SetSpeedScale { key, action } => self.set_speed_scale(key, action),
             Request::MarkPump { fan, pump } => self.mark_pump(fan, pump),
@@ -449,6 +626,7 @@ impl Session {
             | Request::SetAquaeroPoint { .. } => Outcome::failed(tr("No aquaero is available.")),
             Request::ReadD5NextSettings { .. }
             | Request::CalibrateD5Next { .. }
+            | Request::SetD5NextAlarmLimit { .. }
             | Request::SetD5NextLighting { .. }
             | Request::SetD5NextFan { .. } => Outcome::failed(tr("No D5 NEXT is available.")),
             Request::Farbwerk360Settings { .. } => {
@@ -587,9 +765,15 @@ impl Session {
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |since| since.as_secs());
                 self.runtime.ran(index, time);
-                let mut events = self.run_action(index, 1.0, time, port, now);
+                let (mut events, refused) = self.run_action(index, 1.0, time, port, now);
                 events.push(self.actions_event());
-                Outcome::done(events)
+                match refused {
+                    None => Outcome::done(events),
+                    Some(message) => Outcome {
+                        broadcast: events,
+                        ..Outcome::failed(message)
+                    },
+                }
             }
             Request::TestBlock {
                 sensor,
@@ -627,10 +811,7 @@ impl Session {
             }
             Request::RemoveGlobalProfile { profile } => self.remove_global_profile(profile, now),
             Request::SetHotkeys { hotkeys } => self.set_hotkeys(hotkeys),
-            Request::PressHotkey { hotkey } => match self.press_hotkey(&hotkey, port, now) {
-                Ok(events) => Outcome::done(events),
-                Err(message) => Outcome::failed(message),
-            },
+            Request::PressHotkey { hotkey } => self.press_hotkey(&hotkey, port, now),
             Request::BindHotkeys => {
                 if self.config.play.hotkeys.is_empty() {
                     Outcome::failed(tr("There are no hotkeys to ask the desktop for."))
@@ -868,7 +1049,12 @@ impl Session {
         if switches {
             self.pending_profiles.remove(&device.info.serial);
             self.pending_profiles.remove("");
-            Self::look_before_switching(port, true);
+            if let Err(message) = Self::look_before_switching(port, true) {
+                return Outcome {
+                    broadcast: back,
+                    ..Outcome::failed(message)
+                };
+            }
         }
         let answer = match request {
             Request::SwitchProfile { profile, .. } if asked == Some(profile) => {
