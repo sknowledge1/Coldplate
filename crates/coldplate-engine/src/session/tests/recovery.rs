@@ -42,7 +42,13 @@ fn a_damaged_state_survives_restarts_without_a_profile_write_or_shutdown() {
                 handle(&mut f, set("fan8.power", 500)).reply.first(),
                 Some(Event::Failed { .. })
             ));
-            f.session.run_action(0, 1.0, 2, Some(&mut f.port), start);
+            let outcome = handle(&mut f, Request::RunAction { index: 0 });
+            assert_eq!(
+                outcome.reply,
+                [Event::Failed {
+                    message: f.session.state_recovery().unwrap().text(),
+                }]
+            );
             f.session
                 .tick(Some(&mut f.port), start + Duration::from_secs(15))
                 .unwrap();
@@ -121,6 +127,19 @@ fn resetting_damaged_state_guards_saves_until_the_live_alarms_are_reviewed() {
     assert!(f.port.log.is_empty());
     assert_eq!(handle(&mut f, set("fan8.power", 500)).reply, [Event::Done]);
     assert_eq!(f.port.log, ["write settings"]);
+
+    f.session.disconnected();
+    let other = DeviceInfo {
+        serial: "10000-00002".into(),
+        ..octo()
+    };
+    f.session.connected(&mut f.port, other).unwrap();
+    assert!(f.session.state_recovery().is_some());
+    assert!(matches!(
+        handle(&mut f, set("fan8.power", 600)).reply.first(),
+        Some(Event::Failed { .. })
+    ));
+    assert_eq!(f.port.log, ["write settings"]);
 }
 
 #[test]
@@ -179,7 +198,12 @@ fn a_guarded_power_action_requires_a_durable_count_after_an_earlier_snapshot() {
         let path = f.session.folders.state.clone();
         let temp = path.with_added_extension("tmp");
         fs::create_dir(&temp).unwrap();
-        f.session.run_action(0, 1.0, 2, None, f.start);
+        let outcome = handle(&mut f, Request::RunAction { index: 0 });
+        assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
+        assert!(matches!(
+            outcome.broadcast.as_slice(),
+            [Event::Actions { .. }]
+        ));
         assert!(
             f.done
                 .borrow()

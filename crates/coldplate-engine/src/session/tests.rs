@@ -37,6 +37,7 @@ mod sampling;
 mod saves;
 mod scheduling;
 mod screen;
+mod selection;
 mod sound;
 
 #[derive(Default)]
@@ -382,6 +383,28 @@ fn fan8_power(port: &FakePort) -> i32 {
         .get(Setting::PowerPreset(Fan::from_number(8).unwrap()))
 }
 
+fn seen_device(product: u16, serial: &str, name: &str) -> SeenDevice {
+    SeenDevice {
+        usb_port: String::new(),
+        product,
+        serial: serial.into(),
+        name: name.into(),
+        kind: String::new(),
+        supported: true,
+        kernel_driver: false,
+        hwmon: None,
+        unreachable: false,
+        reading: String::new(),
+        feed_problem: String::new(),
+        aquaero_monitor: None,
+        aquaero_read_only: false,
+        aquaero_source: String::new(),
+        aquaero: None,
+        quadro_target: None,
+        leak_feed: None,
+    }
+}
+
 fn reviewed(f: &Fixture, change: Change) -> Request {
     Request::ApplyOcto {
         review: Box::new(Review::new(&octo(), &f.port.settings, &f.port.names)),
@@ -487,6 +510,13 @@ fn feed(f: &mut Fixture, sensor: u8, source: &str) -> Outcome {
         source: Some(source.into()),
     };
     f.session.handle(request, Some(&mut f.port), f.start)
+}
+
+fn from_client(f: &mut Fixture, client: u64, request: Request) -> Vec<Event> {
+    let now = Instant::now();
+    f.session
+        .handle_from(client, request, Some(&mut f.port), Some(now), now)
+        .reply
 }
 
 fn status_with_water(hundredths: i16) -> Vec<u8> {

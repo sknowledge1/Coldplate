@@ -1,6 +1,8 @@
 use std::rc::Rc;
 
-use coldplate_ipc::highflow::lighting::{local, replacement, validate};
+use coldplate_ipc::highflow::lighting::{
+    copy_into, duplicate, free_controller, local, replacement, validate,
+};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::highflow::{
     LED_SOURCES, LedController, NameSlot, Names, Setting, Settings, strip_leds,
@@ -10,7 +12,9 @@ use coldplate_proto::octo::{
 };
 use slint::VecModel;
 
-use super::super::props::{heading_row, note_row, number_row, picker_row, refusing, sync_props};
+use super::super::props::{
+    button_row, heading_row, note_row, number_row, picker_row, refusing, sync_props,
+};
 use super::super::rgbpx::{
     effect_changes, effect_description, effect_edits, effect_name, effect_rows, follow_rows,
     row_value,
@@ -200,6 +204,52 @@ pub(super) fn summary(before: &Settings, after: &Settings, names: Option<&Names>
     lines.join("\n")
 }
 
+fn duplicate_key(session: i32, from: LedController, to: LedController) -> String {
+    format!("duplicate-{session}-{}-{}", from.number(), to.number())
+}
+
+fn copies(
+    session: i32,
+    before: &Settings,
+    draft: &Settings,
+    destination: LedController,
+) -> (String, Vec<(LedController, Settings)>) {
+    let mut key = format!("copy-{session}-{}", destination.number());
+    let mut choices = Vec::new();
+    for source in LedController::all() {
+        if let Some(after) = copy_into(before, draft, source, destination) {
+            key.push_str(&format!("-{}", source.number()));
+            choices.push((source, after));
+        }
+    }
+    (key, choices)
+}
+
+fn show_copies(
+    setup: &mut FlowSetup,
+    before: &Settings,
+    draft: &Settings,
+    destination: LedController,
+    names: Option<&Names>,
+) {
+    let (key, choices) = copies(setup.session, before, draft, destination);
+    if choices.is_empty() {
+        return;
+    }
+    let mut labels = vec![tr("Copy effect from…").into()];
+    for (from, _) in choices {
+        labels.push(
+            trf(
+                "{0} · {1}",
+                &[&controller(names, from), &title(&draft.led(from))],
+            )
+            .into(),
+        );
+    }
+    setup.copy_key = key.into();
+    setup.copy_sources = labels.as_slice().into();
+}
+
 impl Editor {
     pub(super) fn show(
         &self,
@@ -207,6 +257,7 @@ impl Editor {
         before: &Settings,
         settings: &Settings,
         names: Option<&Names>,
+        editable: bool,
     ) {
         setup.light_index = self.selected as i32;
         setup.leds_on = settings.get(Setting::LedStripsEnabled) != 0;
@@ -225,10 +276,24 @@ impl Editor {
                         )),
                     ],
                     Ok(()) => {
-                        if range(led, &record).is_some() {
-                            setup.led_capacity = strip_leds(led);
+                        let mut rows = controls(led, &record, names);
+                        if editable && record.present() {
+                            if range(led, &record).is_some() {
+                                setup.led_capacity = strip_leds(led);
+                            }
+                            if setup.problem.is_empty() {
+                                let action = match free_controller(before, settings, record.strip) {
+                                    Ok(target) => button_row(
+                                        &duplicate_key(setup.session, led, target),
+                                        &trf("Duplicate to Controller {0}", &[&target.number()]),
+                                    ),
+                                    Err(reason) => note_row(&reason),
+                                };
+                                rows.insert(0, action);
+                                show_copies(setup, before, settings, led, names);
+                            }
                         }
-                        controls(led, &record, names)
+                        rows
                     }
                 };
                 setup.light_overlaps = overlaps(settings, names, |other| led == other)
@@ -261,6 +326,7 @@ impl Editor {
         &mut self,
         before: &Settings,
         settings: &mut Settings,
+        session: i32,
         key: &str,
         raw: &str,
     ) -> Option<()> {
@@ -277,6 +343,24 @@ impl Editor {
             return settings.set(setting, raw.parse().ok()?).ok();
         }
         let led = LedController::new(self.selected)?;
+        if key.starts_with("duplicate-") {
+            let (target, after) = duplicate(before, settings, led).ok()?;
+            if key != duplicate_key(session, led, target) {
+                return None;
+            }
+            *settings = after;
+            self.selected = target.index();
+            return Some(());
+        }
+        if key.starts_with("copy-") {
+            let index = raw.parse::<usize>().ok()?.checked_sub(1)?;
+            let (current, choices) = copies(session, before, settings, led);
+            if key != current {
+                return None;
+            }
+            *settings = choices.into_iter().nth(index)?.1;
+            return Some(());
+        }
         let original = before.led(led);
         validate(led, &original).ok()?;
         let mut record = settings.led(led);

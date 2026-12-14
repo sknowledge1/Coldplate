@@ -380,6 +380,13 @@ export struct BackupSetup {
     pages: [BackupPage],
 }
 
+export struct FarbwerkPosition {
+    session: int,
+    controller: int,
+    strip: int,
+    first: int,
+}
+
 export struct FarbwerkSetup {
     backup: BackupSetup,
     session: int,
@@ -391,7 +398,14 @@ export struct FarbwerkSetup {
     problem: string,
     changes: string,
     strips: [FarbwerkStrip],
+    position: FarbwerkPosition,
+    shared: string,
     copy-sources: [string],
+    locked: bool,
+    slot-controller: int,
+    can-duplicate: bool,
+    can-remove: bool,
+    slot-note: string,
     current: QuadroLight,
     brightness: int,
     fields: [PropRow],
@@ -498,6 +512,15 @@ export struct D5Setup {
     firmware: int,
     offset: int,
     limit: int,
+    limit-draft: int,
+    limit-source: int,
+    limit-review: bool,
+    limit-unsure: bool,
+    limit-warning: string,
+    limit-previous: int,
+    has-limit-previous: bool,
+    limit-original: int,
+    has-limit-original: bool,
     mask: string,
     bits: [bool],
     pump: FanSetup,
@@ -512,6 +535,7 @@ export struct LeakFeed {
     speed: string,
     rate: string,
     aquastream-flow: bool,
+    mps-warning: string,
     problem: string,
     review: bool,
     running: bool,
@@ -582,6 +606,21 @@ export struct FlowMeterReadings {
     location: string,
 }
 
+export struct AmpinelChannel {
+    current: string,
+    fraction: float,
+}
+
+export struct AmpinelReadings {
+    ready: bool,
+    power: string,
+    current: string,
+    voltage: string,
+    hotspot: string,
+    channels: [AmpinelChannel],
+    location: string,
+}
+
 export struct PoweradjustReadings {
     ready: bool,
     controller: string,
@@ -602,6 +641,8 @@ export struct AquastreamReadings {
     pressure: string,
     pump: PumpChannel,
     fan: PumpChannel,
+    fan-torque-raw: string,
+    fan-output-raw: string,
     firmware: string,
     location: string,
 }
@@ -629,6 +670,7 @@ export struct LeakReadings {
     target: string,
     maximum: string,
     pressure-change: string,
+    compared: string,
     diagnostics: bool,
     raw-pressure1: string,
     raw-pressure2: string,
@@ -659,6 +701,7 @@ export struct AquaeroPointOptions {
     point-ranges: [string],
     point-slots: [int],
     point-problem: string,
+    first-notice: string,
     last-needs-update: bool,
     undo-point: int,
 }
@@ -727,6 +770,8 @@ export struct AquaeroSetup {
     two-point: [AquaeroRow],
     presets: [AquaeroRow],
     software: [AquaeroRow],
+    software-users: [AquaeroRow],
+    software-unclear: bool,
 }
 
 export struct OtherDevice {
@@ -740,6 +785,7 @@ export struct OtherDevice {
     aquastream: bool,
     farbwerk-usb: bool,
     flow-meter: bool,
+    ampinel: bool,
     poweradjust: bool,
     xt: bool,
     leakshield: bool,
@@ -820,6 +866,8 @@ export struct FlowSetup {
     light-index: int,
     led-capacity: int,
     light-overlaps: string,
+    copy-key: string,
+    copy-sources: [string],
     lights: [QuadroLight],
     brightness: int,
     leds-on: bool,
@@ -865,6 +913,8 @@ export global App {
     in property <bool> can-feed-quadro;
     in property <bool> can-light-quadro;
     in property <bool> can-change-quadro-slot;
+    in property <bool> can-edit-quadro-effects;
+    in property <bool> can-copy-quadro-effects;
     in property <bool> changing-quadro-slot;
     in property <bool> can-edit-quadro-aquabus;
     in property <FlowAddress> quadro-address;
@@ -872,10 +922,14 @@ export global App {
     callback apply-quadro-address(review: FlowAddress);
     in property <bool> can-edit-farbwerk;
     in property <bool> can-edit-farbwerk-offsets;
+    in property <bool> can-edit-farbwerk-slots;
     in property <FarbwerkSetup> farbwerk;
     callback read-farbwerk();
     callback edit-farbwerk(key: string, value: string);
+    callback place-farbwerk(start: FarbwerkPosition, strip: int, first: int);
     callback copy-farbwerk-effect(session: int, index: int);
+    callback duplicate-farbwerk(session: int, controller: int);
+    callback remove-farbwerk(session: int, controller: int);
     callback restore-farbwerk(previous: bool);
     callback apply-farbwerk();
     callback preview-farbwerk-page(view: DeviceView);
@@ -905,6 +959,8 @@ export global App {
     in property <int> strip-brightness;
     in property <string> strip-name;
     in property <int> light-index;
+    in property <int> quadro-led-capacity;
+    callback place-light(session: int, index: int, first: int, count: int);
     in property <[QuadroLight]> light-rows;
     in property <[PropRow]> light-controls;
     callback edit-light(index: int, field: string, value: string);
@@ -938,6 +994,7 @@ export global App {
     callback add-device-page(string, string, string);
     callback add-linux-page(string, string);
     callback edit-setup(fan: int, field: string, value: int);
+    callback make-quadro-curve(fan: int, from: int, to: int, low: int, high: int, shape: int);
     callback calibrate-setup(input: int, value: int);
     callback save-setup-file();
     callback open-setup-file();
@@ -947,6 +1004,7 @@ export global App {
     pure callback nearest-setup-point([PlotPoint], float, float) -> int;
     pure callback setup-chart([PlotPoint], float, float) -> ChartData;
     in property <[DeviceReading]> other-readings;
+    in property <[DeviceReading]> aquaero-aux;
     in property <bool> can-read-aquaero;
     in property <AquaeroSetup> aquaero-setup;
     in property <[string]> aquaero-feedback;
@@ -959,6 +1017,7 @@ export global App {
     in property <bool> can-edit-aquaero-point;
     in property <bool> can-edit-aquaero-shared-point;
     in property <bool> can-edit-aquaero-last-temperature;
+    in property <bool> can-edit-aquaero-first-point;
     in property <bool> can-edit-aquaero-point-temperature;
     in property <bool> can-edit-aquaero-target;
     in property <bool> can-edit-aquaero-shared-target;
@@ -979,6 +1038,11 @@ export global App {
     callback review-d5(bool);
     callback save-d5();
     callback close-d5();
+    in property <bool> can-limit-d5;
+    callback draft-d5-limit(int);
+    callback recall-d5-limit(bool);
+    callback review-d5-limit(bool);
+    callback save-d5-limit();
     in property <bool> can-edit-d5-fan;
     callback edit-d5-fan(string, int);
     callback save-d5-fan(bool);
@@ -993,6 +1057,7 @@ export global App {
     in property <FlowMeterReadings> flow-meter-readings;
     in property <bool> can-add-linux-page;
     in property <bool> can-add-aquaero-page;
+    in property <AmpinelReadings> ampinel-readings;
     in property <PoweradjustReadings> poweradjust-readings;
     in property <LeakReadings> leak-readings;
     in property <bool> can-feed-leak;
@@ -1034,6 +1099,7 @@ export global App {
 }
 
 export global Octo {
+    in property <int> edit-session;
     in property <bool> connected;
     in property <string> problem: @tr("No OCTO is connected.");
     in property <bool> access-denied;
@@ -1045,6 +1111,18 @@ export global Octo {
     in property <string> firmware;
     in property <string> firmware-tested;
     in property <string> hardware;
+    in property <string> awaited-serial;
+    in property <bool> chosen-by-start;
+    in property <bool> choice-unsaved;
+    in property <string> choice-overrides;
+    in property <bool> must-choose;
+    in property <[string]> octo-offers;
+    in property <bool> octo-offer-sent;
+    in property <string> choosing;
+    in property <string> choosing-instead-of;
+    callback choose-octo(serial: string);
+    callback confirm-octo-choice();
+    callback cancel-octo-choice();
 
     in property <[FanLive]> fans-live;
     in property <[FanConfig]> fans;
@@ -1354,6 +1432,7 @@ export global Play {
     in property <[ProfileRow]> profiles;
     in property <int> active-profile;
     in property <bool> profiles-automatic;
+    in property <string> profile-status;
     in-out property <int> selected-profile;
     callback profile-selected();
     callback switch-global(profile: int);

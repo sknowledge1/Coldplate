@@ -67,6 +67,27 @@ fn an_output_that_was_a_pump_by_its_name_stays_one_when_it_is_renamed() {
 }
 
 #[test]
+fn a_failed_query_prevents_manual_and_scheduled_profile_writes() {
+    let mut f = fixture();
+    f.port.fail_reads = true;
+    let profile = if f.port.settings.get(Setting::ActiveProfile) == 1 {
+        2
+    } else {
+        1
+    };
+    let request = Request::SwitchProfile {
+        profile,
+        alarm_now: false,
+    };
+    let outcome = handle(&mut f, request);
+    assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
+    f.session.config.play.profiles.profiles[0].actions = vec![device_profile(profile)];
+    sample_report(&mut f, 1, &status_report());
+    assert_eq!(f.port.looked.iter().filter(|s| *s == "query").count(), 2);
+    assert!(f.port.log.is_empty());
+}
+
+#[test]
 fn choosing_the_profile_the_device_is_in_writes_nothing_and_keeps_unsaved_changes() {
     let mut f = fixture();
     let active = u8::try_from(f.port.settings.get(Setting::ActiveProfile)).unwrap();
@@ -144,4 +165,155 @@ fn a_copy_that_lowers_a_pump_stores_nothing_unless_confirmed() {
     assert_eq!((first.lowest, first.kept), (2000, 5000));
     switch_to(&mut f, 2);
     assert_eq!(fan8_power(&f.port), 5000, "nothing was stored");
+}
+
+fn subscribed_octo(f: &mut Fixture, client: u64) -> Request {
+    from_client(f, client, Request::Subscribe)
+        .into_iter()
+        .find_map(|event| {
+            if let Event::Device {
+                connection,
+                device: Some(info),
+            } = event
+            {
+                Some(Request::UseOcto {
+                    connection,
+                    serial: Some(info.serial),
+                })
+            } else {
+                None
+            }
+        })
+        .unwrap()
+}
+
+#[test]
+fn an_octo_edit_needs_the_connection_seen_by_that_client() {
+    for serial in ["12345-00042", "12345-00099"] {
+        let mut f = fixture();
+        let original = subscribed_octo(&mut f, 1);
+        assert_eq!(subscribed_octo(&mut f, 2), original);
+        let name = Request::SetName {
+            slot: "fan8".into(),
+            name: "Rear".into(),
+        };
+        f.session
+            .connected(
+                &mut f.port,
+                DeviceInfo {
+                    serial: serial.into(),
+                    ..octo()
+                },
+            )
+            .unwrap();
+
+        let fresh = subscribed_octo(&mut f, 1);
+        let wrong = Request::UseOcto {
+            connection: f.session.octo_connection,
+            serial: Some("12345-00077".into()),
+        };
+        for request in [name.clone(), original, name.clone(), wrong, name.clone()] {
+            assert!(matches!(
+                from_client(&mut f, 1, request).as_slice(),
+                [Event::Failed { .. }]
+            ));
+        }
+        assert_eq!(from_client(&mut f, 1, fresh), [Event::Done]);
+        assert!(matches!(
+            from_client(&mut f, 2, name.clone()).as_slice(),
+            [Event::Failed { .. }]
+        ));
+        assert!(f.port.log.is_empty());
+        assert_eq!(from_client(&mut f, 1, name), [Event::Done]);
+        assert_eq!(f.port.log, ["write names", "save"]);
+    }
+}
+
+#[test]
+fn a_client_waiting_for_its_first_octo_can_write_only_to_that_connection() {
+    let mut f = fixture();
+    f.session.disconnected();
+    from_client(&mut f, 1, Request::Subscribe);
+    f.session.connected(&mut f.port, octo()).unwrap();
+    assert_eq!(
+        from_client(&mut f, 1, set("fan8.power", 500)),
+        [Event::Done]
+    );
+    f.session.disconnected();
+    f.session.connected(&mut f.port, octo()).unwrap();
+    assert!(matches!(
+        from_client(&mut f, 1, set("fan8.power", 800)).as_slice(),
+        [Event::Failed { .. }]
+    ));
+    assert_eq!(fan8_power(&f.port), 500);
+    assert_eq!(
+        from_client(&mut f, 2, set("fan8.power", 800)),
+        [Event::Done]
+    );
+    assert_eq!(fan8_power(&f.port), 800);
+}
+
+#[test]
+fn queued_edits_expire_even_when_the_same_octo_reopens_with_identical_reports() {
+    let mut f = fixture();
+    let rename = reviewed(
+        &f,
+        Change::Rename {
+            changes: vec![("fan8".into(), "Rear".into())],
+        },
+    );
+    let queued = f.start;
+    f.session.connected(&mut f.port, octo()).unwrap();
+    let now = Instant::now();
+    for request in [rename.clone(), set("fan8.power", 500)] {
+        let refused = f
+            .session
+            .handle_from(1, request, Some(&mut f.port), Some(queued), now);
+        assert!(matches!(refused.reply.as_slice(), [Event::Failed { .. }]));
+    }
+    f.session.tick(Some(&mut f.port), now + SAVE_DELAY).unwrap();
+    assert!(f.port.log.is_empty());
+
+    let fresh = now + SAVE_DELAY;
+    let done = f
+        .session
+        .handle_from(1, rename, Some(&mut f.port), Some(fresh), fresh);
+    assert!(done.reply.contains(&Event::Done));
+    assert_eq!(f.port.log, ["write names", "save"]);
+}
+
+#[test]
+fn a_queued_sensor_feed_cannot_follow_a_disconnect() {
+    let mut f = fixture();
+    let feed = Request::SetSoftwareSensor {
+        sensor: 1,
+        source: Some("hwmon/cpu/temp1".into()),
+    };
+    f.session.disconnected();
+    let refused = f
+        .session
+        .handle_from(1, feed.clone(), None, Some(f.start), Instant::now());
+    assert!(matches!(refused.reply.as_slice(), [Event::Failed { .. }]));
+    assert!(f.session.config.software_sensors[0].is_none());
+
+    let queued = Instant::now();
+    let mut other = FakePort::new();
+    let second = DeviceInfo {
+        serial: "12345-00099".into(),
+        ..octo()
+    };
+    f.session.connected(&mut other, second).unwrap();
+    let now = Instant::now();
+    let refused = f
+        .session
+        .handle_from(1, feed.clone(), Some(&mut other), Some(queued), now);
+    assert!(matches!(refused.reply.as_slice(), [Event::Failed { .. }]));
+    assert!(f.session.config.software_sensors[0].is_none());
+    assert!(other.log.is_empty());
+
+    let done = f
+        .session
+        .handle_from(1, feed, Some(&mut other), Some(now), now);
+    assert!(done.reply.contains(&Event::Done));
+    assert_eq!(other.log, ["write names", "save"]);
 }

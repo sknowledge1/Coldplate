@@ -1,27 +1,5 @@
 use super::*;
 
-fn leak_source(product: u16, serial: &str, name: &str) -> SeenDevice {
-    SeenDevice {
-        usb_port: String::new(),
-        product,
-        serial: serial.into(),
-        name: name.into(),
-        kind: String::new(),
-        supported: true,
-        kernel_driver: false,
-        hwmon: None,
-        unreachable: false,
-        reading: String::new(),
-        feed_problem: String::new(),
-        aquaero_monitor: None,
-        aquaero_read_only: false,
-        aquaero_source: String::new(),
-        aquaero: None,
-        quadro_target: None,
-        leak_feed: None,
-    }
-}
-
 #[test]
 fn a_leakshield_can_receive_d5_pump_speed_and_flow_but_never_the_fan_or_stale_values() {
     use coldplate_ipc::leakshield::{Sources, Values};
@@ -31,7 +9,7 @@ fn a_leakshield_can_receive_d5_pump_speed_and_flow_but_never_the_fan_or_stale_va
     let serial = "00000-00010";
     f.session
         .seen
-        .push(leak_source(USB_PRODUCT_ID, serial, "D5 NEXT"));
+        .push(seen_device(USB_PRODUCT_ID, serial, "D5 NEXT"));
     let mut pump = Status {
         pump: ChannelStatus {
             rpm: 2840,
@@ -94,7 +72,7 @@ fn leakshield_uses_only_the_chosen_aquastream_even_if_another_has_the_same_seria
 
     let mut f = fixture();
     let serial = "00014-00000";
-    let mut xt = leak_source(aquastream_xt::USB_PRODUCT_ID, serial, "aquastream XT");
+    let mut xt = seen_device(aquastream_xt::USB_PRODUCT_ID, serial, "aquastream XT");
     xt.hwmon = Some(coldplate_ipc::LinuxSensors {
         chip: "hwmon/xt".into(),
         usb_problem: String::new(),
@@ -102,7 +80,7 @@ fn leakshield_uses_only_the_chosen_aquastream_even_if_another_has_the_same_seria
     });
     f.session.seen = vec![
         xt,
-        leak_source(aquastream::USB_PRODUCT_ID, serial, "aquastream ULTIMATE"),
+        seen_device(aquastream::USB_PRODUCT_ID, serial, "aquastream ULTIMATE"),
     ];
     let linux =
         [("fan1", Unit::Rpm), ("flow1", Unit::LitrePerHour)].map(|(slot, unit)| HostSensorInfo {
@@ -172,7 +150,7 @@ fn leakshield_stops_when_the_meter_model_changes_even_with_the_same_serial() {
 
     let mut f = fixture();
     let serial = "00016";
-    let mut meter = leak_source(USB_PRODUCT_ID, serial, "MPS");
+    let mut meter = seen_device(USB_PRODUCT_ID, serial, "MPS");
     meter.hwmon = Some(coldplate_ipc::LinuxSensors {
         chip: "hwmon/highflow".into(),
         usb_problem: String::new(),

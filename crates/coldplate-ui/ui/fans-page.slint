@@ -1,7 +1,7 @@
 import { SpeedScaleRow } from "speed-scale.slint";
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { Panel, FanTile, ValueBar, ModeTile, NumberField, TextField, Toggle, Slider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, ListKeys, FocusRing, SelectableText } from "widgets.slint";
+import { Expander, Panel, FanTile, ValueBar, ModeTile, NumberField, TextField, Toggle, Slider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, ListKeys, FocusRing, SelectableText } from "widgets.slint";
 import { Octo, FanConfig, FanLive } from "state.slint";
 import { Picker, PropList } from "props.slint";
 import { ValueTree } from "value-tree.slint";
@@ -297,53 +297,6 @@ component RangeSlider inherits Rectangle {
             if self.pressed {
                 root.move(self.mouse-x);
             }
-        }
-    }
-}
-
-component Expander inherits Rectangle {
-    in property <string> text;
-    in property <bool> open;
-    callback clicked;
-    width: expander-row.preferred-width;
-    accessible-role: button;
-    accessible-label: root.text;
-    accessible-expandable: true;
-    accessible-expanded: root.open;
-    accessible-action-default => {
-        root.clicked();
-    }
-    accessible-action-expand => {
-        root.clicked();
-    }
-
-    expander-row := HorizontalLayout {
-        spacing: 6px;
-        Icon {
-            width: 22px;
-            icon: Icons.list;
-            colour: root.open ? Theme.accent-line : Theme.text;
-        }
-
-        Text {
-            text: root.text;
-            font-size: 12px;
-            font-weight: root.open ? 600 : 400;
-            color: Theme.text;
-            vertical-alignment: center;
-            accessible-role: none;
-        }
-    }
-
-    TouchArea {
-        clicked => {
-            root.clicked();
-        }
-    }
-
-    KeyFocus {
-        activate => {
-            root.clicked();
         }
     }
 }

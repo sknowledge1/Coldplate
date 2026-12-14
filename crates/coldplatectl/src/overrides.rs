@@ -11,7 +11,7 @@ use coldplate_proto::octo::{
 use coldplate_proto::versions::OCTO_OVERRIDE_FROM;
 
 use crate::{
-    Access, CommandResult, Pumps, STATUS_TIMEOUT, engine_files, open_bulk, open_octo, print,
+    Access, CommandResult, OctoGuard, Pumps, STATUS_TIMEOUT, engine_files, print,
     warn_octo_if_aquaero_present,
 };
 
@@ -90,13 +90,14 @@ trait Port {
 }
 
 struct Direct {
+    guard: OctoGuard,
     device: Octo,
     bulk: OctoBulk,
 }
 
 impl Port for Direct {
     fn read(&mut self, timeout: Duration) -> Result<Status, DeviceError> {
-        self.device.read_status(timeout)
+        self.guard.read(&mut self.device, timeout)
     }
 
     fn settings_and_names(&self) -> Result<(Settings, Names), DeviceError> {
@@ -104,6 +105,8 @@ impl Port for Direct {
     }
 
     fn send(&mut self, values: &Channels) -> CommandResult {
+        self.guard.target.recheck()?;
+        self.guard.target.pin();
         Ok(self.bulk.send_overrides(values)?)
     }
 }
@@ -123,12 +126,7 @@ fn fresh(port: &mut impl Port) -> Result<Status, DeviceError> {
 }
 
 fn same_run(last: &Status, now: &Status) -> CommandResult {
-    if last.serial != now.serial
-        || last.hardware != now.hardware
-        || last.firmware != now.firmware
-        || last.starts != now.starts
-        || last.uptime_deciseconds > now.uptime_deciseconds
-    {
+    if !crate::same_run(last, now) {
         return Err(
             "the OCTO changed or restarted. No further packet was sent. Its overrides are unknown"
                 .into(),
@@ -143,14 +141,23 @@ impl Options {
             return Ok(());
         }
         let pumps = Pumps::read(self.force, &engine_files(self.force)?)?;
-        let device = open_octo(Access::ReadOnly)?;
+        let (device, guard) = OctoGuard::open(Access::ReadOnly)?;
         warn_octo_if_aquaero_present()?;
-        let bulk = open_bulk(&device)?;
+        let (bulk, _) = guard.bulk(&device)?;
         let stop = Arc::new(AtomicBool::new(false));
         for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
             signal_hook::flag::register(signal, Arc::clone(&stop))?;
         }
-        self.apply(&mut Direct { device, bulk }, pumps.as_ref(), &stop, print)
+        self.apply(
+            &mut Direct {
+                guard,
+                device,
+                bulk,
+            },
+            pumps.as_ref(),
+            &stop,
+            print,
+        )
     }
 
     fn wanted(&self, mut held: Channels) -> Channels {
@@ -222,11 +229,17 @@ impl Options {
             }
             let now = match fresh(port) {
                 Ok(now) => now,
-                Err(error) => {
+                Err(error @ DeviceError::NoStatus) => {
                     result = Err(error.into());
                     fresh(port).map_err(|why| {
                         format!("{why}. The overrides are unknown. No further packet was sent")
                     })?
+                }
+                Err(error) => {
+                    return Err(format!(
+                        "{error}. The overrides are unknown. No further packet was sent"
+                    )
+                    .into());
                 }
             };
             same_run(&last, &now)?;
@@ -680,6 +693,8 @@ mod tests {
         };
         stopped(|p| p.status.starts += 1);
         stopped(|p| p.status.serial.1 += 1);
+        stopped(|p| p.status.firmware += 1);
+        stopped(|p| p.status.hardware += 1);
         stopped(|p| p.status.uptime_deciseconds = 0);
         stopped(|p| p.missing = 2);
         stopped(|p| p.status.strips[0].output_scale = 1000);

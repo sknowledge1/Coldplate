@@ -93,6 +93,13 @@ impl Source {
         )
     }
 
+    pub fn ampinel(serial: &str) -> Self {
+        Self::new(
+            format!("ampinel/{}/", serial_id(serial)),
+            &format!("AMPINEL {:08x}", coldplate_ipc::short_hash(serial)),
+        )
+    }
+
     pub fn farbwerk_usb(serial: &str) -> Self {
         Self::new(
             format!("farbwerk-usb/{}/", serial_id(serial)),
@@ -203,6 +210,20 @@ impl FanPart {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PumpPart {
+    Speed,
+    Voltage,
+    Current,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AuxOutput {
+    Led(usize),
+    Relay,
+    Power(usize),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Slot {
     Temperature(usize),
     Software(usize),
@@ -211,10 +232,12 @@ pub enum Slot {
     Amplifier(usize),
     Flow(usize),
     Fan(usize, FanPart),
+    Pump(usize, PumpPart),
     Controller(usize),
     Supply,
     Firmware,
     Profile,
+    Aux(AuxOutput),
 }
 
 impl Slot {
@@ -230,7 +253,13 @@ impl Slot {
             Self::Amplifier(index) => format!("amplifier{}", index + 1),
             Self::Flow(index) => format!("flow{}", index + 1),
             Self::Fan(index, part) => format!("fan{}/{}", index + 1, part.key()),
+            Self::Pump(index, PumpPart::Speed) => format!("pump{}/speed", index + 1),
+            Self::Pump(index, PumpPart::Voltage) => format!("pump{}/voltage", index + 1),
+            Self::Pump(index, PumpPart::Current) => format!("pump{}/current", index + 1),
             Self::Controller(index) => format!("fan{}/controller", index + 1),
+            Self::Aux(AuxOutput::Led(index)) => format!("aux/led{}", index + 1),
+            Self::Aux(AuxOutput::Relay) => "aux/relay".into(),
+            Self::Aux(AuxOutput::Power(index)) => format!("aux/power{}", index + 1),
         }
     }
 
@@ -260,23 +289,40 @@ impl Slot {
             Self::Fan(index, FanPart::Current) => trf("Fan {0} current", &[&(index + 1)]),
             // i18n: a value a controller measures, in watts; {0} is the number of its fan
             Self::Fan(index, FanPart::Power) => trf("Fan {0} power consumption", &[&(index + 1)]),
+            // i18n: {0} is the aquabus pump slot on an aquaero
+            Self::Pump(index, PumpPart::Speed) => trf("aquabus pump {0} speed", &[&(index + 1)]),
+            Self::Pump(index, PumpPart::Voltage) => {
+                // i18n: {0} is the aquabus pump slot on an aquaero
+                trf("aquabus pump {0} voltage", &[&(index + 1)])
+            }
+            Self::Pump(index, PumpPart::Current) => {
+                // i18n: {0} is the aquabus pump slot on an aquaero
+                trf("aquabus pump {0} current", &[&(index + 1)])
+            }
             Self::Controller(index) => trf("Fan {0} controller output", &[&(index + 1)]),
+            // i18n: {0} is the number of an LED channel on an aquaero
+            Self::Aux(AuxOutput::Led(index)) => trf("LED channel {0}", &[&(index + 1)]),
+            // i18n: the electrical relay on an aquaero
+            Self::Aux(AuxOutput::Relay) => tr("Relay"),
+            // i18n: {0} is the number of a power output on an aquaero
+            Self::Aux(AuxOutput::Power(index)) => trf("Power output {0}", &[&(index + 1)]),
         }
     }
 
     pub fn unit(self) -> Unit {
         match self {
             Self::Supply => Unit::Volt,
-            Self::Firmware | Self::Profile => Unit::Number,
+            Self::Firmware | Self::Profile | Self::Aux(_) => Unit::Number,
             Self::Temperature(_)
             | Self::Software(_)
             | Self::Virtual(_)
             | Self::Aquabus(_)
             | Self::Amplifier(_) => Unit::Celsius,
             Self::Flow(_) => Unit::LitrePerHour,
-            Self::Fan(_, FanPart::Speed) => Unit::Rpm,
+            Self::Fan(_, FanPart::Speed) | Self::Pump(_, PumpPart::Speed) => Unit::Rpm,
             Self::Fan(_, FanPart::Output) | Self::Controller(_) => Unit::Percent,
-            Self::Fan(_, FanPart::Voltage) => Unit::Volt,
+            Self::Fan(_, FanPart::Voltage) | Self::Pump(_, PumpPart::Voltage) => Unit::Volt,
+            Self::Pump(_, PumpPart::Current) => Unit::Milliampere,
             Self::Fan(_, FanPart::Current) => Unit::Ampere,
             Self::Fan(_, FanPart::Power) => Unit::Watt,
         }

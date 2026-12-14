@@ -232,28 +232,35 @@ fn controller_rows(snapshot: &Snapshot, fahrenheit: bool) -> Vec<AquaeroRow> {
 }
 
 fn assigned_outputs(snapshot: &Snapshot, follows: impl Fn(Control) -> bool) -> String {
-    let mut names: Vec<_> = snapshot
-        .outputs
-        .iter()
-        .enumerate()
-        .filter(|(_, o)| follows(o.control))
-        .map(|(i, _)| trf("Fan {0}", &[&(i + 1)]))
+    let bus = snapshot.controllers.as_ref().and_then(|bank| bank.aquabus);
+    let slots: Vec<u8> = (1..)
+        .zip(
+            snapshot
+                .outputs
+                .iter()
+                .map(|o| o.control)
+                .chain(bus.into_iter().flatten()),
+        )
+        .filter(|&(_, c)| follows(c))
+        .map(|(slot, _)| slot)
         .collect();
-    if let Some(slots) = snapshot
-        .controllers
-        .as_ref()
-        .and_then(|bank| bank.aquabus.as_ref())
-    {
-        let assigned: Vec<_> = slots
-            .iter()
-            .enumerate()
-            .filter(|(_, c)| follows(**c))
-            .map(|(i, _)| (i + 5).to_string())
-            .collect();
-        if !assigned.is_empty() {
-            // i18n: {0} lists fan slots, such as "5, 6, 7".
-            names.push(trf("aquabus {0}", &[&assigned.join(", ")]));
-        }
+    slot_names(&slots)
+}
+
+fn slot_names(slots: &[u8]) -> String {
+    let mut names: Vec<_> = slots
+        .iter()
+        .filter(|&&slot| slot <= 4)
+        .map(|slot| trf("Fan {0}", &[slot]))
+        .collect();
+    let bus: Vec<_> = slots
+        .iter()
+        .filter(|&&slot| slot > 4)
+        .map(u8::to_string)
+        .collect();
+    if !bus.is_empty() {
+        // i18n: {0} lists fan slots, such as "5, 6, 7".
+        names.push(trf("aquabus {0}", &[&bus.join(", ")]));
     }
     if names.is_empty() {
         "—".into()
@@ -338,6 +345,7 @@ fn point_supported(app: &App, field: PointField, point: u16) -> bool {
         || (point == 16
             && field == PointField::Temperature
             && app.get_can_edit_aquaero_last_temperature())
+        || (point == 1 && field == PointField::Output && app.get_can_edit_aquaero_first_point())
 }
 
 fn point_controls(
@@ -376,21 +384,36 @@ fn point_controls(
     let mut ranges = Vec::<SharedString>::new();
     let mut numbers = Vec::new();
     let mut slots = [-1; 16];
+    let mut first_notice = String::new();
     let mut last_needs_update = false;
-    for (i, current) in curve.points.iter().enumerate().skip(1) {
+    for (i, current) in curve.points.iter().enumerate() {
         let point = (i + 1) as u16;
         let (low, high) = match field {
             PointField::Output => {
-                let Some(next) = curve.points.get(i + 1) else {
+                if point == 16 || current.power == 0 {
                     continue;
+                }
+                let (low, high) = match snapshot.point_power_range(number, point, shared) {
+                    Ok(range) => range,
+                    Err(reason) => {
+                        if point == 1 {
+                            first_notice = reason;
+                        }
+                        continue;
+                    }
                 };
-                let low = curve.points[i - 1].power.max(1);
-                let high = next.power;
-                if current.power == 0 || low >= high {
+                if low >= high {
+                    continue;
+                }
+                if !point_supported(app, field, point) {
+                    first_notice = tr(
+                        "Update the Coldplate service to change the output at aquaero curve point 1.",
+                    );
                     continue;
                 }
                 (percent(low), percent(high))
             }
+            PointField::Temperature if i == 0 => continue,
             PointField::Temperature => {
                 let range = if shared {
                     snapshot.shared_point_temperature_range(number, point)
@@ -427,6 +450,11 @@ fn point_controls(
                 "{0} · Enter {1} to {2} for point 16. Its output stays at 100 %.",
                 &[&fans, &low, &high],
             )
+        } else if point == 1 {
+            trf(
+                "{0} · Enter {1} to {2} for point 1, no higher than point 2.",
+                &[&fans, &low, &high],
+            )
         } else {
             trf(
                 "{0} · Enter {1} to {2} between points {3} and {4}.",
@@ -436,10 +464,10 @@ fn point_controls(
         ranges.push(range.into());
         numbers.push(i32::from(point));
     }
-    if choices.is_empty() && !last_needs_update {
+    if choices.is_empty() && !last_needs_update && first_notice.is_empty() {
         let reason = match field {
             PointField::Output => tr(
-                "No point between 2 and 15 can change while keeping the curve rising and each edited output above zero.",
+                "No point output can change while keeping the curve rising and each edited output above zero.",
             ),
             PointField::Temperature => tr(
                 "No temperature can change. Check the point spacing, output and Start temperature. Point 16 requires 100 % output.",
@@ -455,6 +483,7 @@ fn point_controls(
         point_ranges: ranges.as_slice().into(),
         point_numbers: numbers.as_slice().into(),
         point_slots: slots.as_slice().into(),
+        first_notice: first_notice.into(),
         last_needs_update,
         undo_point: if shared {
             undo_shared_point(snapshot, number, field, app).map_or(0, |c| i32::from(c.point))
@@ -748,6 +777,34 @@ fn stored_controllers(
             )
         })
         .collect::<Vec<_>>();
+    let software_users = bank
+        .software_users
+        .iter()
+        .flatten()
+        .enumerate()
+        .map(|(i, users)| {
+            let names: Vec<_> = users
+                .virtual_sensors
+                .iter()
+                .map(|n| trf("Virtual sensor {0}", &[n]))
+                .chain(
+                    users
+                        .controllers
+                        .iter()
+                        .map(|&c| control_info(c, fahrenheit).0),
+                )
+                .collect();
+            let read_by = if names.is_empty() {
+                "—".to_owned()
+            } else {
+                names.join(", ")
+            };
+            row(
+                trf("Software sensor {0}", &[&(i + 1)]),
+                [read_by, slot_names(&users.slots)],
+            )
+        })
+        .collect::<Vec<_>>();
     let aquabus = bank
         .aquabus
         .iter()
@@ -777,6 +834,12 @@ fn stored_controllers(
         shared_presets: preset_choices.shared.as_slice().into(),
         presets: presets.as_slice().into(),
         software: software.as_slice().into(),
+        software_users: software_users.as_slice().into(),
+        software_unclear: bank
+            .software_users
+            .iter()
+            .flatten()
+            .any(|users| users.unclear),
         ..Default::default()
     }
 }
@@ -2035,10 +2098,11 @@ impl Controller {
                         .temperature
                         .map_or_else(|| "—".to_owned(), |v| degrees(curve.source, v, fahrenheit)),
                 };
-                review_neighbours = if position == 16 {
+                review_neighbours = if position == 1 || position == 16 {
+                    let neighbour = if position == 1 { 2 } else { 15 };
                     trf(
                         "Point {0} · {1}",
-                        &[&(position - 1), &format_point(index - 1)],
+                        &[&neighbour, &format_point(neighbour - 1)],
                     )
                 } else {
                     trf(

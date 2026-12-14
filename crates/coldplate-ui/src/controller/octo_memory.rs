@@ -1,0 +1,218 @@
+use std::rc::Rc;
+
+use coldplate_ipc::i18n::tr;
+use coldplate_ipc::{OctoChoice, Request};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+
+use super::{Awaiting, Controller, sync};
+use crate::Octo;
+
+pub(super) struct OctoMemory {
+    understood: bool,
+    choice: Option<OctoChoice>,
+    asking: Option<Asking>,
+    sent: bool,
+    offers: Rc<VecModel<SharedString>>,
+}
+
+struct Asking {
+    serial: String,
+    replacing: Option<String>,
+    review: Option<String>,
+    connection: u64,
+}
+
+impl OctoMemory {
+    pub(super) fn install(octo: &Octo<'_>) -> Self {
+        let offers: Rc<VecModel<SharedString>> = Rc::default();
+        octo.set_octo_offers(ModelRc::from(offers.clone()));
+        Self {
+            understood: false,
+            choice: None,
+            asking: None,
+            sent: false,
+            offers,
+        }
+    }
+}
+
+fn stale_text() -> String {
+    tr(
+        "The OCTO selection or connection changed. Nothing was chosen. \
+         Check the Service page and choose again.",
+    )
+}
+
+impl Controller {
+    pub(super) fn octo_memory_understood(&mut self, protocol: u32) {
+        self.octo_memory.understood = protocol >= coldplate_ipc::OCTO_MEMORY_SINCE;
+        if !self.octo_memory.understood {
+            self.octo_memory.choice = None;
+        }
+        self.refresh_octo_memory();
+    }
+
+    pub(super) fn octo_choice_arrived(&mut self, choice: Option<OctoChoice>) {
+        self.octo_memory.choice = choice.filter(|_| self.octo_memory.understood);
+        self.refresh_octo_memory();
+    }
+
+    pub(super) fn forget_octo_memory(&mut self) {
+        let memory = &mut self.octo_memory;
+        memory.understood = false;
+        memory.choice = None;
+        memory.asking = None;
+        memory.sent = false;
+        self.refresh_octo_memory();
+    }
+
+    pub(super) fn octo_choice_answered(&mut self) {
+        self.octo_memory.sent = false;
+        self.refresh_octo_memory();
+    }
+
+    fn octo_absent(&self) -> bool {
+        self.got_device_event && self.device.is_none()
+    }
+
+    fn octo_offers(&self) -> Vec<String> {
+        let memory = &self.octo_memory;
+        let Some(choice) = memory.choice.as_ref() else {
+            return Vec::new();
+        };
+        if !memory.understood
+            || choice.fixed
+            || !self.octo_absent()
+            || self.octo_connection.is_none()
+        {
+            return Vec::new();
+        }
+        let mut offers: Vec<String> = Vec::new();
+        for device in &self.seen {
+            if device.product == coldplate_proto::octo::USB_PRODUCT_ID
+                && coldplate_proto::octo::valid_serial(&device.serial)
+                && (choice.needs_choice
+                    || choice.selected.as_deref() != Some(device.serial.as_str()))
+                && !offers.contains(&device.serial)
+            {
+                offers.push(device.serial.clone());
+            }
+        }
+        offers
+    }
+
+    fn still_asked(&self, asking: &Asking, offers: &[String]) -> bool {
+        let memory = &self.octo_memory;
+        memory.understood
+            && !memory.sent
+            && memory.choice.as_ref().is_some_and(|choice| {
+                !choice.fixed
+                    && choice.selected == asking.replacing
+                    && choice.review == asking.review
+            })
+            && self.octo_connection == Some(asking.connection)
+            && offers.contains(&asking.serial)
+    }
+
+    pub(super) fn refresh_octo_memory(&mut self) {
+        let offers = self.octo_offers();
+        let stale = self
+            .octo_memory
+            .asking
+            .as_ref()
+            .is_some_and(|asking| !self.still_asked(asking, &offers));
+        if stale {
+            self.octo_memory.asking = None;
+            self.problem(&stale_text());
+        }
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let octo = window.global::<Octo>();
+        let absent = self.octo_absent();
+        let memory = &self.octo_memory;
+        let choice = memory.choice.as_ref().filter(|_| memory.understood);
+        let awaited = choice
+            .filter(|choice| absent && !choice.needs_choice)
+            .and_then(|choice| choice.selected.as_deref())
+            .unwrap_or_default();
+        octo.set_awaited_serial(awaited.into());
+        octo.set_chosen_by_start(choice.is_some_and(|choice| choice.fixed));
+        octo.set_choice_unsaved(choice.is_some_and(|choice| choice.unsaved));
+        octo.set_choice_overrides(
+            choice
+                .map(OctoChoice::overrides_note)
+                .unwrap_or_default()
+                .into(),
+        );
+        octo.set_must_choose(absent && choice.is_some_and(|choice| choice.needs_choice));
+        octo.set_octo_offer_sent(memory.sent);
+        let asking = memory.asking.as_ref();
+        octo.set_choosing(asking.map_or("", |asking| asking.serial.as_str()).into());
+        let instead_of = asking
+            .and_then(|asking| {
+                asking
+                    .replacing
+                    .as_deref()
+                    .filter(|old| *old != asking.serial)
+            })
+            .unwrap_or_default();
+        octo.set_choosing_instead_of(instead_of.into());
+        sync(
+            &memory.offers,
+            offers.into_iter().map(SharedString::from).collect(),
+        );
+    }
+
+    pub(super) fn ask_octo_choice(&mut self, serial: &str) {
+        let offers = self.octo_offers();
+        let (Some(choice), Some(connection)) = (&self.octo_memory.choice, self.octo_connection)
+        else {
+            self.refresh_octo_memory();
+            return;
+        };
+        let serial = serial.to_owned();
+        if self.octo_memory.sent || !offers.contains(&serial) {
+            self.refresh_octo_memory();
+            return;
+        }
+        self.octo_memory.asking = Some(Asking {
+            serial,
+            replacing: choice.selected.clone(),
+            review: choice.review.clone(),
+            connection,
+        });
+        self.refresh_octo_memory();
+    }
+
+    pub(super) fn confirm_octo_choice(&mut self) {
+        let Some(asking) = self.octo_memory.asking.take() else {
+            return;
+        };
+        let offers = self.octo_offers();
+        if !self.still_asked(&asking, &offers) {
+            self.problem(&stale_text());
+            self.refresh_octo_memory();
+            return;
+        }
+        if self.backend.is_some() {
+            self.octo_memory.sent = true;
+            self.send(
+                Request::RememberOcto {
+                    serial: asking.serial,
+                    replacing: asking.replacing,
+                    review: asking.review,
+                    connection: asking.connection,
+                },
+                Awaiting::OctoChoice,
+            );
+        }
+        self.refresh_octo_memory();
+    }
+
+    pub(super) fn cancel_octo_choice(&mut self) {
+        if self.octo_memory.asking.take().is_some() {
+            self.refresh_octo_memory();
+        }
+    }
+}

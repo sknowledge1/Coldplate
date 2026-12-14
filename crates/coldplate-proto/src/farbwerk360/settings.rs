@@ -22,13 +22,18 @@ const TEMPERATURE_OFFSETS_OFFSET: usize = 0x08;
 const BRIGHTNESS_OFFSET: usize = 16;
 const RECORDS_OFFSET: usize = 19;
 const RECORD_LEN: usize = 70;
+const ON_AT: usize = 0;
 const EFFECT_AT: usize = 1;
+const SOURCE_FLAGS_AT: usize = 4;
 const FLAGS_AT: usize = 5;
+const SOURCE_AT: usize = 6;
+const NO_SOURCE: [u8; 2] = [0xFF; 2];
 const PARAMETERS_AT: usize = 22;
 const PALETTE_AT: usize = 46;
 const ROUTES_OFFSET: usize = 1419;
 const ROUTE_LEN: usize = 3;
 const ROUTES_END: usize = ROUTES_OFFSET + ROUTE_LEN * CONTROLLER_COUNT;
+const ASSIGNMENTS_END: usize = 0x642;
 
 pub const EFFECTS: [Effect; 16] = [
     Effect::SingleColour,
@@ -416,6 +421,7 @@ impl std::error::Error for SettingsError {}
 pub enum SetError {
     OutOfRange { setting: Setting, value: i32 },
     NotInUse(Controller),
+    NotBlank(Controller),
     RoutesNotUnderstood,
 }
 
@@ -428,6 +434,11 @@ impl fmt::Display for SetError {
             Self::NotInUse(controller) => write!(
                 f,
                 "LED controller {} is not in use; adding controllers is not built yet",
+                controller.number()
+            ),
+            Self::NotBlank(controller) => write!(
+                f,
+                "LED controller {} is not empty, so nothing is copied into it",
                 controller.number()
             ),
             Self::RoutesNotUnderstood => f.write_str(
@@ -532,6 +543,100 @@ impl Settings {
         })
     }
 
+    fn record(&self, controller: Controller) -> &[u8] {
+        let at = controller.record();
+        &self.report[at..at + RECORD_LEN]
+    }
+
+    pub fn same_record(&self, left: Controller, right: Controller) -> bool {
+        self.record(left) == self.record(right)
+    }
+
+    pub fn is_blank(&self, controller: Controller) -> bool {
+        let record = self.record(controller);
+        record[ON_AT] == 0 && record[EFFECT_AT] == 0
+    }
+
+    pub fn follows_no_source(&self, controller: Controller) -> bool {
+        let record = self.record(controller);
+        record[SOURCE_FLAGS_AT] == 0 && record[SOURCE_AT..SOURCE_AT + 2] == NO_SOURCE
+    }
+
+    pub fn no_assignments_past_table(&self) -> bool {
+        self.report[ROUTES_END..ASSIGNMENTS_END]
+            .iter()
+            .all(|&byte| byte == 0)
+    }
+
+    pub fn changed_records(&self, other: &Self) -> Option<Vec<Controller>> {
+        let outside = |at: &usize| !(RECORDS_OFFSET..ROUTES_END).contains(at);
+        if (0..SETTINGS_REPORT_LEN - 2)
+            .filter(outside)
+            .any(|at| self.report[at] != other.report[at])
+        {
+            return None;
+        }
+        Some(
+            Controller::all()
+                .filter(|&controller| self.record(controller) != other.record(controller))
+                .collect(),
+        )
+    }
+
+    pub fn duplicate(
+        &mut self,
+        source: Controller,
+        destination: Controller,
+    ) -> Result<(), SetError> {
+        let mut routes = self.placements().ok_or(SetError::RoutesNotUnderstood)?;
+        let route = *routes
+            .iter()
+            .find(|route| route.controller == source)
+            .ok_or(SetError::NotInUse(source))?;
+        if routes.iter().any(|route| route.controller == destination) || !self.is_blank(destination)
+        {
+            return Err(SetError::NotBlank(destination));
+        }
+        let from = source.record();
+        self.report
+            .copy_within(from..from + RECORD_LEN, destination.record());
+        routes.push(Route {
+            controller: destination,
+            ..route
+        });
+        self.write_routes(routes);
+        seal_report(&mut self.report);
+        Ok(())
+    }
+
+    pub fn remove(&mut self, controller: Controller) -> Result<(), SetError> {
+        let mut routes = self.placements().ok_or(SetError::RoutesNotUnderstood)?;
+        let count = routes.len();
+        routes.retain(|route| route.controller != controller);
+        if routes.len() == count {
+            return Err(SetError::NotInUse(controller));
+        }
+        let at = controller.record();
+        self.report[at + ON_AT] = 0;
+        self.report[at + EFFECT_AT] = 0;
+        self.write_routes(routes);
+        seal_report(&mut self.report);
+        Ok(())
+    }
+
+    fn write_routes(&mut self, mut routes: Vec<Route>) {
+        routes.sort_by_key(Route::order);
+        let table = &mut self.report[ROUTES_OFFSET..ROUTES_END];
+        table.fill(0);
+        for (triple, route) in table.chunks_mut(ROUTE_LEN).zip(&routes) {
+            triple.copy_from_slice(&[
+                route.controller.number() as u8,
+                route.strip,
+                route.first_led,
+            ]);
+        }
+    }
+
     pub fn effect(&self, controller: Controller) -> Option<Effect> {
         effect_of(self.get(Setting::Led(controller, LedField::Effect))?)
     }
@@ -583,15 +688,7 @@ impl Settings {
                 LedField::FirstLed => route.first_led = value as u8,
                 _ => {}
             }
-            routes.sort_by_key(Route::order);
-            for (index, route) in routes.iter().enumerate() {
-                let at = ROUTES_OFFSET + ROUTE_LEN * index;
-                self.report[at..at + ROUTE_LEN].copy_from_slice(&[
-                    route.controller.number() as u8,
-                    route.strip,
-                    route.first_led,
-                ]);
-            }
+            self.write_routes(routes);
         }
         let report = &mut self.report;
         match setting.bytes() {
@@ -787,5 +884,128 @@ mod tests {
         );
         assert!("rgbpx.led1.p10".parse::<Setting>().is_err());
         assert!("rgbpx.led1.colour7".parse::<Setting>().is_err());
+    }
+
+    #[test]
+    fn duplicating_copies_the_whole_record_and_keeps_the_table_sorted() {
+        let first = Controller::from_number(1).unwrap();
+        let third = Controller::from_number(3).unwrap();
+        for (routes, table) in [
+            ([[2, 0, 0], [1, 0, 30]], [3, 0, 30, 2, 0, 0, 1, 0, 30]),
+            ([[1, 0, 30], [2, 3, 5]], [3, 0, 30, 1, 0, 30, 2, 3, 5]),
+        ] {
+            let mut raw = report(&routes);
+            raw[first.record() + 13] = 0x42;
+            raw[first.record() + 69] = 0x99;
+            raw[third.record() + 2..third.record() + 8]
+                .copy_from_slice(&[0xf0, 0, 0, 0, 0xff, 0xff]);
+            raw[1600] = 0x78;
+            seal_report(&mut raw);
+            let before = Settings::from_report(&raw).unwrap();
+            let mut after = before.clone();
+            after.duplicate(first, third).unwrap();
+            let mut wanted = raw;
+            wanted.copy_within(first.record()..first.record() + RECORD_LEN, third.record());
+            wanted[ROUTES_OFFSET..ROUTES_OFFSET + 9].copy_from_slice(&table);
+            seal_report(&mut wanted);
+            assert_eq!(after.as_report(), &wanted[..]);
+            assert_eq!(before.changed_records(&after), Some(vec![third]));
+            assert_eq!(
+                after.duplicate(first, third),
+                Err(SetError::NotBlank(third))
+            );
+        }
+        let fourth = Controller::from_number(4).unwrap();
+        let raw = report(&[[2, 0, 0], [1, 0, 30]]);
+        assert_eq!(
+            Settings::from_report(&raw)
+                .unwrap()
+                .duplicate(third, fourth),
+            Err(SetError::NotInUse(third))
+        );
+        for offset in [0, 1] {
+            let mut marked = raw.clone();
+            marked[fourth.record() + offset] = 0x0f;
+            seal_report(&mut marked);
+            let mut settings = Settings::from_report(&marked).unwrap();
+            assert!(!settings.is_blank(fourth));
+            assert_eq!(
+                settings.duplicate(first, fourth),
+                Err(SetError::NotBlank(fourth))
+            );
+        }
+        let mut unsorted = Settings::from_report(&report(&[[1, 0, 30], [2, 0, 0]])).unwrap();
+        assert_eq!(
+            unsorted.duplicate(first, third),
+            Err(SetError::RoutesNotUnderstood)
+        );
+    }
+
+    #[test]
+    fn removing_clears_only_the_two_marks_and_the_triple() {
+        let first = Controller::from_number(1).unwrap();
+        let second = Controller::from_number(2).unwrap();
+        let raw = report(&[[2, 0, 0], [1, 0, 30]]);
+        let before = Settings::from_report(&raw).unwrap();
+        let mut after = before.clone();
+        after.remove(second).unwrap();
+        let mut wanted = raw;
+        wanted[second.record()..second.record() + 2].fill(0);
+        wanted[ROUTES_OFFSET..ROUTES_OFFSET + 6].copy_from_slice(&[1, 0, 30, 0, 0, 0]);
+        seal_report(&mut wanted);
+        assert_eq!(after.as_report(), &wanted[..]);
+        assert!(after.is_blank(second));
+        assert_eq!(before.changed_records(&after), Some(vec![second]));
+        assert_eq!(
+            after.clone().remove(second),
+            Err(SetError::NotInUse(second))
+        );
+        after.remove(first).unwrap();
+        assert_eq!(after.routes(), Some(Vec::new()));
+        assert!(
+            after.as_report()[ROUTES_OFFSET..ROUTES_END]
+                .iter()
+                .all(|&byte| byte == 0)
+        );
+    }
+
+    #[test]
+    fn a_source_and_assignments_past_the_table_are_seen() {
+        let first = Controller::from_number(1).unwrap();
+        let raw = report(&[[1, 0, 0]]);
+        let settings = Settings::from_report(&raw).unwrap();
+        assert!(settings.follows_no_source(first));
+        assert!(settings.no_assignments_past_table());
+        for (offset, value) in [
+            (first.record() + 4, 0x40),
+            (first.record() + 4, 0x80),
+            (first.record() + 4, 0x01),
+            (first.record() + 6, 0x00),
+            (first.record() + 7, 0xfe),
+            (ROUTES_END, 1),
+            (ASSIGNMENTS_END - 1, 1),
+            (BRIGHTNESS_OFFSET, 0),
+        ] {
+            let mut changed = raw.clone();
+            changed[offset] = value;
+            seal_report(&mut changed);
+            let changed = Settings::from_report(&changed).unwrap();
+            let usable = changed.follows_no_source(first) && changed.no_assignments_past_table();
+            assert_eq!(usable, offset == BRIGHTNESS_OFFSET, "offset {offset}");
+            let expected = (offset > BRIGHTNESS_OFFSET && offset < ROUTES_END).then(|| vec![first]);
+            assert_eq!(
+                settings.changed_records(&changed),
+                expected,
+                "offset {offset}"
+            );
+        }
+        let mut beyond = raw;
+        beyond[ASSIGNMENTS_END] = 0x78;
+        seal_report(&mut beyond);
+        assert!(
+            Settings::from_report(&beyond)
+                .unwrap()
+                .no_assignments_past_table()
+        );
     }
 }
