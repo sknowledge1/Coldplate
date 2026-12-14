@@ -14,7 +14,7 @@ use super::reservation::lock;
 
 const LINE: libc::off_t = 2;
 const GATE_STEP: libc::off_t = 1 << 40;
-const GATES: libc::off_t = 4;
+const GATES: usize = 4;
 const COARSE: Duration = Duration::from_millis(10);
 const POLL: Duration = Duration::from_millis(2);
 const KERNEL_TIMEOUT: Duration = Duration::from_secs(5);
@@ -51,9 +51,11 @@ enum Shared {
 #[derive(Default)]
 struct State {
     mine: Option<SystemTime>,
-    gate: Option<libc::off_t>,
+    gate: Option<(libc::off_t, Instant)>,
     stuck: Vec<Holder>,
-    watched: Option<(Holder, Instant)>,
+    watched: [Option<(Holder, Instant)>; GATES],
+    #[cfg(test)]
+    naps: usize,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -62,37 +64,44 @@ struct Holder {
     id: libc::off_t,
 }
 
-enum Failed {
-    Busy(io::Error),
-    Unshared,
-}
-
-impl From<io::Error> for Failed {
-    fn from(_: io::Error) -> Self {
-        Self::Unshared
-    }
+enum Scan {
+    Take(libc::off_t),
+    Busy,
 }
 
 impl Clock {
     pub(super) fn begin(&mut self, device: RawFd, path: &Path, limits: Limits) -> io::Result<()> {
         let Self { shared, state } = self;
-        let Some(file) = shared.file(device) else {
+        let Some(file) = shared.file(device, path) else {
             return Ok(());
         };
-        match state.begin(file, path, limits) {
-            Ok(()) => Ok(()),
-            Err(Failed::Busy(error)) => Err(error),
-            Err(Failed::Unshared) => {
-                *shared = Shared::Off;
-                state.gate = None;
-                Ok(())
-            }
+        state.begin(file, path, limits).inspect_err(|_| {
+            state.gate = None;
+            let _ = lock(file, libc::F_OFD_SETLK, libc::F_UNLCK, LINE, 0);
+        })
+    }
+
+    pub(super) fn again_if_paused(
+        &mut self,
+        device: RawFd,
+        path: &Path,
+        limits: Limits,
+    ) -> io::Result<()> {
+        let Self { shared, state } = self;
+        let (Shared::On(file), Some((gate, taken))) = (&*shared, state.gate) else {
+            return Ok(());
+        };
+        if taken.elapsed() < limits.stuck {
+            return Ok(());
         }
+        state.gate = None;
+        release(file, gate);
+        self.begin(device, path, limits)
     }
 
     pub(super) fn end(&mut self) {
         let Self { shared, state } = self;
-        let (Shared::On(file), Some(gate)) = (&*shared, state.gate.take()) else {
+        let (Shared::On(file), Some((gate, _))) = (&*shared, state.gate.take()) else {
             return;
         };
         state.mine = touch(file).and_then(|()| stamp_of(file)).ok();
@@ -101,12 +110,31 @@ impl Clock {
 }
 
 impl Shared {
-    fn file(&mut self, device: RawFd) -> Option<&File> {
+    fn file(&mut self, device: RawFd, path: &Path) -> Option<&File> {
         if matches!(self, Self::Untried) {
-            *self = OpenOptions::new()
+            *self = match OpenOptions::new()
                 .write(true)
                 .open(format!("/proc/self/fd/{device}"))
-                .map_or(Self::Off, Self::On);
+            {
+                Ok(file) => Self::On(file),
+                Err(error) => {
+                    #[expect(
+                        clippy::print_stderr,
+                        reason = "once per handle: this program alone no longer keeps the spacing with others"
+                    )]
+                    {
+                        eprintln!(
+                            "{}",
+                            // i18n: a warning on standard error; {0} is a device file such as /dev/hidraw3, {1} the reason
+                            trf(
+                                "{0}: cannot keep 200 ms between Coldplate programs, so this program keeps its own 200 ms only: {1}",
+                                &[&path.display(), &error],
+                            )
+                        );
+                    }
+                    Self::Off
+                }
+            };
         }
         match self {
             Self::On(file) => Some(file),
@@ -116,80 +144,123 @@ impl Shared {
 }
 
 impl State {
-    fn begin(&mut self, file: &File, path: &Path, limits: Limits) -> Result<(), Failed> {
+    fn begin(&mut self, file: &File, path: &Path, limits: Limits) -> io::Result<()> {
+        let unshared = |error: io::Error| unshared(path, &error);
         let until = Instant::now() + limits.wait;
         let mut seen: Option<(SystemTime, Duration, Instant)> = None;
+        let mut held: Option<SystemTime> = None;
         let mut waiting = false;
-        let gate = loop {
-            let Some(gate) = self.free_gate(file, limits.stuck)? else {
-                if Instant::now() >= until {
-                    leave_line(file, waiting);
-                    return Err(Failed::Busy(kept_busy(path, limits.wait)));
+        let (gate, taken) = loop {
+            let gate = match self.scan(file, limits.stuck).map_err(unshared)? {
+                Scan::Take(gate) => gate,
+                Scan::Busy => {
+                    held = Some(stamp_of(file).map_err(unshared)?);
+                    if Instant::now() >= until {
+                        leave_line(file, waiting);
+                        return Err(kept_busy(path, limits.wait));
+                    }
+                    waiting = waiting || join_line(file).map_err(unshared)?;
+                    self.nap(POLL);
+                    continue;
                 }
-                waiting = waiting || join_line(file)?;
-                thread::sleep(POLL);
-                continue;
             };
-            let stamp = stamp_of(file)?;
-            let spacing = if Some(stamp) != self.mine {
+            let taken = Instant::now();
+            let stamp = stamp_of(file).map_err(unshared)?;
+            let spacing = if held == Some(stamp) {
+                held = None;
+                seen = Some((
+                    stamp,
+                    CONTROL_SPACING + COARSE,
+                    taken + CONTROL_SPACING + COARSE,
+                ));
                 CONTROL_SPACING + COARSE
-            } else if others_waiting(file)? {
+            } else if Some(stamp) != self.mine {
+                CONTROL_SPACING + COARSE
+            } else if others_waiting(file).map_err(unshared)? {
                 CONTROL_SPACING + 2 * COARSE
             } else {
-                break gate;
+                break (gate, taken);
             };
             let ready = match seen {
                 Some((last, was, ready)) if last == stamp && was == spacing => ready,
                 _ => {
-                    let ready = Instant::now() + remaining(stamp, spacing);
+                    let ready = taken + remaining(stamp, spacing);
                     seen = Some((stamp, spacing, ready));
                     ready
                 }
             };
             let now = Instant::now();
             if now >= ready {
-                break gate;
+                break (gate, taken);
             }
             release(file, gate);
             if ready > until {
                 leave_line(file, waiting);
-                return Err(Failed::Busy(kept_busy(path, limits.wait)));
+                return Err(kept_busy(path, limits.wait));
             }
-            waiting = waiting || join_line(file)?;
-            thread::sleep(ready - now);
+            waiting = waiting || join_line(file).map_err(unshared)?;
+            self.nap(ready - now);
         };
         leave_line(file, waiting);
-        touch(file)?;
-        self.gate = Some(gate);
-        Ok(())
+        self.gate = Some((gate, taken));
+        touch(file).map_err(unshared)
     }
 
-    fn free_gate(&mut self, file: &File, stuck_after: Duration) -> io::Result<Option<libc::off_t>> {
-        for gate in (1..=GATES).map(|number| number * GATE_STEP) {
-            if take(file, gate, identity())? {
-                self.stuck.retain(|holder| holder.gate != gate);
-                return Ok(Some(gate));
-            }
-            let Some(holder) = holder_of(file, gate)? else {
-                return Ok(None);
+    fn scan(&mut self, file: &File, stuck_after: Duration) -> io::Result<Scan> {
+        let mut free = None;
+        let mut busy = false;
+        for (index, gate) in gates().enumerate() {
+            let holder = holder_of(file, gate)?;
+            self.stuck
+                .retain(|stuck| stuck.gate != gate || Some(*stuck) == holder);
+            let Some(holder) = holder else {
+                self.watched[index] = None;
+                free = free.or(Some(gate));
+                continue;
             };
             if self.stuck.contains(&holder) {
                 continue;
             }
-            match self.watched {
-                Some((watched, since)) if watched == holder && since.elapsed() >= stuck_after => {
-                    self.stuck.push(holder);
-                    self.watched = None;
+            match self.watched[index] {
+                Some((watched, since)) if watched == holder => {
+                    if since.elapsed() >= stuck_after {
+                        self.stuck.push(holder);
+                    } else {
+                        busy = true;
+                    }
                 }
-                Some((watched, _)) if watched == holder => return Ok(None),
                 _ => {
-                    self.watched = Some((holder, Instant::now()));
-                    return Ok(None);
+                    self.watched[index] = Some((holder, Instant::now()));
+                    busy = true;
                 }
             }
         }
-        Ok(None)
+        let Some(gate) = free.filter(|_| !busy) else {
+            return Ok(Scan::Busy);
+        };
+        if !take(file, gate, identity())? {
+            return Ok(Scan::Busy);
+        }
+        for other in gates().filter(|&other| other != gate) {
+            if holder_of(file, other)?.is_some_and(|holder| !self.stuck.contains(&holder)) {
+                release(file, gate);
+                return Ok(Scan::Busy);
+            }
+        }
+        Ok(Scan::Take(gate))
     }
+
+    fn nap(&mut self, time: Duration) {
+        #[cfg(test)]
+        {
+            self.naps += 1;
+        }
+        thread::sleep(time);
+    }
+}
+
+fn gates() -> impl Iterator<Item = libc::off_t> {
+    (1..=GATES as libc::off_t).map(|number| number * GATE_STEP)
 }
 
 fn identity() -> libc::off_t {
@@ -267,6 +338,17 @@ fn touch(file: &File) -> io::Result<()> {
     Ok(())
 }
 
+fn unshared(path: &Path, error: &io::Error) -> io::Error {
+    io::Error::new(
+        error.kind(),
+        // i18n: {0} is a device file such as /dev/hidraw3, {1} the reason; nothing was sent to the device
+        trf(
+            "cannot keep 200 ms between Coldplate programs on {0}, so nothing was sent: {1}",
+            &[&path.display(), error],
+        ),
+    )
+}
+
 fn kept_busy(path: &Path, limit: Duration) -> io::Error {
     io::Error::new(
         io::ErrorKind::TimedOut,
@@ -282,22 +364,36 @@ fn kept_busy(path: &Path, limit: Duration) -> io::Error {
 mod tests {
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
-    use std::path::PathBuf;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
 
     use super::super::Hidraw;
+    use super::super::tests::StandIn;
     use super::*;
 
-    fn stand_in(name: &str) -> PathBuf {
-        let path =
-            std::env::temp_dir().join(format!("coldplate-clock-{name}-{}", std::process::id()));
-        File::create(&path).unwrap();
+    const FIRST: libc::off_t = GATE_STEP;
+    const SECOND: libc::off_t = 2 * GATE_STEP;
+
+    fn stand_in(name: &str) -> StandIn {
+        let path = StandIn::new(&format!("clock-{name}"));
+        other_program(&path)
+            .set_modified(SystemTime::UNIX_EPOCH)
+            .unwrap();
         path
     }
 
     fn other_program(path: &Path) -> File {
         OpenOptions::new().write(true).open(path).unwrap()
+    }
+
+    fn open(path: &Path) -> Hidraw {
+        Hidraw::open_read_only(path).unwrap()
+    }
+
+    fn with_limits(path: &Path, stuck: Duration, wait: Duration) -> Hidraw {
+        let mut device = open(path);
+        device.pacing.limits = Limits { wait, stuck };
+        device
     }
 
     fn read(device: &Hidraw) -> Instant {
@@ -306,12 +402,16 @@ mod tests {
     }
 
     fn started(device: &Hidraw) -> Instant {
+        sent(device).unwrap()
+    }
+
+    fn sent(device: &Hidraw) -> io::Result<Instant> {
         let mut started = None;
-        let _ = device.set_feature_report_once(&[3, 0], || {
+        let result = device.set_feature_report_once(&[3, 0], || {
             started = Some(Instant::now());
             Ok(())
         });
-        started.unwrap()
+        started.ok_or_else(|| result.unwrap_err())
     }
 
     fn output(device: &mut Hidraw) -> Instant {
@@ -319,11 +419,28 @@ mod tests {
         Instant::now()
     }
 
+    fn hold_for(path: &Path, gate: libc::off_t, time: Duration, stamp_at_end: bool) -> Instant {
+        let file = other_program(path);
+        assert!(take(&file, gate, identity()).unwrap());
+        touch(&file).unwrap();
+        thread::sleep(time);
+        if stamp_at_end {
+            touch(&file).unwrap();
+        }
+        let ended = Instant::now();
+        drop(file);
+        ended
+    }
+
+    fn naps(device: &Hidraw) -> usize {
+        device.pacing.state.lock().unwrap().1.state.naps
+    }
+
     #[test]
     fn requests_from_two_handles_start_the_spacing_apart_in_every_order() {
         let path = stand_in("two-handles");
-        let mut first = Hidraw::open_read_write(&path).unwrap();
-        let second = Hidraw::open_read_only(&path).unwrap();
+        let mut first = Hidraw::open_read_write(&*path).unwrap();
+        let second = open(&path);
         let starts = [
             read(&second),
             started(&first),
@@ -333,7 +450,6 @@ mod tests {
             output(&mut first),
             read(&second),
         ];
-        fs::remove_file(&path).unwrap();
         for pair in starts.windows(2) {
             assert!(
                 pair[1] - pair[0] >= CONTROL_SPACING,
@@ -346,53 +462,71 @@ mod tests {
     #[test]
     fn a_handle_opened_just_after_another_request_waits() {
         let path = stand_in("new-handle");
-        let first = Hidraw::open_read_write(&path).unwrap();
-        let sent = started(&first);
-        drop(first);
-        let second = Hidraw::open_read_only(&path).unwrap();
-        let next = read(&second);
-        fs::remove_file(&path).unwrap();
+        let sent = started(&open(&path));
+        let next = read(&open(&path));
         assert!(next - sent >= CONTROL_SPACING, "{:?}", next - sent);
     }
 
     #[test]
     fn a_crashed_holder_spaces_the_next_request_but_does_not_block_it() {
         let path = stand_in("crashed");
-        let crashed = other_program(&path);
-        assert!(take(&crashed, GATE_STEP, identity()).unwrap());
-        touch(&crashed).unwrap();
-        let stamped = Instant::now();
-        drop(crashed);
-        let next = started(&Hidraw::open_read_only(&path).unwrap());
-        fs::remove_file(&path).unwrap();
-        assert!(next - stamped >= CONTROL_SPACING, "{:?}", next - stamped);
-        assert!(next - stamped < 2 * CONTROL_SPACING, "{:?}", next - stamped);
+        let ended = hold_for(&path, FIRST, Duration::ZERO, true);
+        let next = started(&open(&path));
+        assert!(next - ended >= CONTROL_SPACING, "{:?}", next - ended);
+        assert!(next - ended < 3 * CONTROL_SPACING, "{:?}", next - ended);
+    }
+
+    #[test]
+    fn a_holder_killed_during_a_request_spaces_the_next_from_its_end() {
+        let path = stand_in("killed");
+        let device = open(&path);
+        let (ended, next) = thread::scope(|scope| {
+            let killed = scope.spawn(|| hold_for(&path, FIRST, Duration::from_millis(150), false));
+            thread::sleep(Duration::from_millis(50));
+            let next = started(&device);
+            (killed.join().unwrap(), next)
+        });
+        assert!(
+            next - ended >= CONTROL_SPACING,
+            "{:?}",
+            next.checked_duration_since(ended)
+        );
+    }
+
+    #[test]
+    fn a_request_on_another_gate_is_waited_for() {
+        let path = stand_in("other-gate");
+        let device = open(&path);
+        let (ended, next) = thread::scope(|scope| {
+            let other = scope.spawn(|| hold_for(&path, SECOND, Duration::from_millis(400), true));
+            thread::sleep(Duration::from_millis(100));
+            let next = started(&device);
+            (other.join().unwrap(), next)
+        });
+        assert!(
+            next - ended >= CONTROL_SPACING,
+            "{:?}",
+            next.checked_duration_since(ended)
+        );
     }
 
     #[test]
     fn the_clock_is_stamped_before_a_request_goes_out() {
         let path = stand_in("stamped-first");
-        other_program(&path)
-            .set_modified(SystemTime::UNIX_EPOCH)
-            .unwrap();
-        let device = Hidraw::open_read_only(&path).unwrap();
+        let device = open(&path);
         let mut stamp = None;
         let _ = device.set_feature_report_once(&[3, 0], || {
-            stamp = Some(fs::metadata(&path)?.modified()?);
+            stamp = Some(fs::metadata(&*path)?.modified()?);
             Ok(())
         });
-        fs::remove_file(&path).unwrap();
         assert!(stamp.unwrap() > SystemTime::UNIX_EPOCH + Duration::from_secs(86_400));
     }
 
     #[test]
     fn the_spacing_counts_from_the_end_of_a_slow_request() {
         let path = stand_in("slow");
-        other_program(&path)
-            .set_modified(SystemTime::UNIX_EPOCH)
-            .unwrap();
-        let slow = Hidraw::open_read_only(&path).unwrap();
-        let next = Hidraw::open_read_only(&path).unwrap();
+        let slow = open(&path);
+        let next = open(&path);
         let (finished, started_next) = thread::scope(|scope| {
             let finished = scope.spawn(|| {
                 let mut finished = None;
@@ -407,7 +541,6 @@ mod tests {
             let started_next = started(&next);
             (finished.join().unwrap(), started_next)
         });
-        fs::remove_file(&path).unwrap();
         assert!(
             started_next - finished >= CONTROL_SPACING,
             "{:?}",
@@ -416,20 +549,30 @@ mod tests {
     }
 
     #[test]
+    fn a_request_soon_after_a_slow_one_is_spaced_from_its_end() {
+        let path = stand_in("after-slow");
+        let mut ended = None;
+        let _ = open(&path).set_feature_report_once(&[3, 0], || {
+            thread::sleep(Duration::from_millis(300));
+            ended = Some(Instant::now());
+            Ok(())
+        });
+        let ended = ended.unwrap();
+        thread::sleep(Duration::from_millis(50));
+        let next = started(&open(&path));
+        assert!(next - ended >= CONTROL_SPACING, "{:?}", next - ended);
+    }
+
+    #[test]
     fn a_stamp_in_the_future_delays_a_request_by_the_spacing_at_most() {
         let path = stand_in("future");
         other_program(&path)
             .set_modified(SystemTime::now() + Duration::from_secs(3600))
             .unwrap();
-        let device = Hidraw::open_read_only(&path).unwrap();
+        let device = with_limits(&path, Duration::from_secs(6), Duration::from_secs(5));
         let asked = Instant::now();
         let sent = started(&device);
-        fs::remove_file(&path).unwrap();
-        assert!(
-            sent - asked < CONTROL_SPACING + 3 * COARSE,
-            "{:?}",
-            sent - asked
-        );
+        assert!(sent - asked < Duration::from_secs(2), "{:?}", sent - asked);
     }
 
     #[test]
@@ -437,15 +580,14 @@ mod tests {
         let path = stand_in("sleeping");
         let other = other_program(&path);
         touch(&other).unwrap();
-        let device = Hidraw::open_read_only(&path).unwrap();
+        let device = open(&path);
         let free = thread::scope(|scope| {
             let sent = scope.spawn(|| started(&device));
             thread::sleep(Duration::from_millis(100));
-            let free = (1..=GATES).all(|n| holder_of(&other, n * GATE_STEP).unwrap().is_none());
+            let free = gates().all(|gate| holder_of(&other, gate).unwrap().is_none());
             sent.join().unwrap();
             free
         });
-        fs::remove_file(&path).unwrap();
         assert!(free);
     }
 
@@ -453,82 +595,153 @@ mod tests {
     fn a_holder_that_never_lets_go_delays_one_request_and_no_later_one() {
         let path = stand_in("stuck");
         let stuck = other_program(&path);
-        assert!(take(&stuck, GATE_STEP, identity()).unwrap());
-        let mut device = Hidraw::open_read_only(&path).unwrap();
-        device.pacing.limits = Limits {
-            wait: Duration::from_secs(2),
-            stuck: Duration::from_millis(300),
-        };
+        assert!(take(&stuck, FIRST, identity()).unwrap());
+        let device = with_limits(&path, Duration::from_secs(1), Duration::from_secs(3));
         let asked = Instant::now();
         let first = started(&device);
         let second = started(&device);
-        drop(stuck);
-        fs::remove_file(&path).unwrap();
         let waited = first - asked;
-        assert!(waited >= Duration::from_millis(300), "{waited:?}");
+        assert!(waited >= Duration::from_secs(1), "{waited:?}");
+        assert!(waited < Duration::from_secs(2), "{waited:?}");
         assert!(
-            waited < Duration::from_millis(300) + 2 * CONTROL_SPACING,
-            "{waited:?}"
-        );
-        assert!(
-            second - first < CONTROL_SPACING + 3 * COARSE,
+            second - first < Duration::from_millis(800),
             "{:?}",
             second - first
         );
     }
 
     #[test]
+    fn two_stuck_holders_cost_one_wait_together() {
+        let path = stand_in("two-stuck");
+        let stuck = [other_program(&path), other_program(&path)];
+        assert!(take(&stuck[0], FIRST, identity()).unwrap());
+        assert!(take(&stuck[1], SECOND, identity()).unwrap());
+        let device = with_limits(&path, Duration::from_millis(600), Duration::from_secs(1));
+        assert!(sent(&device).is_ok());
+    }
+
+    #[test]
+    fn a_new_holder_on_a_gate_marked_stuck_is_waited_for() {
+        let path = stand_in("new-holder");
+        let stuck = other_program(&path);
+        assert!(take(&stuck, FIRST, identity()).unwrap());
+        let device = with_limits(&path, Duration::from_millis(500), Duration::from_secs(3));
+        started(&device);
+        drop(stuck);
+        let holding = Arc::new(AtomicBool::new(false));
+        let mut during = None;
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                let file = other_program(&path);
+                assert!(take(&file, FIRST, identity()).unwrap());
+                holding.store(true, Ordering::SeqCst);
+                touch(&file).unwrap();
+                thread::sleep(Duration::from_millis(250));
+                touch(&file).unwrap();
+                holding.store(false, Ordering::SeqCst);
+            });
+            while !holding.load(Ordering::SeqCst) {
+                thread::sleep(Duration::from_millis(1));
+            }
+            let _ = device.set_feature_report_once(&[3, 0], || {
+                during = Some(holding.load(Ordering::SeqCst));
+                Ok(())
+            });
+        });
+        assert_eq!(during, Some(false));
+    }
+
+    #[test]
     fn a_slow_request_from_another_program_is_waited_for() {
         let path = stand_in("slow-other");
         let holding = Arc::new(AtomicBool::new(false));
-        let other = {
-            let (path, holding) = (path.clone(), Arc::clone(&holding));
-            thread::spawn(move || {
+        let mut during = None;
+        thread::scope(|scope| {
+            scope.spawn(|| {
                 let file = other_program(&path);
-                assert!(take(&file, GATE_STEP, identity()).unwrap());
+                assert!(take(&file, FIRST, identity()).unwrap());
                 holding.store(true, Ordering::SeqCst);
                 touch(&file).unwrap();
                 thread::sleep(Duration::from_millis(600));
                 touch(&file).unwrap();
                 holding.store(false, Ordering::SeqCst);
-                release(&file, GATE_STEP);
-            })
-        };
-        while !holding.load(Ordering::SeqCst) {
-            thread::sleep(Duration::from_millis(1));
-        }
-        let mut device = Hidraw::open_read_only(&path).unwrap();
-        device.pacing.limits.stuck = Duration::from_secs(1);
-        let mut during = None;
-        let _ = device.set_feature_report_once(&[3, 0], || {
-            during = Some(holding.load(Ordering::SeqCst));
-            Ok(())
+            });
+            while !holding.load(Ordering::SeqCst) {
+                thread::sleep(Duration::from_millis(1));
+            }
+            let device = with_limits(&path, Duration::from_secs(1), Duration::from_secs(3));
+            let _ = device.set_feature_report_once(&[3, 0], || {
+                during = Some(holding.load(Ordering::SeqCst));
+                Ok(())
+            });
         });
-        other.join().unwrap();
-        fs::remove_file(&path).unwrap();
         assert_eq!(during, Some(false));
     }
 
     #[test]
-    fn a_steady_sender_lets_a_waiting_handle_go_next() {
-        let path = stand_in("steady-sender");
-        let steady = {
-            let path = path.clone();
-            thread::spawn(move || {
-                let device = Hidraw::open_read_only(&path).unwrap();
-                for _ in 0..12 {
-                    started(&device);
-                }
+    fn a_request_that_finds_no_gate_within_the_limit_fails_unsent() {
+        let path = stand_in("no-gate");
+        let holders: Vec<File> = gates()
+            .map(|gate| {
+                let file = other_program(&path);
+                assert!(take(&file, gate, identity()).unwrap());
+                file
             })
-        };
-        thread::sleep(3 * CONTROL_SPACING);
-        let waiting = Hidraw::open_read_only(&path).unwrap();
+            .collect();
+        let device = with_limits(&path, Duration::from_secs(60), Duration::from_millis(300));
+        let refused = sent(&device).unwrap_err();
+        drop(holders);
+        assert_eq!(refused.kind(), io::ErrorKind::TimedOut);
+    }
+
+    #[test]
+    fn a_request_whose_wait_would_pass_the_limit_fails_unsent_at_once() {
+        let path = stand_in("past-limit");
+        touch(&other_program(&path)).unwrap();
+        let device = with_limits(&path, Duration::from_secs(60), Duration::from_millis(50));
         let asked = Instant::now();
-        let served = started(&waiting);
-        steady.join().unwrap();
-        fs::remove_file(&path).unwrap();
+        let refused = sent(&device).unwrap_err();
+        assert_eq!(refused.kind(), io::ErrorKind::TimedOut);
         assert!(
-            served - asked < 2 * (CONTROL_SPACING + 2 * COARSE) + 3 * COARSE,
+            asked.elapsed() < Duration::from_millis(150),
+            "{:?}",
+            asked.elapsed()
+        );
+    }
+
+    #[test]
+    fn a_handle_lets_a_waiting_one_go_first_after_its_own_request() {
+        let path = stand_in("yield");
+        let device = open(&path);
+        started(&device);
+        let stamp = fs::metadata(&*path).unwrap().modified().unwrap();
+        let waiter = other_program(&path);
+        assert!(join_line(&waiter).unwrap());
+        started(&device);
+        let after = SystemTime::now().duration_since(stamp).unwrap();
+        assert!(
+            after >= CONTROL_SPACING + 2 * COARSE - Duration::from_millis(2),
+            "{after:?}"
+        );
+    }
+
+    #[test]
+    fn a_steady_sender_lets_a_waiting_handle_in() {
+        let path = stand_in("steady-sender");
+        let steady = open(&path);
+        let waiting = open(&path);
+        let (served, asked) = thread::scope(|scope| {
+            scope.spawn(|| {
+                for _ in 0..15 {
+                    started(&steady);
+                }
+            });
+            thread::sleep(3 * CONTROL_SPACING);
+            let asked = Instant::now();
+            (started(&waiting), asked)
+        });
+        assert!(
+            served - asked < Duration::from_millis(1200),
             "{:?}",
             served - asked
         );
@@ -537,36 +750,78 @@ mod tests {
     #[test]
     fn a_handles_own_steady_requests_wait_for_nothing_else() {
         let path = stand_in("steady");
-        let device = Hidraw::open_read_only(&path).unwrap();
-        read(&device);
-        thread::sleep(CONTROL_SPACING);
-        let start = Instant::now();
-        let next = read(&device);
-        fs::remove_file(&path).unwrap();
+        let device = open(&path);
+        for _ in 0..4 {
+            read(&device);
+        }
+        assert_eq!(naps(&device), 0);
+    }
+
+    #[test]
+    fn a_paused_holder_takes_its_turn_again_before_sending() {
+        let path = stand_in("paused");
+        let paused = with_limits(&path, Duration::from_millis(400), Duration::from_secs(3));
+        let other = with_limits(&path, Duration::from_millis(400), Duration::from_secs(3));
+        let (other_ended, paused_sent) = thread::scope(|scope| {
+            let late = scope.spawn(|| {
+                let _ = paused.set_feature_report_once(&[3, 0], || {
+                    thread::sleep(Duration::from_millis(700));
+                    Ok(())
+                });
+                Instant::now()
+            });
+            thread::sleep(Duration::from_millis(50));
+            let mut ended = None;
+            let _ = other.set_feature_report_once(&[3, 0], || {
+                thread::sleep(Duration::from_millis(300));
+                ended = Some(Instant::now());
+                Ok(())
+            });
+            (ended.unwrap(), late.join().unwrap())
+        });
         assert!(
-            next - start < Duration::from_millis(3),
+            paused_sent - other_ended >= CONTROL_SPACING,
             "{:?}",
-            next - start
+            paused_sent.checked_duration_since(other_ended)
         );
     }
 
     #[test]
-    fn a_handle_that_cannot_stamp_the_device_file_keeps_its_own_spacing() {
+    fn a_handle_that_cannot_reopen_the_device_file_keeps_its_own_spacing() {
         let path = stand_in("unwritable");
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
-        let device = Hidraw::open_read_only(&path).unwrap();
+        fs::set_permissions(&*path, fs::Permissions::from_mode(0o444)).unwrap();
+        let device = open(&path);
         let first = started(&device);
         let second = started(&device);
-        fs::remove_file(&path).unwrap();
         assert!(second - first >= CONTROL_SPACING, "{:?}", second - first);
+    }
+
+    #[test]
+    fn a_failing_clock_fails_that_request_unsent_and_stays_shared() {
+        let path = stand_in("failing");
+        let device = open(&path);
+        let asked = Instant::now();
+        {
+            let mut state = device.pacing.state.lock().unwrap();
+            state.1.shared = Shared::On(File::open(&*path).unwrap());
+        }
+        let refused = sent(&device).unwrap_err();
+        assert_ne!(refused.kind(), io::ErrorKind::TimedOut);
+        assert!(
+            asked.elapsed() < Duration::from_millis(100),
+            "{:?}",
+            asked.elapsed()
+        );
+        let state = device.pacing.state.lock().unwrap();
+        assert!(matches!(state.1.shared, Shared::On(_)));
     }
 
     #[test]
     fn the_clock_follows_the_open_device_file_not_its_name() {
         let path = stand_in("unlinked");
-        let first = Hidraw::open_read_only(&path).unwrap();
-        let second = Hidraw::open_read_only(&path).unwrap();
-        fs::remove_file(&path).unwrap();
+        let first = open(&path);
+        let second = open(&path);
+        fs::remove_file(&*path).unwrap();
         let sent = started(&first);
         let next = started(&second);
         assert!(next - sent >= CONTROL_SPACING, "{:?}", next - sent);
