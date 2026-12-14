@@ -98,11 +98,12 @@ read, feature write and output report stamps it before and after. In
 between it holds one of four gates: an open file description lock on a
 range whose random length names the holder. After taking a gate, a
 handle checks the others. If one is held, it lets go and waits. After
-its end stamp, a live holder keeps a lock named after that stamp. A
-handle that finds such a stamp waits until 210 ms after it. The extra
-10 ms covers the kernel's coarse timestamps. A stamp under 5.2 s old
-without that lock may start a request that never ended. The handle then
-waits 210 ms from taking the gate. After its own stamp, its own timer is
+its end stamp, a live holder keeps a lock named after that stamp. The
+lock goes at its next end stamp, when it closes or dies, and when one of
+its requests fails unsent. A handle that finds such a stamp waits until
+210 ms after it. The extra 10 ms covers the kernel's coarse timestamps.
+A stamp under 6.2 s old without that lock may start a request that never
+ended. The handle then waits 210 ms from taking the gate. After its own stamp, its own timer is
 enough. If another handle waits, it waits 220 ms instead, so the other
 goes first. With three or more handles, this does not set their order,
 and a wait can reach the limit. Nobody holds a gate while sleeping.
@@ -123,10 +124,12 @@ A handle that may write reopens the clock through `/proc/self/fd` when
 it opens. A read-only handle does so at its first control request. The
 clock follows the open file. Stamping needs write access to the device
 file. The udev rule gives it, and every program that may write has it.
-Without it, or without `/proc`, a handle keeps only its own 200 ms. It
-says so once per handle on standard error. Any other error from the
-clock fails that request unsent, and the next request uses the clock
-again. A wall clock step forward can shorten one gap. The 1 s pause
+Without it, or without `/proc`, a handle keeps only its own 200 ms. So
+does a handle whose first stamp is refused for permission or a
+read-only file system. It says so once per handle on standard error.
+Any other error from the clock fails that request unsent, and the next
+request uses the clock again. The service does not count a refresh the
+clock refused as a failed one. A wall clock step forward can shorten one gap. The 1 s pause
 after a refused QUADRO read stays per handle.
 
 | Operation | Interval or retry |

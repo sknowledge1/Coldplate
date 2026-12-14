@@ -147,6 +147,7 @@ struct FakePort {
     fail_writes: bool,
     lose_answers: bool,
     fail_reads: bool,
+    refuse_reads: bool,
     fail_saves: bool,
     fail_names: bool,
     lose_names_reply: bool,
@@ -181,6 +182,7 @@ impl FakePort {
             fail_writes: false,
             lose_answers: false,
             fail_reads: false,
+            refuse_reads: false,
             fail_saves: false,
             fail_names: false,
             lose_names_reply: false,
@@ -195,6 +197,12 @@ impl Port for FakePort {
     fn read_settings(&mut self) -> Result<Settings, DeviceError> {
         if self.fail_reads {
             return Err(DeviceError::Io(io::Error::other("the read failed")));
+        }
+        if self.refuse_reads {
+            return Err(DeviceError::Io(io::Error::new(
+                io::ErrorKind::TimedOut,
+                coldplate_device::hidraw::Unsent("the clock refused the read".into()),
+            )));
         }
         Ok(self.settings.clone())
     }

@@ -12,6 +12,7 @@ use coldplate_i18n::{trf, trn};
 mod clock;
 mod reservation;
 
+pub use clock::{Unsent, sent_nothing};
 pub use reservation::{HeldByColdplate, held_by};
 
 const MAX_REPORT_LEN: usize = (1 << 14) - 1;

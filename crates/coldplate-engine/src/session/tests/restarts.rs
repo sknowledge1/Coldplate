@@ -533,3 +533,18 @@ fn an_answer_to_keep_the_question_shown_clears_it_and_writes_nothing() {
     assert_eq!(f.port.log.len(), writes);
     assert_eq!(f.port.settings.get(fan8), 500);
 }
+
+#[test]
+fn refreshes_the_clock_refused_unsent_keep_the_device_and_real_failures_lose_it() {
+    let mut f = fixture();
+    f.session.device.as_mut().unwrap().save_at = None;
+    f.port.refuse_reads = true;
+    for _ in 0..3 {
+        assert!(f.session.refresh(&mut f.port).is_ok());
+    }
+    f.port.refuse_reads = false;
+    f.port.fail_reads = true;
+    assert!(f.session.refresh(&mut f.port).is_ok());
+    assert!(f.session.refresh(&mut f.port).is_ok());
+    assert!(f.session.refresh(&mut f.port).is_err());
+}
