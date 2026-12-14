@@ -693,4 +693,55 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn an_effect_copy_reaches_the_service_as_its_listed_changes_with_exact_undo() {
+        use super::super::copy_changes;
+        use coldplate_proto::highflow::LedController;
+        use coldplate_proto::octo::Effect;
+
+        let (mut before, labels) = meter();
+        let led = |n| LedController::from_number(n).unwrap();
+        for (n, effect, strip) in [(2, Effect::Breathing, 0), (7, Effect::SingleColour, 1)] {
+            for (field, value) in effect.defaults(strip, 0, 10).fields() {
+                before.set(Setting::Led(led(n), field), value).unwrap();
+            }
+        }
+        assert!(copy_changes(&before, led(2), led(2)).is_none());
+        assert!(copy_changes(&before, led(2), led(3)).is_none());
+        let (after, wanted) = copy_changes(&before, led(2), led(7)).unwrap();
+        assert!(before.unexplained_differences(&after).is_empty());
+        assert!(routable(&before, &after, &wanted, true, Keep::Copy));
+
+        let review = Reviewed {
+            firmware: 1017,
+            settings: before.clone(),
+            names: labels,
+            alarms: [AlarmSample {
+                value: Some(1000),
+                reported: false,
+                second_flow: None,
+                second_flow_missing: false,
+            }; 4],
+            previous: None,
+            previous_names: None,
+        };
+        let copy = Wanted::Settings {
+            after: after.clone(),
+            alarm_review: None,
+        };
+        let (change, expected) = prepare(&review, copy).unwrap();
+        assert_eq!(
+            change,
+            Change::Settings(Edit {
+                read: REVIEW,
+                changes: highflow::changes(&before, &after),
+                alarm_review: None,
+                aquabus_review: None,
+                usb_review: None,
+            })
+        );
+        assert_eq!(expected.settings, hex::encode(after.as_report()));
+        assert_eq!(expected.previous.as_deref().and_then(decode), Some(before));
+    }
 }

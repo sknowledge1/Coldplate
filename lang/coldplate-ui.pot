@@ -2698,6 +2698,11 @@ msgid_plural "Coldplate cannot compare {n} differing settings bytes."
 msgstr[0] ""
 msgstr[1] ""
 
+#. coldplatectl highflow copy-effect refuses; {0} and {1} are LED controller numbers. Keep rgbpx.led unchanged
+#: crates/coldplatectl/src/highflow.rs
+msgid "Coldplate cannot copy rgbpx.led{0} into rgbpx.led{1}. Choose two different controllers in use with supported effects. The copy must change the destination and undo exactly. Nothing written."
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Coldplate cannot detect what is connected to the signal output."
 msgstr ""
@@ -3563,10 +3568,12 @@ msgid "Copy Page"
 msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk.slint
+#: crates/coldplate-ui/ui/quadro-lighting.slint
 msgid "Copy effect from"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
 msgid "Copy effect from…"
 msgstr ""
 
@@ -3577,6 +3584,15 @@ msgstr ""
 #. a button; the pairing string is the text pasted in Home Assistant to connect it to Coldplate
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Copy the Pairing String"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-lighting.slint
+msgid "Copy the effect and its data source. Keep this controller’s name and LEDs."
+msgstr ""
+
+#. coldplatectl highflow copy-effect, before the changes; {0} and {1} each describe an LED controller, such as rgbpx.led2 "Reservoir" (colour-switch, LEDs 31–45 of 90)
+#: crates/coldplatectl/src/highflow.rs
+msgid "Copy the effect of {0} into {1}. The destination keeps its LEDs and name."
 msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk.slint
@@ -9613,6 +9629,7 @@ msgid "Preview Changes"
 msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk.slint
+#: crates/coldplate-ui/ui/quadro-lighting.slint
 msgid "Preview Copy"
 msgstr ""
 
@@ -9641,6 +9658,7 @@ msgid "Preview one page at a time. Review and save it on that page, then return 
 msgstr ""
 
 #: crates/coldplatectl/src/farbwerk360.rs
+#: crates/coldplatectl/src/highflow.rs
 msgid "Preview only. Add --apply to copy the effect."
 msgstr ""
 
@@ -17319,6 +17337,16 @@ msgstr ""
 #. error reason; {0} is the reason; `coldplatectl aquaero get` is a command
 #: crates/coldplate-device/src/aquaero.rs
 msgid "report 0x0b was written, but report 0x06 was refused and the aquaero could not be read afterwards: {0}. Check with `coldplatectl aquaero get`"
+msgstr ""
+
+#. coldplatectl highflow copy-effect, after a refusal; {0} is an LED controller number, {1} a list such as rgbpx.led1, rgbpx.led3. Keep rgbpx.led unchanged
+#: crates/coldplatectl/src/highflow.rs
+msgid "rgbpx.led{0} can take a copy from {1}."
+msgstr ""
+
+#. coldplatectl highflow copy-effect. {0} is an LED controller number, {1} its name in quotes, {2} its effect as get prints it, such as colour-switch, {3} and {4} its first and last LED, {5} the number of LEDs on its strip. Keep rgbpx.led unchanged
+#: crates/coldplatectl/src/highflow.rs
+msgid "rgbpx.led{0} {1} ({2}, LEDs {3}–{4} of {5})"
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint

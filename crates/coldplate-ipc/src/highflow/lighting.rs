@@ -86,8 +86,6 @@ pub fn replacement(led: LedController, old: &LedRecord, effect: Option<Effect>) 
 }
 
 fn copy_effect(from: &LedRecord, effect: Effect, mut to: LedRecord) -> LedRecord {
-    to.first_led = from.first_led;
-    to.led_count = from.led_count;
     to.effect = from.effect;
     to.source = from.source;
     to.flags &= !((FLAG_SPEED_BY_SOURCE | FLAG_BRIGHTNESS_BY_SOURCE) as u16);
@@ -184,7 +182,46 @@ pub fn duplicate(
         .known_effect()
         .ok_or_else(|| tr("Choose an effect to duplicate."))?;
     let target = free_controller(before, draft, from.strip)?;
-    let copy = copy_effect(&from, effect, before.led(target));
+    let mut slot = before.led(target);
+    slot.first_led = from.first_led;
+    slot.led_count = from.led_count;
+    let after = apply_copy(before, draft, target, copy_effect(&from, effect, slot))?;
+    Ok((target, after))
+}
+
+pub fn copy_into(
+    before: &Settings,
+    draft: &Settings,
+    source: LedController,
+    destination: LedController,
+) -> Option<Settings> {
+    let old = before.led(destination);
+    if source == destination || !old.present() || draft.led(destination) != old {
+        return None;
+    }
+    validate(destination, &old).ok()?;
+    let from = draft.led(source);
+    validate(source, &from).ok()?;
+    let effect = from.known_effect()?;
+    let copy = if old.known_effect() == Some(effect) {
+        let copy = copy_effect(&from, effect, old.clone());
+        let current = copy_effect(&old, effect, old.clone());
+        if copy == current {
+            return None;
+        }
+        copy
+    } else {
+        copy_effect(&from, effect, replacement(destination, &old, Some(effect)))
+    };
+    apply_copy(before, draft, destination, copy).ok()
+}
+
+fn apply_copy(
+    before: &Settings,
+    draft: &Settings,
+    target: LedController,
+    copy: LedRecord,
+) -> Result<Settings, String> {
     let mut after = draft.clone();
     for (field, value) in copy.fields() {
         let setting = Setting::Led(target, field);
@@ -199,7 +236,7 @@ pub fn duplicate(
             "Coldplate cannot undo this copy exactly. Leave the controller unchanged.",
         ));
     }
-    Ok((target, after))
+    Ok(after)
 }
 
 pub fn validate(led: LedController, record: &LedRecord) -> Result<(), String> {

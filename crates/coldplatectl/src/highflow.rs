@@ -13,11 +13,12 @@ use clap::Subcommand;
 use coldplate_device::hidraw;
 use coldplate_device::highflow::{HighFlow, SAVE_DELAY};
 use coldplate_i18n::{tr, trf};
-use coldplate_ipc::highflow::{UsbLimits, Volume, check_flow_calibration};
+use coldplate_ipc::highflow::{UsbLimits, Volume, check_flow_calibration, lighting};
 use coldplate_proto::highflow::{
-    AlarmRisk, Alarms, Difference, NameSlot, Names, Setting, Settings, Status, USB_SPEC_LIMIT,
-    alarms_firing_at_once,
+    AlarmRisk, Alarms, Difference, LedController, NameSlot, Names, Setting, Settings, Status,
+    USB_SPEC_LIMIT, alarms_firing_at_once, strip_leds,
 };
+use coldplate_proto::octo::LedField;
 use coldplate_proto::versions;
 
 use crate::{
@@ -58,6 +59,17 @@ pub enum Command {
             help = "Write without first keeping a copy of the settings read from the device in Coldplate's folder"
         )]
         no_keep: bool,
+    },
+    #[command(
+        about = "Preview copying the effect of one LED controller into another in use. The destination keeps its LEDs and name"
+    )]
+    CopyEffect {
+        #[arg(value_parser = led_controller, help = "Source LED controller number (1 to 8)")]
+        from: LedController,
+        #[arg(value_parser = led_controller, help = "Destination LED controller number (1 to 8), already in use")]
+        to: LedController,
+        #[arg(long, help = "Write and save the copy after a fresh review")]
+        apply: bool,
     },
     #[command(
         about = "Change stored names, for example: internal=\"Cold plate\". Names are always saved"
@@ -142,6 +154,7 @@ pub fn run(command: Command, serial: Option<&str>) -> CommandResult {
             force,
             no_keep,
         } => set(serial, &changes, !no_save, force, Keep::unless(no_keep)),
+        Command::CopyEffect { from, to, apply } => copy_effect(serial, from, to, apply),
         Command::Name { names, no_keep } => name(serial, &names, Keep::unless(no_keep)),
         Command::Dump { dir } => dump(serial, &dir),
         Command::Restore {
@@ -518,15 +531,29 @@ fn set(
             .map_err(|error| format!("{setting} cannot be set to {value:?}: {error}"))?;
         wanted.push((setting, raw));
     }
+    write_changes(serial, save, force, keep, |_, before| {
+        let mut after = before.clone();
+        for &(setting, raw) in &wanted {
+            after.set(setting, raw)?;
+        }
+        Ok((after, wanted))
+    })
+}
 
+type Plan = (Settings, Vec<(Setting, i32)>);
+
+fn write_changes(
+    serial: Option<&str>,
+    save: bool,
+    force: bool,
+    keep: Keep,
+    plan: impl FnOnce(&HighFlow, &Settings) -> Result<Plan, Box<dyn Error>>,
+) -> CommandResult {
     let found = HighFlow::selected(serial)?;
     let mut device = open_found(&found, Access::ReadWrite)?;
     let review = Review::read(&mut device, &found)?;
     let before = device.read_settings()?;
-    let mut after = before.clone();
-    for &(setting, raw) in &wanted {
-        after.set(setting, raw)?;
-    }
+    let (after, wanted) = plan(&device, &before)?;
     let differences = before.differences(&after);
     if differences.is_empty() {
         return print("The device already holds these values. Nothing written.\n");
@@ -553,6 +580,99 @@ fn set(
         }
     }
     review.write(&mut device, &before, &after, keep, force, save)
+}
+
+fn led_controller(text: &str) -> Result<LedController, &'static str> {
+    text.parse()
+        .ok()
+        .and_then(LedController::from_number)
+        .ok_or("choose an LED controller from 1 to 8")
+}
+
+fn copy_changes(before: &Settings, from: LedController, to: LedController) -> Option<Plan> {
+    let after = lighting::copy_into(before, before, from, to)?;
+    let wanted = before
+        .differences(&after)
+        .into_iter()
+        .map(|d| (d.setting, d.to))
+        .collect();
+    Some((after, wanted))
+}
+
+fn not_copied(before: &Settings, from: LedController, to: LedController) -> String {
+    // i18n: coldplatectl highflow copy-effect refuses; {0} and {1} are LED controller numbers. Keep rgbpx.led unchanged
+    let text = trf(
+        "Coldplate cannot copy rgbpx.led{0} into rgbpx.led{1}. Choose two different controllers in use with supported effects. The copy must change the destination and undo exactly. Nothing written.",
+        &[&from.number(), &to.number()],
+    );
+    let sources: Vec<String> = LedController::all()
+        .filter(|&led| lighting::copy_into(before, before, led, to).is_some())
+        .map(|led| format!("rgbpx.led{}", led.number()))
+        .collect();
+    if sources.is_empty() {
+        return text;
+    }
+    // i18n: coldplatectl highflow copy-effect, after a refusal; {0} is an LED controller number, {1} a list such as rgbpx.led1, rgbpx.led3. Keep rgbpx.led unchanged
+    let offered = trf(
+        "rgbpx.led{0} can take a copy from {1}.",
+        &[&to.number(), &sources.join(", ")],
+    );
+    format!("{text} {offered}")
+}
+
+fn copy_plan(
+    device: &HighFlow,
+    before: &Settings,
+    from: LedController,
+    to: LedController,
+) -> Result<Plan, Box<dyn Error>> {
+    let plan = copy_changes(before, from, to).ok_or_else(|| not_copied(before, from, to))?;
+    let names = device.read_names()?;
+    let described = |led: LedController| {
+        let record = before.led(led);
+        let effect = Setting::Led(led, LedField::Effect);
+        let first = i32::from(record.first_led);
+        // i18n: coldplatectl highflow copy-effect. {0} is an LED controller number, {1} its name in quotes, {2} its effect as get prints it, such as colour-switch, {3} and {4} its first and last LED, {5} the number of LEDs on its strip. Keep rgbpx.led unchanged
+        trf(
+            "rgbpx.led{0} {1} ({2}, LEDs {3}–{4} of {5})",
+            &[
+                &led.number(),
+                &format!("{:?}", names.get(NameSlot::LedController(led))),
+                &shown(effect, before.get(effect)),
+                &(first + 1),
+                &(first + i32::from(record.led_count)),
+                &strip_leds(led),
+            ],
+        )
+    };
+    // i18n: coldplatectl highflow copy-effect, before the changes; {0} and {1} each describe an LED controller, such as rgbpx.led2 "Reservoir" (colour-switch, LEDs 31–45 of 90)
+    let line = trf(
+        "Copy the effect of {0} into {1}. The destination keeps its LEDs and name.",
+        &[&described(from), &described(to)],
+    );
+    print(&format!("{line}\n"))?;
+    Ok(plan)
+}
+
+fn copy_effect(
+    serial: Option<&str>,
+    from: LedController,
+    to: LedController,
+    apply: bool,
+) -> CommandResult {
+    if apply {
+        return write_changes(serial, true, false, Keep::Copy, |device, before| {
+            copy_plan(device, before, from, to)
+        });
+    }
+    let found = HighFlow::selected(serial)?;
+    let mut device = open_found(&found, Access::ReadOnly)?;
+    device.verified_status(&found, STATUS_TIMEOUT)?;
+    let before = device.read_settings()?;
+    let (after, _) = copy_plan(&device, &before, from, to)?;
+    print(&list_differences(&before.differences(&after)))?;
+    let line = tr("Preview only. Add --apply to copy the effect.");
+    print(&format!("{line}\n"))
 }
 
 fn renamed(before: &Names, wanted: &[(NameSlot, &str)]) -> Result<Option<Names>, Box<dyn Error>> {

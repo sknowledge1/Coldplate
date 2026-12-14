@@ -672,6 +672,176 @@ mod tests {
         assert!(lighting::duplicate(&full, &full, target).is_err());
     }
 
+    fn copied(before: &Settings, draft: &Settings, from: usize, to: usize) -> Option<Settings> {
+        let led = |n| LedController::from_number(n).unwrap();
+        lighting::copy_into(before, draft, led(from), led(to))
+    }
+
+    #[test]
+    fn a_copy_into_an_existing_controller_writes_its_visible_fields_and_keeps_the_rest() {
+        let led = |n| LedController::from_number(n).unwrap();
+        let mut target = Effect::Breathing.defaults(1, 2, 7);
+        target.flags = 0x0800;
+        target.parameters[11] = -73;
+        target.colours[3].hue = 321;
+        let mut from = Effect::Breathing.defaults(0, 40, 20);
+        from.flags = 0xc801;
+        from.source = 4;
+        from.rising = 31;
+        from.falling = 47;
+        from.speed.from = 100;
+        from.speed.to = 900;
+        from.speed.at_from = 5;
+        from.speed.at_to = 95;
+        from.brightness.from = 200;
+        from.brightness.to = 800;
+        from.brightness.at_to = 250;
+        from.parameters[..4].copy_from_slice(&[11, 22, 33, 44]);
+        from.parameters[11] = 99;
+        from.colours[0].hue = 777;
+        from.colours[0].saturation = 88;
+        from.colours[0].value = 173;
+        from.colours[3].hue = 555;
+        let before = with_led(&with_led(&lit(), led(8), &target), led(1), &from);
+        let after = copied(&before, &before, 1, 8).unwrap();
+        let mut expected = before.as_report().to_vec();
+        let source = 0x05c;
+        let destination = 0x05c + 7 * LED_RECORD_LEN;
+        for range in [6..30, 46..50] {
+            expected.copy_within(
+                source + range.start..source + range.end,
+                destination + range.start,
+            );
+        }
+        expected[destination + 4..destination + 6].copy_from_slice(&0xc800_u16.to_be_bytes());
+        seal_report(&mut expected);
+        assert_eq!(after.as_report(), expected);
+        assert_eq!(apply(&before, &changes(&before, &after)), Ok(after.clone()));
+        assert_eq!(apply(&after, &changes(&after, &before)), Ok(before));
+        assert!(copied(&after, &after, 1, 8).is_none());
+    }
+
+    #[test]
+    fn copies_of_every_local_effect_change_only_the_destination_and_undo_exactly() {
+        use crate::rgbpx::{Control, controls};
+        use Effect::*;
+        let led = |n| LedController::from_number(n).unwrap();
+        for effect in Effect::ALL.into_iter().filter(|e| lighting::local(*e)) {
+            let mut record = effect.defaults(0, 70, 9);
+            record.flags = 0x10ff
+                | match effect {
+                    SingleColour | RotatingRainbow => 0xc000,
+                    ColourSwitch => 0x4000,
+                    Flame => 0x8000,
+                    _ => 0,
+                };
+            record.parameters[11] = 333;
+            record.rising = 31;
+            record.falling = 47;
+            record.speed.at_from = 17;
+            record.brightness.at_to = 181;
+            for (i, colour) in record.colours.iter_mut().enumerate() {
+                colour.hue = 777 + i as u16;
+                colour.saturation = 88;
+                colour.value = 173;
+            }
+            if effect != SingleColour {
+                record.source = 4;
+                if effect.limits().is_none() {
+                    record.parameters[0] = 39;
+                }
+            }
+            if effect == ColourGradient {
+                record.flags &= !0x07;
+                record.parameters[3] = 1;
+            } else if effect == ColourSequence {
+                record.parameters[2] = 23;
+            }
+            let before = with_led(&lit(), led(5), &record);
+            for to in [1, 3, 7] {
+                let old = before.led(led(to));
+                let after =
+                    copied(&before, &before, 5, to).unwrap_or_else(|| panic!("{effect:?} to {to}"));
+                let copy = after.led(led(to));
+                assert_eq!(after, with_led(&before, led(to), &copy), "{effect:?}");
+                assert_eq!(
+                    (copy.strip, copy.first_led, copy.led_count),
+                    (old.strip, old.first_led, old.led_count)
+                );
+                assert_eq!(copy.effect, effect.code());
+                assert_eq!(copy.parameters[11], -73);
+                assert_eq!(copy.flags & 0x0800, 0x0800);
+                if effect != SingleColour {
+                    assert_eq!((copy.source, copy.rising, copy.falling), (4, 31, 47));
+                }
+                for control in controls(effect) {
+                    match control {
+                        Control::Slider(i, ..) => {
+                            assert_eq!(copy.parameters[i], record.parameters[i])
+                        }
+                        Control::Switch(bit, _) => {
+                            assert_eq!(copy.flags & bit as u16, record.flags & bit as u16)
+                        }
+                        Control::Colour(i, _) => assert_eq!(copy.colours[i], record.colours[i]),
+                        Control::Colours => {
+                            assert_eq!(copy.listed_colours(), record.listed_colours())
+                        }
+                        Control::Limits => assert_eq!(copy.limit_count(), record.limit_count()),
+                    }
+                }
+                assert_eq!(apply(&before, &changes(&before, &after)), Ok(after.clone()));
+                assert_eq!(apply(&after, &changes(&after, &before)), Ok(before.clone()));
+                assert!(
+                    copied(&after, &after, 5, to).is_none(),
+                    "{effect:?} to {to}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn copies_need_a_saved_supported_destination_and_another_supported_source() {
+        let led = |n| LedController::from_number(n).unwrap();
+        let before = lit();
+        for (from, to) in [(1, 1), (2, 1), (1, 2), (1, 4), (4, 1)] {
+            assert!(copied(&before, &before, from, to).is_none());
+        }
+        let mut moved = before.led(led(1));
+        moved.first_led = 5;
+        let draft = with_led(&before, led(1), &moved);
+        assert!(copied(&before, &draft, 3, 1).is_none());
+        let after = copied(&before, &draft, 1, 7).unwrap();
+        assert_eq!(after.led(led(1)), moved);
+        assert_eq!(after.led(led(7)).first_led, 0);
+        let mut unknown = before.led(led(3));
+        unknown.source = 6;
+        let odd = with_led(&before, led(3), &unknown);
+        assert!(copied(&odd, &odd, 1, 3).is_none());
+        assert!(copied(&odd, &odd, 3, 1).is_none());
+
+        let mut narrow = Effect::ColourGradient.defaults(0, 0, 30);
+        narrow.flags |= 0x0800;
+        let mut wide = narrow.clone();
+        wide.first_led = 40;
+        wide.parameters[1] = 2000;
+        wide.parameters[6] = 1500;
+        let gradients = with_led(&with_led(&before, led(1), &narrow), led(3), &wide);
+        assert!(copied(&gradients, &gradients, 3, 1).is_none());
+        assert!(copied(&gradients, &gradients, 1, 3).is_none());
+        wide.parameters[1] = 1000;
+        wide.parameters[6] = 850;
+        let equal_ends = with_led(&gradients, led(3), &wide);
+        let after = copied(&equal_ends, &equal_ends, 1, 3).unwrap();
+        assert_eq!(after.led(led(3)).parameters[4..7], [250, 500, 750]);
+
+        let original = Effect::Breathing.defaults(0, 0, 10);
+        let mut hidden = original.clone();
+        hidden.first_led = 40;
+        hidden.flags |= 0xc800;
+        let invisible = with_led(&with_led(&before, led(1), &original), led(3), &hidden);
+        assert!(copied(&invisible, &invisible, 1, 3).is_none());
+    }
+
     #[test]
     fn lighting_rejects_overruns_unknown_fields_and_other_pages() {
         let before = lit();
