@@ -14,7 +14,7 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(__file__).resolve().parent.parent
 SELF = "tools/lint-size.py"
 DEFAULT_BUDGET = 1000
-STEP = 500
+ROOM = 500
 SLACK = 1000
 FOLDERS = ("crates/", "fuzz/", "tools/", "collect_devices/", "packaging/")
 SUFFIXES = {".rs", ".slint", ".py", ".sh", ".bash"}
@@ -31,7 +31,6 @@ BUDGETS = {
     "crates/coldplate-engine/src/web/api.rs": 2000,
     "crates/coldplate-ipc/src/aquaero.rs": 2500,
     "crates/coldplate-ipc/src/farbwerk.rs": 1500,
-    "crates/coldplate-ipc/src/graph.rs": 1500,
     "crates/coldplate-ipc/src/highflow.rs": 1500,
     "crates/coldplate-ipc/src/lib.rs": 2000,
     "crates/coldplate-ipc/src/play.rs": 1500,
@@ -64,7 +63,6 @@ BUDGETS = {
     "crates/coldplatectl/src/farbwerk360.rs": 1500,
     "crates/coldplatectl/src/main.rs": 1500,
     "crates/coldplatectl/src/octo.rs": 1500,
-    "crates/coldplatectl/src/quadro.rs": 2000,
     "tools/extract-texts.py": 1500,
     "tools/lint-comments.py": 1500,
 }
@@ -124,8 +122,12 @@ def judge(names, counts, budgets):
     return problems
 
 
-def table(counts):
-    return {name: count // STEP * STEP + STEP for name, count in sorted(counts.items()) if count > DEFAULT_BUDGET}
+def table(counts, budgets):
+    return {
+        name: budgets[name] if count <= budgets.get(name, 0) < count + SLACK else count + ROOM
+        for name, count in sorted(counts.items())
+        if count > DEFAULT_BUDGET
+    }
 
 
 def rendered(budgets):
@@ -189,7 +191,7 @@ def made_up():
 LINK = ("crates/a/src/link.rs", "../../../docs/far.rs")
 TRACKED = [".gitignore", "collect_devices", "crates/a/src"]
 TRIED = {
-    "collect_devices/source/gui.slint": 1500,
+    "collect_devices/source/gui.slint": 1234,
     "crates/a/src/gone.rs": 2000,
     "crates/a/src/listed.rs": 1500,
     "crates/a/src/loose.rs": 2500,
@@ -208,15 +210,15 @@ FOUND = [
     "tools/run: 1001 lines, over the default budget of 1000; split",
 ]
 WRITTEN = {
-    "collect_devices/source/gui.slint": 1500,
-    "crates/a/src/grown.rs": 1500,
-    "crates/a/src/listed.rs": 2000,
+    "collect_devices/source/gui.slint": 1234,
+    "crates/a/src/grown.rs": 1750,
+    "crates/a/src/listed.rs": 1500,
     "crates/a/src/loose.rs": 2000,
-    "crates/a/src/over.slint": 2000,
-    "crates/a/src/tight.rs": 2000,
+    "crates/a/src/over.slint": 2001,
+    "crates/a/src/tight.rs": 2500,
     "fuzz/fuzz_targets/edge.rs": 1500,
-    "packaging/appimage/AppRun": 1500,
-    "tools/run": 1500,
+    "packaging/appimage/AppRun": 1501,
+    "tools/run": 1501,
 }
 
 
@@ -312,17 +314,18 @@ def main():
     parser = argparse.ArgumentParser(
         description=(
             "Gives each source file a budget of lines, so that growth is a decision: Rust, Slint, Python and "
-            f"shell under {', '.join(FOLDERS)}. A file has {DEFAULT_BUDGET} lines unless "
-            f"BUDGETS in {SELF} lists it with its count rounded up to the next {STEP}. Fails when a file is "
-            "over its budget, and when an entry is out of date: its file is gone, within the default, or "
-            f"{SLACK} or more lines under its budget. Prints each problem and exits with 1."
+            f"shell under {', '.join(FOLDERS)}. A file has {DEFAULT_BUDGET} lines unless BUDGETS in {SELF} "
+            f"lists it. --write keeps every entry that holds and gives any other file over {DEFAULT_BUDGET} its "
+            f"count plus {ROOM}. Fails when a file is over its budget, and when an entry is out of date: its "
+            f"file is gone, within the default, or {SLACK} or more lines under its budget. Prints each problem "
+            "and exits with 1."
         )
     )
     parser.add_argument("files", nargs="*", type=Path, help="check only these; left out, every file git knows or would add")
     parser.add_argument(
         "--write",
         action="store_true",
-        help=f"rewrite BUDGETS in {SELF} from every file git knows or would add, and exit",
+        help=f"rewrite BUDGETS in {SELF} from every file git knows or would add, keep each entry that holds, and exit",
     )
     parser.add_argument("--self-test", action="store_true", help="try the lint on a made-up tree and exit")
     arguments = parser.parse_args()
@@ -337,7 +340,7 @@ def main():
         print(f"lint-size: git failed: {error.stderr.strip()}", file=sys.stderr)
         return 2
     if arguments.write:
-        budgets = table(measure(ROOT, everything))
+        budgets = table(measure(ROOT, everything), BUDGETS)
         try:
             changed = rewrite(Path(__file__).resolve(), budgets)
         except (ValueError, SyntaxError, OSError) as error:

@@ -50,7 +50,7 @@ msgstr ""
 msgid "0 switches a time off: no delay, no limit, no repeat."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "0 when A is above 0, otherwise 1."
 msgstr ""
 
@@ -93,39 +93,39 @@ msgstr ""
 msgid "1 week"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "1 when A and B are both above 0, otherwise 0."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "1 when A and B are the same, otherwise 0."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "1 when A and B differ, otherwise 0."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "1 when A is above B or the same, otherwise 0."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "1 when A is above B, otherwise 0."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "1 when A is below B or the same, otherwise 0."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "1 when A is below B, otherwise 0."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "1 when at least one of A and B is above 0, otherwise 0."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "1 while a program of the given name runs, otherwise 0."
 msgstr ""
 
@@ -252,7 +252,7 @@ msgstr[1] ""
 msgid "A device from Aqua Computer is plugged in (USB ID {0}) but shows no HID interface, so Coldplate cannot talk to it. coldplatectl probe says more."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "A divided by B; 0 when B is 0."
 msgstr ""
 
@@ -313,7 +313,7 @@ msgstr ""
 msgid "A mainboard that watches this speed signal may react when an alarm stops it. In this mode, Coldplate does not ask first about alarm changes."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "A minus B."
 msgstr ""
 
@@ -327,7 +327,7 @@ msgstr ""
 msgid "A new key was made. Pair Home Assistant again."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "A new number each second, somewhere between the two limits, with three decimals."
 msgstr ""
 
@@ -335,11 +335,11 @@ msgstr ""
 msgid "A new password ends the access of every phone and computer that has the old one."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "A note for whoever reads the graph. It works nothing out."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "A number you type in."
 msgstr ""
 
@@ -355,7 +355,7 @@ msgstr ""
 msgid "A password is sent to the service once and not shown again; leave the field empty to keep the one it has."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "A plus B."
 msgstr ""
 
@@ -401,15 +401,15 @@ msgstr ""
 msgid "A strip has room for six controllers."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "A times B."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "A to the power of B."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "A value from a device or from this computer."
 msgstr ""
 
@@ -698,7 +698,7 @@ msgstr ""
 msgid "Add {} to the Page"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Addition"
 msgstr ""
 
@@ -1070,7 +1070,7 @@ msgid "Analyze audio data"
 msgstr ""
 
 #. a kind of block: the logical and
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "And"
 msgstr ""
 
@@ -1364,7 +1364,7 @@ msgstr ""
 msgid "Available for all listed fans"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Average"
 msgstr ""
 
@@ -2009,7 +2009,7 @@ msgstr ""
 msgid "Change pages automatically"
 msgstr ""
 
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "Change the QUADRO aquabus address separately from other settings."
 msgstr ""
 
@@ -2195,7 +2195,7 @@ msgstr ""
 msgid "Check that each input is set to temperature. Coldplate cannot detect voltage or resistance mode."
 msgstr ""
 
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "Check that the address is free on this bus. Changing it can interrupt cooling control by an aquaero. Check the readings and outputs afterwards."
 msgstr ""
 
@@ -2603,11 +2603,11 @@ msgstr ""
 msgid "Clear Chart"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Climbs from 0 to 1 and drops back, one round every T seconds. Runs while EN is above 0; otherwise, and while RES is above 0, it gives 0 and starts over."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Climbs in a straight line from 0 to 1, taking T seconds, and stays at 1. Runs while EN is above 0; otherwise, and while RES is above 0, it gives 0 and starts over."
 msgstr ""
 
@@ -3269,7 +3269,7 @@ msgstr ""
 msgid "Commands to Run in a Terminal"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Comment"
 msgstr ""
@@ -3405,7 +3405,7 @@ msgstr ""
 msgid "Connector bore"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Constant"
 msgstr ""
 
@@ -3662,7 +3662,7 @@ msgstr ""
 msgid "Correction at point {}"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Cosine"
 msgstr ""
 
@@ -3728,11 +3728,11 @@ msgstr ""
 msgid "Could not send the settings to the OCTO. Check the USB connection before trying again. ({0})"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Counter"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Counts up by one for every T seconds that CNT has been above 0 while EN was. RES above 0 sets it back to 0."
 msgstr ""
 
@@ -3934,7 +3934,7 @@ msgstr ""
 
 #. where an override's values come from: typed in here, or taken from a value
 #: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/src/controller/play.rs
@@ -4203,7 +4203,7 @@ msgstr ""
 msgid "Distilled water"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Division"
 msgstr ""
 
@@ -4600,7 +4600,7 @@ msgid "Enter the name of a systemd unit first."
 msgstr ""
 
 #. a kind of block: whether A equals B
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Equal"
 msgstr ""
 
@@ -5318,7 +5318,7 @@ msgstr ""
 msgid "Filter: {0}"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Filters"
 msgstr ""
 
@@ -5536,15 +5536,15 @@ msgstr ""
 msgid "Follows fan {}"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Follows the input above 0 once it has been there for the set number of seconds, counting the second it rose."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Follows the input back to 0 once it has been there for the set number of seconds, counting the second it fell."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Follows the input, but each second rises at most by the rise and falls at most by the fall. A rise or fall of 0 follows at once that way. The first value is taken whole."
 msgstr ""
 
@@ -5658,7 +5658,7 @@ msgstr ""
 msgid "Full power until it turns"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Functions"
 msgstr ""
 
@@ -5755,7 +5755,7 @@ msgstr ""
 msgid "Give the export a file name; it is kept in the computer's memory under {0}."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Gives 1 for one second each time A rises above 0."
 msgstr ""
 
@@ -5819,7 +5819,7 @@ msgstr ""
 msgid "Global profile: {0}"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Goes up to 1 and back down to 0 again and again, one round every T seconds. Runs while EN is above 0; otherwise, and while RES is above 0, it gives 0 and starts over."
 msgstr ""
 
@@ -5833,11 +5833,11 @@ msgid "Graphics cards"
 msgstr ""
 
 #. a kind of block: whether A is greater than B
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Greater"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Greater or equal"
 msgstr ""
 
@@ -6085,7 +6085,7 @@ msgstr ""
 msgid "Hour"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "How fast the input rises or falls, per second, judged over the chosen stretch of time."
 msgstr ""
 
@@ -6095,7 +6095,7 @@ msgstr ""
 
 #. a kind of block: it switches on at one threshold and off at another
 #. how far back past its limit a comparison that counts may go and still count
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/controller/settings/profiles.rs
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -6330,7 +6330,7 @@ msgid "Impulses per liter"
 msgstr ""
 
 #. the head of a block that brings a value into a graph; keep it short
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "In"
 msgstr ""
 
@@ -6501,7 +6501,7 @@ msgstr ""
 msgid "Inwards to the centre (B)"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Irons out spikes: of the readings in the stretch of time, the middle third is averaged, so single outliers never get through. Damping, from 0 to 100, then slows the result down further."
 msgstr ""
 
@@ -6614,7 +6614,7 @@ msgstr ""
 msgid "July"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Jumps between 0 and 1, one round every T seconds. Runs while EN is above 0; otherwise, and while RES is above 0, it gives 0 and starts over."
 msgstr ""
 
@@ -6885,7 +6885,7 @@ msgstr ""
 msgid "Last update"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Lasting memory"
 msgstr ""
 
@@ -6956,11 +6956,11 @@ msgid "Legend"
 msgstr ""
 
 #. a kind of block: whether A is less than B
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Less"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Less or equal"
 msgstr ""
 
@@ -7031,7 +7031,7 @@ msgstr ""
 msgid "Limit {0}"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Limiter"
 msgstr ""
 
@@ -7218,7 +7218,7 @@ msgstr ""
 msgid "Log {0} writes again. Rows missed: {1}."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Logarithm"
 msgstr ""
 
@@ -7229,7 +7229,7 @@ msgid_plural "Logged from {0} to {1}: {n} readings"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Logic"
 msgstr ""
 
@@ -7254,7 +7254,7 @@ msgstr ""
 msgid "Looking for new versions is turned off by {0}."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Looks the input up in a table of points. Between points it reads off a straight line, or, set to steps, keeps the output of the point below."
 msgstr ""
 
@@ -7288,7 +7288,7 @@ msgctxt "audio filter"
 msgid "Low"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Low pass filter"
 msgstr ""
 
@@ -7438,7 +7438,7 @@ msgstr ""
 msgid "Maximise"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 #: crates/coldplate-ui/src/controller/data.rs
 #: crates/coldplate-ui/src/controller/play.rs
 #: crates/coldplate-ui/ui/d5next.slint
@@ -7496,7 +7496,7 @@ msgid "Medium"
 msgstr ""
 
 #. a kind of block: it keeps the number it took last
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Memory"
 msgstr ""
 
@@ -7584,7 +7584,7 @@ msgstr ""
 msgid "Minimise"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 #: crates/coldplate-ui/src/controller/data.rs
 #: crates/coldplate-ui/src/controller/play.rs
 #: crates/coldplate-ui/ui/d5next.slint
@@ -7711,7 +7711,7 @@ msgstr ""
 msgid "Moving a point to a higher temperature can reduce cooling or stall a fan. Never use this for a pump, relay or shared curve."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Multiplication"
 msgstr ""
 
@@ -8249,7 +8249,7 @@ msgid "Normal speed"
 msgstr ""
 
 #. a kind of block: the logical not
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Not"
 msgstr ""
 
@@ -8264,7 +8264,7 @@ msgstr ""
 msgid "Not confirmed on a device: Coldplate assumes the flow is read as a temperature, 10 l/h as 1 °C. Coldplate offers the flow as a source only while a fan uses it."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Not equal"
 msgstr ""
 
@@ -8331,7 +8331,7 @@ msgid "Note: an aquaero is connected too. If the QUADRO is connected to it by aq
 msgstr ""
 
 #. coldplatectl quadro set, before writing; {0} is a number of flow sensor pulses per litre
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "Note: {0} pulses per litre belongs to none of the flow sensors the Windows software offers on an OCTO. It is written all the same."
 msgstr ""
 
@@ -8346,7 +8346,7 @@ msgid "Nothing changed. To choose it, run {0}"
 msgstr ""
 
 #. coldplatectl quadro restore, after the line that the device keeps its aquabus address
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/backup.rs
 msgid "Nothing else differs. Nothing written."
 msgstr ""
 
@@ -8509,7 +8509,7 @@ msgstr ""
 msgid "Off"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Off delay"
 msgstr ""
 
@@ -8577,7 +8577,7 @@ msgstr ""
 msgid "On an aquaero, the driver's source shows that a write to its pwm files changes a controller preset, which may drive several outputs."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "On delay"
 msgstr ""
 
@@ -8823,7 +8823,7 @@ msgid "Open this page at start"
 msgstr ""
 
 #. a kind of block: the logical or
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Or"
 msgstr ""
 
@@ -8861,7 +8861,7 @@ msgid "Other settings in this slot prevent duplication and removal."
 msgstr ""
 
 #. the head of the block that takes the result of a graph; keep it short
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Out"
 msgstr ""
 
@@ -8887,7 +8887,7 @@ msgid "Output"
 msgstr ""
 
 #. a kind of block: the one that takes the result of a graph
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgctxt "graph"
 msgid "Output"
 msgstr ""
@@ -9208,7 +9208,7 @@ msgstr ""
 msgid "Pass on a speed signal, stopped while an alarm is raised (for Aqua Computer article 53294)"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Passes A on while S is 0 or below, and B while S is above 0."
 msgstr ""
 
@@ -9254,7 +9254,7 @@ msgid "Pausing volume counting keeps the existing totals."
 msgstr ""
 
 #. a kind of block: the highest value of the last seconds
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Peak"
 msgstr ""
 
@@ -9425,7 +9425,7 @@ msgid "Possible alarms (unconfirmed) — {}"
 msgstr ""
 
 #. a kind of block: A to the power of B
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/device-readings.slint
@@ -9711,7 +9711,7 @@ msgstr ""
 msgid "Problems the window had"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Process"
 msgstr ""
 
@@ -10073,7 +10073,7 @@ msgstr ""
 msgid "Raising this temperature can delay 100 % curve output."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Ramp"
 msgstr ""
 
@@ -10082,7 +10082,7 @@ msgstr ""
 msgid "Random colour"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Random number"
 msgstr ""
 
@@ -10109,7 +10109,7 @@ msgid "Ranges can overlap on the 90-LED strip. Change controller names under Nam
 msgstr ""
 
 #. a kind of block: it lets its output rise and fall only so fast
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Rate limit"
 msgstr ""
 
@@ -10667,7 +10667,7 @@ msgstr ""
 msgid "Restore the coolant offset under Sensors, the fan controller under Fan and the lighting under RGBpx. Pump control and alarms stay as read."
 msgstr ""
 
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/backup.rs
 msgid "Restore the other settings without --file-address. Then change aquabus.address separately."
 msgstr ""
 
@@ -10833,7 +10833,7 @@ msgid "Rotation speed and current over time, now {0} rpm and {1} A"
 msgstr ""
 
 #. a kind of block: it rounds a number
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Round"
 msgstr ""
 
@@ -11041,7 +11041,7 @@ msgstr ""
 msgid "Saving the offset and reading it back…"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Sawtooth wave"
 msgstr ""
 
@@ -11646,11 +11646,11 @@ msgid "Since last reset"
 msgstr ""
 
 #. a kind of block: the sine of an angle
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Sine"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Sine wave"
 msgstr ""
 
@@ -11812,7 +11812,7 @@ msgstr ""
 msgid "Source {0}"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Sources"
 msgstr ""
 
@@ -11857,11 +11857,11 @@ msgstr ""
 msgid "Speed there in %"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Square root"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Square wave"
 msgstr ""
 
@@ -12051,6 +12051,16 @@ msgstr ""
 msgid "Steps"
 msgstr ""
 
+#. added to a line of coldplatectl pump-mark
+#: crates/coldplatectl/src/pump_marks.rs
+msgid "Still, set, restore --apply and override change it without --force: the Coldplate settings files they read do not protect it."
+msgstr ""
+
+#. added to a line of coldplatectl pump-mark
+#: crates/coldplatectl/src/pump_marks.rs
+msgid "Still, set, restore --apply and override leave it alone without --force: another of Coldplate's settings files takes it, or a pump that uses its settings, for a pump."
+msgstr ""
+
 #. ends the Coldplate service
 #: crates/coldplate-ui/ui/app-pages.slint
 msgctxt "service"
@@ -12135,7 +12145,7 @@ msgstr ""
 msgid "Subject"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Subtraction"
 msgstr ""
 
@@ -12184,7 +12194,7 @@ msgstr ""
 msgid "Suspend"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Swings smoothly between 0 and 1, one round every T seconds. Runs while EN is above 0; otherwise, and while RES is above 0, it gives 0 and starts over."
 msgstr ""
 
@@ -12194,7 +12204,7 @@ msgstr ""
 
 #. a kind of block: it passes on one of two inputs
 #. a kind of control on a page: the thing that is on or off
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Switch"
 msgstr ""
@@ -12258,7 +12268,7 @@ msgstr ""
 
 #. a kind of block: it looks a number up in a table of points
 #. a kind of file in a file dialog: values in rows and columns
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 #: crates/coldplate-ui/src/files.rs
 msgid "Table"
 msgstr ""
@@ -12299,11 +12309,11 @@ msgstr ""
 msgid "Take the Wire off {}"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Takes A in at the start and while S is above 0, and keeps giving out what it took last."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Takes A in while S is above 0 and keeps giving out what it took last, also after the computer was restarted."
 msgstr ""
 
@@ -12311,7 +12321,7 @@ msgstr ""
 msgid "Taking apart what the screen shows is not there yet."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Tangent"
 msgstr ""
 
@@ -12487,7 +12497,7 @@ msgstr ""
 
 #. a kind of element to put on an overview page
 #. what a new comment block says until it is written
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/pages/model.rs
 #: crates/coldplate-ui/ui/overview-page.slint
@@ -12896,7 +12906,7 @@ msgstr ""
 msgid "The QUADRO software sensors changed. Review them again."
 msgstr ""
 
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "The QUADRO, its profile or its settings changed. Read the device again."
 msgstr ""
 
@@ -12938,7 +12948,7 @@ msgstr ""
 msgid "The active profile does not match this QUADRO backup. Check the active profile and read the settings again."
 msgstr ""
 
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "The address change is unconfirmed. Read the QUADRO again and check cooling before retrying."
 msgstr ""
 
@@ -12961,7 +12971,7 @@ msgid "The alarm was not switched off, as the note to switch it back on cannot b
 msgstr ""
 
 #. coldplatectl quadro restore, before the list of changes; aquabus is the name of a connection between devices; {0} is the device's address, {1} the file's
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/backup.rs
 msgid "The aquabus address stays {0}. The file holds {1}."
 msgstr ""
 
@@ -13140,7 +13150,7 @@ msgstr ""
 msgid "The copy keeps all settings, including hidden ones. Overlapping effects may change the colours. Apply before moving the copy."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "The cosine of A; A is an angle in radians."
 msgstr ""
 
@@ -13242,7 +13252,7 @@ msgstr ""
 #: crates/coldplate-ipc/src/quadro.rs
 #: crates/coldplatectl/src/highflow.rs
 #: crates/coldplatectl/src/octo.rs
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "The device already holds these names. Nothing written."
 msgstr ""
 
@@ -13489,7 +13499,7 @@ msgstr ""
 msgid "The high flow NEXT volume counter is already at zero."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "The highest the input has been in the chosen stretch of time."
 msgstr ""
 
@@ -13527,11 +13537,11 @@ msgstr ""
 msgid "The input values are switched off."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "The input with only so many decimal places kept. To the nearest, a number exactly halfway goes to the even neighbour: 2.5 gives 2, 3.5 gives 4."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "The input, held between a lower and an upper limit. Should the lower limit be above the upper one, the upper one wins."
 msgstr ""
 
@@ -13557,7 +13567,7 @@ msgstr ""
 msgid "The last {0} status reports of the OCTO show no value for software sensors Coldplate sends values to ({1}). Fans that follow them run at fallback power."
 msgstr ""
 
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "The lighting change is unconfirmed. Read the QUADRO again before retrying."
 msgstr ""
 
@@ -13596,7 +13606,7 @@ msgstr ""
 msgid "The log {0}"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "The logarithm of A to the base B; 0 where there is none."
 msgstr ""
 
@@ -13604,11 +13614,11 @@ msgstr ""
 msgid "The longest bar shows the highest current across the six channels. The bars do not show a limit."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "The lowest the input has been in the chosen stretch of time."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "The mean of the input over the chosen stretch of time."
 msgstr ""
 
@@ -13677,7 +13687,7 @@ msgid "The meter stores these names. Naming a software sensor does not send a re
 msgstr ""
 
 #. coldplatectl quadro set; follows "Warning: fan … still runs at … %"; aquabus is the name of a connection between devices
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "The minimum or maximum power may hold it there, start boost may keep a fan without a speed signal at 100 %, an aquaero connected by aquabus may be in control, or another fan program may have set it back."
 msgstr ""
 
@@ -13718,6 +13728,7 @@ msgstr ""
 
 #. coldplatectl quadro get, after the settings; {0} is the reason
 #: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/backup.rs
 msgid "The names cannot be read: {0}"
 msgstr ""
 
@@ -13872,7 +13883,7 @@ msgid "The save is still unconfirmed."
 msgstr ""
 
 #: crates/coldplate-engine/src/quadro/write.rs
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "The save is unconfirmed. Read the QUADRO again before making another change."
 msgstr ""
 
@@ -14065,6 +14076,11 @@ msgstr ""
 msgid "The service is stopping. It did not carry out this request."
 msgstr ""
 
+#. printed by coldplatectl pump-mark after automatic, when the service marked the fan again
+#: crates/coldplatectl/src/pump_marks.rs
+msgid "The service marked it as a pump again because its name contains “pump”. Use not-pump to take that protection away."
+msgstr ""
+
 #. the connection failed after coldplatectl asked the service to write a page
 #: crates/coldplatectl/src/highflow/shared.rs
 msgid "The service may already have written the page."
@@ -14134,6 +14150,11 @@ msgstr ""
 #. a line of the event log
 #: crates/coldplate-engine/src/session.rs
 msgid "The service stopped"
+msgstr ""
+
+#. printed by coldplatectl pump-mark; {0} says what went wrong
+#: crates/coldplatectl/src/pump_marks.rs
+msgid "The service stored the mark, but reading it back failed: {0}"
 msgstr ""
 
 #. the high flow NEXT service checks alarm risks before restoring this page
@@ -14240,7 +14261,7 @@ msgstr[1] ""
 msgid "The signal will change. Disconnect the signal cable before applying changes. Check the receiving device before reconnecting."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "The sine of A; A is an angle in radians."
 msgstr ""
 
@@ -14249,7 +14270,7 @@ msgstr ""
 msgid "The source has no value: this output gets its fallback power, {0} %."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "The square root of A; 0 for a number below 0."
 msgstr ""
 
@@ -14306,7 +14327,7 @@ msgstr ""
 msgid "The systemd unit {0} did not start: this Flatpak may not start programs outside its sandbox."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "The tangent of A; A is an angle in radians."
 msgstr ""
 
@@ -14348,7 +14369,7 @@ msgstr ""
 msgid "The update to Coldplate {0} did not take effect: this is still {1}."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "The value halfway between A and B."
 msgstr ""
 
@@ -15332,16 +15353,16 @@ msgstr ""
 msgid "Total time"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Trend"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Triangle wave"
 msgstr ""
 
 #. a kind of block: it gives 1 for a second when its input rises
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Trigger"
 msgstr ""
@@ -15389,7 +15410,7 @@ msgstr ""
 msgid "Turn off the display"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Turns 1 once A reaches the on threshold and back to 0 once it reaches the off threshold; in between it keeps what it gave. With the on threshold below the off threshold, it works the other way round. It starts at 0."
 msgstr ""
 
@@ -15944,7 +15965,7 @@ msgstr ""
 msgid "Upper limit"
 msgstr ""
 
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "Use 28 or 29 for the QUADRO aquabus address."
 msgstr ""
 
@@ -16338,7 +16359,7 @@ msgid "Warning"
 msgstr ""
 
 #. coldplatectl quadro set and restore, before writing; aquabus is the name of a connection between devices
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "Warning: an aquaero is connected too. A QUADRO connected to an aquaero by aquabus stores what is written, but does not act on it."
 msgstr ""
 
@@ -16348,7 +16369,7 @@ msgid "Warning: an aquaero is connected too. If the OCTO is connected to it by a
 msgstr ""
 
 #. coldplatectl quadro set, a few seconds after a fan's power was changed; {0} is the fan's number, {1} its power in %
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "Warning: fan {0} still runs at {1} %, as before the change."
 msgstr ""
 
@@ -16431,7 +16452,7 @@ msgstr ""
 msgid "Wednesday"
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "What arrives here is the result of the graph."
 msgstr ""
 
@@ -16494,11 +16515,11 @@ msgstr ""
 msgid "Which effect takes priority is unknown."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Whichever of A and B is higher."
 msgstr ""
 
-#: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Whichever of A and B is lower."
 msgstr ""
 
@@ -16582,7 +16603,7 @@ msgid "Without an aquabus connection the meter may stay in standby. Coldplate ca
 msgstr ""
 
 #. coldplatectl quadro set, when --no-save was given and a fan did not follow the change
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "Without the save, the QUADRO may not act on a change at all."
 msgstr ""
 
@@ -17394,6 +17415,11 @@ msgstr ""
 #. why the screen cannot be captured
 #: crates/coldplate-engine/src/capture/portal.rs
 msgid "screen sharing was not allowed"
+msgstr ""
+
+#. printed by coldplatectl pump-mark; {0} says what went wrong
+#: crates/coldplatectl/src/pump_marks.rs
+msgid "set, restore --apply and override cannot read Coldplate's settings files now, so without --force they change no fan: {0}"
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero.rs
@@ -18216,7 +18242,7 @@ msgstr ""
 
 #. printed by coldplatectl pump-mark before protection is taken away; {0} and {1} are fans such as fan7 ("Pump")
 #: crates/coldplatectl/src/pump_marks.rs
-msgid "{0} gives its settings to the pump {1}, and set, restore --apply and override would no longer leave it alone."
+msgid "{0} gives its settings to the pump {1}. set, restore --apply and override would no longer leave it alone, unless another of Coldplate's settings files still protects it."
 msgstr ""
 
 #. {0} is the name of a block or the title of its kind, such as "Data source"
@@ -18295,7 +18321,7 @@ msgstr ""
 #. error printed by coldplatectl; {0} is what was typed, in quotes. SLOT=TEXT stays as it is
 #: crates/coldplatectl/src/highflow.rs
 #: crates/coldplatectl/src/octo.rs
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "{0} is not of the form SLOT=TEXT"
 msgstr ""
 
@@ -18429,7 +18455,12 @@ msgstr ""
 
 #. printed by coldplatectl pump-mark before protection is taken away; {0} is a fan such as fan7 ("Pump")
 #: crates/coldplatectl/src/pump_marks.rs
-msgid "{0} would no longer be taken for a pump: set, restore --apply and override would change it without --force, and the service would stop protecting it as a pump."
+msgid "{0} would no longer be taken for a pump, so the service would stop protecting it as one, and set, restore --apply and override would change it without --force, unless another of Coldplate's settings files still takes it for a pump."
+msgstr ""
+
+#. printed by coldplatectl pump-mark before protection is taken away; {0} and {1} are fans such as fan7 ("Pump")
+#: crates/coldplatectl/src/pump_marks.rs
+msgid "{0} would no longer be taken for a pump, so the service would stop protecting it as one. The pump {1} still uses its settings, so set, restore --apply and override leave it alone while they take {1} for a pump."
 msgstr ""
 
 #. error; {0} is a list of outputs such as "output1, output3"

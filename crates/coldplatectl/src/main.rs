@@ -229,6 +229,11 @@ enum Command {
             help = "How long to keep watching the device after the last value was sent"
         )]
         watch_after: u32,
+        #[arg(
+            long,
+            help = "Supply values that reach a fan Coldplate takes for a pump, or the fan a pump follows, too"
+        )]
+        force: bool,
     },
     #[command(
         about = "Lay offsets and a scale over fan controllers for a while, for example: fan8.input=1.5 fan8.output=10 fan8.scale=1.2"
@@ -302,8 +307,8 @@ enum Command {
         action: Option<through::ScaleAction>,
     },
     #[command(
-        about = "Show which fans of the OCTO open in the service are taken for pumps, and why, or mark one as a pump, as not a pump, or leave it to its name again. Goes through the Coldplate service. No device setting changes",
-        long_about = "Show which fans of the OCTO open in the service are taken for pumps, and why, or mark one as a pump, as not a pump, or leave it to its name again. Goes through the Coldplate service. No device setting changes\n\nset, restore --apply and override leave a pump, and the fans whose settings it uses, alone without --force. Automatic takes a fan for a pump when its name contains \"pump\". Taking that protection away needs --confirm."
+        about = "Show which fans of the OCTO open in the service are taken for pumps, and why, or mark one as a pump, as not a pump, or remove its mark. Goes through the Coldplate service. No device setting changes",
+        long_about = "Show which fans of the OCTO open in the service are taken for pumps, and why, or mark one as a pump, as not a pump, or remove its mark. Goes through the Coldplate service. No device setting changes\n\nset, restore --apply and override leave a pump, and the fans whose settings it uses, alone without --force. Automatic removes the mark, so the name decides. The service then marks a fan whose name contains \"pump\" as a pump again; only not-pump takes such a fan out. Taking protection away needs --confirm."
     )]
     PumpMark {
         #[arg(value_name = "fanN", value_parser = pump_marks::fan_arg, help = "The fan to show or mark, fan1 to fan8")]
@@ -636,7 +641,8 @@ fn main() -> ExitCode {
             values,
             seconds,
             watch_after,
-        } => feed(&values, seconds, watch_after),
+            force,
+        } => feed(&values, seconds, watch_after, force),
         Command::Probe {
             seconds,
             with_serial,
