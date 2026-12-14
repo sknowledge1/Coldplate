@@ -16,6 +16,7 @@ pub enum Incoming {
     Connected(u64),
     Disconnected,
     NotStarted,
+    Refused(String),
     Event(Event),
 }
 
@@ -64,10 +65,18 @@ const RETRY_INTERVAL: Duration = Duration::from_millis(700);
 const START_PATIENCE: Duration = Duration::from_secs(15);
 
 pub fn start(deliver: Deliver) -> Client {
+    connect(deliver, None)
+}
+
+pub fn for_octo(deliver: Deliver, serial: String) -> Client {
+    connect(deliver, Some(serial))
+}
+
+fn connect(deliver: Deliver, serial: Option<String>) -> Client {
     let (requests, queue) = mpsc::channel();
     let wish = Arc::new(Mutex::new(Wish::Running));
     let wished = Arc::clone(&wish);
-    thread::spawn(move || run(&queue, &deliver, &wished));
+    thread::spawn(move || run(&queue, &deliver, &wished, serial.as_deref()));
     Client {
         socket: 0,
         requests,
@@ -75,7 +84,12 @@ pub fn start(deliver: Deliver) -> Client {
     }
 }
 
-fn run(queue: &Receiver<(u64, Request)>, deliver: &Deliver, wish: &Arc<Mutex<Wish>>) {
+fn run(
+    queue: &Receiver<(u64, Request)>,
+    deliver: &Deliver,
+    wish: &Arc<Mutex<Wish>>,
+    serial: Option<&str>,
+) {
     let Some(path) = coldplate_ipc::socket_path() else {
         eprintln!(
             "coldplate: XDG_RUNTIME_DIR is not set or not absolute, so the service cannot be reached"
@@ -87,6 +101,11 @@ fn run(queue: &Receiver<(u64, Request)>, deliver: &Deliver, wish: &Arc<Mutex<Wis
     let mut helper: Option<Child> = None;
     let mut awaited: Option<Instant> = None;
     loop {
+        if serial.is_some() && *wish.lock().unwrap_or_else(PoisonError::into_inner) == Wish::Stopped
+        {
+            thread::sleep(RETRY_INTERVAL);
+            continue;
+        }
         match UnixStream::connect(&path) {
             Ok(stream) => {
                 awaited = None;
@@ -94,9 +113,37 @@ fn run(queue: &Receiver<(u64, Request)>, deliver: &Deliver, wish: &Arc<Mutex<Wis
                     let _ = child.kill();
                     let _ = child.wait();
                 }
+                if let Some(serial) = serial {
+                    let safe_mode = {
+                        let mut state = wish.lock().unwrap_or_else(PoisonError::into_inner);
+                        if *state == Wish::Stopped {
+                            continue;
+                        }
+                        matches!(
+                            std::mem::replace(&mut *state, Wish::Running),
+                            Wish::Start { safe_mode: true }
+                        )
+                    };
+                    if let Err(message) = select_octo(&stream, serial, safe_mode) {
+                        *wish.lock().unwrap_or_else(PoisonError::into_inner) = Wish::Stopped;
+                        deliver(Incoming::Refused(message));
+                        continue;
+                    }
+                }
                 socket += 1;
                 serve(stream, socket, queue, deliver, wish);
                 deliver(Incoming::Disconnected);
+            }
+            Err(_) if serial.is_some() => {
+                if matches!(
+                    *wish.lock().unwrap_or_else(PoisonError::into_inner),
+                    Wish::Start { .. }
+                ) {
+                    *wish.lock().unwrap_or_else(PoisonError::into_inner) = Wish::Stopped;
+                    deliver(Incoming::Refused(coldplate_ipc::i18n::tr(
+                        "Start the primary Coldplate service first.",
+                    )));
+                }
             }
             Err(_) => {
                 let start = to_start(
@@ -120,6 +167,28 @@ fn run(queue: &Receiver<(u64, Request)>, deliver: &Deliver, wish: &Arc<Mutex<Wis
             }
         }
         thread::sleep(RETRY_INTERVAL);
+    }
+}
+
+fn select_octo(stream: &UnixStream, serial: &str, safe_mode: bool) -> Result<(), String> {
+    let request = Request::OpenOcto {
+        serial: serial.to_owned(),
+        safe_mode,
+    };
+    stream
+        .set_read_timeout(Some(START_PATIENCE))
+        .map_err(|error| error.to_string())?;
+    write_message(stream, &request).map_err(|error| error.to_string())?;
+    let event = read_message::<Event>(&mut BufReader::new(stream), MOST_EVENT_LINE);
+    stream
+        .set_read_timeout(None)
+        .map_err(|error| error.to_string())?;
+    match event {
+        Ok(Some(Event::Done)) => Ok(()),
+        Ok(Some(Event::Failed { message })) => Err(message),
+        _ => Err(coldplate_ipc::i18n::tr(
+            "The service could not open this OCTO separately.",
+        )),
     }
 }
 

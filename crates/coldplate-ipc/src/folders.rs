@@ -238,6 +238,11 @@ impl Folders {
             && !(self.settings.is_dir() && crate::sandbox::folder_open(&self.root))
     }
 
+    pub fn octo_instance(&self, serial: &str) -> Option<Self> {
+        coldplate_proto::octo::valid_serial(serial)
+            .then(|| Self::under(&self.root.join("octos").join(serial)))
+    }
+
     pub fn engine_file(&self) -> PathBuf {
         self.settings.join("engine.toml")
     }

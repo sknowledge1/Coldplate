@@ -1,7 +1,7 @@
 use std::fs;
 use std::io;
 use std::path::Path;
-use std::sync::{Arc, Weak};
+use std::sync::Weak;
 use std::thread;
 use std::time::Duration;
 
@@ -10,9 +10,9 @@ use coldplate_device::hidraw::{self, Found};
 use coldplate_ipc::Event;
 use coldplate_ipc::farbwerk::{self, Edit, Snapshot};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_proto::farbwerk360::Settings;
+use coldplate_proto::farbwerk360::{Settings, Status};
 
-use crate::reviews::{Requests, Review};
+use crate::reviews::{Operation, Requests};
 
 fn changed() -> String {
     tr("The farbwerk 360 or its settings changed. Read the device again and review the change.")
@@ -25,7 +25,6 @@ fn uncertain() -> String {
 #[derive(Default)]
 pub(crate) struct Watch {
     settings: Requests<Snapshot>,
-    awake: Arc<()>,
 }
 
 struct Write {
@@ -35,6 +34,10 @@ struct Write {
 }
 
 impl Watch {
+    pub fn look(&mut self, nodes: &[Found]) {
+        self.settings.look::<Status>(nodes);
+    }
+
     pub fn start(
         &mut self,
         client: u64,
@@ -43,35 +46,32 @@ impl Watch {
         edit: Option<&Edit>,
         folder: &Path,
     ) -> Result<(), String> {
-        if self.settings.busy(&serial) {
-            return Err(tr(
-                "The farbwerk 360 is busy. Wait for it to finish and read it again.",
-            ));
-        }
         let found = Farbwerk360::selected(Some(&serial))?;
-        let review = self.settings.reviews.remove(&(client, serial.clone()));
+        let Some(mut request) = self.settings.request(
+            client,
+            found,
+            query,
+            Operation::settings(edit.is_some()),
+            || tr("The farbwerk 360 is busy. Wait for it to finish and read it again."),
+        )?
+        else {
+            return Ok(());
+        };
         let write = if let Some(edit) = edit {
-            let (_, review) = review
-                .filter(|(read, review)| *read == edit.read && review.found == found)
-                .ok_or_else(changed)?;
-            let before = review.snapshot.current().ok_or_else(changed)?;
-            let previous = review.snapshot.restore(&before);
+            let (_, review) = request.review(edit.read).ok_or_else(changed)?;
+            let before = review.current().ok_or_else(changed)?;
+            let previous = review.restore(&before);
             let after = farbwerk::apply_edit(&before, previous.as_ref(), edit)?;
-            self.settings.reviews.retain(|(_, s), _| *s != serial);
             Some(Write {
-                firmware: review.snapshot.firmware,
+                firmware: review.firmware,
                 before,
                 after,
             })
         } else {
             None
         };
-        let awake = Arc::downgrade(&self.awake);
         let folder = folder.to_owned();
-        self.settings
-            .start(client, serial, query, write.is_some(), move || {
-                run(found, awake, &folder, write)
-            })
+        request.spawn(move |found, awake| run(found, awake, &folder, write))
     }
 
     pub fn answers(&mut self) -> Vec<(u64, Event)> {
@@ -94,8 +94,7 @@ impl Watch {
     }
 
     pub fn invalidate(&mut self) {
-        self.settings.reviews.clear();
-        self.awake = Arc::new(());
+        self.settings.invalidate();
     }
 
     pub fn finish(&mut self) {
@@ -152,7 +151,7 @@ fn run(
     awake: Weak<()>,
     folder: &Path,
     write: Option<Write>,
-) -> Result<Review<Snapshot>, String> {
+) -> Result<Snapshot, String> {
     let node = found.node.as_ref().ok_or_else(changed)?;
     let mut device = open(node, write.is_some())?;
     let (firmware, current) = read(&mut device, &found, &awake)?;
@@ -202,7 +201,7 @@ fn run(
         let previous = recall(&path, firmware, &current);
         Snapshot::new(firmware, &current, previous.as_ref())
     };
-    Ok(Review { found, snapshot })
+    Ok(snapshot)
 }
 
 #[cfg(test)]

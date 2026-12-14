@@ -33,7 +33,7 @@ and devices within their sections. Each move saves immediately.
 
 | Device | First page | Add another |
 |---|---|---|
-| OCTO | First connection with no saved pages. Follows the one OCTO in use. | Settings |
+| OCTO | First connection with no saved pages. Follows the OCTO in this window. | Settings |
 | QUADRO | First USB readings per controller | System |
 | aquaero 5 or 6 | First local reading per controller. Several pages can update together. | Device Details on each reporting controller |
 | D5 NEXT, both aquastream models, poweradjust 3, AMPINEL, farbwerk USB, high flow USB, mps flow and LEAKSHIELD | First USB readings per device | Device Details |

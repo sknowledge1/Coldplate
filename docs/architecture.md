@@ -14,10 +14,28 @@ flowchart LR
 
 ## The service owns the device
 
-[The server](../crates/coldplate-engine/src/server.rs) orders OCTO requests
-on one thread. [The session](../crates/coldplate-engine/src/session.rs)
+[The server](../crates/coldplate-engine/src/server.rs) orders each OCTO’s requests
+on its own thread. [The session](../crates/coldplate-engine/src/session.rs)
 uses a `Port`, so tests and the demo can substitute a device.
 Separate workers handle other controllers, log files and network deliveries.
+
+From protocol 60, a client can send `open-octo` first on a new socket.
+Wait for `done` before subscribing. Failure closes the connection.
+The [instance manager](../crates/coldplate-engine/src/server/instances.rs)
+binds that socket to one queue. It checks the selected serial and pending
+recovery before opening a second controller. Reconnecting to the same
+instance shares its queue. The usual connection check still applies.
+The main service passes on sleep and wake. At shutdown each thread
+finishes its own saves. Each additional OCTO keeps a settings folder,
+profiles, state and backups under `octos/SERIAL/`. The `enabled` file
+requests a restart when the device returns. Stopping that instance
+removes the file. A fixed start or safe mode skips automatic starts.
+
+[Other device requests](../crates/coldplate-engine/src/server/routing.rs)
+stay on the main service. [Settings workers](../crates/coldplate-engine/src/reviews.rs)
+track the USB interface, serial and client that reviewed a change.
+Compatible reads can share a job. A conflicting write is refused.
+Losing one device invalidates its reviews and late replies.
 
 Every second the service samples the latest valid status and host readings,
 feeds sensors, runs automation and queues logs and exports. Clients receive

@@ -490,6 +490,7 @@ fn run(
     let desktop = Desktop::start(&ask, finish);
     telemetry::start(Arc::clone(&stop));
     Service::new(session, sensors, stop)
+        .with_instances(!safe_mode)
         .with_hotkeys(keys)
         .with_desktop(desktop)
         .with_notify(notify)
