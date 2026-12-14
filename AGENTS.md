@@ -43,13 +43,23 @@ calling one done, say which of these it touched.
 | Where | Ask |
 |---|---|
 | Each device | Does it hold there, or is it refused? |
-| The window and `coldplatectl` | Do both follow it? |
+| The window | Does it do this? |
+| `coldplatectl` | Does what it has still hold? Add none. |
 | A restore, an import and a profile switch | Do they follow it too? |
 | The demo device | Does `--demo` answer it as the device would? |
 | The way back | Can what is switched on be seen and switched off? |
 | The Flatpak | Does it work in the sandbox, or say what to do instead? |
 | Texts | Are they marked, and is `lang/coldplate-ui.pot` in step? |
 | `TESTED.md` and the docs | Are they still true? |
+
+## The window first
+
+- The window is how Coldplate is used. Build every feature there.
+- `coldplatectl` is frozen. Fix what it has. A new command, option or
+  device write needs the owner's word.
+- No feature reaches `coldplatectl` before the window, or it alone.
+- It serves diagnosis, recovery where no window runs, and a few actions
+  for scripts.
 
 ## Code
 
