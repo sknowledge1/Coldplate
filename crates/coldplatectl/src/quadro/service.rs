@@ -18,10 +18,7 @@ impl Writer {
     }
 }
 
-pub(super) fn writer(enabled: bool) -> Result<Option<Writer>, Box<dyn Error>> {
-    if !enabled {
-        return Ok(None);
-    }
+pub(super) fn writer() -> Result<Option<Writer>, Box<dyn Error>> {
     let Some(service) = crate::service()? else {
         return Ok(None);
     };

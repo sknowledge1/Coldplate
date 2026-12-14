@@ -417,7 +417,7 @@ pub(super) fn set(
         coldplate_ipc::QUADRO_EDITS_SINCE
     };
     let service = if curve.is_some_and(|made| !made.apply) {
-        writer(true)?.filter(|w| w.protocol >= since)
+        writer()?.filter(|w| w.protocol >= since)
     } else {
         Some(required(since)?)
     };
