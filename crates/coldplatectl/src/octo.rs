@@ -23,7 +23,7 @@ use coldplate_proto::versions::{self, Look};
 use crate::before_write::{Keep, keep_before_write, warn_octo_if_aquaero_present};
 #[cfg(feature = "bench")]
 use crate::pumps::check_feed;
-use crate::pumps::{Pumps, engine_files};
+use crate::pumps::{GO_ON, Pumps, engine_files, named};
 use crate::recovery::check_direct_alarm;
 use crate::reports::{
     dump_warning, own_dump, preview_restore, refuse_foreign_bytes, save_file, unknown_bytes,
@@ -192,16 +192,6 @@ impl OctoGuard {
         }
         self.target.recheck()?;
         self.target.pin();
-        Ok(())
-    }
-
-    pub(crate) fn save(&mut self, device: &mut Octo) -> CommandResult {
-        self.before_write(device)?;
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the OCTO save after the same device and run check; OctoGuard::save is listed, so each caller is marked"
-        )]
-        device.save()?;
         Ok(())
     }
 }
@@ -452,19 +442,40 @@ pub(crate) fn set(changes: &[String], force: bool, alarm_now: bool) -> CommandRe
         warn_flow_source();
     }
 
-    let pumps = Pumps::read(force, &engine_files(force)?)?;
     let mut service = required()?;
+    let pumps = Pumps::read(force, &engine_files(force)?)?;
     set_through(&mut service, &wanted, pumps.as_ref(), alarm_now)
 }
 
 fn required() -> Result<crate::through::Socket, Box<dyn Error>> {
-    service()?.ok_or_else(|| {
+    let service = service()?.ok_or_else(|| {
         // i18n: error printed by coldplatectl set and name when no service runs
         tr(
             "Nothing written: OCTO changes go through the Coldplate service, and it is not running. Start it with the window, or make the change in the window.",
         )
-        .into()
-    })
+    })?;
+    recent(service)
+}
+
+fn recent<R: BufRead, W: io::Write>(
+    mut service: Service<R, W>,
+) -> Result<Service<R, W>, Box<dyn Error>> {
+    if service.protocol()? < coldplate_ipc::OCTO_WRITE_PROTECTIONS_SINCE {
+        // i18n: error printed by coldplatectl set and name when the running service is older than the command
+        return Err(tr(
+            "Nothing written: this Coldplate service is too old to keep a copy and check the OCTO before it saves. Update and restart it, or make the change in the window.",
+        )
+        .into());
+    }
+    Ok(service)
+}
+
+fn saved_later() -> CommandResult {
+    // i18n: printed by coldplatectl set after the service wrote changed settings; Retry Save is a button in the window, coldplatectl retry-save stays as it is
+    let text = tr(
+        "Written and read back by the Coldplate service. It saves the change about 4 s later, after it reads the OCTO again. If the OCTO changed meanwhile, it holds the save: check the OCTO, then use Retry Save in the window or coldplatectl retry-save.",
+    );
+    print(&format!("{text}\n"))
 }
 
 fn changed(
@@ -514,7 +525,7 @@ fn set_through<R: BufRead, W: io::Write>(
         })
         .collect();
     service.ask(&Request::SetSettings { changes })?;
-    written_by_service()
+    saved_later()
 }
 
 pub(crate) fn retry_save() -> CommandResult {
@@ -538,13 +549,40 @@ pub(crate) fn name(names: &[String]) -> CommandResult {
     }
 
     let mut service = required()?;
+    let pumps = engine_files(false)
+        .and_then(|files| Pumps::read(false, &files))
+        .map_err(|error| {
+            // i18n: error printed by coldplatectl name; {0} says what went wrong
+            trf(
+                "Nothing renamed: Coldplate cannot read the pump marks of all its installations, so a rename could take a pump's protection away in one of them. {0}",
+                &[&error.to_string().replace(GO_ON, "")],
+            )
+        })?
+        .unwrap_or_default();
+    name_through(&mut service, &wanted, &pumps)
+}
+
+fn name_through<R: BufRead, W: io::Write>(
+    service: &mut Service<R, W>,
+    wanted: &[(NameSlot, &str)],
+    pumps: &Pumps,
+) -> CommandResult {
     let (review, _, names) = service.reviewed()?;
-    if renamed(&names, &wanted)?.is_none() {
+    let Some(after) = renamed(&names, wanted)? else {
         return Ok(());
+    };
+    let marks = service.pump_marks()?;
+    if let Some(fan) = pumps.unmarked_elsewhere(&review.device.serial, &marks, &names, &after) {
+        // i18n: error printed by coldplatectl name; {0} is a fan such as fan7 ("Pump"). Fans is a page of the window; coldplatectl pump-mark stays as it is
+        return Err(trf(
+            "Nothing renamed: {0} is a pump by its name in another Coldplate installation, and the new name would make it a fan there. Mark it as a pump in that installation first, with the switch on its Fans page or its coldplatectl pump-mark, then try again.",
+            &[&named(fan, &names)],
+        )
+        .into());
     }
     let changes = wanted
-        .into_iter()
-        .map(|(slot, name)| (slot.to_string(), name.to_owned()))
+        .iter()
+        .map(|&(slot, name)| (slot.to_string(), name.to_owned()))
         .collect();
     service.ask(&Request::ApplyOcto {
         review: Box::new(review),
@@ -974,7 +1012,7 @@ mod tests {
 
     use super::*;
     use crate::OutputClosed;
-    use crate::pumps::tests::{blank_names, pumps_from};
+    use crate::pumps::tests::{blank_names, blank_settings, pumps_from};
     use crate::reports::STATUS_FILE;
     use crate::reports::tests::DUMP_SERIAL;
 
@@ -1109,6 +1147,85 @@ mod tests {
             .to_string();
         assert!(refused.contains("--force"), "{refused}");
         assert_eq!(sent(service), [Request::Subscribe]);
+    }
+
+    fn hello_then(
+        mut service: Service<Cursor<Vec<u8>>, Vec<u8>>,
+        protocol: u32,
+    ) -> Service<Cursor<Vec<u8>>, Vec<u8>> {
+        let mut answers = Vec::new();
+        let hello = Event::Hello {
+            version: "0".into(),
+            protocol,
+            newer_settings: None,
+        };
+        write_message(&mut answers, &hello).unwrap();
+        answers.extend(service.reader.into_inner());
+        service.reader = Cursor::new(answers);
+        service
+    }
+
+    #[test]
+    fn a_service_too_old_to_protect_octo_writes_is_refused_before_anything_is_asked() {
+        let since = coldplate_ipc::OCTO_WRITE_PROTECTIONS_SINCE;
+        let empty = || Service {
+            reader: Cursor::new(Vec::new()),
+            writer: Vec::new(),
+        };
+        let refused = recent(hello_then(empty(), since - 1))
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(refused.contains("too old"), "{refused}");
+        let service = recent(hello_then(empty(), since)).ok().unwrap();
+        assert_eq!(sent(service), [Request::Subscribe]);
+    }
+
+    #[test]
+    fn a_rename_that_drops_pump_waits_for_a_mark_in_another_installation() {
+        let fan = Fan::from_number(3).unwrap();
+        let mut names = blank_names();
+        names.set(NameSlot::Fan(fan), "Pump").unwrap();
+        let wanted = [(NameSlot::Fan(fan), "Rear fan")];
+        let unmarked = "[pump_outputs.\"12345-00042\"]\nfan1 = true\n";
+        let naming = |own: Option<bool>| {
+            let mut marks = vec![None; 8];
+            marks[2] = own;
+            let last = [Event::PumpMarks { marks }, Event::Done];
+            hello_then(
+                service_with(&blank_settings(), &names, &last),
+                coldplate_ipc::PROTOCOL,
+            )
+        };
+
+        let mut service = naming(None);
+        let refused = name_through(&mut service, &wanted, &pumps_from(&[unmarked, unmarked]))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            refused.contains("fan3") && refused.contains("pump-mark"),
+            "{refused}"
+        );
+        assert_eq!(sent(service), [Request::Subscribe, Request::Subscribe]);
+
+        let mut service = naming(Some(true));
+        name_through(&mut service, &wanted, &pumps_from(&[unmarked])).unwrap_err();
+        assert_eq!(sent(service), [Request::Subscribe, Request::Subscribe]);
+
+        let mut service = naming(None);
+        name_through(&mut service, &wanted, &pumps_from(&[unmarked])).unwrap();
+        let requests = sent(service);
+        assert!(
+            matches!(
+                &requests[..],
+                [
+                    Request::Subscribe,
+                    Request::Subscribe,
+                    Request::ApplyOcto { .. }
+                ]
+            ),
+            "{requests:?}"
+        );
     }
 
     #[test]

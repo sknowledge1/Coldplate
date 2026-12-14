@@ -8729,6 +8729,16 @@ msgstr ""
 msgid "Nothing of it has been logged yet."
 msgstr ""
 
+#. error printed by coldplatectl name; {0} says what went wrong
+#: crates/coldplatectl/src/octo.rs
+msgid "Nothing renamed: Coldplate cannot read the pump marks of all its installations, so a rename could take a pump's protection away in one of them. {0}"
+msgstr ""
+
+#. error printed by coldplatectl name; {0} is a fan such as fan7 ("Pump"). Fans is a page of the window; coldplatectl pump-mark stays as it is
+#: crates/coldplatectl/src/octo.rs
+msgid "Nothing renamed: {0} is a pump by its name in another Coldplate installation, and the new name would make it a fan there. Mark it as a pump in that installation first, with the switch on its Fans page or its coldplatectl pump-mark, then try again."
+msgstr ""
+
 #. printed by coldplatectl pump-mark when the fan already has the mark asked for
 #: crates/coldplatectl/src/pump_marks.rs
 msgid "Nothing to change."
@@ -8760,6 +8770,11 @@ msgstr ""
 #. error printed by coldplatectl quadro set, curve and name when the running service is older than the command
 #: crates/coldplatectl/src/quadro/service.rs
 msgid "Nothing written: this Coldplate service is too old for this QUADRO change. Update and restart it, or make the change in the window."
+msgstr ""
+
+#. error printed by coldplatectl set and name when the running service is older than the command
+#: crates/coldplatectl/src/octo.rs
+msgid "Nothing written: this Coldplate service is too old to keep a copy and check the OCTO before it saves. Update and restart it, or make the change in the window."
 msgstr ""
 
 #: crates/coldplate-ipc/src/play.rs
@@ -17465,6 +17480,11 @@ msgstr ""
 #. printed by coldplatectl after the service wrote changed settings or names to the device
 #: crates/coldplatectl/src/through.rs
 msgid "Written and read back by the Coldplate service, which also saves it."
+msgstr ""
+
+#. printed by coldplatectl set after the service wrote changed settings; Retry Save is a button in the window, coldplatectl retry-save stays as it is
+#: crates/coldplatectl/src/octo.rs
+msgid "Written and read back by the Coldplate service. It saves the change about 4 s later, after it reads the OCTO again. If the OCTO changed meanwhile, it holds the save: check the OCTO, then use Retry Save in the window or coldplatectl retry-save."
 msgstr ""
 
 #. followed by the kind of file, such as "File, XML"

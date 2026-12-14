@@ -25,6 +25,8 @@ struct EngineFile {
 #[derive(Debug, Default)]
 pub(crate) struct Pumps(Vec<BTreeMap<String, BTreeMap<Fan, bool>>>);
 
+pub(crate) const GO_ON: &str = " Add --force to go on without";
+
 pub(crate) fn named(fan: Fan, names: &Names) -> String {
     match names.get(NameSlot::Fan(fan)) {
         name if name.is_empty() => format!("fan{}", fan.number()),
@@ -114,8 +116,7 @@ fn marks_files(
 fn marks_reachable(own: &Folders, shared: &Folders) -> Result<(), Box<dyn Error>> {
     if shared.missing(own) {
         return Err(format!(
-            "the settings folder {} is missing, so which fans are pumps is not known. \
-             Add --force to go on without",
+            "the settings folder {} is missing, so which fans are pumps is not known.{GO_ON}",
             shared.root.display()
         )
         .into());
@@ -147,8 +148,7 @@ impl Pumps {
                 Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
                 Err(error) => {
                     return Err(format!(
-                        "cannot read {} to learn which fans are pumps: {error}. \
-                         Add --force to go on without",
+                        "cannot read {} to learn which fans are pumps: {error}.{GO_ON}",
                         file.display()
                     )
                     .into());
@@ -156,7 +156,7 @@ impl Pumps {
             };
             pumps.add(&text).map_err(|error| {
                 format!(
-                    "cannot learn from {} which fans are pumps: {}. Add --force to go on without",
+                    "cannot learn from {} which fans are pumps: {}.{GO_ON}",
                     file.display(),
                     error.message()
                 )
@@ -191,6 +191,27 @@ impl Pumps {
         }
         self.0.push(serials);
         Ok(())
+    }
+
+    pub(crate) fn unmarked_elsewhere(
+        &self,
+        serial: &str,
+        service: &[Option<bool>],
+        before: &Names,
+        after: &Names,
+    ) -> Option<Fan> {
+        Fan::all().find(|&fan| {
+            let slot = NameSlot::Fan(fan);
+            let unmarked = self
+                .0
+                .iter()
+                .filter(|file| file.get(serial).and_then(|marks| marks.get(&fan)).is_none())
+                .count();
+            let own = service.get(fan.number() - 1).copied().flatten();
+            is_pump(None, &before.get(slot))
+                && !is_pump(None, &after.get(slot))
+                && unmarked > usize::from(own.is_none())
+        })
     }
 
     fn marks(&self, serial: &str, fan: Fan) -> Vec<Option<bool>> {
@@ -497,5 +518,39 @@ pub(crate) mod tests {
         .unwrap_err()
         .to_string();
         assert!(unread.contains("--force"), "{unread}");
+    }
+
+    #[test]
+    fn a_rename_that_drops_pump_is_refused_only_where_the_service_cannot_mark_it() {
+        let fan = Fan::from_number(3).unwrap();
+        let mut before = blank_names();
+        before.set(NameSlot::Fan(fan), "Pump").unwrap();
+        let mut after = before.clone();
+        after.set(NameSlot::Fan(fan), "Rear fan").unwrap();
+        let unmarked = "[pump_outputs.\"12345-00042\"]\nfan1 = true\n";
+        let marked = "[pump_outputs.\"12345-00042\"]\nfan3 = true\n";
+        let freed = "[pump_outputs.\"12345-00042\"]\nfan3 = false\n";
+        let elsewhere = |files: &[&str], own: Option<bool>| {
+            let mut service = vec![None; 8];
+            service[2] = own;
+            pumps_from(files).unmarked_elsewhere("12345-00042", &service, &before, &after)
+        };
+
+        assert_eq!(elsewhere(&[], None), None);
+        assert_eq!(elsewhere(&[unmarked], None), None);
+        assert_eq!(elsewhere(&[unmarked, marked, freed], None), None);
+        assert_eq!(elsewhere(&[unmarked, unmarked], None), Some(fan));
+        assert_eq!(elsewhere(&[unmarked], Some(true)), Some(fan));
+        assert_eq!(elsewhere(&[unmarked], Some(false)), Some(fan));
+        assert_eq!(elsewhere(&[marked], Some(true)), None);
+        assert_eq!(
+            pumps_from(&[unmarked, unmarked]).unmarked_elsewhere(
+                "12345-00042",
+                &[],
+                &before,
+                &before
+            ),
+            None
+        );
     }
 }

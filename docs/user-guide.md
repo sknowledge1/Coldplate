@@ -261,9 +261,7 @@ removal or put-back without the flag. Leave it in its original folder.
 Direct settings and name changes, and the service's OCTO changes,
 normally keep the old report under `before-write` (20 copies per kind).
 A failed copy stops the write. Automatic OCTO changes and global
-profiles go ahead and log it. `restore` takes a settings copy. Nothing
-writes a names copy (`-feature-08.bin`) back yet: it shows the old names.
-Where offered, `--no-keep` skips that protection. A change can take effect
+profiles go ahead and log it. Where offered, `--no-keep` skips that protection. A change can take effect
 immediately even with `--no-save`. A delayed save rereads the report
 first. A change stops it. On the OCTO the service then holds the save.
 Put the profile back when asked, or check settings and names and use
@@ -279,8 +277,8 @@ An unknown firmware can still allow reads.
 | Task | Protection |
 |---|---|
 | `status`, `get`, `diff`, `dump` | Follow the open OCTO by serial. If the service has none open, these commands can read a single connected OCTO directly. |
-| `set`, `name`, `restore` | `set` and `name` need the running service, which keeps a copy and saves the change. Without it they write nothing. `restore` uses the service when it runs, including previews, and then refuses `--no-save`. Otherwise it writes directly. Outside speed signal mode, immediate signal action needs `--alarm-now`. |
-| Pump marks | Unless given `--force`, `set`, `restore --apply` and `override --clear-all` protect pumps and fans whose settings they use. The service marks unmarked outputs whose names contain “pump”. A rename that drops that word marks the output first, or is refused. Verify marks if names were lost. `pump-mark` shows each fan's protection. It marks fans of the OCTO the service has open, never on the device: `pump`, `not-pump`, or `automatic`, which removes the mark. Only `not-pump` takes a fan named “pump” out. Taking protection away needs `--confirm`. |
+| `set`, `name`, `restore` | `set` and `name` need a running service from protocol 60. It keeps a copy, checks the OCTO and saves. Without it they write nothing, so names cannot be written then. `name` saves at once. `set` saves about 4 s later, or holds the save if the OCTO changed; `retry-save` then saves. `restore` takes a settings copy only. Nothing writes a names copy (`-feature-08.bin`) back yet; it shows the old names. `restore` uses the service when it runs, including previews, and then refuses `--no-save`. Otherwise it writes directly. Outside speed signal mode, immediate signal action needs `--alarm-now`. |
+| Pump marks | Unless given `--force`, `set`, `restore --apply` and `override --clear-all` protect pumps and fans whose settings they use. The service marks unmarked outputs whose names contain “pump”. A rename that drops that word marks the output first, or is refused. `name` also refuses it while another installation's settings file has no mark for that output. Mark it there first, with its window's switch or its `pump-mark`. Verify marks if names were lost. `pump-mark` shows each fan's protection. It marks fans of the OCTO the service has open, never on the device: `pump`, `not-pump`, or `automatic`, which removes the mark. Only `not-pump` takes a fan named “pump” out. Taking protection away needs `--confirm`. |
 | Profiles | `set profile=2` changes only the number. Use **Profiles** to load stored settings. `profile` selects a global profile. Like `input` and `hotkey`, it needs the service and bypasses pump marks. |
 | `settings-recovery` | Shows the question about settings that differ from the active profile. Add `keep` or `put-back` to see the effect, then `--confirm`. The service refuses the answer if the question changed or was answered after the command read it. Needs an updated service. |
 | `override --clear-all`, `info` | Require a single OCTO and the service stopped. Overrides need firmware 1017 or later. |
