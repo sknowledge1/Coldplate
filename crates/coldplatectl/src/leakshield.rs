@@ -8,7 +8,7 @@ use clap::Subcommand;
 use coldplate_device::hidraw;
 use coldplate_device::leakshield::{LeakShield, LeakShieldFeed};
 use coldplate_i18n::{tr, trf};
-use coldplate_ipc::leakshield::{Input, PUMP_RPM_FLOOR, Sources, Values};
+use coldplate_ipc::leakshield::{Input, PUMP_RPM_FLOOR, PressureComparison, Sources, Values};
 use coldplate_ipc::{Event, Request, write_message};
 use coldplate_proto::leakshield::{
     FEED_NONE, FIRMWARE_OFFSET, STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN, Status, feed_packet,
@@ -157,6 +157,16 @@ fn status(serial: Option<&str>) -> CommandResult {
             mbar(status.pressure_max_decimillibar),
         ),
         (
+            // i18n: label of Coldplate's own comparison of the pressure with the reported minimum and maximum
+            tr("Pressure vs. limits (calculated)"),
+            PressureComparison::from_decimillibars(
+                status.pressure_decimillibar,
+                status.pressure_min_decimillibar,
+                status.pressure_max_decimillibar,
+            )
+            .text(),
+        ),
+        (
             tr("Pressure change"),
             format!(
                 "{} mbar/min",
@@ -281,6 +291,9 @@ fn live(serial: Option<&str>, sources: Sources, stop: bool, apply: bool) -> Comm
             selected(&saved.pump),
             selected(&saved.flow)
         )?;
+        if let Some(warning) = saved.mps_warning(&state.inputs) {
+            writeln!(text, "{warning}")?;
+        }
     } else {
         text.push_str("Service feed off.\n");
     }
@@ -347,6 +360,9 @@ fn live(serial: Option<&str>, sources: Sources, stop: bool, apply: bool) -> Comm
         )?;
         if sources.aquastream_flow() {
             text.push_str("Coldplate cannot tell whether the flow is measured or calculated.\n");
+        }
+        if let Some(warning) = sources.mps_warning(&state.inputs) {
+            writeln!(text, "{warning}")?;
         }
         text.push_str("Untested on hardware. The pump speed unit is unconfirmed. Check the loop and stop other feeders. The service sends readings every 10 s with the window closed. Sleep, a restart or a failed check stops the feed. Values can stay on the device for about five minutes.\n");
     }

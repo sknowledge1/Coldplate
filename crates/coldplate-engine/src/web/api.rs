@@ -315,7 +315,10 @@ impl Pending {
             api.keeps_session(&current)
                 && api.fresh(&self.name, self.command.seen(), now) == Some(self.stream)
         };
-        if !fresh || now.saturating_duration_since(self.queued) > super::ANSWER_WAIT {
+        if !fresh
+            || session.octo_changed_since(self.queued)
+            || now.saturating_duration_since(self.queued) > super::ANSWER_WAIT
+        {
             return (Vec::new(), json!({"ok":false,"code":"stale","message":coldplate_ipc::i18n::tr("Wait for a new reading and try again.")}).to_string());
         }
         session.apply_home_assistant(self.command, port, now)
@@ -1114,6 +1117,7 @@ impl Server {
         stream: &mut W,
         request: &Request,
         link: &mut Link<'a>,
+        queued: Instant,
     ) -> io::Result<bool> {
         let (on, other_networks) = self.board.api_switches();
         if !on {
@@ -1206,12 +1210,11 @@ impl Server {
                     return refuse_signed(stream, &signer, "400 Bad Request", "bad-body")
                         .map(|()| false);
                 };
-                let queued = Instant::now();
-                let Some(id) = self
-                    .board
-                    .lock()
-                    .api
-                    .fresh(&signer.name, command.seen(), queued)
+                let Some(id) =
+                    self.board
+                        .lock()
+                        .api
+                        .fresh(&signer.name, command.seen(), Instant::now())
                 else {
                     return refuse_signed(stream, &signer, "409 Conflict", "stale").map(|()| false);
                 };

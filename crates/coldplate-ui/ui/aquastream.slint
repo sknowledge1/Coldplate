@@ -32,7 +32,18 @@ export component AquastreamReadingsPage inherits VerticalLayout {
     }
     Panel {
         title: @tr("USB Readings");
-        Reading { label: @tr("Firmware version"); value: root.data.firmware; }
+        HorizontalLayout {
+            spacing: 12px;
+            Reading { label: @tr("Firmware version"); value: root.data.firmware; }
+            if root.data.fan-torque-raw != "": Reading {
+                label: @tr("Fan torque (raw)");
+                value: root.data.fan-torque-raw;
+            }
+            if root.data.fan-output-raw != "": Reading {
+                label: @tr("Fan output (raw)");
+                value: root.data.fan-output-raw;
+            }
+        }
         if root.data.xt: Note {
             text: @tr("Fan and temperature readings depend on the edition of the pump. Coldplate cannot identify the edition.");
         }

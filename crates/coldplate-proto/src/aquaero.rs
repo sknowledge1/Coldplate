@@ -34,6 +34,7 @@ pub const AQUABUS_SENSOR_COUNT: usize = 16;
 pub const AMPLIFIER_COUNT: usize = 12;
 pub const FLOW_COUNT: usize = 14;
 pub const FAN_COUNT: usize = 12;
+pub const PUMP_COUNT: usize = 6;
 const TEMPERATURE_START: usize = 0x65;
 const EXPANSION_TEMPERATURE_START: usize = 0x75;
 const SOFTWARE_SENSOR_START: usize = 0x85;
@@ -43,6 +44,13 @@ const AMPLIFIER_START: usize = 0xBD;
 const FLOW_START: usize = 0xF9;
 const FAN_RECORD_START: usize = 0x167;
 const FAN_RECORD_LEN: usize = 12;
+const PUMP_RECORD_START: usize = 0x1F7;
+const PUMP_RECORD_LEN: usize = 8;
+const PUMP_OFFLINE: u16 = 0x02FF;
+const LED_CHANNEL_START: usize = 0x23F;
+const RELAY_OFFSET: usize = 0x245;
+const POWER_OUTPUT_START: usize = 0x247;
+const NO_PUMP_VALUE: u16 = 0xFFFF;
 const NO_SENSOR: u16 = 0x7FFF;
 const NO_FAN: u16 = 0xFFFF;
 
@@ -62,6 +70,9 @@ const SETTINGS_STRUCTURE_OFFSET: usize = 0x01;
 const SETTINGS_OPEN_BYTES: std::ops::RangeInclusive<usize> = 0x03..=0x06;
 const SOFTWARE_SETTINGS_START: usize = 0x177;
 const SOFTWARE_SETTINGS_LEN: usize = 5;
+const VIRTUAL_SETTINGS_START: usize = 0x15B;
+const VIRTUAL_SETTINGS_LEN: usize = 7;
+const NO_SOURCE: u16 = 0xFFFF;
 const FAN_BLOCK_START: usize = 0x20C;
 const FAN_BLOCK_LEN: usize = 20;
 const MIN_POWER_OFFSET: usize = 0x04;
@@ -202,6 +213,7 @@ pub enum SettingsError {
     CurveTemperatures,
     CurvePower,
     PointNumber,
+    FirstPointStart,
     PointPower,
     PointUnchanged,
     PointOff,
@@ -349,9 +361,12 @@ impl fmt::Display for SettingsError {
             Self::CurvePower => tr(
                 "Curve outputs must stay between 0 % and 100 % and must never decrease as the temperature rises.",
             ),
-            Self::PointNumber => tr("Choose a curve point from 2 to 15."),
+            Self::PointNumber => tr("Choose a curve point from 1 to 15."),
+            Self::FirstPointStart => {
+                tr("Point 1 stays fixed when Start is above the temperature at point 2.")
+            }
             Self::PointPower => tr(
-                "The current and new outputs must both be above 0 % and within the range set by the two neighbouring points.",
+                "The current and new outputs must both be above 0 % and within the range set by the neighbouring points.",
             ),
             Self::PointUnchanged => tr("This curve point already has that output."),
             Self::PointOff => tr("Choose a curve point with an output above 0 %."),
@@ -479,6 +494,13 @@ pub struct FanReading {
     pub power_centiwatts: u16,
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct PumpReading {
+    pub rpm: Option<u16>,
+    pub voltage_centivolts: Option<u16>,
+    pub current_milliamps: Option<u16>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Readings {
     pub status: Status,
@@ -490,6 +512,10 @@ pub struct Readings {
     pub amplifiers: [Option<i16>; AMPLIFIER_COUNT],
     pub flows: [Option<u16>; FLOW_COUNT],
     pub fans: [Option<FanReading>; FAN_COUNT],
+    pub pumps: [PumpReading; PUMP_COUNT],
+    pub led_channels: [u16; 3],
+    pub relay: u16,
+    pub power_outputs: [u16; 2],
 }
 
 impl Readings {
@@ -531,6 +557,24 @@ impl Readings {
                         power_centiwatts: word(record + 8),
                     })
             }),
+            pumps: std::array::from_fn(|n| {
+                let record = PUMP_RECORD_START + PUMP_RECORD_LEN * n;
+                if report[record + 1] == 0xFF
+                    || report[record..record + PUMP_RECORD_LEN] == [0; PUMP_RECORD_LEN]
+                {
+                    return PumpReading::default();
+                }
+                let value =
+                    |offset: usize| Some(word(record + offset)).filter(|&v| v != NO_PUMP_VALUE);
+                PumpReading {
+                    rpm: value(2),
+                    voltage_centivolts: value(4),
+                    current_milliamps: value(6),
+                }
+            }),
+            led_channels: std::array::from_fn(|n| word(LED_CHANNEL_START + 2 * n)),
+            relay: word(RELAY_OFFSET),
+            power_outputs: std::array::from_fn(|n| word(POWER_OUTPUT_START + 2 * n)),
         })
     }
 
@@ -578,6 +622,27 @@ impl Readings {
             put(record + 4, fan.voltage_centivolts);
             put(record + 6, fan.current_milliamps);
             put(record + 8, fan.power_centiwatts);
+        }
+        for (n, pump) in self.pumps.iter().enumerate() {
+            let record = PUMP_RECORD_START + PUMP_RECORD_LEN * n;
+            put(
+                record,
+                if *pump == PumpReading::default() {
+                    PUMP_OFFLINE
+                } else {
+                    0x0100
+                },
+            );
+            put(record + 2, pump.rpm.unwrap_or(NO_PUMP_VALUE));
+            put(record + 4, pump.voltage_centivolts.unwrap_or(NO_PUMP_VALUE));
+            put(record + 6, pump.current_milliamps.unwrap_or(NO_PUMP_VALUE));
+        }
+        for (n, &value) in self.led_channels.iter().enumerate() {
+            put(LED_CHANNEL_START + 2 * n, value);
+        }
+        put(RELAY_OFFSET, self.relay);
+        for (n, &value) in self.power_outputs.iter().enumerate() {
+            put(POWER_OUTPUT_START + 2 * n, value);
         }
         report
     }
@@ -1031,6 +1096,7 @@ pub struct Controls {
     pub two_point: [u16; 16],
     pub presets: [u16; 32],
     pub software: [Software; SOFTWARE_SENSOR_COUNT],
+    virtual_sensors: [VirtualSensor; VIRTUAL_SENSOR_COUNT],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1067,18 +1133,30 @@ impl Curve {
         Ok(())
     }
 
-    pub fn check_fan_point(&self, point: u16, hundredths: u16) -> Result<(), SettingsError> {
+    pub fn point_power_range(&self, point: u16) -> Result<(u16, u16), SettingsError> {
         self.check_fan_curve()?;
-        if !(2..=15).contains(&point) {
+        if !(1..=15).contains(&point) {
             return Err(SettingsError::PointNumber);
         }
         let index = usize::from(point - 1);
-        let before = self.points[index].power;
-        let range = self.points[index - 1].power..=self.points[index + 1].power;
-        if before == 0 || hundredths == 0 || !range.contains(&hundredths) {
+        if self.points[index].power == 0 {
             return Err(SettingsError::PointPower);
         }
-        if before == hundredths {
+        if point == 1 && self.start > self.points[1].temperature {
+            return Err(SettingsError::FirstPointStart);
+        }
+        let low = index
+            .checked_sub(1)
+            .map_or(1, |i| self.points[i].power.max(1));
+        Ok((low, self.points[index + 1].power))
+    }
+
+    pub fn check_fan_point(&self, point: u16, hundredths: u16) -> Result<(), SettingsError> {
+        let (low, high) = self.point_power_range(point)?;
+        if !(low..=high).contains(&hundredths) {
+            return Err(SettingsError::PointPower);
+        }
+        if self.points[usize::from(point - 1)].power == hundredths {
             return Err(SettingsError::PointUnchanged);
         }
         Ok(())
@@ -1164,6 +1242,20 @@ pub struct Software {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct VirtualSensor {
+    sources: [u16; 2],
+    extra: u16,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SoftwareUsers {
+    pub virtual_sensors: Vec<usize>,
+    pub controllers: Vec<Controller>,
+    pub slots: Vec<usize>,
+    pub unclear: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Controller {
     Preset {
         number: u16,
@@ -1185,6 +1277,17 @@ pub enum Controller {
     },
     None,
     Unknown(u16),
+}
+
+impl Controller {
+    fn source(self) -> Option<u16> {
+        match self {
+            Self::Pid { source, .. }
+            | Self::TwoPoint { source, .. }
+            | Self::Curve { source, .. } => Some(source),
+            Self::Preset { .. } | Self::None | Self::Unknown(_) => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1317,6 +1420,13 @@ impl Settings {
             let block = fan_block(OUTPUT_COUNT + index);
             controller(self.word(block + CONTROLLER_OFFSET))
         });
+        let virtual_sensors = std::array::from_fn(|n| {
+            let block = VIRTUAL_SETTINGS_START + n * VIRTUAL_SETTINGS_LEN;
+            VirtualSensor {
+                sources: [self.word(block), self.word(block + 2)],
+                extra: self.word(block + 4),
+            }
+        });
         Some(Controls {
             outputs,
             aquabus,
@@ -1325,6 +1435,81 @@ impl Settings {
             two_point,
             presets,
             software,
+            virtual_sensors,
+        })
+    }
+}
+
+impl Controls {
+    pub fn software_users(&self) -> [SoftwareUsers; SOFTWARE_SENSOR_COUNT] {
+        let slots: Vec<Controller> = self
+            .outputs
+            .iter()
+            .map(|output| output.controller)
+            .chain(self.aquabus)
+            .collect();
+        let readers: Vec<Controller> = (1..)
+            .zip(self.targets)
+            .map(|(number, pid)| Controller::Pid {
+                number,
+                source: pid.source,
+                target: pid.target,
+            })
+            .chain(
+                (1..)
+                    .zip(self.two_point)
+                    .map(|(number, source)| Controller::TwoPoint { number, source }),
+            )
+            .chain(
+                (1..)
+                    .zip(self.curves)
+                    .map(|(number, curve)| Controller::Curve {
+                        number,
+                        source: curve.source,
+                        start: curve.start,
+                    }),
+            )
+            .collect();
+        let unknown = |raw| raw != NO_SOURCE && TemperatureSource::from_raw(raw).is_none();
+        let unclear = self
+            .virtual_sensors
+            .iter()
+            .any(|setup| setup.extra != NO_SOURCE || setup.sources.into_iter().any(unknown))
+            || readers.iter().any(|c| c.source().is_some_and(unknown))
+            || slots.iter().any(|c| matches!(c, Controller::Unknown(_)));
+        std::array::from_fn(|sensor| {
+            let mut sources = vec![TemperatureSource::Software(sensor as u16 + 1)];
+            let uses_source = |raw, sources: &[TemperatureSource]| {
+                TemperatureSource::from_raw(raw).is_some_and(|s| sources.contains(&s))
+            };
+            let mut virtual_sensors = Vec::new();
+            for _ in 0..VIRTUAL_SENSOR_COUNT {
+                let previous = sources.len();
+                for (n, setup) in self.virtual_sensors.iter().enumerate() {
+                    let source = TemperatureSource::Virtual(n as u16 + 1);
+                    if !sources.contains(&source)
+                        && setup.sources.iter().any(|&s| uses_source(s, &sources))
+                    {
+                        sources.push(source);
+                        virtual_sensors.push(n + 1);
+                    }
+                }
+                if previous == sources.len() {
+                    break;
+                }
+            }
+            virtual_sensors.sort_unstable();
+            let reads = |c: &Controller| c.source().is_some_and(|s| uses_source(s, &sources));
+            SoftwareUsers {
+                virtual_sensors,
+                controllers: readers.iter().copied().filter(reads).collect(),
+                slots: (1..)
+                    .zip(&slots)
+                    .filter(|&(_, controller)| reads(controller))
+                    .map(|(slot, _)| slot)
+                    .collect(),
+                unclear,
+            }
         })
     }
 }
@@ -2094,6 +2279,74 @@ mod tests {
     }
 
     #[test]
+    fn the_first_point_output_and_undo_change_only_its_word_up_to_point_2() {
+        for model in [Model::Aquaero5, Model::Aquaero6] {
+            let mut bytes = fan_curve_report();
+            for base in [0x61C, 0x660, 0x6A4, 0x6E8] {
+                bytes[base + 2..base + 4].copy_from_slice(&2400u16.to_be_bytes());
+                bytes[base + 36..base + 38].copy_from_slice(&300u16.to_be_bytes());
+            }
+            let before = Settings::from_report(&bytes).unwrap();
+            for (output, curve, offset, value) in [
+                (3, 1, 0x640, 1),
+                (3, 1, 0x640, 299),
+                (3, 1, 0x640, 600),
+                (1, 4, 0x70C, 301),
+            ] {
+                let after = before
+                    .with_fan_point(model, output, curve, 1, value)
+                    .unwrap();
+                let mut expected = bytes.clone();
+                expected[offset..offset + 2].copy_from_slice(&value.to_be_bytes());
+                assert_eq!(after.as_report(), expected.as_slice());
+                assert_eq!(
+                    after.with_fan_point(model, output, curve, 1, 300),
+                    Ok(before.clone())
+                );
+            }
+            for value in [0, 601, u16::MAX] {
+                assert_eq!(
+                    before.with_fan_point(model, 3, 1, 1, value),
+                    Err(SettingsError::PointPower)
+                );
+            }
+            assert_eq!(
+                before.with_fan_point(model, 3, 1, 1, 300),
+                Err(SettingsError::PointUnchanged)
+            );
+
+            bytes[0x244..0x246].copy_from_slice(&[0, 0x58]);
+            let outputs = [false, false, true, true];
+            let before = Settings::from_report(&bytes).unwrap();
+            assert_eq!(
+                before.with_fan_point(model, 3, 1, 1, 450),
+                Err(SettingsError::CurveAssignment)
+            );
+            let after = before.with_shared_point(model, outputs, 1, 1, 450).unwrap();
+            let mut expected = bytes.clone();
+            expected[0x640..0x642].copy_from_slice(&450u16.to_be_bytes());
+            assert_eq!(after.as_report(), expected.as_slice());
+            assert_eq!(
+                after.with_shared_point(model, outputs, 1, 1, 300),
+                Ok(before)
+            );
+            bytes[0x61E..0x620].copy_from_slice(&2401u16.to_be_bytes());
+            let high_start = Settings::from_report(&bytes).unwrap();
+            for value in [299, 301] {
+                assert_eq!(
+                    high_start.with_shared_point(model, outputs, 1, 1, value),
+                    Err(SettingsError::FirstPointStart)
+                );
+            }
+            assert!(
+                high_start
+                    .with_shared_point(model, outputs, 1, 2, 601)
+                    .is_ok()
+            );
+        }
+    }
+
+    #[test]
     fn moving_a_point_and_back_changes_only_its_temperature_word_among_identical_curves() {
         for model in [Model::Aquaero5, Model::Aquaero6] {
             for (output, curve, point, offset, value) in [
@@ -2466,7 +2719,7 @@ mod tests {
                 Err(SettingsError::CurveAssignment)
             );
         }
-        for point in [0, 1, 16, 17, u16::MAX] {
+        for point in [0, 16, 17, u16::MAX] {
             assert_eq!(
                 settings.with_fan_point(model, 3, 1, point, 601),
                 Err(SettingsError::PointNumber)
@@ -2478,7 +2731,15 @@ mod tests {
                 Err(SettingsError::PointTemperatureNumber)
             );
         }
-        for (point, value) in [(2, 0), (2, 1201), (3, 599), (15, 10_001), (15, u16::MAX)] {
+        for (point, value) in [
+            (1, 1),
+            (1, 600),
+            (2, 0),
+            (2, 1201),
+            (3, 599),
+            (15, 10_001),
+            (15, u16::MAX),
+        ] {
             assert_eq!(
                 settings.with_fan_point(model, 3, 1, point, value),
                 Err(SettingsError::PointPower)
@@ -2757,6 +3018,91 @@ mod tests {
         assert_eq!(sensor.timeout, 300);
     }
 
+    fn put_word(report: &mut [u8], offset: usize, word: u16) {
+        report[offset..offset + 2].copy_from_slice(&word.to_be_bytes());
+    }
+
+    fn issue_144_software_settings() -> Vec<u8> {
+        let mut report = vec![0; SETTINGS_REPORT_LEN];
+        report[..3].copy_from_slice(&[0x0B, 0x04, 0xB0]);
+        for n in 0..VIRTUAL_SENSOR_COUNT {
+            let block = VIRTUAL_SETTINGS_START + n * VIRTUAL_SETTINGS_LEN;
+            report[block..block + 6].fill(0xFF);
+        }
+        for n in 0..8 {
+            put_word(&mut report, PID_START + PID_LEN * n, 0xFFFF);
+        }
+        for n in 0..16 {
+            put_word(&mut report, TWO_POINT_START + TWO_POINT_LEN * n, 0xFFFF);
+        }
+        for n in 0..4 {
+            put_word(&mut report, CURVE_START + CURVE_LEN * n, 0xFFFF);
+        }
+        let slots = [
+            0x5C, 0x5D, 0x40, 0xFFFF, 0x59, 0x59, 0x59, 0x41, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF,
+        ];
+        for (n, id) in slots.into_iter().enumerate() {
+            let block = FAN_BLOCK_START + FAN_BLOCK_LEN * n;
+            put_word(&mut report, block + CONTROLLER_OFFSET, id);
+        }
+        report[0x15B..0x162].copy_from_slice(&hex("00 00 00 10 ff ff 03"));
+        report[0x59C..0x5A0].copy_from_slice(&hex("00 10 03 20"));
+        report[0x5AC..0x5B0].copy_from_slice(&hex("00 11 05 14"));
+        report[0x5BC..0x5C0].copy_from_slice(&hex("00 10 03 20"));
+        report[0x660..0x664].copy_from_slice(&hex("00 15 22 f1"));
+        report
+    }
+
+    #[test]
+    fn issue_144_software_sensors_reach_fan_3_and_aquabus_slots_5_to_8() {
+        let controls = Settings::from_report(&issue_144_software_settings())
+            .unwrap()
+            .controls()
+            .unwrap();
+        let users = controls.software_users();
+        let pid = |number| Controller::Pid {
+            number,
+            source: 0x10,
+            target: Some(800),
+        };
+        assert_eq!(
+            users[0],
+            SoftwareUsers {
+                virtual_sensors: vec![1],
+                controllers: vec![pid(1), pid(3)],
+                slots: vec![3],
+                unclear: false,
+            }
+        );
+        assert_eq!(
+            users[1],
+            SoftwareUsers {
+                controllers: vec![Controller::Pid {
+                    number: 2,
+                    source: 0x11,
+                    target: Some(1300),
+                }],
+                slots: vec![8],
+                ..SoftwareUsers::default()
+            }
+        );
+        assert_eq!(
+            users[5],
+            SoftwareUsers {
+                controllers: vec![Controller::Curve {
+                    number: 2,
+                    source: 0x15,
+                    start: Some(8945),
+                }],
+                slots: vec![5, 6, 7],
+                ..SoftwareUsers::default()
+            }
+        );
+        for sensor in [2, 3, 4, 6, 7] {
+            assert_eq!(users[sensor], SoftwareUsers::default());
+        }
+    }
+
     #[test]
     fn firmware_2104_status_readings_keep_the_871_byte_offsets() {
         let mut report = vec![0u8; 903];
@@ -2789,6 +3135,10 @@ mod tests {
         for n in 4..FAN_COUNT {
             put(0x167 + 12 * n, &[0xFFFF, 10000]);
         }
+        for n in 0..6 {
+            put(0x1F7 + 8 * n, &[0x02FF, 0xFFFF, 0xFFFF, 0xFFFF]);
+        }
+        put(0x23F, &[10000, 0, 3421, 0, 10000, 10000]);
         report[0x380] = 0x01;
 
         let readings = Readings::from_report(&report).unwrap();
@@ -2843,16 +3193,80 @@ mod tests {
         fans[2] = fan(0, 10000, 1193, 0, 0);
         fans[3] = fan(1723, 10000, 1199, 96, 115);
         assert_eq!(readings.fans, fans);
+        assert_eq!(readings.pumps, [PumpReading::default(); 6]);
+        assert_eq!(readings.led_channels, [10000, 0, 3421]);
+        assert_eq!(readings.relay, 0);
+        assert_eq!(readings.power_outputs, [10000; 2]);
 
         let written = readings.to_report(2104, 5600);
         assert_eq!(written.len(), 903);
         assert_eq!(Readings::from_report(&written), Ok(readings));
-        assert_eq!(written[0x65..0x1F7], report[0x65..0x1F7]);
+        assert_eq!(written[0x65..0x24B], report[0x65..0x24B]);
         let short = readings.to_report(2099, 5600);
         assert_eq!(short.len(), 871);
         let mut expected = readings;
         expected.status.firmware = 2099;
         assert_eq!(Readings::from_report(&short), Ok(expected));
+    }
+
+    #[test]
+    fn aquaero_6_output_words_are_independent_of_the_second_led_triplet_and_presets() {
+        let mut report = [0; 903];
+        report[0] = 1;
+        report[5..7].copy_from_slice(&1200u16.to_be_bytes());
+        report[11..13].copy_from_slice(&2104u16.to_be_bytes());
+        report[15..17].copy_from_slice(&6000u16.to_be_bytes());
+        report[0x23F..0x24B].copy_from_slice(&hex("2710 0000 0629 0000 16FA 16FA"));
+        let readings = Readings::from_report(&report).unwrap();
+        assert_eq!(readings.led_channels, [10000, 0, 1577]);
+        assert_eq!(readings.relay, 0);
+        assert_eq!(readings.power_outputs, [5882; 2]);
+
+        report[0x23F..0x24B].fill(0);
+        report[11..13].copy_from_slice(&2009u16.to_be_bytes());
+        let short = Readings::from_report(&report[..871]).unwrap();
+        assert_eq!(short.led_channels, [0; 3]);
+        assert_eq!(short.relay, 0);
+        assert_eq!(short.power_outputs, [0; 2]);
+
+        report[11..13].copy_from_slice(&2104u16.to_be_bytes());
+        report[0x2E3..0x2E5].copy_from_slice(&3500u16.to_be_bytes());
+        for triplet in ["2710 0000 2096", "020A 2710 0000"] {
+            report[0x31F..0x325].copy_from_slice(&hex(triplet));
+            let zero = Readings::from_report(&report).unwrap();
+            assert_eq!(zero.led_channels, [0; 3]);
+            assert_eq!(zero.relay, 0);
+            assert_eq!(zero.power_outputs, [0; 2]);
+        }
+
+        for (len, firmware) in [(871, 2009u16), (903, 2104)] {
+            report[11..13].copy_from_slice(&firmware.to_be_bytes());
+            report[0x23F..0x24B].copy_from_slice(&hex("2710 2711 FFFF 0000 16FA 7FFF"));
+            let mut expected = Readings::from_report(&report[..len]).unwrap();
+            assert_eq!(expected.led_channels, [10000, 10001, 65535]);
+            assert_eq!(expected.power_outputs, [5882, 32767]);
+            for (offset, value) in [(0x23E, 0xA5), (0x24B, 0x5A)] {
+                report[offset] = value;
+                assert_eq!(Readings::from_report(&report[..len]), Ok(expected));
+                report[offset] = 0;
+            }
+            report[0x245..0x247].copy_from_slice(&[0xFF, 0xFF]);
+            expected.relay = 65535;
+            assert_eq!(Readings::from_report(&report[..len]), Ok(expected));
+            let encoded = expected.to_report(firmware, 6000);
+            assert_eq!(encoded[0x23F..0x24B], report[0x23F..0x24B]);
+        }
+
+        for len in [870, 872, 902, 904] {
+            let mut invalid = report.to_vec();
+            invalid.resize(len, 0);
+            assert!(Readings::from_report(&invalid).is_err());
+        }
+        report[0] = 3;
+        assert!(Readings::from_report(&report).is_err());
+        report[0] = 1;
+        report[5..7].copy_from_slice(&1013u16.to_be_bytes());
+        assert!(Readings::from_report(&report).is_err());
     }
 
     #[test]

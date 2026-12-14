@@ -2,11 +2,13 @@ import { Theme } from "theme.slint";
 import { Panel, Button, DialogKeys, Toggle, PageScroll, Notice, SelectableText, Units } from "widgets.slint";
 import { PropList } from "props.slint";
 import { DeviceView } from "state.slint";
+import { Reading } from "device-readings.slint";
 import { FarbwerkUsbSensors, InputModeNote, RgbOutputs } from "farbwerk-usb.slint";
 import { FarbwerkBackups, FarbwerkLive, FarbwerkSettings } from "farbwerk.slint";
 import { CoolantCalibration, PumpBackups, PumpReadingsPage, PumpSettingsPage } from "d5next.slint";
 import { AquastreamReadingsPage } from "aquastream.slint";
 import { FlowMeterReadingsPage } from "highflow-usb.slint";
+import { AmpinelReadingsPage } from "ampinel.slint";
 import { PoweradjustReadingsPage } from "poweradjust3.slint";
 import { LeakReadingsPage } from "leakshield.slint";
 import { StoredControllers, OutputMode } from "aquaero.slint";
@@ -398,7 +400,56 @@ export component ServicePage inherits Rectangle {
             if App.service-connected: Fact {
                 name: App.device-name;
                 // i18n: the state of the device; {0} is its serial number, {1} its firmware version
-                value: Octo.connected ? @tr("connected, serial number {0}, firmware {1}", Octo.serial, Octo.firmware) : @tr("not connected");
+                value: Octo.connected ? @tr("connected, serial number {0}, firmware {1}", Octo.serial, Octo.firmware)
+                    // i18n: the state of the device: the service waits for the OCTO with this serial number; {0} is the serial number
+                    : Octo.awaited-serial != "" ? @tr("not connected, waiting for serial number {0}", Octo.awaited-serial)
+                    // i18n: the state of the device
+                    : @tr("not connected");
+            }
+
+            if App.service-connected && Octo.choice-unsaved: Notice {
+                warning: true;
+                text: @tr("The service could not save the OCTO choice. It will keep trying. Check the event log.");
+            }
+
+            if App.service-connected && Octo.chosen-by-start: Label {
+                color: Theme.text-dim;
+                text: Octo.must-choose
+                    // i18n: a note on the Service page; --octo is a command line option, kept as it is
+                    ? @tr("This OCTO has not been chosen for the computer's settings. Start without --octo and choose it on the Service page.")
+                    : @tr("The start command fixes the OCTO for this run. To choose another, start the service without --octo.");
+            }
+
+            if App.service-connected && !Octo.chosen-by-start && Octo.must-choose: Notice {
+                warning: true;
+                text: Octo.octo-offers.length > 0
+                    ? @tr("Choose which OCTO this computer should control. The service will wait for your choice.")
+                    : @tr("Connect an OCTO and choose it here to let the service control it.");
+            }
+
+            if App.service-connected && !Octo.chosen-by-start && !Octo.must-choose && Octo.octo-offers.length > 0: Label {
+                color: Theme.text-dim;
+                text: Octo.awaited-serial != ""
+                    ? @tr("If that OCTO was replaced, choose the new one below.")
+                    : @tr("Choose the OCTO this computer controls below.");
+            }
+
+            for serial in Octo.octo-offers: HorizontalLayout {
+                alignment: start;
+                spacing: 12px;
+                Label {
+                    // i18n: a connected OCTO that the service could use; {0} is its serial number
+                    text: @tr("OCTO, serial number {0}", serial);
+                }
+
+                Button {
+                    // i18n: a button on the Service page; it asks before the service uses this OCTO
+                    text: @tr("Use This OCTO…");
+                    enabled: !Octo.octo-offer-sent;
+                    clicked => {
+                        Octo.choose-octo(serial);
+                    }
+                }
             }
 
             HorizontalLayout {
@@ -626,6 +677,87 @@ export component ServicePage inherits Rectangle {
                         clicked => {
                             root.asking-safe = false;
                             App.start-service(true);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if Octo.choosing != "": DialogKeys {
+        cancel => {
+            Octo.cancel-octo-choice();
+        }
+        Rectangle {
+            background: Theme.shadow;
+        }
+
+        TouchArea { }
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: 80px;
+            width: Math.min(parent.width - 40px, 620px);
+            height: octo-dialog.preferred-height;
+            background: Theme.panel;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: Theme.field-border;
+            accessible-role: groupbox;
+            accessible-label: octo-heading.text;
+            octo-dialog := VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+                octo-heading := SelectableText {
+                    // i18n: the heading of a question before the service uses this OCTO from now on; {0} is its serial number
+                    text: @tr("Use OCTO {0}?", Octo.choosing);
+                    font-size: 15px;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+
+                Label {
+                    text: @tr("The service will remember this OCTO after a restart. It will receive this computer's software sensor values, overrides and device profile actions that name no OCTO.");
+                }
+
+                Notice {
+                    warning: true;
+                    text: @tr("Check the pump wiring and make sure the pump is running. Pump marks stay with each OCTO. Fan settings from another OCTO could slow a pump on this one.");
+                }
+
+                if Octo.choice-overrides != "": Label {
+                    text: Octo.choice-overrides;
+                }
+
+                if Octo.choosing-instead-of != "": Label {
+                    color: Theme.text-dim;
+                    // i18n: {0} is the serial number of the OCTO the service used until now
+                    text: @tr("Overrides already sent to OCTO {0} can stay in effect after you switch.", Octo.choosing-instead-of);
+                }
+
+                Label {
+                    color: Theme.text-dim;
+                    text: @tr("To switch back, disconnect this OCTO and return here.");
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    abort-octo := Button {
+                        text: @tr("Cancel");
+                        init => {
+                            self.show-focus();
+                        }
+                        clicked => {
+                            Octo.cancel-octo-choice();
+                        }
+                    }
+
+                    confirm-octo := Button {
+                        // i18n: a button: the service uses this OCTO from now on
+                        text: @tr("Use This OCTO");
+                        clicked => {
+                            Octo.confirm-octo-choice();
                         }
                     }
                 }
@@ -1134,7 +1266,8 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> flow-meter: root.device.flow-meter && App.other-view == DeviceView.sensors && App.service-connected && App.flow-meter-readings.ready;
     property <bool> farbwerk-sensors: root.device.farbwerk-usb && App.other-view == DeviceView.sensors && App.service-connected && App.farbwerk-usb-readings.ready;
     property <bool> rgb: root.device.farbwerk-usb && App.other-view == DeviceView.rgb;
-    property <bool> usb-readings: root.controller-sensors || root.meter-sensors || root.farbwerk-sensors || root.rgb || root.pump || root.aquastream || root.poweradjust || root.flow-meter || root.shield;
+    property <bool> usb-readings: root.controller-sensors || root.meter-sensors || root.farbwerk-sensors || root.rgb || root.pump || root.aquastream || root.ampinel || root.poweradjust || root.flow-meter || root.shield;
+    property <bool> ampinel: root.device.ampinel && App.other-view == DeviceView.sensors && App.service-connected && App.ampinel-readings.ready;
     property <bool> poweradjust: root.device.poweradjust && App.other-view == DeviceView.sensors && App.service-connected && App.poweradjust-readings.ready;
     property <bool> aquastream: root.device.aquastream && App.other-view == DeviceView.sensors && App.service-connected && App.aquastream-readings.ready;
     property <bool> shield: root.device.leakshield && App.other-view == DeviceView.sensors && App.service-connected && App.leak-readings.ready;
@@ -1142,7 +1275,8 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> live-only: root.device.aquaero-monitor && !root.device.aquaero-read-only;
     property <bool> settings: root.device.aquaero && !root.live-only && App.service-connected && root.device.reading == "";
     property <bool> old-service: !App.can-read-aquaero || (root.controllers && App.aquaero-setup.read-at != "" && App.aquaero-setup.curves.length == 0);
-    property <bool> showing: App.service-connected && root.readable && root.device.reading == "" && (root.controllers || (App.other-view == DeviceView.fans ? App.other-fans.length > 0 : App.other-readings.length > 0));
+    property <bool> aux: root.device.aquaero && App.aquaero-aux.length == 6;
+    property <bool> showing: App.service-connected && root.readable && root.device.reading == "" && (root.controllers || (App.other-view == DeviceView.fans ? App.other-fans.length > 0 || root.aux : App.other-readings.length > 0));
     clip: true;
     init => {
         App.other-device-shown();
@@ -1162,7 +1296,7 @@ export component OtherDevicePage inherits Rectangle {
             }
         }
 
-        if App.other-view == DeviceView.fans && !root.pump-settings && root.showing: Panel {
+        if App.other-view == DeviceView.fans && !root.pump-settings && root.showing && App.other-fans.length > 0: Panel {
             title: @tr("Live Readings");
             VerticalLayout {
                 spacing: 4px;
@@ -1191,6 +1325,23 @@ export component OtherDevicePage inherits Rectangle {
             if root.device.quadro: Label {
                 color: Theme.text-dim;
                 text: @tr("Controller shows the requested power. Limits, start boost and fallback can change the fan output.");
+            }
+        }
+
+        if App.other-view == DeviceView.fans && root.showing && root.aux: outputs := Panel {
+            title: @tr("Raw Output Readings");
+            property <int> columns: root.width < 820px ? 3 : 6;
+            for row in 6 / outputs.columns: HorizontalLayout {
+                spacing: 12px;
+                for column in outputs.columns: Reading {
+                    property <int> index: row * outputs.columns + column;
+                    label: App.aquaero-aux[self.index].name;
+                    value: App.aquaero-aux[self.index].missing ? @tr("No reading") : App.aquaero-aux[self.index].value;
+                }
+            }
+            Label {
+                color: Theme.text-dim;
+                text: @tr("These values come directly from the USB report. Channel order, units and relay states are unconfirmed.");
             }
         }
 
@@ -1271,6 +1422,7 @@ export component OtherDevicePage inherits Rectangle {
         if root.pump-settings: PumpSettingsPage { serial: root.device.serial; }
         if root.shield: LeakReadingsPage { }
         if root.aquastream: AquastreamReadingsPage { }
+        if root.ampinel: AmpinelReadingsPage { }
         if root.poweradjust: PoweradjustReadingsPage { }
 
         if root.meter-sensors: HighFlowLive { }
@@ -1322,6 +1474,9 @@ export component OtherDevicePage inherits Rectangle {
                 color: Theme.text-dim;
                 text: @tr("The aquaero can show a fallback temperature when a software sensor stops updating. It calculates virtual sensors from other readings. An aquabus slot does not identify the connected device.");
             }
+            if root.device.ampinel: Label {
+                text: @tr("Channel numbers follow the AMPINEL report. Their positions on the connector are unknown.");
+            }
             if root.device.farbwerk-usb: InputModeNote { }
             if root.device.aquaero && Units.fahrenheit: Label {
                 color: Theme.text-dim;
@@ -1371,15 +1526,18 @@ export component OtherDevicePage inherits Rectangle {
                 text: @tr("Restore the coolant offset under Sensors, the fan controller under Fan and the lighting under RGBpx. Pump control and alarms stay as read.");
             }
             if !root.device.quadro && !root.device.highflow && !root.device.farbwerk && !(root.device.d5next && App.service-connected) && !(root.device.leakshield && App.service-connected && App.leak-readings.ready): Label {
-                text: root.readable ? @tr("This page is read-only.")
+                text: root.device.ampinel && root.device.kind == "" ? @tr("Update and restart the Coldplate service to read the AMPINEL over USB.")
+                    : root.readable ? @tr("This page is read-only.")
                     : root.device.usb-family != "" ? @tr("Coldplate shows the USB details only. It sends no commands to this device.")
                     : @tr("Coldplate recognises this device. Its pages are still to be built.");
             }
 
             Fact {
                 name: @tr("Kind of device");
-                // i18n: said of the kind of a device
-                value: root.device.kind == "" ? @tr("not known yet") : root.device.kind;
+                // i18n: a device that measures the power drawn by a graphics card
+                value: root.device.ampinel && root.device.kind == "" ? @tr("power monitor")
+                    // i18n: said of the kind of a device
+                    : root.device.kind == "" ? @tr("not known yet") : root.device.kind;
             }
 
             if root.device.aquaero && App.service-connected && root.device.firmware != "": VerticalLayout {
@@ -1471,6 +1629,7 @@ export component OtherDevicePage inherits Rectangle {
                 || (root.device.aquastream && App.aquastream-readings.ready)
                 || (root.device.farbwerk-usb && App.farbwerk-usb-readings.ready)
                 || (root.device.flow-meter && App.flow-meter-readings.ready)
+                || (root.device.ampinel && App.ampinel-readings.ready)
                 || (root.device.poweradjust && App.poweradjust-readings.ready)
                 || (root.device.leakshield && App.leak-readings.ready)): Panel {
             title: @tr("Overview Pages");
@@ -1484,6 +1643,7 @@ export component OtherDevicePage inherits Rectangle {
                         : root.device.d5next ? @tr("Add a page with this D5 NEXT’s pump, fan, coolant temperature and flow.")
                         : root.device.farbwerk-usb ? @tr("Add a page with four temperature charts, RGB levels and firmware version.")
                         : root.device.flow-meter ? @tr("Add a page with this meter’s flow, temperatures and firmware version.")
+                        : root.device.ampinel ? @tr("Add a page with power, voltage, hotspot temperature, total current and six channel currents.")
                         : root.device.poweradjust ? @tr("Add a page with this controller’s fan speed, temperatures, flow and firmware version.")
                         : root.device.xt ? @tr("Add a page with this pump’s speeds, temperatures and firmware version.")
                         : root.device.aquastream ? @tr("Add a page with this pump’s speeds, temperatures, flow and pressure.")

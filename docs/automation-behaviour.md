@@ -23,6 +23,10 @@ Move a block with the arrows. Press Space on an output dot, then on an
 input dot to connect them. Blocks run in wiring order. A loop reads the
 preceding second. Invalid arithmetic, including division by zero, gives 0.
 
+In a block or profile rule, **Unavailable** means the saved source is
+missing from the list. Its ID appears below. If it returns with the same
+ID, its name reappears. A listed source can still lack a reading.
+
 ### Choosing a fallback value
 
 **A data source starts at its fallback**, normally 100. After a reading
@@ -121,6 +125,15 @@ a value at or below 0 resets the trigger.
 | Repeat | Count from the last run while the output stays positive. |
 | Limit | Discard a fresh rise inside the limit. A repeat due then waits for the limit to end. |
 
+### Running one by hand
+
+**Run It Now** tries the selected action once. The window explains
+refusals such as an empty command, a missing account or a profile
+switch blocked by rules. The time shown records the attempt, even if
+it failed. It counts towards the limit above. Commands, power requests
+and network deliveries can still fail later. Check the output action log
+for delivery errors.
+
 ### After a service start or waking
 
 The alert delay under **Service** defaults to 15 s (0–600).
@@ -176,7 +189,8 @@ a sustained high output needs another rise to trigger.
 Profiles and hotkeys run their actions in order. New profiles have no
 actions. Loading the active one does nothing unless you choose **Load It
 Again**. Removing a profile renumbers later profiles and removes actions
-that loaded it.
+that loaded it. With automatic switching off, removing the active profile
+leaves none active until you choose one or the service starts again.
 
 ### Default profile and the start
 
@@ -188,8 +202,10 @@ With automatic switching on, rules decide from the first second and
 block manual choices. At startup they can wait up to 10 s for a missing
 comparison value. The first rule with every condition met wins. Otherwise
 the default loads, unless you chose to keep the active profile. With none
-active the default still applies. The wait and the option to keep the
-active profile are unmeasured.
+active the default still applies.
+
+While the service chooses its first profile, Global Profiles and
+`coldplatectl profile` say none is active yet.
 
 ### Rules
 
@@ -204,7 +220,8 @@ active profile are unmeasured.
 
 Only a global profile's device action waits. Select the OCTO by serial
 and the device profile by number (1–4). An empty serial in an old
-file matches the first ready OCTO. Old direct hotkey actions skip absent
+file follows the chosen OCTO. Choosing a replacement cancels an old
+wait without a serial. Old direct hotkey actions skip absent
 devices. The service checks restarts, pending questions and current rules
 before writing. Maintenance mode and disabled profiles postpone the load.
 An already active device profile needs no write.
@@ -213,14 +230,49 @@ A new global choice supersedes the pending one. Edits for the same OCTO
 use the current number. Removing the action or profile cancels it.
 Choosing a device profile, keeping found settings, restoring or importing
 also cancels that OCTO's pending load. Service restart makes a fresh choice.
-An unconfirmed write never retries on reconnect. Check the event log
-and cooling before **Load It Again**.
+While profiles are on, Global Profiles shows when a device action
+waits. `coldplatectl profile` also shows a paused load. After a manual
+choice, `coldplatectl profile N` checks for a wait if the service responds
+promptly. A cleared notice does not confirm the write. Check the event
+log and cooling before **Load It Again**. An unconfirmed write never
+retries on reconnect.
 
 ## Hotkeys
 
-Choose **Ask the desktop for these keys** and confirm. Change bindings
-in desktop settings. If unavailable, bind the command shown on Hotkeys.
+Choose **Ask the desktop for these keys** and confirm. After adding a
+hotkey or changing its keys in Coldplate, ask again. Keys changed in
+desktop settings stay with their hotkey. The desktop can keep the old
+keys of a removed or changed hotkey. They do nothing. Remove them in
+desktop settings. If the desktop cannot take the keys, bind the command
+shown on Hotkeys. Bind by name, as changing the keys changes the id.
 Desktop page actions need the window running.
+
+A press tries every action in order. If an action fails, the event log
+and the Test button say why. Both `coldplate --hotkey` and
+`coldplatectl hotkey` give the reason and exit with status 1. Check
+before trying again. A second press repeats the actions that worked.
+Loading a global profile counts as success even while its device action
+waits for an OCTO.
+
+A hotkey from an old settings file can load a device profile itself.
+Pressing it still does. The Hotkeys page shows such a hotkey read-only.
+Remove the device action to edit the hotkey, or remove the whole hotkey.
+You cannot add that action back. Use a global profile to load a device
+profile instead. Other hotkeys stay editable.
+
+`coldplate --hotkey` and `coldplatectl hotkey` look for a hotkey's id
+first, then run the first hotkey of that name. Test and desktop keys use
+the id. When adding, renaming or changing keys, choose a name that
+differs from the names and ids of hotkeys that load device profiles
+directly.
+
+In an old file, two hotkeys may already share a name. Removing the
+first would make that name run the second. If the second loads a
+device profile directly, the service refuses the edit. Remove the
+device action from the second hotkey or remove that hotkey first.
+
+**Add a Hotkey** suggests an unused name and an unused Ctrl+Alt+number
+combination. If all ten combinations are taken, choose your own keys.
 
 ## E-mail and MQTT
 
@@ -257,6 +309,10 @@ choose one hour to 1,000 days. Pruning runs every three minutes.
 Empty fields mark missing readings. A dash marks a deleted value.
 Gaps can mean the service stopped or storage fell behind. Reload an
 analysis chart for new readings. Lines can cross missing readings.
+
+In Analysis and on overview charts, match a USB reading’s short code
+to its folder under **This computer**. A series keeps the name you
+give it. CSV and XML exports keep the full names.
 
 ## Automatic exports
 

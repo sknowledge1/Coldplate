@@ -14,10 +14,10 @@ use coldplate_ipc::taking;
 use coldplate_ipc::values::{self, STATE_PREFIX, Source};
 use coldplate_ipc::{
     AccountKind, Accounts, Action, AudioFilter, ChangedNotice, Deed, DeviceInfo, Event, ExportSet,
-    FanOverride, GlobalProfiles, HostSensorInfo, Hotkey, InputControl, InputValue, LOG_INTERVAL,
-    LOG_KEEP, LogSet, OutputAction, PageValues, Payload, Power, ProblemKind, PumpFloor, Request,
-    RestartChoice, Sample, SeenDevice, SensorScaling, ServiceSettings, Unit, VirtualSensor, hex,
-    i18n,
+    FanOverride, GlobalProfileStatus, GlobalProfiles, HostSensorInfo, Hotkey, InputControl,
+    InputValue, LOG_INTERVAL, LOG_KEEP, LogSet, OutputAction, PageValues, Payload, Power,
+    ProblemKind, PumpFloor, Request, RestartChoice, Sample, SeenDevice, SensorScaling,
+    ServiceSettings, Unit, VirtualSensor, hex, i18n,
 };
 use coldplate_proto::octo::{
     CurvePoint, FIRST_STRIP_CHANNEL, Fan, LedController, MAX_NAME_LEN, NameSlot, Names,
@@ -52,6 +52,7 @@ mod saves;
 mod scales;
 mod scheduling;
 mod screen;
+mod selection;
 mod sound;
 mod writes;
 
@@ -142,6 +143,19 @@ impl Outcome {
     }
 }
 
+pub(crate) fn octo_changed_message() -> String {
+    tr(
+        "The OCTO connection changed while this request was waiting. Check the device and try again.",
+    )
+}
+
+#[derive(PartialEq)]
+enum OctoBinding {
+    Waiting,
+    Seen(u64),
+    Refused,
+}
+
 pub struct Session {
     config: Config,
     config_path: Option<PathBuf>,
@@ -154,6 +168,11 @@ pub struct Session {
         coldplate_proto::quadro::SoftwareValues,
     )>,
     device: Option<Device>,
+    octo_changed: Option<Instant>,
+    octo_connection: u64,
+    octo_choice: coldplate_ipc::OctoChoice,
+    octo_retry: Option<Instant>,
+    octo_clients: HashMap<u64, OctoBinding>,
     device_problem: Option<(String, ProblemKind)>,
     problems_noted: HashSet<(PathBuf, std::mem::Discriminant<ProblemKind>)>,
     listening: Listening,
@@ -594,11 +613,16 @@ impl Session {
             old_scale_uses_noted: HashSet::new(),
             page_values: BTreeMap::new(),
             unlisted_old: Vec::new(),
+            octo_choice: selection::initial(&config, &state),
+            octo_retry: None,
             config,
             config_path,
             newer_settings: None,
             folders,
             device: None,
+            octo_changed: None,
+            octo_connection: 0,
+            octo_clients: HashMap::new(),
             history: VecDeque::new(),
             scales: scales::Scales::default(),
             parked_saves: HashMap::new(),
@@ -975,9 +999,22 @@ impl Session {
             return Vec::new();
         }
         self.seen = seen;
-        vec![Event::Devices {
+        let mut events = vec![Event::Devices {
             devices: self.seen.clone(),
-        }]
+        }];
+        if self.octo_choice.selected.is_none()
+            && !self.octo_choice.needs_choice
+            && self
+                .seen
+                .iter()
+                .filter(|d| d.product == coldplate_proto::octo::USB_PRODUCT_ID)
+                .count()
+                > 1
+        {
+            self.octo_choice.needs_choice = true;
+            events.push(self.service_event());
+        }
+        events
     }
 
     pub fn sees(&self, product: u16) -> bool {
@@ -1160,6 +1197,30 @@ impl Session {
         Event::GlobalProfiles {
             profiles: self.config.play.profiles.clone(),
             active: self.active_profile,
+            status: self.profile_status(),
+        }
+    }
+
+    fn profile_status(&self) -> GlobalProfileStatus {
+        let disabled = !self.config.service.running().profiles;
+        GlobalProfileStatus {
+            choosing: !disabled
+                && self.active_profile == 0
+                && (self.start_profile.is_some() || self.config.play.profiles.automatic),
+            waiting_for_octo: !self.pending_profiles.is_empty(),
+            disabled,
+        }
+    }
+
+    fn tell_profile_status(&self, before: GlobalProfileStatus, events: &mut Vec<Event>) {
+        if let Some(Event::GlobalProfiles { status, .. }) = events
+            .iter_mut()
+            .rev()
+            .find(|event| matches!(event, Event::GlobalProfiles { .. }))
+        {
+            *status = self.profile_status();
+        } else if before != self.profile_status() {
+            events.push(self.global_profiles_event());
         }
     }
 
@@ -1170,9 +1231,10 @@ impl Session {
         }
     }
 
-    fn service_event(&self) -> Event {
+    pub(crate) fn service_event(&self) -> Event {
         Event::Service {
             settings: self.config.service.clone(),
+            octo: Some(Box::new(self.reviewed_choice())),
             shutdowns: self.state.stored.shutdown_times.clone(),
         }
     }
@@ -1345,6 +1407,7 @@ impl Session {
     }
 
     pub fn left(&mut self, client: u64) {
+        self.octo_clients.remove(&client);
         self.reads.left(client);
         if self.page_values.remove(&client).is_some() {
             self.rediscover |= self.old_scale_listing_changes();
@@ -1749,21 +1812,20 @@ impl Session {
         }
     }
 
-    fn deeds_ok(deeds: &[Deed], profiles: &GlobalProfiles, for_hotkey: bool) -> bool {
-        deeds.len() <= MOST_DEEDS
-            && deeds.iter().all(|deed| match deed {
-                Deed::GlobalProfile { profile } => for_hotkey && profiles.has(*profile),
-                Deed::DeviceProfile { profile, serial } => {
-                    !for_hotkey
-                        && (1..=PROFILE_COUNT).contains(profile)
-                        && (serial.is_empty() || is_id(serial))
-                }
-                Deed::Press { input, control } => input.len() <= 32 && control.len() <= 32,
-                Deed::DesktopPage { page } => page.chars().count() <= MOST_NAME_LEN,
-                Deed::ShowPage { page } => {
-                    !for_hotkey && !page.is_empty() && page.chars().count() <= MOST_NAME_LEN
-                }
-            })
+    fn deed_ok(deed: &Deed, profiles: &GlobalProfiles, for_hotkey: bool) -> bool {
+        match deed {
+            Deed::GlobalProfile { profile } => for_hotkey && profiles.has(*profile),
+            Deed::DeviceProfile { profile, serial } => {
+                !for_hotkey
+                    && (1..=PROFILE_COUNT).contains(profile)
+                    && (serial.is_empty() || is_id(serial))
+            }
+            Deed::Press { input, control } => input.len() <= 32 && control.len() <= 32,
+            Deed::DesktopPage { page } => page.chars().count() <= MOST_NAME_LEN,
+            Deed::ShowPage { page } => {
+                !for_hotkey && !page.is_empty() && page.chars().count() <= MOST_NAME_LEN
+            }
+        }
     }
 
     fn set_global_profiles(&mut self, profiles: GlobalProfiles) -> Outcome {
@@ -1774,7 +1836,11 @@ impl Session {
             && profiles.profiles.iter().all(|profile| {
                 profile.name.chars().count() <= MOST_NAME_LEN
                     && profile.colour.is_none_or(|colour| colour <= 0xFF_FFFF)
-                    && Self::deeds_ok(&profile.actions, &profiles, false)
+                    && profile.actions.len() <= MOST_DEEDS
+                    && profile
+                        .actions
+                        .iter()
+                        .all(|deed| Self::deed_ok(deed, &profiles, false))
             })
             && profiles.rules.len() <= MOST_OF_A_KIND
             && profiles.rules.iter().all(|rule| {
@@ -1891,18 +1957,62 @@ impl Session {
         ])
     }
 
-    fn set_hotkeys(&mut self, hotkeys: Vec<Hotkey>) -> Outcome {
+    fn set_hotkeys(&mut self, mut hotkeys: Vec<Hotkey>) -> Outcome {
         let hotkeys_ok = hotkeys.len() <= MOST_OF_A_KIND
-            && hotkeys.iter().enumerate().all(|(place, hotkey)| {
+            && hotkeys.iter().all(|hotkey| {
                 name_ok(&hotkey.name)
                     && hotkey.keys.len() <= 60
-                    && (hotkey.id.is_empty()
-                        || (is_id(&hotkey.id)
-                            && !hotkeys[..place].iter().any(|other| other.id == hotkey.id)))
-                    && Self::deeds_ok(&hotkey.actions, &self.config.play.profiles, true)
+                    && (hotkey.id.is_empty() || is_id(&hotkey.id))
+                    && hotkey.actions.len() <= MOST_DEEDS
+                    && hotkey.actions.iter().all(|deed| {
+                        matches!(deed, Deed::DeviceProfile { .. })
+                            || Self::deed_ok(deed, &self.config.play.profiles, true)
+                    })
             });
         if !hotkeys_ok {
             return Outcome::failed(tr("The hotkeys are not set up sensibly."));
+        }
+        let stored = &self.config.play.hotkeys;
+        crate::hotkeys::renew_ids(&mut hotkeys, stored);
+        if hotkeys
+            .iter()
+            .any(|hotkey| hotkey.loads_device_profile() && !stored.contains(hotkey))
+        {
+            // i18n: refused when a hotkey from an old settings file that loads a device profile itself is changed or copied, or such an action is added
+            return Outcome::failed(tr(
+                "A hotkey cannot be given a device profile action. To change a hotkey that has one, \
+                 remove that action first.",
+            ));
+        }
+        for key in &hotkeys {
+            if stored
+                .iter()
+                .any(|old| old.id == key.id && old.name == key.name)
+            {
+                continue;
+            }
+            if hotkeys.iter().any(|direct| {
+                direct.loads_device_profile() && (key.name == direct.name || key.name == direct.id)
+            }) {
+                // i18n: {0} is a name that would call an old hotkey by name or by id
+                return Outcome::failed(trf(
+                    "The name {0} would run a hotkey that loads a device profile. Choose another name.",
+                    &[&in_quotes(&key.name)],
+                ));
+            }
+        }
+        let reaches = |list: &[Hotkey], direct: &Hotkey| {
+            crate::hotkeys::answering(list, &direct.name).is_some_and(|at| list[at].id == direct.id)
+        };
+        if let Some(direct) = hotkeys.iter().find(|direct| {
+            direct.loads_device_profile() && reaches(&hotkeys, direct) && !reaches(stored, direct)
+        }) {
+            // i18n: {0} is the name of a hotkey from an old settings file that loads a device profile itself; refused when removing, renaming or moving another hotkey would make that name run it
+            return Outcome::failed(trf(
+                "After this change, the name {0} would run a hotkey that loads a device profile. \
+                 Remove that hotkey or its device profile action first.",
+                &[&in_quotes(&direct.name)],
+            ));
         }
         let mut changed = self.config.clone();
         changed.play.hotkeys = hotkeys;
@@ -1916,6 +2026,7 @@ impl Session {
     }
 
     fn set_service(&mut self, mut settings: ServiceSettings) -> Outcome {
+        settings.octo.clone_from(&self.config.service.octo);
         if !i18n::languages()
             .iter()
             .any(|language| language.code == settings.language)
@@ -2174,9 +2285,9 @@ impl Session {
         time: u64,
         port: Option<&mut dyn Port>,
         now: Instant,
-    ) -> Vec<Event> {
+    ) -> (Vec<Event>, Option<String>) {
         let Some(action) = self.config.play.actions.get(index).cloned() else {
-            return Vec::new();
+            return (Vec::new(), None);
         };
         let filled = |text: &str| {
             text.replace("{value}", &plain_number(value))
@@ -2200,7 +2311,11 @@ impl Session {
             self.outputs.note_as(category.name(), &line);
         }
         let mut events = Vec::new();
+        let mut refused = None;
         match &action.action {
+            Action::None if !action.log => {
+                return (events, Some(tr("Choose an action first.")));
+            }
             Action::None => {}
             Action::Sound { sound } => self.doer.sound(sound),
             Action::Popup {
@@ -2247,10 +2362,10 @@ impl Session {
             Action::SwitchProfile { profile } => {
                 match self.switch_global(*profile, Chosen::Hand, port, now) {
                     Ok(changed) => events = changed,
-                    Err(message) => self
-                        .outputs
+                    Err(message) => {
                         // i18n: a line of the event log; the profile is a global profile, {0} says what went wrong
-                        .note(&trf("Cannot switch profile: {0}", &[&message])),
+                        refused = Some(trf("Cannot switch profile: {0}", &[&message]));
+                    }
                 }
             }
             Action::SetInput {
@@ -2264,20 +2379,26 @@ impl Session {
                     self.press_control(input, control, now)
                 };
                 if let Err(message) = set {
-                    self.outputs
-                        // i18n: {0} is the name of a thing, {1} what is wrong with it
-                        .note(&trf("{0}: {1}", &[&in_quotes(&action.name), &message]));
+                    // i18n: {0} is the name of a thing, {1} what is wrong with it
+                    refused = Some(trf("{0}: {1}", &[&in_quotes(&action.name), &message]));
                 }
             }
-            Action::RunCommand { command } if command.trim().is_empty() => {}
+            Action::RunCommand { command } if command.trim().is_empty() => {
+                return (events, Some(tr("Enter a command line first.")));
+            }
             Action::RunCommand { command } => self.doer.command(&filled(command)),
-            Action::StartUnit { unit } if unit.trim().is_empty() => {}
+            Action::StartUnit { unit } if unit.trim().is_empty() => {
+                return (events, Some(tr("Enter the name of a systemd unit first.")));
+            }
             Action::StartUnit { unit } => self.doer.start_unit(unit.trim()),
             Action::Computer { what } => {
                 let shutdown = matches!(what, Power::ShutDown | Power::Restart);
                 let guard = shutdown && self.config.service.guard_shutdown;
                 if guard && self.state.blocked() {
-                    return events;
+                    return (
+                        events,
+                        self.state_recovery().map(|recovery| recovery.text()),
+                    );
                 }
                 let previous = (
                     self.state.stored.shutdowns,
@@ -2303,8 +2424,11 @@ impl Session {
                             self.state.stored.shutdowns,
                             self.state.stored.shutdown_times,
                         ) = previous;
-                        self.warn_state(&tr("Coldplate could not save the shutdown count. The computer will stay on."));
-                        return events;
+                        let line = tr(
+                            "Coldplate could not save the shutdown count. The computer will stay on.",
+                        );
+                        self.warn_state(&line);
+                        return (events, Some(line));
                     }
                     self.events
                         // i18n: {0} is what went wrong when saving the service state
@@ -2369,11 +2493,13 @@ impl Session {
                     let errand = Errand::Action(AccountKind::Mail, action.name.clone());
                     self.doer.mail(account, &mail, errand);
                 }
-                // i18n: {0} is the name of an output action, {1} that of an account
-                None => self.outputs.note(&trf(
-                    "{0}: there is no e-mail account {1}",
-                    &[&in_quotes(&action.name), &in_quotes(account)],
-                )),
+                None => {
+                    // i18n: {0} is the name of an output action, {1} that of an account
+                    refused = Some(trf(
+                        "{0}: there is no e-mail account {1}",
+                        &[&in_quotes(&action.name), &in_quotes(account)],
+                    ));
+                }
             },
             Action::Mqtt {
                 account,
@@ -2415,14 +2541,19 @@ impl Session {
                     let errand = Errand::Action(AccountKind::Mqtt, action.name.clone());
                     self.doer.mqtt(account, &message, errand);
                 }
-                // i18n: {0} is the name of an output action, {1} that of an account
-                None => self.outputs.note(&trf(
-                    "{0}: there is no MQTT account {1}",
-                    &[&in_quotes(&action.name), &in_quotes(account)],
-                )),
+                None => {
+                    // i18n: {0} is the name of an output action, {1} that of an account
+                    refused = Some(trf(
+                        "{0}: there is no MQTT account {1}",
+                        &[&in_quotes(&action.name), &in_quotes(account)],
+                    ));
+                }
             },
         }
-        events
+        if let Some(line) = &refused {
+            self.outputs.note(line);
+        }
+        (events, refused)
     }
 
     fn alarm_level(status: &Status) -> i32 {
@@ -2548,6 +2679,19 @@ impl Session {
     }
 
     fn put_override(&mut self, channel: usize, settings: FanOverride) -> Outcome {
+        if settings.linked
+            && [
+                &settings.input_source,
+                &settings.output_source,
+                &settings.scale_source,
+            ]
+            .iter()
+            .any(|id| !values::can_drive_override(id))
+        {
+            return Outcome::failed(tr(
+                "A raw output or torque reading cannot drive an override.",
+            ));
+        }
         let mut changed = self.config.clone();
         let length = changed
             .play
@@ -2842,6 +2986,15 @@ impl Session {
         }
         let mut settings = port.read_settings()?;
         let names = port.read_names()?;
+        if self
+            .state
+            .stored
+            .checked_alarms_for
+            .as_ref()
+            .is_some_and(|serial| *serial != info.serial)
+        {
+            self.state.stored.check_alarms = true;
+        }
         let restored = match self.reconcile_alarm(&info.serial, &mut settings, port, None) {
             Ok(written) => written.then(|| settings.checksum()),
             Err(error) => {
@@ -2894,12 +3047,21 @@ impl Session {
         self.home_assistant_connected();
         self.break_speed_runs();
         self.refresh_scales();
+        self.octo_connection += 1;
+        for binding in self.octo_clients.values_mut() {
+            if *binding == OctoBinding::Waiting {
+                *binding = OctoBinding::Seen(self.octo_connection);
+            }
+        }
+        self.octo_changed = Some(Instant::now());
         Ok(self.device_events())
     }
 
     pub fn disconnected(&mut self) -> Vec<Event> {
         self.park_save();
         self.device = None;
+        self.octo_connection += 1;
+        self.octo_changed = Some(Instant::now());
         self.screen = screen::Screen::default();
         self.sound = sound::Sound::default();
         self.forget_until = None;
@@ -2909,7 +3071,10 @@ impl Session {
         self.break_speed_runs();
         self.refresh_scales();
         vec![
-            Event::Device { device: None },
+            Event::Device {
+                device: None,
+                connection: self.octo_connection,
+            },
             self.state_event(),
             self.scales_event(),
         ]
@@ -3030,7 +3195,10 @@ impl Session {
         let Some(device) = &self.device else {
             let mut events = vec![
                 self.state_event(),
-                Event::Device { device: None },
+                Event::Device {
+                    device: None,
+                    connection: self.octo_connection,
+                },
                 self.scales_event(),
             ];
             if let Some((message, kind)) = &self.device_problem {
@@ -3043,6 +3211,7 @@ impl Session {
         };
         vec![
             Event::Device {
+                connection: self.octo_connection,
                 device: Some(device.info.clone()),
             },
             Event::Settings {
@@ -3620,7 +3789,87 @@ impl Session {
         port: Option<&mut dyn Port>,
         now: Instant,
     ) -> Outcome {
-        self.handle_from(0, request, port, now)
+        self.handle_from(0, request, port, None, now)
+    }
+
+    pub(crate) fn octo_changed_since(&self, queued: Instant) -> bool {
+        self.octo_changed.is_some_and(|changed| queued <= changed)
+    }
+
+    fn targets_octo(&self, request: &Request) -> bool {
+        match request {
+            Request::SetSpeedScale { key, .. } => key.starts_with("octo/"),
+            Request::RunAction { index } => self
+                .config
+                .play
+                .actions
+                .get(*index as usize)
+                .is_some_and(|action| matches!(action.action, Action::SwitchProfile { .. })),
+            Request::SetSettings { .. }
+            | Request::ApplyOcto { .. }
+            | Request::WriteSettings { .. }
+            | Request::SetName { .. }
+            | Request::SetSoftwareSensor { .. }
+            | Request::SetSoftwareSensorScale { .. }
+            | Request::SetDeviceDescription { .. }
+            | Request::SaveProfile { .. }
+            | Request::SwitchProfile { .. }
+            | Request::RenameProfile { .. }
+            | Request::CopyFanToProfiles { .. }
+            | Request::SetGlobalProfiles { .. }
+            | Request::RemoveGlobalProfile { .. }
+            | Request::SwitchGlobalProfile { .. }
+            | Request::PressHotkey { .. }
+            | Request::MarkPump { .. }
+            | Request::KeepDeviceSettings
+            | Request::ReadState
+            | Request::ConfirmState { .. }
+            | Request::ResolveAlarm { .. }
+            | Request::ForgetAlarms { .. }
+            | Request::SetOverride { .. }
+            | Request::SetStripOverride { .. }
+            | Request::LinkStripOverride { .. }
+            | Request::LinkOverride { .. }
+            | Request::SetScreenArea { .. }
+            | Request::ShareScreen { .. }
+            | Request::SetSoundSource { .. }
+            | Request::SetSoundInput { .. } => true,
+            _ => false,
+        }
+    }
+
+    fn first_octo(&mut self, client: u64) -> &OctoBinding {
+        self.octo_clients
+            .entry(client)
+            .or_insert(if self.device.is_some() {
+                OctoBinding::Seen(self.octo_connection)
+            } else {
+                OctoBinding::Waiting
+            })
+    }
+
+    fn use_octo(&mut self, client: u64, connection: u64, serial: Option<&str>) -> Outcome {
+        let current = self
+            .device
+            .as_ref()
+            .map(|device| device.info.serial.as_str());
+        if connection != self.octo_connection || serial != current {
+            if client != 0 {
+                self.octo_clients.insert(client, OctoBinding::Refused);
+            }
+            return Outcome::failed(Self::other_octo());
+        }
+        if client != 0 {
+            self.octo_clients
+                .insert(client, OctoBinding::Seen(connection));
+        }
+        Outcome::done(Vec::new())
+    }
+
+    fn other_octo() -> String {
+        tr(
+            "The OCTO connection changed. Reconnect to the service and check the device before retrying.",
+        )
     }
 
     pub fn handle_from(
@@ -3628,11 +3877,48 @@ impl Session {
         client: u64,
         request: Request,
         port: Option<&mut dyn Port>,
+        queued: Option<Instant>,
         now: Instant,
     ) -> Outcome {
+        if self.targets_octo(&request) {
+            if queued.is_some_and(|at| self.octo_changed_since(at)) {
+                let message = octo_changed_message();
+                if client == 0 {
+                    self.note(&message);
+                }
+                return Outcome::failed(message);
+            }
+            if client != 0 {
+                let current = self.octo_connection;
+                match self.first_octo(client) {
+                    OctoBinding::Waiting => {}
+                    OctoBinding::Seen(connection) if *connection == current => {}
+                    _ => return Outcome::failed(Self::other_octo()),
+                }
+            }
+        }
+        let before = self.profile_status();
         let mut outcome = self.answer_request(client, request, port, now);
         if let Some(event) = self.stop_unused_screen() {
             outcome.broadcast.push(event);
+        }
+        self.tell_profile_status(before, &mut outcome.broadcast);
+        if !self.has_device()
+            && outcome.broadcast.iter().any(|e| {
+                matches!(
+                    e,
+                    Event::Overrides { .. }
+                        | Event::SoftwareSensors { .. }
+                        | Event::GlobalProfiles { .. }
+                        | Event::Hotkeys { .. }
+                )
+            })
+            && !outcome
+                .broadcast
+                .iter()
+                .any(|e| matches!(e, Event::Service { .. }))
+        {
+            outcome.broadcast.push(self.service_event());
         }
         outcome
     }
@@ -3647,10 +3933,18 @@ impl Session {
         let held = port.is_some() && self.listening.pending();
         let port = port.filter(|_| !held);
         match request {
-            Request::Subscribe => Outcome {
-                broadcast: Vec::new(),
-                reply: self.snapshot(),
-            },
+            Request::Subscribe => {
+                if client != 0 {
+                    self.first_octo(client);
+                }
+                Outcome {
+                    broadcast: Vec::new(),
+                    reply: self.snapshot(),
+                }
+            }
+            Request::UseOcto { connection, serial } => {
+                self.use_octo(client, connection, serial.as_deref())
+            }
             Request::SetLeakshieldFeed { .. } => Outcome::failed(tr("No LEAKSHIELD is available.")),
             Request::ReadAquaeroSettings { .. }
             | Request::SetAquaeroMode { .. }
@@ -3666,6 +3960,7 @@ impl Session {
             | Request::SetAquaeroPoint { .. } => Outcome::failed(tr("No aquaero is available.")),
             Request::ReadD5NextSettings { .. }
             | Request::CalibrateD5Next { .. }
+            | Request::SetD5NextAlarmLimit { .. }
             | Request::SetD5NextLighting { .. }
             | Request::SetD5NextFan { .. } => Outcome::failed(tr("No D5 NEXT is available.")),
             Request::Farbwerk360Settings { .. } => {
@@ -3770,9 +4065,15 @@ impl Session {
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |since| since.as_secs());
                 self.runtime.ran(index, time);
-                let mut events = self.run_action(index, 1.0, time, port, now);
+                let (mut events, refused) = self.run_action(index, 1.0, time, port, now);
                 events.push(self.actions_event());
-                Outcome::done(events)
+                match refused {
+                    None => Outcome::done(events),
+                    Some(message) => Outcome {
+                        broadcast: events,
+                        ..Outcome::failed(message)
+                    },
+                }
             }
             Request::TestBlock {
                 sensor,
@@ -3799,10 +4100,7 @@ impl Session {
             }
             Request::RemoveGlobalProfile { profile } => self.remove_global_profile(profile, now),
             Request::SetHotkeys { hotkeys } => self.set_hotkeys(hotkeys),
-            Request::PressHotkey { hotkey } => match self.press_hotkey(&hotkey, port, now) {
-                Ok(events) => Outcome::done(events),
-                Err(message) => Outcome::failed(message),
-            },
+            Request::PressHotkey { hotkey } => self.press_hotkey(&hotkey, port, now),
             Request::SetOverride { fan, settings } => self.set_override(fan, settings),
             Request::ReadState => self.recover_state(None, port),
             Request::ConfirmState { recovery } => self.recover_state(Some(recovery), port),
@@ -3834,6 +4132,18 @@ impl Session {
                     Outcome::done(Vec::new())
                 }
             }
+            Request::RememberOcto {
+                serial,
+                replacing,
+                connection,
+                review,
+            } => self.remember_octo(
+                serial,
+                replacing.as_deref(),
+                connection,
+                review.as_deref(),
+                now,
+            ),
             Request::SetService { settings } => self.set_service(settings),
             Request::SetSpeedScale { key, action } => self.set_speed_scale(key, action),
             Request::MarkPump { fan, pump } => self.mark_pump(fan, pump),
@@ -4017,7 +4327,12 @@ impl Session {
                 if switches {
                     self.pending_profiles.remove(&device.info.serial);
                     self.pending_profiles.remove("");
-                    Self::look_before_switching(port, true);
+                    if let Err(message) = Self::look_before_switching(port, true) {
+                        return Outcome {
+                            broadcast: back,
+                            ..Outcome::failed(message)
+                        };
+                    }
                 }
                 let answer = match request {
                     Request::SwitchProfile { profile, .. } if asked == Some(profile) => {
@@ -4488,10 +4803,12 @@ impl Session {
 
         self.reading = (status.clone(), host.clone());
         let mut events = watched;
+        events.extend(self.retry_octo(now));
         events.extend(self.deliveries());
         if exports_changed {
             events.push(self.exports_event());
         }
+        let profiles_before = self.profile_status();
         if running.profiles
             && let Some(start) = self.start_profile.take()
             && !self.config.play.profiles.automatic
@@ -4543,7 +4860,8 @@ impl Session {
             }
             let any_ran = !due.run.is_empty();
             for (index, value) in due.run {
-                events.extend(self.run_action(index, value, time, lend(&mut port), now));
+                let (ran, _) = self.run_action(index, value, time, lend(&mut port), now);
+                events.extend(ran);
             }
             if any_ran {
                 events.push(self.actions_event());
@@ -4596,6 +4914,7 @@ impl Session {
         {
             events.extend(self.pending_device_profiles(port, now));
         }
+        self.tell_profile_status(profiles_before, &mut events);
         if last.is_some_and(|last| time != last.saturating_add(1)) {
             self.break_speed_runs();
         }
@@ -5160,7 +5479,7 @@ mod tests {
             .get(Setting::PowerPreset(Fan::from_number(8).unwrap()))
     }
 
-    fn leak_source(product: u16, serial: &str, name: &str) -> SeenDevice {
+    fn seen_device(product: u16, serial: &str, name: &str) -> SeenDevice {
         SeenDevice {
             usb_port: String::new(),
             product,
@@ -5191,7 +5510,7 @@ mod tests {
         let serial = "00000-00010";
         f.session
             .seen
-            .push(leak_source(USB_PRODUCT_ID, serial, "D5 NEXT"));
+            .push(seen_device(USB_PRODUCT_ID, serial, "D5 NEXT"));
         let mut pump = Status {
             pump: ChannelStatus {
                 rpm: 2840,
@@ -5254,7 +5573,7 @@ mod tests {
 
         let mut f = fixture();
         let serial = "00014-00000";
-        let mut xt = leak_source(aquastream_xt::USB_PRODUCT_ID, serial, "aquastream XT");
+        let mut xt = seen_device(aquastream_xt::USB_PRODUCT_ID, serial, "aquastream XT");
         xt.hwmon = Some(coldplate_ipc::LinuxSensors {
             chip: "hwmon/xt".into(),
             usb_problem: String::new(),
@@ -5262,7 +5581,7 @@ mod tests {
         });
         f.session.seen = vec![
             xt,
-            leak_source(aquastream::USB_PRODUCT_ID, serial, "aquastream ULTIMATE"),
+            seen_device(aquastream::USB_PRODUCT_ID, serial, "aquastream ULTIMATE"),
         ];
         let linux = [("fan1", Unit::Rpm), ("flow1", Unit::LitrePerHour)].map(|(slot, unit)| {
             HostSensorInfo {
@@ -5333,7 +5652,7 @@ mod tests {
 
         let mut f = fixture();
         let serial = "00016";
-        let mut meter = leak_source(USB_PRODUCT_ID, serial, "MPS");
+        let mut meter = seen_device(USB_PRODUCT_ID, serial, "MPS");
         meter.hwmon = Some(coldplate_ipc::LinuxSensors {
             chip: "hwmon/highflow".into(),
             usb_problem: String::new(),
@@ -5980,6 +6299,27 @@ mod tests {
         assert_eq!(marked(&outcome), Some(Some(true)));
         let outcome = rename(&mut f, "Loop");
         assert_eq!(marked(&outcome), None, "the mark stays as it is");
+    }
+
+    #[test]
+    fn a_failed_query_prevents_manual_and_scheduled_profile_writes() {
+        let mut f = fixture();
+        f.port.fail_reads = true;
+        let profile = if f.port.settings.get(Setting::ActiveProfile) == 1 {
+            2
+        } else {
+            1
+        };
+        let request = Request::SwitchProfile {
+            profile,
+            alarm_now: false,
+        };
+        let outcome = handle(&mut f, request);
+        assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
+        f.session.config.play.profiles.profiles[0].actions = vec![device_profile(profile)];
+        sample_report(&mut f, 1, &status_report());
+        assert_eq!(f.port.looked.iter().filter(|s| *s == "query").count(), 2);
+        assert!(f.port.log.is_empty());
     }
 
     #[test]
@@ -6770,6 +7110,379 @@ mod tests {
         );
     }
 
+    fn from_client(f: &mut Fixture, client: u64, request: Request) -> Vec<Event> {
+        let now = Instant::now();
+        f.session
+            .handle_from(client, request, Some(&mut f.port), Some(now), now)
+            .reply
+    }
+
+    #[test]
+    fn a_restart_never_gives_one_octos_settings_to_another() {
+        let mut f = fixture();
+        let first = "10000-00001";
+        let other = "10000-00002";
+        f.session.disconnected();
+        f.session
+            .state
+            .stored
+            .devices
+            .insert(first.into(), Default::default());
+        assert_eq!(
+            selection::initial(&f.session.config, &f.session.state)
+                .selected
+                .as_deref(),
+            Some(first)
+        );
+        f.session
+            .state
+            .stored
+            .devices
+            .insert(other.into(), Default::default());
+        f.session.octo_choice = selection::initial(&f.session.config, &f.session.state);
+        assert!(f.session.octo_choice().needs_choice);
+        f.session.fix_octo(first.into()).unwrap();
+        assert!(!f.session.octo_choice().needs_choice);
+        assert!(f.session.claim_octo(other).is_err());
+        assert!(f.session.claim_octo(first).unwrap().is_none());
+        assert!(f.session.config.service.octo.is_none());
+        f.session.state.stored.devices.clear();
+        f.session.octo_choice = selection::initial(&f.session.config, &f.session.state);
+        let mut unknown = Config::default();
+        unknown.play.profiles.profiles[0].actions = vec![device_profile(1)];
+        assert!(selection::initial(&unknown, &f.session.state).needs_choice);
+        unknown.service.octo = Some("00000-00000".into());
+        assert!(selection::initial(&unknown, &f.session.state).needs_choice);
+
+        f.session.claim_octo(first).unwrap();
+        let mut older = f.session.service_settings().clone();
+        older.octo = None;
+        assert_eq!(
+            handle(&mut f, Request::SetService { settings: older }).reply,
+            [Event::Done]
+        );
+        let config = Config::load(&f.config_path).unwrap();
+        assert_eq!(
+            selection::initial(&config, &f.session.state)
+                .selected
+                .as_deref(),
+            Some(first)
+        );
+        assert!(f.session.claim_octo(other).is_err());
+        f.session.fix_octo(other.into()).unwrap();
+        assert!(f.session.octo_choice().needs_choice);
+        assert!(f.session.claim_octo(other).is_err());
+        assert_eq!(f.session.service_settings().octo.as_deref(), Some(first));
+        assert!(f.port.log.is_empty());
+    }
+
+    #[test]
+    fn an_unsaved_first_choice_keeps_the_same_octo_and_retries_without_rewriting_automation() {
+        let mut f = fixture();
+        f.session.disconnected();
+        let serial = "10000-00001";
+        fs::create_dir_all(&f.config_path).unwrap();
+        let automation = f.config_path.with_file_name("automation.json");
+        let original = br#"{ "version": 5, "overrides": [] }"#;
+        fs::write(&automation, original).unwrap();
+        f.session.claim_octo(serial).unwrap();
+        assert!(f.session.reviewed_choice().unsaved);
+        assert!(f.session.claim_octo("10000-00002").is_err());
+        f.session
+            .connected(
+                &mut f.port,
+                DeviceInfo {
+                    serial: serial.into(),
+                    ..octo()
+                },
+            )
+            .unwrap();
+        assert!(f.session.has_device());
+        fs::remove_dir(&f.config_path).unwrap();
+        assert!(f.session.retry_octo(f.start).is_none());
+        assert!(
+            f.session
+                .retry_octo(Instant::now() + Duration::from_secs(31))
+                .is_some()
+        );
+        assert!(!f.session.reviewed_choice().unsaved);
+        assert_eq!(
+            Config::load(&f.config_path)
+                .unwrap()
+                .service
+                .octo
+                .as_deref(),
+            Some(serial)
+        );
+        assert_eq!(fs::read(&automation).unwrap(), original);
+        assert!(!f.config_path.with_file_name("accounts.json").exists());
+        assert!(f.port.log.is_empty());
+    }
+
+    #[test]
+    fn an_octo_replacement_requires_the_reviewed_fan_overrides_and_one_unique_device() {
+        let mut f = fixture();
+        f.session.disconnected();
+        let serial = "10000-00002";
+        let target = seen_device(coldplate_proto::octo::USB_PRODUCT_ID, serial, "OCTO");
+        let connection = f.session.octo_connection;
+        let change = |review| Request::RememberOcto {
+            serial: serial.into(),
+            replacing: None,
+            connection,
+            review,
+        };
+        f.session.config.play.overrides = vec![FanOverride {
+            output_scale: 1.1,
+            ..Default::default()
+        }];
+        let old = f.session.reviewed_choice();
+        assert_eq!(old.fan_overrides, [1]);
+        assert!(old.review.is_some());
+        f.session.set_seen(vec![target.clone()]);
+        f.session.config.play.overrides[0].output_scale = 1.2;
+        for review in [None, old.review] {
+            assert!(matches!(
+                handle(&mut f, change(review)).reply.first(),
+                Some(Event::Failed { .. })
+            ));
+        }
+        let current = f.session.reviewed_choice().review;
+        f.session.set_seen(vec![target.clone(), target.clone()]);
+        assert!(matches!(
+            handle(&mut f, change(current.clone())).reply.first(),
+            Some(Event::Failed { .. })
+        ));
+        f.session.set_seen(vec![target]);
+        let path = f.session.folders.state.clone();
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, "broken").unwrap();
+        f.session.state = State::load(Some(path.clone()));
+        assert!(matches!(
+            handle(&mut f, change(current.clone())).reply.first(),
+            Some(Event::Failed { .. })
+        ));
+        assert!(f.session.octo_choice().selected.is_none());
+        fs::write(&path, "{}").unwrap();
+        assert!(f.session.state.retry());
+        assert_eq!(handle(&mut f, change(current)).reply, [Event::Done]);
+        assert_eq!(f.session.octo_choice().selected.as_deref(), Some(serial));
+        assert!(f.port.log.is_empty());
+    }
+
+    #[test]
+    fn replacing_an_absent_octo_expires_waiting_edits_and_untargeted_profile_writes() {
+        let mut f = fixture();
+        let first = "10000-00001";
+        let other = "10000-00002";
+        f.session.claim_octo(first).unwrap();
+        f.session.set_seen(vec![seen_device(
+            coldplate_proto::octo::USB_PRODUCT_ID,
+            other,
+            "OCTO",
+        )]);
+        let change = |connection| Request::RememberOcto {
+            serial: other.into(),
+            replacing: Some(first.into()),
+            connection,
+            review: None,
+        };
+        let open = f.session.octo_connection;
+        assert!(matches!(
+            handle(&mut f, change(open)).reply.first(),
+            Some(Event::Failed { .. })
+        ));
+        f.session.disconnected();
+        let connection = f.session.octo_connection;
+        f.session
+            .pending_profiles
+            .extend([String::new(), first.into()]);
+        from_client(&mut f, 8, Request::Subscribe);
+        assert!(matches!(
+            handle(&mut f, change(open)).reply.first(),
+            Some(Event::Failed { .. })
+        ));
+        assert_eq!(handle(&mut f, change(connection)).reply, [Event::Done]);
+        assert_eq!(f.session.pending_profiles, HashSet::from([first.into()]));
+        assert!(matches!(
+            handle(&mut f, change(connection)).reply.first(),
+            Some(Event::Failed { .. })
+        ));
+        assert_eq!(
+            Config::load(&f.config_path)
+                .unwrap()
+                .service
+                .octo
+                .as_deref(),
+            Some(other)
+        );
+        f.session
+            .connected(
+                &mut f.port,
+                DeviceInfo {
+                    serial: other.into(),
+                    ..octo()
+                },
+            )
+            .unwrap();
+        assert!(matches!(
+            from_client(&mut f, 8, set("fan8.power", 500)).first(),
+            Some(Event::Failed { .. })
+        ));
+        assert!(f.port.log.is_empty());
+    }
+
+    fn subscribed_octo(f: &mut Fixture, client: u64) -> Request {
+        from_client(f, client, Request::Subscribe)
+            .into_iter()
+            .find_map(|event| {
+                if let Event::Device {
+                    connection,
+                    device: Some(info),
+                } = event
+                {
+                    Some(Request::UseOcto {
+                        connection,
+                        serial: Some(info.serial),
+                    })
+                } else {
+                    None
+                }
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn an_octo_edit_needs_the_connection_seen_by_that_client() {
+        for serial in ["12345-00042", "12345-00099"] {
+            let mut f = fixture();
+            let original = subscribed_octo(&mut f, 1);
+            assert_eq!(subscribed_octo(&mut f, 2), original);
+            let name = Request::SetName {
+                slot: "fan8".into(),
+                name: "Rear".into(),
+            };
+            f.session
+                .connected(
+                    &mut f.port,
+                    DeviceInfo {
+                        serial: serial.into(),
+                        ..octo()
+                    },
+                )
+                .unwrap();
+
+            let fresh = subscribed_octo(&mut f, 1);
+            let wrong = Request::UseOcto {
+                connection: f.session.octo_connection,
+                serial: Some("12345-00077".into()),
+            };
+            for request in [name.clone(), original, name.clone(), wrong, name.clone()] {
+                assert!(matches!(
+                    from_client(&mut f, 1, request).as_slice(),
+                    [Event::Failed { .. }]
+                ));
+            }
+            assert_eq!(from_client(&mut f, 1, fresh), [Event::Done]);
+            assert!(matches!(
+                from_client(&mut f, 2, name.clone()).as_slice(),
+                [Event::Failed { .. }]
+            ));
+            assert!(f.port.log.is_empty());
+            assert_eq!(from_client(&mut f, 1, name), [Event::Done]);
+            assert_eq!(f.port.log, ["write names", "save"]);
+        }
+    }
+
+    #[test]
+    fn a_client_waiting_for_its_first_octo_can_write_only_to_that_connection() {
+        let mut f = fixture();
+        f.session.disconnected();
+        from_client(&mut f, 1, Request::Subscribe);
+        f.session.connected(&mut f.port, octo()).unwrap();
+        assert_eq!(
+            from_client(&mut f, 1, set("fan8.power", 500)),
+            [Event::Done]
+        );
+        f.session.disconnected();
+        f.session.connected(&mut f.port, octo()).unwrap();
+        assert!(matches!(
+            from_client(&mut f, 1, set("fan8.power", 800)).as_slice(),
+            [Event::Failed { .. }]
+        ));
+        assert_eq!(fan8_power(&f.port), 500);
+        assert_eq!(
+            from_client(&mut f, 2, set("fan8.power", 800)),
+            [Event::Done]
+        );
+        assert_eq!(fan8_power(&f.port), 800);
+    }
+
+    #[test]
+    fn queued_edits_expire_even_when_the_same_octo_reopens_with_identical_reports() {
+        let mut f = fixture();
+        let rename = reviewed(
+            &f,
+            Change::Rename {
+                changes: vec![("fan8".into(), "Rear".into())],
+            },
+        );
+        let queued = f.start;
+        f.session.connected(&mut f.port, octo()).unwrap();
+        let now = Instant::now();
+        for request in [rename.clone(), set("fan8.power", 500)] {
+            let refused = f
+                .session
+                .handle_from(1, request, Some(&mut f.port), Some(queued), now);
+            assert!(matches!(refused.reply.as_slice(), [Event::Failed { .. }]));
+        }
+        f.session.tick(Some(&mut f.port), now + SAVE_DELAY).unwrap();
+        assert!(f.port.log.is_empty());
+
+        let fresh = now + SAVE_DELAY;
+        let done = f
+            .session
+            .handle_from(1, rename, Some(&mut f.port), Some(fresh), fresh);
+        assert!(done.reply.contains(&Event::Done));
+        assert_eq!(f.port.log, ["write names", "save"]);
+    }
+
+    #[test]
+    fn a_queued_sensor_feed_cannot_follow_a_disconnect() {
+        let mut f = fixture();
+        let feed = Request::SetSoftwareSensor {
+            sensor: 1,
+            source: Some("hwmon/cpu/temp1".into()),
+        };
+        f.session.disconnected();
+        let refused = f
+            .session
+            .handle_from(1, feed.clone(), None, Some(f.start), Instant::now());
+        assert!(matches!(refused.reply.as_slice(), [Event::Failed { .. }]));
+        assert!(f.session.config.software_sensors[0].is_none());
+
+        let queued = Instant::now();
+        let mut other = FakePort::new();
+        let second = DeviceInfo {
+            serial: "12345-00099".into(),
+            ..octo()
+        };
+        f.session.connected(&mut other, second).unwrap();
+        let now = Instant::now();
+        let refused = f
+            .session
+            .handle_from(1, feed.clone(), Some(&mut other), Some(queued), now);
+        assert!(matches!(refused.reply.as_slice(), [Event::Failed { .. }]));
+        assert!(f.session.config.software_sensors[0].is_none());
+        assert!(other.log.is_empty());
+
+        let done = f
+            .session
+            .handle_from(1, feed, Some(&mut other), Some(now), now);
+        assert!(done.reply.contains(&Event::Done));
+        assert_eq!(other.log, ["write names", "save"]);
+    }
+
     #[test]
     fn queued_edits_leave_time_for_software_sensor_packets_and_the_sleep_save() {
         use crate::server::{self, Command};
@@ -6781,6 +7494,7 @@ mod tests {
         for edit in 1..=42 {
             assert!(sender.send(Command::Request {
                 client: 1,
+                queued: f.start,
                 request: set("fan8.power", 500 + edit),
             }));
         }
@@ -6806,10 +7520,17 @@ mod tests {
                 due += Duration::from_secs(1);
             }
             inbox.batch(now, last, |command| {
-                let Command::Request { request, .. } = command else {
+                let Command::Request {
+                    client,
+                    request,
+                    queued,
+                } = command
+                else {
                     panic!()
                 };
-                let outcome = f.session.handle(request, Some(&mut f.port), now);
+                let outcome =
+                    f.session
+                        .handle_from(client, request, Some(&mut f.port), Some(queued), now);
                 assert!(outcome.reply.contains(&Event::Done));
                 edits += 1;
                 assert_eq!(fan8_power(&f.port), 500 + edits);
@@ -6824,6 +7545,7 @@ mod tests {
 
         assert!(sender.send(Command::Request {
             client: 1,
+            queued: now,
             request: set("fan8.power", 600)
         }));
         assert!(sender.send(Command::Sleep(Sleep::Going(None))));
@@ -7145,10 +7867,166 @@ mod tests {
             None,
             f.start,
         );
-        assert_eq!(pressed.reply, [Event::Done]);
+        assert!(matches!(pressed.reply.as_slice(), [Event::Failed { .. }]));
         connect_again(&mut f);
         sample_report(&mut f, 1, &status_report());
         assert!(f.port.log.is_empty());
+    }
+
+    #[test]
+    fn a_hotkey_keeps_or_drops_a_direct_device_action_but_never_gains_one() {
+        fn set(f: &mut Fixture, hotkeys: Vec<Hotkey>) -> Vec<Event> {
+            handle(f, Request::SetHotkeys { hotkeys }).reply
+        }
+        let refused = |reply: Vec<Event>| matches!(reply.as_slice(), [Event::Failed { .. }]);
+        let mut f = fixture();
+        let old = Hotkey {
+            id: "old".into(),
+            name: "Old".into(),
+            keys: "CTRL+ALT+1".into(),
+            actions: vec![
+                device_profile(2),
+                Deed::DesktopPage {
+                    page: String::new(),
+                },
+            ],
+        };
+        let mut other = Hotkey {
+            id: "other".into(),
+            name: "Other".into(),
+            keys: "CTRL+ALT+2".into(),
+            actions: Vec::new(),
+        };
+        sample_report(&mut f, 1, &status_report());
+        f.session.config.play.hotkeys = vec![old.clone(), other.clone()];
+        other.name = "Renamed".into();
+        assert_eq!(set(&mut f, vec![old.clone(), other.clone()]), [Event::Done]);
+        let kept = [old.clone(), other.clone()];
+        assert_eq!(f.session.config.play.hotkeys, kept);
+        let mut renamed = old.clone();
+        renamed.name = "Changed".into();
+        let mut rekeyed = old.clone();
+        rekeyed.keys = "CTRL+ALT+9".into();
+        let mut swapped = old.clone();
+        swapped.actions[0] = device_profile(3);
+        let mut reordered = old.clone();
+        reordered.actions.reverse();
+        let mut gaining = other.clone();
+        gaining.actions.push(device_profile(3));
+        let mut taking = other.clone();
+        taking.actions.clone_from(&old.actions);
+        let mut namesake = other.clone();
+        namesake.name.clone_from(&old.name);
+        let mut alias = other.clone();
+        alias.name.clone_from(&old.id);
+        for hotkeys in [
+            vec![old.clone(), alias],
+            vec![renamed, other.clone()],
+            vec![old.clone(), namesake],
+            vec![rekeyed, other.clone()],
+            vec![swapped, other.clone()],
+            vec![reordered, other.clone()],
+            vec![old.clone(), gaining],
+            vec![old.clone(), old.clone(), other.clone()],
+            vec![taking],
+        ] {
+            assert!(refused(set(&mut f, hotkeys)));
+            assert_eq!(f.session.config.play.hotkeys, kept);
+        }
+        let press = || Request::PressHotkey {
+            hotkey: "Old".into(),
+        };
+        assert!(f.port.log.is_empty());
+        handle(&mut f, press());
+        assert_eq!(f.port.log, ["write settings"]);
+        assert_eq!(f.port.settings.get(Setting::ActiveProfile), 2);
+        f.port.log.clear();
+        let mut dropped = old.clone();
+        dropped.actions.remove(0);
+        assert_eq!(
+            set(&mut f, vec![dropped.clone(), other.clone()]),
+            [Event::Done]
+        );
+        assert_eq!(f.session.config.play.hotkeys, [dropped, other.clone()]);
+        assert!(refused(set(&mut f, vec![old.clone(), other.clone()])));
+        handle(&mut f, press());
+        assert_eq!(set(&mut f, vec![other.clone()]), [Event::Done]);
+        assert!(refused(set(&mut f, vec![old, other])));
+        assert!(f.port.log.is_empty());
+    }
+
+    #[test]
+    fn an_edit_never_hands_a_name_to_a_direct_device_action() {
+        fn set(f: &mut Fixture, hotkeys: Vec<Hotkey>) -> Vec<Event> {
+            handle(f, Request::SetHotkeys { hotkeys }).reply
+        }
+        fn press(f: &mut Fixture, text: &str) {
+            handle(
+                f,
+                Request::PressHotkey {
+                    hotkey: text.into(),
+                },
+            );
+        }
+        let hotkey = |id: &str, name: &str, keys: &str, actions: Vec<Deed>| Hotkey {
+            id: id.into(),
+            name: name.into(),
+            keys: keys.into(),
+            actions,
+        };
+        let refused = |reply: Vec<Event>| matches!(reply.as_slice(), [Event::Failed { .. }]);
+        let mut f = fixture();
+        sample_report(&mut f, 1, &status_report());
+        let plain = hotkey("plain", "Dup", "CTRL+ALT+1", Vec::new());
+        let direct = hotkey("direct", "Dup", "CTRL+ALT+2", vec![device_profile(2)]);
+        let alias = hotkey("hotkey-9", "Other", "CTRL+ALT+3", Vec::new());
+        let aliased = hotkey("aliased", "hotkey-9", "CTRL+ALT+4", vec![device_profile(3)]);
+        let kept = vec![
+            plain.clone(),
+            direct.clone(),
+            alias.clone(),
+            aliased.clone(),
+        ];
+        f.session.config.play.hotkeys = kept.clone();
+        let mut renamed = plain.clone();
+        renamed.name = "Renamed".into();
+        let mut rekeyed = alias.clone();
+        rekeyed.keys = "CTRL+ALT+9".into();
+        for hotkeys in [
+            vec![direct.clone(), alias.clone(), aliased.clone()],
+            vec![renamed, direct.clone(), alias.clone(), aliased.clone()],
+            vec![
+                direct.clone(),
+                plain.clone(),
+                alias.clone(),
+                aliased.clone(),
+            ],
+            vec![plain.clone(), direct.clone(), aliased.clone()],
+            vec![plain.clone(), direct.clone(), rekeyed, aliased.clone()],
+        ] {
+            assert!(refused(set(&mut f, hotkeys)));
+            assert_eq!(f.session.config.play.hotkeys, kept);
+        }
+        press(&mut f, "Dup");
+        press(&mut f, "hotkey-9");
+        assert!(f.port.log.is_empty());
+        let mut dropped = direct;
+        dropped.actions.clear();
+        let without = vec![dropped.clone(), alias.clone(), aliased.clone()];
+        assert_eq!(
+            set(&mut f, vec![plain, dropped, alias, aliased]),
+            [Event::Done]
+        );
+        assert_eq!(set(&mut f, without), [Event::Done]);
+        press(&mut f, "Dup");
+        assert!(f.port.log.is_empty());
+        let first = hotkey("first", "Twin", "CTRL+ALT+5", vec![device_profile(2)]);
+        let second = hotkey("second", "Twin", "CTRL+ALT+6", vec![device_profile(3)]);
+        f.session.config.play.hotkeys = vec![first, second.clone()];
+        assert!(refused(set(&mut f, vec![second])));
+        press(&mut f, "Twin");
+        assert_eq!(f.port.log, ["write settings"]);
+        assert_eq!(f.port.settings.get(Setting::ActiveProfile), 2);
     }
 
     #[test]
@@ -7316,7 +8194,13 @@ mod tests {
                     handle(&mut f, set("fan8.power", 500)).reply.first(),
                     Some(Event::Failed { .. })
                 ));
-                f.session.run_action(0, 1.0, 2, Some(&mut f.port), start);
+                let outcome = handle(&mut f, Request::RunAction { index: 0 });
+                assert_eq!(
+                    outcome.reply,
+                    [Event::Failed {
+                        message: f.session.state_recovery().unwrap().text(),
+                    }]
+                );
                 f.session
                     .tick(Some(&mut f.port), start + Duration::from_secs(15))
                     .unwrap();
@@ -7395,6 +8279,19 @@ mod tests {
         assert!(f.port.log.is_empty());
         assert_eq!(handle(&mut f, set("fan8.power", 500)).reply, [Event::Done]);
         assert_eq!(f.port.log, ["write settings"]);
+
+        f.session.disconnected();
+        let other = DeviceInfo {
+            serial: "10000-00002".into(),
+            ..octo()
+        };
+        f.session.connected(&mut f.port, other).unwrap();
+        assert!(f.session.state_recovery().is_some());
+        assert!(matches!(
+            handle(&mut f, set("fan8.power", 600)).reply.first(),
+            Some(Event::Failed { .. })
+        ));
+        assert_eq!(f.port.log, ["write settings"]);
     }
 
     #[test]
@@ -7453,7 +8350,12 @@ mod tests {
             let path = f.session.folders.state.clone();
             let temp = path.with_added_extension("tmp");
             fs::create_dir(&temp).unwrap();
-            f.session.run_action(0, 1.0, 2, None, f.start);
+            let outcome = handle(&mut f, Request::RunAction { index: 0 });
+            assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
+            assert!(matches!(
+                outcome.broadcast.as_slice(),
+                [Event::Actions { .. }]
+            ));
             assert!(
                 f.done
                     .borrow()
@@ -8016,6 +8918,50 @@ mod tests {
                 ..Override::NONE
             }
         );
+    }
+
+    #[test]
+    fn raw_outputs_cannot_change_an_octo_override() {
+        for settings in [
+            FanOverride {
+                linked: true,
+                input_source: "host/aquaero/aux/led3".into(),
+                output_source: "host/aquaero-usb/abc/aux/power2".into(),
+                scale_source: "host/aquaero/aux/relay".into(),
+                ..FanOverride::default()
+            },
+            FanOverride {
+                linked: true,
+                scale_source: "host/aquastreamultimate/abc/fan/torque-raw".into(),
+                ..FanOverride::default()
+            },
+            FanOverride {
+                linked: true,
+                scale_source: "host/aquastreamultimate/abc/fan/output-raw".into(),
+                ..FanOverride::default()
+            },
+        ] {
+            let mut f = fixture();
+            for request in [
+                Request::SetOverride {
+                    fan: 8,
+                    settings: settings.clone(),
+                },
+                Request::SetStripOverride {
+                    strip: 1,
+                    settings: settings.clone(),
+                },
+            ] {
+                let refused = handle(&mut f, request);
+                assert!(matches!(&refused.reply[..], [Event::Failed { .. }]));
+            }
+            assert!(f.session.config.play.overrides.is_empty());
+            f.session.config.play.overrides = vec![settings; OVERRIDE_CHANNELS];
+            let held = f
+                .session
+                .overrides_now(&|id| Some(if id.ends_with("relay") { 0.0 } else { 5882.0 }));
+            assert_eq!(held, [Override::NONE; OVERRIDE_CHANNELS]);
+        }
     }
 
     #[test]
@@ -9218,6 +10164,50 @@ mod tests {
             name: name.into(),
             value,
             alarm_now,
+        }
+    }
+
+    #[test]
+    fn a_web_edit_queued_before_reconnect_never_reaches_the_new_connection() {
+        use crate::web::{Web, WebRequest};
+
+        let web = Web::none();
+        for serial in ["12345-00042", "12345-00099"] {
+            let mut f = fixture();
+            let edit = Ask::Fan {
+                fan: 8,
+                key: "power".into(),
+                value: 500,
+            };
+            let queued = Instant::now();
+            let pending = WebRequest::Page(edit.clone(), queued);
+            f.session.disconnected();
+            let mut port = FakePort::new();
+            let info = DeviceInfo {
+                serial: serial.into(),
+                ..octo()
+            };
+            f.session.connected(&mut port, info).unwrap();
+
+            let now = Instant::now();
+            let (_, reply) = web.answer_request(&mut f.session, pending, Some(&mut port), now);
+            let refused: serde_json::Value = serde_json::from_str(&reply).unwrap();
+            assert_eq!(refused["ok"], false, "{reply}");
+            assert!(refused["error"].is_string(), "{reply}");
+            let fresh = now + SAVE_DELAY;
+            f.session.tick(Some(&mut port), fresh).unwrap();
+            assert!(port.log.is_empty(), "{:?}", port.log);
+
+            let (_, reply) = web.answer_request(
+                &mut f.session,
+                WebRequest::Page(edit, fresh),
+                Some(&mut port),
+                fresh,
+            );
+            let accepted: serde_json::Value = serde_json::from_str(&reply).unwrap();
+            assert_eq!(accepted["ok"], true, "{reply}");
+            assert_eq!(port.log, ["write settings"]);
+            assert_eq!(fan8_power(&port), 500);
         }
     }
 

@@ -322,9 +322,23 @@ pub fn unit_kind(unit: &str) -> String {
     }
 }
 
+pub struct Label<'a> {
+    pub name: &'a str,
+    pub code: Option<&'a str>,
+}
+
+impl Label<'_> {
+    pub fn text(&self) -> String {
+        match self.code {
+            Some(code) => format!("{} · {code}", self.name),
+            None => self.name.to_owned(),
+        }
+    }
+}
+
 pub struct Line<'a> {
     pub series: &'a Series,
-    pub name: String,
+    pub label: Label<'a>,
     pub data: Option<&'a LogSeries>,
     pub unit: &'a str,
     pub decimals: usize,
@@ -796,6 +810,7 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
     if !setup.title.is_empty() {
         top += 24.0;
     }
+    let legend_width = (width * 0.4).clamp(90.0, 260.0);
     let legend_rows: Vec<(String, String, Colour)> = lines
         .iter()
         .map(|line| {
@@ -806,7 +821,17 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
                     || "- - -".to_string(),
                     |value| with_unit(f64::from(value), line.decimals, line.unit),
                 );
-            (line.name.clone(), value, line.colour)
+            let name = line.label.text();
+            if let Some(code) = line.label.code
+                && likely_width(name.chars().count(), 12.0) > legend_width - 34.0
+            {
+                return (
+                    line.label.name.to_owned(),
+                    format!("{value} · {code}"),
+                    line.colour,
+                );
+            }
+            (name, value, line.colour)
         })
         .collect();
     let row_height = 30.0;
@@ -819,9 +844,7 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
             })
             .fold(0f32, f32::max);
         (
-            (widest + 34.0)
-                .clamp(90.0, 260.0)
-                .min((width * 0.4).max(90.0)),
+            (widest + 34.0).clamp(90.0, legend_width),
             legend_rows.len() as f32 * row_height + 8.0,
         )
     };

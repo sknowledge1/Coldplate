@@ -11,6 +11,7 @@ const FEED_AGE: Duration = Duration::from_secs(3);
 pub(crate) trait Report: Sized {
     type Feeder: Default;
     type Input: Input<Self>;
+    const STALE: Duration = STALE;
     const PRODUCT: u16;
     const NAME: &'static str;
 
@@ -44,7 +45,7 @@ impl<R: Report> Reader<R> {
     pub fn current(&self) -> Option<&R> {
         self.status
             .as_ref()
-            .filter(|_| self.last.elapsed() <= STALE)
+            .filter(|_| self.last.elapsed() <= R::STALE)
     }
 
     fn new(found: &Found) -> Self {
@@ -98,7 +99,7 @@ impl<R: Report> Reader<R> {
             self.feed_gap = true;
         }
         R::Input::read(self, now)?;
-        if now.saturating_duration_since(self.last) > STALE {
+        if now.saturating_duration_since(self.last) > R::STALE {
             return Err(trf("{0} has stopped sending status reports.", &[&R::NAME]));
         }
         Ok(())

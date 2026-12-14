@@ -307,7 +307,7 @@ impl FanOverride {
             return (self.input_offset, self.output_offset, self.output_scale);
         }
         let from = |id: &str, neutral: f64, convert: &dyn Fn(f64, Unit) -> f64| {
-            if id.is_empty() {
+            if id.is_empty() || !crate::values::can_drive_override(id) {
                 return neutral;
             }
             match (read(id), unit(id)) {
@@ -921,6 +921,29 @@ pub enum WhenNone {
     Keep,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", default)]
+pub struct GlobalProfileStatus {
+    pub choosing: bool,
+    pub waiting_for_octo: bool,
+    pub disabled: bool,
+}
+
+impl GlobalProfileStatus {
+    pub fn notice(self, active: u8) -> Option<String> {
+        match active {
+            0 if self.choosing => Some(tr("No global profile is active yet.")),
+            0 => Some(tr("No global profile is active.")),
+            // i18n: {0} is the number of the active global profile
+            _ if self.waiting_for_octo => Some(trf(
+                "Global profile {0} is waiting for its OCTO before loading a device profile.",
+                &[&active],
+            )),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", default)]
 pub struct GlobalProfiles {
@@ -1035,6 +1058,12 @@ impl From<HotkeyFile> for Hotkey {
 
 impl Hotkey {
     pub const MODIFIERS: [&'static str; 4] = ["SUPER", "ALT", "SHIFT", "CTRL"];
+
+    pub fn loads_device_profile(&self) -> bool {
+        self.actions
+            .iter()
+            .any(|deed| matches!(deed, Deed::DeviceProfile { .. }))
+    }
 
     pub fn parts(&self) -> ([bool; 4], String) {
         let mut held = [false; 4];

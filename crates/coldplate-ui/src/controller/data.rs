@@ -935,6 +935,29 @@ impl Controller {
         }
     }
 
+    fn chart_label<'a>(
+        &'a self,
+        id: &'a str,
+        saved: &'a str,
+        info: Option<&'a ValueInfo>,
+    ) -> logchart::Label<'a> {
+        if let Some(info) = info
+            && (saved.is_empty() || saved == info.title)
+            && let Some(code) = self.reading_code(id)
+        {
+            return logchart::Label {
+                name: &info.name,
+                code: Some(code),
+            };
+        }
+        let name = if saved.is_empty() {
+            info.map_or(id, |info| info.title.as_str())
+        } else {
+            saved
+        };
+        logchart::Label { name, code: None }
+    }
+
     fn log_named(&self, id: &str) -> Option<&LogState> {
         self.data.logs.iter().find(|state| state.log.id == id)
     }
@@ -998,7 +1021,7 @@ impl Controller {
                 .map(|id| {
                     let info = self.info(id);
                     ItemRow {
-                        name: self.title_of(id).into(),
+                        name: self.chart_label(id, "", info).text().into(),
                         detail: info
                             .and_then(|info| info.path.first())
                             .map_or(id.as_str(), String::as_str)
@@ -1427,7 +1450,7 @@ impl Controller {
                 }));
                 Line {
                     series,
-                    name: self.series_name(series),
+                    label: self.chart_label(&series.value, &series.name, info),
                     data: read.get(index).and_then(Option::as_ref),
                     unit: info.map_or("", |info| info.unit),
                     decimals: info.map_or(2, |info| info.decimals),
@@ -1527,7 +1550,10 @@ impl Controller {
                     .log_named(&series.log)
                     .map_or(series.log.as_str(), |state| state.log.name.as_str());
                 LogLine {
-                    name: self.series_name(series).into(),
+                    name: self
+                        .chart_label(&series.value, &series.name, self.info(&series.value))
+                        .text()
+                        .into(),
                     // i18n: where a series of a chart comes from and what it reads: {0} is a log, {1} a value, {2} a stretch of time
                     detail: trf(
                         "{0} · {1} · {2}",
@@ -2187,6 +2213,9 @@ impl Controller {
                         replaces: None,
                     },
                 ));
+            }
+            if requests.is_empty() {
+                continue;
             }
             let kept = self
                 .data

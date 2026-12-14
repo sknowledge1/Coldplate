@@ -3,7 +3,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use coldplate_ipc::folders::{Folders, Place};
-use coldplate_ipc::i18n::{self, tr, tr_later, tr_static, trc, trf};
+use coldplate_ipc::i18n::{self, tr, tr_later, tr_static, trc, trf, trn};
 use coldplate_ipc::play::{MAIL_PORT, MQTT_PORT, MQTT_TEST_TOPIC};
 use coldplate_ipc::telemetry;
 use coldplate_ipc::values::{Source, ValueInfo};
@@ -15,12 +15,10 @@ use coldplate_proto::devices;
 use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, Model};
 
-use super::data::free_id;
 use super::play::{Pick, Tested};
 use super::props::{
     SECOND_LINE, button_row, choice_row, colour_row, heading_row, icon_chosen, icon_row,
     marked_heading_row, note_row, number_row, picker_row, refusing, switch_row, text_row,
-    value_row,
 };
 use super::{Awaiting, Controller, Installation, sync, sync_props};
 use crate::background;
@@ -31,6 +29,32 @@ use coldplate_engine::events::Category;
 
 const APP_ID: &str = "io.github.sknowledge1.Coldplate";
 const MOST_DEEDS: usize = 16;
+
+fn new_hotkey(hotkeys: &[Hotkey]) -> Hotkey {
+    let next = hotkeys.len() + 1;
+    let mut hotkey = Hotkey {
+        id: String::new(),
+        name: String::new(),
+        keys: String::new(),
+        actions: Vec::new(),
+    };
+    for number in std::iter::once(next).chain(1..next) {
+        // i18n: the name a new hotkey starts with; {0} is a number
+        hotkey.name = trf("Hotkey {0}", &[&number]);
+        if hotkeys.iter().all(|other| other.name != hotkey.name) {
+            break;
+        }
+    }
+    for number in std::iter::once(next).chain(1..=10) {
+        hotkey.keys = format!("CTRL+ALT+{}", number % 10);
+        let parts = hotkey.parts();
+        if hotkeys.iter().all(|other| other.parts() != parts) {
+            return hotkey;
+        }
+    }
+    hotkey.keys.clear();
+    hotkey
+}
 
 fn hotkey_keys() -> Vec<String> {
     let mut keys: Vec<String> = ('A'..='Z').map(String::from).collect();
@@ -138,6 +162,48 @@ fn deed_rows(rows: &mut Vec<PropRow>, prefix: &str, deeds: &[Deed], offered: &[(
             0,
         ));
     }
+}
+
+fn direct_hotkey_rows(
+    rows: &mut Vec<PropRow>,
+    index: usize,
+    hotkey: &Hotkey,
+    offered: &[(String, Deed)],
+    saved: bool,
+) {
+    let key = |what: &str| format!("hotkey{index}-{what}");
+    // i18n: shown under a hotkey from an old settings file that loads one of the device's own profiles itself
+    rows.push(note_row(&tr(
+        "This hotkey comes from an old settings file. Pressing it still loads a device profile. \
+         To edit the hotkey, remove the device profile action first. You cannot add it back. \
+         You can use a global profile to load a device profile instead.",
+    )));
+    for (place, deed) in hotkey.actions.iter().enumerate() {
+        let words = match offered.iter().find(|(_, known)| known == deed) {
+            Some((name, _)) => name.clone(),
+            None if matches!(deed, Deed::DeviceProfile { .. }) => deed_words(deed),
+            None => trf("{0} (no longer there)", &[&deed_words(deed)]),
+        };
+        // i18n: one action of a hotkey that cannot be changed; {0} is its number, {1} says what it does
+        rows.push(note_row(&trf("Action {0}: {1}", &[&(place + 1), &words])));
+    }
+    let mut test = button_row(&key("test"), &tr("Test: Do What This Hotkey Does"));
+    test.refuse = !saved;
+    rows.push(test);
+    let direct = hotkey
+        .actions
+        .iter()
+        .filter(|deed| matches!(deed, Deed::DeviceProfile { .. }))
+        .count();
+    // i18n: a button under a hotkey from an old settings file; it takes away the hotkey's actions that load a device profile
+    let label = trn(
+        "Remove the Device Profile Action",
+        "Remove the Device Profile Actions",
+        direct,
+        &[],
+    );
+    rows.push(button_row(&key("direct"), &label));
+    rows.push(button_row(&key("remove"), &tr("Remove This Hotkey")));
 }
 
 fn inner(label: &str) -> String {
@@ -325,6 +391,12 @@ fn other_note(device: &coldplate_ipc::SeenDevice) -> String {
             // i18n: coldplatectl highflow-usb --serial NUMBER status is a command.
             tr("Use coldplatectl highflow-usb --serial NUMBER status for a USB reading.")
         }
+        coldplate_proto::ampinel::USB_PRODUCT_ID => {
+            // i18n: coldplatectl ampinel --serial NUMBER status is a command.
+            tr(
+                "Use coldplatectl ampinel --serial NUMBER status for a USB reading. Coldplate cannot read alarms or change protection settings.",
+            )
+        }
         coldplate_proto::poweradjust3::USB_PRODUCT_ID => {
             // i18n: coldplatectl poweradjust3 --serial NUMBER status is a command.
             tr("Use coldplatectl poweradjust3 --serial NUMBER status for a USB reading.")
@@ -393,6 +465,7 @@ pub fn device_key(device: &coldplate_ipc::SeenDevice) -> String {
         device.product,
         coldplate_proto::highflow_usb::USB_PRODUCT_ID
             | coldplate_proto::farbwerk_usb::USB_PRODUCT_ID
+            | coldplate_proto::ampinel::USB_PRODUCT_ID
     ) {
         format!("{:04x}:sn-{}", device.product, device.serial)
     } else {
@@ -407,7 +480,7 @@ pub fn device_places(order: &[String], others: &[String]) -> Vec<i32> {
     let mut places: Vec<i32> = Vec::new();
     for key in order {
         let found = keys.iter().position(|known| known == key).or_else(|| {
-            ["f003", "f00a"].iter().find_map(|model| {
+            ["f003", "f00a", "f015"].iter().find_map(|model| {
                 let current = format!("{model}:sn-{key}");
                 if order.contains(&current) {
                     return None;
@@ -978,6 +1051,11 @@ impl Controller {
         sync(&self.play.profile_rows, rows);
         play.set_active_profile(i32::from(self.play.active_profile));
         play.set_profiles_automatic(profiles.automatic);
+        let notice = self
+            .play
+            .profile_status
+            .and_then(|status| status.notice(self.play.active_profile));
+        play.set_profile_status(notice.unwrap_or_default().into());
 
         let names: Vec<String> = profiles
             .profiles
@@ -1105,17 +1183,18 @@ impl Controller {
                         band,
                         release,
                     } => {
-                        let name = self
-                            .info(value)
-                            // i18n: stands where the value a condition looks at has not been chosen
-                            .map_or_else(|| tr("nothing yet"), |info| info.title.clone());
                         let signs: Vec<&str> =
                             Compare::ALL.iter().map(|test| test.sign()).collect();
                         let sign = Compare::ALL
                             .iter()
                             .position(|known| known == test)
                             .unwrap_or(0);
-                        rules.push(value_row(&key("value"), &inner(&tr("Data source")), &name));
+                        self.automation_source_rows(
+                            &mut rules,
+                            &key("value"),
+                            &inner(&tr("Data source")),
+                            value,
+                        );
                         rules.push(picker_row(
                             &key("test"),
                             // i18n: the label of how a value is compared: greater, less, equal
@@ -1452,6 +1531,7 @@ impl Controller {
                     xt: seen.product == coldplate_proto::aquastream_xt::USB_PRODUCT_ID,
                     flow_meter: seen.product == coldplate_proto::highflow_usb::USB_PRODUCT_ID
                         && coldplate_proto::highflow_usb::is_flow_meter(&seen.name),
+                    ampinel: seen.product == coldplate_proto::ampinel::USB_PRODUCT_ID,
                     poweradjust: seen.product == coldplate_proto::poweradjust3::USB_PRODUCT_ID,
                     leakshield: seen.product == coldplate_proto::leakshield::USB_PRODUCT_ID,
                     usb_problem: seen.hwmon.as_ref().map(|linux| linux.usb_problem.as_str()).unwrap_or_default().into(),
@@ -1631,6 +1711,15 @@ impl Controller {
                 .and_then(|d| self.flow_meter_readings(&d.serial))
                 .unwrap_or_default(),
         );
+        app.set_ampinel_readings(
+            selected
+                .as_ref()
+                .filter(|d| {
+                    d.ampinel && d.usb_problem.is_empty() && self.play.service.monitor.boards
+                })
+                .and_then(|d| self.ampinel_readings(&d.serial))
+                .unwrap_or_default(),
+        );
         app.set_poweradjust_readings(
             selected
                 .as_ref()
@@ -1684,6 +1773,7 @@ impl Controller {
         self.show_quadro_feed(&app);
         let mut rows = Vec::new();
         let mut fans = BTreeMap::<usize, crate::FanReadings>::new();
+        let mut aux = Vec::new();
         let mut live = [false; coldplate_proto::aquaero::OUTPUT_COUNT];
         app.set_monitor_boards(self.play.service.monitor.boards);
         if let Some(device) = selected.as_ref().filter(|device| device.hwmon) {
@@ -1710,7 +1800,14 @@ impl Controller {
                 }
                 let reading = self.reading(&info.id);
                 let value = self.value_text(info, reading).into();
-                if let Some((fan, part)) = slot
+                if device.aquaero && slot.starts_with("aux/") {
+                    aux.push(crate::DeviceReading {
+                        name: info.name.clone().into(),
+                        value,
+                        missing: reading.is_none(),
+                        ..Default::default()
+                    });
+                } else if let Some((fan, part)) = slot
                     .strip_prefix("fan")
                     .and_then(|rest| rest.split_once('/'))
                     && let Ok(number) = fan.parse::<usize>()
@@ -1740,7 +1837,10 @@ impl Controller {
                         _ => {}
                     }
                 } else {
-                    let group = slot.trim_end_matches(|c: char| c.is_ascii_digit());
+                    let group = slot
+                        .split_once('/')
+                        .map_or(slot, |(group, _)| group)
+                        .trim_end_matches(|c: char| c.is_ascii_digit());
                     let heading = if device.aquaero && group != last_group {
                         last_group = group;
                         match group {
@@ -1750,6 +1850,7 @@ impl Controller {
                             "aquabus" => "aquabus".to_owned(),
                             "amplifier" => tr("Fan Amplifiers"),
                             "flow" => tr("Flow"),
+                            "pump" => tr("Aquabus Pumps"),
                             _ => String::new(),
                         }
                     } else {
@@ -1794,6 +1895,7 @@ impl Controller {
         }
         sync(&self.models.other_readings, rows);
         sync(&self.models.other_fans, fans.into_values().collect());
+        sync(&self.models.aquaero_aux, aux);
     }
 
     fn kernel_readings(&self, prefix: &str) -> Vec<crate::DeviceReading> {
@@ -2236,6 +2338,11 @@ impl Controller {
             } else {
                 format!("{} ({})", hotkey.name, hotkey.keys)
             }));
+            if hotkey.loads_device_profile() {
+                let saved = self.play.hotkey_saved(index);
+                direct_hotkey_rows(&mut rows, index, hotkey, &offered, saved);
+                continue;
+            }
             rows.push(text_row(&key("name"), &tr("Name"), &hotkey.name));
             let modifiers = [
                 // i18n: a key held with another key, as a keyboard names it
@@ -2270,10 +2377,9 @@ impl Controller {
                 &hotkey.actions,
                 &offered,
             );
-            rows.push(button_row(
-                &key("test"),
-                &tr("Test: Do What This Hotkey Does"),
-            ));
+            let mut test = button_row(&key("test"), &tr("Test: Do What This Hotkey Does"));
+            test.refuse = !self.play.hotkey_saved(index);
+            rows.push(test);
             rows.push(button_row(&key("remove"), &tr("Remove This Hotkey")));
         }
         rows.push(heading_row(""));
@@ -2316,20 +2422,9 @@ impl Controller {
         }
         let offered = self.deeds_offered(true);
         let hotkeys = &mut self.play.hotkeys;
+        let before = hotkeys.clone();
         if key == "hotkey-add" {
-            let taken: Vec<&str> = hotkeys.iter().map(|hotkey| hotkey.id.as_str()).collect();
-            let id = (1..)
-                .map(|number| format!("hotkey-{number}"))
-                .find(|id| !taken.contains(&id.as_str()))
-                .unwrap_or_else(|| free_id("hotkey", &taken));
-            let number = hotkeys.len() + 1;
-            hotkeys.push(Hotkey {
-                id,
-                // i18n: the name a new hotkey starts with; {0} is a number
-                name: trf("Hotkey {0}", &[&number]),
-                keys: format!("CTRL+ALT+{}", number % 10),
-                actions: Vec::new(),
-            });
+            hotkeys.push(new_hotkey(hotkeys));
         } else {
             let Some((index, what)) = key
                 .strip_prefix("hotkey")
@@ -2341,6 +2436,10 @@ impl Controller {
             let Some(hotkey) = hotkeys.get_mut(index) else {
                 return;
             };
+            let direct = hotkey.loads_device_profile();
+            if direct && !matches!(what, "test" | "remove" | "direct") {
+                return;
+            }
             let (mut held, mut on) = hotkey.parts();
             match what {
                 "name" => {
@@ -2376,6 +2475,11 @@ impl Controller {
                 "remove" => {
                     hotkeys.remove(index);
                 }
+                "direct" if direct => {
+                    hotkey
+                        .actions
+                        .retain(|deed| !matches!(deed, Deed::DeviceProfile { .. }));
+                }
                 _ => {
                     if let Some(modifier) = what
                         .strip_prefix("mod")
@@ -2395,7 +2499,8 @@ impl Controller {
                 }
             }
         }
-        let hotkeys = self.play.hotkeys.clone();
+        coldplate_engine::hotkeys::renew_ids(hotkeys, &before);
+        let hotkeys = hotkeys.clone();
         self.send(Request::SetHotkeys { hotkeys }, Awaiting::Play);
         self.refresh_hotkeys();
     }
@@ -3437,7 +3542,7 @@ impl Controller {
             switch_row(
                 "aquaero",
                 // i18n: a switch on the Service page; aquaero is a device's name, kept as it is
-                &tr("aquaero over USB: its own sensors and fans"),
+                &tr("aquaero over USB: sensors, aquabus pumps, fans and other outputs"),
                 monitor.aquaero,
             ),
             switch_row(
