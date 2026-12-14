@@ -19279,6 +19279,12 @@ msgstr ""
 msgid "{0} · {1}"
 msgstr ""
 
+#. shown under an aquaero fan whose readings match a QUADRO fan; {0} is the QUADRO with its short code, {1} that QUADRO's fan
+#: crates/coldplate-ui/src/controller/quadro/aquabus.rs
+msgctxt "aquabus link"
+msgid "{0} · {1}"
+msgstr ""
+
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "{0} · {1}    Power limits · {2}    Speed limits · {3}    Hold minimum · {4}"
 msgstr ""
@@ -19289,7 +19295,6 @@ msgstr ""
 
 #. where a series of a chart comes from and what it reads: {0} is a log, {1} a value, {2} a stretch of time
 #: crates/coldplate-ui/src/controller/data.rs
-#: crates/coldplate-ui/src/controller/quadro/aquabus.rs
 msgid "{0} · {1} · {2}"
 msgstr ""
 

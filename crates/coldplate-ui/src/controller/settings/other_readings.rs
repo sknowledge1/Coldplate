@@ -168,11 +168,10 @@ impl Controller {
                         let label = trf("Fan {0}", &[&number]);
                         crate::FanReadings {
                             number: number as i32,
-                            name: self
-                                .aquabus_fan_label(device, number, &label)
-                                .unwrap_or_else(|| {
-                                    self.channel_label(&format!("fan{number}"), &label)
-                                })
+                            name: self.channel_label(&format!("fan{number}"), &label).into(),
+                            link: self
+                                .aquabus_fan_link(device, number)
+                                .unwrap_or_default()
                                 .into(),
                             ..Default::default()
                         }

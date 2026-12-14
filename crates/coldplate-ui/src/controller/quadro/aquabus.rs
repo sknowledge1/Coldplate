@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use coldplate_engine::readings::Source;
-use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::i18n::{fill, tr, trc, trf};
 use coldplate_ipc::quadro::aquabus::{self, FanReading, LINK_READINGS, QUADRO_FANS};
 use coldplate_ipc::values;
 use coldplate_proto::devices::AQUAERO_4;
@@ -147,11 +147,10 @@ impl Controller {
         app.set_quadro_aquabus_link(text.into());
     }
 
-    pub(in crate::controller) fn aquabus_fan_label(
+    pub(in crate::controller) fn aquabus_fan_link(
         &self,
         device: &OtherDevice,
         number: usize,
-        label: &str,
     ) -> Option<String> {
         if !device.aquaero {
             return None;
@@ -168,10 +167,9 @@ impl Controller {
             .get(&link.quadro)
             .and_then(|names| names.get(fan - 1).cloned())
             .unwrap_or_else(|| trf("Fan {0}", &[&fan]));
-        Some(trf(
-            "{0} · {1} · {2}",
-            &[&label, &Source::quadro(&link.quadro).name, &name],
-        ))
+        // i18n: shown under an aquaero fan whose readings match a QUADRO fan; {0} is the QUADRO with its short code, {1} that QUADRO's fan
+        let text = trc("aquabus link", "{0} · {1}");
+        Some(fill(&text, &[&Source::quadro(&link.quadro).name, &name]))
     }
 
     pub(in crate::controller) fn aquabus_review_line(&self, quadro: &str) -> Option<String> {
