@@ -494,6 +494,16 @@ export struct D5Setup {
     fan-previous: bool,
     fan-original: bool,
     fan-problem: string,
+    pump-changes: [D5FanChange],
+    pump-previous: bool,
+    pump-original: bool,
+    pump-problem: string,
+    pump-lowest: int,
+    pump-lowest-cause: string,
+    pump-lowest-before: int,
+    pump-lowest-before-cause: string,
+    pump-lower: bool,
+    pump-can-stop: bool,
     saving: bool,
     saved: bool,
     draft: int,
@@ -1074,6 +1084,9 @@ export global App {
     in property <bool> can-edit-d5-fan;
     callback edit-d5-fan(string, int);
     callback save-d5-fan(bool);
+    in property <bool> can-edit-d5-pump;
+    callback edit-d5-pump(string, int);
+    callback save-d5-pump(bool);
     in property <bool> can-light-d5;
     callback edit-d5-light(string, string);
     callback save-d5-light();

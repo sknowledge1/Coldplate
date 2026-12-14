@@ -2234,6 +2234,9 @@ impl Device {
         | Request::SetD5NextFan {
             ref serial, query, ..
         }
+        | Request::SetD5NextPump {
+            ref serial, query, ..
+        }
         | Request::CalibrateD5Next {
             ref serial, query, ..
         }
@@ -2252,6 +2255,8 @@ impl Device {
                 self.change_pump(coldplate_ipc::d5next::Edit::Lighting(edit))
             } else if let Request::SetD5NextFan { edit, .. } = request {
                 self.change_pump(coldplate_ipc::d5next::Edit::Fan(edit))
+            } else if let Request::SetD5NextPump { edit, .. } = request {
+                self.change_pump(coldplate_ipc::d5next::Edit::Pump(edit))
             } else {
                 Ok(self.pump.clone())
             };

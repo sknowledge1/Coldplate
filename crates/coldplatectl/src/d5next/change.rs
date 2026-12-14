@@ -465,6 +465,7 @@ pub(super) fn change(serial: Option<&str>, command: Command) -> CommandResult {
             let fingerprint = format!("fan:{}", coldplate_ipc::hex::encode(next.as_report()));
             (fingerprint, "fan previous")
         }
+        Edit::Pump(_) => unreachable!(),
     };
     let fingerprint = if restoring {
         format!("restore:{fingerprint}")

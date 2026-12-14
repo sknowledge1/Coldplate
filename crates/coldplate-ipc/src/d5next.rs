@@ -1,13 +1,13 @@
 pub mod backup;
 
 use coldplate_proto::d5next::{
-    ALARM_LIMIT_HIGHEST, FanField, SETTINGS_REPORT_LEN, Settings, Status,
+    ALARM_LIMIT_HIGHEST, Channel, FanField, Lowest, SETTINGS_REPORT_LEN, Settings, Status,
 };
 use coldplate_proto::octo::Hsv;
 use coldplate_proto::versions::FIRST_RUNNING;
 use serde::{Deserialize, Serialize};
 
-use crate::i18n::tr;
+use crate::i18n::{tr, trf};
 use crate::{Request, SettingChange, hex};
 
 pub const ALARM_LIMIT_MARGIN: i16 = 200;
@@ -39,6 +39,13 @@ pub struct FanEdit {
     pub read: u32,
     pub changes: Vec<SettingChange>,
     pub confirm_fan: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PumpEdit {
+    pub read: u32,
+    pub changes: Vec<SettingChange>,
+    pub confirm_pump: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,6 +110,7 @@ pub enum Edit {
     Calibration(Calibration),
     AlarmLimit(AlarmLimit),
     Fan(FanEdit),
+    Pump(PumpEdit),
 }
 
 impl Edit {
@@ -112,6 +120,7 @@ impl Edit {
             Self::AlarmLimit(edit) => edit.read,
             Self::Lighting(edit) => edit.read,
             Self::Fan(edit) => edit.read,
+            Self::Pump(edit) => edit.read,
         }
     }
 
@@ -137,6 +146,11 @@ impl Edit {
                 query,
                 edit,
             },
+            Self::Pump(edit) => Request::SetD5NextPump {
+                serial,
+                query,
+                edit,
+            },
         }
     }
 
@@ -147,20 +161,42 @@ impl Edit {
             Self::Lighting(edit) => snapshot.lighting(edit.lighting),
             Self::Fan(edit) if edit.confirm_fan => snapshot.fan(&edit.changes),
             Self::Fan(_) => Err(tr("Confirm that the D5 NEXT connector drives only a fan.")),
+            Self::Pump(edit) if edit.confirm_pump => snapshot.pump(&edit.changes),
+            Self::Pump(_) => Err(tr(
+                "Confirm the pump change and the lowest output it allows.",
+            )),
         }
     }
 }
 
 pub fn fan_changes(before: &Settings, after: &Settings) -> Vec<SettingChange> {
+    control_changes(Channel::Fan, before, after)
+}
+
+pub fn pump_changes(before: &Settings, after: &Settings) -> Vec<SettingChange> {
+    control_changes(Channel::Pump, before, after)
+}
+
+fn control_changes(channel: Channel, before: &Settings, after: &Settings) -> Vec<SettingChange> {
     FanField::all()
         .filter_map(|field| {
-            let value = field.get(after);
-            (field.get(before) != value).then(|| SettingChange {
+            let value = field.get_on(channel, after);
+            (field.get_on(channel, before) != value).then(|| SettingChange {
                 name: field.name(),
                 value,
             })
         })
         .collect()
+}
+
+pub fn lowest_cause(cause: Lowest) -> String {
+    match cause {
+        Lowest::Preset => tr("power preset"),
+        // i18n: {0} is the number of a curve point, 1 to 16
+        Lowest::Point(point) => trf("curve point {0}", &[&point.number()]),
+        Lowest::Fallback => tr("fallback power"),
+        Lowest::Minimum => tr("minimum power"),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -185,6 +221,10 @@ pub struct Snapshot {
     pub previous_fan: Vec<SettingChange>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub original_fan: Vec<SettingChange>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub previous_pump: Vec<SettingChange>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub original_pump: Vec<SettingChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_lighting: Option<Lighting>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -205,6 +245,8 @@ impl Snapshot {
             original_alarm_limit: None,
             previous_fan: Vec::new(),
             original_fan: Vec::new(),
+            previous_pump: Vec::new(),
+            original_pump: Vec::new(),
             previous_lighting: None,
             original_lighting: None,
         }
@@ -229,23 +271,37 @@ impl Snapshot {
     }
 
     pub fn fan(&self, changes: &[SettingChange]) -> Result<Settings, String> {
+        self.control(Channel::Fan, changes)
+    }
+
+    pub fn pump(&self, changes: &[SettingChange]) -> Result<Settings, String> {
+        self.control(Channel::Pump, changes)
+    }
+
+    fn control(&self, channel: Channel, changes: &[SettingChange]) -> Result<Settings, String> {
         let mut settings = self.running()?;
         self.check_coolant(&settings)?;
-        settings.check_fan()?;
+        settings.check_control(channel)?;
         let mut seen = std::collections::HashSet::new();
         let mut changed = false;
         for change in changes {
-            let field = FanField::named(&change.name)?;
+            let field = FanField::named_on(channel, &change.name)?;
             if !seen.insert(field) {
-                return Err(tr("A D5 NEXT fan setting appears twice."));
+                return Err(match channel {
+                    Channel::Fan => tr("A D5 NEXT fan setting appears twice."),
+                    Channel::Pump => tr("A D5 NEXT pump setting appears twice."),
+                });
             }
-            changed |= field.get(&settings) != change.value;
-            settings.set_fan(field, change.value)?;
+            changed |= field.get_on(channel, &settings) != change.value;
+            settings.set_control(channel, field, change.value)?;
         }
         if !changed {
-            return Err(tr("The D5 NEXT fan already has these settings."));
+            return Err(match channel {
+                Channel::Fan => tr("The D5 NEXT fan already has these settings."),
+                Channel::Pump => tr("The D5 NEXT pump already has these settings."),
+            });
         }
-        settings.check_fan()?;
+        settings.check_control(channel)?;
         Ok(settings)
     }
 
@@ -438,6 +494,96 @@ mod tests {
         state.alarms = None;
         state.coolant = None;
         assert!(state.fan(&undo).is_err());
+    }
+
+    #[test]
+    fn pump_writes_require_confirmation_safe_state_and_reversible_settings() {
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        bytes[0x3b..0x3d].copy_from_slice(&10000_u16.to_be_bytes());
+        bytes[0x32..0x34].copy_from_slice(&10000_u16.to_be_bytes());
+        bytes[0x97..0x99].copy_from_slice(&6000_u16.to_be_bytes());
+        for i in 0..16 {
+            let at = 0xab + 2 * i;
+            bytes[at..at + 2].copy_from_slice(&(2000 + 100 * i as u16).to_be_bytes());
+        }
+        bytes[0x99..0x9b].copy_from_slice(&9_u16.to_be_bytes());
+        seal_report(&mut bytes);
+        let before = Settings::from_report(&bytes).unwrap();
+        let mut state = Snapshot::new(
+            &Status {
+                firmware: 1019,
+                coolant_centidegrees: Some(3000),
+                alarm_word: Some(0),
+                ..Default::default()
+            },
+            &before,
+        );
+        let change = |name: &str, value| SettingChange {
+            name: name.to_owned(),
+            value,
+        };
+        let edit = |confirm_pump| {
+            Edit::Pump(PumpEdit {
+                read: 1,
+                confirm_pump,
+                changes: vec![change("minimum-power", 3500), change("power", 4700)],
+            })
+        };
+        assert!(edit(false).apply(&state).is_err());
+        assert!(matches!(
+            edit(true).request("x".into(), 2),
+            Request::SetD5NextPump { query: 2, .. }
+        ));
+        for changes in [
+            vec![],
+            vec![change("power", 6000)],
+            vec![change("mode", 3)],
+            vec![change("fan.power", 3200)],
+            vec![change("source", 0)],
+            vec![change("curve17.power", 42)],
+            vec![change("power", 10001)],
+            vec![change("fallback-power", -1)],
+            vec![change("target-temperature", 15001)],
+            vec![change("mode", 1)],
+            vec![change("mode", 2)],
+            vec![change("power", 1), change("power", 2)],
+            vec![change("minimum-power", 6000), change("maximum-power", 5500)],
+        ] {
+            assert!(state.pump(&changes).is_err(), "{changes:?}");
+        }
+        let after = edit(true).apply(&state).unwrap();
+        assert_eq!(fan_changes(&before, &after), vec![]);
+        assert_eq!(
+            pump_changes(&before, &after),
+            vec![change("power", 4700), change("minimum-power", 3500)]
+        );
+        let mut expected = bytes;
+        expected[0x39..0x3b].copy_from_slice(&3500_u16.to_be_bytes());
+        expected[0x97..0x99].copy_from_slice(&4700_u16.to_be_bytes());
+        seal_report(&mut expected);
+        assert_eq!(after.as_report(), expected);
+        state.settings = hex::encode(after.as_report());
+        let undo = pump_changes(&after, &before);
+        assert_eq!(state.pump(&undo), Ok(before));
+        assert_eq!(pump_changes(&after, &state.fan(&undo).unwrap()), vec![]);
+        state.alarms = Some(1);
+        assert!(state.pump(&undo).is_err());
+        state.alarms = Some(0);
+        state.coolant = None;
+        assert!(state.pump(&undo).is_err());
+        state.coolant = Some(3000);
+        bytes[0x99..0x9b].copy_from_slice(&0_u16.to_be_bytes());
+        bytes[0xab..0xad].copy_from_slice(&3600_u16.to_be_bytes());
+        seal_report(&mut bytes);
+        state.settings = hex::encode(&bytes);
+        assert!(state.pump(&[change("mode", 1)]).is_ok());
+        assert!(state.pump(&[change("mode", 2)]).is_err());
+        assert!(
+            state
+                .pump(&[change("mode", 2), change("curve1.temperature", 1900)])
+                .is_ok()
+        );
     }
 
     #[test]

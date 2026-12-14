@@ -6,11 +6,11 @@ use std::time::Duration;
 
 use coldplate_device::d5next::D5Next;
 use coldplate_device::hidraw::{self, Found};
-use coldplate_ipc::d5next::{Edit, Lighting, Snapshot, fan_changes};
+use coldplate_ipc::d5next::{Edit, Lighting, Snapshot, fan_changes, pump_changes};
 use coldplate_ipc::i18n::{tr, tr_later, trf};
 use coldplate_ipc::{Event, HostSensorInfo, Unit};
 use coldplate_proto::d5next::{
-    FanField, SOFTWARE_SENSOR_COUNT, STATUS_REPORT_ID, Settings, Status, USB_PRODUCT_ID,
+    Channel, FanField, SOFTWARE_SENSOR_COUNT, STATUS_REPORT_ID, Settings, Status, USB_PRODUCT_ID,
 };
 
 use crate::readings::{Slot, Source, SpeedInput};
@@ -332,15 +332,25 @@ enum Group {
     Calibration,
     AlarmLimit,
     Fan,
+    Pump,
     Lighting,
 }
 
 impl Group {
+    const ALL: [Self; 5] = [
+        Self::Calibration,
+        Self::AlarmLimit,
+        Self::Fan,
+        Self::Pump,
+        Self::Lighting,
+    ];
+
     fn stem(self) -> &'static str {
         match self {
             Self::Calibration => "last",
             Self::AlarmLimit => "alarm",
             Self::Fan => "fan",
+            Self::Pump => "pump",
             Self::Lighting => "lighting",
         }
     }
@@ -359,11 +369,16 @@ impl Group {
                     *to = to.restoring_alarm_limit(limit).ok()?;
                 }
             }
-            Self::Fan => {
+            Self::Fan | Self::Pump => {
+                let channel = if self == Self::Fan {
+                    Channel::Fan
+                } else {
+                    Channel::Pump
+                };
                 for field in FanField::all() {
-                    let value = field.get(from);
-                    if field.get(to) != value {
-                        to.set_fan(field, value).ok()?;
+                    let value = field.get_on(channel, from);
+                    if field.get_on(channel, to) != value {
+                        to.set_control(channel, field, value).ok()?;
                     }
                 }
             }
@@ -382,12 +397,7 @@ fn previous(bytes: &[u8], current: &Settings, group: Group) -> Option<Settings> 
     if before == after || check != after {
         return None;
     }
-    for other in [
-        Group::Calibration,
-        Group::AlarmLimit,
-        Group::Fan,
-        Group::Lighting,
-    ] {
+    for other in Group::ALL {
         if other != group {
             other.copy(current, &mut check)?;
         }
@@ -412,6 +422,9 @@ fn recall(dir: &Path, current: &Settings, snapshot: &mut Snapshot) {
     if let Some(old) = undo(Group::Fan) {
         snapshot.previous_fan = fan_changes(current, &old);
     }
+    if let Some(old) = undo(Group::Pump) {
+        snapshot.previous_pump = pump_changes(current, &old);
+    }
     if let Some(old) = undo(Group::Lighting) {
         snapshot.previous_lighting = Lighting::recovery(current, &old);
     }
@@ -423,6 +436,7 @@ fn recall(dir: &Path, current: &Settings, snapshot: &mut Snapshot) {
         let limit = old.alarm_coolant_limit_centidegrees();
         snapshot.original_alarm_limit = current.restoring_alarm_limit(limit).ok().map(|_| limit);
         snapshot.original_fan = fan_changes(current, &old);
+        snapshot.original_pump = pump_changes(current, &old);
         snapshot.original_lighting = Lighting::recovery(current, &old);
     }
 }
@@ -474,6 +488,7 @@ fn run(
             Edit::Calibration(_) => Group::Calibration,
             Edit::AlarmLimit(_) => Group::AlarmLimit,
             Edit::Fan(_) => Group::Fan,
+            Edit::Pump(_) => Group::Pump,
             Edit::Lighting(_) => Group::Lighting,
         };
         let unsure: fn() -> String = if group == Group::AlarmLimit {
@@ -682,6 +697,95 @@ mod tests {
         assert_eq!(previous(&pair, &after, Group::Calibration), None);
         seal_report(&mut pair[..SETTINGS_REPORT_LEN]);
         assert_eq!(previous(&pair, &after, Group::Calibration), None);
+    }
+
+    #[test]
+    fn pump_undo_restores_its_own_bytes_and_stays_apart_from_the_fan() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("demo");
+        fs::create_dir(&dir).unwrap();
+        let mut report = [0; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[0x32..0x34].copy_from_slice(&10000_u16.to_be_bytes());
+        report[0x3b..0x3d].copy_from_slice(&10000_u16.to_be_bytes());
+        report[0x97..0x99].copy_from_slice(&6000_u16.to_be_bytes());
+        seal_report(&mut report);
+        let first = Settings::from_report(&report).unwrap();
+        let mut pumped = first.clone();
+        pumped
+            .set_control(Channel::Pump, FanField::Power, 4500)
+            .unwrap();
+        pumped
+            .set_control(Channel::Pump, FanField::Fallback, 2500)
+            .unwrap();
+        let pending = dir.join("pump.pending");
+        keep(root.path(), "demo", Group::Pump, &pending, &first, &pumped).unwrap();
+        fs::rename(&pending, dir.join("pump.bin")).unwrap();
+        let mut fanned = pumped.clone();
+        fanned.set_fan(FanField::Power, 5150).unwrap();
+        let fan_pending = dir.join("fan.pending");
+        keep(
+            root.path(),
+            "demo",
+            Group::Fan,
+            &fan_pending,
+            &pumped,
+            &fanned,
+        )
+        .unwrap();
+        let recalled = |current: &Settings| {
+            let mut snapshot = Snapshot::new(&Status::default(), current);
+            snapshot.firmware = 1019;
+            snapshot.alarms = Some(0);
+            snapshot.coolant = Some(3000);
+            recall(&dir, current, &mut snapshot);
+            snapshot
+        };
+        let state = recalled(&fanned);
+        assert_eq!(
+            state.previous_pump,
+            coldplate_ipc::d5next::pump_changes(&fanned, &first)
+        );
+        assert_eq!(state.previous_fan, fan_changes(&fanned, &pumped));
+        assert_eq!(state.original_pump, state.previous_pump);
+        let mut back = state.pump(&state.previous_pump).unwrap();
+        assert_eq!(back.as_report()[..0x41], first.as_report()[..0x41]);
+        assert_eq!(back.as_report()[0x96..807], first.as_report()[0x96..807]);
+        back.set_fan(FanField::Power, 0).unwrap();
+        assert_eq!(back, first);
+        let fan_back = state.fan(&state.previous_fan).unwrap();
+        assert_eq!(fan_back, pumped);
+        let unpumped = state.pump(&state.previous_pump).unwrap();
+        let after_undo = recalled(&unpumped);
+        assert_eq!(after_undo.previous_fan, fan_changes(&unpumped, &first));
+        assert!(after_undo.previous_pump.is_empty());
+        assert_eq!(
+            previous(
+                &fs::read(dir.join("pump.bin")).unwrap(),
+                &fanned,
+                Group::Fan
+            ),
+            None
+        );
+        assert_eq!(
+            previous(
+                &fs::read(dir.join("pump.bin")).unwrap(),
+                &fanned,
+                Group::Pump
+            ),
+            Some(first)
+        );
+        let mut moved = fanned.as_report().to_vec();
+        moved[0x99] ^= 1;
+        seal_report(&mut moved);
+        assert_eq!(
+            previous(
+                &fs::read(dir.join("pump.bin")).unwrap(),
+                &Settings::from_report(&moved).unwrap(),
+                Group::Pump
+            ),
+            None
+        );
     }
 
     #[test]

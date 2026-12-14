@@ -84,7 +84,7 @@ impl Device {
         &mut self,
         edit: coldplate_ipc::d5next::Edit,
     ) -> Result<coldplate_ipc::d5next::Snapshot, String> {
-        use coldplate_ipc::d5next::{Edit, Lighting, fan_changes};
+        use coldplate_ipc::d5next::{Edit, Lighting, fan_changes, pump_changes};
         if self.pump_read != Some(edit.read()) {
             return Err(tr("Read the D5 NEXT settings again."));
         }
@@ -122,6 +122,12 @@ impl Device {
                     self.pump.original_fan = fan_changes(&next, &original);
                 }
             }
+            Edit::Pump(_) => {
+                self.pump.previous_pump = pump_changes(&next, &before);
+                if let Some(original) = demo_pump_settings().current() {
+                    self.pump.original_pump = pump_changes(&next, &original);
+                }
+            }
         }
         self.pump.settings = coldplate_ipc::hex::encode(next.as_report());
         Ok(self.pump.clone())
@@ -142,6 +148,14 @@ impl Device {
                 pump.fan.rpm = output / 5;
                 pump.fan.current_milliamps = output / 33;
                 pump.fan.power_centiwatts = output / 28;
+            }
+            let control = settings.control(Channel::Pump);
+            if control.mode == Mode::PowerPreset {
+                let output = control.power_centipercent;
+                pump.pump.power_centipercent = output;
+                pump.pump.rpm = (u32::from(output) * 47 / 100) as u16;
+                pump.pump.current_milliamps = output / 10;
+                pump.pump.power_centiwatts = (u32::from(output) * 2 / 17) as u16;
             }
         }
         pump
