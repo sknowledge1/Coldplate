@@ -9,14 +9,19 @@ another rule fights the task, say so and ask before breaking it.
 
 ## Devices
 
-- Write to a real device only when asked. Before any write, save a
-  baseline in `internal_use/`; afterwards restore it byte for byte.
-- Never run a firmware update or a factory reset.
-- Alarms only on an output nothing depends on. Stop if an alarm changes an
-  output.
+- Never run a firmware update.
+- Check the owner's standing permission in the main checkout's private
+  `internal_use/memory/rules.md`. It overrides default test limits here
+  and in the guides only for the devices and actions it covers.
 - Stop only a process you started, never one found by its name. A service
   may already be running, and the fans may depend on it.
 - Try the window with `--demo`. It uses a made-up device.
+
+### Default test limits
+
+- Write only when asked. Do not run a factory reset.
+- Save a baseline in `internal_use/` and restore it byte for byte.
+- Use only unused outputs. Stop if an alarm changes an output.
 
 ## Read first
 
@@ -37,8 +42,7 @@ From a worktree it is in the main checkout, the first path
 
 ## The whole change
 
-A change often works where it was tried and is missing elsewhere. Before
-calling one done, say which of these it touched.
+Check the affected paths and report which ones changed.
 
 | Where | Ask |
 |---|---|
@@ -66,18 +70,17 @@ calling one done, say which of these it touched.
 - No comments, except `// i18n:` notes for translators and `// SAFETY:`
   notes. Command help is written as clap attributes.
   `tools/lint-comments.py` refuses the rest.
-- Tests only for what is written to the device, recorded protocol bytes,
-  and the pump and restart safety rules. Fuzz targets in `fuzz/` may check
+- Follow the test rules in CONTRIBUTING.md. Fuzz targets in `fuzz/` may check
   that a parser, and what runs unasked on what it read, never panics. They
   run by hand with nightly, not in CI.
 - Mark every new text the window shows for translation
   ([docs/translating.md](docs/translating.md)). Add no translation with a
   feature: leave `lang/<code>/` alone until the pass before a release.
-- After a change to the window, take a `--snapshot` of the changed page,
-  light and dark, and look at both.
+- When a change can affect what the window shows, inspect light and dark
+  `--demo` snapshots of each affected page. Check behaviour for other changes.
 - Cargo runs in the dev container: `tools/dev cargo …`.
-- While working, run `tools/check-changed.py`. Before a push or a package
-  build, run the full suite from CONTRIBUTING.md.
+- Use the checks in CONTRIBUTING.md. Integrate any needed base changes
+  before final checks. Give one contributor the shared files in a batch.
 
 ## Words
 
