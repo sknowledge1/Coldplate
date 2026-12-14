@@ -484,12 +484,14 @@ impl Pacing {
     ) -> io::Result<T> {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         let (next, clock) = &mut *state;
-        let mut tried = false;
+        let mut first: Option<io::Error> = None;
         loop {
             if let Some(wait) = next.checked_duration_since(Instant::now()) {
                 thread::sleep(wait);
             }
-            clock.begin(self.device, &self.path, self.limits)?;
+            if let Err(error) = clock.begin(self.device, &self.path, self.limits) {
+                return Err(first.unwrap_or(error));
+            }
             let result =
                 operation(&mut || clock.again_if_paused(self.device, &self.path, self.limits));
             clock.end();
@@ -500,7 +502,8 @@ impl Pacing {
             };
             *next = Instant::now() + pause;
             match result {
-                Err(error) if !tried && retry(&error) => tried = true,
+                Err(error) if first.is_none() && retry(&error) => first = Some(error),
+                Err(error) if clock::sent_nothing(&error) => return Err(first.unwrap_or(error)),
                 result => return result,
             }
         }

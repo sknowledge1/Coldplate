@@ -91,42 +91,23 @@ socket. Other controllers and subscriptions stay available.
 ## Writes to the device
 
 [Hidraw](../crates/coldplate-device/src/hidraw.rs) spaces control reports
-per handle and across programs. Status and bulk transfers have separate timing.
+per handle and across programs. Status and bulk transfers have separate
+timing.
 
-The shared clock is the device file's modification time. Each feature
-read, feature write and output report stamps it before and after. In
-between it holds one of four gates: an open file description lock whose
-random length names the holder. A handle that takes a gate and finds
-another held lets go and waits. After its end stamp, a live holder keeps
-a lock named after that stamp. The lock goes at its next end stamp, a
-request that fails unsent, close or death. A handle waits until 210 ms after such a
-stamp; 10 ms covers coarse timestamps. A stamp under 6.2 s old without
-that lock may start an unfinished request, so the handle waits 210 ms
-from taking its gate. After its own stamp, its own timer is enough, or
-220 ms while another waits, so that one goes first. With three or more
-handles the order is not set, and a wait can reach the limit. Nobody
-holds a gate while sleeping.
+The shared clock is the device file's modification time in devtmpfs.
+Each control report stamps it before and after, holding one of four
+gates, open file description locks named by a random length. A live
+holder marks its end stamp with a lock. The next handle waits until
+210 ms after a marked stamp. After an unmarked stamp under 6.2 s old, it
+waits 210 ms from its own turn. One holder keeping a gate for 6 s is
+stuck and passed over. A request fails unsent when every held gate is
+stuck, no gate is free within 7 s, or the clock fails. The service does
+not count such a refresh as failed.
 
-The stamp lives in devtmpfs, so it outlasts a crashed program, and every
-package sees it. A crash releases the gate; a stopped program may keep
-it. No request lasts past the kernel's 5 s control timeout. So a gate
-one holder keeps for 6 s after a handle first saw it is stuck. A handle
-watches all gates at once and remembers each stuck holder, so stuck
-gates cost it 6 s once. A new holder on that gate is waited for again.
-A request fails unsent at once when every held gate is stuck. It also
-fails unsent when no gate is free within 7 s. A handle that
-paused 1 s between taking its gate and sending takes its turn again.
-
-A handle that may write reopens the clock through `/proc/self/fd` when
-it opens; a read-only one at its first control request. Stamping needs
-write access, which the udev rule gives. Without it or `/proc`, a handle
-keeps only its own 200 ms and says so once on standard error. So does a
-handle whose first stamp is refused for permission or a read-only file
-system. Any
-other clock error fails that request unsent. The service does not count
-a refresh the clock refused as a failed one. A wall clock step forward
-can shorten one gap. The 1 s pause after a refused QUADRO read stays per
-handle.
+Stamping needs write access to the device file. Without it, without
+`/proc`, or while stamps are refused, a handle keeps its own 200 ms and
+warns once. Other programs then cannot see its requests. This happens
+while the login session is inactive: logind removes the udev access.
 
 | Operation | Interval or retry |
 |---|---|
@@ -148,10 +129,9 @@ names each listed write once; `tools/lint-writes.py` keeps the two in step.
 
 ### Who may write when
 
-The write lock and the reservation keep writers apart. A crash releases
-both. Neither waits: a conflict fails busy. The shared clock's gates,
-under [Writes to the device](#writes-to-the-device), are separate and
-wait.
+Two kernel locks on the device file keep writers apart. A crash
+releases both. Neither ever waits: a conflict fails busy. The shared
+clock's gates are separate and wait.
 
 | Lock | Holder | Effect |
 |---|---|---|

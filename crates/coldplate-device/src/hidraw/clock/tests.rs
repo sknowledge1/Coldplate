@@ -576,30 +576,77 @@ fn a_handle_that_cannot_reopen_the_device_file_keeps_its_own_spacing() {
     assert!(second - first >= CONTROL_SPACING, "{:?}", second - first);
 }
 
+fn sent_holding(device: &Hidraw, other: &File) -> (Instant, bool) {
+    let mut sent = None;
+    let mut held = false;
+    let _ = device.set_feature_report_once(&[3, 0], || {
+        sent = Some(Instant::now());
+        held = gates().any(|gate| holder_of(other, gate).unwrap().is_some());
+        Ok(())
+    });
+    (sent.unwrap(), held)
+}
+
+fn warnings(device: &Hidraw) -> usize {
+    device.pacing.state.lock().unwrap().1.state.warnings
+}
+
 #[test]
-fn a_handle_whose_first_stamp_is_refused_keeps_its_own_spacing() {
-    for code in [libc::EPERM, libc::EACCES, libc::EROFS] {
-        let path = stand_in(&format!("first-stamp-{code}"));
+fn a_refused_stamp_sends_on_the_handles_own_timer_and_keeps_its_turn() {
+    for (code, stamped_before) in [
+        (libc::EPERM, false),
+        (libc::EACCES, false),
+        (libc::EROFS, false),
+        (libc::EACCES, true),
+    ] {
+        let path = stand_in(&format!("stamp-refused-{code}-{stamped_before}"));
         let device = open(&path);
-        device.pacing.state.lock().unwrap().1.state.refused = Some(code);
-        let first = started(&device);
-        let second = started(&device);
-        assert!(second - first >= CONTROL_SPACING, "{:?}", second - first);
         let other = other_program(&path);
+        if stamped_before {
+            started(&device);
+        }
+        device.pacing.state.lock().unwrap().1.state.refused = Some(code);
+        let (first, first_held) = sent_holding(&device, &other);
+        let (second, second_held) = sent_holding(&device, &other);
+        assert!(first_held && second_held, "{code}");
+        assert!(second - first >= CONTROL_SPACING, "{:?}", second - first);
+        assert_eq!(warnings(&device), 1);
         for gate in gates() {
             assert!(holder_of(&other, gate).unwrap().is_none());
         }
         let state = device.pacing.state.lock().unwrap();
-        assert!(matches!(state.1.shared, Shared::Off));
+        assert!(matches!(state.1.shared, Shared::On(_)));
     }
 }
 
 #[test]
-fn a_refused_stamp_after_an_earlier_one_fails_that_request_unsent() {
-    let path = stand_in("later-stamp");
+fn a_handle_stamps_again_once_its_access_returns() {
+    let path = stand_in("access-returns");
     let device = open(&path);
     started(&device);
-    device.pacing.state.lock().unwrap().1.state.refused = Some(libc::EPERM);
+    device.pacing.state.lock().unwrap().1.state.refused = Some(libc::EACCES);
+    started(&device);
+    device.pacing.state.lock().unwrap().1.state.refused = None;
+    let other = other_program(&path);
+    let before = stamp_of(&other).unwrap();
+    let mut stamped = false;
+    let _ = device.set_feature_report_once(&[3, 0], || {
+        stamped = stamp_of(&other).unwrap() > before;
+        Ok(())
+    });
+    let sent = Instant::now();
+    let next = read(&open(&path));
+    assert!(stamped);
+    assert!(next - sent >= CONTROL_SPACING, "{:?}", next - sent);
+    assert_eq!(warnings(&device), 1);
+}
+
+#[test]
+fn a_stamp_refused_for_another_reason_fails_that_request_unsent() {
+    let path = stand_in("stamp-failed");
+    let device = open(&path);
+    started(&device);
+    device.pacing.state.lock().unwrap().1.state.refused = Some(libc::EIO);
     let refused = sent(&device).unwrap_err();
     assert!(sent_nothing(&refused));
     let other = other_program(&path);
@@ -608,6 +655,42 @@ fn a_refused_stamp_after_an_earlier_one_fails_that_request_unsent() {
     }
     let state = device.pacing.state.lock().unwrap();
     assert!(matches!(state.1.shared, Shared::On(_)));
+}
+
+#[test]
+fn a_retry_that_sends_nothing_after_a_sent_attempt_keeps_the_sent_error() {
+    let path = stand_in("retry-after-sent");
+    let device = with_limits(&path, Duration::from_secs(60), Duration::from_millis(300));
+    let mut holders = Vec::new();
+    let mut attempts = 0;
+    let refused: io::Result<()> = device.pacing.run(super::super::write_refused, |_| {
+        attempts += 1;
+        holders = gates()
+            .map(|_| other_program(&path))
+            .zip(gates())
+            .filter_map(|(file, gate)| take(&file, gate, identity()).unwrap().then_some(file))
+            .collect();
+        Err(io::Error::from_raw_os_error(libc::EPIPE))
+    });
+    drop(holders);
+    let refused = refused.unwrap_err();
+    assert_eq!(attempts, 1);
+    assert_eq!(refused.raw_os_error(), Some(libc::EPIPE));
+    assert!(!sent_nothing(&refused));
+
+    let mut attempts = 0;
+    let refused: io::Result<()> = device.pacing.run(super::super::write_refused, |_| {
+        attempts += 1;
+        Err(if attempts == 1 {
+            io::Error::from_raw_os_error(libc::EPIPE)
+        } else {
+            io::Error::new(io::ErrorKind::TimedOut, Unsent("paused too long".into()))
+        })
+    });
+    let refused = refused.unwrap_err();
+    assert_eq!(attempts, 2);
+    assert_eq!(refused.raw_os_error(), Some(libc::EPIPE));
+    assert!(!sent_nothing(&refused));
 }
 
 #[test]

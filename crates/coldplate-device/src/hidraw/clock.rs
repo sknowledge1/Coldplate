@@ -71,7 +71,7 @@ enum Shared {
 #[derive(Default)]
 struct State {
     mine: Option<SystemTime>,
-    stamped: bool,
+    warned: bool,
     done: Option<libc::off_t>,
     gate: Option<(libc::off_t, Instant)>,
     stuck: Vec<Holder>,
@@ -82,6 +82,8 @@ struct State {
     slept: Duration,
     #[cfg(test)]
     refused: Option<i32>,
+    #[cfg(test)]
+    warnings: usize,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -106,30 +108,19 @@ impl Clock {
         let Some(file) = shared.file(device, path) else {
             return Ok(());
         };
-        let stamped = state
+        state
             .begin(file, path, limits)
             .and_then(|()| match state.stamp(file) {
-                Ok(()) => {
-                    state.stamped = true;
-                    Ok(None)
+                Err(error) if denied(&error) => {
+                    state.warn(path, &error);
+                    Ok(())
                 }
-                Err(error) if !state.stamped && denied(&error) => Ok(Some(error)),
-                Err(error) => Err(unshared(path, &error)),
-            });
-        match stamped {
-            Ok(None) => Ok(()),
-            Ok(Some(error)) => {
-                state.gate = None;
-                alone(path, &error);
-                *shared = Shared::Off;
-                Ok(())
-            }
-            Err(error) => {
+                stamped => stamped.map_err(|error| unshared(path, &error)),
+            })
+            .inspect_err(|_| {
                 state.gate = None;
                 let _ = lock(file, libc::F_OFD_SETLK, libc::F_UNLCK, LINE, 0);
-                Err(error)
-            }
-        }
+            })
     }
 
     pub(super) fn again_if_paused(
@@ -252,6 +243,16 @@ impl State {
         leave_line(file, waiting);
         self.gate = Some((gate, taken));
         Ok(())
+    }
+
+    fn warn(&mut self, path: &Path, error: &io::Error) {
+        if !std::mem::replace(&mut self.warned, true) {
+            alone(path, error);
+            #[cfg(test)]
+            {
+                self.warnings += 1;
+            }
+        }
     }
 
     fn stamp(&self, file: &File) -> io::Result<()> {
