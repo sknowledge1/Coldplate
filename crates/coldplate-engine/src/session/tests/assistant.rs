@@ -271,3 +271,208 @@ fn a_remote_profile_cannot_change_a_pump_or_an_alarm_or_keep_the_start_profile()
     assert_eq!(f.session.state.stored.profile, start);
     assert_eq!(fan8_power(&f.port), 2500);
 }
+
+#[test]
+fn an_unsafe_link_keeps_an_input_it_sets_from_a_software_sensor_and_a_strip_override() {
+    let mut f = fixture();
+    f.session.set_mark(Some("demo".into()));
+    let level = InputValue {
+        id: "level".into(),
+        name: "Level".into(),
+        active: true,
+        unit: Unit::Percent,
+        decimals: 0,
+        minimum: 0.0,
+        maximum: 100.0,
+        startup: 40.0,
+        restore: true,
+        controls: vec![InputControl::slider()],
+        icon: String::new(),
+    };
+    handle(
+        &mut f,
+        Request::SetInputs {
+            inputs: vec![level],
+        },
+    );
+    let mut settings = coldplate_ipc::HomeAssistantSwitches {
+        on: true,
+        ..Default::default()
+    };
+    settings.access.control = true;
+    settings.access.inputs.insert("level".into());
+    assert_eq!(
+        handle(&mut f, Request::SetHomeAssistant { settings }).reply,
+        vec![Event::Done]
+    );
+    assert_eq!(feed(&mut f, 1, "input/level").reply, vec![Event::Done]);
+    assert_eq!(feed(&mut f, 2, "input/level").reply, vec![Event::Done]);
+    let strip = FanOverride {
+        linked: true,
+        scale_source: "host/input/level".into(),
+        ..FanOverride::default()
+    };
+    assert_eq!(
+        handle(
+            &mut f,
+            Request::SetStripOverride {
+                strip: 1,
+                settings: strip
+            }
+        )
+        .reply,
+        vec![Event::Done]
+    );
+    let take = |f: &mut Fixture, time| {
+        f.session
+            .sample(time, Some(&status_report()), vec![], Some(&mut f.port))
+            .unwrap();
+        let strip = f.port.overrides.last().map(|sent| sent[8].output_scale);
+        (f.port.sent.last().unwrap()[1], strip)
+    };
+    let percent = Some(SoftwareSensorValue::Percent(4000));
+    assert_eq!(take(&mut f, 1), (percent, Some(400)));
+    assert!(f.session.assistant.problem.is_none());
+
+    let fan = Fan::from_number(8).unwrap();
+    let mut report = f.port.settings.clone();
+    report.set_mode(fan, FanMode::Curve).unwrap();
+    report
+        .set(Setting::Source(fan), SOFTWARE_SOURCE_FIRST)
+        .unwrap();
+    report.set(Setting::MaximumPower(fan), 10000).unwrap();
+    report.set(Setting::FallbackPower(fan), 0).unwrap();
+    f.port.settings = report.clone();
+    f.session.device.as_mut().unwrap().settings = report;
+    assert_eq!(take(&mut f, 2), (None, Some(1000)));
+    assert!(f.session.assistant.problem.is_some());
+}
+
+fn boost_beside_a_remote_level() -> Fixture {
+    let mut f = fixture();
+    f.session.set_mark(Some("demo".into()));
+    let level = InputValue {
+        id: "level".into(),
+        name: "Level".into(),
+        startup: 40.0,
+        ..boost()
+    };
+    handle(
+        &mut f,
+        Request::SetInputs {
+            inputs: vec![level, boost()],
+        },
+    );
+    let mut settings = coldplate_ipc::HomeAssistantSwitches {
+        on: true,
+        ..Default::default()
+    };
+    settings.access.control = true;
+    settings.access.inputs.insert("level".into());
+    assert_eq!(
+        handle(&mut f, Request::SetHomeAssistant { settings }).reply,
+        vec![Event::Done]
+    );
+    assert_eq!(feed(&mut f, 1, "input/level").reply, vec![Event::Done]);
+    link_fan1_to_boost(&mut f);
+    f
+}
+
+fn let_the_level_reach_fan8(f: &mut Fixture) {
+    let fan = Fan::from_number(8).unwrap();
+    let mut report = f.port.settings.clone();
+    report.set_mode(fan, FanMode::Curve).unwrap();
+    report
+        .set(Setting::Source(fan), SOFTWARE_SOURCE_FIRST)
+        .unwrap();
+    report.set(Setting::MaximumPower(fan), 10000).unwrap();
+    report.set(Setting::FallbackPower(fan), 0).unwrap();
+    f.port.settings = report.clone();
+    f.session.device.as_mut().unwrap().settings = report;
+}
+
+#[test]
+fn an_unsafe_link_stops_an_output_action_that_sets_an_input_an_override_follows() {
+    for unsafe_link in [false, true] {
+        let mut f = boost_beside_a_remote_level();
+        let trigger = graph_of(vec![
+            Block::new(2, Kind::Constant { value: 1.0 }, 0.0, 0.0),
+            reading(3, "octo/fan8/speed"),
+        ]);
+        let raise = OutputAction {
+            action: Action::SetInput {
+                input: "boost".into(),
+                value: 50.0,
+                control: String::new(),
+            },
+            active: false,
+            ..shutting_down("Raise", trigger)
+        };
+        assert_eq!(
+            handle(
+                &mut f,
+                Request::SetActions {
+                    actions: vec![raise]
+                }
+            )
+            .reply,
+            vec![Event::Done]
+        );
+        assert_eq!(fan1_offset_sent(&mut f, 1, vec![]), Some(1000));
+        if unsafe_link {
+            let_the_level_reach_fan8(&mut f);
+        }
+        f.session.config.play.actions[0].active = true;
+        let sent: Vec<_> = (2..6)
+            .map(|time| fan1_offset_sent(&mut f, time, vec![]))
+            .collect();
+        assert_eq!(f.session.assistant.problem.is_some(), unsafe_link);
+        let raised = if unsafe_link { 1000 } else { 5000 };
+        assert_eq!(sent, [Some(1000), Some(raised), Some(raised), Some(raised)]);
+    }
+}
+
+#[test]
+fn an_unsafe_link_stops_a_rule_whose_profile_presses_an_input_an_override_follows() {
+    for unsafe_link in [false, true] {
+        let mut f = boost_beside_a_remote_level();
+        let mut profiles = GlobalProfiles::default();
+        profiles.profiles[1].actions = vec![Deed::Press {
+            input: "boost".into(),
+            control: "high".into(),
+        }];
+        profiles.automatic = true;
+        profiles.rules = vec![coldplate_ipc::AutoRule {
+            profile: 2,
+            conditions: vec![coldplate_ipc::RuleCondition::Compare {
+                value: "octo/fan8/speed".into(),
+                test: coldplate_ipc::Compare::Less,
+                than: 0.0,
+                to: 0.0,
+                delay: 0,
+                band: 0.0,
+                release: 0,
+            }],
+        }];
+        assert_eq!(
+            handle(&mut f, Request::SetGlobalProfiles { profiles }).reply,
+            vec![Event::Done]
+        );
+        assert_eq!(fan1_offset_sent(&mut f, 1, vec![]), Some(1000));
+        if unsafe_link {
+            let_the_level_reach_fan8(&mut f);
+        }
+        if let coldplate_ipc::RuleCondition::Compare { test, .. } =
+            &mut f.session.config.play.profiles.rules[0].conditions[0]
+        {
+            *test = coldplate_ipc::Compare::GreaterOrEqual;
+        }
+        let sent: Vec<_> = (2..6)
+            .map(|time| fan1_offset_sent(&mut f, time, vec![]))
+            .collect();
+        assert_eq!(f.session.assistant.problem.is_some(), unsafe_link);
+        let (active, raised) = if unsafe_link { (1, 1000) } else { (2, 5000) };
+        assert_eq!(sent, [Some(1000), Some(raised), Some(raised), Some(raised)]);
+        assert_eq!(f.session.active_profile, active);
+    }
+}

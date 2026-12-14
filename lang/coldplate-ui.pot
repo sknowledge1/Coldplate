@@ -1937,6 +1937,7 @@ msgstr ""
 
 #. a line of the event log; the profile is a global profile, {0} says what went wrong
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/sampling.rs
 msgid "Cannot switch profile: {0}"
 msgstr ""
 
@@ -8995,7 +8996,7 @@ msgid "Output actions that alert (a message, notification, sound, log line, e-ma
 msgstr ""
 
 #. a line of the event log; {0} is a number of seconds
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/sampling.rs
 msgid "Output actions that alert wait {0} s after the service started."
 msgstr ""
 
@@ -12780,7 +12781,7 @@ msgid "The OCTO reports firmware version {0}"
 msgstr ""
 
 #. a line of the event log; {0} is the firmware version the OCTO reports, {1} a version number such as 1017
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/sampling.rs
 msgid "The OCTO reports firmware {0}; Coldplate sends override packets only from firmware {1} on, so none is sent."
 msgstr ""
 

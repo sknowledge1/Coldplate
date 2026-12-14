@@ -415,3 +415,171 @@ fn nothing_is_sent_while_no_software_sensor_has_a_source() {
         .unwrap();
     assert!(f.port.sent.is_empty());
 }
+
+#[test]
+fn a_software_sensor_fed_from_a_virtual_sensor_gets_no_value_while_virtual_sensors_are_off() {
+    let mut f = fixture();
+    let sensor = VirtualSensor {
+        id: "water".into(),
+        name: "Water".into(),
+        active: true,
+        unit: Unit::Celsius,
+        keep: false,
+        graph: graph_of(vec![reading(2, "host/hwmon/cpu/temp1")]),
+    };
+    handle(
+        &mut f,
+        Request::SetVirtualSensors {
+            sensors: vec![sensor],
+        },
+    );
+    feed(&mut f, 1, "virtual/water");
+    let send = |f: &mut Fixture, time: u64| {
+        f.session
+            .sample(
+                time,
+                Some(&status_report()),
+                vec![Some(4550), None, None, None],
+                Some(&mut f.port),
+            )
+            .unwrap();
+        f.port.sent.last().unwrap()[0]
+    };
+    let celsius = Some(SoftwareSensorValue::Temperature(Temperature(4550)));
+    assert_eq!(send(&mut f, 1), celsius);
+    f.session.config.service.modules.virtual_sensors = false;
+    assert_eq!(send(&mut f, 2), None);
+    f.session.config.service.modules.virtual_sensors = true;
+    assert_eq!(send(&mut f, 3), celsius);
+}
+
+#[test]
+fn a_software_sensor_fed_from_an_input_gets_no_value_while_inputs_are_off() {
+    let mut f = fixture();
+    let level = InputValue {
+        id: "level".into(),
+        name: "Level".into(),
+        active: true,
+        unit: Unit::Percent,
+        decimals: 0,
+        minimum: 0.0,
+        maximum: 100.0,
+        startup: 40.0,
+        restore: true,
+        controls: vec![InputControl::slider()],
+        icon: String::new(),
+    };
+    handle(
+        &mut f,
+        Request::SetInputs {
+            inputs: vec![level],
+        },
+    );
+    feed(&mut f, 1, "input/level");
+    let send = |f: &mut Fixture, time: u64| {
+        f.session
+            .sample(
+                time,
+                Some(&status_report()),
+                vec![None; 4],
+                Some(&mut f.port),
+            )
+            .unwrap();
+        f.port.sent.last().unwrap()[0]
+    };
+    let percent = Some(SoftwareSensorValue::Percent(4000));
+    assert_eq!(send(&mut f, 1), percent);
+    f.session.config.service.modules.inputs = false;
+    assert_eq!(send(&mut f, 2), None);
+    f.session.config.service.modules.inputs = true;
+    assert_eq!(send(&mut f, 3), percent);
+}
+
+#[test]
+fn a_failed_software_sensor_packet_ends_the_sample_before_overrides_and_the_start_profile() {
+    let mut f = fixture();
+    f.session.config.play.profiles.profiles[0].actions = vec![device_profile(3)];
+    feed(&mut f, 1, "hwmon/cpu/temp1");
+    f.port.log.clear();
+    f.port.writes.clear();
+    f.port.fail_software_sensors = true;
+    let failed = f.session.sample(
+        1,
+        Some(&status_report()),
+        vec![Some(4000); 4],
+        Some(&mut f.port),
+    );
+    assert_eq!(f.port.writes, []);
+    assert!(failed.is_err());
+    f.port.fail_software_sensors = false;
+    sample_report(&mut f, 2, &status_report());
+    assert_eq!((f.port.sent.len(), f.port.overrides.len()), (1, 1));
+    assert_eq!(f.port.log, ["write settings"]);
+}
+
+#[test]
+fn a_failed_override_packet_ends_the_sample_before_the_start_profile() {
+    let mut f = fixture();
+    f.session.config.play.profiles.profiles[0].actions = vec![device_profile(3)];
+    let settings = FanOverride {
+        input_offset: 1.5,
+        ..FanOverride::default()
+    };
+    handle(&mut f, Request::SetOverride { fan: 8, settings });
+    f.port.log.clear();
+    f.port.writes.clear();
+    f.port.fail_overrides = true;
+    let failed = f.session.sample(
+        1,
+        Some(&status_report()),
+        vec![Some(4000); 4],
+        Some(&mut f.port),
+    );
+    assert_eq!(f.port.writes, []);
+    assert!(failed.is_err());
+    f.port.fail_overrides = false;
+    sample_report(&mut f, 2, &status_report());
+    assert_eq!(f.port.overrides.last().unwrap()[7].input_offset, 150);
+    assert_eq!(f.port.log, ["write settings"]);
+}
+
+#[test]
+fn the_status_watch_writes_before_the_software_sensor_packet_of_its_sample() {
+    let mut f = fan8_alarm_raised_earlier();
+    feed(&mut f, 1, "hwmon/cpu/temp1");
+    let start = f.start;
+    forget_fan8(&mut f, false, start);
+    f.port.writes.clear();
+    sample_report(&mut f, 2, &status_with_alarms(0, 0));
+    assert_eq!(alarm_flags(&f.port), [0x00, 0x80]);
+    assert_eq!(
+        written(&f.port, &["settings", "software sensors"]),
+        ["settings", "software sensors"]
+    );
+}
+
+#[test]
+fn the_software_sensor_packet_goes_before_the_override_packet_of_its_sample() {
+    let mut f = fixture();
+    feed(&mut f, 1, "hwmon/cpu/temp1");
+    let settings = FanOverride {
+        input_offset: 1.5,
+        ..FanOverride::default()
+    };
+    handle(&mut f, Request::SetOverride { fan: 8, settings });
+    f.port.writes.clear();
+    sample_report(&mut f, 1, &status_report());
+    assert_eq!(
+        written(&f.port, &["software sensors", "overrides"]),
+        ["software sensors", "overrides"]
+    );
+}
+
+#[test]
+fn the_sample_event_comes_first_also_when_the_sample_loads_a_profile() {
+    let mut f = fixture();
+    f.session.config.play.profiles.profiles[0].actions = vec![device_profile(3)];
+    let events = sample_report(&mut f, 1, &status_report());
+    assert_eq!(f.port.log, ["write settings"]);
+    assert!(matches!(events.first(), Some(Event::Sample(_))));
+}
