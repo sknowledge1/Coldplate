@@ -8,7 +8,7 @@ StartLimitBurst=5
 Type=notify
 NotifyAccess=all
 ExecStart=coldplated run
-WatchdogSec=45
+WatchdogSec=60
 Restart=on-failure
 RestartSec=5
 
