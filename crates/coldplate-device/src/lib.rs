@@ -21,7 +21,6 @@ pub mod usbfs;
 mod tests {
     use std::fs::{self, File};
     use std::path::{Path, PathBuf};
-    use std::time::Duration;
 
     use coldplate_proto::{aquaero as a, highflow as hf, octo as o};
 
@@ -62,13 +61,26 @@ mod tests {
     fn an_aquaero_whose_report_descriptor_cannot_be_checked_is_sent_nothing() {
         let aquaero = sent("aquaero", |path| {
             let mut aquaero = aquaero::Aquaero::open_read_write(path).unwrap();
-            let mut settings = vec![0u8; a::SETTINGS_REPORT_LEN];
-            settings[0] = a::SETTINGS_REPORT_ID;
-            let settings = a::Settings::from_report(&settings).unwrap();
-            assert!(matches!(
-                aquaero.write_settings(&settings, true, Duration::ZERO),
-                Err(aquaero::Error::NotSent(reason)) if matches!(*reason, aquaero::Error::Settings(_))
-            ));
+            let mut report = [0x5a; a::SETTINGS_REPORT_LEN];
+            report[0] = a::SETTINGS_REPORT_ID;
+            report[1..3].copy_from_slice(&a::STRUCTURE_VERSION.to_be_bytes());
+            for offset in [539, 559, 579, 599] {
+                report[offset] = 0;
+            }
+            let before = a::Settings::from_report(&report).unwrap();
+            let status = a::Status {
+                structure: a::STRUCTURE_VERSION,
+                firmware: 2104,
+                hardware: 6000,
+            };
+            let change = aquaero::FanChange::Mode {
+                index: 0,
+                mode: a::OutputMode::Pwm,
+            };
+            let error = aquaero
+                .change_fan(status, &before, change, |_| Ok(()), |_| Ok(()))
+                .unwrap_err();
+            assert!(!error.starts_with(&aquaero::change_unconfirmed()));
         });
         assert!(aquaero.is_empty());
     }

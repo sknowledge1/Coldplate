@@ -85,8 +85,8 @@ Enabling both can start competing services. Copy the unit into
 
 | OCTO choice | Steps |
 |---|---|
-| Replacement | Clear unwanted overrides before disconnecting the old OCTO. Check pump wiring on the replacement. On **Service**, choose **Use This OCTO**. Review the affected outputs. Overrides, sensor values and future profile actions without a serial will follow it. A disabled alarm stays with its original OCTO. Reconnect that unit to recover it. Repeat with the original to go back. |
-| Terminal | Run `coldplatectl octo remember SERIAL` with the replacement connected. Use the confirmation command from the preview, including any settings code. Two units with the same serial cannot be told apart if only one is present. |
+| Replacement | Check pump wiring on the replacement. On **Service**, choose **Use This OCTO**. If the old OCTO is still open, the service first sets its overrides back to neutral. The question names outputs whose reset reaches a pump; such a pump can run slower. It names outputs fed sensor values from here; 15 s later they take their fallback, and 0 stops a pump. Below firmware 1017 the switch resets nothing. **Service** then says whether the old OCTO confirmed the reset. An unconfirmed reset still switches. A disconnected OCTO keeps its overrides until replaced or restarted. Choosing it again puts back the overrides set up in Coldplate. Overrides, sensor values and future profile actions without a serial follow the new OCTO. A disabled alarm stays with its original OCTO. Reconnect that unit to recover it. Repeat with the original to go back. |
+| Terminal | Run `coldplatectl octo remember SERIAL` with the replacement connected and no OCTO open. With an OCTO open, use **Service**. Use the confirmation command from the preview, including any settings code. Two units with the same serial cannot be told apart if only one is present. |
 | Service start | `--octo SERIAL` locks the choice for one run. A conflict with a saved or uniquely known serial pauses OCTO control. Remove the option and choose again. |
 
 ### Restart and recovery
@@ -280,9 +280,9 @@ An unknown firmware can still allow reads.
 | `override --clear-all`, `info` | Require a single OCTO and the service stopped. Overrides need firmware 1017 or later. |
 
 `override --clear-all` resets all fan offsets and fan and strip scales
-together, such as those an OCTO keeps after the service moves to another.
-A protected change blocks it. Check `status` with only the intended OCTO
-connected. The service reapplies its own overrides on startup.
+together. A protected change blocks it. An OCTO unplugged before a switch
+keeps its overrides. Run the command with only that OCTO connected and
+the service stopped. The service reapplies its own overrides on startup.
 
 ### Choosing other devices
 
@@ -308,8 +308,7 @@ Use `highflow-usb` for high flow USB and mps flow,
 | `farbwerk360` | The `first-led` setting starts at 0 here, on QUADRO and on high flow NEXT. The window starts at 1. Outputs here also start at 0. `copy-effect` takes source then destination controller, 1–20. Preview before applying. |
 | farbwerk 360 controllers | `farbwerk360 duplicate-controller 2` and `farbwerk360 remove-controller 7` preview a copy or removal. Add `--apply` to save. Preview `restore FILE` with that unit’s kept copy. `restore FILE --page rgbpx` puts back the next controller a JSON backup of this unit holds. |
 | farbwerk 360 placement | `farbwerk360 --serial NUMBER move-controller 2 --strip 2 --first-led 9` previews controller 2 on RGBpx 3 at LEDs 10–24. Check overlaps. Add `--apply` to write and save. Keep the backup for recovery. |
-| farbwerk 360 writes | `set`, `copy-effect`, `move-controller`, `duplicate-controller` and `remove-controller` need the service. It handles lighting from protocol 23, temperature offsets from 24 and controller duplication or removal from 53. Removal without a copy and putting back from a backup need 55. Change offsets and lighting with separate `set` commands. Choose **Read Again** in the window, then **Restore Previous**, even after a service restart. A `set` the service refuses goes directly to the controller: a setting the effect hides, an unknown current value or a change it cannot undo the same way. To undo it, preview `restore` with the kept copy. A JSON page restore uses a compatible service when one runs. Other restores go directly. The CLI never retries a service error directly. |
-| Direct aquaero `set` | It requires exactly one aquaero and accepts no serial. It has no window undo. DC needs `--force`. An output may drive a pump. |
+| farbwerk 360 writes | `set`, `copy-effect`, `move-controller`, `duplicate-controller` and `remove-controller` need the service. It handles lighting from protocol 23, temperature offsets from 24 and controller duplication or removal from 53. Removal without a copy and putting back from a backup need 55. Change offsets and lighting with separate `set` commands. Choose **Read Again** in the window, then **Restore Previous**, even after a service restart. What the service refuses, these commands refuse too: a field the effect hides, flag bits outside its switches and an unknown current value or table. Only a raw `restore` writes such settings, with its own checks. A JSON page restore uses a compatible service when one runs. Other restores go directly. The CLI never retries a service error directly. |
 
 ## Web page
 

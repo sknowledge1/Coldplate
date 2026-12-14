@@ -7,6 +7,7 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+TEMPLATE = "lang/coldplate-ui.pot"
 EVERY_CRATE = {"Cargo.toml", "Cargo.lock", "clippy.toml", "rust-toolchain.toml", "rust-toolchain"}
 FUZZ = ROOT / "fuzz" / "Cargo.toml"
 FUZZ_ALSO = ("fuzz/", "crates/coldplate-ui/src/pages/")
@@ -102,13 +103,13 @@ def sized(files):
     return [file for file in files if file in lint.BUDGETS or lint.counted(ROOT, file)]
 
 
-def plan(files):
+def plan(files, *, full=False):
     folders, uses = crates()
     touched = set()
     for file in files:
         if file in EVERY_CRATE:
             touched |= set(folders)
-        elif file.startswith("lang/"):
+        elif file.startswith("lang/") and file != TEMPLATE:
             touched.add("coldplate-i18n")
         for start, names in BUILT_IN.items():
             if file.startswith(start) and not file.endswith(".md"):
@@ -116,14 +117,14 @@ def plan(files):
         for name, folder in folders.items():
             if file.startswith(folder + "/"):
                 touched.add(name)
-    affected = sorted(with_users(touched, uses))
+    affected = sorted(folders if full else with_users(touched, uses))
 
     commands = []
-    if touched:
-        packages = [part for name in sorted(touched) for part in ("-p", name)]
+    if full or touched:
+        packages = ["--all"] if full else [part for name in sorted(touched) for part in ("-p", name)]
         commands.append(["tools/dev", "cargo", "fmt", "--check", *packages])
     if affected:
-        packages = [part for name in affected for part in ("-p", name)]
+        packages = ["--workspace"] if full else [part for name in affected for part in ("-p", name)]
         commands.append(
             ["tools/dev", "cargo", "clippy", "--locked", "--all-targets", *packages,
              "--", "-D", "warnings"]
@@ -136,30 +137,34 @@ def plan(files):
                  "--", "-D", "warnings"]
             )
             commands.append(["tools/dev", "cargo", "test", "--locked", *bench])
-    if any(file.startswith(FUZZ_ALSO) for file in files) or touched & fuzz_reaches(uses):
+    if full or any(file.startswith(FUZZ_ALSO) for file in files) or touched & fuzz_reaches(uses):
         fuzz = ["--manifest-path", "fuzz/Cargo.toml"]
         commands.append(["tools/dev", "cargo", "fmt", "--check", *fuzz])
         commands.append(
             ["tools/dev", "cargo", "clippy", "--bins", *fuzz, "--", "-D", "warnings"]
         )
 
-    if "tools/extract-texts.py" in files:
+    if full or "tools/check-changed.py" in files:
+        commands.append(["python3", "tools/check-changed.py", "--self-test"])
+    if full or {"tools/dev", "tools/cargo-slots.py", "tools/cargo_cache.py"} & set(files):
+        commands.append(["python3", "tools/cargo-slots.py", "--self-test"])
+    if full or "tools/extract-texts.py" in files:
         commands.append(["python3", "tools/extract-texts.py", "--self-test"])
-    if any(
+    if full or any(
         file.startswith(("crates/", "collect_devices/source/", "lang/")) and file.endswith((".rs", ".slint", ".po", ".pot"))
         for file in files
     ) or "tools/extract-texts.py" in files:
         commands.append(["python3", "tools/extract-texts.py", "--check", "--lint"])
 
-    if "tools/lint-comments.py" in files:
+    if full or "tools/lint-comments.py" in files:
         commands.append(["python3", "tools/lint-comments.py", "--self-test"])
         commands.append(["python3", "tools/lint-comments.py"])
     elif checked := commented(files):
         commands.append(["python3", "tools/lint-comments.py", *checked])
 
-    if "tools/lint-writes.py" in files:
+    if full or "tools/lint-writes.py" in files:
         commands.append(["python3", "tools/lint-writes.py", "--self-test"])
-    if any(
+    if full or any(
         Path(file).name in {"clippy.toml", ".clippy.toml", "Cargo.toml"}
         or file.endswith(".rs")
         or file.startswith((".github/", ".cargo/", "tools/"))
@@ -167,13 +172,13 @@ def plan(files):
     ):
         commands.append(["python3", "tools/lint-writes.py"])
 
-    if "tools/lint-size.py" in files:
+    if full or "tools/lint-size.py" in files:
         commands.append(["python3", "tools/lint-size.py", "--self-test"])
         commands.append(["python3", "tools/lint-size.py"])
     elif measured := sized(files):
         commands.append(["python3", "tools/lint-size.py", *measured])
 
-    if "tools/lint-docs.py" in files:
+    if full or "tools/lint-docs.py" in files:
         commands.append(["python3", "tools/lint-docs.py"])
     else:
         markdown = [
@@ -184,9 +189,9 @@ def plan(files):
         ]
         if markdown:
             commands.append(["python3", "tools/lint-docs.py", *markdown])
-    if "CHANGELOG.md" in files or "tools/lint-changelog.py" in files:
+    if full or "CHANGELOG.md" in files or "tools/lint-changelog.py" in files:
         commands.append(["python3", "tools/lint-changelog.py"])
-    if any(file.startswith(".github/") for file in files) or "tools/zizmor.sh" in files:
+    if full or any(file.startswith(".github/") for file in files) or "tools/zizmor.sh" in files:
         commands.append(["tools/dev", "tools/zizmor.sh"])
     return touched, affected, commands
 
@@ -194,12 +199,13 @@ def plan(files):
 def jobs(files):
     everything = bool(EVERY_JOB & set(files))
     rust = any(
-        not file.endswith(".md") and (file.startswith(tuple(BUILT_IN)) or not file.startswith(NO_RUST))
+        file != TEMPLATE and not file.endswith(".md")
+        and (file.startswith(tuple(BUILT_IN)) or not file.startswith(NO_RUST))
         for file in files
     )
     return {
         "rust": everything or rust,
-        "texts": everything or rust or "tools/extract-texts.py" in files,
+        "texts": everything or rust or TEMPLATE in files or "tools/extract-texts.py" in files,
         "docs": everything
         or any(file.endswith(".md") for file in files)
         or bool({"tools/lint-docs.py", "tools/lint-changelog.py"} & set(files)),
@@ -213,12 +219,36 @@ def jobs(files):
     }
 
 
+def self_test():
+    texts = ["python3", "tools/extract-texts.py", "--check", "--lint"]
+    if plan([TEMPLATE]) != (set(), [], [texts]):
+        raise SystemExit("template changes should select only the text check")
+    selected = jobs([TEMPLATE])
+    if selected["rust"] or not selected["texts"]:
+        raise SystemExit("template changes should select the CI text job without Rust")
+    for path in ["crates/coldplate-ui/ui/app.slint", "lang/de/LC_MESSAGES/coldplate-ui.po"]:
+        files = [path, TEMPLATE]
+        if not jobs(files)["rust"] or not plan(files)[1] or plan(files) != plan([path]):
+            raise SystemExit(f"the template must preserve the checks for {path}")
+    commands = plan([], full=True)[2]
+    if plan([TEMPLATE], full=True)[2] != commands:
+        raise SystemExit("the full suite must be independent of the diff")
+    tests = [cmd for cmd in commands if cmd[:3] == ["tools/dev", "cargo", "test"]]
+    if tests != [
+        ["tools/dev", "cargo", "test", "--locked", "--workspace"],
+        ["tools/dev", "cargo", "test", "--locked", "-p", "coldplatectl", "--features", "bench"],
+    ] or commands.count(texts) != 1:
+        raise SystemExit("full checks should run workspace, bench and text checks once each")
+    print("template, mixed changes and full checks: fine")
+
+
 def main():
     parser = argparse.ArgumentParser(
-        description="Runs the checks for what changed, and only those.",
+        description="Run affected checks or the full local suite.",
         epilog=(
             "Uncommitted and untracked files count, and a renamed file under both its names. A changed "
-            "crate brings the lints and tests of every crate that uses it; lang/ counts as coldplate-i18n, "
+            "crate brings the lints and tests of every crate that uses it. Changes under lang/ except "
+            "the template count as coldplate-i18n, "
             "a file a crate builds in from packaging/ or assets/ as that crate, and Cargo.toml, Cargo.lock "
             "or clippy.toml bring every crate. fuzz/ and the code it reads bring the lints of the fuzz "
             "targets. A changed file that tools/lint-comments.py or tools/lint-size.py reads brings that "
@@ -229,11 +259,18 @@ def main():
     )
     parser.add_argument("ref", nargs="?", help="compare with the merge base with this; origin/main if left out")
     parser.add_argument("--list", action="store_true", help="print the commands and run nothing")
-    parser.add_argument("--jobs", action="store_true", help="print the CI jobs the change needs and run nothing")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--full", action="store_true", help="run the full suite instead of the affected subset")
+    mode.add_argument("--self-test", action="store_true", help="check the selection rules and exit")
+    mode.add_argument("--jobs", action="store_true", help="print the CI jobs the change needs and run nothing")
     arguments = parser.parse_args()
+    if arguments.full and arguments.ref is not None:
+        parser.error("--full does not take a comparison ref")
+    if arguments.self_test:
+        return self_test()
 
     try:
-        files = changed_files(arguments.ref)
+        files = [] if arguments.full else changed_files(arguments.ref)
     except subprocess.CalledProcessError as error:
         print(f"check-changed: git failed: {error.stderr.strip()}", file=sys.stderr)
         return 2
@@ -241,11 +278,14 @@ def main():
         for name, needed in jobs(files).items():
             print(f"{name}={'true' if needed else 'false'}")
         return 0
-    touched, affected, commands = plan(files)
-    print(f"{len(files)} files changed")
-    if affected:
-        print(f"crates changed: {', '.join(sorted(touched)) or 'none'}")
-        print(f"crates checked: {', '.join(affected)}")
+    touched, affected, commands = plan(files, full=arguments.full)
+    if arguments.full:
+        print("Full local suite")
+    else:
+        print(f"{len(files)} files changed")
+        if affected:
+            print(f"crates changed: {', '.join(sorted(touched)) or 'none'}")
+            print(f"crates checked: {', '.join(affected)}")
     if not commands:
         print("nothing to check")
         return 0
