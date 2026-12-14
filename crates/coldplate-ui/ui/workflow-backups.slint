@@ -1,0 +1,311 @@
+import { Theme } from "theme.slint";
+import { Panel, Button, TextField, SelectableText } from "widgets.slint";
+import { ImportOffer } from "state.slint";
+
+component Label inherits SelectableText {
+    font-size: 12px;
+    color: Theme.text;
+    vertical-alignment: center;
+}
+
+component BackupDetail inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    alignment: start;
+    height: 20px;
+    Label { width: 150px; text: root.label; }
+    Label { text: root.value; }
+}
+
+component ImportWarning inherits VerticalLayout {
+    in property <string> heading;
+    in property <string> details;
+    spacing: 4px;
+    Label { color: Theme.warning; text: root.heading; wrap: word-wrap; }
+    Label { color: Theme.warning; text: root.details; wrap: word-wrap; }
+}
+
+export component SettingsTransfer inherits Panel {
+    in property <bool> save-held;
+    in property <string> retry-hint;
+    in property <bool> import-offered;
+    in property <ImportOffer> import-offer;
+    in-out property <bool> import-asking;
+    in property <string> firmware-note;
+    in property <string> import-hint;
+    callback retry-save();
+    callback import-settings();
+    callback export-settings(string, string);
+    callback confirm-import(bool);
+    callback cancel-import();
+    property <bool> exporting;
+    property <string> export-title;
+    property <string> export-comment;
+
+    title: @tr("Device Settings");
+    if root.save-held: VerticalLayout {
+        spacing: 6px;
+        Label {
+            text: root.retry-hint;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                text: @tr("Retry Save");
+                clicked => { root.retry-save(); }
+            }
+        }
+    }
+
+    Rectangle {
+        property <bool> both-fit: export-button.width + 8px + import-button.width <= self.width;
+        height: self.both-fit ? 23px : 54px;
+        export-button := Button {
+            x: 0px;
+            y: 0px;
+            text: @tr("Export Settings to File");
+            clicked => {
+                // i18n: the name a backup of the settings is given unless the user gives another
+                root.export-title = @tr("backup" => "Backup");
+                root.export-comment = "";
+                root.exporting = true;
+            }
+        }
+
+        import-button := Button {
+            x: parent.both-fit ? export-button.width + 8px : 0px;
+            y: parent.both-fit ? 0px : 31px;
+            text: @tr("Import Settings From File");
+            enabled: !root.save-held;
+            clicked => {
+                root.import-settings();
+            }
+        }
+    }
+
+    if root.exporting: Rectangle {
+        height: export-form.preferred-height;
+        border-radius: 4px;
+        border-width: 1px;
+        border-color: Theme.field-border;
+        export-form := VerticalLayout {
+            padding: 10px;
+            spacing: 8px;
+            SelectableText {
+                // i18n: heading of the part of the page that asks what an exported file of settings is called
+                text: @tr("Export Settings");
+                font-size: 14px;
+                color: Theme.text;
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                height: 25px;
+                Label {
+                    width: 150px;
+                    // i18n: label of a field: the name a backup of the settings is given
+                    text: @tr("backup" => "Name");
+                }
+
+                export-title-field := TextField {
+                    width: 450px;
+                    label: @tr("backup" => "Name");
+                    value: root.export-title;
+                    live: true;
+                    edited(text) => {
+                        root.export-title = text;
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                Label {
+                    width: 150px;
+                    vertical-alignment: top;
+                    // i18n: label of a field: what the user writes about a backup of the settings
+                    text: @tr("Description");
+                }
+
+                Rectangle {
+                    width: 450px;
+                    height: 88px;
+                    border-radius: 3px;
+                    border-width: export-description.has-focus ? 2px : 1px;
+                    border-color: export-description.has-focus ? Theme.focus : Theme.field-border;
+                    background: Theme.field;
+                    export-description := TextInput {
+                        x: 6px;
+                        y: 4px;
+                        width: parent.width - 12px;
+                        height: parent.height - 8px;
+                        font-size: 12px;
+                        color: Theme.text;
+                        single-line: false;
+                        wrap: word-wrap;
+                        selection-background-color: Theme.selection;
+                        selection-foreground-color: Theme.selection-text;
+                        text <=> root.export-comment;
+                        accessible-label: @tr("Description");
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                export-go := Button {
+                    // i18n: a button: goes on to choose the file the settings are exported to
+                    text: @tr("Choose File\u{2026}");
+                    clicked => {
+                        root.exporting = false;
+                        root.export-settings(root.export-title, root.export-comment);
+                    }
+                }
+
+                Button {
+                    text: @tr("Cancel");
+                    clicked => {
+                        root.exporting = false;
+                    }
+                }
+            }
+        }
+    }
+
+    if root.import-offered: Rectangle {
+        height: import-form.preferred-height;
+        border-radius: 4px;
+        border-width: 1px;
+        border-color: Theme.field-border;
+        import-form := VerticalLayout {
+            padding: 10px;
+            spacing: 8px;
+            SelectableText {
+                // i18n: heading of the part of the page that shows a backup file before it is imported
+                text: @tr("Import Device Data");
+                font-size: 14px;
+                color: Theme.text;
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                Label {
+                    width: 150px;
+                    vertical-alignment: top;
+                    // i18n: label; the name and the description of a backup of the settings follow
+                    text: @tr("backup" => "Backup");
+                }
+
+                VerticalLayout {
+                    spacing: 2px;
+                    Label {
+                        width: 450px;
+                        text: root.import-offer.title;
+                        wrap: word-wrap;
+                    }
+
+                    if root.import-offer.comment != "": Label {
+                        width: 450px;
+                        color: Theme.text-dim;
+                        text: root.import-offer.comment;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            BackupDetail {
+                // i18n: label; when a backup of the settings was made follows
+                label: @tr("Created on");
+                value: root.import-offer.created;
+            }
+
+            BackupDetail {
+                label: @tr("Serial number");
+                value: root.import-offer.serial;
+            }
+
+            BackupDetail {
+                label: @tr("Firmware");
+                value: root.import-offer.firmware;
+            }
+
+            if root.import-offer.other-firmware: Label {
+                color: Theme.text-dim;
+                text: root.firmware-note;
+                wrap: word-wrap;
+            }
+
+            BackupDetail {
+                // i18n: label; the program and its version that made a backup file follow
+                label: @tr("Created with");
+                value: root.import-offer.made-with;
+            }
+
+            if root.import-offer.other-device: Label {
+                color: Theme.warning;
+                // i18n: {} is the serial number of the device a backup file was made from
+                text: @tr("This backup was made from another device, serial number {}.", root.import-offer.serial);
+                wrap: word-wrap;
+            }
+
+            Label {
+                text: root.import-hint;
+                wrap: word-wrap;
+            }
+
+            if root.import-asking && root.import-offer.lowers != "": ImportWarning {
+                heading: @tr("The backup gives these fans less power than they have now:");
+                details: root.import-offer.lowers;
+            }
+
+            if root.import-asking && root.import-offer.alarms != "": ImportWarning {
+                heading: @tr("The backup would act on the signal output at once:");
+                details: root.import-offer.alarms;
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                if !root.import-asking: import-go := Button {
+                    // i18n: a button: writes the settings of the backup file shown to the device
+                    text: @tr("Import Data");
+                    clicked => {
+                        if root.import-offer.lowers != "" || root.import-offer.alarms != "" {
+                            root.import-asking = true;
+                        } else {
+                            root.confirm-import(false);
+                        }
+                    }
+                }
+
+                if root.import-asking: import-anyway := Button {
+                    text: root.import-offer.alarms == ""
+                        // i18n: a button: writes the backup although it gives fans less power
+                        ? @tr("Import With Less Power")
+                        // i18n: a button: writes the backup although it acts on the device's signal output at once, and may give fans less power
+                        : @tr("Import Anyway");
+                    clicked => {
+                        root.import-asking = false;
+                        root.confirm-import(true);
+                    }
+                }
+
+                import-cancel := Button {
+                    text: @tr("Cancel");
+                    clicked => {
+                        root.import-asking = false;
+                        root.cancel-import();
+                    }
+                }
+            }
+        }
+    }
+
+    Label {
+        color: Theme.text-dim;
+        text: @tr("Coldplate does not reset devices to factory defaults.");
+        wrap: word-wrap;
+    }
+}

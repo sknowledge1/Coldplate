@@ -1,95 +1,12 @@
+import { AlarmLimit, AlarmMark, AlarmRow } from "workflow-alarms.slint";
 import { Theme } from "theme.slint";
-import { Button, Panel, NumberField, Notice, Toggle, Radio, PageScroll, Units, SelectableText } from "widgets.slint";
+import { Panel, Notice, Toggle, Radio, PageScroll, Units, SelectableText } from "widgets.slint";
 import { Octo, SensorInfo } from "state.slint";
 
 component Label inherits SelectableText {
     font-size: 12px;
     color: Theme.text;
     vertical-alignment: center;
-}
-
-component AlarmMark inherits Rectangle {
-    in property <int> state;
-    width: 14px;
-    height: 14px;
-    border-radius: root.state == 1 ? 7px : 0px;
-    background: root.state == 2 ? Theme.alarm-now : Theme.alarm-earlier;
-}
-
-component AlarmRow inherits Rectangle {
-    in property <string> name;
-    in property <string> value;
-    in property <string> second-value;
-    in property <int> state;
-    in property <bool> forgettable;
-    callback forget();
-    height: 62px;
-    border-radius: 3px;
-    border-width: 1px;
-    border-color: Theme.frame;
-    accessible-role: groupbox;
-    accessible-label: root.second-value == "" ? "\{root.name}: \{root.value}" : "\{root.name}: \{root.value}, \{root.second-value}";
-    accessible-description: root.state == 2 ? @tr("raised now") : root.state == 1 ? @tr("raised earlier, since the device was switched on") : "";
-
-    SelectableText {
-        x: 10px;
-        y: 8px;
-        width: self.preferred-width;
-        height: self.preferred-height;
-        text: root.name;
-        font-size: 12px;
-        color: Theme.text;
-        accessible-role: none;
-    }
-
-    SelectableText {
-        x: 240px;
-        y: 8px;
-        width: 70px;
-        height: self.preferred-height;
-        text: root.value;
-        font-size: 12px;
-        color: Theme.text;
-        horizontal-alignment: right;
-        accessible-role: none;
-    }
-
-    SelectableText {
-        x: 330px;
-        y: 8px;
-        width: self.preferred-width;
-        height: self.preferred-height;
-        text: root.second-value;
-        font-size: 12px;
-        color: Theme.text;
-        accessible-role: none;
-    }
-
-    if root.state > 0: AlarmMark {
-        x: 200px;
-        y: 9px;
-        state: root.state;
-    }
-
-    if root.forgettable: Button {
-        x: parent.width - self.width - 10px;
-        y: 4px;
-        // i18n: a button beside an alarm raised earlier: switch it off for a moment so the device forgets the mark
-        text: @tr("Forget");
-        clicked => {
-            root.forget();
-        }
-    }
-
-    HorizontalLayout {
-        x: 10px;
-        y: 31px;
-        height: 25px;
-        width: parent.width - 20px;
-        alignment: start;
-        spacing: 20px;
-        @children
-    }
 }
 
 export component AlarmsPage inherits Rectangle {
@@ -226,59 +143,36 @@ export component AlarmsPage inherits Rectangle {
                     Octo.forget-alarm(sensor.kind == 0 ? 7 + sensor.number : 12);
                 }
 
-                if sensor.kind == 0: Toggle {
+                if sensor.kind == 0 || sensor.kind == 1: Toggle {
                     text: @tr("Watch this limit");
-                    on: sensor.alarm;
+                    on: sensor.kind == 0 ? sensor.alarm : Octo.flow-alarm;
                     toggled(on) => {
-                        Octo.set("alarm.sensor\{sensor.number}", on ? 1 : 0);
+                        Octo.set(sensor.kind == 0 ? "alarm.sensor\{sensor.number}" : "alarm.flow", on ? 1 : 0);
                     }
                 }
-                if sensor.kind == 0: Label {
-                    text: @tr("Upper limit");
-                }
-                if sensor.kind == 0: limit-field := NumberField {
+                if sensor.kind == 0: AlarmLimit {
                     label: @tr("Upper limit");
                     unit: Units.temperature-unit;
-                    refuse-outside: true;
                     value: Units.temperature(sensor.limit);
                     scale: 100;
                     decimals: 1;
-                    step: 100;
                     minimum: Units.temperature(-2000);
                     maximum: Units.temperature(10000);
                     edited(value) => {
                         Octo.set("alarm.sensor\{sensor.number}.limit", Units.celsius(value));
                     }
                 }
-                if sensor.kind == 0: Label {
-                    text: Units.temperature-unit;
-                }
-                if sensor.kind == 1: flow-alarm := Toggle {
-                    text: @tr("Watch this limit");
-                    on: Octo.flow-alarm;
-                    toggled(on) => {
-                        Octo.set("alarm.flow", on ? 1 : 0);
-                    }
-                }
-                if sensor.kind == 1: Label {
-                    text: @tr("Lower limit");
-                }
-                if sensor.kind == 1: flow-limit-field := NumberField {
+                if sensor.kind == 1: AlarmLimit {
                     label: @tr("Lower limit");
                     unit: Units.flow-unit;
-                    refuse-outside: true;
-                    width: 80px;
+                    field-width: 80px;
                     value: Units.flow-shown(Octo.flow-limit);
                     scale: Units.flow-scale;
                     decimals: Units.flow-decimals;
-                    step: Units.flow-scale;
                     maximum: Units.flow-shown(3000);
                     edited(value) => {
                         Octo.set("alarm.flow.limit", Units.flow-tenths(value));
                     }
-                }
-                if sensor.kind == 1: Label {
-                    text: Units.flow-unit;
                 }
             }
             for fan[index] in Octo.fans: AlarmRow {

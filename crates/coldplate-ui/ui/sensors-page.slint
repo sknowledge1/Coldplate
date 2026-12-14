@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
-import { Icon, Icons } from "icons.slint";
-import { NumberField, TextField, Slider, PageScroll, KeyFocus, ListKeys, SelectableText } from "widgets.slint";
+import { SensorPicker } from "controller-source.slint";
+import { NumberField, TextField, Slider, PageScroll, KeyFocus, SelectableText } from "widgets.slint";
 import { Octo, SensorInfo } from "state.slint";
 import { Picker } from "props.slint";
 
@@ -79,176 +79,18 @@ component SensorTile inherits Rectangle {
     }
 }
 
-component HostPicker inherits Rectangle {
-    in property <int> sensor;
-    in property <string> name;
-    property <int> cursor: -1;
-
-    height: 25px;
-    width: 420px;
-    border-radius: 3px;
-    border-width: 1px;
-    border-color: touch.has-hover ? Theme.text-dim : Theme.field-border;
-    background: Theme.field;
-    forward-focus: keys;
-    accessible-role: combobox;
-    accessible-label: @tr("Data source");
-    accessible-value: host-name.text;
-    accessible-expandable: true;
-    accessible-expanded: popup.is-open;
-    accessible-action-expand => {
-        popup.show();
-    }
-    accessible-action-default => {
-        popup.show();
-    }
-
-    host-name := Text {
-        x: 8px;
-        width: parent.width - 30px;
-        height: parent.height;
-        // i18n: no sensor of the computer feeds this software sensor
-        text: root.name == "" ? @tr("data source" => "None") : root.name;
-        font-size: 12px;
-        color: Theme.text;
-        vertical-alignment: center;
-        overflow: elide;
-        accessible-role: none;
-    }
-
-    Icon {
-        x: parent.width - 20px;
-        y: 6px;
-        width: 14px;
-        height: 14px;
-        icon: Icons.chevron-down;
-        colour: Theme.text;
-    }
-
-    touch := TouchArea {
-        clicked => {
-            popup.show();
-        }
-    }
-
-    keys := KeyFocus {
-        activate => {
-            popup.show();
-        }
-    }
-
-    popup := PopupWindow {
-        x: 0px;
-        y: root.height + 2px;
-        width: root.width;
-        height: Math.min(450px, (Octo.host-sources.length + 1) * 26px + 2px);
-        forward-focus: host-keys;
-
-        Rectangle {
-            background: Theme.popup;
-            border-width: 1px;
-            border-color: Theme.field-border;
-            accessible-role: list;
-            accessible-label: @tr("Data source");
-            accessible-delegate-focus: Math.max(0, root.cursor);
-            host-flick := Flickable {
-                x: 1px;
-                y: 1px;
-                width: parent.width - 2px;
-                height: parent.height - 2px;
-                content-height: (Octo.host-sources.length + 1) * 26px;
-                none-choice := Rectangle {
-                    property <bool> lit: none-touch.has-hover || root.cursor == 0;
-                    y: 0px;
-                    height: 26px;
-                    background: self.lit ? Theme.selection : transparent;
-                    accessible-role: list-item;
-                    accessible-label: @tr("data source" => "None");
-                    accessible-item-selectable: true;
-                    accessible-item-selected: root.name == "";
-                    accessible-action-default => {
-                        Octo.set-host-source(root.sensor, "");
-                        popup.close();
-                    }
-                    Text {
-                        x: 10px;
-                        height: parent.height;
-                        // i18n: no sensor of the computer feeds this software sensor
-                        text: @tr("data source" => "None");
-                        font-size: 12px;
-                        color: none-choice.lit ? Theme.selection-text : Theme.text;
-                        vertical-alignment: center;
-                        accessible-role: none;
-                    }
-
-                    none-touch := TouchArea {
-                        clicked => {
-                            Octo.set-host-source(root.sensor, "");
-                        }
-                    }
-                }
-
-                for host[index] in Octo.host-sources: host-choice := Rectangle {
-                    property <bool> lit: host-touch.has-hover || root.cursor == index + 1;
-                    y: (index + 1) * 26px;
-                    height: 26px;
-                    background: self.lit ? Theme.selection : transparent;
-                    accessible-role: list-item;
-                    accessible-label: "\{host.name}: \{host.value}";
-                    accessible-item-selectable: true;
-                    accessible-item-selected: root.name == host.name;
-                    accessible-action-default => {
-                        Octo.set-host-source(root.sensor, host.id);
-                        popup.close();
-                    }
-                    Text {
-                        x: 10px;
-                        width: parent.width - 90px;
-                        height: parent.height;
-                        text: host.name;
-                        font-size: 12px;
-                        color: host-choice.lit ? Theme.selection-text : Theme.text;
-                        vertical-alignment: center;
-                        overflow: elide;
-                        accessible-role: none;
-                    }
-
-                    Text {
-                        width: parent.width - 10px;
-                        height: parent.height;
-                        text: host.value;
-                        font-size: 12px;
-                        color: host-choice.lit ? Theme.selection-text : Theme.text;
-                        horizontal-alignment: right;
-                        vertical-alignment: center;
-                        accessible-role: none;
-                    }
-
-                    host-touch := TouchArea {
-                        clicked => {
-                            Octo.set-host-source(root.sensor, host.id);
-                        }
-                    }
-                }
-            }
-
-            host-keys := ListKeys {
-                count: Octo.host-sources.length + 1;
-                cursor <=> root.cursor;
-                escapes: true;
-                row-height: 26px;
-                view-height: host-flick.height;
-                viewport-y <=> host-flick.content-y;
-                chosen(index) => {
-                    Octo.set-host-source(root.sensor, index == 0 ? "" : Octo.host-sources[index - 1].id);
-                    popup.close();
-                }
-                escape => {
-                    popup.close();
-                }
-            }
-        }
-    }
+component HostPicker inherits SensorPicker {
+    in property <SensorInfo> sensor;
+    // i18n: no sensor of the computer feeds this software sensor
+    property <string> none: @tr("data source" => "None");
+    label: @tr("Data source");
+    compact: true;
+    name: root.sensor.host-name == "" ? root.none : root.sensor.host-name;
+    count: Octo.host-sources.length + 1;
+    name-at(index) => { return index == 0 ? root.none : Octo.host-sources[index - 1].name; }
+    value-at(index) => { return index == 0 ? "" : Octo.host-sources[index - 1].value; }
+    selected-at(index) => { return root.sensor.host-id == (index == 0 ? "" : Octo.host-sources[index - 1].id); }
+    chosen(index) => { Octo.set-host-source(root.sensor.number, index == 0 ? "" : Octo.host-sources[index - 1].id); }
 }
 
 export component SensorsPage inherits Rectangle {
@@ -499,8 +341,7 @@ export component SensorsPage inherits Rectangle {
                     }
 
                     host-picker := HostPicker {
-                        sensor: root.sensor.number;
-                        name: root.sensor.host-name;
+                        sensor: root.sensor;
                     }
                 }
                 if root.sensor.kind == 2 && root.sensor.host-id != "": HorizontalLayout {

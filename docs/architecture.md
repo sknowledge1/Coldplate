@@ -339,6 +339,28 @@ The window launches a separate collector with its language, design and demo sett
 The collector reads USB directly without starting the service.
 In demo mode it uses made-up devices and disables sharing.
 
+### Shared device controls
+
+The window binds a device's readings, limits and editing session to
+[controls](../crates/coldplate-ui/ui/controller-controls.slint).
+The controls return edits to the page. Only the page knows which
+service request can apply them. Keep the warnings for that device there.
+
+| To show | Use |
+|---|---|
+| Fan or pump, curve points and PID values | [Output editor](../crates/coldplate-ui/ui/controller-output.slint) and [curve](../crates/coldplate-ui/ui/controller-curve.slint) |
+| Sensor choices | [Sensor picker](../crates/coldplate-ui/ui/controller-source.slint). Match the value ID even when names repeat. |
+| Alarms and limits | [Alarm table and rows](../crates/coldplate-ui/ui/workflow-alarms.slint) |
+| Effects, colours and LED ranges | [Lighting editor](../crates/coldplate-ui/ui/workflow-lighting.slint) |
+| Profile actions | [Profile editor](../crates/coldplate-ui/ui/workflow-profiles.slint) |
+| Backup, comparison and restore | [Settings transfer](../crates/coldplate-ui/ui/workflow-backups.slint) |
+| Review, confirmation and recovery | [Review actions](../crates/coldplate-ui/ui/workflow-actions.slint). A new edit or session ends the review. |
+
+Each file can be checked in a small Slint window that imports its
+components. The application still builds from [one window](../crates/coldplate-ui/ui/app.slint).
+It shares the same globals and generated Rust types across pages.
+Compiling several window roots would give each its own state.
+
 ## Network access
 
 [Web and API routes](../crates/coldplate-engine/src/web.rs) share a port
