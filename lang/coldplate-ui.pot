@@ -2084,6 +2084,11 @@ msgstr ""
 msgid "Change the flow alarm separately. It must be off before and after calibrating the flow."
 msgstr ""
 
+#. coldplatectl farbwerk360 set refuses a change of offsets and lighting together. set stays as it is
+#: crates/coldplatectl/src/farbwerk360.rs
+msgid "Change the temperature offsets and the lighting with two set commands. Nothing written."
+msgstr ""
+
 #. a screen reader's name for the button "Change…" beside a chosen value; {} is the setting
 #: crates/coldplate-ui/ui/props.slint
 msgid "Change {}"
@@ -14774,6 +14779,11 @@ msgstr ""
 msgid "The service refuses these names: {0} Nothing written. The window cannot set them either."
 msgstr ""
 
+#. coldplatectl farbwerk360, when the service refuses a change; {0} is the service's reason. farbwerk360 restore stays as it is
+#: crates/coldplatectl/src/farbwerk360.rs
+msgid "The service refuses this change: {0} Nothing written. The window cannot make it either. Only farbwerk360 restore with a raw settings file writes such values, with its own checks."
+msgstr ""
+
 #. coldplatectl highflow set or copy-effect, when the service refuses the change; {0} is the service's reason. highflow restore stays as it is
 #: crates/coldplatectl/src/highflow.rs
 msgid "The service refuses this change: {0} Nothing written. The window cannot make it either. Only highflow restore with a raw settings file writes such values, with its own checks."
@@ -16447,6 +16457,11 @@ msgstr ""
 msgid "Update and restart the Coldplate service to use these controls."
 msgstr ""
 
+#. error printed by coldplatectl when the running service is too old for a farbwerk 360 change; {0} is a protocol number
+#: crates/coldplatectl/src/farbwerk360.rs
+msgid "Update and restart the Coldplate service. This farbwerk 360 change needs service protocol {0} or later. Nothing written."
+msgstr ""
+
 #. error printed by coldplatectl when the running service is too old for a high flow NEXT change; {0} is a protocol number
 #: crates/coldplatectl/src/highflow/shared.rs
 msgid "Update and restart the Coldplate service. This high flow NEXT change needs service protocol {0} or later. Nothing written."
@@ -17389,11 +17404,6 @@ msgstr ""
 #. coldplatectl highflow is about to write settings or names without window undo
 #: crates/coldplatectl/src/highflow.rs
 msgid "Writing directly to the meter. The window cannot undo this change."
-msgstr ""
-
-#. coldplatectl writes the settings itself. restore is the command name.
-#: crates/coldplatectl/src/farbwerk360.rs
-msgid "Writing directly. The window cannot undo this change. To undo, preview restore with the copy kept before writing."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
