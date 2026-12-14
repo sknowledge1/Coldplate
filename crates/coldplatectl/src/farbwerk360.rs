@@ -418,6 +418,7 @@ impl Writer {
             && let Some(mut service) = crate::service()?
             && let Some((firmware, before)) = reviewed(&mut service, &found.serial, since)?
         {
+            std::thread::sleep(hidraw::CONTROL_SPACING);
             return Ok((Self::Service(service, found, firmware), before));
         }
         let access = if apply {
@@ -529,7 +530,7 @@ fn written_through(
     })?;
     if written != *expected {
         return Err(
-            tr("The service did not confirm the new farbwerk 360 settings and the copy for undo. Check the settings before trying again.").into(),
+            tr("The service says it saved the change, but its reply differs from the review. Read the farbwerk 360 settings again. To undo, check Restore Previous in the window or preview a restore from the kept copy.").into(),
         );
     }
     crate::written_by_service()
@@ -1211,6 +1212,27 @@ mod tests {
                 let mut failed = fake(since, &[(serial, WRITE, reply)]);
                 assert!(written_through(&mut failed, serial, edit.clone(), &expected).is_err());
             }
+            let mut busy = fake(since, &[]);
+            write_message(
+                busy.reader.get_mut(),
+                &Event::Failed {
+                    message: "busy".into(),
+                },
+            )
+            .unwrap();
+            assert!(
+                written_through(&mut busy, serial, edit.clone(), &expected)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("busy")
+            );
+            assert_eq!(sent(busy), [request(WRITE, Some(edit))]);
+
+            let stopped = Snapshot::new(1, old, None);
+            let mut updating = fake(since, &[(serial, REVIEW, Ok(stopped))]);
+            assert!(reviewed(&mut updating, serial, since).is_err());
+            assert_eq!(sent(updating), [Request::Subscribe, request(REVIEW, None)]);
+
             let mut older = fake(since - 1, &[]);
             assert_eq!(reviewed(&mut older, serial, since).unwrap(), None);
             assert_eq!(sent(older), [Request::Subscribe]);

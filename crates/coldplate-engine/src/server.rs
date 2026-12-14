@@ -1005,6 +1005,9 @@ impl Service {
             }
             self.follow_desktop(now);
             if now < self.work_from {
+                for (client, event) in self.farbwerk.answers() {
+                    self.hub.reply(client, &[event]);
+                }
                 self.wait_for_work(now, &commands);
                 continue;
             }

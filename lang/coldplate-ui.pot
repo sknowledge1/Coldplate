@@ -13926,10 +13926,6 @@ msgstr ""
 msgid "The service could not save the OCTO choice. It will keep trying. Check the event log."
 msgstr ""
 
-#: crates/coldplatectl/src/farbwerk360.rs
-msgid "The service did not confirm the new farbwerk 360 settings and the copy for undo. Check the settings before trying again."
-msgstr ""
-
 #: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "The service disconnected during a shared PID target change. Read the settings again."
 msgstr ""
@@ -13975,6 +13971,10 @@ msgstr ""
 #. printed by coldplatectl octo
 #: crates/coldplatectl/src/choose.rs
 msgid "The service remembers no OCTO."
+msgstr ""
+
+#: crates/coldplatectl/src/farbwerk360.rs
+msgid "The service says it saved the change, but its reply differs from the review. Read the farbwerk 360 settings again. To undo, check Restore Previous in the window or preview a restore from the kept copy."
 msgstr ""
 
 #. {} is a command to type
@@ -16661,7 +16661,7 @@ msgstr ""
 
 #. error printed by coldplatectl before a write; {0} is the reason. --no-keep stays as it is
 #: crates/coldplatectl/src/main.rs
-msgid "cannot keep a copy of what the device holds now: {0}. Nothing written. To write without a copy, add --no-keep"
+msgid "cannot keep a copy of what the device holds now: {0}. Nothing written. Commands that offer --no-keep can skip the copy."
 msgstr ""
 
 #. {0} is a device file such as /dev/hidraw3, {1} the reason

@@ -3414,7 +3414,7 @@ fn keep_copy(device: &str, key: &str, report: &[u8], names: bool) -> CommandResu
     let kept = keep_before(device, key, report_id, report).map_err(|error| {
         // i18n: error printed by coldplatectl before a write; {0} is the reason. --no-keep stays as it is
         trf(
-            "cannot keep a copy of what the device holds now: {0}. Nothing written. To write without a copy, add --no-keep",
+            "cannot keep a copy of what the device holds now: {0}. Nothing written. Commands that offer --no-keep can skip the copy.",
             &[&error],
         )
     })?;
