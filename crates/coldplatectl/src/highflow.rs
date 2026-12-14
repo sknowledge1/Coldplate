@@ -528,15 +528,70 @@ fn one_page(pages: &[Vec<Setting>]) -> String {
     )
 }
 
-fn only_direct(reason: &str) -> CommandResult {
-    // i18n: coldplatectl highflow, before a direct write of a change the service refuses; {0} is the service's reason
-    let refused = trf("The service refuses this change: {0}", &[&reason]);
-    // i18n: coldplatectl highflow, after the line with the service's reason
-    let direct = tr("The window cannot make it either, so coldplatectl writes it directly.");
-    print(&wrapped(&format!("{refused} {direct}")))
+fn refused(reason: &str) -> String {
+    // i18n: coldplatectl highflow set or copy-effect, when the service refuses the change; {0} is the service's reason. highflow restore stays as it is
+    trf(
+        "The service refuses this change: {0} Nothing written. The window cannot make it either. Only highflow restore with a raw settings file writes such values, with its own checks.",
+        &[&reason],
+    )
 }
 
-fn confirmed(
+fn unconfirmed(before: &Settings, after: &Settings) -> String {
+    if before.standby_affects_alarms(after) {
+        return "confirm the alarm actions and wiring before changing standby. Nothing written"
+            .into();
+    }
+    // i18n: coldplatectl highflow set, after warnings or the wiring to check; --force stays as it is
+    tr("nothing written. Add --force after checking the wiring and the warnings above")
+}
+
+#[derive(Debug, PartialEq)]
+enum Refusal {
+    Refused(String),
+    Unconfirmed,
+}
+
+#[derive(Debug, PartialEq)]
+struct Route {
+    since: u32,
+    alarm_review: Option<AlarmReview>,
+    confirmed: bool,
+}
+
+fn route(
+    before: &Settings,
+    after: &Settings,
+    status: &Status,
+    force: bool,
+) -> Result<Route, Refusal> {
+    let differences = before.differences(after);
+    let pages = shared::pages(&differences);
+    if pages.len() > 1 {
+        return Err(Refusal::Refused(one_page(&pages)));
+    }
+    if let Some(reason) = shared::refused_settings(before, after) {
+        return Err(Refusal::Refused(refused(&reason)));
+    }
+    highflow::check_status(before, after, status).map_err(Refusal::Refused)?;
+    let alarm_review = highflow::alarm_review(before, after);
+    let confirmed = before.standby_affects_alarms(after)
+        || alarm_review.is_some()
+        || !before.risks(after).is_empty();
+    if confirmed && !force {
+        return Err(Refusal::Unconfirmed);
+    }
+    Ok(Route {
+        since: differences
+            .first()
+            .map_or(coldplate_ipc::HIGH_FLOW_STANDBY_SINCE, |d| {
+                shared::since(d.setting)
+            }),
+        alarm_review,
+        confirmed,
+    })
+}
+
+fn show_confirmation(
     before: &Settings,
     after: &Settings,
     status: &Status,
@@ -544,35 +599,18 @@ fn confirmed(
     force: bool,
 ) -> CommandResult {
     if before.standby_affects_alarms(after) {
-        write::standby_review(before, after, status, force)?;
-        if !force {
-            return Err(
-                "confirm the alarm actions and wiring before changing standby. Nothing written"
-                    .into(),
-            );
-        }
-        return Ok(());
+        return write::standby_review(before, after, status, force);
     }
-    let risks = before.risks(after);
     let mut text = String::new();
-    for risk in &risks {
+    for risk in before.risks(after) {
         text.push_str(&wrapped(&format!("WARNING: {risk}")));
     }
     if let Some(review) = review {
         text.push_str(write::wiring(review));
     }
-    if risks.is_empty() && review.is_none() {
-        return Ok(());
+    if force {
+        text.push_str("--force is given, so it is written anyway.\n");
     }
-    if !force {
-        print(&text)?;
-        // i18n: coldplatectl highflow set, after warnings or the wiring to check; --force stays as it is
-        return Err(tr(
-            "nothing written. Add --force after checking the wiring and the warnings above",
-        )
-        .into());
-    }
-    text.push_str("--force is given, so it is written anyway.\n");
     print(&text)
 }
 
@@ -586,6 +624,7 @@ fn write_changes(
     let review = Review::read(&mut device, &found)?;
     let before = device.read_settings()?;
     let after = plan(&device, &before)?;
+    drop(device);
     let differences = before.differences(&after);
     if differences.is_empty() {
         return print("The device already holds these values. Nothing written.\n");
@@ -601,25 +640,22 @@ fn write_changes(
     print(&list_differences(&differences))?;
     check_address(&before, &after)?;
     check_usb(&before, &after, false)?;
-    let pages = shared::pages(&differences);
-    if pages.len() > 1 {
-        return Err(one_page(&pages).into());
-    }
-    if let Some(reason) = shared::refused_settings(&before, &after) {
-        only_direct(&reason)?;
-        highflow::check_status(&before, &after, &review.status)?;
-        drop(device);
-        let mut device = open_found(&found, Access::ReadWrite)?;
-        review.verify(&mut device, &before, None)?;
-        return review.write(&mut device, &before, &after, Keep::Copy, force, true);
-    }
-    let alarm_review = highflow::alarm_review(&before, &after);
-    confirmed(&before, &after, &review.status, alarm_review, force)?;
-    highflow::check_status(&before, &after, &review.status)?;
-    drop(device);
+    let status = &review.status;
+    let route = match route(&before, &after, status, force) {
+        Ok(route) => route,
+        Err(Refusal::Refused(text)) => return Err(text.into()),
+        Err(Refusal::Unconfirmed) => {
+            let review = highflow::alarm_review(&before, &after);
+            show_confirmation(&before, &after, status, review, false)?;
+            return Err(unconfirmed(&before, &after).into());
+        }
+    };
     std::thread::sleep(hidraw::CONTROL_SPACING);
-    let meter = shared::Meter::needed(&found, shared::since(differences[0].setting))?;
-    meter.write_set(review.status.firmware, &before, after, alarm_review)
+    let meter = shared::Meter::needed(&found, route.since)?;
+    if route.confirmed {
+        show_confirmation(&before, &after, status, route.alarm_review, true)?;
+    }
+    meter.write_set(status.firmware, &before, after, route.alarm_review)
 }
 
 fn led_controller(text: &str) -> Result<LedController, &'static str> {
@@ -758,32 +794,18 @@ fn name(serial: Option<&str>, names: &[String]) -> CommandResult {
     let Some(after) = renamed(&before, &wanted)? else {
         return Ok(());
     };
-    let Some(reason) = shared::refused_names(&before, &after) else {
-        drop(device);
-        std::thread::sleep(hidraw::CONTROL_SPACING);
-        let meter = shared::Meter::needed(&found, coldplate_ipc::HIGH_FLOW_STANDBY_SINCE)?;
-        return meter.write_names(review.status.firmware, &before, after);
-    };
-    only_direct(&reason)?;
-    let settings = device.read_settings()?;
     drop(device);
-    let mut device = open_found(&found, Access::ReadWrite)?;
-    review.verify(&mut device, &settings, Some(&before))?;
-    print(UNTESTED)?;
-    direct_notice()?;
-    before_write_notice(device.path(), DriverPwm::Apart)?;
-    crate::keep_copy(
-        "highflow",
-        &crate::serial_key(&found.serial),
-        before.as_report(),
-        true,
-    )?;
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "high flow NEXT names the service cannot rebuild exactly, from highflow name"
-    )]
-    device.write_names(&after)?;
-    review.finish(&mut device, &settings, Some(&after), true)
+    if let Some(reason) = shared::refused_names(&before, &after) {
+        // i18n: coldplatectl highflow name, when the service refuses the names; {0} is the service's reason
+        return Err(trf(
+            "The service refuses these names: {0} Nothing written. The window cannot set them either.",
+            &[&reason],
+        )
+        .into());
+    }
+    std::thread::sleep(hidraw::CONTROL_SPACING);
+    let meter = shared::Meter::needed(&found, coldplate_ipc::HIGH_FLOW_STANDBY_SINCE)?;
+    meter.write_names(review.status.firmware, &before, after)
 }
 
 fn dump(serial: Option<&str>, dir: &Path) -> CommandResult {
@@ -897,15 +919,22 @@ fn reset_volume(serial: Option<&str>, yes: bool) -> CommandResult {
         .node
         .clone()
         .ok_or("the selected high flow NEXT has no hidraw device file")?;
-    let mut counter = shared::Counter::needed(&found)?;
-    let before = counter.read()?;
-    print(&format!(
-        "Volume counter: {}.\nA reset sets all three to 0. It cannot be undone.\n",
-        counters(&before)
-    ))?;
+    let shown = |volume: &Volume| {
+        print(&format!(
+            "Volume counter: {}.\nA reset sets all three to 0. It cannot be undone.\n",
+            counters(volume)
+        ))
+    };
     if !yes {
+        let mut device = open_found(&found, Access::ReadOnly)?;
+        shown(&Volume::from(
+            &device.verified_status(&found, STATUS_TIMEOUT)?,
+        ))?;
         return Err("nothing sent. Add --yes to reset the volume counter".into());
     }
+    let mut counter = shared::Counter::needed(&found)?;
+    let before = counter.read()?;
+    shown(&before)?;
     print(UNTESTED)?;
     before_write_notice(&node, DriverPwm::Apart)?;
     let after = counter.reset(before)?;

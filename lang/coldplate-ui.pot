@@ -14714,9 +14714,14 @@ msgstr ""
 msgid "The service may already have written the page."
 msgstr ""
 
-#. coldplatectl highflow, before a direct write of a change the service refuses; {0} is the service's reason
+#. coldplatectl highflow name, when the service refuses the names; {0} is the service's reason
 #: crates/coldplatectl/src/highflow.rs
-msgid "The service refuses this change: {0}"
+msgid "The service refuses these names: {0} Nothing written. The window cannot set them either."
+msgstr ""
+
+#. coldplatectl highflow set or copy-effect, when the service refuses the change; {0} is the service's reason. highflow restore stays as it is
+#: crates/coldplatectl/src/highflow.rs
+msgid "The service refuses this change: {0} Nothing written. The window cannot make it either. Only highflow restore with a raw settings file writes such values, with its own checks."
 msgstr ""
 
 #. printed by coldplatectl octo; {0} is a USB serial number
@@ -15036,11 +15041,6 @@ msgstr ""
 #. the event log of what went wrong in Coldplate's window
 #: crates/coldplate-ui/src/controller/settings/event_log.rs
 msgid "The window"
-msgstr ""
-
-#. coldplatectl highflow, after the line with the service's reason
-#: crates/coldplatectl/src/highflow.rs
-msgid "The window cannot make it either, so coldplatectl writes it directly."
 msgstr ""
 
 #: crates/coldplate-device/src/ampinel.rs
@@ -18838,6 +18838,11 @@ msgstr ""
 #. a time of day before noon by the clock of twelve hours: {0} is the hour and the minutes ("3:04")
 #: crates/coldplate-ui/src/controller.rs
 msgid "{0} AM"
+msgstr ""
+
+#. coldplatectl highflow could not reach a compatible service; {0} is the reason, such as "the Coldplate service is not running. Start it with the window."
+#: crates/coldplatectl/src/highflow/shared.rs
+msgid "{0} Nothing written."
 msgstr ""
 
 #. a notification; {0} is whole sentences on how the device's settings differ from its profile, {1} the profile's number
