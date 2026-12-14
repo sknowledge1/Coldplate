@@ -10,7 +10,7 @@ use super::setting::{
 use super::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
 use crate::checksum::{report_checksum_is_valid, seal_report};
 
-const STRUCTURE_VERSION: u16 = 2;
+use crate::catalogue::octo::STRUCTURE_VERSION;
 const STRUCTURE_VERSION_OFFSET: usize = 0x01;
 
 #[derive(Clone, PartialEq, Eq)]

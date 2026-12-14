@@ -1,0 +1,22 @@
+{
+  "model": "aquastream_xt",
+  "name": "aquastream XT",
+  "product_id": 61622,
+  "tested": [],
+  "reported": [
+    1017
+  ],
+  "status": {
+    "id": 4,
+    "length": 66
+  },
+  "settings": {
+    "id": 6,
+    "lengths": [
+      52,
+      66
+    ],
+    "checksum": "none"
+  },
+  "save": "feature-02-05"
+}

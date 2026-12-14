@@ -1,10 +1,11 @@
+use crate::catalogue;
 use coldplate_i18n::{tr_later, trf};
 
 pub const USB_VENDOR_ID: u16 = 0x0c70;
-pub const AQUAERO_4: u16 = 0xf0b0;
-pub const AQUADUCT_II_III: u16 = 0xf0b8;
-pub const AQUADUCT_IV_V: u16 = 0xf002;
-pub const TUBEMETER: u16 = 0xf0b1;
+pub use catalogue::aquaduct_ii_iii::USB_PRODUCT_ID as AQUADUCT_II_III;
+pub use catalogue::aquaduct_iv_v::USB_PRODUCT_ID as AQUADUCT_IV_V;
+pub use catalogue::aquaero_4::USB_PRODUCT_ID as AQUAERO_4;
+pub use catalogue::tubemeter::USB_PRODUCT_ID as TUBEMETER;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Support {
@@ -30,50 +31,106 @@ const fn known(product_id: u16, name: &'static str, kind: &'static str) -> Known
 }
 
 pub const KNOWN: [Known; 18] = [
-    // i18n: a kind of device
-    known(0xf001, "aquaero", tr_later("fan controller")),
     known(
-        AQUADUCT_IV_V,
-        "aquaduct mark IV / V",
+        catalogue::aquaero::USB_PRODUCT_ID,
+        catalogue::aquaero::NAME,
+        // i18n: a kind of device
+        tr_later("fan controller"),
+    ),
+    known(
+        catalogue::aquaduct_iv_v::USB_PRODUCT_ID,
+        catalogue::aquaduct_iv_v::NAME,
         // i18n: a kind of device, an external water cooling system
         tr_later("cooling system"),
     ),
-    // i18n: a kind of device
-    known(0xf003, "high flow USB / MPS", tr_later("flow sensor")),
-    // i18n: a kind of device
-    known(0xf00a, "farbwerk", tr_later("RGB controller")),
-    // i18n: a kind of device
-    known(0xf00b, "aquastream ULTIMATE", tr_later("pump")),
-    // i18n: a kind of device: a small screen that shows temperatures and other readings
-    known(0xf00c, "VISION", tr_later("display")),
-    known(0xf00d, "QUADRO", tr_later("fan controller")),
-    known(0xf00e, "D5 NEXT", tr_later("pump")),
-    known(0xf010, "farbwerk 360", tr_later("RGB controller")),
+    known(
+        catalogue::high_flow_usb::USB_PRODUCT_ID,
+        catalogue::high_flow_usb::NAME,
+        // i18n: a kind of device
+        tr_later("flow sensor"),
+    ),
+    known(
+        catalogue::farbwerk_usb::USB_PRODUCT_ID,
+        catalogue::farbwerk_usb::NAME,
+        // i18n: a kind of device
+        tr_later("RGB controller"),
+    ),
+    known(
+        catalogue::aquastream_ultimate::USB_PRODUCT_ID,
+        catalogue::aquastream_ultimate::NAME,
+        // i18n: a kind of device
+        tr_later("pump"),
+    ),
+    known(
+        catalogue::vision::USB_PRODUCT_ID,
+        catalogue::vision::NAME,
+        // i18n: a kind of device: a small screen that shows temperatures and other readings
+        tr_later("display"),
+    ),
+    known(
+        catalogue::quadro::USB_PRODUCT_ID,
+        catalogue::quadro::NAME,
+        tr_later("fan controller"),
+    ),
+    known(
+        catalogue::d5_next::USB_PRODUCT_ID,
+        catalogue::d5_next::NAME,
+        tr_later("pump"),
+    ),
+    known(
+        catalogue::farbwerk_360::USB_PRODUCT_ID,
+        catalogue::farbwerk_360::NAME,
+        tr_later("RGB controller"),
+    ),
     Known {
-        product_id: 0xf011,
-        name: "OCTO",
+        product_id: catalogue::octo::USB_PRODUCT_ID,
+        name: catalogue::octo::NAME,
         kind: tr_later("fan controller"),
         support: Support::Full,
     },
-    known(0xf012, "high flow NEXT", tr_later("flow sensor")),
-    // i18n: a kind of device
-    known(0xf014, "LEAKSHIELD", tr_later("leak protection")),
     known(
-        crate::ampinel::USB_PRODUCT_ID,
-        "AMPINEL",
+        catalogue::high_flow_next::USB_PRODUCT_ID,
+        catalogue::high_flow_next::NAME,
+        tr_later("flow sensor"),
+    ),
+    known(
+        catalogue::leakshield::USB_PRODUCT_ID,
+        catalogue::leakshield::NAME,
+        // i18n: a kind of device
+        tr_later("leak protection"),
+    ),
+    known(
+        catalogue::ampinel::USB_PRODUCT_ID,
+        catalogue::ampinel::NAME,
         // i18n: a device that measures the power drawn by a graphics card
         tr_later("power monitor"),
     ),
-    known(AQUAERO_4, "aquaero 4", tr_later("fan controller")),
-    // i18n: a kind of device, a sensor for the amount of coolant in a reservoir
-    known(TUBEMETER, "tubemeter", tr_later("fill level sensor")),
-    known(0xf0b6, "aquastream XT", tr_later("pump")),
     known(
-        AQUADUCT_II_III,
-        "aquaduct mark II / III",
+        catalogue::aquaero_4::USB_PRODUCT_ID,
+        catalogue::aquaero_4::NAME,
+        tr_later("fan controller"),
+    ),
+    known(
+        catalogue::tubemeter::USB_PRODUCT_ID,
+        catalogue::tubemeter::NAME,
+        // i18n: a kind of device, a sensor for the amount of coolant in a reservoir
+        tr_later("fill level sensor"),
+    ),
+    known(
+        catalogue::aquastream_xt::USB_PRODUCT_ID,
+        catalogue::aquastream_xt::NAME,
+        tr_later("pump"),
+    ),
+    known(
+        catalogue::aquaduct_ii_iii::USB_PRODUCT_ID,
+        catalogue::aquaduct_ii_iii::NAME,
         tr_later("cooling system"),
     ),
-    known(0xf0bd, "poweradjust 3", tr_later("fan controller")),
+    known(
+        catalogue::poweradjust_3::USB_PRODUCT_ID,
+        catalogue::poweradjust_3::NAME,
+        tr_later("fan controller"),
+    ),
 ];
 
 pub fn valid_serial(serial: &str) -> bool {

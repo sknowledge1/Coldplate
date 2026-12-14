@@ -10,7 +10,7 @@ use super::{
 use crate::checksum::{report_checksum_is_valid, seal_report};
 use crate::octo::LedRecord;
 
-pub(crate) const STRUCTURE_VERSION: u16 = 3;
+pub(crate) use crate::catalogue::quadro::STRUCTURE_VERSION;
 pub(crate) const STRUCTURE_VERSION_OFFSET: usize = 0x01;
 const AQUABUS_ADDRESS_OFFSET: usize = 0x03;
 

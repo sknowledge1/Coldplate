@@ -6,7 +6,7 @@ use super::{
     NAMES_REPORT_ID, NAMES_REPORT_LEN, Names, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Settings,
 };
 
-const DEVICE_TYPE: &str = "octo";
+use crate::catalogue::octo::BACKUP_FORMAT as DEVICE_TYPE;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Backup {

@@ -1,3 +1,8 @@
+pub use crate::catalogue::farbwerk_360::SAVE_KIND;
+pub use crate::catalogue::farbwerk_360::{
+    SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID, STATUS_REPORT_LEN,
+    STATUS_REPORT_MIN_LEN, USB_PRODUCT_ID,
+};
 mod settings;
 mod status;
 
@@ -9,14 +14,4 @@ pub use settings::{
 };
 pub use status::{SOFTWARE_SENSOR_COUNT, Status, TEMP_SENSOR_COUNT};
 
-pub const USB_VENDOR_ID: u16 = 0x0c70;
-pub const USB_PRODUCT_ID: u16 = 0xf010;
-
-pub const STATUS_REPORT_ID: u8 = 0x01;
-pub const STATUS_REPORT_LEN: usize = 0xB6;
-pub const STATUS_REPORT_MIN_LEN: usize = 0x5A;
-
-pub const SETTINGS_REPORT_ID: u8 = 0x03;
-pub const SETTINGS_REPORT_LEN: usize = 1666;
-
-pub const SAVE_REPORT: [u8; 11] = crate::octo::SAVE_REPORT;
+pub use crate::devices::USB_VENDOR_ID;

@@ -1,3 +1,8 @@
+pub use crate::catalogue::d5_next::SAVE_KIND;
+pub use crate::catalogue::d5_next::{
+    SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN,
+    USB_PRODUCT_ID,
+};
 mod fan;
 mod lighting;
 mod pump;
@@ -11,15 +16,8 @@ use coldplate_i18n::{tr, trf, trn};
 
 use crate::checksum::{report_checksum_is_valid, seal_report};
 
-pub const USB_VENDOR_ID: u16 = 0x0c70;
-pub const USB_PRODUCT_ID: u16 = 0xf00e;
+pub use crate::devices::USB_VENDOR_ID;
 
-pub const STATUS_REPORT_ID: u8 = 0x01;
-pub const STATUS_REPORT_MIN_LEN: usize = 118;
-
-pub const SETTINGS_REPORT_ID: u8 = 0x03;
-pub const SETTINGS_REPORT_LEN: usize = 809;
-pub const SAVE_REPORT: [u8; 11] = crate::octo::SAVE_REPORT;
 pub const OFFSET_LIMIT: i16 = 1500;
 pub const ALARM_LIMIT_LOWEST: i16 = 500;
 pub const ALARM_LIMIT_HIGHEST: i16 = 5000;

@@ -329,7 +329,7 @@ fn a_sensors_restore_from_a_backup_with_a_removed_controller_stays_a_page_edit()
 }
 
 #[test]
-fn a_set_reaches_the_service_only_as_the_named_reversible_change() {
+fn a_set_reaches_the_service_or_is_refused_with_the_service_reason() {
     use coldplate_ipc::SettingChange;
 
     let serial = "00000-00004";
@@ -352,28 +352,9 @@ fn a_set_reaches_the_service_only_as_the_named_reversible_change() {
     let offsets = [(offset, 150)];
     let mixed = [(offset, 150), (brightness, 99)];
 
-    assert_eq!(
-        named_since(&twice, true, Keep::Copy),
-        Some(FARBWERK_360_SINCE)
-    );
-    assert_eq!(
-        named_since(&offsets, true, Keep::Copy),
-        Some(FARBWERK_360_OFFSETS_SINCE)
-    );
-    assert_eq!(
-        named_since(&mixed, true, Keep::Copy),
-        Some(FARBWERK_360_OFFSETS_SINCE)
-    );
-    assert_eq!(named_since(&twice, false, Keep::Copy), None);
-    assert_eq!(named_since(&twice, true, Keep::Nothing), None);
-
     let brighter = changed(&before, &twice);
-    let edit = named_edit(&before, &brighter, &twice).unwrap();
-    let same_offset = [(offset, before.get(offset).unwrap()), (brightness, 99)];
-    assert_eq!(
-        named_edit(&before, &brighter, &same_offset),
-        Some(edit.clone())
-    );
+    assert_eq!(route(&before, &brighter), Ok(FARBWERK_360_SINCE));
+    let edit = farbwerk::edit(&before, &brighter, None, REVIEW, None).unwrap();
     assert_eq!(
         edit.changes,
         [SettingChange {
@@ -382,16 +363,36 @@ fn a_set_reaches_the_service_only_as_the_named_reversible_change() {
         }]
     );
     for from in [&before, &unknown_table] {
-        assert!(named_edit(from, &changed(from, &offsets), &offsets).is_some());
+        assert_eq!(
+            route(from, &changed(from, &offsets)),
+            Ok(FARBWERK_360_OFFSETS_SINCE)
+        );
     }
+    assert_eq!(
+        route(&before, &changed(&before, &mixed)),
+        Err(tr(
+            "Change the temperature offsets and the lighting with two set commands. Nothing written."
+        ))
+    );
     for (from, wanted) in [
-        (&before, &mixed[..]),
         (&before, &[(setting("rgbpx.led1.p9"), 1)][..]),
         (&before, &[(setting("rgbpx.led1.flags"), 0x40)][..]),
         (&unknown_table, &twice[..]),
+        (
+            &before,
+            &[(brightness, 99), (setting("rgbpx.led1.p9"), 1)][..],
+        ),
     ] {
-        assert!(named_edit(from, &changed(from, wanted), wanted).is_none());
+        let after = changed(from, wanted);
+        let reason = farbwerk::apply(from, &farbwerk::changes(from, &after)).unwrap_err();
+        assert_eq!(route(from, &after), Err(refused(&reason)));
     }
+    let outside = settings(2_000, 0);
+    let back = changed(&outside, &offsets);
+    assert_eq!(
+        route(&outside, &back),
+        Err(check_offsets(&outside, &back).unwrap_err().to_string())
+    );
 
     let expected = Snapshot::new(1025, &brighter, Some(&before));
     let mut service = fake(
@@ -419,4 +420,105 @@ fn a_set_reaches_the_service_only_as_the_named_reversible_change() {
         reviewed(&mut older, serial, FARBWERK_360_OFFSETS_SINCE).unwrap(),
         None
     );
+}
+
+#[test]
+fn a_controller_removal_without_a_copy_needs_the_newer_service() {
+    let before = lighting();
+    let led = Controller::from_number(1).unwrap();
+    let twin = farbwerk::duplicate(&before, led).unwrap();
+    assert_eq!(slot_since(&before, led, true), FARBWERK_360_RETURN_SINCE);
+    assert_eq!(slot_since(&twin, led, true), FARBWERK_360_SLOTS_SINCE);
+    assert_eq!(slot_since(&before, led, false), FARBWERK_360_SLOTS_SINCE);
+}
+
+#[test]
+fn a_service_write_needs_the_review_to_match_the_read_and_the_step_before_sending() {
+    let serial = "00000-00004";
+    let before = lighting();
+    let mut brighter = before.clone();
+    brighter
+        .set("rgbpx.brightness".parse::<Setting>().unwrap(), 99)
+        .unwrap();
+    let found = hidraw::Found {
+        product_id: 0xf010,
+        name: "farbwerk 360".into(),
+        serial: serial.into(),
+        driver: String::new(),
+        node: Some("/dev/hidraw-test".into()),
+        hid: "1-1:1.0".into(),
+        usb_interface: "1-1:1.0".into(),
+    };
+    let expected = Snapshot::new(1025, &brighter, Some(&before));
+    let script = |write: bool| {
+        let mut service = fake(
+            FARBWERK_360_SINCE,
+            &[(serial, REVIEW, Ok(Snapshot::new(1025, &before, None)))],
+        );
+        if write {
+            let mut more = fake(FARBWERK_360_SINCE, &[(serial, WRITE, Ok(expected.clone()))])
+                .reader
+                .into_inner();
+            let hello = more.iter().position(|&b| b == b'\n').unwrap() + 1;
+            service.reader.get_mut().extend(more.drain(hello..));
+        }
+        service.reader.into_inner()
+    };
+    let planned = |firmware, read: &'static str| {
+        let (from, to) = if read == "brighter" {
+            (&brighter, &before)
+        } else {
+            (&before, &brighter)
+        };
+        Planned {
+            firmware: Some(firmware),
+            before: from,
+            after: to,
+            slot: None,
+            since: FARBWERK_360_SINCE,
+        }
+    };
+    let run = |firmware, read, write, ready: &mut dyn FnMut() -> CommandResult| {
+        let mut out = Vec::new();
+        let service = crate::Service {
+            reader: Cursor::new(script(write)),
+            writer: &mut out,
+        };
+        let result = through_service(Ok(service), &found, &planned(firmware, read), ready);
+        let requests: Vec<Request> = {
+            let mut sent = Cursor::new(out);
+            std::iter::from_fn(|| read_message::<Request>(&mut sent, MOST_REQUEST_LINE).unwrap())
+                .collect()
+        };
+        (result, requests)
+    };
+
+    for (firmware, read) in [(1026, "before"), (1025, "brighter")] {
+        let (result, requests) = run(firmware, read, false, &mut || Ok(()));
+        assert!(result.is_err());
+        assert_eq!(requests.len(), 2);
+    }
+
+    let mut ready = false;
+    let (result, requests) = run(1025, "before", false, &mut || Err("stopped".into()));
+    assert_eq!(result.unwrap_err().to_string(), "stopped");
+    assert_eq!(requests.len(), 2);
+
+    let (result, requests) = run(1025, "before", true, &mut || {
+        ready = true;
+        Ok(())
+    });
+    result.unwrap();
+    assert!(ready);
+    assert_eq!(
+        requests[2],
+        Request::Farbwerk360Settings {
+            serial: serial.into(),
+            query: WRITE,
+            edit: Some(farbwerk::edit(&before, &brighter, None, REVIEW, None).unwrap()),
+        }
+    );
+
+    let missing: Result<Fake, Box<dyn Error>> = Err("no service".into());
+    assert!(through_service(missing, &found, &planned(1025, "before"), || Ok(())).is_err());
 }
