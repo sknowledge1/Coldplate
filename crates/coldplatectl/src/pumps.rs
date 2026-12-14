@@ -22,7 +22,7 @@ struct EngineFile {
 #[derive(Debug, Default)]
 pub(crate) struct Pumps(Vec<BTreeMap<String, BTreeMap<Fan, bool>>>);
 
-fn named(fan: Fan, names: &Names) -> String {
+pub(crate) fn named(fan: Fan, names: &Names) -> String {
     match names.get(NameSlot::Fan(fan)) {
         name if name.is_empty() => format!("fan{}", fan.number()),
         name => format!("fan{} ({name:?})", fan.number()),
@@ -252,6 +252,16 @@ impl Pumps {
         }
     }
 
+    pub(crate) fn protects(
+        &self,
+        serial: &str,
+        settings: &Settings,
+        names: &Names,
+        fan: Fan,
+    ) -> bool {
+        self.reached(serial, settings, names, &[fan]).is_some()
+    }
+
     fn reached(
         &self,
         serial: &str,
@@ -267,30 +277,39 @@ impl Pumps {
                 .any(|mark| is_pump(mark, &name))
         });
         for pump in pumps {
-            let mut fan = pump;
-            let mut why = if self.marks(serial, pump).contains(&Some(true)) {
-                format!("{} is marked as a pump in Coldplate", named(pump))
-            } else {
-                format!("{} is a pump by its name in Coldplate", named(pump))
-            };
-            for _ in 0..Fan::COUNT {
-                if touched.contains(&fan) {
-                    return Some(why);
+            for (place, fan) in chain(settings, pump).into_iter().enumerate() {
+                if !touched.contains(&fan) {
+                    continue;
                 }
-                let leader = settings.mode(fan).leader();
-                let Some(leader) = leader.filter(|leader| *leader != pump) else {
-                    break;
-                };
-                why = format!(
-                    "{} gives its settings to the pump {}",
-                    named(leader),
-                    named(pump)
-                );
-                fan = leader;
+                return Some(if place > 0 {
+                    format!(
+                        "{} gives its settings to the pump {}",
+                        named(fan),
+                        named(pump)
+                    )
+                } else if self.marks(serial, pump).contains(&Some(true)) {
+                    format!("{} is marked as a pump in Coldplate", named(pump))
+                } else {
+                    format!("{} is a pump by its name in Coldplate", named(pump))
+                });
             }
         }
         None
     }
+}
+
+pub(crate) fn chain(settings: &Settings, pump: Fan) -> Vec<Fan> {
+    let mut chain = vec![pump];
+    let mut fan = pump;
+    while chain.len() < Fan::COUNT {
+        let leader = settings.mode(fan).leader();
+        let Some(leader) = leader.filter(|leader| *leader != pump) else {
+            break;
+        };
+        chain.push(leader);
+        fan = leader;
+    }
+    chain
 }
 
 #[cfg(test)]
