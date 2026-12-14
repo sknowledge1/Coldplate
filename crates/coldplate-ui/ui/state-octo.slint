@@ -1,0 +1,153 @@
+import { PlotPoint, AxisTick, ChartData, LedBar, StripRow, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, HostSensor, ProfileInfo, ImportOffer, PropRow, SpeedDisplay } from "state-shared.slint";
+
+export global Octo {
+    in property <int> edit-session;
+    in property <bool> connected;
+    in property <string> problem: @tr("No OCTO is connected.");
+    in property <bool> access-denied;
+    in property <bool> allowing-access;
+    in property <string> access-note;
+    in property <string> access-commands;
+    callback allow-access();
+    in property <string> serial;
+    in property <string> firmware;
+    in property <string> firmware-tested;
+    in property <string> hardware;
+    in property <string> awaited-serial;
+    in property <bool> chosen-by-start;
+    in property <bool> choice-unsaved;
+    in property <string> choice-overrides;
+    in property <bool> must-choose;
+    in property <[string]> octo-offers;
+    in property <bool> octo-offer-sent;
+    in property <string> choosing;
+    in property <string> choosing-instead-of;
+    in property <string> choosing-reset;
+    in property <bool> choosing-reset-pumps;
+    in property <string> reset-result;
+    in property <bool> reset-result-warning;
+    callback open-octo(serial: string);
+    in property <bool> can-open-separately;
+    in property <string> running-separately;
+    callback choose-octo(serial: string);
+    callback confirm-octo-choice();
+    callback cancel-octo-choice();
+
+    in property <[FanLive]> fans-live;
+    in property <[FanConfig]> fans;
+    in-out property <int> selected-fan;
+    callback fan-selected();
+    in property <[FollowChoice]> follow-choices;
+    in property <SpeedDisplay> speed-scale;
+    in property <ChartData> fan-history;
+    in property <[AxisTick]> fan-history-ticks;
+    callback fan-history-resized(width: length, height: length);
+
+    in property <ChartData> curve;
+    in property <[PlotPoint]> curve-points;
+    in property <[AxisTick]> curve-x-ticks;
+    in property <[int]> curve-temperatures;
+    in property <[int]> curve-powers;
+    in-out property <int> curve-selected;
+    in property <float> curve-start;
+    in property <float> curve-now;
+    callback curve-resized(width: length, height: length);
+    callback curve-pressed(x: float, y: float);
+    callback curve-dragged(x: float, y: float);
+    callback curve-released();
+    callback make-curve(from: int, to: int, low: int, high: int, shape: int);
+
+    in property <[SourceChoice]> sources;
+
+    in property <[SensorInfo]> sensors;
+    in-out property <int> selected-sensor;
+    in property <[HostSensor]> host-sensors;
+    in property <[HostSensor]> host-sources;
+    in property <int> flow-pulses;
+    in property <int> flow-correction;
+    in property <[string]> flow-sensor-names;
+    in property <int> flow-sensor;
+    in property <int> flow-coolant;
+    in property <int> flow-fittings;
+    in property <bool> flow-minds-fittings: true;
+    callback set-flow-sensor(sensor: int, coolant: int, fittings: int);
+
+    in property <int> signal-output;
+    in property <int> flow-limit;
+    in property <bool> flow-alarm;
+    in property <[int]> alarm-states;
+
+    in property <[PropRow]> override-settings;
+    callback set-override-setting(key: string, value: string);
+    in-out property <bool> picking-override;
+    callback pick-override(id: string);
+    callback stop-picking-override();
+
+    callback set-pump(fan: int, on: bool);
+    callback copy-fan-to-profiles(fan: int);
+
+    in property <string> changed-notice;
+    in property <int> state-recovery;
+    callback recover-state(retry: bool);
+    in property <bool> recover-alarm;
+    callback resolve-alarm(switch-on: bool);
+    in property <int> changed-profile;
+    callback put-profile-back();
+    callback keep-device-settings();
+
+    in property <int> active-profile;
+    in property <bool> profile-modified;
+    in property <[ProfileInfo]> profiles;
+
+    in property <int> led-brightness;
+    in property <bool> led-strips;
+    in property <[StripRow]> strip-rows;
+    in-out property <int> strip-override-open: -1;
+    in property <[PropRow]> strip-override-settings;
+    callback open-strip-override(strip: int);
+    callback set-strip-override-setting(key: string, value: string);
+    in property <[LedBar]> led-bars;
+    in property <int> led-selected: -1;
+    in property <[bool]> strip-has-room;
+    in property <[int]> strip-lanes;
+    in property <bool> screen-sharing;
+    in property <[int]> screen-area;
+    in property <[PropRow]> led-settings;
+    callback select-led(controller: int);
+    callback add-led(strip: int);
+    callback remove-led(controller: int);
+    callback duplicate-led(controller: int);
+    callback move-led(controller: int, first: int);
+    callback resize-led(controller: int, first: int, count: int);
+    callback set-led-setting(key: string, value: string);
+
+    in property <string> device-description;
+    callback set-device-description(text: string);
+
+    in property <string> supply;
+    in property <string> total-power;
+
+    callback set(name: string, value: int);
+    callback set-fan(fan: int, key: string, value: int);
+    callback set-name(slot: string, name: string);
+    callback set-controller-speed(fan: int, speed: int);
+    callback set-host-source(sensor: int, id: string);
+    callback set-software-scale(sensor: int, scale: int, offset: int);
+    callback switch-profile(profile: int);
+    callback save-profile(profile: int);
+    callback rename-profile(profile: int, name: string);
+    callback export-settings(name: string, description: string);
+    callback import-settings();
+    in property <bool> import-offered;
+    in property <ImportOffer> import-offer;
+    in-out property <bool> import-asking;
+    callback confirm-import(risks-shown: bool);
+    in property <bool> save-held;
+    callback retry-save();
+    callback cancel-import();
+    in property <string> alarm-question;
+    in property <int> alarm-question-kind;
+    callback confirm-alarm-change();
+    callback cancel-alarm-change();
+    callback forget-alarm(alarm: int);
+}

@@ -15,6 +15,9 @@ EVERY_JOB = {".github/workflows/ci.yml", "tools/check-changed.py"}
 NO_RUST = ("docs/", ".github/", "packaging/", "tools/")
 DEVICE_DEFINITIONS = (
     "crates/coldplate-proto/",
+    "docs/devices/support/",
+    "TESTED.md",
+    "tools/regenerate.py",
     "tools/device-definitions.py",
     "crates/coldplate-ui/src/controller/fan_controls.rs",
     "crates/coldplate-ui/ui/controller-editors.slint",
@@ -159,7 +162,7 @@ def plan(files, *, full=False):
 
     if full or any(path.startswith(DEVICE_DEFINITIONS) for path in files):
         commands.append(["python3", "tools/device-definitions.py", "--check"])
-    if full or "tools/check-changed.py" in files:
+    if full or "tools/check-changed.py" in files or any(f.startswith("tools/streams/") for f in files):
         commands.append(["python3", "tools/check-changed.py", "--self-test"])
     if full or {"tools/dev", "tools/cargo-slots.py", "tools/cargo_cache.py"} & set(files):
         commands.append(["python3", "tools/cargo-slots.py", "--self-test"])
@@ -235,6 +238,7 @@ def jobs(files):
 
 
 def self_test():
+    subprocess.run([sys.executable, "-B", "tools/streams/test_streams.py"], cwd=ROOT, check=True)
     for path in ("crates/coldplate-proto/definitions/octo.json", *DEVICE_DEFINITIONS[1:]):
         if ["python3", "tools/device-definitions.py", "--check"] not in plan([path])[2]:
             raise SystemExit(f"changes to {path} must check generated files")

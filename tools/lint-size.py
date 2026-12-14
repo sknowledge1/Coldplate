@@ -55,7 +55,6 @@ BUDGETS = {
     "crates/coldplate-ui/ui/log-pages.slint": 1500,
     "crates/coldplate-ui/ui/overview-page.slint": 1500,
     "crates/coldplate-ui/ui/play-pages.slint": 1500,
-    "crates/coldplate-ui/ui/state.slint": 2000,
     "crates/coldplate-ui/ui/widgets.slint": 2000,
     "crates/coldplatectl/src/farbwerk360.rs": 1500,
     "crates/coldplatectl/src/octo.rs": 1500,

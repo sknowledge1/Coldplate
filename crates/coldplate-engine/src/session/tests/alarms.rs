@@ -338,9 +338,9 @@ fn switching_a_forgotten_alarm_back_on_keeps_a_copy_of_the_settings_it_replaces(
     let start = f.start;
     forget_fan8(&mut f, false, start);
     let off = f.port.settings.as_report().to_vec();
+    fs::remove_dir_all(super::copies::kept_folder(&f)).unwrap();
     sample_report(&mut f, 2, &status_with_alarms(0, FAN8_ALARM));
     sample_report(&mut f, 3, &status_with_alarms(0, 0));
     assert_eq!(alarm_flags(&f.port), [0x00, 0x80]);
-    let kept = super::copies::copies(&f, "-feature-03.bin");
-    assert_eq!(kept.last(), Some(&off));
+    assert_eq!(super::copies::copies(&f, "-feature-03.bin"), [off]);
 }

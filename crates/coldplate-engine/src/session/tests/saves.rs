@@ -332,18 +332,163 @@ fn a_save_held_for_a_change_stays_held_when_the_settings_are_kept() {
     assert!(f.port.log.is_empty(), "{:?}", f.port.log);
 }
 
-#[test]
-fn a_save_held_after_a_failed_transfer_still_refuses_the_put_back() {
-    let (mut f, profile) = held_for_a_change_with_the_question_asked();
-    f.session.device.as_mut().unwrap().held_by_change = false;
-    let outcome = handle(
-        &mut f,
+fn put_back(f: &mut Fixture, profile: u8) -> Outcome {
+    handle(
+        f,
         Request::SwitchProfile {
             profile,
             alarm_now: false,
             put_back: None,
         },
-    );
+    )
+}
+
+fn saves(f: &Fixture) -> usize {
+    f.port.log.iter().filter(|op| *op == "save").count()
+}
+
+#[test]
+fn a_save_held_after_a_failed_transfer_still_refuses_the_put_back() {
+    let mut f = fixture();
+    sample_report(&mut f, 1, &before_restart());
+    handle(&mut f, set("fan8.power", 4200));
+    let first = f.port.settings.clone();
+    handle(&mut f, set("fan8.power", 4300));
+    let second = f.port.settings.checksum();
+    sample_report(&mut f, 2, &later(&before_restart(), 1, Some(second)));
+    f.port.lose_names_reply = true;
+    let rename = Request::SetName {
+        slot: "fan6".into(),
+        name: "Rear".into(),
+    };
+    let outcome = handle(&mut f, rename);
+    f.port.lose_names_reply = false;
+    assert!(matches!(&outcome.reply[..], [Event::Failed { .. }]));
+    f.port.settings = first.clone();
+    let report = later(&before_restart(), 2, Some(first.checksum()));
+    sample_report(&mut f, 3, &report);
+    let events = sample_report(&mut f, 3, &later(&report, 1, None));
+    let profile = notice_in(&events)
+        .flatten()
+        .expect("the user is asked")
+        .profile;
+    f.port.log.clear();
+    let outcome = put_back(&mut f, profile);
     assert!(matches!(&outcome.reply[..], [Event::Failed { .. }]));
     assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+}
+
+#[test]
+fn a_put_back_whose_write_fails_after_passing_a_change_hold_is_held_as_a_failed_transfer() {
+    let (mut f, profile) = held_for_a_change_with_the_question_asked();
+    f.port.fail_writes = true;
+    let outcome = put_back(&mut f, profile);
+    f.port.fail_writes = false;
+    assert!(matches!(&outcome.reply[..], [Event::Failed { .. }]));
+    let device = f.session.device.as_ref().unwrap();
+    assert!(device.save_held && device.held_by_change.is_none());
+    f.port.log.clear();
+    f.session
+        .tick(Some(&mut f.port), Instant::now() + SAVE_DELAY)
+        .unwrap();
+    assert_eq!(saves(&f), 0, "{:?}", f.port.log);
+    assert!(matches!(
+        &put_back(&mut f, profile).reply[..],
+        [Event::Failed { .. }]
+    ));
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+}
+
+#[test]
+fn a_put_back_whose_answer_is_lost_after_passing_a_change_hold_is_not_written_again() {
+    let (mut f, profile) = held_for_a_change_with_the_question_asked();
+    f.port.lose_answers = true;
+    let outcome = put_back(&mut f, profile);
+    f.port.lose_answers = false;
+    assert!(matches!(&outcome.reply[..], [Event::Failed { .. }]));
+    let device = f.session.device.as_ref().unwrap();
+    assert!(device.save_held && device.held_by_change.is_none());
+    assert_eq!(device.settings, f.port.settings);
+    f.port.log.clear();
+    f.session
+        .tick(Some(&mut f.port), Instant::now() + SAVE_DELAY)
+        .unwrap();
+    assert!(matches!(
+        &put_back(&mut f, profile).reply[..],
+        [Event::Failed { .. }]
+    ));
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+}
+
+fn held_with_names_another_program_wrote() -> (Fixture, u8) {
+    let mut f = fixture();
+    sample_report(&mut f, 1, &before_restart());
+    handle(&mut f, set("fan8.power", 4200));
+    let first = f.port.settings.clone();
+    handle(&mut f, set("fan8.power", 4300));
+    let second = f.port.settings.checksum();
+    sample_report(&mut f, 2, &later(&before_restart(), 1, Some(second)));
+    f.port.settings = first.clone();
+    f.port
+        .names
+        .set(NameSlot::Fan(Fan::from_number(5).unwrap()), "Other")
+        .unwrap();
+    let report = later(&before_restart(), 2, Some(first.checksum()));
+    sample_report(&mut f, 3, &report);
+    let events = sample_report(&mut f, 3, &later(&report, 1, None));
+    let profile = notice_in(&events)
+        .flatten()
+        .expect("the user is asked")
+        .profile;
+    let events = f
+        .session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+        .unwrap();
+    assert!(held_in(&events), "{events:?}");
+    f.port.log.clear();
+    (f, profile)
+}
+
+#[test]
+fn a_put_back_past_a_change_hold_is_not_saved_with_names_another_program_wrote() {
+    let (mut f, profile) = held_with_names_another_program_wrote();
+    let outcome = put_back(&mut f, profile);
+    assert_eq!(outcome.reply, [Event::Done]);
+    assert_eq!(fan8_power(&f.port), 4300);
+    assert!(f.session.device.as_ref().unwrap().save_held);
+    assert!(
+        !outcome
+            .broadcast
+            .iter()
+            .any(|event| matches!(event, Event::OctoSaveHeld { held: false }))
+    );
+    assert!(
+        super::copies::logged(&f).contains("another program changed the OCTO's names"),
+        "{}",
+        super::copies::logged(&f)
+    );
+    f.session
+        .tick(Some(&mut f.port), Instant::now() + SAVE_DELAY)
+        .unwrap();
+    assert_eq!(f.port.log, ["write settings"]);
+}
+
+#[test]
+fn a_rename_whose_save_is_held_says_the_names_were_written() {
+    let mut f = fixture();
+    handle(&mut f, set("fan8.power", 500));
+    f.port
+        .settings
+        .set(Setting::PowerPreset(Fan::from_number(8).unwrap()), 900)
+        .unwrap();
+    let rename = Request::SetName {
+        slot: "fan6".into(),
+        name: "Rear".into(),
+    };
+    let outcome = handle(&mut f, rename);
+    assert!(
+        matches!(&outcome.reply[..], [Event::Failed { message }] if message.contains("names were written")),
+        "{:?}",
+        outcome.reply
+    );
 }

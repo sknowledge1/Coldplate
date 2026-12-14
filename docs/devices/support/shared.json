@@ -1,0 +1,56 @@
+{
+  "checks": [
+    {
+      "part": "[Device collector](collect_devices/README.md)",
+      "result": "Help and Device Details kept demo mode. `coldplatectl collect`, the Linux AppImage and the Windows EXE under Wine gave matching demo readings. The AppImage read an aquaero and a QUADRO. On Windows 11, 0.5.0 listed devices twice and read nothing. The fix needs a native check."
+    },
+    {
+      "part": "Direct writes beside the service",
+      "result": "Plain files stood in for device files. Each service job, monitor and feed refused a direct write and named the service. A direct writer kept the service off that device. A test covers the shared helper that reads pump marks only while holding the OCTO. That `override`, `feed` and `restore` use it was checked by reading. On a real device file, lock calls only and no request sent: an exclusive lock on byte 0 refused another handle's shared lock, and the first close freed it. A read-only handle could share but not take it alone."
+    },
+    {
+      "part": "USB identification",
+      "result": "Simulated aquaero 4, aquaduct, tubemeter and multiswitch devices checked the names in the window and probe. Two units with the same serial stayed separate by USB port. No hardware test."
+    },
+    {
+      "part": "Linux sensor pages",
+      "result": "The demo showed LEAKSHIELD, D5 NEXT and high flow NEXT. Simulated Linux files covered nine USB product IDs, two interfaces on one device, missing values and four identical pumps. Two pumps had no serial number."
+    },
+    {
+      "part": "Delayed CLI saves",
+      "result": "A stand-in checked that `coldplatectl` sends no save when the written report changed or went unread during the wait. An unchanged report got one save. Each device's own check has no stand-in. After its save the OCTO's settings are not read: no hardware has shown that read to be safe. No hardware test."
+    },
+    {
+      "part": "OCTO service copies and saves",
+      "result": "Stand-ins checked that the service keeps the old report before each requested write and refuses one it cannot copy, also before an alarm is forgotten. Automatic writes, Home Assistant profiles and alarms switched back on kept a copy or logged the failed copy. Automatic copies alternating between two reports stayed two. A file with another name and a copy dated ahead neither stopped nor delayed a copy, and no copy was moved. A due save, also at sleep and before a rename, was held when the settings or names had changed. The answer that puts the profile back passed that hold but was not saved over names another program wrote. A failed put-back was held as a failed transfer and not repeated. No save went out while a restart was still being confirmed, and a stop then logged the skipped save. A confirmed restart dropped an owed save and released a held one. A rename away from “pump” marked the output, or was refused when the mark could not be kept. No hardware test. Still to check on hardware: whether a real OCTO restart keeps its device file open or appears anew, as the stand-ins assume it stays, and how long the reads before a save take against the 5 s delay the service may hold sleep for."
+    },
+    {
+      "part": "Missing sources",
+      "result": "In simulation the service waited 10 s at startup for a missing rule value. Keeping the active profile worked. Virtual sensors held the last reading before a fallback or gap. A missing input reappeared by name in the open rule and block editors"
+    },
+    {
+      "part": "Global profiles",
+      "result": "In simulation the window and CLI showed the first choice pending, no active profile after removal and a device profile waiting for an OCTO. The waiting load ran once on reconnect. A newer choice replaced a waiting one. Older clients and services still worked without the new notices."
+    },
+    {
+      "part": "Run It Now",
+      "result": "In simulation the window explained a blocked profile switch, disabled inputs and missing accounts. A failed attempt still updated the time. A fake power handler received no request with a damaged state file or an unwritable shutdown count."
+    },
+    {
+      "part": "Hotkeys",
+      "result": "With a simulated desktop, old keys for removed and changed hotkeys did nothing after a restart. Desktop remaps and bindings from older settings still worked. The Test button and both commands reported a refused profile change. An input step on the same hotkey still ran once. Older clients showed the same failure with the new service."
+    },
+    {
+      "part": "Hotkeys from older settings",
+      "result": "With a simulated OCTO, saving other hotkeys wrote nothing to the device. Pressing the old hotkey loaded its device profile once. Removing that action stopped the write. New hotkeys skipped names and keys already in use. The service refused seven edits that would have redirected a name to a direct device action in settings with conflicting names or ids."
+    },
+    {
+      "part": "Home Assistant",
+      "result": "Home Assistant 2026.12.2 paired with `coldplate --demo`. It read values, chose a profile, set an input and sent room temperature. The room reading and the difference expired together"
+    },
+    {
+      "part": "Local discovery",
+      "result": "In an isolated network the demo answered mDNS beside a second listener. It stopped announcing when a public address appeared"
+    }
+  ]
+}

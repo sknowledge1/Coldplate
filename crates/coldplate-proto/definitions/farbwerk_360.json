@@ -1,6 +1,7 @@
 {
   "model": "farbwerk_360",
   "name": "farbwerk 360",
+  "kind": "rgb_controller",
   "product_id": 61456,
   "tested": [],
   "reported": [

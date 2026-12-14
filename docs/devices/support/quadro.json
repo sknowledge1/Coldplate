@@ -1,0 +1,50 @@
+{
+  "device": "QUADRO",
+  "order": 20,
+  "coverage": "In progress",
+  "hardware": [
+    1034
+  ],
+  "checks": [
+    {
+      "part": "QUADRO fan settings",
+      "result": "The demo changed a preset and restored it. Two controllers kept their settings after a restart in reverse order. A stand-in checked overlapping saves, stale settings and a lost connection. With a simulated service, the window undid a CLI preset change after a service restart with one write and one save. Another profile, other firmware, a direct write or an ignored write hid **Restore Previous**. The window’s reads and writes still need hardware checks."
+    },
+    {
+      "part": "QUADRO Automatic Setup",
+      "result": "The demo generated a curve for fan 2, showed its follower and restored the original. USB stand-ins checked a read-only preview, low power refusal and the full settings report. Restoring the saved copy matched all 961 bytes. Hardware behaviour and comparison with the Windows software remain open."
+    },
+    {
+      "part": "QUADRO fan readings",
+      "result": "The demo showed a curve and its follower returning to different fallback powers when a software reading expired. USB stand-ins checked missing and zero controller output, 188- and 220-byte reports, silence and recovery. No hardware test of this view yet."
+    },
+    {
+      "part": "QUADRO overview pages",
+      "result": "Two simulated controllers kept separate fan readings on one page. With a stand-in, the pages kept their sources after a restart in reverse order. A deleted page stayed deleted. No hardware test yet."
+    },
+    {
+      "part": "QUADRO software sensors",
+      "result": "The demo scaled a CPU temperature and let it expire. Two USB stand-ins checked packets, a busy interface, missing inputs, a profile change and a service restart without an OCTO. No hardware write yet."
+    },
+    {
+      "part": "QUADRO lighting",
+      "result": "The demo moved colours and switches and undid edits to four animations. It duplicated a switch and all four animations. Undo restored the original sequence alongside a shorter copy. Two USB stand-ins checked placement, exact undo, failed read-back and profile changes. Single colours kept their range and raw HSV on duplication. Adding and removing one allowed exact undo after restart. With a simulated service, the window's requests added the six recorded effects to every empty slot, changed effects and removed unique ones. Each write changed one slot. **Restore Previous** brought back all 961 bytes, also after a restart. The animation records come from firmware 1028 only. No hardware write yet."
+    },
+    {
+      "part": "QUADRO XML comparison",
+      "result": "Two simulated controllers checked changed settings, another serial, damaged reports and refused writes. Synthetic XML checked reports starting with byte 0, other first bytes and a differing profile byte. Only synthetic XML so far. No owner backup or hardware test yet."
+    },
+    {
+      "part": "QUADRO channel names",
+      "result": "In the demo, renaming a fan and input changed the labels on one controller. Restore Previous brought both back. A stand-in checked the saved bytes, backup and refusal on a failed read-back. With a simulated service, names a CLI wrote were offered for undo after a restart and restored in full. No hardware write yet."
+    },
+    {
+      "part": "QUADRO aquabus",
+      "result": "The demo moved one controller from 28 to 29 and back. Two USB stand-ins checked both directions, failed read-back, a profile switch and exact undo after restart. Replayed #68 and #144 readings linked QUADRO fans 1–4 to aquaero fans 5–8; ten mismatching cases did not link. The demo shows the link. No hardware write or live check of a connected aquaero yet."
+    },
+    {
+      "part": "QUADRO calibration and backups",
+      "result": "In the demo, a JSON backup restored the offset and flow on one controller. The second refused it. A stand-in kept the current aquabus address and unknown bytes. On two stand-ins the CLI marked all 16 OCTO rates as unverified on QUADRO. No hardware test yet."
+    }
+  ]
+}

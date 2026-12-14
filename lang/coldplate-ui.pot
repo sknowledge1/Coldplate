@@ -1123,6 +1123,10 @@ msgstr ""
 msgid "Another OCTO is connected. To control it instead, choose it below."
 msgstr ""
 
+#: crates/coldplate-engine/src/session/selection.rs
+msgid "Another aquaero was chosen in the meantime. Check Device Details and try again."
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Another device may already use the address. Changing it can leave an aquaero without a reading it needs to control cooling."
 msgstr ""
@@ -1167,6 +1171,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Apply Mode"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Apply Move"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
@@ -1255,6 +1263,14 @@ msgstr ""
 msgid "Aquabus address: {}. Restoring keeps this address, device names and settings Coldplate cannot edit."
 msgstr ""
 
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Aquabus fan slots follow this controller too. Change it under Controllers."
+msgstr ""
+
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Aquabus fan slots follow this preset too, so no fan can move to or from it."
+msgstr ""
+
 #. printed by coldplatectl aquaero status; {0} is the slot number, {1} the available readings such as 3140 rpm, 12.01 V, 583 mA
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Aquabus pump {0}: {1}"
@@ -1263,6 +1279,21 @@ msgstr ""
 #. printed by coldplatectl aquaero status; aquabus is the name of a connection between devices; {0} is the sensor's number, {1} a temperature such as 27.50
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Aquabus sensor {0}: {1} °C"
+msgstr ""
+
+#. {0} is an aquabus fan slot from 5 to 12
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Aquabus slot {0} drives no pump and may run lower"
+msgstr ""
+
+#. {0} is an aquabus fan slot from 5 to 12, {1} its raw mode byte such as 0x02
+#: crates/coldplate-ui/src/controller/aquaero/aquabus.rs
+msgid "Aquabus slot {0} · Mode byte {1}    Power limits · {2}"
+msgstr ""
+
+#. {0} lists aquabus fan slots, such as "5, 6, 7"
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Aquabus slots {0} drive no pump and may run lower"
 msgstr ""
 
 #. how a chart finds the range of its value axis: from the values shown
@@ -1599,6 +1630,10 @@ msgstr ""
 msgid "Both channels"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Both controllers keep their settings. Coldplate cannot predict the fan's output after the move."
+msgstr ""
+
 #. {0} is a folder
 #: crates/coldplate-ui/src/choice.rs
 msgid "Both keep their settings, profiles and logs in {0}."
@@ -1797,6 +1832,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
+#: crates/coldplate-ui/ui/aquaero-follow.slint
 #: crates/coldplate-ui/ui/aquastream-xt.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/workflow-actions.slint
@@ -2390,6 +2426,10 @@ msgstr ""
 msgid "Choose a D5 NEXT alarm limit at least 2 °C (3.6 °F) above the coolant temperature."
 msgstr ""
 
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "Choose a PID controller, curve or preset other than the current one. Two-point controllers and No controller cannot be chosen. Move between presets with the preset assignment."
+msgstr ""
+
 #: crates/coldplate-ui/src/files.rs
 msgid "Choose a Picture"
 msgstr ""
@@ -2563,6 +2603,7 @@ msgid "Choose an aquaero curve from 1 to 4."
 msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
+#: crates/coldplate-ipc/src/aquaero/moves.rs
 msgid "Choose an aquaero output from 1 to 4."
 msgstr ""
 
@@ -2734,6 +2775,10 @@ msgstr ""
 msgid "Coldplate Is Set to Use the {0}"
 msgstr ""
 
+#: crates/coldplate-engine/src/session/selection.rs
+msgid "Coldplate already follows that aquaero."
+msgstr ""
+
 #. shown under the signal output modes while a mode that can act on the computer is chosen
 #: crates/coldplate-ui/ui/alarms-page.slint
 msgid "Coldplate asks first when an alarm change, an import or a switch on the Profiles page would make the signal output act at once. A device profile that a global profile loads, or that is put back, is written all the same, and the event log names the alarms. Coldplate goes by the readings of now, not those at the next start. Try a new alarm with the cable off the mainboard first."
@@ -2752,9 +2797,10 @@ msgstr ""
 msgid "Coldplate can duplicate or remove only LED controllers that follow no sensor."
 msgstr ""
 
-#: crates/coldplate-engine/src/aquaero.rs
 #: crates/coldplate-ipc/src/aquaero.rs
+#: crates/coldplate-ipc/src/aquaero/moves.rs
 #: crates/coldplate-ui/src/demo.rs
+#: crates/coldplate-ui/src/demo/follow.rs
 msgid "Coldplate can only read these aquaero settings."
 msgstr ""
 
@@ -2880,6 +2926,10 @@ msgstr ""
 msgid "Coldplate cannot tell whether the flow is measured or calculated."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Coldplate cannot tell which device or load sits on an aquabus slot."
+msgstr ""
+
 #: crates/coldplate-ipc/src/highflow/lighting.rs
 msgid "Coldplate cannot undo this copy exactly. Leave the controller unchanged."
 msgstr ""
@@ -2955,6 +3005,21 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/d5next.rs
 msgid "Coldplate could not verify the D5 NEXT settings. Read them again."
+msgstr ""
+
+#. a line of the event log, at sleep or when the service stops
+#: crates/coldplate-engine/src/session/saves.rs
+msgid "Coldplate did not save the OCTO's last change: the OCTO may have just started again, and that was not yet confirmed. Check its settings and names."
+msgstr ""
+
+#. {0} is a software sensor's number, {1} a temperature such as 50.00 °C
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Coldplate does not feed software sensor {0}. It reads the same as its stored fallback of {1}, so the controller may be acting on that fixed value."
+msgstr ""
+
+#. {0} is a software sensor's number, {1} a temperature such as 50.00 °C
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Coldplate does not feed software sensor {0}. Its reading differs from its stored fallback of {1}."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -3160,9 +3225,19 @@ msgstr ""
 msgid "Coldplate notification, {name}"
 msgstr ""
 
+#. a line of the event log; {0} is an aquaero's USB serial number
+#: crates/coldplate-engine/src/session/selection.rs
+msgid "Coldplate now follows aquaero {0} for readings, pages and edits that name no aquaero. Choose another under Device Details."
+msgstr ""
+
 #. a line of the event log; {0} is a device node such as /dev/hidraw3, {1} says why Coldplate sends the device nothing
 #: crates/coldplate-engine/src/session/connection.rs
 msgid "Coldplate only listens to the OCTO at {0}: {1}."
+msgstr ""
+
+#. a line of the event log; the System page is a page of the window
+#: crates/coldplate-engine/src/session/saves.rs
+msgid "Coldplate put the profile back but did not save it, because another program changed the OCTO's names. Check its names, then retry the save on the System page or with coldplatectl retry-save."
 msgstr ""
 
 #: crates/coldplate-device/src/feature_status.rs
@@ -3193,6 +3268,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/settings/login.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate service"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Coldplate shows live readings for this aquaero. Settings are available only for the aquaero chosen under Device Details."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -3443,6 +3522,10 @@ msgstr ""
 msgid "Confirm Changes"
 msgstr ""
 
+#: crates/coldplate-ipc/src/aquaero/aquabus.rs
+msgid "Confirm that no listed aquabus slot drives a pump and that each may run lower."
+msgstr ""
+
 #: crates/coldplate-ipc/src/aquaero.rs
 msgid "Confirm that only the listed fans use these presets and both power settings are safe for the move and its undo."
 msgstr ""
@@ -3481,6 +3564,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
 msgid "Confirm that this curve controls only this fan and the new point temperature is safe for it."
+msgstr ""
+
+#: crates/coldplate-ipc/src/aquaero/moves.rs
+msgid "Confirm that this output drives only a fan, no pump, and that it may run lower after the move."
 msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
@@ -4595,6 +4682,10 @@ msgstr ""
 msgid "Each QUADRO on the same bus needs a different address."
 msgstr ""
 
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "Each aquabus slot on this controller needs mode byte 0x00 or 0x02 and a minimum power below its maximum, which can be at most 100 %."
+msgstr ""
+
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "Each curve temperature for fan {0} must be higher than the previous one."
 msgstr ""
@@ -4651,6 +4742,16 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Editing"
+msgstr ""
+
+#. {0} is the USB serial number of the aquaero that edits follow
+#: crates/coldplate-engine/src/aquaero/settings.rs
+msgid "Edits follow the aquaero with serial number {0}, which is not connected. To edit this one, choose it under Device Details."
+msgstr ""
+
+#. {0} is the USB serial number of the aquaero that edits follow
+#: crates/coldplate-engine/src/aquaero/settings.rs
+msgid "Edits follow the aquaero with serial number {0}. To edit this one, choose it under Device Details."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
@@ -5194,6 +5295,10 @@ msgid "Fan amplifier temperature {0}: {1} °C"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
+msgid "Fan and current controller"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
 msgid "Fan and current preset"
 msgstr ""
 
@@ -5333,6 +5438,7 @@ msgstr ""
 #. a row on a controller's page; {0} is the number of the fan
 #: crates/coldplate-engine/src/session/overrides.rs
 #: crates/coldplate-ui/src/controller/aquaero.rs
+#: crates/coldplate-ui/src/controller/aquaero/moves.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/quadro/aquabus.rs
 #: crates/coldplate-ui/src/controller/quadro/names.rs
@@ -5374,6 +5480,11 @@ msgstr ""
 msgid "Fan {0} now reads back on preset {1} at {2}. Check {3} in Live Readings. The settings may change after a restart."
 msgstr ""
 
+#. {0} is the fan's number, {1} its new controller such as PID 2 · Software sensor 2 · Target 35 °C
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "Fan {0} now reads back on {1}. Check the fan speed in Live Readings. The settings may change after a restart."
+msgstr ""
+
 #. a value a controller measures, in percent; {0} is the number of its fan
 #: crates/coldplate-engine/src/readings.rs
 msgid "Fan {0} output"
@@ -5411,6 +5522,11 @@ msgstr ""
 msgid "Fan {0} · {1}    Preset {2} ({3}) → Preset {4} ({5})"
 msgstr ""
 
+#. {0} is the fan's number, {1} its mode, {2} and {3} the old and new controllers
+#: crates/coldplate-ui/src/controller/aquaero/moves.rs
+msgid "Fan {0} · {1}    {2} → {3}"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "Fan {0} · {1} → {2}"
 msgstr ""
@@ -5418,6 +5534,10 @@ msgstr ""
 #. printed by coldplatectl aquaero status; {0} is the fan's number, then its speed, output in %, voltage, current and power, such as 741, 38.32, 4.51, 0.232 and 1.04
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Fan {0}: {1} rpm, output {2} %, {3} V, {4} A, {5} W"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Fan {} drives only a fan, no pump, and may run lower after the move"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
@@ -5736,6 +5856,16 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Follow"
+msgstr ""
+
+#. a button: the service follows this aquaero from now on
+#: crates/coldplate-ui/ui/aquaero-follow.slint
+msgid "Follow This aquaero"
+msgstr ""
+
+#. a button on an aquaero's Device Details; it asks before the service follows this aquaero
+#: crates/coldplate-ui/ui/aquaero-follow.slint
+msgid "Follow This aquaero…"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/language.rs
@@ -8026,6 +8156,10 @@ msgstr ""
 msgid "Move one local fan to a preset with no fan assigned. Both preset values stay the same."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Move one local fan to another controller. Both controllers keep their settings. Review every fan that follows either one."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Move the overview pages and the devices with the arrows beside them in the navigation. Pages move among the pages, devices among the devices; the sections keep their places. The order is kept at once."
 msgstr ""
@@ -8202,6 +8336,10 @@ msgstr ""
 msgid "New chart"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "New controller"
+msgstr ""
+
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "New limit"
 msgstr ""
@@ -8305,7 +8443,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ui/src/controller.rs
-#: crates/coldplate-ui/ui/state.slint
+#: crates/coldplate-ui/ui/state-octo.slint
 #: crates/coldplatectl/src/through.rs
 msgid "No OCTO is connected."
 msgstr ""
@@ -8342,6 +8480,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/requests.rs
 msgid "No aquaero is available."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero-follow.slint
+msgid "No aquaero is chosen yet. Overview pages, logs, automation, sensor feeds and edits that name none follow the one with the lowest USB serial number."
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero.rs
@@ -8438,6 +8580,10 @@ msgid "No live reading from this temperature input. Check the sensor and read th
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "No local fan can move to another preset, PID controller or curve."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "No local fan uses a preset."
 msgstr ""
 
@@ -8488,6 +8634,10 @@ msgstr ""
 msgid "No other controller holds these settings, and Coldplate cannot create them from defaults. Only restore with the kept copy or a backup of this farbwerk 360 brings it back."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "No other controller is available for these fans."
+msgstr ""
+
 #. an answer to a request to copy a fan's settings into the other device profiles
 #: crates/coldplate-engine/src/session/profiles.rs
 msgid "No other device profile is stored to copy into."
@@ -8510,6 +8660,7 @@ msgstr ""
 msgid "No point output can change while keeping the curve rising and each edited output above zero."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/aquaero/moves.rs
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/standby.rs
 #: crates/coldplate-ui/src/controller/leakshield.rs
@@ -8521,6 +8672,7 @@ msgid "No reading"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/other_readings.rs
+#: crates/coldplate-ui/ui/aquaero.slint
 msgid "No recent fan readings."
 msgstr ""
 
@@ -8599,6 +8751,7 @@ msgstr ""
 #: crates/coldplate-ipc/src/play.rs
 #: crates/coldplate-ipc/src/state.rs
 #: crates/coldplate-ui/src/controller/aquaero.rs
+#: crates/coldplate-ui/src/controller/aquaero/moves.rs
 #: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/keys.rs
@@ -9591,6 +9744,15 @@ msgstr ""
 msgid "Overview Pages"
 msgstr ""
 
+#. {} is the USB serial number of another aquaero
+#: crates/coldplate-ui/ui/aquaero-follow.slint
+msgid "Overview pages, logs, automation, sensor feeds and edits that name no aquaero follow the one with serial number {}."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero-follow.slint
+msgid "Overview pages, logs, automation, sensor feeds and edits that name no aquaero follow this one, also after a restart."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "Own name"
@@ -9884,6 +10046,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Points of light sparkle here and there."
+msgstr ""
+
+#. {0} lists the curve's 16 points, each a temperature → output such as 20 °C → 30 %
+#: crates/coldplate-ui/src/controller/aquaero/moves.rs
+msgid "Points · {0}"
 msgstr ""
 
 #. label; the number of the network port Home Assistant reaches Coldplate at follows
@@ -10696,6 +10863,10 @@ msgid "Read only · QUADRO → Backup"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
+msgid "Read only. You can change settings on the aquaero chosen under Device Details."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
 msgid "Read only. You can change settings on the aquaero with the lowest USB serial number among those with a status interface."
 msgstr ""
 
@@ -10715,6 +10886,7 @@ msgid "Read the QUADRO settings again before applying a change."
 msgstr ""
 
 #: crates/coldplate-ui/src/demo.rs
+#: crates/coldplate-ui/src/demo/aquaero_move.rs
 msgid "Read the aquaero settings again."
 msgstr ""
 
@@ -10808,6 +10980,14 @@ msgstr ""
 
 #: collect_devices/source/gui.rs
 msgid "Readings included. We couldn’t check the settings."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero-follow.slint
+msgid "Readings that name no aquaero will come from this one. Check what they feed first, such as an OCTO or QUADRO fan curve or a LEAKSHIELD. A different reading can slow a fan or pump."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/selection.rs
+msgid "Readings, pages and edits that name no aquaero now follow the chosen one."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-sensors.slint
@@ -11249,6 +11429,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/leakshield.slint
 msgid "Review Feed"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Review Move…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquastream-xt.slint
@@ -11730,6 +11914,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Select an LED controller. Changes appear on the strip only after saving."
+msgstr ""
+
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "Select every local fan and aquabus slot that follows this controller. At least one aquabus slot must follow it."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
@@ -13525,7 +13713,7 @@ msgid "The OCTO, its settings, its names or the alarms have changed. Review the 
 msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
-msgid "The PID controller must use a local temperature input from 1 to 8."
+msgid "The PID controller must read temperature input 1 to 12 or software sensor 1 to 8. The source numbers of inputs 13 to 16 and virtual sensors are not confirmed."
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
@@ -13853,6 +14041,10 @@ msgstr ""
 msgid "The controller's 0 to 100 % is spread over the range between the minimum and the maximum power."
 msgstr ""
 
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "The controller's temperature source has no reading."
+msgstr ""
+
 #: crates/coldplate-ipc/src/d5next.rs
 msgid "The coolant has reached the D5 NEXT alarm limit. Check cooling before making changes."
 msgstr ""
@@ -13887,7 +14079,7 @@ msgid "The curve has no such point."
 msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
-msgid "The curve must use a local temperature input from 1 to 8."
+msgid "The curve must read temperature input 1 to 12 or software sensor 1 to 8. The source numbers of inputs 13 to 16 and virtual sensors are not confirmed."
 msgstr ""
 
 #. shown while a curve has stopped and waits until its source reaches the startup temperature; {0} is that temperature with its unit, {1} the power the output gets meanwhile in whole percent
@@ -14034,6 +14226,10 @@ msgstr ""
 #. {0} is a source number, {1} the sensor it probably means, {2} a power such as 30.00 %
 #: crates/coldplate-ipc/src/d5next/source.rs
 msgid "The fan controller's source {0} ({1}, unconfirmed) reads missing. The fan is expected to run at its fallback power of {2}."
+msgstr ""
+
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "The fan must still use the reviewed preset, PID controller or curve, and no aquabus slot may follow either controller."
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquastream-xt.slint
@@ -14460,8 +14656,17 @@ msgstr ""
 msgid "The names were sent to the OCTO but could not be checked. Read them again before making another change. ({0})"
 msgstr ""
 
+#. the answer to a rename; the text after it says what to do
+#: crates/coldplate-engine/src/session/apply.rs
+msgid "The names were written, but the OCTO's settings changed since Coldplate wrote them, so Coldplate did not save."
+msgstr ""
+
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 msgid "The new calibration could trigger an alarm or the reading is missing. Nothing was written."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "The new controller can slow or stop the fan at once. Check the wiring and both controllers. Speed and current cannot identify a pump. Never use this for a pump or another load."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -14664,6 +14869,10 @@ msgstr ""
 msgid "The saved OCTO choice changed. Restart the service and check it again."
 msgstr ""
 
+#: crates/coldplate-engine/src/config.rs
+msgid "The saved aquaero choice changed. Check Device Details and choose again."
+msgstr ""
+
 #: crates/coldplate-ui/ui/aquastream-xt.slint
 msgid "The saved fan mode is not manual, so Coldplate offers no change here. Coldplate does not switch the fan mode."
 msgstr ""
@@ -14717,10 +14926,6 @@ msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "The selected output must use power or PWM control. On an aquaero 5 only output 4 supports PWM."
-msgstr ""
-
-#: crates/coldplate-proto/src/aquaero.rs
-msgid "The selected temperature input has no reading."
 msgstr ""
 
 #. printed by coldplatectl octo remember; {0} and {1} are USB serial numbers or none, {2} an option
@@ -15539,7 +15744,8 @@ msgstr ""
 msgid "This alarm setting has an unknown value. Coldplate will leave it unchanged."
 msgstr ""
 
-#: crates/coldplate-engine/src/aquaero.rs
+#: crates/coldplate-engine/src/aquaero/settings.rs
+#: crates/coldplate-engine/src/server.rs
 msgid "This aquaero is busy. Wait for it to finish and read it again."
 msgstr ""
 
@@ -16028,6 +16234,10 @@ msgstr ""
 msgid "To copy an effect here, select its controller and choose Duplicate to Controller {0}."
 msgstr ""
 
+#: crates/coldplate-engine/src/aquaero/settings.rs
+msgid "To edit this aquaero, choose it under Device Details."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "To help choose what to test, Coldplate sends Aqua Computer models, system and app versions, package and session type to Cloudflare on first start and weekly. No serial numbers or readings are sent."
 msgstr ""
@@ -16370,6 +16580,10 @@ msgid "Undo Fan {} Assignment…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
+msgid "Undo Fan {} Move…"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
 msgid "Undo Fan {} Shared Move…"
 msgstr ""
 
@@ -16617,6 +16831,14 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Update the Coldplate service to change QUADRO lighting."
+msgstr ""
+
+#: crates/coldplate-ipc/src/aquaero/aquabus.rs
+msgid "Update the Coldplate service to change a controller that drives aquabus fan slots."
+msgstr ""
+
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Update the Coldplate service to change a controller that reads an expansion input or software sensor."
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
@@ -17117,6 +17339,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/api.rs
 msgid "Wait for a new reading and try again."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/selection.rs
+msgid "Wait for live readings from the chosen aquaero and try again."
 msgstr ""
 
 #: crates/coldplate-engine/src/quadro.rs
@@ -19112,6 +19338,7 @@ msgid "{0} and {1} share LEDs {2}–{3}."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
+#: crates/coldplate-ui/src/controller/aquaero/moves.rs
 msgid "{0} at last read · {1}"
 msgstr ""
 
@@ -19357,6 +19584,7 @@ msgstr ""
 #. a range of two temperatures, such as 24.00 °C to 41.00 °C
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
 #: crates/coldplate-ui/src/controller/aquaero.rs
+#: crates/coldplate-ui/src/controller/aquaero/aquabus.rs
 msgid "{0} to {1}"
 msgstr ""
 

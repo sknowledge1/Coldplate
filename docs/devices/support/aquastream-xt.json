@@ -1,0 +1,20 @@
+{
+  "device": "aquastream XT",
+  "order": 100,
+  "coverage": "In progress",
+  "hardware": [],
+  "checks": [
+    {
+      "part": "aquastream XT",
+      "result": "Two simulated pumps answered status requests. We checked the [firmware 1017 layout](docs/devices/aquastream-xt-protocol.md), current and maximum pump speed, fan output with a stopped fan, missing readings, duplicate identities, reconnects and Linux fallback. A blocked read on one pump left the other running. USB serial formats and the three editions still need hardware tests."
+    },
+    {
+      "part": "aquastream XT settings",
+      "result": "Two simulated pumps answered settings reads of 52 and 66 bytes in both USB orders through the service. The window was checked on the demo pump. Lengths 51, 53, 65, 67 and a wrong ID were refused. No write was sent. The [layout](docs/devices/aquastream-xt-protocol.md#settings-feature-report-0x06), the real reply length and the pump mode bits need a hardware check."
+    },
+    {
+      "part": "aquastream XT fan power",
+      "result": "Through the service, two simulated pumps took manual fan power changes and undo. Only byte `0x1B` changed, at 52 and 66 bytes, each followed by `02 05 00 00`. Undo after a service restart wrote back the original bytes. After two changes, **Review Original** wrote back the first kept report. A direct status read sent nothing while the pump was locked. Foreign, used and pre-sleep reviews, changed reports, other fan modes and a changed pump sent nothing. The window was checked on the demo pump."
+    }
+  ]
+}

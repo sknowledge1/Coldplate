@@ -1,5 +1,6 @@
 {
   "model": "tubemeter",
   "name": "tubemeter",
+  "kind": "fill_level_sensor",
   "product_id": 61617
 }

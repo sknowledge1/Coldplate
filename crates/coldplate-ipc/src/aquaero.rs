@@ -1,12 +1,20 @@
 use coldplate_proto::aquaero::{
-    Controller, Controls, Model, OUTPUT_COUNT, OutputMode, STRUCTURE_VERSION, Settings,
-    SettingsError, TARGET_MAX, TARGET_MIN, TemperatureSource,
+    AQUABUS_FAN_COUNT, Controller, Controls, Model, OUTPUT_COUNT, OutputMode, SOURCE_COUNT,
+    STRUCTURE_VERSION, Settings, SettingsError, TARGET_MAX, TARGET_MIN, TemperatureSource,
 };
 use coldplate_proto::versions::FIRST_RUNNING;
 use serde::{Deserialize, Serialize};
 
 use crate::AquaeroStatus;
 use crate::i18n::{tr, trf};
+
+mod aquabus;
+mod moves;
+
+pub use aquabus::{BusFan, Followers};
+use aquabus::{Fans, no_slots};
+
+pub use moves::{ControllerChange, ControllerEdit, control_id};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
@@ -42,6 +50,10 @@ pub struct Snapshot {
     pub previous_shared_point: Option<SharedPointChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_shared_point_temperature: Option<SharedPointChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sources: Option<[Option<i16>; SOURCE_COUNT]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_controller: Option<ControllerChange>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -145,6 +157,8 @@ pub struct SharedPresetChange {
     pub outputs: [bool; OUTPUT_COUNT],
     pub preset: u16,
     pub hundredths: u16,
+    #[serde(default, skip_serializing_if = "no_slots")]
+    pub aquabus: [bool; AQUABUS_FAN_COUNT],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -153,6 +167,8 @@ pub struct SharedPresetEdit {
     pub review: u32,
     pub change: SharedPresetChange,
     pub fans_only: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub slots_checked: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -177,6 +193,8 @@ pub struct SharedTargetChange {
     pub outputs: [bool; OUTPUT_COUNT],
     pub pid: u16,
     pub hundredths: i16,
+    #[serde(default, skip_serializing_if = "no_slots")]
+    pub aquabus: [bool; AQUABUS_FAN_COUNT],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -185,6 +203,8 @@ pub struct SharedTargetEdit {
     pub review: u32,
     pub change: SharedTargetChange,
     pub fans_only: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub slots_checked: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -211,6 +231,8 @@ pub struct SharedPointChange {
     pub curve: u16,
     pub point: u16,
     pub hundredths: u16,
+    #[serde(default, skip_serializing_if = "no_slots")]
+    pub aquabus: [bool; AQUABUS_FAN_COUNT],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -219,6 +241,8 @@ pub struct SharedPointEdit {
     pub review: u32,
     pub change: SharedPointChange,
     pub fans_only: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub slots_checked: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -302,6 +326,8 @@ pub struct Controllers {
     pub software: [Software; 8],
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub software_users: Option<[SoftwareUsers; 8]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aquabus_fans: Option<[BusFan; AQUABUS_FAN_COUNT]>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -371,6 +397,7 @@ impl From<Controls> for Controllers {
                 slots: users.slots.iter().map(|&n| n as u8).collect(),
                 unclear: users.unclear,
             })),
+            aquabus_fans: None,
         }
     }
 }
@@ -493,10 +520,12 @@ impl Snapshot {
                 control: row.controller.into(),
             }
         });
+        let mut controllers = Controllers::from(controls);
+        controllers.aquabus_fans = Some(settings.aquabus_fans().map(BusFan::from));
         Ok(Self {
             status,
             outputs,
-            controllers: Some(Box::new(Controllers::from(controls))),
+            controllers: Some(Box::new(controllers)),
             writable: false,
             previous: None,
             previous_assignment: None,
@@ -511,10 +540,70 @@ impl Snapshot {
             previous_shared_point: None,
             previous_shared_point_temperature: None,
             temperatures: None,
+            sources: None,
+            previous_controller: None,
+        })
+    }
+
+    pub fn set_sources(&mut self, sources: [Option<i16>; SOURCE_COUNT]) {
+        self.temperatures = Some(std::array::from_fn(|i| sources[i]));
+        self.sources = Some(sources);
+    }
+
+    pub fn source_reading(&self, source: u16) -> Option<i16> {
+        let index = usize::from(source);
+        match &self.sources {
+            Some(sources) => sources.get(index).copied().flatten(),
+            None => self.temperatures.as_ref()?.get(index).copied().flatten(),
+        }
+        .filter(|&v| v != i16::MAX)
+    }
+
+    pub fn source_note(&self, source: u16, degrees: impl Fn(i16) -> String) -> Option<String> {
+        let Some(TemperatureSource::Software(number)) = TemperatureSource::from_raw(source) else {
+            return None;
+        };
+        let fallback = self
+            .controllers
+            .as_ref()?
+            .software
+            .get(usize::from(number - 1))?
+            .fallback?;
+        Some(if self.source_reading(source) == Some(fallback) {
+            // i18n: {0} is a software sensor's number, {1} a temperature such as 50.00 °C
+            trf(
+                "Coldplate does not feed software sensor {0}. It reads the same as its stored fallback of {1}, so the controller may be acting on that fixed value.",
+                &[&number, &degrees(fallback)],
+            )
+        } else {
+            // i18n: {0} is a software sensor's number, {1} a temperature such as 50.00 °C
+            trf(
+                "Coldplate does not feed software sensor {0}. Its reading differs from its stored fallback of {1}.",
+                &[&number, &degrees(fallback)],
+            )
         })
     }
 
     fn local_fans(&self, expected: Control, shared: bool) -> Result<[bool; OUTPUT_COUNT], String> {
+        Ok(self.group(expected, Fans::of(shared))?.0)
+    }
+
+    fn group(&self, expected: Control, fans: Fans) -> Result<Followers, String> {
+        let fans = match fans {
+            Fans::Auto => self.auto(expected),
+            fans => fans,
+        };
+        if fans == Fans::Bus {
+            return self.bus_group(expected);
+        }
+        if self.aquabus_followers(expected).contains(&true) {
+            return Err(if matches!(expected, Control::Preset { .. }) {
+                tr("Aquabus fan slots follow this preset too, so no fan can move to or from it.")
+            } else {
+                tr("Aquabus fan slots follow this controller too. Change it under Controllers.")
+            });
+        }
+        let shared = fans == Fans::Shared;
         let conflict = match (expected, shared) {
             (Control::Pid { .. }, true) => SettingsError::SharedTargetAssignment,
             (Control::Pid { .. }, false) => SettingsError::TargetAssignment,
@@ -524,7 +613,10 @@ impl Snapshot {
             (_, false) => SettingsError::PresetAssignment,
         };
         let count = if shared { 2..=OUTPUT_COUNT } else { 1..=1 };
-        self.assigned_fans(expected, conflict, count)
+        Ok((
+            self.assigned_fans(expected, conflict, count)?,
+            [false; AQUABUS_FAN_COUNT],
+        ))
     }
 
     fn assigned_fans(
@@ -533,6 +625,16 @@ impl Snapshot {
         conflict: SettingsError,
         allowed: std::ops::RangeInclusive<usize>,
     ) -> Result<[bool; OUTPUT_COUNT], String> {
+        Ok(self.followers_of(expected, conflict, allowed, false)?.0)
+    }
+
+    fn followers_of(
+        &self,
+        expected: Control,
+        conflict: SettingsError,
+        allowed: std::ops::RangeInclusive<usize>,
+        on_bus: bool,
+    ) -> Result<Followers, String> {
         check_status(self.status)?;
         if !self.writable {
             return Err(tr("Coldplate can only read these aquaero settings."));
@@ -543,6 +645,7 @@ impl Snapshot {
             .and_then(|bank| bank.aquabus)
             .ok_or_else(|| SettingsError::UnknownAssignment.to_string())?;
         let mut selected = [false; OUTPUT_COUNT];
+        let mut slots = [false; AQUABUS_FAN_COUNT];
         for (index, control) in self
             .outputs
             .iter()
@@ -560,13 +663,18 @@ impl Snapshot {
                     if a == b => {}
                 _ => continue,
             }
-            if index >= OUTPUT_COUNT || control != expected {
+            if control != expected || (index >= OUTPUT_COUNT && !on_bus) {
                 return Err(conflict.to_string());
             }
-            selected[index] = true;
+            match index.checked_sub(OUTPUT_COUNT) {
+                Some(slot) => slots[slot] = true,
+                None => selected[index] = true,
+            }
         }
         let count = selected.iter().filter(|&&used| used).count();
-        if !allowed.contains(&count) {
+        if on_bus {
+            self.check_slots(slots, conflict)?;
+        } else if !allowed.contains(&count) {
             return Err(if count == 0 {
                 tr("No fan assigned")
             } else {
@@ -591,7 +699,7 @@ impl Snapshot {
         {
             return Err(SettingsError::PresetValue.to_string());
         }
-        Ok(selected)
+        Ok((selected, slots))
     }
 
     fn single_fan(&self, expected: Control) -> Result<u8, String> {
@@ -632,14 +740,14 @@ impl Snapshot {
     }
 
     pub fn target_output(&self, pid: u16) -> Result<u8, String> {
-        Self::fan_number(self.target_fans(pid, false)?)
+        Self::fan_number(self.target_fans(pid, Fans::One)?.0)
     }
 
     pub fn shared_target_outputs(&self, pid: u16) -> Result<[bool; OUTPUT_COUNT], String> {
-        self.target_fans(pid, true)
+        Ok(self.target_fans(pid, Fans::Shared)?.0)
     }
 
-    fn target_fans(&self, pid: u16, shared: bool) -> Result<[bool; OUTPUT_COUNT], String> {
+    fn target_fans(&self, pid: u16, fans: Fans) -> Result<Followers, String> {
         let bank = self
             .controllers
             .as_ref()
@@ -650,21 +758,18 @@ impl Snapshot {
         else {
             return Err(tr("Choose an aquaero PID controller from 1 to 8."));
         };
-        let outputs = self.local_fans(
+        let outputs = self.group(
             Control::Pid {
                 number: pid,
                 source,
                 target,
             },
-            shared,
+            fans,
         )?;
         if !target.is_some_and(|v| (TARGET_MIN..=TARGET_MAX).contains(&v)) {
             return Err(SettingsError::TargetValue.to_string());
         }
-        if !matches!(
-            TemperatureSource::from_raw(source),
-            Some(TemperatureSource::Input(_))
-        ) {
+        if !TemperatureSource::confirmed(source) {
             return Err(SettingsError::TargetSource.to_string());
         }
         self.check_input(source)?;
@@ -679,25 +784,28 @@ impl Snapshot {
                 .checked_sub(1)
                 .and_then(|i| bank.targets.get(i))
                 == Some(&Target { source, target })
-        }) && self.local_fans(
+        }) && self.group(
             Control::Pid {
                 number: pid,
                 source,
                 target,
             },
-            true,
-        ) == Ok(change.outputs)
+            Fans::of_change(change.aquabus),
+        ) == Ok((change.outputs, change.aquabus))
     }
 
     pub fn check_input(&self, source: u16) -> Result<(), String> {
-        if !self
-            .temperatures
-            .as_ref()
-            .and_then(|t| t.get(usize::from(source)))
-            .copied()
-            .flatten()
-            .is_some_and(|v| v != i16::MAX)
+        if self.sources.is_none()
+            && !matches!(
+                TemperatureSource::from_raw(source),
+                Some(TemperatureSource::Input(_))
+            )
         {
+            return Err(tr(
+                "Update the Coldplate service to change a controller that reads an expansion input or software sensor.",
+            ));
+        }
+        if self.source_reading(source).is_none() {
             return Err(SettingsError::TargetMissing.to_string());
         }
         Ok(())
@@ -706,8 +814,8 @@ impl Snapshot {
     fn fan_curve(
         &self,
         number: u16,
-        shared: bool,
-    ) -> Result<([bool; OUTPUT_COUNT], coldplate_proto::aquaero::Curve), String> {
+        fans: Fans,
+    ) -> Result<(Followers, coldplate_proto::aquaero::Curve), String> {
         let bank = self
             .controllers
             .as_ref()
@@ -716,14 +824,12 @@ impl Snapshot {
             .checked_sub(1)
             .and_then(|i| bank.curves.get(i))
             .ok_or_else(|| tr("Choose an aquaero curve from 1 to 4."))?;
-        let outputs = self.local_fans(
-            Control::Curve {
-                number,
-                source: curve.source,
-                start: curve.start,
-            },
-            shared,
-        )?;
+        let expected = Control::Curve {
+            number,
+            source: curve.source,
+            start: curve.start,
+        };
+        let outputs = self.group(expected, fans)?;
         let profile = coldplate_proto::aquaero::Curve {
             source: curve.source,
             start: curve.start,
@@ -735,19 +841,19 @@ impl Snapshot {
         Ok((outputs, profile))
     }
 
-    fn curve_fans(&self, curve: u16, shared: bool) -> Result<[bool; OUTPUT_COUNT], String> {
-        let (outputs, profile) = self.fan_curve(curve, shared)?;
+    fn curve_fans(&self, curve: u16, fans: Fans) -> Result<Followers, String> {
+        let (outputs, profile) = self.fan_curve(curve, fans)?;
         profile.check_fan_curve().map_err(|e| e.to_string())?;
         self.check_input(profile.source)?;
         Ok(outputs)
     }
 
     pub fn curve_output(&self, curve: u16) -> Result<u8, String> {
-        Self::fan_number(self.curve_fans(curve, false)?)
+        Self::fan_number(self.curve_fans(curve, Fans::One)?.0)
     }
 
     pub fn shared_curve_outputs(&self, curve: u16) -> Result<[bool; OUTPUT_COUNT], String> {
-        self.curve_fans(curve, true)
+        Ok(self.curve_fans(curve, Fans::Shared)?.0)
     }
 
     pub fn previous_for(&self, field: PointField) -> Option<PointChange> {
@@ -789,7 +895,7 @@ impl Snapshot {
         point: u16,
         shared: bool,
     ) -> Result<(u16, u16), String> {
-        let (_, profile) = self.fan_curve(curve, shared)?;
+        let (_, profile) = self.fan_curve(curve, Fans::auto_if(shared))?;
         self.check_input(profile.source)?;
         profile.point_power_range(point).map_err(|e| e.to_string())
     }
@@ -812,7 +918,7 @@ impl Snapshot {
         point: u16,
         shared: bool,
     ) -> Result<(u16, u16), String> {
-        let (_, profile) = self.fan_curve(curve, shared)?;
+        let (_, profile) = self.fan_curve(curve, Fans::auto_if(shared))?;
         self.check_input(profile.source)?;
         profile
             .point_temperature_range(point)
@@ -820,7 +926,7 @@ impl Snapshot {
     }
 
     fn check_coordinate(&self, field: PointField, change: PointChange) -> Result<(), String> {
-        let (outputs, profile) = self.fan_curve(change.curve, false)?;
+        let ((outputs, _), profile) = self.fan_curve(change.curve, Fans::One)?;
         if change.output != Self::fan_number(outputs)? {
             return Err(SettingsError::CurveAssignment.to_string());
         }
@@ -832,8 +938,8 @@ impl Snapshot {
         field: PointField,
         change: SharedPointChange,
     ) -> Result<(), String> {
-        let (outputs, profile) = self.fan_curve(change.curve, true)?;
-        if change.outputs != outputs {
+        let (group, profile) = self.fan_curve(change.curve, Fans::of_change(change.aquabus))?;
+        if group != (change.outputs, change.aquabus) {
             return Err(SettingsError::SharedCurveAssignment.to_string());
         }
         self.check_curve_value(&profile, field, change.point, change.hundredths)
@@ -864,6 +970,7 @@ impl Snapshot {
                 "Confirm that only the listed fans use this curve and that the change is safe for every fan.",
             ));
         }
+        aquabus::confirmed(edit.change.aquabus, edit.slots_checked)?;
         self.check_shared_point_change(field, edit.change)
     }
 
@@ -874,7 +981,8 @@ impl Snapshot {
         source: u16,
         start: Option<i16>,
     ) -> bool {
-        let Ok((outputs, profile)) = self.fan_curve(change.curve, true) else {
+        let Ok((group, profile)) = self.fan_curve(change.curve, Fans::of_change(change.aquabus))
+        else {
             return false;
         };
         let Some(point) = usize::from(change.point)
@@ -883,7 +991,7 @@ impl Snapshot {
         else {
             return false;
         };
-        outputs == change.outputs
+        group == (change.outputs, change.aquabus)
             && profile.source == source
             && profile.start == start
             && match field {
@@ -1011,11 +1119,13 @@ impl Snapshot {
                 "Confirm that only the listed fans use this PID controller and the target is safe for all of them.",
             ));
         }
+        aquabus::confirmed(edit.change.aquabus, edit.slots_checked)?;
         self.check_shared_target_change(edit.change)
     }
 
     pub fn check_shared_target_change(&self, change: SharedTargetChange) -> Result<(), String> {
-        if self.shared_target_outputs(change.pid)? != change.outputs {
+        let fans = Fans::of_change(change.aquabus);
+        if self.target_fans(change.pid, fans)? != (change.outputs, change.aquabus) {
             return Err(SettingsError::SharedTargetAssignment.to_string());
         }
         self.check_target_value(change.pid, change.hundredths)
@@ -1040,7 +1150,11 @@ impl Snapshot {
         let change = edit.change;
         let outputs = std::array::from_fn(|i| i + 1 == usize::from(change.output));
         Ok(TargetChange {
-            hundredths: self.replace_target(change.pid, change.hundredths, outputs)?,
+            hundredths: self.replace_target(
+                change.pid,
+                change.hundredths,
+                (outputs, [false; AQUABUS_FAN_COUNT]),
+            )?,
             ..change
         })
     }
@@ -1051,8 +1165,9 @@ impl Snapshot {
     ) -> Result<SharedTargetChange, String> {
         self.check_shared_target(edit)?;
         let change = edit.change;
+        let group = (change.outputs, change.aquabus);
         Ok(SharedTargetChange {
-            hundredths: self.replace_target(change.pid, change.hundredths, change.outputs)?,
+            hundredths: self.replace_target(change.pid, change.hundredths, group)?,
             ..change
         })
     }
@@ -1061,7 +1176,7 @@ impl Snapshot {
         &mut self,
         number: u16,
         hundredths: i16,
-        outputs: [bool; OUTPUT_COUNT],
+        (outputs, slots): Followers,
     ) -> Result<i16, String> {
         let bank = self
             .controllers
@@ -1072,15 +1187,12 @@ impl Snapshot {
             .target
             .ok_or_else(|| SettingsError::TargetValue.to_string())?;
         pid.target = Some(hundredths);
-        for (fan, used) in self.outputs.iter_mut().zip(outputs) {
-            if used {
-                fan.control = Control::Pid {
-                    number,
-                    source: pid.source,
-                    target: pid.target,
-                };
-            }
-        }
+        let control = Control::Pid {
+            number,
+            source: pid.source,
+            target: pid.target,
+        };
+        self.follow((outputs, slots), control);
         Ok(old)
     }
 
@@ -1214,12 +1326,14 @@ impl Snapshot {
                 "Confirm that only the listed fans use this preset and the power is safe for all of them.",
             ));
         }
+        aquabus::confirmed(edit.change.aquabus, edit.slots_checked)?;
         self.check_shared_preset_change(edit.change)
     }
 
     pub fn check_shared_preset_change(&self, change: SharedPresetChange) -> Result<(), String> {
         let expected = self.preset_control(change.preset)?;
-        if self.local_fans(expected, true)? != change.outputs {
+        let fans = Fans::of_change(change.aquabus);
+        if self.group(expected, fans)? != (change.outputs, change.aquabus) {
             return Err(SettingsError::SharedPresetAssignment.to_string());
         }
         if !(1..=10_000).contains(&change.hundredths) {
@@ -1243,14 +1357,11 @@ impl Snapshot {
             .ok_or_else(|| SettingsError::UnknownAssignment.to_string())?;
         let value = &mut bank.presets[usize::from(change.preset - 1)];
         let old = std::mem::replace(value, change.hundredths);
-        for (fan, used) in self.outputs.iter_mut().zip(change.outputs) {
-            if used {
-                fan.control = Control::Preset {
-                    number: change.preset,
-                    hundredths: change.hundredths,
-                };
-            }
-        }
+        let control = Control::Preset {
+            number: change.preset,
+            hundredths: change.hundredths,
+        };
+        self.follow((change.outputs, change.aquabus), control);
         Ok(SharedPresetChange {
             hundredths: old,
             ..change
@@ -1378,11 +1489,13 @@ mod tests {
                 curve: 1,
                 point: 2,
                 hundredths,
+                aquabus: Default::default(),
             };
             let edit = SharedPointEdit {
                 review: 1,
                 change,
                 fans_only: true,
+                slots_checked: false,
             };
             assert!(
                 snapshot
@@ -1737,6 +1850,68 @@ mod tests {
     }
 
     #[test]
+    fn a_target_reads_inputs_1_to_12_or_software_sensors_and_needs_their_reading() {
+        let mut report = [0; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[1..3].copy_from_slice(&STRUCTURE_VERSION.to_be_bytes());
+        for index in 0..12 {
+            let start = 0x21C + index * 20;
+            report[start..start + 2].fill(0xff);
+        }
+        report[0x21c..0x21e].copy_from_slice(&0x0040u16.to_be_bytes());
+        report[0x212..0x214].copy_from_slice(&10_000u16.to_be_bytes());
+        report[0x178..0x17a].copy_from_slice(&5000u16.to_be_bytes());
+        let status = AquaeroStatus {
+            structure: STRUCTURE_VERSION,
+            firmware: 2104,
+            hardware: 6000,
+        };
+        let change = TargetChange {
+            output: 1,
+            pid: 1,
+            hundredths: 3600,
+        };
+        for source in 0u16..0x20 {
+            report[0x59c..0x5a0].copy_from_slice(&[0, source as u8, 0x0d, 0xac]);
+            let settings = Settings::from_report(&report).unwrap();
+            let mut snapshot = Snapshot::read(status, &settings).unwrap();
+            snapshot.writable = true;
+            let confirmed = TemperatureSource::confirmed(source);
+            snapshot.temperatures = Some([Some(3000); 8]);
+            assert_eq!(
+                snapshot.check_target_change(change).is_ok(),
+                source < 8,
+                "{source:#x}"
+            );
+            for missing in 0..SOURCE_COUNT {
+                let mut sources = [Some(3000); SOURCE_COUNT];
+                sources[missing] = if missing % 2 == 0 {
+                    None
+                } else {
+                    Some(i16::MAX)
+                };
+                snapshot.set_sources(sources);
+                let expected = confirmed && usize::from(source) != missing;
+                assert_eq!(snapshot.check_target_change(change).is_ok(), expected);
+                assert_eq!(
+                    snapshot.check_input(source).is_ok(),
+                    usize::from(source) != missing && usize::from(source) < SOURCE_COUNT
+                );
+            }
+            let note = snapshot.source_note(source, |v| v.to_string());
+            assert_eq!(note.is_some(), (0x10..=0x17).contains(&source));
+            if source == 0x10 {
+                let mut sources = [Some(3000); SOURCE_COUNT];
+                sources[0x10] = Some(5000);
+                snapshot.set_sources(sources);
+                let fed = snapshot.source_note(source, |v| v.to_string()).unwrap();
+                assert!(fed.contains("same"));
+                assert_ne!(note.as_deref(), Some(fed.as_str()));
+            }
+        }
+    }
+
+    #[test]
     fn a_shared_target_binds_the_input_and_every_fan_before_apply_and_undo() {
         let mut report = [0; SETTINGS_REPORT_LEN];
         report[0] = SETTINGS_REPORT_ID;
@@ -1764,11 +1939,13 @@ mod tests {
             outputs,
             pid: 8,
             hundredths: parse_target("90.51", true).unwrap(),
+            aquabus: Default::default(),
         };
         let edit = SharedTargetEdit {
             review: 1,
             change,
             fans_only: true,
+            slots_checked: false,
         };
         state.temperatures = Some([Some(3100); 8]);
         assert!(state.check_shared_target(edit).is_err());
@@ -2092,11 +2269,13 @@ mod tests {
             outputs,
             preset: 3,
             hundredths: 6178,
+            aquabus: Default::default(),
         };
         let edit = SharedPresetEdit {
             review: 1,
             change,
             fans_only: true,
+            slots_checked: false,
         };
         assert!(state.check_shared_preset(edit).is_err());
         state.writable = true;

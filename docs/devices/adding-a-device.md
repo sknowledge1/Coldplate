@@ -29,12 +29,13 @@ Only real hardware can establish physical behaviour.
 
 ## Implementation
 
-Add the USB identity, report sizes and firmware to
+Add the USB identity, kind, report sizes and firmware to
 [definitions](../../crates/coldplate-proto/definitions).
-Run `python3 tools/device-definitions.py` to update Rust and the
-[reference](controller-fields.md). Compare with a capture.
+Run `python3 tools/regenerate.py` to update the registry, report capabilities,
+[reference](controller-fields.md), support table and translation template.
+Compare with a capture.
 
-1. Register the device kind and support in [devices.rs](../../crates/coldplate-proto/src/devices.rs).
+1. Add new kinds to [devices.rs](../../crates/coldplate-proto/src/devices.rs).
    Use [OCTO](octo-protocol.md) as a layout example. Keep decoding,
    validation and write limits in `coldplate-proto`. Test recorded bytes
    with invented serial numbers.
@@ -54,8 +55,15 @@ Run `python3 tools/device-definitions.py` to update Rust and the
    read-only until limits are known or working code demonstrates the write.
 5. Register [value IDs](../../crates/coldplate-ipc/src/values.rs) for
    pages, logs and automation. Cover the window, CLI and `--demo`.
-   Mark `Support::Full` once the pages work. Update [README](../../README.md)
-   and [tested coverage](../../TESTED.md) separately.
+   Set `full` in the definition once the pages work. Update [README](../../README.md)
+   and [tested coverage](support) separately.
+
+| Device files | Where changes go |
+|---|---|
+| Instructions | One file per family in [guide](guide). |
+| Window | Re-export types from `state-FAMILY.slint` through `state.slint`. |
+| [Messages](../../crates/coldplate-ipc/src/messages) | Keep each family's version constants and request and event variants together. Cargo joins the enums. |
+| Message layout | One line per constant. Keep each closing enum brace at the left margin. Agree the next protocol number before merging. |
 
 Follow the [hardware rules](../../CONTRIBUTING.md#testing-on-a-real-device).
 Save a baseline, change one setting on an unused output, read back each

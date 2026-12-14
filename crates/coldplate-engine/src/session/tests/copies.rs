@@ -1,3 +1,4 @@
+use super::super::writes::Keeping;
 use super::*;
 
 pub(super) fn kept_folder(f: &Fixture) -> PathBuf {
@@ -162,23 +163,87 @@ fn a_rename_refused_for_want_of_a_copy_leaves_the_pump_marks_alone() {
     assert!(f.session.config.pump_marks.is_empty());
 }
 
+fn keep(f: &Fixture, report: &[u8], keeping: super::super::writes::Keeping<'_>) {
+    super::super::writes::keep_before(
+        &f.session.folders.before_write,
+        "12345-00042",
+        report,
+        false,
+        keeping,
+    )
+    .unwrap();
+}
+
+fn files(f: &Fixture) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(kept_folder(f))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
 #[test]
-fn copies_alternating_between_two_reports_stay_two_and_leave_an_older_one_alone() {
+fn automatic_copies_alternating_between_two_reports_stay_two_and_leave_an_older_one_alone() {
     let f = fixture();
     let folder = kept_folder(&f);
     fs::create_dir_all(&folder).unwrap();
     let older = folder.join("2000-01-01T00-00-00.000Z-feature-03.bin");
     fs::write(&older, b"C").unwrap();
-    let root = &f.session.folders.before_write;
-    let name = folder.file_name().unwrap().to_str().unwrap();
     for report in [b"A", b"B", b"A", b"B"] {
-        crate::profiles::keep_found(root, name, report).unwrap();
+        keep(&f, report, Keeping::Tried(&f.session.events));
     }
     assert_eq!(
         copies(&f, "-feature-03.bin"),
         [b"C".to_vec(), b"A".to_vec(), b"B".to_vec()]
     );
     assert_eq!(fs::read(&older).unwrap(), b"C");
+}
+
+#[test]
+fn an_asked_copy_equal_to_an_older_copy_but_not_the_newest_is_kept_again_beside_it() {
+    let f = fixture();
+    let folder = kept_folder(&f);
+    fs::create_dir_all(&folder).unwrap();
+    let cli = folder.join("2026-01-01T00-00-00.000Z-feature-03.bin");
+    fs::write(&cli, b"A").unwrap();
+    fs::write(folder.join("2026-01-02T00-00-00.000Z-feature-03.bin"), b"B").unwrap();
+    keep(&f, b"A", Keeping::Needed);
+    assert_eq!(fs::read(&cli).unwrap(), b"A");
+    assert_eq!(files(&f).len(), 3, "{:?}", files(&f));
+    keep(&f, b"A", Keeping::Needed);
+    assert_eq!(files(&f).len(), 3, "{:?}", files(&f));
+}
+
+#[test]
+fn a_foreign_file_and_a_copy_dated_ahead_neither_stop_a_copy_nor_count() {
+    let f = fixture();
+    let folder = kept_folder(&f);
+    fs::create_dir_all(&folder).unwrap();
+    let foreign = folder.join("my-backup-feature-03.bin");
+    fs::write(&foreign, b"A").unwrap();
+    let ahead = chrono::Utc::now() + chrono::Duration::hours(1);
+    let ahead = folder.join(format!(
+        "{}-feature-03.bin",
+        ahead.format("%Y-%m-%dT%H-%M-%S%.3fZ")
+    ));
+    fs::write(&ahead, b"B").unwrap();
+    for minute in 10..29 {
+        let old = folder.join(format!("2000-01-01T00-{minute}-00.000Z-feature-03.bin"));
+        fs::write(old, [minute]).unwrap();
+    }
+    keep(&f, b"A", Keeping::Needed);
+    let names = files(&f);
+    assert_eq!(names.len(), 21, "{names:?}");
+    assert!(foreign.exists() && ahead.exists(), "{names:?}");
+    assert!(!names.contains(&"2000-01-01T00-10-00.000Z-feature-03.bin".to_string()));
+    assert_eq!(
+        copies(&f, "-feature-03.bin")
+            .iter()
+            .filter(|copy| copy.as_slice() == b"A")
+            .count(),
+        2
+    );
 }
 
 #[test]

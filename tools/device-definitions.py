@@ -110,10 +110,14 @@ def read_devices():
     for path in sorted((PROTO / "definitions").glob("*.json")):
         try:
             d = json.loads(path.read_text(), object_pairs_hook=object_from_pairs)
-            only_keys(d, "model name product_id tested reported status settings names save backup "
+            only_keys(d, "model name kind full product_id tested reported status settings names save backup "
                          "override_from usb_fix fans temperature_sensors software_sensors curve_points fields")
             require(path.stem == d["model"] and re.fullmatch("[a-z][a-z_0-9]+", path.stem), "model")
             require(uint(d["product_id"]) and isinstance(d["name"], str) and d["name"], "identity")
+            require(d["kind"] in ("fan_controller", "cooling_system", "flow_sensor", "rgb_controller",
+                                  "pump", "display", "leak_protection", "power_monitor", "fill_level_sensor"),
+                    "device kind")
+            require(type(d.get("full", False)) is bool, "support")
             require(("tested" in d) == ("reported" in d), "firmware lists")
             for threshold in ("override_from", "usb_fix"):
                 if threshold in d:
@@ -157,6 +161,22 @@ def read_devices():
 
 def quoted(s):
     return json.dumps(s, ensure_ascii=False)
+
+
+def registry(devices):
+    lines = [f"pub const KNOWN: [Known; {len(devices)}] = ["]
+    for d in devices:
+        model = "catalogue::" + d["model"]
+        support = "Full" if d.get("full") else "Recognised"
+        lines.extend(["    Known {", f"        product_id: {model}::USB_PRODUCT_ID,",
+                      f"        name: {model}::NAME,", f'        kind: {d["kind"].upper()},',
+                      f"        support: Support::{support},", "        reports: Reports {"])
+        for key in ("status", "settings", "names", "save"):
+            field = "SAVE_KIND" if key == "save" else key.upper() + "_REPORT_ID"
+            value = f"Some({model}::{field})" if key in d else "None"
+            lines.append(f"            {key}: {value},")
+        lines.extend(["        },", "    },"])
+    return "\n".join([*lines, "];", ""])
 
 
 def catalogue(devices):
@@ -450,6 +470,44 @@ def test_validation(devices):
             raise ValueError(f'{d["model"]}: accepted invalid field {change}')
 
 
+def tested():
+    root = ROOT / "docs/devices/support"
+    devices, checks = [], []
+    for path in sorted(root.glob("*.json")):
+        item = json.loads(path.read_text(), object_pairs_hook=object_from_pairs)
+        only_keys(item, "device order coverage hardware complete checks" if path.stem != "shared" else "checks")
+        if path.stem != "shared":
+            versions = item["hardware"]
+            require(isinstance(versions, list) and all(uint(v) for v in versions), path)
+            unique(versions)
+            require(uint(item["order"]) and item["coverage"] in ("No", "In progress", "Yes"), path)
+            require(type(item.get("complete", False)) is bool, path)
+            require(not item.get("complete") or (versions and item["coverage"] == "Yes"), path)
+            devices.append(item)
+        for check in item.get("checks", []):
+            only_keys(check, "part result")
+            checks.append((check["part"], check["result"]))
+    unique(item["device"] for item in devices)
+    unique(item["order"] for item in devices)
+    unique(part for part, _ in checks)
+    require(devices and checks, "missing support evidence")
+    rows = []
+    for item in sorted(devices, key=lambda row: row["order"]):
+        result = "No"
+        if item["hardware"]:
+            result = "Yes" if item.get("complete") else "In progress"
+            result += " (" + ", ".join(map(str, item["hardware"])) + ")"
+        rows.append((item["device"], item["coverage"], result))
+
+    def table(records):
+        for row in records:
+            require(all(isinstance(cell, str) and cell.strip() and "|" not in cell
+                        and "\n" not in cell for cell in row), row)
+        return "\n".join("| " + " | ".join(row) + " |" for row in records)
+
+    return (root / "tested.md.in").read_text().format(support=table(rows), checks=table(checks))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
@@ -458,7 +516,9 @@ def main():
     if args.check:
         test_validation(devices)
     controllers = [d for d in devices if "fields" in d]
-    outputs = {OUTPUT / "catalogue.rs": catalogue(devices), UI: bindings(controllers),
+    outputs = {ROOT / "TESTED.md": tested(),
+               OUTPUT / "catalogue.rs": catalogue(devices), OUTPUT / "registry.rs": registry(devices),
+               UI: bindings(controllers),
                EDITORS: editors(controllers), REFERENCE: reference(devices)}
     for d in controllers:
         outputs[OUTPUT / (d["model"] + ".rs")] = controller(d)

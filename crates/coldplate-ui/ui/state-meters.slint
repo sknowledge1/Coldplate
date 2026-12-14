@@ -1,0 +1,27 @@
+import { PumpChannel } from "state-shared.slint";
+
+export struct AmpinelChannel {
+    current: string,
+    fraction: float,
+}
+
+export struct AmpinelReadings {
+    ready: bool,
+    power: string,
+    current: string,
+    voltage: string,
+    hotspot: string,
+    channels: [AmpinelChannel],
+    location: string,
+}
+
+export struct PoweradjustReadings {
+    ready: bool,
+    controller: string,
+    external: string,
+    flow: string,
+    firmware: string,
+    output: string,
+    fan: PumpChannel,
+    location: string,
+}

@@ -754,6 +754,65 @@ fn an_automatic_put_back_passes_a_save_held_for_a_change() {
     assert!(!f.session.device.as_ref().unwrap().save_held);
 }
 
+fn held_for_a_change_with_put_back_chosen() -> Fixture {
+    let mut f = fixture();
+    let mut service = f.session.config.service.clone();
+    service.restart = RestartChoice::PutBack;
+    handle(&mut f, Request::SetService { settings: service });
+    sample_report(&mut f, 1, &before_restart());
+    sample_report(&mut f, 2, &later(&before_restart(), 1, None));
+    handle(&mut f, set("fan8.power", 500));
+    let written = f.port.settings.checksum();
+    sample_report(&mut f, 3, &later(&before_restart(), 2, Some(written)));
+    f.port
+        .settings
+        .set(Setting::PowerPreset(Fan::from_number(8).unwrap()), 900)
+        .unwrap();
+    f.session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+        .unwrap();
+    assert!(f.session.device.as_ref().unwrap().save_held);
+    f
+}
+
+#[test]
+fn an_automatic_put_back_that_fails_after_passing_a_change_hold_is_held_as_a_failed_transfer() {
+    let mut f = held_for_a_change_with_put_back_chosen();
+    let other = f.port.settings.checksum();
+    f.port.fail_writes = true;
+    sample_change(&mut f, 4, &later(&before_restart(), 3, Some(other)));
+    f.port.fail_writes = false;
+    let device = f.session.device.as_ref().unwrap();
+    assert!(device.save_held && device.held_by_change.is_none());
+    f.port.log.clear();
+    f.session
+        .tick(Some(&mut f.port), Instant::now() + SAVE_DELAY)
+        .unwrap();
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+}
+
+#[test]
+fn a_stop_while_a_restart_is_unconfirmed_logs_the_save_it_skips() {
+    let mut f = fixture();
+    handle(&mut f, set("fan8.power", 500));
+    let written = f.port.settings.checksum();
+    sample_report(&mut f, 1, &later(&before_restart(), 0, Some(written)));
+    sample_report(&mut f, 2, &later(&before_restart(), 1, Some(written)));
+    sample_report(&mut f, 3, &later(&after_restart(), 0, Some(written)));
+    f.port.log.clear();
+    f.session.finish(Some(&mut f.port));
+    assert!(
+        !f.port.log.iter().any(|op| op == "save"),
+        "{:?}",
+        f.port.log
+    );
+    assert!(
+        super::copies::logged(&f).contains("that was not yet confirmed"),
+        "{}",
+        super::copies::logged(&f)
+    );
+}
+
 #[test]
 fn a_parked_save_dropped_at_a_reconnect_is_logged() {
     let mut f = fixture();

@@ -1,5 +1,6 @@
 {
   "model": "aquaduct_iv_v",
   "name": "aquaduct mark IV / V",
+  "kind": "cooling_system",
   "product_id": 61442
 }

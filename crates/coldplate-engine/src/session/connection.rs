@@ -140,7 +140,7 @@ impl Session {
             told: None,
             save_at: None,
             saved,
-            held_by_change: false,
+            held_by_change: None,
             kept: self.folders.before_write.clone(),
         });
         self.resume_save();
@@ -328,7 +328,7 @@ impl Session {
                 }
                 if device.save_held {
                     device.save_held = false;
-                    device.held_by_change = false;
+                    device.held_by_change = None;
                     self.held_saves.remove(&device.info.serial);
                     events.push(Event::OctoSaveHeld { held: false });
                     // i18n: a line of the event log

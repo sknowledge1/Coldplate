@@ -19,119 +19,47 @@ pub struct Known {
     pub name: &'static str,
     pub kind: &'static str,
     pub support: Support,
+    pub reports: Reports,
 }
 
-const fn known(product_id: u16, name: &'static str, kind: &'static str) -> Known {
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Reports {
+    pub status: Option<u8>,
+    pub settings: Option<u8>,
+    pub names: Option<u8>,
+    pub save: Option<crate::hid_descriptor::ReportKind>,
+}
+
+fn known(product_id: u16, name: &'static str, kind: &'static str) -> Known {
     Known {
         product_id,
         name,
         kind,
         support: Support::Recognised,
+        reports: Reports::default(),
     }
 }
 
-pub const KNOWN: [Known; 18] = [
-    known(
-        catalogue::aquaero::USB_PRODUCT_ID,
-        catalogue::aquaero::NAME,
-        // i18n: a kind of device
-        tr_later("fan controller"),
-    ),
-    known(
-        catalogue::aquaduct_iv_v::USB_PRODUCT_ID,
-        catalogue::aquaduct_iv_v::NAME,
-        // i18n: a kind of device, an external water cooling system
-        tr_later("cooling system"),
-    ),
-    known(
-        catalogue::high_flow_usb::USB_PRODUCT_ID,
-        catalogue::high_flow_usb::NAME,
-        // i18n: a kind of device
-        tr_later("flow sensor"),
-    ),
-    known(
-        catalogue::farbwerk_usb::USB_PRODUCT_ID,
-        catalogue::farbwerk_usb::NAME,
-        // i18n: a kind of device
-        tr_later("RGB controller"),
-    ),
-    known(
-        catalogue::aquastream_ultimate::USB_PRODUCT_ID,
-        catalogue::aquastream_ultimate::NAME,
-        // i18n: a kind of device
-        tr_later("pump"),
-    ),
-    known(
-        catalogue::vision::USB_PRODUCT_ID,
-        catalogue::vision::NAME,
-        // i18n: a kind of device: a small screen that shows temperatures and other readings
-        tr_later("display"),
-    ),
-    known(
-        catalogue::quadro::USB_PRODUCT_ID,
-        catalogue::quadro::NAME,
-        tr_later("fan controller"),
-    ),
-    known(
-        catalogue::d5_next::USB_PRODUCT_ID,
-        catalogue::d5_next::NAME,
-        tr_later("pump"),
-    ),
-    known(
-        catalogue::farbwerk_360::USB_PRODUCT_ID,
-        catalogue::farbwerk_360::NAME,
-        tr_later("RGB controller"),
-    ),
-    Known {
-        product_id: catalogue::octo::USB_PRODUCT_ID,
-        name: catalogue::octo::NAME,
-        kind: tr_later("fan controller"),
-        support: Support::Full,
-    },
-    known(
-        catalogue::high_flow_next::USB_PRODUCT_ID,
-        catalogue::high_flow_next::NAME,
-        tr_later("flow sensor"),
-    ),
-    known(
-        catalogue::leakshield::USB_PRODUCT_ID,
-        catalogue::leakshield::NAME,
-        // i18n: a kind of device
-        tr_later("leak protection"),
-    ),
-    known(
-        catalogue::ampinel::USB_PRODUCT_ID,
-        catalogue::ampinel::NAME,
-        // i18n: a device that measures the power drawn by a graphics card
-        tr_later("power monitor"),
-    ),
-    known(
-        catalogue::aquaero_4::USB_PRODUCT_ID,
-        catalogue::aquaero_4::NAME,
-        tr_later("fan controller"),
-    ),
-    known(
-        catalogue::tubemeter::USB_PRODUCT_ID,
-        catalogue::tubemeter::NAME,
-        // i18n: a kind of device, a sensor for the amount of coolant in a reservoir
-        tr_later("fill level sensor"),
-    ),
-    known(
-        catalogue::aquastream_xt::USB_PRODUCT_ID,
-        catalogue::aquastream_xt::NAME,
-        tr_later("pump"),
-    ),
-    known(
-        catalogue::aquaduct_ii_iii::USB_PRODUCT_ID,
-        catalogue::aquaduct_ii_iii::NAME,
-        tr_later("cooling system"),
-    ),
-    known(
-        catalogue::poweradjust_3::USB_PRODUCT_ID,
-        catalogue::poweradjust_3::NAME,
-        tr_later("fan controller"),
-    ),
-];
+// i18n: a kind of device
+const FAN_CONTROLLER: &str = tr_later("fan controller");
+// i18n: a kind of device, an external water cooling system
+const COOLING_SYSTEM: &str = tr_later("cooling system");
+// i18n: a kind of device
+const FLOW_SENSOR: &str = tr_later("flow sensor");
+// i18n: a kind of device
+const RGB_CONTROLLER: &str = tr_later("RGB controller");
+// i18n: a kind of device
+const PUMP: &str = tr_later("pump");
+// i18n: a kind of device: a small screen that shows temperatures and other readings
+const DISPLAY: &str = tr_later("display");
+// i18n: a kind of device
+const LEAK_PROTECTION: &str = tr_later("leak protection");
+// i18n: a device that measures the power drawn by a graphics card
+const POWER_MONITOR: &str = tr_later("power monitor");
+// i18n: a kind of device, a sensor for the amount of coolant in a reservoir
+const FILL_LEVEL_SENSOR: &str = tr_later("fill level sensor");
+
+include!("generated/registry.rs");
 
 pub fn valid_serial(serial: &str) -> bool {
     !matches!(serial, "00000-00000" | "65535-65535")

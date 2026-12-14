@@ -1,6 +1,7 @@
 {
   "model": "high_flow_next",
   "name": "high flow NEXT",
+  "kind": "flow_sensor",
   "product_id": 61458,
   "tested": [],
   "reported": [

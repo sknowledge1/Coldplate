@@ -231,6 +231,7 @@ impl Session {
 
     fn set_service(&mut self, mut settings: ServiceSettings) -> Outcome {
         settings.octo.clone_from(&self.config.service.octo);
+        settings.aquaero.clone_from(&self.config.service.aquaero);
         if !i18n::languages()
             .iter()
             .any(|language| language.code == settings.language)
@@ -629,6 +630,9 @@ impl Session {
                 port,
                 now,
             ),
+            Request::FollowAquaero { serial, replacing } => {
+                self.follow_aquaero(serial, replacing.as_deref())
+            }
             Request::SetService { settings } => self.set_service(settings),
             Request::SetSpeedScale { key, action } => self.set_speed_scale(key, action),
             Request::MarkPump { fan, pump } => self.mark_pump(fan, pump),
@@ -643,6 +647,7 @@ impl Session {
             | Request::SetAquaeroMode { .. }
             | Request::SetAquaeroAssignment { .. }
             | Request::SetAquaeroSharedAssignment { .. }
+            | Request::SetAquaeroController { .. }
             | Request::SetAquaeroPreset { .. }
             | Request::SetAquaeroSharedPreset { .. }
             | Request::SetAquaeroSharedTarget { .. }
@@ -1116,18 +1121,17 @@ impl Session {
                 };
             }
         }
+        let mut passed = None;
         let answer = match request {
             Request::SwitchProfile { profile, .. } if asked == Some(profile) => {
-                let lifted = device.lift_change_hold(&mut self.held_saves);
-                let loaded = Self::load_profile(device, port, profile, Keeping::Needed);
-                match loaded {
-                    Ok(mut events) if lifted => {
-                        events.push(Event::OctoSaveHeld { held: false });
-                        Ok(events)
-                    }
-                    Err(message) if lifted => {
-                        device.hold_for_change(&mut self.held_saves);
-                        Err(message)
+                let found = (device.settings.clone(), device.names.clone());
+                passed = device.lift_change_hold(&mut self.held_saves);
+                match Self::load_profile(device, port, profile, Keeping::Needed) {
+                    Err(message) if passed.is_some() => {
+                        device.save_held = true;
+                        let mut outcome = self.transfer_failed(port, found, message);
+                        outcome.broadcast.splice(..0, back);
+                        return outcome;
                     }
                     loaded => loaded,
                 }
@@ -1150,6 +1154,9 @@ impl Session {
                 }
                 if replaces {
                     self.cancel_device_profile();
+                }
+                if let Some(wrote) = passed {
+                    events = self.passed_change_hold(wrote, events);
                 }
                 if switches {
                     events.extend(self.set_changed_notice(None, now));
