@@ -17999,6 +17999,11 @@ msgstr ""
 msgid "{0} (No Keys)"
 msgstr ""
 
+#. coldplatectl quadro get, where {0} names the sensor, coolant and any fittings that match the stored pulses per litre
+#: crates/coldplatectl/src/quadro.rs
+msgid "{0} (OCTO rate, unverified on QUADRO)"
+msgstr ""
+
 #. why the device cannot be used; {0} is what is wrong with a report, {1} the firmware version
 #: crates/coldplate-engine/src/server.rs
 msgid "{0} (firmware {1})"
