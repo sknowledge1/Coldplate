@@ -26,6 +26,15 @@ A dash means the definition has no entry. It grants no write access.
 | poweradjust 3 | `f0bd` | — | 1010 | 3 · 49/50 | — | — | — |
 
 Report cells give the decimal ID and byte count, including the ID.
+Use `--check` to detect overlapping fields and stale generated files.
+
+For OCTO and QUADRO, each field names its Rust variant and settings key.
+The optional `editor` selects a fan control in the window.
+An `input` generates a number editor. It can set a narrower range,
+a step size or fewer decimal places. The report scale stays the same.
+The optional `demo` gives its starting value in the simulation.
+Source selection, follower rules, recovery and pump protection stay in Rust.
+
 The limits below use raw values. Divide by ten for each decimal place.
 Offsets start at the report ID. Steps are bytes per input or output.
 Keys count from one. Each curve point takes another two bytes.
@@ -88,3 +97,14 @@ Settings use structure 2 and CRC-16/USB.
 | `fan{}.startup-temperature` | 109 | 85 | i16be | -32768…32767 | 2 | °C |
 | `fan{}.curve{}.temperature` | 111 | 85 | i16be | -32768…32767 | 2 | °C |
 | `fan{}.curve{}.power` | 143 | 85 | u16be | 0…10000 | 2 | % |
+
+These number editors override the defaults. Limits and increments use raw values.
+
+| Key | Limits | Increment | Display places |
+|---|---|---:|---:|
+| `fan{}.power` | 0…10000 | 100 | 0 |
+| `fan{}.factor-p` | 0…30000 | 10 | 0 |
+| `fan{}.factor-i` | 0…30000 | 10 | 0 |
+| `fan{}.factor-d` | 0…30000 | 100 | 0 |
+| `fan{}.reset-time` | 1…600 | 1 | 1 |
+| `fan{}.hysteresis` | 0…1000 | 10 | 1 |

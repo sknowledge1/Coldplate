@@ -29,13 +29,12 @@ Only real hardware can establish physical behaviour.
 
 ## Implementation
 
-Add the USB identity, report sizes and known firmware in
+Add the USB identity, report sizes and firmware to
 [definitions](../../crates/coldplate-proto/definitions).
-Run `python3 tools/device-definitions.py` to update the Rust bindings and
-[reference](controller-fields.md). Review the diff against a capture.
-Keep device checks, recovery and pump protection in the driver.
+Run `python3 tools/device-definitions.py` to update Rust and the
+[reference](controller-fields.md). Compare with a capture.
 
-1. Register identity and support in [devices.rs](../../crates/coldplate-proto/src/devices.rs).
+1. Register the device kind and support in [devices.rs](../../crates/coldplate-proto/src/devices.rs).
    Use [OCTO](octo-protocol.md) as a layout example. Keep decoding,
    validation and write limits in `coldplate-proto`. Test recorded bytes
    with invented serial numbers.

@@ -13,6 +13,13 @@ FUZZ = ROOT / "fuzz" / "Cargo.toml"
 FUZZ_ALSO = ("fuzz/", "crates/coldplate-ui/src/pages/")
 EVERY_JOB = {".github/workflows/ci.yml", "tools/check-changed.py"}
 NO_RUST = ("docs/", ".github/", "packaging/", "tools/")
+DEVICE_DEFINITIONS = (
+    "crates/coldplate-proto/",
+    "tools/device-definitions.py",
+    "crates/coldplate-ui/src/controller/fan_controls.rs",
+    "crates/coldplate-ui/ui/controller-editors.slint",
+    "docs/devices/controller-fields.md",
+)
 BUILT_IN = {
     "collect_devices/source/": ("coldplate-ui", "coldplatectl"),
     "packaging/udev/": ("coldplate-ipc", "coldplate-ui"),
@@ -150,9 +157,7 @@ def plan(files, *, full=False):
             ["tools/dev", "cargo", "clippy", "--bins", *fuzz, "--", "-D", "warnings"]
         )
 
-    if full or any(path.startswith(("crates/coldplate-proto/", "tools/device-definitions.py",
-                                    "crates/coldplate-ui/src/controller/fan_controls.rs",
-                                    "docs/devices/controller-fields.md")) for path in files):
+    if full or any(path.startswith(DEVICE_DEFINITIONS) for path in files):
         commands.append(["python3", "tools/device-definitions.py", "--check"])
     if full or "tools/check-changed.py" in files:
         commands.append(["python3", "tools/check-changed.py", "--self-test"])
@@ -230,6 +235,9 @@ def jobs(files):
 
 
 def self_test():
+    for path in ("crates/coldplate-proto/definitions/octo.json", *DEVICE_DEFINITIONS[1:]):
+        if ["python3", "tools/device-definitions.py", "--check"] not in plan([path])[2]:
+            raise SystemExit(f"changes to {path} must check generated files")
     texts = ["python3", "tools/extract-texts.py", "--check", "--lint"]
     if plan([TEMPLATE]) != (set(), [], [texts]):
         raise SystemExit("template changes should select only the text check")
