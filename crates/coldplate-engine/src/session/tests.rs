@@ -151,6 +151,8 @@ struct FakePort {
     fail_names: bool,
     lose_names_reply: bool,
     unplug_after_settings: bool,
+    statuses: VecDeque<Status>,
+    echo: Option<Status>,
 }
 
 impl FakePort {
@@ -183,6 +185,8 @@ impl FakePort {
             fail_names: false,
             lose_names_reply: false,
             unplug_after_settings: false,
+            statuses: VecDeque::new(),
+            echo: None,
         }
     }
 }
@@ -298,6 +302,28 @@ impl Port for FakePort {
             return Err(DeviceError::Io(io::Error::other("sound stalled")));
         }
         Ok(())
+    }
+    fn read_status(&mut self, _: Duration) -> Result<Option<Status>, DeviceError> {
+        self.looked.push("read status".into());
+        if let Some(echo) = &mut self.echo {
+            echo.uptime_deciseconds += 10;
+            let mut status = echo.clone();
+            if let Some(sent) = self.overrides.last() {
+                for (fan, held) in status.fans.iter_mut().zip(sent) {
+                    fan.input_offset = held.input_offset;
+                    fan.output_offset = held.output_offset;
+                    fan.output_scale = held.output_scale as u16;
+                }
+                for (strip, held) in status.strips.iter_mut().zip(&sent[FIRST_STRIP_CHANNEL..]) {
+                    strip.output_scale = held.output_scale as u16;
+                }
+            }
+            return Ok(Some(status));
+        }
+        self.statuses
+            .pop_front()
+            .map(Some)
+            .ok_or(DeviceError::NoStatus)
     }
 }
 

@@ -85,8 +85,8 @@ Enabling both can start competing services. Copy the unit into
 
 | OCTO choice | Steps |
 |---|---|
-| Replacement | Clear unwanted overrides before disconnecting the old OCTO. Check pump wiring on the replacement. On **Service**, choose **Use This OCTO**. Review the affected outputs. Overrides, sensor values and future profile actions without a serial will follow it. A disabled alarm stays with its original OCTO. Reconnect that unit to recover it. Repeat with the original to go back. |
-| Terminal | Run `coldplatectl octo remember SERIAL` with the replacement connected. Use the confirmation command from the preview, including any settings code. Two units with the same serial cannot be told apart if only one is present. |
+| Replacement | Check pump wiring on the replacement. On **Service**, choose **Use This OCTO**. If the old OCTO is still open, the service first sets its overrides back to neutral. The question names outputs whose reset reaches a pump; such a pump can run slower. It names outputs fed sensor values from here; 15 s later they take their fallback, and 0 stops a pump. Below firmware 1017 the switch resets nothing. **Service** then says whether the old OCTO confirmed the reset. An unconfirmed reset still switches. A disconnected OCTO keeps its overrides until replaced or restarted. Choosing it again puts back the overrides set up in Coldplate. Overrides, sensor values and future profile actions without a serial follow the new OCTO. A disabled alarm stays with its original OCTO. Reconnect that unit to recover it. Repeat with the original to go back. |
+| Terminal | Run `coldplatectl octo remember SERIAL` with the replacement connected and no OCTO open. With an OCTO open, use **Service**. Use the confirmation command from the preview, including any settings code. Two units with the same serial cannot be told apart if only one is present. |
 | Service start | `--octo SERIAL` locks the choice for one run. A conflict with a saved or uniquely known serial pauses OCTO control. Remove the option and choose again. |
 
 ### Restart and recovery
@@ -280,9 +280,9 @@ An unknown firmware can still allow reads.
 | `override --clear-all`, `info` | Require a single OCTO and the service stopped. Overrides need firmware 1017 or later. |
 
 `override --clear-all` resets all fan offsets and fan and strip scales
-together, such as those an OCTO keeps after the service moves to another.
-A protected change blocks it. Check `status` with only the intended OCTO
-connected. The service reapplies its own overrides on startup.
+together. A protected change blocks it. An OCTO unplugged before a switch
+keeps its overrides. Run the command with only that OCTO connected and
+the service stopped. The service reapplies its own overrides on startup.
 
 ### Choosing other devices
 

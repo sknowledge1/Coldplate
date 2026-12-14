@@ -154,6 +154,9 @@ fn show(seen: &Seen) -> CommandResult {
                     )
                 )?;
             }
+            if !choice.reset_result.is_empty() {
+                writeln!(text, "{}", choice.reset_result)?;
+            }
             if choice.fixed && choice.needs_choice {
                 writeln!(
                     text,
@@ -228,7 +231,7 @@ fn remember<R: BufRead, W: io::Write>(
     if let Some(device) = &seen.open {
         // i18n: printed by coldplatectl octo remember; {0} is a USB serial number
         let open = trf(
-            "The service has OCTO {0} open. Choose another OCTO while that one is disconnected.",
+            "The service has OCTO {0} open. Choose the other OCTO on the window's Service page, which resets the overrides on OCTO {0} first, or here while OCTO {0} is disconnected.",
             &[&device.serial],
         );
         return Err(open.into());
@@ -262,6 +265,7 @@ fn remember<R: BufRead, W: io::Write>(
         serial: serial.to_owned(),
         replacing: choice.selected.clone(),
         connection: seen.connection,
+        reset: None,
     })?;
     let mut lines = vec![remembers(serial)];
     // i18n: printed by coldplatectl octo remember after the service accepted the choice
@@ -295,14 +299,14 @@ fn preview(serial: &str, choice: &OctoChoice) -> String {
         Some(previous) => {
             // i18n: printed by coldplatectl octo remember; {0} is a USB serial number, {1} a command
             trf(
-                "Overrides already sent to OCTO {0} can stay in effect after you switch. To reset them, stop the service, leave only that OCTO connected and run {1}.",
+                "Overrides already sent to OCTO {0} stay until something replaces them or that OCTO restarts. Choosing it again puts back the overrides set up in Coldplate. As a last resort, stop the service, leave only that OCTO connected and run {1}.",
                 &[&previous, &CLEAR],
             )
         }
         None => {
             // i18n: printed by coldplatectl octo remember; {0} is a command
             trf(
-                "If the service used another OCTO before, that OCTO keeps the overrides it holds now. To reset them, stop the service, leave only that OCTO connected and run {0}.",
+                "If the service used another OCTO before, that OCTO keeps the overrides it holds now until something replaces them or it restarts. As a last resort, stop the service, leave only that OCTO connected and run {0}.",
                 &[&CLEAR],
             )
         }
@@ -411,6 +415,7 @@ mod tests {
             replacing: replacing.map(str::to_owned),
             connection: 7,
             review: None,
+            reset: None,
         };
         assert_eq!(
             asked(&remembered, Some(BEFORE)),

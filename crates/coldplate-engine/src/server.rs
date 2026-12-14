@@ -713,6 +713,15 @@ impl Port for OctoPort {
         Ok(self.bulk.send_sound(levels)?)
     }
 
+    fn read_status(&mut self, timeout: Duration) -> Result<Option<Status>, DeviceError> {
+        self.check()?;
+        let report = self.octo.read_status_report(timeout)?;
+        if report.first() != Some(&STATUS_REPORT_ID) {
+            return Ok(None);
+        }
+        Ok(Status::parse(&report).ok())
+    }
+
     fn holders(&mut self) -> Vec<String> {
         crate::host::holders_of(self.target.node())
     }
@@ -1979,8 +1988,8 @@ impl Service {
                 {
                     entry.handled += 1;
                 }
-                let choosing = if let Request::RememberOcto { serial, .. } = &request {
-                    if self.port.is_some() {
+                let choosing = if let Request::RememberOcto { serial, reset, .. } = &request {
+                    if self.port.is_some() && reset.is_none() {
                         self.hub.reply(
                             client,
                             &[Event::Failed {
@@ -2231,14 +2240,20 @@ impl Service {
                     Request::BindHotkeys => Some(true),
                     _ => None,
                 };
-                let port = self.port.as_mut().map(|port| port as &mut dyn Port);
                 let editing = changes_log(&request);
-                let outcome =
-                    self.session
-                        .handle_from(client, request, port, Some(queued), Instant::now());
+                let outcome = self.session.handle_with_port(
+                    client,
+                    request,
+                    &mut self.port,
+                    Some(queued),
+                    Instant::now(),
+                );
                 self.hub.broadcast(&outcome.broadcast);
                 self.hub.reply(client, &outcome.reply);
                 if choosing && matches!(outcome.reply.as_slice(), [Event::Done]) {
+                    if self.port.is_none() {
+                        self.next_host_sample = Instant::now() + HOST_INTERVAL;
+                    }
                     self.query_refused = None;
                     self.waiting_for = None;
                     self.next_connect = Instant::now();
