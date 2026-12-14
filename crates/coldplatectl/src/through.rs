@@ -103,6 +103,20 @@ impl<R: BufRead, W: io::Write> Service<R, W> {
         }
     }
 
+    pub(crate) fn protocol(&mut self) -> Result<u32, Box<dyn Error>> {
+        self.held(|event| match event {
+            Event::Hello { protocol, .. } => Some(protocol),
+            _ => None,
+        })
+    }
+
+    pub(crate) fn pump_marks(&mut self) -> Result<Vec<Option<bool>>, Box<dyn Error>> {
+        self.held(|event| match event {
+            Event::PumpMarks { marks } => Some(marks),
+            _ => None,
+        })
+    }
+
     pub(crate) fn settings(&mut self) -> Result<Settings, Box<dyn Error>> {
         let report = self.held(|event| match event {
             Event::Settings { report } => hex::decode(&report),

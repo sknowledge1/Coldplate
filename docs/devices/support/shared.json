@@ -6,7 +6,7 @@
     },
     {
       "part": "Direct writes beside the service",
-      "result": "Plain files stood in for device files. Each service job, monitor and feed refused a direct write and named the service. A direct writer kept the service off that device. A test covers the shared helper that reads pump marks only while holding the OCTO. That `override`, `feed`, `restore`, `set` and `name` use it was checked by reading. On a real device file, lock calls only and no request sent: an exclusive lock on byte 0 refused another handle's shared lock, and the first close freed it. A read-only handle could share but not take it alone."
+      "result": "Plain files stood in for device files. Each service job, monitor and feed refused a direct write and named the service. A direct writer kept the service off that device. A test covers the shared helper that reads pump marks only while holding the OCTO. That `override`, `feed` and `restore` use it was checked by reading. On a real device file, lock calls only and no request sent: an exclusive lock on byte 0 refused another handle's shared lock, and the first close freed it. A read-only handle could share but not take it alone."
     },
     {
       "part": "USB identification",

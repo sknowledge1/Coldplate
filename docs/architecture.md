@@ -142,8 +142,9 @@ versions take no reservation.
 
 ### OCTO edits, profiles and backups
 
-- The CLI reads directly. With a service, `set`, `name` and `restore --apply`
-  go through it. It refuses `--no-save`. Direct writes check recovery state.
+- The CLI reads directly. `set` and `name` write only through the service.
+  With a service, `restore --apply` goes through it too and refuses
+  `--no-save`. Direct writes check recovery state.
   A direct override restores only if the same device still holds it.
   A restart or falling uptime stops writes.
 - Pump marks in `engine.toml` follow serial and output. Check current and
