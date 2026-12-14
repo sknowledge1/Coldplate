@@ -3,6 +3,7 @@
 
 pub mod aquaero;
 pub mod assistant;
+pub mod curve;
 pub mod d5next;
 pub mod farbwerk;
 pub mod folders;

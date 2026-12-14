@@ -12,8 +12,8 @@ use coldplate_proto::quadro::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::SettingChange;
 use crate::i18n::{tr, trf};
+use crate::{SettingChange, curve};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NameChange {
@@ -325,6 +325,7 @@ pub fn preview(before: &Settings, changes: &[SettingChange]) -> Result<Preview, 
     let mut settings = before.clone();
     let mut seen = HashSet::new();
     let mut touched = [false; Fan::COUNT];
+    let mut curves = [false; Fan::COUNT];
     let mut lights = [false; LedController::COUNT];
     let mut inputs = [false; 5];
     let mut low = false;
@@ -342,6 +343,9 @@ pub fn preview(before: &Settings, changes: &[SettingChange]) -> Result<Preview, 
                 touched[fan.index()] = true;
             }
             match key {
+                Setting::StartupTemperature(fan)
+                | Setting::CurveTemperature(fan, _)
+                | Setting::CurvePower(fan, _) => curves[fan.index()] = true,
                 Setting::TemperatureOffset(sensor) => inputs[sensor.index()] = true,
                 Setting::FlowPulsesPerLitre | Setting::FlowCorrection => inputs[4] = true,
                 Setting::Led(led, _) => lights[led.index()] = true,
@@ -349,6 +353,12 @@ pub fn preview(before: &Settings, changes: &[SettingChange]) -> Result<Preview, 
             }
             low |= pump_risk(key, change.value).is_some();
         }
+    }
+    for fan in Fan::all().filter(|fan| curves[fan.index()]) {
+        low |= CurvePoint::all().any(|point| {
+            let key = Setting::CurvePower(fan, point);
+            pump_risk(key, settings.get(key)).is_some()
+        });
     }
     for led in LedController::all().filter(|led| lights[led.index()]) {
         check_led(&settings, led)?;
@@ -529,6 +539,48 @@ pub fn checked(
         return Err(tr("The device already holds these values."));
     }
     Ok(review.settings)
+}
+
+pub fn made_curve(
+    fan: Fan,
+    from: i32,
+    to: i32,
+    low: i32,
+    high: i32,
+    shape: i32,
+) -> Result<Vec<(Setting, i32)>, String> {
+    let temperatures = curve::LOWEST..=curve::HIGHEST;
+    if !temperatures.contains(&from) || !temperatures.contains(&to) {
+        return Err(tr("Choose curve temperatures from −20 to 110 °C."));
+    }
+    if to - from < 100 {
+        return Err(tr(
+            "Make the highest curve temperature at least 1 K above the lowest.",
+        ));
+    }
+    if !(0..=10_000).contains(&low) || !(0..=10_000).contains(&high) {
+        return Err(tr("Choose curve powers from 0 to 100 %."));
+    }
+    if !curve::SHAPES.contains(&shape) {
+        return Err(tr("Choose a curve shape from −30 to 30."));
+    }
+    let (points, startup) = curve::automatic(from, to, low, high, shape);
+    if points[curve::POINTS - 1].0 > curve::HIGHEST {
+        return Err(tr(
+            "Rounding the step puts the last curve point above 110 °C. Lower the maximum temperature.",
+        ));
+    }
+    let mut made: Vec<_> = CurvePoint::all()
+        .zip(points)
+        .flat_map(|(point, (temperature, power))| {
+            [
+                (Setting::CurveTemperature(fan, point), temperature),
+                (Setting::CurvePower(fan, point), power),
+            ]
+        })
+        .collect();
+    made.push((Setting::StartupTemperature(fan), startup));
+    Ok(made)
 }
 
 #[cfg(test)]
@@ -1345,5 +1397,72 @@ mod tests {
         ] {
             assert!(checked(&before, &changes, true).is_err());
         }
+    }
+
+    #[test]
+    fn an_automatic_curve_writes_one_fans_points_and_startup_and_checks_its_followers() {
+        let fan2 = Fan::from_number(2).unwrap();
+        let mut before = settings();
+        before.set(Setting::Mode(fan2), 2).unwrap();
+        before.set(Setting::StartupTemperature(fan2), 2300).unwrap();
+        for (i, point) in CurvePoint::all().enumerate() {
+            let at = i as i32;
+            before
+                .set(Setting::CurveTemperature(fan2, point), 2000 + 200 * at)
+                .unwrap();
+            before.set(Setting::CurvePower(fan2, point), 3000).unwrap();
+        }
+        before
+            .set(Setting::Mode(Fan::from_number(4).unwrap()), 4)
+            .unwrap();
+        let made = |low, high| -> Vec<SettingChange> {
+            made_curve(fan2, 2500, 4000, low, high, 0)
+                .unwrap()
+                .into_iter()
+                .map(|(setting, value)| change(&setting.to_string(), value))
+                .collect()
+        };
+
+        let review = preview(&before, &made(2000, 10_000)).unwrap();
+        assert!(!review.low);
+        assert_eq!(
+            review
+                .outputs
+                .iter()
+                .map(|f| f.number())
+                .collect::<Vec<_>>(),
+            [2, 4]
+        );
+        let after = checked(&before, &made(2000, 10_000), false).unwrap();
+        let channel = 0x37 + 0x55;
+        let mut expected = before.as_report().to_vec();
+        expected[channel + 0x12..channel + 0x14].copy_from_slice(&2650_i16.to_be_bytes());
+        for i in 0..16 {
+            let temperature = (2500 + 100 * i) as i16;
+            let power = (2000 + 8000 * i / 15) as u16;
+            let at = channel + 0x14 + 2 * i;
+            expected[at..at + 2].copy_from_slice(&temperature.to_be_bytes());
+            let at = channel + 0x34 + 2 * i;
+            expected[at..at + 2].copy_from_slice(&power.to_be_bytes());
+        }
+        seal_report(&mut expected);
+        assert_eq!(after.as_report(), expected);
+        assert_eq!(after.aquabus_address(), 29);
+        assert_eq!(
+            checked(&after, &changes(&after, &before), false).unwrap(),
+            before
+        );
+
+        assert!(preview(&before, &made(0, 10_000)).unwrap().low);
+        assert!(checked(&before, &made(0, 10_000), false).is_err());
+        let stopped = checked(&before, &made(0, 10_000), true).unwrap();
+        let startup = [change("fan2.startup-temperature", 2700)];
+        assert!(checked(&stopped, &startup, false).is_err());
+        assert_eq!(
+            checked(&stopped, &startup, true)
+                .unwrap()
+                .get(Setting::StartupTemperature(fan2)),
+            2700
+        );
     }
 }

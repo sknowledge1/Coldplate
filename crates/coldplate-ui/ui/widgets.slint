@@ -869,6 +869,53 @@ export component ModeTile inherits Rectangle {
     }
 }
 
+export component Expander inherits Rectangle {
+    in property <string> text;
+    in property <bool> open;
+    callback clicked;
+    width: expander-row.preferred-width;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-expandable: true;
+    accessible-expanded: root.open;
+    accessible-action-default => {
+        root.clicked();
+    }
+    accessible-action-expand => {
+        root.clicked();
+    }
+
+    expander-row := HorizontalLayout {
+        spacing: 6px;
+        Icon {
+            width: 22px;
+            icon: Icons.list;
+            colour: root.open ? Theme.accent-line : Theme.text;
+        }
+
+        Text {
+            text: root.text;
+            font-size: 12px;
+            font-weight: root.open ? 600 : 400;
+            color: Theme.text;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    KeyFocus {
+        activate => {
+            root.clicked();
+        }
+    }
+}
+
 export component Button inherits Rectangle {
     in property <string> action-key;
     private property <string> pressed-key;

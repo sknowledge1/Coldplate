@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use coldplate_engine::readings::Source;
 use coldplate_ipc::i18n::{tr, trf, trn};
 use coldplate_ipc::quadro::{
-    AquabusReview, EffectCopy, Target, changes, changes_animation, preview,
+    AquabusReview, EffectCopy, Target, changes, changes_animation, made_curve, preview,
 };
 use coldplate_ipc::{Request, hex};
 use coldplate_proto::quadro::{
@@ -548,6 +548,15 @@ impl Controller {
         app.set_only_lighting(!list.is_empty() && list.iter().all(|d| d.setting.is_lighting()));
         let fahrenheit = self.play.ui.temperature == super::settings::TemperatureUnit::Fahrenheit;
         let mut lines = difference_lines(&list, &edit.before, &edit.after, fahrenheit);
+        if list
+            .iter()
+            .any(|d| matches!(d.setting, Setting::StartupTemperature(_)) && d.to > d.from)
+        {
+            lines.insert(
+                0,
+                tr("A higher startup temperature may delay the restart of a stopped fan or pump."),
+            );
+        }
         lines.extend(coldplate_ipc::quadro::changed_overlaps(
             &edit.before,
             &edit.after,
@@ -600,6 +609,48 @@ impl Controller {
             return;
         };
         self.set_setup(&app, setting, value);
+    }
+
+    pub(super) fn make_quadro_curve(
+        &mut self,
+        fan: i32,
+        from: i32,
+        to: i32,
+        low: i32,
+        high: i32,
+        shape: i32,
+    ) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let app = window.global::<App>();
+        if !app.get_can_edit_setup()
+            || app.get_other_fan() != fan
+            || self.quadro.view != Some(DeviceView::Fans)
+        {
+            return;
+        }
+        let (Some(fan), Some(edit)) = (Fan::new(fan as usize), &mut self.quadro.edit) else {
+            return;
+        };
+        if edit.after.get(Setting::Mode(fan)) != 2 {
+            return;
+        }
+        let made = made_curve(fan, from, to, low, high, shape).and_then(|curve| {
+            let mut after = edit.after.clone();
+            for (setting, value) in curve {
+                after.set(setting, value).map_err(|e| e.to_string())?;
+            }
+            Ok(after)
+        });
+        match made {
+            Ok(after) => edit.after = after,
+            Err(problem) => {
+                app.set_setup_error(problem.into());
+                return;
+            }
+        }
+        self.show_setup(&app);
     }
 
     pub(super) fn calibrate_setup(&mut self, input: i32, value: i32) {

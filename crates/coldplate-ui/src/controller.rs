@@ -860,6 +860,13 @@ impl Controller {
         );
         connect!(c, app, on_edit_setup, |this, fan, field, value| this
             .edit_setup(fan, &field, value));
+        connect!(
+            c,
+            app,
+            on_make_quadro_curve,
+            |this, fan, from, to, low, high, shape| this
+                .make_quadro_curve(fan, from, to, low, high, shape)
+        );
         connect!(c, app, on_calibrate_setup, |this, input, value| this
             .calibrate_setup(input, value));
         connect!(c, app, on_edit_quadro_address, |this, address| this
