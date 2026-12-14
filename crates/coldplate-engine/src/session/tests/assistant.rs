@@ -233,6 +233,53 @@ fn settings_that_let_a_remote_value_stop_a_fan_cannot_be_kept_and_the_load_still
 }
 
 #[test]
+fn a_manual_switch_cannot_load_a_profile_that_gives_a_pump_a_remote_value() {
+    let mut f = remote_fixture();
+    handle(
+        &mut f,
+        Request::SetName {
+            slot: "fan7".into(),
+            name: "Pump".into(),
+        },
+    );
+    assert_eq!(feed(&mut f, 1, "remote/room").reply, vec![Event::Done]);
+    let mut stored = f.port.settings.clone();
+    stored.set_mode(pump(), FanMode::Curve).unwrap();
+    stored
+        .set(Setting::Source(pump()), SOFTWARE_SOURCE_FIRST)
+        .unwrap();
+    let device = f.session.device.as_ref().unwrap();
+    device.profiles.save(3, stored.as_report()).unwrap();
+    let switch = |f: &mut Fixture| {
+        f.port.log.clear();
+        let request = Request::SwitchProfile {
+            profile: 3,
+            alarm_now: false,
+            put_back: None,
+        };
+        handle(f, request).reply
+    };
+    let before = f.port.settings.clone();
+    assert_ne!(before.get(Setting::ActiveProfile), 3);
+    let refused = switch(&mut f);
+    assert!(
+        matches!(&refused[..], [Event::Failed { .. }]),
+        "{refused:?}"
+    );
+    assert_eq!(f.port.settings, before);
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+    let unbind = Request::SetSoftwareSensor {
+        sensor: 1,
+        source: None,
+    };
+    assert_eq!(handle(&mut f, unbind).reply, vec![Event::Done]);
+    let loaded = switch(&mut f);
+    assert!(loaded.contains(&Event::Done), "{loaded:?}");
+    assert_eq!(f.port.settings.get(Setting::ActiveProfile), 3);
+    assert_eq!(f.port.settings.mode(pump()), FanMode::Curve);
+}
+
+#[test]
 fn a_remote_profile_cannot_change_a_pump_or_an_alarm_or_keep_the_start_profile() {
     let mut f = remote_fixture();
     handle(
