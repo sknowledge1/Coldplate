@@ -828,7 +828,6 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
 #: crates/coldplate-ui/src/pages/model.rs
 #: crates/coldplate-ui/ui/app.slint
-#: crates/coldplatectl/src/aquastream_xt.rs
 msgid "Alarms"
 msgstr ""
 
@@ -2823,10 +2822,6 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/poweradjust3.slint
 msgid "Coldplate cannot tell the Standard and Ultra editions apart."
-msgstr ""
-
-#: crates/coldplatectl/src/aquastream_xt.rs
-msgid "Coldplate cannot tell the edition. The fan output needs an Advanced or Ultra, its controller an Ultra. Names follow another project's layout and are not checked on a pump. Bytes without a row are unknown."
 msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/alarms.rs
@@ -5078,7 +5073,6 @@ msgstr ""
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/overview-page.slint
 #: crates/coldplate-ui/ui/poweradjust3.slint
-#: crates/coldplatectl/src/aquastream_xt.rs
 msgid "Fan"
 msgstr ""
 
@@ -10127,7 +10121,6 @@ msgstr ""
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/aquastream.slint
 #: crates/coldplate-ui/ui/d5next.slint
-#: crates/coldplatectl/src/aquastream_xt.rs
 msgid "Pump"
 msgstr ""
 
@@ -10420,10 +10413,6 @@ msgstr ""
 #: crates/coldplate-engine/src/leakshield.rs
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Raw pressure 2 (unverified)"
-msgstr ""
-
-#: crates/coldplatectl/src/aquastream_xt.rs
-msgid "Raw report"
 msgstr ""
 
 #. how far a chart's value axis reaches at least above and
@@ -12636,7 +12625,6 @@ msgstr ""
 #. the device's own settings, in the navigation
 #: crates/coldplate-ui/src/controller/play.rs
 #: crates/coldplate-ui/ui/app.slint
-#: crates/coldplatectl/src/aquastream_xt.rs
 msgid "System"
 msgstr ""
 
@@ -17334,11 +17322,6 @@ msgstr ""
 #. printed by coldplatectl; {0} is a device node such as /dev/hidraw3
 #: crates/coldplatectl/src/aquastream_xt.rs
 msgid "aquastream XT on {0}"
-msgstr ""
-
-#. printed by coldplatectl; {0} is a USB serial number
-#: crates/coldplatectl/src/aquastream_xt.rs
-msgid "aquastream XT {0}, saved settings"
 msgstr ""
 
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs

@@ -54,8 +54,7 @@ require a unique serial, one matching interface and firmware ≥1000.
 The driver requests 66 bytes. The [sample](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/blob/9ae7fd514d635f2d8bc5cdfefbbeecd4198641e9/re-docs/aquastreamxt/aquastreamxt_control.bin) has 52.
 Coldplate requests 67 bytes and accepts only 52 or 66.
 It reads them on the status handle, after a status read that matched the serial.
-Pump, Fan, Alarms and System show them, and so does
-`coldplatectl aquastream-xt --serial NUMBER settings`.
+The window's Pump, Fan, Alarms and System pages show them.
 Words are little-endian. Other bytes are unknown and appear only in the raw report.
 
 | Offset | Field | Coldplate shows | Sample | Source |
