@@ -1,0 +1,87 @@
+# Local verification
+
+Run these tools from a linked checkout with Python 3.11 or later.
+Keep reports, inputs and screenshots private.
+
+## Reuse a result
+
+[Changed checks](../check-changed.py) can reuse passing local tests and
+Clippy runs. They compare source and dependency hashes, manifests, build
+flags, command, toolchain, packages and environment settings.
+The main checkout needs an `internal_use` directory for shared results.
+The database and locks live in `internal_use/tests/verification`.
+Failed or interrupted attempts invalidate a pass for those inputs.
+Use `--fresh` after changes outside the recorded inputs.
+CI and `--full` run fresh checks.
+
+## Fuzz parsers
+
+Install nightly Rust and cargo-fuzz in the development container.
+Preview the selection with `python3 -B tools/verify/fuzz.py pr --list`.
+Each target gets its own budget.
+
+| Tier | Time | Selection |
+|---|---|---|
+| edit | 15 seconds | Affected targets |
+| pr | 60 seconds | Affected targets, with 240 seconds for changed parsers |
+| parser | 240 seconds | Affected targets |
+| background | 30 minutes | All |
+| overnight | 4 hours | All |
+| release | 8 hours | All |
+
+Use `--target request` to select one target. Repeat the option for more.
+Use `--jobs 2` to bound concurrency. Cargo slots still apply.
+Use `--storage` with a private directory outside the checkout for a standalone clone.
+Each run replays saved failures first. Corpora persist across branches.
+The three longest tiers always run fresh. Use `--fresh` for shorter runs.
+
+## Review the window
+
+Compare approved and candidate folders with Pillow.
+The optional capture step needs the local desktop harness, Xvfb, xdotool and AT-SPI.
+Use a fresh directory for captures.
+
+```sh
+python3 -B tools/verify/visual.py "$candidate" --capture target/debug/coldplate --jobs 2
+python3 -B tools/verify/visual.py "$candidate" --base "$approved" --output "$review"
+```
+
+Use `--page 3-fans` for QUADRO fans in both themes.
+Each PNG has a page and theme name such as `3-fans-dark.png`.
+The matching JSON holds accessible roles, names and rectangles.
+The tool marks changed regions and writes `review.json`.
+A nonzero exit needs investigation. Compare equivalent displays and renderers.
+Inspect live readings and animations when their pixels change.
+Review new pages and every release manually. Use `--release` for the full set.
+
+An approved `.expect.json` beside a picture can name `scroll_to` targets
+for a capture after scrolling. Each target must fit in the frame.
+For a planned text change, supply a `labels` entry with `text`, `box`,
+`measured_width` and `measured_height` in pixels.
+Only matching accessible text inside a large enough rectangle gets an exemption.
+
+## Inspect simulated devices
+
+```sh
+python3 -B tools/verify/lab.py catalogue
+python3 -B tools/verify/lab.py diff "$before" "$after"
+python3 -B tools/verify/lab.py run quadro "$steps"
+```
+
+The catalogue reads request and event definitions from the IPC crate.
+The diff shows byte offsets in two binary reports.
+Service runs need the local paired simulator, Bubblewrap and debug service and CLI binaries.
+Choose `quadro`, `aquaero`, `d5next` or `highflow`.
+A steps file contains a JSON array.
+
+```json
+[
+  {"send":{"type":"read-quadro-settings","query":1},"device":"target","until":"quadro-settings"},
+  "restore"
+]
+```
+
+Use `peer` for the second simulated device.
+QUADRO also supports separate `["faults"]` and `["patterns"]` runs.
+The runner checks both original reports and prints the result path.
+Use `--fresh` to repeat a matching scenario.
