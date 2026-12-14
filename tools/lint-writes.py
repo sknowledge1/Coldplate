@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import fnmatch
 import os
 import re
 import subprocess
@@ -19,27 +20,31 @@ TOOL = "tools/lint-writes.py"
 NOT_DEVICE_WRITES = {"std::thread::spawn"}
 CONFIG_NAMES = ("clippy.toml", ".clippy.toml")
 SETTING_PLACES = (".github/", "tools/", ".cargo/")
-SETTINGS = {
-    "CLIPPY_CONF_DIR": "Clippy would read another list",
-    "unfulfilled_lint_expectations": "a write that names nothing would no longer fail",
-    "cap-lints": "a write that names nothing would no longer fail",
-}
+HIDDEN = "a write that names nothing would pass Clippy"
+LINT = r"(unfulfilled[-_]lint[-_]expectations|warnings)(?![\w-])"
+SETTINGS = (
+    (re.compile(r"(?<![{\w])CLIPPY_CONF_DIR[\"'\]]*\s*[=:]"), "sets CLIPPY_CONF_DIR, so Clippy would read another list; remove it"),
+    (re.compile(r"--cap-lints\b"), f"caps lints, so {HIDDEN}; remove --cap-lints"),
+    (re.compile(rf"(?<![\w-])(?:-A|--allow)[\s=\"',]*{LINT}"), f"allows {{}}, so {HIDDEN}; remove it"),
+    (re.compile(rf"(?<![\w-]){LINT}[\"']?\s*=\s*(?:\{{[^}}]*)?[\"']allow[\"']"), f"allows {{}}, so {HIDDEN}; remove it"),
+)
 CRATE_ROOTS = ("lib.rs", "main.rs")
 REFERENCES = "refused_writes"
 GATE = "#[cfg(clippy)]"
-GATING = {"cfg", "cfg_attr", "path"}
+GATING = {"cfg", "path"}
+GATING_PAYLOAD = re.compile(r"(?:^|,)(?:cfg|cfg_attr|path)\b")
 
 IDENT = r"[A-Za-z_][A-Za-z0-9_]*"
 PATH = rf"{IDENT}(?:::{IDENT})*"
 REFERENCE = re.compile(
-    rf"(?:<(?:dyn )?(?P<owner>{PATH})>::(?P<method>{IDENT})|(?P<function>{IDENT}(?:::{IDENT})+))(?: as [\w\s:&<>(),-]+)?"
+    rf"(?:<(?:dyn )?(?P<owner>{PATH})>::(?P<method>{IDENT})|(?P<function>{IDENT}(?:::{IDENT})+))(?: as .+)?"
 )
-INVOCATION = re.compile(r"(?<![\w$])(?:r#)?refused\s*!")
+INVOCATION = re.compile(r"(?<![\w$])(?:r#)?refused\s*!(?=\s*[(\[{])")
 CALL = re.compile(r"refused\s*!\s*\(")
 DEFINITION = re.compile(r"\bmacro_rules\s*!\s*(?:r#)?refused\b")
 DEFINITION_ITEM = re.compile(r"macro_rules\s*!\s*refused\s*\{")
 ALIAS = re.compile(r"\b(?:as|macro)\s+(?:r#)?refused\b")
-SILENCER = re.compile(r"\bunfulfilled_lint_expectations\b|#\s*!?\s*\[\s*(?:allow|expect)\s*\([^\]]*\bwarnings\b")
+SILENCER = re.compile(r"\b(allow|expect)\s*\([^)\]]*?\b(unfulfilled_lint_expectations|warnings)\b")
 EXPORT = re.compile(r"pub\s*\(\s*crate\s*\)\s*use\s+refused\s*;")
 IMPORT = re.compile(rf"use\s+crate\s*::\s*{REFERENCES}\s*::\s*refused\s*;")
 BLOCK = re.compile(r"\bconst\s+_\s*:\s*fn\s*\(\s*\)\s*=\s*\|\|\s*\{")
@@ -180,8 +185,38 @@ def attribute_name(attribute):
     return match[1] if match else ""
 
 
+def payload(attribute):
+    depth = 0
+    for index, char in enumerate(attribute):
+        depth += (char in "([") - (char in ")]")
+        if char == "," and depth == 2:
+            return attribute[index + 1 :]
+    return ""
+
+
 def gating(attribute):
+    if attribute_name(attribute) == "cfg_attr":
+        return bool(GATING_PAYLOAD.search(payload(attribute)))
     return attribute_name(attribute) in GATING and attribute.replace("#![", "#[") != GATE
+
+
+def workspace_members(root, names):
+    try:
+        workspace = tomllib.loads(read(root, "Cargo.toml")).get("workspace", {})
+        members, excluded = workspace.get("members", []), {str(PurePosixPath(path)) for path in workspace.get("exclude", [])}
+    except (tomllib.TOMLDecodeError, AttributeError, TypeError) as error:
+        raise Unreadable(f"Cargo.toml: cannot read [workspace]: {error}") from None
+    folders = {PurePosixPath(name).parent for name in names if PurePosixPath(name).name == "Cargo.toml"}
+    return {
+        str(folder)
+        for folder in folders
+        if str(folder) not in excluded
+        and any(
+            len(folder.parts) == len(PurePosixPath(pattern).parts)
+            and all(fnmatch.fnmatchcase(part, glob) for part, glob in zip(folder.parts, PurePosixPath(pattern).parts))
+            for pattern in members
+        )
+    }
 
 
 def crate_of(root, name, names):
@@ -200,19 +235,21 @@ def module_of(path):
     return path.parent.name if path.name == "mod.rs" else path.stem
 
 
-def module_problems(name, names, masks, texts):
+def module_problems(name, names, masks, texts, members):
     masked, original = masks(name), texts(name)
     problems = []
     for inner in INNER.finditer(masked):
         end = closing(masked, inner.end() - 1, "[", "]")
         attribute = "".join(original[inner.start() : (len(masked) if end is None else end + 1)].split())
-        if gating(attribute):
+        if gating(attribute) and not depth_at(masked, inner.start()):
             problems.append(f"{name}:{line_of(masked, inner.start())}: the file is compiled only under {attribute}; remove it")
     path = PurePosixPath(name)
-    if path.parent.name == "src" and path.name in CRATE_ROOTS:
+    if len(path.parts) == 4 and path.parts[2] == "src" and path.name in CRATE_ROOTS:
+        if str(path.parent.parent) not in members:
+            problems.append(f"{name}:1: Cargo.toml's [workspace] does not build {path.parent.parent}; add it to members or move the references")
         return problems
     folder = path.parent.parent if path.name == "mod.rs" else path.parent
-    if folder.name == "src":
+    if len(folder.parts) == 3 and folder.name == "src":
         parents = [str(folder / root) for root in CRATE_ROOTS]
     else:
         parents = [f"{folder}.rs", str(folder / "mod.rs")]
@@ -233,8 +270,8 @@ def module_problems(name, names, masks, texts):
                 if gating(attribute):
                     line = line_of(text, match.start())
                     problems.append(f"{parent}:{line}: {name} is declared under {attribute}; use {GATE} or nothing")
-        return problems + module_problems(parent, names, masks, texts)
-    return problems + [f"{name}: no module declares this file, so Clippy never reads its references"]
+        return problems + module_problems(parent, names, masks, texts, members)
+    return problems + [f"{name}:1: no module declares this file, so Clippy never reads it; declare it with `mod`, or move the references"]
 
 
 def layout_problems(name, masked):
@@ -254,9 +291,12 @@ def layout_problems(name, masked):
         if item := EXPORT.match(masked, at):
             at = item.end()
             continue
+        if INNER.match(masked, at) and (end := closing(masked, at, "[", "]")) is not None:
+            at = end + 1
+            continue
         return [
             f"{name}:{line_of(masked, at)}: a {REFERENCES} file holds only the refused! macro, "
-            "`pub(crate) use refused;` and `const _: fn() = || { … };` blocks"
+            "`pub(crate) use refused;` and `const _: fn() = || { … };` blocks; move this out"
         ]
 
 
@@ -271,34 +311,50 @@ def resolve(name, line, inner, crate):
     return crate + path[len("crate") :] if first == "crate" else path
 
 
-def block_references(name, masked, start, end, crate):
-    references, at = [], start
-    while True:
-        at = skip(masked, at, end)
-        if at >= end:
-            return references, []
+def statement_end(masked, at, end):
+    depth = 0
+    for index in range(at, end):
+        depth += (masked[index] in "([{") - (masked[index] in ")]}")
+        if masked[index] == ";" and depth <= 0:
+            return index + 1
+    return end
+
+
+def reference_at(name, masked, call, end, crate):
+    line = line_of(masked, call.start())
+    close = closing(masked, call.end() - 1, "(", ")")
+    if close is None or close > end:
+        raise Unreadable(f"{name}:{line}: cannot read the reference: refused!( does not close")
+    inner = " ".join(masked[call.end() : close].split())
+    return (resolve(name, line, inner, crate), f"{name}:{line}", crate), close + 1
+
+
+def block_references(name, masked, start, end, crate, dedicated):
+    references, problems, at = [], [], skip(masked, start, end)
+    if not dedicated and not IMPORT.match(masked, at, end):
+        problems.append(f"{name}:{line_of(masked, at)}: the block does not begin with `use crate::{REFERENCES}::refused;`; add it first")
+    while (at := skip(masked, at, end)) < end:
         line = line_of(masked, at)
         if use := IMPORT.match(masked, at, end):
             at = use.end()
-            continue
-        call = CALL.match(masked, at, end)
-        if not call:
-            return references, [
-                f"{name}:{line}: a `const _` block holds only refused!(…); statements "
-                f"and `use crate::{REFERENCES}::refused;`"
-            ]
-        close = closing(masked, call.end() - 1, "(", ")")
-        if close is None or close > end:
-            raise Unreadable(f"{name}:{line}: cannot read the reference: refused!( does not close")
-        inner = " ".join(masked[call.end() : close].split())
-        references.append((resolve(name, line, inner, crate), f"{name}:{line}", crate))
-        at = skip(masked, close + 1, end)
-        if masked[at : at + 1] != ";":
-            return references, [f"{name}:{line}: the reference is not followed by ;"]
-        at += 1
+        elif call := CALL.match(masked, at, end):
+            reference, at = reference_at(name, masked, call, end, crate)
+            references.append(reference)
+            at = skip(masked, at, end)
+            if masked[at : at + 1] == ";":
+                at += 1
+            else:
+                problems.append(f"{name}:{line}: the reference has no ; after it; add one")
+        else:
+            stop = statement_end(masked, at, end)
+            for call in CALL.finditer(masked, at, stop):
+                references.append(reference_at(name, masked, call, stop, crate)[0])
+            problems.append(f"{name}:{line}: the block holds more than refused!(…); and `use crate::{REFERENCES}::refused;`; move this out")
+            at = stop
+    return references, problems
 
 
-def read_references(root, names):
+def read_references(root, names, members):
     cache = {}
 
     def texts(name):
@@ -318,9 +374,9 @@ def read_references(root, names):
             continue
         masked = masks(name)
         for match in SILENCER.finditer(masked):
-            problems.append(f"{name}:{line_of(masked, match.start())}: silences unfulfilled #[expect]s, so a write that names nothing would pass")
+            problems.append(f"{name}:{line_of(masked, match.start())}: {match[1]}s {match[2]}, so {HIDDEN}; remove {match[2]} there")
         for match in ALIAS.finditer(masked):
-            problems.append(f"{name}:{line_of(masked, match.start())}: names something else refused; only the refused! macro may be")
+            problems.append(f"{name}:{line_of(masked, match.start())}: names something else refused; rename it, as only the macro may be")
         definitions = list(DEFINITION.finditer(masked))
         found = list(INVOCATION.finditer(masked))
         if not found and not definitions:
@@ -333,13 +389,14 @@ def read_references(root, names):
         for definition in definitions:
             line = line_of(masked, definition.start())
             if not dedicated:
-                problems.append(f"{name}:{line}: the refused! macro is defined outside a {REFERENCES} file")
+                problems.append(f"{name}:{line}: the refused! macro is defined outside a {REFERENCES} file; remove it")
+                continue
             delimiter = re.compile(r"[{(\[]").search(masked, definition.end())
             end = closing(masked, delimiter.start(), delimiter[0], {"{": "}", "(": ")", "[": "]"}[delimiter[0]]) if delimiter else None
             if end is None:
                 raise Unreadable(f"{name}:{line}: the refused! macro does not close")
             canonical = bool(CANONICAL.fullmatch("".join(text[definition.start() : end + 1].split())))
-            macros.setdefault(crate, []).append((name, line, canonical))
+            macros.setdefault(crate, []).append((f"{name}:{line}", canonical))
         spans = []
         for block in BLOCK.finditer(masked):
             line = line_of(masked, block.start())
@@ -348,26 +405,28 @@ def read_references(root, names):
                 raise Unreadable(f"{name}:{line}: the const _ block does not close with }};")
             spans.append((block.start(), end))
             if depth_at(masked, block.start()):
-                problems.append(f"{name}:{line}: the block sits inside another item; put it at the top of the file")
-            for attribute in attributes_before(masked, block.start(), text):
+                problems.append(f"{name}:{line}: the block sits inside another item; move it to the top of the file")
+            for attribute in [] if dedicated else attributes_before(masked, block.start(), text):
                 if attribute != GATE:
                     problems.append(f"{name}:{line}: the block carries {attribute}; use {GATE} or nothing")
-            named, wrong = block_references(name, masked, block.end(), end, crate)
+            named, wrong = block_references(name, masked, block.end(), end, crate, dedicated)
             references.extend(named)
             problems.extend(wrong)
         for invocation in found:
-            if not any(start < invocation.start() < end for start, end in spans):
+            if not dedicated and not any(start < invocation.start() < end for start, end in spans):
                 line = line_of(masked, invocation.start())
-                problems.append(f"{name}:{line}: refused! is used outside a `const _: fn() = || {{ … }};` block")
-        problems.extend(module_problems(name, names, masks, texts))
+                problems.append(f"{name}:{line}: refused! is used outside a `const _: fn() = || {{ … }};` block; move it into one")
+        problems.extend(module_problems(name, names, masks, texts, members))
     for crate in sorted({crate for _, _, crate in references}):
         defined = macros.get(crate, [])
-        if len(defined) != 1:
-            problems.append(f"{crate}: {len(defined)} refused! macros; define one")
-        elif not defined[0][2]:
-            name, line, _ = defined[0]
+        if not defined:
+            place = min(place for _, place, named in references if named == crate)
+            problems.append(f"{place}: crate {crate} defines no refused! macro in a {REFERENCES} file; define it there")
+        for place, _ in defined[1:]:
+            problems.append(f"{place}: crate {crate} defines refused! a second time; remove it")
+        if defined and not defined[0][1]:
             problems.append(
-                f"{name}:{line}: the refused! macro must have one arm, `($write:expr)`, that marks "
+                f"{defined[0][0]}: give the refused! macro one arm, `($write:expr)`, that marks "
                 '`let _ = $write;` with #[expect(clippy::disallowed_methods, reason = "…")]'
             )
     return references, problems
@@ -412,33 +471,39 @@ def check(root):
     if "clippy.toml" not in names:
         raise Unreadable("clippy.toml: missing at the root")
     paths = listed_paths(root)
-    problems = []
+    rows = read(root, "clippy.toml").split("\n")
 
+    def lines(path):
+        quoted = re.compile(f"[\"']{re.escape(path)}[\"']")
+        return [number for number, row in enumerate(rows, start=1) if quoted.search(row)] or [1]
+
+    problems = []
     for path in sorted(set(paths)):
-        if paths.count(path) > 1:
-            problems.append(f"clippy.toml: {path} is listed {paths.count(path)} times")
+        for again in lines(path)[1 : paths.count(path)]:
+            problems.append(f"clippy.toml:{again}: {path} is listed again; remove this entry")
+    own = Path(__file__).read_text(encoding="utf-8")
     for path in sorted(NOT_DEVICE_WRITES - set(paths)):
-        problems.append(f"{TOOL}: allows {path}, which clippy.toml does not list")
+        problems.append(f"{TOOL}:{line_of(own, own.index('NOT_DEVICE_WRITES ='))}: {path} is not in clippy.toml; remove it here")
 
     for name in shadow_configs(root, names):
-        problems.append(f"{name}: Clippy would read this instead of the root clippy.toml; remove it")
+        problems.append(f"{name}:1: Clippy would read this instead of the root clippy.toml; remove it")
     for name in names:
         settings = name.startswith(SETTING_PLACES) or PurePosixPath(name).name == "Cargo.toml"
-        if not settings or name == TOOL or not os.path.isfile(root / name):
+        if not settings or name == TOOL or name.endswith(".md") or not os.path.isfile(root / name):
             continue
         try:
-            rows = (root / name).read_text(encoding="utf-8").split("\n")
+            text = (root / name).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
-        for number, row in enumerate(rows, start=1):
-            for setting, why in SETTINGS.items():
-                if setting in row:
-                    problems.append(f"{name}:{number}: sets {setting}, so {why}")
+        for number, row in enumerate(text.split("\n"), start=1):
+            for setting, why in SETTINGS:
+                if found := setting.search(row):
+                    problems.append(f"{name}:{number}: {why.format(*found.groups())}")
 
     writes = [path for path in paths if path not in NOT_DEVICE_WRITES]
     if not writes:
         raise Unreadable("clippy.toml: lists no device write")
-    references, found = read_references(root, names)
+    references, found = read_references(root, names, workspace_members(root, names))
     if not references:
         raise Unreadable("crates/: no refused!(…) reference names a write")
     problems.extend(found)
@@ -447,13 +512,24 @@ def check(root):
         places.setdefault(path, []).append(place)
     for path in sorted(set(writes)):
         if path not in places:
-            problems.append(f"clippy.toml: {path} is named by no refused!(…) reference; add one")
-        elif len(places[path]) > 1:
-            problems.append(f"{', '.join(places[path])}: {path} is named {len(places[path])} times; name it once")
+            near = max(references, key=lambda reference: shared(reference[0], path))
+            where = near[1] if shared(near[0], path) else f"a {REFERENCES}.rs that reaches it"
+            problems.append(f"clippy.toml:{lines(path)[0]}: {path} is named by no reference; add a refused!(…); next to {where}")
+        for again in places.get(path, [])[1:]:
+            problems.append(f"{again}: {path} is named again, first at {places[path][0]}; remove this reference")
     for path, place, _ in references:
         if path not in writes:
-            problems.append(f"{place}: {path} is not a device write listed in clippy.toml")
+            problems.append(f"{place}: {path} is not a device write listed in clippy.toml; list it there or remove the reference")
     return problems, len(set(writes))
+
+
+def shared(one, other):
+    count = 0
+    for left, right in zip(one.split("::"), other.split("::")):
+        if left != right:
+            break
+        count += 1
+    return count
 
 
 ENTRY = '    {{ path = "{}", reason = "a device write: only where marked with #[expect] (docs/architecture.md)" }},'
@@ -477,6 +553,7 @@ SAMPLE = {
         "]",
         "",
     ]),
+    "Cargo.toml": '[workspace]\nmembers = ["crates/*"]\n',
     "crates/engine/Cargo.toml": '[package]\nname = "engine"\n',
     "crates/engine/src/lib.rs": "#![deny(clippy::disallowed_methods)]\npub mod session;\n#[cfg(clippy)]\nmod refused_writes;\n",
     "crates/engine/src/session.rs": 'pub trait Port {\n    fn save(&mut self);\n}\nconst BRACE: char = \'{\';\nconst NOTE: &str = "refused!(x) }";\n',
@@ -507,7 +584,7 @@ CLI = "crates/tool-cli/src/out/refused_writes.rs"
 WRITE = "    refused!(<device::Dev>::write);\n"
 SPAWN = '    { path = "std::thread::spawn", reason = "a thread that cannot start panics" },\n'
 DECLARED = "#[cfg(clippy)]\nmod refused_writes;\n"
-NAMED_BY_NO = "clippy.toml: device::Dev::write is named by no"
+NAMED_BY_NO = "clippy.toml:3: device::Dev::write is named by no"
 
 
 def before_end(row):
@@ -522,91 +599,137 @@ def moved(old, new):
     return {old: None, new: lambda _: SAMPLE[old]}
 
 
+SESSION = "crates/engine/src/session.rs"
+HIDDEN_BLOCK = "#[cfg(clippy)]\nconst _: fn() = || {\n    use crate::refused_writes::refused;\n    refused!(<device::Dev>::write);\n};\n"
+
+
+def hide(before, after=""):
+    return {SESSION: lambda text: text + before + HIDDEN_BLOCK + after, ENGINE: replace(WRITE, "")}
+
+
 CASES = [
     ("a clean tree", {}, 0, ["3 listed write(s), each named once"]),
     ("a clean tree, committed", {"!commit": True}, 0, ["3 listed write(s), each named once"]),
     ("a parent module in a mod.rs", moved("crates/tool-cli/src/out.rs", "crates/tool-cli/src/out/mod.rs"), 0, ["each named once"]),
     ("references in a mod.rs", moved(CLI, "crates/tool-cli/src/out/refused_writes/mod.rs"), 0, ["each named once"]),
+    ("a block in another file", hide(""), 0, ["each named once"]),
+    ("harmless code and prose", {
+        "crates/engine/src/lib.rs": lambda text: "#![cfg_attr(not(test), warn(clippy::unwrap_used))]\n#![deny(unfulfilled_lint_expectations)]\n" + text,
+        SESSION: lambda text: text + "pub fn check(refused: u8) -> bool {\n    refused != 0\n}\n#[expect(dead_code, reason = \"allow(warnings)\")]\nfn unused() {}\n",
+        ".github/NOTES.md": "Never set CLIPPY_CONF_DIR in CI. Avoid --cap-lints and `-A warnings`.\n",
+        "tools/check.sh": lambda text: text + "unset CLIPPY_CONF_DIR\ncargo clippy -- -D warnings -W unfulfilled_lint_expectations\n",
+        CLI: replace("fn(&mut u8)", "fn(&mut u8, &'static [u8; 2], *const u8)")}, 0, ["each named once"]),
     ("a doubled entry", {"clippy.toml": replace("]\n", ENTRY.format("device::Dev::write") + "\n]\n")}, 1,
-     ["clippy.toml: device::Dev::write is listed 2 times"]),
+     ["clippy.toml:6: device::Dev::write is listed again; remove this entry"]),
     ("a misspelt entry", {"clippy.toml": replace("Dev::write", "Dev::writ")}, 1,
-     ["clippy.toml: device::Dev::writ is named by no", f"{ENGINE}:14: device::Dev::write is not a device write listed"]),
+     [f"clippy.toml:3: device::Dev::writ is named by no reference; add a refused!(…); next to {ENGINE}:14",
+      f"{ENGINE}:14: device::Dev::write is not a device write listed in clippy.toml; list it there or remove the reference"]),
     ("a removed entry", {"clippy.toml": replace(ENTRY.format("tool::out::restore") + "\n", "")}, 1,
      [f"{CLI}:12: tool::out::restore is not a device write listed"]),
-    ("a removed reference", {ENGINE: replace(WRITE, "")}, 1, [NAMED_BY_NO]),
+    ("a removed reference", {ENGINE: replace(WRITE, "")}, 1, [NAMED_BY_NO + " reference; add a refused!(…); next to a refused_writes.rs that reaches it"]),
     ("a doubled reference", {ENGINE: before_end("refused!(<device::Dev>::write);")}, 1,
-     [f"{ENGINE}:14, {ENGINE}:16: device::Dev::write is named 2 times"]),
+     [f"{ENGINE}:16: device::Dev::write is named again, first at {ENGINE}:14; remove this reference"]),
     ("a reference to a write not listed", {ENGINE: before_end("refused!(<device::Dev>::read);")}, 1,
      [f"{ENGINE}:16: device::Dev::read is not a device write listed"]),
     ("a clippy.toml in a crate", {"crates/tool-cli/clippy.toml": 'msrv = "1.0"\n'}, 1,
-     ["crates/tool-cli/clippy.toml: Clippy would read this instead"]),
-    ("a .clippy.toml at the root", {".clippy.toml": 'msrv = "1.0"\n'}, 1, [".clippy.toml: Clippy would read this instead"]),
+     ["crates/tool-cli/clippy.toml:1: Clippy would read this instead"]),
+    ("a .clippy.toml at the root", {".clippy.toml": 'msrv = "1.0"\n'}, 1, [".clippy.toml:1: Clippy would read this instead"]),
     ("a .clippy.toml git ignores", {"crates/tool-cli/.gitignore": ".clippy.toml\n", "crates/tool-cli/.clippy.toml": 'msrv = "1.0"\n'}, 1,
-     ["crates/tool-cli/.clippy.toml: Clippy would read this instead"]),
+     ["crates/tool-cli/.clippy.toml:1: Clippy would read this instead"]),
     ("CLIPPY_CONF_DIR in a workflow", {".github/workflows/ci.yml": lambda text: text + "        env:\n          CLIPPY_CONF_DIR: crates\n"}, 1,
-     [".github/workflows/ci.yml:6: sets CLIPPY_CONF_DIR"]),
+     [".github/workflows/ci.yml:6: sets CLIPPY_CONF_DIR, so Clippy would read another list; remove it"]),
     ("CLIPPY_CONF_DIR in a tool", {"tools/check.sh": replace("cargo", "CLIPPY_CONF_DIR=x cargo")}, 1,
      ["tools/check.sh:2: sets CLIPPY_CONF_DIR"]),
     ("CLIPPY_CONF_DIR in Cargo's settings", {".cargo/config.toml": '[env]\nCLIPPY_CONF_DIR = "crates"\n'}, 1,
      [".cargo/config.toml:2: sets CLIPPY_CONF_DIR"]),
     ("capped lints in Cargo's settings", {".cargo/config.toml": '[build]\nrustflags = ["--cap-lints", "warn"]\n'}, 1,
-     [".cargo/config.toml:2: sets cap-lints"]),
+     [".cargo/config.toml:2: caps lints, so a write that names nothing would pass Clippy; remove --cap-lints"]),
+    ("allowed warnings in Cargo's settings", {".cargo/config.toml": '[build]\nrustflags = ["-A", "unfulfilled-lint-expectations",\n    "-Awarnings"]\n'}, 1,
+     [".cargo/config.toml:2: allows unfulfilled-lint-expectations, so", ".cargo/config.toml:3: allows warnings, so"]),
+    ("allowed warnings in a workflow", {".github/workflows/ci.yml": replace("cargo clippy", "cargo clippy -- -D warnings --allow=warnings")}, 1,
+     [".github/workflows/ci.yml:4: allows warnings, so a write that names nothing would pass Clippy; remove it"]),
     ("an allowed unfulfilled expectation in a manifest",
-     {"crates/engine/Cargo.toml": lambda text: text + '[lints.rust]\nunfulfilled_lint_expectations = "allow"\n'}, 1,
-     ["crates/engine/Cargo.toml:4: sets unfulfilled_lint_expectations"]),
+     {"crates/engine/Cargo.toml": lambda text: text + '[lints.rust]\nunfulfilled-lint-expectations = { level = "allow" }\n'}, 1,
+     ["crates/engine/Cargo.toml:4: allows unfulfilled-lint-expectations"]),
+    ("allowed warnings in the workspace", {"Cargo.toml": lambda text: text + '[workspace.lints.rust]\nwarnings = "allow"\n'}, 1,
+     ["Cargo.toml:4: allows warnings"]),
     ("an allowed unfulfilled expectation in code",
-     {"crates/engine/src/lib.rs": lambda text: "#![allow(unfulfilled_lint_expectations)]\n" + text}, 1,
-     ["crates/engine/src/lib.rs:1: silences unfulfilled #[expect]s"]),
-    ("allowed warnings in code", {"crates/tool-cli/src/out.rs": lambda text: "#![allow(dead_code, warnings)]\n" + text}, 1,
-     ["crates/tool-cli/src/out.rs:1: silences unfulfilled #[expect]s"]),
+     {"crates/engine/src/lib.rs": lambda text: "#![cfg_attr(clippy, allow(unfulfilled_lint_expectations))]\n" + text}, 1,
+     ["crates/engine/src/lib.rs:1: allows unfulfilled_lint_expectations, so a write that names nothing would pass Clippy; remove"]),
+    ("expected warnings in code", {"crates/tool-cli/src/out.rs": lambda text: "#![expect(dead_code, warnings)]\n" + text}, 1,
+     ["crates/tool-cli/src/out.rs:1: expects warnings"]),
     ("spawn no longer listed", {"clippy.toml": replace(SPAWN, "")}, 1,
-     [f"{TOOL}: allows std::thread::spawn, which clippy.toml does not list"]),
+     [f"{TOOL}:20: std::thread::spawn is not in clippy.toml; remove it here"]),
     ("spawn named as a device write", {ENGINE: before_end("refused!(std::thread::spawn);")}, 1,
      [f"{ENGINE}:16: std::thread::spawn is not a device write listed"]),
     ("a reference outside the block", {ENGINE: lambda text: text + "fn f() {\n    refused!(<device::Dev>::write);\n}\n"}, 1,
-     [f"{ENGINE}:18: refused! is used outside", f"{ENGINE}:17: a refused_writes file holds only"]),
+     [f"{ENGINE}:17: a refused_writes file holds only"]),
+    ("a reference outside a block in another file", {SESSION: lambda text: text + "fn f() {\n    refused!(<device::Dev>::write);\n}\n"}, 1,
+     [f"{SESSION}:7: refused! is used outside a `const _: fn() = || {{ … }};` block; move it into one"]),
     ("a reference under its own cfg", {ENGINE: replace(WRITE, "    #[cfg(any())]\n" + WRITE)}, 1,
-     [f"{ENGINE}:14: a `const _` block holds only", NAMED_BY_NO, "engine::session::Port::save is named by no"]),
+     [f"{ENGINE}:14: the block holds more than refused!(…); and `use crate::refused_writes::refused;`; move this out"]),
     ("a reference in a string", {ENGINE: replace(WRITE, '    let _ = "refused!(<device::Dev>::write);";\n')}, 1,
-     [f"{ENGINE}:14: a `const _` block holds only", NAMED_BY_NO, "engine::session::Port::save is named by no"]),
+     [f"{ENGINE}:14: the block holds more than", NAMED_BY_NO]),
     ("a reference in a comment", {ENGINE: replace(WRITE, "    // refused!(<device::Dev>::write);\n")}, 1, [NAMED_BY_NO]),
     ("a reference not followed by ;", {ENGINE: replace("write);", "write)")}, 1,
-     [f"{ENGINE}:14: the reference is not followed by ;", "engine::session::Port::save is named by no"]),
+     [f"{ENGINE}:14: the reference has no ; after it; add one"]),
     ("a block under another cfg", {ENGINE: replace("const _", "#[cfg(test)]\nconst _")}, 1,
-     [f"{ENGINE}:14: the block carries #[cfg(test)]", f"{ENGINE}:13: a refused_writes file holds only"]),
-    ("a block inside a module", {"crates/engine/src/session.rs": lambda text: text + "mod inner {\n    const _: fn() = || {\n"
+     [f"{ENGINE}:13: a refused_writes file holds only"]),
+    ("a block under a spaced cfg", hide("# [cfg(any())]\n"), 1, [f"{SESSION}:8: the block carries #[cfg(any())]"]),
+    ("a block inside a module", {SESSION: lambda text: text + "mod inner {\n    const _: fn() = || {\n"
                                  "        use crate::refused_writes::refused;\n        refused!(<device::Dev>::write);\n    };\n}\n",
                                  ENGINE: replace(WRITE, "")}, 1,
-     ["crates/engine/src/session.rs:7: the block sits inside another item"]),
-    ("a block in another file", {"crates/engine/src/session.rs": lambda text: text + "#[cfg(clippy)]\nconst _: fn() = || {\n"
-                                 "    use crate::refused_writes::refused;\n    refused!(<device::Dev>::write);\n};\n",
-                                 ENGINE: replace(WRITE, "")}, 0, ["each named once"]),
+     [f"{SESSION}:7: the block sits inside another item"]),
+    ("a block without the import", {SESSION: lambda text: text + HIDDEN_BLOCK.replace("    use crate::refused_writes::refused;\n", ""),
+                                    ENGINE: replace(WRITE, "")}, 1,
+     [f"{SESSION}:8: the block does not begin with `use crate::refused_writes::refused;`; add it first"]),
+    ("a block in a comment", hide("/* ", "*/\n"), 1, [NAMED_BY_NO]),
+    ("a block in a nested comment", hide("/* outer /* inner */\n", "*/\n"), 1, [NAMED_BY_NO]),
+    ("a block after an escaped quote", hide('const S: &str = "\\";\n', '";\n'), 1, [NAMED_BY_NO]),
+    ("a block in a raw string", hide('const S: &str = r#"x"y\n', '"#;\n'), 1, [NAMED_BY_NO]),
     ("an inner cfg in the reference file", {CLI: lambda text: "#![cfg(not(clippy))]\n" + text}, 1,
-     [f"{CLI}:1: a refused_writes file holds only", f"{CLI}:1: the file is compiled only under #![cfg(not(clippy))]"]),
+     [f"{CLI}:1: the file is compiled only under #![cfg(not(clippy))]"]),
     ("an inner cfg in a parent", {"crates/tool-cli/src/out.rs": lambda text: "#![cfg(any())]\n" + text}, 1,
      ["crates/tool-cli/src/out.rs:1: the file is compiled only under #![cfg(any())]"]),
+    ("an inner cfg above two references", {**hide(""), "crates/engine/src/lib.rs": lambda text: "#![cfg(any())]\n" + text}, 1,
+     ["crates/engine/src/lib.rs:1: the file is compiled only under #![cfg(any())]"]),
     ("a module under another cfg", {"crates/tool-cli/src/main.rs": "#[cfg(test)]\nmod out;\n"}, 1,
      ["crates/tool-cli/src/main.rs:2: crates/tool-cli/src/out.rs is declared under #[cfg(test)]"]),
     ("a module under a long cfg", {"crates/tool-cli/src/out.rs": replace(DECLARED, "#[cfg(all(\n    not(clippy),\n    unix\n))]\nmod refused_writes;\n")}, 1,
      [f"crates/tool-cli/src/out.rs:6: {CLI} is declared under #[cfg(all(not(clippy),unix))]"]),
+    ("a module under a cfg_attr", {"crates/tool-cli/src/out.rs": replace(DECLARED, "#[cfg_attr(all(), cfg(any()))]\nmod refused_writes;\n")}, 1,
+     [f"crates/tool-cli/src/out.rs:3: {CLI} is declared under #[cfg_attr(all(),cfg(any()))]"]),
+    ("a module under a cfg after comments", {"crates/tool-cli/src/out.rs": replace(
+        DECLARED, '/* a\n   note */\nconst R: &str = r#"x"y"#;\n// SAFETY: a note\n#[cfg(any())]\nmod refused_writes;\n')}, 1,
+     [f"crates/tool-cli/src/out.rs:7: {CLI} is declared under #[cfg(any())]"]),
     ("a module with a path", {"crates/tool-cli/src/out.rs": replace(DECLARED, DECLARED.replace("mod", '#[path = "none.rs"]\nmod'))}, 1,
      [f'crates/tool-cli/src/out.rs:4: {CLI} is declared under #[path="none.rs"]']),
     ("a module inside a hidden module", {"crates/tool-cli/src/out.rs": replace(DECLARED, "#[cfg(any())]\nmod hidden {\n    mod refused_writes;\n}\n")}, 1,
      [f"crates/tool-cli/src/out.rs:4: {CLI} is declared inside another item"]),
     ("a module nobody declares", {"crates/engine/src/lib.rs": "pub mod session;\n"}, 1,
-     [f"{ENGINE}: no module declares this file"]),
+     [f"{ENGINE}:1: no module declares this file, so Clippy never reads it; declare it with `mod`, or move the references"]),
+    ("a block in a nested src/lib.rs", {"crates/engine/tests/src/lib.rs": HIDDEN_BLOCK, ENGINE: replace(WRITE, "")}, 1,
+     ["crates/engine/tests/src/lib.rs:1: no module declares this file"]),
+    ("a block in a main.rs below src", {"crates/engine/src/lib.rs": lambda text: text + "#[cfg(any())]\nmod hide;\n",
+                                        "crates/engine/src/hide/main.rs": HIDDEN_BLOCK, ENGINE: replace(WRITE, "")}, 1,
+     ["crates/engine/src/hide/main.rs:1: no module declares this file"]),
+    ("a crate the members leave out", {"Cargo.toml": '[workspace]\nmembers = ["crates/engine"]\n'}, 1,
+     ["crates/tool-cli/src/main.rs:1: Cargo.toml's [workspace] does not build crates/tool-cli"]),
+    ("a crate the workspace excludes", {"Cargo.toml": lambda text: text + 'exclude = ["crates/tool-cli"]\n'}, 1,
+     ["crates/tool-cli/src/main.rs:1: Cargo.toml's [workspace] does not build crates/tool-cli; add it to members or move the references"]),
     ("a macro without the expectation", {ENGINE: replace("expect(", "allow(")}, 1,
-     [f"{ENGINE}:1: the refused! macro must have one arm"]),
+     [f"{ENGINE}:1: give the refused! macro one arm"]),
     ("a macro that expects another lint", {ENGINE: replace("clippy::disallowed_methods", "clippy::print_stdout")}, 1,
-     [f"{ENGINE}:1: the refused! macro must have one arm"]),
+     [f"{ENGINE}:1: give the refused! macro one arm"]),
     ("a macro with a second arm", {CLI: replace("    ($write:expr)", "    (crate::out::restore as $shape:ty) => {};\n    ($write:expr)")}, 1,
-     [f"{CLI}:1: the refused! macro must have one arm"]),
+     [f"{CLI}:1: give the refused! macro one arm"]),
     ("a crate without the macro", {ENGINE: replace("macro_rules! refused", "macro_rules! named")}, 1,
-     ["engine: 0 refused! macros", f"{ENGINE}:1: a refused_writes file holds only"]),
+     [f"{ENGINE}:14: crate engine defines no refused! macro in a refused_writes file; define it there", f"{ENGINE}:1: a refused_writes file holds only"]),
     ("a second macro", {"crates/tool-cli/src/main.rs": lambda text: MACRO + text}, 1,
-     ["crates/tool-cli/src/main.rs:1: the refused! macro is defined outside", "tool: 2 refused! macros"]),
+     ["crates/tool-cli/src/main.rs:1: the refused! macro is defined outside a refused_writes file; remove it"]),
+    ("a second macro in the file", {CLI: lambda text: text + MACRO}, 1, [f"{CLI}:17: crate tool defines refused! a second time; remove it"]),
     ("another item called refused", {"crates/tool-cli/src/out.rs": lambda text: text + "use crate::noop as refused;\n"}, 1,
-     ["crates/tool-cli/src/out.rs:4: names something else refused"]),
+     ["crates/tool-cli/src/out.rs:4: names something else refused; rename it"]),
     ("an entry without a path", {"clippy.toml": replace(SPAWN, SPAWN + '    { reason = "no path" },\n')}, 2,
      ["clippy.toml: disallowed-methods entry 2 has no path"]),
     ("an unparsable clippy.toml", {"clippy.toml": "disallowed-methods = [\n"}, 2, ["clippy.toml: cannot be parsed"]),
@@ -631,7 +754,7 @@ def run(root):
     except Unreadable as error:
         return 2, [f"lint-writes: {error}"]
     if problems:
-        return 1, problems
+        return 1, list(dict.fromkeys(problems))
     return 0, [f"{count} listed write(s), each named once: fine"]
 
 
@@ -677,11 +800,11 @@ def main():
             "Keeps clippy.toml's list of device writes and the refused!(…) references in crates/ in step. "
             "Each listed write must be named by exactly one reference, and each reference must name a listed "
             "write. References sit in `const _: fn() = || { … };` blocks that hold nothing else, in modules "
-            "compiled under Clippy; the one-arm refused! macro marks each with "
+            "that a workspace crate's src/lib.rs or src/main.rs declares for Clippy; the one-arm refused! macro marks each with "
             "#[expect(clippy::disallowed_methods)], so Clippy fails on an entry that names no function. "
             "std::thread::spawn is listed for another reason and needs no reference. It also refuses a "
             "doubled entry, any other clippy.toml or .clippy.toml where Clippy would look, and "
-            "CLIPPY_CONF_DIR, cap-lints or an allowed unfulfilled expectation, since Clippy would then read "
+            "CLIPPY_CONF_DIR, --cap-lints, or an allowed unfulfilled_lint_expectations or warnings, since Clippy would then read "
             "another list or let the expectation pass. Prints each problem and exits with 1; exits with 2 if "
             "it cannot read the list or the references, or finds none. Needs Python 3.11 and git."
         )
