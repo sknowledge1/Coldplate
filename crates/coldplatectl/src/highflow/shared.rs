@@ -4,26 +4,24 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use coldplate_device::hidraw::{self, Found};
-use coldplate_i18n::tr;
+use coldplate_device::highflow::reset_unconfirmed;
+use coldplate_i18n::{tr, trf};
 use coldplate_ipc::highflow::backup::Target;
 use coldplate_ipc::highflow::{
-    self, AlarmReview, AlarmSample, Change, Edit, Section, Snapshot, names,
+    self, AlarmReview, AlarmSample, Change, Edit, ResetVolume, Section, Snapshot, Volume, names,
 };
-use coldplate_ipc::{Event, HIGH_FLOW_STANDBY_SINCE, Request, hex, write_message};
-use coldplate_proto::highflow::{Names, Setting, Settings, Status, alarms_firing_at_once};
+use coldplate_ipc::{
+    Event, HIGH_FLOW_AQUABUS_SINCE, HIGH_FLOW_STANDBY_SINCE, HIGH_FLOW_USB_CURRENT_SINCE,
+    HIGH_FLOW_VOLUME_SINCE, Request, hex, write_message,
+};
+use coldplate_proto::highflow::{Difference, Names, Setting, Settings};
 use coldplate_proto::versions;
 
-use super::{CommandResult, DriverPwm, HighFlow, Keep, UNTESTED, before_write_notice, print};
+use super::{CommandResult, DriverPwm, HighFlow, UNTESTED, before_write_notice, print};
 
 const REVIEW: u32 = 1;
 const WRITE: u32 = 2;
 const ANSWER: Duration = Duration::from_secs(30);
-const ROUTED: [Section; 4] = [
-    Section::Calibration,
-    Section::Display,
-    Section::Standby,
-    Section::Lighting,
-];
 
 fn unreadable() -> String {
     // i18n: coldplatectl checking a meter before changing settings or names
@@ -54,6 +52,14 @@ pub(super) struct Meter {
     pub review: Reviewed,
 }
 
+fn older(since: u32) -> String {
+    // i18n: error printed by coldplatectl when the running service is too old for a high flow NEXT change; {0} is a protocol number
+    trf(
+        "Update and restart the Coldplate service. This high flow NEXT change needs service protocol {0} or later. Nothing written.",
+        &[&since],
+    )
+}
+
 impl Meter {
     pub fn reviewed(found: &Found) -> Result<Option<Self>, Box<dyn Error>> {
         if found.serial.is_empty() || found.node.is_none() {
@@ -62,7 +68,7 @@ impl Meter {
         let Some(mut service) = crate::service()? else {
             return Ok(None);
         };
-        let Some(review) = reviewed(&mut service, &found.serial)? else {
+        let Some(review) = reviewed(&mut service, &found.serial, HIGH_FLOW_STANDBY_SINCE)? else {
             return Ok(None);
         };
         Ok(Some(Self {
@@ -70,6 +76,19 @@ impl Meter {
             found: found.clone(),
             review,
         }))
+    }
+
+    pub fn needed(found: &Found, since: u32) -> Result<Self, Box<dyn Error>> {
+        if found.node.is_none() {
+            return Err(unreadable().into());
+        }
+        let mut service = crate::through::needed()?;
+        let review = reviewed(&mut service, &found.serial, since)?.ok_or_else(|| older(since))?;
+        Ok(Self {
+            service,
+            found: found.clone(),
+            review,
+        })
     }
 
     pub fn target(&self) -> Target {
@@ -80,8 +99,12 @@ impl Meter {
         }
     }
 
-    pub fn write(mut self, wanted: Wanted) -> CommandResult {
-        let (change, expected) = prepare(&self.review, wanted)?;
+    pub fn write(self, wanted: Wanted) -> CommandResult {
+        self.send(wanted, true)
+    }
+
+    fn send(mut self, wanted: Wanted, exact: bool) -> CommandResult {
+        let (change, expected) = prepare(&self.review, wanted, exact)?;
         let node = self.found.node.as_deref().ok_or_else(unreadable)?;
         if HighFlow::selected(Some(&self.found.serial))? != self.found {
             // i18n: another meter appeared between review and write in coldplatectl
@@ -103,53 +126,29 @@ impl Meter {
         written_through(&mut self.service, &self.found.serial, change, &expected)
     }
 
-    pub fn write_set(self, firmware: u16, before: &Settings, after: Settings) -> CommandResult {
+    pub fn write_set(
+        self,
+        firmware: u16,
+        before: &Settings,
+        after: Settings,
+        alarm_review: Option<AlarmReview>,
+    ) -> CommandResult {
         unchanged(&self.review, firmware, before)?;
-        self.write(Wanted::Settings {
-            after,
-            alarm_review: None,
-        })
+        self.send(
+            Wanted::Settings {
+                after,
+                alarm_review,
+            },
+            false,
+        )
     }
-}
 
-pub(super) fn can_restore_names(before: &Names, after: &Names) -> bool {
-    names::Snapshot::new(after, Some(before))
-        .restore(after)
-        .is_some()
-}
-
-pub(super) fn routable(
-    before: &Settings,
-    after: &Settings,
-    wanted: &[(Setting, i32)],
-    save: bool,
-    keep: Keep,
-) -> bool {
-    let named = |setting: Setting, value: i32| {
-        wanted
-            .iter()
-            .rev()
-            .find(|&&(asked, _)| asked == setting)
-            .is_some_and(|&(_, raw)| raw == value)
-    };
-    let edit = |from: &Settings, to: &Settings| Edit {
-        read: REVIEW,
-        changes: highflow::changes(from, to),
-        alarm_review: None,
-        aquabus_review: None,
-        usb_review: None,
-    };
-    let differences = before.differences(after);
-    save && keep == Keep::Copy
-        && !differences.is_empty()
-        && differences.iter().all(|d| {
-            named(d.setting, d.to)
-                && highflow::section(d.setting).is_some_and(|page| ROUTED.contains(&page))
-        })
-        && before.risks(after).is_empty()
-        && alarms_firing_at_once(before, after, &Status::default()).is_empty()
-        && edit(before, after).approved(before, None).as_ref() == Ok(after)
-        && edit(after, before).approved(after, None).as_ref() == Ok(before)
+    pub fn write_names(self, firmware: u16, before: &Names, after: Names) -> CommandResult {
+        if self.review.firmware != firmware || self.review.names != *before {
+            return Err("the meter names changed. Read the meter again".into());
+        }
+        self.send(Wanted::Names(after), false)
+    }
 }
 
 fn unchanged(review: &Reviewed, firmware: u16, before: &Settings) -> Result<(), String> {
@@ -159,6 +158,117 @@ fn unchanged(review: &Reviewed, firmware: u16, before: &Settings) -> Result<(), 
     Ok(())
 }
 
+pub(super) fn refused_settings(before: &Settings, after: &Settings) -> Option<String> {
+    highflow::apply(before, &highflow::changes(before, after)).err()
+}
+
+pub(super) fn refused_names(before: &Names, after: &Names) -> Option<String> {
+    names::renamed(before, &names::changes(before, after)).err()
+}
+
+pub(super) fn pages(differences: &[Difference]) -> Vec<Vec<Setting>> {
+    let mut pages: Vec<(Option<Section>, Vec<Setting>)> = Vec::new();
+    for difference in differences {
+        let page = highflow::section(difference.setting);
+        match pages.iter_mut().find(|(seen, _)| *seen == page) {
+            Some((_, settings)) => settings.push(difference.setting),
+            None => pages.push((page, vec![difference.setting])),
+        }
+    }
+    pages.into_iter().map(|(_, settings)| settings).collect()
+}
+
+pub(super) fn since(setting: Setting) -> u32 {
+    match highflow::section(setting) {
+        Some(Section::UsbCurrent) => HIGH_FLOW_USB_CURRENT_SINCE,
+        Some(Section::Aquabus) => HIGH_FLOW_AQUABUS_SINCE,
+        _ => HIGH_FLOW_STANDBY_SINCE,
+    }
+}
+
+fn hello(
+    service: &mut crate::Service<impl BufRead, impl Write>,
+    since: u32,
+) -> Result<bool, Box<dyn Error>> {
+    write_message(&mut service.writer, &Request::Subscribe)?;
+    let until = Instant::now() + crate::SERVICE_TIMEOUT;
+    loop {
+        match service.next(until)? {
+            Event::Hello { protocol, .. } => return Ok(protocol >= since),
+            Event::Failed { message } => return Err(crate::refusal(&message)),
+            _ => {}
+        }
+    }
+}
+
+pub(super) struct Counter<R, W> {
+    service: crate::Service<R, W>,
+    serial: String,
+}
+
+impl Counter<std::io::BufReader<std::os::unix::net::UnixStream>, std::os::unix::net::UnixStream> {
+    pub fn needed(found: &Found) -> Result<Self, Box<dyn Error>> {
+        let service = crate::through::needed()?;
+        service.reader.get_ref().set_read_timeout(Some(ANSWER))?;
+        Self::over(service, &found.serial)
+    }
+}
+
+impl<R: BufRead, W: Write> Counter<R, W> {
+    fn over(mut service: crate::Service<R, W>, serial: &str) -> Result<Self, Box<dyn Error>> {
+        if !hello(&mut service, HIGH_FLOW_VOLUME_SINCE)? {
+            return Err(older(HIGH_FLOW_VOLUME_SINCE).into());
+        }
+        Ok(Self {
+            service,
+            serial: serial.to_owned(),
+        })
+    }
+
+    pub fn read(&mut self) -> Result<Volume, Box<dyn Error>> {
+        self.ask(REVIEW, None)
+    }
+
+    pub fn reset(&mut self, before: Volume) -> Result<Volume, Box<dyn Error>> {
+        self.ask(
+            WRITE,
+            Some(ResetVolume {
+                read: REVIEW,
+                before,
+            }),
+        )
+    }
+
+    fn ask(&mut self, query: u32, reset: Option<ResetVolume>) -> Result<Volume, Box<dyn Error>> {
+        let request = Request::HighFlowVolume {
+            serial: self.serial.clone(),
+            query,
+            reset,
+        };
+        write_message(&mut self.service.writer, &request)?;
+        let until = Instant::now() + ANSWER;
+        loop {
+            let event = match self.service.next(until) {
+                Err(error) if query == WRITE => {
+                    return Err(format!("{error}\n{}", reset_unconfirmed()).into());
+                }
+                result => result?,
+            };
+            match event {
+                Event::HighFlowVolume {
+                    serial,
+                    query: answered,
+                    result,
+                } if serial == self.serial && answered == query => {
+                    return result.map_err(|message| crate::refusal(&message));
+                }
+                Event::Failed { message } => return Err(crate::refusal(&message)),
+                _ => {}
+            }
+        }
+    }
+}
+
 fn decode(text: &str) -> Option<Settings> {
     Settings::from_report(&hex::decode(text)?).ok()
 }
@@ -166,18 +276,10 @@ fn decode(text: &str) -> Option<Settings> {
 fn reviewed(
     service: &mut crate::Service<impl BufRead, impl Write>,
     serial: &str,
+    since: u32,
 ) -> Result<Option<Reviewed>, Box<dyn Error>> {
-    write_message(&mut service.writer, &Request::Subscribe)?;
-    let until = Instant::now() + crate::SERVICE_TIMEOUT;
-    loop {
-        match service.next(until)? {
-            Event::Hello { protocol, .. } if protocol < HIGH_FLOW_STANDBY_SINCE => {
-                return Ok(None);
-            }
-            Event::Hello { .. } => break,
-            Event::Failed { message } => return Err(crate::refusal(&message)),
-            _ => {}
-        }
+    if !hello(service, since)? {
+        return Ok(None);
     }
     let snapshot = answer(service, serial, REVIEW, None)?;
     if !matches!(
@@ -208,7 +310,7 @@ fn reviewed(
     }))
 }
 
-fn prepare(review: &Reviewed, wanted: Wanted) -> Result<(Change, Snapshot), String> {
+fn prepare(review: &Reviewed, wanted: Wanted, exact: bool) -> Result<(Change, Snapshot), String> {
     let differs = || {
         // i18n: a backup page cannot be restored and undone exactly
         tr("The service cannot restore this page and undo it exactly. Nothing was written.")
@@ -222,17 +324,19 @@ fn prepare(review: &Reviewed, wanted: Wanted) -> Result<(Change, Snapshot), Stri
                 read: REVIEW,
                 changes: highflow::changes(&review.settings, &after),
                 alarm_review,
-                aquabus_review: None,
-                usb_review: None,
+                aquabus_review: highflow::aquabus_review(&review.settings, &after),
+                usb_review: highflow::usb_review(&review.settings, &after),
             };
             if edit.approved(&review.settings, Some(&review.alarms))? != after {
                 return Err(differs());
             }
             let undo = highflow::changes(&after, &review.settings);
-            if highflow::apply(&after, &undo).as_ref() != Ok(&review.settings) {
+            let undoes = highflow::apply(&after, &undo).as_ref() == Ok(&review.settings);
+            if exact && !undoes {
                 return Err(differs());
             }
-            let mut expected = Snapshot::new(review.firmware, &after, Some(&review.settings));
+            let previous = undoes.then_some(&review.settings);
+            let mut expected = Snapshot::new(review.firmware, &after, previous);
             expected.names = Some(Ok(names::Snapshot::new(
                 &review.names,
                 review.previous_names.as_ref(),
@@ -247,10 +351,14 @@ fn prepare(review: &Reviewed, wanted: Wanted) -> Result<(Change, Snapshot), Stri
             if names::renamed(&review.names, &edit.names)? != after {
                 return Err(differs());
             }
-            let expected_names = names::Snapshot::new(&after, Some(&review.names));
-            if expected_names.restore(&after).as_ref() != Some(&review.names) {
+            let undoes = names::Snapshot::new(&after, Some(&review.names))
+                .restore(&after)
+                .as_ref()
+                == Some(&review.names);
+            if exact && !undoes {
                 return Err(differs());
             }
+            let expected_names = names::Snapshot::new(&after, undoes.then_some(&review.names));
             let expected = Snapshot {
                 firmware: review.firmware,
                 settings: hex::encode(review.settings.as_report()),
@@ -424,7 +532,7 @@ mod tests {
     }
 
     #[test]
-    fn only_name_writes_that_can_restore_every_byte_go_through_the_service() {
+    fn only_names_the_service_cannot_rebuild_are_written_directly() {
         let (_, before) = meter();
         let mut bytes = before.as_report().to_vec();
         bytes[3 + 18 * 24 + 22] = 0xfe;
@@ -432,9 +540,9 @@ mod tests {
         let before = Names::from_report(&bytes).unwrap();
         let mut after = before.clone();
         after.set(NameSlot::Internal, "Water").unwrap();
-        assert!(can_restore_names(&before, &after));
+        assert_eq!(refused_names(&before, &after), None);
         after.set(NameSlot::Flow, "Return").unwrap();
-        assert!(!can_restore_names(&before, &after));
+        assert!(refused_names(&before, &after).is_some());
     }
 
     #[test]
@@ -477,7 +585,7 @@ mod tests {
             },
             Wanted::Names(renamed.clone()),
         ] {
-            let (change, expected) = prepare(&review, wanted).unwrap();
+            let (change, expected) = prepare(&review, wanted, true).unwrap();
             match &change {
                 Change::Settings(edit) => {
                     assert_eq!(highflow::apply(&before, &edit.changes), Ok(display.clone()));
@@ -503,7 +611,7 @@ mod tests {
                 ],
             );
             assert_eq!(
-                reviewed(&mut service, SERIAL).unwrap(),
+                reviewed(&mut service, SERIAL, HIGH_FLOW_STANDBY_SINCE).unwrap(),
                 Some(review.clone())
             );
             written_through(&mut service, SERIAL, change.clone(), &expected).unwrap();
@@ -545,42 +653,37 @@ mod tests {
             after: flow_alarm.clone(),
             alarm_review: None,
         };
-        assert!(prepare(&review, unreviewed).is_err());
+        assert!(prepare(&review, unreviewed, true).is_err());
         let checked = Wanted::Settings {
             after: flow_alarm.clone(),
             alarm_review: highflow::alarm_review(&before, &flow_alarm),
         };
-        assert!(prepare(&review, checked).is_ok());
+        assert!(prepare(&review, checked, true).is_ok());
 
         let stopped = answered(1, &before, &labels, samples);
         let mut updating = fake(HIGH_FLOW_STANDBY_SINCE, &[(SERIAL, REVIEW, Ok(stopped))]);
-        assert!(reviewed(&mut updating, SERIAL).is_err());
+        assert!(reviewed(&mut updating, SERIAL, HIGH_FLOW_STANDBY_SINCE).is_err());
         assert_eq!(sent(updating), [Request::Subscribe, request(REVIEW, None)]);
 
         let mut older = fake(HIGH_FLOW_STANDBY_SINCE - 1, &[]);
-        assert_eq!(reviewed(&mut older, SERIAL).unwrap(), None);
+        assert_eq!(
+            reviewed(&mut older, SERIAL, HIGH_FLOW_STANDBY_SINCE).unwrap(),
+            None
+        );
         assert_eq!(sent(older), [Request::Subscribe]);
     }
 
     #[test]
-    fn a_set_reaches_the_service_only_when_it_needs_no_review_and_undoes_exactly() {
-        use coldplate_ipc::SettingChange;
-
-        let (before, labels) = meter();
+    fn a_set_reaches_the_service_with_the_reviews_its_page_needs() {
+        let (mut before, labels) = meter();
+        before.set(Setting::AquabusAddress, 58).unwrap();
+        before.set(Setting::UsbCurrent, 500).unwrap();
         let changed = |from: &Settings, wanted: &[(Setting, i32)]| {
             let mut after = from.clone();
             for &(setting, raw) in wanted {
                 after.set(setting, raw).unwrap();
             }
             after
-        };
-        let routes = |from: &Settings, wanted: &[(Setting, i32)]| {
-            routable(from, &changed(from, wanted), wanted, true, Keep::Copy)
-        };
-        let on = |alarm: Alarm| {
-            let mut settings = before.clone();
-            settings.set(Setting::Alarm(alarm), 1).unwrap();
-            settings
         };
         let first_page = Setting::Page(Page::new(0).unwrap());
         let mut blank = before.clone();
@@ -591,44 +694,28 @@ mod tests {
             &[(Setting::FlowUnit, 2), (Setting::TemperatureUnit, 1)][..],
             &[(Setting::LedBrightness, 128)][..],
             &[(Setting::InternalOffset, 50)][..],
-            &[(Setting::Connector, 1)][..],
-            &[(Setting::StandbyLedsOff, 1)][..],
-            &[(Setting::Rotate, 0), (Setting::Rotate, 1)][..],
-            &[(Setting::Rotate, 1), (Setting::Alarm(Alarm::Flow), 0)][..],
+            &[(Setting::StandbyOnUsbSuspend, 1)][..],
+            &[(Setting::AlarmBuzzer, 1)][..],
+            &[(Setting::Alarm(Alarm::Flow), 1)][..],
+            &[(Setting::AquabusAddress, 59)][..],
+            &[(Setting::UsbOverLimit, 1), (Setting::UsbCurrent, 600)][..],
+            &[(Setting::UsbCurrent, 500)][..],
         ] {
-            assert!(routes(&before, wanted), "{wanted:?}");
+            let after = changed(&before, wanted);
+            if after != before {
+                assert_eq!(refused_settings(&before, &after), None, "{wanted:?}");
+                assert_eq!(pages(&before.differences(&after)).len(), 1, "{wanted:?}");
+            }
         }
-        for (from, wanted) in [
-            (&before, &[(Setting::AlarmBuzzer, 1)][..]),
-            (&before, &[(Setting::Alarm(Alarm::Flow), 1)][..]),
-            (&before, &[(Setting::StandbyOnUsbSuspend, 1)][..]),
-            (&before, &[(Setting::AquabusAddress, 59)][..]),
-            (
-                &before,
-                &[(Setting::UsbOverLimit, 1), (Setting::UsbCurrent, 600)][..],
-            ),
-            (
-                &before,
-                &[(Setting::Rotate, 1), (Setting::InternalOffset, 50)][..],
-            ),
-            (&before, &[(Setting::PageChange, 10)][..]),
-            (&before, &[(Setting::Rotate, 1), (Setting::Rotate, 0)][..]),
-            (&on(Alarm::Internal), &[(Setting::InternalOffset, 50)][..]),
-            (&on(Alarm::External), &[(Setting::ExternalOffset, 50)][..]),
-            (
-                &on(Alarm::WaterQuality),
-                &[(Setting::WaterQualityFullAt, 100)][..],
-            ),
-            (&on(Alarm::Flow), &[(Setting::Connector, 1)][..]),
-            (&blank, &[(Setting::Rotate, 1)][..]),
-            (&blank, &[(first_page, 1)][..]),
-        ] {
-            assert!(!routes(from, wanted), "{wanted:?}");
-        }
-        let rotate = [(Setting::Rotate, 1)];
-        let rotated = changed(&before, &rotate);
-        assert!(!routable(&before, &rotated, &rotate, false, Keep::Copy));
-        assert!(!routable(&before, &rotated, &rotate, true, Keep::Nothing));
+        let mixed = changed(
+            &before,
+            &[(Setting::Rotate, 1), (Setting::InternalOffset, 50)],
+        );
+        assert_eq!(pages(&before.differences(&mixed)).len(), 2);
+        assert!(refused_settings(&blank, &changed(&blank, &[(Setting::Rotate, 1)])).is_some());
+        assert_eq!(since(Setting::UsbCurrent), HIGH_FLOW_USB_CURRENT_SINCE);
+        assert_eq!(since(Setting::AquabusAddress), HIGH_FLOW_AQUABUS_SINCE);
+        assert_eq!(since(Setting::Rotate), HIGH_FLOW_STANDBY_SINCE);
 
         let samples = [AlarmSample {
             value: Some(1000),
@@ -636,40 +723,76 @@ mod tests {
             second_flow: None,
             second_flow_missing: false,
         }; 4];
-        let review = Reviewed {
+        let review = |settings: &Settings| Reviewed {
             firmware: 1017,
-            settings: before.clone(),
+            settings: settings.clone(),
             names: labels.clone(),
             alarms: samples,
             previous: None,
             previous_names: None,
         };
-        assert!(unchanged(&review, 1017, &before).is_ok());
-        assert!(unchanged(&review, 1018, &before).is_err());
-        assert!(unchanged(&review, 1017, &rotated).is_err());
-
-        let wanted = Wanted::Settings {
-            after: rotated,
-            alarm_review: None,
+        let edit_of = |change: Change| match change {
+            Change::Settings(edit) => edit,
+            Change::Names(_) => panic!("a settings change"),
         };
-        let (change, expected) = prepare(&review, wanted).unwrap();
+        let wanted = |after: &Settings, alarm_review| Wanted::Settings {
+            after: after.clone(),
+            alarm_review,
+        };
+
+        let address = changed(&before, &[(Setting::AquabusAddress, 59)]);
+        let (change, _) = prepare(&review(&before), wanted(&address, None), false).unwrap();
+        let edit = edit_of(change);
         assert_eq!(
-            change,
-            Change::Settings(Edit {
-                read: REVIEW,
-                changes: vec![SettingChange {
-                    name: "display.rotate".into(),
-                    value: 1,
-                }],
-                alarm_review: None,
-                aquabus_review: None,
-                usb_review: None,
-            })
+            edit.aquabus_review,
+            highflow::aquabus_review(&before, &address)
         );
+        assert!(edit.aquabus_review.is_some());
+        let usb = changed(
+            &before,
+            &[(Setting::UsbOverLimit, 1), (Setting::UsbCurrent, 600)],
+        );
+        let (change, _) = prepare(&review(&before), wanted(&usb, None), false).unwrap();
+        let edit = edit_of(change);
+        assert_eq!(edit.usb_review, highflow::usb_review(&before, &usb));
+        assert!(edit.usb_review.is_some());
+
+        let alarm = changed(
+            &before,
+            &[
+                (Setting::Alarm(Alarm::Flow), 1),
+                (Setting::AlarmLimit(Alarm::Flow), 600),
+            ],
+        );
+        let alarm_review = highflow::alarm_review(&before, &alarm);
+        assert!(alarm_review.is_some());
+        assert!(prepare(&review(&before), wanted(&alarm, None), false).is_err());
+        let low = [AlarmSample {
+            value: Some(0),
+            ..samples[0]
+        }; 4];
+        let mut flowing = review(&before);
+        flowing.alarms = low;
+        assert!(prepare(&flowing, wanted(&alarm, alarm_review), false).is_err());
+        let (change, expected) =
+            prepare(&review(&before), wanted(&alarm, alarm_review), false).unwrap();
+        assert_eq!(edit_of(change.clone()).alarm_review, alarm_review);
         assert_eq!(
             expected.previous.as_deref().and_then(decode),
             Some(before.clone())
         );
+
+        let filled = changed(&blank, &[(first_page, 1)]);
+        assert_eq!(refused_settings(&blank, &filled), None);
+        assert!(prepare(&review(&blank), wanted(&filled, None), true).is_err());
+        let (_, kept) = prepare(&review(&blank), wanted(&filled, None), false).unwrap();
+        assert_eq!(kept.previous, None);
+
+        let rotated = changed(&before, &[(Setting::Rotate, 1)]);
+        assert!(unchanged(&review(&before), 1017, &before).is_ok());
+        assert!(unchanged(&review(&before), 1018, &before).is_err());
+        assert!(unchanged(&review(&before), 1017, &rotated).is_err());
+
         let mut service = fake(
             HIGH_FLOW_STANDBY_SINCE,
             &[
@@ -681,7 +804,9 @@ mod tests {
                 (SERIAL, WRITE, Ok(expected.clone().with_alarms(samples))),
             ],
         );
-        let seen = reviewed(&mut service, SERIAL).unwrap().unwrap();
+        let seen = reviewed(&mut service, SERIAL, HIGH_FLOW_STANDBY_SINCE)
+            .unwrap()
+            .unwrap();
         assert!(unchanged(&seen, 1017, &before).is_ok());
         written_through(&mut service, SERIAL, change.clone(), &expected).unwrap();
         assert_eq!(
@@ -692,6 +817,92 @@ mod tests {
                 request(WRITE, Some(change))
             ]
         );
+        let mut older = fake(HIGH_FLOW_USB_CURRENT_SINCE - 1, &[]);
+        assert_eq!(
+            reviewed(&mut older, SERIAL, HIGH_FLOW_USB_CURRENT_SINCE).unwrap(),
+            None
+        );
+        assert_eq!(sent(older), [Request::Subscribe]);
+    }
+
+    #[test]
+    fn a_volume_reset_reaches_the_service_only_for_the_count_it_showed() {
+        let before = Volume {
+            firmware: 1017,
+            litres: 72,
+            impulses: 48000,
+            seconds: 1200,
+        };
+        let after = Volume {
+            litres: 0,
+            impulses: 3,
+            seconds: 1,
+            ..before
+        };
+        let counter = |protocol, answers: &[(u32, Result<Volume, String>)]| {
+            let mut lines = Vec::new();
+            let hello = Event::Hello {
+                version: String::new(),
+                protocol,
+                newer_settings: None,
+            };
+            write_message(&mut lines, &hello).unwrap();
+            for (query, result) in answers {
+                let answer = Event::HighFlowVolume {
+                    serial: SERIAL.into(),
+                    query: *query,
+                    result: result.clone(),
+                };
+                write_message(&mut lines, &answer).unwrap();
+            }
+            Counter::over(
+                crate::Service {
+                    reader: Cursor::new(lines),
+                    writer: Vec::new(),
+                },
+                SERIAL,
+            )
+        };
+        let volume = |query, reset| Request::HighFlowVolume {
+            serial: SERIAL.into(),
+            query,
+            reset,
+        };
+
+        let mut reset = counter(
+            HIGH_FLOW_VOLUME_SINCE,
+            &[(REVIEW, Ok(before)), (WRITE, Ok(after))],
+        )
+        .unwrap();
+        assert_eq!(reset.read().unwrap(), before);
+        assert_eq!(reset.reset(before).unwrap(), after);
+        assert_eq!(
+            sent(reset.service),
+            [
+                Request::Subscribe,
+                volume(REVIEW, None),
+                volume(
+                    WRITE,
+                    Some(ResetVolume {
+                        read: REVIEW,
+                        before
+                    })
+                ),
+            ]
+        );
+
+        assert!(counter(HIGH_FLOW_VOLUME_SINCE - 1, &[]).is_err());
+        let mut refused = counter(
+            HIGH_FLOW_VOLUME_SINCE,
+            &[(REVIEW, Ok(before)), (WRITE, Err("changed".into()))],
+        )
+        .unwrap();
+        refused.read().unwrap();
+        assert!(refused.reset(before).is_err());
+        let mut lost = counter(HIGH_FLOW_VOLUME_SINCE, &[(REVIEW, Ok(before))]).unwrap();
+        lost.read().unwrap();
+        let error = lost.reset(before).unwrap_err().to_string();
+        assert!(error.contains(&reset_unconfirmed()), "{error}");
     }
 
     #[test]
@@ -709,9 +920,10 @@ mod tests {
         }
         assert!(copy_changes(&before, led(2), led(2)).is_none());
         assert!(copy_changes(&before, led(2), led(3)).is_none());
-        let (after, wanted) = copy_changes(&before, led(2), led(7)).unwrap();
+        let after = copy_changes(&before, led(2), led(7)).unwrap();
         assert!(before.unexplained_differences(&after).is_empty());
-        assert!(routable(&before, &after, &wanted, true, Keep::Copy));
+        assert_eq!(refused_settings(&before, &after), None);
+        assert_eq!(pages(&before.differences(&after)).len(), 1);
 
         let review = Reviewed {
             firmware: 1017,
@@ -730,7 +942,7 @@ mod tests {
             after: after.clone(),
             alarm_review: None,
         };
-        let (change, expected) = prepare(&review, copy).unwrap();
+        let (change, expected) = prepare(&review, copy, true).unwrap();
         assert_eq!(
             change,
             Change::Settings(Edit {

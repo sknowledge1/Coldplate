@@ -13990,9 +13990,7 @@ msgstr ""
 msgid "The high flow NEXT did not confirm its USB serial number and running firmware."
 msgstr ""
 
-#. the high flow NEXT changed after the service read its names
 #: crates/coldplate-device/src/highflow.rs
-#: crates/coldplatectl/src/highflow.rs
 msgid "The high flow NEXT firmware changed. Read the meter again."
 msgstr ""
 
@@ -14553,6 +14551,11 @@ msgstr ""
 msgid "The service cannot restore this page and undo it exactly. Nothing was written."
 msgstr ""
 
+#. coldplatectl highflow set refuses changes to several pages at once; {0} lists the groups of settings, separated by semicolons. highflow set stays as it is
+#: crates/coldplatectl/src/highflow.rs
+msgid "The service changes one page of the high flow NEXT at a time. Run highflow set once for each group: {0}. Nothing written."
+msgstr ""
+
 #: crates/coldplatectl/src/aquaero/edits.rs
 msgid "The service checks every settings byte after writing. It sends no save command. Fan response and persistence after power loss are unknown."
 msgstr ""
@@ -14620,6 +14623,11 @@ msgstr ""
 #. the connection failed after coldplatectl asked the service to write a page
 #: crates/coldplatectl/src/highflow/shared.rs
 msgid "The service may already have written the page."
+msgstr ""
+
+#. coldplatectl highflow, before a direct write of a change the service refuses; {0} is the service's reason
+#: crates/coldplatectl/src/highflow.rs
+msgid "The service refuses this change: {0}"
 msgstr ""
 
 #. printed by coldplatectl octo; {0} is a USB serial number
@@ -14939,6 +14947,11 @@ msgstr ""
 #. the event log of what went wrong in Coldplate's window
 #: crates/coldplate-ui/src/controller/settings/event_log.rs
 msgid "The window"
+msgstr ""
+
+#. coldplatectl highflow, after the line with the service's reason
+#: crates/coldplatectl/src/highflow.rs
+msgid "The window cannot make it either, so coldplatectl writes it directly."
 msgstr ""
 
 #: crates/coldplate-device/src/ampinel.rs
@@ -16293,6 +16306,11 @@ msgstr ""
 #: crates/coldplatectl/src/homeassistant.rs
 #: crates/coldplatectl/src/through.rs
 msgid "Update and restart the Coldplate service to use these controls."
+msgstr ""
+
+#. error printed by coldplatectl when the running service is too old for a high flow NEXT change; {0} is a protocol number
+#: crates/coldplatectl/src/highflow/shared.rs
+msgid "Update and restart the Coldplate service. This high flow NEXT change needs service protocol {0} or later. Nothing written."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
@@ -17917,6 +17935,11 @@ msgstr ""
 #. error printed by coldplatectl pump-mark after the list of protection that would be lost
 #: crates/coldplatectl/src/pump_marks.rs
 msgid "nothing was changed. Add --confirm to take this protection away."
+msgstr ""
+
+#. coldplatectl highflow set, after warnings or the wiring to check; --force stays as it is
+#: crates/coldplatectl/src/highflow.rs
+msgid "nothing written. Add --force after checking the wiring and the warnings above"
 msgstr ""
 
 #. stands where the value an element shows is named
