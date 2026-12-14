@@ -45,12 +45,24 @@ python3 -B "$control" end "$token"
 ```
 
 Use the token from `begin`. Recover pending work before dispatch.
-A cycle expires after 45 minutes. Keep the returned branch and worker ID.
-Use a clean linked checkout. Each command below takes the token and
-task first. Check before device access, assignment and publication.
+Keep filling available slots as work finishes. There is no daily quota
+or time limit on active work. Each successful task operation or `check`
+renews the token. Check during long jobs and before edits, device access
+and publication. After 30 minutes of inactivity the token expires. Acquire
+a new one and recover pending work before continuing. Never reuse an old
+token. Keep the returned branch and worker ID. Use a clean linked checkout.
+
+Mark an approved scope entry `"first": true` for an owner priority.
+Its dependencies, scope, mode, path and capacity checks still apply.
+For an expected handoff, a private `handoff.json` with `status` set to
+`waiting`, `after`, `title` and `benefit` describes the trigger on the
+dashboard. Clear the notice when the approved tasks take over.
+
+Each command below takes the token and task first.
 
 | Command | Remaining arguments and result |
 |---|---|
+| focus | Short description of the step in progress. Update as the work changes |
 | bind | Absolute path to the build checkout |
 | preflight | Verify the base, clean branch and reserved paths before pushing |
 | publish | Record the PR number and current commit after publication |
@@ -69,9 +81,17 @@ the freshness of host data.
 
 ## Reporting and overnight checks
 
-`report` writes an offline dashboard and a dated Markdown summary.
+Work updates refresh the offline dashboard and daily Markdown summary.
+Use `report` to rebuild them. Open `index.html` in a browser. It reloads
+every 30 seconds unless you are reading the details or selecting text.
+It shows the latest step, five recent completions and the likely next
+assignments. Research and merges are separate outcomes.
 Preview the overnight plan with `python3 -B "$main/tools/roadmap/nightly.py"`.
-Use `--run` once per UTC day. Use a dedicated clean detached checkout
+Use `--run` once per UTC day. If development is active this queues the
+run. When `check` or `status` reports `nightly`, checkpoint and end the
+cycle, run `--run`, then resume development. The suite runs until it
+finishes or stops on a fault, resource constraint or operator request.
+Use a dedicated clean detached checkout
 at `internal_use/worktrees/roadmap-nightly` matching fetched main.
 Review both themes before installing the approved demo frames under
 `internal_use/tests/verification/visual/approved`. Never replace them

@@ -53,23 +53,29 @@ def in_mode(task, rank, mode):
             or rank in mode.get("priorities", ()) or task["stream"] in mode.get("streams", ()))
 
 
-def select(tasks, queue, approvals, state, slots, remaining):
+def ranked(tasks, queue, approvals, state):
     mode = POLICY["modes"][state["mode"]]
-    limits = LIMITS | mode
-    active = [v["task"] for v in queue["claims"].values()]
-    active += [t for t in tasks.values() if t["status"] == "active"]
-    seats = min(limits["workers"] - len(active), remaining)
-    builds = min(slots, limits["builds"]) - sum(t.get("resource", "build") == "build" for t in active)
     candidates = []
-    for position, key in enumerate(queue["ready"]):
-        task = tasks[key]
+    for position, key in enumerate(queue.get("ready", [])):
+        task = tasks.get(key)
         entry = approvals.get(key)
-        if key in state["jobs"] or not approved(task, entry):
+        if not task or key in state["jobs"] or key in queue.get("claims", {}) or not approved(task, entry):
+            continue
+        if task["blockers"] or any(tasks.get(k, {}).get("status") != "done" for k in task["requires"]):
             continue
         if in_mode(task, entry["priority"], mode):
-            candidates.append((entry["priority"], position, key))
+            candidates.append((entry.get("first") is not True, entry["priority"], position, key))
+    return [key for *_, key in sorted(candidates)]
+
+
+def select(tasks, queue, approvals, state, slots):
+    limits = LIMITS | POLICY["modes"][state["mode"]]
+    active = [v["task"] for v in queue["claims"].values()]
+    active += [t for t in tasks.values() if t["status"] == "active"]
+    seats = limits["workers"] - len(active)
+    builds = min(slots, limits["builds"]) - sum(t.get("resource", "build") == "build" for t in active)
     selected = []
-    for _, _, key in sorted(candidates):
+    for key in ranked(tasks, queue, approvals, state):
         if len(selected) >= seats:
             break
         task = tasks[key]

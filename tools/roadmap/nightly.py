@@ -11,9 +11,10 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+import report as dashboard
 from allocation import LIMITS
 from assurance import OPERATIONS, git, require
-from storage import persist, read
+from storage import Store, persist, read
 
 
 def checkout(private, advance=False):
@@ -70,9 +71,23 @@ def authority(folder):
     state = read(folder / "state.json")
     require(state["status"] == "running" and not (folder / "STOP").exists(), "nightly paused or stopped")
     require(type(state["epoch"]) is int, "missing campaign epoch")
+    return state
+
+
+def developing(state):
     lease = state.get("lease")
-    require(not lease or lease["until"] <= time.time(), "development cycle active")
-    return state["epoch"]
+    return lease and lease["until"] > time.time()
+
+
+def pending(folder, now):
+    nightly = folder / "nightly"
+    request = read(nightly / "request.json", {})
+    day = datetime.fromtimestamp(now, timezone.utc).date().isoformat()
+    if request.get("day") != day or (nightly / f"{day}.json").exists():
+        return False
+    state = read(folder / "state.json")
+    return (state["status"] == "running" and not (folder / "STOP").exists()
+            and request.get("status") == "queued" and request.get("epoch") == state["epoch"])
 
 
 def execute(command, tree, path, guard):
@@ -102,24 +117,43 @@ def execute(command, tree, path, guard):
                 child.wait()
 
 
-def run(private, day, minutes, enabled):
-    require(0 < minutes <= min(LIMITS["minutes"], 45), "invalid nightly budget")
+def retire_abandoned(receipt):
+    prior = read(receipt, {})
+    if prior.get("status") != "running":
+        return False
+    prior.update(status="interrupted", reason="lost the nightly runner")
+    for step in prior.get("steps", {}).values():
+        if step.get("status") == "running":
+            step["status"] = "interrupted"
+    persist(receipt, prior)
+    return True
+
+
+def run(private, day, enabled):
     folder = private / "tools/streams/campaign"
     nightly = folder / "nightly"
     output = nightly / day.isoformat()
     receipt = output.with_suffix(".json")
     if not enabled:
         tree, head = checkout(private)
-        return dict(head=head, minutes=minutes, plan=plan(private, tree, day, output))
+        return dict(head=head, plan=plan(private, tree, day, output))
     nightly.mkdir(mode=0o700, exist_ok=True)
     with (nightly / "nightly.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        epoch = authority(folder)
+        request = nightly / "request.json"
+        queued = None
+        with Store(folder.parent).locked():
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            state = authority(folder)
+            epoch = state["epoch"]
+            if developing(state) and not receipt.exists():
+                queued = dict(status="queued", day=day.isoformat(), epoch=epoch)
+                persist(request, queued)
+        if queued:
+            dashboard.refresh(folder.parent)
+            return queued
         if receipt.exists():
-            prior = read(receipt)
-            if prior["status"] == "running":
-                prior.update(status="interrupted", reason="lost the nightly runner")
-                persist(receipt, prior)
+            if retire_abandoned(receipt):
+                dashboard.refresh(folder.parent)
             raise ValueError(f"already attempted today, see {receipt}")
         start = time.monotonic()
         report = dict(status="running", epoch=epoch, day=day.isoformat(), steps={})
@@ -127,15 +161,17 @@ def run(private, day, minutes, enabled):
         def save():
             report["seconds"] = round(time.monotonic() - start, 2)
             persist(receipt, report)
+            dashboard.refresh(folder.parent)
 
         def guard():
-            require(authority(folder) == epoch, "campaign changed")
+            current = authority(folder)
+            require(current["epoch"] == epoch, "campaign changed")
+            require(not developing(current), "development cycle active")
             free_space(private)
-            if time.monotonic() >= start + minutes * 60:
-                raise TimeoutError("nightly time limit reached")
 
-        save()
         try:
+            save()
+            request.unlink(missing_ok=True)
             guard()
             tree, head = checkout(private, advance=True)
             report["head"] = head
@@ -174,13 +210,12 @@ def interrupt(signum, frame):
 def main():
     parser = argparse.ArgumentParser(description="Preview the isolated nightly checks or run them once per UTC day.")
     parser.add_argument("--run", action="store_true")
-    parser.add_argument("--minutes", type=int, default=45, choices=range(1, 46), metavar="1..45")
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, interrupt)
     common = git(Path(__file__).resolve().parent, "rev-parse", "--path-format=absolute", "--git-common-dir")
-    result = run(Path(common).parent / "internal_use", datetime.now(timezone.utc).date(), args.minutes, args.run)
+    result = run(Path(common).parent / "internal_use", datetime.now(timezone.utc).date(), args.run)
     print(json.dumps(result, indent=2))
-    if not args.run or result["status"] == "passed":
+    if not args.run or result["status"] in ("passed", "queued"):
         return 0
     return 2 if result["status"] == "blocked" else 1
 

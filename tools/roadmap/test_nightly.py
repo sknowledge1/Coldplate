@@ -5,11 +5,12 @@ import sys
 import tempfile
 import time
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
 import nightly
+from controller import Campaign
 
 
 class Nightly(unittest.TestCase):
@@ -23,17 +24,22 @@ class Nightly(unittest.TestCase):
         self.tree.mkdir(parents=True)
         self.day = date(2026, 1, 1)
         self.receipt = self.folder / "nightly/2026-01-01.json"
+        self.now = datetime(2026, 1, 1, tzinfo=timezone.utc).timestamp()
+        refresh = patch.object(nightly.dashboard, "refresh")
+        self.refresh = refresh.start()
+        self.addCleanup(refresh.stop)
         self.control()
 
     def control(self, **kwargs):
-        state = {"epoch": 1, "status": "running", **kwargs}
+        state = {"epoch": 1, "status": "running", "lease": None, "mode": "autonomous",
+                 "jobs": {}, "events": [], **kwargs}
         nightly.persist(self.folder / "state.json", state)
 
-    def trial(self, script, minutes=1):
+    def trial(self, script):
         steps = {"workflows": [sys.executable, "-c", script], "visual": [sys.executable, "-c", "pass"]}
         with (patch.object(nightly, "checkout", return_value=(self.tree, "tree")),
               patch.object(nightly, "free_space"), patch.object(nightly, "plan", return_value=steps)):
-            return nightly.run(self.root, self.day, minutes, True)
+            return nightly.run(self.root, self.day, True)
 
     def test_preview_and_rotation(self):
         for source in ("tests/customer_uses/verify.py", "tests/verification/visual/approved/fans-light.png",
@@ -46,7 +52,7 @@ class Nightly(unittest.TestCase):
         with patch.object(nightly, "checkout", return_value=(self.tree, "head")), patch("shutil.which") as tools, \
                 patch("shutil.disk_usage") as disk, patch("subprocess.Popen") as child:
             disk.return_value.free = 100 * 1024**3
-            plans = [nightly.run(self.root, self.day + timedelta(days=i), 45, False)["plan"] for i in range(5)]
+            plans = [nightly.run(self.root, self.day + timedelta(days=i), False)["plan"] for i in range(5)]
             self.assertEqual(len({p["fuzz"][-1] for p in plans}), 5)
             for plan in plans:
                 self.assertNotIn("physical", plan["workflows"])
@@ -55,7 +61,7 @@ class Nightly(unittest.TestCase):
                 self.assertIn("--base", plan["visual"])
             tools.return_value = None
             with self.assertRaisesRegex(ValueError, "bwrap"):
-                nightly.run(self.root, self.day, 45, False)
+                nightly.run(self.root, self.day, False)
             child.assert_not_called()
             self.assertFalse(self.receipt.exists())
 
@@ -63,15 +69,48 @@ class Nightly(unittest.TestCase):
         self.control(status="paused")
         with self.assertRaisesRegex(ValueError, "paused"):
             self.trial("pass")
-        self.control(lease={"until": time.time() + 500})
-        with self.assertRaisesRegex(ValueError, "cycle active"):
-            self.trial("pass")
         self.control()
         with (self.receipt.parent / "nightly.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             with self.assertRaises(BlockingIOError):
                 self.trial("pass")
         self.assertFalse(self.receipt.exists())
+
+    def test_active_development_queues_until_checkpoint(self):
+        self.control(lease={"until": time.time() + 500})
+        request = self.receipt.parent / "request.json"
+        with patch("subprocess.Popen") as child:
+            result = self.trial("pass")
+            self.assertEqual(result, dict(status="queued", day="2026-01-01", epoch=1))
+            self.assertEqual(nightly.read(request), result)
+            self.assertTrue(nightly.pending(self.folder, self.now))
+            self.assertFalse(nightly.pending(self.folder, self.now + 86400))
+            self.assertFalse(self.receipt.exists())
+            self.refresh.assert_called_once_with(self.folder.parent)
+            child.assert_not_called()
+        self.control()
+        self.assertTrue(nightly.pending(self.folder, self.now))
+        campaign = Campaign(self.folder.parent)
+        with campaign.locked(), self.assertRaisesRegex(ValueError, "overnight verification queued"):
+            campaign.begin(self.now)
+        self.assertEqual(self.trial("pass")["status"], "passed")
+        with campaign.locked():
+            self.assertIn("token", campaign.begin(self.now))
+        self.assertFalse(request.exists())
+        self.assertFalse(nightly.pending(self.folder, self.now))
+        self.control(lease={"until": time.time() + 500})
+        with self.assertRaisesRegex(ValueError, "already attempted"):
+            self.trial("pass")
+        self.assertFalse(request.exists())
+
+    def test_queue_honours_stop_and_redirect(self):
+        self.control(lease={"until": time.time() + 500})
+        self.trial("pass")
+        (self.folder / "STOP").touch()
+        self.assertFalse(nightly.pending(self.folder, self.now))
+        (self.folder / "STOP").unlink()
+        self.control(epoch=2)
+        self.assertFalse(nightly.pending(self.folder, self.now))
 
     def test_pass_and_never_repeat(self):
         result = self.trial("import os\nassert os.environ['CARGO_NET_OFFLINE'] == 'true'\n"
@@ -91,7 +130,7 @@ class Nightly(unittest.TestCase):
         self.assertEqual(prior["status"], "interrupted")
 
     def test_checked_out_revision_must_remain_clean(self):
-        result = nightly.run(self.root, self.day, 45, True)
+        result = nightly.run(self.root, self.day, True)
         self.assertEqual(result["status"], "blocked")
         self.assertEqual(result["steps"], {})
 
@@ -100,15 +139,30 @@ class Nightly(unittest.TestCase):
         self.assertEqual(result["status"], "failed")
         self.assertNotIn("visual", result["steps"])
 
-    def test_timeout_terminates_child(self):
-        result = self.trial("import os, time\nprint(os.getpid(), flush=True)\ntime.sleep(30)", minutes=0.015)
-        self.assertEqual(result["status"], "timeout")
+    def test_long_run_refreshes_without_cutoff(self):
+        reports = []
+
+        def capture(root):
+            with (root / "backlog.queue.lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                reports.append(nightly.read(self.receipt))
+
+        self.refresh.side_effect = capture
+        with patch.object(nightly, "time", wraps=time) as clock:
+            clock.monotonic.side_effect = range(0, 86400, 3600)
+            result = self.trial("pass")
+        self.assertEqual(result["status"], "passed")
+        self.assertGreater(result["seconds"], 3600)
+        self.assertEqual([list(r["steps"]) for r in reports], [
+            [], ["workflows"], ["workflows", "visual"], ["workflows", "visual"]])
+        self.assertEqual(reports[-1], result)
+
+    def test_interrupts_and_redirects(self):
+        result = self.trial("import os, pathlib, time\nprint(os.getpid(), flush=True)\n"
+                            f"pathlib.Path({str(self.folder / 'STOP')!r}).touch()\ntime.sleep(30)")
         pid = int(Path(result["steps"]["workflows"]["log"]).read_text())
         with self.assertRaises(ProcessLookupError):
             os.kill(pid, 0)
-
-    def test_interrupts_and_redirects(self):
-        result = self.trial(f"import pathlib, time\npathlib.Path({str(self.folder / 'STOP')!r}).touch()\ntime.sleep(30)")
         self.assertEqual(result["status"], "blocked")
         self.assertNotIn("visual", result["steps"])
         self.assertIn("stopped", result["reason"])
