@@ -141,7 +141,7 @@ are inferred from [OCTO](octo-protocol.md#rgbpx), untested on QUADRO.
 
 | Record | Source and use |
 |---|---|
-| Change | Seen: from the factory to the 1028 report, slot 1 went from rotating rainbow to single colour. Every byte but +0..2 changed. Slot 7 went from a dormant record to the empty slot. No single step was observed. |
+| Change | Seen: from the factory to the 1028 report, slot 1 went from rotating rainbow to single colour on the same LEDs. Its +3..69 then matched the single-colour layout; 46 of its 70 bytes were equal in both. Slot 7 went from a dormant record to the empty slot. No single step was observed. |
 | Writes | Assumed: an added or changed effect is a whole template below, keeping +0..2 on a change. Removal writes the empty slot. |
 | Single colour | 1028 report slot 1 |
 | Empty slot | 1028 report slot 7, and 1033 slots 3–6 |
