@@ -283,7 +283,7 @@ with eight copies of the sample dashboard.
 | Part | How |
 |---|---|
 | Zoom | [`apply_zoom`](../crates/coldplate-ui/src/controller/keys.rs) sets Slint's scale factor, then resends the visible window's size as a resize. Slint keeps the logical size on a scale change, so the window would grow or shrink. Zooming in stops where `SMALLEST_WINDOW` no longer fits. It copies the minimum size in `ui/app.slint`: change both together. |
-| First size | When the window opens, [placement](../crates/coldplate-ui/src/placement.rs) fits a window, or a maximised window's restore size, that is larger than the screen to 90% of it, then maximises it 300 ms later. The wait lets KWin see the fitted size drawn: it keeps the size it last saw drawn as the size to go back to. `PREFERRED_IN_APP_SLINT` copies the preferred size in `ui/app.slint`: change both together. |
+| First size | When the window opens, [placement](../crates/coldplate-ui/src/placement.rs) fits a window, or a maximised window's restore size, that is larger than the screen to 90% of it, then maximises it 300 ms later. KWin keeps the size from before maximising as the size to go back to. On Wayland, KWin learns a new size only when the window draws it, so the wait lets the fitted size be drawn first. On X11, KWin takes the new size as soon as it is asked. `PREFERRED_IN_APP_SLINT` copies the preferred size in `ui/app.slint`: change both together. |
 | Charts | `PlotPath` in `ui/widgets.slint` moves its view box in by half the stroke width. Slint draws a stroked path inside a box shrunk by the stroke's width; the view box undoes that. |
 | Rings | `RingElement` in `ui/elements.slint` caps the sweep at 359.9°. An arc cannot close on itself, so a full circle stops just short. |
 
@@ -324,8 +324,9 @@ updates separate totals in one batch.
 `Coldplate` under the user's Documents folder. An explicit `COLDPLATE_FOLDER`
 overrides it. Missing access to an established folder blocks startup.
 Flatpak without initial Documents access uses private storage.
-The Flatpak looks for autostart files in `~/.config/autostart`, not in
-the sandbox's own XDG folder, which the desktop does not read.
+The Flatpak asks the Background portal for login startup. The portal
+writes the entry in the host's `~/.config/autostart`. The desktop does not
+read the sandbox's own config folder.
 
 | Location | Contents |
 |---|---|
