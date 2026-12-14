@@ -106,7 +106,9 @@ names. Preserve unknown bytes and bits, reseal and compare read-back.
 Coldplate's `diff` and `restore` flag unknown changes, including spare
 fan, strip and alarm bits.
 Coldplate spaces control transfers by at least 200 ms like the kernel
-driver. A read-back after 150 ms worked once. The minimum is **open**.
+driver. Between Coldplate programs it holds while each has write access
+to the device file. Older versions, and a program without it, keep it
+per handle only. A read-back after 150 ms worked once. The minimum is **open**.
 
 The manufacturer specifies **25 W per output and 100 W total**.
 [Save a baseline](../../CONTRIBUTING.md#testing-on-a-real-device) and

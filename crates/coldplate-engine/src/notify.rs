@@ -26,7 +26,7 @@ impl Notify {
             .ok()
             .and_then(|usec| usec.parse::<u64>().ok())
             .filter(|&usec| usec > 0 && socket.is_some())
-            .map(|usec| Duration::from_micros(usec / 2));
+            .map(alive_every);
         Self {
             socket,
             alive_every,
@@ -66,9 +66,23 @@ impl Notify {
     }
 }
 
+fn alive_every(usec: u64) -> Duration {
+    Duration::from_micros(usec / 6)
+}
+
 pub fn not_inherited(command: &mut Command) -> &mut Command {
     for variable in VARIABLES {
         command.env_remove(variable);
     }
     command
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_watchdog_hears_from_the_service_six_times_per_period() {
+        assert_eq!(alive_every(90_000_000), Duration::from_secs(15));
+    }
 }

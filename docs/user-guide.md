@@ -65,7 +65,7 @@ Without a tray, use **Service → Stop**. Enable login startup under
 | Event | What to expect |
 |---|---|
 | Service stops | Device curves continue. OCTO software readings expire 15 s after the last valid value. Fans then use fallback power. New readings are needed after power-up. Overrides can stay at their last values. Logs and actions stop. |
-| Crash or hang | Check cooling and reopen the window. Only the systemd unit restarts failures automatically. It treats a 30 s hang as failure and gives up after five failures in five minutes. Check the event log at restart. |
+| Crash or hang | Check cooling and reopen the window. Only the systemd unit restarts failures automatically. It treats a 90 s hang as failure and gives up after five failures in five minutes. Check the event log at restart. |
 | Sleep or normal stop | The service requests pending saves. On wake it checks the OCTO again. [Alert delays](automation-behaviour.md#after-a-service-start-or-waking) apply on wake and startup. |
 | Start in Safe Mode | Hardware monitoring, automation and audio and video analysis stay off across starts. Re-enable each separately after checking fallback power. Ending safe mode alone leaves them off. |
 
