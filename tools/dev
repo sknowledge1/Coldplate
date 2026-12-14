@@ -9,8 +9,10 @@ usage: tools/dev <command> [arguments...]
 
 Runs a command in the coldplate-dev container, from the repository root.
 tools/setup-dev-container.sh makes the container.
-When internal_use/locks exists in the main checkout, Cargo shares three
-slots across worktrees. COLDPLATE_CARGO_LOCKS can name another directory.
+With internal_use/locks in the main checkout, Cargo slots follow available
+RAM and idle CPUs. COLDPLATE_CARGO_LOCKS can name another directory.
+COLDPLATE_CARGO_RESERVE_GIB sets spare RAM (8), COLDPLATE_CARGO_BUILD_GIB
+sets RAM per build (6) and COLDPLATE_CARGO_MAX_SLOTS caps concurrent builds.
 
   tools/dev cargo test --workspace
   tools/dev cargo build --release
@@ -34,30 +36,15 @@ if ! command -v distrobox >/dev/null; then
     exit 1
 fi
 
-take_cargo_slot() {
-    local directory=$1 start=$SECONDS file status
-    while true; do
-        for file in "$directory"/cargo-{a,b,c}.lock; do
-            exec {slot}>>"$file"
-            if flock --nonblock --conflict-exit-code 75 "$slot"; then
-                if (( SECONDS > start )); then
-                    echo "tools/dev: waited $((SECONDS - start))s for a Cargo slot" >&2
-                fi
-                return 0
-            else
-                status=$?
-                exec {slot}>&-
-                if (( status != 75 )); then exit "$status"; fi
-            fi
-        done
-        sleep 0.25
-    done
-}
-
-uses_cargo() {
+needs_cargo_slot() {
     while [[ $# -gt 0 ]]; do
         case "$1" in
-            cargo) return 0 ;;
+            cargo)
+                case "${2:-}" in
+                    --version|-V|--help|-h|help|fmt) return 1 ;;
+                    *) return 0 ;;
+                esac
+                ;;
             env|*=*|timeout|--*|[0-9]*) shift ;;
             *) return 1 ;;
         esac
@@ -65,14 +52,17 @@ uses_cargo() {
     return 1
 }
 
-if uses_cargo "$@"; then
+take_cargo_slot=()
+if needs_cargo_slot "$@"; then
     locks=${COLDPLATE_CARGO_LOCKS:-}
     if [[ -z "$locks" ]] && common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
         directory="$(dirname "$common")/internal_use/locks"
         if [[ -d "$directory" ]]; then locks=$directory; fi
     fi
-    if [[ -n "$locks" ]]; then take_cargo_slot "$locks"; fi
+    if [[ -n "$locks" ]]; then
+        take_cargo_slot=(python3 "$root/tools/cargo-slots.py" "$locks")
+    fi
 fi
 
-distrobox enter coldplate-dev -- bash -c \
+exec "${take_cargo_slot[@]}" distrobox enter coldplate-dev -- bash -c \
     "source \"\$HOME/.cargo/env\" && cd \"\$1\" && shift && exec \"\$@\"" _ "$root" "$@"
