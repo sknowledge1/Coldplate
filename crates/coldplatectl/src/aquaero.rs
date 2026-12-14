@@ -8,16 +8,11 @@ use coldplate_i18n::{tr, trf, trn};
 use coldplate_ipc::aquaero::{software_state_name, source_name};
 use coldplate_proto::aquaero::{
     self, Controller, FLAG_FUSE, FLAG_HOLD_MINIMUM_POWER, FLAG_START_BOOST, OUTPUT_COUNT,
-    OutputControl, OutputMode, Readings, Settings, Status, USB_PRODUCT_ID, USB_VENDOR_ID,
+    OutputControl, Readings, Settings, Status, USB_PRODUCT_ID, USB_VENDOR_ID,
 };
 use coldplate_proto::versions;
 
-use crate::{
-    CommandResult, DriverPwm, Keep, STATUS_TIMEOUT, before_write_notice, firmware_note,
-    keep_before_write, listen, print,
-};
-
-const SHOWN_OFFSETS: usize = 16;
+use crate::{CommandResult, STATUS_TIMEOUT, firmware_note, listen, print};
 
 #[derive(clap::Args)]
 pub struct Reader {
@@ -47,28 +42,6 @@ pub enum Command {
         about = "Print the status and settings reports of the connected aquaero as hex, each line with its offset, and the serial number set to zero. Only reads"
     )]
     Dump(Reader),
-    #[command(
-        about = "Switch outputs between PWM and DC, for example: output1=pwm output2=dc. The aquaero 5 can drive only output4 with PWM"
-    )]
-    Set {
-        #[arg(required = true, value_name = "OUTPUTn=pwm|dc")]
-        changes: Vec<String>,
-        #[arg(
-            long,
-            help = "Allow switching an output to DC. A pump or fan that needs a PWM signal can stop in DC mode"
-        )]
-        force: bool,
-        #[arg(
-            long,
-            help = "Do not send report 0x06 after the write. Whether the aquaero keeps the change through a power-off is then not known"
-        )]
-        no_save: bool,
-        #[arg(
-            long,
-            help = "Write without first keeping a copy of the settings read from the device in Coldplate's folder"
-        )]
-        no_keep: bool,
-    },
 }
 
 pub fn run(command: Command) -> CommandResult {
@@ -77,27 +50,15 @@ pub fn run(command: Command) -> CommandResult {
         Command::Get(reader) => get(reader.serial.as_deref()),
         Command::Controllers(reader) => controllers(reader.serial.as_deref()),
         Command::Dump(reader) => dump(reader.serial.as_deref()),
-        Command::Set {
-            changes,
-            force,
-            no_save,
-            no_keep,
-        } => set(&changes, force, !no_save, Keep::unless(no_keep)),
     }
 }
 
 #[derive(Clone, Copy)]
-enum Access<'a> {
-    ReadOnly(Option<&'a str>),
-    ReadWrite,
-}
+struct Access<'a>(Option<&'a str>);
 
 impl Access<'_> {
     fn select(self, nodes: &[Found]) -> Result<&Found, String> {
-        let serial = match self {
-            Self::ReadOnly(serial) => serial,
-            Self::ReadWrite => None,
-        };
+        let serial = self.0;
         let mut matching = nodes.iter().filter(|f| {
             f.product_id == USB_PRODUCT_ID
                 && serial.is_none_or(|s| !s.trim().is_empty() && f.serial == s)
@@ -110,15 +71,12 @@ impl Access<'_> {
             });
         };
         if matching.any(|f| f.usb_device() != first.usb_device()) {
-            return Err(match self {
+            return Err(match serial {
                 // i18n: --serial NUMBER is a command option.
-                Self::ReadOnly(None) => tr(
+                None => tr(
                     "Several aquaeros are connected. Add --serial NUMBER after the command. Device Details shows the USB serial number.",
                 ),
-                Self::ReadOnly(Some(_)) => tr("Several aquaeros have that USB serial number."),
-                Self::ReadWrite => tr(
-                    "This direct change needs exactly one connected aquaero. Nothing was written.",
-                ),
+                Some(_) => tr("Several aquaeros have that USB serial number."),
             });
         }
         let mut interfaces = nodes
@@ -166,11 +124,7 @@ impl Access<'_> {
                 HEARD.known_len,
             )
         });
-        let warning = match self {
-            Self::ReadOnly(_) => listen::refuse_firmware_1(&HEARD, look)?,
-            Self::ReadWrite => listen::refuse_before_change(&HEARD, look)?,
-        };
-        if let Some(warning) = warning {
+        if let Some(warning) = listen::refuse_firmware_1(&HEARD, look)? {
             eprintln!("coldplatectl: {warning}");
         }
         Ok(())
@@ -183,11 +137,9 @@ impl Access<'_> {
             // i18n: error; `coldplatectl probe` is a command
             tr("the aquaero is connected, but its USB interface 2, which carries the settings, has no hidraw node. `coldplatectl probe` lists its interfaces")
         })?;
-        let device = match self {
-            Self::ReadOnly(_) => Aquaero::open_read_only(node),
-            Self::ReadWrite => Aquaero::open_read_write(node),
-        }
-        .map_err(|error| hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install))?;
+        let device = Aquaero::open_read_only(node).map_err(|error| {
+            hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install)
+        })?;
         self.check(found)?;
         Ok((device, found.clone()))
     }
@@ -243,7 +195,7 @@ fn get(serial: Option<&str>) -> CommandResult {
         settings: report,
         status,
         ..
-    } = open(Access::ReadOnly(serial))?;
+    } = open(Access(serial))?;
     let settings = Settings::from_report(&report).map_err(refused)?;
 
     // i18n: printed by coldplatectl; {0} is a device file such as /dev/hidraw3
@@ -387,7 +339,7 @@ fn controllers(serial: Option<&str>) -> CommandResult {
         device,
         settings: report,
         ..
-    } = open(Access::ReadOnly(serial))?;
+    } = open(Access(serial))?;
     let settings = Settings::from_report(&report)?;
     let bank = settings
         .controls()
@@ -533,7 +485,7 @@ fn model_line(status: &Status) -> String {
 type TemperatureLine = fn(usize, &str) -> String;
 
 fn status(serial: Option<&str>) -> CommandResult {
-    let access = Access::ReadOnly(serial);
+    let access = Access(serial);
     let (mut device, found) = access.connect()?;
     let report = device.read_status_report(STATUS_TIMEOUT).map_err(|error| {
         // i18n: {0} is a device file such as /dev/hidraw3, {1} the reason
@@ -763,7 +715,7 @@ fn dump(serial: Option<&str>) -> CommandResult {
         found,
         status,
         mut settings,
-    } = open(Access::ReadOnly(serial))?;
+    } = open(Access(serial))?;
     let serial = crate::serial_bytes(&found.serial).ok_or_else(|| {
         // i18n: error of coldplatectl aquaero dump
         tr("cannot tell the aquaero's serial number, so its reports are not printed")
@@ -814,243 +766,4 @@ fn numbered_hex(bytes: &[u8]) -> String {
         text.push('\n');
     }
     text
-}
-
-fn parse_changes(changes: &[String]) -> Result<Vec<(usize, OutputMode)>, Box<dyn Error>> {
-    let mut wanted: Vec<(usize, OutputMode)> = Vec::new();
-    for change in changes {
-        let invalid = || {
-            // i18n: error; {0} is what was typed; outputN=pwm and outputN=dc are typed as written
-            trf(
-                "{0} is not of the form outputN=pwm or outputN=dc",
-                &[&change],
-            )
-        };
-        let (key, value) = change.split_once('=').ok_or_else(invalid)?;
-        let number = key.strip_prefix("output").unwrap_or("");
-        let mistyped_output = key.to_ascii_lowercase().starts_with("output") && !key.contains('.');
-        if !key.is_empty()
-            && !mistyped_output
-            && (number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()))
-        {
-            // i18n: {0} is a key such as preset3. Keep commands in backticks as written.
-            return Err(trf(
-                "{0} cannot be set. `aquaero set` only switches output1 to output4 between PWM and DC. Use `aquaero assign-preset`, `aquaero preset`, `aquaero target`, `aquaero point` or `aquaero point-temperature` to review a change for one local fan through the service. For several local fans, use `aquaero assign-shared-preset`, `aquaero shared-preset`, `aquaero shared-target`, `aquaero shared-point` or `aquaero shared-point-temperature`. Power limits, calibration and offsets are read-only. Nothing was written",
-                &[&key],
-            )
-            .into());
-        }
-        let index = output_index(number).ok_or_else(|| {
-            // i18n: error; {0} is what was typed; output1 and output4 are typed as written
-            trf(
-                "there is no {0}: the aquaero has output1 to output4",
-                &[&key],
-            )
-        })?;
-        let mode = OutputMode::from_key(value).ok_or_else(invalid)?;
-        if wanted.iter().any(|&(other, _)| other == index) {
-            // i18n: error; {0} is an output's name such as output2
-            return Err(trf("{0} is given more than once", &[&key]).into());
-        }
-        wanted.push((index, mode));
-    }
-    Ok(wanted)
-}
-
-fn output_index(number: &str) -> Option<usize> {
-    number
-        .parse::<usize>()
-        .ok()
-        .filter(|number| (1..=OUTPUT_COUNT).contains(number))
-        .map(|number| number - 1)
-}
-
-fn switched_to_dc(before: &Settings, after: &Settings) -> Vec<usize> {
-    (0..OUTPUT_COUNT)
-        .filter(|&index| {
-            before.mode(index) == Ok(OutputMode::Pwm) && after.mode(index) == Ok(OutputMode::Dc)
-        })
-        .collect()
-}
-
-fn dc_allowed(to_dc: &[usize], force: bool) -> CommandResult {
-    if to_dc.is_empty() || force {
-        return Ok(());
-    }
-    let outputs: Vec<String> = to_dc.iter().map(|i| format!("output{}", i + 1)).collect();
-    // i18n: error; {0} is a list of outputs such as "output1, output3"
-    Err(trf(
-        "{0} would switch from PWM to DC. A pump or fan that needs a PWM signal can stop in DC mode. If nothing on it needs PWM, repeat with --force",
-        &[&outputs.join(", ")],
-    )
-    .into())
-}
-
-fn set(changes: &[String], force: bool, save: bool, keep: Keep) -> CommandResult {
-    let wanted = parse_changes(changes)?;
-    print(&if save {
-        // i18n: printed by coldplatectl before it writes; aquacontrol is the name of a program
-        tr(
-            "Not yet tested on real hardware: this writes an output's mode byte as 0x02 for PWM, or 0x00 for DC from PWM, as aquacontrol does. The save then goes out on report 0x06, with the bytes the kernel driver sends.\n",
-        )
-    } else {
-        // i18n: printed by coldplatectl before it writes with --no-save; aquacontrol is the name of a program
-        tr(
-            "Not yet tested on real hardware: this writes an output's mode byte as 0x02 for PWM, or 0x00 for DC from PWM, as aquacontrol does. Report 0x06 is not sent.\n",
-        )
-    })?;
-
-    let Reports {
-        mut device,
-        found,
-        settings: report,
-        ..
-    } = open(Access::ReadWrite)?;
-    before_write_notice(device.path(), DriverPwm::Presets)?;
-    device.check_writable().map_err(refused)?;
-    let model = device
-        .read_status(STATUS_TIMEOUT)
-        .map_err(refused)?
-        .writable_model()
-        .map_err(refused)?;
-    let before = Settings::from_report(&report).map_err(refused)?;
-    let after = before.with_modes(&wanted, model).map_err(refused)?;
-    let to_dc = switched_to_dc(&before, &after);
-    dc_allowed(&to_dc, force)?;
-    if after == before {
-        // i18n: printed by coldplatectl
-        return print(&format!("{}\n", tr("Nothing to change.")));
-    }
-    for index in &to_dc {
-        // i18n: printed by coldplatectl; {0} is an output's number
-        let warning = trf(
-            "Warning: output{0} goes to DC; a pump or fan that needs PWM can stop.",
-            &[&(index + 1)],
-        );
-        print(&format!("{warning}\n"))?;
-    }
-    Access::ReadWrite.check(&found)?;
-    keep_before_write(keep, "aquaero", device.path(), before.as_report(), false)?;
-
-    Access::ReadWrite.check(&found)?;
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the aquaero output modes from aquaero set"
-    )]
-    let stored = device
-        .write_settings(&after, save, STATUS_TIMEOUT)
-        .map_err(|error| match error {
-            DeviceError::NotSent(reason) => refused(reason),
-            error => error.into(),
-        })?;
-    // i18n: printed by coldplatectl after a change to the aquaero
-    let mut text = tr("Written and read back.");
-    let others: Vec<usize> = after
-        .as_report()
-        .iter()
-        .zip(stored.as_report())
-        .enumerate()
-        .filter(|(_, (a, b))| a != b)
-        .map(|(offset, _)| offset)
-        .collect();
-    if !others.is_empty() {
-        text.push(' ');
-        text.push_str(&other_bytes(&others));
-    }
-    text.push(' ');
-    text.push_str(&if save {
-        // i18n: printed by coldplatectl after a change
-        tr(
-            "Feature report 0x06 followed, as the kernel driver sends it. It most likely saves the settings, but whether the aquaero keeps them after a power loss is not known.",
-        )
-    } else {
-        // i18n: printed by coldplatectl after a change made with --no-save
-        tr(
-            "Report 0x06 was not sent: whether the aquaero keeps the change through a power-off is not known.",
-        )
-    });
-    text.push('\n');
-    print(&text)
-}
-
-fn other_bytes(offsets: &[usize]) -> String {
-    let mut listed: Vec<String> = offsets
-        .iter()
-        .take(SHOWN_OFFSETS)
-        .map(|offset| format!("{offset:#05x}"))
-        .collect();
-    let more = offsets.len().saturating_sub(SHOWN_OFFSETS);
-    if more > 0 {
-        // i18n: printed by coldplatectl at the end of a list of offsets
-        listed.push(trn("and {n} more", "and {n} more", more, &[]));
-    }
-    // i18n: printed by coldplatectl after a change; {n} is a count of bytes, {0} a list of offsets such as "0x0a1, 0x0b2"
-    trn(
-        "{n} other byte of the report read back differently, at {0}.",
-        "{n} other bytes of the report read back differently, at {0}.",
-        offsets.len(),
-        &[&listed.join(", ")],
-    )
-}
-
-#[cfg(test)]
-mod tests {
-    use coldplate_proto::aquaero::{Model, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
-
-    use super::*;
-
-    #[test]
-    fn direct_writes_require_running_firmware_on_the_open_aquaero() {
-        let mut status = [0; aquaero::STATUS_MIN_LEN];
-        status[0] = aquaero::STATUS_REPORT_ID;
-        let access = Access::ReadWrite;
-        assert!(access.check_firmware(None).is_err());
-        for firmware in [0_u16, 1, 999, 2104] {
-            status[aquaero::FIRMWARE_OFFSET..][..2].copy_from_slice(&firmware.to_be_bytes());
-            assert_eq!(
-                access.check_firmware(Some(&status)).is_ok(),
-                firmware == 2104
-            );
-        }
-        assert!(access.check_firmware(Some(&status[..100])).is_err());
-    }
-
-    #[test]
-    fn a_direct_write_needs_one_aquaero_even_if_only_one_has_a_status_node() {
-        let interface = |port: &str, number: u8| Found {
-            product_id: USB_PRODUCT_ID,
-            name: "aquaero".into(),
-            serial: String::new(),
-            driver: String::new(),
-            node: (number == 2).then(|| "/dev/hidraw2".into()),
-            hid: format!("{port}-{number}").into(),
-            usb_interface: format!("{port}:1.{number}"),
-        };
-        let mut nodes = vec![interface("1-1", 0), interface("1-1", 2)];
-        assert_eq!(Access::ReadWrite.select(&nodes), Ok(&nodes[1]));
-        nodes.push(interface("1-2", 0));
-        assert!(Access::ReadWrite.select(&nodes).is_err());
-        nodes.reverse();
-        assert!(Access::ReadWrite.select(&nodes).is_err());
-    }
-
-    #[test]
-    fn switching_an_output_from_pwm_to_dc_needs_force() {
-        let mut report = vec![0u8; SETTINGS_REPORT_LEN];
-        report[0] = SETTINGS_REPORT_ID;
-        let all_dc = Settings::from_report(&report).unwrap();
-        let all_pwm = all_dc
-            .with_modes(
-                &(0..OUTPUT_COUNT)
-                    .map(|i| (i, OutputMode::Pwm))
-                    .collect::<Vec<_>>(),
-                Model::Aquaero6,
-            )
-            .unwrap();
-        let wanted = parse_changes(&["output2=dc".into(), "output3=pwm".into()]).unwrap();
-
-        let after = all_pwm.with_modes(&wanted, Model::Aquaero6).unwrap();
-        assert_eq!(switched_to_dc(&all_pwm, &after), [1]);
-        assert!(dc_allowed(&switched_to_dc(&all_pwm, &after), false).is_err());
-    }
 }

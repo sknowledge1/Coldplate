@@ -85,8 +85,8 @@ Enabling both can start competing services. Copy the unit into
 
 | OCTO choice | Steps |
 |---|---|
-| Replacement | Clear unwanted overrides before disconnecting the old OCTO. Check pump wiring on the replacement. On **Service**, choose **Use This OCTO**. Review the affected outputs. Overrides, sensor values and future profile actions without a serial will follow it. A disabled alarm stays with its original OCTO. Reconnect that unit to recover it. Repeat with the original to go back. |
-| Terminal | Run `coldplatectl octo remember SERIAL` with the replacement connected. Use the confirmation command from the preview, including any settings code. Two units with the same serial cannot be told apart if only one is present. |
+| Replacement | Check pump wiring on the replacement. On **Service**, choose **Use This OCTO**. If the old OCTO is still open, the service first sets its overrides back to neutral. The question names outputs whose reset reaches a pump; such a pump can run slower. It names outputs fed sensor values from here; 15 s later they take their fallback, and 0 stops a pump. Below firmware 1017 the switch resets nothing. **Service** then says whether the old OCTO confirmed the reset. An unconfirmed reset still switches. A disconnected OCTO keeps its overrides until replaced or restarted. Choosing it again puts back the overrides set up in Coldplate. Overrides, sensor values and future profile actions without a serial follow the new OCTO. A disabled alarm stays with its original OCTO. Reconnect that unit to recover it. Repeat with the original to go back. |
+| Terminal | Run `coldplatectl octo remember SERIAL` with the replacement connected and no OCTO open. With an OCTO open, use **Service**. Use the confirmation command from the preview, including any settings code. Two units with the same serial cannot be told apart if only one is present. |
 | Service start | `--octo SERIAL` locks the choice for one run. A conflict with a saved or uniquely known serial pauses OCTO control. Remove the option and choose again. |
 
 ### Restart and recovery
@@ -280,9 +280,9 @@ An unknown firmware can still allow reads.
 | `override --clear-all`, `info` | Require a single OCTO and the service stopped. Overrides need firmware 1017 or later. |
 
 `override --clear-all` resets all fan offsets and fan and strip scales
-together, such as those an OCTO keeps after the service moves to another.
-A protected change blocks it. Check `status` with only the intended OCTO
-connected. The service reapplies its own overrides on startup.
+together. A protected change blocks it. An OCTO unplugged before a switch
+keeps its overrides. Run the command with only that OCTO connected and
+the service stopped. The service reapplies its own overrides on startup.
 
 ### Choosing other devices
 
@@ -298,9 +298,9 @@ Use `highflow-usb` for high flow USB and mps flow,
 |---|---|
 | `quadro` | Unless forced, settings and restores refuse power below 20 % for limits, fallback, preset or curve points and refuse turning off hold minimum. Changing a curve or its startup checks all 16 powers, including unchanged ones. Calibration checks affected outputs and followers. Raw `--file-address` requires all other settings to match. Change addresses separately. |
 | QUADRO XML | Compare with `quadro --serial NUMBER restore backup.xml`. Omit all write options. |
-| QUADRO writes | With USB monitoring on, a compatible service handles `set`, `name` and `curve`. Without monitoring they write directly. Restores, `--no-keep` and `set --no-save` also write directly. All take the device lock. |
+| QUADRO writes | `set`, `name` and `curve --apply` go through the service. It must run with **QUADRO over USB** on, or they write nothing. The service keeps a copy, writes, reads back and saves. Only `restore --apply` writes directly. It takes the device lock. |
 | QUADRO RGBpx | Run `quadro get rgbpx` to see which fields the current effects have. For example, `rgbpx.led4.speed` sets the speed on controller 4. On Scanner and Blinking, `colour1` is the background and `colour2` is the first foreground. Update an older service before editing these effects. |
-| QUADRO curves | Preview `quadro --serial NUMBER curve 2 --from 25 --to 40 --low 20 --high 100`. `--shape` runs from −30 to 30. Check the listed changes, mode and affected outputs before adding `--apply`. The mode stays. Point 16 can differ from `--to` by up to 0.8 K. A service monitoring the QUADRO needs protocol 9 or later. |
+| QUADRO curves | Preview `quadro --serial NUMBER curve 2 --from 25 --to 40 --low 20 --high 100`. `--shape` runs from −30 to 30. Check the listed changes, mode and affected outputs before adding `--apply`. The mode stays. Point 16 can differ from `--to` by up to 0.8 K. `--apply` needs a service with protocol 9 or later. |
 | QUADRO feeds | Preview `quadro --serial NUMBER feed soft1=ID` with a temperature ID from `values`. Use `off` to clear even while unplugged. Add `--apply` to confirm. |
 | `highflow` (NEXT) | `set` needs `--force` for alarms, signal changes, standby triggers and monitoring, and exceeding 500 mA. Raw restore needs it for the same risks and accepts immediate alarm risk with it. `set` and JSON restore block missing required readings and immediate alarms. Raw restores check USB current and can change the address. `reset-volume` needs `--yes`. |
 | high flow NEXT RGBpx | `highflow copy-effect 2 7` previews controller 2’s effect and data source on controller 7. Check the changes and add `--apply` to save. `rgbpx.led1.source` accepts `none`, `flow`, `internal-temperature`, `external-temperature`, `conductivity`, `water-quality` or `power`. |
@@ -309,7 +309,6 @@ Use `highflow-usb` for high flow USB and mps flow,
 | farbwerk 360 controllers | `farbwerk360 duplicate-controller 2` and `farbwerk360 remove-controller 7` preview a copy or removal. Add `--apply` to save. Preview `restore FILE` with that unit’s kept copy. `restore FILE --page rgbpx` puts back the next controller a JSON backup of this unit holds. |
 | farbwerk 360 placement | `farbwerk360 --serial NUMBER move-controller 2 --strip 2 --first-led 9` previews controller 2 on RGBpx 3 at LEDs 10–24. Check overlaps. Add `--apply` to write and save. Keep the backup for recovery. |
 | farbwerk 360 writes | The service can handle lighting from protocol 23, temperature offsets from 24 and controller duplication or removal from 53. Removal without a copy and putting back from a backup need 55. This includes `set` and restoring one JSON page. Choose **Read Again** in the window, then **Restore Previous**, even after a service restart. A `set` that changes both offsets and lighting or needs hidden settings goes directly to the controller. To undo, preview `restore` with the kept copy. Raw restores, `--no-save`, `--no-keep` and writes without a compatible service also go directly. The CLI never retries a service error directly. |
-| Direct aquaero `set` | It requires exactly one aquaero and accepts no serial. It has no window undo. DC needs `--force`. An output may drive a pump. |
 
 ## Web page
 

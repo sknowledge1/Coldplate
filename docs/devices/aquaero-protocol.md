@@ -33,7 +33,6 @@ Numbered records below use n starting at 1.
 
 With several units, `coldplatectl aquaero` reads (`status`, `get`,
 `controllers`, `dump`) require `--serial NUMBER`.
-Direct `set` requires one unit.
 
 ## Status report `0x01`
 
@@ -173,7 +172,7 @@ Kernel and #144 show feature `0x0B` (2707 bytes) then
 | Source | Evidence |
 |---|---|
 | [#144 capture](https://github.com/sknowledge1/Coldplate/issues/144#issuecomment-7479332010) | The Windows software reportedly read and rewrote settings at startup changing only timestamp. Six preset 3 changes altered only preset and timestamp. Status reflected each before step 2 about 4.1 s later. |
-| [Interface 2](#interfaces) | Descriptors list `0x06` only as output. The Windows software used SET_REPORT `wValue 0x0206` for step 2 and clock. Kernel, hwmon and direct Coldplate `set` send step 2 as feature, acceptance unknown. |
+| [Interface 2](#interfaces) | Descriptors list `0x06` only as output. The Windows software used SET_REPORT `wValue 0x0206` for step 2 and clock. Kernel and hwmon send step 2 as feature, acceptance unknown. Coldplate does not send step 2. |
 | Linux hidraw | An output report goes via interrupt OUT if present, otherwise SET_REPORT (`hidraw.c`, `usbhid`). No interrupt OUT in #144. |
 
 ## Report `0x06` commands
@@ -204,23 +203,16 @@ Coldplate [never sends them](https://github.com/sknowledge1/Coldplate/issues/192
 | `dump` | Offset-labelled hex status and [settings](#settings-report-0x0b), serial zeroed |
 | Window | Outputs and Controllers share a settings read per serial. Read Again refreshes both. Each read checks the same connection and editing role before and after the report. Requires running firmware, hardware 5600/6000, structure 1200 and 2707-byte settings descriptor. Failure leaves readings available. |
 
-### Direct writes
+### Service and window writes
 
-`set` requires status structure 1200, hardware 5600/6000 and
+Writes require status structure 1200, hardware 5600/6000 and
 descriptor lengths 2707 for `0x0B` and 7 for `0x06`. The descriptor reader
 follows no long item, push or pop. It then gives no length, so Coldplate
 refuses to write.
 
-| Command | Restrictions |
-|---|---|
-| `set` | Only `output1`…`output4`. Reject unknown modes, PWM on speed control or model 5 outputs 1–3. PWM→DC can stop a pump or fan and requires `--force`. Write 2 for PWM, 0 for DC, preserving speed mode on DC requests and every unrelated byte. No captured limit, calibration or offset writes. |
-| `set` verification | Send settings then likely save unless `--no-save`. Even if save fails, reread and check modes. Report failed step and offsets of other differences. |
-
-### Service and window writes
-
 | Operation | Coldplate limits, including undo |
 |---|---|
-| Apply Mode | One local DC/PWM fan, model 5 output 4 or model 6 outputs 1–4. Unknown mode blocks all edits, speed control blocks that output. |
+| Apply Mode | One local DC/PWM fan, model 5 output 4 or model 6 outputs 1–4. Confirm that it drives only a fan: DC can stop a PWM fan or pump. Write 2 for PWM, 0 for DC. Unknown mode blocks all edits, speed control blocks that output. |
 | Apply Assignment, Apply Shared Assignment | Move one local fan. Change only ID at `0x21C/230/244/258`. Preserve limits and both presets (each 0.01–100%). Check full source group before and destination group including moved fan. Use the shared move if either group has another local fan. |
 | Apply Preset, Apply Shared Preset | One preset word, old and new 0.01–100%. Acceptance without timestamp update unknown. |
 | Apply Target, Apply Shared Target | One PID target word, old and new 1–80 °C. Preserve source and tuning. |

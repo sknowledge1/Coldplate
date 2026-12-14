@@ -83,42 +83,27 @@ pub enum Command {
         shape: i32,
         #[arg(
             long,
-            help = "Write and save the curve after the same checks as set. The mode stays as it is"
+            help = "Write and save the curve through the service after the same checks as set. The mode stays as it is"
         )]
         apply: bool,
         #[arg(long, help = "Allow points that could run a pump below 20 %")]
         force: bool,
     },
     #[command(
-        about = "Change settings, for example: fan4.mode=power-preset fan4.power=25 Change aquabus.address to 28 or 29 separately, after checking the bus and dependent outputs"
+        about = "Change settings through the service, for example: fan4.mode=power-preset fan4.power=25 Change aquabus.address to 28 or 29 separately, after checking the bus and dependent outputs"
     )]
     Set {
         #[arg(required = true, value_name = "NAME=VALUE")]
         changes: Vec<String>,
-        #[arg(
-            long,
-            help = "Do not make the device keep the change across a power loss"
-        )]
-        no_save: bool,
         #[arg(long, help = "Allow values that could run a pump below 20 %")]
         force: bool,
-        #[arg(
-            long,
-            help = "Write without first keeping a copy of the settings read from the device in Coldplate's folder"
-        )]
-        no_keep: bool,
     },
     #[command(
-        about = "Change stored names, for example: fan1=\"Rear fan\". Names are always saved"
+        about = "Change stored names through the service, for example: fan1=\"Rear fan\". Names are always saved"
     )]
     Name {
         #[arg(required = true, value_name = "SLOT=TEXT")]
         names: Vec<String>,
-        #[arg(
-            long,
-            help = "Write without first keeping a copy of the names read from the device in Coldplate's folder"
-        )]
-        no_keep: bool,
     },
     #[command(about = "Save the raw reports and a Coldplate settings backup to a folder")]
     Dump {
@@ -198,20 +183,8 @@ pub fn run(command: Command, serial: Option<&str>) -> CommandResult {
             apply,
             force,
         ),
-        Command::Set {
-            changes,
-            no_save,
-            force,
-            no_keep,
-        } => set(
-            serial,
-            &changes,
-            !no_save,
-            force,
-            Keep::unless(no_keep),
-            None,
-        ),
-        Command::Name { names, no_keep } => name(serial, &names, Keep::unless(no_keep)),
+        Command::Set { changes, force } => set(serial, &changes, force, None),
+        Command::Name { names } => name(serial, &names),
         Command::Dump { dir } => dump(serial, &dir),
         Command::Restore {
             file,

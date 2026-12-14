@@ -38,6 +38,8 @@ jobs:
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
           persist-credentials: false
 
+      - run: python3 tools/check-changed.py --self-test
+
       - name: Find the jobs this change needs
         id: detect
         env:
@@ -249,6 +251,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - run: python3 tools/cargo-slots.py --self-test
       - name: Install the validators
         run: |
           sudo rm -f /var/lib/man-db/auto-update
