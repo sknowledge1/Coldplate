@@ -22,7 +22,7 @@ impl Device {
             (2, 0, 24, Effect::SingleColour),
             (1, 0, 0, Effect::Breathing),
             (3, 1, 0, Effect::Scanner),
-            (5, 2, 15, Effect::RotatingRainbow),
+            (5, 2, 15, Effect::BarGraph),
             (4, 2, 0, Effect::Wave),
             (6, 3, 45, Effect::ColourChange),
         ]

@@ -263,13 +263,10 @@ fn lighting_values(
 fn lighting_entries(settings: &Settings) -> [(&'static str, String); 4] {
     let lights = Lighting::from(settings);
     let code = lights.effect;
-    let effect = LIGHT_EFFECTS
-        .iter()
-        .find(|effect| effect.code() == code)
-        .map_or_else(
-            || format!("unknown ({code:#04x})"),
-            |effect| effect.key().to_owned(),
-        );
+    let effect = coldplate_proto::octo::Effect::from_code(code).map_or_else(
+        || format!("unknown ({code:#04x})"),
+        |effect| effect.key().to_owned(),
+    );
     let colour = if settings.can_edit_led_effect() {
         let (r, g, b) = lights.colour().to_rgb();
         format!("#{r:02X}{g:02X}{b:02X}")

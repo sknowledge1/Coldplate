@@ -13,7 +13,9 @@ use slint::{ModelRc, VecModel};
 use super::super::props::{
     colour_row, note_row, number_row, picker_row, refusing, slider_row, switch_row, sync_props,
 };
-use super::super::rgbpx::{effect_changes, effect_description, effect_name, label};
+use super::super::rgbpx::{
+    code_name, effect_changes, effect_description, effect_name, foreign_note, label,
+};
 use crate::pages::palette::Colour;
 use crate::{FarbwerkPosition, FarbwerkSetup, FarbwerkStrip, PropRow, QuadroLight};
 
@@ -74,13 +76,19 @@ pub(super) fn show_slots(
     settings: &Settings,
     led: Controller,
     slots: bool,
+    returns: bool,
 ) {
     setup.slot_controller = led.number() as i32;
     if !slots {
         setup.slot_note = slots_need_update().into();
         return;
     }
-    let remove = farbwerk::remove(settings, led);
+    let mut remove = farbwerk::remove(settings, led);
+    if remove.is_ok() && !returns && !farbwerk::has_copy(settings, led) {
+        remove = Err(tr(
+            "Update the Coldplate service to remove an LED controller that no other controller copies.",
+        ));
+    }
     let duplicate = farbwerk::duplicate(settings, led);
     setup.can_remove = remove.is_ok();
     setup.can_duplicate = duplicate.is_ok();
@@ -134,9 +142,7 @@ fn palette(
 fn fields(settings: &Settings, route: Route) -> Vec<PropRow> {
     let led = route.controller;
     let Some(effect) = settings.effect(led) else {
-        return vec![note_row(&tr(
-            "Coldplate does not recognise this effect. Its settings are read-only.",
-        ))];
+        return vec![note_row(&foreign_note())];
     };
     let value = |field| settings.get(Setting::Led(led, field)).unwrap_or_default();
     let count = number_of_colours(settings, led, effect);
@@ -250,20 +256,12 @@ pub(super) fn show(
             let led = route.controller;
             let mut light = QuadroLight {
                 name: name(led).into(),
-                effect: settings
-                    .effect(led)
-                    .map_or_else(
-                        || {
-                            trf(
-                                "Effect {0}",
-                                &[&settings
-                                    .get(Setting::Led(led, LedField::Effect))
-                                    .unwrap_or_default()],
-                            )
-                        },
-                        |e| effect_name(e).to_string(),
-                    )
-                    .into(),
+                effect: code_name(
+                    settings
+                        .get(Setting::Led(led, LedField::Effect))
+                        .unwrap_or_default(),
+                )
+                .into(),
                 first: route.first_led.into(),
                 count: CONTROLLER_LEDS,
                 ..Default::default()
@@ -467,6 +465,11 @@ pub(super) fn slot_summary(before: &Settings, after: &Settings, slot: Slot) -> S
         lines.push(trf("Remove controller {0}", &[&route.controller.number()]));
         lines.push(span(route));
         lines.push(tr("Restore Previous brings it back until the next change."));
+        if matches!(slot, Slot::Remove { .. }) && !farbwerk::has_copy(before, route.controller) {
+            lines.push(tr(
+                "No other controller holds these settings, and Coldplate cannot create them from defaults. After the next change, only a backup or a copy kept before writing brings it back.",
+            ));
+        }
         lines.push(tr("Coldplate assumes each controller lights 15 LEDs."));
         lines.extend(farbwerk::overlaps(before, [route.controller]));
     }
@@ -481,6 +484,10 @@ pub(super) fn slot_summary(before: &Settings, after: &Settings, slot: Slot) -> S
                 "Duplicate controller {0} as controller {1}",
                 &[&from, &route.controller.number()],
             ),
+            Slot::Return { .. } => trf(
+                "Put back controller {0} from the backup",
+                &[&route.controller.number()],
+            ),
             _ => trf(
                 "Restore controller {0} with its earlier settings",
                 &[&route.controller.number()],
@@ -488,10 +495,14 @@ pub(super) fn slot_summary(before: &Settings, after: &Settings, slot: Slot) -> S
         });
         lines.push(span(route));
     }
-    if matches!(slot, Slot::Duplicate { .. }) {
-        lines.push(tr(
+    match slot {
+        Slot::Duplicate { .. } => lines.push(tr(
             "The copy keeps all settings, including hidden ones. Overlapping effects may change the colours. Apply before moving the copy.",
-        ));
+        )),
+        Slot::Return { .. } => lines.push(tr(
+            "The controller comes back with every setting the backup holds for it, including hidden ones.",
+        )),
+        _ => {}
     }
     if !added.is_empty() {
         lines.push(tr("Coldplate assumes each controller lights 15 LEDs."));

@@ -2,7 +2,7 @@ use std::fmt;
 
 use super::setting::Layout;
 use super::{Kind, LedColour, LedController, LedThreshold, Setting, Settings};
-use crate::octo::{Curve, HUE_STEPS, Hsv, LED_RECORD_LEN, LedRecord, STRIP_LEDS, numbered};
+use crate::octo::{Curve, Effect, HUE_STEPS, Hsv, LED_RECORD_LEN, LedRecord, STRIP_LEDS, numbered};
 
 pub(super) fn base(led: LedController) -> usize {
     0x18d + LED_RECORD_LEN * led.index()
@@ -165,6 +165,10 @@ impl Lighting {
             return None;
         }
         Some(lighting)
+    }
+
+    pub fn foreign(code: u8) -> Option<Effect> {
+        Effect::from_code(code).filter(|_| !matches!(code, 1 | 3 | 4 | 8 | 0x0B | 0x12))
     }
 
     fn on_strip(record: &LedRecord) -> bool {

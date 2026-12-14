@@ -588,22 +588,40 @@ impl Settings {
         source: Controller,
         destination: Controller,
     ) -> Result<(), SetError> {
+        let route = self.route(source)?;
+        let record = self.record(source).to_vec();
+        self.place(
+            Route {
+                controller: destination,
+                ..route
+            },
+            &record,
+        )
+    }
+
+    pub fn put_back(&mut self, controller: Controller, from: &Self) -> Result<(), SetError> {
+        let route = from.route(controller)?;
+        self.place(route, from.record(controller))
+    }
+
+    fn route(&self, controller: Controller) -> Result<Route, SetError> {
+        self.placements()
+            .ok_or(SetError::RoutesNotUnderstood)?
+            .into_iter()
+            .find(|route| route.controller == controller)
+            .ok_or(SetError::NotInUse(controller))
+    }
+
+    fn place(&mut self, route: Route, record: &[u8]) -> Result<(), SetError> {
         let mut routes = self.placements().ok_or(SetError::RoutesNotUnderstood)?;
-        let route = *routes
-            .iter()
-            .find(|route| route.controller == source)
-            .ok_or(SetError::NotInUse(source))?;
+        let destination = route.controller;
         if routes.iter().any(|route| route.controller == destination) || !self.is_blank(destination)
         {
             return Err(SetError::NotBlank(destination));
         }
-        let from = source.record();
-        self.report
-            .copy_within(from..from + RECORD_LEN, destination.record());
-        routes.push(Route {
-            controller: destination,
-            ..route
-        });
+        let at = destination.record();
+        self.report[at..at + RECORD_LEN].copy_from_slice(record);
+        routes.push(route);
         self.write_routes(routes);
         seal_report(&mut self.report);
         Ok(())
@@ -966,6 +984,57 @@ mod tests {
             after.as_report()[ROUTES_OFFSET..ROUTES_END]
                 .iter()
                 .all(|&byte| byte == 0)
+        );
+    }
+
+    #[test]
+    fn putting_back_copies_the_backup_record_over_residue_and_keeps_the_table_sorted() {
+        let third = Controller::from_number(3).unwrap();
+        let mut saved = report(&[[2, 0, 0], [1, 0, 30], [3, 1, 45]]);
+        saved[third.record() + 1] = 0x05;
+        saved[third.record() + 23] = 40;
+        saved[third.record() + 69] = 0x99;
+        seal_report(&mut saved);
+        let backup = Settings::from_report(&saved).unwrap();
+        let mut raw = report(&[[2, 0, 0], [1, 0, 30]]);
+        raw[third.record() + 2..third.record() + 8].copy_from_slice(&[0xf0, 0, 0, 0, 0xff, 0xff]);
+        raw[third.record() + 50] = 0x11;
+        raw[1600] = 0x78;
+        seal_report(&mut raw);
+        let before = Settings::from_report(&raw).unwrap();
+        let mut after = before.clone();
+        after.put_back(third, &backup).unwrap();
+        let mut wanted = raw.clone();
+        wanted[third.record()..third.record() + RECORD_LEN]
+            .copy_from_slice(&saved[third.record()..third.record() + RECORD_LEN]);
+        wanted[ROUTES_OFFSET..ROUTES_OFFSET + 9].copy_from_slice(&[2, 0, 0, 1, 0, 30, 3, 1, 45]);
+        seal_report(&mut wanted);
+        assert_eq!(after.as_report(), &wanted[..]);
+        assert_eq!(before.changed_records(&after), Some(vec![third]));
+        assert_eq!(
+            after.clone().put_back(third, &backup),
+            Err(SetError::NotBlank(third))
+        );
+        let fourth = Controller::from_number(4).unwrap();
+        assert_eq!(
+            after.put_back(fourth, &backup),
+            Err(SetError::NotInUse(fourth))
+        );
+        for offset in [0, 1] {
+            let mut marked = raw.clone();
+            marked[third.record() + offset] = 0x0f;
+            seal_report(&mut marked);
+            assert_eq!(
+                Settings::from_report(&marked)
+                    .unwrap()
+                    .put_back(third, &backup),
+                Err(SetError::NotBlank(third))
+            );
+        }
+        let mut unsorted = Settings::from_report(&report(&[[1, 0, 30], [2, 0, 0]])).unwrap();
+        assert_eq!(
+            unsorted.put_back(third, &backup),
+            Err(SetError::RoutesNotUnderstood)
         );
     }
 

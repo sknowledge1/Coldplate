@@ -21,6 +21,9 @@ use super::{Awaiting, Controller, sync, sync_props};
 use crate::pages::palette::Colour;
 use crate::{LedBar, Octo, PropRow, StripRow};
 
+mod foreign;
+pub(super) use foreign::{code_name, foreign_note};
+
 #[derive(Default)]
 pub(super) struct Rgbpx {
     selected: Option<LedController>,

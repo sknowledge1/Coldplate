@@ -1,9 +1,9 @@
 use std::path::Path;
 
-use coldplate_proto::farbwerk360::{Setting, Settings, Status};
+use coldplate_proto::farbwerk360::{Controller, Setting, Settings, Status};
 use serde::{Deserialize, Serialize};
 
-use super::{apply, changes};
+use super::{Edit, apply, changes, put_back_edit};
 use crate::i18n::{tr, trf};
 use crate::{SettingChange, folders, hex};
 
@@ -100,6 +100,20 @@ fn unused(current: &Settings, setting: Setting) -> bool {
 }
 
 impl Backup {
+    pub fn puts_back(&self, current: &Settings) -> bool {
+        super::gapless(current)
+            .and_then(Controller::new)
+            .is_some_and(|led| self.settings.in_use(led))
+    }
+
+    pub fn put_back(&self, current: &Settings, read: u32) -> Result<(Settings, Edit), String> {
+        put_back_edit(current, &self.settings, read)
+    }
+
+    pub fn saved(&self) -> &Settings {
+        &self.settings
+    }
+
     pub fn keeps_other_values(&self, current: &Settings) -> bool {
         !current.unexplained_differences(&self.settings).is_empty()
             || current

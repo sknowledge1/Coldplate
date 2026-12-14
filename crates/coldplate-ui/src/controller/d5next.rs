@@ -35,7 +35,7 @@ fn lights(settings: &Settings) -> D5Lighting {
         effects: choices.as_slice().into(),
         selected: selected.map_or(-1, |i| i as i32),
         effect: selected.map_or_else(
-            || trf("Unknown ({0})", &[&format!("{:#04x}", led.effect)]).into(),
+            || rgbpx::code_name(led.effect).into(),
             |i| choices[i].clone(),
         ),
         colour: props::colour_row(

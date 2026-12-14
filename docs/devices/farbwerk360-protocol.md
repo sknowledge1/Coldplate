@@ -69,11 +69,16 @@ that order is unknown.
 
 A duplicate copies all 70 bytes of a placed controller into the next
 empty record. Its triple takes the same strip and first LED. A removal
-clears +0, +1 and the last controller’s triple. Another placed controller
-must keep the same 70 bytes. Neither change renumbers controllers.
-Both need controllers 1..k placed, +0 and +1 zero in later records and
-`0x5C7..0x641` zero. The controller needs a known effect, valid
-parameters, +4 zero and source `FFFF`. These changes need protocol 53.
+clears +0, +1 and the last controller’s triple. A put-back writes record
+k+1 and its triple from a backup of the same unit. No change renumbers
+controllers. Each needs controllers 1..k placed, +0 and +1 zero in later
+records and `0x5C7..0x641` zero. The controller needs a known effect,
+valid parameters, +4 zero and source `FFFF`.
+
+| Change | Protocol |
+|---|---|
+| Duplicate, or remove while another placed controller keeps the same 70 bytes | 53 |
+| Remove without such a copy, or put back from a backup | 55 |
 
 ### LED controllers
 
@@ -129,4 +134,4 @@ The CLI rejects unseen codes 06, 0D, 12, 14–17 (sound), 18 and 21.
 | Brightness | OCTO rounding, 50% → 127. Rounding by the Windows software unknown. | Round percent ×255/100, 50% → 128 |
 | Choose effect | `coldplatectl farbwerk360 set` edits placed records only. Specify parameters and colours too. | Replaces record with defaults. Controllers follow creation order and renumber after removal. |
 | Copy | Require both placed. Copy effect, visible switches and parameters, used colours and intensities onto destination. Preserve placement, sources, curves, remaining flags and colours. Skip wave parameter 4 and colour sequence parameter 2 (menu selection can set defaults). Verify named edits reproduce report and reverse byte-for-byte. | |
-| Restore | JSON preserves unknown bytes and unused controllers. Raw preview lists each changed offset once in °C and unknown byte pairs in hex. An exact reversal of one duplicate or removal from this unit’s kept CLI copy needs no flag. Other unknown changes require a [matching dump or `--unknown-bytes`](../user-guide.md#the-command-line). | |
+| Restore | JSON preserves unknown bytes and unused controllers. Raw preview lists each changed offset once in °C and unknown byte pairs in hex. An exact reversal of one duplicate, removal or put-back from this unit’s kept CLI copy needs no flag. Other unknown changes require a [matching dump or `--unknown-bytes`](../user-guide.md#the-command-line). | |

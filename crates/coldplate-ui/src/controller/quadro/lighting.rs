@@ -152,6 +152,7 @@ fn effect_name(record: &LedRecord) -> String {
             Some(Lighting::Scanner) => tr("Scanner"),
             Some(Lighting::Blinking { .. }) => tr("Blinking"),
             Some(Lighting::RotatingRainbow) => tr("Rotating rainbow"),
+            _ if Lighting::foreign(code).is_some() => crate::controller::rgbpx::code_name(code),
             _ => trf("Effect {0}", &[&code]),
         },
     }
@@ -265,9 +266,7 @@ fn editor(app: &App, edit: &Edit, led: LedController, record: &LedRecord) -> Vec
         ))];
     }
     let Some(effect) = Lighting::of(record) else {
-        return vec![note_row(&tr(
-            "Coldplate cannot edit this effect, source or range yet. Its settings will stay as they are.",
-        ))];
+        return vec![note_row(&crate::controller::rgbpx::foreign_note())];
     };
     if !can_edit(app, effect) {
         return vec![note_row(&tr(

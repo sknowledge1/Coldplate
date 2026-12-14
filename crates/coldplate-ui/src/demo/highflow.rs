@@ -36,12 +36,16 @@ impl Meter {
         water.colours[1] = Hsv::from_rgb(255, 106, 30);
         let mut blue = Effect::SingleColour.defaults(1, 0, 10);
         blue.colours[0] = water.colours[0];
+        let mut graph = Effect::BarGraph.defaults(0, 60, 15);
+        graph.source = 6;
+        let mut bars = Effect::SoundBars.defaults(0, 75, 15);
+        bars.source = 28;
         let records = [
             Effect::RotatingRainbow.defaults(0, 0, 30),
             water,
             Effect::ColourChange.defaults(0, 45, 15),
-            LedRecord::removed(0),
-            LedRecord::removed(0),
+            graph,
+            bars,
             LedRecord::removed(0),
             blue,
             LedRecord::removed(1),
