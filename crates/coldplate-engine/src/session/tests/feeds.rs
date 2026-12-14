@@ -1,0 +1,384 @@
+use super::*;
+
+#[test]
+fn a_leakshield_can_receive_d5_pump_speed_and_flow_but_never_the_fan_or_stale_values() {
+    use coldplate_ipc::leakshield::{Sources, Values};
+    use coldplate_proto::d5next::{ChannelStatus, Status, USB_PRODUCT_ID};
+
+    let mut f = fixture();
+    let serial = "00000-00010";
+    f.session
+        .seen
+        .push(seen_device(USB_PRODUCT_ID, serial, "D5 NEXT"));
+    let mut pump = Status {
+        pump: ChannelStatus {
+            rpm: 2840,
+            ..Default::default()
+        },
+        fan: ChannelStatus {
+            rpm: 1820,
+            ..Default::default()
+        },
+        flow_decilitres_per_hour: Some(1245),
+        ..Default::default()
+    };
+    f.session
+        .set_hardware(crate::d5next::sensors(serial).collect());
+    f.session.reading.1 = crate::d5next::values(Some(&pump)).collect();
+    let id = crate::readings::serial_id(serial);
+    let mut sources = Sources {
+        pump: Some(format!("host/d5next/{id}/pump/speed")),
+        flow: Some(format!("host/d5next/{id}/flow")),
+    };
+    let stale = f.session.leak_inputs(|_, _| false);
+    assert!(f.session.leak_values(&sources, &stale).is_err());
+    let inputs = f
+        .session
+        .leak_inputs(|product, s| product == USB_PRODUCT_ID && s == serial);
+    assert_eq!(
+        f.session.leak_values(&sources, &inputs).unwrap(),
+        Values {
+            rpm: Some(2840),
+            flow: Some(1245)
+        }
+    );
+    let expansion = crate::aquaero::usb_sensors(
+        "00000-00003",
+        std::iter::once(crate::aquaero::Slot::Temperature(8)),
+    );
+    f.session
+        .set_hardware(expansion.chain(crate::d5next::sensors(serial)).collect());
+    assert_eq!(
+        f.session.leak_values(&sources, &inputs).unwrap(),
+        Values {
+            rpm: Some(2840),
+            flow: Some(1245)
+        }
+    );
+    f.session
+        .set_hardware(crate::d5next::sensors(serial).collect());
+    pump.flow_decilitres_per_hour = None;
+    f.session.reading.1 = crate::d5next::values(Some(&pump)).collect();
+    assert!(f.session.leak_values(&sources, &inputs).is_err());
+    sources.flow = None;
+    sources.pump = Some(format!("host/d5next/{id}/fan/speed"));
+    assert!(f.session.leak_values(&sources, &inputs).is_err());
+}
+
+#[test]
+fn leakshield_uses_only_the_chosen_aquastream_even_if_another_has_the_same_serial() {
+    use coldplate_ipc::leakshield::{Sources, Values};
+    use coldplate_proto::{aquastream, aquastream_xt};
+
+    let mut f = fixture();
+    let serial = "00014-00000";
+    let mut xt = seen_device(aquastream_xt::USB_PRODUCT_ID, serial, "aquastream XT");
+    xt.hwmon = Some(coldplate_ipc::LinuxSensors {
+        chip: "hwmon/xt".into(),
+        usb_problem: String::new(),
+        port: String::new(),
+    });
+    f.session.seen = vec![
+        xt,
+        seen_device(aquastream::USB_PRODUCT_ID, serial, "aquastream ULTIMATE"),
+    ];
+    let linux =
+        [("fan1", Unit::Rpm), ("flow1", Unit::LitrePerHour)].map(|(slot, unit)| HostSensorInfo {
+            id: format!("hwmon/xt/{slot}"),
+            name: slot.into(),
+            unit,
+            folder: Vec::new(),
+        });
+    f.session.set_hardware(
+        crate::aquastream::sensors(serial)
+            .chain(crate::aquastream_xt::sensors(serial))
+            .chain(linux)
+            .collect(),
+    );
+    let mut pump = aquastream::Status::default();
+    pump.pump.rpm = 4795;
+    pump.fan.rpm = 1873;
+    pump.flow_decilitres_per_hour = Some(1045);
+    let sample = |pump_rpm| {
+        let xt = aquastream_xt::Status {
+            pump_rpm,
+            fan_rpm: Some(1700),
+            ..Default::default()
+        };
+        crate::aquastream::values(Some(&pump))
+            .chain(crate::aquastream_xt::values(Some(&xt)))
+            .chain([Some(3100 * 100), Some(100 * 100)])
+            .collect::<Vec<_>>()
+    };
+    f.session.reading.1 = sample(Some(3846));
+    let id = crate::readings::serial_id(serial);
+    let mut sources = Sources {
+        pump: Some(format!("host/aquastreamxt/{id}/pump/speed")),
+        flow: Some(format!("host/aquastreamultimate/{id}/flow")),
+    };
+    let inputs = f.session.leak_inputs(|_, s| s == serial);
+    assert!(inputs.iter().any(|i| i.id == "host/hwmon/xt/fan1"));
+    assert!(!inputs.iter().any(|i| i.id.ends_with("/fan/speed")
+        || i.id.ends_with("/flow1")
+        || i.id == format!("host/aquastreamxt/{id}/flow")));
+    assert_eq!(
+        f.session.leak_values(&sources, &inputs).unwrap(),
+        Values {
+            rpm: Some(3846),
+            flow: Some(1045)
+        }
+    );
+    let stale_xt = f
+        .session
+        .leak_inputs(|product, _| product == aquastream::USB_PRODUCT_ID);
+    assert!(f.session.leak_values(&sources, &stale_xt).is_err());
+    for rpm in [None, Some(0), Some(999), Some(32767), Some(45_000_000)] {
+        f.session.reading.1 = sample(rpm);
+        assert!(f.session.leak_values(&sources, &inputs).is_err());
+    }
+    sources.pump = Some(format!("host/aquastreamultimate/{id}/pump/speed"));
+    assert_eq!(
+        f.session.leak_values(&sources, &stale_xt).unwrap().rpm,
+        Some(4795)
+    );
+}
+
+#[test]
+fn leakshield_stops_when_the_meter_model_changes_even_with_the_same_serial() {
+    use coldplate_ipc::leakshield::Sources;
+    use coldplate_proto::highflow_usb::{Status, USB_PRODUCT_ID};
+
+    let mut f = fixture();
+    let serial = "00016";
+    let mut meter = seen_device(USB_PRODUCT_ID, serial, "MPS");
+    meter.hwmon = Some(coldplate_ipc::LinuxSensors {
+        chip: "hwmon/highflow".into(),
+        usb_problem: String::new(),
+        port: String::new(),
+    });
+    f.session.seen = vec![meter];
+    let linux = HostSensorInfo {
+        id: "hwmon/highflow/flow1".into(),
+        name: "Flow".into(),
+        unit: Unit::LitrePerHour,
+        folder: Vec::new(),
+    };
+    f.session.set_hardware(
+        crate::highflow_usb::sensors(serial)
+            .chain([linux])
+            .collect(),
+    );
+    let sample = |flow| {
+        crate::highflow_usb::values(Some(&Status {
+            flow_decilitres_per_hour: flow,
+            ..Default::default()
+        }))
+        .chain([Some(7000)])
+        .collect::<Vec<_>>()
+    };
+    let mut feed = crate::leakshield::Feeder::default();
+    let mut shield = coldplate_proto::leakshield::Status::default();
+    let sources = Sources {
+        pump: None,
+        flow: Some(format!(
+            "host/highflow-usb/{}/flow",
+            crate::readings::serial_id(serial)
+        )),
+    };
+    f.session.reading.1 = sample(Some(0));
+    feed.demo(&f.session, &mut shield, 100);
+    let old = feed.state().unwrap().revision;
+    assert!(feed.change(&f.session, old, Some(sources.clone())).is_err());
+    let linux = Sources {
+        pump: None,
+        flow: Some("host/hwmon/highflow/flow1".into()),
+    };
+    assert_eq!(
+        f.session
+            .leak_values(&linux, &feed.state().unwrap().inputs)
+            .unwrap()
+            .flow,
+        Some(700)
+    );
+    for name in ["high flow USB / MPS", "mps pressure"] {
+        f.session.seen[0].name = name.into();
+        let inputs = f.session.leak_inputs(|_, _| true);
+        assert!(f.session.leak_values(&linux, &inputs).is_err());
+        assert!(f.session.leak_values(&sources, &inputs).is_err());
+    }
+    f.session.seen[0].name = "mps flow 100".into();
+    feed.demo(&f.session, &mut shield, 101);
+    let revision = feed.state().unwrap().revision;
+    assert_ne!(old, revision);
+    for flow in [None, Some(0x7fff), Some(0xffff)] {
+        f.session.reading.1 = sample(flow);
+        assert!(
+            feed.change(&f.session, revision, Some(sources.clone()))
+                .is_err()
+        );
+    }
+    f.session.reading.1 = sample(Some(0));
+    feed.change(&f.session, revision, Some(sources)).unwrap();
+    feed.demo(&f.session, &mut shield, 102);
+    assert_eq!(shield.flow_decilitres_per_hour, Some(0));
+    f.session.seen[0].name = "high flow USB".into();
+    f.session.reading.1 = sample(Some(5803));
+    feed.demo(&f.session, &mut shield, 103);
+    assert!(feed.state().unwrap().active.is_none());
+    for time in 104..=113 {
+        feed.demo(&f.session, &mut shield, time);
+    }
+    assert_eq!(shield.flow_decilitres_per_hour, Some(0));
+}
+
+#[test]
+fn a_leakshield_feed_needs_fresh_readings_and_a_new_start_after_sleep() {
+    use coldplate_ipc::leakshield::{Sources, Values};
+
+    let mut f = fixture();
+    let mut feed = crate::leakshield::Feeder::default();
+    let mut shield = coldplate_proto::leakshield::Status {
+        firmware: 1018,
+        ..Default::default()
+    };
+    let mut status = Status::parse(&status_report()).unwrap();
+    status.serial = (12345, 42);
+    status.flow_decilitres_per_hour = 1265;
+    f.session.reading.0 = Some(status);
+    let sources = Sources {
+        flow: Some("octo/flow".into()),
+        pump: None,
+    };
+    feed.demo(&f.session, &mut shield, 100);
+    let rev = feed.state().unwrap().revision;
+    assert_eq!(shield.flow_decilitres_per_hour, None);
+    let bad = Sources {
+        pump: Some("host/hwmon/board/fan1".into()),
+        ..sources.clone()
+    };
+    assert!(feed.change(&f.session, rev, Some(bad)).is_err());
+    feed.change(&f.session, rev, Some(sources.clone())).unwrap();
+    feed.demo(&f.session, &mut shield, 101);
+    let sent = feed.state().unwrap().sent.unwrap();
+    assert_eq!(
+        sent.values,
+        Values {
+            rpm: None,
+            flow: Some(1265)
+        }
+    );
+    assert!(!sent.confirmed);
+    assert!(feed.change(&f.session, rev, None).is_err());
+    feed.demo(&f.session, &mut shield, 102);
+    assert!(feed.state().unwrap().sent.unwrap().confirmed);
+    f.session
+        .reading
+        .0
+        .as_mut()
+        .unwrap()
+        .flow_decilitres_per_hour = 1187;
+    for time in 103..=110 {
+        feed.demo(&f.session, &mut shield, time);
+    }
+    assert_eq!(shield.flow_decilitres_per_hour, Some(1265));
+    feed.demo(&f.session, &mut shield, 111);
+    assert_eq!(shield.flow_decilitres_per_hour, Some(1187));
+    f.session.going_to_sleep(None).unwrap();
+    feed.demo(&f.session, &mut shield, 112);
+    assert!(feed.state().is_none());
+    f.session.woke();
+    feed.demo(&f.session, &mut shield, 113);
+    assert!(feed.state().unwrap().active.is_none());
+    assert!(feed.change(&f.session, rev, Some(sources.clone())).is_err());
+    let rev = feed.state().unwrap().revision;
+    feed.change(&f.session, rev, Some(sources.clone())).unwrap();
+    feed.demo(&f.session, &mut shield, 123);
+    assert!(feed.state().unwrap().active.is_none());
+    let rev = feed.state().unwrap().revision;
+    feed.change(&f.session, rev, Some(sources)).unwrap();
+    f.session.reading.0 = None;
+    feed.demo(&f.session, &mut shield, 124);
+    assert!(feed.state().unwrap().active.is_none());
+    assert!(feed.state().unwrap().sent.is_none());
+}
+
+#[test]
+fn quadro_packets_follow_only_the_saved_controller_after_restart_and_drop_missing_values() {
+    use coldplate_ipc::quadro::{Feed, Feeds, Target};
+    let mut f = fixture();
+    let target = Target {
+        serial: "00000-00004".into(),
+        firmware: 1033,
+        profile: Some(1),
+        demo: false,
+    };
+    let other = Target {
+        serial: "00000-00005".into(),
+        ..target
+    };
+    let source = Feed {
+        sensor: 16,
+        source: "hwmon/cpu/temp1".into(),
+        thousandths: 500,
+        offset_hundredths: 500,
+    };
+    let mut set = Feeds {
+        target: target.clone(),
+        slots: Vec::new(),
+    };
+    let add = set.change(16, Some(source.clone()));
+    assert_eq!(
+        f.session.handle(add.clone(), None, f.start).reply,
+        [Event::Done]
+    );
+    assert!(matches!(
+        f.session.handle(add, None, f.start).reply[..],
+        [Event::Failed { .. }]
+    ));
+    set.slots.push(source);
+    f.session.config = Config::load_or_default(&f.config_path).unwrap();
+    assert_eq!(f.session.config.quadro_feeds, [set.clone()]);
+    let sample = |session: &mut Session, cpu| {
+        session
+            .sample(100, None, vec![cpu, Some(4000), None, None], None)
+            .unwrap();
+    };
+    sample(&mut f.session, Some(5303));
+    let mut expected = coldplate_proto::quadro::SoftwareValues::default();
+    expected[15] = Some(Temperature(3151));
+    assert_eq!(f.session.quadro_values(&target), Some(&expected));
+    assert!(f.session.quadro_values(&other).is_none());
+    for wrong in [
+        Target {
+            profile: Some(2),
+            ..target.clone()
+        },
+        Target {
+            firmware: 1034,
+            ..target.clone()
+        },
+        Target {
+            demo: true,
+            ..target.clone()
+        },
+    ] {
+        assert!(f.session.quadro_values(&wrong).is_none());
+    }
+    for lost in [None, Some(i64::MAX)] {
+        sample(&mut f.session, lost);
+        assert_eq!(f.session.quadro_values(&target), Some(&Default::default()));
+    }
+    f.session.config.service.monitor.quadro = false;
+    sample(&mut f.session, Some(5300));
+    assert!(f.session.quadro_values(&target).is_none());
+    assert_eq!(
+        f.session.handle(set.change(16, None), None, f.start).reply,
+        [Event::Done]
+    );
+    assert!(
+        Config::load_or_default(&f.config_path)
+            .unwrap()
+            .quadro_feeds
+            .is_empty()
+    );
+}

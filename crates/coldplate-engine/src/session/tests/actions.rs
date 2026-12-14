@@ -1,0 +1,147 @@
+use super::*;
+
+fn above_60(id: u32, from: u32) -> Block {
+    let mut block = Block::new(id, Kind::Greater, 0.0, 0.0);
+    block.set_input(0, Input::From { from });
+    block.set_input(1, Input::Fixed(60.0));
+    block
+}
+
+#[test]
+fn a_shutdown_action_waits_the_alert_delay_after_the_service_starts() {
+    for resumed in [10_008, 10_008 - 3600, 10_008 + 3600] {
+        let mut f = fixture();
+        let always = graph_of(vec![Block::new(2, Kind::Constant { value: 1.0 }, 0.0, 0.0)]);
+        handle(
+            &mut f,
+            Request::SetActions {
+                actions: vec![shutting_down("Always", always)],
+            },
+        );
+        let hold = u64::from(f.session.config.service.wake_hold);
+        for second in 0..8 {
+            sample_report(&mut f, 10_000 + second, &status_report());
+        }
+        let due = resumed + hold - 8;
+        for time in resumed..due {
+            sample_report(&mut f, time, &status_report());
+        }
+        assert!(f.done.borrow().is_empty(), "{:?}", f.done.borrow());
+        sample_report(&mut f, due, &status_report());
+        assert_eq!(*f.done.borrow(), ["power ShutDown"]);
+    }
+}
+
+#[test]
+fn after_maintenance_mode_a_shutdown_action_waits_a_minute_whichever_way_the_clock_steps() {
+    let water = |f: &mut Fixture, time: u64, hundredths: i16| {
+        f.session
+            .sample(
+                time,
+                Some(&status_with_water(hundredths)),
+                vec![None; 4],
+                Some(&mut f.port),
+            )
+            .unwrap();
+    };
+    for resumed in [20_008, 20_008 - 3600, 20_008 + 3600] {
+        for warm_after in [MAINTENANCE_HOLD - 9, MAINTENANCE_HOLD - 8] {
+            let mut f = fixture();
+            let warm = graph_of(vec![above_60(3, 2), reading(2, "octo/sensor1")]);
+            handle(
+                &mut f,
+                Request::SetActions {
+                    actions: vec![shutting_down("Too warm", warm)],
+                },
+            );
+            for time in 19_970..20_000 {
+                water(&mut f, time, 3400);
+            }
+            let mut service = f.session.config.service.clone();
+            service.maintenance = true;
+            handle(
+                &mut f,
+                Request::SetService {
+                    settings: service.clone(),
+                },
+            );
+            service.maintenance = false;
+            handle(&mut f, Request::SetService { settings: service });
+            for time in 20_000..20_008 {
+                water(&mut f, time, 3400);
+            }
+            for time in resumed..resumed + warm_after {
+                water(&mut f, time, 3400);
+            }
+            assert!(f.done.borrow().is_empty(), "{:?}", f.done.borrow());
+            water(&mut f, resumed + warm_after, 6500);
+            let ran = !f.done.borrow().is_empty();
+            assert_eq!(
+                ran,
+                warm_after == MAINTENANCE_HOLD - 8,
+                "{resumed} {warm_after}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_shutdown_action_does_not_run_on_a_value_never_read_since_the_service_started() {
+    for delay in [0, 20] {
+        let mut f = fixture();
+        let sensor = VirtualSensor {
+            id: "water".into(),
+            name: "Water".into(),
+            active: true,
+            unit: Unit::Celsius,
+            keep: false,
+            graph: graph_of(vec![reading(2, "octo/sensor1")]),
+        };
+        handle(
+            &mut f,
+            Request::SetVirtualSensors {
+                sensors: vec![sensor],
+            },
+        );
+        let direct = graph_of(vec![above_60(3, 2), reading(2, "octo/sensor1")]);
+        let through = graph_of(vec![above_60(3, 2), reading(2, "host/virtual/water")]);
+        let mut actions = vec![
+            shutting_down("Too warm", direct),
+            shutting_down("Too warm by the sensor", through),
+        ];
+        for action in &mut actions {
+            action.delay = delay;
+        }
+        handle(&mut f, Request::SetActions { actions });
+        for second in 0..40 {
+            f.session
+                .sample(1000 + second, None, vec![None; 4], None)
+                .unwrap();
+        }
+        assert!(f.done.borrow().is_empty(), "{:?}", f.done.borrow());
+
+        let water = |f: &mut Fixture, time: u64, hundredths: i16| {
+            f.session
+                .sample(
+                    time,
+                    Some(&status_with_water(hundredths)),
+                    vec![None; 4],
+                    Some(&mut f.port),
+                )
+                .unwrap();
+        };
+        let mut first = 1040;
+        if delay == 0 {
+            water(&mut f, first, 3400);
+            assert!(f.done.borrow().is_empty(), "{:?}", f.done.borrow());
+            first += 1;
+        }
+        let due = first + u64::from(delay);
+        for time in first..due {
+            water(&mut f, time, 6500);
+        }
+        assert!(f.done.borrow().is_empty(), "{delay}: {:?}", f.done.borrow());
+        water(&mut f, due, 6500);
+        assert_eq!(*f.done.borrow(), ["power ShutDown", "power ShutDown"]);
+    }
+}
