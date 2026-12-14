@@ -2,9 +2,11 @@ use std::fmt;
 
 use coldplate_i18n::{tr, trf, trn};
 
-use super::index::{Fan, LedController, TemperatureSensor};
+use super::index::{Fan, LedController, SoftwareSensor, TemperatureSensor};
 use super::rgbpx::{LED_RECORD_LEN, LED_RECORDS_OFFSET, LedRecord};
-use super::setting::{FanMode, KNOWN_SETUP_BITS, Layout, Setting, setup};
+use super::setting::{
+    FanMode, KNOWN_SETUP_BITS, Layout, SOURCE_FIRST_SOFTWARE_SENSOR, Setting, setup,
+};
 use super::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
 use crate::checksum::{report_checksum_is_valid, seal_report};
 
@@ -140,6 +142,16 @@ impl Settings {
 
     pub fn mode(&self, fan: Fan) -> FanMode {
         FanMode::from(self.get(Setting::Mode(fan)) as u8)
+    }
+
+    pub fn fed_by(&self, fan: Fan) -> Option<SoftwareSensor> {
+        if matches!(self.mode(fan), FanMode::PowerPreset | FanMode::Follows(_)) {
+            return None;
+        }
+        usize::try_from(self.get(Setting::Source(fan)))
+            .ok()?
+            .checked_sub(SOURCE_FIRST_SOFTWARE_SENSOR)
+            .and_then(SoftwareSensor::new)
     }
 
     pub fn set_mode(&mut self, fan: Fan, mode: FanMode) -> Result<(), ValueError> {
