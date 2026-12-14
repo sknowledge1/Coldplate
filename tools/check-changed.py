@@ -13,6 +13,7 @@ FUZZ_ALSO = ("fuzz/", "crates/coldplate-ui/src/pages/")
 EVERY_JOB = {".github/workflows/ci.yml", "tools/check-changed.py"}
 NO_RUST = ("docs/", ".github/", "packaging/", "tools/")
 BUILT_IN = {
+    "collect_devices/source/": ("coldplate-ui", "coldplatectl"),
     "packaging/udev/": ("coldplate-ipc", "coldplate-ui"),
     "packaging/release-key.pub": ("coldplate-ui",),
     "assets/icons/": ("coldplate-engine", "coldplate-ui"),
@@ -138,7 +139,7 @@ def plan(files):
     if "tools/extract-texts.py" in files:
         commands.append(["python3", "tools/extract-texts.py", "--self-test"])
     if any(
-        file.startswith(("crates/", "lang/")) and file.endswith((".rs", ".slint", ".po", ".pot"))
+        file.startswith(("crates/", "collect_devices/source/", "lang/")) and file.endswith((".rs", ".slint", ".po", ".pot"))
         for file in files
     ) or "tools/extract-texts.py" in files:
         commands.append(["python3", "tools/extract-texts.py", "--check", "--lint"])

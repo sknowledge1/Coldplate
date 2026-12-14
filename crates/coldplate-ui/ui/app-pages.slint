@@ -1662,7 +1662,7 @@ export component OtherDevicePage inherits Rectangle {
             title: @tr("Help Improve Device Support");
             Label {
                 color: Theme.text-dim;
-                text: @tr("Issue #68 has a read-only collector for Linux and Windows. Review the report, then paste it into one public comment there.");
+                text: @tr("One read-only report covers all your devices. Review it before posting a public comment on issue #68. Nothing is sent automatically.");
             }
 
             Label {
@@ -1672,6 +1672,14 @@ export component OtherDevicePage inherits Rectangle {
             Label {
                 color: Theme.text-dim;
                 text: "https://github.com/sknowledge1/Coldplate/issues/68";
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: @tr("Create Device Report");
+                    clicked => { App.create-report(); }
+                }
             }
         }
     }
@@ -1745,6 +1753,11 @@ export component HelpPage inherits Rectangle {
 
             HorizontalLayout {
                 alignment: start;
+                spacing: 8px;
+                Button {
+                    text: @tr("Create Device Report");
+                    clicked => { App.create-report(); }
+                }
                 Button {
                     // i18n: opens Coldplate's page on GitHub in the web browser
                     text: @tr("Open Project Page");

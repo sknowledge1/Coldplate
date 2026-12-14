@@ -56,6 +56,12 @@ struct Cli {
     demo: bool,
     #[arg(
         long,
+        conflicts_with_all = ["service", "login", "hotkey", "switch_profile", "bench", "desktop", "import_page", "import_sensor", "import_backup", "page"],
+        help = "Open the read-only device collector"
+    )]
+    collect: bool,
+    #[arg(
+        long,
         value_enum,
         help = "Run a frame-time test over sample data and print the result as JSON"
     )]
@@ -809,6 +815,22 @@ fn main() -> Result<(), slint::PlatformError> {
             known.join(", ")
         );
         std::process::exit(2);
+    }
+
+    if cli.collect {
+        i18n::set_language(i18n::language_for(
+            cli.language.as_deref().unwrap_or_default(),
+        ));
+        let design = cli.design.map(|scheme| match scheme {
+            FixedDesign::Light => "light".to_owned(),
+            FixedDesign::Dark => "dark".to_owned(),
+        });
+        return coldplate_collect::window(
+            coldplate_collect::Options::new(cli.demo),
+            cli.snapshot,
+            None,
+            design,
+        );
     }
 
     let demo = cli.demo || cli.bench.is_some();

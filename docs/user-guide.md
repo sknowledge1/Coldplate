@@ -118,6 +118,8 @@ Match the serial, firmware and profile before applying a change.
 Check cooling and every affected output afterwards. If a save is
 uncertain, check the device and choose **Read Again** before retrying.
 
+Choose **Help → Create Device Report** to [review all devices](../collect_devices/README.md).
+
 ### OCTO
 
 - On **Fans**, check the source, limits, fallback and actual speed.
@@ -238,6 +240,7 @@ For Flatpak use
 
 ```sh
 coldplatectl service           # 0 with OCTO, 1 without OCTO, 2 without service
+coldplatectl collect           # one read-only report for all connected devices
 coldplatectl values --json     # service readings
 coldplatectl status            # OCTO readings
 coldplatectl dump backup/      # OCTO reports
@@ -398,8 +401,7 @@ the other set under `kept`.
 **Screen readers are unsupported.** Orca can miss fan and pump values
 with units and announce disabled buttons as usable. Charts and editors
 can lack names or structure. Never rely on spoken readings for cooling.
-The [terminal collector](../collect_devices/README.md#terminal) prints
-device reports as text on Linux and Windows.
+[Terminal reports](../collect_devices/README.md#terminal) work on Linux and Windows.
 
 Tab reaches controls. Use Space or Return to activate, arrows to adjust
 and Esc to dismiss. Zoom with Ctrl+mouse wheel and reset with Ctrl+0.

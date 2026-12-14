@@ -7,11 +7,11 @@ with its own copyright lines above it. This file is written by
 
 ## Crates by licence
 
-- MIT License (MIT): 377
+- MIT License (MIT): 382
 - Unicode License v3 (Unicode-3.0): 26
 - Apache License 2.0 (Apache-2.0): 20
-- GNU General Public License v3.0 only (GPL-3.0-only): 11
-- GNU General Public License v3.0 or later (GPL-3.0-or-later): 7
+- GNU General Public License v3.0 only (GPL-3.0-only): 12
+- GNU General Public License v3.0 or later (GPL-3.0-or-later): 8
 - BSD 3-Clause "New" or "Revised" License (BSD-3-Clause): 6
 - ISC License (ISC): 6
 - zlib License (Zlib): 3
@@ -900,6 +900,7 @@ Used by:
 - i-slint-core-macros 1.18.1, https://github.com/slint-ui/slint
 - i-slint-renderer-anyrender 1.18.1, https://github.com/slint-ui/slint
 - i-slint-renderer-femtovg 1.18.1, https://github.com/slint-ui/slint
+- i-slint-renderer-software 1.18.1, https://github.com/slint-ui/slint
 - slint 1.18.1, https://github.com/slint-ui/slint
 - slint-build 1.18.1, https://github.com/slint-ui/slint
 - slint-macros 1.18.1, https://github.com/slint-ui/slint
@@ -1143,6 +1144,7 @@ The GNU General Public License does not permit incorporating your program into p
 
 Used by:
 
+- coldplate-collect 0.5.1
 - coldplate-device 0.6.0, https://github.com/sknowledge1/Coldplate
 - coldplate-engine 0.6.0, https://github.com/sknowledge1/Coldplate
 - coldplate-i18n 0.6.0, https://github.com/sknowledge1/Coldplate
@@ -1462,6 +1464,7 @@ Used by, under each copyright line:
   - const-field-offset 0.2.1, https://github.com/slint-ui/slint
   - const-field-offset-macro 0.2.1, https://github.com/slint-ui/slint
   - countme 3.0.1, https://github.com/matklad/countme
+  - ctor 0.10.1, https://github.com/mmastrac/rust-ctor
   - debug_timer 0.1.3, https://github.com/dioxuslabs/blitz
   - displaydoc 0.2.7, https://github.com/yaahc/displaydoc
   - dpi 0.1.2, https://github.com/rust-windowing/winit
@@ -1847,6 +1850,8 @@ Used by, under each copyright line:
 - Copyright (c) 2019- Jake Goulding
   - snafu 0.8.9, https://github.com/shepmaster/snafu
   - snafu-derive 0.8.9, https://github.com/shepmaster/snafu
+- Copyright 2022 Kirill Chibisov
+  - softbuffer 0.4.8, https://github.com/rust-windowing/softbuffer
 - Copyright (c) 2017 Robert Grosse
   - stable_deref_trait 1.2.1, https://github.com/storyyeller/stable_deref_trait
 - Copyright (c) 2017 Nikolai Vazquez
@@ -1868,6 +1873,8 @@ Used by, under each copyright line:
   - sys-locale 0.3.2, https://github.com/1Password/sys-locale
 - Copyright (c) 2025 Bugen Zhao
   - task-local 0.1.1, https://github.com/BugenZhao/task-local
+- Copyright (c) 2023 John Nunley
+  - tiny-xlib 0.2.5, https://github.com/rust-windowing/tiny-xlib
 - Copyright (c) 2019 Tokio Contributors
   - tracing 0.1.44, https://github.com/tokio-rs/tracing
   - tracing-attributes 0.1.31, https://github.com/tokio-rs/tracing
@@ -1915,7 +1922,9 @@ Used by, under each copyright line:
   - wl-clipboard-rs 0.9.5, https://github.com/YaLTeR/wl-clipboard-rs
 - Copyright 2019 x11rb Contributers
   - x11rb 0.13.2, https://github.com/psychon/x11rb
+  - x11rb 0.14.0, https://github.com/psychon/x11rb
   - x11rb-protocol 0.13.2, https://github.com/psychon/x11rb
+  - x11rb-protocol 0.14.0, https://github.com/psychon/x11rb
 - Copyright (c) 2020 Samuele Esposito
   - xcursor 0.3.11, https://github.com/esposm03/xcursor-rs
 - Copyright (c) 2022-2023 John Nunley

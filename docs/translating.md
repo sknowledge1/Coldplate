@@ -40,7 +40,7 @@ Use `{n}` for the count. Keep the decimal point in all languages.
 | Static strings | Use `tr_static` or `trc_static` at display time. Mark constant entries with `tr_later`, then look them up when shown. Never cache a translation as a key. |
 | Window | Slint updates automatically. Refresh Rust properties and models from [`refresh_texts`](../crates/coldplate-ui/src/controller/language.rs) when the language changes. The service receives the window's choice. |
 | [Web page](../crates/coldplate-engine/src/web/page.js) | Use `tr`, `trf` or `trc` with double-quoted literals. The page shares the catalogues. |
-| [Standalone collector](../collect_devices/README.md) | Its window uses system language and shared translations. Extraction scans the main workspace only. |
+| [Device collector](../collect_devices/README.md) | The window uses Coldplate’s language when opened from Help or Device Details. The standalone collector follows the system. Extraction includes Rust and Slint texts in [the shared source](../collect_devices/source). |
 | Untranslated | IDs, keys, file formats, user and device names, units, API fields, machine-readable output, command help, standard error, probe diagnostics, device reports and test data. |
 
 ## Keeping the template in step

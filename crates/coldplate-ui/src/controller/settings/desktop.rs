@@ -1,4 +1,4 @@
-use coldplate_ipc::i18n::tr;
+use coldplate_ipc::i18n::{self, tr};
 use slint::ComponentHandle;
 
 use super::super::Controller;
@@ -103,6 +103,33 @@ impl Controller {
         self.save_ui();
         if let Some(window) = self.window.upgrade() {
             window.global::<crate::App>().set_tray_note("".into());
+        }
+    }
+
+    pub(in crate::controller) fn create_report(&mut self) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let result = std::env::current_exe().and_then(|path| {
+            let mut command = std::process::Command::new(path);
+            let dark = window.global::<crate::Theme>().get_dark();
+            command.args([
+                "--collect",
+                "--language",
+                i18n::language(),
+                "--design",
+                if dark { "dark" } else { "light" },
+            ]);
+            if window.global::<crate::App>().get_demo() {
+                command.arg("--demo");
+            }
+            command.spawn()
+        });
+        match result {
+            Ok(mut child) => {
+                std::thread::spawn(move || child.wait());
+            }
+            Err(_) => self.problem(&tr("Could not open the device collector.")),
         }
     }
 

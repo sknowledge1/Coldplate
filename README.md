@@ -149,7 +149,7 @@ flowchart LR
 The **device** runs the fan curves, even with Coldplate closed. Each
 second the **service** samples the device and PC sensors. It feeds in
 temperatures, runs automations and writes logs. The **window** uses the
-service. The standalone collector reads USB directly.
+service. The collector reads USB directly.
 
 Native Rust, drawn on the GPU with [Slint](https://slint.dev). Nothing is
 drawn while nothing changes (frame times:
@@ -159,7 +159,7 @@ drawn while nothing changes (frame times:
 
 - 🧪 **Try it** and tell us what works. Use `--demo --demo-quadros 2` for an OCTO and two QUADROs.
 - 🔌 **Share one device report** on [#68](https://github.com/sknowledge1/Coldplate/issues/68)
-  with the [Coldplate Device Collector](CONTRIBUTING.md#help-with-a-device).
+  via **Help → Create Device Report** or the [standalone collector](CONTRIBUTING.md#help-with-a-device).
   [Request a missing control](https://github.com/sknowledge1/Coldplate/issues/new?template=device-support.yml).
   Follow work on [several devices](https://github.com/sknowledge1/Coldplate/issues/224)
   and the [QUADRO](https://github.com/sknowledge1/Coldplate/issues/225).
