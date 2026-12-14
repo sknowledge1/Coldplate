@@ -98,6 +98,7 @@ impl Controller {
         serial: &str,
         query: u32,
         report: Result<String, String>,
+        previous: Option<String>,
     ) {
         let pending = self.quadro.pending.get(&query);
         let expected = match pending {
@@ -128,6 +129,14 @@ impl Controller {
         let written = pending.is_some();
         if let Some((device, Pending::Names(edit))) = self.quadro.pending.remove(&query) {
             self.quadro.previous_names.insert(device, edit);
+        } else if let Some(before) = previous
+            .and_then(|text| hex::decode(&text))
+            .and_then(|bytes| Names::from_report(&bytes).ok())
+        {
+            let after = names.clone();
+            self.quadro
+                .previous_names
+                .insert(target.clone(), Edit { before, after });
         }
         if self.quadro.target.as_ref() != Some(&target)
             || self.quadro.query != query
