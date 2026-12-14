@@ -8,10 +8,14 @@ use std::path::PathBuf;
 use coldplate_device::octo::Octo;
 use coldplate_ipc::folders::{self, Folders};
 use coldplate_ipc::is_pump;
-use coldplate_proto::octo::{Fan, NameSlot, Names, Settings};
+use coldplate_proto::octo::{
+    Fan, FanMode, NameSlot, Names, Setting, Settings, SoftwareSensorValue,
+};
 use serde::Deserialize;
 
 use crate::{APP_ID, CommandResult};
+
+const SOFTWARE_SOURCE_FIRST: i32 = 5;
 
 #[derive(Default, Deserialize)]
 struct EngineFile {
@@ -32,6 +36,43 @@ fn named(fan: Fan, names: &Names) -> String {
 fn loses_pump_name(fan: Fan, mark: Option<bool>, before: &Names, after: &Names) -> bool {
     let slot = NameSlot::Fan(fan);
     is_pump(mark, &before.get(slot)) && !is_pump(mark, &after.get(slot))
+}
+
+fn fed(settings: &Settings, values: &[Option<SoftwareSensorValue>]) -> Vec<Fan> {
+    Fan::all()
+        .filter(|&fan| {
+            settings
+                .get(Setting::Source(fan))
+                .checked_sub(SOFTWARE_SOURCE_FIRST)
+                .and_then(|index| usize::try_from(index).ok())
+                .and_then(|index| values.get(index))
+                .is_some_and(Option::is_some)
+                && !matches!(
+                    settings.mode(fan),
+                    FanMode::PowerPreset | FanMode::Follows(_)
+                )
+        })
+        .collect()
+}
+
+pub(crate) fn check_feed(
+    pumps: Option<&Pumps>,
+    serial: &str,
+    values: &[Option<SoftwareSensorValue>],
+    read: impl FnOnce() -> Result<(Settings, Names), Box<dyn Error>>,
+) -> CommandResult {
+    let Some(pumps) = pumps else {
+        return Ok(());
+    };
+    let (settings, names) = read().map_err(|error| {
+        format!(
+            "cannot read the OCTO's settings to learn which fans the values reach: {error}. \
+             Nothing was sent. Add --force to go on without"
+        )
+    })?;
+    pumps
+        .check(serial, &settings, &names, &fed(&settings, values))
+        .map_err(|error| format!("a supplied value reaches a pump's controller: {error}").into())
 }
 
 pub(crate) fn engine_files(skip: bool) -> Result<Vec<PathBuf>, Box<dyn Error>> {
@@ -409,6 +450,60 @@ pub(crate) mod tests {
         fs::remove_dir_all(&shared.root).unwrap();
         assert!(files().is_err());
         fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_feed_leaves_a_pumps_sensor_and_the_fans_it_follows_alone_without_force() {
+        let fan = |number| Fan::from_number(number).unwrap();
+        let mut settings = blank_settings();
+        let mut source = |number, mode, soft: usize| {
+            let setting = Setting::Source(fan(number));
+            settings.set_mode(fan(number), mode).unwrap();
+            let raw = setting.parse(&format!("soft{soft}")).unwrap();
+            settings.set(setting, raw).unwrap();
+        };
+        source(7, FanMode::Curve, 3);
+        source(1, FanMode::Curve, 2);
+        source(4, FanMode::PowerPreset, 6);
+        source(5, FanMode::Follows(fan(2)), 9);
+        source(6, FanMode::TargetTemperature, 9);
+        source(2, FanMode::TargetTemperature, 5);
+        source(8, FanMode::Follows(fan(5)), 4);
+        let pumps = pumps_from(&[
+            "[pump_outputs.\"12345-00042\"]\nfan4 = true\nfan7 = true\nfan8 = true\n",
+        ]);
+        let feed = |pumps: Option<&Pumps>, soft: &[usize]| {
+            let mut values = [None; coldplate_proto::octo::SoftwareSensor::COUNT];
+            for &number in soft {
+                values[number - 1] = Some(SoftwareSensorValue::Percent(5000));
+            }
+            check_feed(pumps, "12345-00042", &values, || {
+                Ok((settings.clone(), blank_names()))
+            })
+            .map_err(|error| error.to_string())
+        };
+
+        let own = feed(Some(&pumps), &[3]).unwrap_err();
+        assert!(own.contains("reaches a pump's controller"), "{own}");
+        assert!(own.contains("fan7 is marked as a pump"), "{own}");
+        assert!(own.contains("--force"), "{own}");
+        let chain = feed(Some(&pumps), &[5]).unwrap_err();
+        assert!(
+            chain.contains("fan2 gives its settings to the pump fan8"),
+            "{chain}"
+        );
+        feed(Some(&pumps), &[2, 4, 6, 9, 16]).unwrap();
+        feed(None, &[3, 5]).unwrap();
+        check_feed(None, "12345-00042", &[None; 16], || {
+            Err("the stand-in has no settings".into())
+        })
+        .unwrap();
+        let unread = check_feed(Some(&pumps), "12345-00042", &[None; 16], || {
+            Err("the stand-in has no settings".into())
+        })
+        .unwrap_err()
+        .to_string();
+        assert!(unread.contains("--force"), "{unread}");
     }
 
     #[test]

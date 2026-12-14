@@ -20,7 +20,7 @@ use coldplate_proto::octo::{
 use coldplate_proto::versions::{self, Look};
 
 use crate::before_write::{Keep, keep_before_write, warn_octo_if_aquaero_present};
-use crate::pumps::{Pumps, engine_files};
+use crate::pumps::{Pumps, check_feed, engine_files};
 use crate::recovery::check_direct_alarm;
 use crate::reports::{
     dump_warning, own_dump, preview_restore, refuse_foreign_bytes, save_file, unknown_bytes,
@@ -864,7 +864,12 @@ fn parse_feed_value(text: &str) -> Option<SoftwareSensorValue> {
     })
 }
 
-pub(crate) fn feed(entries: &[String], seconds: u32, watch_after: u32) -> CommandResult {
+pub(crate) fn feed(
+    entries: &[String],
+    seconds: u32,
+    watch_after: u32,
+    force: bool,
+) -> CommandResult {
     let mut values = [None; SoftwareSensor::COUNT];
     for entry in entries {
         let (key, value) = entry
@@ -881,7 +886,12 @@ pub(crate) fn feed(entries: &[String], seconds: u32, watch_after: u32) -> Comman
         );
     }
 
+    let skip = force || seconds == 0;
+    let pumps = Pumps::read(skip, &engine_files(skip)?)?;
     let (mut device, mut guard) = OctoGuard::open(Access::ReadOnly)?;
+    check_feed(pumps.as_ref(), guard.target.serial(), &values, || {
+        Ok((device.read_settings()?, device.read_names()?))
+    })?;
     let (bulk, _) = guard.bulk(&device)?;
     for second in 1..=seconds + watch_after {
         let sending = second <= seconds;

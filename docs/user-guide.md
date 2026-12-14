@@ -267,7 +267,7 @@ An unknown firmware can still allow reads.
 |---|---|
 | `status`, `get`, `diff`, `dump` | Follow the open OCTO by serial. If the service has none open, these commands can read a single connected OCTO directly. |
 | `set`, `name`, `restore` | Use the service when running, including restore previews. It saves changes and refuses `--no-save`. Otherwise writes are direct. Outside speed signal mode, immediate signal action needs `--alarm-now`. |
-| Pump marks | Unless given `--force`, `set`, `restore --apply` and `override` protect pumps and fans whose settings they use. The service marks unmarked outputs whose names contain “pump”. Direct renaming keeps that word unless forced. Verify marks if names were lost. |
+| Pump marks | Unless given `--force`, `set`, `restore --apply`, `override` and `feed` protect pumps and fans whose settings they use. The service marks unmarked outputs whose names contain “pump”. Direct renaming keeps that word unless forced. Verify marks if names were lost. |
 | Profiles | `set profile=2` changes only the number. Use **Profiles** to load stored settings. `profile` selects a global profile. Like `input` and `hotkey`, it needs the service and bypasses pump marks. |
 | `feed`, `override`, `info` | Require a single OCTO and the service stopped. Check fallback first. Overrides need firmware 1017 or later. |
 
