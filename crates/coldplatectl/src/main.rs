@@ -328,15 +328,6 @@ enum Command {
     )]
     Hotkey { name: String },
     #[command(
-        about = "List fan and pump speed scales or change one in the service. Reset forgets the highest sustained speed. No device setting changes"
-    )]
-    SpeedScale {
-        #[arg(help = "A speed ID from the list, for example octo/fan1/speed")]
-        id: Option<String>,
-        #[arg(value_enum, requires = "id")]
-        action: Option<through::ScaleAction>,
-    },
-    #[command(
         about = "Show which fans of the OCTO open in the service are taken for pumps, and why, or mark one as a pump, as not a pump, or remove its mark. Goes through the Coldplate service. No device setting changes",
         long_about = "Show which fans of the OCTO open in the service are taken for pumps, and why, or mark one as a pump, as not a pump, or remove its mark. Goes through the Coldplate service. No device setting changes\n\nset, restore --apply and override leave a pump, and the fans whose settings it uses, alone without --force. Automatic removes the mark, so the name decides. The service then marks a fan whose name contains \"pump\" as a pump again; only not-pump takes such a fan out. Taking protection away needs --confirm."
     )]
@@ -353,18 +344,11 @@ enum Command {
         confirm: bool,
     },
     #[command(
-        about = "Show OCTO screen lighting, set an area, or start or stop screen sharing through the service"
+        about = "Show OCTO screen lighting, or start or stop screen sharing through the service"
     )]
     Screen {
         #[command(subcommand)]
         action: Option<through::ScreenAction>,
-    },
-    #[command(
-        about = "Print the sound inputs of each OCTO LED controller or choose them. For example, led1=left led1.2=right sets the first two inputs. A source is none, both, left, right or filterN, N being the ID of a filter of the audio analysis. Goes through the Coldplate service"
-    )]
-    Sound {
-        #[arg(value_name = "ledN[.M]=SOURCE")]
-        sources: Vec<String>,
     },
     #[command(
         about = "Print the values the Coldplate service has: one line each with ID, value and unit, \"-\" for a value it cannot read"
@@ -519,7 +503,7 @@ enum Command {
     },
     #[command(
         name = "homeassistant",
-        about = "Switch the read-only Home Assistant API on or off and print what pairing needs. Goes through the Coldplate service"
+        about = "Show the Home Assistant API's state or put an input back at its startup value. Goes through the Coldplate service"
     )]
     HomeAssistant {
         #[command(subcommand)]
@@ -685,14 +669,12 @@ fn main() -> ExitCode {
         Command::Profile { number } => through::profile(number),
         Command::Input { input } => through::input(&input),
         Command::Hotkey { name } => through::hotkey(&name),
-        Command::SpeedScale { id, action } => through::speed_scale(id.as_deref(), action),
         Command::PumpMark {
             fan,
             choice,
             confirm,
         } => pump_marks::run(fan, choice, confirm),
         Command::Screen { action } => through::screen(action),
-        Command::Sound { sources } => through::sound(&sources),
         Command::Values {
             filter,
             json,
@@ -771,9 +753,6 @@ fn writes(command: &Command) -> bool {
             confirm: true,
         }
         | Command::Profile { number: Some(_) }
-        | Command::SpeedScale {
-            action: Some(_), ..
-        }
         | Command::PumpMark {
             choice: Some(_), ..
         }
@@ -783,15 +762,10 @@ fn writes(command: &Command) -> bool {
         | Command::Hotkey { .. } => true,
         Command::Input { input } => input.contains('='),
         Command::Screen { action } => action.is_some(),
-        Command::Sound { sources } => !sources.is_empty(),
         Command::Quadro { command, .. } => matches!(
             command,
             quadro::Command::Set { .. }
                 | quadro::Command::Feed { apply: true, .. }
-                | quadro::Command::SingleColour { apply: true, .. }
-                | quadro::Command::DuplicateSingleColour { apply: true, .. }
-                | quadro::Command::DuplicateEffect { apply: true, .. }
-                | quadro::Command::RemoveEffect { apply: true, .. }
                 | quadro::Command::Curve { apply: true, .. }
                 | quadro::Command::Name { .. }
                 | quadro::Command::Restore { apply: true, .. }
@@ -813,36 +787,7 @@ fn writes(command: &Command) -> bool {
                 | farbwerk360::Command::RemoveController { apply: true, .. }
                 | farbwerk360::Command::Restore { apply: true, .. }
         ),
-        Command::Aquaero { command } => {
-            matches!(
-                command,
-                aquaero::Command::Set { .. }
-                    | aquaero::Command::AssignPreset { apply: Some(_), .. }
-                    | aquaero::Command::AssignSharedPreset { apply: Some(_), .. }
-                    | aquaero::Command::Preset { apply: Some(_), .. }
-                    | aquaero::Command::SharedPreset { apply: Some(_), .. }
-                    | aquaero::Command::Target { apply: Some(_), .. }
-                    | aquaero::Command::SharedTarget { apply: Some(_), .. }
-                    | aquaero::Command::SharedPoint { apply: Some(_), .. }
-                    | aquaero::Command::SharedPointTemperature { apply: Some(_), .. }
-                    | aquaero::Command::Point { apply: Some(_), .. }
-                    | aquaero::Command::PointTemperature { apply: Some(_), .. }
-            )
-        }
-        Command::D5Next { command, .. } => {
-            matches!(
-                command,
-                d5next::Command::Calibrate { apply: Some(_), .. }
-                    | d5next::Command::AlarmLimit { apply: Some(_), .. }
-                    | d5next::Command::Fan { apply: Some(_), .. }
-                    | d5next::Command::Lighting { apply: Some(_), .. }
-                    | d5next::Command::Restore { apply: Some(_), .. }
-            )
-        }
-        Command::Leakshield {
-            command: leakshield::Command::Live { apply, .. },
-            ..
-        } => *apply,
+        Command::Aquaero { command } => matches!(command, aquaero::Command::Set { .. }),
         #[cfg(feature = "bench")]
         Command::Leakshield {
             command: leakshield::Command::Feed(_),
@@ -850,10 +795,7 @@ fn writes(command: &Command) -> bool {
         } => true,
         #[cfg(feature = "bench")]
         Command::Feed { .. } => true,
-        Command::HomeAssistant { command } => !matches!(
-            command,
-            homeassistant::Command::Status | homeassistant::Command::Pairing
-        ),
+        Command::HomeAssistant { command } => !matches!(command, homeassistant::Command::Status),
         _ => false,
     }
 }
@@ -894,11 +836,7 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
     let writing = writes(command);
     let heard = match command {
         Command::Quadro { command, .. } => match command {
-            quadro::Command::Feed { .. }
-            | quadro::Command::SingleColour { .. }
-            | quadro::Command::DuplicateSingleColour { .. }
-            | quadro::Command::DuplicateEffect { .. }
-            | quadro::Command::RemoveEffect { .. } => return None,
+            quadro::Command::Feed { .. } => return None,
             quadro::Command::Get { .. }
             | quadro::Command::Dump { .. }
             | quadro::Command::Curve { apply: false, .. }
@@ -985,50 +923,6 @@ struct Lifted {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn preset_assignment_power_and_target_writes_require_fan_confirmation_through_the_service() {
-        for (command, change) in [
-            ("assign-preset", "4 32"),
-            ("assign-preset", "1 previous"),
-            ("preset", "32 61.25"),
-            ("preset", "32 previous"),
-            ("target", "8 35.25"),
-            ("target", "8 previous"),
-        ] {
-            let line = format!("coldplatectl aquaero {command} --serial 12345-00042 {change}");
-            let parse =
-                |flags: &str| Cli::try_parse_from(format!("{line} {flags}").split_whitespace());
-            let preview = parse("").unwrap();
-            assert!(!writes(&preview.command));
-            assert!(heard_for(&preview.command).is_none());
-            assert!(parse("--apply 12345678").is_err());
-            assert!(parse("--confirm-fan").is_err());
-            let apply = parse("--apply 12345678 --confirm-fan").unwrap();
-            assert!(writes(&apply.command));
-            assert!(heard_for(&apply.command).is_none());
-        }
-    }
-
-    #[test]
-    fn moving_a_fan_between_groups_requires_a_review_and_group_confirmation() {
-        for preset in ["1", "previous"] {
-            let line = format!(
-                "coldplatectl aquaero assign-shared-preset --serial 12345-00042 4 {preset}"
-            );
-            let parse =
-                |flags: &str| Cli::try_parse_from(format!("{line} {flags}").split_whitespace());
-            let preview = parse("").unwrap();
-            assert!(!writes(&preview.command));
-            assert!(heard_for(&preview.command).is_none());
-            assert!(parse("--apply 12345678").is_err());
-            assert!(parse("--confirm-fans").is_err());
-            assert!(parse("--apply 12345678 --confirm-fan").is_err());
-            let apply = parse("--apply 12345678 --confirm-fans").unwrap();
-            assert!(writes(&apply.command));
-            assert!(heard_for(&apply.command).is_none());
-        }
-    }
 
     #[test]
     fn direct_aquaero_changes_are_writes_without_a_separate_device_lookup() {

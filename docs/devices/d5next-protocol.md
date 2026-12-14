@@ -72,12 +72,12 @@ Coldplate verifies the [OCTO checksum](octo-protocol.md#checksum), CRC-16/USB ov
 
 Only these fields and the checksum change.
 
-| Command | Writable bytes and limits |
+| Edit | Writable bytes and limits |
 |---|---|
-| `calibrate` | `0x2D..2E`, ±15 °C |
-| `alarm-limit` | `0x324..325`. Coldplate allows new limits of 5..50 °C. The [D5 NEXT manual](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/D5_NEXT_english.pdf) §21.1 rates coolant at 0..50 °C. Firmware limits are unknown. `previous` and `original` restore 5..100 °C from this serial's and firmware's undo files only. A stored limit outside 5..100 °C blocks changes. Always require a clear alarm word and coolant below the active limit. Before writing and before saving, require at least 2 °C below the proposed limit. Raising above 50 °C needs coolant at most 48 °C. `0x320` stays. |
-| `fan` | `0x30..35` limits and fallback, `0x41..43` mode and preset (powers 0..100%), `0x46..47` target, `0x54..95` startup and curve. Check active mode before and after, increasing active curve temperatures and QUADRO limits −50..150 °C. |
-| `lighting` | `0xED` brightness 0..255, `0xEF` bit 1, `0x297` effects 1–5, 7–12, 14, 15, 19, `0x2C2..2C4` hue 0..1535 and saturation 0..255. Unknown hue or effect locks both colour and effect only. |
+| Calibration | `0x2D..2E`, ±15 °C |
+| Alarm limit | `0x324..325`. Coldplate allows new limits of 5..50 °C. The [D5 NEXT manual](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/D5_NEXT_english.pdf) §21.1 rates coolant at 0..50 °C. Firmware limits are unknown. Previous and original values restore 5..100 °C from this serial's and firmware's undo files only. A stored limit outside 5..100 °C blocks changes. Always require a clear alarm word and coolant below the active limit. Before writing and before saving, require at least 2 °C below the proposed limit. Raising above 50 °C needs coolant at most 48 °C. `0x320` stays. |
+| Fan | `0x30..35` limits and fallback, `0x41..43` mode and preset (powers 0..100%), `0x46..47` target, `0x54..95` startup and curve. Check active mode before and after, increasing active curve temperatures and QUADRO limits −50..150 °C. |
+| Lighting | `0xED` brightness 0..255, `0xEF` bit 1, `0x297` effects 1–5, 7–12, 14, 15, 19, `0x2C2..2C4` hue 0..1535 and saturation 0..255. Unknown hue or effect locks both colour and effect only. |
 
 Page restore takes only listed fields from Coldplate backups.
 Target and curve need the same fan source. Keep all other pump bytes.
