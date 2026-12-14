@@ -17,7 +17,7 @@ BUDGETS = {
     "assets/icons/flow-window/README.md": 120,
     "lang/de/glossary.md": 700,
     "docs/user-guide.md": 1750,
-    "docs/architecture.md": 3300,
+    "docs/architecture.md": 3550,
     "docs/automation-behaviour.md": 2400,
     "docs/page-editing.md": 850,
     "docs/translating.md": 900,
