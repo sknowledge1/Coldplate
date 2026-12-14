@@ -70,13 +70,14 @@ if [[ "$1" == --save-deps ]] || needs_cargo_slot "$@"; then
         directory="$(dirname "$common")/internal_use/locks"
         if [[ -d "$directory" ]]; then locks=$directory; fi
     fi
+    slots=(python3 -B "$root/tools/cargo-slots.py")
     cache="$locks/cargo-cache"
     if [[ "$1" == --save-deps ]]; then
         if [[ -z "$locks" || ! -d "$locks" || $# -ne 1 ]]; then
             echo "tools/dev: --save-deps needs shared Cargo slots and no arguments" >&2
             exit 2
         fi
-        exec python3 "$root/tools/cargo-slots.py" --save-deps "$root" "$cache"
+        exec "${slots[@]}" --save-deps "$root" "$cache"
     fi
     if [[ ${COLDPLATE_CARGO_LEAN:-0} == 1 ]]; then
         export CARGO_PROFILE_DEV_DEBUG=${CARGO_PROFILE_DEV_DEBUG:-0}
@@ -85,9 +86,9 @@ if [[ "$1" == --save-deps ]] || needs_cargo_slot "$@"; then
         if [[ ! -e "$root/target" && -f "$cache/lock" && ${COLDPLATE_CARGO_SEED:-1} == 1 && -z ${CARGO_TARGET_DIR:-} &&
               "$1" == cargo && ${2:-} =~ ^(build|test|clippy|check|run)$ && " $* " != *" --release "* &&
               " $* " != *" --target-dir"* && " $* " != *" --profile"* ]]; then
-            python3 "$root/tools/cargo-slots.py" --seed "$root" "$cache"
+            "${slots[@]}" --seed "$root" "$cache"
         fi
-        take_cargo_slot=(python3 "$root/tools/cargo-slots.py" "$locks")
+        take_cargo_slot=("${slots[@]}" "$locks")
     fi
 fi
 
