@@ -16469,6 +16469,11 @@ msgstr ""
 msgid "Write the value"
 msgstr ""
 
+#. coldplatectl writes the settings itself. restore is the command name.
+#: crates/coldplatectl/src/farbwerk360.rs
+msgid "Writing directly. The window cannot undo this change. To undo, preview restore with the copy kept before writing."
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Writing to a QUADRO has not yet been tested on real hardware. Coldplate keeps a copy before writing. Check for other fan control programs first."
 msgstr ""
