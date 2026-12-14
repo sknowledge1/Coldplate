@@ -1,0 +1,127 @@
+import { InputSpec } from "controller-editors.slint";
+import { FanConfig } from "state.slint";
+import { NumberField, Slider, Units } from "widgets.slint";
+import { Note } from "device-readings.slint";
+
+global ControllerSpecs {
+    public pure function power(key: string) -> InputSpec {
+        return { key: key, unit: "%", low: 0, high: 10000, scale: 100, decimals: 2, step: 100 };
+    }
+}
+
+export component ControllerInput inherits NumberField {
+    in property <InputSpec> spec;
+    minimum: root.spec.low;
+    maximum: root.spec.high;
+    unit: root.spec.unit;
+    scale: root.spec.scale;
+    decimals: root.spec.decimals;
+    step: root.spec.step;
+    refuse-outside: true;
+}
+
+export component FanValue inherits HorizontalLayout {
+    callback changed-value(string, int);
+    in property <int> session;
+    in property <string> label;
+    in property <string> key;
+    in property <int> value;
+    in property <bool> temperature;
+    in property <int> slot;
+    in property <length> field-width: 82px;
+    in property <bool> show-unit: true;
+    in property <InputSpec> spec: root.temperature ? {
+        key: root.key, unit: Units.temperature-unit,
+        low: Units.temperature(-5000), high: Units.temperature(15000),
+        decimals: 2, scale: 100, step: 100,
+    } : ControllerSpecs.power(root.key);
+
+    spacing: 6px;
+    alignment: start;
+    Note { text: root.label; }
+    ControllerInput {
+        width: root.field-width;
+        scope: root.session + root.slot;
+        label: root.label;
+        spec: root.spec;
+        value: root.temperature ? Units.temperature(root.value) : root.value;
+        edited(value) => {
+            root.changed-value(root.spec.key, root.temperature ? Units.celsius(value) : value);
+        }
+    }
+    if root.show-unit: Note { text: root.spec.unit; }
+}
+
+export component PidGains inherits HorizontalLayout {
+    in property <int> session;
+    in property <FanConfig> fan;
+    in property <InputSpec> p;
+    in property <InputSpec> i;
+    in property <InputSpec> d;
+    in property <bool> short-labels;
+    callback edited(string, int);
+
+    alignment: start;
+    spacing: root.short-labels ? 20px : 10px;
+    for gain[index] in [root.p, root.i, root.d]: FanValue {
+        session: root.session;
+        spec: gain;
+        field-width: root.short-labels ? 82px : 60px;
+        show-unit: root.short-labels;
+        spacing: root.short-labels ? 6px : 10px;
+        label: root.short-labels
+            ? [@tr("P"), @tr("I"), @tr("D")][index]
+            : [@tr("Factor P"), @tr("Factor I"), @tr("Factor D")][index];
+        value: [root.fan.p, root.fan.i, root.fan.d][index];
+        changed-value(field, value) => { root.edited(field, value); }
+    }
+}
+
+export component PowerLimits inherits HorizontalLayout {
+    in property <int> session;
+    in property <FanConfig> fan;
+    in property <InputSpec> minimum: ControllerSpecs.power("minimum-power");
+    in property <InputSpec> maximum: ControllerSpecs.power("maximum-power");
+    in property <InputSpec> fallback: ControllerSpecs.power("fallback-power");
+    callback edited(string, int);
+
+    alignment: start;
+    spacing: 20px;
+    for limit[index] in [root.minimum, root.maximum, root.fallback]: FanValue {
+        session: root.session;
+        spec: limit;
+        label: [@tr("Minimum"), @tr("Maximum"), @tr("Fallback")][index];
+        value: [root.fan.min-power, root.fan.max-power, root.fan.fallback][index];
+        changed-value(field, value) => { root.edited(field, value); }
+    }
+}
+
+export component PowerSlider inherits Slider {
+    in property <InputSpec> spec;
+    label: @tr("Output power");
+    minimum: root.spec.low;
+    maximum: root.spec.high;
+    step: root.spec.step;
+    value-text: "\{(root.value / root.spec.scale).to-fixed(root.spec.decimals)} %";
+}
+
+export component PowerPreset inherits HorizontalLayout {
+    in property <int> session;
+    in property <int> value;
+    in property <InputSpec> spec: ControllerSpecs.power("power");
+    callback edited(string, int);
+
+    spacing: 16px;
+    FanValue {
+        session: root.session;
+        label: @tr("Output power");
+        spec: root.spec;
+        value: root.value;
+        changed-value(field, value) => { root.edited(field, value); }
+    }
+    PowerSlider {
+        spec: root.spec;
+        value: root.value;
+        edited(value) => { root.edited(root.spec.key, value); }
+    }
+}

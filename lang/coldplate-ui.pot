@@ -788,7 +788,7 @@ msgstr ""
 
 #. the name of a sound
 #: crates/coldplate-ui/src/controller/play.rs
-#: crates/coldplate-ui/ui/highflow.slint
+#: crates/coldplate-ui/ui/workflow-alarms.slint
 msgid "Alarm"
 msgstr ""
 
@@ -816,7 +816,7 @@ msgstr ""
 msgid "Alarm enable mask"
 msgstr ""
 
-#: crates/coldplate-ui/ui/highflow.slint
+#: crates/coldplate-ui/ui/workflow-alarms.slint
 msgid "Alarm flag"
 msgstr ""
 
@@ -889,7 +889,7 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 #: crates/coldplate-ui/ui/d5next-lighting.slint
-#: crates/coldplate-ui/ui/quadro-lighting.slint
+#: crates/coldplate-ui/ui/highflow.slint
 msgid "All LEDs"
 msgstr ""
 
@@ -1205,9 +1205,7 @@ msgstr ""
 msgid "Apply Temperature"
 msgstr ""
 
-#: crates/coldplate-ui/ui/farbwerk.slint
-#: crates/coldplate-ui/ui/highflow.slint
-#: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/workflow-actions.slint
 msgid "Apply and Save"
 msgstr ""
 
@@ -1454,7 +1452,7 @@ msgstr ""
 
 #. the name a backup of the settings is given unless the user gives another
 #. label; the name and the description of a backup of the settings follow
-#: crates/coldplate-ui/ui/system-page.slint
+#: crates/coldplate-ui/ui/workflow-backups.slint
 msgctxt "backup"
 msgid "Backup"
 msgstr ""
@@ -1691,8 +1689,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/ui/d5next-lighting.slint
-#: crates/coldplate-ui/ui/quadro-lighting.slint
-#: crates/coldplate-ui/ui/rgbpx-page.slint
+#: crates/coldplate-ui/ui/workflow-lighting.slint
 msgid "Brightness"
 msgstr ""
 
@@ -1731,7 +1728,7 @@ msgstr ""
 msgid "Brought back the settings as a newer Coldplate left them. The ones used since are kept in {0}, unchanged."
 msgstr ""
 
-#: crates/coldplate-ui/ui/quadro-lighting.slint
+#: crates/coldplate-ui/ui/highflow.slint
 msgid "Built-in · 10 LEDs"
 msgstr ""
 
@@ -1800,12 +1797,11 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
-#: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/aquastream-xt.slint
 #: crates/coldplate-ui/ui/d5next.slint
-#: crates/coldplate-ui/ui/highflow.slint
-#: crates/coldplate-ui/ui/profiles-page.slint
-#: crates/coldplate-ui/ui/system-page.slint
+#: crates/coldplate-ui/ui/workflow-actions.slint
+#: crates/coldplate-ui/ui/workflow-backups.slint
+#: crates/coldplate-ui/ui/workflow-profiles.slint
 msgid "Cancel"
 msgstr ""
 
@@ -2109,7 +2105,7 @@ msgstr ""
 
 #. below the buttons that choose one of the device's four profiles
 #: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/ui/profiles-page.slint
+#: crates/coldplate-ui/ui/workflow-profiles.slint
 msgid "Changes to the device's settings are also stored in the active profile."
 msgstr ""
 
@@ -2352,7 +2348,7 @@ msgid "Choose Backup…"
 msgstr ""
 
 #. a button: goes on to choose the file the settings are exported to
-#: crates/coldplate-ui/ui/system-page.slint
+#: crates/coldplate-ui/ui/workflow-backups.slint
 msgid "Choose File…"
 msgstr ""
 
@@ -2965,7 +2961,7 @@ msgstr ""
 msgid "Coldplate does not recognise this controller layout. Nothing can be changed here."
 msgstr ""
 
-#: crates/coldplate-ui/ui/system-page.slint
+#: crates/coldplate-ui/ui/workflow-backups.slint
 msgid "Coldplate does not reset devices to factory defaults."
 msgstr ""
 
@@ -3558,13 +3554,13 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/aquaero.slint
-#: crates/coldplate-ui/ui/d5next-pump.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Controller"
 msgstr ""
 
-#: crates/coldplate-ui/ui/d5next-pump.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Controller Curve"
 msgstr ""
@@ -3725,8 +3721,7 @@ msgstr ""
 msgid "Copy Report and Open GitHub"
 msgstr ""
 
-#: crates/coldplate-ui/ui/farbwerk.slint
-#: crates/coldplate-ui/ui/quadro-lighting.slint
+#: crates/coldplate-ui/ui/workflow-lighting.slint
 msgid "Copy effect from"
 msgstr ""
 
@@ -3744,7 +3739,7 @@ msgstr ""
 msgid "Copy the Pairing String"
 msgstr ""
 
-#: crates/coldplate-ui/ui/quadro-lighting.slint
+#: crates/coldplate-ui/ui/highflow.slint
 msgid "Copy the effect and its data source. Keep this controller’s name and LEDs."
 msgstr ""
 
@@ -3930,12 +3925,12 @@ msgid "Create Report"
 msgstr ""
 
 #. label; when a backup of the settings was made follows
-#: crates/coldplate-ui/ui/system-page.slint
+#: crates/coldplate-ui/ui/workflow-backups.slint
 msgid "Created on"
 msgstr ""
 
 #. label; the program and its version that made a backup file follow
-#: crates/coldplate-ui/ui/system-page.slint
+#: crates/coldplate-ui/ui/workflow-backups.slint
 msgid "Created with"
 msgstr ""
 
@@ -3981,7 +3976,7 @@ msgid "Current pressure"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
-#: crates/coldplate-ui/ui/d5next-pump.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Curve"
@@ -4041,7 +4036,7 @@ msgid "Custom rate"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
-#: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/controller-controls.slint
 msgid "D"
 msgstr ""
 
@@ -4259,7 +4254,7 @@ msgid "Describe My Device"
 msgstr ""
 
 #. label of a field: what the user writes about a backup of the settings
-#: crates/coldplate-ui/ui/system-page.slint
+#: crates/coldplate-ui/ui/workflow-backups.slint
 msgid "Description"
 msgstr ""
 
@@ -4286,7 +4281,7 @@ msgstr ""
 msgid "Device Information"
 msgstr ""
 
-#: crates/coldplate-ui/ui/system-page.slint
+#: crates/coldplate-ui/ui/workflow-backups.slint
 msgid "Device Settings"
 msgstr ""
 
@@ -4337,13 +4332,9 @@ msgid "Direction"
 msgstr ""
 
 #: collect_devices/source/collector.slint
-#: crates/coldplate-ui/ui/d5next-lighting.slint
-#: crates/coldplate-ui/ui/d5next-pump.slint
-#: crates/coldplate-ui/ui/d5next.slint
-#: crates/coldplate-ui/ui/farbwerk.slint
-#: crates/coldplate-ui/ui/highflow.slint
-#: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
+#: crates/coldplate-ui/ui/workflow-actions.slint
 msgid "Discard"
 msgstr ""
 
@@ -4474,7 +4465,7 @@ msgstr ""
 msgid "Drag the bar along a strip or to another output. The arrow keys also move it."
 msgstr ""
 
-#: crates/coldplate-ui/ui/quadro-lighting.slint
+#: crates/coldplate-ui/ui/workflow-lighting.slint
 msgid "Drag the bar to move it or either handle to resize it."
 msgstr ""
 
@@ -4707,7 +4698,7 @@ msgid "Empty slot"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
-#: crates/coldplate-ui/ui/quadro-lighting.slint
+#: crates/coldplate-ui/ui/highflow.slint
 msgid "Enable LEDs"
 msgstr ""
 
@@ -4928,12 +4919,12 @@ msgid "Export Selected…"
 msgstr ""
 
 #. heading of the part of the page that asks what an exported file of settings is called
-#: crates/coldplate-ui/ui/system-page.slint
+#: crates/coldplate-ui/ui/workflow-backups.slint
 msgid "Export Settings"
 msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
-#: crates/coldplate-ui/ui/system-page.slint
+#: crates/coldplate-ui/ui/workflow-backups.slint
 msgid "Export Settings to File"
 msgstr ""
 
@@ -5012,7 +5003,7 @@ msgstr ""
 msgid "External Temperature"
 msgstr ""
 
-#: crates/coldplate-ui/ui/quadro-lighting.slint
+#: crates/coldplate-ui/ui/highflow.slint
 msgid "External strip · 90 LEDs"
 msgstr ""
 
@@ -5044,17 +5035,17 @@ msgid "External temperature offset (°C)"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-controls.slint
 msgid "Factor D"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-controls.slint
 msgid "Factor I"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-controls.slint
 msgid "Factor P"
 msgstr ""
 
@@ -5088,15 +5079,14 @@ msgid "Fall per second"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
-#: crates/coldplate-ui/ui/d5next-pump.slint
-#: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/controller-controls.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Fallback"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/d5next/control.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
-#: crates/coldplate-ui/ui/d5next-pump.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Fallback power"
 msgstr ""
@@ -5223,8 +5213,8 @@ msgstr ""
 
 #. a screen reader's name for the chart of a fan curve
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/fans-page.slint
-#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Fan curve: controller output over the temperature of the source"
 msgstr ""
 
@@ -5542,6 +5532,7 @@ msgstr ""
 #. label of the LEAKSHIELD's firmware version
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/system-page.slint
+#: crates/coldplate-ui/ui/workflow-backups.slint
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Firmware"
 msgstr ""
@@ -5786,7 +5777,7 @@ msgid "For these bytes, --apply needs --unknown-bytes too."
 msgstr ""
 
 #. a button beside an alarm raised earlier: switch it off for a moment so the device forgets the mark
-#: crates/coldplate-ui/ui/alarms-page.slint
+#: crates/coldplate-ui/ui/workflow-alarms.slint
 msgid "Forget"
 msgstr ""
 
@@ -6341,7 +6332,7 @@ msgid "Hysteresis, K"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
-#: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/controller-controls.slint
 msgid "I"
 msgstr ""
 
@@ -6494,17 +6485,17 @@ msgid "Image"
 msgstr ""
 
 #. a button: writes the backup although it acts on the device's signal output at once, and may give fans less power
-#: crates/coldplate-ui/ui/system-page.slint
+#: crates/coldplate-ui/ui/workflow-backups.slint
 msgid "Import Anyway"
 msgstr ""
 
 #. a button: writes the settings of the backup file shown to the device
-#: crates/coldplate-ui/ui/system-page.slint
+#: crates/coldplate-ui/ui/workflow-backups.slint
 msgid "Import Data"
 msgstr ""
 
 #. heading of the part of the page that shows a backup file before it is imported
-#: crates/coldplate-ui/ui/system-page.slint
+#: crates/coldplate-ui/ui/workflow-backups.slint
 msgid "Import Device Data"
 msgstr ""
 
@@ -6529,7 +6520,7 @@ msgid "Import Page…"
 msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
-#: crates/coldplate-ui/ui/system-page.slint
+#: crates/coldplate-ui/ui/workflow-backups.slint
 msgid "Import Settings From File"
 msgstr ""
 
@@ -6538,7 +6529,7 @@ msgid "Import Virtual Sensor"
 msgstr ""
 
 #. a button: writes the backup although it gives fans less power
-#: crates/coldplate-ui/ui/system-page.slint
+#: crates/coldplate-ui/ui/workflow-backups.slint
 msgid "Import With Less Power"
 msgstr ""
 
@@ -7000,8 +6991,8 @@ msgstr ""
 
 #. a screen reader's name for the strip on which the LED controllers are placed
 #: crates/coldplate-ui/ui/farbwerk.slint
-#: crates/coldplate-ui/ui/quadro-lighting.slint
 #: crates/coldplate-ui/ui/rgbpx-page.slint
+#: crates/coldplate-ui/ui/workflow-lighting.slint
 msgid "LED Controllers"
 msgstr ""
 
@@ -7094,7 +7085,7 @@ msgstr ""
 msgid "LED output"
 msgstr ""
 
-#: crates/coldplate-ui/ui/quadro-lighting.slint
+#: crates/coldplate-ui/ui/highflow.slint
 msgid "LED ranges can overlap on the same strip. Review and save changes before leaving RGBpx."
 msgstr ""
 
@@ -7107,13 +7098,13 @@ msgstr ""
 msgid "LED {0}"
 msgstr ""
 
-#: crates/coldplate-ui/ui/quadro-lighting.slint
+#: crates/coldplate-ui/ui/workflow-lighting.slint
 msgid "LED {}"
 msgstr ""
 
 #: crates/coldplate-ipc/src/farbwerk.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
-#: crates/coldplate-ui/ui/quadro-lighting.slint
+#: crates/coldplate-ui/ui/workflow-lighting.slint
 msgid "LEDs {0}–{1}"
 msgstr ""
 
@@ -7138,7 +7129,7 @@ msgstr ""
 msgid "Last heard"
 msgstr ""
 
-#: crates/coldplate-ui/ui/highflow.slint
+#: crates/coldplate-ui/ui/workflow-alarms.slint
 msgid "Last reading"
 msgstr ""
 
@@ -7148,7 +7139,7 @@ msgstr ""
 
 #. label; when the device's settings were last saved into this profile follows. Not an update of software
 #: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/ui/profiles-page.slint
+#: crates/coldplate-ui/ui/workflow-profiles.slint
 msgid "Last update"
 msgstr ""
 
@@ -7203,8 +7194,8 @@ msgid "Left and Right move one LED. Up and Down change output."
 msgstr ""
 
 #. read out for an LED controller on the strip
-#: crates/coldplate-ui/ui/quadro-lighting.slint
 #: crates/coldplate-ui/ui/rgbpx-page.slint
+#: crates/coldplate-ui/ui/workflow-lighting.slint
 msgid "Left and right arrow move it, with Shift they change its length."
 msgstr ""
 
@@ -7289,7 +7280,7 @@ msgstr ""
 msgid "Lighting shares a settings report with the pump and fan. Stop other programs that change this pump. Check cooling after saving."
 msgstr ""
 
-#: crates/coldplate-ui/ui/highflow.slint
+#: crates/coldplate-ui/ui/workflow-alarms.slint
 msgid "Limit"
 msgstr ""
 
@@ -7371,7 +7362,7 @@ msgstr ""
 msgid "Live input"
 msgstr ""
 
-#: crates/coldplate-ui/ui/d5next-pump.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Live output"
 msgstr ""
@@ -7390,7 +7381,7 @@ msgstr ""
 msgid "Live readings · {0} · {1} · {2} · {3} · {4}"
 msgstr ""
 
-#: crates/coldplate-ui/ui/d5next-pump.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Live speed"
 msgstr ""
@@ -7752,17 +7743,15 @@ msgstr ""
 #: crates/coldplate-ipc/src/graph/kind.rs
 #: crates/coldplate-ui/src/controller/data.rs
 #: crates/coldplate-ui/src/controller/play.rs
-#: crates/coldplate-ui/ui/d5next-pump.slint
-#: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/controller-controls.slint
 #: crates/coldplate-ui/ui/leakshield.slint
-#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Maximum"
 msgstr ""
 
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
 #: crates/coldplate-ui/src/controller/d5next/control.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
-#: crates/coldplate-ui/ui/d5next-pump.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Maximum power"
@@ -7902,10 +7891,8 @@ msgstr ""
 #: crates/coldplate-ipc/src/graph/kind.rs
 #: crates/coldplate-ui/src/controller/data.rs
 #: crates/coldplate-ui/src/controller/play.rs
-#: crates/coldplate-ui/ui/d5next-pump.slint
-#: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/controller-controls.slint
 #: crates/coldplate-ui/ui/leakshield.slint
-#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Minimum"
 msgstr ""
 
@@ -7916,7 +7903,7 @@ msgstr ""
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
 #: crates/coldplate-ui/src/controller/d5next/control.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
-#: crates/coldplate-ui/ui/d5next-pump.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Minimum power"
 msgstr ""
@@ -7965,8 +7952,7 @@ msgstr ""
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
 #: crates/coldplate-ui/src/controller/play.rs
 #: crates/coldplate-ui/ui/app-pages.slint
-#: crates/coldplate-ui/ui/d5next-pump.slint
-#: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Mode"
 msgstr ""
@@ -8077,13 +8063,13 @@ msgstr ""
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/log-pages.slint
 #: crates/coldplate-ui/ui/overview-page.slint
-#: crates/coldplate-ui/ui/profiles-page.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
+#: crates/coldplate-ui/ui/workflow-profiles.slint
 msgid "Name"
 msgstr ""
 
 #. label of a field: the name a backup of the settings is given
-#: crates/coldplate-ui/ui/system-page.slint
+#: crates/coldplate-ui/ui/workflow-backups.slint
 msgctxt "backup"
 msgid "Name"
 msgstr ""
@@ -9248,9 +9234,7 @@ msgstr ""
 msgid "Or something that shows no value:"
 msgstr ""
 
-#: crates/coldplate-ui/ui/d5next-lighting.slint
-#: crates/coldplate-ui/ui/d5next-pump.slint
-#: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 msgid "Original Settings"
 msgstr ""
 
@@ -9300,11 +9284,9 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/aquaero.slint
-#: crates/coldplate-ui/ui/d5next-pump.slint
-#: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/device-readings.slint
 #: crates/coldplate-ui/ui/fans-page.slint
-#: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "Output"
 msgstr ""
@@ -9443,8 +9425,7 @@ msgid "Output offset in %"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/ui/d5next-pump.slint
-#: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/controller-controls.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Output power"
@@ -9559,7 +9540,7 @@ msgid "Own unit"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
-#: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/controller-controls.slint
 msgid "P"
 msgstr ""
 
@@ -9770,10 +9751,8 @@ msgid "Play a sound"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
-#: crates/coldplate-ui/ui/d5next-pump.slint
-#: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/highflow.slint
-#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Point"
 msgstr ""
 
@@ -9948,7 +9927,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/d5next/control.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
-#: crates/coldplate-ui/ui/d5next-pump.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -10062,7 +10041,6 @@ msgid "Pressure vs. limits (calculated)"
 msgstr ""
 
 #: crates/coldplate-ui/ui/device-backups.slint
-#: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Preview Backup…"
 msgstr ""
 
@@ -10070,8 +10048,7 @@ msgstr ""
 msgid "Preview Changes"
 msgstr ""
 
-#: crates/coldplate-ui/ui/farbwerk.slint
-#: crates/coldplate-ui/ui/quadro-lighting.slint
+#: crates/coldplate-ui/ui/workflow-lighting.slint
 msgid "Preview Copy"
 msgstr ""
 
@@ -10129,9 +10106,7 @@ msgstr ""
 msgid "Previous Point"
 msgstr ""
 
-#: crates/coldplate-ui/ui/d5next-lighting.slint
-#: crates/coldplate-ui/ui/d5next-pump.slint
-#: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 msgid "Previous Settings"
 msgstr ""
 
@@ -10166,7 +10141,7 @@ msgid "Profile"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/ui/profiles-page.slint
+#: crates/coldplate-ui/ui/workflow-profiles.slint
 msgid "Profile Selection"
 msgstr ""
 
@@ -10341,7 +10316,7 @@ msgstr ""
 msgid "Pump current"
 msgstr ""
 
-#: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/controller-curve.slint
 msgid "Pump curve by source temperature"
 msgstr ""
 
@@ -10624,13 +10599,12 @@ msgstr ""
 #: crates/coldplate-ui/ui/aquastream-xt.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/device-backups.slint
-#: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/highflow.slint
-#: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/workflow-actions.slint
 msgid "Read Again"
 msgstr ""
 
-#: crates/coldplate-ui/ui/highflow.slint
+#: crates/coldplate-ui/ui/workflow-alarms.slint
 msgid "Read Again refreshes these readings and flags. A flag may refer to an earlier alarm."
 msgstr ""
 
@@ -10969,12 +10943,12 @@ msgstr ""
 
 #. a button: gives the profile the name typed beside it
 #: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/ui/profiles-page.slint
+#: crates/coldplate-ui/ui/workflow-profiles.slint
 msgid "Rename"
 msgstr ""
 
 #. a screen reader's name for the gear button in a profile's heading, which shows the field for its name
-#: crates/coldplate-ui/ui/profiles-page.slint
+#: crates/coldplate-ui/ui/workflow-profiles.slint
 msgid "Rename the Profile"
 msgstr ""
 
@@ -10998,7 +10972,7 @@ msgstr ""
 msgid "Report structure"
 msgstr ""
 
-#: crates/coldplate-ui/ui/highflow.slint
+#: crates/coldplate-ui/ui/workflow-alarms.slint
 msgid "Reported"
 msgstr ""
 
@@ -11122,9 +11096,7 @@ msgstr ""
 msgid "Restore Coldplate JSON for the same device, firmware and profile. Compare Windows XML for this device and firmware in read-only mode."
 msgstr ""
 
-#: crates/coldplate-ui/ui/farbwerk.slint
-#: crates/coldplate-ui/ui/highflow.slint
-#: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/workflow-actions.slint
 msgid "Restore Previous"
 msgstr ""
 
@@ -11164,7 +11136,7 @@ msgstr ""
 msgid "Retry"
 msgstr ""
 
-#: crates/coldplate-ui/ui/system-page.slint
+#: crates/coldplate-ui/ui/workflow-backups.slint
 msgid "Retry Save"
 msgstr ""
 
@@ -11198,12 +11170,10 @@ msgstr ""
 msgid "Review Change"
 msgstr ""
 
+#: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/d5next-lighting.slint
-#: crates/coldplate-ui/ui/d5next-pump.slint
-#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/farbwerk.slint
-#: crates/coldplate-ui/ui/highflow.slint
-#: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/workflow-actions.slint
 msgid "Review Changes"
 msgstr ""
 
@@ -11427,7 +11397,6 @@ msgid "Save As…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/device-backups.slint
-#: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Save Backup…"
 msgstr ""
 
@@ -11440,7 +11409,7 @@ msgid "Save D5 NEXT Backup"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/ui/profiles-page.slint
+#: crates/coldplate-ui/ui/workflow-profiles.slint
 msgid "Save Device Settings Into This Profile"
 msgstr ""
 
@@ -11854,6 +11823,7 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/system-page.slint
+#: crates/coldplate-ui/ui/workflow-backups.slint
 msgid "Serial number"
 msgstr ""
 
@@ -12113,7 +12083,7 @@ msgid "Show on the Desktop"
 msgstr ""
 
 #. a screen reader's name for the button in a profile's heading that folds the profile's settings away or shows them
-#: crates/coldplate-ui/ui/profiles-page.slint
+#: crates/coldplate-ui/ui/workflow-profiles.slint
 msgid "Show the Settings"
 msgstr ""
 
@@ -12353,7 +12323,7 @@ msgstr ""
 msgid "Source"
 msgstr ""
 
-#: crates/coldplate-ui/ui/d5next-pump.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Source (unconfirmed)"
 msgstr ""
@@ -12577,8 +12547,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/quadro.rs
-#: crates/coldplate-ui/ui/d5next-pump.slint
-#: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Startup temperature"
@@ -12920,7 +12889,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/d5next/control.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
-#: crates/coldplate-ui/ui/d5next-pump.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -12939,10 +12908,9 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/ui/aquaero.slint
-#: crates/coldplate-ui/ui/d5next-pump.slint
+#: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/fans-page.slint
-#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Temperature"
 msgstr ""
 
@@ -12989,8 +12957,8 @@ msgid "Temperature Source"
 msgstr ""
 
 #. the caption of a fan curve's temperature axis; {} is °C or °F
+#: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/fans-page.slint
-#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Temperature in {}"
 msgstr ""
 
@@ -13274,7 +13242,7 @@ msgid "The LEAKSHIELD uses these readings to judge pressure. Sending them leaves
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next-lighting.slint
-#: crates/coldplate-ui/ui/quadro-lighting.slint
+#: crates/coldplate-ui/ui/highflow.slint
 msgid "The LEDs are off or their brightness is zero. You can still edit the effects."
 msgstr ""
 
@@ -13711,7 +13679,7 @@ msgstr ""
 msgid "The backup contains settings outside the supported ranges or combinations."
 msgstr ""
 
-#: crates/coldplate-ui/ui/system-page.slint
+#: crates/coldplate-ui/ui/workflow-backups.slint
 msgid "The backup gives these fans less power than they have now:"
 msgstr ""
 
@@ -13744,7 +13712,7 @@ msgstr ""
 msgid "The backup uses a different pump temperature source. Check the pump settings."
 msgstr ""
 
-#: crates/coldplate-ui/ui/system-page.slint
+#: crates/coldplate-ui/ui/workflow-backups.slint
 msgid "The backup would act on the signal output at once:"
 msgstr ""
 
@@ -13952,7 +13920,7 @@ msgstr ""
 
 #. {} is the number of a profile, 1 to 4
 #: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/ui/profiles-page.slint
+#: crates/coldplate-ui/ui/workflow-profiles.slint
 msgid "The device's settings differ from what is stored as profile {}, so changes are not stored in it. Switching to another profile discards the difference unless it is saved into a profile first."
 msgstr ""
 
@@ -15512,7 +15480,7 @@ msgid "This backup belongs to another high flow NEXT. Select that meter and try 
 msgstr ""
 
 #. {} is the serial number of the device a backup file was made from
-#: crates/coldplate-ui/ui/system-page.slint
+#: crates/coldplate-ui/ui/workflow-backups.slint
 msgid "This backup was made from another device, serial number {}."
 msgstr ""
 
@@ -16140,7 +16108,7 @@ msgstr ""
 
 #. a kind of block: it gives 1 for a second when its input rises
 #: crates/coldplate-ipc/src/graph/kind.rs
-#: crates/coldplate-ui/ui/highflow.slint
+#: crates/coldplate-ui/ui/workflow-alarms.slint
 msgid "Trigger"
 msgstr ""
 
@@ -17429,7 +17397,7 @@ msgid "Without a USB serial number, Coldplate can only show readings from Linux.
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/ui/profiles-page.slint
+#: crates/coldplate-ui/ui/workflow-profiles.slint
 msgid "Without a name the profile is called by its number."
 msgstr ""
 
@@ -18268,11 +18236,13 @@ msgstr ""
 
 #. explains the orange mark beside an alarm
 #: crates/coldplate-ui/ui/alarms-page.slint
+#: crates/coldplate-ui/ui/workflow-alarms.slint
 msgid "raised earlier, since the device was switched on"
 msgstr ""
 
 #. explains the red mark beside an alarm
 #: crates/coldplate-ui/ui/alarms-page.slint
+#: crates/coldplate-ui/ui/workflow-alarms.slint
 msgid "raised now"
 msgstr ""
 
@@ -19580,7 +19550,7 @@ msgstr ""
 msgid "{0}: {1}, output {2}"
 msgstr ""
 
-#: crates/coldplate-ui/ui/quadro-lighting.slint
+#: crates/coldplate-ui/ui/workflow-lighting.slint
 msgid "{n} LED"
 msgid_plural "{n} LEDs"
 msgstr[0] ""

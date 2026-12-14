@@ -1,6 +1,8 @@
+import { AlarmTable } from "workflow-alarms.slint";
+import { ConfirmationActions, RecoveryRow, ReviewActions, ReviewWorkflow } from "workflow-actions.slint";
 import { Reading } from "device-readings.slint";
 import { DeviceBackups } from "device-backups.slint";
-import { Lighting } from "quadro-lighting.slint";
+import { LightingEditor } from "workflow-lighting.slint";
 import { ChannelEditor } from "quadro-names.slint";
 import { Theme } from "theme.slint";
 import { App, DeviceReading, DeviceView, FlowAddress, FlowConfirmation, FlowSetup, FlowUsb, HighFlowReadings, PropRow } from "state.slint";
@@ -62,6 +64,8 @@ export component MeterBackups inherits DeviceBackups {
         root.setup.saving ? @tr("Checking the high flow NEXT, writing and saving…") :
         root.setup.problem != "" ? root.setup.problem :
         @tr("Save the last settings and names read from this meter. The file includes its serial number. Use it only with this meter and firmware.");
+    save-backup => { App.save-setup-file(); }
+    open-backup => { App.open-setup-file(); }
     read-again => { App.read-flow(); }
     close-backup => { App.close-flow-backup(); }
     preview(view) => { App.preview-flow-page(view); }
@@ -134,61 +138,6 @@ component MeterPages inherits VerticalLayout {
     }
 }
 
-component MeterLimits inherits VerticalLayout {
-    in property <bool> enabled;
-    spacing: 8px;
-    HorizontalLayout {
-        spacing: 6px;
-        Label { horizontal-stretch: 1; text: @tr("Alarm"); font-weight: 600; }
-        Label { width: 94px; text: @tr("Last reading"); font-weight: 600; }
-        Label { width: 54px; text: @tr("Trigger"); font-weight: 600; }
-        Label { width: 134px; text: @tr("Limit"); font-weight: 600; }
-        Label { width: 75px; text: @tr("Alarm flag"); font-weight: 600; }
-    }
-    for row in App.flow-setup.alarms: HorizontalLayout {
-        spacing: 6px;
-        HorizontalLayout {
-            horizontal-stretch: 1;
-            alignment: start;
-            Toggle {
-                text: row.enabled.label;
-                on: row.enabled.on;
-                enabled: root.enabled;
-                toggled(on) => { App.edit-flow(row.enabled.key, on ? "1" : "0"); }
-            }
-        }
-        Label { width: 94px; text: row.reading; }
-        Label { width: 54px; text: row.trigger; }
-        HorizontalLayout {
-            width: 134px;
-            spacing: 5px;
-            if row.limit.kind == 1: NumberField {
-                width: 102px;
-                label: row.limit.label;
-                enabled: root.enabled;
-                scope: App.flow-setup.session;
-                value: row.limit.number;
-                scale: row.limit.scale;
-                decimals: row.limit.decimals;
-                minimum: row.limit.minimum;
-                maximum: row.limit.maximum;
-                refuse-outside: true;
-                edited(raw) => { App.edit-flow(row.limit.key, "\{raw}"); }
-            }
-            Label { text: row.limit.kind == 1 ? row.unit : row.limit.label; }
-        }
-        Label {
-            width: 75px;
-            text: row.reported ? @tr("Reported") : "—";
-            color: row.reported ? Theme.warning : Theme.text-dim;
-        }
-    }
-    Label {
-        text: @tr("Read Again refreshes these readings and flags. A flag may refer to an earlier alarm.");
-        color: Theme.text-dim;
-    }
-}
-
 component UsbWarning inherits Label {
     color: Theme.warning;
     text: @tr("Drawing more than 500 mA can damage the mainboard’s USB header. Coldplate cannot check how much current the connection can supply.");
@@ -247,19 +196,13 @@ component Confirmation inherits VerticalLayout {
         on: root.confirmed == root.required;
         toggled(on) => { root.confirmed = on ? root.required : FlowConfirmation.none; }
     }
-    HorizontalLayout {
-        alignment: end;
-        spacing: 8px;
-        Button {
-            text: @tr("Back to Editing");
-            init => { self.show-focus(); }
-            clicked => { root.back(); }
-        }
-        Button {
-            text: @tr("Apply and Save");
-            enabled: root.allowed && root.confirmed == root.required && (!root.calibration || root.checked);
-            clicked => { App.apply-flow(root.confirmed, root.address, root.usb); }
-        }
+    ConfirmationActions {
+        focus-back: true;
+        back-label: @tr("Back to Editing");
+        action-key: "\{App.flow-setup.session}:\{App.flow-setup.changes}";
+        allowed: root.allowed && root.confirmed == root.required && (!root.calibration || root.checked);
+        back => { root.back(); }
+        confirm => { App.apply-flow(root.confirmed, root.address, root.usb); }
     }
 }
 
@@ -314,28 +257,21 @@ component VolumeCounter inherits Panel {
             color: Theme.warning;
             text: @tr("Reset the volume, impulses and elapsed time on this meter? This cannot be undone. Backups do not include the counter.");
         }
-        HorizontalLayout {
-            alignment: end;
-            spacing: 8px;
-            Button {
-                text: @tr("Cancel");
-                init => { self.show-focus(); }
-                clicked => { App.review-volume(false); }
-            }
-            Button {
-                text: @tr("Reset Counter");
-                clicked => { App.reset-volume(App.flow-volume.session); }
-            }
+        ConfirmationActions {
+            focus-back: true;
+            accept-label: @tr("Reset Counter");
+            action-key: "\{App.flow-volume.session}";
+            allowed: true;
+            back => { App.review-volume(false); }
+            confirm => { App.reset-volume(App.flow-volume.session); }
         }
     }
 }
 
-export component HighFlowSetup inherits VerticalLayout {
+export component HighFlowSetup inherits ReviewWorkflow {
     property <FlowSetup> setup: App.flow-setup;
-    property <string> approved;
-    property <int> session;
-    property <bool> reviewing: root.approved != "" && root.approved == root.setup.changes && root.setup.session == root.session;
-    property <bool> dirty: root.setup.changes != "";
+    changes: root.setup.changes;
+    review-session: root.setup.session;
     property <DeviceView> view: App.other-view;
     property <bool> lighting: root.view == DeviceView.rgbpx;
     property <bool> display: root.view == DeviceView.display;
@@ -353,16 +289,20 @@ export component HighFlowSetup inherits VerticalLayout {
         (!root.aquabus || (App.can-edit-flow-aquabus && root.setup.address-known)) &&
         (!root.alarms || (App.can-edit-flow-alarms && root.setup.signal-known));
     property <bool> editable: root.allowed && !root.reviewing;
-    changed view => { root.approved = ""; }
-    changed reviewing => { if !root.reviewing { root.approved = ""; } }
+    changed view => { root.leave-review(); }
     spacing: Theme.panel-gap;
 
     if App.other-view == DeviceView.sensors: VolumeCounter { }
     Panel {
         title: root.usb ? @tr("USB Current Limit") : root.aquabus ? @tr("Aquabus Address") : root.standby ? @tr("Standby Triggers") : root.names ? @tr("Meter Names") : root.lighting ? @tr("Meter Lighting") : root.display ? @tr("Meter Display") : root.alarms ? @tr("Alarm Limits") : @tr("Sensor Calibration");
         if root.setup.device != "": Label { text: root.setup.device; font-weight: 600; }
-        HorizontalLayout {
-            spacing: 10px;
+        RecoveryRow {
+            session: root.setup.session;
+            previous: root.setup.previous && !root.dirty && root.editable;
+            can-read: App.can-calibrate-flow && !root.dirty && !root.setup.saving;
+            reading: root.setup.reading || App.flow-volume.reviewing || App.flow-volume.resetting;
+            restore => { App.restore-flow(true); }
+            read-again => { App.read-flow(); }
             Label {
                 horizontal-stretch: 1;
                 text: root.setup.saving ? @tr("Checking the high flow NEXT, writing and saving…") :
@@ -393,15 +333,6 @@ export component HighFlowSetup inherits VerticalLayout {
                     root.display ? @tr("These settings affect the meter’s screen. Coldplate keeps its own units.") :
                     root.setup.saved ? @tr("Settings read back. Save sent. Check the live readings and fan outputs.") :
                     @tr("Offsets change the temperature readings. Conductivity sets the two ends of the water quality scale.");
-            }
-            if root.setup.previous && !root.dirty && root.editable: Button {
-                text: @tr("Restore Previous");
-                clicked => { App.restore-flow(true); }
-            }
-            if App.can-calibrate-flow && !root.dirty && !root.setup.saving: Button {
-                text: @tr("Read Again");
-                enabled: !root.setup.reading && !App.flow-volume.reviewing && !App.flow-volume.resetting;
-                clicked => { App.read-flow(); }
             }
         }
         if root.usb && root.setup.device != "": VerticalLayout {
@@ -469,7 +400,12 @@ export component HighFlowSetup inherits VerticalLayout {
                 color: Theme.warning;
             }
         }
-        if root.alarms && root.setup.alarms.length > 0: MeterLimits { enabled: root.editable; }
+        if root.alarms && root.setup.alarms.length > 0: AlarmTable {
+            alarms: root.setup.alarms;
+            session: root.setup.session;
+            enabled: root.editable;
+            edit(key, value) => { App.edit-flow(key, value); }
+        }
         if root.standby && root.setup.fields.length == 7: VerticalLayout {
             spacing: 10px;
             for index in [0, 1, 2]: MeterPage {
@@ -509,9 +445,32 @@ export component HighFlowSetup inherits VerticalLayout {
         meter: true;
         group <=> root.name-group;
     }
-    if root.lighting && root.setup.lights.length > 0 && !root.reviewing: Lighting {
-        meter: true;
+    if root.lighting && root.setup.lights.length > 0 && !root.reviewing: LightingEditor {
         editing: root.editable;
+        lights: root.setup.lights;
+        index: root.setup.light-index;
+        session: root.setup.session;
+        capacity: root.setup.led-capacity;
+        on: root.setup.leds-on;
+        brightness: root.setup.brightness;
+        strip-title: @tr("All LEDs");
+        enable-label: @tr("Enable LEDs");
+        off-note: @tr("The LEDs are off or their brightness is zero. You can still edit the effects.");
+        hint: @tr("LED ranges can overlap on the same strip. Review and save changes before leaving RGBpx.");
+        strip-capacity: 90;
+        built-in-start: 6;
+        built-in-capacity: 10;
+        external-label: @tr("External strip · 90 LEDs");
+        built-in-label: @tr("Built-in · 10 LEDs");
+        fields: root.setup.fields;
+        overlaps: root.setup.light-overlaps;
+        copy-key: root.setup.copy-key;
+        copy-sources: root.setup.copy-sources;
+        copy-hint: @tr("Copy the effect and its data source. Keep this controller’s name and LEDs.");
+        select(i) => { App.edit-flow("select", "\{i}"); }
+        edit(key, value) => { App.edit-flow(key, value); }
+        placed(first, count) => { App.edit-flow("range", "\{first},\{count}"); }
+        copy(key, source) => { App.edit-flow(key, "\{source}"); }
     }
     if root.alarms && root.setup.alarms.length > 0: Panel {
         title: @tr("Alarm Actions and Signal Output");
@@ -607,23 +566,13 @@ export component HighFlowSetup inherits VerticalLayout {
             calibration: App.other-view == DeviceView.sensors;
             display: root.display;
             allowed: root.allowed && root.setup.problem == "";
-            back => { root.approved = ""; }
+            back => { root.leave-review(); }
         }
-        if !root.reviewing: HorizontalLayout {
-            alignment: end;
-            spacing: 8px;
-            Button {
-                text: @tr("Discard");
-                clicked => { App.restore-flow(false); }
-            }
-            Button {
-                text: @tr("Review Changes");
-                enabled: root.editable && root.setup.problem == "";
-                clicked => {
-                    root.approved = root.setup.changes;
-                    root.session = root.setup.session;
-                }
-            }
+        if !root.reviewing: ReviewActions {
+            allowed: root.editable && root.setup.problem == "";
+            action-key: "\{root.review-session}:\{root.changes}";
+            back => { App.restore-flow(false); }
+            confirm => { root.begin-review(); }
         }
     }
 }

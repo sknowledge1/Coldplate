@@ -1,9 +1,11 @@
 import { DeviceBackups } from "device-backups.slint";
 import { App, PumpChannel, D5Readings, D5Setup, DeviceView, FanConfig, FanSetup } from "state.slint";
 import { Theme } from "theme.slint";
-import { Button, NumberField, Panel, Slider, Toggle, Units } from "widgets.slint";
-import { Curve, FanValue } from "quadro-fans.slint";
-import { Picker } from "props.slint";
+import { Button, NumberField, Panel, Toggle, Units } from "widgets.slint";
+import { Curve } from "controller-curve.slint";
+import { ConfirmationActions } from "workflow-actions.slint";
+import { OutputActions, OutputEditor, OutputReview } from "controller-output.slint";
+import { PowerLimits } from "controller-controls.slint";
 import { PumpLighting } from "d5next-lighting.slint";
 import { PumpEditor, PumpReview } from "d5next-pump.slint";
 import { Reading, Gauge, Note, PumpChannelPanel } from "device-readings.slint";
@@ -20,6 +22,8 @@ export component PumpBackups inherits DeviceBackups {
         root.setup.reading ? @tr("Reading the D5 NEXT settings…") :
         root.setup.problem != "" ? root.setup.problem :
         @tr("Save the last settings read from this pump. The file includes its serial number. Use it only with this pump and firmware.");
+    save-backup => { App.save-setup-file(); }
+    open-backup => { App.open-setup-file(); }
     read-again => { App.read-d5(); }
     close-backup => { App.close-d5-backup(); }
     preview(view) => { App.preview-d5-page(view); }
@@ -255,39 +259,14 @@ component PumpControl inherits VerticalLayout {
     }
 }
 
-component FanField inherits FanValue {
-    session: App.d5-setup.session * 20;
-    changed-value(field, value) => { App.edit-d5-fan(field, value); }
-}
-
 component FanReview inherits Panel {
     property <FanConfig> fan: App.d5-setup.fan.fan;
     property <bool> confirmed;
-    function display(value: int, mode: bool, temperature: bool) -> string {
-        if mode { return value == 0 ? @tr("Power preset") : value == 1 ? @tr("Target temperature") : @tr("Curve"); }
-        if temperature { return "\{(Units.temperature(value) / 100).to-fixed(2)} \{Units.temperature-unit}"; }
-        return "\{(value / 100).to-fixed(2)} %";
-    }
 
     title: @tr("Review Fan Changes");
-    HorizontalLayout {
-        spacing: 12px;
-        Reading {
-            label: root.fan.mode == 0 ? @tr("Power preset") : root.fan.mode == 1 ? @tr("Target temperature") : @tr("Startup temperature");
-            value: root.fan.mode == 0 ? root.display(root.fan.power, false, false)
-                : root.display(root.fan.mode == 1 ? root.fan.target : root.fan.startup, false, true);
-        }
-        Reading { label: @tr("Minimum power"); value: root.display(root.fan.min-power, false, false); }
-        Reading { label: @tr("Maximum power"); value: root.display(root.fan.max-power, false, false); }
-        Reading { label: @tr("Fallback power"); value: root.display(root.fan.fallback, false, false); }
-    }
-    if root.fan.mode == 2: Curve { setup: App.d5-setup.fan; }
-    for change in App.d5-setup.fan-changes: HorizontalLayout {
-        spacing: 16px;
-        Note { horizontal-stretch: 1; text: change.label; }
-        Note { width: 190px; text: root.display(change.before, change.mode, change.temperature); horizontal-alignment: right; color: Theme.text-dim; }
-        Note { text: "→"; }
-        Note { width: 190px; text: root.display(change.after, change.mode, change.temperature); font-weight: 600; }
+    OutputReview {
+        setup: App.d5-setup.fan;
+        changes: App.d5-setup.fan-changes;
     }
     if !App.d5-setup.has-alarms: Note {
         text: @tr("The pump did not report its alarm state.");
@@ -308,103 +287,38 @@ component FanReview inherits Panel {
         on: root.confirmed;
         toggled(on) => { root.confirmed = on; }
     }
-    HorizontalLayout {
-        spacing: 8px;
-        Rectangle { horizontal-stretch: 1; }
-        Button {
-            text: @tr("Back");
-            clicked => { App.edit-d5-fan("back", 0); }
-        }
-        Button {
-            text: @tr("Save Fan Settings");
-            enabled: root.confirmed;
-            clicked => { App.save-d5-fan(root.confirmed); }
-        }
+    ConfirmationActions {
+        back-label: @tr("Back");
+        accept-label: @tr("Save Fan Settings");
+        action-key: "\{App.d5-setup.session}";
+        allowed: root.confirmed;
+        back => { App.edit-d5-fan("back", 0); }
+        confirm => { App.save-d5-fan(root.confirmed); }
     }
 }
 
 component FanEditor inherits VerticalLayout {
     property <D5Setup> setup: App.d5-setup;
     property <FanConfig> fan: root.setup.fan.fan;
-    property <int> point;
+    property <int> session: root.setup.session * 20;
     property <bool> changed: root.setup.fan-changes.length > 0;
     spacing: Theme.panel-gap;
 
-    Panel {
+    OutputEditor {
         title: @tr("Fan Controller");
-        HorizontalLayout {
-            spacing: 16px;
-            VerticalLayout {
-                spacing: 4px;
-                Note { text: @tr("Mode"); color: Theme.text-dim; }
-                Picker {
-                    width: 195px;
-                    label: @tr("Controller");
-                    choices: [@tr("Power preset"), @tr("Target temperature"), @tr("Curve")];
-                    choice: root.fan.mode;
-                    chosen(mode) => { App.edit-d5-fan("mode", mode); }
-                }
-            }
-            if App.d5-readings.ready: Reading { label: @tr("Live speed"); value: App.d5-readings.fan.speed; prominent: true; }
-            if App.d5-readings.ready: Reading { label: @tr("Live output"); value: App.d5-readings.fan.output; prominent: true; }
-            if root.fan.mode != 0: Reading { label: @tr("Source (unconfirmed)"); value: "\{root.fan.source-name} (\{root.fan.source})"; }
-        }
-        if App.d5-readings.ready && App.d5-readings.fan.fraction >= 0: Gauge { fraction: App.d5-readings.fan.fraction; }
-        if App.d5-readings.fan-source != "": Note { color: Theme.warning; text: App.d5-readings.fan-source; }
-        if root.fan.mode == 0: HorizontalLayout {
-            spacing: 16px;
-            FanField { label: @tr("Output power"); key: "power"; value: root.fan.power; }
-            Slider {
-                label: @tr("Output power");
-                maximum: 10000;
-                step: 100;
-                value: root.fan.power;
-                value-text: "\{(self.value / 100).to-fixed(2)} %";
-                edited(value) => { App.edit-d5-fan("power", value); }
-            }
-        }
-        if root.fan.mode == 1: FanField {
-            label: @tr("Target temperature"); key: "target-temperature"; value: root.fan.target; temperature: true;
-        }
-    }
-    if root.fan.mode == 2: Panel {
-        title: @tr("Controller Curve");
-        Curve {
-            setup: root.setup.fan;
-            editing: true;
-            selected <=> root.point;
-            edited(field, value) => { App.edit-d5-fan(field, value); }
-        }
-        HorizontalLayout {
-            spacing: 12px;
-            alignment: start;
-            Note { text: @tr("Point"); }
-            NumberField {
-                label: @tr("Point");
-                value: root.point + 1;
-                minimum: 1;
-                maximum: 16;
-                edited(value) => { root.point = value - 1; }
-            }
-            FanField {
-                label: @tr("Temperature"); key: "curve\{root.point + 1}.temperature";
-                value: root.setup.fan.temperatures[root.point]; temperature: true; slot: root.point;
-            }
-            FanField {
-                label: @tr("Output"); key: "curve\{root.point + 1}.power";
-                value: root.setup.fan.powers[root.point]; slot: root.point;
-            }
-        }
-        FanField { label: @tr("Startup temperature"); key: "startup-temperature"; value: root.fan.startup; temperature: true; }
+        session: root.session;
+        setup: root.setup.fan;
+        ready: App.d5-readings.ready;
+        live: App.d5-readings.fan;
+        source-warning: App.d5-readings.fan-source;
+        edited(field, value) => { App.edit-d5-fan(field, value); }
     }
     Panel {
         title: @tr("Output Limits");
-        HorizontalLayout {
-            alignment: start;
-            spacing: 20px;
-            FanField { label: @tr("Minimum"); key: "minimum-power"; value: root.fan.min-power; }
-            FanField { label: @tr("Maximum"); key: "maximum-power"; value: root.fan.max-power; }
-            FanField { label: @tr("Fallback"); key: "fallback-power"; value: root.fan.fallback; }
+        PowerLimits {
+            session: root.session;
+            fan: root.fan;
+            edited(field, value) => { App.edit-d5-fan(field, value); }
         }
         HorizontalLayout {
             spacing: 16px;
@@ -413,26 +327,13 @@ component FanEditor inherits VerticalLayout {
             Reading { label: @tr("Chart maximum"); value: @tr("{} rpm", root.fan.chart-max); }
         }
         if root.setup.warning != "": Note { text: root.setup.warning; color: Theme.warning; }
-        HorizontalLayout {
-            spacing: 8px;
-            if root.setup.fan-previous && !root.changed: Button {
-                text: @tr("Previous Settings");
-                clicked => { App.edit-d5-fan("previous", 0); }
-            }
-            if root.setup.fan-original && !root.changed: Button {
-                text: @tr("Original Settings");
-                clicked => { App.edit-d5-fan("original", 0); }
-            }
-            Rectangle { horizontal-stretch: 1; }
-            if root.changed: Button {
-                text: @tr("Discard");
-                clicked => { App.edit-d5-fan("discard", 0); }
-            }
-            Button {
-                text: @tr("Review Changes");
-                enabled: root.changed && root.setup.warning == "";
-                clicked => { App.edit-d5-fan("review", 0); }
-            }
+        OutputActions {
+            session: root.setup.session;
+            previous: root.setup.fan-previous;
+            original: root.setup.fan-original;
+            dirty: root.changed;
+            allowed: root.setup.warning == "";
+            chosen(action) => { App.edit-d5-fan(action, 0); }
         }
     }
 }

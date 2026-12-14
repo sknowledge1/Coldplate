@@ -1,0 +1,417 @@
+import { PropRow, QuadroLight } from "state.slint";
+import { Button, FocusRing, KeyFocus, NumberField, Numbers, Panel, SelectableText, Slider, Toggle } from "widgets.slint";
+import { Picker, PropList } from "props.slint";
+import { Theme } from "theme.slint";
+
+component Label inherits SelectableText {
+    font-size: 12px;
+    vertical-alignment: center;
+    wrap: word-wrap;
+}
+
+export component Slot inherits Rectangle {
+    in property <QuadroLight> light;
+    in property <bool> selected;
+    in property <int> capacity;
+    callback select();
+    height: 44px;
+    border-radius: 4px;
+    background: root.selected ? Theme.nav-selected : touch.has-hover ? Theme.row-hover : transparent;
+    accessible-role: list-item;
+    accessible-label: root.light.name;
+    accessible-description: root.light.effect;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.select(); }
+    HorizontalLayout {
+        padding: 8px;
+        spacing: 6px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            for line[i] in [root.light.name, root.light.effect]: Text {
+                text: line;
+                color: i == 0 ? Theme.text : Theme.text-dim;
+                font-weight: i == 0 ? 600 : 400;
+                font-size: 12px;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            width: 35%;
+            spacing: 5px;
+            Text {
+                text: root.light.count == 0 ? "" : @tr("LEDs {0}–{1}", root.light.first + 1, root.light.first + root.light.count);
+                color: Theme.text;
+                font-size: 12px;
+                horizontal-alignment: right;
+            }
+            Rectangle {
+                height: 6px;
+                background: Theme.field;
+                border-radius: 2px;
+                clip: true;
+                if root.light.count > 0: Rectangle {
+                    x: parent.width * root.light.first / root.capacity;
+                    width: max(1px, parent.width * root.light.count / root.capacity);
+                    background: Theme.accent-line;
+                }
+            }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.select(); }
+    }
+    KeyFocus {
+        activate => { root.select(); }
+    }
+}
+
+enum RangePart { idle, left, middle, right }
+
+component LedRange inherits VerticalLayout {
+    in property <QuadroLight> light;
+    in property <int> capacity;
+    in property <int> scope;
+    callback placed(first: int, count: int);
+    property <int> pressed-scope;
+    property <int> end: root.light.first + root.light.count;
+    property <RangePart> drag;
+    property <length> unit: max(1px, track.width) / max(1, root.capacity);
+    property <int> by;
+    property <int> shift: root.drag == RangePart.middle ?
+        clamp(root.by, -root.light.first, root.capacity - root.end) : 0;
+    property <int> first: root.drag == RangePart.left ?
+        clamp(root.light.first + root.by, 0, root.end - 1) : root.light.first + root.shift;
+    property <int> last: root.drag == RangePart.right ?
+        clamp(root.end + root.by, root.light.first + 1, root.capacity) : root.end + root.shift;
+    property <length> padding-x: max(0px, (16px - (root.last - root.first) * root.unit) / 2);
+    property <length> left: track.x + root.first * root.unit - root.padding-x;
+    property <length> right: track.x + root.last * root.unit + root.padding-x;
+    property <string> span: root.last == root.first + 1 ? @tr("LED {}", root.last) :
+        @tr("LEDs {0}–{1}", root.first + 1, root.last);
+    spacing: 4px;
+
+    changed scope => { root.drag = RangePart.idle; }
+    pure function part(x: length) -> RangePart {
+        if x < root.left - 15px || x > root.right + 15px { return RangePart.idle; }
+        if x < root.left { return RangePart.left; }
+        if x > root.right { return RangePart.right; }
+        return RangePart.middle;
+    }
+    function place(first: int, last: int) {
+        if first != root.light.first || last != root.end {
+            root.placed(first, last - first);
+        }
+    }
+    function move(by: int) {
+        let start = clamp(root.light.first + by, 0, root.capacity - root.light.count);
+        root.place(start, start + root.light.count);
+    }
+
+    HorizontalLayout {
+        Label { text: root.span; font-weight: 600; horizontal-stretch: 1; }
+        Label { text: @tr("{n} LED" | "{n} LEDs" % (root.last - root.first)); color: Theme.text-dim; }
+    }
+    Rectangle {
+        height: 28px;
+        accessible-role: slider;
+        accessible-label: root.light.name;
+        accessible-value: root.span;
+        accessible-value-minimum: 1;
+        accessible-value-maximum: root.capacity - root.light.count + 1;
+        accessible-value-step: 1;
+        accessible-description: @tr("Left and right arrow move it, with Shift they change its length.");
+        accessible-action-increment => { root.move(1); }
+        accessible-action-decrement => { root.move(-1); }
+        track := Rectangle {
+            x: 22px;
+            y: 6px;
+            width: parent.width - 44px;
+            height: 16px;
+            background: Theme.tile;
+            border-radius: 2px;
+            Rectangle {
+                x: root.first * root.unit;
+                width: (root.last - root.first) * root.unit;
+                background: Theme.accent-area;
+                border-width: 1px;
+                border-color: Theme.accent-line;
+            }
+            for i in 9: Rectangle {
+                x: round((i + 1) * parent.width / 10 / 1px) * 1px;
+                width: 1px;
+                background: Theme.line;
+                opacity: 0.55;
+            }
+        }
+        for edge[i] in [root.left - 12px, root.right]: Rectangle {
+            x: edge;
+            y: 2px;
+            width: 12px;
+            height: 24px;
+            border-radius: 3px;
+            background: (i == 0 ? touch.active == RangePart.left : touch.active == RangePart.right) ?
+                Theme.handle-hover : Theme.accent-line;
+            Rectangle {
+                x: 5px;
+                y: 6px;
+                width: 2px;
+                height: 12px;
+                background: Theme.panel;
+            }
+        }
+        touch := TouchArea {
+            property <RangePart> active: root.drag != RangePart.idle ? root.drag :
+                self.has-hover ? root.part(self.mouse-x) : RangePart.idle;
+            mouse-cursor: self.active == RangePart.idle ? default :
+                self.active == RangePart.middle ? (self.pressed ? grabbing : grab) : ew-resize;
+            moved => {
+                if self.pressed && root.drag != RangePart.idle {
+                    root.by = round((self.mouse-x - self.pressed-x) / root.unit);
+                }
+            }
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.cancel { root.drag = RangePart.idle; }
+                if event.button == PointerEventButton.left {
+                    if event.kind == PointerEventKind.down {
+                        keys.focus();
+                        root.pressed-scope = root.scope;
+                        root.by = 0;
+                        root.drag = root.part(self.mouse-x);
+                    } else if event.kind == PointerEventKind.up && root.drag != RangePart.idle {
+                        let first = root.first;
+                        let last = root.last;
+                        root.drag = RangePart.idle;
+                        if root.pressed-scope == root.scope { root.place(first, last); }
+                    }
+                }
+            }
+        }
+        keys := FocusScope {
+            focus-on-click: false;
+            key-pressed(event) => {
+                if event.modifiers.control || event.modifiers.alt || event.modifiers.meta || root.drag != RangePart.idle {
+                    return reject;
+                }
+                let by = event.text == Key.LeftArrow ? -1 : event.text == Key.RightArrow ? 1 : 0;
+                if by == 0 { return reject; }
+                if event.modifiers.shift {
+                    root.place(root.light.first, clamp(root.end + by, root.light.first + 1, root.capacity));
+                } else {
+                    root.move(by);
+                }
+                accept
+            }
+        }
+        if keys.has-focus: FocusRing { }
+    }
+    Label {
+        text: @tr("Drag the bar to move it or either handle to resize it.");
+        color: Theme.text-dim;
+    }
+}
+
+export component Swatches inherits HorizontalLayout {
+    in property <[color]> colours;
+    height: 18px;
+    spacing: 3px;
+    for colour in root.colours: Rectangle {
+        background: colour;
+        border-radius: 3px;
+        border-width: 1px;
+        border-color: Theme.field-border;
+        horizontal-stretch: 1;
+    }
+}
+
+export enum BrightnessMode { slider, numeric, percent }
+
+export component Brightness inherits HorizontalLayout {
+    in property <string> label: @tr("Brightness");
+    in property <int> value;
+    in property <bool> enabled: true;
+    in property <BrightnessMode> mode;
+    property <bool> numeric: root.mode == BrightnessMode.numeric;
+    property <bool> percent: root.mode == BrightnessMode.percent;
+    in property <int> scope;
+    callback edited(int);
+    property <int> position: root.percent ? round(root.value * 100 / 255) : root.value;
+    property <string> level: root.percent ? "\{root.position} %" : "\{(root.value * 100 / 255).to-fixed(1)} %";
+    spacing: root.percent ? 10px : root.numeric ? 12px : 14px;
+    if root.percent || root.numeric: Label { text: root.label; width: root.numeric ? 120px : 80px; }
+    if !root.percent && !root.numeric: Label { text: root.label; }
+    if root.percent: Label { text: root.level; width: 50px; }
+    Slider {
+        label: root.label;
+        value-text: root.numeric ? "\{self.value} / 255" : root.level;
+        enabled: root.enabled;
+        maximum: root.percent ? 100 : 255;
+        value: root.position;
+        horizontal-stretch: 1;
+        edited(value) => { root.edited(root.percent ? Numbers.brightness-byte(value) : value); }
+    }
+    if root.numeric: NumberField {
+        scope: root.scope;
+        label: root.label;
+        value: root.value;
+        enabled: root.enabled;
+        maximum: 255;
+        refuse-outside: true;
+        edited(value) => { root.edited(value); }
+    }
+    if !root.percent: Label { text: root.level; width: root.numeric ? 60px : 68px; horizontal-alignment: right; }
+}
+
+export component CopyEffect inherits VerticalLayout {
+    in property <int> session;
+    in property <string> destination;
+    in property <[string]> sources;
+    in property <string> hint;
+    callback preview(int, string, int);
+    private property <string> selected-destination;
+    private property <int> selected-session;
+    private property <int> source;
+    property <int> choice: root.selected-session == root.session
+        && root.selected-destination == root.destination && root.source < root.sources.length ? root.source : 0;
+    spacing: 4px;
+    HorizontalLayout {
+        spacing: 8px;
+        Picker {
+            horizontal-stretch: 1;
+            choices: root.sources;
+            choice: root.choice;
+            label: @tr("Copy effect from");
+            chosen(index) => {
+                root.selected-session = root.session;
+                root.selected-destination = root.destination;
+                root.source = index;
+            }
+        }
+        Button {
+            text: @tr("Preview Copy");
+            enabled: root.choice > 0;
+            action-key: "\{root.selected-session}:\{root.selected-destination}:\{root.choice}";
+            clicked => { root.preview(root.selected-session, root.selected-destination, root.choice); }
+        }
+    }
+    Label {
+        color: Theme.text-dim;
+        text: root.hint;
+    }
+}
+
+export component LightingEditor inherits VerticalLayout {
+    in property <bool> editing;
+    in property <[QuadroLight]> lights;
+    in property <int> index;
+    in property <int> session;
+    in property <int> capacity;
+    in property <bool> strip-locked;
+    in property <bool> on;
+    in property <int> brightness;
+    in property <string> strip-title;
+    in property <string> enable-label;
+    in property <string> off-note;
+    in property <string> hint;
+    in property <int> strip-capacity;
+    in property <int> built-in-start: -1;
+    in property <int> built-in-capacity;
+    in property <string> external-label;
+    in property <string> built-in-label;
+    in property <[PropRow]> fields;
+    in property <string> overlaps;
+    in property <string> copy-key;
+    in property <[string]> copy-sources;
+    in property <string> copy-hint;
+    callback select(int);
+    callback placed(int, int);
+    callback edit(string, string);
+    callback copy(string, int);
+    property <int> scope: root.session * 10 + root.index;
+    property <bool> edit-strip: root.editing && !root.strip-locked;
+    property <QuadroLight> current: root.lights[root.index];
+    spacing: Theme.panel-gap;
+    Panel {
+        title: root.strip-title;
+        HorizontalLayout {
+            spacing: 14px;
+            Toggle {
+                text: root.enable-label;
+                enabled: root.edit-strip;
+                on: root.on;
+                toggled(on) => { root.edit("strips", on ? "1" : "0"); }
+            }
+            Brightness {
+                horizontal-stretch: 1;
+                value: root.brightness;
+                enabled: root.edit-strip;
+                edited(value) => { root.edit("brightness", "\{value}"); }
+            }
+        }
+        if !root.on || root.brightness == 0: Label {
+            text: root.off-note;
+            color: Theme.text-dim;
+        }
+    }
+    HorizontalLayout {
+        spacing: Theme.panel-gap;
+        Panel {
+            width: 40%;
+            title: @tr("LED Controllers");
+            VerticalLayout {
+                spacing: 4px;
+                for item[i] in root.lights: VerticalLayout {
+                    if root.built-in-start >= 0 && (i == 0 || i == root.built-in-start): Label {
+                        height: 30px;
+                        text: i == 0 ? root.external-label : root.built-in-label;
+                        color: Theme.text-dim;
+                    }
+                    Slot {
+                        light: item;
+                        selected: i == root.index;
+                        capacity: root.built-in-start >= 0 && i >= root.built-in-start
+                            ? root.built-in-capacity : root.strip-capacity;
+                        select => { root.select(i); }
+                    }
+                }
+            }
+        }
+        Panel {
+            title: root.current.effect;
+            horizontal-stretch: 1;
+            Label { text: root.current.name; font-weight: 600; }
+            if root.current.colours.length > 0: Swatches { colours: root.current.colours; }
+            if root.editing && root.capacity > 0: LedRange {
+                light: root.current;
+                capacity: root.capacity;
+                scope: root.scope;
+                placed(first, count) => { root.placed(first, count); }
+            }
+            if root.editing && root.copy-key != "": CopyEffect {
+                session: root.session;
+                destination: root.copy-key;
+                sources: root.copy-sources;
+                hint: root.copy-hint;
+                preview(session, key, source) => { root.copy(key, source); }
+            }
+            PropList {
+                scope: root.scope;
+                height: self.needed;
+                label-width: 172px;
+                enabled: root.editing;
+                settings: root.fields;
+                set(key, value) => { root.edit(key, value); }
+            }
+            if root.overlaps != "": Label {
+                text: root.overlaps;
+                color: Theme.warning;
+            }
+            Rectangle { vertical-stretch: 1; }
+        }
+    }
+    Label {
+        text: root.hint;
+        color: Theme.text-dim;
+    }
+}
