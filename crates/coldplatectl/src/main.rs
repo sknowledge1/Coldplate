@@ -27,6 +27,7 @@ mod overrides;
 mod poweradjust3;
 mod probe;
 mod programs;
+mod pump_marks;
 mod pumps;
 mod quadro;
 mod record;
@@ -299,6 +300,22 @@ enum Command {
         id: Option<String>,
         #[arg(value_enum, requires = "id")]
         action: Option<through::ScaleAction>,
+    },
+    #[command(
+        about = "Show which fans of the OCTO open in the service are taken for pumps, and why, or mark one as a pump, as not a pump, or leave it to its name again. Goes through the Coldplate service. No device setting changes",
+        long_about = "Show which fans of the OCTO open in the service are taken for pumps, and why, or mark one as a pump, as not a pump, or leave it to its name again. Goes through the Coldplate service. No device setting changes\n\nset, restore --apply and override leave a pump, and the fans whose settings it uses, alone without --force. Automatic takes a fan for a pump when its name contains \"pump\". Taking that protection away needs --confirm."
+    )]
+    PumpMark {
+        #[arg(value_name = "fanN", value_parser = pump_marks::fan_arg, help = "The fan to show or mark, fan1 to fan8")]
+        fan: Option<coldplate_proto::octo::Fan>,
+        #[arg(value_enum, requires = "fan")]
+        choice: Option<pump_marks::Choice>,
+        #[arg(
+            long,
+            requires = "choice",
+            help = "Confirm a mark that takes pump protection away"
+        )]
+        confirm: bool,
     },
     #[command(
         about = "Show OCTO screen lighting, set an area, or start or stop screen sharing through the service"
@@ -629,6 +646,11 @@ fn main() -> ExitCode {
         Command::Input { input } => through::input(&input),
         Command::Hotkey { name } => through::hotkey(&name),
         Command::SpeedScale { id, action } => through::speed_scale(id.as_deref(), action),
+        Command::PumpMark {
+            fan,
+            choice,
+            confirm,
+        } => pump_marks::run(fan, choice, confirm),
         Command::Screen { action } => through::screen(action),
         Command::Sound { sources } => through::sound(&sources),
         Command::Values {
@@ -708,6 +730,9 @@ fn writes(command: &Command) -> bool {
         | Command::Profile { number: Some(_) }
         | Command::SpeedScale {
             action: Some(_), ..
+        }
+        | Command::PumpMark {
+            choice: Some(_), ..
         }
         | Command::Octo {
             action: Some(choose::Action::Remember { apply: Some(_), .. }),

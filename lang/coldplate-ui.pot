@@ -8377,7 +8377,9 @@ msgid "Nothing of it has been logged yet."
 msgstr ""
 
 #. printed by coldplatectl
+#. printed by coldplatectl pump-mark when the fan already has the mark asked for
 #: crates/coldplatectl/src/aquaero.rs
+#: crates/coldplatectl/src/pump_marks.rs
 msgid "Nothing to change."
 msgstr ""
 
@@ -9892,6 +9894,11 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Pump curve by source temperature"
+msgstr ""
+
+#. printed by coldplatectl pump-mark above the list; {0} is the OCTO's serial number
+#: crates/coldplatectl/src/pump_marks.rs
+msgid "Pump marks of the OCTO {0}:"
 msgstr ""
 
 #: crates/coldplate-engine/src/d5next.rs
@@ -13797,6 +13804,11 @@ msgstr ""
 msgid "The pump did not report its alarm state."
 msgstr ""
 
+#. added to a line of coldplatectl pump-mark; {0} is a fan such as fan7 ("Pump")
+#: crates/coldplatectl/src/pump_marks.rs
+msgid "The pump {0} uses its settings, so set, restore --apply and override leave it alone too."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "The reading is outside its limits."
 msgstr ""
@@ -15686,6 +15698,11 @@ msgstr ""
 msgid "Update Downloaded"
 msgstr ""
 
+#. error printed by coldplatectl pump-mark with an older service
+#: crates/coldplatectl/src/pump_marks.rs
+msgid "Update and restart the Coldplate service to change pump marks with coldplatectl."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Update and restart the Coldplate service to choose all sound inputs."
 msgstr ""
@@ -17207,6 +17224,11 @@ msgstr ""
 msgid "not yet"
 msgstr ""
 
+#. error printed by coldplatectl pump-mark after the list of protection that would be lost
+#: crates/coldplatectl/src/pump_marks.rs
+msgid "nothing was changed. Add --confirm to take this protection away."
+msgstr ""
+
 #. stands where the value an element shows is named
 #. in place of a data source that has not been chosen yet
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -17431,6 +17453,11 @@ msgstr ""
 #. error printed by coldplatectl homeassistant pairing
 #: crates/coldplatectl/src/homeassistant.rs
 msgid "the Coldplate service gave no pairing string."
+msgstr ""
+
+#. error printed by coldplatectl pump-mark when the service is not running
+#: crates/coldplatectl/src/pump_marks.rs
+msgid "the Coldplate service is not running, so which fans it takes for pumps cannot be shown or changed. Without it, set, restore --apply and override read the marks in Coldplate's files: a fan marked as a pump, or one without a mark whose name contains “pump”, is left alone. Start the service with the window to see or change a mark."
 msgstr ""
 
 #. error printed by coldplatectl when a command that goes through the service finds none
@@ -18187,6 +18214,11 @@ msgstr ""
 msgid "{0} for {1} s"
 msgstr ""
 
+#. printed by coldplatectl pump-mark before protection is taken away; {0} and {1} are fans such as fan7 ("Pump")
+#: crates/coldplatectl/src/pump_marks.rs
+msgid "{0} gives its settings to the pump {1}, and set, restore --apply and override would no longer leave it alone."
+msgstr ""
+
 #. {0} is the name of a block or the title of its kind, such as "Data source"
 #: crates/coldplate-ui/src/pages/sensor_import.rs
 msgid "{0} gives no value when its reading is missing; the Windows software has only a fallback value."
@@ -18243,6 +18275,11 @@ msgstr ""
 #. error; {0} is what was typed; auto is typed as written
 #: crates/coldplatectl/src/aquaero.rs
 msgid "{0} is neither a percentage from 0 to 100 nor auto"
+msgstr ""
+
+#. error printed by coldplatectl pump-mark; {0} is what was typed for the fan
+#: crates/coldplatectl/src/pump_marks.rs
+msgid "{0} is not a fan of the OCTO. Use fan1 to fan8."
 msgstr ""
 
 #. error printed by coldplatectl input; {0} is what was typed after the =
@@ -18388,6 +18425,11 @@ msgstr ""
 #. {0} is the name of a block or the title of its kind, such as "Trend"
 #: crates/coldplate-ui/src/pages/sensor_import.rs
 msgid "{0} works out its result differently in the Windows software over exactly 2 s."
+msgstr ""
+
+#. printed by coldplatectl pump-mark before protection is taken away; {0} is a fan such as fan7 ("Pump")
+#: crates/coldplatectl/src/pump_marks.rs
+msgid "{0} would no longer be taken for a pump: set, restore --apply and override would change it without --force, and the service would stop protecting it as a pump."
 msgstr ""
 
 #. error; {0} is a list of outputs such as "output1, output3"
@@ -18542,9 +18584,34 @@ msgstr ""
 msgid "{0}: LEDs {1} to {2}"
 msgstr ""
 
+#. a line of coldplatectl pump-mark; {0} is a fan such as fan7 ("Pump")
+#: crates/coldplatectl/src/pump_marks.rs
+msgid "{0}: a pump by its name, without a mark."
+msgstr ""
+
+#. a line of coldplatectl pump-mark; {0} is a fan such as fan7 ("Pump")
+#: crates/coldplatectl/src/pump_marks.rs
+msgid "{0}: a pump, marked as one."
+msgstr ""
+
 #. {0} is the name of a fan or the pump; {1} and {2} are powers in percent: the least the backup lets it get, and the least it gets now
 #: crates/coldplate-engine/src/guard.rs
 msgid "{0}: can go down to {1} (now at least {2})"
+msgstr ""
+
+#. a line of coldplatectl pump-mark; {0} is a fan such as fan7 ("Pump")
+#: crates/coldplatectl/src/pump_marks.rs
+msgid "{0}: not a pump, marked as not one although its name says pump."
+msgstr ""
+
+#. a line of coldplatectl pump-mark; {0} is a fan such as fan7 ("Pump")
+#: crates/coldplatectl/src/pump_marks.rs
+msgid "{0}: not a pump, marked as not one."
+msgstr ""
+
+#. a line of coldplatectl pump-mark; {0} is a fan such as fan7 ("Pump")
+#: crates/coldplatectl/src/pump_marks.rs
+msgid "{0}: not a pump, without a mark."
 msgstr ""
 
 #. a data source of an LED controller: {0} is the name of a fan; its power in percent
