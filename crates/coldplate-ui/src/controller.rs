@@ -1320,13 +1320,15 @@ impl Controller {
                 serial,
                 query,
                 report,
-            } => self.quadro_names(&serial, query, report),
+                previous,
+            } => self.quadro_names(&serial, query, report, previous),
             Event::QuadroSettings {
                 serial,
                 query,
                 report,
+                previous,
             } => {
-                self.quadro_arrived(&serial, query, report);
+                self.quadro_arrived(&serial, query, report, previous);
             }
             Event::DeviceProblem { message, kind } => {
                 self.device_problem = Some((message, kind));

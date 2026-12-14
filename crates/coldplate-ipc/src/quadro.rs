@@ -1,7 +1,9 @@
 mod lighting;
+mod undo;
 mod windows;
 
 pub use lighting::{CopyOf, EffectCopy, SlotChange, changed_overlaps, overlaps};
+pub use undo::Part;
 pub use windows::{WindowsBackup, is_windows_xml};
 
 use std::collections::HashSet;

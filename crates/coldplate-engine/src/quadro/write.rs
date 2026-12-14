@@ -20,7 +20,7 @@ pub(super) fn uncertain() -> String {
 trait Port {
     fn check(&mut self) -> Result<(), String>;
     fn read(&self, like: &Report) -> Result<Report, String>;
-    fn keep(&mut self, settings: &Report) -> Result<(), String>;
+    fn keep(&mut self, before: &Report, after: &Report) -> Result<(), String>;
     fn write_and_check(&mut self, settings: &Report) -> Result<(), String>;
     fn wait(&self);
     fn save(&mut self) -> Result<(), String>;
@@ -31,7 +31,7 @@ fn apply(port: &mut impl Port, before: &Report, after: Report) -> Result<Report,
     if port.read(before)? != *before {
         return Err(changed());
     }
-    port.keep(before)?;
+    port.keep(before, &after)?;
     port.check()?;
     if port.read(before)? != *before {
         return Err(changed());
@@ -103,7 +103,7 @@ impl Port for Hardware {
         .map_err(|e| e.to_string())
     }
 
-    fn keep(&mut self, report: &Report) -> Result<(), String> {
+    fn keep(&mut self, report: &Report, after: &Report) -> Result<(), String> {
         let target = coldplate_ipc::quadro::Target::from_status(&self.expected);
         match report {
             Report::Settings(settings) => {
@@ -118,6 +118,15 @@ impl Port for Hardware {
                     .map(|_| ())
             }
         }
+        .and_then(|()| {
+            super::undo::stage(
+                &self.folder,
+                &target,
+                report.part(),
+                report.bytes(),
+                after.bytes(),
+            )
+        })
         .map_err(|e| {
             trf(
                 "Could not keep the original QUADRO data. Nothing was written. {0}",
@@ -246,7 +255,7 @@ mod tests {
         fn read(&self, _: &Report) -> Result<Report, String> {
             Ok(self.live.clone())
         }
-        fn keep(&mut self, settings: &Report) -> Result<(), String> {
+        fn keep(&mut self, settings: &Report, _: &Report) -> Result<(), String> {
             if self.failure == Failure::Backup {
                 return Err(changed());
             }

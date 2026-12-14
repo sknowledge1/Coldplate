@@ -1,7 +1,8 @@
+mod undo;
 mod write;
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -9,7 +10,7 @@ use std::time::{Duration, Instant};
 use coldplate_device::hidraw::{self, Found};
 use coldplate_device::quadro::{Feed, Monitor};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::quadro::Target;
+use coldplate_ipc::quadro::{Part, Target};
 use coldplate_ipc::{Event, HostSensorInfo, Request, hex};
 use coldplate_proto::quadro::{
     Fan, Names, STATUS_REPORT_ID, Settings, SoftwareSensor, Status, TemperatureSensor,
@@ -85,11 +86,27 @@ enum Report {
     Names(Names),
 }
 
+type Answer = (Report, Option<Report>);
+
 impl Report {
     fn bytes(&self) -> &[u8] {
         match self {
             Self::Settings(s) => s.as_report(),
             Self::Names(n) => n.as_report(),
+        }
+    }
+
+    fn part(&self) -> Part {
+        match self {
+            Self::Settings(_) => Part::Settings,
+            Self::Names(_) => Part::Names,
+        }
+    }
+
+    fn like(&self, bytes: &[u8]) -> Option<Self> {
+        match self {
+            Self::Settings(_) => Settings::from_report(bytes).ok().map(Self::Settings),
+            Self::Names(_) => Names::from_report(bytes).ok().map(Self::Names),
         }
     }
 
@@ -114,32 +131,49 @@ impl Report {
 }
 
 impl Kind {
-    fn reply(self, serial: &str, query: u32, report: Result<String, String>) -> Event {
+    fn reply(
+        self,
+        serial: &str,
+        query: u32,
+        report: Result<String, String>,
+        previous: Option<String>,
+    ) -> Event {
         let serial = serial.to_owned();
         match self {
             Self::Settings => Event::QuadroSettings {
                 serial,
                 query,
                 report,
+                previous,
             },
             Self::Names => Event::QuadroNames {
                 serial,
                 query,
                 report,
+                previous,
             },
         }
     }
 
-    fn read(self, hid: Arc<Monitor>) -> Result<JoinHandle<Result<Report, String>>, String> {
-        crate::threads::spawn("QUADRO read", move || match self {
-            Self::Settings => hid.settings().map(Report::Settings).map_err(|error| {
-                // i18n: {0} is the system or report error
-                trf("Cannot read the QUADRO settings: {0}", &[&error])
-            }),
-            Self::Names => hid.names().map(Report::Names).map_err(|error| {
-                // i18n: {0} is the system or report error
-                trf("Cannot read the QUADRO names: {0}", &[&error])
-            }),
+    fn read(
+        self,
+        hid: Arc<Monitor>,
+        (folder, target): (PathBuf, Target),
+    ) -> Result<JoinHandle<Result<Answer, String>>, String> {
+        crate::threads::spawn("QUADRO read", move || {
+            let report = match self {
+                Self::Settings => hid.settings().map(Report::Settings).map_err(|error| {
+                    // i18n: {0} is the system or report error
+                    trf("Cannot read the QUADRO settings: {0}", &[&error])
+                }),
+                Self::Names => hid.names().map(Report::Names).map_err(|error| {
+                    // i18n: {0} is the system or report error
+                    trf("Cannot read the QUADRO names: {0}", &[&error])
+                }),
+            }?;
+            let previous = undo::recall(&folder, &target, report.part(), report.bytes())
+                .and_then(|bytes| report.like(&bytes));
+            Ok((report, previous))
         })
         .map_err(|error| crate::threads::problem(&error))
     }
@@ -293,9 +327,10 @@ struct Job {
     connection: Weak<()>,
     writing: bool,
     kind: Kind,
-    worker: JoinHandle<Result<Report, String>>,
+    worker: JoinHandle<Result<Answer, String>>,
     waiting: BTreeMap<u64, u32>,
     clients: BTreeMap<u64, u32>,
+    undo: (PathBuf, Target),
 }
 
 #[derive(Default)]
@@ -460,6 +495,7 @@ impl Watch {
             return Ok(());
         }
         let review = reader.reviews.remove(&(client, kind));
+        let undo = (folder.to_owned(), Target::from_status(status));
         let worker = if let Some(read) = read {
             let (_, before) = review
                 .filter(|(q, _)| *q == read)
@@ -471,11 +507,13 @@ impl Watch {
             let folder = folder.to_owned();
             reader.reviews.clear();
             crate::threads::spawn("QUADRO write", move || {
+                let previous = before.clone();
                 write::run(found, expected, connection, folder, before, after)
+                    .map(|after| (after, Some(previous)))
             })
             .map_err(|error| crate::threads::problem(&error))?
         } else {
-            kind.read(reader.hid.clone().ok_or_else(write::changed)?)?
+            kind.read(reader.hid.clone().ok_or_else(write::changed)?, undo.clone())?
         };
         self.jobs.insert(
             serial.to_owned(),
@@ -486,6 +524,7 @@ impl Watch {
                 waiting: BTreeMap::new(),
                 worker,
                 clients: BTreeMap::from([(client, query)]),
+                undo,
             },
         );
         Ok(())
@@ -531,15 +570,24 @@ impl Watch {
             };
             let report = result
                 .as_ref()
-                .map(|s| hex::encode(s.bytes()))
+                .map(|(s, _)| hex::encode(s.bytes()))
                 .map_err(Clone::clone);
+            let previous = result
+                .as_ref()
+                .ok()
+                .and_then(|(_, p)| p.as_ref())
+                .map(|p| hex::encode(p.bytes()));
             for (client, query) in job.clients {
-                if let (Some(reader), Ok(data)) = (&mut reader, &result) {
+                if let (Some(reader), Ok((data, _))) = (&mut reader, &result) {
                     reader
                         .reviews
                         .insert((client, job.kind), (query, data.clone()));
                 }
-                answers.push((client, job.kind.reply(&serial, query, report.clone())));
+                answers.push((
+                    client,
+                    job.kind
+                        .reply(&serial, query, report.clone(), previous.clone()),
+                ));
             }
             if job.waiting.is_empty() {
                 continue;
@@ -551,7 +599,7 @@ impl Watch {
             match reader
                 .and_then(|r| r.hid.clone())
                 .ok_or_else(write::changed)
-                .and_then(|hid| kind.read(hid))
+                .and_then(|hid| kind.read(hid, job.undo.clone()))
             {
                 Ok(worker) => queued.push((
                     serial,
@@ -562,11 +610,12 @@ impl Watch {
                         writing: false,
                         clients: job.waiting,
                         waiting: BTreeMap::new(),
+                        undo: job.undo,
                     },
                 )),
                 Err(e) => {
                     for (client, query) in job.waiting {
-                        answers.push((client, kind.reply(&serial, query, Err(e.clone()))));
+                        answers.push((client, kind.reply(&serial, query, Err(e.clone()), None)));
                     }
                 }
             }

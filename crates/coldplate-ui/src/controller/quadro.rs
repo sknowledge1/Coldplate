@@ -357,6 +357,7 @@ impl Controller {
         serial: &str,
         query: u32,
         report: Result<String, String>,
+        previous: Option<String>,
     ) {
         let pending = self.quadro.pending.get(&query);
         let target = match pending {
@@ -403,6 +404,15 @@ impl Controller {
             self.quadro.undo.insert(device, edit);
             Some(view)
         } else {
+            if let Some(before) = previous
+                .and_then(|text| hex::decode(&text))
+                .and_then(|bytes| Settings::from_report(&bytes).ok())
+            {
+                let after = settings.clone();
+                self.quadro
+                    .undo
+                    .insert(target.clone(), Edit { before, after });
+            }
             None
         };
         if self.quadro.target.as_ref() != Some(&target)

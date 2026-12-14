@@ -2437,12 +2437,14 @@ impl Device {
                             serial: serial.clone(),
                             query: *query,
                             report: device.answer_names(*query, &request),
+                            previous: device.previous_names(),
                         }
                     } else {
                         Event::QuadroSettings {
                             serial: serial.clone(),
                             query: *query,
                             report: device.answer(*query, &request),
+                            previous: device.previous(),
                         }
                     },
                 ];
