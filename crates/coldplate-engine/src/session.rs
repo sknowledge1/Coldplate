@@ -2193,9 +2193,9 @@ impl Session {
         time: u64,
         port: Option<&mut dyn Port>,
         now: Instant,
-    ) -> Vec<Event> {
+    ) -> (Vec<Event>, Option<String>) {
         let Some(action) = self.config.play.actions.get(index).cloned() else {
-            return Vec::new();
+            return (Vec::new(), None);
         };
         let filled = |text: &str| {
             text.replace("{value}", &plain_number(value))
@@ -2219,7 +2219,11 @@ impl Session {
             self.outputs.note_as(category.name(), &line);
         }
         let mut events = Vec::new();
+        let mut refused = None;
         match &action.action {
+            Action::None if !action.log => {
+                return (events, Some(tr("Choose an action first.")));
+            }
             Action::None => {}
             Action::Sound { sound } => self.doer.sound(sound),
             Action::Popup {
@@ -2266,10 +2270,10 @@ impl Session {
             Action::SwitchProfile { profile } => {
                 match self.switch_global(*profile, Chosen::Hand, port, now) {
                     Ok(changed) => events = changed,
-                    Err(message) => self
-                        .outputs
+                    Err(message) => {
                         // i18n: a line of the event log; the profile is a global profile, {0} says what went wrong
-                        .note(&trf("Cannot switch profile: {0}", &[&message])),
+                        refused = Some(trf("Cannot switch profile: {0}", &[&message]));
+                    }
                 }
             }
             Action::SetInput {
@@ -2283,20 +2287,26 @@ impl Session {
                     self.press_control(input, control, now)
                 };
                 if let Err(message) = set {
-                    self.outputs
-                        // i18n: {0} is the name of a thing, {1} what is wrong with it
-                        .note(&trf("{0}: {1}", &[&in_quotes(&action.name), &message]));
+                    // i18n: {0} is the name of a thing, {1} what is wrong with it
+                    refused = Some(trf("{0}: {1}", &[&in_quotes(&action.name), &message]));
                 }
             }
-            Action::RunCommand { command } if command.trim().is_empty() => {}
+            Action::RunCommand { command } if command.trim().is_empty() => {
+                return (events, Some(tr("Enter a command line first.")));
+            }
             Action::RunCommand { command } => self.doer.command(&filled(command)),
-            Action::StartUnit { unit } if unit.trim().is_empty() => {}
+            Action::StartUnit { unit } if unit.trim().is_empty() => {
+                return (events, Some(tr("Enter the name of a systemd unit first.")));
+            }
             Action::StartUnit { unit } => self.doer.start_unit(unit.trim()),
             Action::Computer { what } => {
                 let shutdown = matches!(what, Power::ShutDown | Power::Restart);
                 let guard = shutdown && self.config.service.guard_shutdown;
                 if guard && self.state.blocked() {
-                    return events;
+                    return (
+                        events,
+                        self.state_recovery().map(|recovery| recovery.text()),
+                    );
                 }
                 let previous = (
                     self.state.stored.shutdowns,
@@ -2322,8 +2332,11 @@ impl Session {
                             self.state.stored.shutdowns,
                             self.state.stored.shutdown_times,
                         ) = previous;
-                        self.warn_state(&tr("Coldplate could not save the shutdown count. The computer will stay on."));
-                        return events;
+                        let line = tr(
+                            "Coldplate could not save the shutdown count. The computer will stay on.",
+                        );
+                        self.warn_state(&line);
+                        return (events, Some(line));
                     }
                     self.events
                         // i18n: {0} is what went wrong when saving the service state
@@ -2388,11 +2401,13 @@ impl Session {
                     let errand = Errand::Action(AccountKind::Mail, action.name.clone());
                     self.doer.mail(account, &mail, errand);
                 }
-                // i18n: {0} is the name of an output action, {1} that of an account
-                None => self.outputs.note(&trf(
-                    "{0}: there is no e-mail account {1}",
-                    &[&in_quotes(&action.name), &in_quotes(account)],
-                )),
+                None => {
+                    // i18n: {0} is the name of an output action, {1} that of an account
+                    refused = Some(trf(
+                        "{0}: there is no e-mail account {1}",
+                        &[&in_quotes(&action.name), &in_quotes(account)],
+                    ));
+                }
             },
             Action::Mqtt {
                 account,
@@ -2434,14 +2449,19 @@ impl Session {
                     let errand = Errand::Action(AccountKind::Mqtt, action.name.clone());
                     self.doer.mqtt(account, &message, errand);
                 }
-                // i18n: {0} is the name of an output action, {1} that of an account
-                None => self.outputs.note(&trf(
-                    "{0}: there is no MQTT account {1}",
-                    &[&in_quotes(&action.name), &in_quotes(account)],
-                )),
+                None => {
+                    // i18n: {0} is the name of an output action, {1} that of an account
+                    refused = Some(trf(
+                        "{0}: there is no MQTT account {1}",
+                        &[&in_quotes(&action.name), &in_quotes(account)],
+                    ));
+                }
             },
         }
-        events
+        if let Some(line) = &refused {
+            self.outputs.note(line);
+        }
+        (events, refused)
     }
 
     fn alarm_level(status: &Status) -> i32 {
@@ -3925,9 +3945,15 @@ impl Session {
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |since| since.as_secs());
                 self.runtime.ran(index, time);
-                let mut events = self.run_action(index, 1.0, time, port, now);
+                let (mut events, refused) = self.run_action(index, 1.0, time, port, now);
                 events.push(self.actions_event());
-                Outcome::done(events)
+                match refused {
+                    None => Outcome::done(events),
+                    Some(message) => Outcome {
+                        broadcast: events,
+                        ..Outcome::failed(message)
+                    },
+                }
             }
             Request::TestBlock {
                 sensor,
@@ -4692,7 +4718,8 @@ impl Session {
             }
             let any_ran = !due.run.is_empty();
             for (index, value) in due.run {
-                events.extend(self.run_action(index, value, time, lend(&mut port), now));
+                let (ran, _) = self.run_action(index, value, time, lend(&mut port), now);
+                events.extend(ran);
             }
             if any_ran {
                 events.push(self.actions_event());
@@ -7653,7 +7680,13 @@ mod tests {
                     handle(&mut f, set("fan8.power", 500)).reply.first(),
                     Some(Event::Failed { .. })
                 ));
-                f.session.run_action(0, 1.0, 2, Some(&mut f.port), start);
+                let outcome = handle(&mut f, Request::RunAction { index: 0 });
+                assert_eq!(
+                    outcome.reply,
+                    [Event::Failed {
+                        message: f.session.state_recovery().unwrap().text(),
+                    }]
+                );
                 f.session
                     .tick(Some(&mut f.port), start + Duration::from_secs(15))
                     .unwrap();
@@ -7790,7 +7823,12 @@ mod tests {
             let path = f.session.folders.state.clone();
             let temp = path.with_added_extension("tmp");
             fs::create_dir(&temp).unwrap();
-            f.session.run_action(0, 1.0, 2, None, f.start);
+            let outcome = handle(&mut f, Request::RunAction { index: 0 });
+            assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
+            assert!(matches!(
+                outcome.broadcast.as_slice(),
+                [Event::Actions { .. }]
+            ));
             assert!(
                 f.done
                     .borrow()

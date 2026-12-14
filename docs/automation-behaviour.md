@@ -125,6 +125,15 @@ a value at or below 0 resets the trigger.
 | Repeat | Count from the last run while the output stays positive. |
 | Limit | Discard a fresh rise inside the limit. A repeat due then waits for the limit to end. |
 
+### Running one by hand
+
+**Run It Now** tries the selected action once. The window explains
+refusals such as an empty command, a missing account or a profile
+switch blocked by rules. The time shown records the attempt, even if
+it failed. It counts towards the limit above. Commands, power requests
+and network deliveries can still fail later. Check the output action log
+for delivery errors.
+
 ### After a service start or waking
 
 The alert delay under **Service** defaults to 15 s (0–600).
