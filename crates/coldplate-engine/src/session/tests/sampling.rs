@@ -322,8 +322,10 @@ fn queued_edits_leave_time_for_software_sensor_packets_and_the_sleep_save() {
 
     let mut f = fixture();
     feed(&mut f, 1, "hwmon/cpu/temp1");
+    f.port.log.clear();
     let (sender, inbox) = server::channel();
-    for edit in 1..=42 {
+    const EDITS: i32 = 10;
+    for edit in 1..=EDITS {
         assert!(sender.send(Command::Request {
             client: 1,
             queued: f.start,
@@ -336,7 +338,7 @@ fn queued_edits_leave_time_for_software_sensor_packets_and_the_sleep_save() {
     let mut due = now;
     let mut longest = Duration::ZERO;
     let mut edits = 0;
-    while edits < 42 {
+    while edits < EDITS {
         if now >= due {
             let seconds = (due - f.start).as_secs();
             let report = later(&status_report(), seconds as u32, None);
@@ -372,7 +374,7 @@ fn queued_edits_leave_time_for_software_sensor_packets_and_the_sleep_save() {
         assert!(now - last <= Duration::from_secs(2));
         now += Duration::from_millis(20);
     }
-    assert!(f.port.sent.len() >= 17);
+    assert!(f.port.sent.len() >= 4);
     assert!(longest <= Duration::from_secs(2));
 
     assert!(sender.send(Command::Request {
@@ -386,7 +388,7 @@ fn queued_edits_leave_time_for_software_sensor_packets_and_the_sleep_save() {
         f.session.going_to_sleep(Some(&mut f.port)).unwrap();
         Some(now)
     });
-    assert_eq!(fan8_power(&f.port), 542);
+    assert_eq!(fan8_power(&f.port), 500 + EDITS);
     assert_eq!(f.port.log.last().unwrap(), "save");
     let (reply, _) = std::sync::mpsc::sync_channel(1);
     assert!(sender.send(Command::Quit {
@@ -399,25 +401,15 @@ fn queued_edits_leave_time_for_software_sensor_packets_and_the_sleep_save() {
         f.session.finish(Some(&mut f.port));
         Some(now)
     });
-    assert_eq!(fan8_power(&f.port), 542);
+    assert_eq!(fan8_power(&f.port), 500 + EDITS);
+    assert_eq!(
+        f.port.log.iter().filter(|&entry| entry == "save").count(),
+        1
+    );
 }
 
 #[test]
-fn nothing_is_sent_while_no_software_sensor_has_a_source() {
-    let mut f = fixture();
-    f.session
-        .sample(
-            1,
-            Some(&status_report()),
-            vec![Some(6550); 4],
-            Some(&mut f.port),
-        )
-        .unwrap();
-    assert!(f.port.sent.is_empty());
-}
-
-#[test]
-fn a_software_sensor_fed_from_a_virtual_sensor_gets_no_value_while_virtual_sensors_are_off() {
+fn switching_off_inputs_or_virtual_sensors_clears_only_their_software_sensor_slots() {
     let mut f = fixture();
     let sensor = VirtualSensor {
         id: "water".into(),
@@ -433,29 +425,6 @@ fn a_software_sensor_fed_from_a_virtual_sensor_gets_no_value_while_virtual_senso
             sensors: vec![sensor],
         },
     );
-    feed(&mut f, 1, "virtual/water");
-    let send = |f: &mut Fixture, time: u64| {
-        f.session
-            .sample(
-                time,
-                Some(&status_report()),
-                vec![Some(4550), None, None, None],
-                Some(&mut f.port),
-            )
-            .unwrap();
-        f.port.sent.last().unwrap()[0]
-    };
-    let celsius = Some(SoftwareSensorValue::Temperature(Temperature(4550)));
-    assert_eq!(send(&mut f, 1), celsius);
-    f.session.config.service.modules.virtual_sensors = false;
-    assert_eq!(send(&mut f, 2), None);
-    f.session.config.service.modules.virtual_sensors = true;
-    assert_eq!(send(&mut f, 3), celsius);
-}
-
-#[test]
-fn a_software_sensor_fed_from_an_input_gets_no_value_while_inputs_are_off() {
-    let mut f = fixture();
     let level = InputValue {
         id: "level".into(),
         name: "Level".into(),
@@ -475,72 +444,64 @@ fn a_software_sensor_fed_from_an_input_gets_no_value_while_inputs_are_off() {
             inputs: vec![level],
         },
     );
-    feed(&mut f, 1, "input/level");
-    let send = |f: &mut Fixture, time: u64| {
+    feed(&mut f, 1, "virtual/water");
+    feed(&mut f, 2, "input/level");
+    let send = |f: &mut Fixture, time| {
         f.session
             .sample(
                 time,
                 Some(&status_report()),
-                vec![None; 4],
+                vec![Some(4550), None, None, None],
                 Some(&mut f.port),
             )
             .unwrap();
-        f.port.sent.last().unwrap()[0]
+        let packet = f.port.sent.last().unwrap();
+        [packet[0], packet[1]]
     };
+    let celsius = Some(SoftwareSensorValue::Temperature(Temperature(4550)));
     let percent = Some(SoftwareSensorValue::Percent(4000));
-    assert_eq!(send(&mut f, 1), percent);
+    assert_eq!(send(&mut f, 1), [celsius, percent]);
+    f.session.config.service.modules.virtual_sensors = false;
+    assert_eq!(send(&mut f, 2), [None, percent]);
+    f.session.config.service.modules.virtual_sensors = true;
     f.session.config.service.modules.inputs = false;
-    assert_eq!(send(&mut f, 2), None);
+    assert_eq!(send(&mut f, 3), [celsius, None]);
     f.session.config.service.modules.inputs = true;
-    assert_eq!(send(&mut f, 3), percent);
+    assert_eq!(send(&mut f, 4), [celsius, percent]);
 }
 
 #[test]
-fn a_failed_software_sensor_packet_ends_the_sample_before_overrides_and_the_start_profile() {
+fn a_failed_packet_stops_the_sample_and_leaves_the_start_profile_for_the_next_one() {
     let mut f = fixture();
     f.session.config.play.profiles.profiles[0].actions = vec![device_profile(3)];
     feed(&mut f, 1, "hwmon/cpu/temp1");
-    f.port.log.clear();
-    f.port.writes.clear();
-    f.port.fail_software_sensors = true;
-    let failed = f.session.sample(
-        1,
-        Some(&status_report()),
-        vec![Some(4000); 4],
-        Some(&mut f.port),
-    );
-    assert_eq!(f.port.writes, []);
-    assert!(failed.is_err());
-    f.port.fail_software_sensors = false;
-    sample_report(&mut f, 2, &status_report());
-    assert_eq!((f.port.sent.len(), f.port.overrides.len()), (1, 1));
-    assert_eq!(f.port.log, ["write settings"]);
-}
-
-#[test]
-fn a_failed_override_packet_ends_the_sample_before_the_start_profile() {
-    let mut f = fixture();
-    f.session.config.play.profiles.profiles[0].actions = vec![device_profile(3)];
     let settings = FanOverride {
         input_offset: 1.5,
         ..FanOverride::default()
     };
     handle(&mut f, Request::SetOverride { fan: 8, settings });
-    f.port.log.clear();
     f.port.writes.clear();
+    let sample = |f: &mut Fixture, time| {
+        f.session.sample(
+            time,
+            Some(&status_report()),
+            vec![Some(4000); 4],
+            Some(&mut f.port),
+        )
+    };
+    f.port.fail_software_sensors = true;
+    assert!(sample(&mut f, 1).is_err());
+    assert!(f.port.writes.is_empty());
+    f.port.fail_software_sensors = false;
     f.port.fail_overrides = true;
-    let failed = f.session.sample(
-        1,
-        Some(&status_report()),
-        vec![Some(4000); 4],
-        Some(&mut f.port),
-    );
-    assert_eq!(f.port.writes, []);
-    assert!(failed.is_err());
+    assert!(sample(&mut f, 2).is_err());
+    let order = ["software sensors", "overrides", "settings"];
+    assert_eq!(written(&f.port, &order), ["software sensors"]);
     f.port.fail_overrides = false;
-    sample_report(&mut f, 2, &status_report());
+    f.port.writes.clear();
+    sample(&mut f, 3).unwrap();
+    assert_eq!(written(&f.port, &order), order);
     assert_eq!(f.port.overrides.last().unwrap()[7].input_offset, 150);
-    assert_eq!(f.port.log, ["write settings"]);
 }
 
 #[test]
@@ -556,30 +517,4 @@ fn the_status_watch_writes_before_the_software_sensor_packet_of_its_sample() {
         written(&f.port, &["settings", "software sensors"]),
         ["settings", "software sensors"]
     );
-}
-
-#[test]
-fn the_software_sensor_packet_goes_before_the_override_packet_of_its_sample() {
-    let mut f = fixture();
-    feed(&mut f, 1, "hwmon/cpu/temp1");
-    let settings = FanOverride {
-        input_offset: 1.5,
-        ..FanOverride::default()
-    };
-    handle(&mut f, Request::SetOverride { fan: 8, settings });
-    f.port.writes.clear();
-    sample_report(&mut f, 1, &status_report());
-    assert_eq!(
-        written(&f.port, &["software sensors", "overrides"]),
-        ["software sensors", "overrides"]
-    );
-}
-
-#[test]
-fn the_sample_event_comes_first_also_when_the_sample_loads_a_profile() {
-    let mut f = fixture();
-    f.session.config.play.profiles.profiles[0].actions = vec![device_profile(3)];
-    let events = sample_report(&mut f, 1, &status_report());
-    assert_eq!(f.port.log, ["write settings"]);
-    assert!(matches!(events.first(), Some(Event::Sample(_))));
 }

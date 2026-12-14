@@ -900,6 +900,10 @@ fn firmware_note(known: &versions::Known, firmware: u16) -> String {
 }
 
 fn print(text: &str) -> CommandResult {
+    if cfg!(test) {
+        print!("{text}");
+        return Ok(());
+    }
     match io::stdout().lock().write_all(text.as_bytes()) {
         Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Err(OutputClosed.into()),
         result => Ok(result?),
@@ -920,78 +924,4 @@ struct Lifted {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn octo_changes_never_check_an_unrelated_device() {
-        let mut lines = vec![
-            "set fan1.mode=pwm",
-            "alarm-recovery switch-on --confirm",
-            "alarm-recovery leave-off --confirm",
-            "settings-recovery keep --confirm",
-            "settings-recovery put-back --confirm",
-            "name fan1=Front",
-            "override --clear-all",
-            "restore settings.bin --apply",
-            "octo remember 12345-00042 --apply none",
-        ];
-        if cfg!(feature = "bench") {
-            lines.extend(["feed soft1=30", "override fan1.output=50"]);
-        }
-        for line in lines {
-            let cli = Cli::try_parse_from(std::iter::once("coldplatectl").chain(line.split(' ')))
-                .unwrap();
-            assert!(writes(&cli.command), "{line}");
-            assert!(heard_for(&cli.command).is_none(), "{line}");
-        }
-    }
-
-    #[test]
-    fn commands_with_a_separate_firmware_check_use_the_write_rule_for_changes() {
-        let mut lines = vec![
-            "quadro set fan1.mode=pwm",
-            "quadro name fan1=Front",
-            "quadro restore settings.bin --apply",
-            "highflow set alarm.flow=50",
-            "highflow copy-effect 2 7 --apply",
-            "highflow name flow=Loop",
-            "highflow reset-volume --yes",
-            "highflow restore settings.bin --apply",
-            "farbwerk360 set led1=on",
-            "farbwerk360 copy-effect 1 2 --apply",
-            "farbwerk360 move-controller 2 --strip 2 --first-led 9 --apply",
-            "farbwerk360 duplicate-controller 2 --apply",
-            "farbwerk360 remove-controller 7 --apply",
-            "farbwerk360 restore settings.bin --apply",
-        ];
-        if cfg!(feature = "bench") {
-            lines.push("leakshield feed --rpm 1000");
-        }
-        for line in lines {
-            let cli = Cli::try_parse_from(std::iter::once("coldplatectl").chain(line.split(' ')))
-                .unwrap();
-            assert!(matches!(heard_for(&cli.command), Some((_, true))), "{line}");
-        }
-    }
-
-    #[cfg(not(feature = "bench"))]
-    #[test]
-    fn a_shipped_build_sends_no_test_values() {
-        let parse = |line: &str| {
-            Cli::try_parse_from(std::iter::once("coldplatectl").chain(line.split(' ')))
-        };
-        for line in [
-            "feed soft1=30",
-            "override fan1.output=50",
-            "override fan1.output=50 --clear-all",
-            "override --clear-all --seconds 5",
-            "override",
-            "leakshield feed --rpm 1000",
-            "homeassistant feed room 21",
-        ] {
-            assert!(parse(line).is_err(), "{line}");
-        }
-        assert!(writes(&parse("override --clear-all").unwrap().command));
-    }
-}
+mod tests;

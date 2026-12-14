@@ -236,7 +236,8 @@ mod tests {
             (NameSlot::Strip, 0x22B),
             (soft(16), 0x3AB),
         ] {
-            assert_eq!(slot.offset(), offset, "{slot}");
+            names.set(slot, "Loop").unwrap();
+            assert_eq!(&names.as_report()[offset..offset + 4], b"Loop", "{slot}");
         }
 
         names.set(fan(2), "Radiator").unwrap();

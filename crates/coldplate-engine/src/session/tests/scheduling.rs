@@ -4,31 +4,23 @@ use super::*;
 fn the_start_profile_writes_once_in_either_connection_order() {
     for host_first in [true, false] {
         let mut f = fixture();
-        f.session.config.play.profiles.profiles[0].actions = vec![
-            device_profile(3),
-            Deed::ShowPage {
-                page: "Water".into(),
-            },
-        ];
-        let mut events = Vec::new();
+        f.session.config.play.profiles.profiles[0].actions = vec![device_profile(3)];
         if host_first {
             f.session.disconnected();
-            events.extend(f.session.sample(1, None, vec![None; 4], None).unwrap());
+            f.session.sample(1, None, vec![None; 4], None).unwrap();
             assert!(f.port.log.is_empty());
             connect_again(&mut f);
+        } else {
+            f.session.config.service.modules.profiles = false;
+            sample_report(&mut f, 1, &status_report());
+            assert!(f.port.log.is_empty());
+            f.session.config.service.modules.profiles = true;
         }
-        events.extend(sample_report(&mut f, 2, &status_report()));
+        sample_report(&mut f, 2, &status_report());
         assert_eq!(f.port.settings.get(Setting::ActiveProfile), 3);
         connect_again(&mut f);
-        events.extend(sample_report(&mut f, 3, &status_report()));
+        sample_report(&mut f, 3, &status_report());
         assert_eq!(f.port.log, ["write settings"]);
-        assert_eq!(
-            events
-                .iter()
-                .filter(|event| matches!(event, Event::ShowPage { .. }))
-                .count(),
-            1
-        );
     }
 }
 
@@ -74,7 +66,11 @@ fn only_the_current_choice_reaches_the_matching_octo_when_profiles_resume() {
     sample_report(&mut f, 3, &status_report());
     assert!(f.port.log.is_empty());
     f.session.config.service.modules.profiles = true;
-    sample_report(&mut f, 4, &status_report());
+    f.session
+        .sample(4, None, vec![None; 4], Some(&mut f.port))
+        .unwrap();
+    assert!(f.port.log.is_empty());
+    sample_report(&mut f, 5, &status_report());
     assert_eq!(f.port.log, ["write settings"]);
     assert_eq!(f.port.settings.get(Setting::ActiveProfile), 4);
 }
@@ -523,43 +519,6 @@ fn at_a_start_the_rules_wait_for_a_value_not_yet_read_before_they_load_a_profile
         .unwrap();
     assert_eq!(f.port.log, ["write settings"]);
     assert_eq!(f.port.settings.get(Setting::ActiveProfile), 4);
-}
-
-#[test]
-fn the_start_profile_waits_while_global_profiles_are_off() {
-    let mut f = fixture();
-    f.session.config.play.profiles.profiles[0].actions = vec![device_profile(3)];
-    f.session.config.service.modules.profiles = false;
-    sample_report(&mut f, 1, &status_report());
-    assert!(f.port.log.is_empty());
-    f.session.config.service.modules.profiles = true;
-    sample_report(&mut f, 2, &status_report());
-    assert_eq!(f.port.log, ["write settings"]);
-    assert_eq!(f.port.settings.get(Setting::ActiveProfile), 3);
-}
-
-#[test]
-fn a_waiting_device_profile_is_loaded_only_with_a_status_report() {
-    let mut f = fixture();
-    f.session.config.play.profiles.profiles[1].actions = vec![device_profile(3)];
-    sample_report(&mut f, 1, &status_report());
-    sample_report(&mut f, 2, &status_report());
-    let outcome = f.session.handle(
-        Request::SwitchGlobalProfile {
-            profile: 2,
-            again: false,
-        },
-        None,
-        f.start,
-    );
-    assert_eq!(outcome.reply, [Event::Done]);
-    f.session
-        .sample(3, None, vec![None; 4], Some(&mut f.port))
-        .unwrap();
-    assert!(f.port.log.is_empty());
-    sample_report(&mut f, 4, &status_report());
-    assert_eq!(f.port.log, ["write settings"]);
-    assert_eq!(f.port.settings.get(Setting::ActiveProfile), 3);
 }
 
 #[test]

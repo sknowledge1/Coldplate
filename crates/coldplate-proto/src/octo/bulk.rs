@@ -209,33 +209,19 @@ mod tests {
         values[0] = Some(SoftwareSensorValue::Temperature(Temperature(123)));
         values[1] = Some(SoftwareSensorValue::Number(26));
         values[2] = Some(SoftwareSensorValue::Watts(12));
-        let packet: String = software_sensor_packet(&values)
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
-        assert_eq!(packet, recorded);
+        assert_eq!(hex_of(&software_sensor_packet(&values)), recorded);
     }
 
     #[test]
-    fn rpm_and_flow_carry_their_unit_bytes_as_recorded() {
+    fn software_values_keep_their_units_and_stop_short_of_the_missing_values() {
         let mut values = [None; SoftwareSensor::COUNT];
         values[0] = Some(SoftwareSensorValue::Rpm(12));
         values[1] = Some(SoftwareSensorValue::Flow(123));
+        values[2] = Some(SoftwareSensorValue::Temperature(Temperature(i16::MIN)));
+        values[3] = Some(SoftwareSensorValue::Number(i16::MAX));
         let packet = software_sensor_packet(&values);
-        assert_eq!(&packet[1..3], &[0x00, 0x0C]);
-        assert_eq!(&packet[3..5], &[0x00, 0x7B]);
-        assert_eq!(packet[33], 4);
-        assert_eq!(packet[34], 6);
-    }
-
-    #[test]
-    fn a_value_beyond_either_end_is_sent_as_the_end() {
-        let mut values = [None; SoftwareSensor::COUNT];
-        values[0] = Some(SoftwareSensorValue::Temperature(Temperature(i16::MIN)));
-        values[1] = Some(SoftwareSensorValue::Number(i16::MAX));
-        let packet = software_sensor_packet(&values);
-        assert_eq!(&packet[1..3], &[0x80, 0x02]);
-        assert_eq!(&packet[3..5], &[0x7F, 0xFE]);
+        assert_eq!(&packet[1..9], &[0, 12, 0, 123, 0x80, 2, 0x7f, 0xfe]);
+        assert_eq!(&packet[33..37], &[4, 6, 3, 0]);
     }
 
     #[test]
@@ -254,19 +240,12 @@ mod tests {
 
         overrides[7].output_offset = 100;
         overrides[7].output_scale = 2000;
-        let packet = override_packet(&overrides);
-        assert_eq!(&packet[35..37], &[0x00, 0x64]);
-        assert_eq!(&packet[55..57], &[0x07, 0xD0]);
-    }
-
-    #[test]
-    fn the_strips_take_the_last_two_scales_as_recorded() {
-        let mut overrides = [Override::NONE; OVERRIDE_CHANNELS];
         overrides[8].output_scale = 1235;
         overrides[9].input_offset = 100;
         overrides[9].output_offset = 100;
         let packet = override_packet(&overrides);
-        assert_eq!(&packet[57..59], &[0x04, 0xD3]);
+        assert_eq!(&packet[35..37], &[0x00, 0x64]);
+        assert_eq!(&packet[55..59], &[0x07, 0xD0, 0x04, 0xD3]);
         assert_eq!(&packet[19..21], &[0x00, 0x00]);
         assert_eq!(&packet[39..41], &[0x00, 0x00]);
     }
