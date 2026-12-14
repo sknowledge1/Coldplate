@@ -23,6 +23,10 @@ Move a block with the arrows. Press Space on an output dot, then on an
 input dot to connect them. Blocks run in wiring order. A loop reads the
 preceding second. Invalid arithmetic, including division by zero, gives 0.
 
+In a block or profile rule, **Unavailable** means the saved source is
+missing from the list. Its ID appears below. If it returns with the same
+ID, its name reappears. A listed source can still lack a reading.
+
 ### Choosing a fallback value
 
 **A data source starts at its fallback**, normally 100. After a reading
@@ -188,8 +192,7 @@ With automatic switching on, rules decide from the first second and
 block manual choices. At startup they can wait up to 10 s for a missing
 comparison value. The first rule with every condition met wins. Otherwise
 the default loads, unless you chose to keep the active profile. With none
-active the default still applies. The wait and the option to keep the
-active profile are unmeasured.
+active the default still applies.
 
 ### Rules
 
