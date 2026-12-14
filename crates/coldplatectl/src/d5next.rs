@@ -1,5 +1,3 @@
-mod change;
-
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -30,98 +28,10 @@ const HEARD: listen::Heard = listen::Heard {
 pub enum Command {
     #[command(about = "Print the current readings of the connected D5 NEXT. Only reads")]
     Status,
-    #[command(
-        about = "Preview a coolant offset. Saving needs --serial, the service and the preview code"
-    )]
-    Calibrate {
-        #[arg(
-            allow_negative_numbers = true,
-            help = "New offset in °C (-15.00 to 15.00), previous or original"
-        )]
-        offset: String,
-        #[arg(
-            long,
-            value_name = "CODE",
-            help = "Save this change on the pump after reviewing the preview"
-        )]
-        apply: Option<String>,
-    },
-    #[command(
-        about = "Preview the coolant alarm limit. Saving needs --serial, the service and the preview code"
-    )]
-    AlarmLimit {
-        #[arg(
-            allow_negative_numbers = true,
-            help = "New limit in °C (5.00 to 50.00), or previous or original to restore a limit this pump stored, up to 100.00"
-        )]
-        limit: String,
-        #[arg(
-            long,
-            value_name = "CODE",
-            help = "Save this change on the pump after reviewing the preview"
-        )]
-        apply: Option<String>,
-    },
-    #[command(
-        about = "Preview settings for the separate fan connector. Saving needs --serial and the service"
-    )]
-    Fan {
-        #[arg(
-            required = true,
-            value_name = "FIELD=VALUE",
-            help = "mode=power-preset|target-temperature|curve, power=%, minimum-power=%, maximum-power=%, fallback-power=%, target-temperature=°C, startup-temperature=°C, curve1.temperature=°C or curve1.power=% through point 16. Use previous or original alone to review a restore"
-        )]
-        changes: Vec<String>,
-        #[arg(
-            long,
-            requires = "apply",
-            help = "Confirm the connector drives only a fan, with no pump or flow sensor attached"
-        )]
-        confirm_fan: bool,
-        #[arg(
-            long,
-            value_name = "CODE",
-            requires = "confirm_fan",
-            help = "Save the reviewed fan settings on the D5 NEXT"
-        )]
-        apply: Option<String>,
-    },
-    #[command(about = "Preview RGBpx settings. Saving needs --serial and the service")]
-    Lighting {
-        #[arg(
-            required = true,
-            value_name = "FIELD=VALUE",
-            help = "enabled=on|off, brightness=0..255, colour=RRGGBB or effect=NAME. Colour sets master brightness unless brightness is given. The switch stays as set. Effects include single-colour, breathing, rotating-rainbow, blinking, colour-change, sequence, scanner, laser, wave, colour-sequence, colour-shift, flame, rain and swiping-rainbow. Use previous or original alone to review a restore"
-        )]
-        changes: Vec<String>,
-        #[arg(
-            long,
-            value_name = "CODE",
-            help = "Save the reviewed lighting settings on the D5 NEXT"
-        )]
-        apply: Option<String>,
-    },
     #[command(about = "Print the settings stored on the D5 NEXT. Only reads")]
     Get {
         #[arg(help = "Only print entries whose name contains this text")]
         filter: Option<String>,
-    },
-    #[command(
-        about = "Preview one page of a Coldplate D5 NEXT backup. Saving needs --serial and the service"
-    )]
-    Restore {
-        #[arg(help = "Coldplate backup (d5next-settings.json)")]
-        file: PathBuf,
-        #[arg(long, value_parser = ["sensors", "fan", "rgbpx"], help = "Page to review and restore")]
-        page: String,
-        #[arg(
-            long,
-            requires = "apply",
-            help = "Confirm the connector drives only a fan. Required when saving the fan page"
-        )]
-        confirm_fan: bool,
-        #[arg(long, value_name = "CODE", help = "Save the reviewed page on the pump")]
-        apply: Option<String>,
     },
     #[command(
         about = "Save raw reports and a Coldplate settings backup to a folder. Only reads from the device"
@@ -133,16 +43,6 @@ pub enum Command {
 }
 
 pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
-    if matches!(
-        command,
-        Command::Calibrate { .. }
-            | Command::AlarmLimit { .. }
-            | Command::Fan { .. }
-            | Command::Lighting { .. }
-            | Command::Restore { .. }
-    ) {
-        return change::change(serial, command);
-    }
     let found = D5Next::selected(serial)?;
     let node = found
         .node
@@ -178,13 +78,6 @@ pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
             &report.ok_or(Error::NoStatus)?,
             &dir,
         ),
-        Command::Calibrate { .. }
-        | Command::AlarmLimit { .. }
-        | Command::Fan { .. }
-        | Command::Lighting { .. }
-        | Command::Restore { .. } => {
-            unreachable!()
-        }
     }
 }
 

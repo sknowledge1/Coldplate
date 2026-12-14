@@ -221,12 +221,12 @@ refuses to write.
 | Operation | Coldplate limits, including undo |
 |---|---|
 | Apply Mode | One local DC/PWM fan, model 5 output 4 or model 6 outputs 1–4. Unknown mode blocks all edits, speed control blocks that output. |
-| `assign-preset`, `assign-shared-preset` | Move one local fan. Change only ID at `0x21C/230/244/258`. Preserve limits and both presets (each 0.01–100%). Check full source group before and destination group including moved fan. Use shared command if either has another local fan. |
-| `preset`, `shared-preset` | One preset word, old and new 0.01–100%. Acceptance without timestamp update unknown. |
-| `target`, `shared-target` | One PID target word, old and new 1–80 °C. Preserve source and tuning. |
+| Apply Assignment, Apply Shared Assignment | Move one local fan. Change only ID at `0x21C/230/244/258`. Preserve limits and both presets (each 0.01–100%). Check full source group before and destination group including moved fan. Use the shared move if either group has another local fan. |
+| Apply Preset, Apply Shared Preset | One preset word, old and new 0.01–100%. Acceptance without timestamp update unknown. |
+| Apply Target, Apply Shared Target | One PID target word, old and new 1–80 °C. Preserve source and tuning. |
 | Curve edits | One word. Preserve Start and the temperature of point 1. Start and all temperatures 0–100 °C, points strictly increasing. Outputs nondecreasing within 0–100%. Selected point positive before and after. |
-| `point`, `shared-point` | Points 2–15 between neighbours inclusive. Point 1 up to point 2's output, only with Start at or below point 2's temperature. Below Start the controller may hold point 1's output. See [#144](#compared-with-the-manufacturers-software-issue-144). |
-| `point-temperature`, `shared-point-temperature` | Old and new temperatures ≥0.40 °C from neighbours. Points 2–15 within 20–100 °C strictly on same side of Start. Point 16 within 28–100 °C above Start, already at 100%. |
+| Point output, alone or shared | Points 2–15 between neighbours inclusive. Point 1 up to point 2's output, only with Start at or below point 2's temperature. Below Start the controller may hold point 1's output. See [#144](#compared-with-the-manufacturers-software-issue-144). |
+| Point temperature, alone or shared | Old and new temperatures ≥0.40 °C from neighbours. Points 2–15 within 20–100 °C strictly on same side of Start. Point 16 within 28–100 °C above Start, already at 100%. |
 | All controller changes | Known assignments for all 12 slots. Only local DC/PWM fans following, each with 0% ≤ minimum < maximum ≤ 100%. Exactly one fan or exact shared group of 2–4, counting both presets for moves. Confirm exclusive use by listed fans on apply and undo. Other outputs and pumps outside these slots cannot be checked. |
 | Service transaction | Exclusive lock. Check status and entire reviewed report before and after backup. PID and curve edits require local input 1–8. Missing `7FFF` at either check or latest status before send blocks writing. Preserve timestamp and unrelated bytes. Send `0x0B` once without `0x06`, compare all 2707 bytes, never retry. |
 
