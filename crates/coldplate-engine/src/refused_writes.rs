@@ -19,7 +19,6 @@ const _: fn() = || {
             as fn(_, _, _, _, fn(&_) -> _, fn(_) -> _) -> _
     );
     refused!(<coldplate_device::aquaero::Aquaero>::write_settings);
-    refused!(<coldplate_device::aquaero::Aquaero>::set_speed);
     refused!(<coldplate_device::d5next::D5Next>::write_settings);
     refused!(<coldplate_device::d5next::D5Next>::save);
     refused!(<coldplate_device::farbwerk360::Farbwerk360>::write_settings);

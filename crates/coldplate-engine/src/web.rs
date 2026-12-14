@@ -131,6 +131,7 @@ pub fn answer(asked: &Asked) -> String {
         "point": asked.point,
         "question": asked.question,
         "switches": asked.switches,
+        "unmark": asked.unmark,
     })
     .to_string()
 }

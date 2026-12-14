@@ -1005,11 +1005,6 @@ msgstr ""
 msgid "An aquaero is connected too. If the OCTO is connected to it by aquabus, the aquaero controls the OCTO's outputs, and what Coldplate writes over USB has no effect on them."
 msgstr ""
 
-#. error; {0} is an output's number
-#: crates/coldplatectl/src/aquaero.rs
-msgid "An aquaero output may drive a pump, and Coldplate cannot tell which. Below 100 %, output{0} could slow or stop it. Nothing was sent. If no pump is on output{0}, repeat with --force"
-msgstr ""
-
 #. {0} is an export name, {1} what went wrong
 #: crates/coldplate-engine/src/session/exports.rs
 msgid "An earlier write of export {0} failed: {1}"
@@ -3039,11 +3034,6 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next-lighting.slint
 msgid "Coldplate knows one LED controller on this pump. Other controllers and effect parameters stay as read."
-msgstr ""
-
-#. error; pyaquaero is the name of a program; --unrecorded is an option and stays as it is
-#: crates/coldplatectl/src/aquaero.rs
-msgid "Coldplate knows the speed command only from pyaquaero and has no recording of it from an aquaero. Nothing was sent. To send it anyway, repeat with --unrecorded"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/audio.rs
@@ -8449,11 +8439,6 @@ msgstr ""
 msgid "Not protected"
 msgstr ""
 
-#. printed by coldplatectl before it writes; pyaquaero is the name of a program
-#: crates/coldplatectl/src/aquaero.rs
-msgid "Not seen working on real hardware: on an aquaero 6 PRO with firmware 2104, it changed no output. This sends the command pyaquaero sends, which its author used on an aquaero 6 XT. It goes out on report 0x06.\n"
-msgstr ""
-
 #. why a change to the device is refused for now
 #: crates/coldplate-engine/src/session/alarms.rs
 #: crates/coldplate-engine/src/session/requests.rs
@@ -11586,16 +11571,6 @@ msgstr ""
 msgid "Sensors:"
 msgstr ""
 
-#. printed by coldplatectl; {0} is an output's number; the command in backticks stays as it is
-#: crates/coldplatectl/src/aquaero.rs
-msgid "Sent the command to give output{0} back to the aquaero's own settings. `coldplatectl aquaero status` shows whether it follows them."
-msgstr ""
-
-#. printed by coldplatectl; {0} is an output's number, {1} a percentage; the command in backticks stays as it is
-#: crates/coldplatectl/src/aquaero.rs
-msgid "Sent the command to hold output{0} at {1} %. `coldplatectl aquaero status` shows whether the aquaero follows it, and `coldplatectl aquaero speed --unrecorded {0} auto` gives the output back. Whether a hold lasts after a restart or power loss is not known."
-msgstr ""
-
 #. the server took the test of an account
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Sent."
@@ -12398,6 +12373,7 @@ msgid "Stop Drawing the Wire"
 msgstr ""
 
 #. a button: stop taking a fan output for a pump after the question named what loses protection
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app.slint
 msgid "Stop Protecting"
 msgstr ""
@@ -12416,6 +12392,7 @@ msgid "Stop Sharing the Screen"
 msgstr ""
 
 #. the heading of a question before a fan output stops being taken for a pump; what loses protection follows
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app.slint
 msgid "Stop protecting this output as a pump?"
 msgstr ""
@@ -17777,19 +17754,9 @@ msgstr ""
 msgid "output{0} holds mode byte {1}, which Coldplate does not know (it knows 0x00, 0x01 and 0x02)"
 msgstr ""
 
-#. printed by coldplatectl before it sends 0 %; {0} is an output's number
-#: crates/coldplatectl/src/aquaero.rs
-msgid "output{0} is in PWM mode (mode byte 0x02). At 0 % an aquaero is reported to switch off the output's 12 V supply: a fan powered from the output stops. A pump powered elsewhere keeps its power; what its PWM signal then reads is not known."
-msgstr ""
-
 #. error reason; {0} is the output's number
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "output{0} regulates speed (mode byte 0x01), and Coldplate knows no mode byte for PWM with speed regulation. Choose power control for it on the aquaero first"
-msgstr ""
-
-#. printed by coldplatectl before it sends a speed; {0} is an output's number
-#: crates/coldplatectl/src/aquaero.rs
-msgid "output{0} regulates speed (mode byte 0x01). What the speed command does on such an output is not known."
 msgstr ""
 
 #. coldplatectl highflow restore, after a byte that differs; HighFlowNext is the name of another project and stays as it is
@@ -18712,7 +18679,7 @@ msgid "{0} for {1} s"
 msgstr ""
 
 #. a line of the question before an output stops being taken for a pump; {0} and {1} are names of fan outputs
-#: crates/coldplate-ui/src/controller/alarms.rs
+#: crates/coldplate-ipc/src/pumps.rs
 msgid "{0} gives its settings to the pump {1}, so it would lose that protection too."
 msgstr ""
 
@@ -18772,11 +18739,6 @@ msgstr ""
 #. the text of a notification; {0} is a folder
 #: crates/coldplate-engine/src/main.rs
 msgid "{0} is missing. Coldplate leaves the device alone until the folder is back."
-msgstr ""
-
-#. error; {0} is what was typed; auto is typed as written
-#: crates/coldplatectl/src/aquaero.rs
-msgid "{0} is neither a percentage from 0 to 100 nor auto"
 msgstr ""
 
 #. error printed by coldplatectl pump-mark; {0} is what was typed for the fan
@@ -18930,12 +18892,12 @@ msgid "{0} works out its result differently in the Windows software over exactly
 msgstr ""
 
 #. a line of the question before an output stops being taken for a pump; {0} is the name of a fan output
-#: crates/coldplate-ui/src/controller/alarms.rs
+#: crates/coldplate-ipc/src/pumps.rs
 msgid "{0} would no longer be taken for a pump, so Coldplate would stop protecting it as one."
 msgstr ""
 
 #. a line of the question before an output stops being taken for a pump; {0} and {1} are names of fan outputs
-#: crates/coldplate-ui/src/controller/alarms.rs
+#: crates/coldplate-ipc/src/pumps.rs
 msgid "{0} would no longer be taken for a pump, so Coldplate would stop protecting it as one. The pump {1} still uses its settings."
 msgstr ""
 

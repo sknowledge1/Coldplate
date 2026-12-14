@@ -1,5 +1,6 @@
 use coldplate_proto::octo::{Fan, NameSlot, Names, Settings};
 
+use crate::i18n::trf;
 use crate::{Request, is_pump};
 
 pub fn loses_protection(before: Option<bool>, after: Option<bool>, name: &str) -> bool {
@@ -31,6 +32,48 @@ pub struct Lost {
 impl Lost {
     pub fn is_empty(&self) -> bool {
         !self.pump && self.led.is_empty()
+    }
+
+    pub fn lines(&self, names: &Names) -> Vec<String> {
+        let name = |fan: Fan| names.get(NameSlot::Fan(fan));
+        let mut lines = Vec::new();
+        if self.pump {
+            lines.push(match self.kept_by {
+                // i18n: a line of the question before an output stops being taken for a pump; {0} and {1} are names of fan outputs
+                Some(pump) => trf(
+                    "{0} would no longer be taken for a pump, so Coldplate would stop protecting it as one. The pump {1} still uses its settings.",
+                    &[&name(self.fan), &name(pump)],
+                ),
+                // i18n: a line of the question before an output stops being taken for a pump; {0} is the name of a fan output
+                None => trf(
+                    "{0} would no longer be taken for a pump, so Coldplate would stop protecting it as one.",
+                    &[&name(self.fan)],
+                ),
+            });
+        }
+        for &(led, pump) in &self.led {
+            // i18n: a line of the question before an output stops being taken for a pump; {0} and {1} are names of fan outputs
+            lines.push(trf(
+                "{0} gives its settings to the pump {1}, so it would lose that protection too.",
+                &[&name(led), &name(pump)],
+            ));
+        }
+        lines
+    }
+
+    pub fn key(&self) -> String {
+        let led: Vec<String> = self
+            .led
+            .iter()
+            .map(|(led, pump)| format!("{}-{}", led.number(), pump.number()))
+            .collect();
+        format!(
+            "{}.{}.{}.{}",
+            self.fan.number(),
+            u8::from(self.pump),
+            self.kept_by.map_or(0, Fan::number),
+            led.join(",")
+        )
     }
 }
 
