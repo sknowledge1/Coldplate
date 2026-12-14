@@ -110,7 +110,11 @@ impl Report {
         }
     }
 
-    fn edit(&self, request: &Request) -> Result<Self, String> {
+    fn edit(&self, request: &Request, previous: Option<&Self>) -> Result<Self, String> {
+        let previous = match previous {
+            Some(Self::Settings(s)) => Some(s),
+            _ => None,
+        };
         match (self, request) {
             (
                 Self::Settings(s),
@@ -120,8 +124,14 @@ impl Report {
                     aquabus_review,
                     ..
                 },
-            ) => coldplate_ipc::quadro::checked_review(s, changes, *allow_low, *aquabus_review)
-                .map(Self::Settings),
+            ) => coldplate_ipc::quadro::checked_against(
+                s,
+                changes,
+                *allow_low,
+                *aquabus_review,
+                previous,
+            )
+            .map(Self::Settings),
             (Self::Names(n), Request::ApplyQuadroNames { changes, .. }) => {
                 coldplate_ipc::quadro::renamed(n, changes).map(Self::Names)
             }
@@ -190,7 +200,7 @@ struct Reader {
     problem: String,
     listed: bool,
     connection: Arc<()>,
-    reviews: BTreeMap<(u64, Kind), (u32, Report)>,
+    reviews: BTreeMap<(u64, Kind), (u32, Report, Option<Report>)>,
 }
 
 impl Reader {
@@ -497,10 +507,10 @@ impl Watch {
         let review = reader.reviews.remove(&(client, kind));
         let undo = (folder.to_owned(), Target::from_status(status));
         let worker = if let Some(read) = read {
-            let (_, before) = review
-                .filter(|(q, _)| *q == read)
+            let (_, before, previous) = review
+                .filter(|(q, ..)| *q == read)
                 .ok_or_else(write::changed)?;
-            let after = before.edit(request)?;
+            let after = before.edit(request, previous.as_ref())?;
             let found = reader.found.clone();
             let expected = status.clone();
             let connection = connection.clone();
@@ -578,10 +588,10 @@ impl Watch {
                 .and_then(|(_, p)| p.as_ref())
                 .map(|p| hex::encode(p.bytes()));
             for (client, query) in job.clients {
-                if let (Some(reader), Ok((data, _))) = (&mut reader, &result) {
+                if let (Some(reader), Ok((data, kept))) = (&mut reader, &result) {
                     reader
                         .reviews
-                        .insert((client, job.kind), (query, data.clone()));
+                        .insert((client, job.kind), (query, data.clone(), kept.clone()));
                 }
                 answers.push((
                     client,

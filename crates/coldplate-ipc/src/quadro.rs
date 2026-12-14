@@ -1,7 +1,9 @@
+mod effects;
 mod lighting;
 mod undo;
 mod windows;
 
+pub use effects::{EffectSlot, Placed, SlotRestore, checked_against};
 pub use lighting::{CopyOf, EffectCopy, SlotChange, changed_overlaps, overlaps};
 pub use undo::Part;
 pub use windows::{WindowsBackup, is_windows_xml};
@@ -220,7 +222,8 @@ impl Target {
     pub fn previous_slot(&self, bytes: &[u8], current: &Settings) -> Option<Settings> {
         let saved = self.saved_settings(bytes).ok()?;
         let known = SlotChange::between(current, &saved).is_some()
-            || EffectCopy::between(current, &saved).is_some();
+            || EffectCopy::between(current, &saved).is_some()
+            || EffectSlot::between(current, &saved).is_some();
         known.then_some(saved)
     }
 
@@ -507,7 +510,8 @@ pub fn checked_review(
     let Some(review) = aquabus_review else {
         let slot = SlotChange::parse(changes)
             .map(|slot| slot.apply(before))
-            .or_else(|| EffectCopy::parse(changes).map(|copy| copy.apply(before)));
+            .or_else(|| EffectCopy::parse(changes).map(|copy| copy.apply(before)))
+            .or_else(|| EffectSlot::parse(changes).map(|slot| slot.apply(before)));
         let Some(after) = slot else {
             return checked(before, changes, allow_low);
         };

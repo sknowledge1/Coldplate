@@ -245,11 +245,17 @@ impl Quadro {
                 ));
             }
             self.names_read = None;
-            let after = coldplate_ipc::quadro::checked_review(
+            let kept = self
+                .undo
+                .as_ref()
+                .filter(|(_, after)| *after == self.saved)
+                .map(|(before, _)| before);
+            let after = coldplate_ipc::quadro::checked_against(
                 &self.saved,
                 changes,
                 *allow_low,
                 *aquabus_review,
+                kept,
             )?;
             let after = Settings::from_report(after.as_report()).map_err(|e| e.to_string())?;
             let before = std::mem::replace(&mut self.saved, after.clone());

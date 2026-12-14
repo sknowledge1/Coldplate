@@ -467,7 +467,7 @@ impl Controller {
                 return target.previous_address(&bytes, current);
             }
             if let Some(saved) = target.previous_slot(&bytes, current)
-                && lighting::slot_changes(app, current, &saved).is_some()
+                && lighting::slot_changes(app, current, &saved, self.kept_quadro()).is_some()
             {
                 return Some(saved);
             }
@@ -481,8 +481,10 @@ impl Controller {
             return None;
         }
         if lighting::changed_slot(previous).is_some() {
-            return (slots && lighting::slot_changes(app, current, &previous.before).is_some())
-                .then(|| previous.before.clone());
+            let kept = Some(&previous.before);
+            return (slots
+                && lighting::slot_changes(app, current, &previous.before, kept).is_some())
+            .then(|| previous.before.clone());
         }
         if lighting
             && !previous
@@ -542,7 +544,9 @@ impl Controller {
                     tr("Update the Coldplate service to add, duplicate or remove a single colour.")
                         .into(),
                 );
-            } else if lighting::slot_changes(app, &edit.before, &edit.after).is_none() {
+            } else if lighting::slot_changes(app, &edit.before, &edit.after, self.kept_quadro())
+                .is_none()
+            {
                 app.set_setup_error(
                     trf(
                         "Keep LED controller {0} within LEDs 1 to 90.",
@@ -918,7 +922,9 @@ impl Controller {
             }
             (vec![review.change()], Some(review))
         } else if lighting::changed_slot(edit).is_some() {
-            let Some(changes) = lighting::slot_changes(&app, &edit.before, &edit.after) else {
+            let kept = self.kept_quadro();
+            let Some(changes) = lighting::slot_changes(&app, &edit.before, &edit.after, kept)
+            else {
                 return;
             };
             if view != DeviceView::Rgbpx || allow_low {

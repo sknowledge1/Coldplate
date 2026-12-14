@@ -447,6 +447,7 @@ pub enum Request {
 }
 
 pub const PROTOCOL: u32 = 59;
+pub const QUADRO_EFFECT_SLOTS_SINCE: u32 = 59;
 pub const QUADRO_PREVIOUS_SINCE: u32 = 59;
 pub const OCTO_OPEN_SWITCH_SINCE: u32 = 58;
 pub const D5_NEXT_PUMP_SINCE: u32 = 57;
