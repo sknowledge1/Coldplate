@@ -33,7 +33,7 @@ Numbered records below use n starting at 1.
 
 With several units, `coldplatectl aquaero` reads (`status`, `get`,
 `controllers`, `dump`) require `--serial NUMBER`.
-Direct `set` and `speed` require one unit.
+Direct `set` requires one unit.
 
 ## Status report `0x01`
 
@@ -174,13 +174,13 @@ Kernel and #144 show feature `0x0B` (2707 bytes) then
 |---|---|
 | [#144 capture](https://github.com/sknowledge1/Coldplate/issues/144#issuecomment-7479332010) | The Windows software reportedly read and rewrote settings at startup changing only timestamp. Six preset 3 changes altered only preset and timestamp. Status reflected each before step 2 about 4.1 s later. |
 | [Interface 2](#interfaces) | Descriptors list `0x06` only as output. The Windows software used SET_REPORT `wValue 0x0206` for step 2 and clock. Kernel, hwmon and direct Coldplate `set` send step 2 as feature, acceptance unknown. |
-| Linux hidraw | `speed` writes output via interrupt OUT if present, otherwise SET_REPORT (`hidraw.c`, `usbhid`). No interrupt OUT in #144. |
+| Linux hidraw | An output report goes via interrupt OUT if present, otherwise SET_REPORT (`hidraw.c`, `usbhid`). No interrupt OUT in #144. |
 
 ## Report `0x06` commands
 
 | Seven bytes | Evidence |
 |---|---|
-| `06 00 (0x63 + n) 00 00 hi lo` | pyaquaero holds fan 1–12 at percent ×100. `FF FF` releases it. Speed-regulated response and persistence after restart or power loss unknown. |
+| `06 00 (0x63 + n) 00 00 hi lo` | pyaquaero holds fan 1–12 at percent ×100. `FF FF` releases it. Speed-regulated response and persistence after restart or power loss unknown. Coldplate never sends it. |
 | #144 tests, 2104 | Requested 50%. At about 2 and 10 s fan 4 (DC, `FFFF`) still showed 100%, 12.05 V, others 100%. Fan 3 (PWM, PID `0x40`) likewise stayed at 100%, 1480 rpm. Settings unchanged. Cause open. |
 | `06 90 88` + four-byte seconds since 2009-01-01 | Clock set per pyquaero, seen matching capture time #144. Coldplate never sends it. |
 
@@ -206,7 +206,7 @@ Coldplate [never sends them](https://github.com/sknowledge1/Coldplate/issues/192
 
 ### Direct writes
 
-Both commands require status structure 1200, hardware 5600/6000 and
+`set` requires status structure 1200, hardware 5600/6000 and
 descriptor lengths 2707 for `0x0B` and 7 for `0x06`. The descriptor reader
 follows no long item, push or pop. It then gives no length, so Coldplate
 refuses to write.
@@ -215,7 +215,6 @@ refuses to write.
 |---|---|
 | `set` | Only `output1`…`output4`. Reject unknown modes, PWM on speed control or model 5 outputs 1–3. PWM→DC can stop a pump or fan and requires `--force`. Write 2 for PWM, 0 for DC, preserving speed mode on DC requests and every unrelated byte. No captured limit, calibration or offset writes. |
 | `set` verification | Send settings then likely save unless `--no-save`. Even if save fails, reread and check modes. Report failed step and offsets of other differences. |
-| `speed` | Outputs 1–4, `auto` releases. Always require `--unrecorded` for the [uncaptured command](#report-0x06-commands). Below 100% needs `--force` for possible pump risk. Warn on speed regulation and PWM zero. Sending does not confirm response. |
 
 ### Service and window writes
 
