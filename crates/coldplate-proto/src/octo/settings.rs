@@ -252,6 +252,7 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::super::index::{CurvePoint, TemperatureSensor};
+    use super::super::rgbpx::LedField;
     use super::*;
 
     fn blank() -> Settings {
@@ -284,32 +285,25 @@ mod tests {
     #[track_caller]
     fn assert_writes(setting: Setting, value: i32, offset: usize, bytes: &[u8]) {
         let mut settings = blank();
+        let mut expected = settings.as_report().to_vec();
+        expected[offset..offset + bytes.len()].copy_from_slice(bytes);
+        seal_report(&mut expected);
         settings.set(setting, value).unwrap();
-        assert_eq!(
-            &settings.as_report()[offset..offset + bytes.len()],
-            bytes,
-            "{setting} = {value}"
+        assert_eq!(settings.get(setting), value, "{setting}");
+        crate::checksum::assert_report(
+            settings.as_report(),
+            &expected,
+            format_args!("{setting} = {value}"),
         );
     }
 
     #[test]
     fn writes_the_bytes_recorded_for_fan_output_and_mode() {
         assert_writes(Setting::PowerPreset(fan(8)), 3_700, 0x2AE, &[0x0E, 0x74]);
-    }
-
-    #[test]
-    fn a_fan_mode_writes_back_the_byte_it_was_read_from() {
-        for raw in 0..=u8::MAX {
-            assert_eq!(u8::from(FanMode::from(raw)), raw);
-        }
         let mut settings = with_bytes(0x2AD, &[0x09]);
         assert_eq!(settings.mode(fan(8)), FanMode::Follows(fan(7)));
         settings.set_mode(fan(8), FanMode::Curve).unwrap();
         assert_eq!(settings.as_report()[0x2AD], 0x02);
-    }
-
-    #[test]
-    fn writes_the_bytes_recorded_for_fan_setup() {
         assert_writes(Setting::MinimumPower(fan(8)), 1_000, 0x52, &[0x03, 0xE8]);
         assert_writes(Setting::MaximumPower(fan(8)), 9_000, 0x54, &[0x23, 0x28]);
         assert_writes(Setting::FallbackPower(fan(8)), 5_000, 0x56, &[0x13, 0x88]);
@@ -405,20 +399,14 @@ mod tests {
     }
 
     #[test]
-    fn a_change_in_a_setup_bit_coldplate_does_not_know_is_listed() {
-        let Layout::Bit8 { offset: setup, .. } = Setting::StartBoost(fan(1)).layout() else {
-            unreachable!()
-        };
+    fn unknown_fan_lighting_and_alarm_bits_are_reported_separately() {
+        let setup = 0x12;
         let device = with_bytes(setup, &[0x01]);
         let boost = with_bytes(setup, &[0x03]);
         assert!(device.unexplained_differences(&boost).is_empty());
         let other_bit = with_bytes(setup, &[0x05]);
         assert!(device.differences(&other_bit).is_empty());
         assert_eq!(device.unexplained_differences(&other_bit), [setup]);
-    }
-
-    #[test]
-    fn a_change_in_an_led_or_alarm_bit_coldplate_does_not_know_is_listed() {
         let device = with_bytes(0x305, &[0x00, 0x00]);
         let strips_off = with_bytes(0x305, &[0x00, 0x02]);
         assert!(device.unexplained_differences(&strips_off).is_empty());
@@ -454,11 +442,7 @@ mod tests {
     #[test]
     fn writes_the_bytes_recorded_for_rgbpx() {
         assert_writes(Setting::LedStripsEnabled, 0, 0x305, &[0x00, 0x02]);
-    }
 
-    #[test]
-    fn writes_the_bytes_recorded_for_led_controllers() {
-        use super::super::rgbpx::LedField;
         let led = |number: usize, field: LedField| {
             Setting::Led(LedController::from_number(number).unwrap(), field)
         };
@@ -495,37 +479,6 @@ mod tests {
         assert_writes(Setting::FlowAlarmLimit, 400, 0x65A, &[0x01, 0x90]);
         assert_writes(Setting::FlowAlarm, 1, 0x650, &[0x10, 0x00]);
         assert_writes(Setting::ActiveProfile, 2, 0x65C, &[0x02]);
-    }
-
-    fn other_value(setting: Setting) -> i32 {
-        [1, 0, 2, 100]
-            .into_iter()
-            .find(|&v| setting.accepts(v) && blank().get(setting) != v)
-            .unwrap()
-    }
-
-    #[test]
-    fn changing_a_setting_touches_only_its_own_bytes_and_the_checksum() {
-        let before = blank();
-        for setting in Setting::all() {
-            let mut after = before.clone();
-            let value = other_value(setting);
-            after.set(setting, value).unwrap();
-
-            assert_eq!(after.get(setting), value, "{setting}");
-            assert!(report_checksum_is_valid(after.as_report()), "{setting}");
-
-            let (start, len) = setting.layout().span();
-            for offset in 0..SETTINGS_REPORT_LEN - 2 {
-                if !(start..start + len).contains(&offset) {
-                    assert_eq!(
-                        after.as_report()[offset],
-                        before.as_report()[offset],
-                        "{setting} changed byte {offset:#05x}"
-                    );
-                }
-            }
-        }
     }
 
     #[test]

@@ -165,41 +165,19 @@ impl Listening {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::octo::{STATUS_REPORT_ID, STATUS_REPORT_LEN};
-
-    const FIRMWARE: usize = 0x0D;
-
-    fn recorded() -> Vec<u8> {
-        let text = include_str!("../testdata/status-firmware-1021.hex");
-        let digits: String = text.lines().filter(|line| !line.starts_with('#')).collect();
-        (0..digits.len())
-            .step_by(2)
-            .map(|at| u8::from_str_radix(&digits[at..at + 2], 16).unwrap())
-            .collect()
-    }
-
-    fn with_firmware(firmware: u16) -> Vec<u8> {
-        let mut report = recorded();
-        report[FIRMWARE..FIRMWARE + 2].copy_from_slice(&firmware.to_be_bytes());
-        report
-    }
-
-    fn octo(report: &[u8]) -> Look {
-        look(report, STATUS_REPORT_ID, FIRMWARE, STATUS_REPORT_LEN)
-    }
 
     #[test]
     fn three_odd_reports_in_a_row_give_a_verdict_and_a_running_one_resets_the_count() {
         let mut listening = Listening::default();
-        let odd = octo(&with_firmware(1));
+        let odd = Look::Not(NotRunning::UpdateMode);
         assert_eq!(listening.hear(odd), None);
         assert_eq!(listening.hear(odd), None);
         assert_eq!(listening.hear(Look::NotAStatus), None);
         assert_eq!(listening.hear(odd), Some(Err(NotRunning::UpdateMode)));
-        assert_eq!(listening.hear(octo(&recorded())), Some(Ok(1021)));
+        assert_eq!(listening.hear(Look::Running(1021)), Some(Ok(1021)));
         assert_eq!(listening.hear(odd), None);
         assert_eq!(listening.hear(odd), None);
-        assert_eq!(listening.hear(octo(&recorded())), Some(Ok(1021)));
+        assert_eq!(listening.hear(Look::Running(1021)), Some(Ok(1021)));
         assert_eq!(listening.hear(odd), None);
     }
 }

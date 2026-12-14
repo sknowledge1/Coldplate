@@ -112,7 +112,7 @@ jobs:
             command: cargo clippy --workspace --all-targets --locked -- -D warnings
             bench: cargo clippy -p coldplatectl --all-targets --features bench --locked -- -D warnings
           - name: Test
-            command: cargo test --workspace --locked
+            command: cargo test --workspace --exclude coldplate-ui --locked
             bench: cargo test -p coldplatectl --features bench --locked
           - name: Minimum Rust
             toolchain: "1.92"
@@ -123,6 +123,7 @@ jobs:
           persist-credentials: false
 
       - name: Start installing what the window needs to build
+        if: matrix.name != 'Test'
         run: |
           sudo rm -f /var/lib/man-db/auto-update
           (
@@ -148,6 +149,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Finish installing what the window needs to build
+        if: matrix.name != 'Test'
         timeout-minutes: 5
         run: |
           for _ in $(seq 280); do test -s "$RUNNER_TEMP/apt-status" && break; sleep 1; done

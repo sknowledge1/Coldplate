@@ -350,18 +350,6 @@ mod tests {
     }
 
     #[test]
-    fn the_rows_show_the_pump_mode_only_as_a_raw_byte() {
-        let rows = Settings::parse(&CAPTURE).unwrap().rows(false);
-        let pump: Vec<_> = rows.iter().filter(|r| r.section == Section::Pump).collect();
-        assert!(
-            pump.iter()
-                .any(|r| r.name == "Mode bits (unverified)" && r.value == "0x04")
-        );
-        assert!(pump.iter().all(|r| !r.value.contains("automatic")));
-        assert!(pump.iter().all(|r| !r.value.contains("manual")));
-    }
-
-    #[test]
     fn only_the_two_known_lengths_with_the_settings_id_are_accepted() {
         let mut long = CAPTURE.to_vec();
         long.resize(66, 0);

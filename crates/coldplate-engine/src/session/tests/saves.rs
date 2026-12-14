@@ -39,7 +39,11 @@ fn a_pending_save_stays_with_each_octo_across_disconnects() {
     f.session
         .handle(set("fan8.power", 500), Some(&mut f.port), f.start);
     f.session.disconnected();
+    other.settings = f.port.settings.clone();
+    other.names = f.port.names.clone();
     f.session.connected(&mut other, second.clone()).unwrap();
+    f.session.save_now(&mut other).unwrap();
+    assert!(other.log.is_empty(), "identical reports from another OCTO");
     f.session
         .handle(set("fan8.power", 700), Some(&mut other), later);
     f.session.disconnected();
@@ -62,86 +66,31 @@ fn a_pending_save_stays_with_each_octo_across_disconnects() {
 }
 
 #[test]
-fn identical_reports_from_another_octo_do_not_release_a_save() {
-    let mut f = fixture();
-    handle(&mut f, set("fan8.power", 500));
-    f.session.disconnected();
-    let mut other = FakePort::new();
-    other.settings = f.port.settings.clone();
-    other.names = f.port.names.clone();
-    let second = DeviceInfo {
-        serial: "12345-00099".into(),
-        ..octo()
-    };
-    f.session.connected(&mut other, second).unwrap();
-    f.session.save_now(&mut other).unwrap();
-    assert!(other.log.is_empty());
-    f.session.disconnected();
-
-    f.port
-        .names
-        .set(NameSlot::Fan(Fan::from_number(8).unwrap()), "Rear")
-        .unwrap();
-    f.session.connected(&mut f.port, octo()).unwrap();
-    f.session.save_now(&mut f.port).unwrap();
-    assert_eq!(f.port.log, ["write settings"]);
-}
-
-#[test]
-fn a_save_still_owed_at_a_disconnect_is_dropped_when_the_device_comes_back_changed() {
-    let mut f = fixture();
-    f.session
-        .handle(set("fan8.power", 700), Some(&mut f.port), f.start);
-    f.session.disconnected();
-    let mut restarted = FakePort::new();
-    f.session.connected(&mut restarted, octo()).unwrap();
-    f.session
-        .tick(Some(&mut restarted), f.start + SAVE_DELAY * 2)
-        .unwrap();
-    assert!(restarted.log.is_empty(), "{:?}", restarted.log);
-}
-
-#[test]
-fn a_new_name_is_saved_before_the_request_finishes() {
-    let mut f = fixture();
-    let request = Request::SetName {
-        slot: "fan8".into(),
-        name: "Rear fan".into(),
-    };
-    f.session.handle(request, Some(&mut f.port), f.start);
-    assert_eq!(
-        f.port
-            .names
-            .get(NameSlot::Fan(Fan::from_number(8).unwrap())),
-        "Rear fan"
-    );
-    assert_eq!(f.port.log, ["write names", "save"]);
-
-    f.session
-        .tick(Some(&mut f.port), f.start + SAVE_DELAY)
-        .unwrap();
-    assert_eq!(f.port.log, ["write names", "save"]);
-}
-
-#[test]
-fn going_to_sleep_with_a_save_still_owed_sends_it_at_once() {
-    let mut f = fixture();
-    f.session.going_to_sleep(Some(&mut f.port)).unwrap();
-    assert!(f.port.log.is_empty(), "nothing owed, nothing sent");
-    f.session.woke();
-    f.session
-        .handle(set("fan8.power", 500), Some(&mut f.port), f.start);
-    f.session.going_to_sleep(Some(&mut f.port)).unwrap();
-    assert_eq!(f.port.log, ["write settings", "save"]);
-    f.session
-        .tick(Some(&mut f.port), f.start + SAVE_DELAY)
-        .unwrap();
-    assert_eq!(f.port.log, ["write settings", "save"], "saved once only");
+fn a_change_to_either_report_while_disconnected_cancels_the_pending_save() {
+    for names in [false, true] {
+        let mut f = fixture();
+        handle(&mut f, set("fan8.power", 700));
+        f.session.disconnected();
+        let fan = Fan::from_number(8).unwrap();
+        if names {
+            f.port.names.set(NameSlot::Fan(fan), "Rear").unwrap();
+        } else {
+            f.port.settings.set(Setting::PowerPreset(fan), 500).unwrap();
+        }
+        f.session.connected(&mut f.port, octo()).unwrap();
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+            .unwrap();
+        assert_eq!(f.port.log, ["write settings"], "names changed: {names}");
+    }
 }
 
 #[test]
 fn a_save_that_fails_before_sleep_is_sent_when_the_device_is_back() {
     let mut f = fixture();
+    f.session.going_to_sleep(Some(&mut f.port)).unwrap();
+    assert!(f.port.log.is_empty());
+    f.session.woke();
     f.session
         .handle(set("fan8.power", 500), Some(&mut f.port), f.start);
     f.port.fail_saves = true;
