@@ -197,6 +197,12 @@ struct Cli {
     demo_second_octo: bool,
     #[arg(
         long,
+        requires = "demo",
+        help = "With --demo, repeat a 20-second pattern on the OCTO water sensor, including its history"
+    )]
+    demo_water: Option<demo::Water>,
+    #[arg(
+        long,
         value_name = "STATE",
         requires = "demo",
         help = "With --demo, try --demo-aquaero shared-curve --page controllers --other 2 for two fans on one curve, or --demo-aquaero shared-target --page targets --other 2 for a shared PID controller"
@@ -954,6 +960,7 @@ fn main() -> Result<(), slint::PlatformError> {
             seed,
             cli.demo_problem.map(DemoProblem::kind),
             demo::Controllers {
+                water: cli.demo_water,
                 octo_replacement: cli.demo_octo_replacement,
                 second_octo: cli.demo_second_octo,
                 aquaero: cli.demo_aquaero,

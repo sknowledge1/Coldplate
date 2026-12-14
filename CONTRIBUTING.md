@@ -150,6 +150,8 @@ tools/check-changed.py --full
   device; `--snapshot file.png --page fans --zoom 150 --design light`
   saves a page as a picture and exits. Without `--demo` the window uses
   the real device. An active Flatpak service can leave two services running.
+  Try `--demo --page fans --fan 3 --demo-water ramp` for a repeated rise
+  and fall, or replace `ramp` with `spike`, `missing` or `constant`.
 - **Titles** name the area and what holds now in at most 72 characters.
   Split a list into separate pull requests.
 - **Follow the [template](.github/pull_request_template.md).** Explain
