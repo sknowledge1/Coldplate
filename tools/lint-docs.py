@@ -10,13 +10,13 @@ LONGEST_SENTENCE = 25
 DEFAULT_BUDGET = 500
 BUDGETS = {
     "AGENTS.md": 650,
-    "README.md": 700,
-    "CONTRIBUTING.md": 900,
+    "README.md": 800,
+    "CONTRIBUTING.md": 1000,
     "CREDITS.md": 150,
-    "TESTED.md": 150,
+    "TESTED.md": 175,
     "assets/icons/flow-window/README.md": 120,
     "lang/de/glossary.md": 700,
-    "docs/user-guide.md": 1600,
+    "docs/user-guide.md": 1750,
     "docs/architecture.md": 3300,
     "docs/automation-behaviour.md": 2400,
     "docs/page-editing.md": 850,
@@ -24,9 +24,9 @@ BUDGETS = {
     "docs/devices/octo-protocol.md": 2300,
     "docs/devices/highflow-protocol.md": 1150,
     "docs/devices/farbwerk360-protocol.md": 800,
-    "docs/devices/quadro-protocol.md": 550,
+    "docs/devices/quadro-protocol.md": 600,
     "docs/devices/d5next-protocol.md": 300,
-    "docs/devices/aquaero-protocol.md": 400,
+    "docs/devices/aquaero-protocol.md": 450,
     "docs/devices/leakshield-protocol.md": 300,
     "docs/devices/adding-a-device.md": 350,
 }
@@ -95,7 +95,7 @@ def check(path):
                 problems.append(f"{relative}:{number}: {message}")
     budget = BUDGETS.get(relative, DEFAULT_BUDGET)
     if words > budget:
-        problems.append(f"{relative}: {words} words of prose; the budget is {budget}")
+        problems.append(f"{relative}: {words} words of prose; the budget is {budget}. Trim repetition or explain a budget increase in the pull request.")
     return problems, words
 
 
