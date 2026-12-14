@@ -2966,6 +2966,16 @@ msgstr ""
 msgid "Coldplate could not verify the D5 NEXT settings. Read them again."
 msgstr ""
 
+#. {0} is a software sensor's number, {1} a temperature such as 50.00 °C
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Coldplate does not feed software sensor {0}. It reads the same as its stored fallback of {1}, so the controller may be acting on that fixed value."
+msgstr ""
+
+#. {0} is a software sensor's number, {1} a temperature such as 50.00 °C
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Coldplate does not feed software sensor {0}. Its reading differs from its stored fallback of {1}."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Coldplate does not know this effect. It stays on the device as it is."
 msgstr ""
@@ -13533,7 +13543,7 @@ msgid "The OCTO, its settings, its names or the alarms have changed. Review the 
 msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
-msgid "The PID controller must use a local temperature input from 1 to 8."
+msgid "The PID controller must read temperature input 1 to 12 or software sensor 1 to 8. The source numbers of inputs 13 to 16 and virtual sensors are not confirmed."
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
@@ -13861,6 +13871,10 @@ msgstr ""
 msgid "The controller's 0 to 100 % is spread over the range between the minimum and the maximum power."
 msgstr ""
 
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "The controller's temperature source has no reading."
+msgstr ""
+
 #: crates/coldplate-ipc/src/d5next.rs
 msgid "The coolant has reached the D5 NEXT alarm limit. Check cooling before making changes."
 msgstr ""
@@ -13895,7 +13909,7 @@ msgid "The curve has no such point."
 msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
-msgid "The curve must use a local temperature input from 1 to 8."
+msgid "The curve must read temperature input 1 to 12 or software sensor 1 to 8. The source numbers of inputs 13 to 16 and virtual sensors are not confirmed."
 msgstr ""
 
 #. shown while a curve has stopped and waits until its source reaches the startup temperature; {0} is that temperature with its unit, {1} the power the output gets meanwhile in whole percent
@@ -14724,10 +14738,6 @@ msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "The selected output must use power or PWM control. On an aquaero 5 only output 4 supports PWM."
-msgstr ""
-
-#: crates/coldplate-proto/src/aquaero.rs
-msgid "The selected temperature input has no reading."
 msgstr ""
 
 #. printed by coldplatectl octo remember; {0} and {1} are USB serial numbers or none, {2} an option
@@ -16629,6 +16639,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Update the Coldplate service to change QUADRO lighting."
+msgstr ""
+
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Update the Coldplate service to change a controller that reads an expansion input or software sensor."
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint

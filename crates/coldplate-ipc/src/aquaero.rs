@@ -1,6 +1,6 @@
 use coldplate_proto::aquaero::{
-    Controller, Controls, Model, OUTPUT_COUNT, OutputMode, STRUCTURE_VERSION, Settings,
-    SettingsError, TARGET_MAX, TARGET_MIN, TemperatureSource,
+    Controller, Controls, Model, OUTPUT_COUNT, OutputMode, SOURCE_COUNT, STRUCTURE_VERSION,
+    Settings, SettingsError, TARGET_MAX, TARGET_MIN, TemperatureSource,
 };
 use coldplate_proto::versions::FIRST_RUNNING;
 use serde::{Deserialize, Serialize};
@@ -42,6 +42,8 @@ pub struct Snapshot {
     pub previous_shared_point: Option<SharedPointChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_shared_point_temperature: Option<SharedPointChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sources: Option<[Option<i16>; SOURCE_COUNT]>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -511,6 +513,46 @@ impl Snapshot {
             previous_shared_point: None,
             previous_shared_point_temperature: None,
             temperatures: None,
+            sources: None,
+        })
+    }
+
+    pub fn set_sources(&mut self, sources: [Option<i16>; SOURCE_COUNT]) {
+        self.temperatures = Some(std::array::from_fn(|i| sources[i]));
+        self.sources = Some(sources);
+    }
+
+    pub fn source_reading(&self, source: u16) -> Option<i16> {
+        let index = usize::from(source);
+        match &self.sources {
+            Some(sources) => sources.get(index).copied().flatten(),
+            None => self.temperatures.as_ref()?.get(index).copied().flatten(),
+        }
+        .filter(|&v| v != i16::MAX)
+    }
+
+    pub fn source_note(&self, source: u16, degrees: impl Fn(i16) -> String) -> Option<String> {
+        let Some(TemperatureSource::Software(number)) = TemperatureSource::from_raw(source) else {
+            return None;
+        };
+        let fallback = self
+            .controllers
+            .as_ref()?
+            .software
+            .get(usize::from(number - 1))?
+            .fallback?;
+        Some(if self.source_reading(source) == Some(fallback) {
+            // i18n: {0} is a software sensor's number, {1} a temperature such as 50.00 °C
+            trf(
+                "Coldplate does not feed software sensor {0}. It reads the same as its stored fallback of {1}, so the controller may be acting on that fixed value.",
+                &[&number, &degrees(fallback)],
+            )
+        } else {
+            // i18n: {0} is a software sensor's number, {1} a temperature such as 50.00 °C
+            trf(
+                "Coldplate does not feed software sensor {0}. Its reading differs from its stored fallback of {1}.",
+                &[&number, &degrees(fallback)],
+            )
         })
     }
 
@@ -661,10 +703,7 @@ impl Snapshot {
         if !target.is_some_and(|v| (TARGET_MIN..=TARGET_MAX).contains(&v)) {
             return Err(SettingsError::TargetValue.to_string());
         }
-        if !matches!(
-            TemperatureSource::from_raw(source),
-            Some(TemperatureSource::Input(_))
-        ) {
+        if !TemperatureSource::confirmed(source) {
             return Err(SettingsError::TargetSource.to_string());
         }
         self.check_input(source)?;
@@ -690,14 +729,17 @@ impl Snapshot {
     }
 
     pub fn check_input(&self, source: u16) -> Result<(), String> {
-        if !self
-            .temperatures
-            .as_ref()
-            .and_then(|t| t.get(usize::from(source)))
-            .copied()
-            .flatten()
-            .is_some_and(|v| v != i16::MAX)
+        if self.sources.is_none()
+            && !matches!(
+                TemperatureSource::from_raw(source),
+                Some(TemperatureSource::Input(_))
+            )
         {
+            return Err(tr(
+                "Update the Coldplate service to change a controller that reads an expansion input or software sensor.",
+            ));
+        }
+        if self.source_reading(source).is_none() {
             return Err(SettingsError::TargetMissing.to_string());
         }
         Ok(())
@@ -1733,6 +1775,68 @@ mod tests {
             ("1000", true),
         ] {
             assert!(parse_target(text, unit).is_err());
+        }
+    }
+
+    #[test]
+    fn a_target_reads_inputs_1_to_12_or_software_sensors_and_needs_their_reading() {
+        let mut report = [0; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[1..3].copy_from_slice(&STRUCTURE_VERSION.to_be_bytes());
+        for index in 0..12 {
+            let start = 0x21C + index * 20;
+            report[start..start + 2].fill(0xff);
+        }
+        report[0x21c..0x21e].copy_from_slice(&0x0040u16.to_be_bytes());
+        report[0x212..0x214].copy_from_slice(&10_000u16.to_be_bytes());
+        report[0x178..0x17a].copy_from_slice(&5000u16.to_be_bytes());
+        let status = AquaeroStatus {
+            structure: STRUCTURE_VERSION,
+            firmware: 2104,
+            hardware: 6000,
+        };
+        let change = TargetChange {
+            output: 1,
+            pid: 1,
+            hundredths: 3600,
+        };
+        for source in 0u16..0x20 {
+            report[0x59c..0x5a0].copy_from_slice(&[0, source as u8, 0x0d, 0xac]);
+            let settings = Settings::from_report(&report).unwrap();
+            let mut snapshot = Snapshot::read(status, &settings).unwrap();
+            snapshot.writable = true;
+            let confirmed = TemperatureSource::confirmed(source);
+            snapshot.temperatures = Some([Some(3000); 8]);
+            assert_eq!(
+                snapshot.check_target_change(change).is_ok(),
+                source < 8,
+                "{source:#x}"
+            );
+            for missing in 0..SOURCE_COUNT {
+                let mut sources = [Some(3000); SOURCE_COUNT];
+                sources[missing] = if missing % 2 == 0 {
+                    None
+                } else {
+                    Some(i16::MAX)
+                };
+                snapshot.set_sources(sources);
+                let expected = confirmed && usize::from(source) != missing;
+                assert_eq!(snapshot.check_target_change(change).is_ok(), expected);
+                assert_eq!(
+                    snapshot.check_input(source).is_ok(),
+                    usize::from(source) != missing && usize::from(source) < SOURCE_COUNT
+                );
+            }
+            let note = snapshot.source_note(source, |v| v.to_string());
+            assert_eq!(note.is_some(), (0x10..=0x17).contains(&source));
+            if source == 0x10 {
+                let mut sources = [Some(3000); SOURCE_COUNT];
+                sources[0x10] = Some(5000);
+                snapshot.set_sources(sources);
+                let fed = snapshot.source_note(source, |v| v.to_string()).unwrap();
+                assert!(fed.contains("same"));
+                assert_ne!(note.as_deref(), Some(fed.as_str()));
+            }
         }
     }
 

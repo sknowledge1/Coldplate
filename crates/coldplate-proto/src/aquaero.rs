@@ -30,6 +30,7 @@ pub const AMPLIFIER_COUNT: usize = 12;
 pub const FLOW_COUNT: usize = 14;
 pub const FAN_COUNT: usize = 12;
 pub const PUMP_COUNT: usize = 6;
+pub const SOURCE_COUNT: usize = 24;
 const TEMPERATURE_START: usize = 0x65;
 const EXPANSION_TEMPERATURE_START: usize = 0x75;
 const SOFTWARE_SENSOR_START: usize = 0x85;
@@ -327,10 +328,10 @@ impl fmt::Display for SettingsError {
             Self::SharedTargetAssignment => tr(
                 "Select all local fans assigned to this PID controller. At least two must be assigned, and no aquabus slot may use it.",
             ),
-            Self::TargetSource => {
-                tr("The PID controller must use a local temperature input from 1 to 8.")
-            }
-            Self::TargetMissing => tr("The selected temperature input has no reading."),
+            Self::TargetSource => tr(
+                "The PID controller must read temperature input 1 to 12 or software sensor 1 to 8. The source numbers of inputs 13 to 16 and virtual sensors are not confirmed.",
+            ),
+            Self::TargetMissing => tr("The controller's temperature source has no reading."),
             Self::TargetValue => tr(
                 "Both the current and new target temperatures must be between 1.00 °C and 80.00 °C.",
             ),
@@ -341,7 +342,9 @@ impl fmt::Display for SettingsError {
             Self::SharedCurveAssignment => tr(
                 "Select all local fans assigned to this curve. At least two must be assigned, and no aquabus slot may use it.",
             ),
-            Self::CurveSource => tr("The curve must use a local temperature input from 1 to 8."),
+            Self::CurveSource => tr(
+                "The curve must read temperature input 1 to 12 or software sensor 1 to 8. The source numbers of inputs 13 to 16 and virtual sensors are not confirmed.",
+            ),
             Self::CurveTemperatures => tr(
                 "The start and all point temperatures must be between 0 °C and 100 °C. Each point must be warmer than the last.",
             ),
@@ -563,6 +566,19 @@ impl Readings {
             relay: word(RELAY_OFFSET),
             power_outputs: std::array::from_fn(|n| word(POWER_OUTPUT_START + 2 * n)),
         })
+    }
+
+    pub fn sources(&self) -> [Option<i16>; SOURCE_COUNT] {
+        let mut sources = [None; SOURCE_COUNT];
+        let all = self
+            .temperatures
+            .iter()
+            .chain(&self.expansion_temperatures)
+            .chain(&self.software_sensors);
+        for (source, &value) in sources.iter_mut().zip(all) {
+            *source = value;
+        }
+        sources
     }
 
     pub fn to_report(&self, firmware: u16, hardware: u16) -> Vec<u8> {
@@ -937,10 +953,7 @@ impl Settings {
                 _ => None,
             },
         )?;
-        if !matches!(
-            TemperatureSource::from_raw(source),
-            Some(TemperatureSource::Input(_))
-        ) {
+        if !TemperatureSource::confirmed(source) {
             return Err(SettingsError::TargetSource);
         }
         let range = TARGET_MIN..=TARGET_MAX;
@@ -1095,10 +1108,7 @@ pub struct Curve {
 
 impl Curve {
     pub fn check_fan_curve(&self) -> Result<(), SettingsError> {
-        if !matches!(
-            TemperatureSource::from_raw(self.source),
-            Some(TemperatureSource::Input(_))
-        ) {
+        if !TemperatureSource::confirmed(self.source) {
             return Err(SettingsError::CurveSource);
         }
         if !matches!(self.start, Some(0..=10_000))
@@ -1307,6 +1317,13 @@ impl TemperatureSource {
             0x18..=0x1B => Some(Self::Virtual(raw - 0x18 + 1)),
             _ => None,
         }
+    }
+
+    pub fn confirmed(raw: u16) -> bool {
+        matches!(
+            Self::from_raw(raw),
+            Some(Self::Input(_) | Self::Expansion(9..=12) | Self::Software(_))
+        )
     }
 }
 
@@ -2006,7 +2023,7 @@ mod tests {
                 Err(SettingsError::TargetValue)
             );
         }
-        for source in [8u16, 0x10, 0x18, 0x1C, 0x7FFF, 0xFFFF] {
+        for source in [0x0Cu16, 0x0F, 0x18, 0x1B, 0x1C, 0x7FFF, 0xFFFF] {
             let mut altered = bytes.clone();
             altered[0x59C..0x59E].copy_from_slice(&source.to_be_bytes());
             let settings = Settings::from_report(&altered).unwrap();
@@ -2036,6 +2053,79 @@ mod tests {
             altered[offset] = mode;
             let settings = Settings::from_report(&altered).unwrap();
             assert!(settings.with_fan_target(model, 3, 1, 3600).is_err());
+        }
+    }
+
+    #[test]
+    fn targets_and_points_on_inputs_1_to_12_and_software_sensors_write_what_a_local_input_writes() {
+        let model = Model::Aquaero6;
+        let accepted = (0x00u16..=0x0B).chain(0x10..=0x17);
+        for source in accepted {
+            assert!(TemperatureSource::confirmed(source));
+            let mut bytes = fan_target_report();
+            bytes[0x59C..0x59E].copy_from_slice(&source.to_be_bytes());
+            let before = Settings::from_report(&bytes).unwrap();
+            let after = before.with_fan_target(model, 3, 1, 3600).unwrap();
+            let mut expected = bytes.clone();
+            expected[0x59E..0x5A0].copy_from_slice(&3600i16.to_be_bytes());
+            assert_eq!(after.as_report(), expected.as_slice());
+            assert_eq!(after.with_fan_target(model, 3, 1, 3500), Ok(before));
+
+            let mut bytes = fan_curve_report();
+            bytes[0x61C..0x61E].copy_from_slice(&source.to_be_bytes());
+            let before = Settings::from_report(&bytes).unwrap();
+            let after = before.with_fan_point(model, 3, 1, 2, 601).unwrap();
+            let mut expected = bytes.clone();
+            expected[0x642..0x644].copy_from_slice(&601u16.to_be_bytes());
+            assert_eq!(after.as_report(), expected.as_slice());
+            let after = before
+                .with_fan_point_temperature(model, 3, 1, 2, 2401)
+                .unwrap();
+            let mut expected = bytes.clone();
+            expected[0x622..0x624].copy_from_slice(&2401u16.to_be_bytes());
+            assert_eq!(after.as_report(), expected.as_slice());
+        }
+        for source in (0x0Cu16..=0x0F)
+            .chain(0x18..=0x1B)
+            .chain([0x1C, 0x7FFF, 0xFFFF])
+        {
+            assert!(!TemperatureSource::confirmed(source));
+            let mut bytes = fan_target_report();
+            bytes[0x59C..0x59E].copy_from_slice(&source.to_be_bytes());
+            let settings = Settings::from_report(&bytes).unwrap();
+            assert_eq!(
+                settings.with_fan_target(model, 3, 1, 3600),
+                Err(SettingsError::TargetSource)
+            );
+            let mut bytes = fan_curve_report();
+            bytes[0x61C..0x61E].copy_from_slice(&source.to_be_bytes());
+            let settings = Settings::from_report(&bytes).unwrap();
+            assert_eq!(
+                settings.with_fan_point(model, 3, 1, 2, 601),
+                Err(SettingsError::CurveSource)
+            );
+        }
+    }
+
+    #[test]
+    fn the_24_source_readings_follow_the_status_words_from_0x65() {
+        let mut report = vec![0u8; 903];
+        report[0] = STATUS_REPORT_ID;
+        report[STRUCTURE_OFFSET..STRUCTURE_OFFSET + 2]
+            .copy_from_slice(&STRUCTURE_VERSION.to_be_bytes());
+        for source in 0..SOURCE_COUNT {
+            let value = if source == 9 {
+                NO_SENSOR
+            } else {
+                1000 + source as u16
+            };
+            let at = TEMPERATURE_START + 2 * source;
+            report[at..at + 2].copy_from_slice(&value.to_be_bytes());
+        }
+        let sources = Readings::from_report(&report).unwrap().sources();
+        for (source, reading) in sources.into_iter().enumerate() {
+            let expected = (source != 9).then_some(1000 + source as i16);
+            assert_eq!(reading, expected);
         }
     }
 
@@ -2125,8 +2215,8 @@ mod tests {
             (0x224, 10_000),
             (0x24E, 1999),
             (0x24E, 10_001),
-            (0x59C, 8),
-            (0x59C, 0x10),
+            (0x59C, 0x0C),
+            (0x59C, 0x18),
             (0x59E, 0x7FFF),
             (0x59E, 8001),
         ] {
@@ -2508,7 +2598,7 @@ mod tests {
             (0x2F8, 0x7C),
             (0x224, 10_000),
             (0x24E, 10_001),
-            (0x61C, 8),
+            (0x61C, 0x0C),
             (0x61E, 0x7FFF),
             (0x642, 0),
         ] {
@@ -2646,8 +2736,8 @@ mod tests {
             (0x258, 0xFFFF),
             (0x24C, 10_000),
             (0x24E, 10_001),
-            (0x61C, 8),
-            (0x61C, 0x10),
+            (0x61C, 0x0F),
+            (0x61C, 0x18),
             (0x61C, 0xFFFF),
             (0x61E, 0x7FFF),
             (0x61E, 10_001),

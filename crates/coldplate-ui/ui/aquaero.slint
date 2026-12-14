@@ -210,6 +210,10 @@ component ChangeReview inherits VerticalLayout {
             ? @tr("{0}    Live reading · {1}", App.aquaero-setup.review-source, App.aquaero-live-input)
             : App.aquaero-setup.review-source;
     }
+    if (root.target || root.point) && App.aquaero-setup.review-note != "": Label {
+        color: Theme.warning;
+        text: App.aquaero-setup.review-note;
+    }
     if root.missing-input: Label {
         color: Theme.warning;
         text: @tr("No live reading from this temperature input. Check the sensor and read the settings again.");
@@ -310,7 +314,7 @@ component StoredCurve inherits VerticalLayout {
     property <bool> start-temperature: root.curve.temperature-points.undo-point > 0
         || (root.curve.output-points.point-choices.length == 0 && root.curve.temperature-points.point-choices.length > 0);
     property <bool> temperature: root.start-temperature;
-    property <bool> fahrenheit: Units.fahrenheit;
+    property <bool> fahrenheit: Units.fahrenheit && !root.curve.celsius;
     property <AquaeroPointOptions> options: root.temperature ? root.curve.temperature-points : root.curve.output-points;
     property <int> initial: root.options.undo-point > 0 ? root.options.point-slots[root.options.undo-point - 1] : 0;
     property <string> unit: root.temperature ? (root.fahrenheit ? "°F" : "°C") : "%";
@@ -479,7 +483,9 @@ component ControllerEditor inherits VerticalLayout {
     property <string> name: root.target ? @tr("PID controller") : @tr("Preset");
     property <int> undo: root.target ? App.aquaero-setup.undo-target : App.aquaero-setup.undo-preset;
     property <int> number: root.target ? App.aquaero-setup.target-numbers[root.selected] : App.aquaero-setup.preset-numbers[root.selected];
-    property <string> unit: root.target ? (Units.fahrenheit ? "°F" : "°C") : "%";
+    property <bool> fahrenheit: root.target && Units.fahrenheit
+        && !(root.selected < App.aquaero-setup.target-celsius.length && App.aquaero-setup.target-celsius[root.selected]);
+    property <string> unit: root.target ? (root.fahrenheit ? "°F" : "°C") : "%";
     property <string> draft;
     property <string> entry-problem;
     changed draft => { root.entry-problem = ""; }
@@ -528,10 +534,10 @@ component ControllerEditor inherits VerticalLayout {
     }
     Label {
         color: Theme.text-dim;
-        text: root.target && root.shared ? (Units.fahrenheit
+        text: root.target && root.shared ? (root.fahrenheit
             ? @tr("Enter 33.8 to 176 °F. Coldplate rounds to the nearest 0.01 °C. This changes every fan listed for this PID controller. Leave pumps and other loads alone.")
             : @tr("Enter 1 to 80 °C with up to two decimal places. This changes every fan listed for this PID controller. Leave pumps and other loads alone."))
-            : root.target ? (Units.fahrenheit
+            : root.target ? (root.fahrenheit
             ? @tr("Enter 33.8 to 176 °F. Coldplate rounds to the nearest 0.01 °C. Leave pump outputs alone.")
             : @tr("Enter 1 to 80 °C with up to two decimal places. Leave pump outputs alone."))
             : root.shared ? @tr("Enter 0.01 to 100 %. This changes every fan listed for this preset. Leave pumps and other loads alone.")

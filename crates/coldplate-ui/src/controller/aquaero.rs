@@ -155,14 +155,17 @@ fn celsius(raw: i16) -> String {
     format!("{} °C", f64::from(raw) / 100.0)
 }
 
-fn degrees(source: u16, v: i16, fahrenheit: bool) -> String {
-    let c = f64::from(v) / 100.0;
-    if fahrenheit
+fn uses_fahrenheit(source: u16, fahrenheit: bool) -> bool {
+    fahrenheit
         && matches!(
             TemperatureSource::from_raw(source),
             Some(TemperatureSource::Input(_) | TemperatureSource::Expansion(_))
         )
-    {
+}
+
+fn degrees(source: u16, v: i16, fahrenheit: bool) -> String {
+    let c = f64::from(v) / 100.0;
+    if uses_fahrenheit(source, fahrenheit) {
         format!("{:.2} °F", c * 1.8 + 32.0)
     } else {
         celsius(v)
@@ -625,6 +628,7 @@ fn stored_controllers(
                 .map(|(_, value)| value)
                 .or(curve.points[15].temperature);
             AquaeroCurve {
+                celsius: !uses_fahrenheit(curve.source, true),
                 source: source_name(curve.source).into(),
                 start: temperature(curve.source, curve.start).into(),
                 outputs: outputs.into(),
@@ -828,6 +832,13 @@ fn stored_controllers(
         curves: curves.as_slice().into(),
         targets: targets.as_slice().into(),
         two_point: two_point.as_slice().into(),
+        target_celsius: target_choices
+            .numbers
+            .iter()
+            .map(|&n| !uses_fahrenheit(bank.targets[n as usize - 1].source, true))
+            .collect::<Vec<_>>()
+            .as_slice()
+            .into(),
         target_choices: target_choices.labels.as_slice().into(),
         target_numbers: target_choices.numbers.as_slice().into(),
         shared_targets: target_choices.shared.as_slice().into(),
@@ -1079,7 +1090,13 @@ impl Edit {
                     &change.point,
                     &match field {
                         PointField::Output => percent(change.hundredths),
-                        PointField::Temperature => degrees(0, change.hundredths as i16, fahrenheit),
+                        PointField::Temperature => degrees(
+                            snapshot.controllers.as_ref().map_or(0, |bank| {
+                                bank.curves[usize::from(change.curve - 1)].source
+                            }),
+                            change.hundredths as i16,
+                            fahrenheit,
+                        ),
                     },
                     &change.output,
                 ],
@@ -1110,7 +1127,14 @@ impl Edit {
                 "PID {0} reads back as {1}. Check fan {2} in Live Readings. The settings may change after a restart.",
                 &[
                     &change.pid,
-                    &degrees(0, change.hundredths, fahrenheit),
+                    &degrees(
+                        snapshot
+                            .controllers
+                            .as_ref()
+                            .map_or(0, |bank| bank.targets[usize::from(change.pid - 1)].source),
+                        change.hundredths,
+                        fahrenheit,
+                    ),
                     &change.output,
                 ],
             ),
@@ -1190,6 +1214,14 @@ fn undo_shared_target(snapshot: &Snapshot) -> Option<SharedTargetChange> {
         .filter(|change| snapshot.check_shared_target_change(*change).is_ok())
 }
 
+fn target_fahrenheit(snapshot: &Snapshot, pid: u16, fahrenheit: bool) -> bool {
+    snapshot
+        .controllers
+        .as_ref()
+        .and_then(|bank| bank.targets.get(usize::from(pid).checked_sub(1)?))
+        .is_some_and(|t| uses_fahrenheit(t.source, fahrenheit))
+}
+
 fn shared_target_change(
     snapshot: &Snapshot,
     pid: u16,
@@ -1199,7 +1231,7 @@ fn shared_target_change(
     let change = SharedTargetChange {
         outputs: snapshot.shared_target_outputs(pid)?,
         pid,
-        hundredths: parse_target(value, fahrenheit)?,
+        hundredths: parse_target(value, target_fahrenheit(snapshot, pid, fahrenheit))?,
     };
     snapshot.check_shared_target_change(change)?;
     Ok(change)
@@ -1214,7 +1246,7 @@ fn target_change(
     let change = TargetChange {
         output: snapshot.target_output(pid)?,
         pid,
-        hundredths: parse_target(value, fahrenheit)?,
+        hundredths: parse_target(value, target_fahrenheit(snapshot, pid, fahrenheit))?,
     };
     snapshot.check_target_change(change)?;
     Ok(change)
@@ -1347,7 +1379,12 @@ impl Controller {
     fn live_aquaero_input(&self, source: u16) -> Option<String> {
         let serial = &self.aquaero.selected.as_ref()?.serial;
         let device = coldplate_engine::readings::Source::aquaero_usb(serial, "aquaero");
-        let value = self.reading_raw(&format!("host/{}temp{}", device.prefix, source + 1))?;
+        let slot = match TemperatureSource::from_raw(source)? {
+            TemperatureSource::Software(n) => format!("soft{n}"),
+            TemperatureSource::Input(n) | TemperatureSource::Expansion(n) => format!("temp{n}"),
+            TemperatureSource::Virtual(_) => return None,
+        };
+        let value = self.reading_raw(&format!("host/{}{slot}", device.prefix))?;
         let raw = i16::try_from((value * 100.0).round() as i64).ok()?;
         if raw == i16::MAX {
             return None;
@@ -1483,9 +1520,17 @@ impl Controller {
         if point != 0 && !point_supported(&app, field, point) {
             return SharedString::default();
         }
+        let source = snapshot
+            .controllers
+            .as_ref()
+            .and_then(|bank| bank.curves.get(usize::from(curve).checked_sub(1)?))
+            .map(|c| c.source);
         let hundredths = || match field {
             PointField::Output => parse_preset(value),
-            PointField::Temperature => parse_point_temperature(value, fahrenheit),
+            PointField::Temperature => parse_point_temperature(
+                value,
+                source.is_some_and(|source| uses_fahrenheit(source, fahrenheit)),
+            ),
         };
         let review = self.aquaero.query;
         let edit = if shared_curve(snapshot, curve) {
@@ -1990,16 +2035,19 @@ impl Controller {
         let mut review_position = 0.0;
         let mut extended = None;
         let reading = |source: u16| {
-            let input = snapshot
-                .temperatures
-                .as_ref()?
-                .get(usize::from(source))?
-                .as_ref()?;
-            Some(trf(
+            let input = snapshot.source_reading(source)?;
+            let text = trf(
                 "{0} at last read · {1}",
-                &[&source_name(source), &degrees(source, *input, fahrenheit)],
-            ))
+                &[&source_name(source), &degrees(source, input, fahrenheit)],
+            );
+            Some(text)
         };
+        let note = |source: u16| {
+            snapshot
+                .source_note(source, |v| degrees(source, v, fahrenheit))
+                .unwrap_or_default()
+        };
+        let mut review_note = String::new();
         let (review_output, review_preset, review_title) = match self.aquaero.review {
             Some(Edit::Mode(ModeEdit { change, .. })) => {
                 let i = usize::from(change.output) - 1;
@@ -2092,6 +2140,7 @@ impl Controller {
                     return;
                 };
                 review_source = input;
+                review_note = note(curve.source);
                 review_curve = i32::from(number);
                 review_point = i32::from(position);
                 let format_point = |i: usize| match field {
@@ -2173,6 +2222,7 @@ impl Controller {
                     return;
                 };
                 review_source = input;
+                review_note = note(source);
                 let (_, _, before) = control_info(fan.control, fahrenheit);
                 let mut after = degrees(source, change.hundredths, fahrenheit);
                 if fahrenheit {
@@ -2200,6 +2250,7 @@ impl Controller {
                     return;
                 };
                 review_source = input;
+                review_note = note(source);
                 review_fans.extend(shared_fans(change.outputs));
                 let mut after = degrees(source, change.hundredths, fahrenheit);
                 if fahrenheit {
@@ -2283,6 +2334,7 @@ impl Controller {
             undo_preset: undo_number.map_or(0, i32::from),
             undo_target: undo_pid.map_or(0, i32::from),
             review_source: review_source.into(),
+            review_note: review_note.into(),
             review_neighbours: review_neighbours.into(),
             review_curve,
             review_point,

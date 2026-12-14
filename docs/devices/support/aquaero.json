@@ -41,11 +41,11 @@
     },
     {
       "part": "aquaero curve points",
-      "result": "USB stand-ins for both generations checked one to four local fans. We changed point 1 output for single and shared curves and restored all 2707 bytes. Start above point 2 blocked the change. We changed output and temperature at points 2 to 15. At point 16 we changed temperature with output fixed at 100 %. We checked duplicate curves, spacing, Start and exact undo after switching between edits. A wrong fan group, an aquabus follower or a missing input blocked the write. Firmware limits, fan response and persistence still need hardware tests."
+      "result": "USB stand-ins for both generations checked one to four local fans. We changed point 1 output for single and shared curves and restored all 2707 bytes. Start above point 2 blocked the change. We changed output and temperature at points 2 to 15. At point 16 we changed temperature with output fixed at 100 %. We checked duplicate curves, spacing, Start and exact undo after switching between edits. A wrong fan group, an aquabus follower or a missing input blocked the write. Curves on inputs 9 to 12 and software sensors wrote the same word as on a local input. Inputs 13 to 16 and virtual sensors were refused. Firmware limits, fan response and persistence still need hardware tests."
     },
     {
       "part": "aquaero PID targets",
-      "result": "USB stand-ins for both generations covered all eight targets and all 11 groups of two to four local fans. We checked identical controller settings, full read-back and undo after a restart. Losing the input before or after backup blocked the write. Firmware limits, fan response and persistence still need hardware tests."
+      "result": "USB stand-ins for both generations covered all eight targets and all 11 groups of two to four local fans. We checked identical controller settings, full read-back and undo after a restart. Losing the input before or after backup blocked the write. Targets on inputs 9 to 12 and software sensors wrote the same word as on a local input, and a missing reading blocked them. Firmware limits, fan response and persistence still need hardware tests."
     },
     {
       "part": "aquaero fan assignments",

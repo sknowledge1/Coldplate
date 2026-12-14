@@ -502,7 +502,7 @@ pub struct Device {
     aquaero_shared_target: Option<(AquaeroSettings, SharedTargetChange)>,
     aquaero_point: Option<(AquaeroSettings, (PointField, PointChange))>,
     aquaero_shared_point: Option<(AquaeroSettings, (PointField, SharedPointChange))>,
-    aquaero_temperatures: [Option<i16>; 8],
+    aquaero_temperatures: [Option<i16>; coldplate_proto::aquaero::SOURCE_COUNT],
     aquaero_read: Option<u32>,
     controllers: Controllers,
     folder: PathBuf,
@@ -582,6 +582,7 @@ fn aquaero_readings(status: ReportStatus, drift: f32, noise: &mut Noise) -> Read
     readings.temperatures[0] = Some(wobble(3300.0, 30.0) as i16);
     readings.expansion_temperatures[2] = Some(wobble(2412.0, 25.0) as i16);
     readings.software_sensors[0] = Some(wobble(4520.0, 200.0) as i16);
+    readings.software_sensors[1] = Some(5000);
     readings.virtual_sensors[0] = readings.temperatures[0]
         .zip(readings.expansion_temperatures[2])
         .map(|(a, b)| a - b);
@@ -637,7 +638,7 @@ fn aquaero_settings(demo: Option<DemoAquaero>) -> AquaeroSettings {
         source: 0x10,
         target: Some(4500),
     };
-    targets[1].source = 0;
+    targets[1].source = 0x11;
     let mut two_point = [0xffff; 16];
     two_point[0] = 0x0a;
     let mut aquabus = [Control::None; 8];
@@ -658,7 +659,7 @@ fn aquaero_settings(demo: Option<DemoAquaero>) -> AquaeroSettings {
         slots: vec![8],
         ..SoftwareUsers::default()
     };
-    let controllers = Controllers {
+    let mut controllers = Controllers {
         aquabus: Some(aquabus),
         curves: std::array::from_fn(|index| {
             let source = [0x0a, 0, 0x18, 0][index];
@@ -700,6 +701,17 @@ fn aquaero_settings(demo: Option<DemoAquaero>) -> AquaeroSettings {
         source: targets[1].source,
         target: targets[1].target,
     };
+    if let Some(users) = controllers.software_users.as_mut() {
+        users[1] = SoftwareUsers {
+            controllers: vec![pid],
+            slots: if matches!(demo, Some(DemoAquaero::SharedTarget)) {
+                vec![2, 4]
+            } else {
+                vec![2]
+            },
+            ..SoftwareUsers::default()
+        };
+    }
     let curve = Control::Curve {
         number: 4,
         source: controllers.curves[3].source,
@@ -857,6 +869,7 @@ fn aquaero_setup(
         previous_shared_point: None,
         previous_shared_point_temperature: None,
         temperatures: None,
+        sources: None,
         revision: None,
     }
 }
@@ -1972,7 +1985,7 @@ impl Device {
             aquaero_shared_target: None,
             aquaero_point: None,
             aquaero_shared_point: None,
-            aquaero_temperatures: [None; 8],
+            aquaero_temperatures: [None; coldplate_proto::aquaero::SOURCE_COUNT],
             aquaero_read: None,
             controllers,
             quadros: (0..controllers.quadros)
@@ -2076,7 +2089,7 @@ impl Device {
                 .as_ref()
                 .and_then(|(after, undo)| (after == &self.aquaero_setup).then_some(*undo)),
         );
-        snapshot.temperatures = Some(self.aquaero_temperatures);
+        snapshot.set_sources(self.aquaero_temperatures);
         snapshot
     }
 
@@ -2089,12 +2102,12 @@ impl Device {
             return Err(tr("Read the aquaero settings again."));
         }
         let mut settings = self.aquaero_setup.clone();
-        settings.temperatures = Some(self.aquaero_temperatures);
+        settings.set_sources(self.aquaero_temperatures);
         let undo = match field {
             PointField::Output => settings.apply_point(edit)?,
             PointField::Temperature => settings.apply_point_temperature(edit)?,
         };
-        settings.temperatures = None;
+        (settings.temperatures, settings.sources) = (None, None);
         self.aquaero_setup = settings;
         self.aquaero_point = Some((self.aquaero_setup.clone(), (field, undo)));
         self.aquaero_shared_point = None;
@@ -2110,9 +2123,9 @@ impl Device {
             return Err(tr("Read the aquaero settings again."));
         }
         let mut settings = self.aquaero_setup.clone();
-        settings.temperatures = Some(self.aquaero_temperatures);
+        settings.set_sources(self.aquaero_temperatures);
         let undo = settings.apply_shared_point(field, edit)?;
-        settings.temperatures = None;
+        (settings.temperatures, settings.sources) = (None, None);
         self.aquaero_setup = settings;
         self.aquaero_shared_point = Some((self.aquaero_setup.clone(), (field, undo)));
         self.aquaero_point = None;
@@ -2127,9 +2140,9 @@ impl Device {
             return Err(tr("Read the aquaero settings again."));
         }
         let mut settings = self.aquaero_setup.clone();
-        settings.temperatures = Some(self.aquaero_temperatures);
+        settings.set_sources(self.aquaero_temperatures);
         let undo = settings.apply_target(edit)?;
-        settings.temperatures = None;
+        (settings.temperatures, settings.sources) = (None, None);
         self.aquaero_setup = settings;
         self.aquaero_target = Some((self.aquaero_setup.clone(), undo));
         self.aquaero_shared_target = None;
@@ -2144,9 +2157,9 @@ impl Device {
             return Err(tr("Read the aquaero settings again."));
         }
         let mut settings = self.aquaero_setup.clone();
-        settings.temperatures = Some(self.aquaero_temperatures);
+        settings.set_sources(self.aquaero_temperatures);
         let undo = settings.apply_shared_target(edit)?;
-        settings.temperatures = None;
+        (settings.temperatures, settings.sources) = (None, None);
         self.aquaero_setup = settings;
         self.aquaero_shared_target = Some((self.aquaero_setup.clone(), undo));
         self.aquaero_target = None;
@@ -2700,7 +2713,7 @@ impl Device {
         self.aquaero_drift =
             (self.aquaero_drift + noise.next() * 0.2 - self.aquaero_drift * 0.05).clamp(-1.0, 1.0);
         let mut made_up = aquaero_readings(AQUAERO_STATUS, self.aquaero_drift, noise);
-        self.aquaero_temperatures = made_up.temperatures;
+        self.aquaero_temperatures = made_up.sources();
         for (fan, output) in made_up.fans.iter_mut().zip(self.aquaero_setup.outputs) {
             use coldplate_ipc::aquaero::Control;
             if let Some(fan) = fan {
@@ -2711,7 +2724,7 @@ impl Device {
                 let demand = match output.control {
                     Control::Preset { hundredths, .. } => scaled(i32::from(hundredths)),
                     Control::Curve { number, source, .. } => {
-                        let Some(Some(input)) = made_up.temperatures.get(usize::from(source))
+                        let Some(Some(input)) = self.aquaero_temperatures.get(usize::from(source))
                         else {
                             continue;
                         };
@@ -2742,7 +2755,7 @@ impl Device {
                         target: Some(target),
                         ..
                     } => {
-                        let Some(Some(input)) = made_up.temperatures.get(usize::from(source))
+                        let Some(Some(input)) = self.aquaero_temperatures.get(usize::from(source))
                         else {
                             continue;
                         };
@@ -2783,7 +2796,7 @@ impl Device {
         values.extend_from_within(..);
         if let Some(settings) = &mut self.aquaero_5_setup {
             let second = aquaero_readings(AQUAERO_5_STATUS, -self.aquaero_drift, noise);
-            settings.temperatures = Some(second.temperatures);
+            settings.set_sources(second.sources());
             values.extend(aquaero_values(&second, false));
         }
         values

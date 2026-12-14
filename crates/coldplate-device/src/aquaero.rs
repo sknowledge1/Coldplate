@@ -423,7 +423,7 @@ fn change_fan(
                 "The aquaero or its settings changed. Read the settings again.",
             ));
         }
-        if input.is_some_and(|i| readings.temperatures[i].is_none()) {
+        if input.is_some_and(|i| readings.sources().get(i).copied().flatten().is_none()) {
             return Err(SettingsError::TargetMissing.to_string());
         }
         check(None)
@@ -608,6 +608,32 @@ mod tests {
     }
 
     #[test]
+    fn targets_on_an_expansion_input_or_software_sensor_need_its_reading_through_the_write() {
+        for (hardware, source) in [(5600, 0x0A), (6000, 0x0B), (6000, 0x10), (6000, 0x17)] {
+            let (status, settings, mut port) = reviewed(hardware, 1);
+            let mut raw = settings.as_report().to_vec();
+            for i in 0..12 {
+                raw[0x21C + 20 * i..0x21E + 20 * i].fill(0xff);
+            }
+            raw[0x230..0x232].copy_from_slice(&[0, 0x47]);
+            raw[0x224..0x228].copy_from_slice(&[0, 0, 0x27, 0x10]);
+            raw[0x60C..0x60E].copy_from_slice(&(source as u16).to_be_bytes());
+            raw[0x60E..0x610].copy_from_slice(&3500i16.to_be_bytes());
+            let before = Settings::from_report(&raw).unwrap();
+            raw[0x60E..0x610].copy_from_slice(&3759i16.to_be_bytes());
+            let after = Settings::from_report(&raw).unwrap();
+            let change = |hundredths| FanChange::Target {
+                index: 1,
+                pid: 8,
+                hundredths,
+            };
+            check_source(status, &mut port, &before, &after, change(3759), source);
+            check_source(status, &mut port, &after, &before, change(3500), source);
+            check_report(status, &mut port, &before, &after, change(3759));
+        }
+    }
+
+    #[test]
     fn single_and_shared_curve_edits_and_undo_require_a_live_input_through_the_write() {
         for hardware in [5600, 6000] {
             let (status, settings, mut port) = reviewed(hardware, 1);
@@ -689,13 +715,25 @@ mod tests {
         after: &Settings,
         change: FanChange,
     ) {
+        check_source(status, port, before, after, change, 3);
+    }
+
+    fn check_source(
+        status: Status,
+        port: &mut StandIn,
+        before: &Settings,
+        after: &Settings,
+        change: FanChange,
+        source: usize,
+    ) {
         let hardware = status.hardware;
         for missing in [Some(0), Some(1), Some(2), None] {
             port.writes.clear();
             port.statuses = [readings(hardware); 2].into();
             if let Some(i @ 0..=1) = missing {
                 let mut report = readings(hardware).to_report(status.firmware, hardware);
-                report[0x6B..0x6D].copy_from_slice(&[0x7F, 0xFF]);
+                let at = 0x65 + 2 * source;
+                report[at..at + 2].copy_from_slice(&[0x7F, 0xFF]);
                 port.statuses[i] = Readings::from_report(&report).unwrap();
             }
             port.reads = [before.clone(), before.clone(), after.clone()].into();
@@ -712,7 +750,7 @@ mod tests {
                 },
                 |input| {
                     if let Some(index) = input {
-                        assert_eq!(index, 3);
+                        assert_eq!(index, source);
                         if missing == Some(2) {
                             return Err(SettingsError::TargetMissing.to_string());
                         }

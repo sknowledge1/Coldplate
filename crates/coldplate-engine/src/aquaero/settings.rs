@@ -10,8 +10,8 @@ use coldplate_ipc::aquaero::{Snapshot, check_status};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{AquaeroStatus, Event, Request};
 use coldplate_proto::aquaero::{
-    Readings, SETTINGS_REPORT_LEN, Settings, SettingsError, Status, USB_VENDOR_ID, check_writable,
-    described_length,
+    Readings, SETTINGS_REPORT_LEN, SOURCE_COUNT, Settings, SettingsError, Status, USB_VENDOR_ID,
+    check_writable, described_length,
 };
 
 use super::{Latest, Shown, Watch, changed, edits, identifiable, lock, open, selected};
@@ -47,14 +47,14 @@ fn check_connection(
     found: &hidraw::Found,
     latest: &Latest,
     connection: &Arc<RandomState>,
-) -> Result<[Option<i16>; 8], String> {
+) -> Result<[Option<i16>; SOURCE_COUNT], String> {
     if !access.matches(found, remembered) {
         return Err(changed());
     }
     lock(latest)
         .as_ref()
         .filter(|r| r.fresh() && Arc::ptr_eq(connection, &r.connection))
-        .map(|r| r.readings.temperatures)
+        .map(|r| r.readings.sources())
         .ok_or_else(changed)
 }
 
@@ -62,7 +62,7 @@ fn read_settings(
     device: &mut Aquaero,
     status: Status,
     check: impl Fn() -> Result<(), String>,
-) -> Result<(Settings, bool, [Option<i16>; 8]), String> {
+) -> Result<(Settings, bool, [Option<i16>; SOURCE_COUNT]), String> {
     let descriptor = device.report_descriptor().map_err(|e| e.to_string())?;
     let length = described_length(&descriptor);
     if length != Some(SETTINGS_REPORT_LEN) {
@@ -85,7 +85,7 @@ fn read_settings(
     Ok((
         settings,
         check_writable(&descriptor).is_ok(),
-        live.temperatures,
+        live.sources(),
     ))
 }
 
@@ -218,11 +218,11 @@ impl Watch {
             let node = found.node.as_ref().ok_or_else(changed)?;
             let mut device = open(node, wrote)?;
             check()?;
-            let (settings, writable, temperatures) = if let Some((before, change)) = write {
+            let (settings, writable, sources) = if let Some((before, change)) = write {
                 let stored =
                     edits::change(&mut device, status, &before, change, &folder, |input| {
-                        let temperatures = check()?;
-                        if input.is_some_and(|i| temperatures[i].is_none()) {
+                        let sources = check()?;
+                        if input.is_some_and(|i| sources.get(i).copied().flatten().is_none()) {
                             return Err(SettingsError::TargetMissing.to_string());
                         }
                         if writer.strong_count() == 0
@@ -233,13 +233,13 @@ impl Watch {
                         }
                         Ok(())
                     })?;
-                let temperatures = check().map_err(|_| edits::uncertain())?;
-                (stored, true, temperatures)
+                let sources = check().map_err(|_| edits::uncertain())?;
+                (stored, true, sources)
             } else {
                 read_settings(&mut device, status, || check().map(|_| ()))?
             };
             let mut snapshot = Snapshot::read(status.into(), &settings)?;
-            snapshot.temperatures = Some(temperatures);
+            snapshot.set_sources(sources);
             if access == Access::Primary {
                 snapshot.writable = writable;
                 snapshot.revision = Some(connection.hash_one(settings.as_report()));

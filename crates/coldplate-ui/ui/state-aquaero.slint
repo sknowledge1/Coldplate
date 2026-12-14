@@ -25,6 +25,7 @@ export struct AquaeroCurve {
     output-points: AquaeroPointOptions,
     temperature-points: AquaeroPointOptions,
     axis-end: string,
+    celsius: bool,
 }
 
 export struct AquaeroDestinations {
@@ -55,7 +56,9 @@ export struct AquaeroSetup {
     target-choices: [string],
     target-numbers: [int],
     shared-targets: [bool],
+    target-celsius: [bool],
     review-source: string,
+    review-note: string,
     undo-target: int,
     preset-choices: [string],
     preset-numbers: [int],
