@@ -85,6 +85,10 @@ class CampaignTests(unittest.TestCase):
         self.c.flag.touch()
         with self.assertRaises(ValueError):
             self.command("check", result["token"])
+        self.c.control("start", self.now)
+        self.assertFalse(self.c.flag.exists())
+        with self.assertRaises(ValueError):
+            self.command("check", result["token"])
 
     def test_nightly_interlock(self):
         folder = self.c.folder / "nightly"
@@ -190,6 +194,20 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(self.dispatch(1), {})
         self.assertNotIn("one", read(self.c.queuefile)["claims"])
         self.assertEqual(read(self.c.statefile)["jobs"]["one"]["phase"], "blocked")
+
+    def test_suspended_review_cannot_move_to_different_assignment(self):
+        self.seed([sample("one", resource="build")])
+        owner = self.dispatch(1)["one"]["owner"]
+        state = read(self.c.statefile)
+        state["jobs"]["one"].update(phase="reviewed", pr=42, review={"verdict": "pass"})
+        persist(self.c.statefile, state)
+        self.c.control("redirect", self.now, "research")
+        self.seed([sample("one", paths=["different"])])
+        current = self.dispatch(0)["one"]
+        self.assertEqual(current["phase"], "assigned")
+        self.assertNotIn("review", current)
+        self.assertNotEqual(current["owner"], owner)
+        self.assertEqual(read(self.c.statefile)["archive"][0]["pr"], 42)
 
     def test_failed_rerun_revokes_review(self):
         self.dispatch()

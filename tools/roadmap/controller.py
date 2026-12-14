@@ -23,7 +23,7 @@ class Campaign(Store):
             if action == "resume":
                 require(not self.flag.exists() and state["status"] == "paused", "only a paused campaign may resume")
             if action == "start":
-                require(state["status"] != "running", "campaign already running")
+                require(state["status"] != "running" or self.flag.exists(), "campaign already running")
             if action == "pause":
                 require(state["status"] != "stopped" and not self.flag.exists(), "campaign stopped")
             if action in ("start", "resume"):
@@ -100,6 +100,9 @@ class Campaign(Store):
             owner = "worker-" + secrets.token_hex(5)
             branch = f"roadmap/{key}-{owner[7:]}"
             job = self.state.setdefault("waiting", {}).pop(key, None)
+            if job and job["scope"] != self.approvals[key]["identity"]:
+                self.state.setdefault("archive", []).append(dict(job, task=key))
+                job = None
             if job is None:
                 job = dict(phase="assigned", owner=owner, branch=branch, attempts=0,
                            note=task.get("next_action") or task["title"])
@@ -239,6 +242,7 @@ class Campaign(Store):
     def handoff(self, key, pr):
         job = self.claim(key)
         require(job["phase"] == "reviewed", "review missing")
+        self.preflight(key)
         receipt = read(self.root.parent / "integration" / f"checked-{job['pr']}.json")
         require(receipt == job["receipt"], "verification receipt changed, repeat review")
         assurance.merge_ready(job, pr)
