@@ -802,8 +802,11 @@ pub(crate) fn restore(
         return written_by_service();
     }
     let (mut device, guard, preview_report, pumps) = if apply {
-        let ((device, guard), pumps) =
-            Pumps::read_holding(|| OctoGuard::open(Access::ReadWrite), lifted.pumps, engine_files)?;
+        let ((device, guard), pumps) = Pumps::read_holding(
+            || OctoGuard::open(Access::ReadWrite),
+            lifted.pumps,
+            engine_files,
+        )?;
         (device, Some(guard), None, pumps)
     } else {
         let OctoRead { device, report } = open_octo(None, true)?;
