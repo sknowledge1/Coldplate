@@ -8,10 +8,12 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
+mod ampinel;
 mod aquaero;
 mod aquastream;
 mod aquastream_xt;
 mod before_write;
+mod choose;
 mod d5next;
 mod farbwerk360;
 mod farbwerk_usb;
@@ -34,18 +36,18 @@ mod through;
 
 use clap::{Parser, Subcommand};
 use coldplate_device::hidraw::Found;
-use coldplate_device::octo::Octo;
 use coldplate_i18n::{tr, trf};
+use coldplate_ipc::folders::Folders;
 use coldplate_ipc::package;
-use coldplate_proto::octo::{STATUS_FIRMWARE_OFFSET, STATUS_REPORT_ID, STATUS_REPORT_LEN};
+use coldplate_proto::octo::STATUS_FIRMWARE_OFFSET;
 use coldplate_proto::versions;
 
 use crate::before_write::{
-    Keep, aquabus_address_warning, aquaero_for_quadro_present, keep_before_write,
-    warn_octo_if_aquaero_present,
+    Keep, aquabus_address_warning, aquaero_for_quadro_present, keep_before_write, keep_copy,
+    serial_key, warn_octo_if_aquaero_present,
 };
 use crate::octo::{
-    diff, dump, feed, get, info, name, open_bulk, open_octo, restore, retry_save, save_after, set,
+    OctoGuard, diff, dump, feed, get, info, name, restore, retry_save, same_run, save_after, set,
     status, unknown_setup_bits, warn_flow_source,
 };
 use crate::probe::{blank_status_serial, probe, serial_is_blanked};
@@ -286,7 +288,7 @@ enum Command {
         input: String,
     },
     #[command(
-        about = "Do what the hotkey of this name does, as pressing it would. Pump marks do not apply"
+        about = "Do what the hotkey of this name does, as pressing it would. Exits with status 1 if any action fails. Pump marks do not apply"
     )]
     Hotkey { name: String },
     #[command(
@@ -327,6 +329,13 @@ enum Command {
         about = "Say whether the Coldplate service runs and has the OCTO open. Exit status 0: it runs with the OCTO; 1: it runs without; 2: it does not run or does not answer"
     )]
     Service,
+    #[command(
+        about = "Show which OCTO the Coldplate service remembers and has open, and the other OCTOs connected. Goes through the Coldplate service"
+    )]
+    Octo {
+        #[command(subcommand)]
+        action: Option<choose::Action>,
+    },
     #[command(about = "Commands for the QUADRO (reading tried on real hardware, writing not yet)")]
     Quadro {
         #[arg(
@@ -369,6 +378,17 @@ enum Command {
         serial: Option<String>,
         #[command(subcommand)]
         command: highflow_usb::Command,
+    },
+    #[command(about = "Read the AMPINEL power monitor (not yet tested on real hardware)")]
+    Ampinel {
+        #[arg(
+            long,
+            value_name = "NUMBER",
+            help = "USB serial number from Device Details. Required with several AMPINELs"
+        )]
+        serial: Option<String>,
+        #[command(subcommand)]
+        command: ampinel::Command,
     },
     #[command(about = "Read the poweradjust 3 (not yet tested on real hardware)")]
     Poweradjust3 {
@@ -617,6 +637,7 @@ fn main() -> ExitCode {
             watch,
         } => through::values(filter.as_deref(), json, watch),
         Command::Service => Ok(()),
+        Command::Octo { action } => choose::run(action),
         Command::Record {
             file,
             node,
@@ -634,6 +655,7 @@ fn main() -> ExitCode {
         Command::AquastreamUltimate { serial, command } => {
             aquastream::run(serial.as_deref(), command)
         }
+        Command::Ampinel { serial, command } => ampinel::run(serial.as_deref(), command),
         Command::AquastreamXt { serial, command } => aquastream_xt::run(serial.as_deref(), command),
         Command::HighflowUsb { serial, command } => highflow_usb::run(serial.as_deref(), command),
         Command::Poweradjust3 { serial, command } => poweradjust3::run(serial.as_deref(), command),
@@ -687,6 +709,9 @@ fn writes(command: &Command) -> bool {
         | Command::SpeedScale {
             action: Some(_), ..
         }
+        | Command::Octo {
+            action: Some(choose::Action::Remember { apply: Some(_), .. }),
+        }
         | Command::Hotkey { .. } => true,
         Command::Input { input } => input.contains('='),
         Command::Screen { action } => action.is_some(),
@@ -696,12 +721,17 @@ fn writes(command: &Command) -> bool {
             quadro::Command::Set { .. }
                 | quadro::Command::Feed { apply: true, .. }
                 | quadro::Command::SingleColour { apply: true, .. }
+                | quadro::Command::DuplicateSingleColour { apply: true, .. }
+                | quadro::Command::DuplicateEffect { apply: true, .. }
+                | quadro::Command::RemoveEffect { apply: true, .. }
+                | quadro::Command::Curve { apply: true, .. }
                 | quadro::Command::Name { .. }
                 | quadro::Command::Restore { apply: true, .. }
         ),
         Command::Highflow { command, .. } => matches!(
             command,
             highflow::Command::Set { .. }
+                | highflow::Command::CopyEffect { apply: true, .. }
                 | highflow::Command::Name { .. }
                 | highflow::Command::ResetVolume { .. }
                 | highflow::Command::Restore { apply: true, .. }
@@ -710,6 +740,9 @@ fn writes(command: &Command) -> bool {
             command,
             farbwerk360::Command::Set { .. }
                 | farbwerk360::Command::CopyEffect { apply: true, .. }
+                | farbwerk360::Command::MoveController { apply: true, .. }
+                | farbwerk360::Command::DuplicateController { apply: true, .. }
+                | farbwerk360::Command::RemoveController { apply: true, .. }
                 | farbwerk360::Command::Restore { apply: true, .. }
         ),
         Command::Aquaero { command } => {
@@ -733,6 +766,7 @@ fn writes(command: &Command) -> bool {
             matches!(
                 command,
                 d5next::Command::Calibrate { apply: Some(_), .. }
+                    | d5next::Command::AlarmLimit { apply: Some(_), .. }
                     | d5next::Command::Fan { apply: Some(_), .. }
                     | d5next::Command::Lighting { apply: Some(_), .. }
                     | d5next::Command::Restore { apply: Some(_), .. }
@@ -765,7 +799,6 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
         known_len,
         firmware_offset_confirmed: true,
     };
-    let octo = family("OCTO", Octo::find, STATUS_REPORT_ID, STATUS_REPORT_LEN);
     let quadro = family(
         "QUADRO",
         Quadro::find,
@@ -786,28 +819,15 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
     );
     let writing = writes(command);
     let heard = match command {
-        Command::Info
-        | Command::Get { .. }
-        | Command::Dump { .. }
-        | Command::Diff { other: None, .. }
-        | Command::Restore { apply: false, .. } => octo,
-        Command::Set { .. }
-        | Command::Name { .. }
-        | Command::RetrySave
-        | Command::Feed { .. }
-        | Command::Override(_)
-        | Command::Restore { apply: true, .. }
-        | Command::AlarmRecovery {
-            choice: Some(_),
-            confirm: true,
-        }
-        | Command::Profile { number: Some(_) }
-        | Command::Hotkey { .. } => octo,
-        Command::Input { input } if input.contains('=') => octo,
         Command::Quadro { command, .. } => match command {
-            quadro::Command::Feed { .. } | quadro::Command::SingleColour { .. } => return None,
+            quadro::Command::Feed { .. }
+            | quadro::Command::SingleColour { .. }
+            | quadro::Command::DuplicateSingleColour { .. }
+            | quadro::Command::DuplicateEffect { .. }
+            | quadro::Command::RemoveEffect { .. } => return None,
             quadro::Command::Get { .. }
             | quadro::Command::Dump { .. }
+            | quadro::Command::Curve { apply: false, .. }
             | quadro::Command::Restore { apply: false, .. } => quadro,
             _ if writing => quadro,
             _ => return None,
@@ -815,6 +835,7 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
         Command::Highflow { command, .. } => match command {
             highflow::Command::Get { .. }
             | highflow::Command::Dump { .. }
+            | highflow::Command::CopyEffect { apply: false, .. }
             | highflow::Command::Restore { apply: false, .. } => highflow,
             _ if writing => highflow,
             _ => return None,
@@ -823,6 +844,9 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
             farbwerk360::Command::Get { .. }
             | farbwerk360::Command::Dump { .. }
             | farbwerk360::Command::CopyEffect { apply: false, .. }
+            | farbwerk360::Command::MoveController { apply: false, .. }
+            | farbwerk360::Command::DuplicateController { apply: false, .. }
+            | farbwerk360::Command::RemoveController { apply: false, .. }
             | farbwerk360::Command::Restore { apply: false, .. } => farbwerk,
             _ if writing => farbwerk,
             _ => return None,
@@ -844,7 +868,9 @@ fn only_reads(look: &package::Look) -> String {
             let image = look
                 .other_record()
                 .and_then(|record| record.path.clone())
-                .unwrap_or_else(|| "Coldplate-x86_64.AppImage".into());
+                .unwrap_or_else(|| {
+                    format!("Coldplate-{}-x86_64.AppImage", env!("CARGO_PKG_VERSION")).into()
+                });
             format!("\"{}\" coldplatectl", image.display())
         }
     };
@@ -940,7 +966,7 @@ mod tests {
     }
 
     #[test]
-    fn commands_with_a_separate_firmware_check_use_the_write_rule_for_changes() {
+    fn octo_changes_never_check_an_unrelated_device() {
         for line in [
             "set fan1.mode=pwm",
             "alarm-recovery switch-on --confirm",
@@ -950,15 +976,31 @@ mod tests {
             "override fan1.output=50",
             "override --clear-all",
             "restore settings.bin --apply",
+            "octo remember 12345-00042 --apply none",
+        ] {
+            let cli = Cli::try_parse_from(std::iter::once("coldplatectl").chain(line.split(' ')))
+                .unwrap();
+            assert!(writes(&cli.command), "{line}");
+            assert!(heard_for(&cli.command).is_none(), "{line}");
+        }
+    }
+
+    #[test]
+    fn commands_with_a_separate_firmware_check_use_the_write_rule_for_changes() {
+        for line in [
             "quadro set fan1.mode=pwm",
             "quadro name fan1=Front",
             "quadro restore settings.bin --apply",
             "highflow set alarm.flow=50",
+            "highflow copy-effect 2 7 --apply",
             "highflow name flow=Loop",
             "highflow reset-volume --yes",
             "highflow restore settings.bin --apply",
             "farbwerk360 set led1=on",
             "farbwerk360 copy-effect 1 2 --apply",
+            "farbwerk360 move-controller 2 --strip 2 --first-led 9 --apply",
+            "farbwerk360 duplicate-controller 2 --apply",
+            "farbwerk360 remove-controller 7 --apply",
             "farbwerk360 restore settings.bin --apply",
             "leakshield feed --rpm 1000",
         ] {

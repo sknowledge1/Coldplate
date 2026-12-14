@@ -52,6 +52,10 @@ component FeedPanel inherits Panel {
         if root.feed.aquastream-flow: Note {
             text: @tr("Coldplate cannot tell whether the flow is measured or calculated.");
         }
+        if root.feed.mps-warning != "": Note {
+            text: root.feed.mps-warning;
+            color: Theme.warning;
+        }
         if root.feed.sent != "": Note {
             text: root.feed.sent;
             color: root.feed.confirmed ? Theme.text : Theme.warning;
@@ -104,8 +108,10 @@ export component LeakReadingsPage inherits VerticalLayout {
             spacing: 16px;
             Reading { label: @tr("Current pressure"); value: root.data.pressure; prominent: true; }
             Reading { label: @tr("Pressure change"); value: root.data.pressure-change; }
+            // i18n: Coldplate's own comparison of the pressure with the reported minimum and maximum
+            Reading { label: @tr("Pressure vs. limits"); value: root.data.compared; }
         }
-        if root.data.position >= 0 && root.data.target-position >= 0: Gauge {
+        if root.data.position >= 0: Gauge {
             fraction: root.data.position;
             marker: root.data.target-position;
         }
@@ -114,6 +120,10 @@ export component LeakReadingsPage inherits VerticalLayout {
             Reading { label: @tr("Minimum"); value: root.data.minimum; }
             Reading { label: @tr("Target"); value: root.data.target; }
             Reading { label: @tr("Maximum"); value: root.data.maximum; }
+        }
+        Note {
+            text: @tr("Coldplate skips the comparison if the reading is unclear or the limits do not form a valid range. It cannot read the LEAKSHIELD’s mode, warnings or alarms.");
+            color: Theme.text-dim;
         }
     }
 

@@ -1,6 +1,8 @@
 pub mod backup;
 
-use coldplate_proto::d5next::{FanField, SETTINGS_REPORT_LEN, Settings, Status};
+use coldplate_proto::d5next::{
+    ALARM_LIMIT_HIGHEST, FanField, SETTINGS_REPORT_LEN, Settings, Status,
+};
 use coldplate_proto::octo::Hsv;
 use coldplate_proto::versions::FIRST_RUNNING;
 use serde::{Deserialize, Serialize};
@@ -8,10 +10,28 @@ use serde::{Deserialize, Serialize};
 use crate::i18n::tr;
 use crate::{Request, SettingChange, hex};
 
+pub const ALARM_LIMIT_MARGIN: i16 = 200;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Calibration {
     pub read: u32,
     pub offset: i16,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LimitSource {
+    #[default]
+    New,
+    Previous,
+    Original,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AlarmLimit {
+    pub read: u32,
+    pub limit: i16,
+    pub source: LimitSource,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -81,6 +101,7 @@ pub struct LightingEdit {
 pub enum Edit {
     Lighting(LightingEdit),
     Calibration(Calibration),
+    AlarmLimit(AlarmLimit),
     Fan(FanEdit),
 }
 
@@ -88,6 +109,7 @@ impl Edit {
     pub fn read(&self) -> u32 {
         match self {
             Self::Calibration(edit) => edit.read,
+            Self::AlarmLimit(edit) => edit.read,
             Self::Lighting(edit) => edit.read,
             Self::Fan(edit) => edit.read,
         }
@@ -96,6 +118,11 @@ impl Edit {
     pub fn request(self, serial: String, query: u32) -> Request {
         match self {
             Self::Calibration(edit) => Request::CalibrateD5Next {
+                serial,
+                query,
+                edit,
+            },
+            Self::AlarmLimit(edit) => Request::SetD5NextAlarmLimit {
                 serial,
                 query,
                 edit,
@@ -116,6 +143,7 @@ impl Edit {
     pub fn apply(&self, snapshot: &Snapshot) -> Result<Settings, String> {
         match self {
             Self::Calibration(edit) => snapshot.calibrated(edit.offset),
+            Self::AlarmLimit(edit) => snapshot.alarm_limit(edit.limit, edit.source),
             Self::Lighting(edit) => snapshot.lighting(edit.lighting),
             Self::Fan(edit) if edit.confirm_fan => snapshot.fan(&edit.changes),
             Self::Fan(_) => Err(tr("Confirm that the D5 NEXT connector drives only a fan.")),
@@ -149,6 +177,10 @@ pub struct Snapshot {
     pub previous: Option<i16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub original: Option<i16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_alarm_limit: Option<i16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_alarm_limit: Option<i16>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub previous_fan: Vec<SettingChange>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -169,6 +201,8 @@ impl Snapshot {
             alarms: status.alarm_word,
             previous: None,
             original: None,
+            previous_alarm_limit: None,
+            original_alarm_limit: None,
             previous_fan: Vec::new(),
             original_fan: Vec::new(),
             previous_lighting: None,
@@ -231,6 +265,58 @@ impl Snapshot {
             ));
         }
         Ok(after)
+    }
+
+    pub fn alarm_limit(&self, limit: i16, source: LimitSource) -> Result<Settings, String> {
+        let settings = self.running()?;
+        let known = match source {
+            LimitSource::New => None,
+            LimitSource::Previous => Some(self.previous_alarm_limit),
+            LimitSource::Original => Some(self.original_alarm_limit),
+        };
+        let after = match known {
+            None => settings.with_alarm_limit(limit)?,
+            Some(known) if known == Some(limit) => settings.restoring_alarm_limit(limit)?,
+            Some(_) => return Err(tr("Read the D5 NEXT settings again.")),
+        };
+        let stored = settings.alarm_coolant_limit_centidegrees();
+        if stored == limit {
+            return Err(tr("The D5 NEXT already has this coolant alarm limit."));
+        }
+        Self::check_alarm_margin(self.check_alarm_state(&settings)?, stored, limit)?;
+        Ok(after)
+    }
+
+    pub fn check_alarm_state(&self, active: &Settings) -> Result<i16, String> {
+        if self.alarms.is_none() {
+            return Err(tr(
+                "The D5 NEXT did not report its alarm state. Read the pump again before changing the limit.",
+            ));
+        }
+        let coolant = self.check_coolant(active)?;
+        if coolant >= active.alarm_coolant_limit_centidegrees() {
+            return Err(tr(
+                "The coolant has reached the D5 NEXT alarm limit. Check cooling before making changes.",
+            ));
+        }
+        Ok(coolant)
+    }
+
+    pub fn check_alarm_margin(coolant: i16, stored: i16, limit: i16) -> Result<(), String> {
+        if i32::from(limit) - i32::from(coolant) < i32::from(ALARM_LIMIT_MARGIN) {
+            return Err(tr(
+                "Choose a D5 NEXT alarm limit at least 2 °C (3.6 °F) above the coolant temperature.",
+            ));
+        }
+        if limit > stored
+            && limit > ALARM_LIMIT_HIGHEST
+            && coolant > ALARM_LIMIT_HIGHEST - ALARM_LIMIT_MARGIN
+        {
+            return Err(tr(
+                "Wait until the coolant is at or below 48 °C (118.4 °F) before raising the limit above 50 °C (122 °F).",
+            ));
+        }
+        Ok(())
     }
 
     pub fn check_coolant(&self, settings: &Settings) -> Result<i16, String> {
@@ -381,5 +467,137 @@ mod tests {
         snapshot.firmware = 1019;
         snapshot.settings.replace_range(..2, "00");
         assert!(snapshot.calibrated(49).is_err());
+    }
+
+    #[test]
+    fn alarm_limit_save_checks_the_margin_again_even_with_the_alarm_off() {
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        bytes[0x324..0x326].copy_from_slice(&4500_i16.to_be_bytes());
+        seal_report(&mut bytes);
+        let before = Settings::from_report(&bytes).unwrap();
+        let lower = before.with_alarm_limit(4000).unwrap();
+        let mut state = Snapshot::new(&Status::default(), &lower);
+        state.coolant = Some(3800);
+        assert!(state.check_alarm_state(&lower).is_err());
+        state.alarms = Some(0);
+        let coolant = state.check_alarm_state(&lower).unwrap();
+        Snapshot::check_alarm_margin(coolant, 4500, 4000).unwrap();
+        state.coolant = Some(3801);
+        let coolant = state.check_alarm_state(&lower).unwrap();
+        assert!(Snapshot::check_alarm_margin(coolant, 4500, 4000).is_err());
+        state.coolant = Some(4000);
+        assert!(state.check_alarm_state(&lower).is_err());
+        let warmer = before.with_alarm_limit(5000).unwrap();
+        state.coolant = Some(4500);
+        assert!(state.check_alarm_state(&before).is_err());
+        let coolant = state.check_alarm_state(&warmer).unwrap();
+        Snapshot::check_alarm_margin(coolant, 4500, 5000).unwrap();
+        assert!(Snapshot::check_alarm_margin(4801, 5000, 6000).is_err());
+    }
+
+    #[test]
+    fn alarm_limit_needs_a_full_clear_alarm_word_room_above_the_coolant_and_a_known_restore() {
+        let report = |enable: u16, limit: i16| {
+            let mut bytes = [0; SETTINGS_REPORT_LEN];
+            bytes[0] = SETTINGS_REPORT_ID;
+            bytes[0x320..0x322].copy_from_slice(&enable.to_be_bytes());
+            bytes[0x324..0x326].copy_from_slice(&limit.to_be_bytes());
+            seal_report(&mut bytes);
+            Settings::from_report(&bytes).unwrap()
+        };
+        let settings = report(0x8004, 4500);
+        let mut snapshot = Snapshot::new(&Status::default(), &settings);
+        snapshot.firmware = 1019;
+        snapshot.coolant = Some(3800);
+        let new = |limit| {
+            Edit::AlarmLimit(AlarmLimit {
+                read: 3,
+                limit,
+                source: LimitSource::New,
+            })
+        };
+        assert!(new(4000).apply(&snapshot).is_err());
+        snapshot.alarms = Some(0);
+        assert!(new(3999).apply(&snapshot).is_err());
+        assert_eq!(new(4000).apply(&snapshot), settings.with_alarm_limit(4000));
+        assert_eq!(
+            snapshot.alarm_limit(5000, LimitSource::New),
+            settings.with_alarm_limit(5000)
+        );
+        for refused in [4500, 499, 5001, 10_000, -1] {
+            assert!(
+                snapshot.alarm_limit(refused, LimitSource::New).is_err(),
+                "{refused}"
+            );
+        }
+        snapshot.coolant = None;
+        assert!(snapshot.alarm_limit(5000, LimitSource::New).is_err());
+        snapshot.coolant = Some(3800);
+        snapshot.alarms = Some(0x200);
+        assert!(snapshot.alarm_limit(5000, LimitSource::New).is_err());
+        snapshot.alarms = Some(0);
+        snapshot.coolant = Some(4500);
+        assert!(snapshot.alarm_limit(5000, LimitSource::New).is_err());
+        let silent = report(0, 4500);
+        snapshot.settings = hex::encode(silent.as_report());
+        assert!(snapshot.alarm_limit(5000, LimitSource::New).is_err());
+        snapshot.coolant = Some(4300);
+        assert!(snapshot.alarm_limit(4499, LimitSource::New).is_err());
+        assert_eq!(
+            snapshot.alarm_limit(4600, LimitSource::New),
+            silent.with_alarm_limit(4600)
+        );
+        snapshot.coolant = Some(3000);
+        for source in [LimitSource::Previous, LimitSource::Original] {
+            assert!(snapshot.alarm_limit(6000, source).is_err());
+        }
+        snapshot.previous_alarm_limit = Some(6000);
+        snapshot.original_alarm_limit = Some(10_001);
+        assert!(snapshot.alarm_limit(6000, LimitSource::New).is_err());
+        assert!(snapshot.alarm_limit(6100, LimitSource::Previous).is_err());
+        assert!(snapshot.alarm_limit(6000, LimitSource::Original).is_err());
+        assert!(snapshot.alarm_limit(10_001, LimitSource::Original).is_err());
+        assert_eq!(
+            snapshot.alarm_limit(6000, LimitSource::Previous),
+            silent.restoring_alarm_limit(6000)
+        );
+        snapshot.original_alarm_limit = Some(7000);
+        assert_eq!(
+            snapshot.alarm_limit(7000, LimitSource::Original),
+            silent.restoring_alarm_limit(7000)
+        );
+        snapshot.alarms = None;
+        assert!(snapshot.alarm_limit(6000, LimitSource::Previous).is_err());
+        snapshot.alarms = Some(0);
+        let warm = report(0, 4900);
+        snapshot.settings = hex::encode(warm.as_report());
+        snapshot.coolant = Some(4801);
+        assert!(snapshot.alarm_limit(6000, LimitSource::Previous).is_err());
+        snapshot.coolant = Some(4800);
+        assert_eq!(
+            snapshot.alarm_limit(6000, LimitSource::Previous),
+            warm.restoring_alarm_limit(6000)
+        );
+        let high = report(0x8004, 8000);
+        snapshot.settings = hex::encode(high.as_report());
+        snapshot.coolant = Some(4900);
+        assert_eq!(
+            snapshot.alarm_limit(6000, LimitSource::Previous),
+            high.restoring_alarm_limit(6000)
+        );
+        assert!(snapshot.alarm_limit(5000, LimitSource::New).is_err());
+        snapshot.coolant = Some(3000);
+        assert_eq!(
+            snapshot.alarm_limit(4000, LimitSource::New),
+            high.with_alarm_limit(4000)
+        );
+        snapshot.previous_alarm_limit = Some(3100);
+        assert!(snapshot.alarm_limit(3100, LimitSource::Previous).is_err());
+        snapshot.firmware = 1;
+        assert!(snapshot.alarm_limit(4000, LimitSource::New).is_err());
+        snapshot.firmware = 1019;
+        snapshot.settings.replace_range(..2, "00");
+        assert!(snapshot.alarm_limit(4000, LimitSource::New).is_err());
     }
 }

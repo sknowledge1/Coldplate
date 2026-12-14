@@ -1,9 +1,9 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::{Deed, Hotkey};
+use coldplate_ipc::{Deed, Hotkey, hex};
 use zbus::blocking::{Connection, MessageIterator};
 use zbus::zvariant::{ObjectPath, OwnedValue, Value};
 use zbus::{MatchRule, message};
@@ -68,6 +68,59 @@ pub fn ids(hotkeys: &[Hotkey]) -> Vec<String> {
             }
         })
         .collect()
+}
+
+pub(crate) fn answering(hotkeys: &[Hotkey], text: &str) -> Option<usize> {
+    ids(hotkeys)
+        .iter()
+        .position(|id| id == text)
+        .or_else(|| hotkeys.iter().position(|hotkey| hotkey.name == text))
+}
+
+fn new_id(taken: &mut HashSet<String>) -> String {
+    loop {
+        let id = format!("hotkey-{:016x}", crate::net::random_number());
+        if taken.insert(id.clone()) {
+            return id;
+        }
+    }
+}
+
+pub fn pin_ids(hotkeys: &mut [Hotkey]) {
+    let known = ids(hotkeys);
+    let mut taken: HashSet<_> = known.iter().cloned().collect();
+    let mut seen = HashSet::new();
+    for (index, (hotkey, id)) in hotkeys.iter_mut().zip(known).enumerate() {
+        if seen.insert(id.clone()) {
+            hotkey.id = id;
+            continue;
+        }
+        let key = format!("{index}:{id}:{}:{}", hotkey.keys, hotkey.name);
+        let hash = ring::digest::digest(&ring::digest::SHA256, key.as_bytes());
+        let repaired = format!("recovered-{}", hex::encode(&hash.as_ref()[..8]));
+        hotkey.id = if taken.insert(repaired.clone()) {
+            repaired
+        } else {
+            new_id(&mut taken)
+        };
+    }
+}
+
+pub fn renew_ids(hotkeys: &mut [Hotkey], before: &[Hotkey]) {
+    let mut saved: HashMap<_, _> = before.iter().map(|hotkey| (&hotkey.id, hotkey)).collect();
+    let mut taken = before
+        .iter()
+        .chain(hotkeys.iter())
+        .map(|hotkey| hotkey.id.clone())
+        .collect();
+    for hotkey in hotkeys {
+        let unchanged = saved
+            .remove(&hotkey.id)
+            .is_some_and(|old| !old.id.is_empty() && old.parts() == hotkey.parts());
+        if !unchanged {
+            hotkey.id = new_id(&mut taken);
+        }
+    }
 }
 
 pub fn trigger(keys: &str) -> String {

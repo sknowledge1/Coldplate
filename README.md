@@ -11,8 +11,8 @@
 ![Status: beta](https://img.shields.io/badge/status-beta-orange)
 ![Tested on: OCTO](https://img.shields.io/badge/tested%20on-OCTO-success)
 
-[![Download the AppImage](https://img.shields.io/badge/Download-AppImage-2ea44f?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.6.0/Coldplate-x86_64.AppImage)
-[![Download the Flatpak](https://img.shields.io/badge/Download-Flatpak-4a90d9?style=for-the-badge&logo=flatpak&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.6.0/Coldplate.flatpak)
+[![Download the AppImage](https://img.shields.io/badge/Download-AppImage-2ea44f?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.6.1/Coldplate-x86_64.AppImage)
+[![Download the Flatpak](https://img.shields.io/badge/Download-Flatpak-4a90d9?style=for-the-badge&logo=flatpak&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.6.1/Coldplate.flatpak)
 
 [Install](#install) ·
 [Privacy](docs/telemetry.md#how-to-turn-it-off) ·
@@ -71,14 +71,15 @@ or in **Settings → Privacy**.
 | Device | What Coldplate does |
 |---|---|
 | **OCTO** | Fan and pump control, in the window and from the command line |
-| QUADRO | An overview page, live readings, fan control, software sensors, calibration, RGBpx single colours and colour switches, channel names and settings backups for each QUADRO in the window. Writes still need a hardware test. |
+| QUADRO | An overview page, live readings, fan control, software sensors, calibration, six RGBpx effects, channel names and settings backups for each QUADRO in the window. Writes still need a hardware test. |
 | high flow NEXT | Live USB readings, overview pages, volume counter, sensor calibration, alarms, signal output, display, RGBpx, channel names and backups in the window. Other settings from the command line. Writes still need a hardware test. |
+| AMPINEL | Compare six channel currents. Read total power, total current, voltage and hotspot temperature over USB. No alarms or settings. |
 | farbwerk USB | Compare four temperature inputs and see red, green and blue levels on four outputs. Includes an overview for each controller. No lighting changes yet. |
 | farbwerk 360 | Read four temperatures, 16 software sensors and firmware over USB. Chart temperatures, adjust offsets, edit existing RGBpx controllers and back up settings. Based on [other projects’ work](CREDITS.md) |
 | D5 NEXT | An overview page for each pump. Set the fan controller, power limits and RGBpx lighting. Calibrate the coolant sensor. Back up and restore these settings. Read USB values, the pump curve and alarm settings |
-| aquaero 5 and 6 | Monitor several controllers at once. Each has its own overview and settings. The window can edit one controller. The others are read-only. Check the four local outputs and their limits, modes and shared controllers. View curves, PID targets, two-point sources, presets and software sensor fallbacks. See which controllers drive local fans and aquabus slots 5 to 12. Review and undo a DC or PWM change. Adjust a preset, PID target or curve point for one to four local fans. Review the affected fans before changing power or temperature. These changes still need hardware tests. The direct speed command changed no output on firmware 2104. |
+| aquaero 5 and 6 | Monitor several controllers at once. Each has its own overview and settings. See aquabus pump readings by slot. The window can edit one controller. The others are read-only. Check the four local outputs and their limits, modes and shared controllers. View curves, PID targets, two-point sources, presets and software sensor fallbacks. See which controllers drive local fans and aquabus slots 5 to 12, and which software sensors they read. Review and undo a DC or PWM change. Adjust a preset, PID target or curve point for one to four local fans. Review the affected fans before changing power or temperature. These changes still need hardware tests. The direct speed command changed no output on firmware 2104. |
 | LEAKSHIELD | An overview page for each device. Corrected pressure, raw readings, limits, reservoir fill and rates of change over USB. Send live pump speed and flow |
-| aquastream ULTIMATE | A page for each pump. Read both temperatures, flow, pressure, and pump and fan speeds and electrical readings over USB. No settings yet. |
+| aquastream ULTIMATE | A page for each pump. Read temperatures, flow, pressure, speeds, electrical readings and raw fan torque and output over USB. No settings yet. |
 | aquastream XT | A page for each pump. Check current and maximum pump speed, fan speed and output, voltages, estimated pump current and three temperatures over USB. Some readings depend on the edition. No settings yet. |
 | poweradjust 3 | A page for each controller. Read fan speed, voltage, current, flow and both temperatures over USB. No settings yet. |
 | high flow USB and mps flow | Flow, two temperatures and an overview. Direct USB needs an explicit meter name and serial number. For devices named only MPS, use the Linux readings. No calibration yet. |
@@ -94,7 +95,7 @@ for each device: [TESTED.md](TESTED.md). Not built yet:
 
 ## Install
 
-Download the 0.6.0 beta above or from the
+Download the 0.6.1 beta above or from the
 [Releases page](https://github.com/sknowledge1/Coldplate/releases).
 
 ```sh
@@ -157,10 +158,8 @@ drawn while nothing changes (frame times:
 ## Help out
 
 - 🧪 **Try it** and tell us what works. Use `--demo --demo-quadros 2` for an OCTO and two QUADROs.
-- 🔌 **Share one device report** on [#68](https://github.com/sknowledge1/Coldplate/issues/68).
-  Download the read-only collector for [Windows](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/coldplate-collect.exe)
-  or [Linux](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/Coldplate-Collect.AppImage).
-  [Report instructions](collect_devices/README.md) ·
+- 🔌 **Share one device report** on [#68](https://github.com/sknowledge1/Coldplate/issues/68)
+  with the [Coldplate Device Collector](CONTRIBUTING.md#help-with-a-device).
   [Request a missing control](https://github.com/sknowledge1/Coldplate/issues/new?template=device-support.yml).
   Follow work on [several devices](https://github.com/sknowledge1/Coldplate/issues/224)
   and the [QUADRO](https://github.com/sknowledge1/Coldplate/issues/225).
@@ -186,6 +185,9 @@ tools/build-appimage.sh            # or tools/build-flatpak.sh
 ```
 
 [Build the standalone collector](collect_devices/README.md#build-from-source).
+
+No OCTO? [virtual_OCTO](https://github.com/sknowledge1/virtual_OCTO) simulates
+one. Serve it to a VM only.
 
 ## Independent
 

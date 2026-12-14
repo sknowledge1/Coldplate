@@ -3,8 +3,8 @@
 use coldplate_proto::checksum::{report_checksum_is_valid, seal_report};
 use coldplate_proto::hid_descriptor::{self, ReportKind};
 use coldplate_proto::{
-    aquaero, aquastream, aquastream_xt, d5next, farbwerk_usb, farbwerk360, highflow, highflow_usb,
-    leakshield, octo, poweradjust3, quadro, versions,
+    ampinel, aquaero, aquastream, aquastream_xt, d5next, farbwerk_usb, farbwerk360, highflow,
+    highflow_usb, leakshield, octo, poweradjust3, quadro, versions,
 };
 use libfuzzer_sys::fuzz_target;
 
@@ -105,6 +105,11 @@ fn quadro(body: &[u8]) {
                     colour: record.colours[0],
                 }),
             );
+            let _ = settings.twin(led);
+            let _ = settings.without_copy(led);
+            for from in quadro::LedController::all() {
+                let _ = settings.with_copy(led, from, record.first_led, record.led_count);
+            }
         }
         let all = quadro::Setting::all();
         for &setting in &all {
@@ -179,6 +184,8 @@ fn farbwerk360(body: &[u8]) {
         let _ = settings.routes();
         for controller in farbwerk360::Controller::all() {
             let _ = settings.in_use(controller);
+            let _ = coldplate_ipc::farbwerk::can_duplicate(&settings, controller);
+            let _ = coldplate_ipc::farbwerk::can_remove(&settings, controller);
         }
         let all = farbwerk360::Setting::all();
         for &setting in &all {
@@ -225,7 +232,11 @@ fn d5next(body: &[u8]) {
         }
         assert_eq!(draft, settings);
         let _ = settings.alarm_enable();
-        let _ = settings.alarm_coolant_limit_centidegrees();
+        let limit = settings.alarm_coolant_limit_centidegrees();
+        if let Ok(copy) = settings.restoring_alarm_limit(limit) {
+            assert_eq!(copy, settings);
+        }
+        let _ = settings.with_alarm_limit(limit);
         for channel in d5next::Channel::ALL {
             let _ = settings.setup(channel);
             let _ = settings.control(channel).mode.to_string();
@@ -255,6 +266,7 @@ fn aquaero(body: &[u8]) {
     if let Ok(settings) = aquaero::Settings::from_report(&report) {
         if let Some(controls) = settings.controls() {
             let _ = aquaero::shared_controllers(&controls.outputs);
+            let _ = controls.software_users();
         }
         for index in 0..=aquaero::OUTPUT_COUNT {
             let _ = settings.mode_byte(index);
@@ -416,6 +428,8 @@ fn aquaero(body: &[u8]) {
                     power: 10_000,
                 };
                 let _ = endpoint.check_fan_point_temperature(16, change.hundredths);
+                endpoint.points[0].power = change.point % 601;
+                let _ = endpoint.check_fan_point(1, change.hundredths);
             }
             let _ = snapshot.check_point(edit);
             let _ = snapshot.apply_point(edit);
@@ -505,7 +519,7 @@ fuzz_target!(|data: &[u8]| {
             usize::from(which),
         ));
     }
-    match which % 13 {
+    match which % 14 {
         0 => octo(body),
         1 => quadro(body),
         2 => highflow(body),
@@ -556,7 +570,7 @@ fuzz_target!(|data: &[u8]| {
                 let _ = highflow_usb::Status::parse(&report[..len], 12);
             }
         }
-        _ => {
+        12 => {
             let _ = farbwerk_usb::Status::parse(body);
             let mut report = with_id(body, farbwerk_usb::STATUS_REPORT_ID);
             report.resize(farbwerk_usb::STATUS_REPORT_LENS[1], 0);
@@ -565,6 +579,15 @@ fuzz_target!(|data: &[u8]| {
                 if let Ok(status) = farbwerk_usb::Status::parse(&report[..len]) {
                     let _ = status.serial_number();
                 }
+            }
+        }
+        _ => {
+            let _ = ampinel::status_descriptor(body);
+            let _ = ampinel::Status::parse(body);
+            let mut report = with_id(body, ampinel::STATUS_REPORT_ID);
+            report.resize(ampinel::STATUS_REPORT_LEN, 0);
+            if let Ok(status) = ampinel::Status::parse(&report) {
+                let _ = status.serial_number();
             }
         }
     }

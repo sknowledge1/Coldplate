@@ -542,7 +542,7 @@ impl Texts {
 
 fn shown_path(path: Option<PathBuf>) -> String {
     path.map_or_else(
-        || "Coldplate-x86_64.AppImage".to_string(),
+        || format!("Coldplate-{}-x86_64.AppImage", env!("CARGO_PKG_VERSION")),
         |path| path.display().to_string(),
     )
 }

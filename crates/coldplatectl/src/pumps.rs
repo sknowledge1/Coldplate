@@ -11,7 +11,7 @@ use coldplate_ipc::is_pump;
 use coldplate_proto::octo::{Fan, NameSlot, Names, Settings};
 use serde::Deserialize;
 
-use crate::{APP_ID, CommandResult, STATUS_TIMEOUT};
+use crate::{APP_ID, CommandResult};
 
 #[derive(Default, Deserialize)]
 struct EngineFile {
@@ -167,28 +167,12 @@ impl Pumps {
             .collect()
     }
 
-    pub(crate) fn check_names_on(
-        &self,
-        device: &mut Octo,
-        before: &Names,
-        after: &Names,
-    ) -> CommandResult {
-        let serial = || Ok(device.read_status(STATUS_TIMEOUT)?.serial_text());
-        self.check_names(serial, before, after)
-    }
-
-    fn check_names(
-        &self,
-        serial: impl FnOnce() -> Result<String, Box<dyn Error>>,
-        before: &Names,
-        after: &Names,
-    ) -> CommandResult {
+    pub(crate) fn check_names(&self, serial: &str, before: &Names, after: &Names) -> CommandResult {
         if !Fan::all().any(|fan| loses_pump_name(fan, None, before, after)) {
             return Ok(());
         }
-        let serial = serial()?;
         for fan in Fan::all() {
-            let marks = self.marks(&serial, fan);
+            let marks = self.marks(serial, fan);
             if marks
                 .into_iter()
                 .any(|mark| loses_pump_name(fan, mark, before, after))
@@ -206,15 +190,15 @@ impl Pumps {
 
     pub(crate) fn check_on(
         &self,
-        device: &mut Octo,
+        device: &Octo,
+        serial: &str,
         settings: &Settings,
         touched: &[Fan],
     ) -> CommandResult {
         if touched.is_empty() {
             return Ok(());
         }
-        let serial = device.read_status(STATUS_TIMEOUT)?.serial_text();
-        self.check(&serial, settings, &device.read_names()?, touched)
+        self.check(serial, settings, &device.read_names()?, touched)
     }
 
     pub(crate) fn check(
@@ -439,7 +423,7 @@ pub(crate) mod tests {
         };
         let check = |pumps: &Pumps, text: &str| {
             pumps
-                .check_names(|| Ok("12345-00042".into()), &before, &rename(text))
+                .check_names("12345-00042", &before, &rename(text))
                 .map_err(|error| error.to_string())
         };
         let freed = "[pump_outputs.\"12345-00042\"]\nfan3 = false\n";

@@ -2,7 +2,7 @@ use std::fmt;
 
 use super::setting::Layout;
 use super::{Kind, LedColour, LedController, LedThreshold, Setting, Settings};
-use crate::octo::{HUE_STEPS, Hsv, LED_RECORD_LEN, LedRecord, STRIP_LEDS, numbered};
+use crate::octo::{Curve, HUE_STEPS, Hsv, LED_RECORD_LEN, LedRecord, STRIP_LEDS, numbered};
 
 pub(super) fn base(led: LedController) -> usize {
     0x18d + LED_RECORD_LEN * led.index()
@@ -12,6 +12,11 @@ pub(super) fn base(led: LedController) -> usize {
 pub enum LedField {
     FirstLed,
     LedCount,
+    Speed,
+    Smoothing,
+    ChangeSpeed,
+    Width,
+    Range,
     Fade,
     Blink,
     BySource,
@@ -27,6 +32,11 @@ impl LedField {
         [
             Self::FirstLed,
             Self::LedCount,
+            Self::Speed,
+            Self::Smoothing,
+            Self::ChangeSpeed,
+            Self::Width,
+            Self::Range,
             Self::Fade,
             Self::Blink,
             Self::BySource,
@@ -42,6 +52,10 @@ impl LedField {
         match self {
             Self::FirstLed => Layout::U8(at + 1),
             Self::LedCount => Layout::U8(at + 2),
+            Self::Speed => Layout::I16(at + 22),
+            Self::Smoothing | Self::Range => Layout::I16(at + 24),
+            Self::Width => Layout::I16(at + 26),
+            Self::ChangeSpeed => Layout::I16(at + 30),
             Self::Fade => Layout::Bit8 {
                 offset: at + 5,
                 mask: 1,
@@ -72,6 +86,8 @@ impl LedField {
         match self {
             Self::FirstLed => number(0, STRIP_LEDS - 1),
             Self::LedCount => number(1, STRIP_LEDS),
+            Self::Speed | Self::Smoothing | Self::Range => number(0, 100),
+            Self::Width | Self::ChangeSpeed => number(1, 100),
             Self::Fade | Self::Blink | Self::BySource => Kind::Switch,
             Self::Source => Kind::Source,
             Self::Threshold(_) => number(i16::MIN.into(), i16::MAX.into()),
@@ -85,6 +101,11 @@ impl LedField {
         Some(match parts {
             ["first-led"] => Self::FirstLed,
             ["led-count"] => Self::LedCount,
+            ["speed"] => Self::Speed,
+            ["smoothing"] => Self::Smoothing,
+            ["change-speed"] => Self::ChangeSpeed,
+            ["width"] => Self::Width,
+            ["rainbow-range"] => Self::Range,
             ["fade"] => Self::Fade,
             ["blink"] => Self::Blink,
             ["brightness-by-source"] => Self::BySource,
@@ -103,6 +124,11 @@ impl fmt::Display for LedField {
         match self {
             Self::FirstLed => f.write_str("first-led"),
             Self::LedCount => f.write_str("led-count"),
+            Self::Speed => f.write_str("speed"),
+            Self::Smoothing => f.write_str("smoothing"),
+            Self::ChangeSpeed => f.write_str("change-speed"),
+            Self::Width => f.write_str("width"),
+            Self::Range => f.write_str("rainbow-range"),
             Self::Fade => f.write_str("fade"),
             Self::Blink => f.write_str("blink"),
             Self::BySource => f.write_str("brightness-by-source"),
@@ -118,6 +144,12 @@ impl fmt::Display for LedField {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lighting {
     Single,
+    RotatingRainbow,
+    Blinking {
+        colours: usize,
+    },
+    Scanner,
+    ColourSequence,
     Switch {
         thresholds: usize,
         flow: bool,
@@ -128,11 +160,29 @@ pub enum Lighting {
 
 impl Lighting {
     pub fn of(record: &LedRecord) -> Option<Self> {
+        let lighting = Self::layout(record)?;
+        if lighting.animated() && !Self::on_strip(record) {
+            return None;
+        }
+        Some(lighting)
+    }
+
+    fn on_strip(record: &LedRecord) -> bool {
+        record.led_count != 0
+            && i32::from(record.first_led) + i32::from(record.led_count) <= STRIP_LEDS
+    }
+
+    pub(super) fn for_copy(record: &LedRecord) -> Option<Self> {
+        Self::layout(record).filter(|effect| *effect != Self::Single && Self::on_strip(record))
+    }
+
+    fn layout(record: &LedRecord) -> Option<Self> {
         if record.strip != 0 {
             return None;
         }
         match record.effect {
             1 => Some(Self::Single),
+            3 | 4 | 8 | 0x0B => Self::animation(record),
             0x12 if record.source <= 4 && record.speed.from < record.speed.to => {
                 let thresholds = LedThreshold::from_number(record.parameters[0] as usize)?.number();
                 Some(Self::Switch {
@@ -146,10 +196,90 @@ impl Lighting {
         }
     }
 
+    fn animation(record: &LedRecord) -> Option<Self> {
+        let curve = Curve {
+            from: 0,
+            to: 1000,
+            at_from: 1,
+            at_to: 255,
+        };
+        let speed = record.speed.at_to;
+        if record.source != 0xffff
+            || (record.rising, record.falling) != (15, 25)
+            || record.brightness != curve
+            || !matches!(speed, 100 | 255)
+            || record.speed
+                != (Curve {
+                    at_to: speed,
+                    ..curve
+                })
+        {
+            return None;
+        }
+        let params = &record.parameters;
+        let (effect, used) = match (record.effect, record.flags, speed) {
+            (3, 0, 255) => (Self::RotatingRainbow, 2),
+            (4, 6, _) if matches!(params[1], 2 | 5) => (
+                Self::Blinking {
+                    colours: params[1] as usize,
+                },
+                2,
+            ),
+            (8, 0, _) => (Self::Scanner, 3),
+            (0x0B, 0, 255) | (0x0B, 8, 100) if params[2..4] == [1, 6] => (Self::ColourSequence, 5),
+            _ => return None,
+        };
+        let (editable, hidden) = record.colours.split_at(effect.colours());
+        if params[used..].iter().any(|&v| v != 0)
+            || effect
+                .parameters()
+                .iter()
+                .any(|&(_, index, min, max)| !(min..=max).contains(&i32::from(params[index])))
+            || editable.iter().any(|c| i32::from(c.hue) >= HUE_STEPS)
+            || hidden.iter().any(|&c| c != Hsv::RED)
+        {
+            return None;
+        }
+        Some(effect)
+    }
+
+    pub fn animated(self) -> bool {
+        !matches!(self, Self::Single | Self::Switch { .. })
+    }
+
+    pub fn colours(self) -> usize {
+        match self {
+            Self::Single => 1,
+            Self::Switch { thresholds, .. } => thresholds + 1,
+            Self::RotatingRainbow => 0,
+            Self::Blinking { colours } => colours + 1,
+            Self::Scanner => 3,
+            Self::ColourSequence => 6,
+        }
+    }
+
+    pub fn parameters(self) -> &'static [(LedField, usize, i32, i32)] {
+        match self {
+            Self::RotatingRainbow => &[(LedField::Speed, 0, 0, 100), (LedField::Range, 1, 0, 100)],
+            Self::Blinking { .. } => &[(LedField::Speed, 0, 1, 100)],
+            Self::Scanner => &[
+                (LedField::Speed, 0, 0, 100),
+                (LedField::Smoothing, 1, 0, 100),
+                (LedField::Width, 2, 1, 100),
+            ],
+            Self::ColourSequence => &[
+                (LedField::Speed, 0, 1, 100),
+                (LedField::Smoothing, 1, 0, 100),
+                (LedField::ChangeSpeed, 4, 1, 100),
+            ],
+            Self::Single | Self::Switch { .. } => &[],
+        }
+    }
+
     pub fn thresholds(self) -> usize {
         match self {
-            Self::Single => 0,
             Self::Switch { thresholds, .. } => thresholds,
+            _ => 0,
         }
     }
 
@@ -157,10 +287,17 @@ impl Lighting {
         match field {
             LedField::FirstLed | LedField::LedCount => true,
             LedField::Source => matches!(self, Self::Switch { flow: false, .. }),
-            LedField::BySource | LedField::Fade | LedField::Blink => self != Self::Single,
+            LedField::BySource | LedField::Fade | LedField::Blink => {
+                matches!(self, Self::Switch { .. })
+            }
+            LedField::Speed
+            | LedField::Smoothing
+            | LedField::ChangeSpeed
+            | LedField::Width
+            | LedField::Range => self.parameters().iter().any(|&(key, ..)| key == field),
             LedField::Threshold(t) => t.number() <= self.thresholds(),
             LedField::Hue(c) | LedField::Saturation(c) | LedField::Value(c) => {
-                c.index() <= self.thresholds()
+                c.index() < self.colours()
             }
         }
     }
@@ -215,6 +352,21 @@ impl Settings {
             .unwrap_or_else(|| LedRecord::removed(0))
     }
 
+    pub fn twin(&self, led: LedController) -> Option<LedController> {
+        let record = self.led(led);
+        let effect = Lighting::for_copy(&record)?;
+        LedController::all().find(|&other| {
+            let copy = self.led(other);
+            other != led
+                && Lighting::for_copy(&copy) == Some(effect)
+                && LedRecord {
+                    first_led: record.first_led,
+                    led_count: record.led_count,
+                    ..copy
+                } == record
+        })
+    }
+
     pub fn supports(&self, setting: Setting) -> bool {
         match setting {
             Setting::Led(led, field) => {
@@ -224,12 +376,29 @@ impl Settings {
         }
     }
 
+    pub(super) fn can_set(&self, setting: Setting, value: i32) -> bool {
+        let Setting::Led(led, field) = setting else {
+            return true;
+        };
+        Lighting::layout(&self.led(led)).is_some_and(|effect| {
+            effect.supports(field)
+                && effect
+                    .parameters()
+                    .iter()
+                    .all(|&(key, _, min, max)| key != field || (min..=max).contains(&value))
+        })
+    }
+
     pub(super) fn shared_settings(&self, other: &Self) -> impl Iterator<Item = Setting> {
         let mut shared = [None; LedController::COUNT];
         for led in LedController::all() {
-            let first = Lighting::of(&self.led(led));
-            if first == Lighting::of(&other.led(led)) {
-                shared[led.index()] = first;
+            let a = self.led(led);
+            let b = other.led(led);
+            if let Some(first) = Lighting::of(&a)
+                && Some(first) == Lighting::of(&b)
+                && (!first.animated() || (a.flags == b.flags && a.speed == b.speed))
+            {
+                shared[led.index()] = Some(first);
             }
         }
         Setting::all()

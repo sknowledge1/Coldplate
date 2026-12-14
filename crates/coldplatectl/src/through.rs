@@ -4,15 +4,15 @@ use std::io::{self, BufRead, BufReader};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use coldplate_i18n::{tr, trf};
 use coldplate_ipc::octo::Review;
 use coldplate_ipc::values::{self, Source, ValueInfo};
 use coldplate_ipc::{
-    APP_ID, DeviceInfo, Event, GlobalProfiles, HostSensorInfo, InputValue, MOST_EVENT_LINE,
-    OCTO_SOUND_INPUTS_SINCE, OCTO_SOUND_SINCE, Request, Sample, SoundSource, SpeedScaleAction, hex,
-    read_message, write_message,
+    APP_ID, DeviceInfo, Event, GlobalProfileStatus, GlobalProfiles, HostSensorInfo, InputValue,
+    MOST_EVENT_LINE, OCTO_SOUND_INPUTS_SINCE, OCTO_SOUND_SINCE, Request, Sample, SoundSource,
+    SpeedScaleAction, hex, read_message, write_message,
 };
 use coldplate_proto::octo::{LedController, Names, Setting, Settings, Status};
 
@@ -89,11 +89,10 @@ impl<R: BufRead, W: io::Write> Service<R, W> {
         let until = Instant::now() + SERVICE_TIMEOUT;
         loop {
             match self.next(until)? {
-                Event::Device { device: None } => {
-                    return Err(
-                        "the Coldplate service is running and has no OCTO open at the moment"
-                            .into(),
-                    );
+                event @ Event::Device { device: None, .. } => {
+                    return pick(event).ok_or_else(|| {
+                        "the Coldplate service is running and has no OCTO open at the moment".into()
+                    });
                 }
                 Event::Failed { message } => return Err(refusal(&message)),
                 event => {
@@ -130,6 +129,7 @@ impl<R: BufRead, W: io::Write> Service<R, W> {
         let names = self.held(|event| match event {
             Event::Device {
                 device: Some(device),
+                ..
             } => {
                 serial = device.serial;
                 None
@@ -154,7 +154,7 @@ impl<R: BufRead, W: io::Write> Service<R, W> {
                 protocol = number;
                 None
             }
-            Event::Device { device: Some(info) } => {
+            Event::Device { device: Some(info), .. } => {
                 if protocol < coldplate_ipc::OCTO_REVIEW_SINCE {
                     return Some(Err("This service cannot check the reviewed settings and names together. Update and restart the Coldplate service.".to_string()));
                 }
@@ -225,7 +225,6 @@ struct Seen {
     problem: Option<String>,
     names: Option<Names>,
     description: String,
-    profiles: Option<(GlobalProfiles, u8)>,
     inputs: Option<Vec<InputValue>>,
 }
 
@@ -235,7 +234,7 @@ impl Seen {
             Event::Hello { version, .. } => self.version = Some(version),
             Event::HostSensors { sensors } => self.host = sensors,
             Event::SoftwareSensors { sources, .. } => self.fed_by = sources,
-            Event::Device { device } => {
+            Event::Device { device, .. } => {
                 if device.is_none() {
                     self.names = None;
                     self.description.clear();
@@ -250,7 +249,6 @@ impl Seen {
                     hex::decode(&report).and_then(|report| Names::from_report(&report).ok());
             }
             Event::DeviceDescription { description } => self.description = description,
-            Event::GlobalProfiles { profiles, active } => self.profiles = Some((profiles, active)),
             Event::Inputs { inputs } => self.inputs = Some(inputs),
             Event::History { samples } => return Ok(samples.into_iter().last()),
             Event::Sample(sample) => return Ok(Some(sample)),
@@ -312,27 +310,59 @@ pub fn profile(number: Option<u8>) -> CommandResult {
         })?;
         // i18n: printed by coldplatectl profile; {0} is the number of a global profile
         let line = trf("Global profile {0} is the active one now.", &[&profile]);
-        return print(&format!("{line}\n"));
-    }
-    write_message(&mut service.writer, &Request::Subscribe)?;
-    let mut seen = Seen::default();
-    until(&mut service, &mut seen, |seen, _| seen.profiles.is_some())?;
-    let Some((profiles, active)) = seen.profiles else {
+        print(&format!("{line}\n"))?;
+        let limit = Duration::from_secs(1);
+        if service
+            .reader
+            .get_ref()
+            .set_read_timeout(Some(limit))
+            .is_ok()
+            && let Ok((_, active, status)) = profile_info(&mut service, limit)
+            && active == profile
+            && let Some(message) = status.notice(active)
+        {
+            print(&format!("{message}\n"))?;
+        }
         return Ok(());
-    };
-    let chosen = active
+    }
+    let (profiles, active, status) = profile_info(&mut service, SERVICE_TIMEOUT)?;
+    let mut text = String::new();
+    if let Some(chosen) = active
         .checked_sub(1)
-        .and_then(|place| profiles.profiles.get(usize::from(place)));
-    let mut text = match chosen {
-        Some(chosen) => format!("{active} {}\n", chosen.name),
-        // i18n: printed by coldplatectl profile
-        None => format!("{}\n", tr("No global profile is active.")),
-    };
+        .and_then(|place| profiles.profiles.get(usize::from(place)))
+    {
+        writeln!(text, "{active} {}", chosen.name)?;
+    }
+    if let Some(message) = status.notice(active) {
+        writeln!(text, "{message}")?;
+    }
+    if status.disabled {
+        writeln!(text, "{}", tr("The global profiles are switched off."))?;
+    }
     if profiles.automatic {
         // i18n: printed by coldplatectl profile, after the active global profile
         writeln!(text, "{}", tr("The rules choose the global profile."))?;
     }
     print(&text)
+}
+
+fn profile_info(
+    service: &mut Socket,
+    timeout: Duration,
+) -> Result<(GlobalProfiles, u8, GlobalProfileStatus), Box<dyn Error>> {
+    write_message(&mut service.writer, &Request::Subscribe)?;
+    let deadline = Instant::now() + timeout;
+    loop {
+        match service.next(deadline)? {
+            Event::GlobalProfiles {
+                profiles,
+                active,
+                status,
+            } => return Ok((profiles, active, status)),
+            Event::Failed { message } => return Err(refusal(&message)),
+            _ => {}
+        }
+    }
 }
 
 pub fn input(wanted: &str) -> CommandResult {
@@ -410,7 +440,7 @@ pub fn screen(action: Option<ScreenAction>) -> CommandResult {
                     tr("Update and restart the Coldplate service to use screen lighting.").into(),
                 );
             }
-            Event::Device { device: None } => return Err(tr("No OCTO is connected.").into()),
+            Event::Device { device: None, .. } => return Err(tr("No OCTO is connected.").into()),
             Event::ScreenLighting {
                 areas,
                 sharing,
@@ -525,7 +555,7 @@ pub fn sound(wanted: &[String]) -> CommandResult {
                 settings =
                     hex::decode(&report).and_then(|report| Settings::from_report(&report).ok());
             }
-            Event::Device { device: None } => {
+            Event::Device { device: None, .. } => {
                 return Err(tr("No OCTO is connected.").into());
             }
             Event::SoundSources { sources, extra } => break (sources, extra),

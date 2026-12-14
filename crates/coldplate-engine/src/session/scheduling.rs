@@ -5,7 +5,7 @@ use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Deed, Event};
 use coldplate_proto::octo::{Setting, alarms_raised_at_once};
 
-use super::{Port, Session, in_quotes, lend};
+use super::{Outcome, Port, Session, in_quotes, lend};
 use crate::guard;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,32 +17,51 @@ pub(super) enum Chosen {
 }
 
 impl Session {
-    pub fn press_hotkey(
+    pub(super) fn press_hotkey(
         &mut self,
         hotkey: &str,
         port: Option<&mut dyn Port>,
         now: Instant,
-    ) -> Result<Vec<Event>, String> {
-        let ids = crate::hotkeys::ids(&self.config.play.hotkeys);
-        let position = ids
-            .iter()
-            .position(|id| id == hotkey)
-            .or_else(|| {
-                self.config
-                    .play
-                    .hotkeys
-                    .iter()
-                    .position(|known| known.name == hotkey)
-            })
-            .ok_or_else(|| trf("There is no hotkey {0}.", &[&in_quotes(hotkey)]))?;
+    ) -> Outcome {
+        let Some(position) = crate::hotkeys::answering(&self.config.play.hotkeys, hotkey) else {
+            return Outcome::failed(trf("There is no hotkey {0}.", &[&in_quotes(hotkey)]));
+        };
         if !self.running().hotkeys {
-            return Err(tr("The hotkeys are switched off."));
+            return Outcome::failed(tr("The hotkeys are switched off."));
         }
         let pressed = self.config.play.hotkeys[position].clone();
         self.events
             // i18n: a line of the event log; {0} is the name of the hotkey
             .note(&trf("Hotkey {0} was pressed", &[&in_quotes(&pressed.name)]));
-        Ok(self.do_deeds(&pressed.actions, &pressed.name, false, port, now))
+        let (events, missed) = self.do_deeds(&pressed.actions, &pressed.name, false, port, now);
+        if missed.is_empty() {
+            return Outcome::done(events);
+        }
+        let mut why: Vec<&str> = Vec::new();
+        for message in &missed {
+            if !why.contains(&message.as_str()) {
+                why.push(message);
+            }
+        }
+        let why = why.join(" ");
+        let name = in_quotes(&pressed.name);
+        let message = if missed.len() == pressed.actions.len() {
+            // i18n: the answer to a hotkey's test button, coldplate --hotkey or coldplatectl hotkey; {0} is the name of the hotkey, {1} says why its actions did not run
+            trf(
+                "No actions were confirmed for hotkey {0}. {1}",
+                &[&name, &why],
+            )
+        } else {
+            // i18n: the answer to a hotkey's test button, coldplate --hotkey or coldplatectl hotkey, when its other actions ran; {0} is the name of the hotkey, {1} says why some did not run
+            trf(
+                "Only some actions were confirmed for hotkey {0}. {1}",
+                &[&name, &why],
+            )
+        };
+        Outcome {
+            broadcast: events,
+            ..Outcome::failed(message)
+        }
     }
 
     fn do_deeds(
@@ -52,8 +71,9 @@ impl Session {
         global: bool,
         mut port: Option<&mut dyn Port>,
         now: Instant,
-    ) -> Vec<Event> {
+    ) -> (Vec<Event>, Vec<String>) {
         let mut events = Vec::new();
+        let mut missed = Vec::new();
         for deed in deeds {
             let done = match deed {
                 Deed::GlobalProfile { profile } => self
@@ -103,9 +123,10 @@ impl Session {
                 self.events
                     // i18n: {0} is the name of a thing, {1} what is wrong with it
                     .note(&trf("{0}: {1}", &[&in_quotes(whose), &message]));
+                missed.push(message);
             }
         }
-        events
+        (events, missed)
     }
 
     pub(super) fn ready_for_profile(&self) -> bool {
@@ -199,7 +220,7 @@ impl Session {
             .device
             .as_mut()
             .ok_or_else(|| tr("No OCTO is connected."))?;
-        Self::look_before_switching(port, false);
+        Self::look_before_switching(port, false)?;
         let events = Self::write_settings(device, port, next)?;
         device.save_at = Some(now + SAVE_DELAY);
         self.warn_profile_alarms(profile, &risks);
@@ -255,8 +276,8 @@ impl Session {
         self.events.note(&line);
         self.active_profile = profile;
         self.pending_profiles.clear();
-        let mut events = vec![self.global_profiles_event()];
-        events.extend(self.do_deeds(&loaded.actions, &loaded.name, true, port, now));
+        let (mut events, _) = self.do_deeds(&loaded.actions, &loaded.name, true, port, now);
+        events.insert(0, self.global_profiles_event());
         Ok(events)
     }
 }

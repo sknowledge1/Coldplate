@@ -18,6 +18,10 @@ use coldplate_proto::versions::{FIRST_RUNNING, NotRunning};
 use crate::hidraw::{self, Hidraw};
 use crate::usbfs;
 
+mod target;
+
+pub use target::{Target, parse_serial};
+
 pub const SAVE_DELAY: Duration = Duration::from_millis(3800);
 
 const READ_BACK_DELAY: Duration = crate::hidraw::CONTROL_SPACING;

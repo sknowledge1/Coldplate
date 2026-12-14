@@ -869,7 +869,56 @@ export component ModeTile inherits Rectangle {
     }
 }
 
+export component Expander inherits Rectangle {
+    in property <string> text;
+    in property <bool> open;
+    callback clicked;
+    width: expander-row.preferred-width;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-expandable: true;
+    accessible-expanded: root.open;
+    accessible-action-default => {
+        root.clicked();
+    }
+    accessible-action-expand => {
+        root.clicked();
+    }
+
+    expander-row := HorizontalLayout {
+        spacing: 6px;
+        Icon {
+            width: 22px;
+            icon: Icons.list;
+            colour: root.open ? Theme.accent-line : Theme.text;
+        }
+
+        Text {
+            text: root.text;
+            font-size: 12px;
+            font-weight: root.open ? 600 : 400;
+            color: Theme.text;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    KeyFocus {
+        activate => {
+            root.clicked();
+        }
+    }
+}
+
 export component Button inherits Rectangle {
+    in property <string> action-key;
+    private property <string> pressed-key;
     in property <string> text;
     in property <string> icon;
     in property <bool> enabled: true;
@@ -913,12 +962,19 @@ export component Button inherits Rectangle {
     touch := TouchArea {
         enabled: root.enabled;
         pointer-event(event) => {
-            if event.kind == PointerEventKind.down && root.takes-focus {
-                keys.focus();
+            if event.kind == PointerEventKind.down {
+                if event.button == PointerEventButton.left {
+                    root.pressed-key = root.action-key;
+                }
+                if root.takes-focus {
+                    keys.focus();
+                }
             }
         }
         clicked => {
-            root.clicked();
+            if root.pressed-key == root.action-key {
+                root.clicked();
+            }
         }
     }
 
@@ -1010,7 +1066,11 @@ export component NumberField inherits Rectangle {
     function submit(raw: int) {
         root.edited(Math.clamp(raw, root.minimum, root.maximum));
     }
+    in property <bool> step-enabled: true;
     function stepped(raw: int) {
+        if !root.step-enabled {
+            return;
+        }
         root.typing = false;
         input.text = root.shown(root.value);
         root.submit(raw);

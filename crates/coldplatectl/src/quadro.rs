@@ -9,12 +9,12 @@ use clap::Subcommand;
 use coldplate_device::hidraw;
 use coldplate_device::quadro::{Quadro, SAVE_DELAY};
 use coldplate_i18n::{tr, trf};
-use coldplate_ipc::quadro::{self, AquabusReview, SlotChange, Target};
-use coldplate_ipc::{Event, Request, SeenDevice, write_message};
-use coldplate_proto::octo::Hsv;
+use coldplate_ipc::quadro::{self, AquabusReview, EffectCopy, SlotChange, Target};
+use coldplate_ipc::{Event, Request, SeenDevice, SettingChange, write_message};
+use coldplate_proto::octo::{Hsv, LedRecord};
 use coldplate_proto::quadro::{
-    Coolant, Difference, FACTORY_FLOW_PULSES, Fan, FlowSensorChoice, LedController, NameSlot,
-    Names, PumpRisk, Setting, Settings, SingleColour, Status, pump_risk,
+    Coolant, Difference, FACTORY_FLOW_PULSES, Fan, FlowSensorChoice, LedController, Lighting,
+    NameSlot, Names, PumpRisk, Setting, Settings, SingleColour, Status, pump_risk,
 };
 use coldplate_proto::versions;
 
@@ -78,6 +78,65 @@ pub enum Command {
         colour: Option<Hsv>,
         #[arg(long, help = "Write and save the change after a fresh review")]
         apply: bool,
+    },
+    #[command(
+        about = "Preview copying a single-colour RGBpx controller to an empty slot through the service"
+    )]
+    DuplicateSingleColour {
+        #[arg(value_parser = led_slot, help = "Single-colour controller number (1 to 8)")]
+        source: LedController,
+        #[arg(value_parser = led_slot, help = "Empty controller number (1 to 8)")]
+        destination: LedController,
+        #[arg(long, help = "Write and save the copy after a fresh review")]
+        apply: bool,
+    },
+    #[command(
+        about = "Preview copying a colour switch or animation to an empty RGBpx slot through the service"
+    )]
+    DuplicateEffect {
+        #[arg(value_parser = led_slot, help = "Controller number (1 to 8) holding a colour switch or animation")]
+        source: LedController,
+        #[arg(value_parser = led_slot, help = "Empty controller number (1 to 8)")]
+        destination: LedController,
+        #[arg(long, value_parser = clap::value_parser!(u8).range(1..=90), help = "First LED of the copy (1 to 90). Defaults to the source's first LED")]
+        first: Option<u8>,
+        #[arg(long, value_parser = clap::value_parser!(u8).range(1..=90), help = "Number of LEDs in the copy (1 to 90). Defaults to the source's count")]
+        count: Option<u8>,
+        #[arg(long, help = "Write and save the copy after a fresh review")]
+        apply: bool,
+    },
+    #[command(
+        about = "Preview clearing a colour switch or animation that another RGBpx slot also holds"
+    )]
+    RemoveEffect {
+        #[arg(value_parser = led_slot, help = "Controller number (1 to 8)")]
+        slot: LedController,
+        #[arg(long, help = "Write and save the change after a fresh review")]
+        apply: bool,
+    },
+    #[command(
+        about = "Preview replacing a fan's 16 curve points and startup temperature with ones made from two temperatures and two powers, as Automatic Setup does in the window"
+    )]
+    Curve {
+        #[arg(value_parser = fan_output, help = "Fan output (1 to 4)")]
+        fan: Fan,
+        #[arg(long, value_parser = curve_temperature, allow_negative_numbers = true, help = "Temperature of point 1 in °C (-20 to 109)")]
+        from: i32,
+        #[arg(long, value_parser = curve_temperature, allow_negative_numbers = true, help = "Temperature near point 16 in °C, at least 1 above --from. The 15 steps are rounded to 0.1 K, so point 16 lands within 0.8 of this, and no higher than 110")]
+        to: i32,
+        #[arg(long, value_parser = curve_power, help = "Power at point 1 in % (0 to 100)")]
+        low: i32,
+        #[arg(long, value_parser = curve_power, help = "Power at point 16 in % (0 to 100)")]
+        high: i32,
+        #[arg(long, default_value_t = 0, allow_negative_numbers = true, value_parser = clap::value_parser!(i32).range(-30..=30), help = "0 is a straight line. Above 0 the curve rises late, below 0 early (-30 to 30)")]
+        shape: i32,
+        #[arg(
+            long,
+            help = "Write and save the curve after the same checks as set. The mode stays as it is"
+        )]
+        apply: bool,
+        #[arg(long, help = "Allow points that could run a pump below 20 %")]
+        force: bool,
     },
     #[command(
         about = "Change settings, for example: fan4.mode=power-preset fan4.power=25 Change aquabus.address to 28 or 29 separately, after checking the bus and dependent outputs"
@@ -194,14 +253,60 @@ pub fn run(command: Command, serial: Option<&str>) -> CommandResult {
                 }
                 _ => return Err("on requires --first, --count and --colour '#RRGGBB'".into()),
             };
-            single_colour(serial, SlotChange { led: slot, single }, apply)
+            single_colour(serial, slot, ColourEdit::Set(single), apply)
         }
+        Command::DuplicateSingleColour {
+            source,
+            destination,
+            apply,
+        } => single_colour(serial, destination, ColourEdit::Duplicate(source), apply),
+        Command::DuplicateEffect {
+            source,
+            destination,
+            first,
+            count,
+            apply,
+        } => effect_copy(
+            serial,
+            destination,
+            Some(EffectSource {
+                source,
+                first,
+                count,
+            }),
+            apply,
+        ),
+        Command::RemoveEffect { slot, apply } => effect_copy(serial, slot, None, apply),
+        Command::Curve {
+            fan,
+            from,
+            to,
+            low,
+            high,
+            shape,
+            apply,
+            force,
+        } => curve(
+            serial,
+            fan,
+            to,
+            &quadro::made_curve(fan, from, to, low, high, shape)?,
+            apply,
+            force,
+        ),
         Command::Set {
             changes,
             no_save,
             force,
             no_keep,
-        } => set(serial, &changes, !no_save, force, Keep::unless(no_keep)),
+        } => set(
+            serial,
+            &changes,
+            !no_save,
+            force,
+            Keep::unless(no_keep),
+            None,
+        ),
         Command::Name { names, no_keep } => name(serial, &names, Keep::unless(no_keep)),
         Command::Dump { dir } => dump(serial, &dir),
         Command::Restore {
@@ -412,7 +517,8 @@ fn flow_sensor(pulses: i32) -> String {
         text.push_str(", ");
         text.push_str(&fittings);
     }
-    text
+    // i18n: coldplatectl quadro get, where {0} names the sensor, coolant and any fittings that match the stored pulses per litre
+    trf("{0} (OCTO rate, unverified on QUADRO)", &[&text])
 }
 
 fn note_unknown_flow_rate(differences: &[Difference]) -> CommandResult {
@@ -443,6 +549,21 @@ fn overlap_notes(notes: Vec<String>) -> String {
     text
 }
 
+fn effect_name(record: &LedRecord) -> String {
+    match record.effect {
+        0 => "unused".to_string(),
+        1 => "single-colour".to_string(),
+        0x12 => "colour-switch".to_string(),
+        code => match Lighting::of(record) {
+            Some(Lighting::RotatingRainbow) => "rotating-rainbow".into(),
+            Some(Lighting::Blinking { .. }) => "blinking".into(),
+            Some(Lighting::Scanner) => "scanner".into(),
+            Some(Lighting::ColourSequence) => "colour-sequence".into(),
+            _ => format!("unknown ({code})"),
+        },
+    }
+}
+
 fn get(serial: Option<&str>, filter: Option<&str>) -> CommandResult {
     let device = open(serial, Access::ReadOnly)?;
     let settings = device.read_settings()?;
@@ -453,13 +574,7 @@ fn get(serial: Option<&str>, filter: Option<&str>) -> CommandResult {
         let key = format!("rgbpx.led{}", led.number());
         let record = settings.led(led);
         if wanted(&format!("{key}.effect")) {
-            let name = match record.effect {
-                0 => "unused".to_string(),
-                1 => "single-colour".to_string(),
-                0x12 => "colour-switch".to_string(),
-                code => format!("unknown ({code})"),
-            };
-            writeln!(text, "{key}.effect = {name}")?;
+            writeln!(text, "{key}.effect = {}", effect_name(&record))?;
         }
         if record.effect != 0
             && ["effect", "first-led", "led-count"]
@@ -657,11 +772,14 @@ fn parse_changes(changes: &[String]) -> Result<Vec<(Setting, i32)>, Box<dyn Erro
 }
 
 fn changed(before: &Settings, wanted: &[(Setting, i32)]) -> Result<Settings, Box<dyn Error>> {
-    let mut after = before.clone();
-    for &(setting, raw) in wanted {
-        after.set(setting, raw)?;
-    }
-    Ok(after)
+    let changes = wanted
+        .iter()
+        .map(|(setting, value)| coldplate_ipc::SettingChange {
+            name: setting.to_string(),
+            value: *value,
+        })
+        .collect::<Vec<_>>();
+    Ok(quadro::preview(before, &changes)?.settings)
 }
 
 fn feed(
@@ -809,7 +927,18 @@ fn feed(
     }
 }
 
-fn writer(enabled: bool, since: u32) -> Result<Option<crate::through::Socket>, Box<dyn Error>> {
+struct Writer {
+    socket: crate::through::Socket,
+    protocol: u32,
+}
+
+impl Writer {
+    fn since(self, since: u32) -> Option<crate::through::Socket> {
+        (self.protocol >= since).then_some(self.socket)
+    }
+}
+
+fn writer(enabled: bool) -> Result<Option<Writer>, Box<dyn Error>> {
     if !enabled {
         return Ok(None);
     }
@@ -818,18 +947,17 @@ fn writer(enabled: bool, since: u32) -> Result<Option<crate::through::Socket>, B
     };
     write_message(&mut service.writer, &Request::Subscribe)?;
     let until = Instant::now() + crate::SERVICE_TIMEOUT;
-    let mut hello = false;
+    let mut hello = None;
     loop {
         match service.next(until)? {
-            Event::Hello { protocol, .. } if protocol < since => {
-                return Ok(None);
-            }
-            Event::Hello { .. } => hello = true,
-            Event::Service { .. } if !hello => {
-                return Err("the Coldplate service did not report its protocol version".into());
-            }
+            Event::Hello { protocol, .. } => hello = Some(protocol),
             Event::Service { settings, .. } => {
-                return Ok(settings.monitor.quadro.then_some(service));
+                let protocol =
+                    hello.ok_or("the Coldplate service did not report its protocol version")?;
+                return Ok(settings.monitor.quadro.then_some(Writer {
+                    socket: service,
+                    protocol,
+                }));
             }
             Event::Failed { message } => return Err(crate::refusal(&message)),
             _ => {}
@@ -886,6 +1014,26 @@ fn report(
     }
 }
 
+fn fan_output(text: &str) -> Result<Fan, &'static str> {
+    text.parse()
+        .ok()
+        .and_then(Fan::from_number)
+        .ok_or("choose a fan from 1 to 4")
+}
+
+fn curve_temperature(text: &str) -> Result<i32, String> {
+    exact(text, Setting::StartupTemperature)
+}
+
+fn curve_power(text: &str) -> Result<i32, String> {
+    exact(text, Setting::PowerPreset)
+}
+
+fn exact(text: &str, setting: fn(Fan) -> Setting) -> Result<i32, String> {
+    let fan = Fan::new(0).ok_or("the QUADRO has no fan 1")?;
+    setting(fan).parse(text).map_err(|error| error.to_string())
+}
+
 fn led_slot(text: &str) -> Result<LedController, &'static str> {
     text.parse()
         .ok()
@@ -929,8 +1077,16 @@ fn selected_target(
         .ok_or_else(|| "wait for live readings from this QUADRO".into())
 }
 
-fn single_colour(serial: Option<&str>, change: SlotChange, apply: bool) -> CommandResult {
-    let mut service = writer(true, coldplate_ipc::QUADRO_SINGLE_COLOUR_SINCE)?.ok_or(
+enum ColourEdit {
+    Set(Option<SingleColour>),
+    Duplicate(LedController),
+}
+
+fn reviewed(
+    serial: Option<&str>,
+    since: u32,
+) -> Result<(crate::through::Socket, Target, Settings), Box<dyn Error>> {
+    let mut service = writer(true)?.and_then(|w| w.since(since)).ok_or(
         "start or update the Coldplate service and enable QUADRO monitoring to change RGBpx slots",
     )?;
     let until = Instant::now() + crate::SERVICE_TIMEOUT;
@@ -946,6 +1102,48 @@ fn single_colour(serial: Option<&str>, change: SlotChange, apply: bool) -> Comma
         query: 1,
     };
     let before = Settings::from_report(&report(&mut service, &read, Some(&target))?)?;
+    Ok((service, target, before))
+}
+
+fn write_slot(
+    mut service: crate::through::Socket,
+    target: &Target,
+    changes: Vec<SettingChange>,
+    after: &Settings,
+) -> CommandResult {
+    if let Ok(found) = selected(Some(&target.serial))
+        && let Some(node) = found.node
+    {
+        before_write_notice(&node, DriverPwm::Outputs)?;
+    }
+    warn_if_aquaero_present()?;
+    let request = Request::ApplyQuadroSettings {
+        serial: target.serial.clone(),
+        read: 1,
+        query: 2,
+        changes,
+        allow_low: false,
+        aquabus_review: None,
+    };
+    let stored = report(&mut service, &request, Some(target))
+        .map_err(|error| format!("{error}\nCheck the QUADRO settings before trying again."))?;
+    if stored != after.as_report() {
+        return Err("the QUADRO read-back differs. Check the settings before trying again".into());
+    }
+    crate::written_by_service()
+}
+
+fn single_colour(
+    serial: Option<&str>,
+    led: LedController,
+    edit: ColourEdit,
+    apply: bool,
+) -> CommandResult {
+    let (service, target, before) = reviewed(serial, coldplate_ipc::QUADRO_SINGLE_COLOUR_SINCE)?;
+    let change = match edit {
+        ColourEdit::Set(single) => SlotChange { led, single },
+        ColourEdit::Duplicate(source) => SlotChange::duplicate(&before, source, led)?,
+    };
     let after = change.apply(&before)?;
     let (active, transition) = if change.single.is_some() {
         (&after, "unused -> single-colour")
@@ -975,35 +1173,233 @@ fn single_colour(serial: Option<&str>, change: SlotChange, apply: bool) -> Comma
         ),
         f64::from(brightness) * 100.0 / 255.0
     );
+    if let ColourEdit::Duplicate(source) = edit {
+        let colour = record.colours[0];
+        writeln!(
+            text,
+            "Copy rgbpx.led{} to rgbpx.led{} with the same range and HSV ({}, {}, {}).",
+            source.number(),
+            led.number(),
+            colour.hue,
+            colour.saturation,
+            colour.value
+        )?;
+    }
     text.push_str(&overlap_notes(quadro::overlaps(active, [change.led])));
-    text.push_str(
-        "Off clears the slot. Use Restore Previous on the RGBpx page to undo the last change.\n",
-    );
+    if matches!(edit, ColourEdit::Set(_)) {
+        text.push_str("Off clears the slot. ");
+    }
+    text.push_str("Use Restore Previous on the RGBpx page to undo the last change.\n");
     if !apply {
         text.push_str("Preview only. Add --apply to write and save this change.\n");
         return print(&text);
     }
     print(&text)?;
-    if let Ok(found) = selected(Some(&target.serial))
-        && let Some(node) = found.node
-    {
-        before_write_notice(&node, DriverPwm::Outputs)?;
-    }
-    warn_if_aquaero_present()?;
-    let request = Request::ApplyQuadroSettings {
-        serial: target.serial.clone(),
-        read: 1,
-        query: 2,
-        changes: change.changes(),
-        allow_low: false,
-        aquabus_review: None,
+    write_slot(service, &target, change.changes(), &after)
+}
+
+struct EffectSource {
+    source: LedController,
+    first: Option<u8>,
+    count: Option<u8>,
+}
+
+fn effect_copy(
+    serial: Option<&str>,
+    led: LedController,
+    copy: Option<EffectSource>,
+    apply: bool,
+) -> CommandResult {
+    let (service, target, before) = reviewed(serial, coldplate_ipc::QUADRO_EFFECT_COPY_SINCE)?;
+    let change = match copy {
+        Some(EffectSource {
+            source,
+            first,
+            count,
+        }) => {
+            let mut change = EffectCopy::duplicate(&before, source, led)?;
+            if let Some(of) = &mut change.of {
+                if let Some(first) = first {
+                    of.first_led = first - 1;
+                }
+                if let Some(count) = count {
+                    of.led_count = count;
+                }
+            }
+            change
+        }
+        None if Lighting::of(&before.led(led)) == Some(Lighting::Single) => {
+            return Err(format!(
+                "use single-colour {} off to preview removing a single colour",
+                led.number()
+            )
+            .into());
+        }
+        None => EffectCopy { led, of: None },
     };
-    let stored = report(&mut service, &request, Some(&target))
-        .map_err(|error| format!("{error}\nCheck the QUADRO settings before trying again."))?;
-    if stored != after.as_report() {
-        return Err("the QUADRO read-back differs. Check the settings before trying again".into());
+    let after = change.apply(&before)?;
+    let active = if change.of.is_some() { &after } else { &before };
+    let record = active.led(led);
+    let name = effect_name(&record);
+    let transition = if change.of.is_some() {
+        format!("unused -> {name}")
+    } else {
+        format!("{name} -> unused")
+    };
+    let brightness = active.get(Setting::LedBrightness);
+    let mut text = format!(
+        "{UNTESTED}QUADRO {}  firmware {}{}  profile {}\n\
+         rgbpx.led{}.effect: {transition}\n\
+         LEDs {} to {} (numbered from 1)\n\
+         Strip {}, brightness {brightness}/255 ({:.1} %)\n",
+        target.serial,
+        target.firmware,
+        firmware_note(&versions::QUADRO, target.firmware),
+        target
+            .profile
+            .map_or_else(|| "—".to_owned(), |p| p.to_string()),
+        led.number(),
+        record.first_led + 1,
+        record.first_led + record.led_count,
+        shown(
+            Setting::LedStripsEnabled,
+            active.get(Setting::LedStripsEnabled)
+        ),
+        f64::from(brightness) * 100.0 / 255.0
+    );
+    if let Some(of) = change.of {
+        writeln!(
+            text,
+            "Copy rgbpx.led{} to rgbpx.led{}. Only the LED range may differ.",
+            of.from.number(),
+            led.number()
+        )?;
+    } else if let Some(twin) = before.twin(led) {
+        writeln!(text, "rgbpx.led{} keeps the same effect.", twin.number())?;
     }
-    crate::written_by_service()
+    text.push_str(&overlap_notes(quadro::overlaps(active, [led])));
+    if change.of.is_some() {
+        write!(
+            text,
+            "Preview removal with coldplatectl quadro --serial {} remove-effect {}. ",
+            target.serial,
+            led.number()
+        )?;
+    } else if let Some(twin) = before.twin(led) {
+        write!(
+            text,
+            "Preview restoring this effect with coldplatectl quadro --serial {} duplicate-effect {} {} --first {} --count {}. ",
+            target.serial,
+            twin.number(),
+            led.number(),
+            record.first_led + 1,
+            record.led_count
+        )?;
+    }
+    text.push_str("Use Restore Previous on the RGBpx page to undo the last change.\n");
+    if !apply {
+        text.push_str("Preview only. Add --apply to write and save this change.\n");
+        return print(&text);
+    }
+    print(&text)?;
+    write_slot(service, &target, change.changes(), &after)
+}
+
+#[derive(Clone, Copy)]
+struct MadeCurve {
+    fan: Fan,
+    to: i32,
+    last: (Setting, i32),
+    apply: bool,
+}
+
+fn curve(
+    serial: Option<&str>,
+    fan: Fan,
+    to: i32,
+    made: &[(Setting, i32)],
+    apply: bool,
+    force: bool,
+) -> CommandResult {
+    let last = made
+        .iter()
+        .copied()
+        .rfind(|(setting, _)| matches!(setting, Setting::CurveTemperature(..)))
+        .ok_or("the generated curve has no points")?;
+    let changes: Vec<String> = made
+        .iter()
+        .map(|&(setting, value)| format!("{setting}={}", setting.format(value)))
+        .collect();
+    let made = MadeCurve {
+        fan,
+        to,
+        last,
+        apply,
+    };
+    set(serial, &changes, true, force, Keep::Copy, Some(made))
+}
+
+fn curve_notes(
+    before: &Settings,
+    after: &Settings,
+    made: MadeCurve,
+    wanted: &[(Setting, i32)],
+) -> Result<String, Box<dyn Error>> {
+    let review = quadro::preview(before, &quadro::changes(before, after))?;
+    let mode = Setting::Mode(made.fan);
+    let mut text = format!("{mode}: {}. ", shown(mode, before.get(mode)));
+    if before.get(mode) == 2 {
+        text.push_str("The new curve takes effect when written.\n");
+    } else {
+        writeln!(
+            text,
+            "The mode stays, so the new curve takes effect only after {mode}=curve."
+        )?;
+    }
+    let (point, last) = made.last;
+    if last != made.to {
+        writeln!(
+            text,
+            "Point 16 lands at {} for a requested {}. Each of the 15 steps is rounded to 0.1 K.",
+            shown(point, last),
+            shown(point, made.to)
+        )?;
+    }
+    let startup = Setting::StartupTemperature(made.fan);
+    let (old, new) = (before.get(startup), after.get(startup));
+    if new > old {
+        writeln!(
+            text,
+            "{startup} rises from {} to {}. This may delay the restart of a stopped fan or pump.",
+            shown(startup, old),
+            shown(startup, new)
+        )?;
+    }
+    let outputs: Vec<String> = review
+        .outputs
+        .iter()
+        .map(|&fan| {
+            let mode = Setting::Mode(fan);
+            if before.get(mode) >= 3 {
+                format!(
+                    "fan{} (follows {})",
+                    fan.number(),
+                    shown(mode, before.get(mode))
+                )
+            } else {
+                format!("fan{}", fan.number())
+            }
+        })
+        .collect();
+    writeln!(text, "Affected outputs: {}.", outputs.join(", "))?;
+    if review.low
+        || wanted
+            .iter()
+            .any(|&(setting, value)| pump_risk(setting, value).is_some())
+    {
+        text.push_str("Points below 20 % could stop a pump on an affected output. Writing them needs --force.\n");
+    }
+    Ok(text)
 }
 
 fn requested_address(changes: &[String]) -> Result<Option<u8>, String> {
@@ -1037,7 +1433,7 @@ fn address_warning(review: AquabusReview) -> String {
     )
 }
 
-pub(super) fn write_address(
+pub(super) fn write_checked(
     device: &mut Quadro,
     found: &hidraw::Found,
     status: &Status,
@@ -1061,7 +1457,7 @@ pub(super) fn write_address(
     let mut write = || -> CommandResult {
         #[expect(
             clippy::disallowed_methods,
-            reason = "the whole QUADRO settings report, after the device, profile and settings check; each caller of write_address is marked"
+            reason = "the whole QUADRO settings report, after the device, profile and settings check; each caller of write_checked is marked"
         )]
         device.write_settings(after)?;
         if !save {
@@ -1087,7 +1483,14 @@ pub(super) fn write_address(
         })
     };
     write().map_err(|error| {
-        format!("{error}\n{}", tr("The address change is unconfirmed. Read the QUADRO again and check cooling before retrying.")).into()
+        let warning = if before.aquabus_address() != after.aquabus_address() {
+            tr("The address change is unconfirmed. Read the QUADRO again and check cooling before retrying.")
+        } else if quadro::changes_animation(before, after) {
+            tr("The lighting change is unconfirmed. Read the QUADRO again before retrying.")
+        } else {
+            tr("The save is unconfirmed. Read the QUADRO again before making another change.")
+        };
+        format!("{error}\n{warning}").into()
     })
 }
 
@@ -1097,6 +1500,7 @@ fn set(
     save: bool,
     force: bool,
     keep: Keep,
+    curve: Option<MadeCurve>,
 ) -> CommandResult {
     let address = requested_address(changes)?;
     let wanted = if address.is_some() {
@@ -1104,7 +1508,9 @@ fn set(
     } else {
         parse_changes(changes)?
     };
-    refuse_pump_risks(wanted.iter().copied(), force)?;
+    if curve.is_none() {
+        refuse_pump_risks(wanted.iter().copied(), force)?;
+    }
     if wanted
         .iter()
         .any(|&(setting, raw)| matches!(setting, Setting::Source(_)) && raw == 4)
@@ -1121,15 +1527,32 @@ fn set(
     } else {
         coldplate_ipc::QUADRO_EDITS_SINCE
     };
-    let mut writer = writer(save && keep == Keep::Copy, since)?;
+    let service = writer(save && keep == Keep::Copy)?;
+    if curve.is_some() && service.as_ref().is_some_and(|w| w.protocol < since) {
+        return Err("update the Coldplate service to change QUADRO curves".into());
+    }
+    let old_effects = service
+        .as_ref()
+        .is_some_and(|w| w.protocol < coldplate_ipc::QUADRO_EFFECTS_SINCE);
+    let mut writer = service.and_then(|w| w.since(since));
     let serial = &found.serial;
-    let access = if writer.is_some() {
+    let access = if writer.is_some() || curve.is_some_and(|made| !made.apply) {
         Access::ReadOnly
     } else {
         Access::ReadWrite
     };
     let mut device = open_selected(&found, access)?;
     let status = verify(&mut device, &found)?;
+    if curve.is_some() {
+        print(&format!(
+            "QUADRO {serial}  firmware {}{}  profile {}\n",
+            status.firmware,
+            firmware_note(&versions::QUADRO, status.firmware),
+            status
+                .profile
+                .map_or_else(|| "—".to_owned(), |p| p.to_string())
+        ))?;
+    }
     let before = if let Some(service) = &mut writer {
         Settings::from_report(&report(
             service,
@@ -1151,6 +1574,9 @@ fn set(
         Some(_) => before.clone(),
         None => changed(&before, &wanted)?,
     };
+    if old_effects && quadro::changes_animation(&before, &after) {
+        return Err("update the Coldplate service to edit this QUADRO RGBpx effect".into());
+    }
     if after == before {
         return print("The device already holds these values. Nothing written.\n");
     }
@@ -1161,7 +1587,9 @@ fn set(
         }
         None => {
             let changes = quadro::changes(&before, &after);
-            quadro::checked(&before, &changes, force)?;
+            if curve.is_none() {
+                quadro::checked(&before, &changes, force)?;
+            }
             if lighting && !save {
                 print("Without a save the lighting may stay unchanged until the next save.\n")?;
             }
@@ -1171,6 +1599,16 @@ fn set(
                 print(&overlap_notes(quadro::changed_overlaps(&before, &after)))?;
             }
             note_unknown_flow_rate(&differences)?;
+            if let Some(made) = curve {
+                print(&curve_notes(&before, &after, made, &wanted)?)?;
+                if !made.apply {
+                    return print(&format!(
+                        "{UNTESTED}Preview only. Add --apply to write and save this curve.\n"
+                    ));
+                }
+                refuse_pump_risks(wanted.iter().copied(), force)?;
+                quadro::checked(&before, &changes, force)?;
+            }
             changes
         }
     };
@@ -1200,23 +1638,25 @@ fn set(
         crate::written_by_service()?;
     } else {
         keep_before_write(keep, "quadro", device.path(), before.as_report(), false)?;
-        if aquabus_review.is_some() {
+        if curve.is_some() || aquabus_review.is_some() || quadro::changes_animation(&before, &after)
+        {
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the aquabus address alone from quadro set, not through the service, after the 28-or-29 check and the printed warning"
+                reason = "QUADRO settings from quadro set with a curve, an aquabus address or an RGBpx effect, not through the service, after the pump check unless --force, or for the address the 28-or-29 check and the printed warning"
             )]
-            return write_address(&mut device, &found, &status, &before, &after, save);
+            write_checked(&mut device, &found, &status, &before, &after, save)?;
+        } else {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "QUADRO settings from quadro set, not through the service"
+            )]
+            device.write_settings(&after)?;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the save after the write of quadro set, which passed the pump check unless --force; none with --no-save"
+            )]
+            finish_write(&device, save)?;
         }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "QUADRO settings from quadro set, not through the service"
-        )]
-        device.write_settings(&after)?;
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the save after the write of quadro set, which passed the pump check unless --force; none with --no-save"
-        )]
-        finish_write(&device, save)?;
     }
     match baseline {
         Some(baseline) => check_followed(&mut device, &baseline, &watched, save),
@@ -1242,7 +1682,8 @@ fn name(serial: Option<&str>, names: &[String], keep: Keep) -> CommandResult {
         }
     }
     let found = selected(serial)?;
-    let mut writer = writer(keep == Keep::Copy, coldplate_ipc::QUADRO_NAMES_SINCE)?;
+    let mut writer =
+        writer(keep == Keep::Copy)?.and_then(|w| w.since(coldplate_ipc::QUADRO_NAMES_SINCE));
     let serial = &found.serial;
     let access = if writer.is_some() {
         Access::ReadOnly
@@ -1509,13 +1950,13 @@ fn restore(serial: Option<&str>, file: &Path, flags: RestoreFlags) -> CommandRes
         current.as_report(),
         false,
     )?;
-    if address != 0 {
+    if address != 0 || quadro::changes_animation(&current, &wanted) {
         let status = expected.as_ref().ok_or("missing QUADRO status")?;
         #[expect(
             clippy::disallowed_methods,
-            reason = "a backup that differs only in its aquabus address, from quadro restore --apply --file-address, after the backup review"
+            reason = "a backup that changes the aquabus address or an RGBpx effect, from quadro restore --apply, after the backup review and the pump check unless --force"
         )]
-        return write_address(&mut device, &found, status, &current, &wanted, flags.save);
+        return write_checked(&mut device, &found, status, &current, &wanted, flags.save);
     }
     if let Some(status) = &expected
         && portable

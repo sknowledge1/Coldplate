@@ -5,6 +5,7 @@ use coldplate_device::octo::Octo;
 use coldplate_ipc::folders::{self, Folders};
 use coldplate_ipc::{Event, Request};
 
+use crate::octo::OctoGuard;
 use crate::through::service;
 use crate::{APP_ID, CommandResult, STATUS_TIMEOUT, print};
 
@@ -126,8 +127,9 @@ fn check_alarm_file(path: &Path, serial: &str) -> CommandResult {
     Ok(())
 }
 
-pub(crate) fn check_direct_alarm(device: &mut Octo) -> CommandResult {
-    let serial = device.read_status(STATUS_TIMEOUT)?.serial_text();
+pub(crate) fn check_direct_alarm(device: &mut Octo, guard: &mut OctoGuard) -> CommandResult {
+    guard.read(device, STATUS_TIMEOUT)?;
+    let serial = guard.target.serial();
     let named = folders::named().map(|root| Folders::under(&root));
     let own = Folders::own();
     let shared = Folders::shared();
@@ -154,7 +156,7 @@ pub(crate) fn check_direct_alarm(device: &mut Octo) -> CommandResult {
         .map(|folders| folders.state)
         .chain(flatpak)
     {
-        check_alarm_file(&path, &serial)?;
+        check_alarm_file(&path, serial)?;
     }
     Ok(())
 }

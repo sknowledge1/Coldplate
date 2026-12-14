@@ -52,6 +52,10 @@ impl Keep {
 
 const KEPT_OF_EACH: usize = 20;
 
+pub(crate) fn serial_key(serial: &str) -> String {
+    format!("{:08x}", coldplate_ipc::short_hash(serial.trim()))
+}
+
 fn device_key(node: &Path) -> String {
     coldplate_device::hidraw::nodes(coldplate_proto::devices::USB_VENDOR_ID)
         .ok()
@@ -62,10 +66,7 @@ fn device_key(node: &Path) -> String {
         })
         .map(|device| device.serial)
         .filter(|serial| !serial.trim().is_empty())
-        .map_or_else(
-            || "unknown".to_string(),
-            |serial| format!("{:08x}", coldplate_ipc::short_hash(serial.trim())),
-        )
+        .map_or_else(|| "unknown".to_string(), |serial| serial_key(&serial))
 }
 
 fn keep_before(device: &str, key: &str, report_id: u8, report: &[u8]) -> io::Result<PathBuf> {
@@ -131,11 +132,15 @@ pub(crate) fn keep_before_write(
     if keep == Keep::Nothing {
         return Ok(());
     }
+    keep_copy(device, &device_key(node), report, names)
+}
+
+pub(crate) fn keep_copy(device: &str, key: &str, report: &[u8], names: bool) -> CommandResult {
     let report_id = report.first().copied().unwrap_or_default();
-    let kept = keep_before(device, &device_key(node), report_id, report).map_err(|error| {
+    let kept = keep_before(device, key, report_id, report).map_err(|error| {
         // i18n: error printed by coldplatectl before a write; {0} is the reason. --no-keep stays as it is
         trf(
-            "cannot keep a copy of what the device holds now: {0}. Nothing written. To write without a copy, add --no-keep",
+            "cannot keep a copy of what the device holds now: {0}. Nothing written. Commands that offer --no-keep can skip the copy.",
             &[&error],
         )
     })?;

@@ -152,6 +152,7 @@ impl Controller {
 
     pub(super) fn cancel_import(&mut self) {
         self.import_offer = None;
+        self.import_alarms.clear();
         self.close_import();
     }
 

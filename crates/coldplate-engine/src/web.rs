@@ -52,7 +52,7 @@ const LOOK: Duration = Duration::from_secs(5);
 const SECURITY: &str = "X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\n";
 
 pub enum WebRequest {
-    Page(Ask),
+    Page(Ask, Instant),
     Command(api::Pending),
 }
 
@@ -664,8 +664,9 @@ impl Server {
         request: &Request,
         link: &mut api::Link<'a>,
     ) -> io::Result<bool> {
+        let queued = Instant::now();
         if request.path == "/api" || request.path.starts_with("/api/") {
-            return self.api(stream, request, link);
+            return self.api(stream, request, link, queued);
         }
         let open = |kind: &str, caching: &str, body: &[u8], stream: &mut W| {
             respond(stream, "200 OK", kind, caching, body).map(|()| false)
@@ -735,7 +736,7 @@ impl Server {
                 match (request.method.as_str(), request.path.as_str()) {
                     ("GET", "/check") => respond_json(stream, "200 OK", "{}").map(|()| false),
                     ("GET", "/events") => self.events(stream).map(|()| true),
-                    ("POST", "/ask") => self.ask(stream, &request.body).map(|()| false),
+                    ("POST", "/ask") => self.ask(stream, &request.body, queued).map(|()| false),
                     _ => {
                         respond_json(stream, "405 Method Not Allowed", &refusal("")).map(|()| false)
                     }
@@ -773,7 +774,7 @@ impl Server {
         }
     }
 
-    fn ask<W: Write>(&self, stream: &mut W, body: &[u8]) -> io::Result<()> {
+    fn ask<W: Write>(&self, stream: &mut W, body: &[u8], queued: Instant) -> io::Result<()> {
         let ask: Ask = match serde_json::from_slice(body) {
             Ok(ask) => ask,
             Err(error) => {
@@ -782,7 +783,7 @@ impl Server {
         };
         let (reply, answered) = mpsc::channel();
         let answer = (self.hand)(Asking {
-            ask: WebRequest::Page(ask),
+            ask: WebRequest::Page(ask, queued),
             reply,
         })
         .then(|| answered.recv_timeout(ANSWER_WAIT).ok())
@@ -876,7 +877,10 @@ impl Web {
         now: Instant,
     ) -> (Vec<Event>, String) {
         match request {
-            WebRequest::Page(ask) => {
+            WebRequest::Page(ask, queued) => {
+                if session.octo_changed_since(queued) {
+                    return (Vec::new(), refusal(&crate::session::octo_changed_message()));
+                }
                 let asked = session.asked(ask, port, now);
                 let text = answer(&asked);
                 (asked.outcome.broadcast, text)

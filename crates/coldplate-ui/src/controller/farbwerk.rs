@@ -5,16 +5,16 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use coldplate_ipc::Request;
-use coldplate_ipc::farbwerk::{self, Edit, Snapshot};
+use coldplate_ipc::farbwerk::{self, Edit, Slot, Snapshot};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::farbwerk360::{
-    Controller as Led, Route, Setting, Settings, TemperatureSensor,
+    Controller as Led, LedField, Route, Setting, Settings, TemperatureSensor,
 };
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 use super::props::{refusing, sync_props, value_row};
 use super::{Awaiting, Controller};
-use crate::{App, DeviceView, FarbwerkSetup, OtherDevice, PropRow};
+use crate::{App, DeviceView, FarbwerkPosition, FarbwerkSetup, OtherDevice, PropRow};
 
 #[derive(Default)]
 pub(super) struct State {
@@ -34,7 +34,10 @@ struct Draft {
     before: Settings,
     after: Settings,
     previous: Option<Settings>,
+    undo: Option<Slot>,
     copied_from: Option<Route>,
+    slot: Option<Slot>,
+    chosen: Option<Led>,
 }
 
 impl Draft {
@@ -43,17 +46,26 @@ impl Draft {
             .current()
             .ok_or_else(|| tr("The service sent settings this version does not understand."))?;
         let previous = snapshot.restore(&before);
+        let undo = previous
+            .as_ref()
+            .and_then(|old| farbwerk::slot_undo(&before, old));
         Ok(Self {
             firmware: snapshot.firmware,
             after: before.clone(),
             before,
             previous,
+            undo,
             copied_from: None,
+            slot: None,
+            chosen: None,
         })
     }
 
-    fn previous(&self, view: DeviceView) -> Option<&Settings> {
+    fn previous(&self, view: DeviceView, slots: bool) -> Option<&Settings> {
         self.previous.as_ref().filter(|old| {
+            if self.undo.is_some() {
+                return slots && view == DeviceView::Rgbpx;
+            }
             self.before
                 .differences(old)
                 .iter()
@@ -64,14 +76,17 @@ impl Draft {
         })
     }
 
-    fn edits(&self, read: u32) -> Result<Edit, String> {
-        let changes = farbwerk::changes(&self.before, &self.after);
-        if farbwerk::apply(&self.before, &changes)? != self.after {
-            return Err(tr(
-                "Coldplate cannot make or undo this change to the farbwerk 360. Read the settings again.",
-            ));
+    fn edits(&self, read: u32, slots: bool) -> Result<Edit, String> {
+        if self.slot.is_some() && !slots {
+            return Err(editor::slots_need_update());
         }
-        Ok(Edit { read, changes })
+        farbwerk::edit(
+            &self.before,
+            &self.after,
+            self.previous.as_ref(),
+            read,
+            self.slot,
+        )
     }
 
     fn offsets(&self, setup: &mut FarbwerkSetup, controls: &Rc<VecModel<PropRow>>) {
@@ -266,6 +281,7 @@ impl Controller {
         else {
             return;
         };
+        let slots = window.global::<App>().get_can_edit_farbwerk_slots();
         let mut device = trf("farbwerk 360 {0}, firmware {1}", &[serial, &draft.firmware]);
         if let Some(note) = coldplate_proto::versions::FARBWERK_360.note(draft.firmware) {
             device.push(' ');
@@ -275,7 +291,8 @@ impl Controller {
             device: device.into(),
             session: state.session,
             saved,
-            previous: draft.previous(state.view).is_some(),
+            previous: draft.previous(state.view, slots).is_some(),
+            locked: draft.slot.is_some(),
             ..Default::default()
         };
         if state.view == DeviceView::Details {
@@ -289,19 +306,55 @@ impl Controller {
                 &mut state.selected,
                 &state.controls,
             );
-            if draft.after != draft.before {
+            if let Some(slot) = draft.slot {
+                setup.position = FarbwerkPosition::default();
+                setup.shared = Default::default();
+                setup.changes = editor::slot_summary(&draft.before, &draft.after, slot).into();
+            } else if draft.after != draft.before {
                 setup.changes =
                     editor::summary(&draft.before, &draft.after, draft.copied_from).into();
-            } else if let Some(destination) = state.selected {
-                editor::show_sources(&mut setup, &draft.before, destination);
+            } else if let Some(led) = state.selected {
+                editor::show_sources(&mut setup, &draft.before, led);
+                editor::show_slots(&mut setup, &draft.before, led, slots);
             }
         }
         if draft.after != draft.before
-            && let Err(problem) = draft.edits(state.query)
+            && let Err(problem) = draft.edits(state.query, slots)
         {
             setup.problem = problem.into();
         }
         window.global::<App>().set_farbwerk(setup);
+    }
+
+    pub(super) fn place_farbwerk(&mut self, start: FarbwerkPosition, strip: i32, first: i32) {
+        let state = &mut self.farbwerk;
+        let (Some(window), Some(draft), Some(led)) =
+            (self.window.upgrade(), &mut state.draft, state.selected)
+        else {
+            return;
+        };
+        if state.view != DeviceView::Rgbpx
+            || window.get_page() != crate::Page::OtherDevice
+            || !available(&window.global::<App>(), state.view)
+            || state.session != start.session
+            || draft.slot.is_some()
+            || led.number() as i32 != start.controller
+            || draft.after.get(Setting::Led(led, LedField::Strip)) != Some(start.strip)
+            || draft.after.get(Setting::Led(led, LedField::FirstLed)) != Some(start.first)
+        {
+            return;
+        }
+        let (Ok(strip), Ok(first)) = (strip.try_into(), first.try_into()) else {
+            return;
+        };
+        let Ok(next) = farbwerk::move_controller(&draft.after, led, strip, first) else {
+            return;
+        };
+        if next != draft.after {
+            draft.after = next;
+            draft.copied_from = None;
+            self.show_farbwerk(false);
+        }
     }
 
     pub(super) fn copy_farbwerk_effect(&mut self, session: i32, index: i32) {
@@ -345,10 +398,11 @@ impl Controller {
             else {
                 return;
             };
-            if !draft
-                .before
-                .get(setting)
-                .is_some_and(|v| setting.accepts(v))
+            if draft.slot.is_some()
+                || !draft
+                    .before
+                    .get(setting)
+                    .is_some_and(|v| setting.accepts(v))
                 || draft.after.set(setting, number).is_err()
             {
                 return;
@@ -362,8 +416,9 @@ impl Controller {
             };
             state.selected = Some(route.controller);
             state.session = state.session.wrapping_add(1);
-        } else if let Some(next) =
-            editor::edit(&draft.before, &draft.after, state.selected, key, value)
+        } else if draft.slot.is_none()
+            && let Some(next) =
+                editor::edit(&draft.before, &draft.after, state.selected, key, value)
         {
             draft.after = next;
             draft.copied_from = None;
@@ -375,19 +430,76 @@ impl Controller {
     }
 
     pub(super) fn restore_farbwerk(&mut self, previous: bool) {
-        let Some(draft) = self.farbwerk.draft.as_mut() else {
+        let slots = self
+            .window
+            .upgrade()
+            .is_some_and(|window| window.global::<App>().get_can_edit_farbwerk_slots());
+        let state = &mut self.farbwerk;
+        let Some(draft) = state.draft.as_mut() else {
             return;
         };
-        draft.copied_from = None;
-        draft.after = if previous {
-            let Some(copy) = draft.previous(self.farbwerk.view) else {
+        let after = if previous {
+            let Some(copy) = draft.previous(state.view, slots) else {
                 return;
             };
             copy.clone()
         } else {
             draft.before.clone()
         };
-        self.farbwerk.session = self.farbwerk.session.wrapping_add(1);
+        let slot = if previous { draft.undo } else { None };
+        if let Some(chosen) = draft.chosen.take() {
+            state.selected = Some(chosen);
+        }
+        if slot.is_some() {
+            draft.chosen = state.selected;
+            state.selected = editor::slot_selection(&draft.before, &after);
+        }
+        draft.after = after;
+        draft.slot = slot;
+        draft.copied_from = None;
+        state.session = state.session.wrapping_add(1);
+        self.show_farbwerk(false);
+    }
+
+    pub(super) fn change_farbwerk_slot(&mut self, session: i32, controller: i32, remove: bool) {
+        let state = &mut self.farbwerk;
+        let (Some(window), Some(draft), Some(led)) =
+            (self.window.upgrade(), &mut state.draft, state.selected)
+        else {
+            return;
+        };
+        let app = window.global::<App>();
+        if state.session != session
+            || state.view != DeviceView::Rgbpx
+            || window.get_page() != crate::Page::OtherDevice
+            || !available(&app, DeviceView::Rgbpx)
+            || !app.get_can_edit_farbwerk_slots()
+            || draft.after != draft.before
+            || led.number() as i32 != controller
+        {
+            return;
+        }
+        let number = led.number() as u8;
+        let (after, slot) = if remove {
+            (
+                farbwerk::remove(&draft.before, led),
+                Slot::Remove { led: number },
+            )
+        } else {
+            (
+                farbwerk::duplicate(&draft.before, led),
+                Slot::Duplicate { from: number },
+            )
+        };
+        let Ok(after) = after else {
+            return;
+        };
+        draft.chosen = Some(led);
+        state.selected = editor::slot_selection(&draft.before, &after);
+        draft.after = after;
+        draft.slot = Some(slot);
+        draft.copied_from = None;
+        state.session = state.session.wrapping_add(1);
         self.show_farbwerk(false);
     }
 
@@ -399,7 +511,7 @@ impl Controller {
             return;
         };
         let app = window.global::<App>();
-        let Ok(edit) = draft.edits(state.query) else {
+        let Ok(edit) = draft.edits(state.query, app.get_can_edit_farbwerk_slots()) else {
             return;
         };
         if state.view == DeviceView::Details || !available(&app, state.view) {
