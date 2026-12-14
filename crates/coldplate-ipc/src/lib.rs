@@ -427,7 +427,6 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 54;
 pub const PROTOCOL: u32 = 55;
 pub const FARBWERK_360_RETURN_SINCE: u32 = 55;
 pub const CHANGED_NOTICE_SINCE: u32 = 54;

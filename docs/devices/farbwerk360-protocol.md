@@ -78,7 +78,7 @@ valid parameters, +4 zero and source `FFFF`.
 | Change | Protocol |
 |---|---|
 | Duplicate, or remove while another placed controller keeps the same 70 bytes | 53 |
-| Remove without such a copy, or put back from a backup | 54 |
+| Remove without such a copy, or put back from a backup | 55 |
 
 ### LED controllers
 
