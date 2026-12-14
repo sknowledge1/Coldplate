@@ -363,7 +363,6 @@ impl Session {
             )]
             if let Err(error) = port.save() {
                 device.save_held = true;
-                device.held_by_change = None;
                 return self.transfer_failed(port, before, error.to_string());
             }
             if device.save_at.take().is_some() {
