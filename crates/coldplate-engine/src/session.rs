@@ -1777,15 +1777,19 @@ impl Session {
     }
 
     fn pump_marks_event(&self) -> Event {
+        Event::PumpMarks {
+            marks: self.pump_mark_list(),
+        }
+    }
+
+    fn pump_mark_list(&self) -> Vec<Option<bool>> {
         let marks = self
             .device
             .as_ref()
             .and_then(|device| self.config.pump_marks.get(&device.info.serial));
-        Event::PumpMarks {
-            marks: (1..=Fan::COUNT as u8)
-                .map(|fan| marks.and_then(|marks| marks.get(&fan).copied()))
-                .collect(),
-        }
+        (1..=Fan::COUNT as u8)
+            .map(|fan| marks.and_then(|marks| marks.get(&fan).copied()))
+            .collect()
     }
 
     fn mark_named_pumps(&mut self) -> Vec<Event> {

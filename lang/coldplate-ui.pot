@@ -12328,6 +12328,7 @@ msgid "Stop Drawing the Wire"
 msgstr ""
 
 #. a button: stop taking a fan output for a pump after the question named what loses protection
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app.slint
 msgid "Stop Protecting"
 msgstr ""
@@ -12346,6 +12347,7 @@ msgid "Stop Sharing the Screen"
 msgstr ""
 
 #. the heading of a question before a fan output stops being taken for a pump; what loses protection follows
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app.slint
 msgid "Stop protecting this output as a pump?"
 msgstr ""
@@ -18604,7 +18606,7 @@ msgid "{0} for {1} s"
 msgstr ""
 
 #. a line of the question before an output stops being taken for a pump; {0} and {1} are names of fan outputs
-#: crates/coldplate-ui/src/controller/alarms.rs
+#: crates/coldplate-ipc/src/pumps.rs
 msgid "{0} gives its settings to the pump {1}, so it would lose that protection too."
 msgstr ""
 
@@ -18822,12 +18824,12 @@ msgid "{0} works out its result differently in the Windows software over exactly
 msgstr ""
 
 #. a line of the question before an output stops being taken for a pump; {0} is the name of a fan output
-#: crates/coldplate-ui/src/controller/alarms.rs
+#: crates/coldplate-ipc/src/pumps.rs
 msgid "{0} would no longer be taken for a pump, so Coldplate would stop protecting it as one."
 msgstr ""
 
 #. a line of the question before an output stops being taken for a pump; {0} and {1} are names of fan outputs
-#: crates/coldplate-ui/src/controller/alarms.rs
+#: crates/coldplate-ipc/src/pumps.rs
 msgid "{0} would no longer be taken for a pump, so Coldplate would stop protecting it as one. The pump {1} still uses its settings."
 msgstr ""
 

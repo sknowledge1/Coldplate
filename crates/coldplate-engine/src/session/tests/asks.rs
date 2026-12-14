@@ -164,3 +164,71 @@ fn a_web_profile_switch_that_would_act_on_the_signal_output_waits_for_the_answer
         i32::from(other)
     );
 }
+
+#[test]
+fn the_web_page_takes_a_pump_mark_away_only_for_the_question_it_showed() {
+    use crate::web::{Web, WebRequest};
+
+    let mut f = fixture();
+    let fan = |number| Fan::from_number(number).unwrap();
+    f.port.names.set(NameSlot::Fan(pump()), "Coolant").unwrap();
+    f.port
+        .settings
+        .set_mode(pump(), FanMode::Follows(fan(3)))
+        .unwrap();
+    f.port
+        .settings
+        .set_mode(fan(3), FanMode::Follows(fan(5)))
+        .unwrap();
+    connect_again(&mut f);
+    let web = Web::none();
+    let page = |f: &mut Fixture, body: &str| -> serde_json::Value {
+        let ask: Ask = serde_json::from_str(body).unwrap();
+        let now = Instant::now();
+        let (_, reply) = web.answer_request(
+            &mut f.session,
+            WebRequest::Page(ask, now),
+            Some(&mut f.port),
+            now,
+        );
+        serde_json::from_str(&reply).unwrap()
+    };
+
+    let marked = page(&mut f, r#"{"do":"pump","fan":7,"on":true}"#);
+    assert_eq!(marked["ok"], true, "{marked}");
+    assert_eq!(f.session.pump_mark_list()[6], Some(true));
+
+    for unconfirmed in [
+        r#"{"do":"pump","fan":7,"on":false}"#,
+        r#"{"do":"pump","fan":7,"on":false,"alarm-now":true}"#,
+        r#"{"do":"pump","fan":7,"on":false,"unmark":"7.1.0."}"#,
+    ] {
+        let asked = page(&mut f, unconfirmed);
+        assert_eq!(asked["ok"], false, "{unconfirmed}: {asked}");
+        assert_eq!(asked["unmark"], "7.1.0.3-7,5-7", "{unconfirmed}: {asked}");
+        assert_eq!(asked["question"].as_array().unwrap().len(), 3, "{asked}");
+        assert_eq!(f.session.pump_mark_list()[6], Some(true), "{unconfirmed}");
+    }
+
+    handle(
+        &mut f,
+        Request::MarkPump {
+            fan: 5,
+            pump: Some(true),
+        },
+    );
+    let stale = page(
+        &mut f,
+        r#"{"do":"pump","fan":7,"on":false,"unmark":"7.1.0.3-7,5-7"}"#,
+    );
+    assert_eq!(stale["ok"], false, "{stale}");
+    assert_eq!(stale["unmark"], "7.1.0.3-7", "{stale}");
+    assert_eq!(f.session.pump_mark_list()[6], Some(true));
+
+    let confirmed = page(
+        &mut f,
+        r#"{"do":"pump","fan":7,"on":false,"unmark":"7.1.0.3-7"}"#,
+    );
+    assert_eq!(confirmed["ok"], true, "{confirmed}");
+    assert_eq!(f.session.pump_mark_list()[6], None);
+}

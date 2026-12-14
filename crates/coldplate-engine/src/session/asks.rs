@@ -1,6 +1,7 @@
 use std::time::Instant;
 
 use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::pumps::{Marks, Toggle};
 use coldplate_ipc::{
     Deed, Event, FanOverride, Request, SettingChange, SpeedScaleAction, WebPage, is_pump,
 };
@@ -71,6 +72,8 @@ pub enum Ask {
     Pump {
         fan: u8,
         on: bool,
+        #[serde(default)]
+        unmark: Option<String>,
     },
     Override {
         fan: u8,
@@ -115,6 +118,7 @@ pub struct Asked {
     pub point: Option<usize>,
     pub question: Vec<String>,
     pub switches: Option<u8>,
+    pub unmark: Option<String>,
 }
 
 impl Asked {
@@ -399,17 +403,24 @@ impl Session {
                 scale,
                 offset,
             }),
-            Ask::Pump { fan, on } => {
+            Ask::Pump { fan, on, unmark } => {
                 let (fan, device) = match (Self::fan_asked(fan), self.device.as_ref()) {
                     (Ok(fan), Some(device)) => (fan, device),
                     (Err(message), _) => return refused(message),
                     (_, None) => return refused(tr("No OCTO is connected.")),
                 };
-                let named = is_pump(None, &device.names.get(NameSlot::Fan(fan)));
-                plain(Request::MarkPump {
-                    fan: fan.number() as u8,
-                    pump: (on != named).then_some(on),
-                })
+                let marks = self.pump_mark_list();
+                match Marks::new(&device.settings, &device.names, &marks).toggle(fan, on) {
+                    Toggle::Send(request) => plain(request),
+                    Toggle::Ask(question) if unmark.as_ref() == Some(&question.lost().key()) => {
+                        plain(question.confirm())
+                    }
+                    Toggle::Ask(question) => Err(Asked {
+                        question: question.lost().lines(&device.names),
+                        unmark: Some(question.lost().key()),
+                        ..Asked::default()
+                    }),
+                }
             }
             Ask::Override { fan, .. } | Ask::ResetOverride { fan }
                 if self

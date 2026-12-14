@@ -176,32 +176,11 @@ impl Controller {
     }
 
     pub(super) fn ask_about_pump(&mut self, question: coldplate_ipc::pumps::Question) {
-        let name = |fan: Fan| match &self.names {
-            Some(names) => names.get(NameSlot::Fan(fan)),
-            // i18n: {0} is the number of a fan output, when its name is not known
-            None => trf("output {0}", &[&fan.number()]),
+        let Some(names) = &self.names else {
+            return;
         };
-        let lost = question.lost();
-        let mut lines = vec![match lost.kept_by {
-            // i18n: a line of the question before an output stops being taken for a pump; {0} and {1} are names of fan outputs
-            Some(pump) => trf(
-                "{0} would no longer be taken for a pump, so Coldplate would stop protecting it as one. The pump {1} still uses its settings.",
-                &[&name(lost.fan), &name(pump)],
-            ),
-            // i18n: a line of the question before an output stops being taken for a pump; {0} is the name of a fan output
-            None => trf(
-                "{0} would no longer be taken for a pump, so Coldplate would stop protecting it as one.",
-                &[&name(lost.fan)],
-            ),
-        }];
-        for &(led, pump) in &lost.led {
-            // i18n: a line of the question before an output stops being taken for a pump; {0} and {1} are names of fan outputs
-            lines.push(trf(
-                "{0} gives its settings to the pump {1}, so it would lose that protection too.",
-                &[&name(led), &name(pump)],
-            ));
-        }
-        self.ask_about_alarms(AlarmWait::PumpMark(question), &lines.join("\n"));
+        let lines = question.lost().lines(names).join("\n");
+        self.ask_about_alarms(AlarmWait::PumpMark(question), &lines);
     }
 
     pub(super) fn forget_alarms(&mut self, alarms: u16, confirmed: bool) {
