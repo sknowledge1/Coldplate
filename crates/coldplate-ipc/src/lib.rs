@@ -70,6 +70,11 @@ pub enum Request {
         query: u32,
         edit: d5next::FanEdit,
     },
+    SetD5NextPump {
+        serial: String,
+        query: u32,
+        edit: d5next::PumpEdit,
+    },
     CalibrateD5Next {
         serial: String,
         query: u32,
@@ -441,8 +446,9 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 57;
-pub const OCTO_OPEN_SWITCH_SINCE: u32 = 57;
+pub const PROTOCOL: u32 = 58;
+pub const OCTO_OPEN_SWITCH_SINCE: u32 = 58;
+pub const D5_NEXT_PUMP_SINCE: u32 = 57;
 pub const AQUASTREAM_XT_SETTINGS_SINCE: u32 = 56;
 pub const FARBWERK_360_RETURN_SINCE: u32 = 55;
 pub const CHANGED_NOTICE_SINCE: u32 = 54;

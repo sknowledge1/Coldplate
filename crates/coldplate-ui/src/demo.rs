@@ -1,5 +1,6 @@
 mod aquastream_xt;
 mod controller;
+mod d5next;
 mod farbwerk;
 mod highflow;
 
@@ -1021,82 +1022,6 @@ fn demo_aquastream() -> coldplate_proto::aquastream::Status {
     }
 }
 
-fn demo_pump() -> coldplate_proto::d5next::Status {
-    use coldplate_proto::d5next::{ChannelStatus, Status};
-    Status {
-        firmware: 1019,
-        power_cycles: 273,
-        supply_12v_centivolts: 1208,
-        supply_5v_centivolts: 504,
-        coolant_centidegrees: Some(2820),
-        flow_decilitres_per_hour: Some(1245),
-        software_sensors: [
-            Some(4100),
-            Some(3800),
-            Some(2250),
-            None,
-            None,
-            None,
-            None,
-            None,
-        ],
-        pump: ChannelStatus {
-            rpm: 2840,
-            power_centipercent: 6050,
-            power_centiwatts: 714,
-            voltage_centivolts: 1202,
-            current_milliamps: 594,
-        },
-        fan: ChannelStatus {
-            rpm: 1120,
-            power_centipercent: 4250,
-            power_centiwatts: 154,
-            voltage_centivolts: 1200,
-            current_milliamps: 128,
-        },
-        alarm_word: Some(0),
-    }
-}
-
-fn demo_pump_settings() -> coldplate_ipc::d5next::Snapshot {
-    use coldplate_proto::d5next::{
-        CURVE_POINTS, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Settings,
-    };
-    let mut bytes = [0; SETTINGS_REPORT_LEN];
-    bytes[0] = SETTINGS_REPORT_ID;
-    bytes[0xed] = 204;
-    bytes[0x297] = 2;
-    bytes[0x2c2..=0x2c4].copy_from_slice(&[0x03, 0x43, 0xd0]);
-    bytes[0x2f] = 3;
-    bytes[0x41] = 2;
-    let mut put = |at: usize, value: u16| bytes[at..at + 2].copy_from_slice(&value.to_be_bytes());
-    put(0x2d, (-25_i16) as u16);
-    put(0x320, 0x8004);
-    put(0x324, 4500);
-    put(0x30, 2000);
-    for (setup, control, rpm, power, start) in [
-        (0x38, 0x96, 5000, 6050, 5500),
-        (0x2f, 0x41, 2000, 4250, 2500),
-    ] {
-        put(setup + 3, 10000);
-        put(setup + 5, 8000);
-        put(setup + 7, rpm);
-        put(control + 1, power);
-        put(control + 5, 3200);
-        put(control + 0x13, 2200);
-        for i in 0..CURVE_POINTS {
-            put(control + 0x15 + 2 * i, 2200 + 150 * i as u16);
-            put(
-                control + 0x35 + 2 * i,
-                (start + (10000 - start) * (i as u32).pow(2) / 225) as u16,
-            );
-        }
-    }
-    seal_report(&mut bytes);
-    let settings = Settings::from_report(&bytes).expect("sealed demo report");
-    coldplate_ipc::d5next::Snapshot::new(&demo_pump(), &settings)
-}
-
 fn demo_shield() -> coldplate_proto::leakshield::Status {
     coldplate_proto::leakshield::Status {
         serial: (0, 2),
@@ -2001,7 +1926,7 @@ impl Device {
                 .map(controller::Quadro::new)
                 .collect(),
             farbwerk: farbwerk::Device::new(),
-            pump: demo_pump_settings(),
+            pump: d5next::demo_pump_settings(),
             pump_read: None,
             highflow: highflow::Meter::new(),
             xt: aquastream_xt::Pump::new(),
@@ -2055,53 +1980,6 @@ impl Device {
     pub fn enter_safe_mode(&mut self) {
         let settings = self.session.service_settings().clone().in_safe_mode();
         self.handle(Request::SetService { settings });
-    }
-
-    fn change_pump(
-        &mut self,
-        edit: coldplate_ipc::d5next::Edit,
-    ) -> Result<coldplate_ipc::d5next::Snapshot, String> {
-        use coldplate_ipc::d5next::{Edit, Lighting, fan_changes};
-        if self.pump_read != Some(edit.read()) {
-            return Err(tr("Read the D5 NEXT settings again."));
-        }
-        let next = edit.apply(&self.pump)?;
-        let before = self
-            .pump
-            .current()
-            .ok_or_else(|| tr("Read the D5 NEXT settings again."))?;
-        if let Some(original) = demo_pump_settings().current() {
-            self.pump
-                .original
-                .get_or_insert(original.coolant_correction_centidegrees());
-            self.pump
-                .original_alarm_limit
-                .get_or_insert(original.alarm_coolant_limit_centidegrees());
-        }
-        match edit {
-            Edit::Calibration(edit) => {
-                let offset = before.coolant_correction_centidegrees();
-                self.pump.previous = Some(offset);
-                self.pump.coolant = self.pump.coolant.map(|c| c + edit.offset - offset);
-            }
-            Edit::AlarmLimit(_) => {
-                self.pump.previous_alarm_limit = Some(before.alarm_coolant_limit_centidegrees());
-            }
-            Edit::Lighting(_) => {
-                self.pump.previous_lighting = Lighting::recovery(&next, &before);
-                if let Some(original) = demo_pump_settings().current() {
-                    self.pump.original_lighting = Lighting::recovery(&next, &original);
-                }
-            }
-            Edit::Fan(_) => {
-                self.pump.previous_fan = fan_changes(&next, &before);
-                if let Some(original) = demo_pump_settings().current() {
-                    self.pump.original_fan = fan_changes(&next, &original);
-                }
-            }
-        }
-        self.pump.settings = coldplate_ipc::hex::encode(next.as_report());
-        Ok(self.pump.clone())
     }
 
     fn aquaero_snapshot(&self) -> AquaeroSettings {
@@ -2402,6 +2280,9 @@ impl Device {
         | Request::SetD5NextFan {
             ref serial, query, ..
         }
+        | Request::SetD5NextPump {
+            ref serial, query, ..
+        }
         | Request::CalibrateD5Next {
             ref serial, query, ..
         }
@@ -2420,6 +2301,8 @@ impl Device {
                 self.change_pump(coldplate_ipc::d5next::Edit::Lighting(edit))
             } else if let Request::SetD5NextFan { edit, .. } = request {
                 self.change_pump(coldplate_ipc::d5next::Edit::Fan(edit))
+            } else if let Request::SetD5NextPump { edit, .. } = request {
+                self.change_pump(coldplate_ipc::d5next::Edit::Pump(edit))
             } else {
                 Ok(self.pump.clone())
             };
@@ -2862,22 +2745,7 @@ impl Device {
                 self.shield.flow_decilitres_per_hour = None;
             }
             host.extend(coldplate_engine::leakshield::values(Some(&self.shield)));
-            let mut pump = demo_pump();
-            pump.coolant_centidegrees = self.pump.coolant;
-            if let Some(settings) = self.pump.current() {
-                use coldplate_proto::d5next::{Channel, Mode};
-                let fan = settings.control(Channel::Fan);
-                let limits = settings.setup(Channel::Fan);
-                if fan.mode == Mode::PowerPreset {
-                    let output = fan
-                        .power_centipercent
-                        .clamp(limits.minimum_centipercent, limits.maximum_centipercent);
-                    pump.fan.power_centipercent = output;
-                    pump.fan.rpm = output / 5;
-                    pump.fan.current_milliamps = output / 33;
-                    pump.fan.power_centiwatts = output / 28;
-                }
-            }
+            let pump = self.live_pump();
             host.extend(coldplate_engine::d5next::values(Some(&pump)));
             host.extend(coldplate_engine::aquastream::values(Some(
                 &demo_aquastream(),

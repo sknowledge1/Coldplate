@@ -227,8 +227,12 @@ fn d5next(body: &[u8]) {
         );
         assert_eq!(copy.as_ref(), Ok(&settings));
         let mut draft = settings.clone();
-        for field in d5next::FanField::all() {
-            let _ = draft.set_fan(field, field.get(&settings));
+        for channel in d5next::Channel::ALL {
+            let _ = settings.check_control(channel);
+            let _ = settings.lowest_output(channel);
+            for field in d5next::FanField::all() {
+                let _ = draft.set_control(channel, field, field.get_on(channel, &settings));
+            }
         }
         assert_eq!(draft, settings);
         let _ = settings.alarm_enable();

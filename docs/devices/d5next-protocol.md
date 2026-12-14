@@ -2,7 +2,7 @@
 
 Pump `0c70:f00e`, all hardware evidence **reported**.
 Coldplate has no hardware test. A wrong write can stop coolant flow.
-**Pump control stays read-only.** [Issue #60](https://github.com/sknowledge1/Coldplate/issues/60) tracks support.
+[Issue #60](https://github.com/sknowledge1/Coldplate/issues/60) tracks support.
 
 | Source | Evidence |
 |---|---|
@@ -60,7 +60,7 @@ Controller offsets include the mode byte (+1 here equals OCTO +0).
 | Offset | Field |
 |---|---|
 | +0, +1 | Mode byte (0 preset, 1 target, 2 curve), preset power |
-| +3, +5 | Source, target temperature. **Assumed** coolant 0, software 1..8 per open-aqua without a flow slot. |
+| +3, +5 | Source, target temperature. Coolant 0, as driver `9ae7fd5` writes. **Assumed** software 1..8 per open-aqua without a flow slot. A missing source reading gives fallback power (driver docs, measured on OCTO only). The window's **Pump** and **Fan** pages name it. |
 | +7 | 12 bytes PID and timing, subdivision unknown |
 | +0x13, +0x15+2i, +0x35+2i | Startup temperature, point temperature and power (i=0..15) |
 
@@ -77,10 +77,11 @@ Only these fields and the checksum change.
 | `calibrate` | `0x2D..2E`, ±15 °C |
 | `alarm-limit` | `0x324..325`. Coldplate allows new limits of 5..50 °C. The [D5 NEXT manual](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/D5_NEXT_english.pdf) §21.1 rates coolant at 0..50 °C. Firmware limits are unknown. `previous` and `original` restore 5..100 °C from this serial's and firmware's undo files only. A stored limit outside 5..100 °C blocks changes. Always require a clear alarm word and coolant below the active limit. Before writing and before saving, require at least 2 °C below the proposed limit. Raising above 50 °C needs coolant at most 48 °C. `0x320` stays. |
 | `fan` | `0x30..35` limits and fallback, `0x41..43` mode and preset (powers 0..100%), `0x46..47` target, `0x54..95` startup and curve. Check active mode before and after, increasing active curve temperatures and QUADRO limits −50..150 °C. |
+| **Pump** page, window only | `0x39..3E` minimum, maximum and fallback, `0x96..98` mode and preset, `0xA9..EA` startup and curve, `0x9B..9C` target. Driver `9ae7fd5` writes all but target and startup, which follow the fan's layout. Same ranges and checks as `fan`; no pump floor is known. Needs the window's pump confirmation. The review names the lowest output from preset, curve points, minimum, fallback and maximum. It never raises a preset to the minimum, but caps it at the maximum in case presets are clipped. Target and curve modes may stop the pump: no hold minimum is known. Source, flags `0x38` and chart maximum stay. |
 | `lighting` | `0xED` brightness 0..255, `0xEF` bit 1, `0x297` effects 1–5, 7–12, 14, 15, 19, `0x2C2..2C4` hue 0..1535 and saturation 0..255. Unknown hue or effect locks both colour and effect only. |
 
 Page restore takes only listed fields from Coldplate backups.
-Target and curve need the same fan source. Keep all other pump bytes.
+Target and curve need the same source as now. Keep all other bytes.
 
 1. Send feature `0x03` and compare all 809 bytes on read-back.
 2. Wait 3.8 s as on OCTO. Discard queued readings.

@@ -16,6 +16,7 @@ fn page(view: DeviceView) -> Option<Page> {
     match view {
         DeviceView::Sensors => Some(Page::Sensors),
         DeviceView::Fans => Some(Page::Fan),
+        DeviceView::Pump => Some(Page::Pump),
         DeviceView::Rgbpx => Some(Page::Rgbpx),
         _ => None,
     }
@@ -117,14 +118,19 @@ impl Controller {
             .filter(|file| file.data.device == target)
         {
             setup.backup.name = file.name.as_str().into();
-            setup.backup.note = tr("Only editable fields can change. The pump keeps its fan temperature source, timing and flags.").into();
+            setup.backup.note = tr("Only editable fields can change. The pump keeps its temperature sources, timing and flags.").into();
+            let can_pump = window.global::<App>().get_can_edit_d5_pump();
             let pages = [
                 (DeviceView::Sensors, tr("Sensors")),
+                (DeviceView::Pump, tr("Pump")),
                 (DeviceView::Fans, tr("Fan")),
                 (DeviceView::Rgbpx, "RGBpx".into()),
             ]
             .map(|(view, label)| {
                 let count = match page(view) {
+                    Some(Page::Pump) if !can_pump => Err(tr(
+                        "Update the Coldplate service to restore the pump settings.",
+                    )),
                     Some(area) => file
                         .data
                         .preview(snapshot, area)
@@ -150,7 +156,9 @@ impl Controller {
         ) else {
             return;
         };
-        if file.data.device != target {
+        if file.data.device != target
+            || (area == Page::Pump && !window.global::<App>().get_can_edit_d5_pump())
+        {
             return;
         }
         let Ok(Some(change)) = file.data.preview(snapshot, area) else {
@@ -166,6 +174,10 @@ impl Controller {
             Page::Fan => {
                 self.d5.draft = Some(change.settings);
                 self.edit_d5_fan("review", 0);
+            }
+            Page::Pump => {
+                self.d5.draft = Some(change.settings);
+                self.edit_d5_pump("review", 0);
             }
             Page::Rgbpx => {
                 self.d5.draft = Some(change.settings);

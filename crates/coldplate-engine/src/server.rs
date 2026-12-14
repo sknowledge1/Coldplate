@@ -2073,6 +2073,17 @@ impl Service {
                         Some(coldplate_ipc::d5next::Edit::Fan(edit.clone())),
                         self.session.before_write(),
                     )),
+                    Request::SetD5NextPump {
+                        serial,
+                        query,
+                        edit,
+                    } => Some(self.pump_settings.start(
+                        client,
+                        serial.clone(),
+                        *query,
+                        Some(coldplate_ipc::d5next::Edit::Pump(edit.clone())),
+                        self.session.before_write(),
+                    )),
                     Request::SetD5NextLighting {
                         serial,
                         query,
