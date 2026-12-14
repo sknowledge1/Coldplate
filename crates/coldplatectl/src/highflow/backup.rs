@@ -1,9 +1,10 @@
 use std::error::Error;
 use std::fmt::Write as _;
 
+use coldplate_i18n::tr;
 use coldplate_ipc::highflow::backup::{Backup, Target};
 use coldplate_ipc::highflow::{self, AlarmSample, Section, names};
-use coldplate_proto::highflow::{NameSlot, Names, Settings};
+use coldplate_proto::highflow::{NameSlot, Names, Settings, Status, alarms_firing_at_once};
 
 use super::shared::{Meter, Wanted};
 use super::{
@@ -71,6 +72,15 @@ pub(super) fn restore(
             flags,
             |after| highflow::check_alarms(&review.settings, after, &review.alarms),
         )? {
+            if let Wanted::Settings { after, .. } = &change
+                && !alarms_firing_at_once(&review.settings, after, &Status::default()).is_empty()
+            {
+                // i18n: the high flow NEXT service checks alarm risks before restoring this page
+                let note = tr(
+                    "The service will check for alarms again with fresh readings before writing.",
+                );
+                print(&format!("{note}\n"))?;
+            }
             return meter.write(change);
         }
         return Ok(());

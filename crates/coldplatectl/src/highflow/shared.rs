@@ -215,7 +215,15 @@ fn answer(
     write_message(&mut service.writer, &request)?;
     let until = Instant::now() + ANSWER;
     loop {
-        match service.next(until)? {
+        let event = match service.next(until) {
+            Err(error) if query == WRITE => {
+                // i18n: the connection failed after coldplatectl asked the service to restore a page
+                let warning = tr("The service may already have written the page.");
+                return Err(recovery(&format!("{error}\n{warning}")));
+            }
+            result => result?,
+        };
+        match event {
             Event::HighFlowSettings {
                 serial: id,
                 query: answered,
@@ -229,24 +237,29 @@ fn answer(
     }
 }
 
+fn recovery(problem: &str) -> Box<dyn Error> {
+    // i18n: the service may have applied a high flow NEXT restore even though confirmation failed
+    let check = tr(
+        "Read the high flow NEXT again before retrying. To undo the change, check Restore Previous on that page in the window.",
+    );
+    format!("{problem}\n{check}").into()
+}
+
 fn written_through(
     service: &mut crate::Service<impl BufRead, impl Write>,
     serial: &str,
     change: Change,
     expected: &Snapshot,
 ) -> CommandResult {
-    let written = answer(service, serial, WRITE, Some(change)).map_err(|error| {
-        // i18n: advice after coldplatectl asked the service to apply a backup page
-        let check = tr("Check the high flow NEXT settings and names before trying again.");
-        format!("{error}\n{check}")
-    })?;
+    let written = answer(service, serial, WRITE, Some(change))?;
     if written.firmware != expected.firmware
         || written.settings != expected.settings
         || written.previous != expected.previous
         || written.names != expected.names
     {
         // i18n: the service saved a different result from the one the command reviewed
-        return Err(tr("The service says it saved the change, but its reply differs from the review. Read the high flow NEXT again. To undo, check Restore Previous in the window or preview a restore from the kept copy.").into());
+        let message = tr("The service reported a save, but its reply differs from the review.");
+        return Err(recovery(&message));
     }
     crate::written_by_service()
 }

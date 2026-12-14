@@ -2227,11 +2227,6 @@ msgstr ""
 msgid "Check the farbwerk 360 settings before trying again."
 msgstr ""
 
-#. advice after coldplatectl asked the service to apply a backup page
-#: crates/coldplatectl/src/highflow/shared.rs
-msgid "Check the high flow NEXT settings and names before trying again."
-msgstr ""
-
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Check the pump wiring and make sure the pump is running. Pump marks stay with each OCTO. Fan settings from another OCTO could slow a pump on this one."
 msgstr ""
@@ -10146,6 +10141,11 @@ msgstr ""
 msgid "Read the aquaero settings again."
 msgstr ""
 
+#. the service may have applied a high flow NEXT restore even though confirmation failed
+#: crates/coldplatectl/src/highflow/shared.rs
+msgid "Read the high flow NEXT again before retrying. To undo the change, check Restore Previous on that page in the window."
+msgstr ""
+
 #: crates/coldplate-ipc/src/highflow.rs
 msgid "Read the high flow NEXT again to check its alarms."
 msgstr ""
@@ -13985,6 +13985,11 @@ msgstr ""
 msgid "The service is stopping. It did not carry out this request."
 msgstr ""
 
+#. the connection failed after coldplatectl asked the service to restore a page
+#: crates/coldplatectl/src/highflow/shared.rs
+msgid "The service may already have written the page."
+msgstr ""
+
 #. printed by coldplatectl octo; {0} is a USB serial number
 #: crates/coldplatectl/src/choose.rs
 msgid "The service remembers OCTO {0}."
@@ -13995,13 +14000,13 @@ msgstr ""
 msgid "The service remembers no OCTO."
 msgstr ""
 
-#: crates/coldplatectl/src/farbwerk360.rs
-msgid "The service says it saved the change, but its reply differs from the review. Read the farbwerk 360 settings again. To undo, check Restore Previous in the window or preview a restore from the kept copy."
-msgstr ""
-
 #. the service saved a different result from the one the command reviewed
 #: crates/coldplatectl/src/highflow/shared.rs
-msgid "The service says it saved the change, but its reply differs from the review. Read the high flow NEXT again. To undo, check Restore Previous in the window or preview a restore from the kept copy."
+msgid "The service reported a save, but its reply differs from the review."
+msgstr ""
+
+#: crates/coldplatectl/src/farbwerk360.rs
+msgid "The service says it saved the change, but its reply differs from the review. Read the farbwerk 360 settings again. To undo, check Restore Previous in the window or preview a restore from the kept copy."
 msgstr ""
 
 #. {} is a command to type
@@ -14049,6 +14054,11 @@ msgstr ""
 #. a line of the event log
 #: crates/coldplate-engine/src/session.rs
 msgid "The service stopped"
+msgstr ""
+
+#. the high flow NEXT service checks alarm risks before restoring this page
+#: crates/coldplatectl/src/highflow/backup.rs
+msgid "The service will check for alarms again with fresh readings before writing."
 msgstr ""
 
 #. printed by coldplatectl octo remember; {0} is a USB serial number
