@@ -110,6 +110,7 @@ tools/dev cargo clippy --workspace --all-targets -- -D warnings
 tools/dev cargo test --workspace
 python3 tools/extract-texts.py --check --lint
 python3 tools/lint-comments.py
+python3 tools/lint-writes.py
 python3 tools/lint-docs.py          # if you changed a .md file
 tools/dev cargo +nightly fuzz run <target> -- -max_total_time=240  # if you changed code a fuzz target runs
 ```

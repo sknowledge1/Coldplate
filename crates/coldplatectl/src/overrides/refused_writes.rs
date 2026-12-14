@@ -1,0 +1,18 @@
+macro_rules! refused {
+    ($write:expr) => {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "names a listed write, so an entry that names nothing fails"
+        )]
+        let _ = $write;
+    };
+}
+
+const _: fn() = || {
+    refused!(<crate::octo::OctoGuard>::save);
+    refused!(crate::octo::finish_write);
+    refused!(<dyn crate::overrides::Port>::send);
+    refused!(crate::overrides::restore as fn(&mut crate::overrides::Direct, &_, &_) -> _);
+    refused!(crate::quadro::finish_write);
+    refused!(crate::quadro::write_checked);
+};
