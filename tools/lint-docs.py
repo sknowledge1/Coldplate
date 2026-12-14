@@ -11,7 +11,7 @@ DEFAULT_BUDGET = 500
 BUDGETS = {
     "AGENTS.md": 650,
     "README.md": 700,
-    "CONTRIBUTING.md": 800,
+    "CONTRIBUTING.md": 900,
     "CREDITS.md": 150,
     "TESTED.md": 150,
     "assets/icons/flow-window/README.md": 120,

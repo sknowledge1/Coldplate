@@ -123,6 +123,10 @@ tools/dev cargo +nightly fuzz run <target> -- -max_total_time=240  # if you chan
   request what breaks and what users must do.
 - **Left out on purpose:** firmware updates and factory reset. A pull
   request that adds either will not be merged.
+- **The window first:** build every feature in the window.
+  `coldplatectl` is frozen. Fix what it has; ask in an issue before adding
+  a command or an option. It serves diagnosis, recovery where no window
+  runs, and a few actions for scripts.
 - **Tests** only for what is written to the device, recorded protocol
   bytes, and the pump and restart safety rules; changing those needs one.
   Tests use a stand-in device, not hardware.
