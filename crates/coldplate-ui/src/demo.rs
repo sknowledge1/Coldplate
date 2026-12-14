@@ -90,6 +90,7 @@ pub struct Controllers {
     pub water: Option<Water>,
     pub octo_replacement: bool,
     pub second_octo: bool,
+    pub separate: bool,
     pub aquaero: Option<DemoAquaero>,
     pub quadros: u8,
 }
@@ -1593,6 +1594,16 @@ fn other_devices(
             String::new(),
         )
     });
+    if controllers.separate {
+        return vec![SeenDevice {
+            supported: true,
+            ..seen(
+                coldplate_proto::octo::USB_PRODUCT_ID,
+                REPLACEMENT,
+                String::new(),
+            )
+        }];
+    }
     let octos: &[&str] = if controllers.second_octo {
         &[FIRST_OCTO, REPLACEMENT]
     } else if controllers.octo_replacement {
@@ -1861,6 +1872,9 @@ impl Device {
             config.service.web.port = DEMO_PORT;
         }
         let settings = folder.join("config").join("engine.toml");
+        if controllers.separate {
+            config.service.octo = Some(REPLACEMENT.into());
+        }
         if controllers.octo_replacement || controllers.second_octo {
             let mut initial = Config::default();
             initial.service.octo = Some(FIRST_OCTO.into());
@@ -1894,13 +1908,20 @@ impl Device {
             Box::new(Quiet::default()),
         );
         session.set_mark(Some("00000000".into()));
+        if controllers.separate {
+            session
+                .fix_octo(REPLACEMENT.into())
+                .expect("the sample OCTO has a valid serial");
+        }
         if !controllers.octo_replacement {
             session
                 .connected(
                     &mut hardware,
                     DeviceInfo {
                         name: "OCTO".into(),
-                        serial: if controllers.second_octo {
+                        serial: if controllers.separate {
+                            REPLACEMENT
+                        } else if controllers.second_octo {
                             FIRST_OCTO
                         } else {
                             "00000-00000"
@@ -1919,7 +1940,7 @@ impl Device {
         let mut device = Self {
             session,
             hardware,
-            serial: if controllers.octo_replacement {
+            serial: if controllers.octo_replacement || controllers.separate {
                 (10000, 2)
             } else if controllers.second_octo {
                 (10000, 1)

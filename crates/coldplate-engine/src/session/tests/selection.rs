@@ -649,3 +649,80 @@ fn a_reset_code_with_no_octo_open_is_refused() {
     assert!(f.port.writes.is_empty());
     assert_eq!(f.session.octo_choice().selected.as_deref(), Some(OPEN));
 }
+
+#[test]
+fn separate_octos_keep_pending_writes_and_alarm_recovery_with_the_owner() {
+    let mut main = fan8_alarm_raised_earlier();
+    let owner = octo().serial;
+    let serial = "10000-00002";
+    main.session.claim_octo(&owner).unwrap();
+    main.session.can_open_separately(serial).unwrap();
+    assert!(main.session.can_open_separately(&owner).is_err());
+    assert!(main.session.can_open_separately("../logs").is_err());
+    let start = main.start;
+    assert_eq!(forget_fan8(&mut main, false, start).reply, [Event::Done]);
+    let folders = main.session.instance_folders(serial).unwrap();
+    let path = folders.engine_file();
+    let mut config = Config::default();
+    config.service.octo = Some(serial.to_owned());
+    config.save(&path).unwrap();
+    let mut second = Session::new(
+        config,
+        Some(path.clone()),
+        folders,
+        Vec::new(),
+        Box::new(FakeDoer::default()),
+    );
+    second.fix_octo(serial.into()).unwrap();
+    assert!(second.can_open_separately(&owner).is_err());
+    let mut port = FakePort::new();
+    let info = DeviceInfo {
+        serial: serial.into(),
+        ..octo()
+    };
+    second.connected(&mut port, info.clone()).unwrap();
+    second.handle(set("fan8.power", 900), Some(&mut port), start);
+    assert_eq!(fan8_power(&port), 900);
+    assert_ne!(fan8_power(&main.port), 900);
+    second.disconnected();
+    main.session
+        .tick(Some(&mut main.port), start + SAVE_DELAY)
+        .unwrap();
+    assert_eq!(port.log, ["write settings"]);
+    assert_eq!(alarm_flags(&main.port), [0, 0]);
+    second.connected(&mut port, info).unwrap();
+    second.tick(Some(&mut port), start + SAVE_DELAY).unwrap();
+    assert_eq!(port.log, ["write settings", "save"]);
+    assert_eq!(
+        Config::load(&path).unwrap().service.octo.as_deref(),
+        Some(serial)
+    );
+    assert_eq!(main.session.octo_choice().selected.as_ref(), Some(&owner));
+    assert!(main.session.state.stored.alarms_off.contains_key(&owner));
+    assert!(second.state.stored.alarms_off.is_empty());
+    sample_report(&mut main, 3, &status_with_alarms(0, 0));
+    assert_eq!(alarm_flags(&main.port), [0, 0x80]);
+    assert_eq!(port.log, ["write settings", "save"]);
+}
+
+#[test]
+fn a_separate_service_cannot_take_over_recovery_or_a_parked_save() {
+    let mut f = failed_alarm_restore();
+    let serial = octo().serial;
+    f.session.disconnected();
+    f.session.octo_choice.selected = Some("10000-00002".into());
+    assert!(f.session.can_open_separately(&serial).is_err());
+    f.session.state.stored.alarms_off.clear();
+    f.session.held_saves.insert(serial.clone());
+    assert!(f.session.can_open_separately(&serial).is_err());
+    f.session.held_saves.clear();
+    f.session.parked_saves.clear();
+    f.session.can_open_separately(&serial).unwrap();
+    let folders = f.session.instance_folders(&serial).unwrap();
+    assert!(!f.session.separate_recovery(&serial));
+    std::fs::create_dir_all(&folders.root).unwrap();
+    std::fs::write(folders.root.join("enabled"), "").unwrap();
+    assert!(f.session.separate_recovery(&serial));
+    std::fs::remove_file(folders.root.join("enabled")).unwrap();
+    assert!(!f.session.separate_recovery(&serial));
+}

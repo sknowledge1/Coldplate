@@ -1,0 +1,151 @@
+import { D5FanChange, FanConfig, FanSetup, PumpChannel } from "state.slint";
+import { Theme } from "theme.slint";
+import { Button, Panel, Units } from "widgets.slint";
+import { Picker } from "props.slint";
+import { Reading, Gauge, Note } from "device-readings.slint";
+import { Curve, CurvePointEditor } from "controller-curve.slint";
+import { FanValue, PowerPreset } from "controller-controls.slint";
+
+export component OutputEditor inherits VerticalLayout {
+    in property <string> title;
+    in property <FanSetup> setup;
+    in property <int> session;
+    in property <bool> ready;
+    in property <PumpChannel> live;
+    in property <string> source-warning;
+    callback edited(string, int);
+    property <FanConfig> fan: root.setup.fan;
+    property <int> point;
+
+    spacing: Theme.panel-gap;
+    Panel {
+        title: root.title;
+        HorizontalLayout {
+            spacing: 16px;
+            VerticalLayout {
+                spacing: 4px;
+                Note { text: @tr("Mode"); color: Theme.text-dim; }
+                Picker {
+                    width: 195px;
+                    label: @tr("Controller");
+                    choices: [@tr("Power preset"), @tr("Target temperature"), @tr("Curve")];
+                    choice: root.fan.mode;
+                    chosen(mode) => { root.edited("mode", mode); }
+                }
+            }
+            if root.ready: Reading { label: @tr("Live speed"); value: root.live.speed; prominent: true; }
+            if root.ready: Reading { label: @tr("Live output"); value: root.live.output; prominent: true; }
+            if root.fan.mode != 0: Reading { label: @tr("Source (unconfirmed)"); value: "\{root.fan.source-name} (\{root.fan.source})"; }
+        }
+        if root.ready && root.live.fraction >= 0: Gauge { fraction: root.live.fraction; }
+        if root.source-warning != "": Note { color: Theme.warning; text: root.source-warning; }
+        if root.fan.mode == 0: PowerPreset {
+            session: root.session;
+            value: root.fan.power;
+            edited(field, value) => { root.edited(field, value); }
+        }
+        if root.fan.mode == 1: FanValue {
+            session: root.session;
+            label: @tr("Target temperature");
+            key: "target-temperature";
+            value: root.fan.target;
+            temperature: true;
+            changed-value(field, value) => { root.edited(field, value); }
+        }
+    }
+    if root.fan.mode == 2: Panel {
+        title: @tr("Controller Curve");
+        Curve {
+            setup: root.setup;
+            editing: true;
+            selected <=> root.point;
+            edited(field, value) => { root.edited(field, value); }
+        }
+        CurvePointEditor {
+            session: root.session;
+            setup: root.setup;
+            point <=> root.point;
+            edited(field, value) => { root.edited(field, value); }
+        }
+        FanValue {
+            session: root.session;
+            label: @tr("Startup temperature");
+            key: "startup-temperature";
+            value: root.fan.startup;
+            temperature: true;
+            changed-value(field, value) => { root.edited(field, value); }
+        }
+    }
+}
+
+component ModeReading inherits Reading {
+    in property <FanConfig> fan;
+    property <int> temperature: root.fan.mode == 1 ? root.fan.target : root.fan.startup;
+    label: root.fan.mode == 0 ? @tr("Power preset") : root.fan.mode == 1 ? @tr("Target temperature") : @tr("Startup temperature");
+    value: root.fan.mode == 0 ? "\{(root.fan.power / 100).to-fixed(2)} %"
+        : "\{(Units.temperature(root.temperature) / 100).to-fixed(2)} \{Units.temperature-unit}";
+}
+
+export component OutputReview inherits VerticalLayout {
+    in property <FanSetup> setup;
+    in property <[D5FanChange]> changes;
+    in property <bool> limits-first;
+    property <FanConfig> fan: root.setup.fan;
+    spacing: 10px;
+
+    pure function display(value: int, mode: bool, temperature: bool) -> string {
+        if mode { return value == 0 ? @tr("Power preset") : value == 1 ? @tr("Target temperature") : @tr("Curve"); }
+        if temperature { return "\{(Units.temperature(value) / 100).to-fixed(2)} \{Units.temperature-unit}"; }
+        return "\{(value / 100).to-fixed(2)} %";
+    }
+
+    HorizontalLayout {
+        spacing: 12px;
+        if !root.limits-first: ModeReading { fan: root.fan; }
+        Reading { label: @tr("Minimum power"); value: root.display(root.fan.min-power, false, false); }
+        Reading { label: @tr("Maximum power"); value: root.display(root.fan.max-power, false, false); }
+        Reading { label: @tr("Fallback power"); value: root.display(root.fan.fallback, false, false); }
+        if root.limits-first: ModeReading { fan: root.fan; }
+    }
+    if root.fan.mode == 2: Curve { setup: root.setup; }
+    for change in root.changes: HorizontalLayout {
+        spacing: 16px;
+        Note { horizontal-stretch: 1; text: change.label; }
+        Note { width: 190px; text: root.display(change.before, change.mode, change.temperature); horizontal-alignment: right; color: Theme.text-dim; }
+        Note { text: "→"; }
+        Note { width: 190px; text: root.display(change.after, change.mode, change.temperature); font-weight: 600; }
+    }
+}
+
+export component OutputActions inherits HorizontalLayout {
+    in property <int> session;
+    in property <bool> previous;
+    in property <bool> original;
+    in property <bool> dirty;
+    in property <bool> allowed;
+    callback chosen(string);
+
+    spacing: 8px;
+    if root.previous && !root.dirty: Button {
+        text: @tr("Previous Settings");
+        action-key: "\{root.session}";
+        clicked => { root.chosen("previous"); }
+    }
+    if root.original && !root.dirty: Button {
+        text: @tr("Original Settings");
+        action-key: "\{root.session}";
+        clicked => { root.chosen("original"); }
+    }
+    Rectangle { horizontal-stretch: 1; }
+    if root.dirty: Button {
+        text: @tr("Discard");
+        action-key: "\{root.session}";
+        clicked => { root.chosen("discard"); }
+    }
+    Button {
+        text: @tr("Review Changes");
+        action-key: "\{root.session}";
+        enabled: root.dirty && root.allowed;
+        clicked => { root.chosen("review"); }
+    }
+}

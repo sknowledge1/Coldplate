@@ -582,6 +582,9 @@ impl Session {
                     reply: self.snapshot(),
                 }
             }
+            Request::OpenOcto { .. } => {
+                Outcome::failed(tr("Open a new connection to use another OCTO."))
+            }
             Request::UseOcto { connection, serial } => {
                 self.use_octo(client, connection, serial.as_deref())
             }

@@ -1,5 +1,6 @@
+import { Brightness, BrightnessMode } from "workflow-lighting.slint";
 import { Theme } from "theme.slint";
-import { Toggle, Slider, Button, PageScroll, Numbers, FocusRing, SelectableText } from "widgets.slint";
+import { Toggle, Button, PageScroll, FocusRing, SelectableText } from "widgets.slint";
 import { PropList } from "props.slint";
 import { ValueTree } from "value-tree.slint";
 import { Octo, LedBar } from "state.slint";
@@ -213,8 +214,6 @@ component Timeline inherits Rectangle {
 }
 
 export component RgbpxPage inherits Rectangle {
-    property <int> percent: Math.round(Octo.led-brightness * 100 / 255);
-
     clip: true;
 
     PageScroll {
@@ -249,27 +248,11 @@ export component RgbpxPage inherits Rectangle {
                     }
                 }
 
-                HorizontalLayout {
-                    spacing: 10px;
+                Brightness {
                     height: 20px;
-                    Label {
-                        width: 80px;
-                        text: @tr("Brightness");
-                    }
-
-                    Label {
-                        width: 50px;
-                        text: "\{root.percent} %";
-                    }
-
-                    brightness-slider := Slider {
-                        label: @tr("Brightness");
-                        value-text: "\{root.percent} %";
-                        value: root.percent;
-                        edited(value) => {
-                            Octo.set("rgbpx.brightness", Numbers.brightness-byte(value));
-                        }
-                    }
+                    mode: BrightnessMode.percent;
+                    value: Octo.led-brightness;
+                    edited(value) => { Octo.set("rgbpx.brightness", value); }
                 }
 
                 Label {

@@ -37,6 +37,9 @@ use crate::threads;
 use crate::tray::Shown;
 use crate::web::{Asking, Web};
 
+mod instances;
+mod routing;
+
 const COMMAND_BUDGET: Duration = Duration::from_millis(100);
 const COMMAND_QUEUE: usize = 128;
 const POLL: Duration = Duration::from_millis(20);
@@ -60,6 +63,11 @@ const GONE_LONG: Duration = Duration::from_secs(30);
 const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 
 pub enum Command {
+    OpenOcto {
+        serial: String,
+        safe_mode: bool,
+        reply: SyncSender<Result<Commands, String>>,
+    },
     Joined {
         client: u64,
         connected: Arc<AtomicBool>,
@@ -309,6 +317,8 @@ fn serve_client(client: u64, stream: UnixStream, commands: Commands) -> io::Resu
     threads::spawn("coldplate-client", move || {
         let mut reader = BufReader::new(stream);
         let mut join = Some(joined);
+        let mut commands = commands;
+        let mut first = true;
         let mut submitted = 0;
         let mut waiting = false;
         loop {
@@ -323,7 +333,25 @@ fn serve_client(client: u64, stream: UnixStream, commands: Commands) -> io::Resu
                 break;
             }
             waiting = false;
+            let initial = std::mem::take(&mut first);
             match next {
+                Ok(Some(Request::OpenOcto { serial, safe_mode })) => {
+                    let result = if initial {
+                        instances::open(&commands, serial, safe_mode)
+                    } else {
+                        Err(tr("Open a new connection to use another OCTO."))
+                    };
+                    match result {
+                        Ok(target) => {
+                            commands = target;
+                            let _ = sender.try_send(line_of(&Event::Done));
+                        }
+                        Err(message) => {
+                            let _ = sender.try_send(line_of(&Event::Failed { message }));
+                            break;
+                        }
+                    }
+                }
                 Ok(Some(Request::Quit)) => {
                     let _ = commands.send(Command::Quit {
                         client,
@@ -728,6 +756,7 @@ impl Port for OctoPort {
 }
 
 pub struct Service {
+    instances: instances::Instances,
     session: Session,
     hub: Hub,
     host: Vec<HostSensor>,
@@ -899,6 +928,7 @@ impl Service {
         let mut reader = Reader::default();
         reader.set(&host);
         Self {
+            instances: Default::default(),
             session,
             hub: Hub {
                 clients: HashMap::new(),
@@ -953,6 +983,12 @@ impl Service {
             next_desktop: now,
             notify: Notify::none(),
         }
+    }
+
+    #[must_use]
+    pub fn with_instances(mut self, resume: bool) -> Self {
+        self.instances.resume = resume;
+        self
     }
 
     #[must_use]
@@ -1089,6 +1125,7 @@ impl Service {
         }
 
         self.notify.stopping();
+        self.instances.stop();
         self.aquaero.finish();
         self.quadros.finish();
         self.highflow.finish();
@@ -1799,6 +1836,16 @@ impl Service {
         {
             found.serial = Target::listed_serial(found).unwrap_or_default();
         }
+        if let Some(serial) = &self.instances.own {
+            nodes.retain(|f| f.product_id == USB_PRODUCT_ID && f.serial == *serial);
+        }
+        if let Some(event) = self.instances.refresh(&mut self.session, &nodes) {
+            self.hub.broadcast(&[event]);
+        }
+        self.pump_settings.look(&nodes);
+        self.highflow.look(&nodes);
+        self.farbwerk.look(&nodes);
+        self.xt_settings.look(&nodes);
         let devices = hidraw::devices(
             nodes
                 .iter()
@@ -1842,7 +1889,11 @@ impl Service {
             self.session.note(&problem);
         }
         self.aquaero_shown = shown;
-        let legacy = legacy_devices(&nodes, &self.host);
+        let legacy = if self.instances.own.is_none() {
+            legacy_devices(&nodes, &self.host)
+        } else {
+            Vec::new()
+        };
         let mut devices: Vec<_> = devices
             .into_iter()
             .filter(|found| {
@@ -1961,6 +2012,14 @@ impl Service {
 
     fn handle(&mut self, command: Command) {
         match command {
+            Command::OpenOcto {
+                serial,
+                safe_mode,
+                reply,
+            } => {
+                self.instances
+                    .attach(&self.session, serial, safe_mode, reply);
+            }
             Command::Joined {
                 client,
                 connected,
@@ -1989,6 +2048,10 @@ impl Service {
                     entry.handled += 1;
                 }
                 let choosing = if let Request::RememberOcto { serial, reset, .. } = &request {
+                    if self.instances.running(serial) || self.session.separate_recovery(serial) {
+                        self.hub.reply(client, &[Event::Failed { message: tr("Finish any alarm recovery and stop the separate service for this OCTO before switching to it.") }]);
+                        return;
+                    }
                     if self.port.is_some() && reset.is_none() {
                         self.hub.reply(
                             client,
@@ -2012,213 +2075,7 @@ impl Service {
                 } else {
                     false
                 };
-                let settings = match &request {
-                    Request::ReadAquaeroSettings { .. }
-                    | Request::SetAquaeroMode { .. }
-                    | Request::SetAquaeroAssignment { .. }
-                    | Request::SetAquaeroSharedAssignment { .. }
-                    | Request::SetAquaeroPreset { .. }
-                    | Request::SetAquaeroSharedPreset { .. }
-                    | Request::SetAquaeroSharedTarget { .. }
-                    | Request::SetAquaeroTarget { .. }
-                    | Request::SetAquaeroSharedPoint { .. }
-                    | Request::SetAquaeroSharedPointTemperature { .. }
-                    | Request::SetAquaeroPointTemperature { .. }
-                    | Request::SetAquaeroPoint { .. } => {
-                        let Some(entry) = self.hub.clients.get(&client) else {
-                            return;
-                        };
-                        Some(if self.session.monitor().aquaero {
-                            self.aquaero.settings(
-                                client,
-                                &request,
-                                &self.aquaero_shown,
-                                self.session.before_write(),
-                                &self.stop,
-                                Arc::clone(&entry.connected),
-                            )
-                        } else {
-                            Err(aquaero::State::Off.text())
-                        })
-                    }
-                    Request::ReadD5NextSettings { serial, query } => {
-                        Some(self.pump_settings.start(
-                            client,
-                            serial.clone(),
-                            *query,
-                            None,
-                            self.session.before_write(),
-                        ))
-                    }
-                    Request::CalibrateD5Next {
-                        serial,
-                        query,
-                        edit,
-                    } => Some(self.pump_settings.start(
-                        client,
-                        serial.clone(),
-                        *query,
-                        Some(coldplate_ipc::d5next::Edit::Calibration(*edit)),
-                        self.session.before_write(),
-                    )),
-                    Request::SetD5NextAlarmLimit {
-                        serial,
-                        query,
-                        edit,
-                    } => Some(self.pump_settings.start(
-                        client,
-                        serial.clone(),
-                        *query,
-                        Some(coldplate_ipc::d5next::Edit::AlarmLimit(*edit)),
-                        self.session.before_write(),
-                    )),
-                    Request::SetD5NextFan {
-                        serial,
-                        query,
-                        edit,
-                    } => Some(self.pump_settings.start(
-                        client,
-                        serial.clone(),
-                        *query,
-                        Some(coldplate_ipc::d5next::Edit::Fan(edit.clone())),
-                        self.session.before_write(),
-                    )),
-                    Request::SetD5NextPump {
-                        serial,
-                        query,
-                        edit,
-                    } => Some(self.pump_settings.start(
-                        client,
-                        serial.clone(),
-                        *query,
-                        Some(coldplate_ipc::d5next::Edit::Pump(edit.clone())),
-                        self.session.before_write(),
-                    )),
-                    Request::SetD5NextLighting {
-                        serial,
-                        query,
-                        edit,
-                    } => Some(self.pump_settings.start(
-                        client,
-                        serial.clone(),
-                        *query,
-                        Some(coldplate_ipc::d5next::Edit::Lighting(*edit)),
-                        self.session.before_write(),
-                    )),
-                    Request::Farbwerk360Settings {
-                        serial,
-                        query,
-                        edit,
-                    } => Some(self.farbwerk.start(
-                        client,
-                        serial.clone(),
-                        *query,
-                        edit.as_ref(),
-                        self.session.before_write(),
-                    )),
-
-                    Request::HighFlowSettings {
-                        serial,
-                        query,
-                        with_names,
-                        edit,
-                    } => Some(self.highflow.start(
-                        client,
-                        serial.clone(),
-                        *query,
-                        *with_names,
-                        edit.clone(),
-                        self.session.before_write(),
-                    )),
-                    Request::HighFlowVolume {
-                        serial,
-                        query,
-                        reset,
-                    } => Some(self.highflow.volume(client, serial.clone(), *query, *reset)),
-                    Request::AquastreamXtSettings {
-                        serial,
-                        query,
-                        edit,
-                    } => Some(self.xt_settings.start(
-                        &mut self.xt_pumps,
-                        client,
-                        serial,
-                        *query,
-                        *edit,
-                        self.session.monitor().boards,
-                        self.session.before_write(),
-                    )),
-                    _ => None,
-                };
-                if let Some(result) = settings {
-                    self.hub.reply(
-                        client,
-                        &[match result {
-                            Ok(()) => Event::Done,
-                            Err(message) => Event::Failed { message },
-                        }],
-                    );
-                    return;
-                }
-                if matches!(
-                    request,
-                    Request::ReadQuadroSettings { .. }
-                        | Request::ApplyQuadroSettings { .. }
-                        | Request::ReadQuadroNames { .. }
-                        | Request::ApplyQuadroNames { .. }
-                ) {
-                    let result = if self.session.monitor().quadro {
-                        self.quadros
-                            .settings(&request, client, self.session.before_write())
-                    } else {
-                        Err(crate::quadro::off())
-                    };
-                    self.hub.reply(
-                        client,
-                        &[match result {
-                            Ok(()) => Event::Done,
-                            Err(message) => Event::Failed { message },
-                        }],
-                    );
-                    return;
-                }
-                if let Request::SetLeakshieldFeed {
-                    serial,
-                    revision,
-                    sources,
-                } = request
-                {
-                    let inputs = sources.as_ref().map(|_| self.leak_inputs());
-                    let reply = match self.shields.change(
-                        &self.session,
-                        &serial,
-                        revision,
-                        sources,
-                        inputs.as_deref(),
-                    ) {
-                        Ok(()) => {
-                            self.tell_seen();
-                            Event::Done
-                        }
-                        Err(message) => Event::Failed { message },
-                    };
-                    self.hub.reply(client, &[reply]);
-                    return;
-                }
-                if let Request::SetQuadroFeeds {
-                    target,
-                    before,
-                    after,
-                } = &request
-                    && after.iter().any(|slot| !before.contains(slot))
-                    && self.quadros.target(&target.serial).as_ref() != Some(target)
-                {
-                    self.hub.reply(
-                        client,
-                        &[Event::Failed {
-                            message: tr("Wait for live readings from this QUADRO and try again."),
-                        }],
-                    );
+                if self.route_device(client, &request) {
                     return;
                 }
                 if request == Request::Subscribe {
@@ -2268,6 +2125,9 @@ impl Service {
                 if monitoring.aquaero && !self.session.monitor().aquaero {
                     self.aquaero.invalidate();
                 }
+                if monitoring.boards && !self.session.monitor().boards {
+                    self.xt_settings.invalidate();
+                }
                 if monitoring.quadro && !self.session.monitor().quadro {
                     self.quadros.invalidate();
                 }
@@ -2281,6 +2141,10 @@ impl Service {
                 sender,
                 submitted,
             } => {
+                if let Err(message) = self.instances.disable() {
+                    let _ = sender.try_send(line_of(&Event::Failed { message }));
+                    return;
+                }
                 self.aquaero.invalidate();
                 self.session.handle(Request::Quit, None, Instant::now());
                 if self.session.changing_log(client)
@@ -2315,6 +2179,7 @@ impl Service {
             }
             Command::Hotkeys(Report::Note(text), _) => self.session.note(&text),
             Command::Sleep(Sleep::Going(lock)) => {
+                self.instances.sleep(lock.as_ref());
                 self.aquaero.invalidate();
                 let port = self.port.as_mut().map(|port| port as &mut dyn Port);
                 match self.session.going_to_sleep(port) {
@@ -2341,6 +2206,7 @@ impl Service {
                 drop(lock);
             }
             Command::Sleep(Sleep::Woke) => {
+                self.instances.wake();
                 self.hub.web.woke();
                 self.sleep_until = Instant::now();
                 self.session.woke();

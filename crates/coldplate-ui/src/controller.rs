@@ -547,6 +547,8 @@ impl Controller {
             .confirm_alarm_change());
         connect!(c, octo, on_cancel_alarm_change, |this| this
             .cancel_alarm_change());
+        connect!(c, octo, on_open_octo, |this, serial| this
+            .open_octo(&serial));
         connect!(c, octo, on_choose_octo, |this, serial| this
             .ask_octo_choice(&serial));
         connect!(c, octo, on_confirm_octo_choice, |this| this
@@ -1042,6 +1044,12 @@ impl Controller {
                 self.set_service_connected(false);
                 self.refresh_static();
                 self.refresh_live();
+            }
+            Incoming::Refused(message) => {
+                if let Some(window) = self.window.upgrade() {
+                    window.global::<App>().set_service_starting(false);
+                }
+                self.problem(&message);
             }
             Incoming::NotStarted => {
                 let waited = self.window.upgrade().is_some_and(|window| {

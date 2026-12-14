@@ -1,11 +1,14 @@
-import { Editors, InputSpec } from "controller-editors.slint";
+import { ConfirmationActions, RecoveryRow, ReviewActions, ReviewWorkflow } from "workflow-actions.slint";
+import { Curve, CurvePointEditor } from "controller-curve.slint";
+import { FanValue, PidGains, PowerLimits, PowerSlider } from "controller-controls.slint";
+import { Editors } from "controller-editors.slint";
 import { SpeedDisplay } from "state.slint";
 import { SpeedScaleRow } from "speed-scale.slint";
-import { App, ChartData, DeviceView, FanConfig, FanInput, FanSetup, FlowAddress } from "state.slint";
+import { App, DeviceView, FanConfig, FanInput, FanSetup, FlowAddress } from "state.slint";
 import { ChannelEditor } from "quadro-names.slint";
 import { Lighting } from "quadro-lighting.slint";
 import { Calibration, Backups, SoftwareSensors } from "quadro-sensors.slint";
-import { AreaChart, Button, Expander, KeyFocus, Panel, SelectableText, Units, NumberField, Toggle, Slider } from "widgets.slint";
+import { Button, Expander, KeyFocus, Panel, SelectableText, Units, NumberField, Toggle, Slider } from "widgets.slint";
 import { Picker } from "props.slint";
 import { Theme } from "theme.slint";
 
@@ -136,129 +139,6 @@ component InputStatus inherits VerticalLayout {
     }
 }
 
-export component Curve inherits HorizontalLayout {
-    in property <FanSetup> setup;
-    in property <FanInput> reading;
-    in property <bool> editing;
-    callback edited(string, int);
-    in-out property <int> selected;
-    property <int> left-edge;
-    property <int> right-edge;
-    height: 190px;
-    spacing: 18px;
-
-    if root.setup.points.length > 0: Rectangle {
-        horizontal-stretch: 1;
-        plot := Rectangle {
-            x: 48px;
-            width: parent.width - self.x - 10px;
-            y: 10px;
-            height: parent.height - 36px;
-            background: Theme.field;
-
-            for power in [0, 25, 50, 75, 100]: Rectangle {
-                height: 1px;
-                y: (1 - power / 100) * parent.height;
-                background: Theme.grid;
-                Text {
-                    x: -48px;
-                    y: -10px;
-                    height: 20px;
-                    width: 40px;
-                    color: Theme.text-dim;
-                    text: "\{power} %";
-                    horizontal-alignment: right;
-                    vertical-alignment: center;
-                }
-            }
-            AreaChart {
-                property <ChartData> data: App.setup-chart(root.setup.points, plot.width / 1px, plot.height / 1px);
-                label: root.setup.fan.pump ? @tr("Pump curve by source temperature") : @tr("Fan curve: controller output over the temperature of the source");
-                area: self.data.area;
-                line: self.data.line;
-                made-width: self.data.width;
-                made-height: self.data.height;
-            }
-            if root.reading.present && root.reading.source != 4 && root.setup.low < root.setup.high
-                && root.reading.value >= root.setup.low && root.reading.value <= root.setup.high: Rectangle {
-                x: (root.reading.value - root.setup.low) * parent.width / (root.setup.high - root.setup.low) - self.width / 2;
-                width: 2px;
-                background: Theme.text;
-                Rectangle {
-                    x: (parent.width - self.width) / 2;
-                    y: -3px;
-                    width: 8px;
-                    height: 8px;
-                    background: Theme.text;
-                    border-radius: 4px;
-                }
-            }
-            for point[i] in root.setup.points: Rectangle {
-                property <bool> chosen: root.editing && root.selected == i;
-                visible: point.y >= 0 && point.y <= 1;
-                x: point.x * parent.width - self.width / 2;
-                y: point.y * parent.height - self.height / 2;
-                width: self.chosen ? 12px : 7px;
-                height: self.width;
-                border-radius: self.width / 2;
-                background: self.chosen ? Theme.line2 : Theme.accent-line;
-            }
-            if root.editing: TouchArea {
-                pointer-event(event) => {
-                    if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
-                        root.left-edge = root.setup.low;
-                        root.right-edge = root.setup.high;
-                        root.selected = App.nearest-setup-point(root.setup.points, self.mouse-x / self.width, self.mouse-y / self.height);
-                    }
-                }
-                moved => {
-                    if self.pressed {
-                        let x = Math.round(root.left-edge + (root.right-edge - root.left-edge) * Math.clamp(self.mouse-x / self.width, 0, 1));
-                        let y = Math.round(10000 * (1 - Math.clamp(self.mouse-y / self.height, 0, 1)));
-                        let low = root.selected == 0 ? -5000 : root.setup.temperatures[root.selected - 1] + 1;
-                        let high = root.selected == 15 ? 15000 : root.setup.temperatures[root.selected + 1] - 1;
-                        if low <= high {
-                            root.edited("curve\{root.selected + 1}.temperature", Math.clamp(x, low, high));
-                        }
-                        root.edited("curve\{root.selected + 1}.power", y);
-                    }
-                }
-            }
-            Text {
-                y: parent.height + 6px;
-                width: parent.width;
-                color: Theme.text-dim;
-                text: @tr("Temperature in {}", Units.temperature-unit);
-                horizontal-alignment: center;
-                overflow: elide;
-            }
-            for limit[i] in [root.setup.low, root.setup.high]: Text {
-                visible: root.setup.low < root.setup.high && parent.width > 215px;
-                y: parent.height + 6px;
-                width: parent.width;
-                text: (Units.temperature(limit) / 100).to-fixed(2);
-                color: Theme.text-dim;
-                horizontal-alignment: i == 0 ? left : right;
-            }
-        }
-    }
-    for offset in [0, 8]: VerticalLayout {
-        width: 134px;
-        for n in [0, 1, 2, 3, 4, 5, 6, 7]: HorizontalLayout {
-            Label {
-                width: 70px;
-                text: "\{(Units.temperature(root.setup.temperatures[n + offset]) / 100).to-fixed(2)} \{Units.temperature-unit}";
-                horizontal-alignment: right;
-            }
-            Label {
-                width: 64px;
-                text: "\{(root.setup.powers[n + offset] / 100).to-fixed(2)} %";
-                horizontal-alignment: right;
-            }
-        }
-    }
-}
-
 component Confirmation inherits VerticalLayout {
     property <bool> aquabus: App.other-view == DeviceView.aquabus;
     property <FlowAddress> review;
@@ -294,67 +174,21 @@ component Confirmation inherits VerticalLayout {
         on: root.checked;
         toggled(on) => { root.checked = on; }
     }
-    HorizontalLayout {
-        alignment: end;
-        spacing: 8px;
-        Button {
-            text: @tr("Back to Editing");
-            clicked => { root.back(); }
-        }
-        Button {
-            text: @tr("Apply and Save");
-            enabled: root.aquabus ? App.can-edit-quadro-aquabus && root.review == App.quadro-address : !root.check-outputs || root.checked;
-            clicked => {
-                if root.aquabus { App.apply-quadro-address(root.review); }
-                else { App.apply-setup(App.low-setup && root.checked); }
-            }
+    ConfirmationActions {
+        back-label: @tr("Back to Editing");
+        action-key: "\{App.setup-session}:\{App.setup-review}";
+        allowed: root.aquabus ? App.can-edit-quadro-aquabus && root.review == App.quadro-address : !root.check-outputs || root.checked;
+        back => { root.back(); }
+        confirm => {
+            if root.aquabus { App.apply-quadro-address(root.review); }
+            else { App.apply-setup(App.low-setup && root.checked); }
         }
     }
-}
-
-export component FanValue inherits HorizontalLayout {
-    callback changed-value(string, int);
-    in property <int> session;
-    in property <string> label;
-    in property <string> key;
-    in property <int> value;
-    in property <string> unit: "%";
-    in property <bool> temperature;
-    in property <int> decimals: 2;
-    in property <int> maximum: 10000;
-    in property <int> slot;
-    spacing: 6px;
-    alignment: start;
-    Label { text: root.label; }
-    NumberField {
-        width: 82px;
-        scope: root.session + root.slot;
-        label: root.label;
-        unit: root.temperature ? Units.temperature-unit : root.unit;
-        refuse-outside: true;
-        value: root.temperature ? Units.temperature(root.value) : root.value;
-        scale: root.decimals == 0 ? 1 : root.decimals == 1 ? 10 : 100;
-        decimals: root.decimals;
-        minimum: root.temperature ? Units.temperature(-5000) : 0;
-        maximum: root.temperature ? Units.temperature(15000) : root.maximum;
-        edited(value) => {
-            root.changed-value(root.key, root.temperature ? Units.celsius(value) : value);
-        }
-    }
-    Label { text: root.temperature ? Units.temperature-unit : root.unit; }
 }
 
 component Field inherits FanValue {
     session: App.setup-session * 100 + App.other-fan * 20;
     changed-value(field, value) => { App.edit-setup(App.other-fan, field, value); }
-}
-
-component ControllerInput inherits Field {
-    in property <InputSpec> spec;
-    key: root.spec.key;
-    unit: root.spec.unit;
-    maximum: root.spec.high;
-    decimals: root.spec.decimals;
 }
 
 component AutoCurve inherits VerticalLayout {
@@ -517,6 +351,7 @@ component Editor inherits Panel {
     property <SpeedDisplay> speed-scale: App.other-fans[App.other-fan].speed-scale;
     property <FanConfig> fan: root.setup.fan;
     property <int> point;
+    property <int> session: App.setup-session * 100 + App.other-fan * 20;
     property <bool> automatic;
     changed mode => { root.automatic = false; }
     property <int> mode: root.fan.mode;
@@ -545,15 +380,12 @@ component Editor inherits Panel {
             choice: root.fan.source == 65535 ? 21 : root.fan.source;
             chosen(index) => { App.edit-setup(App.other-fan, "source", index == 21 ? 65535 : index); }
         }
-        if root.mode == 0: ControllerInput { label: @tr("Output power"); spec: Editors.quadro-power; value: root.fan.power; }
-        if root.mode == 0: Slider {
+        if root.mode == 0: Field { label: @tr("Output power"); spec: Editors.quadro-power; value: root.fan.power; }
+        if root.mode == 0: PowerSlider {
             width: 170px;
-            label: @tr("Output power");
-            maximum: 10000;
-            step: 100;
+            spec: Editors.quadro-power;
             value: root.fan.power;
-            value-text: "\{(self.value / 100).to-fixed(2)} %";
-            edited(value) => { App.edit-setup(App.other-fan, "power", value); }
+            edited(value) => { App.edit-setup(App.other-fan, self.spec.key, value); }
         }
     }
     if App.other-fan < App.fan-inputs.length && App.fan-inputs[App.other-fan].source >= 0: InputStatus { }
@@ -561,15 +393,17 @@ component Editor inherits Panel {
         spacing: 20px;
         alignment: start;
         Field { label: @tr("Target"); key: "target-temperature"; value: root.fan.target; temperature: true; }
-        ControllerInput { label: @tr("Hysteresis"); spec: Editors.quadro-hysteresis; value: root.fan.hysteresis; }
-        ControllerInput { label: @tr("Reset time"); spec: Editors.quadro-reset-time; value: root.fan.reset-time; }
+        Field { label: @tr("Hysteresis"); spec: Editors.quadro-hysteresis; value: root.fan.hysteresis; }
+        Field { label: @tr("Reset time"); spec: Editors.quadro-reset-time; value: root.fan.reset-time; }
     }
-    if root.mode == 1: HorizontalLayout {
-        spacing: 20px;
-        alignment: start;
-        ControllerInput { label: @tr("P"); spec: Editors.quadro-p; value: root.fan.p; }
-        ControllerInput { label: @tr("I"); spec: Editors.quadro-i; value: root.fan.i; }
-        ControllerInput { label: @tr("D"); spec: Editors.quadro-d; value: root.fan.d; }
+    if root.mode == 1: PidGains {
+        session: root.session;
+        fan: root.fan;
+        short-labels: true;
+        p: Editors.quadro-p;
+        i: Editors.quadro-i;
+        d: Editors.quadro-d;
+        edited(field, value) => { App.edit-setup(App.other-fan, field, value); }
     }
     if root.mode == 2: Curve {
         setup: root.setup;
@@ -579,31 +413,26 @@ component Editor inherits Panel {
         edited(field, value) => { App.edit-setup(App.other-fan, field, value); }
     }
     if root.mode == 2: AutoCurve { setup: root.setup; open <=> root.automatic; }
-    if root.mode == 2 && !root.automatic: HorizontalLayout {
+    if root.mode == 2 && !root.automatic: CurvePointEditor {
+        session: root.session;
         spacing: 14px;
-        alignment: start;
-        Label { text: @tr("Point"); }
-        NumberField {
-            label: @tr("Point");
-            value: root.point + 1;
-            minimum: 1;
-            maximum: 16;
-            edited(value) => { root.point = value - 1; }
-        }
-        Field { label: @tr("Temperature"); key: "curve\{root.point + 1}.temperature"; value: root.setup.temperatures[root.point]; temperature: true; slot: root.point; }
-        Field { label: @tr("Output"); key: "curve\{root.point + 1}.power"; value: root.setup.powers[root.point]; slot: root.point; }
+        setup: root.setup;
+        point <=> root.point;
+        edited(field, value) => { App.edit-setup(App.other-fan, field, value); }
     }
     if root.mode == 2 && !root.automatic: Field { label: @tr("Startup temperature"); key: "startup-temperature"; value: root.fan.startup; temperature: true; }
     if root.mode == 2 && root.automatic: Label {
         text: @tr("Startup temperature: {0} {1}", (Units.temperature(root.fan.startup) / 100).to-fixed(2), Units.temperature-unit);
     }
     if App.setup-error != "" && App.setup-review == "": Label { color: Theme.warning; text: App.setup-error; }
-    HorizontalLayout {
+    PowerLimits {
+        session: root.session;
+        fan: root.fan;
         spacing: 22px;
-        alignment: start;
-        ControllerInput { label: @tr("Minimum"); spec: Editors.quadro-min-power; value: root.fan.min-power; }
-        ControllerInput { label: @tr("Maximum"); spec: Editors.quadro-max-power; value: root.fan.max-power; }
-        ControllerInput { label: @tr("Fallback"); spec: Editors.quadro-fallback; value: root.fan.fallback; }
+        minimum: Editors.quadro-min-power;
+        maximum: Editors.quadro-max-power;
+        fallback: Editors.quadro-fallback;
+        edited(field, value) => { App.edit-setup(App.other-fan, field, value); }
     }
     HorizontalLayout {
         spacing: 22px;
@@ -618,12 +447,16 @@ component Editor inherits Panel {
             on: root.fan.start-boost;
             toggled(on) => { App.edit-setup(App.other-fan, "start-boost", on ? 1 : 0); }
         }
-        if !root.speed-scale.automatic: Field { label: @tr("Chart maximum"); key: "chart-maximum-speed"; value: root.fan.chart-max; maximum: 65535; decimals: 0; unit: @tr("rpm"); }
+        if !root.speed-scale.automatic: Field {
+            label: @tr("Chart maximum");
+            spec: { key: "chart-maximum-speed", unit: @tr("rpm"), low: 0, high: 65535, scale: 1, decimals: 0, step: 1 };
+            value: root.fan.chart-max;
+        }
     }
     if root.speed-scale.key != "": SpeedScaleRow { scale: root.speed-scale; }
 }
 
-export component QuadroSetup inherits VerticalLayout {
+export component QuadroSetup inherits ReviewWorkflow {
     property <bool> aquabus: App.other-view == DeviceView.aquabus;
     property <bool> address-known: App.quadro-address.from == 28 || App.quadro-address.from == 29;
     property <bool> fans: App.other-view == DeviceView.fans;
@@ -633,17 +466,22 @@ export component QuadroSetup inherits VerticalLayout {
     property <int> name-group;
     property <FanSetup> setup: App.fan-setups[App.other-fan];
     property <FanConfig> fan: root.setup.fan;
-    property <string> approved;
-    property <int> approved-session;
-    property <bool> reviewing: App.setup-review != "" && root.approved == App.setup-review && root.approved-session == App.setup-session;
+    changes: App.setup-review;
+    review-session: App.setup-session;
     property <bool> editing: App.can-edit-setup && !root.reviewing && !App.saving-setup;
     property <bool> waiting: (root.names ? App.channel-names.length == 0 : App.fan-setups.length == 0) && App.setup-problem == "";
     spacing: Theme.panel-gap;
     Panel {
         title: root.aquabus ? @tr("Aquabus Address") : root.names ? @tr("Channel Names") : root.fans ? @tr("Fan Settings") : root.sensors ? @tr("Sensor Settings") : root.lighting ? @tr("RGBpx Lighting") : @tr("Backup and Restore");
         if !root.fans && !root.waiting && App.setup-problem == "": Label { text: App.setup-device; font-weight: 600; }
-        HorizontalLayout {
+        RecoveryRow {
             spacing: 12px;
+            session: App.setup-session;
+            previous: App.can-restore-setup && App.setup-comparison == "" && !root.dirty && !App.saving-setup;
+            can-read: App.can-read-setup && !root.dirty && !App.saving-setup;
+            reading: root.waiting;
+            restore => { App.restore-setup(true); }
+            read-again => { App.read-setup(); }
             Label {
                 horizontal-stretch: 1;
                 text: !App.can-read-setup ? @tr("Update the Coldplate service to read QUADRO settings.") :
@@ -665,15 +503,6 @@ export component QuadroSetup inherits VerticalLayout {
                     root.fans ? @tr("Select a fan to edit it. Review changes before saving.") :
                     root.sensors ? @tr("Calibration changes can affect fans. Review the affected outputs before saving.") :
                     @tr("Read again after changes elsewhere. A backup contains the last settings read and the device serial number.");
-            }
-            if App.can-restore-setup && App.setup-comparison == "" && App.setup-review == "" && !App.saving-setup: Button {
-                text: @tr("Restore Previous");
-                clicked => { App.restore-setup(true); }
-            }
-            if App.can-read-setup && App.setup-review == "" && !App.saving-setup: Button {
-                text: @tr("Read Again");
-                enabled: !root.waiting;
-                clicked => { App.read-setup(); }
             }
         }
         if root.aquabus && App.fan-setups.length > 0: VerticalLayout {
@@ -779,7 +608,7 @@ export component QuadroSetup inherits VerticalLayout {
             text: @tr("This output follows the controller of fan {}.", root.fan.mode - 2);
         }
     }
-    if App.setup-review != "" && !App.saving-setup: Panel {
+    if root.dirty && !App.saving-setup: Panel {
         title: root.reviewing ? @tr("Confirm Changes") : @tr("Pending Changes");
         Label { text: App.setup-device; font-weight: 600; }
         Label { text: App.setup-review; }
@@ -794,23 +623,13 @@ export component QuadroSetup inherits VerticalLayout {
         }
         if App.setup-error != "": Label { color: Theme.warning; text: App.setup-error; }
         if root.reviewing: Confirmation {
-            back => { root.approved = ""; }
+            back => { root.leave-review(); }
         }
-        if !root.reviewing: HorizontalLayout {
-            alignment: end;
-            spacing: 8px;
-            Button {
-                text: @tr("Discard");
-                clicked => { App.restore-setup(false); }
-            }
-            Button {
-                text: @tr("Review Changes");
-                enabled: App.setup-error == "";
-                clicked => {
-                    root.approved-session = App.setup-session;
-                    root.approved = App.setup-review;
-                }
-            }
+        if !root.reviewing: ReviewActions {
+            allowed: App.setup-error == "";
+            action-key: "\{root.review-session}:\{root.changes}";
+            back => { App.restore-setup(false); }
+            confirm => { root.begin-review(); }
         }
     }
     if App.other-view != DeviceView.details && !root.aquabus && !root.lighting && App.fan-setups.length > 0: Label {

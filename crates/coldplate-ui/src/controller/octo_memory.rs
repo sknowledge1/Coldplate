@@ -10,6 +10,7 @@ use crate::Octo;
 pub(super) struct OctoMemory {
     understood: bool,
     switch_open: bool,
+    separate: bool,
     choice: Option<OctoChoice>,
     asking: Option<Asking>,
     sent: bool,
@@ -31,6 +32,7 @@ impl OctoMemory {
         Self {
             understood: false,
             switch_open: false,
+            separate: false,
             choice: None,
             asking: None,
             sent: false,
@@ -49,6 +51,7 @@ fn stale_text() -> String {
 impl Controller {
     pub(super) fn octo_memory_understood(&mut self, protocol: u32) {
         self.octo_memory.understood = protocol >= coldplate_ipc::OCTO_MEMORY_SINCE;
+        self.octo_memory.separate = protocol >= coldplate_ipc::OCTO_INSTANCE_SINCE;
         self.octo_memory.switch_open = protocol >= coldplate_ipc::OCTO_OPEN_SWITCH_SINCE;
         if !self.octo_memory.understood {
             self.octo_memory.choice = None;
@@ -166,6 +169,13 @@ impl Controller {
         );
         octo.set_must_choose(absent && choice.is_some_and(|choice| choice.needs_choice));
         octo.set_octo_offer_sent(memory.sent);
+        octo.set_can_open_separately(self.can_open_separately());
+        octo.set_running_separately(
+            choice
+                .map(|choice| choice.separate.join(", "))
+                .unwrap_or_default()
+                .into(),
+        );
         let asking = memory.asking.as_ref();
         octo.set_choosing(asking.map_or("", |asking| asking.serial.as_str()).into());
         let instead_of = asking
@@ -196,6 +206,46 @@ impl Controller {
             &memory.offers,
             offers.into_iter().map(SharedString::from).collect(),
         );
+    }
+
+    fn can_open_separately(&self) -> bool {
+        self.octo_memory.separate
+            && self.octo_memory.choice.as_ref().is_some_and(|choice| {
+                !choice.fixed
+                    && !choice.needs_choice
+                    && !choice.unsaved
+                    && choice.selected.is_some()
+            })
+    }
+
+    pub(super) fn open_octo(&mut self, serial: &str) {
+        if !self.can_open_separately()
+            || self.octo_memory.sent
+            || !self.octo_offers().iter().any(|offer| offer == serial)
+        {
+            self.problem(&stale_text());
+            return;
+        }
+        let launched = std::env::current_exe().and_then(|exe| {
+            let mut command = std::process::Command::new(exe);
+            if self.demo_telemetry.is_some() {
+                command.arg("--demo");
+            }
+            command
+                .args(["--octo-instance", serial, "--page", "fans"])
+                .spawn()
+        });
+        match launched {
+            Ok(mut child) => {
+                std::thread::spawn(move || {
+                    let _ = child.wait();
+                });
+            }
+            Err(error) => self.problem(&coldplate_ipc::i18n::trf(
+                "Cannot open the other OCTO window: {0}",
+                &[&error],
+            )),
+        }
     }
 
     pub(super) fn ask_octo_choice(&mut self, serial: &str) {

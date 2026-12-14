@@ -1,6 +1,6 @@
 use std::fs;
 use std::path::Path;
-use std::sync::{Arc, Weak};
+use std::sync::Weak;
 use std::thread;
 use std::time::Duration;
 
@@ -14,7 +14,7 @@ use coldplate_proto::d5next::{
 };
 
 use crate::readings::{Slot, Source, SpeedInput};
-use crate::reviews::{Requests, Review};
+use crate::reviews::{Operation, Requests};
 use crate::usb_readings::{self, InputReport, Report};
 
 impl Report for Status {
@@ -211,6 +211,7 @@ fn changed() -> String {
     tr("The D5 NEXT changed or disconnected. Read its settings again.")
 }
 
+#[derive(Clone)]
 enum Failure {
     Refused(String),
     Unconfirmed(String),
@@ -225,10 +226,13 @@ impl From<String> for Failure {
 #[derive(Default)]
 pub(crate) struct SettingsWorker {
     requests: Requests<Snapshot, Failure>,
-    awake: Arc<()>,
 }
 
 impl SettingsWorker {
+    pub fn look(&mut self, nodes: &[Found]) {
+        self.requests.look::<Status>(nodes);
+    }
+
     pub fn start(
         &mut self,
         client: u64,
@@ -237,29 +241,26 @@ impl SettingsWorker {
         edit: Option<Edit>,
         folder: &Path,
     ) -> Result<(), String> {
-        if self.requests.busy(&serial) {
-            return Err(tr(
-                "This D5 NEXT is busy. Wait for it to finish and read it again.",
-            ));
-        }
         let found = D5Next::selected(Some(&serial))?;
-        let review = self.requests.reviews.remove(&(client, serial.clone()));
+        let Some(mut request) = self.requests.request(
+            client,
+            found,
+            query,
+            Operation::settings(edit.is_some()),
+            || tr("This D5 NEXT is busy. Wait for it to finish and read it again."),
+        )?
+        else {
+            return Ok(());
+        };
         let write = if let Some(edit) = edit {
-            let (_, old) = review
-                .filter(|(read, old)| *read == edit.read() && old.found == found)
-                .ok_or_else(changed)?;
-            edit.apply(&old.snapshot)?;
-            self.requests.reviews.retain(|(_, s), _| *s != serial);
-            Some((old.snapshot, edit))
+            let (_, old) = request.review(edit.read()).ok_or_else(changed)?;
+            edit.apply(&old)?;
+            Some((old, edit))
         } else {
             None
         };
-        let awake = Arc::downgrade(&self.awake);
         let folder = folder.to_owned();
-        self.requests
-            .start(client, serial, query, write.is_some(), move || {
-                run(found, awake, &folder, write)
-            })
+        request.spawn(move |found, awake| run(found, awake, &folder, write))
     }
 
     pub fn answers(&mut self) -> Vec<(u64, Event)> {
@@ -285,8 +286,7 @@ impl SettingsWorker {
     }
 
     pub fn invalidate(&mut self) {
-        self.awake = Arc::new(());
-        self.requests.reviews.clear();
+        self.requests.invalidate();
     }
 
     pub fn finish(&mut self) {
@@ -474,7 +474,7 @@ fn run(
     awake: Weak<()>,
     folder: &Path,
     write: Option<(Snapshot, Edit)>,
-) -> Result<Review<Snapshot>, Failure> {
+) -> Result<Snapshot, Failure> {
     let node = found
         .node
         .as_ref()
@@ -571,7 +571,7 @@ fn run(
     };
     let mut snapshot = Snapshot::new(&status, &current);
     recall(&dir, &current, &mut snapshot);
-    Ok(Review { found, snapshot })
+    Ok(snapshot)
 }
 
 #[cfg(test)]

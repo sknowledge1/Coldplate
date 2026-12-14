@@ -1,0 +1,75 @@
+import { Button } from "widgets.slint";
+
+export component ReviewWorkflow inherits VerticalLayout {
+    in property <string> changes;
+    in property <int> review-session;
+    private property <string> approved;
+    private property <int> approved-session;
+    out property <bool> dirty: root.changes != "";
+    out property <bool> reviewing: root.dirty && root.changes == root.approved
+        && root.review-session == root.approved-session;
+
+    public function begin-review() {
+        root.approved-session = root.review-session;
+        root.approved = root.changes;
+    }
+
+    public function leave-review() {
+        root.approved = "";
+    }
+
+    changed reviewing => {
+        if !root.reviewing { root.leave-review(); }
+    }
+}
+
+export component ConfirmationActions inherits HorizontalLayout {
+    in property <string> back-label: @tr("Cancel");
+    in property <string> accept-label: @tr("Apply and Save");
+    in property <bool> focus-back;
+    in property <bool> allowed;
+    in property <string> action-key;
+    callback back();
+    callback confirm();
+    alignment: end;
+    spacing: 8px;
+    Button {
+        text: root.back-label;
+        action-key: root.action-key;
+        init => { if root.focus-back { self.show-focus(); } }
+        clicked => { root.back(); }
+    }
+    Button {
+        text: root.accept-label;
+        enabled: root.allowed;
+        action-key: root.action-key;
+        clicked => { root.confirm(); }
+    }
+}
+
+export component ReviewActions inherits ConfirmationActions {
+    back-label: @tr("Discard");
+    accept-label: @tr("Review Changes");
+}
+
+export component RecoveryRow inherits HorizontalLayout {
+    in property <bool> previous;
+    in property <bool> can-read;
+    in property <bool> reading;
+    in property <int> session;
+    callback restore();
+    callback read-again();
+    spacing: 10px;
+    @children
+    if root.previous: Button {
+        text: @tr("Restore Previous");
+        action-key: "\{root.session}";
+        clicked => { root.restore(); }
+    }
+    if root.can-read: Button {
+        text: @tr("Read Again");
+        enabled: !root.reading;
+        action-key: "\{root.session}";
+        clicked => { root.read-again(); }
+    }
+}

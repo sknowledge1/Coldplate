@@ -54,6 +54,8 @@ const APP_ID: &str = "io.github.sknowledge1.Coldplate";
 struct Cli {
     #[arg(long, help = "Show sample data instead of a device")]
     demo: bool,
+    #[arg(long, hide = true, value_parser = parse_instance, conflicts_with_all = ["collect", "service", "login", "hotkey", "switch_profile", "bench", "desktop", "demo_octo_replacement", "demo_second_octo"])]
+    octo_instance: Option<String>,
     #[arg(
         long,
         conflicts_with_all = ["service", "login", "hotkey", "switch_profile", "bench", "desktop", "import_page", "import_sensor", "import_backup", "page"],
@@ -732,6 +734,12 @@ fn run_service() -> std::io::Error {
         .exec()
 }
 
+fn parse_instance(serial: &str) -> Result<String, String> {
+    coldplate_proto::octo::valid_serial(serial)
+        .then(|| serial.to_owned())
+        .ok_or_else(|| tr("Check the OCTO serial number."))
+}
+
 fn main() -> Result<(), slint::PlatformError> {
     let token = activation::from_environment();
     let cli = Cli::parse();
@@ -848,7 +856,15 @@ fn main() -> Result<(), slint::PlatformError> {
 
     let demo = cli.demo || cli.bench.is_some();
     let attended = cli.bench.is_none() && cli.snapshot.is_none() && cli.desktop.is_none();
-    let listen_at = instance::path().filter(|_| attended && !demo);
+    let separate = cli.octo_instance.as_deref();
+    let listen_at = instance::path()
+        .filter(|_| attended && !demo)
+        .map(|mut path| {
+            if let Some(serial) = separate {
+                path.set_file_name(format!("window-{serial}.sock"));
+            }
+            path
+        });
     if let Some(path) = &listen_at
         && instance::raise_other(path, token.as_deref())
     {
@@ -891,7 +907,13 @@ fn main() -> Result<(), slint::PlatformError> {
             std::process::exit(1);
         }
     }
+    if let Some(serial) = separate {
+        start.folders = start
+            .folders
+            .and_then(|folders| folders.octo_instance(serial));
+    }
     window.global::<App>().set_demo(demo);
+    window.global::<App>().set_separate_octo(separate.is_some());
     let controller = Controller::install(
         &window,
         start
@@ -963,11 +985,17 @@ fn main() -> Result<(), slint::PlatformError> {
                 water: cli.demo_water,
                 octo_replacement: cli.demo_octo_replacement,
                 second_octo: cli.demo_second_octo,
+                separate: separate.is_some(),
                 aquaero: cli.demo_aquaero,
                 quadros: cli.demo_quadros.unwrap_or(1),
             },
         ));
         controller.borrow_mut().set_backend(backend);
+        None
+    } else if let Some(serial) = separate {
+        controller
+            .borrow_mut()
+            .set_backend(Box::new(client::for_octo(deliverer(), serial.to_owned())));
         None
     } else if attended {
         Some(choice::install(&window, &controller, &start))
@@ -1038,7 +1066,12 @@ fn main() -> Result<(), slint::PlatformError> {
         if let Some(told) = &start.told {
             controller.borrow().note(told);
         }
-        if !demo && start.folders.is_some() && !choice::held_back() && package::may_take() {
+        if !demo
+            && separate.is_none()
+            && start.folders.is_some()
+            && !choice::held_back()
+            && package::may_take()
+        {
             controller.borrow_mut().follow_login();
         }
     }

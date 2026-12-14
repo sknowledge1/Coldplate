@@ -1,21 +1,15 @@
-import { Editors, InputSpec } from "controller-editors.slint";
+import { ControllerInput, PidGains, PowerSlider } from "controller-controls.slint";
+import { SensorPicker } from "controller-source.slint";
+import { Editors } from "controller-editors.slint";
 import { SpeedScaleRow } from "speed-scale.slint";
 import { Theme } from "theme.slint";
-import { Icon, Icons } from "icons.slint";
-import { Expander, Panel, FanTile, ValueBar, ModeTile, NumberField, TextField, Toggle, Slider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, ListKeys, FocusRing, SelectableText } from "widgets.slint";
+import { Icons } from "icons.slint";
+import { Expander, Panel, FanTile, ValueBar, ModeTile, NumberField, TextField, Toggle, Slider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
 import { Octo, FanConfig, FanLive } from "state.slint";
 import { Picker, PropList } from "props.slint";
 import { ValueTree } from "value-tree.slint";
 
-component ControllerInput inherits NumberField {
-    in property <InputSpec> spec;
-    minimum: root.spec.low;
-    maximum: root.spec.high;
-    unit: root.spec.unit;
-    scale: root.spec.scale;
-    decimals: root.spec.decimals;
-    step: root.spec.step;
-    refuse-outside: true;
+component OctoInput inherits ControllerInput {
     edited(value) => { Octo.set-fan(root.scope, root.spec.key, value); }
 }
 
@@ -30,157 +24,17 @@ component Label inherits SelectableText {
     vertical-alignment: center;
 }
 
-component SourcePicker inherits Rectangle {
+component SourcePicker inherits SensorPicker {
     in property <int> fan;
-    in property <string> name;
-    in property <string> value;
-    in property <bool> empty;
     in property <int> current: -1;
-    property <int> cursor: -1;
-
-    height: 33px;
-    width: row.preferred-width + 20px;
-    border-radius: 8px;
-    border-width: root.empty ? 2px : 1px;
-    border-color: root.empty ? Theme.alarm-now : touch.has-hover ? Theme.text-dim : Theme.field-border;
-    forward-focus: keys;
-    accessible-role: combobox;
-    accessible-label: @tr("Controller source");
-    accessible-value: root.value == "" ? root.name : root.name + ", " + root.value;
+    label: @tr("Controller source");
     // i18n: read out for a fan's controller source that is shown with a red frame
     accessible-description: root.empty ? @tr("No value comes from this source.") : "";
-    accessible-expandable: true;
-    accessible-expanded: popup.is-open;
-    accessible-action-expand => {
-        popup.show();
-    }
-    accessible-action-default => {
-        popup.show();
-    }
-
-    row := HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 6px;
-        spacing: 14px;
-        if root.empty: Icon {
-            width: 18px;
-            icon: Icons.warning-outline;
-            colour: Theme.alarm-now;
-        }
-        Text {
-            text: root.name;
-            font-size: 14px;
-            color: Theme.text;
-            vertical-alignment: center;
-            accessible-role: none;
-        }
-
-        Text {
-            text: root.value;
-            font-size: 14px;
-            color: Theme.text;
-            vertical-alignment: center;
-            accessible-role: none;
-        }
-
-        Icon {
-            width: 24px;
-            icon: Icons.plus-circle;
-        }
-    }
-
-    touch := TouchArea {
-        clicked => {
-            popup.show();
-        }
-    }
-
-    keys := KeyFocus {
-        ring-radius: 8px;
-        activate => {
-            popup.show();
-        }
-    }
-
-    popup := PopupWindow {
-        x: 0px;
-        y: root.height + 3px;
-        width: 340px;
-        height: Math.min(424px, Octo.sources.length * 26px + 2px);
-        forward-focus: source-keys;
-
-        Rectangle {
-            background: Theme.popup;
-            border-width: 1px;
-            border-color: Theme.field-border;
-            accessible-role: list;
-            accessible-label: @tr("Controller source");
-            accessible-delegate-focus: Math.max(0, root.cursor);
-            source-flick := Flickable {
-                x: 1px;
-                y: 1px;
-                width: parent.width - 2px;
-                height: parent.height - 2px;
-                content-height: Octo.sources.length * 26px;
-                for choice[index] in Octo.sources: source-choice := Rectangle {
-                    property <bool> lit: choice-touch.has-hover || index == root.cursor;
-                    y: index * 26px;
-                    height: 26px;
-                    background: self.lit ? Theme.selection : transparent;
-                    accessible-role: list-item;
-                    accessible-label: choice.value == "" ? choice.name : choice.name + ", " + choice.value;
-                    accessible-item-selectable: true;
-                    accessible-item-selected: choice.raw == root.current;
-                    accessible-action-default => {
-                        Octo.set-fan(root.fan, "source", choice.raw);
-                        popup.close();
-                    }
-                    Text {
-                        x: 10px;
-                        height: parent.height;
-                        text: choice.name;
-                        font-size: 12px;
-                        color: source-choice.lit ? Theme.selection-text : Theme.text;
-                        vertical-alignment: center;
-                        accessible-role: none;
-                    }
-
-                    Text {
-                        width: parent.width - 10px;
-                        height: parent.height;
-                        text: choice.value;
-                        font-size: 12px;
-                        color: source-choice.lit ? Theme.selection-text : Theme.text;
-                        horizontal-alignment: right;
-                        vertical-alignment: center;
-                        accessible-role: none;
-                    }
-
-                    choice-touch := TouchArea {
-                        clicked => {
-                            Octo.set-fan(root.fan, "source", choice.raw);
-                        }
-                    }
-                }
-            }
-
-            source-keys := ListKeys {
-                count: Octo.sources.length;
-                cursor <=> root.cursor;
-                escapes: true;
-                row-height: 26px;
-                view-height: source-flick.height;
-                viewport-y <=> source-flick.content-y;
-                chosen(index) => {
-                    Octo.set-fan(root.fan, "source", Octo.sources[index].raw);
-                    popup.close();
-                }
-                escape => {
-                    popup.close();
-                }
-            }
-        }
-    }
+    count: Octo.sources.length;
+    name-at(index) => { return Octo.sources[index].name; }
+    value-at(index) => { return Octo.sources[index].value; }
+    selected-at(index) => { return Octo.sources[index].raw == root.current; }
+    chosen(index) => { Octo.set-fan(root.fan, "source", Octo.sources[index].raw); }
 }
 
 component RangeSlider inherits Rectangle {
@@ -691,7 +545,7 @@ export component FansPage inherits Rectangle {
                     text: @tr("Output power");
                 }
 
-                power-field := ControllerInput {
+                power-field := OctoInput {
                     scope: root.index;
                     label: @tr("Output power");
                     spec: Editors.octo-power;
@@ -702,15 +556,10 @@ export component FansPage inherits Rectangle {
                     text: "%";
                 }
 
-                power-slider := Slider {
-                    label: @tr("Output power");
-                    value-text: "\{Math.round(root.fan.power / 100)} %";
+                power-slider := PowerSlider {
+                    spec: Editors.octo-power;
                     value: root.fan.power;
-                    maximum: 10000;
-                    step: 100;
-                    edited(value) => {
-                        Octo.set-fan(root.index, "power", value);
-                    }
+                    edited(value) => { Octo.set-fan(root.index, self.spec.key, value); }
                 }
             }
             if root.fan.mode == 1: VerticalLayout {
@@ -814,42 +663,14 @@ export component FansPage inherits Rectangle {
                     }
                 }
 
-                if root.user-defined || root.fan.speed-choice == 5: HorizontalLayout {
-                    alignment: start;
-                    spacing: 10px;
+                if root.user-defined || root.fan.speed-choice == 5: PidGains {
                     height: 25px;
-                    Label {
-                        text: @tr("Factor P");
-                    }
-
-                    factor-p := ControllerInput {
-                        scope: root.index;
-                        label: @tr("Factor P");
-                        spec: Editors.octo-p;
-                        value: root.fan.p;
-                    }
-
-                    Label {
-                        text: @tr("Factor I");
-                    }
-
-                    factor-i := ControllerInput {
-                        scope: root.index;
-                        label: @tr("Factor I");
-                        spec: Editors.octo-i;
-                        value: root.fan.i;
-                    }
-
-                    Label {
-                        text: @tr("Factor D");
-                    }
-
-                    factor-d := ControllerInput {
-                        scope: root.index;
-                        label: @tr("Factor D");
-                        spec: Editors.octo-d;
-                        value: root.fan.d;
-                    }
+                    fan: root.fan;
+                    session: root.index;
+                    p: Editors.octo-p;
+                    i: Editors.octo-i;
+                    d: Editors.octo-d;
+                    edited(field, value) => { Octo.set-fan(root.index, field, value); }
                 }
 
                 if root.user-defined || root.fan.speed-choice == 5: HorizontalLayout {
@@ -860,7 +681,7 @@ export component FansPage inherits Rectangle {
                         text: @tr("D reset time");
                     }
 
-                    reset-field := ControllerInput {
+                    reset-field := OctoInput {
                         scope: root.index;
                         label: @tr("D reset time");
                         spec: Editors.octo-reset-time;
@@ -876,7 +697,7 @@ export component FansPage inherits Rectangle {
                         text: @tr("Hysteresis, K");
                     }
 
-                    hysteresis-field := ControllerInput {
+                    hysteresis-field := OctoInput {
                         scope: root.index;
                         label: @tr("Hysteresis, K");
                         spec: Editors.octo-hysteresis;

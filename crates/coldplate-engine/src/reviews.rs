@@ -1,66 +1,262 @@
 use std::collections::BTreeMap;
+use std::collections::btree_map::{Entry, VacantEntry};
+use std::sync::{Arc, Weak};
 use std::thread::JoinHandle;
 
 use coldplate_device::hidraw::Found;
 use coldplate_ipc::Event;
 
-pub(crate) struct Review<T> {
-    pub found: Found,
-    pub snapshot: T,
+use crate::usb_readings::Report;
+
+pub(crate) struct Reviews<T, K = ()> {
+    connection: Arc<()>,
+    clients: BTreeMap<(u64, K), (u32, T)>,
 }
 
-struct Job<T, E> {
-    client: Option<u64>,
-    query: u32,
-    writing: bool,
-    worker: JoinHandle<Result<Review<T>, E>>,
-}
-
-pub(crate) struct Requests<T, E = String> {
-    jobs: BTreeMap<String, Job<T, E>>,
-    pub reviews: BTreeMap<(u64, String), (u32, Review<T>)>,
-}
-
-impl<T, E> Default for Requests<T, E> {
+impl<T, K> Default for Reviews<T, K> {
     fn default() -> Self {
         Self {
-            jobs: BTreeMap::new(),
-            reviews: BTreeMap::new(),
+            connection: Arc::default(),
+            clients: BTreeMap::new(),
         }
     }
 }
 
-impl<T: Clone + Send + 'static, E: Send + 'static> Requests<T, E> {
+impl<T, K: Ord> Reviews<T, K> {
+    pub fn connection(&self) -> Weak<()> {
+        Arc::downgrade(&self.connection)
+    }
+
+    pub fn remember(&mut self, client: u64, kind: K, query: u32, snapshot: T) {
+        self.clients.insert((client, kind), (query, snapshot));
+    }
+
+    pub fn take(&mut self, client: u64, kind: K) -> Option<(u32, T)> {
+        self.clients.remove(&(client, kind))
+    }
+
+    pub fn approved(&mut self, client: u64, kind: K, read: u32) -> Option<(u32, T)> {
+        self.take(client, kind).filter(|(query, _)| *query == read)
+    }
+
+    pub fn clear(&mut self) {
+        self.clients.clear();
+    }
+
+    pub fn left(&mut self, client: u64) {
+        self.clients.retain(|(id, _), _| *id != client);
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Operation {
+    Read,
+    ReadWithNames,
+    Write,
+}
+
+impl Operation {
+    pub fn settings(writing: bool) -> Self {
+        if writing { Self::Write } else { Self::Read }
+    }
+}
+
+struct Job<W> {
+    clients: BTreeMap<u64, u32>,
+    connection: Weak<()>,
+    operation: Operation,
+    worker: W,
+}
+
+pub(crate) struct Request<'a, T, W> {
+    entry: VacantEntry<'a, String, Job<W>>,
+    found: Found,
+    reviews: &'a mut Reviews<T>,
+    client: u64,
+    query: u32,
+    operation: Operation,
+}
+
+impl<T, W> Request<'_, T, W> {
+    pub fn review(&mut self, read: u32) -> Option<(u32, T)> {
+        self.reviews.approved(self.client, (), read)
+    }
+
+    pub fn start(
+        self,
+        start: impl FnOnce(Found, Weak<()>) -> Result<W, String>,
+    ) -> Result<(), String> {
+        let connection = self.reviews.connection();
+        let worker = start(self.found, connection.clone())?;
+        if self.operation == Operation::Write {
+            self.reviews.clear();
+        }
+        self.entry.insert(Job {
+            clients: BTreeMap::from([(self.client, self.query)]),
+            connection,
+            operation: self.operation,
+            worker,
+        });
+        Ok(())
+    }
+}
+
+impl<T: Send + 'static, E: Send + 'static> Request<'_, T, Thread<T, E>> {
+    pub fn spawn(
+        self,
+        work: impl FnOnce(Found, Weak<()>) -> Result<T, E> + Send + 'static,
+    ) -> Result<(), String> {
+        self.start(|found, connection| {
+            crate::threads::spawn("device settings", move || work(found, connection))
+                .map(Some)
+                .map_err(|error| crate::threads::problem(&error))
+        })
+    }
+}
+
+pub(crate) struct Devices<T, W> {
+    jobs: BTreeMap<String, Job<W>>,
+    devices: BTreeMap<String, (Found, Reviews<T>)>,
+}
+
+impl<T, W> Default for Devices<T, W> {
+    fn default() -> Self {
+        Self {
+            jobs: BTreeMap::new(),
+            devices: BTreeMap::new(),
+        }
+    }
+}
+
+impl<T, W> Devices<T, W> {
+    pub fn look<R: Report>(&mut self, nodes: &[Found]) {
+        self.retain(|found| R::select(nodes, &found.serial).ok() == Some(found));
+    }
+
+    pub fn retain(&mut self, mut connected: impl FnMut(&Found) -> bool) {
+        self.devices.retain(|_, (found, _)| connected(found));
+    }
+
+    pub fn invalidate(&mut self) {
+        self.devices.clear();
+    }
+
     pub fn busy(&self, serial: &str) -> bool {
         self.jobs.contains_key(serial)
     }
 
     pub fn writing(&self, serial: &str) -> bool {
-        self.jobs.get(serial).is_some_and(|job| job.writing)
+        self.jobs
+            .get(serial)
+            .is_some_and(|job| job.operation == Operation::Write)
     }
 
-    pub fn start(
+    pub fn forget(&mut self, client: u64, serial: &str) {
+        if let Some((_, reviews)) = self.devices.get_mut(serial) {
+            reviews.take(client, ());
+        }
+    }
+
+    pub fn request(
         &mut self,
         client: u64,
-        serial: String,
+        found: Found,
         query: u32,
-        writing: bool,
-        work: impl FnOnce() -> Result<Review<T>, E> + Send + 'static,
-    ) -> Result<(), String> {
-        let worker = crate::threads::spawn("device settings", work)
-            .map_err(|error| crate::threads::problem(&error))?;
-        self.jobs.insert(
-            serial,
-            Job {
-                client: Some(client),
-                query,
-                writing,
-                worker,
-            },
-        );
-        Ok(())
+        operation: Operation,
+        busy: impl FnOnce() -> String,
+    ) -> Result<Option<Request<'_, T, W>>, String> {
+        let serial = found.serial.clone();
+        let (seen, reviews) = self
+            .devices
+            .entry(serial.clone())
+            .or_insert_with(|| (found.clone(), Reviews::default()));
+        if *seen != found {
+            *seen = found.clone();
+            *reviews = Reviews::default();
+        }
+        let entry = match self.jobs.entry(serial) {
+            Entry::Occupied(mut entry) => {
+                let job = entry.get_mut();
+                if operation == Operation::Write
+                    || operation != job.operation
+                    || !job.connection.ptr_eq(&reviews.connection())
+                {
+                    return Err(busy());
+                }
+                reviews.take(client, ());
+                job.clients.insert(client, query);
+                return Ok(None);
+            }
+            Entry::Vacant(entry) => entry,
+        };
+        if operation != Operation::Write {
+            reviews.take(client, ());
+        }
+        Ok(Some(Request {
+            entry,
+            found,
+            reviews,
+            client,
+            query,
+            operation,
+        }))
     }
 
+    pub fn poll<R, E>(
+        &mut self,
+        mut poll: impl FnMut(&mut W, bool) -> Option<Result<R, E>>,
+        failed: impl Fn(bool) -> E,
+        mut answer: impl FnMut(&str, u64, u32, &Result<R, E>) -> Option<T>,
+    ) {
+        self.jobs.retain(|serial, job| {
+            let writing = job.operation == Operation::Write;
+            let Some(mut result) = poll(&mut job.worker, writing) else {
+                return true;
+            };
+            if writing && result.is_err() && job.connection.strong_count() != 0 {
+                self.devices.remove(serial);
+            }
+            let mut device = self
+                .devices
+                .get_mut(serial)
+                .filter(|(_, reviews)| job.connection.ptr_eq(&reviews.connection()));
+            if device.is_none() && result.is_ok() {
+                result = Err(failed(writing));
+            }
+            for (&client, &query) in &job.clients {
+                let snapshot = answer(serial, client, query, &result);
+                if let (Some((_, reviews)), Some(snapshot)) = (&mut device, snapshot) {
+                    reviews.remember(client, (), query, snapshot);
+                }
+            }
+            false
+        });
+    }
+
+    pub fn left(&mut self, client: u64) {
+        for (_, reviews) in self.devices.values_mut() {
+            reviews.left(client);
+        }
+        for (serial, job) in &mut self.jobs {
+            if job.clients.remove(&client).is_some() && job.operation == Operation::Write {
+                self.devices.remove(serial);
+            }
+        }
+    }
+
+    pub fn writes(&mut self) -> impl Iterator<Item = W> {
+        std::mem::take(&mut self.jobs)
+            .into_values()
+            .filter(|j| j.operation == Operation::Write)
+            .map(|job| job.worker)
+    }
+}
+
+type Thread<T, E> = Option<JoinHandle<Result<T, E>>>;
+
+pub(crate) type Requests<T, E = String> = Devices<T, Thread<T, E>>;
+
+impl<T: Clone + Send + 'static, E: Clone + Send + 'static> Requests<T, E> {
     pub fn answers(
         &mut self,
         answers: &mut Vec<(u64, Event)>,
@@ -79,49 +275,26 @@ impl<T: Clone + Send + 'static, E: Send + 'static> Requests<T, E> {
         unconfirmed: fn() -> E,
         keep_review: impl Fn(&T) -> bool,
     ) {
-        for (serial, job) in self.jobs.extract_if(.., |_, job| job.worker.is_finished()) {
-            let Some(client) = job.client else { continue };
-            let query = job.query;
-            let result = job
-                .worker
-                .join()
-                .unwrap_or_else(|_| {
-                    Err(if job.writing {
-                        unconfirmed()
-                    } else {
-                        changed()
-                    })
-                })
-                .map(|review| {
-                    if !keep_review(&review.snapshot) {
-                        return review.snapshot;
-                    }
-                    let answer = review.snapshot.clone();
-                    self.reviews
-                        .insert((client, serial.clone()), (query, review));
-                    answer
-                });
-            answers.push((client, event(serial, query, result)));
-        }
-    }
-
-    pub fn left(&mut self, client: u64) {
-        self.reviews.retain(|(id, _), _| *id != client);
-        for job in self
-            .jobs
-            .values_mut()
-            .filter(|job| job.client == Some(client))
-        {
-            job.client = None;
-        }
+        let failed = |writing| if writing { unconfirmed() } else { changed() };
+        self.poll(
+            |worker, writing| {
+                let worker = worker.take_if(|w| w.is_finished())?;
+                Some(worker.join().unwrap_or_else(|_| Err(failed(writing))))
+            },
+            failed,
+            |serial, client, query, result| {
+                answers.push((client, event(serial.to_owned(), query, result.clone())));
+                result.as_ref().ok().filter(|t| keep_review(t)).cloned()
+            },
+        );
     }
 
     pub fn finish(&mut self) {
-        for job in std::mem::take(&mut self.jobs)
-            .into_values()
-            .filter(|j| j.writing)
-        {
-            let _ = job.worker.join();
+        for worker in self.writes().flatten() {
+            let _ = worker.join();
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
