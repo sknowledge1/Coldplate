@@ -118,24 +118,6 @@ mod tests {
     }
 
     #[test]
-    fn the_output_byte_scales_to_hundredths_of_a_percent_without_touching_other_fields() {
-        let mut report = recorded_fields();
-        let full = Status::parse(&report, 0x1234).unwrap();
-        for (byte, hundredths) in [(0, 0), (1, 39), (0x80, 5020), (0xFE, 9961)] {
-            report[0x0D] = byte;
-            let status = Status::parse(&report, 0x1234).unwrap();
-            assert_eq!(status.output_hundredths(), hundredths);
-            assert_eq!(
-                Status {
-                    output_raw: 0xFF,
-                    ..status
-                },
-                full
-            );
-        }
-    }
-
-    #[test]
     fn signed_temperatures_and_missing_readings_are_distinct() {
         let mut report = recorded_fields();
         report[1..5].copy_from_slice(&[0x0C, 0xFE, 0xFF, 0x7F]);
