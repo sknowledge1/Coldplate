@@ -35,12 +35,12 @@ msgid "(other projects' work was done on firmware {0})"
 msgstr ""
 
 #. error printed by coldplatectl; {0} is the flow given, {1} the highest flow that can be sent
-#: crates/coldplatectl/src/leakshield.rs
+#: crates/coldplatectl/src/leakshield/feed.rs
 msgid "--flow {0} is out of range: 0 to {1} l/h"
 msgstr ""
 
 #. error printed by coldplatectl; {0} is the speed given, {1} the lowest speed sent without --force; --force is an option and stays as it is
-#: crates/coldplatectl/src/leakshield.rs
+#: crates/coldplatectl/src/leakshield/feed.rs
 msgid "--rpm {0} is below {1}. Nothing was sent. If the pump really runs this slowly, repeat with --force"
 msgstr ""
 
@@ -8452,7 +8452,7 @@ msgid "Not writable: {0}. `coldplatectl aquaero set` refuses to write to it."
 msgstr ""
 
 #. printed by coldplatectl before it writes; aquacomputer_d5next is the name of a Linux driver
-#: crates/coldplatectl/src/leakshield.rs
+#: crates/coldplatectl/src/leakshield/feed.rs
 msgid "Not yet tested on real hardware: this sends the feed packet of the out-of-tree aquacomputer_d5next driver.\n"
 msgstr ""
 
@@ -11532,7 +11532,7 @@ msgid "Sent."
 msgstr ""
 
 #. printed by coldplatectl after sending values; {0} is a pump speed such as "2400 rpm", {1} a flow such as "150.5 l/h", each or both "no value"
-#: crates/coldplatectl/src/leakshield.rs
+#: crates/coldplatectl/src/leakshield/feed.rs
 msgid "Sent. The LEAKSHIELD now has: pump {0}, flow {1}"
 msgstr ""
 
@@ -12899,7 +12899,7 @@ msgstr ""
 msgid "The Home Assistant key in the settings cannot be read. Make a new key."
 msgstr ""
 
-#: crates/coldplatectl/src/leakshield.rs
+#: crates/coldplatectl/src/leakshield/feed.rs
 msgid "The LEAKSHIELD changed or stopped. The feed has stopped."
 msgstr ""
 
@@ -12912,7 +12912,7 @@ msgid "The LEAKSHIELD has no hidraw device file."
 msgstr ""
 
 #. printed by coldplatectl after the last packet of a feed
-#: crates/coldplatectl/src/leakshield.rs
+#: crates/coldplatectl/src/leakshield/feed.rs
 msgid "The LEAKSHIELD keeps a value for about 5 minutes.\n"
 msgstr ""
 
@@ -14642,9 +14642,9 @@ msgstr ""
 msgid "The tray has the white icon now, but the copy for the task bar could not be written: {0}"
 msgstr ""
 
-#. coldplatectl leakshield --serial NUMBER is a command.
+#. coldplatectl leakshield --serial NUMBER status is a command.
 #: crates/coldplate-ui/src/controller/settings/other_devices.rs
-msgid "The two temperatures are measured on the electronics. Open Sensors to send live pump speed and flow. Use coldplatectl leakshield --serial NUMBER with status for a reading or feed to send values by hand."
+msgid "The two temperatures are measured on the electronics. Open Sensors to send live pump speed and flow. Use coldplatectl leakshield --serial NUMBER status for a reading."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
@@ -16682,7 +16682,7 @@ msgid "Warning: output{0} goes to DC; a pump or fan that needs PWM can stop."
 msgstr ""
 
 #. printed by coldplatectl after "Sent. The LEAKSHIELD now has: …" when the pump speed or flow it reports differs from what was sent
-#: crates/coldplatectl/src/leakshield.rs
+#: crates/coldplatectl/src/leakshield/feed.rs
 msgid "Warning: the LEAKSHIELD does not show the values sent.\n"
 msgstr ""
 
@@ -17192,12 +17192,12 @@ msgid "cannot tell this device's serial number, so its reports are not recorded.
 msgstr ""
 
 #. error printed by coldplatectl; {0} is the reason
-#: crates/coldplatectl/src/leakshield.rs
+#: crates/coldplatectl/src/leakshield/feed.rs
 msgid "cannot use the LEAKSHIELD's bulk endpoint: {0}"
 msgstr ""
 
 #. error printed by coldplatectl; {0} is the reason
-#: crates/coldplatectl/src/leakshield.rs
+#: crates/coldplatectl/src/leakshield/feed.rs
 msgid "cannot use the LEAKSHIELD's bulk endpoint: {0}. Another program, or a kernel driver, holds its interface"
 msgstr ""
 
@@ -17400,7 +17400,7 @@ msgid "fuse"
 msgstr ""
 
 #. error printed by coldplatectl; --rpm and --flow are options and stay as they are
-#: crates/coldplatectl/src/leakshield.rs
+#: crates/coldplatectl/src/leakshield/feed.rs
 msgid "give --rpm, --flow or both"
 msgstr ""
 

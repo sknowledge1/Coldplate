@@ -8,7 +8,9 @@ use std::path::PathBuf;
 use coldplate_device::octo::Octo;
 use coldplate_ipc::folders::{self, Folders};
 use coldplate_ipc::is_pump;
-use coldplate_proto::octo::{Fan, NameSlot, Names, Settings, SoftwareSensorValue};
+#[cfg(feature = "bench")]
+use coldplate_proto::octo::SoftwareSensorValue;
+use coldplate_proto::octo::{Fan, NameSlot, Names, Settings};
 use serde::Deserialize;
 
 use crate::{APP_ID, CommandResult};
@@ -34,6 +36,7 @@ fn loses_pump_name(fan: Fan, mark: Option<bool>, before: &Names, after: &Names) 
     is_pump(mark, &before.get(slot)) && !is_pump(mark, &after.get(slot))
 }
 
+#[cfg(feature = "bench")]
 fn fed(settings: &Settings, values: &[Option<SoftwareSensorValue>]) -> Vec<Fan> {
     Fan::all()
         .filter(|&fan| {
@@ -45,6 +48,7 @@ fn fed(settings: &Settings, values: &[Option<SoftwareSensorValue>]) -> Vec<Fan> 
         .collect()
 }
 
+#[cfg(feature = "bench")]
 pub(crate) fn check_feed(
     pumps: Option<&Pumps>,
     serial: &str,
@@ -315,9 +319,10 @@ pub(crate) fn chain(settings: &Settings, pump: Fan) -> Vec<Fan> {
 #[cfg(test)]
 pub(crate) mod tests {
     use coldplate_proto::checksum::seal_report;
+    #[cfg(feature = "bench")]
+    use coldplate_proto::octo::Setting;
     use coldplate_proto::octo::{
         FanMode, NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
-        Setting,
     };
 
     use super::*;
@@ -479,6 +484,7 @@ pub(crate) mod tests {
         fs::remove_dir_all(&base).unwrap();
     }
 
+    #[cfg(feature = "bench")]
     #[test]
     fn a_feed_leaves_a_pumps_sensor_and_the_fans_it_follows_alone_without_force() {
         let fan = |number| Fan::from_number(number).unwrap();

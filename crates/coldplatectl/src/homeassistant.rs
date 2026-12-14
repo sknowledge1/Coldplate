@@ -54,6 +54,7 @@ pub enum Command {
         #[arg(long, default_value = "90")]
         age: u16,
     },
+    #[cfg(feature = "bench")]
     #[command(about = "Supply one reading locally with the same limits and expiry")]
     Feed {
         id: String,
@@ -160,6 +161,7 @@ pub fn run(command: Command) -> CommandResult {
             }
             true
         }
+        #[cfg(feature = "bench")]
         Command::Feed { id, value, unit } => {
             if !value.is_finite() {
                 return Err(tr("The reading must be a number.").into());

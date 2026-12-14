@@ -55,9 +55,9 @@ fn other_note(device: &coldplate_ipc::SeenDevice) -> String {
             )
         }
         coldplate_proto::leakshield::USB_PRODUCT_ID => {
-            // i18n: coldplatectl leakshield --serial NUMBER is a command.
+            // i18n: coldplatectl leakshield --serial NUMBER status is a command.
             tr(
-                "The two temperatures are measured on the electronics. Open Sensors to send live pump speed and flow. Use coldplatectl leakshield --serial NUMBER with status for a reading or feed to send values by hand.",
+                "The two temperatures are measured on the electronics. Open Sensors to send live pump speed and flow. Use coldplatectl leakshield --serial NUMBER status for a reading.",
             )
         }
         coldplate_proto::aquaero::USB_PRODUCT_ID => {
