@@ -243,7 +243,9 @@ The service owns the tray and global shortcuts. A hotkey keeps its
 portal id until its keys change. New hotkeys and new keys get fresh
 random ids so an old shortcut cannot run a new action. A hotkey that
 loads a device profile itself is saved only as stored, under its own id.
-It can lose that action, but no hotkey can gain, move or copy one.
+It can lose that action, but no hotkey can gain, move or copy one. A
+save must keep any name or id that would run a direct device action
+pointing to the same hotkey as before.
 
 Opening the window from the tray waits up to 20 ms for the activation
 token. The desktop may hand it over a moment after the click. The window

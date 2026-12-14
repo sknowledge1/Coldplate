@@ -258,9 +258,18 @@ A hotkey from an old settings file can load a device profile itself.
 Pressing it still does. The Hotkeys page shows such a hotkey read-only.
 Remove the device action to edit the hotkey, or remove the whole hotkey.
 You cannot add that action back. Use a global profile to load a device
-profile instead. Other hotkeys stay editable. The service checks
-new and renamed hotkeys against both the names and ids of hotkeys that
-load device profiles directly.
+profile instead. Other hotkeys stay editable.
+
+`coldplate --hotkey` and `coldplatectl hotkey` look for a hotkey's id
+first, then run the first hotkey of that name. Test and desktop keys use
+the id. When adding, renaming or changing keys, choose a name that
+differs from the names and ids of hotkeys that load device profiles
+directly.
+
+In an old file, two hotkeys may already share a name. Removing the
+first would make that name run the second. If the second loads a
+device profile directly, the service refuses the edit. Remove the
+device action from the second hotkey or remove that hotkey first.
 
 **Add a Hotkey** suggests an unused name and an unused Ctrl+Alt+number
 combination. If all ten combinations are taken, choose your own keys.

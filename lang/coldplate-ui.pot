@@ -728,6 +728,11 @@ msgstr ""
 msgid "After each start, however it was started, the service waits this long before it opens the device, reads this computer's sensors and runs the automation. It answers the window at once."
 msgstr ""
 
+#. {0} is the name of a hotkey from an old settings file that loads a device profile itself; refused when removing, renaming or moving another hotkey would make that name run it
+#: crates/coldplate-engine/src/session.rs
+msgid "After this change, the name {0} would run a hotkey that loads a device profile. Remove that hotkey or its device profile action first."
+msgstr ""
+
 #: crates/coldplate-ui/ui/leakshield.slint
 msgid "Air pressure correction"
 msgstr ""
