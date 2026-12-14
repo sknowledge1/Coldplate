@@ -1,13 +1,13 @@
-use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt::Write as _;
 use std::io::{self, BufRead};
 
 use coldplate_i18n::{tr, trf};
+use coldplate_ipc::pumps::Marks;
 use coldplate_ipc::{Event, Request, hex, is_pump};
-use coldplate_proto::octo::{Fan, NameSlot, Names, Settings};
+use coldplate_proto::octo::{Fan, Names, Settings};
 
-use crate::pumps::{Pumps, chain, engine_files, named};
+use crate::pumps::{Pumps, engine_files, named};
 use crate::through::{Service, connect};
 use crate::{CommandResult, print};
 
@@ -40,10 +40,6 @@ pub(crate) fn fan_arg(text: &str) -> Result<Fan, String> {
         })
 }
 
-pub(crate) fn loses_protection(before: Option<bool>, after: Option<bool>, name: &str) -> bool {
-    is_pump(before, name) && !is_pump(after, name)
-}
-
 pub(crate) enum Guard {
     Files(Pumps),
     Unreadable(String),
@@ -66,52 +62,26 @@ pub(crate) struct View {
 }
 
 impl View {
+    fn marks(&self) -> Marks<'_> {
+        Marks::new(&self.settings, &self.names, &self.marks)
+    }
+
     fn mark(&self, fan: Fan) -> Option<bool> {
-        self.marks.get(fan.index()).copied().flatten()
+        self.marks().mark(fan)
     }
 
     fn name(&self, fan: Fan) -> String {
-        self.names.get(NameSlot::Fan(fan))
+        self.marks().name(fan)
     }
 
     fn shown(&self, fan: Fan) -> String {
         named(fan, &self.names)
     }
 
-    fn pumps(&self, changed: Option<(Fan, Option<bool>)>) -> Vec<Fan> {
-        Fan::all()
-            .filter(|&fan| {
-                let mark = match changed {
-                    Some((which, mark)) if which == fan => mark,
-                    _ => self.mark(fan),
-                };
-                is_pump(mark, &self.name(fan))
-            })
-            .collect()
-    }
-
-    fn leaders(&self, pumps: &[Fan]) -> Vec<(Fan, Fan)> {
-        let mut led = Vec::new();
-        for &pump in pumps {
-            for fan in chain(&self.settings, pump).into_iter().skip(1) {
-                if !pumps.contains(&fan) && !led.iter().any(|(each, _)| *each == fan) {
-                    led.push((fan, pump));
-                }
-            }
-        }
-        led
-    }
-
-    fn leader_of(&self, pumps: &[Fan], fan: Fan) -> Option<Fan> {
-        pumps
-            .iter()
-            .copied()
-            .find(|&pump| pump != fan && chain(&self.settings, pump).contains(&fan))
-    }
-
     fn protected(&self, fan: Fan) -> bool {
-        let pumps = self.pumps(None);
-        pumps.contains(&fan) || self.leader_of(&pumps, fan).is_some()
+        let marks = self.marks();
+        let pumps = marks.pumps(None);
+        pumps.contains(&fan) || marks.leader_of(&pumps, fan).is_some()
     }
 
     fn line(&self, fan: Fan) -> String {
@@ -131,9 +101,10 @@ impl View {
             // i18n: a line of coldplatectl pump-mark; {0} is a fan such as fan7 ("Pump")
             (None, false) => trf("{0}: not a pump, without a mark.", &[&shown]),
         };
-        let pumps = self.pumps(None);
+        let marks = self.marks();
+        let pumps = marks.pumps(None);
         if !pumps.contains(&fan)
-            && let Some(pump) = self.leader_of(&pumps, fan)
+            && let Some(pump) = marks.leader_of(&pumps, fan)
         {
             // i18n: added to a line of coldplatectl pump-mark; {0} is a fan such as fan7 ("Pump")
             let also = trf(
@@ -191,11 +162,10 @@ pub(crate) fn plan(view: &View, fan: Fan, choice: Choice) -> Option<Plan> {
     if before == after {
         return None;
     }
-    let confirm = loses_protection(before, after, &view.name(fan));
-    let after_pumps = view.pumps(Some((fan, after)));
+    let taken = view.marks().lost(fan, after);
     let mut lost = Vec::new();
-    if confirm {
-        lost.push(match view.leader_of(&after_pumps, fan) {
+    if taken.pump {
+        lost.push(match taken.kept_by {
             // i18n: printed by coldplatectl pump-mark before protection is taken away; {0} and {1} are fans such as fan7 ("Pump")
             Some(pump) => trf(
                 "{0} would no longer be taken for a pump, so the service would stop protecting it as one. The pump {1} still uses its settings, so set, restore --apply and override leave it alone while they take {1} for a pump.",
@@ -208,24 +178,16 @@ pub(crate) fn plan(view: &View, fan: Fan, choice: Choice) -> Option<Plan> {
             ),
         });
     }
-    let kept: BTreeSet<Fan> = view
-        .leaders(&after_pumps)
-        .into_iter()
-        .map(|(led, _)| led)
-        .chain(after_pumps.iter().copied())
-        .collect();
-    for (led, pump) in view.leaders(&view.pumps(None)) {
-        if !kept.contains(&led) {
-            // i18n: printed by coldplatectl pump-mark before protection is taken away; {0} and {1} are fans such as fan7 ("Pump")
-            lost.push(trf(
-                "{0} gives its settings to the pump {1}. set, restore --apply and override would no longer leave it alone, unless another of Coldplate's settings files still protects it.",
-                &[&view.shown(led), &view.shown(pump)],
-            ));
-        }
+    for (led, pump) in taken.led {
+        // i18n: printed by coldplatectl pump-mark before protection is taken away; {0} and {1} are fans such as fan7 ("Pump")
+        lost.push(trf(
+            "{0} gives its settings to the pump {1}. set, restore --apply and override would no longer leave it alone, unless another of Coldplate's settings files still protects it.",
+            &[&view.shown(led), &view.shown(pump)],
+        ));
     }
     Some(Plan {
         mark: after,
-        confirm,
+        confirm: taken.pump,
         lost,
     })
 }
@@ -345,7 +307,7 @@ mod tests {
     use std::io::Cursor;
 
     use coldplate_ipc::{DeviceInfo, read_message, write_message};
-    use coldplate_proto::octo::FanMode;
+    use coldplate_proto::octo::{FanMode, NameSlot};
 
     use super::*;
     use crate::pumps::tests::{blank_names, blank_settings, pumps_from};
