@@ -14061,9 +14061,7 @@ msgstr ""
 msgid "The high flow NEXT did not confirm its USB serial number and running firmware."
 msgstr ""
 
-#. the high flow NEXT changed after the service read its names
 #: crates/coldplate-device/src/highflow.rs
-#: crates/coldplatectl/src/highflow.rs
 msgid "The high flow NEXT firmware changed. Read the meter again."
 msgstr ""
 
@@ -14651,6 +14649,11 @@ msgstr ""
 msgid "The service cannot restore this page and undo it exactly. Nothing was written."
 msgstr ""
 
+#. coldplatectl highflow set refuses changes to several pages at once; {0} lists the groups of settings, separated by semicolons. highflow set stays as it is
+#: crates/coldplatectl/src/highflow.rs
+msgid "The service changes one page of the high flow NEXT at a time. Run highflow set once for each group: {0}. Nothing written."
+msgstr ""
+
 #: crates/coldplatectl/src/farbwerk360.rs
 msgid "The service could not confirm that the farbwerk 360 firmware is running."
 msgstr ""
@@ -14719,6 +14722,16 @@ msgstr ""
 #. the connection failed after coldplatectl asked the service to write a page
 #: crates/coldplatectl/src/highflow/shared.rs
 msgid "The service may already have written the page."
+msgstr ""
+
+#. coldplatectl highflow name, when the service refuses the names; {0} is the service's reason
+#: crates/coldplatectl/src/highflow.rs
+msgid "The service refuses these names: {0} Nothing written. The window cannot set them either."
+msgstr ""
+
+#. coldplatectl highflow set or copy-effect, when the service refuses the change; {0} is the service's reason. highflow restore stays as it is
+#: crates/coldplatectl/src/highflow.rs
+msgid "The service refuses this change: {0} Nothing written. The window cannot make it either. Only highflow restore with a raw settings file writes such values, with its own checks."
 msgstr ""
 
 #. printed by coldplatectl octo; {0} is a USB serial number
@@ -16376,6 +16389,11 @@ msgstr ""
 msgid "Update and restart the Coldplate service. This farbwerk 360 change needs service protocol {0} or later. Nothing written."
 msgstr ""
 
+#. error printed by coldplatectl when the running service is too old for a high flow NEXT change; {0} is a protocol number
+#: crates/coldplatectl/src/highflow/shared.rs
+msgid "Update and restart the Coldplate service. This high flow NEXT change needs service protocol {0} or later. Nothing written."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Update the Coldplate service to add, duplicate or remove a single colour."
@@ -17999,6 +18017,11 @@ msgstr ""
 msgid "nothing was changed. Add --confirm to take this protection away."
 msgstr ""
 
+#. coldplatectl highflow set, after warnings or the wiring to check; --force stays as it is
+#: crates/coldplatectl/src/highflow.rs
+msgid "nothing written. Add --force after checking the wiring and the warnings above"
+msgstr ""
+
 #. stands where the value an element shows is named
 #. in place of a data source that has not been chosen yet
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -18830,6 +18853,11 @@ msgstr ""
 #. a time of day before noon by the clock of twelve hours: {0} is the hour and the minutes ("3:04")
 #: crates/coldplate-ui/src/controller.rs
 msgid "{0} AM"
+msgstr ""
+
+#. coldplatectl highflow could not reach a compatible service; {0} is the reason, such as "the Coldplate service is not running. Start it with the window."
+#: crates/coldplatectl/src/highflow/shared.rs
+msgid "{0} Nothing written."
 msgstr ""
 
 #. a notification; {0} is whole sentences on how the device's settings differ from its profile, {1} the profile's number
