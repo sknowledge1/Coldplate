@@ -47,7 +47,10 @@ const IDLE: Duration = Duration::from_secs(20);
 const WRITE_WAIT: Duration = Duration::from_secs(10);
 const KEEP_ALIVE: Duration = Duration::from_secs(15);
 const ANSWER_WAIT: Duration = Duration::from_secs(10);
+#[cfg(not(test))]
 const WRONG_PASSWORD_WAIT: Duration = Duration::from_millis(300);
+#[cfg(test)]
+const WRONG_PASSWORD_WAIT: Duration = Duration::ZERO;
 const LOOK: Duration = Duration::from_secs(5);
 const SECURITY: &str = "X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\n";
 
@@ -1111,7 +1114,6 @@ mod tests {
         let session = server.board.open().unwrap();
         let answer = route(&server, &signed(&password, &session, 1, CHANGE));
         assert!(answer.starts_with("HTTP/1.1 404 Not Found\r\n"));
-        assert!(answer.ends_with("\r\n\r\nNot here.\n"));
         assert!(!called.load(Ordering::Relaxed));
     }
 

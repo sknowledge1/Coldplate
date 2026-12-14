@@ -150,6 +150,11 @@ fn silence_sends_49_zero_packets_then_one_every_620_ms_until_sound_returns() {
     send_sound_at(&mut f, &loud, 49 * 32 + 700);
     assert_eq!(f.port.sound.len(), 52);
     assert_eq!(f.port.sound[51][0][0], 225);
+
+    let then = f.start + Duration::from_millis(49 * 32 + 700);
+    let now = then + Duration::from_millis(300);
+    f.session.send_sound(Some((&loud, then)), &mut f.port, now);
+    assert_eq!(f.port.sound[52], [[0; 4]; LedController::COUNT]);
 }
 
 #[test]
@@ -174,17 +179,6 @@ fn a_failed_sound_packet_waits_before_retrying_and_does_not_prevent_a_save_at_sl
     f.session.going_to_sleep(Some(&mut f.port)).unwrap();
     assert_eq!(f.port.sound[2], [[0; 4]; LedController::COUNT]);
     assert_eq!(f.port.log, ["write settings", "save"]);
-}
-
-#[test]
-fn sound_heard_too_long_ago_sends_silence() {
-    let mut f = fixture();
-    listening(&mut f, &[(1, Effect::SoundBars)]);
-    let loud = heard(-5.2034, -5.2034, -5.2034);
-    let then = f.start;
-    let now = then + Duration::from_millis(300);
-    f.session.send_sound(Some((&loud, then)), &mut f.port, now);
-    assert_eq!(f.port.sound, [[[0; 4]; LedController::COUNT]]);
 }
 
 #[test]

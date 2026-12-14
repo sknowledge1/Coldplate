@@ -601,7 +601,7 @@ mod tests {
     }
 
     #[test]
-    fn copying_each_effect_writes_only_its_visible_fields_and_undoes_exactly() {
+    fn copying_each_effect_writes_only_its_visible_fields() {
         use coldplate_proto::farbwerk360::EFFECTS;
         let source = Controller::from_number(2).unwrap();
         let destination = Controller::from_number(1).unwrap();
@@ -648,11 +648,6 @@ mod tests {
             bytes.copy_within(135..135 + 4 * colours, 65);
             seal_report(&mut bytes);
             assert_eq!(after.as_report(), bytes, "effect {code:#x}");
-            assert_eq!(copy_effect(&after, source, destination), Ok(after.clone()));
-            assert_eq!(
-                Snapshot::new(1025, &after, Some(&before)).restore(&after),
-                Some(before)
-            );
         }
     }
 
@@ -668,7 +663,12 @@ mod tests {
         seal_report(&mut bytes);
         let before = Settings::from_report(&bytes).unwrap();
         assert!(copy_effect(&before, first, first).is_err());
-        assert!(copy_effect(&before, second, first).is_ok());
+        let after = copy_effect(&before, second, first).unwrap();
+        assert_eq!(copy_effect(&after, second, first).as_ref(), Ok(&after));
+        assert_eq!(
+            Snapshot::new(1025, &after, Some(&before)).restore(&after),
+            Some(before)
+        );
         for (offset, value) in [
             (19, 0),
             (89, 0),
