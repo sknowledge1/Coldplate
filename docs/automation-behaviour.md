@@ -189,7 +189,8 @@ a sustained high output needs another rise to trigger.
 Profiles and hotkeys run their actions in order. New profiles have no
 actions. Loading the active one does nothing unless you choose **Load It
 Again**. Removing a profile renumbers later profiles and removes actions
-that loaded it.
+that loaded it. With automatic switching off, removing the active profile
+leaves none active until you choose one or the service starts again.
 
 ### Default profile and the start
 
@@ -202,6 +203,9 @@ block manual choices. At startup they can wait up to 10 s for a missing
 comparison value. The first rule with every condition met wins. Otherwise
 the default loads, unless you chose to keep the active profile. With none
 active the default still applies.
+
+While the service chooses its first profile, Global Profiles and
+`coldplatectl profile` say none is active yet.
 
 ### Rules
 
@@ -225,8 +229,12 @@ A new global choice supersedes the pending one. Edits for the same OCTO
 use the current number. Removing the action or profile cancels it.
 Choosing a device profile, keeping found settings, restoring or importing
 also cancels that OCTO's pending load. Service restart makes a fresh choice.
-An unconfirmed write never retries on reconnect. Check the event log
-and cooling before **Load It Again**.
+While profiles are on, Global Profiles shows when a device action
+waits. `coldplatectl profile` also shows a paused load. After a manual
+choice, `coldplatectl profile N` checks for a wait if the service responds
+promptly. A cleared notice does not confirm the write. Check the event
+log and cooling before **Load It Again**. An unconfirmed write never
+retries on reconnect.
 
 ## Hotkeys
 

@@ -283,9 +283,8 @@ impl Session {
         self.events.note(&line);
         self.active_profile = profile;
         self.pending_profiles.clear();
-        let mut events = vec![self.global_profiles_event()];
-        let (changed, _) = self.do_deeds(&loaded.actions, &loaded.name, true, port, now);
-        events.extend(changed);
+        let (mut events, _) = self.do_deeds(&loaded.actions, &loaded.name, true, port, now);
+        events.insert(0, self.global_profiles_event());
         Ok(events)
     }
 }

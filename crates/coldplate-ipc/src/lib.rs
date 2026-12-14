@@ -36,9 +36,9 @@ use serde::{Deserialize, Serialize};
 use i18n::{tr, tr_static, trc, trf, trn};
 pub use play::{
     AccountKind, Accounts, Action, AutoRule, Category, Compare, ControlKind, Deed, FanOverride,
-    GlobalProfile, GlobalProfiles, HomeAssistant, Hotkey, InputControl, InputValue, MailAccount,
-    MqttAccount, OutputAction, Payload, Power, Press, ProcessNeed, RuleCondition, Security,
-    VirtualSensor, WhenNone,
+    GlobalProfile, GlobalProfileStatus, GlobalProfiles, HomeAssistant, Hotkey, InputControl,
+    InputValue, MailAccount, MqttAccount, OutputAction, Payload, Power, Press, ProcessNeed,
+    RuleCondition, Security, VirtualSensor, WhenNone,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -705,6 +705,8 @@ pub enum Event {
     GlobalProfiles {
         profiles: GlobalProfiles,
         active: u8,
+        #[serde(default)]
+        status: GlobalProfileStatus,
     },
     Rules {
         met: Vec<Option<bool>>,

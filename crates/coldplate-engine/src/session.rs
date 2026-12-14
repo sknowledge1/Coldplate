@@ -14,10 +14,10 @@ use coldplate_ipc::taking;
 use coldplate_ipc::values::{self, STATE_PREFIX, Source};
 use coldplate_ipc::{
     AccountKind, Accounts, Action, AudioFilter, ChangedNotice, Deed, DeviceInfo, Event, ExportSet,
-    FanOverride, GlobalProfiles, HostSensorInfo, Hotkey, InputControl, InputValue, LOG_INTERVAL,
-    LOG_KEEP, LogSet, OutputAction, PageValues, Payload, Power, ProblemKind, PumpFloor, Request,
-    RestartChoice, Sample, SeenDevice, SensorScaling, ServiceSettings, Unit, VirtualSensor, hex,
-    i18n,
+    FanOverride, GlobalProfileStatus, GlobalProfiles, HostSensorInfo, Hotkey, InputControl,
+    InputValue, LOG_INTERVAL, LOG_KEEP, LogSet, OutputAction, PageValues, Payload, Power,
+    ProblemKind, PumpFloor, Request, RestartChoice, Sample, SeenDevice, SensorScaling,
+    ServiceSettings, Unit, VirtualSensor, hex, i18n,
 };
 use coldplate_proto::octo::{
     CurvePoint, FIRST_STRIP_CHANNEL, Fan, LedController, MAX_NAME_LEN, NameSlot, Names,
@@ -1179,6 +1179,30 @@ impl Session {
         Event::GlobalProfiles {
             profiles: self.config.play.profiles.clone(),
             active: self.active_profile,
+            status: self.profile_status(),
+        }
+    }
+
+    fn profile_status(&self) -> GlobalProfileStatus {
+        let disabled = !self.config.service.running().profiles;
+        GlobalProfileStatus {
+            choosing: !disabled
+                && self.active_profile == 0
+                && (self.start_profile.is_some() || self.config.play.profiles.automatic),
+            waiting_for_octo: !self.pending_profiles.is_empty(),
+            disabled,
+        }
+    }
+
+    fn tell_profile_status(&self, before: GlobalProfileStatus, events: &mut Vec<Event>) {
+        if let Some(Event::GlobalProfiles { status, .. }) = events
+            .iter_mut()
+            .rev()
+            .find(|event| matches!(event, Event::GlobalProfiles { .. }))
+        {
+            *status = self.profile_status();
+        } else if before != self.profile_status() {
+            events.push(self.global_profiles_event());
         }
     }
 
@@ -3796,10 +3820,12 @@ impl Session {
                 }
             }
         }
+        let before = self.profile_status();
         let mut outcome = self.answer_request(client, request, port, now);
         if let Some(event) = self.stop_unused_screen() {
             outcome.broadcast.push(event);
         }
+        self.tell_profile_status(before, &mut outcome.broadcast);
         outcome
     }
 
@@ -4667,6 +4693,7 @@ impl Session {
         if exports_changed {
             events.push(self.exports_event());
         }
+        let profiles_before = self.profile_status();
         if running.profiles
             && let Some(start) = self.start_profile.take()
             && !self.config.play.profiles.automatic
@@ -4772,6 +4799,7 @@ impl Session {
         {
             events.extend(self.pending_device_profiles(port, now));
         }
+        self.tell_profile_status(profiles_before, &mut events);
         if last.is_some_and(|last| time != last.saturating_add(1)) {
             self.break_speed_runs();
         }
