@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
+use coldplate_device::octo::SAVE_DELAY;
 use coldplate_ipc::SettingChange;
 use coldplate_ipc::graph::{Block, Graph, Input, Kind, Missing};
 use coldplate_ipc::octo::{Change, Review};
@@ -29,6 +30,7 @@ mod alarms;
 mod apply;
 mod asks;
 mod assistant;
+mod copies;
 mod feeds;
 mod firmware;
 mod overrides;

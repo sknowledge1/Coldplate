@@ -172,3 +172,102 @@ fn a_save_stays_owed_when_the_device_comes_back_but_its_profiles_cannot_be_read(
         .unwrap();
     assert_eq!(f.port.log, ["write settings", "save"]);
 }
+
+fn held_in(events: &[Event]) -> bool {
+    events
+        .iter()
+        .any(|event| matches!(event, Event::OctoSaveHeld { held: true }))
+}
+
+#[test]
+fn a_due_save_is_held_when_the_octo_holds_other_settings_than_were_written() {
+    let mut f = fixture();
+    handle(&mut f, set("fan8.power", 500));
+    f.port
+        .settings
+        .set(Setting::PowerPreset(Fan::from_number(8).unwrap()), 900)
+        .unwrap();
+    let events = f
+        .session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+        .unwrap();
+    assert_eq!(f.port.log, ["write settings"]);
+    assert!(held_in(&events), "{events:?}");
+    assert_eq!(
+        f.session.device.as_ref().unwrap().settings,
+        f.port.settings,
+        "the window is shown what the OCTO holds"
+    );
+    assert!(matches!(
+        &handle(&mut f, set("fan8.power", 600)).reply[..],
+        [Event::Failed { .. }]
+    ));
+    f.session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+        .unwrap();
+    assert_eq!(f.port.log, ["write settings"]);
+}
+
+#[test]
+fn a_due_save_is_held_when_only_the_names_changed_since_the_write() {
+    let mut f = fixture();
+    handle(&mut f, set("fan8.power", 500));
+    f.port
+        .names
+        .set(NameSlot::Fan(Fan::from_number(8).unwrap()), "Rear")
+        .unwrap();
+    let events = f
+        .session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+        .unwrap();
+    assert_eq!(f.port.log, ["write settings"]);
+    assert!(held_in(&events), "{events:?}");
+}
+
+#[test]
+fn a_save_at_sleep_is_held_when_the_octo_holds_other_settings_than_were_written() {
+    let mut f = fixture();
+    handle(&mut f, set("fan8.power", 500));
+    f.port
+        .settings
+        .set(Setting::PowerPreset(Fan::from_number(8).unwrap()), 900)
+        .unwrap();
+    let events = f.session.going_to_sleep(Some(&mut f.port)).unwrap();
+    assert_eq!(f.port.log, ["write settings"]);
+    assert!(held_in(&events), "{events:?}");
+}
+
+#[test]
+fn a_due_save_whose_reports_cannot_be_read_is_not_sent() {
+    let mut f = fixture();
+    handle(&mut f, set("fan8.power", 500));
+    f.port.fail_reads = true;
+    assert!(
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+            .is_err()
+    );
+    assert_eq!(f.port.log, ["write settings"]);
+}
+
+#[test]
+fn a_write_whose_answer_was_lost_is_not_saved() {
+    let mut f = fixture();
+    assert_eq!(
+        handle(&mut f, set("fan8.power", 4200)).reply,
+        vec![Event::Done]
+    );
+    f.port.lose_answers = true;
+    let result = handle(&mut f, set("fan8.power", 4300));
+    assert!(matches!(&result.reply[..], [Event::Failed { .. }]));
+    assert_eq!(fan8_power(&f.port), 4300);
+    f.port.lose_answers = false;
+    f.session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+        .unwrap();
+    assert!(
+        !f.port.log.iter().any(|op| op == "save"),
+        "saved an unconfirmed change: {:?}",
+        f.port.log
+    );
+}

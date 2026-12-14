@@ -140,6 +140,7 @@ impl Session {
             told: None,
             save_at: None,
             saved,
+            kept: self.folders.before_write.clone(),
         });
         self.resume_save();
         self.fresh = true;
@@ -313,6 +314,17 @@ impl Session {
                 "The OCTO started again (start {0})",
                 &[&status.starts],
             ));
+            if let Some(device) = self.device.as_mut()
+                && device.save_at.take().is_some()
+            {
+                device.saved = None;
+                // i18n: a line of the event log
+                let line = tr(
+                    "The OCTO started again before Coldplate saved its last change, so that change is gone. The OCTO runs the settings it had saved.",
+                );
+                self.events
+                    .note_as(coldplate_ipc::Category::Warning.name(), &line);
+            }
         }
         if let Some((from, to)) = seen.firmware_changed {
             // i18n: a line of the event log; {0} and {1} are firmware version numbers

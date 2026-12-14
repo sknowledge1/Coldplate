@@ -1,6 +1,5 @@
 use std::time::Instant;
 
-use coldplate_device::octo::SAVE_DELAY;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::octo::{Alarm, Change, Review, touched};
 use coldplate_ipc::{Event, Request, hex, is_pump};
@@ -8,6 +7,7 @@ use coldplate_proto::octo::{
     Fan, NameSlot, Names, Settings, alarm_settings_differ, alarms_raised_at_once,
 };
 
+use super::writes::{Keeping, keep_before};
 use super::{Device, Outcome, Port, Session};
 use crate::guard;
 
@@ -221,10 +221,82 @@ impl Session {
             Ok(wanted) => wanted,
             Err(message) => return Outcome::failed(message),
         };
+        if let Err(message) = Self::keep_before_transfer(device, &wanted) {
+            return Outcome::failed(message);
+        }
+        let marked = match self.keep_pumps_marked(&wanted.names) {
+            Ok(marked) => marked,
+            Err(message) => return Outcome::failed(message),
+        };
         if replaces_settings {
             self.cancel_device_profile();
         }
-        self.transfer(port, wanted, now)
+        let mut outcome = self.transfer(port, wanted, now);
+        outcome.broadcast.splice(..0, marked);
+        outcome
+    }
+
+    fn keep_before_transfer(device: &Device, wanted: &Candidate) -> Result<(), String> {
+        for (before, after, names) in [
+            (device.names.as_report(), wanted.names.as_report(), true),
+            (
+                device.settings.as_report(),
+                wanted.settings.as_report(),
+                false,
+            ),
+        ] {
+            if before != after {
+                keep_before(
+                    &device.kept,
+                    &device.info.serial,
+                    before,
+                    names,
+                    Keeping::Needed,
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    fn keep_pumps_marked(&mut self, names: &Names) -> Result<Vec<Event>, String> {
+        let Some(device) = &self.device else {
+            return Ok(Vec::new());
+        };
+        let serial = device.info.serial.clone();
+        let marks = self.config.pump_marks.get(&serial);
+        let renamed: Vec<Fan> = Fan::all()
+            .filter(|&fan| {
+                let mark = marks.and_then(|m| m.get(&(fan.number() as u8))).copied();
+                let slot = NameSlot::Fan(fan);
+                is_pump(mark, &device.names.get(slot)) && !is_pump(mark, &names.get(slot))
+            })
+            .collect();
+        if renamed.is_empty() {
+            return Ok(Vec::new());
+        }
+        let said: Vec<String> = renamed
+            .iter()
+            .map(|&fan| device.names.get(NameSlot::Fan(fan)))
+            .collect();
+        let said = said.join(", ");
+        let mut changed = self.config.clone();
+        let marks = changed.pump_marks.entry(serial).or_default();
+        for fan in &renamed {
+            marks.insert(fan.number() as u8, true);
+        }
+        self.commit(changed).map_err(|error| {
+            // i18n: why new OCTO names are refused; {0} names fan outputs, {1} says what went wrong
+            trf(
+                "The names were not changed: {0} would no longer be taken for a pump by its name, and Coldplate could not mark it as a pump. {1}",
+                &[&said, &error],
+            )
+        })?;
+        // i18n: a line of the event log; {0} names fan outputs
+        self.events.note(&trf(
+            "{0} keeps its pump protection under its new name: Coldplate marked it as a pump. Change that on the Fans page.",
+            &[&said],
+        ));
+        Ok(vec![self.pump_marks_event()])
     }
 
     fn transfer(&mut self, port: &mut dyn Port, wanted: Candidate, now: Instant) -> Outcome {
@@ -239,10 +311,11 @@ impl Session {
         }
         if write {
             let kept = Self::kept_profile(device, &wanted.settings);
-            if let Err(error) = Self::write_settings(device, port, wanted.settings) {
+            if let Err(error) = Self::write_settings(device, port, wanted.settings, Keeping::Needed)
+            {
                 return self.transfer_failed(port, before, error);
             }
-            device.save_at = Some(now + SAVE_DELAY);
+            device.owe_save(now);
             self.keep_in_profile(kept);
         }
         let Some(device) = self.device.as_mut() else {

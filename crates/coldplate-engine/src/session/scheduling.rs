@@ -1,10 +1,10 @@
 use std::time::Instant;
 
-use coldplate_device::octo::SAVE_DELAY;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Deed, Event};
 use coldplate_proto::octo::{Setting, alarms_raised_at_once};
 
+use super::writes::Keeping;
 use super::{Outcome, Port, Session, in_quotes, lend};
 use crate::guard;
 
@@ -221,8 +221,8 @@ impl Session {
             .as_mut()
             .ok_or_else(|| tr("No OCTO is connected."))?;
         Self::look_before_switching(port, false)?;
-        let events = Self::write_settings(device, port, next)?;
-        device.save_at = Some(now + SAVE_DELAY);
+        let events = Self::write_settings(device, port, next, Keeping::Tried(&self.events))?;
+        device.owe_save(now);
         self.warn_profile_alarms(profile, &risks);
         Ok(events)
     }

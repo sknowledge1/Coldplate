@@ -197,3 +197,96 @@ fn a_names_only_change_saves_the_earlier_settings_once() {
     );
     assert_eq!(&f.port.log[3..], ["write names", "save"]);
 }
+
+fn rename_fan7(f: &mut Fixture, name: &str) -> Outcome {
+    handle(
+        f,
+        Request::SetName {
+            slot: "fan7".into(),
+            name: name.into(),
+        },
+    )
+}
+
+fn fan7_mark(f: &Fixture) -> Option<bool> {
+    f.session
+        .config
+        .pump_marks
+        .get("12345-00042")
+        .and_then(|marks| marks.get(&7))
+        .copied()
+}
+
+#[test]
+fn a_rename_away_from_pump_marks_the_output_as_a_pump() {
+    let mut f = fixture();
+    rename_fan7(&mut f, "Pump");
+    f.session.config.pump_marks.clear();
+    let outcome = rename_fan7(&mut f, "Loop D5");
+    assert_eq!(outcome.reply, [Event::Done]);
+    assert_eq!(f.port.names.get(NameSlot::Fan(pump())), "Loop D5");
+    assert_eq!(fan7_mark(&f), Some(true));
+    assert_eq!(
+        Config::load(&f.config_path)
+            .unwrap()
+            .pump_marks
+            .get("12345-00042")
+            .and_then(|marks| marks.get(&7))
+            .copied(),
+        Some(true)
+    );
+    assert!(
+        outcome
+            .broadcast
+            .iter()
+            .any(|event| matches!(event, Event::PumpMarks { .. }))
+    );
+}
+
+#[test]
+fn a_rename_away_from_pump_is_refused_when_the_mark_cannot_be_kept() {
+    let mut f = fixture();
+    rename_fan7(&mut f, "Pump");
+    f.session.config.pump_marks.clear();
+    fs::remove_file(&f.config_path).ok();
+    fs::create_dir_all(&f.config_path).unwrap();
+    f.port.log.clear();
+    let outcome = rename_fan7(&mut f, "Loop D5");
+    assert!(
+        matches!(&outcome.reply[..], [Event::Failed { message }] if message.contains("Pump")),
+        "{:?}",
+        outcome.reply
+    );
+    assert_eq!(f.port.names.get(NameSlot::Fan(pump())), "Pump");
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+    assert_eq!(fan7_mark(&f), None);
+}
+
+#[test]
+fn a_rename_of_an_output_not_taken_for_a_pump_adds_no_mark() {
+    let mut f = fixture();
+    rename_fan7(&mut f, "Pump");
+    f.session
+        .config
+        .pump_marks
+        .entry("12345-00042".into())
+        .or_default()
+        .insert(7, false);
+    assert_eq!(rename_fan7(&mut f, "Loop").reply, [Event::Done]);
+    assert_eq!(fan7_mark(&f), Some(false));
+    let outcome = handle(
+        &mut f,
+        Request::SetName {
+            slot: "fan8".into(),
+            name: "Rear".into(),
+        },
+    );
+    assert_eq!(outcome.reply, [Event::Done]);
+    assert!(
+        f.session
+            .config
+            .pump_marks
+            .get("12345-00042")
+            .is_none_or(|marks| marks.get(&8).is_none())
+    );
+}

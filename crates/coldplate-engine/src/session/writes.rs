@@ -1,10 +1,53 @@
+use std::path::Path;
+
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Event, Request, hex};
 use coldplate_proto::octo::{AlarmRisk, Setting, Settings, Status, alarms_raised_at_once};
 
 use super::{Device, Port, Session, WRITTEN_KEPT};
 use crate::effects::{Note, Shown};
-use crate::profiles::PROFILE_COUNT;
+use crate::events::EventLog;
+use crate::profiles::{self, PROFILE_COUNT};
+
+#[derive(Clone, Copy)]
+pub(super) enum Keeping<'a> {
+    Needed,
+    Tried(&'a EventLog),
+}
+
+pub(super) fn keep_before(
+    root: &Path,
+    serial: &str,
+    report: &[u8],
+    names: bool,
+    keeping: Keeping<'_>,
+) -> Result<(), String> {
+    let folder = format!("octo-{:08x}", coldplate_ipc::short_hash(serial.trim()));
+    let kept = if names {
+        profiles::keep_names(root, &folder, report)
+    } else {
+        profiles::keep_found(root, &folder, report)
+    };
+    let Err(error) = kept else {
+        return Ok(());
+    };
+    match keeping {
+        // i18n: why an OCTO write is refused; {0} says what went wrong
+        Keeping::Needed => Err(trf(
+            "Could not keep a copy of what the OCTO holds now. Nothing was written. {0}",
+            &[&error],
+        )),
+        Keeping::Tried(events) => {
+            // i18n: a line of the event log before an automatic OCTO change, such as a scheduled profile switch; {0} says what went wrong
+            let line = trf(
+                "Could not keep a copy of what the OCTO held before an automatic change. The change was made. {0}",
+                &[&error],
+            );
+            events.note_as(coldplate_ipc::Category::Warning.name(), &line);
+            Ok(())
+        }
+    }
+}
 
 pub(super) const NOT_FOR_A_DEVICE: &str = "That is not something a device is asked.";
 
@@ -20,7 +63,7 @@ impl Session {
             .as_mut()
             .ok_or_else(|| tr("No OCTO is connected."))?;
         let kept = Self::kept_profile(device, &settings);
-        Self::write_settings(device, port, settings)?;
+        Self::write_settings(device, port, settings, Keeping::Needed)?;
         self.keep_in_profile(kept);
         let device = self
             .device
@@ -115,9 +158,10 @@ impl Session {
         device: &mut Device,
         port: &mut dyn Port,
         profile: u8,
+        keeping: Keeping<'_>,
     ) -> Result<Vec<Event>, String> {
         let settings = Self::stored_profile(device, profile)?;
-        Self::write_settings(device, port, settings)
+        Self::write_settings(device, port, settings, keeping)
     }
 
     pub(super) fn profile_alarms(
@@ -189,11 +233,19 @@ impl Session {
         device: &mut Device,
         port: &mut dyn Port,
         settings: Settings,
+        keeping: Keeping<'_>,
     ) -> Result<Vec<Event>, String> {
         if device.save_held {
             return Err(Self::save_held_message());
         }
         if settings != device.settings {
+            keep_before(
+                &device.kept,
+                &device.info.serial,
+                device.settings.as_report(),
+                false,
+                keeping,
+            )?;
             #[expect(
                 clippy::disallowed_methods,
                 reason = "a settings change the session accepted"

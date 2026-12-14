@@ -7,6 +7,7 @@ use coldplate_proto::octo::{
     Fan, NameSlot, Names, Setting, Settings, Status, TemperatureSensor, alarms_raised_at_once,
 };
 
+use super::writes::Keeping;
 use super::{Device, DeviceError, Outcome, Port, Session, WRITTEN_KEPT, in_quotes};
 use crate::effects::{Note, Shown};
 use crate::state::AlarmsOff;
@@ -208,7 +209,7 @@ impl Session {
         let Some(device) = self.device.as_mut() else {
             return Outcome::failed(tr("No device is connected."));
         };
-        match Self::write_settings(device, port, off) {
+        match Self::write_settings(device, port, off, Keeping::Needed) {
             Ok(events) => {
                 // i18n: a line of the event log; {0} is the name of a sensor, the flow or a fan output
                 self.events.note(&trf(
@@ -323,6 +324,13 @@ impl Session {
         }
         let back =
             alarms_switched_on(settings, record.alarms).map_err(|error| error.to_string())?;
+        super::writes::keep_before(
+            &self.folders.before_write,
+            serial,
+            settings.as_report(),
+            false,
+            Keeping::Tried(&self.events),
+        )?;
         #[expect(
             clippy::disallowed_methods,
             reason = "a forgotten alarm is switched back on"

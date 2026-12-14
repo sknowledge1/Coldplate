@@ -5,7 +5,8 @@ with a made-up device. Check [what has been tested](../TESTED.md)
 before changing real hardware. Update the service and window together.
 
 **A wrong setting can stop a pump.** Trace the wiring and mark pump
-outputs on Fans. Unmarking one asks first. Set safe minimum and
+outputs on Fans. Unmarking one asks first. Renaming a pump away from
+“pump” marks it, so it stays protected. Set safe minimum and
 fallback power separately.
 For OCTO curves and targets, use **Never go below the minimum**.
 Presets and fallback ignore that minimum. At 0 % some pumps stop
@@ -257,11 +258,14 @@ reports must be readable, equally long and have the same nonblank serial.
 On farbwerk 360, the unit’s own kept copy can also undo one duplication,
 removal or put-back without the flag. Leave it in its original folder.
 
-Direct settings and name changes normally keep the old report under
-`before-write` (20 copies per kind). A failed copy stops the write.
+Direct settings and name changes, and the service's OCTO changes,
+normally keep the old report under `before-write` (20 copies per kind).
+A failed copy stops the write. Automatic OCTO changes, such as a
+scheduled profile, go ahead and log it.
 Where offered, `--no-keep` skips that protection. A change can take effect
 immediately even with `--no-save`. A delayed save rereads the report
-first. A change stops it.
+first. A change stops it. On the OCTO the service then holds the save.
+Check settings and names, then use **Retry Save**.
 
 Missing or short status reports and firmware below 1000 normally block
 writes. Manual LEAKSHIELD feeds refuse version 1 and only warn for other
@@ -274,7 +278,7 @@ An unknown firmware can still allow reads.
 |---|---|
 | `status`, `get`, `diff`, `dump` | Follow the open OCTO by serial. If the service has none open, these commands can read a single connected OCTO directly. |
 | `set`, `name`, `restore` | Use the service when running, including restore previews. It saves changes and refuses `--no-save`. Otherwise writes are direct. Outside speed signal mode, immediate signal action needs `--alarm-now`. |
-| Pump marks | Unless given `--force`, `set`, `restore --apply` and `override --clear-all` protect pumps and fans whose settings they use. The service marks unmarked outputs whose names contain “pump”. Direct renaming keeps that word unless forced. Verify marks if names were lost. `pump-mark` shows each fan's protection. It marks fans of the OCTO the service has open, never on the device: `pump`, `not-pump`, or `automatic`, which removes the mark. Only `not-pump` takes a fan named “pump” out. Taking protection away needs `--confirm`. |
+| Pump marks | Unless given `--force`, `set`, `restore --apply` and `override --clear-all` protect pumps and fans whose settings they use. The service marks unmarked outputs whose names contain “pump”. Direct renaming keeps that word unless forced. Renaming through the service marks the output instead. Verify marks if names were lost. `pump-mark` shows each fan's protection. It marks fans of the OCTO the service has open, never on the device: `pump`, `not-pump`, or `automatic`, which removes the mark. Only `not-pump` takes a fan named “pump” out. Taking protection away needs `--confirm`. |
 | Profiles | `set profile=2` changes only the number. Use **Profiles** to load stored settings. `profile` selects a global profile. Like `input` and `hotkey`, it needs the service and bypasses pump marks. |
 | `settings-recovery` | Shows the question about settings that differ from the active profile. Add `keep` or `put-back` to see the effect, then `--confirm`. The service refuses the answer if the question changed or was answered after the command read it. Needs an updated service. |
 | `override --clear-all`, `info` | Require a single OCTO and the service stopped. Overrides need firmware 1017 or later. |
