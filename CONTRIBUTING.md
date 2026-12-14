@@ -96,8 +96,7 @@ Coldplate controls cooling hardware, and a wrong setting can stop a pump.
 
 - Save the device's settings first (`coldplatectl dump <folder>` for the
   OCTO), and restore them when you are done.
-- Try things on an output nothing depends on. **Never on the pump's
-  output.**
+- Try things on an output nothing depends on.
 - Read back what you wrote and compare.
 - Afterwards, update [`TESTED.md`](TESTED.md).
 
