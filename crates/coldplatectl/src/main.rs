@@ -12,6 +12,7 @@ use std::process::ExitCode;
 use std::thread;
 use std::time::{Duration, Instant};
 
+mod ampinel;
 mod aquaero;
 mod aquastream;
 mod aquastream_xt;
@@ -382,6 +383,17 @@ enum Command {
         #[command(subcommand)]
         command: highflow_usb::Command,
     },
+    #[command(about = "Read the AMPINEL power monitor (not yet tested on real hardware)")]
+    Ampinel {
+        #[arg(
+            long,
+            value_name = "NUMBER",
+            help = "USB serial number from Device Details. Required with several AMPINELs"
+        )]
+        serial: Option<String>,
+        #[command(subcommand)]
+        command: ampinel::Command,
+    },
     #[command(about = "Read the poweradjust 3 (not yet tested on real hardware)")]
     Poweradjust3 {
         #[arg(
@@ -647,6 +659,7 @@ fn main() -> ExitCode {
         Command::AquastreamUltimate { serial, command } => {
             aquastream::run(serial.as_deref(), command)
         }
+        Command::Ampinel { serial, command } => ampinel::run(serial.as_deref(), command),
         Command::AquastreamXt { serial, command } => aquastream_xt::run(serial.as_deref(), command),
         Command::HighflowUsb { serial, command } => highflow_usb::run(serial.as_deref(), command),
         Command::Poweradjust3 { serial, command } => poweradjust3::run(serial.as_deref(), command),
@@ -2382,6 +2395,9 @@ fn linux_release(text: &str) -> Option<(u32, u32)> {
 }
 
 fn added_to_linux(product_id: u16, running: Option<(u32, u32)>) -> String {
+    if product_id == coldplate_proto::ampinel::USB_PRODUCT_ID {
+        return "Linux readings depend on the installed aquacomputer_d5next driver".to_string();
+    }
     let Some(added) = ADDED_TO_LINUX
         .iter()
         .find(|added| added.product_id == product_id)
@@ -2418,7 +2434,8 @@ fn status_serial_offset(product_id: u16) -> Option<usize> {
 
     match product_id {
         aquaero::USB_PRODUCT_ID => Some(0x07),
-        coldplate_proto::farbwerk_usb::USB_PRODUCT_ID
+        coldplate_proto::ampinel::USB_PRODUCT_ID
+        | coldplate_proto::farbwerk_usb::USB_PRODUCT_ID
         | aquastream::USB_PRODUCT_ID
         | USB_PRODUCT_ID
         | quadro::USB_PRODUCT_ID
@@ -2516,6 +2533,20 @@ fn interface_kinds(descriptor: &[u8]) -> String {
     )
 }
 
+fn describe_descriptor(report: &mut String, descriptor: io::Result<Vec<u8>>) {
+    match descriptor {
+        Ok(descriptor) => {
+            let _ = writeln!(report, "Report descriptor, {} bytes:", descriptor.len());
+            report.push_str(&hex_lines(&descriptor));
+            described_lengths(report, &descriptor);
+            report.push_str(&interface_kinds(&descriptor));
+        }
+        Err(error) => {
+            let _ = writeln!(report, "Report descriptor: cannot be read ({error})");
+        }
+    }
+}
+
 fn describe_device(
     report: &mut String,
     node: &Found,
@@ -2580,6 +2611,9 @@ fn describe_device(
                 known.kind,
                 match known.support {
                     devices::Support::Full => "supported",
+                    devices::Support::Recognised
+                        if node.product_id == coldplate_proto::ampinel::USB_PRODUCT_ID =>
+                        "USB readings only",
                     devices::Support::Recognised if devices::lookup(node.product_id).is_none() =>
                         "recognised by name only",
                     devices::Support::Recognised => "recognised, not supported yet",
@@ -2609,17 +2643,7 @@ fn describe_device(
             let _ = writeln!(report, "    {reading}");
         }
     }
-    match descriptor {
-        Ok(descriptor) => {
-            let _ = writeln!(report, "Report descriptor, {} bytes:", descriptor.len());
-            report.push_str(&hex_lines(&descriptor));
-            described_lengths(report, &descriptor);
-            report.push_str(&interface_kinds(&descriptor));
-        }
-        Err(error) => {
-            let _ = writeln!(report, "Report descriptor: cannot be read ({error})");
-        }
-    }
+    describe_descriptor(report, descriptor);
     if node.node.is_none() {
         return;
     }
@@ -2857,6 +2881,17 @@ fn probe(seconds: u64, with_serial: bool) -> CommandResult {
         .map(|node| usb_power(node.usb_device()))
         .collect();
     for (node, power) in nodes.iter().zip(power) {
+        if node.product_id == coldplate_proto::ampinel::USB_PRODUCT_ID
+            && !coldplate_device::ampinel::Ampinel::status_interface(node)
+        {
+            let _ = writeln!(
+                report,
+                "AMPINEL USB interface {} skipped (no matching sensor report).",
+                node.usb_interface
+            );
+            describe_descriptor(&mut report, hidraw::report_descriptor(node));
+            continue;
+        }
         let Some(path) = &node.node else {
             let probed = Probed {
                 descriptor: hidraw::report_descriptor(node),

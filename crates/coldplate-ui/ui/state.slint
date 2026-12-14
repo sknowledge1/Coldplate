@@ -601,6 +601,21 @@ export struct FlowMeterReadings {
     location: string,
 }
 
+export struct AmpinelChannel {
+    current: string,
+    fraction: float,
+}
+
+export struct AmpinelReadings {
+    ready: bool,
+    power: string,
+    current: string,
+    voltage: string,
+    hotspot: string,
+    channels: [AmpinelChannel],
+    location: string,
+}
+
 export struct PoweradjustReadings {
     ready: bool,
     controller: string,
@@ -764,6 +779,7 @@ export struct OtherDevice {
     aquastream: bool,
     farbwerk-usb: bool,
     flow-meter: bool,
+    ampinel: bool,
     poweradjust: bool,
     xt: bool,
     leakshield: bool,
@@ -1029,6 +1045,7 @@ export global App {
     in property <FlowMeterReadings> flow-meter-readings;
     in property <bool> can-add-linux-page;
     in property <bool> can-add-aquaero-page;
+    in property <AmpinelReadings> ampinel-readings;
     in property <PoweradjustReadings> poweradjust-readings;
     in property <LeakReadings> leak-readings;
     in property <bool> can-feed-leak;

@@ -418,6 +418,11 @@ msgid_plural "A virtual sensor needs a name of at most {n} characters."
 msgstr[0] ""
 msgstr[1] ""
 
+#. {0} is the device file of an AMPINEL power monitor
+#: crates/coldplatectl/src/ampinel.rs
+msgid "AMPINEL on {0}"
+msgstr ""
+
 #. heading of the Help page; {} is the version
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "About Coldplate {}"
@@ -614,6 +619,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Add a page with four temperature charts, RGB levels and firmware version."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Add a page with power, voltage, hotspot temperature, total current and six channel currents."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -910,6 +919,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 msgid "Alternate normal and inverted colours"
+msgstr ""
+
+#: crates/coldplate-ipc/src/values.rs
+msgid "An AMPINEL USB reading cannot feed a software sensor."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -2021,8 +2034,29 @@ msgstr ""
 msgid "Changing the aquaero settings and checking the result…"
 msgstr ""
 
+#: crates/coldplate-ui/ui/ampinel.slint
+msgid "Channel Currents"
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Channel Names"
+msgstr ""
+
+#: crates/coldplate-ui/ui/ampinel.slint
+#: crates/coldplate-ui/ui/app-pages.slint
+#: crates/coldplatectl/src/ampinel.rs
+msgid "Channel numbers follow the AMPINEL report. Their positions on the connector are unknown."
+msgstr ""
+
+#. {0} is the channel number reported by the AMPINEL
+#: crates/coldplate-engine/src/ampinel.rs
+#: crates/coldplatectl/src/ampinel.rs
+msgid "Channel {0} current"
+msgstr ""
+
+#. {} is the channel number reported by the AMPINEL.
+#: crates/coldplate-ui/ui/ampinel.slint
+msgid "Channel {}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
@@ -2442,6 +2476,10 @@ msgstr ""
 msgid "Choose power-preset, target-temperature or curve."
 msgstr ""
 
+#: crates/coldplatectl/src/record.rs
+msgid "Choose the AMPINEL sensor interface."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Choose the File…"
 msgstr ""
@@ -2679,6 +2717,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/state.rs
 msgid "Coldplate cannot use its service state. Restore a good copy or reset the state. Settings writes, automatic profile restoration and guarded shutdowns are on hold. Sensor feeds continue."
+msgstr ""
+
+#: crates/coldplate-device/src/ampinel.rs
+msgid "Coldplate cannot verify the USB serial number of this AMPINEL."
 msgstr ""
 
 #: crates/coldplate-device/src/farbwerk_usb.rs
@@ -5924,6 +5966,12 @@ msgstr ""
 msgid "Hotkeys"
 msgstr ""
 
+#: crates/coldplate-engine/src/ampinel.rs
+#: crates/coldplate-ui/ui/ampinel.slint
+#: crates/coldplatectl/src/ampinel.rs
+msgid "Hotspot temperature"
+msgstr ""
+
 #. a sensor of the computer: the hour of the time of day
 #: crates/coldplate-engine/src/host.rs
 msgid "Hour"
@@ -6273,6 +6321,12 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Input value"
+msgstr ""
+
+#: crates/coldplate-engine/src/ampinel.rs
+#: crates/coldplate-ui/ui/ampinel.slint
+#: crates/coldplatectl/src/ampinel.rs
+msgid "Input voltage"
 msgstr ""
 
 #. the number of a temperature input on an aquaero
@@ -9280,6 +9334,10 @@ msgstr ""
 msgid "Power and Status"
 msgstr ""
 
+#: crates/coldplate-ui/ui/ampinel.slint
+msgid "Power and Temperature"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 msgid "Power button"
 msgstr ""
@@ -12285,6 +12343,10 @@ msgstr ""
 msgid "That request is too long"
 msgstr ""
 
+#: crates/coldplate-device/src/ampinel.rs
+msgid "The AMPINEL sent no status report in time."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller.rs
 msgid "The Coldplate service did not start."
 msgstr ""
@@ -13344,6 +13406,10 @@ msgstr ""
 msgid "The logarithm of A to the base B; 0 where there is none."
 msgstr ""
 
+#: crates/coldplate-ui/ui/ampinel.slint
+msgid "The longest bar shows the highest current across the six channels. The bars do not show a limit."
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph.rs
 msgid "The lowest the input has been in the chosen stretch of time."
 msgstr ""
@@ -13685,6 +13751,10 @@ msgstr ""
 #. drivetemp, {1} a number of seconds
 #: crates/coldplate-engine/src/server.rs
 msgid "The sensor chip {0} took longer than half a second to answer; its values are left out for {1} s."
+msgstr ""
+
+#: crates/coldplate-device/src/ampinel.rs
+msgid "The serial numbers in the AMPINEL status report and on USB differ."
 msgstr ""
 
 #: crates/coldplate-device/src/d5next.rs
@@ -14078,6 +14148,7 @@ msgstr ""
 msgid "The window"
 msgstr ""
 
+#: crates/coldplate-device/src/ampinel.rs
 #: crates/coldplate-device/src/farbwerk_usb.rs
 #: crates/coldplate-device/src/feature_status.rs
 msgid "The {0} connection changed. Try again."
@@ -14996,11 +15067,17 @@ msgstr ""
 msgid "Total area"
 msgstr ""
 
+#: crates/coldplate-engine/src/ampinel.rs
 #: crates/coldplate-ipc/src/values.rs
+#: crates/coldplate-ui/ui/ampinel.slint
+#: crates/coldplatectl/src/ampinel.rs
 msgid "Total current"
 msgstr ""
 
+#: crates/coldplate-engine/src/ampinel.rs
 #: crates/coldplate-ipc/src/values.rs
+#: crates/coldplate-ui/ui/ampinel.slint
+#: crates/coldplatectl/src/ampinel.rs
 msgid "Total power"
 msgstr ""
 
@@ -15379,6 +15456,10 @@ msgstr ""
 msgid "Update and restart the Coldplate service to choose an OCTO."
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Update and restart the Coldplate service to read the AMPINEL over USB."
+msgstr ""
+
 #: crates/coldplatectl/src/through.rs
 msgid "Update and restart the Coldplate service to send sound to the OCTO."
 msgstr ""
@@ -15653,6 +15734,11 @@ msgstr ""
 #: crates/coldplate-ipc/src/highflow/backup.rs
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "Use a demo backup in the demo and a device backup on hardware."
+msgstr ""
+
+#. coldplatectl ampinel --serial NUMBER status is a command.
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Use coldplatectl ampinel --serial NUMBER status for a USB reading. Coldplate cannot read alarms or change protection settings."
 msgstr ""
 
 #. coldplatectl aquastream-ultimate --serial NUMBER status is a command.
@@ -16569,6 +16655,10 @@ msgid_plural "expected a settings report of {n} bytes, found {0}"
 msgstr[0] ""
 msgstr[1] ""
 
+#: crates/coldplate-proto/src/ampinel.rs
+msgid "expected a status report of {0} bytes, found {1}"
+msgstr ""
+
 #: crates/coldplate-proto/src/farbwerk_usb.rs
 #: crates/coldplate-proto/src/highflow_usb.rs
 #: crates/coldplate-proto/src/poweradjust3.rs
@@ -16587,6 +16677,7 @@ msgid "expected farbwerk report structure {0}, found {1}"
 msgstr ""
 
 #. error reason; {0} and {1} are report IDs such as 0x0b
+#: crates/coldplate-proto/src/ampinel.rs
 #: crates/coldplate-proto/src/aquaero.rs
 #: crates/coldplate-proto/src/aquastream.rs
 #: crates/coldplate-proto/src/aquastream_xt.rs
@@ -16805,6 +16896,7 @@ msgid "no previous temperature for this curve point matches the current aquaero 
 msgstr ""
 
 #. shown in place of a reading the LEAKSHIELD has not been given
+#: crates/coldplatectl/src/ampinel.rs
 #: crates/coldplatectl/src/aquastream.rs
 #: crates/coldplatectl/src/aquastream_xt.rs
 #: crates/coldplatectl/src/farbwerk_usb.rs
@@ -16930,6 +17022,12 @@ msgstr ""
 #. coldplatectl highflow restore, after a byte that differs; HighFlowNext is the name of another project and stays as it is
 #: crates/coldplatectl/src/highflow.rs
 msgid "power damping, from HighFlowNext's notes"
+msgstr ""
+
+#. a device that measures the power drawn by a graphics card
+#: crates/coldplate-proto/src/devices.rs
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "power monitor"
 msgstr ""
 
 #. printed by coldplatectl; {0} is a device node such as /dev/hidraw3
@@ -17838,6 +17936,7 @@ msgstr ""
 msgid "{0} has no current value."
 msgstr ""
 
+#: crates/coldplate-device/src/ampinel.rs
 #: crates/coldplate-device/src/farbwerk_usb.rs
 #: crates/coldplate-device/src/feature_status.rs
 #: crates/coldplate-engine/src/usb_readings.rs

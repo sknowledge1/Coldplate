@@ -31,7 +31,7 @@ what is not built yet: [the user guide](docs/user-guide.md#not-there-yet).
 | farbwerk nano | No | No |
 | VISION | No | No |
 | VISION RGBpx | No | No |
-| AMPINEL | No | No |
+| AMPINEL | In progress | No |
 | D5 pump with USB and aquabus | No | No |
 | aqualis fill level sensor | No | No |
 | tubemeter | No | No |
@@ -65,6 +65,7 @@ count as part of their device.
 | aquaero fan presets | USB stand-ins for both generations covered all 32 presets and all 11 groups of two to four local fans. We checked full read-back and undo after a restart. The single-fan command refused shared presets. Aquabus users, a changed report and missing confirmation blocked the write. No hardware test. |
 | aquaero controllers | Three [settings reports](docs/devices/aquaero-protocol.md#controllers-and-presets) held 12 curves with 16 points each. Only one curve had a source. It drove fans 5 to 7 on aquabus. With a stand-in, the window and CLI read all 16 points, identified those slots and matched fan 8 to PID 2. Settings rebuilt from #144's documented controllers traced software sensor 1 to fan 3, sensor 2 to slot 8 and sensor 6 to slots 5 to 7. Both still need a live hardware check. |
 | Linux sensor pages | The demo showed LEAKSHIELD, D5 NEXT and high flow NEXT. Simulated Linux files covered nine USB product IDs, two interfaces on one device, missing values and four identical pumps. Two pumps had no serial number. |
+| AMPINEL | Two simulated monitors sent [544-byte USB reports](docs/devices/ampinel-protocol.md). We checked all ten readings, zero current, a missing hotspot, wrong serials, stale readings, sleep and unplugging. No keyboard interface was opened. Both types need a hardware check. |
 | farbwerk | A [firmware 1009 sample](docs/devices/farbwerk-usb-protocol.md) supplies recorded fields for the parser tests. Two simulated controllers sent 139 and 140 bytes. We checked four temperatures, twelve RGB levels, firmware and the exclusion from direct software sensor feeds. Input modes and colours need physical checks. |
 | high flow USB and mps flow | Two simulated meters returned [firmware 1012 status](docs/devices/highflow-usb-protocol.md) over USB. We checked replies of 50 and 118 bytes, missing readings, zero flow and Linux readings for a device named MPS. Explicit USB names, serial formats and reply lengths need physical checks. |
 | poweradjust 3 | Two simulated controllers answered USB status requests. We checked the [firmware 1010 layout](docs/devices/poweradjust3-protocol.md), replies of 49 and 50 bytes, stopped fans, missing readings and Linux flow units. Physical reply lengths, serial numbers and edition differences remain unverified. |

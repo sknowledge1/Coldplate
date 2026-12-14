@@ -1,6 +1,7 @@
 #![warn(clippy::unwrap_used, clippy::expect_used)]
 #![deny(clippy::disallowed_methods)]
 
+pub mod ampinel;
 pub mod aquaero;
 pub mod aquastream;
 pub mod aquastream_xt;

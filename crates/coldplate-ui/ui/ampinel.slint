@@ -1,0 +1,45 @@
+import { App, AmpinelReadings } from "state.slint";
+import { Theme } from "theme.slint";
+import { Panel, SelectableText } from "widgets.slint";
+import { Gauge, Note, Reading } from "device-readings.slint";
+
+export component AmpinelReadingsPage inherits VerticalLayout {
+    property <AmpinelReadings> data: App.ampinel-readings;
+    spacing: Theme.panel-gap;
+
+    Panel {
+        title: @tr("Power and Temperature");
+        HorizontalLayout {
+            spacing: 12px;
+            Reading { label: @tr("Total power"); value: root.data.power; prominent: true; }
+            Reading { label: @tr("Hotspot temperature"); value: root.data.hotspot; prominent: true; }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            Reading { label: @tr("Total current"); value: root.data.current; }
+            Reading { label: @tr("Input voltage"); value: root.data.voltage; }
+        }
+    }
+
+    Panel {
+        title: @tr("Channel Currents");
+        for channel[index] in root.data.channels: HorizontalLayout {
+            spacing: 16px;
+            SelectableText {
+                // i18n: {} is the channel number reported by the AMPINEL.
+                text: @tr("Channel {}", index + 1);
+                min-width: 100px;
+            }
+            Gauge { horizontal-stretch: 1; fraction: channel.fraction; }
+            SelectableText {
+                text: channel.current;
+                horizontal-alignment: right;
+                min-width: 112px;
+                font-weight: 600;
+            }
+        }
+        Note { text: @tr("The longest bar shows the highest current across the six channels. The bars do not show a limit."); color: Theme.text-dim; }
+        Note { text: @tr("Channel numbers follow the AMPINEL report. Their positions on the connector are unknown."); }
+        Note { text: root.data.location; color: Theme.text-dim; }
+    }
+}

@@ -279,6 +279,10 @@ pub fn feed_problem(id: &str) -> Option<&'static str> {
         Some(tr_static(
             "A LEAKSHIELD pressure diagnostic cannot feed a software sensor.",
         ))
+    } else if id.starts_with("ampinel/") {
+        Some(tr_static(
+            "An AMPINEL USB reading cannot feed a software sensor.",
+        ))
     } else if id.starts_with("farbwerk-usb/") {
         Some(tr_static(
             "A farbwerk USB reading cannot feed a software sensor.",
@@ -382,6 +386,13 @@ pub fn unlisted_software_sensors(
 }
 
 pub fn measured_decimals(id: &str, unit: Unit) -> usize {
+    if id.starts_with("ampinel/") {
+        return match unit {
+            Unit::Millivolt | Unit::Milliampere => 0,
+            Unit::Watt => 1,
+            _ => 2,
+        };
+    }
     if id.starts_with("highflow-next/") {
         return match unit {
             Unit::Number | Unit::Watt => 0,
@@ -487,6 +498,14 @@ pub fn catalogue(
         let (mut decimals, mut scale) = presentation(sensor.unit);
         if raw_output(&sensor.id) {
             scale = f64::from(u16::MAX);
+        } else if sensor.id.starts_with("ampinel/") {
+            scale = match sensor.unit {
+                Unit::Watt => 750.0,
+                Unit::Ampere => 60.0,
+                Unit::Millivolt => 13_000.0,
+                Unit::Milliampere => 10_000.0,
+                _ => scale,
+            };
         }
         let made_here = sensor.id.starts_with("remote/")
             || sensor.id.starts_with("virtual/")
