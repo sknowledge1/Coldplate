@@ -289,6 +289,17 @@ async function ask(body) {
       render();
     }, 150);
   }
+  if (answer.unmark && answer.question && answer.question.length) {
+    question(
+      // i18n: the heading of a question before a fan output stops being taken for a pump; what loses protection follows
+      tr("Stop protecting this output as a pump?"),
+      answer.question,
+      // i18n: a button: stop taking a fan output for a pump after the question named what loses protection
+      tr("Stop Protecting"),
+      () => ask({ ...body, unmark: answer.unmark }),
+    );
+    return answer;
+  }
   if (answer.question && answer.question.length) {
     const switches = answer.switches !== null && answer.switches !== undefined;
     question(
