@@ -42,7 +42,7 @@ component PumpLowest inherits VerticalLayout {
     }
     if root.setup.pump.fan.mode == 0: Note {
         color: Theme.text-dim;
-        text: @tr("A power preset is not assumed to stay within the minimum and maximum.");
+        text: @tr("A power preset may ignore the minimum, and a lower maximum may cap it.");
     }
 }
 

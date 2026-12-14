@@ -7,6 +7,7 @@ pub enum Lowest {
     Point(Point),
     Fallback,
     Minimum,
+    Maximum,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,6 +40,7 @@ impl Settings {
             found.push((setup.fallback_centipercent, Lowest::Fallback));
             found.push((setup.minimum_centipercent, Lowest::Minimum));
         }
+        found.push((setup.maximum_centipercent, Lowest::Maximum));
         let (centipercent, cause) = found.into_iter().min_by_key(|(value, _)| *value)?;
         Some(LowestOutput {
             centipercent,
@@ -139,7 +141,7 @@ mod tests {
     }
 
     #[test]
-    fn the_lowest_pump_output_takes_presets_unclamped_and_every_curve_point() {
+    fn the_lowest_pump_output_takes_presets_unraised_but_capped_and_every_curve_point() {
         use FanField::*;
         let mut settings = Settings::from_report(&pump_report()).unwrap();
         let mut set = |field, value| settings.set_control(Channel::Pump, field, value).unwrap();
@@ -158,6 +160,24 @@ mod tests {
             }
         );
         let mut set = |field, value| settings.set_control(Channel::Pump, field, value).unwrap();
+        set(Minimum, 0);
+        set(Maximum, 1000);
+        let capped = pump(&settings);
+        assert_eq!(
+            capped,
+            LowestOutput {
+                centipercent: 1000,
+                cause: Lowest::Maximum,
+                can_stop: false
+            }
+        );
+        assert!(capped.lower_than(preset) && !preset.lower_than(capped));
+        let mut set = |field, value| settings.set_control(Channel::Pump, field, value).unwrap();
+        set(Maximum, 1500);
+        assert_eq!(pump(&settings), preset);
+        let mut set = |field, value| settings.set_control(Channel::Pump, field, value).unwrap();
+        set(Maximum, 10000);
+        set(Minimum, 3000);
         set(Mode, 2);
         for (i, p) in Point::all().enumerate() {
             set(Temperature(p), 2000 + 100 * i as i32);

@@ -197,6 +197,7 @@ pub fn lowest_cause(cause: Lowest) -> String {
         Lowest::Point(point) => trf("curve point {0}", &[&point.number()]),
         Lowest::Fallback => tr("fallback power"),
         Lowest::Minimum => tr("minimum power"),
+        Lowest::Maximum => tr("maximum power"),
     }
 }
 
