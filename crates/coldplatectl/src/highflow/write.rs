@@ -3,7 +3,9 @@ use std::fmt::Write as _;
 
 use coldplate_device::hidraw::Found;
 use coldplate_ipc::highflow::{self, AlarmReview, AlarmSample, Section};
-use coldplate_proto::highflow::{Alarm, Names, Setting, Settings, Status, alarms_firing_at_once};
+use coldplate_proto::highflow::{
+    Alarm, Difference, Names, Setting, Settings, Status, alarms_firing_at_once,
+};
 
 use super::{
     CommandResult, DriverPwm, HighFlow, Keep, SAVE_DELAY, STATUS_TIMEOUT, UNTESTED,
@@ -101,6 +103,15 @@ fn print_readings(before: &Settings, after: &Settings, status: &Status) -> Comma
     Ok(())
 }
 
+pub(super) fn rechecks(differences: &[Difference]) -> bool {
+    differences.iter().any(|d| {
+        matches!(
+            highflow::section(d.setting),
+            Some(Section::Calibration | Section::Standby | Section::Aquabus | Section::UsbCurrent)
+        )
+    })
+}
+
 pub(super) struct Review<'a> {
     found: &'a Found,
     pub status: Status,
@@ -143,17 +154,7 @@ impl<'a> Review<'a> {
         save: bool,
     ) -> CommandResult {
         highflow::check_flow_calibration(before, after)?;
-        let verify = before.differences(after).iter().any(|d| {
-            matches!(
-                highflow::section(d.setting),
-                Some(
-                    Section::Calibration
-                        | Section::Standby
-                        | Section::Aquabus
-                        | Section::UsbCurrent
-                )
-            )
-        });
+        let verify = rechecks(&before.differences(after));
         let sensitive = before.standby_affects_alarms(after);
         let reviewed = if sensitive {
             standby_review(before, after, &self.status, force)?;
@@ -180,6 +181,7 @@ impl<'a> Review<'a> {
                 }
             }
         }
+        super::direct_notice()?;
         device.write_settings(after)?;
         if verify {
             self.finish(device, after, None, save)

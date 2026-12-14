@@ -483,6 +483,12 @@ fn check_risks(
     Ok(readings)
 }
 
+fn direct_notice() -> CommandResult {
+    // i18n: coldplatectl highflow is about to write settings or names without window undo
+    let note = tr("Writing directly to the meter. The window cannot undo this change.");
+    print(&format!("{note}\n"))
+}
+
 fn finish_write(device: &mut HighFlow, save: bool) -> CommandResult {
     if !save {
         return print("Written and read back. Not saved: a power loss will undo this.\n");
@@ -536,6 +542,16 @@ fn set(
     print(&list_differences(&differences))?;
     check_address(&before, &after)?;
     check_usb(&before, &after, false)?;
+    if shared::routable(&before, &after, &wanted, save, keep) {
+        std::thread::sleep(hidraw::CONTROL_SPACING);
+        if let Some(meter) = shared::Meter::reviewed(&found)? {
+            drop(device);
+            return meter.write_set(review.status.firmware, &before, after);
+        }
+        if !write::rechecks(&differences) {
+            review.verify(&mut device, &before, None)?;
+        }
+    }
     review.write(&mut device, &before, &after, keep, force, save)
 }
 
@@ -615,9 +631,7 @@ fn name(serial: Option<&str>, names: &[String], keep: Keep) -> CommandResult {
     };
     review.verify(&mut device, &settings, Some(&before))?;
     print(UNTESTED)?;
-    // i18n: coldplatectl highflow name is about to write without window undo
-    let note = tr("Writing directly to the meter. The window cannot undo this change.");
-    print(&format!("{note}\n"))?;
+    direct_notice()?;
     before_write_notice(device.path(), DriverPwm::Apart)?;
     if keep == Keep::Copy {
         crate::keep_copy(
