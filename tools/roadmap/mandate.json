@@ -1,0 +1,40 @@
+{
+  "vision": [
+    "Configure a complete cooling system on Linux without needing Windows.",
+    "Reach feature parity within the approved product scope.",
+    "Migrate existing settings and keep older hardware useful.",
+    "Run multiple controllers reliably for long periods."
+  ],
+  "priorities": [
+    "Data integrity, correct writes and cooling reliability",
+    "Broken existing functionality",
+    "Incomplete customer workflows",
+    "Architecture that unblocks multiple devices",
+    "Feature parity on supported products",
+    "Remaining devices",
+    "Usability and visual consistency",
+    "Performance and resource use",
+    "Additional approved integrations"
+  ],
+  "modes": {
+    "autonomous": {},
+    "full-speed": {"workers": 3, "builds": 2},
+    "parity": {"priorities": [0, 1, 2, 3, 4, 5]},
+    "stabilisation": {"priorities": [0, 1], "streams": ["regression"]},
+    "architecture": {"priorities": [3], "streams": ["service", "definitions", "integration"]},
+    "hardware-lab": {"streams": ["virtual", "evidence"]},
+    "release-preparation": {"streams": ["regression", "integration"]},
+    "research": {"resource": "desk"}
+  },
+  "limits": {
+    "workers": 2,
+    "builds": 1,
+    "assignments_per_day": 8,
+    "attempts": 2,
+    "minutes": 45,
+    "minimum_free_gib": 30
+  },
+  "standing": ["implementation", "architecture", "compatible dependencies", "testing", "assignment", "review", "branch publication", "merge verified PRs"],
+  "reserved": ["changes of scope", "breaking user workflows", "expenses", "commercial dependencies", "releases", "tags", "visibility", "exceptional external communications"],
+  "prohibited": ["firmware upgrades", "ordinary code comments", "personal data in Git", "Flathub submissions", "interfering with other processes"]
+}
