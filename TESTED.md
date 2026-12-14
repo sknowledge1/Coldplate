@@ -46,7 +46,7 @@ count as part of their device.
 
 | Part | Tested |
 |---|---|
-| [Device collector](collect_devices/README.md) | The Linux AppImage and Windows EXE under Wine produced matching demo readings. Both windows and terminal commands used simulated devices. Native Windows and live USB access still need checks. |
+| [Device collector](collect_devices/README.md) | The Linux AppImage and Windows EXE under Wine produced matching demo readings. The AppImage read an aquaero and a QUADRO. On native Windows 11, version 0.5.0 listed each device twice and read nothing. Native Windows readings still need a check. |
 | OCTO output 8 | A spare fan ran at several presets and on a curve fed by software sensor 16. We checked boost, speed, current and the no-speed flag. The original settings and names were restored byte for byte. |
 | OCTO window | On a simulated OCTO the window changed and restored a name, fan power, a temperature offset, flow correction, brightness and a profile. A refused write left the previous value in place. A bad checksum on read-back left the new value unsaved. |
 | OCTO selection | After a service restart, a second simulated unit received no sensor values, overrides or profile changes while the chosen one was absent. The chosen unit resumed on another USB path. Ambiguous identities, stale confirmations and failed replacement saves blocked changes. The first automatic save recovered without losing monitoring. We checked the window and CLI. USB and status serial agreement still needs a hardware check. |
