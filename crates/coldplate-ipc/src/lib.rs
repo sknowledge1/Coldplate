@@ -446,8 +446,9 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 59;
-pub const OCTO_WRITE_PROTECTIONS_SINCE: u32 = 59;
+pub const PROTOCOL: u32 = 60;
+pub const OCTO_WRITE_PROTECTIONS_SINCE: u32 = 60;
+pub const QUADRO_EFFECT_SLOTS_SINCE: u32 = 59;
 pub const OCTO_OPEN_SWITCH_SINCE: u32 = 58;
 pub const D5_NEXT_PUMP_SINCE: u32 = 57;
 pub const AQUASTREAM_XT_SETTINGS_SINCE: u32 = 56;
@@ -649,11 +650,15 @@ pub enum Event {
         serial: String,
         query: u32,
         report: Result<String, String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        previous: Option<String>,
     },
     QuadroNames {
         serial: String,
         query: u32,
         report: Result<String, String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        previous: Option<String>,
     },
     OctoSaveHeld {
         held: bool,
