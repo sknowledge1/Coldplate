@@ -539,18 +539,23 @@ fn set(
 }
 
 fn renamed(before: &Names, wanted: &[(NameSlot, &str)]) -> Result<Option<Names>, Box<dyn Error>> {
-    let mut after = before.clone();
-    let mut text = String::new();
+    let mut proposed = before.clone();
     for &(slot, new_name) in wanted {
-        let old_name = before.get(slot);
-        after.set(slot, new_name).map_err(|error| {
+        proposed.set(slot, new_name).map_err(|error| {
             // i18n: error printed by coldplatectl; {0} is a name slot such as flow or led1, {1} the name asked for in quotes, {2} the reason
             trf(
                 "{0} cannot be named {1}: {2}",
                 &[&slot, &format!("{new_name:?}"), &error],
             )
         })?;
+    }
+    let mut after = before.clone();
+    let mut text = String::new();
+    for slot in NameSlot::all() {
+        let old_name = before.get(slot);
+        let new_name = proposed.get(slot);
         if old_name != new_name {
+            after.set(slot, &new_name)?;
             writeln!(text, "name.{slot}: {old_name:?} -> {new_name:?}")?;
         }
     }
@@ -562,7 +567,6 @@ fn renamed(before: &Names, wanted: &[(NameSlot, &str)]) -> Result<Option<Names>,
         ))?;
         return Ok(None);
     }
-    print(UNTESTED)?;
     print(&text)?;
     Ok(Some(after))
 }
@@ -576,15 +580,54 @@ fn name(serial: Option<&str>, names: &[String], keep: Keep) -> CommandResult {
         })?;
         wanted.push((key.parse::<NameSlot>()?, text));
     }
-    let mut device = open(serial, Access::ReadWrite)?;
-    let before = device.read_names()?;
-    let Some(after) = renamed(&before, &wanted)? else {
-        return Ok(());
+    let found = HighFlow::selected(serial)?;
+    let reviewed = if keep == Keep::Copy
+        && let Some(meter) = shared::Meter::reviewed(&found)?
+    {
+        let Some(after) = renamed(&meter.review.names, &wanted)? else {
+            return Ok(());
+        };
+        if shared::can_restore_names(&meter.review.names, &after) {
+            return meter.write(shared::Wanted::Names(after));
+        }
+        Some((meter.review, after))
+    } else {
+        None
     };
+    if reviewed.is_some() {
+        std::thread::sleep(hidraw::CONTROL_SPACING);
+    }
+    let mut device = open_found(&found, Access::ReadWrite)?;
+    let review = Review::read(&mut device, &found)?;
+    let (settings, before, after) = if let Some((prior, after)) = reviewed {
+        if review.status.firmware != prior.firmware {
+            // i18n: the high flow NEXT changed after the service read its names
+            return Err(tr("The high flow NEXT firmware changed. Read the meter again.").into());
+        }
+        (prior.settings, prior.names, after)
+    } else {
+        let before = device.read_names()?;
+        let Some(after) = renamed(&before, &wanted)? else {
+            return Ok(());
+        };
+        (device.read_settings()?, before, after)
+    };
+    review.verify(&mut device, &settings, Some(&before))?;
+    print(UNTESTED)?;
+    // i18n: coldplatectl highflow name is about to write without window undo
+    let note = tr("Writing directly to the meter. The window cannot undo this change.");
+    print(&format!("{note}\n"))?;
     before_write_notice(device.path(), DriverPwm::Apart)?;
-    keep_before_write(keep, "highflow", device.path(), before.as_report(), true)?;
+    if keep == Keep::Copy {
+        crate::keep_copy(
+            "highflow",
+            &crate::serial_key(&found.serial),
+            before.as_report(),
+            true,
+        )?;
+    }
     device.write_names(&after)?;
-    finish_write(&mut device, true)
+    review.finish(&mut device, &settings, Some(&after), true)
 }
 
 fn dump(serial: Option<&str>, dir: &Path) -> CommandResult {
