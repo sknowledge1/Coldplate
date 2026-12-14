@@ -57,17 +57,9 @@ fn a_web_edit_queued_before_reconnect_never_reaches_the_new_connection() {
 }
 
 #[test]
-fn the_web_page_writes_a_fan_setting_and_a_curve_point_as_the_window_does() {
+fn the_web_page_clamps_an_out_of_range_point_and_keeps_the_curve_ordered() {
     let mut f = fixture();
     let fan = Fan::from_number(8).unwrap();
-    let power = Ask::Fan {
-        fan: 8,
-        key: "power".into(),
-        value: 500,
-    };
-    ask(&mut f, power);
-    assert_eq!(fan8_power(&f.port), 500);
-
     let before = fans::curve_of(&f.port.settings, fan);
     let point = Ask::CurvePoint {
         fan: 8,

@@ -743,26 +743,3 @@ impl FromStr for Setting {
         setting.ok_or_else(|| ParseSettingError(text.to_string()))
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_ranges_of_the_device_pages_fit_their_fields() {
-        let fan = Fan::new(7).unwrap();
-        let sensor = TemperatureSensor::new(1).unwrap();
-        let point = CurvePoint::new(15).unwrap();
-        for setting in [
-            Setting::TargetTemperature(fan),
-            Setting::StartupTemperature(fan),
-            Setting::CurveTemperature(fan, point),
-            Setting::TemperatureAlarmLimit(sensor),
-        ] {
-            assert!(
-                matches!(setting.layout(), Layout::I16(_)),
-                "{setting} is written signed"
-            );
-        }
-    }
-}

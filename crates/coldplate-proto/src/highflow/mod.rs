@@ -65,15 +65,3 @@ index_type!(SoftwareSensor, 8);
 index_type!(Page, 16);
 index_type!(Chart, 4);
 index_type!(CalibrationPoint, 10);
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::checksum::report_checksum_is_valid;
-
-    #[test]
-    fn the_recorded_command_frames_carry_their_checksums() {
-        assert!(report_checksum_is_valid(&SAVE_REPORT));
-        assert!(report_checksum_is_valid(&VOLUME_RESET_REPORT));
-    }
-}

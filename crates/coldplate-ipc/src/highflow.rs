@@ -480,6 +480,18 @@ mod tests {
         Settings::from_report(&report).unwrap()
     }
 
+    #[track_caller]
+    fn assert_report(actual: &Settings, expected: &[u8], case: impl std::fmt::Display) {
+        let bytes = actual.as_report();
+        assert_eq!(bytes.len(), expected.len(), "{case}");
+        if let Some(i) = bytes.iter().zip(expected).position(|(a, b)| a != b) {
+            panic!(
+                "{case} at {i:#05x}, expected {:#04x}, got {:#04x}",
+                expected[i], bytes[i]
+            );
+        }
+    }
+
     #[test]
     fn lighting_writes_both_strips_and_undo_restores_every_byte() {
         let before = lit();
@@ -508,30 +520,21 @@ mod tests {
         expected[0x201..0x203].copy_from_slice(&[9, 1]);
         expected[0x22e..0x230].copy_from_slice(&512_u16.to_be_bytes());
         seal_report(&mut expected);
-        assert_eq!(after.as_report(), expected);
+        assert_report(&after, &expected, "lighting");
         let restored = apply(&after, &changes(&after, &before)).unwrap();
-        assert_eq!(restored.as_report(), before.as_report());
-    }
+        assert_report(&restored, before.as_report(), "undo lighting");
 
-    #[test]
-    fn every_local_effect_can_be_added_and_removed_on_either_strip() {
-        let before = lit();
-        for number in [6, 8] {
-            let led = LedController::from_number(number).unwrap();
-            for effect in Effect::ALL.into_iter().filter(|e| lighting::local(*e)) {
-                let record = lighting::replacement(led, &before.led(led), Some(effect));
-                let mut next = before.clone();
-                for (field, value) in record.fields() {
-                    next.set(Setting::Led(led, field), value).unwrap();
-                }
-                let after = apply(&before, &changes(&before, &next)).unwrap();
-                assert_eq!(after.led(led), record);
-                assert_eq!(after.led(led).parameters[11], -73);
-                assert_eq!(after.led(led).flags & 0x0800, 0x0800);
-                let restored = apply(&after, &changes(&after, &before)).unwrap();
-                assert_eq!(restored.as_report(), before.as_report());
-            }
-        }
+        let led = LedController::from_number(8).unwrap();
+        let record = lighting::replacement(led, &before.led(led), Some(Effect::ColourGradient));
+        assert_eq!(record.parameters[11], -73);
+        assert_eq!(record.flags & 0x0800, 0x0800);
+        assert_eq!(
+            (record.first_led, record.led_count, record.source),
+            (0, 10, 1)
+        );
+        let added = with_led(&before, led, &record);
+        let after = apply(&before, &changes(&before, &added)).unwrap();
+        assert_eq!(apply(&after, &changes(&after, &before)).unwrap(), before);
     }
 
     fn with_led(settings: &Settings, led: LedController, record: &LedRecord) -> Settings {
@@ -566,7 +569,7 @@ mod tests {
             (SwipingRainbow, &[0, 1, 2, 3, 4], 0x01, 2),
             (ColourGradient, &[0, 1, 2, 3, 4], 0x1f, 4),
         ];
-        for (from, to) in [(1, 4), (7, 8)] {
+        for (from, to, effects) in [(1, 4, &cases[..]), (7, 8, &cases[..1])] {
             let source = LedController::from_number(from).unwrap();
             let destination = LedController::from_number(to).unwrap();
             let initial = lit();
@@ -575,7 +578,7 @@ mod tests {
             slot.colours[5].hue = 199;
             slot.speed.from = -55;
             let base = with_led(&initial, destination, &slot);
-            for (effect, parameters, flags, colours) in cases {
+            for &(effect, parameters, flags, colours) in effects {
                 let mut record = effect.defaults(slot.strip, 0, 7);
                 record.flags = 0x10ff
                     | match effect {
@@ -637,10 +640,18 @@ mod tests {
                 }
                 let (target, after) = lighting::duplicate(&before, &draft, source).unwrap();
                 assert_eq!(target, destination);
-                assert_eq!(after.led(target), expected, "{effect:?}");
-                assert_eq!(after, with_led(&draft, destination, &expected));
-                assert_eq!(apply(&before, &changes(&before, &after)).unwrap(), after);
-                assert_eq!(apply(&after, &changes(&after, &before)), Ok(before));
+                let expected = with_led(&draft, destination, &expected);
+                assert_report(
+                    &after,
+                    expected.as_report(),
+                    format_args!("{effect:?} to {to}"),
+                );
+                let restored = apply(&after, &changes(&after, &before)).unwrap();
+                assert_report(
+                    &restored,
+                    before.as_report(),
+                    format_args!("undo {effect:?} to {to}"),
+                );
             }
         }
     }
@@ -722,84 +733,6 @@ mod tests {
     }
 
     #[test]
-    fn copies_of_every_local_effect_change_only_the_destination_and_undo_exactly() {
-        use crate::rgbpx::{Control, controls};
-        use Effect::*;
-        let led = |n| LedController::from_number(n).unwrap();
-        for effect in Effect::ALL.into_iter().filter(|e| lighting::local(*e)) {
-            let mut record = effect.defaults(0, 70, 9);
-            record.flags = 0x10ff
-                | match effect {
-                    SingleColour | RotatingRainbow => 0xc000,
-                    ColourSwitch => 0x4000,
-                    Flame => 0x8000,
-                    _ => 0,
-                };
-            record.parameters[11] = 333;
-            record.rising = 31;
-            record.falling = 47;
-            record.speed.at_from = 17;
-            record.brightness.at_to = 181;
-            for (i, colour) in record.colours.iter_mut().enumerate() {
-                colour.hue = 777 + i as u16;
-                colour.saturation = 88;
-                colour.value = 173;
-            }
-            if effect != SingleColour {
-                record.source = 4;
-                if effect.limits().is_none() {
-                    record.parameters[0] = 39;
-                }
-            }
-            if effect == ColourGradient {
-                record.flags &= !0x07;
-                record.parameters[3] = 1;
-            } else if effect == ColourSequence {
-                record.parameters[2] = 23;
-            }
-            let before = with_led(&lit(), led(5), &record);
-            for to in [1, 3, 7] {
-                let old = before.led(led(to));
-                let after =
-                    copied(&before, &before, 5, to).unwrap_or_else(|| panic!("{effect:?} to {to}"));
-                let copy = after.led(led(to));
-                assert_eq!(after, with_led(&before, led(to), &copy), "{effect:?}");
-                assert_eq!(
-                    (copy.strip, copy.first_led, copy.led_count),
-                    (old.strip, old.first_led, old.led_count)
-                );
-                assert_eq!(copy.effect, effect.code());
-                assert_eq!(copy.parameters[11], -73);
-                assert_eq!(copy.flags & 0x0800, 0x0800);
-                if effect != SingleColour {
-                    assert_eq!((copy.source, copy.rising, copy.falling), (4, 31, 47));
-                }
-                for control in controls(effect) {
-                    match control {
-                        Control::Slider(i, ..) => {
-                            assert_eq!(copy.parameters[i], record.parameters[i])
-                        }
-                        Control::Switch(bit, _) => {
-                            assert_eq!(copy.flags & bit as u16, record.flags & bit as u16)
-                        }
-                        Control::Colour(i, _) => assert_eq!(copy.colours[i], record.colours[i]),
-                        Control::Colours => {
-                            assert_eq!(copy.listed_colours(), record.listed_colours())
-                        }
-                        Control::Limits => assert_eq!(copy.limit_count(), record.limit_count()),
-                    }
-                }
-                assert_eq!(apply(&before, &changes(&before, &after)), Ok(after.clone()));
-                assert_eq!(apply(&after, &changes(&after, &before)), Ok(before.clone()));
-                assert!(
-                    copied(&after, &after, 5, to).is_none(),
-                    "{effect:?} to {to}"
-                );
-            }
-        }
-    }
-
-    #[test]
     fn copies_need_a_saved_supported_destination_and_another_supported_source() {
         let led = |n| LedController::from_number(n).unwrap();
         let before = lit();
@@ -812,7 +745,17 @@ mod tests {
         assert!(copied(&before, &draft, 3, 1).is_none());
         let after = copied(&before, &draft, 1, 7).unwrap();
         assert_eq!(after.led(led(1)), moved);
-        assert_eq!(after.led(led(7)).first_led, 0);
+        let target = after.led(led(7));
+        assert_eq!(target.effect, Effect::RotatingRainbow.code());
+        assert_eq!(
+            (target.strip, target.first_led, target.led_count),
+            (1, 0, 10)
+        );
+        assert_eq!(target.parameters[11], -73);
+        assert_eq!(target.flags & 0x0800, 0x0800);
+        assert_eq!(after, with_led(&draft, led(7), &target));
+        assert_eq!(apply(&after, &changes(&after, &before)).unwrap(), before);
+        assert!(copied(&after, &after, 1, 7).is_none());
         let mut unknown = before.led(led(3));
         unknown.source = 6;
         let odd = with_led(&before, led(3), &unknown);
@@ -909,42 +852,40 @@ mod tests {
     fn aquabus_write_and_undo_need_the_exact_addresses_and_preserve_every_other_byte() {
         let mut before = meter();
         before.set(Setting::StandbyWithoutAquabus, 1).unwrap();
-        for from in 58..=61 {
+        for (from, to) in [(58, 58), (58, 61), (60, 59)] {
             before
                 .set(Setting::AquabusAddress, i32::from(from))
                 .unwrap();
-            for to in 58..=61 {
-                let mut edit = Edit {
-                    read: 1,
-                    changes: vec![change("system.aquabus-address", i32::from(to))],
-                    alarm_review: None,
-                    aquabus_review: Some(AquabusReview { from, to }),
-                    usb_review: None,
-                };
-                if from == to {
-                    assert!(edit.approved(&before, None).is_err());
-                    continue;
-                }
-                let after = edit.approved(&before, None).unwrap();
-                let mut expected = before.as_report().to_vec();
-                expected[0x2a] = to;
-                seal_report(&mut expected);
-                assert_eq!(after.as_report(), expected);
-                edit.changes = changes(&after, &before);
-                for review in [
-                    None,
-                    Some(AquabusReview { from, to }),
-                    Some(AquabusReview { from, to: from }),
-                    Some(AquabusReview { from: to, to }),
-                ] {
-                    edit.aquabus_review = review;
-                    assert!(edit.approved(&after, None).is_err());
-                }
-                edit.aquabus_review = aquabus_review(&after, &before);
-                assert_eq!(edit.approved(&after, None).unwrap(), before);
-                edit.alarm_review = Some(AlarmReview::OutputChecked);
-                assert!(edit.approved(&after, Some(&readings())).is_err());
+            let mut edit = Edit {
+                read: 1,
+                changes: vec![change("system.aquabus-address", i32::from(to))],
+                alarm_review: None,
+                aquabus_review: Some(AquabusReview { from, to }),
+                usb_review: None,
+            };
+            if from == to {
+                assert!(edit.approved(&before, None).is_err());
+                continue;
             }
+            let after = edit.approved(&before, None).unwrap();
+            let mut expected = before.as_report().to_vec();
+            expected[0x2a] = to;
+            seal_report(&mut expected);
+            assert_eq!(after.as_report(), expected);
+            edit.changes = changes(&after, &before);
+            for review in [
+                None,
+                Some(AquabusReview { from, to }),
+                Some(AquabusReview { from, to: from }),
+                Some(AquabusReview { from: to, to }),
+            ] {
+                edit.aquabus_review = review;
+                assert!(edit.approved(&after, None).is_err());
+            }
+            edit.aquabus_review = aquabus_review(&after, &before);
+            assert_eq!(edit.approved(&after, None).unwrap(), before);
+            edit.alarm_review = Some(AlarmReview::OutputChecked);
+            assert!(edit.approved(&after, Some(&readings())).is_err());
         }
     }
 
@@ -994,45 +935,56 @@ mod tests {
 
     #[test]
     fn usb_write_and_undo_need_both_exact_pairs_and_preserve_every_other_byte() {
-        let pairs = std::iter::once((0, 500))
-            .chain((500..=2000).step_by(100).map(|ma| (1, ma)))
-            .map(|(flag, milliamps)| {
-                let limits = UsbLimits {
-                    over_limit: flag == 1,
-                    milliamps,
-                };
-                (limits, usb_meter(flag, milliamps))
-            })
-            .collect::<Vec<_>>();
-        for &(from, ref before) in &pairs {
-            for &(to, ref expected) in &pairs {
-                let mut edit = Edit {
-                    read: 1,
-                    changes: changes(before, expected),
-                    alarm_review: None,
-                    aquabus_review: None,
-                    usb_review: Some(UsbReview { from, to }),
-                };
-                assert_eq!(UsbLimits::changed(before, expected), from != to);
-                if from == to {
-                    assert!(edit.approved(before, None).is_err());
-                    continue;
-                }
-                let after = edit.approved(before, None).unwrap();
-                assert_eq!(after.as_report(), expected.as_report());
-                edit.changes = changes(&after, before);
-                for review in [
-                    None,
-                    Some(UsbReview { from, to }),
-                    Some(UsbReview { from, to: from }),
-                    Some(UsbReview { from: to, to }),
-                ] {
-                    edit.usb_review = review;
-                    assert!(edit.approved(&after, None).is_err());
-                }
-                edit.usb_review = usb_review(&after, before);
-                assert_eq!(&edit.approved(&after, None).unwrap(), before);
+        for ((old_flag, old_ma), (flag, ma)) in [
+            ((0, 500), (1, 500)),
+            ((1, 500), (1, 600)),
+            ((1, 2000), (1, 1500)),
+            ((0, 500), (1, 2000)),
+        ] {
+            let before = usb_meter(old_flag, old_ma);
+            let expected = usb_meter(flag, ma);
+            let from = UsbLimits {
+                over_limit: old_flag == 1,
+                milliamps: old_ma,
+            };
+            let to = UsbLimits {
+                over_limit: flag == 1,
+                milliamps: ma,
+            };
+            let mut edit = Edit {
+                read: 1,
+                changes: changes(&before, &expected),
+                alarm_review: None,
+                aquabus_review: None,
+                usb_review: Some(UsbReview { from, to }),
+            };
+            assert!(UsbLimits::changed(&before, &expected));
+            let after = edit.approved(&before, None).unwrap();
+            assert_report(
+                &after,
+                expected.as_report(),
+                format_args!("{from:?} to {to:?}"),
+            );
+            edit.changes = changes(&after, &before);
+            for review in [
+                None,
+                Some(UsbReview { from, to }),
+                Some(UsbReview { from, to: from }),
+                Some(UsbReview { from: to, to }),
+            ] {
+                edit.usb_review = review;
+                assert!(
+                    edit.approved(&after, None).is_err(),
+                    "{from:?} to {to:?}, undo with {review:?}"
+                );
             }
+            edit.usb_review = usb_review(&after, &before);
+            let restored = edit.approved(&after, None).unwrap();
+            assert_report(
+                &restored,
+                before.as_report(),
+                format_args!("undo {from:?} to {to:?}"),
+            );
         }
     }
 

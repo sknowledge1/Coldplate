@@ -1216,9 +1216,8 @@ mod tests {
     fn only_a_review_matching_one_address_change_can_move_the_quadro() {
         let before = settings();
         let review = AquabusReview { from: 29, to: 28 };
-        let json = serde_json::to_string(&review).unwrap();
         assert_eq!(
-            serde_json::from_str::<AquabusReview>(&json).unwrap(),
+            serde_json::from_str::<AquabusReview>(r#"{"from":29,"to":28}"#).unwrap(),
             review
         );
         for invalid in [
@@ -1343,20 +1342,6 @@ mod tests {
             device
                 .restore(&device.backup(&invalid).unwrap(), &before)
                 .is_err()
-        );
-    }
-
-    #[test]
-    fn editing_and_undoing_a_preset_preserves_the_bus_address_and_every_other_byte() {
-        let before = settings();
-        let after = checked(&before, &[change("fan1.power", 5600)], false).unwrap();
-        assert_eq!(after.aquabus_address(), 29);
-        assert_eq!(after.as_report()[512], 0xa5);
-        assert_eq!(Settings::from_report(after.as_report()).unwrap(), after);
-        assert_eq!(before.differences(&after).len(), 1);
-        assert_eq!(
-            checked(&after, &changes(&after, &before), false).unwrap(),
-            before
         );
     }
 

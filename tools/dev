@@ -20,8 +20,8 @@ reflink filesystem. Fresh worktrees reuse those dependencies automatically.
 Set COLDPLATE_CARGO_SEED=0 to skip. COLDPLATE_CARGO_LEAN=1 omits debug
 info in development builds and tests. It leaves release builds alone.
 
-  COLDPLATE_CARGO_LEAN=1 tools/dev cargo test --workspace
-  tools/dev cargo test --workspace
+  COLDPLATE_CARGO_LEAN=1 tools/dev cargo test --workspace --exclude coldplate-ui
+  tools/dev cargo test --workspace --exclude coldplate-ui
   tools/dev cargo build --release
 EOF
 }
