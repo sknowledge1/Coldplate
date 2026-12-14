@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Weak;
 use std::thread;
 
@@ -168,6 +168,11 @@ impl Port for Hardware {
     }
 }
 
+pub(crate) fn open(node: &Path) -> Result<Quadro, String> {
+    Quadro::open_for_service(node, true)
+        .map_err(|e| hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly))
+}
+
 pub(super) fn run(
     found: Found,
     expected: Status,
@@ -177,8 +182,7 @@ pub(super) fn run(
     after: Report,
 ) -> Result<Report, String> {
     let node = found.node.as_ref().ok_or_else(changed)?;
-    let device = Quadro::open_read_write(node)
-        .map_err(|e| hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly))?;
+    let device = open(node)?;
     let mut port = Hardware {
         found,
         expected,

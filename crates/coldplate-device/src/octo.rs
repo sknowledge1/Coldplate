@@ -166,9 +166,15 @@ impl Octo {
     }
 
     pub fn open_read_write(path: impl Into<PathBuf>) -> io::Result<Self> {
-        let hid = Hidraw::open_read_write(path)?;
-        hid.hold()?;
-        Ok(Self { hid })
+        Ok(Self {
+            hid: Hidraw::open_direct(path)?,
+        })
+    }
+
+    pub fn open_for_service(path: impl Into<PathBuf>, write: bool) -> io::Result<Self> {
+        Ok(Self {
+            hid: Hidraw::open_for_service(path, write)?,
+        })
     }
 
     pub fn path(&self) -> &Path {

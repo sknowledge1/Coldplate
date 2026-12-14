@@ -21,6 +21,7 @@ use coldplate_proto::farbwerk360::{
 };
 use coldplate_proto::versions;
 
+use crate::before_write::{Monitoring, open_refused};
 use crate::saving::save_checked;
 use crate::{
     Access, CommandResult, DriverPwm, Keep, STATUS_FILE, STATUS_TIMEOUT, before_write_notice,
@@ -220,7 +221,7 @@ fn open_found(found: &hidraw::Found, access: Access) -> Result<Farbwerk360, Box<
         Access::ReadOnly => Farbwerk360::open_read_only(node),
         Access::ReadWrite => Farbwerk360::open_read_write(node),
     }
-    .map_err(|error| hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install))?;
+    .map_err(|error| open_refused(node, &error, Monitoring::Boards))?;
     Ok(device)
 }
 
