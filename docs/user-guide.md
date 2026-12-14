@@ -33,7 +33,7 @@ sudo packaging/udev/install-udev-rule.sh --group coldplate
 
 | Controller | Which device is in use |
 |---|---|
-| OCTO | The service remembers one OCTO across restarts. On first use it picks a single verified controller. On upgrade it follows a single known serial. If it cannot save that first choice, it keeps controlling the same OCTO and retries. If the choice is unclear, open **Service** or run `coldplatectl octo`. Direct writes need a single OCTO. |
+| OCTO | The service remembers the primary OCTO across restarts. On first use it picks a single verified controller. On upgrade it follows a single known serial. If it cannot save that first choice, it keeps controlling the same OCTO and retries. If the choice is unclear, open **Service** or run `coldplatectl octo`. Direct writes need a single OCTO. |
 | aquaero 5 or 6 | Monitor several controllers at once. Each needs a unique serial and USB interface 2. Coded readings go blank when that unit stops reporting. Edits and the folder without a code follow the lowest serial with a node on interface 2. Unplugging a unit can change that choice. A blank or ambiguous serial there blocks both. Update the window first. Older windows can misread differences in °F. |
 | Other devices | Match the sidebar code under **This computer** for pages, logs and automation. Linux readings under **Mainboard** have separate IDs. Without a serial, a page can follow the USB port. |
 
@@ -86,6 +86,9 @@ Enabling both can start competing services. Copy the unit into
 
 | OCTO choice | Steps |
 |---|---|
+| Two or more | Choose the primary OCTO first. Under **Service**, find another serial and choose **Open Separately**. A new window controls that OCTO. It has its own settings, profiles, overrides, sensor feeds and backups. Other devices and login settings stay in the main window. |
+| Return later | Closing a window leaves control running. Open the same serial again to return. The main service starts these OCTOs again when connected, except in safe mode or with `--octo`. Use a different port for each web server. |
+| Stop one | Choose **Stop** on that OCTO’s **Service** page. This also stops it starting again. To use it as the primary OCTO, finish any alarm recovery there first. Stopping the main service stops them all. |
 | Replacement | Check pump wiring on the replacement. On **Service**, choose **Use This OCTO**. If the old OCTO is still open, the service first sets its overrides back to neutral. The question names outputs whose reset reaches a pump; such a pump can run slower. It names outputs fed sensor values from here; 15 s later they take their fallback, and 0 stops a pump. Below firmware 1017 the switch resets nothing. **Service** then says whether the old OCTO confirmed the reset. An unconfirmed reset still switches. A disconnected OCTO keeps its overrides until replaced or restarted. Choosing it again puts back the overrides set up in Coldplate. Overrides, sensor values and future profile actions without a serial follow the new OCTO. A disabled alarm stays with its original OCTO. Reconnect that unit to recover it. Repeat with the original to go back. |
 | Terminal | Run `coldplatectl octo remember SERIAL` with the replacement connected and no OCTO open. With an OCTO open, use **Service**. Use the confirmation command from the preview, including any settings code. Two units with the same serial cannot be told apart if only one is present. |
 | Service start | `--octo SERIAL` locks the choice for one run. A conflict with a saved or uniquely known serial pauses OCTO control. Remove the option and choose again. |

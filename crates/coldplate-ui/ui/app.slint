@@ -328,7 +328,8 @@ export component AppWindow inherits Window {
         return @tr("Help");
     }
 
-    title: root.desktop-mode ? @tr("Coldplate Desktop Page") : "Coldplate";
+    title: root.desktop-mode ? @tr("Coldplate Desktop Page")
+        : App.separate-octo && Octo.connected ? @tr("Coldplate · OCTO {0}", Octo.serial) : "Coldplate";
     no-frame: root.desktop-mode || root.own-title-bar;
     resize-border-width: root.own-title-bar && !root.desktop-mode && !root.maximized ? 6px : 0px;
     min-width: root.desktop-mode ? 0px : 1024px;
@@ -496,7 +497,7 @@ export component AppWindow inherits Window {
                                     spacing: 5px;
                                     NavHeader {
                                         text: App.device-name;
-                                        subtitle: App.device-description;
+                                        subtitle: App.separate-octo && Octo.connected ? Octo.serial : App.device-description;
                                         expandable: true;
                                         expanded: root.device-open;
                                         sorting: root.page == Page.sorting;

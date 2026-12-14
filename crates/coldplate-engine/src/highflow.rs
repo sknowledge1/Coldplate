@@ -1,5 +1,5 @@
 use std::path::Path;
-use std::sync::{Arc, Weak};
+use std::sync::Weak;
 use std::thread;
 use std::time::Duration;
 
@@ -10,7 +10,7 @@ use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Event, hex};
 use coldplate_proto::highflow::{Names, Settings, Status};
 
-use crate::reviews::{Requests, Review};
+use crate::reviews::{Operation, Requests};
 
 fn changed() -> String {
     tr("The high flow NEXT or its settings changed. Read the device again and review the change.")
@@ -35,7 +35,6 @@ struct Write {
 pub(crate) struct Watch {
     settings: Requests<Snapshot>,
     volume: Requests<Volume>,
-    awake: Arc<()>,
 }
 
 fn busy() -> String {
@@ -43,6 +42,11 @@ fn busy() -> String {
 }
 
 impl Watch {
+    pub fn look(&mut self, nodes: &[Found]) {
+        self.settings.look::<Status>(nodes);
+        self.volume.look::<Status>(nodes);
+    }
+
     pub fn start(
         &mut self,
         client: u64,
@@ -52,23 +56,32 @@ impl Watch {
         edit: Option<Change>,
         folder: &Path,
     ) -> Result<(), String> {
-        if self.settings.busy(&serial) || self.volume.writing(&serial) {
+        if self.volume.writing(&serial) || edit.is_some() && self.volume.busy(&serial) {
             return Err(busy());
         }
         let found = HighFlow::selected(Some(&serial))?;
-        let review = self.settings.reviews.remove(&(client, serial.clone()));
+        let operation = if edit.is_some() {
+            Operation::Write
+        } else if with_names {
+            Operation::ReadWithNames
+        } else {
+            Operation::Read
+        };
+        let Some(mut request) = self
+            .settings
+            .request(client, found, query, operation, busy)?
+        else {
+            return Ok(());
+        };
         let write = if let Some(edit) = edit {
-            let (_, review) = review
-                .filter(|(read, review)| *read == edit.read() && review.found == found)
-                .ok_or_else(changed)?;
-            let before = decode(&review.snapshot.settings).ok_or_else(changed)?;
+            let (_, review) = request.review(edit.read()).ok_or_else(changed)?;
+            let before = decode(&review.settings).ok_or_else(changed)?;
             let target = match edit {
                 Change::Settings(edit) => {
-                    Target::Settings(edit.approved(&before, review.snapshot.alarms.as_deref())?)
+                    Target::Settings(edit.approved(&before, review.alarms.as_deref())?)
                 }
                 Change::Names(edit) => {
                     let original = review
-                        .snapshot
                         .names
                         .and_then(Result::ok)
                         .and_then(|n| n.decode())
@@ -80,9 +93,8 @@ impl Watch {
                     }
                 }
             };
-            self.settings.reviews.retain(|(_, s), _| *s != serial);
             Some(Write {
-                firmware: review.snapshot.firmware,
+                firmware: review.firmware,
                 before,
                 target,
             })
@@ -90,12 +102,7 @@ impl Watch {
             None
         };
         let folder = folder.to_owned();
-        let awake = Arc::downgrade(&self.awake);
-        let writing = write.is_some();
-        self.settings
-            .start(client, serial, query, writing, move || {
-                run(found, awake, &folder, with_names, write)
-            })
+        request.spawn(move |found, awake| run(found, awake, &folder, with_names, write))
     }
 
     pub fn volume(
@@ -105,41 +112,45 @@ impl Watch {
         query: u32,
         reset: Option<ResetVolume>,
     ) -> Result<(), String> {
-        if self.volume.busy(&serial) || self.settings.writing(&serial) {
+        if self.settings.writing(&serial) || reset.is_some() && self.settings.busy(&serial) {
             return Err(busy());
         }
         let found = HighFlow::selected(Some(&serial))?;
-        let review = self.volume.reviews.remove(&(client, serial.clone()));
+        let Some(mut request) = self.volume.request(
+            client,
+            found,
+            query,
+            Operation::settings(reset.is_some()),
+            busy,
+        )?
+        else {
+            return Ok(());
+        };
         let approval = if let Some(reset) = reset {
-            let (read, review) = review
-                .filter(|(_, review)| review.found == found)
-                .ok_or_else(counter_changed)?;
-            self.volume.reviews.retain(|(_, s), _| *s != serial);
-            Some((reset, read, review.snapshot))
+            let (read, review) = request.review(reset.read).ok_or_else(counter_changed)?;
+            Some((reset, read, review))
         } else {
             None
         };
-        let awake = Arc::downgrade(&self.awake);
-        self.volume
-            .start(client, serial, query, approval.is_some(), move || {
-                let mut device = open(&found, approval.is_some())?;
-                let status = identify(&mut device, &found, &awake)?;
-                let mut snapshot = Volume::from(&status);
-                if let Some((reset, read, reviewed)) = approval {
-                    if !reset.approved(read, reviewed, snapshot) {
-                        return Err(counter_changed());
-                    }
-                    check(&found, &awake)?;
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "the service's one way to reset a high flow NEXT's volume counter"
-                    )]
-                    let after = device.reset_and_check_volume(&found, &status)?;
-                    snapshot = Volume::from(&after);
-                    check(&found, &awake).map_err(|_| reset_unconfirmed())?;
+        request.spawn(move |found, awake| {
+            let mut device = open(&found, approval.is_some())?;
+            let status = identify(&mut device, &found, &awake)?;
+            let mut snapshot = Volume::from(&status);
+            if let Some((reset, read, reviewed)) = approval {
+                if !reset.approved(read, reviewed, snapshot) {
+                    return Err(counter_changed());
                 }
-                Ok(Review { found, snapshot })
-            })
+                check(&found, &awake)?;
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the service's one way to reset a high flow NEXT's volume counter"
+                )]
+                let after = device.reset_and_check_volume(&found, &status)?;
+                snapshot = Volume::from(&after);
+                check(&found, &awake).map_err(|_| reset_unconfirmed())?;
+            }
+            Ok(snapshot)
+        })
     }
 
     pub fn answers(&mut self) -> Vec<(u64, Event)> {
@@ -173,9 +184,8 @@ impl Watch {
     }
 
     pub fn invalidate(&mut self) {
-        self.settings.reviews.clear();
-        self.volume.reviews.clear();
-        self.awake = Arc::new(());
+        self.settings.invalidate();
+        self.volume.invalidate();
     }
 
     pub fn finish(&mut self) {
@@ -253,7 +263,7 @@ fn run(
     folder: &Path,
     with_names: bool,
     write: Option<Write>,
-) -> Result<Review<Snapshot>, String> {
+) -> Result<Snapshot, String> {
     let mut device = open(&found, write.is_some())?;
     let status = identify(&mut device, &found, &awake)?;
     let firmware = status.firmware;
@@ -284,7 +294,7 @@ fn run(
         }));
     }
     check(&found, &awake)?;
-    Ok(Review { found, snapshot })
+    Ok(snapshot)
 }
 
 impl Write {

@@ -1141,6 +1141,7 @@ export global App {
     in property <string> tray-note;
     callback dismiss-tray-note();
     in property <bool> demo;
+    in property <bool> separate-octo;
     callback window-menu(x: length, y: length);
     callback minimise-window();
     callback close-window();
@@ -1177,6 +1178,9 @@ export global Octo {
     in property <bool> choosing-reset-pumps;
     in property <string> reset-result;
     in property <bool> reset-result-warning;
+    callback open-octo(serial: string);
+    in property <bool> can-open-separately;
+    in property <string> running-separately;
     callback choose-octo(serial: string);
     callback confirm-octo-choice();
     callback cancel-octo-choice();

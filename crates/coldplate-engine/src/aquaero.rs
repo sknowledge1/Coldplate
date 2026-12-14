@@ -19,7 +19,7 @@ use coldplate_proto::aquaero::{
 
 pub use crate::readings::{AuxOutput, FanPart, PumpPart, Slot};
 use crate::readings::{Source, SpeedInput, serial_id};
-use crate::reviews::{Requests, Review};
+use crate::reviews::{Operation, Requests};
 
 mod edits;
 
@@ -345,7 +345,6 @@ pub struct Watch {
     primary: Option<String>,
     missing: BTreeMap<String, State>,
     settings: Requests<SettingsRead>,
-    writer: Option<(u64, Arc<()>)>,
 }
 
 fn reachable(found: &hidraw::Found) -> bool {
@@ -602,8 +601,9 @@ impl Watch {
         let current = self.primary.as_ref().and_then(|s| self.followed.get(s));
         let changed = current.map(|f| &f.found) != primary;
         if changed {
-            self.writer = None;
-            self.settings.reviews.clear();
+            self.settings.retain(|found| {
+                self.primary.as_ref() != Some(&found.serial) && Some(found) != primary
+            });
             let next = primary.and_then(|f| self.followed.get(&f.serial));
             for reader in [current, next].into_iter().flatten() {
                 if let Some(report) = lock(&reader.latest).as_mut() {
@@ -640,6 +640,11 @@ impl Watch {
                     .or_insert(State::NoInterface);
             }
         }
+        self.settings.retain(|found| {
+            self.followed
+                .get(&found.serial)
+                .is_some_and(|reader| reader.found == *found)
+        });
         changed || removed || previous.values().any(|f| !f.seen.is_empty())
     }
 
@@ -776,11 +781,6 @@ impl Watch {
             (Access::ReadOnly, status)
         };
         check_status(status)?;
-        if self.settings.busy(serial) {
-            return Err(tr(
-                "This aquaero is busy. Wait for it to finish and read it again.",
-            ));
-        }
         let followed = self
             .followed
             .get(serial)
@@ -793,81 +793,79 @@ impl Watch {
             .ok_or_else(changed)?;
         let found = followed.found.clone();
         let latest = Arc::clone(&followed.latest);
-        let review = self.settings.reviews.remove(&(client, serial.clone()));
+        let Some(mut job) = self.settings.request(
+            client,
+            found,
+            query,
+            Operation::settings(reviewed.is_some()),
+            || tr("This aquaero is busy. Wait for it to finish and read it again."),
+        )?
+        else {
+            return Ok(());
+        };
         let write = if let Some(reviewed) = reviewed {
             if !connected.load(Ordering::Acquire) {
                 return Err(changed());
             }
-            let (_, old) = review
-                .filter(|(query, old)| {
-                    *query == reviewed
-                        && old.snapshot.access == Access::Primary
-                        && old.found == found
-                        && old.snapshot.shown.status == status.into()
-                        && Arc::ptr_eq(&old.snapshot.connection, &connection)
+            let (_, old) = job
+                .review(reviewed)
+                .filter(|(_, old)| {
+                    old.access == Access::Primary
+                        && old.shown.status == status.into()
+                        && Arc::ptr_eq(&old.connection, &connection)
                 })
                 .ok_or_else(changed)?;
-            let change = edits::checked(request, &old.snapshot.shown)?;
-            self.settings.reviews.clear();
-            let active = Arc::new(());
-            let writer = Arc::downgrade(&active);
-            self.writer = Some((client, active));
-            Some((old.snapshot.settings, change, writer))
+            let change = edits::checked(request, &old.shown)?;
+            Some((old.settings, change))
         } else {
             None
         };
         let folder = edits::folder(folder, serial, status);
         let stop = Arc::clone(stop);
         let wrote = write.is_some();
-        self.settings
-            .start(client, serial.clone(), query, wrote, move || {
-                let check = || check_connection(access, &found, &latest, &connection);
-                check()?;
-                let node = found.node.as_ref().ok_or_else(changed)?;
-                let mut device = open(node, wrote)?;
-                check()?;
-                let (settings, writable, temperatures) = if let Some((before, change, writer)) =
-                    write
-                {
-                    let stored =
-                        edits::change(&mut device, status, &before, change, &folder, |input| {
-                            let temperatures = check()?;
-                            if input.is_some_and(|i| temperatures[i].is_none()) {
-                                return Err(SettingsError::TargetMissing.to_string());
-                            }
-                            if writer.strong_count() == 0
-                                || stop.load(Ordering::Relaxed)
-                                || !connected.load(Ordering::Acquire)
-                            {
-                                return Err(changed());
-                            }
-                            Ok(())
-                        })?;
-                    let temperatures = check().map_err(|_| edits::uncertain())?;
-                    (stored, true, temperatures)
-                } else {
-                    read_settings(&mut device, status, || check().map(|_| ()))?
-                };
-                let mut snapshot = Snapshot::read(status.into(), &settings)?;
-                snapshot.temperatures = Some(temperatures);
-                if access == Access::Primary {
-                    snapshot.writable = writable;
-                    snapshot.revision = Some(connection.hash_one(settings.as_report()));
-                    if writable {
-                        edits::previous(&folder, &settings, status, &mut snapshot);
-                    }
+        job.spawn(move |found, writer| {
+            let check = || check_connection(access, &found, &latest, &connection);
+            check()?;
+            let node = found.node.as_ref().ok_or_else(changed)?;
+            let mut device = open(node, wrote)?;
+            check()?;
+            let (settings, writable, temperatures) = if let Some((before, change)) = write {
+                let stored =
+                    edits::change(&mut device, status, &before, change, &folder, |input| {
+                        let temperatures = check()?;
+                        if input.is_some_and(|i| temperatures[i].is_none()) {
+                            return Err(SettingsError::TargetMissing.to_string());
+                        }
+                        if writer.strong_count() == 0
+                            || stop.load(Ordering::Relaxed)
+                            || !connected.load(Ordering::Acquire)
+                        {
+                            return Err(changed());
+                        }
+                        Ok(())
+                    })?;
+                let temperatures = check().map_err(|_| edits::uncertain())?;
+                (stored, true, temperatures)
+            } else {
+                read_settings(&mut device, status, || check().map(|_| ()))?
+            };
+            let mut snapshot = Snapshot::read(status.into(), &settings)?;
+            snapshot.temperatures = Some(temperatures);
+            if access == Access::Primary {
+                snapshot.writable = writable;
+                snapshot.revision = Some(connection.hash_one(settings.as_report()));
+                if writable {
+                    edits::previous(&folder, &settings, status, &mut snapshot);
                 }
-                Ok(Review {
-                    found,
-                    snapshot: SettingsRead {
-                        shown: snapshot,
-                        settings,
-                        connection,
-                        access,
-                        wrote,
-                    },
-                })
+            }
+            Ok(SettingsRead {
+                shown: snapshot,
+                settings,
+                connection,
+                access,
+                wrote,
             })
+        })
     }
 
     pub(crate) fn answers(&mut self, on: bool) -> Vec<(u64, Event)> {
@@ -912,7 +910,7 @@ impl Watch {
                 ..
             } = event
             {
-                self.settings.reviews.remove(&(*client, serial.clone()));
+                self.settings.forget(*client, serial);
             }
         }
         answers
@@ -920,9 +918,6 @@ impl Watch {
 
     pub(crate) fn left(&mut self, client: u64) {
         self.settings.left(client);
-        if self.writer.as_ref().is_some_and(|(id, _)| *id == client) {
-            self.writer = None;
-        }
     }
 
     pub(crate) fn finish(&mut self) {
@@ -931,8 +926,7 @@ impl Watch {
     }
 
     pub fn invalidate(&mut self) {
-        self.writer = None;
-        self.settings.reviews.clear();
+        self.settings.invalidate();
         for followed in self.followed.values_mut() {
             *lock(&followed.latest) = None;
             followed.checked = None;

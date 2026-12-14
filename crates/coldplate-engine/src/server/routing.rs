@@ -1,0 +1,216 @@
+use super::*;
+
+impl Service {
+    pub(super) fn route_device(&mut self, client: u64, request: &Request) -> bool {
+        if self.instances.own.is_some() {
+            if matches!(
+                request,
+                Request::SetLeakshieldFeed { .. } | Request::SetQuadroFeeds { .. }
+            ) {
+                self.hub.reply(
+                    client,
+                    &[Event::Failed {
+                        message: tr("Manage other devices in the main Coldplate window."),
+                    }],
+                );
+                return true;
+            }
+            return false;
+        }
+        let settings = match request {
+            Request::ReadAquaeroSettings { .. }
+            | Request::SetAquaeroMode { .. }
+            | Request::SetAquaeroAssignment { .. }
+            | Request::SetAquaeroSharedAssignment { .. }
+            | Request::SetAquaeroPreset { .. }
+            | Request::SetAquaeroSharedPreset { .. }
+            | Request::SetAquaeroSharedTarget { .. }
+            | Request::SetAquaeroTarget { .. }
+            | Request::SetAquaeroSharedPoint { .. }
+            | Request::SetAquaeroSharedPointTemperature { .. }
+            | Request::SetAquaeroPointTemperature { .. }
+            | Request::SetAquaeroPoint { .. } => {
+                let Some(entry) = self.hub.clients.get(&client) else {
+                    return true;
+                };
+                Some(if self.session.monitor().aquaero {
+                    self.aquaero.settings(
+                        client,
+                        request,
+                        &self.aquaero_shown,
+                        self.session.before_write(),
+                        &self.stop,
+                        Arc::clone(&entry.connected),
+                    )
+                } else {
+                    Err(aquaero::State::Off.text())
+                })
+            }
+            Request::ReadD5NextSettings { serial, query } => Some(self.pump_settings.start(
+                client,
+                serial.clone(),
+                *query,
+                None,
+                self.session.before_write(),
+            )),
+            Request::CalibrateD5Next {
+                serial,
+                query,
+                edit,
+            } => Some(self.pump_settings.start(
+                client,
+                serial.clone(),
+                *query,
+                Some(coldplate_ipc::d5next::Edit::Calibration(*edit)),
+                self.session.before_write(),
+            )),
+            Request::SetD5NextAlarmLimit {
+                serial,
+                query,
+                edit,
+            } => Some(self.pump_settings.start(
+                client,
+                serial.clone(),
+                *query,
+                Some(coldplate_ipc::d5next::Edit::AlarmLimit(*edit)),
+                self.session.before_write(),
+            )),
+            Request::SetD5NextFan {
+                serial,
+                query,
+                edit,
+            } => Some(self.pump_settings.start(
+                client,
+                serial.clone(),
+                *query,
+                Some(coldplate_ipc::d5next::Edit::Fan(edit.clone())),
+                self.session.before_write(),
+            )),
+            Request::SetD5NextPump {
+                serial,
+                query,
+                edit,
+            } => Some(self.pump_settings.start(
+                client,
+                serial.clone(),
+                *query,
+                Some(coldplate_ipc::d5next::Edit::Pump(edit.clone())),
+                self.session.before_write(),
+            )),
+            Request::SetD5NextLighting {
+                serial,
+                query,
+                edit,
+            } => Some(self.pump_settings.start(
+                client,
+                serial.clone(),
+                *query,
+                Some(coldplate_ipc::d5next::Edit::Lighting(*edit)),
+                self.session.before_write(),
+            )),
+            Request::Farbwerk360Settings {
+                serial,
+                query,
+                edit,
+            } => Some(self.farbwerk.start(
+                client,
+                serial.clone(),
+                *query,
+                edit.as_ref(),
+                self.session.before_write(),
+            )),
+
+            Request::HighFlowSettings {
+                serial,
+                query,
+                with_names,
+                edit,
+            } => Some(self.highflow.start(
+                client,
+                serial.clone(),
+                *query,
+                *with_names,
+                edit.clone(),
+                self.session.before_write(),
+            )),
+            Request::HighFlowVolume {
+                serial,
+                query,
+                reset,
+            } => Some(self.highflow.volume(client, serial.clone(), *query, *reset)),
+            Request::AquastreamXtSettings {
+                serial,
+                query,
+                edit,
+            } => Some(self.xt_settings.start(
+                &mut self.xt_pumps,
+                client,
+                serial,
+                *query,
+                *edit,
+                self.session.monitor().boards,
+                self.session.before_write(),
+            )),
+            Request::ReadQuadroSettings { .. }
+            | Request::ApplyQuadroSettings { .. }
+            | Request::ReadQuadroNames { .. }
+            | Request::ApplyQuadroNames { .. } => Some(if self.session.monitor().quadro {
+                self.quadros
+                    .settings(request, client, self.session.before_write())
+            } else {
+                Err(crate::quadro::off())
+            }),
+            _ => None,
+        };
+        if let Some(result) = settings {
+            self.hub.reply(
+                client,
+                &[match result {
+                    Ok(()) => Event::Done,
+                    Err(message) => Event::Failed { message },
+                }],
+            );
+            return true;
+        }
+        if let Request::SetLeakshieldFeed {
+            serial,
+            revision,
+            sources,
+        } = request
+        {
+            let inputs = sources.as_ref().map(|_| self.leak_inputs());
+            let reply = match self.shields.change(
+                &self.session,
+                serial,
+                *revision,
+                sources.clone(),
+                inputs.as_deref(),
+            ) {
+                Ok(()) => {
+                    self.tell_seen();
+                    Event::Done
+                }
+                Err(message) => Event::Failed { message },
+            };
+            self.hub.reply(client, &[reply]);
+            return true;
+        }
+        if let Request::SetQuadroFeeds {
+            target,
+            before,
+            after,
+        } = request
+            && after.iter().any(|slot| !before.contains(slot))
+            && self.quadros.target(&target.serial).as_ref() != Some(target)
+        {
+            self.hub.reply(
+                client,
+                &[Event::Failed {
+                    message: tr("Wait for live readings from this QUADRO and try again."),
+                }],
+            );
+            return true;
+        }
+        false
+    }
+}
