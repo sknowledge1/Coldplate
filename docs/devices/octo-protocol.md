@@ -110,8 +110,8 @@ driver. A read-back after 150 ms worked once. The minimum is **open**.
 
 The manufacturer specifies **25 W per output and 100 W total**.
 [Save a baseline](../../CONTRIBUTING.md#testing-on-a-real-device) and
-restore it byte for byte. Test only an unused output, never a pump or
-an output it follows. Stop if an alarm changes an output.
+restore it byte for byte. Test only an unused output. Stop if an alarm
+changes an output.
 
 ### Saving
 
