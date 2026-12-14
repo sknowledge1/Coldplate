@@ -1,7 +1,7 @@
 use coldplate_proto::octo::{AlarmRisk, Fan, Names, Setting, Settings};
 use serde::{Deserialize, Serialize};
 
-use crate::{DeviceInfo, hex};
+use crate::{CHANGED_NOTICE_SINCE, ChangedNotice, DeviceInfo, Request, ShownNotice, hex};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Review {
@@ -107,4 +107,84 @@ pub fn touched(before: &Settings, after: &Settings) -> Vec<Fan> {
         .collect();
     fans.dedup();
     fans
+}
+
+pub fn shown_notice(protocol: u32, serial: &str, notice: &ChangedNotice) -> Option<ShownNotice> {
+    (protocol >= CHANGED_NOTICE_SINCE).then(|| ShownNotice {
+        serial: serial.to_string(),
+        notice: notice.clone(),
+    })
+}
+
+pub fn keep_settings(protocol: u32, serial: &str, notice: &ChangedNotice) -> Request {
+    Request::KeepDeviceSettings {
+        shown: shown_notice(protocol, serial, notice),
+    }
+}
+
+pub fn put_profile_back(
+    protocol: u32,
+    serial: &str,
+    notice: &ChangedNotice,
+    alarm_now: bool,
+) -> Request {
+    Request::SwitchProfile {
+        profile: notice.profile,
+        alarm_now,
+        put_back: shown_notice(protocol, serial, notice),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::PumpFloor;
+
+    fn notice() -> ChangedNotice {
+        ChangedNotice {
+            restarted: true,
+            profile: 2,
+            differences: 3,
+            pumps: vec![PumpFloor {
+                fan: 7,
+                lowest: 2000,
+                kept: 3000,
+            }],
+            firmware: None,
+        }
+    }
+
+    #[test]
+    fn the_answers_to_changed_settings_name_the_question_shown_from_protocol_54() {
+        let shown = Some(ShownNotice {
+            serial: "12345-00042".into(),
+            notice: notice(),
+        });
+        assert_eq!(
+            keep_settings(CHANGED_NOTICE_SINCE, "12345-00042", &notice()),
+            Request::KeepDeviceSettings {
+                shown: shown.clone()
+            }
+        );
+        assert_eq!(
+            put_profile_back(CHANGED_NOTICE_SINCE, "12345-00042", &notice(), true),
+            Request::SwitchProfile {
+                profile: 2,
+                alarm_now: true,
+                put_back: shown
+            }
+        );
+        assert_eq!(
+            keep_settings(CHANGED_NOTICE_SINCE - 1, "12345-00042", &notice()),
+            Request::KeepDeviceSettings { shown: None }
+        );
+        assert_eq!(
+            put_profile_back(CHANGED_NOTICE_SINCE - 1, "12345-00042", &notice(), false),
+            Request::SwitchProfile {
+                profile: 2,
+                alarm_now: false,
+                put_back: None
+            }
+        );
+    }
 }

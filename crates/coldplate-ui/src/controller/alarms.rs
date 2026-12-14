@@ -11,7 +11,7 @@ pub enum AlarmWait {
         changes: Vec<(Setting, i32)>,
         flow_before: Option<(bool, bool)>,
     },
-    Profile(u8),
+    Profile(u8, Option<(String, coldplate_ipc::ChangedNotice)>),
     Forget(u16),
     Resolve(coldplate_ipc::AlarmRecovery, bool),
     State(coldplate_ipc::state::Recovery),
@@ -69,7 +69,7 @@ impl Controller {
         let octo = window.global::<Octo>();
         octo.set_alarm_question_kind(match wait {
             AlarmWait::Change { .. } => 0,
-            AlarmWait::Profile(_) => 1,
+            AlarmWait::Profile(..) => 1,
             AlarmWait::Forget(_) => 2,
             AlarmWait::CopyFan(_) => 3,
             AlarmWait::Resolve(_, true) => 4,
@@ -85,16 +85,19 @@ impl Controller {
         self.close_alarm_question();
         match self.alarm_wait.take() {
             Some(AlarmWait::Change { changes, .. }) => self.change_settings(&changes),
-            Some(AlarmWait::Profile(profile)) => {
-                self.send_pending();
-                self.send(
-                    Request::SwitchProfile {
+            Some(AlarmWait::Profile(profile, put_back)) => {
+                let request = match &put_back {
+                    Some((serial, notice)) => {
+                        coldplate_ipc::octo::put_profile_back(self.protocol, serial, notice, true)
+                    }
+                    None => Request::SwitchProfile {
                         profile,
                         alarm_now: true,
                         put_back: None,
                     },
-                    Awaiting::Other,
-                );
+                };
+                self.send_pending();
+                self.send(request, Awaiting::Other);
             }
             Some(AlarmWait::Forget(alarms)) => self.forget_alarms(alarms, true),
             Some(AlarmWait::State(recovery)) => {
