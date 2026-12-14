@@ -427,7 +427,11 @@ fn a_reset_that_reaches_a_pump_needs_the_preview_that_names_it() {
         .insert(7, true);
     let named = f.session.reviewed_choice().reset.unwrap();
     assert_eq!(named.pumps, [1]);
-    assert!(named.preview().iter().any(|line| line.contains("pump")));
+    assert!(
+        named.preview()[0].contains("drives a pump"),
+        "{:?}",
+        named.preview()
+    );
 
     let outcome = switch(&mut f, Some(unnamed.code));
     not_switched(&f, &outcome);
@@ -609,10 +613,7 @@ fn outputs_that_lose_the_services_sensor_values_are_named_with_their_fallback() 
     );
     assert!(shown.warns());
     assert!(
-        shown
-            .preview()
-            .iter()
-            .any(|line| line.contains("that pump runs at its fallback of 30 %")),
+        shown.preview()[0].contains("that pump runs at its fallback of 30 %"),
         "{:?}",
         shown.preview()
     );
@@ -621,10 +622,9 @@ fn outputs_that_lose_the_services_sensor_values_are_named_with_their_fallback() 
     let stopping = f.session.reviewed_choice().reset.unwrap();
     assert_ne!(stopping.code, shown.code);
     assert!(
-        stopping
-            .preview()
-            .iter()
-            .any(|line| line.contains("that pump stops"))
+        stopping.preview()[0].contains("that pump stops"),
+        "{:?}",
+        stopping.preview()
     );
     set(&mut f, Setting::Source(pump), 6);
     let other_source = f.session.reviewed_choice().reset.unwrap();

@@ -70,7 +70,28 @@ impl OverrideReset {
     }
 
     pub fn preview(&self) -> Vec<String> {
-        let mut lines = self.reset_preview();
+        let pumps = self.unfed.iter().filter(|unfed| unfed.pump);
+        let mut lines: Vec<String> = pumps
+            .clone()
+            .filter(|unfed| unfed.fallback == 0)
+            .map(|unfed| {
+                // i18n: {0} is an output number
+                trf(
+                    "Output {0} drives a pump or gives its settings to one. After the switch it gets no more software sensor values from this computer, and about 15 s later that pump stops: its fallback is 0 %.",
+                    &[&unfed.output],
+                )
+            })
+            .collect();
+        lines.extend(pumps.filter(|unfed| unfed.fallback != 0).map(|unfed| {
+            // i18n: {0} is an output number, {1} a percentage
+            trf(
+                "Output {0} drives a pump or gives its settings to one. After the switch it gets no more software sensor values from this computer, and about 15 s later that pump runs at its fallback of {1} %.",
+                &[&unfed.output, &percent(unfed.fallback)],
+            )
+        }));
+        let (pump, reset) = self.reset_preview();
+        lines.extend(pump);
+        lines.extend(reset);
         if self.unfed.is_empty() {
             return lines;
         }
@@ -94,44 +115,44 @@ impl OverrideReset {
             outputs.len(),
             &[&numbers(&outputs), &fallbacks],
         ));
-        for unfed in self.unfed.iter().filter(|unfed| unfed.pump) {
-            lines.push(if unfed.fallback == 0 {
-                // i18n: {0} is an output number
-                trf(
-                    "Output {0} drives a pump or gives its settings to one. About 15 s after the switch that pump stops: its fallback is 0 %.",
-                    &[&unfed.output],
-                )
-            } else {
-                // i18n: {0} is an output number, {1} a percentage
-                trf(
-                    "Output {0} drives a pump or gives its settings to one. About 15 s after the switch that pump runs at its fallback of {1} %.",
-                    &[&unfed.output, &percent(unfed.fallback)],
-                )
-            });
-        }
         lines
     }
 
-    fn reset_preview(&self) -> Vec<String> {
+    fn reset_preview(&self) -> (Option<String>, Vec<String>) {
         let octo = &self.octo;
         if self.firmware < coldplate_proto::versions::OCTO_OVERRIDE_FROM {
             // i18n: {0} is a USB serial number, {1} the firmware version the OCTO reports, {2} a version number such as 1017
-            return vec![trf(
-                "OCTO {0} runs firmware {1}. Coldplate sends overrides only from firmware {2} on, so it resets none there. Overrides it holds stay.",
-                &[
-                    octo,
-                    &self.firmware,
-                    &coldplate_proto::versions::OCTO_OVERRIDE_FROM,
-                ],
-            )];
+            return (
+                None,
+                vec![trf(
+                    "OCTO {0} runs firmware {1}. Coldplate sends overrides only from firmware {2} on, so it resets none there. Overrides it holds stay.",
+                    &[
+                        octo,
+                        &self.firmware,
+                        &coldplate_proto::versions::OCTO_OVERRIDE_FROM,
+                    ],
+                )],
+            );
         }
         if !self.sends() {
             // i18n: {0} is a USB serial number
-            return vec![trf(
-                "OCTO {0} holds no overrides. The service lets go of it without sending anything.",
-                &[octo],
-            )];
+            return (
+                None,
+                vec![trf(
+                    "OCTO {0} holds no overrides. The service lets go of it without sending anything.",
+                    &[octo],
+                )],
+            );
         }
+        let pump = (!self.pumps.is_empty()).then(|| {
+            // i18n: {0} lists the numbers of OCTO outputs, {n} how many there are
+            trn(
+                "Output {0} drives a pump or gives its settings to one. Resetting its override changes what the pump gets: if the override was raising it, the pump can run slower.",
+                "Outputs {0} drive a pump or give their settings to one. Resetting their overrides changes what the pump gets: if an override was raising it, the pump can run slower.",
+                self.pumps.len(),
+                &[&numbers(&self.pumps)],
+            )
+        });
         // i18n: {0} is a USB serial number; neutral overrides change nothing
         let mut lines = vec![trf(
             "Before it lets go of OCTO {0}, the service sets all its overrides back to neutral: offsets 0 and scale 1.",
@@ -155,19 +176,10 @@ impl OverrideReset {
                 &[&numbers(&self.strips)],
             ));
         }
-        if !self.pumps.is_empty() {
-            // i18n: {0} lists the numbers of OCTO outputs, {n} how many there are
-            lines.push(trn(
-                "Output {0} drives a pump or gives its settings to one. The reset changes what the pump gets: if an override was raising it, the pump can run slower.",
-                "Outputs {0} drive a pump or give their settings to one. The reset changes what the pump gets: if an override was raising it, the pump can run slower.",
-                self.pumps.len(),
-                &[&numbers(&self.pumps)],
-            ));
-        }
         lines.push(tr(
             "If the OCTO does not confirm the reset within a few seconds, the service still switches and says so.",
         ));
-        lines
+        (pump, lines)
     }
 }
 

@@ -180,7 +180,7 @@ impl Controller {
         let reset = asking.and(self.octo_reset());
         octo.set_choosing_reset(
             reset
-                .map(|reset| reset.preview().join(" "))
+                .map(|reset| reset.preview().join("\n\n"))
                 .unwrap_or_default()
                 .into(),
         );
