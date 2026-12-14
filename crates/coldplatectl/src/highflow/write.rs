@@ -87,21 +87,6 @@ pub(super) fn standby_review(
     for risk in before.risks(after) {
         print(&wrapped(&format!("WARNING: {risk}")))?;
     }
-    if after.get(Setting::Alarm(Alarm::Flow)) != 0
-        && before.differences(after).iter().any(|d| {
-            matches!(
-                d.setting,
-                Setting::Coolant
-                    | Setting::Connector
-                    | Setting::CalibrationRate(_)
-                    | Setting::CalibrationCorrection(_)
-            )
-        })
-    {
-        print(
-            "WARNING: changing flow calibration at the same time can affect the alarm. Coldplate cannot predict the new flow.\n",
-        )?;
-    }
     print_readings(before, after, status)?;
     if !force {
         print("Add --force only after checking the alarm actions and signal wiring.\n")?;
@@ -157,10 +142,16 @@ impl<'a> Review<'a> {
         force: bool,
         save: bool,
     ) -> CommandResult {
+        highflow::check_flow_calibration(before, after)?;
         let verify = before.differences(after).iter().any(|d| {
             matches!(
                 highflow::section(d.setting),
-                Some(Section::Standby | Section::Aquabus | Section::UsbCurrent)
+                Some(
+                    Section::Calibration
+                        | Section::Standby
+                        | Section::Aquabus
+                        | Section::UsbCurrent
+                )
             )
         });
         let sensitive = before.standby_affects_alarms(after);

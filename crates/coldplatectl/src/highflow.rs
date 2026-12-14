@@ -13,7 +13,7 @@ use clap::Subcommand;
 use coldplate_device::hidraw;
 use coldplate_device::highflow::{HighFlow, SAVE_DELAY};
 use coldplate_i18n::{tr, trf};
-use coldplate_ipc::highflow::{UsbLimits, Volume};
+use coldplate_ipc::highflow::{UsbLimits, Volume, check_flow_calibration};
 use coldplate_proto::highflow::{
     Alarms, Difference, NameSlot, Names, Setting, Settings, Status, USB_SPEC_LIMIT,
     alarms_firing_at_once,
@@ -717,6 +717,7 @@ fn restore(
     check_address(&current, &wanted)?;
     check_usb(&current, &wanted, !flags.apply)?;
     if !flags.apply {
+        check_flow_calibration(&current, &wanted)?;
         if current.standby_affects_alarms(&wanted) {
             let status = device.verified_status(&found, STATUS_TIMEOUT)?;
             write::standby_review(&current, &wanted, &status, false)?;

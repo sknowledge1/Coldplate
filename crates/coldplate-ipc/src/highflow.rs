@@ -239,7 +239,6 @@ pub fn changes(before: &Settings, after: &Settings) -> Vec<SettingChange> {
 pub fn apply(before: &Settings, changes: &[SettingChange]) -> Result<Settings, String> {
     let mut after = before.clone();
     let mut seen = HashSet::new();
-    let mut flow = false;
     let mut group = None;
     for change in changes {
         let setting = change.name.parse::<Setting>().map_err(|e| e.to_string())?;
@@ -269,17 +268,6 @@ pub fn apply(before: &Settings, changes: &[SettingChange]) -> Result<Settings, S
         after
             .set(setting, change.value)
             .map_err(|e| e.to_string())?;
-        if before.get(setting) != change.value
-            && matches!(
-                setting,
-                Setting::Coolant
-                    | Setting::Connector
-                    | Setting::CalibrationRate(_)
-                    | Setting::CalibrationCorrection(_)
-            )
-        {
-            flow = true;
-        }
     }
     if before == &after {
         return Err(tr(
@@ -320,12 +308,27 @@ pub fn apply(before: &Settings, changes: &[SettingChange]) -> Result<Settings, S
     if group == Some(Section::Lighting) {
         lighting::check(before, &after)?;
     }
-    if flow && after.get(Setting::Alarm(Alarm::Flow)) != 0 {
+    check_flow_calibration(before, &after)?;
+    Ok(after)
+}
+
+pub fn check_flow_calibration(before: &Settings, after: &Settings) -> Result<(), String> {
+    if after.get(Setting::Alarm(Alarm::Flow)) != 0
+        && before.differences(after).iter().any(|d| {
+            matches!(
+                d.setting,
+                Setting::Coolant
+                    | Setting::Connector
+                    | Setting::CalibrationRate(_)
+                    | Setting::CalibrationCorrection(_)
+            )
+        })
+    {
         return Err(tr(
             "The flow alarm is on. Coldplate cannot predict the flow after calibration or whether the alarm would trip.",
         ));
     }
-    Ok(after)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1231,6 +1234,25 @@ mod tests {
         assert_eq!(after.as_report(), expected);
         let restored = apply(&after, &changes(&after, &before)).unwrap();
         assert_eq!(restored.as_report(), before.as_report());
+    }
+
+    #[test]
+    fn a_settings_write_cannot_enable_the_flow_alarm_and_recalibrate_together() {
+        let before = original();
+        let mut alarm = before.clone();
+        alarm.set(Setting::Alarm(Alarm::Flow), 1).unwrap();
+        assert!(check_flow_calibration(&before, &alarm).is_ok());
+        for edit in [
+            change("flow.connector", 1),
+            change("flow.coolant", 1),
+            change("flow.point10.rate", 2200),
+            change("flow.point1.correction", -10),
+        ] {
+            let mut changed = apply(&before, &[edit]).unwrap();
+            changed.set(Setting::Alarm(Alarm::Flow), 1).unwrap();
+            assert!(check_flow_calibration(&before, &changed).is_err());
+            assert!(check_flow_calibration(&alarm, &changed).is_err());
+        }
     }
 
     #[test]
