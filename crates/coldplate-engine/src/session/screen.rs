@@ -405,6 +405,10 @@ impl Session {
                 self.screen.previous = None;
                 return Ok(());
             }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "screen colours, streamed while sharing runs"
+            )]
             port.send_screen(&packet, remaining).map_err(|error| {
                 // i18n: {0} is the USB error
                 trf(

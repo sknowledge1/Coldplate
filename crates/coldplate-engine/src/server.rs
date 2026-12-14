@@ -623,6 +623,10 @@ impl Port for OctoPort {
         self.octo.read_settings()
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the service's one way to write the OCTO's settings"
+    )]
     fn write_settings(&mut self, settings: &Settings) -> Result<(), DeviceError> {
         self.check()?;
         self.octo.write_settings(settings)
@@ -641,16 +645,28 @@ impl Port for OctoPort {
         Ok(info.active_profile)
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the service's one way to write the OCTO's names"
+    )]
     fn write_names(&mut self, names: &Names) -> Result<(), DeviceError> {
         self.check()?;
         self.octo.write_names(names)
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the service's one way to have the OCTO keep what was written"
+    )]
     fn save(&mut self) -> Result<(), DeviceError> {
         self.check()?;
         self.octo.save()
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the service's one way to send the OCTO software sensor values"
+    )]
     fn send_software_sensors(
         &mut self,
         values: &[Option<SoftwareSensorValue>; SoftwareSensor::COUNT],
@@ -659,6 +675,10 @@ impl Port for OctoPort {
         Ok(self.bulk.send_software_sensors(values)?)
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the service's one way to send the OCTO overrides"
+    )]
     fn send_overrides(
         &mut self,
         overrides: &[Override; OVERRIDE_CHANNELS],
@@ -667,6 +687,10 @@ impl Port for OctoPort {
         Ok(self.bulk.send_overrides(overrides)?)
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the service's one way to send the OCTO screen colours"
+    )]
     fn send_screen(
         &mut self,
         packet: &[u8; coldplate_proto::octo::SCREEN_PACKET_LEN],
@@ -676,6 +700,10 @@ impl Port for OctoPort {
         Ok(self.bulk.send_screen(packet, timeout)?)
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the service's one way to send the OCTO sound levels"
+    )]
     fn send_sound(&mut self, levels: &[[u8; 4]; LedController::COUNT]) -> Result<(), DeviceError> {
         self.check()?;
         Ok(self.bulk.send_sound(levels)?)

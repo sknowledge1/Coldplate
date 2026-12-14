@@ -54,6 +54,10 @@ impl Session {
             && !device.save_held
             && device.save_at.is_some_and(|due| now >= due)
         {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the save owed after the last write"
+            )]
             port.save()?;
             device.save_at = None;
             device.saved = device.written.back().map(|checksum| (now, *checksum));
@@ -73,6 +77,7 @@ impl Session {
             && !device.save_held
             && device.save_at.is_some()
         {
+            #[expect(clippy::disallowed_methods, reason = "the save owed, made at once")]
             port.save()?;
             device.save_at = None;
         }

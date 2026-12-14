@@ -84,6 +84,9 @@ per handle. Status and bulk transfers have separate timing.
 These delays follow the kernel driver, acm-quadro and rgb-studio.
 See the [device notes](devices/adding-a-device.md) for evidence and limits.
 
+In the service's crate, Clippy refuses each listed write call outside the
+places marked `#[expect]`; `crates/coldplate-engine/clippy.toml` is the list.
+
 ### OCTO edits, profiles and backups
 
 - The CLI reads directly. With a service, `set`, `name` and `restore --apply`

@@ -192,6 +192,10 @@ impl Session {
             return Err(Self::save_held_message());
         }
         if settings != device.settings {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a settings change the session accepted"
+            )]
             port.write_settings(&settings)
                 .map_err(|error| error.to_string())?;
             device.written.push_back(settings.checksum());

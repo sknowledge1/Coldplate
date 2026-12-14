@@ -174,6 +174,10 @@ impl Session {
         if self.sound.next.is_some_and(|next| now < next && !loud) {
             return;
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "sound levels for the LED controllers"
+        )]
         if let Err(error) = port.send_sound(&levels) {
             if !self.sound.failed {
                 self.note_sound_error(&error);
@@ -211,6 +215,10 @@ impl Session {
         ));
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "sound levels set to zero when the effect is let go"
+    )]
     pub(super) fn let_go_of_sound(&mut self, port: &mut dyn Port) {
         if std::mem::take(&mut self.sound).lit
             && let Err(error) = port.send_sound(&[[0; 4]; LedController::COUNT])

@@ -514,6 +514,10 @@ pub(super) fn change(
     dir: &Path,
     check: impl Fn(Option<usize>) -> Result<(), String>,
 ) -> Result<Settings, String> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the service's one way to change an aquaero fan"
+    )]
     let stored = device.change_fan(
         status,
         before,

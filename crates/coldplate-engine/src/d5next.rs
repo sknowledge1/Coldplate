@@ -510,6 +510,10 @@ fn run(
             original_alarm_limit: known.original_alarm_limit,
             ..Snapshot::new(&live, &actual)
         })?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the service's one way to write a D5 NEXT's settings"
+        )]
         device
             .write_settings(&after)
             .map_err(|e| Failure::Unconfirmed(format!("{} {e}", unsure())))?;
@@ -539,6 +543,10 @@ fn run(
             Ok::<_, Failure>((live, actual))
         };
         verify(&mut device, true)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the save that follows a D5 NEXT settings write"
+        )]
         device
             .save()
             .map_err(|e| Failure::Unconfirmed(format!("{} {e}", unsure())))?;

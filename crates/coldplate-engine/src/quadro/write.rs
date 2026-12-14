@@ -36,12 +36,20 @@ fn apply(port: &mut impl Port, before: &Report, after: Report) -> Result<Report,
     if port.read(before)? != *before {
         return Err(changed());
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a QUADRO write, once the original is kept and unchanged"
+    )]
     port.write_and_check(&after)?;
     port.wait();
     port.check().map_err(|_| uncertain())?;
     if port.read(&after).map_err(|_| uncertain())? != after {
         return Err(uncertain());
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the save, once the QUADRO write reads back"
+    )]
     port.save()?;
     if port.read(&after).map_err(|_| uncertain())? != after {
         return Err(uncertain());
@@ -121,7 +129,15 @@ impl Port for Hardware {
     fn write_and_check(&mut self, report: &Report) -> Result<(), String> {
         self.current()?;
         match report {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the service's one way to write a QUADRO's settings"
+            )]
             Report::Settings(s) => self.device.write_settings(s),
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the service's one way to write a QUADRO's names"
+            )]
             Report::Names(n) => self.device.write_names(n),
         }
         .map_err(|e| format!("{} {e}", uncertain()))
@@ -131,6 +147,10 @@ impl Port for Hardware {
         thread::sleep(SAVE_DELAY);
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the save that follows a QUADRO write"
+    )]
     fn save(&mut self) -> Result<(), String> {
         self.current().map_err(|_| uncertain())?;
         self.device

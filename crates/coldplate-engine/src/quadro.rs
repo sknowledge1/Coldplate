@@ -203,6 +203,10 @@ impl Reader {
             Some(feed) => feed,
             None => self.feed.insert(Feed::claim(&self.found)?),
         };
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the service's one way to feed a QUADRO's software sensors"
+        )]
         feed.send(values)?;
         if empty {
             self.feed = None;
