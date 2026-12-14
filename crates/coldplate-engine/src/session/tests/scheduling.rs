@@ -197,10 +197,166 @@ fn neither_a_removed_profile_nor_a_direct_hotkey_writes_on_connect() {
         None,
         f.start,
     );
-    assert_eq!(pressed.reply, [Event::Done]);
+    assert!(matches!(pressed.reply.as_slice(), [Event::Failed { .. }]));
     connect_again(&mut f);
     sample_report(&mut f, 1, &status_report());
     assert!(f.port.log.is_empty());
+}
+
+#[test]
+fn a_hotkey_keeps_or_drops_a_direct_device_action_but_never_gains_one() {
+    fn set(f: &mut Fixture, hotkeys: Vec<Hotkey>) -> Vec<Event> {
+        handle(f, Request::SetHotkeys { hotkeys }).reply
+    }
+    let refused = |reply: Vec<Event>| matches!(reply.as_slice(), [Event::Failed { .. }]);
+    let mut f = fixture();
+    let old = Hotkey {
+        id: "old".into(),
+        name: "Old".into(),
+        keys: "CTRL+ALT+1".into(),
+        actions: vec![
+            device_profile(2),
+            Deed::DesktopPage {
+                page: String::new(),
+            },
+        ],
+    };
+    let mut other = Hotkey {
+        id: "other".into(),
+        name: "Other".into(),
+        keys: "CTRL+ALT+2".into(),
+        actions: Vec::new(),
+    };
+    sample_report(&mut f, 1, &status_report());
+    f.session.config.play.hotkeys = vec![old.clone(), other.clone()];
+    other.name = "Renamed".into();
+    assert_eq!(set(&mut f, vec![old.clone(), other.clone()]), [Event::Done]);
+    let kept = [old.clone(), other.clone()];
+    assert_eq!(f.session.config.play.hotkeys, kept);
+    let mut renamed = old.clone();
+    renamed.name = "Changed".into();
+    let mut rekeyed = old.clone();
+    rekeyed.keys = "CTRL+ALT+9".into();
+    let mut swapped = old.clone();
+    swapped.actions[0] = device_profile(3);
+    let mut reordered = old.clone();
+    reordered.actions.reverse();
+    let mut gaining = other.clone();
+    gaining.actions.push(device_profile(3));
+    let mut taking = other.clone();
+    taking.actions.clone_from(&old.actions);
+    let mut namesake = other.clone();
+    namesake.name.clone_from(&old.name);
+    let mut alias = other.clone();
+    alias.name.clone_from(&old.id);
+    for hotkeys in [
+        vec![old.clone(), alias],
+        vec![renamed, other.clone()],
+        vec![old.clone(), namesake],
+        vec![rekeyed, other.clone()],
+        vec![swapped, other.clone()],
+        vec![reordered, other.clone()],
+        vec![old.clone(), gaining],
+        vec![old.clone(), old.clone(), other.clone()],
+        vec![taking],
+    ] {
+        assert!(refused(set(&mut f, hotkeys)));
+        assert_eq!(f.session.config.play.hotkeys, kept);
+    }
+    let press = || Request::PressHotkey {
+        hotkey: "Old".into(),
+    };
+    assert!(f.port.log.is_empty());
+    handle(&mut f, press());
+    assert_eq!(f.port.log, ["write settings"]);
+    assert_eq!(f.port.settings.get(Setting::ActiveProfile), 2);
+    f.port.log.clear();
+    let mut dropped = old.clone();
+    dropped.actions.remove(0);
+    assert_eq!(
+        set(&mut f, vec![dropped.clone(), other.clone()]),
+        [Event::Done]
+    );
+    assert_eq!(f.session.config.play.hotkeys, [dropped, other.clone()]);
+    assert!(refused(set(&mut f, vec![old.clone(), other.clone()])));
+    handle(&mut f, press());
+    assert_eq!(set(&mut f, vec![other.clone()]), [Event::Done]);
+    assert!(refused(set(&mut f, vec![old, other])));
+    assert!(f.port.log.is_empty());
+}
+
+#[test]
+fn an_edit_never_hands_a_name_to_a_direct_device_action() {
+    fn set(f: &mut Fixture, hotkeys: Vec<Hotkey>) -> Vec<Event> {
+        handle(f, Request::SetHotkeys { hotkeys }).reply
+    }
+    fn press(f: &mut Fixture, text: &str) {
+        handle(
+            f,
+            Request::PressHotkey {
+                hotkey: text.into(),
+            },
+        );
+    }
+    let hotkey = |id: &str, name: &str, keys: &str, actions: Vec<Deed>| Hotkey {
+        id: id.into(),
+        name: name.into(),
+        keys: keys.into(),
+        actions,
+    };
+    let refused = |reply: Vec<Event>| matches!(reply.as_slice(), [Event::Failed { .. }]);
+    let mut f = fixture();
+    sample_report(&mut f, 1, &status_report());
+    let plain = hotkey("plain", "Dup", "CTRL+ALT+1", Vec::new());
+    let direct = hotkey("direct", "Dup", "CTRL+ALT+2", vec![device_profile(2)]);
+    let alias = hotkey("hotkey-9", "Other", "CTRL+ALT+3", Vec::new());
+    let aliased = hotkey("aliased", "hotkey-9", "CTRL+ALT+4", vec![device_profile(3)]);
+    let kept = vec![
+        plain.clone(),
+        direct.clone(),
+        alias.clone(),
+        aliased.clone(),
+    ];
+    f.session.config.play.hotkeys = kept.clone();
+    let mut renamed = plain.clone();
+    renamed.name = "Renamed".into();
+    let mut rekeyed = alias.clone();
+    rekeyed.keys = "CTRL+ALT+9".into();
+    for hotkeys in [
+        vec![direct.clone(), alias.clone(), aliased.clone()],
+        vec![renamed, direct.clone(), alias.clone(), aliased.clone()],
+        vec![
+            direct.clone(),
+            plain.clone(),
+            alias.clone(),
+            aliased.clone(),
+        ],
+        vec![plain.clone(), direct.clone(), aliased.clone()],
+        vec![plain.clone(), direct.clone(), rekeyed, aliased.clone()],
+    ] {
+        assert!(refused(set(&mut f, hotkeys)));
+        assert_eq!(f.session.config.play.hotkeys, kept);
+    }
+    press(&mut f, "Dup");
+    press(&mut f, "hotkey-9");
+    assert!(f.port.log.is_empty());
+    let mut dropped = direct;
+    dropped.actions.clear();
+    let without = vec![dropped.clone(), alias.clone(), aliased.clone()];
+    assert_eq!(
+        set(&mut f, vec![plain, dropped, alias, aliased]),
+        [Event::Done]
+    );
+    assert_eq!(set(&mut f, without), [Event::Done]);
+    press(&mut f, "Dup");
+    assert!(f.port.log.is_empty());
+    let first = hotkey("first", "Twin", "CTRL+ALT+5", vec![device_profile(2)]);
+    let second = hotkey("second", "Twin", "CTRL+ALT+6", vec![device_profile(3)]);
+    f.session.config.play.hotkeys = vec![first, second.clone()];
+    assert!(refused(set(&mut f, vec![second])));
+    press(&mut f, "Twin");
+    assert_eq!(f.port.log, ["write settings"]);
+    assert_eq!(f.port.settings.get(Setting::ActiveProfile), 2);
 }
 
 #[test]

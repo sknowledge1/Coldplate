@@ -1,7 +1,7 @@
 use coldplate_engine::readings::Source;
 use coldplate_ipc::Request;
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::leakshield::{Feed, Sources};
+use coldplate_ipc::leakshield::{Feed, PressureComparison, Sources};
 use slint::{ComponentHandle, Model, SharedString};
 
 use super::{Awaiting, Controller};
@@ -26,10 +26,14 @@ impl Controller {
                 _ => tr("No reading"),
             }
         };
+        let pressure = raw("pressure")?;
         let min = raw("minimum")?;
         let max = raw("maximum")?;
+        let tenths = |mbar: f64| (mbar * 10.0).round() as i16;
+        let compared =
+            PressureComparison::from_decimillibars(tenths(pressure), tenths(min), tenths(max));
         let position = |value: f64| {
-            if min < max && (min..=max).contains(&value) {
+            if compared == PressureComparison::Within && (min..=max).contains(&value) {
                 ((value - min) / (max - min)) as f32
             } else {
                 -1.0
@@ -42,12 +46,13 @@ impl Controller {
             target: text("target").into(),
             maximum: text("maximum").into(),
             pressure_change: text("pressure-change").into(),
+            compared: compared.text().into(),
             diagnostics: self.info(&id("raw-pressure1")).is_some(),
             raw_pressure1: text("raw-pressure1").into(),
             raw_pressure2: text("raw-pressure2").into(),
             average: text("pressure-average").into(),
             correction: text("pressure-correction").into(),
-            position: position(raw("pressure")?),
+            position: position(pressure),
             target_position: position(raw("target")?),
             level: text("level").into(),
             fraction: raw("level").map_or(-1.0, |level| (level / 100.0) as f32),
@@ -184,6 +189,11 @@ impl Controller {
             speed: value(&draft.sources.pump),
             rate: value(&draft.sources.flow),
             aquastream_flow: draft.sources.aquastream_flow(),
+            mps_warning: draft
+                .sources
+                .mps_warning(&state.inputs)
+                .unwrap_or_default()
+                .into(),
             problem: problem.into(),
             review: draft.review,
             running: state.active.is_some(),

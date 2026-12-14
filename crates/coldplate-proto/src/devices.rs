@@ -29,7 +29,7 @@ const fn known(product_id: u16, name: &'static str, kind: &'static str) -> Known
     }
 }
 
-pub const KNOWN: [Known; 17] = [
+pub const KNOWN: [Known; 18] = [
     // i18n: a kind of device
     known(0xf001, "aquaero", tr_later("fan controller")),
     known(
@@ -58,6 +58,12 @@ pub const KNOWN: [Known; 17] = [
     known(0xf012, "high flow NEXT", tr_later("flow sensor")),
     // i18n: a kind of device
     known(0xf014, "LEAKSHIELD", tr_later("leak protection")),
+    known(
+        crate::ampinel::USB_PRODUCT_ID,
+        "AMPINEL",
+        // i18n: a device that measures the power drawn by a graphics card
+        tr_later("power monitor"),
+    ),
     known(AQUAERO_4, "aquaero 4", tr_later("fan controller")),
     // i18n: a kind of device, a sensor for the amount of coolant in a reservoir
     known(TUBEMETER, "tubemeter", tr_later("fill level sensor")),
@@ -69,6 +75,17 @@ pub const KNOWN: [Known; 17] = [
     ),
     known(0xf0bd, "poweradjust 3", tr_later("fan controller")),
 ];
+
+pub fn valid_serial(serial: &str) -> bool {
+    !matches!(serial, "00000-00000" | "65535-65535")
+        && serial.split_once('-').is_some_and(|(a, b)| {
+            [a, b].iter().all(|half| {
+                half.len() == 5
+                    && half.bytes().all(|c| c.is_ascii_digit())
+                    && half.parse::<u16>().is_ok()
+            })
+        })
+}
 
 pub fn lookup(product_id: u16) -> Option<&'static Known> {
     KNOWN.iter().find(|known| known.product_id == product_id)
@@ -135,6 +152,9 @@ fn known_name(product_id: u16, carried: &str) -> Option<String> {
         .strip_prefix(MAKER)
         .unwrap_or(carried.trim())
         .trim();
+    if product_id == crate::ampinel::USB_PRODUCT_ID && own.eq_ignore_ascii_case("HID 0c70:f015") {
+        return Some("AMPINEL".to_owned());
+    }
     if !own.is_empty() {
         return Some(own.to_string());
     }

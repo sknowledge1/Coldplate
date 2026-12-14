@@ -72,6 +72,8 @@ fn status(serial: Option<&str>) -> CommandResult {
             format!("{} mA", status.fan.current_milliamps),
         ),
         (tr("Fan power"), format!("{:.2} W", status.fan.watts())),
+        (tr("Fan torque (raw)"), status.fan_torque_raw.to_string()),
+        (tr("Fan output (raw)"), status.fan_output_raw.to_string()),
     ];
     let width = rows
         .iter()

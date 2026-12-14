@@ -960,7 +960,8 @@ impl Session {
                         let device = self.device.as_mut().ok_or_else(unavailable)?;
                         let port = port.ok_or_else(unavailable)?;
                         if device.settings != next {
-                            Self::look_before_switching(port, false);
+                            Self::look_before_switching(port, false)
+                                .map_err(|message| ("write-failed", message))?;
                             events.extend(
                                 Self::write_settings(device, port, next)
                                     .map_err(|message| ("write-failed", message))?,

@@ -23,7 +23,7 @@ mod edits;
 const SHOWN_OFFSETS: usize = 16;
 
 #[derive(clap::Args)]
-pub struct CurvePoint<const LAST: i64> {
+pub struct CurvePoint<const FIRST: i64, const LAST: i64> {
     #[arg(
         long,
         value_name = "NUMBER",
@@ -32,10 +32,10 @@ pub struct CurvePoint<const LAST: i64> {
     serial: String,
     #[arg(value_parser = clap::value_parser!(u16).range(1..=4), help = "Curve number from 1 to 4")]
     curve: u16,
-    #[arg(value_parser = clap::value_parser!(u16).range(2..=LAST), help = if LAST == 16 {
+    #[arg(value_parser = clap::value_parser!(u16).range(FIRST..=LAST), help = if LAST == 16 {
         "Point number from 2 to 16. Point 16 requires 100 % output and service protocol 39"
     } else {
-        "Point number from 2 to 15. Both endpoint outputs stay fixed"
+        "Point number from 1 to 15. Point 16's output stays fixed. Point 1 requires service protocol 52"
     })]
     point: u16,
 }
@@ -53,7 +53,7 @@ pub struct Reader {
 #[derive(Subcommand)]
 pub enum Command {
     #[command(
-        about = "Print the temperatures, flows and fans the connected aquaero reports, each slot by its number and only when something is in it. Only reads"
+        about = "Print temperatures, flows, fans, aquabus pumps and raw LED, relay and power output readings. Skip missing readings. Only reads"
     )]
     Status(Reader),
     #[command(
@@ -61,7 +61,7 @@ pub enum Command {
     )]
     Get(Reader),
     #[command(
-        about = "Print stored curves, PID targets, two-point sources, presets, local and aquabus fan assignments and software sensor settings. Only reads"
+        about = "Print stored curves, PID targets, two-point sources, presets, local and aquabus fan assignments, software sensor settings and what reads each software sensor. Only reads"
     )]
     Controllers(Reader),
     #[command(
@@ -253,7 +253,7 @@ pub enum Command {
     )]
     Point {
         #[command(flatten)]
-        selection: CurvePoint<15>,
+        selection: CurvePoint<1, 15>,
         #[arg(
             value_name = "PERCENT|previous",
             help = "Controller output from 0.01 to 100 % with up to two decimal places, or previous if the last point change was this power. Stay within the neighbouring values"
@@ -278,7 +278,7 @@ pub enum Command {
     )]
     PointTemperature {
         #[command(flatten)]
-        selection: CurvePoint<16>,
+        selection: CurvePoint<2, 16>,
         #[arg(
             value_name = "CELSIUS|previous",
             help = "Temperature from 20 to 100 °C with up to two decimal places (point or comma), or previous if the last point change was this temperature. Stay at least 0.40 °C from each neighbour and on the same side of Start. Point 16 must stay above Start and at or above 28 °C"
@@ -303,7 +303,7 @@ pub enum Command {
     )]
     SharedPoint {
         #[command(flatten)]
-        selection: CurvePoint<15>,
+        selection: CurvePoint<1, 15>,
         #[arg(
             value_name = "PERCENT|previous",
             help = "Controller output from 0.01 to 100 % with up to two decimal places, or previous if the last point change was this power. Stay within the neighbouring values"
@@ -328,7 +328,7 @@ pub enum Command {
     )]
     SharedPointTemperature {
         #[command(flatten)]
-        selection: CurvePoint<16>,
+        selection: CurvePoint<2, 16>,
         #[arg(
             value_name = "CELSIUS|previous",
             help = "Temperature from 20 to 100 °C with up to two decimal places (point or comma), or previous if the last point change was this temperature. Stay at least 0.40 °C from each neighbour and on the same side of Start. Point 16 must stay above Start and at or above 28 °C"
@@ -763,36 +763,51 @@ fn get(serial: Option<&str>) -> CommandResult {
     print(&text)
 }
 
-fn local_outputs(outputs: &[OutputControl], follows: impl Fn(Controller) -> bool) -> String {
-    let numbers = outputs
-        .iter()
-        .enumerate()
-        .filter(|(_, output)| follows(output.controller))
-        .map(|(i, _)| (i + 1).to_string())
-        .collect::<Vec<_>>();
-    if numbers.is_empty() {
+fn assigned_outputs(bank: &aquaero::Controls, follows: impl Fn(Controller) -> bool) -> String {
+    let slots: Vec<usize> = (1..)
+        .zip(
+            bank.outputs
+                .iter()
+                .map(|output| output.controller)
+                .chain(bank.aquabus),
+        )
+        .filter(|&(_, controller)| follows(controller))
+        .map(|(slot, _)| slot)
+        .collect();
+    slot_outputs(&slots)
+}
+
+fn slot_outputs(slots: &[usize]) -> String {
+    let numbers = |local: bool| {
+        slots
+            .iter()
+            .filter(|&&slot| (slot <= OUTPUT_COUNT) == local)
+            .map(usize::to_string)
+            .collect::<Vec<_>>()
+    };
+    let local = numbers(true);
+    let local = if local.is_empty() {
         tr("No local outputs")
     } else {
-        // i18n: {0} lists the aquaero's own outputs on this controller, such as "1, 3"
-        trf("Local outputs: {0}", &[&numbers.join(", ")])
+        // i18n: {0} lists the aquaero's own outputs, such as "1, 3"
+        trf("Local outputs: {0}", &[&local.join(", ")])
+    };
+    let bus = numbers(false);
+    if bus.is_empty() {
+        local
+    } else {
+        // i18n: {0} lists aquabus fan slots, such as "5, 6, 7"
+        let bus = trf("aquabus slots: {0}", &[&bus.join(", ")]);
+        format!("{local}  {bus}")
     }
 }
 
-fn assigned_outputs(bank: &aquaero::Controls, follows: impl Fn(Controller) -> bool) -> String {
-    let local = local_outputs(&bank.outputs, &follows);
-    let slots = bank
-        .aquabus
-        .iter()
-        .enumerate()
-        .filter(|(_, controller)| follows(**controller))
-        .map(|(i, _)| (OUTPUT_COUNT + i + 1).to_string())
-        .collect::<Vec<_>>();
-    if slots.is_empty() {
-        local
-    } else {
-        // i18n: {0} lists the aquabus fan slots assigned to this controller, such as "5, 6, 7"
-        let bus = trf("aquabus slots: {0}", &[&slots.join(", ")]);
-        format!("{local}  {bus}")
+fn controller_name(controller: Controller) -> Option<String> {
+    match controller {
+        Controller::Pid { number, .. } => Some(trf("PID {0}", &[&number])),
+        Controller::TwoPoint { number, .. } => Some(trf("Two-point {0}", &[&number])),
+        Controller::Curve { number, .. } => Some(trf("Curve {0}", &[&number])),
+        _ => None,
     }
 }
 
@@ -883,13 +898,47 @@ fn controllers(serial: Option<&str>) -> CommandResult {
         writeln!(text, "{name:<9}  {:>8}  {outputs}", power(raw))?;
     }
     text.push('\n');
-    for (i, sensor) in bank.software.iter().enumerate() {
+    let users = bank.software_users();
+    for (i, (sensor, reach)) in bank.software.iter().zip(&users).enumerate() {
         let name = trf("Software sensor {0}", &[&(i + 1)]);
         let state = software_state_name(sensor.state);
         let fallback = trf("Fallback {0}", &[&temperature(sensor.fallback)]);
         let timeout = trf("Timeout {0} s", &[&sensor.timeout]);
         writeln!(text, "{name}  {state}  {fallback}  {timeout}")?;
+        let names: Vec<String> = reach
+            .virtual_sensors
+            .iter()
+            .map(|n| trf("Virtual sensor {0}", &[n]))
+            .chain(
+                reach
+                    .controllers
+                    .iter()
+                    .copied()
+                    .filter_map(controller_name),
+            )
+            .collect();
+        let line = if names.is_empty() {
+            // i18n: printed by coldplatectl aquaero controllers under a software sensor
+            tr("No known virtual sensor or controller reads this sensor")
+        } else {
+            // i18n: printed by coldplatectl aquaero controllers under a software sensor; {0} lists virtual sensors and controllers, such as "Virtual sensor 1, PID 1"; {1} lists outputs, such as "Local outputs: 3"
+            trf(
+                "Read by {0}  {1}",
+                &[&names.join(", "), &slot_outputs(&reach.slots)],
+            )
+        };
+        writeln!(text, "  {line}")?;
     }
+    if users.iter().any(|sensor| sensor.unclear) {
+        let note = tr(
+            "The list is incomplete. Coldplate could not identify every sensor source or fan assignment.",
+        );
+        writeln!(text, "{note}")?;
+    }
+    let note = tr(
+        "Coldplate cannot tell whether aquabus pumps, alarms, LED channels, the relay or power outputs use these sensors.",
+    );
+    writeln!(text, "{note}")?;
     print(&text)
 }
 
@@ -997,6 +1046,38 @@ fn status(serial: Option<&str>) -> CommandResult {
             );
             writeln!(text, "{line}")?;
         }
+    }
+    for (index, pump) in readings.pumps.iter().enumerate() {
+        let mut values = Vec::new();
+        if let Some(rpm) = pump.rpm {
+            values.push(format!("{rpm} rpm"));
+        }
+        if let Some(voltage) = pump.voltage_centivolts {
+            values.push(format!("{} V", centi(f64::from(voltage))));
+        }
+        if let Some(current) = pump.current_milliamps {
+            values.push(format!("{current} mA"));
+        }
+        if !values.is_empty() {
+            // i18n: printed by coldplatectl aquaero status; {0} is the slot number, {1} the available readings such as 3140 rpm, 12.01 V, 583 mA
+            let line = trf("Aquabus pump {0}: {1}", &[&(index + 1), &values.join(", ")]);
+            writeln!(text, "{line}")?;
+        }
+    }
+    // i18n: heading for unscaled aquaero output values in coldplatectl
+    writeln!(text, "{}", tr("Raw output readings"))?;
+    for (index, value) in readings.led_channels.iter().enumerate() {
+        // i18n: printed by coldplatectl aquaero status. {0} is the channel number and {1} its raw value
+        let line = trf("LED channel {0}: {1}", &[&(index + 1), value]);
+        writeln!(text, "{line}")?;
+    }
+    // i18n: printed by coldplatectl aquaero status. {0} is the raw relay value
+    let line = trf("Relay: {0}", &[&readings.relay]);
+    writeln!(text, "{line}")?;
+    for (index, value) in readings.power_outputs.iter().enumerate() {
+        // i18n: printed by coldplatectl aquaero status. {0} is the output number and {1} its raw value
+        let line = trf("Power output {0}: {1}", &[&(index + 1), value]);
+        writeln!(text, "{line}")?;
     }
     print(&text)
 }

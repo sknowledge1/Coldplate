@@ -6,6 +6,10 @@ pub enum ReportKind {
 }
 
 pub fn report_len(descriptor: &[u8], kind: ReportKind, report_id: u8) -> Option<usize> {
+    report_bits(descriptor, kind, report_id).map(|bits| bits.div_ceil(8) + 1)
+}
+
+pub(crate) fn report_bits(descriptor: &[u8], kind: ReportKind, report_id: u8) -> Option<usize> {
     let mut id = None;
     let mut size = 0usize;
     let mut count = 0usize;
@@ -45,10 +49,19 @@ pub fn report_len(descriptor: &[u8], kind: ReportKind, report_id: u8) -> Option<
         }
         at += 1 + len;
     }
-    (bits > 0).then(|| bits.div_ceil(8) + 1)
+    (bits > 0).then_some(bits)
 }
 
 pub fn applications(descriptor: &[u8]) -> (Vec<(u16, u16)>, Option<usize>) {
+    read_applications(descriptor, false)
+}
+
+pub(crate) fn single_application(descriptor: &[u8], page: u16, usage: u16) -> bool {
+    let (found, error) = read_applications(descriptor, true);
+    error.is_none() && found == [(page, usage)]
+}
+
+fn read_applications(descriptor: &[u8], single: bool) -> (Vec<(u16, u16)>, Option<usize>) {
     let mut found = Vec::new();
     let mut page = 0u16;
     let mut usage: Option<(Option<u16>, u16)> = None;
@@ -74,6 +87,8 @@ pub fn applications(descriptor: &[u8]) -> (Vec<(u16, u16)>, Option<usize>) {
                 let extended = (len == 4).then(|| u16::try_from(value >> 16).unwrap_or_default());
                 usage = Some((extended, low));
             }
+            0xa0 if single && (depth != 0 || !found.is_empty() || value != 1) => break,
+            0x80 | 0x90 | 0xb0 | 0xc0 if single && depth == 0 => break,
             0xa0 => {
                 if depth == 0
                     && value == 0x01
@@ -91,5 +106,8 @@ pub fn applications(descriptor: &[u8]) -> (Vec<(u16, u16)>, Option<usize>) {
         }
         at += 1 + len;
     }
-    (found, (at < descriptor.len()).then_some(at))
+    (
+        found,
+        (at < descriptor.len() || (single && depth != 0)).then_some(at),
+    )
 }

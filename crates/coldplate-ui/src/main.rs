@@ -88,7 +88,7 @@ struct Cli {
         long,
         value_name = "N",
         value_parser = clap::value_parser!(u8).range(1..),
-        help = "Select device N for --page other-device, overview, pump, fans, controllers, targets, presets, sensors, names, rgbpx, rgb, standby, aquabus, usb-current, display, alarms or system. By default the demo shows 1 LEAKSHIELD, 2 aquaero, 3 QUADRO, 4 D5 NEXT, 5 high flow NEXT, 6 farbwerk 360, 7 aquastream ULTIMATE, 8 aquastream XT, 9 poweradjust 3, 10 high flow USB, 11 MPS, 12 farbwerk, 13 aquaero 4, 14 aquaduct mark II / III, 15 aquaduct mark IV, 16 tubemeter and 17 multiswitch. Use --page rgbpx --other 4 for D5 NEXT lighting. The overview can show an aquaero 5 or 6, QUADRO, D5 NEXT, LEAKSHIELD, aquastream ULTIMATE, aquastream XT, poweradjust 3, high flow USB, farbwerk, high flow NEXT or farbwerk 360."
+        help = "Select device N for --page other-device, overview, pump, fans, controllers, targets, presets, sensors, names, rgbpx, rgb, standby, aquabus, usb-current, display, alarms or system. By default the demo shows 1 LEAKSHIELD, 2 aquaero, 3 QUADRO, 4 D5 NEXT, 5 high flow NEXT, 6 farbwerk 360, 7 aquastream ULTIMATE, 8 aquastream XT, 9 poweradjust 3, 10 high flow USB, 11 MPS, 12 farbwerk, 13 aquaero 4, 14 aquaduct mark II / III, 15 aquaduct mark IV, 16 tubemeter, 17 multiswitch and 18 AMPINEL. Use --page rgbpx --other 4 for D5 NEXT lighting. The overview can show an aquaero 5 or 6, QUADRO, D5 NEXT, LEAKSHIELD, aquastream ULTIMATE, aquastream XT, poweradjust 3, high flow USB, farbwerk, AMPINEL, high flow NEXT or farbwerk 360."
     )]
     other: Option<u8>,
     #[arg(
@@ -100,7 +100,7 @@ struct Cli {
     #[arg(
         long,
         value_name = "NAME",
-        help = "Do what the hotkey of this name does and exit, without a window"
+        help = "Do what the hotkey of this name does and exit, without a window. Exits with status 1 if any action fails"
     )]
     hotkey: Option<String>,
     #[arg(long, help = "Run the background service instead of the window")]
@@ -180,6 +180,8 @@ struct Cli {
         help = "With --demo: show the OCTO as unusable for this reason, for a look at the text"
     )]
     demo_problem: Option<DemoProblem>,
+    #[arg(long, requires = "demo", conflicts_with = "demo_problem", hide = true)]
+    demo_octo_replacement: bool,
     #[arg(
         long,
         value_name = "STATE",
@@ -283,6 +285,10 @@ enum StartPage {
     Presets,
     #[value(help = "Show PID targets on the aquaero selected by --other")]
     Targets,
+    #[value(
+        help = "Show stored software sensors and fan assignments on the aquaero selected by --other"
+    )]
+    AquaeroSoftwareSensors,
     Sensors,
     #[value(
         help = "Set RGBpx on a high flow NEXT, farbwerk 360 or QUADRO selected by --other, or on the OCTO"
@@ -724,6 +730,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 | StartPage::Controllers
                 | StartPage::Targets
                 | StartPage::Presets
+                | StartPage::AquaeroSoftwareSensors
         )
     ) || (cli.other.is_some()
         && matches!(
@@ -918,6 +925,7 @@ fn main() -> Result<(), slint::PlatformError> {
             seed,
             cli.demo_problem.map(DemoProblem::kind),
             demo::Controllers {
+                octo_replacement: cli.demo_octo_replacement,
                 aquaero: cli.demo_aquaero,
                 quadros: cli.demo_quadros.unwrap_or(1),
             },
@@ -1005,6 +1013,7 @@ fn main() -> Result<(), slint::PlatformError> {
             | StartPage::Controllers
             | StartPage::Targets
             | StartPage::Presets
+            | StartPage::AquaeroSoftwareSensors
             | StartPage::Sensors
             | StartPage::Rgbpx
             | StartPage::Rgb
@@ -1020,11 +1029,18 @@ fn main() -> Result<(), slint::PlatformError> {
             let place = cli.other.map_or(0, |other| usize::from(other) - 1);
             let view = match cli.page {
                 Some(StartPage::Pump) => DeviceView::Pump,
-                Some(StartPage::Controllers | StartPage::Targets | StartPage::Presets) => {
+                Some(
+                    StartPage::Controllers
+                    | StartPage::Targets
+                    | StartPage::Presets
+                    | StartPage::AquaeroSoftwareSensors,
+                ) => {
                     if matches!(cli.page, Some(StartPage::Targets)) {
                         window.global::<App>().set_aquaero_group(1);
                     } else if matches!(cli.page, Some(StartPage::Presets)) {
                         window.global::<App>().set_aquaero_group(3);
+                    } else if matches!(cli.page, Some(StartPage::AquaeroSoftwareSensors)) {
+                        window.global::<App>().set_aquaero_group(4);
                     }
                     DeviceView::Controllers
                 }
@@ -1087,7 +1103,8 @@ fn main() -> Result<(), slint::PlatformError> {
             | StartPage::Pump
             | StartPage::Controllers
             | StartPage::Targets
-            | StartPage::Presets,
+            | StartPage::Presets
+            | StartPage::AquaeroSoftwareSensors,
         ) => {}
         None => {}
     }

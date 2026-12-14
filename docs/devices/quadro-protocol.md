@@ -50,11 +50,9 @@ Factory values below come from leoratte.
 | `0x18A/18B` | Brightness byte 0..255 (factory 255), flags word `0x0002` off (aquacontrol visual check) |
 | `0x3BD/3BF` | Profile byte, checksum word |
 
-`get` infers `flow.sensor` from the [OCTO table](octo-protocol.md#flow-calibration).
+`get` marks `flow.sensor` matches from the [OCTO table](octo-protocol.md#flow-calibration) as unverified on QUADRO.
 `set` warns but writes unlisted rates within limits.
-Coldplate assumes the Windows software stores the selected sensor’s rate here.
-Check it against the actual selection.
-[Issue #225](https://github.com/sknowledge1/Coldplate/issues/225) tracks this assumption and aquabus slots.
+[Issue #225](https://github.com/sknowledge1/Coldplate/issues/225) tracks aquabus slots and whether stored pulses match the sensor selected in the Windows software.
 
 ### Per-fan setup
 
@@ -116,6 +114,29 @@ Both have source `0xFFFF`, filter bytes 10 and 15 at +8/+9,
 and words 100 at +12 and +18. All remaining bytes must be zero.
 Some unused slots retain old colours and flags. Leave them alone.
 Ranges include other effects. Slot priority remains unknown.
+The samples show no slot number.
+Factory slot 8 keeps slot 4's blinking record, unused.
+[Manual §11.4](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/QUADRO_english.pdf)
+allows up to eight controllers with identical settings.
+
+#### Animated effects
+
+[Factory settings](https://github.com/leoratte/aquacomputer-quadro-control/blob/1bfbe3d4400b329264bd6e1b6ca4ce6ddef4f41f/data/default.bin)
+and the 1028 report show four more layouts. Names, controls and limits
+are inferred from [OCTO](octo-protocol.md#rgbpx), untested on QUADRO.
+
+| Effect | Flags at +4, byte at +15 | Signed words from +22, in order | Editable colours |
+|---|---|---|---|
+| `03` Rotating rainbow | 0, 255 | Speed and colour range 0..100 | None |
+| `04` Blinking | 6, 100 or 255 | Speed 1..100, fixed count 2 or 5 | Background then that many colours |
+| `08` Scanner | 0, 100 or 255 | Speed and smoothing 0..100, width 1..100 | Background then two colours |
+| `0B` Colour sequence | 0 with 255, or 8 with 100 | Speed 1..100, smoothing 0..100, fixed 1 and 6, change speed 1..100 | Six |
+
+| Required match | Values preserved |
+|---|---|
+| Source and filters | `0xFFFF`, 15 and 25 |
+| Curves at +10 and +16 | 0..1000 maps to 1..255, except +15 as above |
+| Unused parameter words and colours | Zero words and red (0, 255, 255). Invalid hues leave the whole slot read-only, including factory controller 5 with hue 2000. |
 
 ### aquabus
 
@@ -160,8 +181,10 @@ See [selection and service use](../user-guide.md#the-command-line).
 | Review | Warn writes untested. [Service](../architecture.md) checks both serials, firmware, power-up count, available profile and unchanged reviewed report. |
 | Window, `set`, `restore --apply` | Reject loops, reversed limits, targets or curves without sources and non-increasing curve temperatures on affected outputs. Edited LED ranges must fit. |
 | Pump risk | Any output could drive a pump. Minimum, maximum, fallback, preset or curve below 20%, or disabling hold minimum, needs `--force`. Check activated settings on mode changes and active users of calibrated inputs. Window asks for every affected output including followers. Apply to changed restore values too. |
-| Add or remove | Service protocol 46. Require one matching slot and no other edits. Check all 70 bytes and retain slot order. Undo requires the exact inverse on the same device, firmware and profile. |
-| JSON restore | Check device, firmware, profile, demo flag and checksum. Only known fields, preserve address. RGBpx requires matching supported effect, source units, limits and threshold count. |
+| Add, duplicate or remove | Service protocol 46. Change one slot alone. A duplicate adds the original range and raw HSV to an empty slot. Check the [70-byte layouts](#rgbpx) on both sides. Retain names and slot order. Undo requires the exact inverse on the same device, firmware and profile. |
+| Automatic curve | The Windows software generates curves from start and end points ([manual §10.3](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/QUADRO_english.pdf)). **Automatic Setup** and `quadro curve` write all 16 points and startup with the [OCTO generator](octo-protocol.md#automatic-curves). Reject rounded endpoints over 110 °C. Matching values and restart behaviour on QUADRO are unverified. |
+| Copy an effect | Service protocol 49. Copy a recognised switch or animation into an empty slot. Only the first LED and count may differ from the source. Removal needs a matching record with a valid range for undo. Hardware copies remain untested. |
+| JSON restore | Check device, firmware, profile, demo flag and checksum. Only known fields, preserve address. RGBpx needs matching layouts. Check source units, limits and threshold count on switches. Match flags, curves and colour count on animated effects. |
 | Raw restore | Preserve address unless `--file-address`. Same move limits, all other non-checksum bytes identical for moves. List both values for each unknown difference. Apply requires `--unknown-bytes` unless [dump matches](../user-guide.md#the-command-line). |
 | Either restore | Reject out-of-range pulses, corrections and offsets unless already present. |
 | Write | Window, `set` and `name` preserve unedited bytes except checksum. Compare every byte on read-back. |

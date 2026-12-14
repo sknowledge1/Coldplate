@@ -9,19 +9,19 @@ pub(crate) struct Review<T> {
     pub snapshot: T,
 }
 
-struct Job<T> {
+struct Job<T, E> {
     client: Option<u64>,
     query: u32,
     writing: bool,
-    worker: JoinHandle<Result<Review<T>, String>>,
+    worker: JoinHandle<Result<Review<T>, E>>,
 }
 
-pub(crate) struct Requests<T> {
-    jobs: BTreeMap<String, Job<T>>,
+pub(crate) struct Requests<T, E = String> {
+    jobs: BTreeMap<String, Job<T, E>>,
     pub reviews: BTreeMap<(u64, String), (u32, Review<T>)>,
 }
 
-impl<T> Default for Requests<T> {
+impl<T, E> Default for Requests<T, E> {
     fn default() -> Self {
         Self {
             jobs: BTreeMap::new(),
@@ -30,7 +30,7 @@ impl<T> Default for Requests<T> {
     }
 }
 
-impl<T: Clone + Send + 'static> Requests<T> {
+impl<T: Clone + Send + 'static, E: Send + 'static> Requests<T, E> {
     pub fn busy(&self, serial: &str) -> bool {
         self.jobs.contains_key(serial)
     }
@@ -45,7 +45,7 @@ impl<T: Clone + Send + 'static> Requests<T> {
         serial: String,
         query: u32,
         writing: bool,
-        work: impl FnOnce() -> Result<Review<T>, String> + Send + 'static,
+        work: impl FnOnce() -> Result<Review<T>, E> + Send + 'static,
     ) -> Result<(), String> {
         let worker = crate::threads::spawn("device settings", work)
             .map_err(|error| crate::threads::problem(&error))?;
@@ -64,9 +64,9 @@ impl<T: Clone + Send + 'static> Requests<T> {
     pub fn answers(
         &mut self,
         answers: &mut Vec<(u64, Event)>,
-        event: impl Fn(String, u32, Result<T, String>) -> Event,
-        changed: fn() -> String,
-        unconfirmed: fn() -> String,
+        event: impl Fn(String, u32, Result<T, E>) -> Event,
+        changed: fn() -> E,
+        unconfirmed: fn() -> E,
     ) {
         self.answers_if(answers, event, changed, unconfirmed, |_| true);
     }
@@ -74,9 +74,9 @@ impl<T: Clone + Send + 'static> Requests<T> {
     pub fn answers_if(
         &mut self,
         answers: &mut Vec<(u64, Event)>,
-        event: impl Fn(String, u32, Result<T, String>) -> Event,
-        changed: fn() -> String,
-        unconfirmed: fn() -> String,
+        event: impl Fn(String, u32, Result<T, E>) -> Event,
+        changed: fn() -> E,
+        unconfirmed: fn() -> E,
         keep_review: impl Fn(&T) -> bool,
     ) {
         for (serial, job) in self.jobs.extract_if(.., |_, job| job.worker.is_finished()) {
