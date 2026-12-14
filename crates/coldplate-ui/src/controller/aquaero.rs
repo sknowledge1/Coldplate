@@ -232,28 +232,35 @@ fn controller_rows(snapshot: &Snapshot, fahrenheit: bool) -> Vec<AquaeroRow> {
 }
 
 fn assigned_outputs(snapshot: &Snapshot, follows: impl Fn(Control) -> bool) -> String {
-    let mut names: Vec<_> = snapshot
-        .outputs
-        .iter()
-        .enumerate()
-        .filter(|(_, o)| follows(o.control))
-        .map(|(i, _)| trf("Fan {0}", &[&(i + 1)]))
+    let bus = snapshot.controllers.as_ref().and_then(|bank| bank.aquabus);
+    let slots: Vec<u8> = (1..)
+        .zip(
+            snapshot
+                .outputs
+                .iter()
+                .map(|o| o.control)
+                .chain(bus.into_iter().flatten()),
+        )
+        .filter(|&(_, c)| follows(c))
+        .map(|(slot, _)| slot)
         .collect();
-    if let Some(slots) = snapshot
-        .controllers
-        .as_ref()
-        .and_then(|bank| bank.aquabus.as_ref())
-    {
-        let assigned: Vec<_> = slots
-            .iter()
-            .enumerate()
-            .filter(|(_, c)| follows(**c))
-            .map(|(i, _)| (i + 5).to_string())
-            .collect();
-        if !assigned.is_empty() {
-            // i18n: {0} lists fan slots, such as "5, 6, 7".
-            names.push(trf("aquabus {0}", &[&assigned.join(", ")]));
-        }
+    slot_names(&slots)
+}
+
+fn slot_names(slots: &[u8]) -> String {
+    let mut names: Vec<_> = slots
+        .iter()
+        .filter(|&&slot| slot <= 4)
+        .map(|slot| trf("Fan {0}", &[slot]))
+        .collect();
+    let bus: Vec<_> = slots
+        .iter()
+        .filter(|&&slot| slot > 4)
+        .map(u8::to_string)
+        .collect();
+    if !bus.is_empty() {
+        // i18n: {0} lists fan slots, such as "5, 6, 7".
+        names.push(trf("aquabus {0}", &[&bus.join(", ")]));
     }
     if names.is_empty() {
         "—".into()
@@ -748,6 +755,34 @@ fn stored_controllers(
             )
         })
         .collect::<Vec<_>>();
+    let software_users = bank
+        .software_users
+        .iter()
+        .flatten()
+        .enumerate()
+        .map(|(i, users)| {
+            let names: Vec<_> = users
+                .virtual_sensors
+                .iter()
+                .map(|n| trf("Virtual sensor {0}", &[n]))
+                .chain(
+                    users
+                        .controllers
+                        .iter()
+                        .map(|&c| control_info(c, fahrenheit).0),
+                )
+                .collect();
+            let read_by = if names.is_empty() {
+                "—".to_owned()
+            } else {
+                names.join(", ")
+            };
+            row(
+                trf("Software sensor {0}", &[&(i + 1)]),
+                [read_by, slot_names(&users.slots)],
+            )
+        })
+        .collect::<Vec<_>>();
     let aquabus = bank
         .aquabus
         .iter()
@@ -777,6 +812,12 @@ fn stored_controllers(
         shared_presets: preset_choices.shared.as_slice().into(),
         presets: presets.as_slice().into(),
         software: software.as_slice().into(),
+        software_users: software_users.as_slice().into(),
+        software_unclear: bank
+            .software_users
+            .iter()
+            .flatten()
+            .any(|users| users.unclear),
         ..Default::default()
     }
 }

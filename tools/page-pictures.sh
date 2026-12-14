@@ -127,6 +127,7 @@ for page in $pages; do
         aquaero-pair-outputs) args=(--demo-aquaero pair --page fans --other 3 --size 1350x1060) ;;
         aquaero-pair-controllers) args=(--demo-aquaero pair --page controllers --other 3 --size 1350x1230) ;;
         controllers) page=aquaero-controllers; args=(--page controllers --other 2 --size 1350x1230) ;;
+        aquaero-software-sensors) args=(--page aquaero-software-sensors --other 2 --size 1350x1130) ;;
         targets) page=aquaero-targets; args=(--page targets --other 2 --size 1350x1160) ;;
         aquaero-shared-assignment) args=(--page fans --other 2 --demo-aquaero shared-preset --size 1350x1130) ;;
         aquaero-shared-preset) args=(--page presets --other 2 --demo-aquaero shared-preset --size 1350x1710) ;;
