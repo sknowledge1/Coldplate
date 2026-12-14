@@ -30,7 +30,7 @@ component LightSummary inherits Panel {
         text: @tr("Hue {0} · Saturation {1}", root.lights.hue, root.lights.saturation);
         color: Theme.text-dim;
     }
-    if !root.lights.known: Note { text: @tr("Unknown effect or colour. Both will stay as read."); }
+    if !root.lights.known: Note { text: @tr("Coldplate cannot change this effect or colour on the D5 NEXT. Both stay as read. The effect name follows the OCTO's effect codes."); }
 }
 
 export component PumpLighting inherits VerticalLayout {
@@ -101,8 +101,12 @@ export component PumpLighting inherits VerticalLayout {
             color: Theme.text-dim;
         }
     }
-    if root.editing && !root.lights.known: Note {
-        text: @tr("The D5 NEXT effect or colour is unknown. Only the lighting switch and brightness can change.");
+    if root.editing && !root.lights.known: Panel {
+        title: @tr("LED Controller");
+        Reading { label: @tr("Effect"); value: root.lights.effect; }
+        Note {
+            text: @tr("Coldplate cannot change this effect or colour on the D5 NEXT. Only the lighting switch and brightness can change. The effect name follows the OCTO's effect codes.");
+        }
     }
     if !root.editing: HorizontalLayout {
         spacing: Theme.panel-gap;

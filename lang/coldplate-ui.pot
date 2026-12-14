@@ -2700,6 +2700,18 @@ msgstr ""
 msgid "Coldplate cannot change the mode of this aquaero output."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/rgbpx/foreign.rs
+msgid "Coldplate cannot change this controller on this device. Its settings stay as they are. The effect name follows the OCTO's effect codes; what the other settings do here is unverified."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next-lighting.slint
+msgid "Coldplate cannot change this effect or colour on the D5 NEXT. Both stay as read. The effect name follows the OCTO's effect codes."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next-lighting.slint
+msgid "Coldplate cannot change this effect or colour on the D5 NEXT. Only the lighting switch and brightness can change. The effect name follows the OCTO's effect codes."
+msgstr ""
+
 #: crates/coldplate-ipc/src/quadro/windows.rs
 msgid "Coldplate cannot compare {n} differing settings byte."
 msgid_plural "Coldplate cannot compare {n} differing settings bytes."
@@ -2717,10 +2729,6 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/farbwerk.rs
 msgid "Coldplate cannot duplicate or remove an LED controller with an unknown effect or settings."
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/quadro/lighting.rs
-msgid "Coldplate cannot edit this effect, source or range yet. Its settings will stay as they are."
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero.rs
@@ -2881,10 +2889,6 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 msgid "Coldplate does not recognise this controller layout. Nothing can be changed here."
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
-msgid "Coldplate does not recognise this effect. Its settings are read-only."
 msgstr ""
 
 #: crates/coldplate-ui/ui/system-page.slint
@@ -4459,10 +4463,9 @@ msgid "Effect length"
 msgstr ""
 
 #. one part of a sound effect on an LED strip, numbered from 1
-#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
-#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ui/src/controller/rgbpx/foreign.rs
 msgid "Effect {0}"
 msgstr ""
 
@@ -12643,7 +12646,6 @@ msgid "The D5 NEXT did not report its alarm state. Read the pump again before ch
 msgstr ""
 
 #: crates/coldplate-proto/src/d5next/lighting.rs
-#: crates/coldplate-ui/ui/d5next-lighting.slint
 msgid "The D5 NEXT effect or colour is unknown. Only the lighting switch and brightness can change."
 msgstr ""
 
@@ -15649,7 +15651,6 @@ msgid "Unknown"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
-#: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Unknown ({0})"
 msgstr ""
@@ -15665,10 +15666,6 @@ msgstr ""
 
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Unknown controller ({0})"
-msgstr ""
-
-#: crates/coldplate-ui/ui/d5next-lighting.slint
-msgid "Unknown effect or colour. Both will stay as read."
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint

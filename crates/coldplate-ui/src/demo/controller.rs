@@ -95,6 +95,19 @@ fn lighting(report: &mut [u8], index: u8) {
         let begin = 0x18d + (slot + 3) * LED_RECORD_LEN;
         report[begin..begin + LED_RECORD_LEN].copy_from_slice(&led.to_bytes());
     }
+    if index > 0 {
+        let breathing = LedRecord {
+            first_led: 87,
+            led_count: 3,
+            effect: 2,
+            speed: curve,
+            brightness: curve,
+            colours: palette,
+            ..LedRecord::removed(0)
+        };
+        let begin = 0x18d + 7 * LED_RECORD_LEN;
+        report[begin..begin + LED_RECORD_LEN].copy_from_slice(&breathing.to_bytes());
+    }
 }
 
 fn initial(index: u8) -> Settings {

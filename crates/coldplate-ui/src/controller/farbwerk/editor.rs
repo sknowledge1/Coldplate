@@ -13,7 +13,9 @@ use slint::{ModelRc, VecModel};
 use super::super::props::{
     colour_row, note_row, number_row, picker_row, refusing, slider_row, switch_row, sync_props,
 };
-use super::super::rgbpx::{effect_changes, effect_description, effect_name, label};
+use super::super::rgbpx::{
+    code_name, effect_changes, effect_description, effect_name, foreign_note, label,
+};
 use crate::pages::palette::Colour;
 use crate::{FarbwerkPosition, FarbwerkSetup, FarbwerkStrip, PropRow, QuadroLight};
 
@@ -140,9 +142,7 @@ fn palette(
 fn fields(settings: &Settings, route: Route) -> Vec<PropRow> {
     let led = route.controller;
     let Some(effect) = settings.effect(led) else {
-        return vec![note_row(&tr(
-            "Coldplate does not recognise this effect. Its settings are read-only.",
-        ))];
+        return vec![note_row(&foreign_note())];
     };
     let value = |field| settings.get(Setting::Led(led, field)).unwrap_or_default();
     let count = number_of_colours(settings, led, effect);
@@ -256,20 +256,12 @@ pub(super) fn show(
             let led = route.controller;
             let mut light = QuadroLight {
                 name: name(led).into(),
-                effect: settings
-                    .effect(led)
-                    .map_or_else(
-                        || {
-                            trf(
-                                "Effect {0}",
-                                &[&settings
-                                    .get(Setting::Led(led, LedField::Effect))
-                                    .unwrap_or_default()],
-                            )
-                        },
-                        |e| effect_name(e).to_string(),
-                    )
-                    .into(),
+                effect: code_name(
+                    settings
+                        .get(Setting::Led(led, LedField::Effect))
+                        .unwrap_or_default(),
+                )
+                .into(),
                 first: route.first_led.into(),
                 count: CONTROLLER_LEDS,
                 ..Default::default()
