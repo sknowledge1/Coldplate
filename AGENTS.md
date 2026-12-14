@@ -77,8 +77,9 @@ Check the affected paths and report which ones changed.
   ([docs/translating.md](docs/translating.md)). Add no translation with a
   feature: leave `lang/<code>/` alone until the pass before a release.
 - Exercise changes end to end in this worktree. Check the window, service,
-  device, undo and restart where applicable. Inspect each affected page's
-  light and dark `--demo` snapshots. Isolate unattended input from hardware.
+  device, undo and restart where applicable. Compare [demo snapshots](tools/verify/README.md)
+  in both themes. Inspect changed regions, new pages and full releases.
+  Without a baseline, inspect each affected page. Isolate input from hardware.
 - Reproduce faults before fixing where possible. Replay after. Record
   unrelated faults privately. Distinguish simulation, package and hardware
   results and gaps.

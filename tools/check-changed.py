@@ -162,7 +162,7 @@ def plan(files, *, full=False):
 
     if full or any(path.startswith(DEVICE_DEFINITIONS) for path in files):
         commands.append(["python3", "tools/device-definitions.py", "--check"])
-    if full or "tools/check-changed.py" in files or any(f.startswith("tools/streams/") for f in files):
+    if full or "tools/check-changed.py" in files or any(f.startswith(("tools/streams/", "tools/verify/")) for f in files):
         commands.append(["python3", "tools/check-changed.py", "--self-test"])
     if full or {"tools/dev", "tools/cargo-slots.py", "tools/cargo_cache.py"} & set(files):
         commands.append(["python3", "tools/cargo-slots.py", "--self-test"])
@@ -238,6 +238,7 @@ def jobs(files):
 
 
 def self_test():
+    subprocess.run([sys.executable, "-B", "tools/verify/test_verify.py"], cwd=ROOT, check=True)
     subprocess.run([sys.executable, "-B", "tools/streams/test_streams.py"], cwd=ROOT, check=True)
     for path in ("crates/coldplate-proto/definitions/octo.json", *DEVICE_DEFINITIONS[1:]):
         if ["python3", "tools/device-definitions.py", "--check"] not in plan([path])[2]:
@@ -292,6 +293,7 @@ def main():
     mode.add_argument("--full", action="store_true", help="run the full suite instead of the affected subset")
     mode.add_argument("--self-test", action="store_true", help="check the selection rules and exit")
     mode.add_argument("--jobs", action="store_true", help="print the CI jobs the change needs and run nothing")
+    parser.add_argument("--fresh", action="store_true", help="repeat checks even with matching local evidence")
     arguments = parser.parse_args()
     if arguments.full and arguments.ref is not None:
         parser.error("--full does not take a comparison ref")
@@ -319,11 +321,13 @@ def main():
         print("nothing to check")
         return 0
 
+    from verify import proof
+    folders, uses = crates()
     failed = []
     for command in commands:
         line = " ".join(command)
         print(f"\n$ {line}", flush=True)
-        if not arguments.list and subprocess.run(command, cwd=ROOT).returncode != 0:
+        if not arguments.list and proof.run(command, folders, uses, arguments.fresh or arguments.full) != 0:
             failed.append(line)
     if arguments.list:
         return 0

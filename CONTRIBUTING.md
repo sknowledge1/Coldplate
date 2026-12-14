@@ -109,12 +109,14 @@ inputs, features, flags and toolchains.
 ```sh
 tools/setup-dev-container.sh        # once
 tools/check-changed.py
-tools/dev cargo +nightly fuzz run <target> -- -max_total_time=240  # each affected target
+python3 -B tools/verify/fuzz.py pr
 ```
 
-For packages, releases or uncertain coverage, run the full suite and
-the same fuzz targets. Use `--list` to preview either
-selection. The translation template alone needs the text check.
+See [local verification](tools/verify/README.md) for fresh checks,
+fuzz budgets, demo snapshots and paired simulations.
+For packages, releases or uncertain coverage, run the full suite.
+Run the release fuzz tier before publishing a release.
+Use `--list` to preview either selection. The translation template alone needs the text check.
 A changed catalogue still brings the crates that use it.
 
 With `internal_use/locks/` in the main checkout, `tools/dev cargo` shares
