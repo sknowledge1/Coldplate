@@ -98,7 +98,7 @@ Coldplate controls cooling hardware, and a wrong setting can stop a pump.
   OCTO), and restore them when you are done.
 - Try things on an output nothing depends on.
 - Read back what you wrote and compare.
-- Afterwards, update [`TESTED.md`](TESTED.md).
+- Update the [device evidence](docs/devices/support). Run `python3 tools/regenerate.py` before integration.
 
 ## Before you open a pull request
 

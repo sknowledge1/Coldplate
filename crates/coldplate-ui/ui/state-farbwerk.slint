@@ -1,0 +1,66 @@
+import { PropRow, BackupSetup } from "state-shared.slint";
+import { QuadroLight } from "state-quadro.slint";
+
+export struct FarbwerkStrip {
+    lights: [QuadroLight],
+    selected: int,
+}
+
+export struct FarbwerkPosition {
+    session: int,
+    controller: int,
+    strip: int,
+    first: int,
+}
+
+export struct FarbwerkSetup {
+    backup: BackupSetup,
+    session: int,
+    device: string,
+    reading: bool,
+    saving: bool,
+    saved: bool,
+    previous: bool,
+    problem: string,
+    changes: string,
+    strips: [FarbwerkStrip],
+    position: FarbwerkPosition,
+    shared: string,
+    copy-sources: [string],
+    locked: bool,
+    slot-controller: int,
+    can-duplicate: bool,
+    can-remove: bool,
+    slot-note: string,
+    current: QuadroLight,
+    brightness: int,
+    fields: [PropRow],
+}
+
+export struct RgbLevel {
+    text: string,
+    fraction: float,
+}
+
+export struct RgbOutput {
+    colour: color,
+    red: RgbLevel,
+    green: RgbLevel,
+    blue: RgbLevel,
+}
+
+export struct FarbwerkUsbReadings {
+    ready: bool,
+    temperatures: [string],
+    outputs: [RgbOutput],
+    firmware: string,
+    location: string,
+}
+
+export struct Farbwerk360Readings {
+    ready: bool,
+    temperatures: [string],
+    software: [string],
+    firmware: string,
+    location: string,
+}

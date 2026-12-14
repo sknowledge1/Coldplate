@@ -1,6 +1,7 @@
 {
   "model": "ampinel",
   "name": "AMPINEL",
+  "kind": "power_monitor",
   "product_id": 61461,
   "status": {
     "id": 1,

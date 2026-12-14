@@ -1,6 +1,7 @@
 {
   "model": "leakshield",
   "name": "LEAKSHIELD",
+  "kind": "leak_protection",
   "product_id": 61460,
   "status": {
     "id": 1,

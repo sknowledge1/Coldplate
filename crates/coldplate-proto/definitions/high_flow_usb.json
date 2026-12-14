@@ -1,6 +1,7 @@
 {
   "model": "high_flow_usb",
   "name": "high flow USB / MPS",
+  "kind": "flow_sensor",
   "product_id": 61443,
   "tested": [],
   "reported": [

@@ -1,0 +1,38 @@
+{
+  "device": "OCTO",
+  "order": 10,
+  "coverage": "In progress",
+  "hardware": [
+    1021
+  ],
+  "checks": [
+    {
+      "part": "OCTO output 8",
+      "result": "A spare fan ran at several presets and on a curve fed by software sensor 16. We checked boost, speed, current and the no-speed flag. The original settings and names were restored byte for byte."
+    },
+    {
+      "part": "OCTO window",
+      "result": "On a simulated OCTO the window changed and restored a name, fan power, a temperature offset, flow correction, brightness and a profile. A refused write left the previous value in place. A bad checksum on read-back left the new value unsaved."
+    },
+    {
+      "part": "OCTO selection",
+      "result": "After a service restart, a second simulated unit received no sensor values, overrides or profile changes while the chosen one was absent. The chosen unit resumed on another USB path. Ambiguous identities, stale confirmations and failed replacement saves blocked changes. The first automatic save recovered without losing monitoring. We checked the window and CLI. With an OCTO open, stand-ins checked the neutral reset before letting go, the pump question, a sent but unreported override, outputs that lose sensor values, a held save, stale previews, an unconfirmed reset and silence afterwards. USB and status serial agreement and the switch with an OCTO open still need a hardware check."
+    },
+    {
+      "part": "OCTO reconnects",
+      "result": "USB stand-ins checked a replacement, a restart and an unplug with identical reports. The service refused queued changes and later edits from stale clients, even after another subscription. A fresh selection wrote and saved the name. The window dropped a pending power change and focused name drafts with simulated services on protocols 47 and 48. A queued software sensor change sent no value. A simulated web edit left fan power unchanged. No hardware test."
+    },
+    {
+      "part": "OCTO screen lighting",
+      "result": "A Linux guest matched 18 greys recorded in Windows on a virtual OCTO. A rejected packet stopped sharing without losing the device. Private X11 display and mock portal with PipeWire tested. Real portals, Flatpak capture and physical LEDs untested."
+    },
+    {
+      "part": "OCTO sound effects",
+      "result": "Unit tests check the packet against those the Windows software sent a simulated OCTO for tones, and the levels, pace and silence. In a Linux guest a synthetic tone matched a recorded Windows packet. Choosing no source or switching off the analysis stopped the packets. Flash, slider and shift together matched the recorded stereo routing. Gain and filter triggers are approximate. No physical LEDs yet."
+    },
+    {
+      "part": "Controller override",
+      "result": "On an unused OCTO output a 20 % offset gave 20 % at scale 1 and 0 % at scale 0. The baseline was restored. Profile changes, holding temperatures and wakes for Home Assistant were checked on stand-ins only"
+    }
+  ]
+}

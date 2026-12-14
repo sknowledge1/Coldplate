@@ -1,6 +1,7 @@
 {
   "model": "aquaero",
   "name": "aquaero",
+  "kind": "fan_controller",
   "product_id": 61441,
   "tested": [
     2009

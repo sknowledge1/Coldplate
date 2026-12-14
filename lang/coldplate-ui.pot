@@ -8295,7 +8295,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ui/src/controller.rs
-#: crates/coldplate-ui/ui/state.slint
+#: crates/coldplate-ui/ui/state-octo.slint
 #: crates/coldplatectl/src/through.rs
 msgid "No OCTO is connected."
 msgstr ""

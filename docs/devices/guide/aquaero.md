@@ -1,0 +1,9 @@
+# aquaero 5 and 6
+
+[Back to the user guide](../../user-guide.md#other-devices)
+
+| Device | Before applying a change |
+|---|---|
+| [aquaero 5 and 6](../aquaero-protocol.md) | **Outputs** and **Controllers** share one settings read for the unit you open. Choose **Read Again** after switching profiles. Opening a read-only unit keeps edits on the same controller. If you see **Monitoring Only**, update the service to read settings. Under **Controllers → Show → Software sensors**, check each sensor's timeout, fallback and what reads it. Coldplate sends no values there. Fans can stop. |
+| aquaero fan changes | Check wiring and limits for every listed fan. Only change outputs wired to fans. Leave pumps and relays alone. DC can stop a PWM fan. Fan mode is editable on output 4 of a 5 and outputs 1–4 of a 6. |
+| Shared controllers | Check both preset groups and powers before joining or splitting. A preset, PID target or curve point can affect four fans. Higher temperatures can delay cooling. Below Start, the controller may keep point 1's output. Even positive power can stall fans. Controller edits need known assignments, local DC or PWM fans and no assigned aquabus slot. Curves and targets need a live local temperature. |

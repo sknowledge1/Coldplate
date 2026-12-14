@@ -1,6 +1,7 @@
 {
   "model": "aquastream_ultimate",
   "name": "aquastream ULTIMATE",
+  "kind": "pump",
   "product_id": 61451,
   "tested": [],
   "reported": [

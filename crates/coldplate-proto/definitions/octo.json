@@ -1,6 +1,8 @@
 {
   "model": "octo",
   "name": "OCTO",
+  "full": true,
+  "kind": "fan_controller",
   "product_id": 61457,
   "tested": [
     1021
