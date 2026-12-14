@@ -426,6 +426,8 @@ fn aquaero(body: &[u8]) {
                     power: 10_000,
                 };
                 let _ = endpoint.check_fan_point_temperature(16, change.hundredths);
+                endpoint.points[0].power = change.point % 601;
+                let _ = endpoint.check_fan_point(1, change.hundredths);
             }
             let _ = snapshot.check_point(edit);
             let _ = snapshot.apply_point(edit);

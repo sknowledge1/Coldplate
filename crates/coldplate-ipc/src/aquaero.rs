@@ -783,6 +783,17 @@ impl Snapshot {
         };
     }
 
+    pub fn point_power_range(
+        &self,
+        curve: u16,
+        point: u16,
+        shared: bool,
+    ) -> Result<(u16, u16), String> {
+        let (_, profile) = self.fan_curve(curve, shared)?;
+        self.check_input(profile.source)?;
+        profile.point_power_range(point).map_err(|e| e.to_string())
+    }
+
     pub fn point_temperature_range(&self, curve: u16, point: u16) -> Result<(u16, u16), String> {
         self.temperature_range(curve, point, false)
     }

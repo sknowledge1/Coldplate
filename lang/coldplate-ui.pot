@@ -1418,6 +1418,11 @@ msgstr ""
 msgid "Below"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+#: crates/coldplatectl/src/aquaero/edits.rs
+msgid "Below Start, the curve may hold point 1's output. Lowering it can reduce cooling at every temperature below Start."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Below the first threshold"
 msgstr ""
@@ -2269,7 +2274,7 @@ msgid "Choose a coolant offset from −15.00 to 15.00 °C."
 msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
-msgid "Choose a curve point from 2 to 15."
+msgid "Choose a curve point from 1 to 15."
 msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
@@ -7940,7 +7945,7 @@ msgid "No peak recorded"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
-msgid "No point between 2 and 15 can change while keeping the curve rising and each edited output above zero."
+msgid "No point output can change while keeping the curve rising and each edited output above zero."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
@@ -9130,6 +9135,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Point"
+msgstr ""
+
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "Point 1 stays fixed when Start is above the temperature at point 2."
 msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
@@ -12873,7 +12882,7 @@ msgid "The current and new aquabus addresses must both be between 58 and 61. Not
 msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
-msgid "The current and new outputs must both be above 0 % and within the range set by the two neighbouring points."
+msgid "The current and new outputs must both be above 0 % and within the range set by the neighbouring points."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/asks.rs
@@ -15461,6 +15470,10 @@ msgstr ""
 msgid "Update the Coldplate service to change the lighting on this high flow NEXT."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "Update the Coldplate service to change the output at aquaero curve point 1."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Update the Coldplate service to change the settings of this high flow NEXT."
 msgstr ""
@@ -17552,6 +17565,10 @@ msgid "update the Coldplate service to change shared aquaero presets"
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero/edits.rs
+msgid "update the Coldplate service to change the output at aquaero curve point 1"
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero/edits.rs
 msgid "update the Coldplate service to change the temperature of aquaero curve point 16"
 msgstr ""
 
@@ -17997,6 +18014,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "{0} · Enter {1} to {2} between points {3} and {4}."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "{0} · Enter {1} to {2} for point 1, no higher than point 2."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
