@@ -22,6 +22,8 @@ mod timed;
 
 type Channels = [Override; OVERRIDE_CHANNELS];
 
+pub(crate) const OPEN: Access = Access::ReadWrite;
+
 #[derive(clap::Args)]
 pub struct Options {
     #[cfg(feature = "bench")]
@@ -114,8 +116,8 @@ impl Options {
         if self.idle() {
             return Ok(());
         }
-        let pumps = Pumps::read(self.force, &engine_files(self.force)?)?;
-        let (device, guard) = OctoGuard::open(Access::ReadOnly)?;
+        let ((device, guard), pumps) =
+            Pumps::read_holding(|| OctoGuard::open(OPEN), self.force, engine_files)?;
         warn_octo_if_aquaero_present()?;
         let (bulk, _) = guard.bulk(&device)?;
         let stop = Arc::new(AtomicBool::new(false));
@@ -313,6 +315,21 @@ mod tests {
     use super::*;
     use crate::pumps::tests::{blank_names, blank_settings, pumps_from};
     use crate::{Cli, Command, Parser};
+
+    #[test]
+    fn clearing_overrides_and_a_direct_restore_exclude_each_other() {
+        let path = std::env::temp_dir().join(format!("coldplate-clear-{}", std::process::id()));
+        std::fs::File::create(&path).unwrap();
+        let open = |access| crate::octo::open_octo_at(&path, access);
+        let clearing = open(OPEN).unwrap();
+        let refused = open(Access::ReadWrite).err().unwrap().to_string();
+        assert!(refused.contains("coldplatectl"), "{refused}");
+        drop(clearing);
+        let restoring = open(Access::ReadWrite).unwrap();
+        assert!(open(OPEN).is_err());
+        drop(restoring);
+        std::fs::remove_file(&path).unwrap();
+    }
 
     struct StandIn {
         status: Status,

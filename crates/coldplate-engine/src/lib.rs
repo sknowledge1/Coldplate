@@ -11,6 +11,8 @@ pub mod config;
 pub mod d5next;
 pub mod datalog;
 pub mod desktop;
+#[cfg(test)]
+mod direct_writes;
 pub mod effects;
 pub mod events;
 pub mod fans;

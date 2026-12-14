@@ -6,7 +6,7 @@ use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use coldplate_device::hidraw;
+use coldplate_device::hidraw::{self, HeldByColdplate};
 use coldplate_device::octo::{Error as OctoError, Octo, OctoBulk, SAVE_DELAY, Target};
 use coldplate_i18n::{tr, trf};
 use coldplate_ipc::octo::{Change, touched};
@@ -108,7 +108,7 @@ fn open_octo(serial: Option<&str>, features: bool) -> Result<OctoRead, Box<dyn E
     Ok(OctoRead { device, report })
 }
 
-fn open_octo_at(node: &Path, access: Access) -> Result<Octo, Box<dyn Error>> {
+pub(crate) fn open_octo_at(node: &Path, access: Access) -> Result<Octo, Box<dyn Error>> {
     let opened = match access {
         Access::ReadOnly => Octo::open_read_only(node),
         Access::ReadWrite => Octo::open_read_write(node),
@@ -215,11 +215,20 @@ fn open_bulk(device: &Octo) -> Result<OctoBulk, Box<dyn Error>> {
 }
 
 fn busy(error: &io::Error) -> Box<dyn Error> {
-    if coldplate_ipc::connect().is_some() {
-        "the Coldplate service is using the device; stop it or use the window".into()
-    } else {
-        package::held_elsewhere(coldplate_device::hidraw::held_by_coldplate(error)).into()
+    match hidraw::held_by(error) {
+        Some(HeldByColdplate::DirectWrite) => error.to_string().into(),
+        Some(HeldByColdplate::Service) => service_busy().into(),
+        _ if coldplate_ipc::connect().is_some() => service_busy().into(),
+        held => package::held_elsewhere(held.is_some()).into(),
     }
+}
+
+fn service_busy() -> String {
+    // i18n: error printed by coldplatectl before a direct OCTO write
+    let refused = tr(
+        "the Coldplate service is using the device, so nothing was written. Make the change in the window: it works while the service runs. Stopping the service stops all its readings and feeds",
+    );
+    format!("{refused}. {}", crate::before_write::fallback())
 }
 
 pub(crate) fn status() -> CommandResult {
@@ -746,12 +755,16 @@ pub(crate) fn restore(
         })?;
         return written_by_service();
     }
-    let (mut device, guard, preview_report) = if apply {
-        let (device, guard) = OctoGuard::open(Access::ReadWrite)?;
-        (device, Some(guard), None)
+    let (mut device, guard, preview_report, pumps) = if apply {
+        let ((device, guard), pumps) = Pumps::read_holding(
+            || OctoGuard::open(Access::ReadWrite),
+            lifted.pumps,
+            engine_files,
+        )?;
+        (device, Some(guard), None, pumps)
     } else {
         let OctoRead { device, report } = open_octo(None, true)?;
-        (device, None, report)
+        (device, None, report, pumps)
     };
     let current = device.read_settings()?;
 
@@ -865,8 +878,8 @@ pub(crate) fn feed(
     }
 
     let skip = force || seconds == 0;
-    let pumps = Pumps::read(skip, &engine_files(skip)?)?;
-    let (mut device, mut guard) = OctoGuard::open(Access::ReadOnly)?;
+    let ((mut device, mut guard), pumps) =
+        Pumps::read_holding(|| OctoGuard::open(overrides::OPEN), skip, engine_files)?;
     check_feed(pumps.as_ref(), guard.target.serial(), &values, || {
         Ok((device.read_settings()?, device.read_names()?))
     })?;

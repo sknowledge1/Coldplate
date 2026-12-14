@@ -464,6 +464,11 @@ fn keep(
     write_whole(pending, &pair)
 }
 
+pub(crate) fn open(node: &Path, writing: bool) -> Result<D5Next, String> {
+    D5Next::open_for_service(node, writing)
+        .map_err(|e| hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly))
+}
+
 fn run(
     found: Found,
     awake: Weak<()>,
@@ -474,12 +479,7 @@ fn run(
         .node
         .as_ref()
         .ok_or_else(|| tr("The D5 NEXT has no hidraw device file."))?;
-    let mut device = if write.is_some() {
-        D5Next::open_read_write(node)
-    } else {
-        D5Next::open_read_only(node)
-    }
-    .map_err(|e| hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly))?;
+    let mut device = open(node, write.is_some())?;
     let (status, current) = read(&mut device, &found, &awake)?;
     let name = format!("d5next-{}-{}", found.serial, status.firmware);
     let dir = folder.join(&name);

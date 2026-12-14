@@ -142,6 +142,11 @@ fn stage(path: &Path, firmware: u16, current: &Settings, copy: &[u8]) -> io::Res
     crate::profiles::write_whole(&pending, copy)
 }
 
+pub(crate) fn open(node: &Path, writing: bool) -> Result<Farbwerk360, String> {
+    Farbwerk360::open_for_service(node, writing)
+        .map_err(|e| hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly))
+}
+
 fn run(
     found: Found,
     awake: Weak<()>,
@@ -149,12 +154,7 @@ fn run(
     write: Option<Write>,
 ) -> Result<Review<Snapshot>, String> {
     let node = found.node.as_ref().ok_or_else(changed)?;
-    let mut device = if write.is_some() {
-        Farbwerk360::open_read_write(node)
-    } else {
-        Farbwerk360::open_read_only(node)
-    }
-    .map_err(|e| hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly))?;
+    let mut device = open(node, write.is_some())?;
     let (firmware, current) = read(&mut device, &found, &awake)?;
     let name = format!("farbwerk360-{}-{firmware}", found.serial);
     let path = folder.join(&name).join("last.json");
