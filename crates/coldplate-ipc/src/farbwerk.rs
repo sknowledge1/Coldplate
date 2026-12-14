@@ -309,8 +309,8 @@ pub fn slot_undo(current: &Settings, previous: &Settings) -> Option<Slot> {
     })
 }
 
-fn unknown_order() -> String {
-    tr("Coldplate does not know this order of LED controllers, so it adds or removes none.")
+fn unknown_layout() -> String {
+    tr("Coldplate cannot add or remove LED controllers because it does not recognise this layout.")
 }
 
 fn check_source(settings: &Settings, led: Controller) -> Result<(), String> {
@@ -340,7 +340,7 @@ pub fn can_duplicate(settings: &Settings, led: Controller) -> bool {
 }
 
 pub fn duplicate(before: &Settings, source: Controller) -> Result<Settings, String> {
-    let count = gapless(before).ok_or_else(unknown_order)?;
+    let count = gapless(before).ok_or_else(unknown_layout)?;
     let destination =
         Controller::new(count).ok_or_else(|| tr("All 20 LED controllers are in use."))?;
     check_source(before, source)?;
@@ -352,7 +352,7 @@ pub fn can_remove(settings: &Settings, led: Controller) -> bool {
 }
 
 pub fn remove(before: &Settings, led: Controller) -> Result<Settings, String> {
-    let count = gapless(before).ok_or_else(unknown_order)?;
+    let count = gapless(before).ok_or_else(unknown_layout)?;
     let last = count
         .checked_sub(1)
         .and_then(Controller::new)
@@ -366,7 +366,7 @@ pub fn remove(before: &Settings, led: Controller) -> Result<Settings, String> {
     check_source(before, led)?;
     if !has_copy(before, led) {
         return Err(trf(
-            "Coldplate removes LED controller {0} only while another controller holds the same effect.",
+            "To remove LED controller {0}, another controller must have identical settings, including hidden ones.",
             &[&led.number()],
         ));
     }

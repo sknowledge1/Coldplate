@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use clap::Subcommand;
 use coldplate_device::farbwerk360::{Farbwerk360, SAVE_DELAY};
 use coldplate_device::hidraw;
-use coldplate_i18n::tr;
+use coldplate_i18n::{tr, trf};
 use coldplate_ipc::farbwerk;
 use coldplate_ipc::farbwerk::backup::{self, Target};
 use coldplate_proto::farbwerk360::{
@@ -499,19 +499,24 @@ fn change_slot(serial: Option<&str>, led: Controller, remove: bool, apply: bool)
     if remove {
         writeln!(
             text,
-            "Remove rgbpx.led{} ({})",
-            led.number(),
-            range(&before, led)?
+            "{}",
+            // i18n: coldplatectl preview. {0} is a controller number, {1} its LEDs. Keep rgbpx.led unchanged.
+            trf(
+                "Remove rgbpx.led{0} ({1})",
+                &[&led.number(), &range(&before, led)?]
+            )
         )?;
         overlaps(&mut text, &before, led)?;
     } else {
         let added = changed_controller(&before, &after)?;
         writeln!(
             text,
-            "Duplicate rgbpx.led{} as rgbpx.led{} ({})",
-            led.number(),
-            added.number(),
-            range(&after, added)?
+            "{}",
+            // i18n: coldplatectl preview. {0} is the source, {1} the copy, {2} its LEDs. Keep rgbpx.led unchanged.
+            trf(
+                "Duplicate rgbpx.led{0} as rgbpx.led{1} ({2})",
+                &[&led.number(), &added.number(), &range(&after, added)?]
+            )
         )?;
         writeln!(
             text,
@@ -524,10 +529,17 @@ fn change_slot(serial: Option<&str>, led: Controller, remove: bool, apply: bool)
     }
     writeln!(
         text,
-        "To undo this change, preview restore with the copy kept before writing."
+        "{}",
+        // i18n: coldplatectl. Keep the command name restore unchanged.
+        tr("To undo this change, preview restore with the copy kept before writing.")
     )?;
     if !apply {
-        writeln!(text, "Preview only. Add --apply to write and save.")?;
+        writeln!(
+            text,
+            "{}",
+            // i18n: coldplatectl. Keep --apply unchanged.
+            tr("Preview only. Add --apply to write and save.")
+        )?;
         return print(&text);
     }
     print(&text)?;
@@ -591,22 +603,30 @@ fn describe_differences(from: &Settings, to: &Settings) -> (usize, usize, String
     (count, unexplained.len(), text)
 }
 
-fn kept_undo(file: &Path, serial: &str, current: &Settings, wanted: &Settings) -> bool {
-    let Some(folders) = crate::Folders::current() else {
-        return false;
-    };
-    let folder = folders.before_write.join(format!(
-        "farbwerk360-{:08x}",
-        coldplate_ipc::short_hash(serial.trim())
-    ));
+fn kept_undo(
+    file: &Path,
+    before_write: &Path,
+    serial: &str,
+    current: &Settings,
+    wanted: &Settings,
+) -> bool {
     if serial.trim().is_empty()
         || !file
             .file_name()
             .and_then(|name| name.to_str())
             .is_some_and(|name| name.ends_with("-feature-03.bin"))
-        || file.parent() != Some(folder.as_path())
-        || file.is_symlink()
+        || !file.symlink_metadata().is_ok_and(|entry| entry.is_file())
     {
+        return false;
+    }
+    let (Ok(file), Ok(root)) = (file.canonicalize(), before_write.canonicalize()) else {
+        return false;
+    };
+    let folder = root.join(format!(
+        "farbwerk360-{:08x}",
+        coldplate_ipc::short_hash(serial.trim())
+    ));
+    if file.parent() != Some(folder.as_path()) {
         return false;
     }
     matches!(
@@ -629,15 +649,19 @@ fn check_restore(
         print("The device already matches this file. Nothing written.\n")?;
         return Ok(false);
     }
-    let undo = kept_undo(file, serial, current, wanted);
+    let undo = crate::Folders::current()
+        .is_some_and(|folders| kept_undo(file, &folders.before_write, serial, current, wanted));
     if undo {
         let led = changed_controller(current, wanted)?;
         let placed = if current.in_use(led) { current } else { wanted };
         writeln!(
             text,
-            "Undo the change to rgbpx.led{} ({}) from the kept copy.",
-            led.number(),
-            range(placed, led)?
+            "{}",
+            // i18n: coldplatectl restore. {0} is a controller number, {1} its LEDs. Keep rgbpx.led unchanged.
+            trf(
+                "Undo the change to rgbpx.led{0} ({1}) from the kept copy.",
+                &[&led.number(), &range(placed, led)?]
+            )
         )?;
         overlaps(&mut text, placed, led)?;
     }
@@ -830,6 +854,74 @@ mod tests {
             assert!(check_restore(file, "", current, wanted, true, true, || None).is_err());
         }
         assert!(check_offsets(&outside, &settings(1501, 1)).is_ok());
+    }
+
+    #[test]
+    fn only_a_kept_copy_for_this_unit_can_reverse_one_controller_change_without_permission() {
+        use std::os::unix::fs::symlink;
+
+        let mut report = settings(0, 0).as_report().to_vec();
+        report[19..27].copy_from_slice(&[15, 1, 0xf0, 0, 0, 0, 0xff, 0xff]);
+        report[1419] = 1;
+        seal_report(&mut report);
+        let before = Settings::from_report(&report).unwrap();
+        let first = Controller::new(0).unwrap();
+        let copied = farbwerk::duplicate(&before, first).unwrap();
+        let removed = farbwerk::remove(&copied, Controller::new(1).unwrap()).unwrap();
+        let twice = farbwerk::duplicate(&copied, first).unwrap();
+
+        let serial = "00000-00004";
+        let root =
+            std::env::temp_dir().join(format!("coldplate-farbwerk-undo-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let folder = root.join(format!(
+            "farbwerk360-{:08x}",
+            coldplate_ipc::short_hash(serial)
+        ));
+        fs::create_dir(&folder).unwrap();
+        let name = "saved-feature-03.bin";
+        let file = folder.join(name);
+        let alias = root.join("alias");
+        symlink(&folder, &alias).unwrap();
+        let link = folder.join("linked-feature-03.bin");
+        symlink(&file, &link).unwrap();
+        let qualifies = |path: &Path| kept_undo(path, &root, serial, &copied, &before);
+        assert!(!qualifies(&file));
+        fs::write(&file, before.as_report()).unwrap();
+        assert!(qualifies(&file));
+        assert!(qualifies(&alias.join(name)));
+        assert!(qualifies(&folder.join("../alias").join(name)));
+        assert!(!qualifies(&link));
+        for other in [root.join(name), folder.join("renamed.bin")] {
+            fs::copy(&file, &other).unwrap();
+            assert!(!qualifies(&other));
+        }
+        let other = "00000-00005";
+        let foreign = root.join(format!(
+            "farbwerk360-{:08x}",
+            coldplate_ipc::short_hash(other)
+        ));
+        fs::create_dir(&foreign).unwrap();
+        fs::copy(&file, foreign.join(name)).unwrap();
+        assert!(!qualifies(&foreign.join(name)));
+        assert!(!kept_undo(&file, &root, other, &copied, &before));
+        fs::remove_dir_all(&foreign).unwrap();
+        symlink(&folder, &foreign).unwrap();
+        assert!(!kept_undo(
+            &foreign.join(name),
+            &root,
+            other,
+            &copied,
+            &before
+        ));
+        assert!(!kept_undo(&file, &root, "", &copied, &before));
+        assert!(!kept_undo(&file, &root, serial, &twice, &before));
+        let mut offset = before.clone();
+        offset.set("sensor1.offset".parse().unwrap(), 25).unwrap();
+        assert!(!kept_undo(&file, &root, serial, &offset, &before));
+        fs::write(&file, copied.as_report()).unwrap();
+        assert!(kept_undo(&file, &root, serial, &removed, &copied));
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

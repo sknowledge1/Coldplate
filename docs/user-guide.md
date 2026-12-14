@@ -247,6 +247,8 @@ Preview before adding `--apply`. For OCTO, QUADRO, high flow NEXT and
 farbwerk 360, unexplained raw changes need `--unknown-bytes` unless the
 dump matches. Keep `input-01.bin` beside the settings file. Both status
 reports must be readable, equally long and have the same nonblank serial.
+On farbwerk 360, the unit’s own kept copy can also undo one duplication
+or removal without the flag. Leave it in its original folder.
 
 Direct settings and name changes normally keep the old report under
 `before-write` (20 copies per kind). A failed copy stops the write.
@@ -302,7 +304,7 @@ Use `highflow-usb` for high flow USB and mps flow,
 | `highflow` (NEXT) | Signal changes, standby triggers and monitoring, exceeding 500 mA and accepting immediate alarm risk need `--force` for `set` or raw restore. JSON restore still blocks missing required readings and immediate alarms. Raw restores check USB current and can change the address. `reset-volume` needs `--yes`. |
 | high flow NEXT RGBpx | `rgbpx.led1.source` accepts `none`, `flow`, `internal-temperature`, `external-temperature`, `conductivity`, `water-quality` or `power`. |
 | `farbwerk360` | The `first-led` setting starts at 0 here, on QUADRO and on high flow NEXT. The window, `single-colour --first` and `duplicate-effect --first` start at 1. Outputs here also start at 0. `copy-effect` takes source then destination controller, 1–20. Preview before applying. |
-| farbwerk 360 controllers | `farbwerk360 duplicate-controller 2` and `farbwerk360 remove-controller 7` preview a copy or removal. Add `--apply` to save. Preview `restore FILE` with that unit’s kept copy. An exact reversal from its original folder needs no `--unknown-bytes`. |
+| farbwerk 360 controllers | `farbwerk360 duplicate-controller 2` and `farbwerk360 remove-controller 7` preview a copy or removal. Add `--apply` to save. Preview `restore FILE` with that unit’s kept copy. |
 | farbwerk 360 placement | `farbwerk360 --serial NUMBER move-controller 2 --strip 2 --first-led 9` previews controller 2 on RGBpx 3 at LEDs 10–24. Check overlaps. Add `--apply` to write directly and save. Keep the backup for recovery. |
 | `d5next` | Preview calibration, the alarm limit, lighting, fan changes or a one-page restore with the serial. Repeat with `--apply CODE` from the preview. Fan changes also need `--confirm-fan`. |
 | `aquaero` | Review each controller or assignment change by serial. Use `assign-shared-preset` for group moves and `shared-` commands for shared controllers. Repeat with `--apply CODE` and `--confirm-fan` or `--confirm-fans`. Reconnects or changed settings require fresh review. Use `previous` to preview undo. |
