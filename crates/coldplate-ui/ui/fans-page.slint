@@ -1,3 +1,4 @@
+import { Editors, InputSpec } from "controller-editors.slint";
 import { SpeedScaleRow } from "speed-scale.slint";
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
@@ -5,6 +6,18 @@ import { Expander, Panel, FanTile, ValueBar, ModeTile, NumberField, TextField, T
 import { Octo, FanConfig, FanLive } from "state.slint";
 import { Picker, PropList } from "props.slint";
 import { ValueTree } from "value-tree.slint";
+
+component ControllerInput inherits NumberField {
+    in property <InputSpec> spec;
+    minimum: root.spec.low;
+    maximum: root.spec.high;
+    unit: root.spec.unit;
+    scale: root.spec.scale;
+    decimals: root.spec.decimals;
+    step: root.spec.step;
+    refuse-outside: true;
+    edited(value) => { Octo.set-fan(root.scope, root.spec.key, value); }
+}
 
 component Separator inherits Rectangle {
     height: 1px;
@@ -678,17 +691,11 @@ export component FansPage inherits Rectangle {
                     text: @tr("Output power");
                 }
 
-                power-field := NumberField {
+                power-field := ControllerInput {
                     scope: root.index;
                     label: @tr("Output power");
-                    unit: "%";
-                    refuse-outside: true;
+                    spec: Editors.octo-power;
                     value: root.fan.power;
-                    scale: 100;
-                    maximum: 10000;
-                    edited(value) => {
-                        Octo.set-fan(root.index, "power", value);
-                    }
                 }
 
                 Label {
@@ -815,48 +822,33 @@ export component FansPage inherits Rectangle {
                         text: @tr("Factor P");
                     }
 
-                    factor-p := NumberField {
+                    factor-p := ControllerInput {
                         scope: root.index;
                         label: @tr("Factor P");
-                        refuse-outside: true;
+                        spec: Editors.octo-p;
                         value: root.fan.p;
-                        maximum: 30000;
-                        step: 10;
-                        edited(value) => {
-                            Octo.set-fan(root.index, "factor-p", value);
-                        }
                     }
 
                     Label {
                         text: @tr("Factor I");
                     }
 
-                    factor-i := NumberField {
+                    factor-i := ControllerInput {
                         scope: root.index;
                         label: @tr("Factor I");
-                        refuse-outside: true;
+                        spec: Editors.octo-i;
                         value: root.fan.i;
-                        maximum: 30000;
-                        step: 10;
-                        edited(value) => {
-                            Octo.set-fan(root.index, "factor-i", value);
-                        }
                     }
 
                     Label {
                         text: @tr("Factor D");
                     }
 
-                    factor-d := NumberField {
+                    factor-d := ControllerInput {
                         scope: root.index;
                         label: @tr("Factor D");
-                        refuse-outside: true;
+                        spec: Editors.octo-d;
                         value: root.fan.d;
-                        maximum: 30000;
-                        step: 100;
-                        edited(value) => {
-                            Octo.set-fan(root.index, "factor-d", value);
-                        }
                     }
                 }
 
@@ -868,20 +860,11 @@ export component FansPage inherits Rectangle {
                         text: @tr("D reset time");
                     }
 
-                    reset-field := NumberField {
+                    reset-field := ControllerInput {
                         scope: root.index;
                         label: @tr("D reset time");
-                        unit: "s";
-                        refuse-outside: true;
+                        spec: Editors.octo-reset-time;
                         value: root.fan.reset-time;
-                        scale: 10;
-                        decimals: 1;
-                        step: 1;
-                        minimum: 1;
-                        maximum: 600;
-                        edited(value) => {
-                            Octo.set-fan(root.index, "reset-time", value);
-                        }
                     }
 
                     Label {
@@ -893,19 +876,11 @@ export component FansPage inherits Rectangle {
                         text: @tr("Hysteresis, K");
                     }
 
-                    hysteresis-field := NumberField {
+                    hysteresis-field := ControllerInput {
                         scope: root.index;
                         label: @tr("Hysteresis, K");
-                        unit: "K";
-                        refuse-outside: true;
+                        spec: Editors.octo-hysteresis;
                         value: root.fan.hysteresis;
-                        scale: 100;
-                        decimals: 1;
-                        step: 10;
-                        maximum: 1000;
-                        edited(value) => {
-                            Octo.set-fan(root.index, "hysteresis", value);
-                        }
                     }
 
                     Label {

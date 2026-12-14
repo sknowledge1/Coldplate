@@ -1,21 +1,19 @@
+pub use crate::catalogue::aquaero::{
+    SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID,
+    STATUS_REPORT_MIN_LEN as STATUS_MIN_LEN, USB_PRODUCT_ID,
+};
 use std::fmt;
 
 use coldplate_i18n::{tr, trf, trn};
 
 use crate::hid_descriptor::{self, ReportKind};
 
-pub const USB_VENDOR_ID: u16 = 0x0c70;
-pub const USB_PRODUCT_ID: u16 = 0xf001;
+pub use crate::devices::USB_VENDOR_ID;
 pub const USB_INTERFACE: u8 = 2;
-
-pub const SETTINGS_REPORT_ID: u8 = 0x0B;
-pub const SETTINGS_REPORT_LEN: usize = 2707;
 
 pub const COMMAND_REPORT_ID: u8 = 0x06;
 pub const COMMAND_REPORT_LEN: usize = 7;
 
-pub const STATUS_REPORT_ID: u8 = 0x01;
-pub const STATUS_MIN_LEN: usize = 871;
 const STRUCTURE_OFFSET: usize = 0x05;
 pub const FIRMWARE_OFFSET: usize = 0x0B;
 const HARDWARE_OFFSET: usize = 0x0F;

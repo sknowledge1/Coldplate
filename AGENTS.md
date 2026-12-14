@@ -76,8 +76,12 @@ Check the affected paths and report which ones changed.
 - Mark every new text the window shows for translation
   ([docs/translating.md](docs/translating.md)). Add no translation with a
   feature: leave `lang/<code>/` alone until the pass before a release.
-- When a change can affect what the window shows, inspect light and dark
-  `--demo` snapshots of each affected page. Check behaviour for other changes.
+- Exercise changes end to end in this worktree. Check the window, service,
+  device, undo and restart where applicable. Inspect each affected page's
+  light and dark `--demo` snapshots. Isolate unattended input from hardware.
+- Reproduce faults before fixing where possible. Replay after. Record
+  unrelated faults privately. Distinguish simulation, package and hardware
+  results and gaps.
 - Cargo runs in the dev container: `tools/dev cargo …`.
 - Use the checks in CONTRIBUTING.md. Integrate any needed base changes
   before final checks. Give one contributor the shared files in a batch.

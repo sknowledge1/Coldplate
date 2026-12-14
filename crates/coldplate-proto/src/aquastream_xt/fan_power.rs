@@ -5,7 +5,7 @@ use coldplate_i18n::{tr, trf};
 use super::settings::Settings;
 
 pub const FAN_POWER_OFFSET: usize = 0x1B;
-pub const SECONDARY_REPORT: [u8; 4] = [0x02, 0x05, 0x00, 0x00];
+pub use crate::catalogue::aquastream_xt::SECONDARY_REPORT;
 
 const MANUAL: u8 = 0x01;
 const AUTOMATIC: u8 = 0x02;

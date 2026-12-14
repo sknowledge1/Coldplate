@@ -1,11 +1,9 @@
+pub use crate::catalogue::farbwerk_usb::{STATUS_REPORT_ID, STATUS_REPORT_LENS, USB_PRODUCT_ID};
 use std::fmt;
 
 use coldplate_i18n::trf;
 
 pub use crate::devices::USB_VENDOR_ID;
-pub const USB_PRODUCT_ID: u16 = 0xf00a;
-pub const STATUS_REPORT_ID: u8 = 0x01;
-pub const STATUS_REPORT_LENS: [usize; 2] = [139, 140];
 pub const STRUCTURE: u16 = 4;
 pub const FIRMWARE_OFFSET: usize = 0x15;
 

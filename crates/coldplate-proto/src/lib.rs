@@ -5,6 +5,9 @@ pub mod ampinel;
 pub mod aquaero;
 pub mod aquastream;
 pub mod aquastream_xt;
+#[rustfmt::skip]
+#[path = "generated/catalogue.rs"]
+mod catalogue;
 pub mod checksum;
 pub mod d5next;
 pub mod devices;

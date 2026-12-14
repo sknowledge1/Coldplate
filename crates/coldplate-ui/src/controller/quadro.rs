@@ -1072,25 +1072,7 @@ fn sensors(settings: &Settings) -> SensorSetup {
 
 fn setup(settings: &Settings, fan: Fan) -> FanSetup {
     let get = |setting| settings.get(setting);
-    let config = FanConfig {
-        mode: get(Setting::Mode(fan)),
-        power: get(Setting::PowerPreset(fan)),
-        source: get(Setting::Source(fan)),
-        target: get(Setting::TargetTemperature(fan)),
-        p: get(Setting::FactorP(fan)),
-        i: get(Setting::FactorI(fan)),
-        d: get(Setting::FactorD(fan)),
-        reset_time: get(Setting::ResetTime(fan)),
-        hysteresis: get(Setting::Hysteresis(fan)),
-        startup: get(Setting::StartupTemperature(fan)),
-        hold_min: get(Setting::HoldMinimumPower(fan)) != 0,
-        start_boost: get(Setting::StartBoost(fan)) != 0,
-        min_power: get(Setting::MinimumPower(fan)),
-        max_power: get(Setting::MaximumPower(fan)),
-        fallback: get(Setting::FallbackPower(fan)),
-        chart_max: get(Setting::ChartMaximumSpeed(fan)),
-        ..Default::default()
-    };
+    let config = super::fan_controls::quadro(settings, fan);
     if config.mode != 2 {
         return FanSetup {
             fan: config,

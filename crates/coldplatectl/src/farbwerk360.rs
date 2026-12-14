@@ -49,21 +49,11 @@ pub enum Command {
         filter: Option<String>,
     },
     #[command(
-        about = "Change temperature offsets or lighting on existing LED controllers. Examples include sensor1.offset=-0.25 and rgbpx.led3.effect=wave"
+        about = "Change temperature offsets or lighting on existing LED controllers through the service. Examples include sensor1.offset=-0.25 and rgbpx.led3.effect=wave"
     )]
     Set {
         #[arg(required = true, value_name = "NAME=VALUE")]
         changes: Vec<String>,
-        #[arg(
-            long,
-            help = "Do not make the device keep the change across a power loss"
-        )]
-        no_save: bool,
-        #[arg(
-            long,
-            help = "Write without first keeping a copy of the settings read from the device in Coldplate's folder"
-        )]
-        no_keep: bool,
     },
     #[command(about = "Copy the visible effect settings between two existing LED controllers")]
     CopyEffect {
@@ -71,18 +61,11 @@ pub enum Command {
         from: Controller,
         #[arg(value_parser = controller, help = "Destination LED controller number (1 to 20)")]
         to: Controller,
-        #[arg(long, help = "Write the changes. Without this option, only list them")]
+        #[arg(
+            long,
+            help = "Write the changes through the service. Without this option, only list them"
+        )]
         apply: bool,
-        #[arg(
-            long,
-            help = "Do not make the device keep the change across a power loss"
-        )]
-        no_save: bool,
-        #[arg(
-            long,
-            help = "Write without first keeping a copy of the settings read from the device in Coldplate's folder"
-        )]
-        no_keep: bool,
     },
     #[command(about = "Preview moving an existing LED controller to another position or output")]
     MoveController {
@@ -157,18 +140,8 @@ pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
     match command {
         Command::Status => status(serial),
         Command::Get { filter } => get(serial, filter.as_deref()),
-        Command::Set {
-            changes,
-            no_save,
-            no_keep,
-        } => set(serial, &changes, !no_save, Keep::unless(no_keep)),
-        Command::CopyEffect {
-            from,
-            to,
-            apply,
-            no_save,
-            no_keep,
-        } => copy_effect(serial, from, to, apply, !no_save, Keep::unless(no_keep)),
+        Command::Set { changes } => set(serial, &changes),
+        Command::CopyEffect { from, to, apply } => copy_effect(serial, from, to, apply),
         Command::MoveController {
             controller,
             strip,
@@ -425,9 +398,7 @@ fn check_selection(found: &hidraw::Found) -> CommandResult {
 }
 
 enum Change<'a> {
-    Set(&'a [(Setting, i32)]),
     Page,
-    Controller(Slot),
     Return(&'a Settings),
 }
 
@@ -462,13 +433,6 @@ impl Writer {
         let connection = connect(found, access, serial.is_some())?;
         let before = connection.device.read_settings()?;
         Ok((Self::Direct(connection), before))
-    }
-
-    fn serial(&self) -> &str {
-        match self {
-            Self::Direct(connection) => &connection.found.serial,
-            Self::Service(_, found, ..) => &found.serial,
-        }
     }
 
     fn older_than(&self, since: u32) -> bool {
@@ -515,13 +479,6 @@ impl Writer {
                 connection
             }
         };
-        if matches!(change, Change::Set(_)) && keep == Keep::Copy {
-            // i18n: coldplatectl writes the settings itself. restore is the command name.
-            let line = tr(
-                "Writing directly. The window cannot undo this change. To undo, preview restore with the copy kept before writing.",
-            );
-            print(&format!("{line}\n"))?;
-        }
         write_and_save(&mut connection, before, after, save, keep)
     }
 }
@@ -532,9 +489,7 @@ fn service_edit(
     change: &Change<'_>,
 ) -> Result<Option<farbwerk::Edit>, String> {
     Ok(match *change {
-        Change::Set(wanted) => named_edit(before, after, wanted),
         Change::Page => Some(farbwerk::edit(before, after, None, REVIEW, None)?),
-        Change::Controller(slot) => Some(farbwerk::edit(before, after, None, REVIEW, Some(slot))?),
         Change::Return(backup) => {
             let (expected, edit) = farbwerk::put_back_edit(before, backup, REVIEW)?;
             (expected == *after).then_some(edit)
@@ -632,7 +587,113 @@ fn written_through(
     crate::written_by_service()
 }
 
-fn set(serial: Option<&str>, changes: &[String], save: bool, keep: Keep) -> CommandResult {
+fn older(since: u32) -> String {
+    // i18n: error printed by coldplatectl when the running service is too old for a farbwerk 360 change; {0} is a protocol number
+    trf(
+        "Update and restart the Coldplate service. This farbwerk 360 change needs service protocol {0} or later. Nothing written.",
+        &[&since],
+    )
+}
+
+fn current(serial: Option<&str>) -> Result<(Connection, Settings), Box<dyn Error>> {
+    let connection = connect(Farbwerk360::selected(serial)?, Access::ReadOnly, true)?;
+    let before = connection.device.read_settings()?;
+    Ok((connection, before))
+}
+
+fn refused(reason: &str) -> String {
+    // i18n: coldplatectl farbwerk360, when the service refuses a change; {0} is the service's reason. farbwerk360 restore stays as it is
+    trf(
+        "The service refuses this change: {0} Nothing written. The window cannot make it either. Only farbwerk360 restore with a raw settings file writes such values, with its own checks.",
+        &[&reason],
+    )
+}
+
+fn slot_since(before: &Settings, led: Controller, remove: bool) -> u32 {
+    if remove && !farbwerk::has_copy(before, led) {
+        FARBWERK_360_RETURN_SINCE
+    } else {
+        FARBWERK_360_SLOTS_SINCE
+    }
+}
+
+fn route(before: &Settings, after: &Settings) -> Result<u32, String> {
+    check_offsets(before, after).map_err(|error| error.to_string())?;
+    let differences = before.differences(after);
+    let offsets = differences
+        .iter()
+        .filter(|d| matches!(d.setting, Setting::TemperatureOffset(_)))
+        .count();
+    if offsets > 0 && offsets < differences.len() {
+        // i18n: coldplatectl farbwerk360 set refuses a change of offsets and lighting together. set stays as it is
+        return Err(tr(
+            "Change the temperature offsets and the lighting with two set commands. Nothing written.",
+        ));
+    }
+    if let Err(reason) = farbwerk::apply(before, &farbwerk::changes(before, after)) {
+        return Err(refused(&reason));
+    }
+    Ok(if offsets > 0 {
+        FARBWERK_360_OFFSETS_SINCE
+    } else {
+        FARBWERK_360_SINCE
+    })
+}
+
+fn write_change(
+    connection: Connection,
+    before: &Settings,
+    after: &Settings,
+    slot: Option<(Slot, u32)>,
+) -> CommandResult {
+    let since = match slot {
+        Some((_, since)) => since,
+        None => route(before, after)?,
+    };
+    let Connection {
+        found, firmware, ..
+    } = connection;
+    std::thread::sleep(hidraw::CONTROL_SPACING);
+    let change = Planned {
+        firmware,
+        before,
+        after,
+        slot: slot.map(|(slot, _)| slot),
+        since,
+    };
+    through_service(crate::through::needed(), &found, &change, || {
+        prepare_write(&found, before, Keep::Copy)
+    })
+}
+
+struct Planned<'a> {
+    firmware: Option<u16>,
+    before: &'a Settings,
+    after: &'a Settings,
+    slot: Option<Slot>,
+    since: u32,
+}
+
+fn through_service<R: BufRead, W: Write>(
+    service: Result<crate::Service<R, W>, Box<dyn Error>>,
+    found: &hidraw::Found,
+    change: &Planned<'_>,
+    ready: impl FnOnce() -> CommandResult,
+) -> CommandResult {
+    let mut service = service?;
+    let since = change.since;
+    let (firmware, before, _) =
+        reviewed(&mut service, &found.serial, since)?.ok_or_else(|| older(since))?;
+    if Some(firmware) != change.firmware || before != *change.before {
+        return Err("the farbwerk 360 or its settings changed. Check the device again".into());
+    }
+    let edit = farbwerk::edit(change.before, change.after, None, REVIEW, change.slot)?;
+    ready()?;
+    let expected = farbwerk::Snapshot::new(firmware, change.after, Some(change.before));
+    written_through(&mut service, &found.serial, edit, &expected)
+}
+
+fn set(serial: Option<&str>, changes: &[String]) -> CommandResult {
     let mut wanted = Vec::new();
     for change in changes {
         let (key, value) = change
@@ -645,7 +706,7 @@ fn set(serial: Option<&str>, changes: &[String], save: bool, keep: Keep) -> Comm
         wanted.push((setting, raw));
     }
 
-    let (writer, before) = Writer::open(serial, true, named_since(&wanted, save, keep))?;
+    let (connection, before) = current(serial)?;
     let mut after = before.clone();
     for &(setting, raw) in &wanted {
         after.set(setting, raw)?;
@@ -655,40 +716,7 @@ fn set(serial: Option<&str>, changes: &[String], save: bool, keep: Keep) -> Comm
         return print("The device already holds these values. Nothing written.\n");
     }
     print(&list_differences(&differences))?;
-    check_offsets(&before, &after)?;
-    writer.write(&before, &after, Change::Set(&wanted), save, keep)
-}
-
-fn named_since(wanted: &[(Setting, i32)], save: bool, keep: Keep) -> Option<u32> {
-    if !save || keep == Keep::Nothing {
-        return None;
-    }
-    if wanted
-        .iter()
-        .any(|(setting, _)| matches!(setting, Setting::TemperatureOffset(_)))
-    {
-        Some(FARBWERK_360_OFFSETS_SINCE)
-    } else {
-        Some(FARBWERK_360_SINCE)
-    }
-}
-
-fn named_edit(
-    before: &Settings,
-    after: &Settings,
-    wanted: &[(Setting, i32)],
-) -> Option<farbwerk::Edit> {
-    let edit = farbwerk::edit(before, after, None, REVIEW, None).ok()?;
-    let named = edit.changes.iter().all(|change| {
-        let setting = change.name.parse::<Setting>().ok();
-        wanted
-            .iter()
-            .rev()
-            .find(|(asked, _)| Some(*asked) == setting)
-            .is_some_and(|&(_, raw)| raw == change.value)
-    });
-    let undone = farbwerk::apply(after, &farbwerk::changes(after, before));
-    (named && undone.as_ref() == Ok(before)).then_some(edit)
+    write_change(connection, &before, &after, None)
 }
 
 fn controller(text: &str) -> Result<Controller, String> {
@@ -703,11 +731,8 @@ fn copy_effect(
     from: Controller,
     to: Controller,
     apply: bool,
-    save: bool,
-    keep: Keep,
 ) -> CommandResult {
-    let since = (save && keep == Keep::Copy).then_some(FARBWERK_360_SINCE);
-    let (writer, before) = Writer::open(serial, apply, since)?;
+    let (connection, before) = current(serial)?;
     let after = farbwerk::copy_effect(&before, from, to)?;
     let label = |led: Controller| -> Result<String, &'static str> {
         let strip = before
@@ -725,7 +750,7 @@ fn copy_effect(
         let message = tr("Preview only. Add --apply to copy the effect.");
         return print(&format!("{message}\n"));
     }
-    writer.write(&before, &after, Change::Page, save, keep)
+    write_change(connection, &before, &after, None)
 }
 
 fn range(settings: &Settings, led: Controller) -> Result<String, &'static str> {
@@ -762,11 +787,8 @@ fn changed_controller(before: &Settings, after: &Settings) -> Result<Controller,
 }
 
 fn change_slot(serial: Option<&str>, led: Controller, remove: bool, apply: bool) -> CommandResult {
-    let (mut writer, mut before) = Writer::open(serial, apply, Some(FARBWERK_360_SLOTS_SINCE))?;
-    if remove && writer.older_than(FARBWERK_360_RETURN_SINCE) && !farbwerk::has_copy(&before, led) {
-        drop(writer);
-        (writer, before) = Writer::open(serial, apply, None)?;
-    }
+    let (connection, before) = current(serial)?;
+    let since = slot_since(&before, led, remove);
     let number = led.number() as u8;
     let (after, slot) = if remove {
         (
@@ -779,7 +801,7 @@ fn change_slot(serial: Option<&str>, led: Controller, remove: bool, apply: bool)
             Slot::Duplicate { from: number },
         )
     };
-    let mut text = format!("farbwerk 360 {}\n", writer.serial());
+    let mut text = format!("farbwerk 360 {}\n", connection.found.serial);
     if remove {
         writeln!(
             text,
@@ -837,7 +859,7 @@ fn change_slot(serial: Option<&str>, led: Controller, remove: bool, apply: bool)
         return print(&text);
     }
     print(&text)?;
-    writer.write(&before, &after, Change::Controller(slot), true, Keep::Copy)
+    write_change(connection, &before, &after, Some((slot, since)))
 }
 
 fn move_controller(
@@ -847,7 +869,7 @@ fn move_controller(
     first_led: u8,
     apply: bool,
 ) -> CommandResult {
-    let (writer, before) = Writer::open(serial, apply, Some(FARBWERK_360_SINCE))?;
+    let (connection, before) = current(serial)?;
     let after = farbwerk::move_controller(&before, led, strip, first_led)?;
     let mut text = format!(
         "rgbpx.led{}: {} -> {}\n",
@@ -874,7 +896,7 @@ fn move_controller(
         return print(&text);
     }
     print(&text)?;
-    writer.write(&before, &after, Change::Page, true, Keep::Copy)
+    write_change(connection, &before, &after, None)
 }
 
 fn describe_differences(from: &Settings, to: &Settings) -> (usize, usize, String) {

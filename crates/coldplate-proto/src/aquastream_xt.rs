@@ -1,3 +1,5 @@
+pub use crate::catalogue::aquastream_xt::SAVE_KIND;
+pub use crate::catalogue::aquastream_xt::{STATUS_REPORT_ID, STATUS_REPORT_LEN, USB_PRODUCT_ID};
 use std::fmt;
 
 use coldplate_i18n::{tr, trf, trn};
@@ -15,9 +17,6 @@ pub use settings::{
 };
 
 pub use crate::devices::USB_VENDOR_ID;
-pub const USB_PRODUCT_ID: u16 = 0xf0b6;
-pub const STATUS_REPORT_ID: u8 = 0x04;
-pub const STATUS_REPORT_LEN: usize = 66;
 pub const SERIAL_OFFSET: usize = 0x3A;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
