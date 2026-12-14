@@ -145,3 +145,57 @@ fn a_shutdown_action_does_not_run_on_a_value_never_read_since_the_service_starte
         assert_eq!(*f.done.borrow(), ["power ShutDown", "power ShutDown"]);
     }
 }
+
+#[test]
+fn an_output_action_that_switches_the_global_profile_loads_its_device_profile() {
+    let mut f = fixture();
+    let mut profiles = GlobalProfiles::default();
+    profiles.profiles[1].actions = vec![device_profile(3)];
+    handle(&mut f, Request::SetGlobalProfiles { profiles });
+    sample_report(&mut f, 1, &status_report());
+    sample_report(&mut f, 2, &status_report());
+    let always = graph_of(vec![Block::new(2, Kind::Constant { value: 1.0 }, 0.0, 0.0)]);
+    let switching = OutputAction {
+        action: Action::SwitchProfile { profile: 2 },
+        ..shutting_down("Switch", always)
+    };
+    handle(
+        &mut f,
+        Request::SetActions {
+            actions: vec![switching],
+        },
+    );
+    f.port.log.clear();
+    sample_report(&mut f, 3, &status_report());
+    assert_eq!(f.port.log, ["write settings"]);
+    assert_eq!(f.port.settings.get(Setting::ActiveProfile), 3);
+}
+
+#[test]
+fn an_output_action_that_switches_the_global_profile_writes_nothing_while_output_actions_are_off() {
+    let mut f = fixture();
+    let mut profiles = GlobalProfiles::default();
+    profiles.profiles[1].actions = vec![device_profile(3)];
+    handle(&mut f, Request::SetGlobalProfiles { profiles });
+    sample_report(&mut f, 1, &status_report());
+    sample_report(&mut f, 2, &status_report());
+    let always = graph_of(vec![Block::new(2, Kind::Constant { value: 1.0 }, 0.0, 0.0)]);
+    let switching = OutputAction {
+        action: Action::SwitchProfile { profile: 2 },
+        ..shutting_down("Switch", always)
+    };
+    handle(
+        &mut f,
+        Request::SetActions {
+            actions: vec![switching],
+        },
+    );
+    f.session.config.service.modules.outputs = false;
+    f.port.log.clear();
+    sample_report(&mut f, 3, &status_report());
+    assert!(f.port.log.is_empty());
+    f.session.config.service.modules.outputs = true;
+    sample_report(&mut f, 4, &status_report());
+    assert_eq!(f.port.log, ["write settings"]);
+    assert_eq!(f.port.settings.get(Setting::ActiveProfile), 3);
+}

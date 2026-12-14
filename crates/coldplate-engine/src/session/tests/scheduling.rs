@@ -499,3 +499,150 @@ fn at_a_start_the_rules_wait_for_a_value_not_yet_read_before_they_load_a_profile
     assert_eq!(f.port.log, ["write settings"]);
     assert_eq!(f.port.settings.get(Setting::ActiveProfile), 4);
 }
+
+#[test]
+fn the_start_profile_waits_while_global_profiles_are_off() {
+    let mut f = fixture();
+    f.session.config.play.profiles.profiles[0].actions = vec![device_profile(3)];
+    f.session.config.service.modules.profiles = false;
+    sample_report(&mut f, 1, &status_report());
+    assert!(f.port.log.is_empty());
+    f.session.config.service.modules.profiles = true;
+    sample_report(&mut f, 2, &status_report());
+    assert_eq!(f.port.log, ["write settings"]);
+    assert_eq!(f.port.settings.get(Setting::ActiveProfile), 3);
+}
+
+#[test]
+fn a_waiting_device_profile_is_loaded_only_with_a_status_report() {
+    let mut f = fixture();
+    f.session.config.play.profiles.profiles[1].actions = vec![device_profile(3)];
+    sample_report(&mut f, 1, &status_report());
+    sample_report(&mut f, 2, &status_report());
+    let outcome = f.session.handle(
+        Request::SwitchGlobalProfile {
+            profile: 2,
+            again: false,
+        },
+        None,
+        f.start,
+    );
+    assert_eq!(outcome.reply, [Event::Done]);
+    f.session
+        .sample(3, None, vec![None; 4], Some(&mut f.port))
+        .unwrap();
+    assert!(f.port.log.is_empty());
+    sample_report(&mut f, 4, &status_report());
+    assert_eq!(f.port.log, ["write settings"]);
+    assert_eq!(f.port.settings.get(Setting::ActiveProfile), 3);
+}
+
+#[test]
+fn the_start_profile_loads_before_an_output_action_of_the_same_sample() {
+    let mut f = fixture();
+    let profiles = &mut f.session.config.play.profiles.profiles;
+    profiles[0].actions = vec![device_profile(3)];
+    profiles[1].actions = vec![device_profile(4)];
+    let always = graph_of(vec![Block::new(2, Kind::Constant { value: 1.0 }, 0.0, 0.0)]);
+    let switching = OutputAction {
+        action: Action::SwitchProfile { profile: 2 },
+        ..shutting_down("Switch", always)
+    };
+    assert_eq!(
+        handle(
+            &mut f,
+            Request::SetActions {
+                actions: vec![switching],
+            },
+        )
+        .reply,
+        [Event::Done]
+    );
+    f.port.writes.clear();
+    sample_report(&mut f, 1, &status_report());
+    let loaded: Vec<i32> = f
+        .port
+        .writes
+        .iter()
+        .filter_map(|write| match write {
+            DeviceWrite::Settings(settings) => Some(settings.get(Setting::ActiveProfile)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(loaded, [3, 4]);
+}
+
+#[test]
+fn the_rules_act_after_the_output_actions_of_the_same_sample() {
+    let mut f = fixture();
+    handle(
+        &mut f,
+        Request::SetInputs {
+            inputs: vec![boost()],
+        },
+    );
+    link_fan1_to_boost(&mut f);
+    let mut profiles = GlobalProfiles::default();
+    profiles.profiles[1].actions = vec![Deed::Press {
+        input: "boost".into(),
+        control: "high".into(),
+    }];
+    profiles.automatic = true;
+    profiles.rules = vec![rule_on_load(2)];
+    assert_eq!(
+        handle(&mut f, Request::SetGlobalProfiles { profiles }).reply,
+        [Event::Done]
+    );
+    let always = graph_of(vec![Block::new(2, Kind::Constant { value: 1.0 }, 0.0, 0.0)]);
+    let lower = OutputAction {
+        action: Action::SetInput {
+            input: "boost".into(),
+            value: 30.0,
+            control: String::new(),
+        },
+        active: false,
+        ..shutting_down("Lower", always)
+    };
+    assert_eq!(
+        handle(
+            &mut f,
+            Request::SetActions {
+                actions: vec![lower],
+            },
+        )
+        .reply,
+        [Event::Done]
+    );
+    let load = |percent| vec![None, None, Some(percent), None];
+    assert_eq!(fan1_offset_sent(&mut f, 1, load(1000)), Some(1000));
+    f.session.config.play.actions[0].active = true;
+    assert_eq!(fan1_offset_sent(&mut f, 2, load(8000)), Some(1000));
+    assert_eq!(f.session.active_profile, 2);
+    assert_eq!(fan1_offset_sent(&mut f, 3, load(8000)), Some(5000));
+}
+
+#[test]
+fn the_start_profile_is_checked_for_alarms_against_the_status_of_its_own_sample() {
+    for (water, warned) in [(3400, false), (6000, true)] {
+        let mut f = fixture();
+        let sensor = TemperatureSensor::from_number(1).unwrap();
+        let mut stored = f.port.settings.clone();
+        stored.set(Setting::SignalOutput, 2).unwrap();
+        stored.set(Setting::TemperatureAlarm(sensor), 1).unwrap();
+        stored
+            .set(Setting::TemperatureAlarmLimit(sensor), 5000)
+            .unwrap();
+        let device = f.session.device.as_ref().unwrap();
+        device.profiles.save(3, stored.as_report()).unwrap();
+        f.session.config.play.profiles.profiles[0].actions = vec![device_profile(3)];
+        sample_report(&mut f, 1, &status_with_water(water));
+        assert_eq!(f.port.log, ["write settings"]);
+        assert_eq!(f.port.settings.get(Setting::SignalOutput), 2);
+        let warning = f
+            .done
+            .borrow()
+            .iter()
+            .any(|done| done.contains("from profile-alarms"));
+        assert_eq!(warning, warned, "{water}: {:?}", f.done.borrow());
+    }
+}
