@@ -235,9 +235,10 @@ fn busy(error: &io::Error) -> Box<dyn Error> {
 
 fn service_busy() -> String {
     // i18n: error printed by coldplatectl before a direct OCTO write
-    tr(
-        "the Coldplate service is using the device, so nothing was written. Make the change in the window: it works while the service runs. Stopping the service stops all its readings and feeds. A curve that reads one goes to its fallback within about 15 s",
-    )
+    let refused = tr(
+        "the Coldplate service is using the device, so nothing was written. Make the change in the window: it works while the service runs. Stopping the service stops all its readings and feeds",
+    );
+    format!("{refused}. {}", crate::before_write::fallback())
 }
 
 pub(crate) fn status() -> CommandResult {
