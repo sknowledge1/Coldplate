@@ -109,12 +109,14 @@ inputs, features, flags and toolchains.
 ```sh
 tools/setup-dev-container.sh        # once
 tools/check-changed.py
-tools/dev cargo +nightly fuzz run <target> -- -max_total_time=240  # each affected target
+python3 -B tools/verify/fuzz.py pr
 ```
 
-For packages, releases or uncertain coverage, run the full suite and
-the same fuzz targets. Use `--list` to preview either
-selection. The translation template alone needs the text check.
+See [local verification](tools/verify/README.md) for fresh checks,
+fuzz budgets, demo snapshots and paired simulations.
+For packages, releases or uncertain coverage, run the full suite.
+Run the release fuzz tier before publishing a release.
+Use `--list` to preview either selection. The translation template alone needs the text check.
 A changed catalogue still brings the crates that use it.
 
 With `internal_use/locks/` in the main checkout, `tools/dev cargo` shares
@@ -131,7 +133,7 @@ tools/check-changed.py --full
 
 - **One problem** per pull request. Related features for one device area
   can share a pull request. Keep unrelated cleanup separate.
-- **Ask first,** in an issue, before a large change.
+- **Agree on large changes** in an issue or the approved roadmap.
 - **Breaking changes** are allowed during the beta. Say in the pull
   request what breaks and what users must do.
 - **Left out on purpose:** firmware updates and factory reset. A pull
@@ -146,7 +148,9 @@ tools/check-changed.py --full
 - **No comments,** except `// i18n:` notes for translators and
   `// SAFETY:` notes. Command help is written as clap attributes.
   `tools/lint-comments.py` refuses the rest.
-- **Long files:** `tools/lint-size.py` names the fix.
+- **Long files** get module suggestions. Split them or use
+  `tools/lint-size.py --write` and explain the exception in the PR.
+  Generated device files are exempt.
 - **Trying the window:** `target/release/coldplate --demo` uses a made-up
   device; `--snapshot file.png --page fans --zoom 150 --design light`
   saves a page as a picture and exits. Without `--demo` the window uses
@@ -165,9 +169,8 @@ tools/check-changed.py --full
   answers.
 - **Flathub:** a person writes its manifest, its pull request and the
   replies there. Flathub accepts no AI help with them.
-- **Docs:** short sentences, each thing once. If new facts need more
-  room, adjust the word budget in `tools/lint-docs.py` and explain why
-  in the pull request.
+- **Docs** need short sentences, accurate facts and working local links.
+  Word budgets are advisory. Check facts against the implementation.
 - **The changelog:** leave `CHANGELOG.md` alone. It is written at release
   time ([docs/releasing.md](docs/releasing.md)). Its form is
   [Common Changelog](https://common-changelog.org): one short imperative

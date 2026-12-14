@@ -6,6 +6,7 @@ import statistics
 from datetime import datetime
 from pathlib import Path
 
+from ledger import measurements
 from work import index, require, save
 
 WORKFLOWS = {"pair", "legacy", "recovery", "ramp", "missing", "spike", "constant", "walk",
@@ -96,6 +97,7 @@ def main():
     args = parser.parse_args()
     report = summary(json.loads(args.graph.read_text()), json.loads(args.evidence.read_text()),
                      args.journeys, args.cargo_log, args.combined)
+    report["development"] = measurements(args.graph.parent / "events")
     if args.output:
         save(args.output, report)
     print(json.dumps(report, indent=2))

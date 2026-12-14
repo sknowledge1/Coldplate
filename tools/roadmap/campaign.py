@@ -1,0 +1,115 @@
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from allocation import POLICY, scope, work
+from controller import Campaign
+from storage import directory, git, persist, read, require
+
+CONTROLS = ("pause", "stop", "resume", "start", "redirect")
+TRANSITIONS = {
+    "bind": ["path"], "checkpoint": ["note"], "publish": ["pr"], "review": ["reviewer", "note"],
+    "handoff": [], "preflight": [], "merged": ["sha"], "observe": ["reviewer", "note"],
+    "block": ["note"], "fail": ["note"], "reopen": ["note"],
+}
+
+
+def parse():
+    cli = argparse.ArgumentParser(description="Control and recover approved roadmap assignments.")
+    sub = cli.add_subparsers(dest="action", required=True)
+    for name in ("status", "report", "begin", "propose", *CONTROLS):
+        command = sub.add_parser(name)
+        if name == "redirect":
+            command.add_argument("mode", choices=POLICY["modes"])
+    for name in ("dispatch", "end", "check", *TRANSITIONS):
+        command = sub.add_parser(name)
+        command.add_argument("token")
+        if name in TRANSITIONS:
+            command.add_argument("task")
+            for field in TRANSITIONS[name]:
+                command.add_argument(field, type=int if field == "pr" else str)
+        if name == "check":
+            command.add_argument("task", nargs="?")
+    return cli.parse_args()
+
+
+def activation(campaign):
+    main = campaign.root.parents[2]
+    require(Path(__file__).resolve().is_relative_to(main / "tools/roadmap"), "run the merged coordinator")
+    require(git(main, "branch", "--show-current") == "main" and git(main, "rev-parse", "HEAD") ==
+            git(main, "rev-parse", "origin/main") and not git(main, "status", "--porcelain"),
+            "sync the main checkout first")
+    proof = read(campaign.folder / "activation.json")
+    for key in ("coordinator", "verification", "scheduler"):
+        sha = proof[key]
+        require(len(sha) == 40 and all(c in "0123456789abcdef" for c in sha)
+                and git(main, "merge-base", sha, "HEAD") == sha, f"unmerged {key}")
+    for file in ("tools/verify/visual.py", "tools/verify/proof.py", "tools/streams/ledger.py"):
+        require((main / file).is_file(), f"missing {file}")
+
+
+def run(campaign, args):
+    action = args.action
+    if action in ("start", "resume", "begin", "dispatch"):
+        activation(campaign)
+    if action in CONTROLS:
+        return campaign.control(action, int(time.time()), getattr(args, "mode", None))
+    slots = work.capacity() if action == "dispatch" else 0
+    response = json.load(sys.stdin) if action == "handoff" else None
+    with campaign.locked():
+        now = int(time.time())
+        state = campaign.state
+        if action == "report":
+            from report import render
+            if campaign.flag.exists():
+                state = dict(state, status="stopped")
+            render(campaign.root, state, datetime.fromtimestamp(now, timezone.utc))
+            return {"dashboard": str(campaign.folder / "index.html")}
+        if action == "status":
+            return dict(status="stopped" if campaign.flag.exists() else state["status"], mode=state["mode"],
+                        epoch=state["epoch"], until=(state["lease"] or {}).get("until"),
+                        pending=campaign.inspect(), suspended=list(state.get("waiting", {})))
+        if action == "propose":
+            return scope(work.index(read(campaign.root / "backlog.json")["tasks"]))
+        if action == "begin":
+            return campaign.begin(now)
+        campaign.check(args.token, now)
+        if action == "end":
+            state["lease"] = None
+            campaign.log(now, "end")
+            persist(campaign.statefile, state)
+            return {"status": state["status"]}
+        campaign.load()
+        if action == "check":
+            if args.task:
+                campaign.claim(args.task)
+            return {"until": state["lease"]["until"]}
+        if action == "preflight":
+            return campaign.preflight(args.task)
+        if action == "handoff":
+            result = campaign.handoff(args.task, response)
+            campaign.check(args.token, int(time.time()))
+            return result
+        if action == "dispatch":
+            result = campaign.dispatch(now, slots)
+        elif action == "reopen":
+            result = campaign.reopen(args.task, now, args.note)
+        else:
+            result = campaign.change(args.task, action, now, **{k: getattr(args, k) for k in TRANSITIONS[action]})
+        campaign.check(args.token, int(time.time()))
+        campaign.commit()
+        return result
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    try:
+        root = directory(Path(__file__).resolve().parent)
+        print(json.dumps(run(Campaign(root), parse()), indent=2))
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+        sys.exit(f"campaign: {error}")

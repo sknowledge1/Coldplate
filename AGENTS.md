@@ -77,8 +77,9 @@ Check the affected paths and report which ones changed.
   ([docs/translating.md](docs/translating.md)). Add no translation with a
   feature: leave `lang/<code>/` alone until the pass before a release.
 - Exercise changes end to end in this worktree. Check the window, service,
-  device, undo and restart where applicable. Inspect each affected page's
-  light and dark `--demo` snapshots. Isolate unattended input from hardware.
+  device, undo and restart where applicable. Compare [demo snapshots](tools/verify/README.md)
+  in both themes. Inspect changed regions, new pages and full releases.
+  Without a baseline, inspect each affected page. Isolate input from hardware.
 - Reproduce faults before fixing where possible. Replay after. Record
   unrelated faults privately. Distinguish simulation, package and hardware
   results and gaps.
@@ -99,10 +100,20 @@ Check the affected paths and report which ones changed.
   them. When something changes, rewrite its text; add no second account.
   Leave `CHANGELOG.md` alone.
 
+## Approved roadmap
+
+- For autonomous batches use the [campaign controls](tools/roadmap/README.md).
+  Follow the owner's scope, priorities, resource limits and stop state.
+  Check the cycle before assigning, writing to devices or publishing.
+- Keep unfinished branches and record the next step. Independent review
+  and verification cover the same revision. Record a merge only after
+  checking the result on main.
+
 ## Git and publishing
 
-- Commit or push only when asked. Push only the branch you were asked to
-  push, never with `--all` or `--mirror`.
+- Publish within explicit task or standing roadmap authority. Check
+  the owner's private rules for scope. Push only the assigned branch,
+  never with `--all` or `--mirror`. Merge after checks and review.
 - A commit title names the area, then what holds now: `Service: waits at a
   start`. So does a pull request's, in at most 72 characters.
 - Follow `.github/pull_request_template.md`. Describe the merged result.
