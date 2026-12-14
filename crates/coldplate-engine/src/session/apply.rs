@@ -3,7 +3,7 @@ use std::time::Instant;
 use coldplate_device::octo::SAVE_DELAY;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::octo::{Alarm, Change, Review, touched};
-use coldplate_ipc::{Event, Request, hex, is_pump};
+use coldplate_ipc::{Event, Request, hex, is_pump, pumps};
 use coldplate_proto::octo::{
     Fan, NameSlot, Names, Settings, alarm_settings_differ, alarms_raised_at_once,
 };
@@ -71,15 +71,10 @@ impl Session {
             if !is_pump(mark, &device.names.get(NameSlot::Fan(pump))) {
                 continue;
             }
-            let mut fan = pump;
-            for _ in 0..Fan::COUNT {
-                if changes.contains(&fan) && !reached.contains(&(pump, fan)) {
+            for fan in pumps::chain(&device.settings, pump) {
+                if changes.contains(&fan) {
                     reached.push((pump, fan));
                 }
-                let Some(next) = device.settings.mode(fan).leader() else {
-                    break;
-                };
-                fan = next;
             }
         }
         reached
