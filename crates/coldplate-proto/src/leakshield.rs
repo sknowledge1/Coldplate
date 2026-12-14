@@ -1,14 +1,12 @@
+pub use crate::catalogue::leakshield::{STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN, USB_PRODUCT_ID};
 use std::fmt;
 
 use coldplate_i18n::{trf, trn};
 
 use crate::checksum::crc16_usb;
 
-pub const USB_VENDOR_ID: u16 = 0x0c70;
-pub const USB_PRODUCT_ID: u16 = 0xf014;
+pub use crate::devices::USB_VENDOR_ID;
 
-pub const STATUS_REPORT_ID: u8 = 0x01;
-pub const STATUS_REPORT_MIN_LEN: usize = RESERVOIR_VOLUME_OFFSET + 2;
 pub const FIRMWARE_OFFSET: usize = 0x0D;
 
 pub const FEED_ENDPOINT: u8 = 0x02;

@@ -1,3 +1,9 @@
+pub use crate::catalogue::quadro::SAVE_KIND;
+pub use crate::catalogue::quadro::STRUCTURE_VERSION;
+pub use crate::catalogue::quadro::{
+    BACKUP_FORMAT, NAMES_REPORT_ID, NAMES_REPORT_LEN, SAVE_REPORT, SETTINGS_REPORT_ID,
+    SETTINGS_REPORT_LEN, STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN, USB_PRODUCT_ID,
+};
 mod bulk;
 mod names;
 mod rgbpx;
@@ -13,24 +19,15 @@ pub use names::{NameSlot, Names, NamesError, ParseNameSlotError};
 pub use rgbpx::{LedField, Lighting, SingleColour};
 pub use setting::{Kind, ParseSettingError, Setting};
 pub use settings::{Difference, Settings, SettingsError, ValueError};
-pub use status::{FanStatus, STATUS_REPORT_MIN_LEN, Status};
+pub use status::{FanStatus, Status};
 pub use templates::Template;
 
 pub use crate::octo::{
     Coolant, CurvePoint, FlowSensorChoice, FlowSensorType, MAX_NAME_LEN, NameError, ParseError,
-    ParseValueError, SAVE_REPORT, SoftwareSensor, Temperature, TemperatureSensor,
+    ParseValueError, SoftwareSensor, Temperature, TemperatureSensor,
 };
 
-pub const USB_VENDOR_ID: u16 = 0x0c70;
-pub const USB_PRODUCT_ID: u16 = 0xf00d;
-
-pub const STATUS_REPORT_ID: u8 = 0x01;
-
-pub const SETTINGS_REPORT_ID: u8 = 0x03;
-pub const SETTINGS_REPORT_LEN: usize = 961;
-
-pub const NAMES_REPORT_ID: u8 = 0x08;
-pub const NAMES_REPORT_LEN: usize = 1013;
+pub use crate::devices::USB_VENDOR_ID;
 
 pub const PUMP_FLOOR: i32 = 2_000;
 
@@ -67,7 +64,7 @@ macro_rules! index_type {
     };
 }
 
-index_type!(Fan, 4);
+index_type!(Fan, crate::catalogue::quadro::FANS);
 index_type!(LedController, 8);
 index_type!(LedColour, 6);
 index_type!(LedThreshold, 5);

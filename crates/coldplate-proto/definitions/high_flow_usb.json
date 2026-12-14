@@ -1,0 +1,17 @@
+{
+  "model": "high_flow_usb",
+  "name": "high flow USB / MPS",
+  "product_id": 61443,
+  "tested": [],
+  "reported": [
+    1012
+  ],
+  "status": {
+    "id": 2,
+    "length": 118,
+    "lengths": [
+      50,
+      118
+    ]
+  }
+}

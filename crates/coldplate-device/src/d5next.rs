@@ -162,6 +162,10 @@ impl D5Next {
     }
 
     pub fn save(&self) -> io::Result<()> {
+        const _: () = assert!(matches!(
+            coldplate_proto::d5next::SAVE_KIND,
+            coldplate_proto::hid_descriptor::ReportKind::Feature
+        ));
         self.hid.set_feature_report(&SAVE_REPORT)
     }
 

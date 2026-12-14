@@ -1,11 +1,9 @@
+pub use crate::catalogue::ampinel::{STATUS_REPORT_ID, STATUS_REPORT_LEN, USB_PRODUCT_ID};
 use coldplate_i18n::trf;
 
 use crate::hid_descriptor::{self, ReportKind};
 
-pub const USB_PRODUCT_ID: u16 = 0xf015;
 pub const USB_INTERFACE: u8 = 1;
-pub const STATUS_REPORT_ID: u8 = 1;
-pub const STATUS_REPORT_LEN: usize = 544;
 
 pub fn status_descriptor(bytes: &[u8]) -> bool {
     hid_descriptor::single_application(bytes, 0xff00, 1)

@@ -1,0 +1,13 @@
+{
+  "model": "aquastream_ultimate",
+  "name": "aquastream ULTIMATE",
+  "product_id": 61451,
+  "tested": [],
+  "reported": [
+    1011
+  ],
+  "status": {
+    "id": 1,
+    "length": 104
+  }
+}

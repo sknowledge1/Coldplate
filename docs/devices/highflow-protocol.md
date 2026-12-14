@@ -159,8 +159,8 @@ The window preserves other sources and sound and screen effects.
 
 An existing condition triggers immediately on enabling.
 This happened without an external sensor. The [window](../user-guide.md#the-window) and JSON
-restore refuse missing or unsafe readings. Only `set` and raw restore
-accept them with `--force`. Check both flow words because selection is unknown.
+restore refuse missing or unsafe readings. So does `set`. Only raw
+restore accepts them with `--force`. Check both flow words because selection is unknown.
 
 | Mode | Output |
 |---|---|
@@ -174,8 +174,9 @@ accept them with `--force`. Check both flow words because selection is unknown.
 **Modes 3–5 can shut down or cut power.** Leaving 5 for 3 or 4
 can cut power immediately outside alarms. Response to pulses in 0–2
 is unknown. The meter cannot detect wiring.
-CLI requires `--force` for every mode change and alarm changes in 3–5,
-including standby mask `0x17`.
+`set` requires `--force` for every alarm or mode change and standby
+mask `0x17`. Raw restore requires it for every mode change, alarm
+changes in 3–5 and standby mask `0x17`.
 
 Other unknown bytes are `0x005`, `0x007..008`, `0x00B..00E`,
 `0x011..014` (`02 BC 02 58`, 700/600), `0x026`, `0x28C`, `0x28E..28F`,
