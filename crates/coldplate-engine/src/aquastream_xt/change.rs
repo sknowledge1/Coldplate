@@ -4,17 +4,13 @@ use std::sync::mpsc::SyncSender;
 
 use coldplate_device::aquastream_xt::{self, Failure, Port, Writer};
 use coldplate_device::hidraw::Found;
-use coldplate_ipc::aquastream_xt::{confirm, keep, recall};
+use coldplate_ipc::aquastream_xt::{confirm, keep, offers};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::aquastream_xt::{Settings, Status};
 
 use crate::feature_status::Task;
 
-pub(super) type Answer = Result<(Vec<u8>, Option<u8>), Failure>;
-
-fn undo_byte(dir: &Path, current: &Settings) -> Option<u8> {
-    recall(dir, current).map(|before| before.fan_power_byte())
-}
+pub(super) type Answer = Result<(Vec<u8>, (Option<u8>, Option<u8>)), Failure>;
 
 pub(super) fn read(dir: PathBuf, reply: SyncSender<Answer>) -> Task<Status> {
     Box::new(move |device| {
@@ -22,7 +18,7 @@ pub(super) fn read(dir: PathBuf, reply: SyncSender<Answer>) -> Task<Status> {
             .and_then(|device| device.read_settings())
             .and_then(|bytes| {
                 let settings = Settings::parse(&bytes).map_err(|error| error.to_string())?;
-                Ok((bytes, undo_byte(&dir, &settings)))
+                Ok((bytes, offers(&dir, &settings)))
             })
             .map_err(Failure::Refused);
         let _ = reply.send(answer);
@@ -74,7 +70,7 @@ fn change(
     aquastream_xt::apply(port, reviewed, after, &mut kept)?;
     confirm(dir)
         .map_err(|e| Failure::Unconfirmed(format!("{} {e}", aquastream_xt::unconfirmed())))?;
-    Ok((after.report().to_vec(), undo_byte(dir, after)))
+    Ok((after.report().to_vec(), offers(dir, after)))
 }
 
 #[cfg(test)]
@@ -143,7 +139,7 @@ mod tests {
         written[0x1B] = 0x66;
         assert_eq!(pump.sent, vec![written.clone(), vec![2, 5, 0, 0]]);
         assert_eq!(report, written);
-        assert_eq!(undo, Some(0xFF));
+        assert_eq!(undo, (Some(0xFF), None));
         assert_eq!(
             std::fs::read(dir.join("original.bin")).unwrap(),
             CAPTURE.to_vec()
@@ -158,10 +154,51 @@ mod tests {
         assert_eq!(pump.sent, vec![CAPTURE.to_vec(), vec![2, 5, 0, 0]]);
         assert_eq!(pump.held, CAPTURE);
         assert_eq!(report, CAPTURE);
-        assert_eq!(undo, Some(0x66));
+        assert_eq!(undo, (Some(0x66), None));
         assert_eq!(
             std::fs::read(dir.join("original.bin")).unwrap(),
             CAPTURE.to_vec()
+        );
+    }
+
+    #[test]
+    fn the_original_report_goes_back_byte_for_byte_after_two_changes() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = folder(root.path(), "12345-00000");
+        let live = Arc::new(());
+        let awake = Arc::downgrade(&live);
+        let mut pump = Pump::new(&CAPTURE);
+        for percent in [40, 20] {
+            let reviewed = pump.settings();
+            let after = Edit::FanPower { read: 1, percent }
+                .after(&reviewed, &dir)
+                .unwrap();
+            let (_, offered) = change(&mut pump, &dir, &reviewed, &after, &awake).unwrap();
+            let expected = if percent == 40 {
+                (Some(0xFF), None)
+            } else {
+                (Some(0x66), Some(0xFF))
+            };
+            assert_eq!(offered, expected);
+        }
+        assert_eq!(pump.held[0x1B], 0x33);
+
+        let mut elsewhere = pump.held.clone();
+        elsewhere[0x08] = 0x10;
+        let elsewhere = Settings::parse(&elsewhere).unwrap();
+        assert!(Edit::Original { read: 3 }.after(&elsewhere, &dir).is_err());
+
+        let current = pump.settings();
+        let back = Edit::Original { read: 3 }.after(&current, &dir).unwrap();
+        pump.sent.clear();
+        let (report, offered) = change(&mut pump, &dir, &current, &back, &awake).unwrap();
+        assert_eq!(pump.sent, vec![CAPTURE.to_vec(), vec![2, 5, 0, 0]]);
+        assert_eq!(report, CAPTURE);
+        assert_eq!(offered, (Some(0x33), None));
+        assert!(
+            Edit::Original { read: 4 }
+                .after(&pump.settings(), &dir)
+                .is_err()
         );
     }
 

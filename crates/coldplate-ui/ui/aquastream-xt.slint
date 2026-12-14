@@ -22,13 +22,10 @@ component XtFanPower inherits Panel {
     property <XtSetup> setup: App.xt-setup;
     title: @tr("Manual Fan Power");
 
-    if !App.can-change-xt-fan: Note {
-        text: @tr("Update the Coldplate service to change the fan power.");
-    }
-    if App.can-change-xt-fan && !root.setup.manual: Note {
+    if !root.setup.manual: Note {
         text: @tr("The saved fan mode is not manual, so Coldplate offers no change here. Coldplate does not switch the fan mode.");
     }
-    if App.can-change-xt-fan && root.setup.manual && !root.setup.review && !root.setup.saving: HorizontalLayout {
+    if root.setup.manual && !root.setup.review && !root.setup.saving: HorizontalLayout {
         spacing: 8px;
         Note { text: @tr("New manual power"); }
         NumberField {
@@ -43,6 +40,10 @@ component XtFanPower inherits Panel {
         }
         Note { text: @tr("0 to 100 %"); color: Theme.text-dim; }
         Rectangle { horizontal-stretch: 1; }
+        if root.setup.has-original: Button {
+            text: @tr("Review Original ({})", root.setup.original-text);
+            clicked => { App.review-xt-fan(3); }
+        }
         if root.setup.has-undo: Button {
             text: @tr("Review Undo ({})", root.setup.undo-text);
             clicked => { App.review-xt-fan(2); }
@@ -61,6 +62,7 @@ component XtFanPower inherits Panel {
     }
     if root.setup.review && !root.setup.saving: Note {
         text: root.setup.undoing ? @tr("Go back to the manual power before the last change, from {0} to {1}? Coldplate writes back the settings it kept.", root.setup.power-text, root.setup.after-text)
+            : root.setup.restoring ? @tr("Go back to the manual power from before Coldplate first wrote, from {0} to {1}? Coldplate writes back the settings it kept then.", root.setup.power-text, root.setup.after-text)
             : @tr("Change the fan's manual power from {0} to {1}? Only this byte changes. Coldplate keeps the current settings first.", root.setup.power-text, root.setup.after-text);
     }
     if root.setup.review && !root.setup.saving: Note {
@@ -68,8 +70,8 @@ component XtFanPower inherits Panel {
         text: @tr("The fan output could then run slower. Check what it drives first. Pump speed, pump mode, fan mode and all limits stay unchanged.");
     }
     if root.setup.review && !root.setup.saving: Note {
-        text: root.setup.hold-minimum ? @tr("Hold minimum is on: the fan keeps its minimum power.")
-            : @tr("Hold minimum is off: the fan can run below its minimum power.");
+        text: root.setup.hold-minimum ? @tr("Hold minimum bit: on (0x04). What it does in manual mode is not confirmed.")
+            : @tr("Hold minimum bit: off. What it does in manual mode is not confirmed.");
     }
     if root.setup.review && !root.setup.saving: HorizontalLayout {
         spacing: 8px;

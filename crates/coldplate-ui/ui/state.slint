@@ -664,11 +664,14 @@ export struct XtSetup {
     draft: int,
     review: bool,
     undoing: bool,
+    restoring: bool,
     after-text: string,
     saving: bool,
     saved: bool,
     has-undo: bool,
     undo-text: string,
+    has-original: bool,
+    original-text: string,
 }
 
 export struct D5Readings {
@@ -1079,7 +1082,6 @@ export global App {
     in property <bool> can-read-xt;
     in property <XtSetup> xt-setup;
     callback read-xt();
-    in property <bool> can-change-xt-fan;
     callback draft-xt-fan(int);
     callback review-xt-fan(int);
     callback save-xt-fan();

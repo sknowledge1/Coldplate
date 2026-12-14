@@ -2,7 +2,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use coldplate_proto::aquastream_xt::{Settings, fan_power_byte, undo_target};
+use coldplate_proto::aquastream_xt::{Settings, fan_power_byte, original_target, undo_target};
 use serde::{Deserialize, Serialize};
 
 use crate::i18n::tr;
@@ -12,12 +12,13 @@ use crate::i18n::tr;
 pub enum Edit {
     FanPower { read: u32, percent: u8 },
     Undo { read: u32 },
+    Original { read: u32 },
 }
 
 impl Edit {
     pub fn read(self) -> u32 {
         match self {
-            Self::FanPower { read, .. } | Self::Undo { read } => read,
+            Self::FanPower { read, .. } | Self::Undo { read } | Self::Original { read } => read,
         }
     }
 
@@ -29,6 +30,11 @@ impl Edit {
             Self::Undo { .. } => recall(dir, current).ok_or_else(|| {
                 tr(
                     "Coldplate has no earlier fan power to restore. The pump changed after the last change, or none was saved.",
+                )
+            }),
+            Self::Original { .. } => original(dir, current).ok_or_else(|| {
+                tr(
+                    "Coldplate has no original fan power to restore. Other settings changed since Coldplate first wrote, or nothing was kept.",
                 )
             }),
         }
@@ -43,6 +49,19 @@ pub fn recall(dir: &Path, current: &Settings) -> Option<Settings> {
     ["fan.pending", "fan.bin"]
         .into_iter()
         .find_map(|name| undo_target(&fs::read(dir.join(name)).ok()?, current))
+}
+
+pub fn original(dir: &Path, current: &Settings) -> Option<Settings> {
+    original_target(&fs::read(dir.join("original.bin")).ok()?, current)
+}
+
+pub fn offers(dir: &Path, current: &Settings) -> (Option<u8>, Option<u8>) {
+    let undo = recall(dir, current);
+    let original = original(dir, current).filter(|original| Some(original) != undo.as_ref());
+    (
+        undo.map(|before| before.fan_power_byte()),
+        original.map(|original| original.fan_power_byte()),
+    )
 }
 
 fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {

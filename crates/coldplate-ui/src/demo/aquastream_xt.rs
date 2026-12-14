@@ -1,7 +1,7 @@
 use coldplate_ipc::aquastream_xt::Edit;
 use coldplate_ipc::i18n::tr;
 use coldplate_ipc::{Event, hex};
-use coldplate_proto::aquastream_xt::{Settings, fan_power_byte, undo_target};
+use coldplate_proto::aquastream_xt::{Settings, fan_power_byte, original_target, undo_target};
 
 const SETTINGS: [u8; 52] = [
     0x06, 0x0a, 0x00, 0x04, 0x00, 0x02, 0x08, 0x08, 0x10, 0x27, 0x70, 0x05, 0x03, 0x00, 0x13, 0x04,
@@ -13,6 +13,7 @@ const SETTINGS: [u8; 52] = [
 pub(super) struct Pump {
     held: Settings,
     pair: Vec<u8>,
+    original: Vec<u8>,
     read: Option<u32>,
 }
 
@@ -21,12 +22,17 @@ impl Pump {
         Self {
             held: Settings::parse(&SETTINGS).expect("the demo report has a known length"),
             pair: Vec::new(),
+            original: Vec::new(),
             read: None,
         }
     }
 
     fn undo(&self) -> Option<Settings> {
         undo_target(&self.pair, &self.held)
+    }
+
+    fn original(&self) -> Option<Settings> {
+        original_target(&self.original, &self.held).filter(|o| Some(o) != self.undo().as_ref())
     }
 
     fn change(&mut self, edit: Edit) -> Result<(), String> {
@@ -45,7 +51,15 @@ impl Pump {
                     "Coldplate has no earlier fan power to restore. The pump changed after the last change, or none was saved.",
                 )
             })?,
+            Edit::Original { .. } => original_target(&self.original, current).ok_or_else(|| {
+                tr(
+                    "Coldplate has no original fan power to restore. Other settings changed since Coldplate first wrote, or nothing was kept.",
+                )
+            })?,
         };
+        if self.original.is_empty() {
+            self.original = current.report().to_vec();
+        }
         self.pair = [current.report(), after.report()].concat();
         self.held = after;
         Ok(())
@@ -69,16 +83,20 @@ impl Pump {
             self.read = Some(query);
             hex::encode(self.held.report())
         });
-        let undo = report
-            .is_ok()
-            .then(|| self.undo().map(|before| before.fan_power_byte()))
-            .flatten();
+        let offer = |found: Option<Settings>| {
+            found
+                .filter(|_| report.is_ok())
+                .map(|found| found.fan_power_byte())
+        };
+        let undo = offer(self.undo());
+        let original = offer(self.original());
         vec![
             Event::Done,
             Event::AquastreamXtSettings {
                 serial,
                 query,
                 undo,
+                original,
                 report,
             },
         ]

@@ -7,7 +7,7 @@ mod settings;
 
 pub use fan_power::{
     FAN_POWER_OFFSET, FanPowerError, SECONDARY_REPORT, fan_power_byte, fan_power_percent,
-    undo_target,
+    original_target, undo_target,
 };
 pub use settings::{
     Row, SETTINGS_REPORT_ID, SETTINGS_REPORT_LENS, SETTINGS_REQUEST_LEN, Section, Settings,

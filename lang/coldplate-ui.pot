@@ -2978,6 +2978,11 @@ msgstr ""
 msgid "Coldplate has no earlier fan power to restore. The pump changed after the last change, or none was saved."
 msgstr ""
 
+#: crates/coldplate-ipc/src/aquastream_xt.rs
+#: crates/coldplate-ui/src/demo/aquastream_xt.rs
+msgid "Coldplate has no original fan power to restore. Other settings changed since Coldplate first wrote, or nothing was kept."
+msgstr ""
+
 #: crates/coldplate-proto/src/octo/alarm.rs
 msgid "Coldplate has no reading from the OCTO now, so it counts every alarm that is switched on as raised."
 msgstr ""
@@ -6013,6 +6018,10 @@ msgstr ""
 msgid "Go back to the manual power before the last change, from {0} to {1}? Coldplate writes back the settings it kept."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquastream-xt.slint
+msgid "Go back to the manual power from before Coldplate first wrote, from {0} to {1}? Coldplate writes back the settings it kept then."
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Goes up to 1 and back down to 0 again and again, one round every T seconds. Runs while EN is above 0; otherwise, and while RES is above 0, it gives 0 and starts over."
 msgstr ""
@@ -6169,11 +6178,11 @@ msgid "Hold Minimum"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquastream-xt.slint
-msgid "Hold minimum is off: the fan can run below its minimum power."
+msgid "Hold minimum bit: off. What it does in manual mode is not confirmed."
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquastream-xt.slint
-msgid "Hold minimum is on: the fan keeps its minimum power."
+msgid "Hold minimum bit: on (0x04). What it does in manual mode is not confirmed."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
@@ -11112,6 +11121,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/leakshield.slint
 msgid "Review Feed"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquastream-xt.slint
+msgid "Review Original ({})"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
@@ -16378,10 +16391,6 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Update the Coldplate service to change the display of this high flow NEXT."
-msgstr ""
-
-#: crates/coldplate-ui/ui/aquastream-xt.slint
-msgid "Update the Coldplate service to change the fan power."
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint

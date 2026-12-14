@@ -300,19 +300,19 @@ impl SettingsReads {
             let Some(client) = read.client else {
                 return false;
             };
-            let (report, undo) = match result {
-                Ok((bytes, undo)) => match Settings::parse(&bytes) {
+            let (report, (undo, original)) = match result {
+                Ok((bytes, offers)) => match Settings::parse(&bytes) {
                     Ok(settings) => {
                         let report = hex::encode(settings.report());
                         reviews.insert(
                             (client, read.serial.clone()),
                             (read.query, settings, read.found.clone()),
                         );
-                        (Ok(report), undo)
+                        (Ok(report), offers)
                     }
-                    Err(error) => (Err(error.to_string()), None),
+                    Err(error) => (Err(error.to_string()), (None, None)),
                 },
-                Err(failure) => (Err(failure.message()), None),
+                Err(failure) => (Err(failure.message()), (None, None)),
             };
             done.push((
                 client,
@@ -320,6 +320,7 @@ impl SettingsReads {
                     serial: read.serial.clone(),
                     query: read.query,
                     undo,
+                    original,
                     report,
                 },
             ));

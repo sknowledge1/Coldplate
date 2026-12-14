@@ -438,7 +438,6 @@ pub enum Request {
 }
 
 pub const PROTOCOL: u32 = 56;
-pub const AQUASTREAM_XT_FAN_POWER_SINCE: u32 = 56;
 pub const AQUASTREAM_XT_SETTINGS_SINCE: u32 = 56;
 pub const FARBWERK_360_RETURN_SINCE: u32 = 55;
 pub const CHANGED_NOTICE_SINCE: u32 = 54;
@@ -615,6 +614,8 @@ pub enum Event {
         query: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         undo: Option<u8>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        original: Option<u8>,
         report: Result<String, String>,
     },
     Farbwerk360Settings {

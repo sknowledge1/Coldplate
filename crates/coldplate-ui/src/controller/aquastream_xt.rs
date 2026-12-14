@@ -11,6 +11,7 @@ use crate::{App, DeviceReading, DeviceView, OtherDevice, XtSetup};
 enum Change {
     Power(u8),
     Undo,
+    Original,
 }
 
 #[derive(Default)]
@@ -19,6 +20,7 @@ pub(super) struct State {
     query: u32,
     read: Option<(Settings, String)>,
     undo: Option<u8>,
+    original: Option<u8>,
     draft: Option<u8>,
     review: Option<Change>,
     saving: bool,
@@ -83,6 +85,7 @@ impl Controller {
 
     fn forget_xt_change(&mut self) {
         self.xt.undo = None;
+        self.xt.original = None;
         self.xt.draft = None;
         self.xt.review = None;
         self.xt.saving = false;
@@ -103,6 +106,7 @@ impl Controller {
         self.xt.review = match kind {
             1 => self.xt.draft.or(current).map(Change::Power),
             2 if self.xt.undo.is_some() => Some(Change::Undo),
+            3 if self.xt.original.is_some() => Some(Change::Original),
             _ => None,
         };
         self.xt.saved = false;
@@ -117,6 +121,7 @@ impl Controller {
         let edit = match change {
             Change::Power(percent) => Edit::FanPower { read, percent },
             Change::Undo => Edit::Undo { read },
+            Change::Original => Edit::Original { read },
         };
         self.xt.query = self.xt.query.wrapping_add(1);
         let query = self.xt.query;
@@ -137,7 +142,7 @@ impl Controller {
         serial: &str,
         query: u32,
         report: Result<String, String>,
-        undo: Option<u8>,
+        (undo, original): (Option<u8>, Option<u8>),
     ) {
         if self.xt.serial.as_deref() != Some(serial) || self.xt.query != query {
             return;
@@ -153,6 +158,7 @@ impl Controller {
                 self.xt.read = Some((settings, time));
                 self.forget_xt_change();
                 self.xt.undo = undo;
+                self.xt.original = original;
                 self.xt.saved = saving;
                 self.show_xt();
             }
@@ -198,6 +204,7 @@ impl Controller {
         let after = match self.xt.review {
             Some(Change::Power(percent)) => fan_power_byte(percent).ok(),
             Some(Change::Undo) => self.xt.undo,
+            Some(Change::Original) => self.xt.original,
             None => None,
         };
         window.global::<App>().set_xt_setup(XtSetup {
@@ -214,11 +221,14 @@ impl Controller {
             draft: i32::from(draft),
             review: after.is_some(),
             undoing: self.xt.review == Some(Change::Undo),
+            restoring: self.xt.review == Some(Change::Original),
             after_text: after.map(power).unwrap_or_default().into(),
             saving: self.xt.saving,
             saved: self.xt.saved,
             has_undo: self.xt.undo.is_some(),
             undo_text: self.xt.undo.map(power).unwrap_or_default().into(),
+            has_original: self.xt.original.is_some(),
+            original_text: self.xt.original.map(power).unwrap_or_default().into(),
             ..Default::default()
         });
     }

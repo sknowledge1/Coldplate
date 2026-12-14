@@ -96,6 +96,12 @@ pub fn undo_target(pair: &[u8], current: &Settings) -> Option<Settings> {
     .then_some(before)
 }
 
+pub fn original_target(original: &[u8], current: &Settings) -> Option<Settings> {
+    let original = Settings::parse(original).ok()?;
+    (original != *current && original.fan_manual() && original.only_fan_power_differs(current))
+        .then_some(original)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

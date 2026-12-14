@@ -1128,7 +1128,6 @@ impl Controller {
             window.global::<App>().set_can_edit_d5_fan(false);
             window.global::<App>().set_can_light_d5(false);
             window.global::<App>().set_can_read_xt(false);
-            window.global::<App>().set_can_change_xt_fan(false);
             window.global::<App>().set_can_feed_leak(false);
             window.global::<App>().set_can_feed_quadro(false);
             window.global::<App>().set_can_light_quadro(false);
@@ -1292,8 +1291,9 @@ impl Controller {
                 serial,
                 query,
                 undo,
+                original,
                 report,
-            } => self.xt_answer(&serial, query, report, undo),
+            } => self.xt_answer(&serial, query, report, (undo, original)),
             Event::Farbwerk360Settings {
                 serial,
                 query,
@@ -1467,9 +1467,6 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_read_xt(protocol >= coldplate_ipc::AQUASTREAM_XT_SETTINGS_SINCE);
-                    window.global::<App>().set_can_change_xt_fan(
-                        protocol >= coldplate_ipc::AQUASTREAM_XT_FAN_POWER_SINCE,
-                    );
                     window
                         .global::<App>()
                         .set_can_light_quadro(protocol >= coldplate_ipc::QUADRO_RGBPX_SINCE);
