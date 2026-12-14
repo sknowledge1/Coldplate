@@ -155,7 +155,7 @@ impl<'a> Review<'a> {
             )
         });
         let sensitive = before.standby_affects_alarms(after);
-        if sensitive {
+        let reviewed = if sensitive {
             standby_review(before, after, &self.status, force)?;
             if !force {
                 return Err(
@@ -163,19 +163,21 @@ impl<'a> Review<'a> {
                         .into(),
                 );
             }
+            alarms_firing_at_once(before, after, &self.status)
         } else {
-            check_risks(device, before, after, force)?;
-        }
+            check_risks(device, before, after, force)?
+        };
         print(UNTESTED)?;
         before_write_notice(device.path(), DriverPwm::Apart)?;
         keep_before_write(keep, "highflow", device.path(), before.as_report(), false)?;
         if verify {
             let live = self.verify(device, before, None)?;
-            if sensitive
-                && alarms_firing_at_once(before, after, &live)
-                    != alarms_firing_at_once(before, after, &self.status)
-            {
+            let risks = alarms_firing_at_once(before, after, &live);
+            if !risks.is_empty() && risks != reviewed {
                 print_readings(before, after, &live)?;
+                if !force {
+                    return Err("nothing written. Add --force to write it anyway".into());
+                }
             }
         }
         device.write_settings(after)?;

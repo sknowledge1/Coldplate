@@ -6,15 +6,15 @@ mod volume;
 
 use std::collections::HashSet;
 
-use coldplate_proto::highflow::{Alarm, Problem, Setting, Settings, USB_SPEC_LIMIT};
+use coldplate_proto::highflow::{Problem, Setting, Settings, USB_SPEC_LIMIT};
 use serde::{Deserialize, Serialize};
 
 use crate::i18n::tr;
 use crate::{SettingChange, hex};
 
 pub use alarms::{
-    AlarmReview, AlarmSample, alarm_name, alarm_review, check_alarms, check_limits, check_status,
-    samples,
+    AlarmReview, AlarmSample, alarm_name, alarm_review, check_alarms, check_flow_calibration,
+    check_limits, check_status, samples,
 };
 pub use volume::{ResetVolume, Volume};
 
@@ -312,30 +312,13 @@ pub fn apply(before: &Settings, changes: &[SettingChange]) -> Result<Settings, S
     Ok(after)
 }
 
-pub fn check_flow_calibration(before: &Settings, after: &Settings) -> Result<(), String> {
-    if after.get(Setting::Alarm(Alarm::Flow)) != 0
-        && before.differences(after).iter().any(|d| {
-            matches!(
-                d.setting,
-                Setting::Coolant
-                    | Setting::Connector
-                    | Setting::CalibrationRate(_)
-                    | Setting::CalibrationCorrection(_)
-            )
-        })
-    {
-        return Err(tr(
-            "The flow alarm is on. Coldplate cannot predict the flow after calibration or whether the alarm would trip.",
-        ));
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use coldplate_proto::checksum::seal_report;
-    use coldplate_proto::highflow::{LedController, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
+    use coldplate_proto::highflow::{
+        Alarm, CalibrationPoint, LedController, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
+    };
     use coldplate_proto::octo::{Effect, LED_RECORD_LEN, LedRecord};
 
     fn original() -> Settings {
@@ -1237,20 +1220,28 @@ mod tests {
     }
 
     #[test]
-    fn a_settings_write_cannot_enable_the_flow_alarm_and_recalibrate_together() {
+    fn flow_calibration_and_its_restore_need_the_alarm_off_in_both_reports() {
         let before = original();
         let mut alarm = before.clone();
         alarm.set(Setting::Alarm(Alarm::Flow), 1).unwrap();
         assert!(check_flow_calibration(&before, &alarm).is_ok());
-        for edit in [
-            change("flow.connector", 1),
-            change("flow.coolant", 1),
-            change("flow.point10.rate", 2200),
-            change("flow.point1.correction", -10),
-        ] {
-            let mut changed = apply(&before, &[edit]).unwrap();
+        let points = CalibrationPoint::all().flat_map(|point| {
+            [
+                Setting::CalibrationRate(point),
+                Setting::CalibrationCorrection(point),
+            ]
+        });
+        for field in [Setting::Coolant, Setting::Connector]
+            .into_iter()
+            .chain(points)
+        {
+            let mut changed = before.clone();
+            changed.set(field, before.get(field) + 1).unwrap();
+            assert!(check_flow_calibration(&before, &changed).is_ok());
+            assert!(check_flow_calibration(&changed, &before).is_ok());
+            assert!(check_flow_calibration(&alarm, &changed).is_err());
+            assert!(check_flow_calibration(&changed, &alarm).is_err());
             changed.set(Setting::Alarm(Alarm::Flow), 1).unwrap();
-            assert!(check_flow_calibration(&before, &changed).is_err());
             assert!(check_flow_calibration(&alarm, &changed).is_err());
         }
     }

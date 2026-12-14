@@ -15,7 +15,7 @@ use coldplate_device::highflow::{HighFlow, SAVE_DELAY};
 use coldplate_i18n::{tr, trf};
 use coldplate_ipc::highflow::{UsbLimits, Volume, check_flow_calibration};
 use coldplate_proto::highflow::{
-    Alarms, Difference, NameSlot, Names, Setting, Settings, Status, USB_SPEC_LIMIT,
+    AlarmRisk, Alarms, Difference, NameSlot, Names, Setting, Settings, Status, USB_SPEC_LIMIT,
     alarms_firing_at_once,
 };
 use coldplate_proto::versions;
@@ -448,7 +448,8 @@ fn check_risks(
     before: &Settings,
     after: &Settings,
     force: bool,
-) -> CommandResult {
+) -> Result<Vec<AlarmRisk>, Box<dyn Error>> {
+    let mut readings = Vec::new();
     let mut warnings: Vec<String> = before
         .risks(after)
         .iter()
@@ -456,11 +457,10 @@ fn check_risks(
         .collect();
     if !alarms_firing_at_once(before, after, &Status::default()).is_empty() {
         match device.read_status(STATUS_TIMEOUT) {
-            Ok(status) => warnings.extend(
-                alarms_firing_at_once(before, after, &status)
-                    .iter()
-                    .map(ToString::to_string),
-            ),
+            Ok(status) => {
+                readings = alarms_firing_at_once(before, after, &status);
+                warnings.extend(readings.iter().map(ToString::to_string));
+            }
             Err(error) => warnings.push(format!(
                 "An alarm is switched on or its limit moved, but the readings it would see \
                  are unknown: {error}."
@@ -468,7 +468,7 @@ fn check_risks(
         }
     }
     if warnings.is_empty() {
-        return Ok(());
+        return Ok(readings);
     }
     let mut text = String::new();
     for warning in &warnings {
@@ -479,7 +479,8 @@ fn check_risks(
         return Err("nothing written. Add --force to write it anyway".into());
     }
     text.push_str("--force is given, so it is written anyway.\n");
-    print(&text)
+    print(&text)?;
+    Ok(readings)
 }
 
 fn finish_write(device: &mut HighFlow, save: bool) -> CommandResult {

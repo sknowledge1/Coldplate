@@ -2012,6 +2012,11 @@ msgstr ""
 msgid "Change the coolant offset from {0} to {1}? Coldplate will back up the settings first."
 msgstr ""
 
+#. coldplatectl highflow set or a raw restore changes the flow alarm switch and the calibration together
+#: crates/coldplate-ipc/src/highflow/alarms.rs
+msgid "Change the flow alarm separately. It must be off before and after calibrating the flow."
+msgstr ""
+
 #. a screen reader's name for the button "Change…" beside a chosen value; {} is the setting
 #: crates/coldplate-ui/ui/props.slint
 msgid "Change {}"
@@ -13350,7 +13355,7 @@ msgstr ""
 msgid "The first rule in the list whose conditions all hold decides which profile is loaded; when none does, the choice above decides. A green dot marks a rule that holds now, a red one a rule that does not, and no dot a rule that was not looked at."
 msgstr ""
 
-#: crates/coldplate-ipc/src/highflow.rs
+#: crates/coldplate-ipc/src/highflow/alarms.rs
 msgid "The flow alarm is on. Coldplate cannot predict the flow after calibration or whether the alarm would trip."
 msgstr ""
 
