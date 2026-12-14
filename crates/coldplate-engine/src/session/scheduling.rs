@@ -23,14 +23,7 @@ impl Session {
         port: Option<&mut dyn Port>,
         now: Instant,
     ) -> Outcome {
-        let ids = crate::hotkeys::ids(&self.config.play.hotkeys);
-        let Some(position) = ids.iter().position(|id| id == hotkey).or_else(|| {
-            self.config
-                .play
-                .hotkeys
-                .iter()
-                .position(|known| known.name == hotkey)
-        }) else {
+        let Some(position) = crate::hotkeys::answering(&self.config.play.hotkeys, hotkey) else {
             return Outcome::failed(trf("There is no hotkey {0}.", &[&in_quotes(hotkey)]));
         };
         if !self.running().hotkeys {

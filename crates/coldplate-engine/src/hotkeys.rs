@@ -70,6 +70,13 @@ pub fn ids(hotkeys: &[Hotkey]) -> Vec<String> {
         .collect()
 }
 
+pub(crate) fn answering(hotkeys: &[Hotkey], text: &str) -> Option<usize> {
+    ids(hotkeys)
+        .iter()
+        .position(|id| id == text)
+        .or_else(|| hotkeys.iter().position(|hotkey| hotkey.name == text))
+}
+
 fn new_id(taken: &mut HashSet<String>) -> String {
     loop {
         let id = format!("hotkey-{:016x}", crate::net::random_number());
