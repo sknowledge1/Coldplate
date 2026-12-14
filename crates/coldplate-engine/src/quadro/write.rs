@@ -180,6 +180,13 @@ pub(super) fn run(
     apply(&mut port, &before, after)
 }
 
+#[cfg(clippy)]
+const _: fn() = || {
+    use crate::refused_writes::refused;
+    refused!(<dyn crate::quadro::write::Port>::write_and_check);
+    refused!(<dyn crate::quadro::write::Port>::save);
+};
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -396,34 +403,5 @@ mod tests {
                 assert_eq!(port.kept, Some(before));
             }
         }
-    }
-
-    #[test]
-    fn clippy_refuses_each_listed_write_of_the_quadro_port() {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "names a listed write, so an entry that names nothing fails"
-        )]
-        let _ = <dyn Port>::write_and_check;
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "names a listed write, so an entry that names nothing fails"
-        )]
-        let _ = <dyn Port>::save;
-        let config: toml::Table = include_str!("../../../../clippy.toml").parse().unwrap();
-        let listed: Vec<&str> = config["disallowed-methods"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|entry| entry["path"].as_str().unwrap())
-            .filter(|path| path.starts_with("coldplate_engine::quadro::write::"))
-            .collect();
-        assert_eq!(
-            listed,
-            [
-                "coldplate_engine::quadro::write::Port::write_and_check",
-                "coldplate_engine::quadro::write::Port::save",
-            ]
-        );
     }
 }

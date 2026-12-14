@@ -194,6 +194,17 @@ jobs:
       - run: python3 tools/lint-comments.py --self-test
       - run: python3 tools/lint-comments.py
 
+  writes:
+    name: Write list
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 tools/lint-writes.py --self-test
+      - run: python3 tools/lint-writes.py
+
   docs:
     name: Docs
     needs: changes
@@ -263,7 +274,7 @@ jobs:
 
   check:
     name: Check
-    needs: [changes, fmt, build, texts, deny, comments, docs, sizes, packaging, workflows]
+    needs: [changes, fmt, build, texts, deny, comments, writes, docs, sizes, packaging, workflows]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

@@ -149,6 +149,16 @@ def plan(files):
     elif checked := commented(files):
         commands.append(["python3", "tools/lint-comments.py", *checked])
 
+    if "tools/lint-writes.py" in files:
+        commands.append(["python3", "tools/lint-writes.py", "--self-test"])
+    if any(
+        Path(file).name in {"clippy.toml", ".clippy.toml", "Cargo.toml"}
+        or file.endswith(".rs")
+        or file.startswith((".github/", ".cargo/", "tools/"))
+        for file in files
+    ):
+        commands.append(["python3", "tools/lint-writes.py"])
+
     if "tools/lint-size.py" in files:
         commands.append(["python3", "tools/lint-size.py", "--self-test"])
         commands.append(["python3", "tools/lint-size.py"])
@@ -204,7 +214,9 @@ def main():
             "a file a crate builds in from packaging/ or assets/ as that crate, and Cargo.toml, Cargo.lock "
             "or clippy.toml bring every crate. fuzz/ and the code it reads bring the lints of the fuzz "
             "targets. A changed file that tools/lint-comments.py or tools/lint-size.py reads brings that "
-            "lint. Cargo runs in the coldplate-dev container (tools/dev). Needs Python 3.11 and git."
+            "lint. A Rust file, a Cargo.toml, a clippy.toml, or a file in .github/, .cargo/ or tools/ "
+            "brings tools/lint-writes.py. Cargo runs in the coldplate-dev container (tools/dev). Needs "
+            "Python 3.11 and git."
         ),
     )
     parser.add_argument("ref", nargs="?", help="compare with the merge base with this; origin/main if left out")

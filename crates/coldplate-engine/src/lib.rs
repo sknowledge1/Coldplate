@@ -39,7 +39,7 @@ pub mod poweradjust3;
 pub mod profiles;
 pub mod quadro;
 pub mod readings;
-#[cfg(test)]
+#[cfg(clippy)]
 mod refused_writes;
 mod reviews;
 pub mod server;

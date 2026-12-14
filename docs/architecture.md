@@ -84,8 +84,9 @@ per handle. Status and bulk transfers have separate timing.
 These delays follow the kernel driver, acm-quadro and rgb-studio.
 See the [device notes](devices/adding-a-device.md) for evidence and limits.
 
-In the service and `coldplatectl`, Clippy refuses each listed write outside
-places marked `#[expect]`; `clippy.toml` is the list.
+In the service and `coldplatectl`, Clippy refuses each write in
+`clippy.toml` outside places marked `#[expect]`. A `refused!` reference
+names each listed write once; `tools/lint-writes.py` keeps the two in step.
 
 ### OCTO edits, profiles and backups
 

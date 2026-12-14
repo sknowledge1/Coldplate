@@ -15,6 +15,9 @@ use crate::{
     warn_octo_if_aquaero_present,
 };
 
+#[cfg(clippy)]
+mod refused_writes;
+
 type Channels = [Override; OVERRIDE_CHANNELS];
 
 #[derive(clap::Args)]
@@ -391,9 +394,6 @@ fn readings(status: &Status, second: u32, changed: &[Fan]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
-    use std::path::Path;
-
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::octo::{FanMode, NameSlot, override_packet};
 
@@ -723,73 +723,5 @@ mod tests {
             queued.starts += 1;
             p.queued = Some(queued);
         });
-    }
-
-    macro_rules! refused {
-        (fn $($write:path $(as $shape:ty)?),+) => {
-            [$({
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "names a listed write, so an entry that names nothing fails"
-                )]
-                let _ = $write $(as $shape)?;
-                stringify!($write)
-            }),+]
-        };
-        ($($owner:ty => $($write:ident),+;)+) => {
-            [$($({
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "names a listed write, so an entry that names nothing fails"
-                )]
-                let _ = <$owner>::$write;
-                concat!(stringify!($owner), "::", stringify!($write))
-            }),+),+]
-        };
-    }
-
-    #[test]
-    fn clippy_refuses_each_listed_write_of_the_cli() {
-        let named: BTreeSet<String> = refused! {
-            crate::octo::OctoGuard => save;
-            dyn crate::overrides::Port => send;
-        }
-        .into_iter()
-        .chain(refused!(fn
-            crate::octo::finish_write,
-            crate::overrides::restore as fn(&mut crate::overrides::Direct, &_, &_) -> _,
-            crate::quadro::finish_write,
-            crate::quadro::write_checked
-        ))
-        .map(|path| {
-            path.replace("dyn ", "")
-                .replace("crate::", "coldplatectl::")
-        })
-        .collect();
-        let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let shadowing = crate_dir
-            .ancestors()
-            .take(2)
-            .flat_map(|dir| [dir.join("clippy.toml"), dir.join(".clippy.toml")])
-            .chain(
-                crate_dir
-                    .ancestors()
-                    .nth(2)
-                    .map(|root| root.join(".clippy.toml")),
-            )
-            .find(|file| file.exists());
-        assert_eq!(shadowing, None);
-        let config: toml::Table = include_str!("../../../clippy.toml").parse().unwrap();
-        let listed: BTreeSet<String> = config["disallowed-methods"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|entry| entry["path"].as_str().unwrap().to_owned())
-            .filter(|path| path.starts_with("coldplatectl::"))
-            .collect();
-        assert_eq!(
-            named.symmetric_difference(&listed).collect::<Vec<_>>(),
-            Vec::<&String>::new()
-        );
     }
 }
