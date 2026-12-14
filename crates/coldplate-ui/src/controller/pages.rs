@@ -2983,8 +2983,10 @@ impl Controller {
         };
         let pages = window.global::<Pages>();
         let current = self.current_page();
+        let elements = &self.pages.pages[current].elements;
+        pages.set_right_edge(elements.iter().map(|e| e.x + e.w).fold(0.0, f32::max));
         let lead = self.pages.selection.last().copied();
-        let element = lead.and_then(|index| self.pages.pages[current].elements.get(index));
+        let element = lead.and_then(|index| elements.get(index));
         pages.set_selected(lead.map_or(-1, |index| index as i32));
         pages.set_selected_count(self.pages.selection.len() as i32);
         let Some(element) = element else {

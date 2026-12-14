@@ -1004,6 +1004,7 @@ export component AppWindow inherits Window {
                 if root.page == Page.overview: OverviewPage {
                     bench: root.bench;
                     phase: root.phase;
+                    desktop-mode: root.desktop-mode;
                     shown-on-desktop: !root.desktop-mode && Pages.desktop-page == Pages.current;
                 }
                 if root.page == Page.quick-view: QuickViewPage { }

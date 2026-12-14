@@ -103,11 +103,18 @@ component KindTile inherits Rectangle {
 export component OverviewPage inherits Rectangle {
     in property <int> bench;
     in property <float> phase;
+    in property <bool> desktop-mode;
     in property <bool> shown-on-desktop;
 
     property <float> swing: (1 - Math.cos(root.phase * 360deg)) / 2;
     property <bool> arranging: Pages.editing && !root.shown-on-desktop;
     property <length> panel-width: root.arranging ? 400px : 0px;
+    property <bool> show-scrollbar: !root.desktop-mode && !root.shown-on-desktop && canvas.content-width > canvas.width;
+    property <int> page-index: Pages.current;
+    changed page-index => {
+        canvas.content-x = 0px;
+        canvas.content-y = 0px;
+    }
     property <bool> menu-open;
     property <bool> menu-on-element;
     property <bool> menu-by-keys;
@@ -189,10 +196,12 @@ export component OverviewPage inherits Rectangle {
 
     canvas := Flickable {
         x: 0px;
+        y: 0px;
         width: parent.width - root.panel-width;
+        height: parent.height - (root.show-scrollbar ? 16px : 0px);
         visible: !root.shown-on-desktop;
         interactive: false;
-        content-width: Math.max(self.width, 3400px);
+        content-width: Math.max(self.width, Pages.right-edge, root.arranging ? 3400px : 0px);
         content-height: Math.max(self.height, 2200px);
 
         page-touch := TouchArea {
@@ -438,6 +447,79 @@ export component OverviewPage inherits Rectangle {
             background: Card.selection.transparentize(0.8);
             border-width: 1px;
             border-color: Card.accent-line;
+        }
+    }
+
+    if root.show-scrollbar: bar := Rectangle {
+        x: 0px;
+        y: canvas.height;
+        width: canvas.width;
+        height: parent.height - canvas.height;
+        background: Card.field;
+        property <length> extent: canvas.content-width - canvas.width;
+        property <length> travel: self.width - thumb.width;
+        property <length> step: 40px;
+        function scroll-to(offset: length) {
+            canvas.content-x = -clamp(offset, 0px, bar.extent);
+        }
+
+        accessible-role: slider;
+        accessible-label: @tr("Scroll horizontally");
+        accessible-value: round(-canvas.content-x / 1px);
+        accessible-value-minimum: 0;
+        accessible-value-maximum: bar.extent / 1px;
+        accessible-value-step: bar.step / 1px;
+        accessible-action-increment => {
+            bar.scroll-to(-canvas.content-x + bar.step);
+        }
+        accessible-action-decrement => {
+            bar.scroll-to(-canvas.content-x - bar.step);
+        }
+
+        thumb := Rectangle {
+            x: -canvas.content-x / max(1px, bar.extent) * bar.travel;
+            width: max(24px, bar.width / canvas.content-width * bar.width);
+            height: 10px;
+            border-radius: 5px;
+            background: touch.dragging || touch.has-hover || scroll-keys.keyboard ? Card.handle-hover : Card.track;
+        }
+
+        touch := TouchArea {
+            property <bool> dragging;
+            property <length> start;
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                    scroll-keys.focus();
+                    self.start = -canvas.content-x;
+                    self.dragging = self.mouse-x >= thumb.x && self.mouse-x <= thumb.x + thumb.width;
+                    if !self.dragging {
+                        bar.scroll-to(self.start + (self.mouse-x < thumb.x ? -bar.width : bar.width));
+                    }
+                } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                    self.dragging = false;
+                }
+            }
+            moved => {
+                if self.pressed && self.dragging {
+                    bar.scroll-to(self.start + (self.mouse-x - self.pressed-x) / max(1px, bar.travel) * bar.extent);
+                }
+            }
+        }
+
+        scroll-keys := KeyFocus {
+            arrows: true;
+            ends: true;
+            on-card: true;
+            ring-gap: -2px;
+            step(by) => {
+                bar.scroll-to(-canvas.content-x + by * bar.step);
+            }
+            page(by) => {
+                bar.scroll-to(-canvas.content-x - by * bar.width);
+            }
+            end(last) => {
+                bar.scroll-to(last ? bar.extent : 0px);
+            }
         }
     }
 

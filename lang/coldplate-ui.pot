@@ -11857,6 +11857,10 @@ msgstr ""
 msgid "Screenshots are saved in"
 msgstr ""
 
+#: crates/coldplate-ui/ui/overview-page.slint
+msgid "Scroll horizontally"
+msgstr ""
+
 #. a screen reader's name for the field that filters the list of values
 #: crates/coldplate-ui/ui/value-tree.slint
 msgid "Search"
