@@ -3,7 +3,7 @@ use std::path::Path;
 use coldplate_proto::d5next::{Channel, Mode, Settings};
 use serde::{Deserialize, Serialize};
 
-use super::{FIRST_RUNNING, Lighting, Snapshot, fan_changes};
+use super::{FIRST_RUNNING, Lighting, Snapshot, fan_changes, pump_changes};
 use crate::i18n::{tr, trf};
 use crate::{folders, hex};
 
@@ -35,6 +35,7 @@ pub struct Backup {
 pub enum Page {
     Sensors,
     Fan,
+    Pump,
     Rgbpx,
 }
 
@@ -118,20 +119,33 @@ impl Backup {
                 }
                 (state.calibrated(offset)?, 1)
             }
-            Page::Fan => {
-                let changes = fan_changes(&current, &self.settings);
+            Page::Fan | Page::Pump => {
+                let (channel, changes) = if page == Page::Fan {
+                    (Channel::Fan, fan_changes(&current, &self.settings))
+                } else {
+                    (Channel::Pump, pump_changes(&current, &self.settings))
+                };
                 if changes.is_empty() {
                     return Ok(None);
                 }
-                let saved = self.settings.control(Channel::Fan);
+                let saved = self.settings.control(channel);
                 if saved.mode != Mode::PowerPreset
-                    && saved.source != current.control(Channel::Fan).source
+                    && saved.source != current.control(channel).source
                 {
-                    return Err(tr(
-                        "The backup uses a different fan temperature source. Check the fan settings on this pump.",
-                    ));
+                    return Err(match channel {
+                        Channel::Fan => tr(
+                            "The backup uses a different fan temperature source. Check the fan settings on this pump.",
+                        ),
+                        Channel::Pump => tr(
+                            "The backup uses a different pump temperature source. Check the pump settings.",
+                        ),
+                    });
                 }
-                (state.fan(&changes)?, changes.len())
+                let after = match channel {
+                    Channel::Fan => state.fan(&changes)?,
+                    Channel::Pump => state.pump(&changes)?,
+                };
+                (after, changes.len())
             }
             Page::Rgbpx => {
                 let before = Lighting::from(&current);
@@ -153,6 +167,7 @@ impl Backup {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::d5next::{Edit, PumpEdit};
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::d5next::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Status};
 
@@ -172,6 +187,7 @@ mod tests {
         bytes[0] = SETTINGS_REPORT_ID;
         bytes[0x32..0x34].copy_from_slice(&10000_u16.to_be_bytes());
         bytes[0x42..0x44].copy_from_slice(&6000_u16.to_be_bytes());
+        bytes[0x3b..0x3d].copy_from_slice(&10000_u16.to_be_bytes());
         bytes[0x297] = 1;
         bytes[0xef] = 0x81;
         seal_report(&mut bytes);
@@ -180,26 +196,61 @@ mod tests {
         let mut saved = bytes;
         saved[0x2d..0x2f].copy_from_slice(&(-50_i16).to_be_bytes());
         saved[0x42..0x44].copy_from_slice(&5000_u16.to_be_bytes());
+        saved[0x39..0x3b].copy_from_slice(&2500_u16.to_be_bytes());
         saved[0xed] = 126;
         saved[0xef] = 2;
-        for i in [0x2f, 0x45, 0x96, 0x297 + 1, 0x320, 0x324, 0x325, 0x326] {
+        for i in [
+            0x2f,
+            0x38,
+            0x45,
+            0x96,
+            0x9a,
+            0x297 + 1,
+            0x320,
+            0x324,
+            0x325,
+            0x326,
+        ] {
             saved[i] ^= 1;
         }
         seal_report(&mut saved);
         let settings = Settings::from_report(&saved).unwrap();
         let file = target.open(&target.backup(&settings).unwrap()).unwrap();
-        for (page, offsets) in [
-            (Page::Sensors, [0x2d, 0x2e]),
-            (Page::Fan, [0x42, 0x43]),
-            (Page::Rgbpx, [0xed, 0xef]),
+        let mut pump = saved;
+        pump[0x9a] = bytes[0x9a];
+        seal_report(&mut pump);
+        let pump = target
+            .open(
+                &target
+                    .backup(&Settings::from_report(&pump).unwrap())
+                    .unwrap(),
+            )
+            .unwrap();
+        assert!(file.preview(&state, Page::Pump).is_err());
+        for (page, offsets, file) in [
+            (Page::Sensors, &[0x2d, 0x2e][..], &file),
+            (Page::Fan, &[0x42, 0x43], &file),
+            (Page::Pump, &[0x39, 0x3a, 0x96], &pump),
+            (Page::Rgbpx, &[0xed, 0xef], &file),
         ] {
             let change = file.preview(&state, page).unwrap().unwrap();
             let mut expected = bytes;
-            for i in offsets {
+            for &i in offsets {
                 expected[i] = if i == 0xef { bytes[i] | 2 } else { saved[i] };
             }
             seal_report(&mut expected);
             assert_eq!(change.settings.as_report(), expected);
+            if page == Page::Pump {
+                let edit = |confirm_pump| {
+                    Edit::Pump(PumpEdit {
+                        read: 1,
+                        changes: pump_changes(&current, &change.settings),
+                        confirm_pump,
+                    })
+                };
+                assert!(edit(false).apply(&state).is_err());
+                assert_eq!(edit(true).apply(&state).unwrap(), change.settings);
+            }
             let written = Snapshot::new(&status, &change.settings);
             assert!(file.preview(&written, page).unwrap().is_none());
             let undo = target.open(&target.backup(&current).unwrap()).unwrap();
