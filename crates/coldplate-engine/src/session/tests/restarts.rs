@@ -850,6 +850,11 @@ fn a_clock_refusal_keeps_both_reports_until_the_restart_can_be_checked() {
         sample_report(&mut f, 1, &before_restart());
         sample_report(&mut f, 2, &later(&before_restart(), 1, None));
         let before = f.port.settings.clone();
+        f.port.refuse_reads = true;
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+            .unwrap();
+        f.port.refuse_reads = false;
         f.port.settings = older;
         f.port.refuse_reads = !names;
         f.port.refuse_names = names;

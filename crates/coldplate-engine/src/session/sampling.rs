@@ -85,7 +85,7 @@ impl Session {
 
     fn hear_status(&mut self, raw: &[u8]) -> Result<bool, DeviceError> {
         let look = versions::look(raw, STATUS_REPORT_ID, FIRMWARE_OFFSET, STATUS_REPORT_LEN);
-        match self.listening.hear(look) {
+        match self.listening.firmware.hear(look) {
             Some(Err(not)) => Err(DeviceError::NotRunning(not)),
             None => Ok(look == Look::NotAStatus),
             Some(Ok(_)) => Ok(true),

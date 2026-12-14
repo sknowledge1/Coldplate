@@ -96,6 +96,30 @@ pub trait Port {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Readback {
+    Status,
+    Save,
+}
+
+#[derive(Default)]
+struct OctoChecks {
+    firmware: Listening,
+    reports: Option<Readback>,
+}
+
+impl OctoChecks {
+    fn pending(&self) -> bool {
+        self.firmware.pending() || self.reports.is_some()
+    }
+
+    fn reports_checked(&mut self, changed: &mut Option<Instant>) {
+        if self.reports.take().is_some() {
+            *changed = Some(Instant::now());
+        }
+    }
+}
+
 struct Device {
     info: DeviceInfo,
     settings: Settings,
@@ -104,7 +128,6 @@ struct Device {
     written: VecDeque<u16>,
     told: Option<Vec<PumpFloor>>,
     save_at: Option<saves::Due>,
-    reports_pending: bool,
     save_held: bool,
     held_by_change: Option<Names>,
     kept: PathBuf,
@@ -170,7 +193,7 @@ pub struct Session {
     octo_clients: HashMap<u64, OctoBinding>,
     device_problem: Option<(String, ProblemKind)>,
     problems_noted: HashSet<(PathBuf, std::mem::Discriminant<ProblemKind>)>,
-    listening: Listening,
+    listening: OctoChecks,
     overrides_held_noted: bool,
     sent_software: [bool; SoftwareSensor::COUNT],
     not_taken: [u8; SoftwareSensor::COUNT],
@@ -506,7 +529,7 @@ impl Session {
             hardware,
             device_problem: None,
             problems_noted: HashSet::new(),
-            listening: Listening::default(),
+            listening: OctoChecks::default(),
             overrides_held_noted: false,
             sent_software: [false; SoftwareSensor::COUNT],
             not_taken: [0; SoftwareSensor::COUNT],
@@ -1892,9 +1915,7 @@ impl Session {
     }
 
     pub(crate) fn octo_changed_since(&self, queued: Instant) -> bool {
-        self.device
-            .as_ref()
-            .is_some_and(|device| device.reports_pending)
+        self.listening.reports.is_some()
             || self.octo_changed.is_some_and(|changed| queued <= changed)
     }
 

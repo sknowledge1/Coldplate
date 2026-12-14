@@ -612,3 +612,46 @@ fn an_unconfirmed_save_is_not_sent_again_when_the_device_returns() {
         assert_eq!(saves(&f), 2);
     }
 }
+
+#[test]
+fn a_refused_save_read_cannot_leave_old_settings_writable() {
+    for (sleep, names) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut f = fixture();
+        sample_report(&mut f, 1, &status_report());
+        handle(&mut f, set("fan8.power", 500));
+        f.port
+            .settings
+            .set(Setting::PowerPreset(pump()), 3000)
+            .unwrap();
+        f.port.refuse_reads = !names;
+        f.port.refuse_names = names;
+        let due = f.start + SAVE_DELAY;
+        if sleep {
+            f.session.going_to_sleep(Some(&mut f.port)).unwrap();
+            f.session.woke();
+        } else {
+            f.session.tick(Some(&mut f.port), due).unwrap();
+        }
+        f.port.refuse_names = false;
+        f.port.refuse_reads = false;
+        sample_report(&mut f, 2, &status_report());
+        let queued = Instant::now();
+        let reply = from_client(&mut f, 7, set("fan8.power", 700));
+        assert_eq!(f.port.settings.get(Setting::PowerPreset(pump())), 3000);
+        assert!(matches!(&reply[..], [Event::Failed { .. }]));
+        assert!(!f.session.ready_for_profile());
+        let events = f.session.tick(Some(&mut f.port), due + SAVE_DELAY).unwrap();
+        assert!(held_in(&events));
+        let outcome = f.session.handle_from(
+            7,
+            set("fan8.power", 700),
+            Some(&mut f.port),
+            Some(queued),
+            Instant::now(),
+        );
+        assert!(
+            matches!(&outcome.reply[..], [Event::Failed {message}] if message.contains("current settings and names"))
+        );
+        assert_eq!(f.port.log, ["write settings"]);
+    }
+}

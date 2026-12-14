@@ -4,11 +4,11 @@ use std::time::{Duration, Instant};
 use coldplate_ipc::i18n::{tr, trf, trn};
 use coldplate_ipc::{DeviceInfo, Event, ProblemKind, hex};
 use coldplate_proto::octo::{SoftwareSensor, Status};
-use coldplate_proto::versions::{self, Listening, Look, NotRunning};
+use coldplate_proto::versions::{self, Look, NotRunning};
 
 use super::{
-    Device, DeviceError, OctoBinding, Port, Session, WRITTEN_KEPT, problem_kind, screen, sound,
-    upper_first,
+    Device, DeviceError, OctoBinding, OctoChecks, Port, Readback, Session, WRITTEN_KEPT,
+    problem_kind, screen, sound, upper_first,
 };
 use crate::effects::{Note, Shown};
 use crate::guard;
@@ -123,7 +123,7 @@ impl Session {
         }
         self.device_problem = None;
         self.problems_noted.clear();
-        self.listening = Listening::default();
+        self.listening = OctoChecks::default();
         self.overrides_held_noted = false;
         self.sent_software = [false; SoftwareSensor::COUNT];
         self.not_taken = [0; SoftwareSensor::COUNT];
@@ -131,7 +131,6 @@ impl Session {
         self.screen = screen::Screen::default();
         self.sound = sound::Sound::default();
         self.device = Some(Device {
-            reports_pending: false,
             save_held: self.held_saves.contains(&info.serial),
             info,
             settings,
@@ -165,6 +164,7 @@ impl Session {
 
     pub fn disconnected(&mut self) -> Vec<Event> {
         self.park_save();
+        self.listening = OctoChecks::default();
         self.device = None;
         self.reset_shown = None;
         self.overrides_unseen = None;
@@ -192,7 +192,7 @@ impl Session {
         if self
             .device
             .as_ref()
-            .is_none_or(|device| device.reports_pending || device.save_at.is_some())
+            .is_none_or(|device| device.save_at.is_some())
             || self.listening.pending()
         {
             return Ok(Vec::new());
@@ -283,21 +283,16 @@ impl Session {
         };
         let mut events = Vec::new();
         let mut seen = seen;
-        if seen.restarted || seen.other_settings || device.reports_pending {
+        if seen.restarted || seen.other_settings || self.listening.reports == Some(Readback::Status)
+        {
             match self.read_again(port) {
                 Ok(read) => {
-                    if let Some(device) = &mut self.device
-                        && std::mem::take(&mut device.reports_pending)
-                    {
-                        self.octo_changed = Some(Instant::now());
-                    }
+                    self.listening.reports_checked(&mut self.octo_changed);
                     events.extend(read);
                 }
                 Err(error) if error.sent_nothing() => {
                     self.restart_pending = pending;
-                    if let Some(device) = &mut self.device {
-                        device.reports_pending = true;
-                    }
+                    self.listening.reports = Some(Readback::Status);
                     return Ok(events);
                 }
                 Err(error) => return Err(error),

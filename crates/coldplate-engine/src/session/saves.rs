@@ -7,7 +7,7 @@ use coldplate_proto::octo::{Names, Settings};
 
 use std::collections::HashSet;
 
-use super::{Device, Port, Session};
+use super::{Device, Port, Readback, Session};
 use crate::guard;
 
 const SAVE_SHOWN_WITHIN: Duration = Duration::from_secs(5);
@@ -109,6 +109,7 @@ impl Session {
         };
         match self.save_due(port, Some(now)) {
             Err(error) if error.sent_nothing() => {
+                self.listening.reports = Some(Readback::Save);
                 if let Some(due) = self
                     .device
                     .as_mut()
@@ -127,17 +128,18 @@ impl Session {
         port: &mut dyn Port,
         timer: Option<Instant>,
     ) -> Result<Vec<Event>, DeviceError> {
-        if !self.listening.pending()
+        if !self.listening.firmware.pending()
             && !self.alarms_pending()
             && self.restart_pending.is_none_or(guard::Held::settled)
             && let Some(device) = &mut self.device
             && !device.save_held
-            && !device.reports_pending
+            && self.listening.reports != Some(Readback::Status)
             && let Some(due) = &device.save_at
             && timer.is_none_or(|now| now >= due.at)
         {
             let settings = port.read_settings()?;
             let names = port.read_names()?;
+            self.listening.reports_checked(&mut self.octo_changed);
             if settings != due.settings || names != due.names {
                 let wrote = due.names.clone();
                 return Ok(self.hold_changed_save((settings, names), wrote));
@@ -178,7 +180,7 @@ impl Session {
         sleeping: bool,
     ) -> Result<Vec<Event>, DeviceError> {
         let mut events = Vec::new();
-        if !self.listening.pending() {
+        if !self.listening.firmware.pending() {
             events = self.alarms_back(port);
         }
         self.keep_state();
@@ -198,6 +200,7 @@ impl Session {
         match self.save_due(port, None) {
             Ok(saved) => events.extend(saved),
             Err(error) if sleeping && error.sent_nothing() => {
+                self.listening.reports = Some(Readback::Save);
                 self.events
                     .note_as(coldplate_ipc::Category::Warning.name(), &error.to_string());
             }

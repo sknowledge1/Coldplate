@@ -773,3 +773,43 @@ fn the_followed_aquaero_survives_restarts_and_older_windows_and_moves_only_when_
     assert_eq!(f.session.followed_aquaero(), Some(other));
     assert!(f.port.log.is_empty());
 }
+
+#[test]
+fn a_refused_status_read_blocks_an_old_override_reset() {
+    let mut f = second_octo_with_fan1_override();
+    f.session
+        .config
+        .pump_marks
+        .entry(OPEN.into())
+        .or_default()
+        .insert(7, true);
+    let old = f.session.reviewed_choice().reset.unwrap();
+    assert!(old.pumps.is_empty());
+    f.port
+        .settings
+        .set(
+            Setting::Mode(pump()),
+            i32::from(FanMode::Follows(Fan::from_number(1).unwrap())),
+        )
+        .unwrap();
+    f.port.refuse_names = true;
+    for time in 3..=4 {
+        let report = holding(&f, &fan1_raised(), 90 + time as u32 * 10).to_report();
+        sample_report(&mut f, time, &report);
+    }
+    f.port.refuse_names = false;
+    f.port.writes.clear();
+    f.port.echo = Some(holding(&f, &fan1_raised(), 140));
+    let outcome = switch(&mut f, Some(old.code.clone()));
+    not_switched(&f, &outcome);
+    let fresh = holding(&f, &fan1_raised(), 140).to_report();
+    sample_report(&mut f, 5, &fresh);
+    let shown = f.session.reviewed_choice().reset.unwrap();
+    assert_eq!(shown.pumps, [1]);
+    f.port.writes.clear();
+    let outcome = switch(&mut f, Some(old.code));
+    not_switched(&f, &outcome);
+    let outcome = switch(&mut f, Some(shown.code));
+    assert!(outcome.reply.contains(&Event::Done));
+    assert_eq!(f.port.writes, [DeviceWrite::Overrides(NEUTRAL)]);
+}
