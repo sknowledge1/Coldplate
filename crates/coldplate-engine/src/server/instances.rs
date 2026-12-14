@@ -1,4 +1,5 @@
 use std::os::fd::AsFd;
+use std::sync::{Mutex, PoisonError, Weak};
 
 use coldplate_ipc::folders::{self, Folders, Held};
 
@@ -8,9 +9,12 @@ use crate::config::Config;
 type Answer = Result<Commands, String>;
 type Reply = SyncSender<Answer>;
 
+fn offline() -> String {
+    tr("The service stopped before the OCTO could be opened.")
+}
+
 pub(super) fn open(commands: &Commands, serial: String, safe_mode: bool) -> Answer {
     let (reply, ready) = mpsc::sync_channel(1);
-    let offline = || tr("The service stopped before the OCTO could be opened.");
     if !commands.send(Command::OpenOcto {
         serial,
         safe_mode,
@@ -21,7 +25,37 @@ pub(super) fn open(commands: &Commands, serial: String, safe_mode: bool) -> Answ
     ready.recv().map_err(|_| offline())?
 }
 
+enum Startup {
+    Waiting(Vec<Reply>),
+    Finished(Answer),
+}
+
+impl Startup {
+    fn join(&mut self, reply: &Reply) {
+        match self {
+            Self::Waiting(waiting) => waiting.push(reply.clone()),
+            Self::Finished(answer) => {
+                let _ = reply.try_send(answer.clone());
+            }
+        }
+    }
+
+    fn finish(startup: &Mutex<Self>, answer: Answer, requested: bool) -> bool {
+        let mut state = startup.lock().unwrap_or_else(PoisonError::into_inner);
+        let Self::Waiting(waiting) = &mut *state else {
+            return false;
+        };
+        let mut needed = !requested;
+        for reply in waiting.drain(..) {
+            needed |= reply.try_send(answer.clone()).is_ok();
+        }
+        *state = Self::Finished(if needed { answer } else { Err(offline()) });
+        needed
+    }
+}
+
 struct Worker {
+    startup: Weak<Mutex<Startup>>,
     commands: Commands,
     stop: Arc<AtomicBool>,
     handle: thread::JoinHandle<()>,
@@ -113,7 +147,14 @@ impl Instances {
                 return Err(tr("Stop this OCTO before starting it in safe mode."));
             }
             if let Some(reply) = reply {
-                let _ = reply.send(Ok(self.workers[&serial].commands.clone()));
+                let startup = self.workers[&serial]
+                    .startup
+                    .upgrade()
+                    .ok_or_else(offline)?;
+                startup
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .join(reply);
             }
             return Ok(());
         }
@@ -130,39 +171,41 @@ impl Instances {
         let worker_stop = Arc::clone(&stop);
         let owner = serial.clone();
         let sender = commands.clone();
-        let answer = reply.cloned();
+        let requested = reply.is_some();
+        let startup = Arc::new(Mutex::new(Startup::Waiting(
+            reply.into_iter().cloned().collect(),
+        )));
+        let pending = Arc::downgrade(&startup);
         let enabled = folders.root.join("enabled");
         let handle = threads::spawn("coldplate-octo", move || {
             let (mut service, _held) = match prepare(folders, owner, safe_mode, worker_stop) {
                 Ok(ready) => ready,
                 Err(message) => {
-                    if let Some(answer) = answer {
-                        let _ = answer.send(Err(message));
-                    } else {
+                    if !requested {
                         eprintln!("coldplate: {message}");
                     }
+                    Startup::finish(&startup, Err(message), requested);
                     return;
                 }
             };
-            if let Some(answer) = answer {
-                if let Err(error) = fs::File::create_new(&enabled)
-                    && error.kind() != io::ErrorKind::AlreadyExists
-                {
-                    let _ = answer.send(Err(error.to_string()));
-                    return;
-                }
-                if answer.send(Ok(sender.clone())).is_err() {
-                    return;
-                }
+            if requested
+                && let Err(error) = fs::File::create_new(&enabled)
+                && error.kind() != io::ErrorKind::AlreadyExists
+            {
+                Startup::finish(&startup, Err(error.to_string()), requested);
+                return;
             }
             service.instances.enabled = Some(enabled);
-            service.with_web(sender).run(inbox, Vec::new());
+            if Startup::finish(&startup, Ok(sender.clone()), requested) {
+                service.with_web(sender).run(inbox, Vec::new());
+            }
         })
         .map_err(|error| error.to_string())?;
         self.attempted.insert(serial.clone());
         self.workers.insert(
             serial,
             Worker {
+                startup: pending,
                 commands,
                 stop,
                 handle,
@@ -286,6 +329,87 @@ mod tests {
         assert_eq!(serial, OTHER);
         assert!(!safe_mode);
         assert!(reply.send(answer).is_ok());
+    }
+
+    #[test]
+    fn a_second_window_waits_for_the_same_octo_to_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = Config::default();
+        config.service.octo = Some("10000-00001".into());
+        let session = Session::new(
+            config,
+            None,
+            Folders::under(dir.path()),
+            Vec::new(),
+            Box::new(crate::effects::System::default()),
+        );
+        let mut instances = Instances::default();
+        let (commands, inbox) = channel();
+        let (first, opened) = mpsc::sync_channel(1);
+        let startup = Arc::new(Mutex::new(Startup::Waiting(vec![first])));
+        let (hold, pause) = mpsc::channel::<()>();
+        let handle = threads::spawn("test-octo", move || {
+            let _ = pause.recv();
+        })
+        .unwrap();
+        instances.workers.insert(
+            OTHER.into(),
+            Worker {
+                startup: Arc::downgrade(&startup),
+                commands: commands.clone(),
+                stop: Arc::new(AtomicBool::new(false)),
+                handle,
+            },
+        );
+        let (reply, ready) = mpsc::sync_channel(1);
+        instances.attach(&session, OTHER.into(), false, reply);
+        assert!(matches!(ready.try_recv(), Err(mpsc::TryRecvError::Empty)));
+        let (safe, refused) = mpsc::sync_channel(1);
+        instances.attach(&session, OTHER.into(), true, safe);
+        assert!(refused.try_recv().unwrap().is_err());
+
+        assert!(Startup::finish(&startup, Ok(commands), true));
+        let (third, later) = mpsc::sync_channel(1);
+        instances.attach(&session, OTHER.into(), false, third);
+        for (client, receiver) in (1..).zip([opened, ready, later]) {
+            let queue = receiver.try_recv().unwrap().unwrap();
+            assert!(queue.send(Command::Left { client }));
+            assert!(matches!(next(&inbox), Command::Left { client: id } if id == client));
+        }
+        drop(hold);
+        instances.stop();
+    }
+
+    #[test]
+    fn only_an_explicit_start_needs_a_waiting_window() {
+        let (commands, _inbox) = channel();
+        let (first, gone) = mpsc::sync_channel(1);
+        drop(gone);
+        let startup = Mutex::new(Startup::Waiting(vec![first.clone()]));
+        assert!(!Startup::finish(&startup, Ok(commands.clone()), true));
+        let (second, ready) = mpsc::sync_channel(1);
+        let startup = Mutex::new(Startup::Waiting(vec![first, second]));
+        assert!(Startup::finish(&startup, Ok(commands.clone()), true));
+        assert!(ready.try_recv().unwrap().is_ok());
+        let startup = Mutex::new(Startup::Waiting(Vec::new()));
+        assert!(Startup::finish(&startup, Ok(commands), false));
+    }
+
+    #[test]
+    fn a_failed_start_refuses_every_waiting_window() {
+        let (first, opened) = mpsc::sync_channel(1);
+        let (second, ready) = mpsc::sync_channel(1);
+        let (third, later) = mpsc::sync_channel(1);
+        let startup = Mutex::new(Startup::Waiting(vec![first]));
+        startup.lock().unwrap().join(&second);
+        Startup::finish(&startup, Err("settings in use".into()), true);
+        startup.lock().unwrap().join(&third);
+        for receiver in [opened, ready, later] {
+            assert_eq!(
+                receiver.try_recv().unwrap().err().as_deref(),
+                Some("settings in use")
+            );
+        }
     }
 
     #[test]
