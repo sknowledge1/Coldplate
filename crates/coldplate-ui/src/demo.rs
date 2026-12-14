@@ -61,8 +61,33 @@ pub struct Demo {
     requests: Sender<Asked>,
 }
 
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub enum Water {
+    #[value(help = "Climb from 25 to 45 °C and back")]
+    Ramp,
+    #[value(help = "Jump from 30 to 48 °C for one second")]
+    Spike,
+    #[value(help = "Lose the reading for ten seconds, then return to 30 °C")]
+    Missing,
+    #[value(help = "Stay at 30 °C")]
+    Constant,
+}
+
+impl Water {
+    fn reading(self, second: u32) -> Option<f32> {
+        let phase = second % 20;
+        match self {
+            Self::Ramp => Some(45.0 - 2.0 * phase.abs_diff(10) as f32),
+            Self::Spike if phase == 10 => Some(48.0),
+            Self::Missing if phase < 10 => None,
+            Self::Spike | Self::Missing | Self::Constant => Some(30.0),
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Controllers {
+    pub water: Option<Water>,
     pub octo_replacement: bool,
     pub second_octo: bool,
     pub aquaero: Option<DemoAquaero>,
@@ -2513,9 +2538,13 @@ impl Device {
             (self.water + self.noise.next() * 0.06 + (33.5 - self.water) * 0.01).clamp(20.0, 45.0);
         let turning: [bool; 8] = std::array::from_fn(|index| self.fans[index].signal());
         self.hardware.fed.pass(1000);
-        let (water, fed) = (self.water, self.hardware.fed.values());
+        let water = match self.controllers.water {
+            Some(pattern) => pattern.reading(self.uptime / 10),
+            None => Some(self.water),
+        };
+        let fed = self.hardware.fed.values();
         let source = move |number: i32| match usize::try_from(number) {
-            Ok(0) => Some(water),
+            Ok(0) => water,
             Ok(index @ 5..=20) => fed[index - 5].map(|value| f32::from(value.held()) / 100.0),
             _ => None,
         };
@@ -2527,7 +2556,7 @@ impl Device {
         );
         let (alarms_now, alarms_seen) = self.firmware.alarms(
             &self.hardware.settings,
-            [Some(self.water), None, None, None],
+            [water, None, None, None],
             0.0,
             &drives,
             turning,
@@ -2609,7 +2638,7 @@ impl Device {
             total_power_centiwatts: total_power,
             flow_decilitres_per_hour: 0,
             temperatures: [
-                Some(Temperature((self.water * 100.0) as i16)),
+                water.map(|value| Temperature((value * 100.0) as i16)),
                 None,
                 None,
                 None,
