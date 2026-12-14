@@ -1,0 +1,12 @@
+{
+  "device": "aquastream ULTIMATE",
+  "order": 90,
+  "coverage": "In progress",
+  "hardware": [],
+  "checks": [
+    {
+      "part": "aquastream ULTIMATE",
+      "result": "Two simulated pumps sent 104-byte reports. We checked all 15 fields, missing values, USB order changes, sleep, stale readings and Linux fallback. The [firmware 1011 sample](docs/devices/aquastream-protocol.md) came from another project. Verify serial numbers, timing, pressure, flow and the units of fan torque and output on hardware."
+    }
+  ]
+}

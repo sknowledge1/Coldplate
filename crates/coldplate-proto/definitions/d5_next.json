@@ -1,6 +1,7 @@
 {
   "model": "d5_next",
   "name": "D5 NEXT",
+  "kind": "pump",
   "product_id": 61454,
   "tested": [],
   "reported": [

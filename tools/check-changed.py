@@ -15,6 +15,9 @@ EVERY_JOB = {".github/workflows/ci.yml", "tools/check-changed.py"}
 NO_RUST = ("docs/", ".github/", "packaging/", "tools/")
 DEVICE_DEFINITIONS = (
     "crates/coldplate-proto/",
+    "docs/devices/support/",
+    "TESTED.md",
+    "tools/regenerate.py",
     "tools/device-definitions.py",
     "crates/coldplate-ui/src/controller/fan_controls.rs",
     "crates/coldplate-ui/ui/controller-editors.slint",

@@ -1,0 +1,416 @@
+export struct PlotPoint { x: float, y: float }
+
+export struct AxisTick { position: float, text: string }
+
+export struct ChartData {
+    area: string,
+    line: string,
+    line2: string,
+    width: float,
+    height: float,
+    pan-max: float,
+}
+
+export struct LedBar {
+    controller: int,
+    strip: int,
+    lane: int,
+    first: int,
+    count: int,
+    name: string,
+    effect: string,
+    colour: color,
+}
+
+export struct StripRow {
+    name: string,
+    factor: string,
+    output: string,
+}
+
+export struct FanLive {
+    rpm: int,
+    output: int,
+    voltage: int,
+    current: int,
+    watts: int,
+    controller: int,
+    source-value: string,
+    no-speed: bool,
+    boosting: bool,
+    on-fallback: bool,
+    fallback-power: int,
+    waiting: bool,
+    waiting-power: int,
+    input-offset: int,
+    output-offset: int,
+    output-scale: int,
+}
+
+export struct FanConfig {
+    name: string,
+    mode: int,
+    power: int,
+    source: int,
+    source-name: string,
+    source-unfed: bool,
+    target: int,
+    p: int,
+    i: int,
+    d: int,
+    reset-time: int,
+    hysteresis: int,
+    startup: int,
+    hold-min: bool,
+    start-boost: bool,
+    pump: bool,
+    can-stop: bool,
+    min-power: int,
+    max-power: int,
+    fallback: int,
+    chart-max: int,
+    alarm: bool,
+    speed-choice: int,
+}
+
+export struct FollowChoice { mode: int, name: string }
+
+export struct SensorInfo {
+    slot: string,
+    kind: int,
+    number: int,
+    name: string,
+    value: string,
+    offset: int,
+    alarm: bool,
+    limit: int,
+    host-id: string,
+    host-name: string,
+    scale: int,
+    shift: int,
+}
+
+export struct SourceChoice { raw: int, name: string, value: string }
+
+export struct HostSensor { id: string, name: string, value: string }
+
+export struct DeviceReading { heading: string, name: string, value: string, missing: bool }
+
+export struct ProfileInfo { saved: string, name: string, named: bool }
+
+export struct ImportOffer {
+    title: string,
+    comment: string,
+    created: string,
+    serial: string,
+    firmware: string,
+    made-with: string,
+    other-device: bool,
+    other-firmware: bool,
+    lowers: string,
+    alarms: string,
+}
+
+export struct Prim {
+    kind: int,
+    x: length,
+    y: length,
+    w: length,
+    h: length,
+    fill: color,
+    blend: bool,
+    fill-end: color,
+    angle: angle,
+    stroke: color,
+    stroke-width: length,
+    radius: length,
+    text: string,
+    size: length,
+    bold: bool,
+    family: string,
+    weight: int,
+    wrap: bool,
+    across: int,
+    down: int,
+    turns: int,
+    commands: string,
+    picture: image,
+    motion: int,
+}
+
+export struct RingStretch {
+    from: angle,
+    to: angle,
+    from-colour: color,
+    to-colour: color,
+}
+
+export struct RingFace {
+    stretches: [RingStretch],
+    track: [RingStretch],
+    cap: int,
+    animate: bool,
+    value-colour: color,
+    value-offset: length,
+    unit-size: length,
+    unit-colour: color,
+    unit-below: bool,
+    unit-gap: length,
+    title-colour: color,
+    title-offset: length,
+    range-size: length,
+    range-colour: color,
+    range-offset: length,
+    range-gap: length,
+}
+
+export struct PageElement {
+    kind: int,
+    x: length,
+    y: length,
+    w: length,
+    h: length,
+    opacity: float,
+    selected: bool,
+    title: string,
+    value: string,
+    unit: string,
+    text: string,
+    missing: bool,
+    colour: color,
+    background: brush,
+    size: length,
+    fraction: float,
+    low: string,
+    high: string,
+    stats: string,
+    area: string,
+    line: string,
+    plot-x: length,
+    plot-y: length,
+    plot-w: float,
+    plot-h: float,
+    pan-max: float,
+    line-colour: color,
+    line-width: length,
+    area-low: color,
+    area-high: color,
+    axis-colour: color,
+    grid-colour: color,
+    x-axis: bool,
+    y-axis: bool,
+    y-ticks: [AxisTick],
+    x-ticks: [AxisTick],
+    scale: float,
+    upright: bool,
+    steps: bool,
+    track: color,
+    thickness: length,
+    start: angle,
+    sweep: angle,
+    show-range: bool,
+    title-size: length,
+    prims: [Prim],
+    control-value: int,
+    control-low: int,
+    control-high: int,
+    control-step: int,
+    icon: string,
+    icon-size: length,
+    ring: RingFace,
+}
+
+export struct Swatch {
+    colour: color,
+    text: string,
+}
+
+export struct PropRow {
+    key: string,
+    label: string,
+    kind: int,
+    number: int,
+    scale: int,
+    decimals: int,
+    minimum: int,
+    maximum: int,
+    refuse: bool,
+    text: string,
+    on: bool,
+    colour: color,
+    choices: [string],
+    details: [string],
+    choice: int,
+}
+
+export struct LevelRow {
+    name: string,
+    level: float,
+}
+
+export struct PageInfo {
+    name: string,
+    unlocked: bool,
+}
+
+export struct ValueRow {
+    id: string,
+    folder: bool,
+    open: bool,
+    depth: int,
+    name: string,
+    value: string,
+    logged: bool,
+    exported: bool,
+    fan: bool,
+    picked: bool,
+}
+
+export struct ItemRow {
+    name: string,
+    detail: string,
+    active: bool,
+    icon: string,
+}
+
+export struct LogLine {
+    name: string,
+    detail: string,
+    colour: color,
+}
+
+export struct ChartMark {
+    kind: int,
+    x: length,
+    y: length,
+    text: string,
+}
+
+export struct PortRow {
+    label: string,
+    value: string,
+    wired: bool,
+}
+
+export struct BlockRow {
+    id: int,
+    x: length,
+    y: length,
+    w: length,
+    h: length,
+    symbol: string,
+    name: string,
+    colour: color,
+    ports: [PortRow],
+    has-output: bool,
+    output: string,
+    selected: bool,
+    comment: string,
+    testable: bool,
+}
+
+export struct WireRow {
+    commands: string,
+}
+
+export struct BlockKindRow {
+    group: string,
+    symbol: string,
+    title: string,
+    description: string,
+    colour: color,
+}
+
+export struct EventLogRow {
+    name: string,
+    about: string,
+    on: bool,
+}
+
+export struct ProfileRow {
+    name: string,
+    colour: color,
+    icon: string,
+}
+
+export struct SpeedDisplay {
+    key: string,
+    automatic: bool,
+    peak: int,
+    top: int,
+}
+
+export struct FanReadings {
+    number: int,
+    speed-scale: SpeedDisplay,
+    name: string,
+    link: string,
+    speed: string,
+    controller: string,
+    output: string,
+    voltage: string,
+    current: string,
+    power: string,
+}
+
+export enum DeviceView { details, sensors, pump, fans, controllers, names, rgbpx, rgb, display, alarms, standby, aquabus, usb-current }
+
+export struct BackupPage {
+    view: DeviceView,
+    label: string,
+    summary: string,
+    available: bool,
+}
+
+export struct BackupSetup {
+    ready: bool,
+    name: string,
+    note: string,
+    pages: [BackupPage],
+}
+
+export struct ChannelName {
+    group: int,
+    key: string,
+    label: string,
+    saved: string,
+    value: string,
+    problem: string,
+}
+
+export struct SensorSetup {
+    offsets: [int],
+    pulses: int,
+    correction: int,
+    choices: [string],
+    rates: [int],
+    selected: int,
+    address: int,
+}
+
+export struct FanInput {
+    source: int,
+    present: bool,
+    value: int,
+    saved: string,
+    problem: string,
+}
+
+export struct FanSetup {
+    fan: FanConfig,
+    low: int,
+    high: int,
+    temperatures: [int],
+    powers: [int],
+    points: [PlotPoint],
+}
+
+export struct PumpChannel {
+    speed: string,
+    max-speed: string,
+    output: string,
+    fraction: float,
+    power: string,
+    voltage: string,
+    current: string,
+}

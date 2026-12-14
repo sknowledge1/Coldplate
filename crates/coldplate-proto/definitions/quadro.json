@@ -1,6 +1,7 @@
 {
   "model": "quadro",
   "name": "QUADRO",
+  "kind": "fan_controller",
   "product_id": 61453,
   "tested": [],
   "reported": [

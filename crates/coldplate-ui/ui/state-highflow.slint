@@ -1,0 +1,114 @@
+import { DeviceReading, PropRow, BackupSetup, ChannelName } from "state-shared.slint";
+import { QuadroLight } from "state-quadro.slint";
+
+export struct HighFlowReadings {
+    ready: bool,
+    flow: DeviceReading,
+    second: DeviceReading,
+    internal: DeviceReading,
+    external: DeviceReading,
+    quality: DeviceReading,
+    conductivity: DeviceReading,
+    power: DeviceReading,
+    supply: DeviceReading,
+    usb-supply: DeviceReading,
+    firmware: DeviceReading,
+    location: string,
+}
+
+export struct FlowMeterReadings {
+    ready: bool,
+    flow: string,
+    external: string,
+    internal: string,
+    firmware: string,
+    location: string,
+}
+
+export struct FlowPoint {
+    rate: int,
+    correction: int,
+}
+
+export struct MeterChart {
+    page: PropRow,
+    source: PropRow,
+    interval: PropRow,
+}
+
+export struct MeterAlarm {
+    enabled: PropRow,
+    limit: PropRow,
+    trigger: string,
+    unit: string,
+    reading: string,
+    reported: bool,
+}
+
+export struct FlowVolume {
+    session: int,
+    device: string,
+    litres: string,
+    impulses: string,
+    elapsed: string,
+    problem: string,
+    refreshing: bool,
+    empty: bool,
+    reviewing: bool,
+    resetting: bool,
+    confirmed: bool,
+}
+
+export enum FlowConfirmation { none, output-checked, signal-disconnected, aquabus-checked, usb-checked }
+
+export struct FlowAddress {
+    session: int,
+    from: int,
+    to: int,
+}
+
+export struct FlowUsb {
+    session: int,
+    from-permission: int,
+    from-limit: int,
+    to-permission: int,
+    to-limit: int,
+}
+
+export struct FlowSetup {
+    backup: BackupSetup,
+    names: [ChannelName],
+    light-index: int,
+    led-capacity: int,
+    light-overlaps: string,
+    copy-key: string,
+    copy-sources: [string],
+    lights: [QuadroLight],
+    brightness: int,
+    leds-on: bool,
+    session: int,
+    fields: [PropRow],
+    points: [FlowPoint],
+    pages: [PropRow],
+    charts: [MeterChart],
+    lock-change: bool,
+    alarms: [MeterAlarm],
+    signal-known: bool,
+    signal-note: string,
+    signal-warning: string,
+    confirmation: FlowConfirmation,
+    address: FlowAddress,
+    address-known: bool,
+    usb: FlowUsb,
+    usb-known: bool,
+    standby-warning: string,
+    standby-alarms: string,
+    flow-in-standby: bool,
+    device: string,
+    problem: string,
+    changes: string,
+    reading: bool,
+    saving: bool,
+    saved: bool,
+    previous: bool,
+}

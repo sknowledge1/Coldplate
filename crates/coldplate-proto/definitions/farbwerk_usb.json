@@ -1,6 +1,7 @@
 {
   "model": "farbwerk_usb",
   "name": "farbwerk",
+  "kind": "rgb_controller",
   "product_id": 61450,
   "tested": [],
   "reported": [

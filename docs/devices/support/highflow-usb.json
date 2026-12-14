@@ -1,0 +1,12 @@
+{
+  "device": "high flow USB and mps flow",
+  "order": 110,
+  "coverage": "In progress",
+  "hardware": [],
+  "checks": [
+    {
+      "part": "high flow USB and mps flow",
+      "result": "Two simulated meters returned [firmware 1012 status](docs/devices/highflow-usb-protocol.md) over USB. We checked replies of 50 and 118 bytes, missing readings, zero flow and Linux readings for a device named MPS. Explicit USB names, serial formats and reply lengths need physical checks."
+    }
+  ]
+}
