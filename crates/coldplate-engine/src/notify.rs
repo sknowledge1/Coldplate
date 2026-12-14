@@ -83,6 +83,6 @@ mod tests {
 
     #[test]
     fn the_watchdog_hears_from_the_service_six_times_per_period() {
-        assert_eq!(alive_every(30_000_000), Duration::from_secs(5));
+        assert_eq!(alive_every(45_000_000), Duration::from_millis(7_500));
     }
 }
