@@ -218,16 +218,8 @@ mod tests {
         )
     }
 
-    fn sent(toggle: Toggle, confirmed: bool) -> Vec<Request> {
-        match toggle {
-            Toggle::Send(request) => vec![request],
-            Toggle::Ask(question) if confirmed => vec![question.confirm()],
-            Toggle::Ask(_) => Vec::new(),
-        }
-    }
-
     #[test]
-    fn switching_a_pump_off_sends_its_mark_only_once_confirmed() {
+    fn switching_a_pump_off_requires_confirmation_of_the_lost_protection() {
         let (mut settings, mut names) = blank();
         settings.set_mode(fan(7), FanMode::Follows(fan(3))).unwrap();
         settings.set_mode(fan(3), FanMode::Follows(fan(5))).unwrap();
@@ -236,7 +228,7 @@ mod tests {
         let marked = Marks::new(&settings, &names, &marks);
 
         let off = marked.toggle(fan(7), false);
-        let Toggle::Ask(question) = &off else {
+        let Toggle::Ask(question) = off else {
             panic!("switching a pump off sent {off:?} without asking");
         };
         assert_eq!(
@@ -248,33 +240,26 @@ mod tests {
                 led: vec![(fan(3), fan(7)), (fan(5), fan(7))],
             }
         );
-        assert!(sent(off.clone(), false).is_empty());
-        assert_eq!(sent(off, true), [Request::MarkPump { fan: 7, pump: None }]);
-
+        assert_eq!(question.confirm(), Request::MarkPump { fan: 7, pump: None });
         assert_eq!(
-            sent(marked.toggle(fan(7), true), false),
-            [Request::MarkPump {
-                fan: 7,
-                pump: Some(true)
-            }]
-        );
-        assert_eq!(
-            sent(marked.toggle(fan(2), true), false),
-            [Request::MarkPump {
+            marked.toggle(fan(2), true),
+            Toggle::Send(Request::MarkPump {
                 fan: 2,
                 pump: Some(true)
-            }]
+            })
         );
 
         names.set(NameSlot::Fan(fan(2)), "Loop pump").unwrap();
         let named = Marks::new(&settings, &names, &marks);
-        assert_eq!(sent(named.toggle(fan(2), false), false), []);
+        let Toggle::Ask(question) = named.toggle(fan(2), false) else {
+            panic!("a pump identified by name lost its protection without asking");
+        };
         assert_eq!(
-            sent(named.toggle(fan(2), false), true),
-            [Request::MarkPump {
+            question.confirm(),
+            Request::MarkPump {
                 fan: 2,
                 pump: Some(false)
-            }]
+            }
         );
     }
 

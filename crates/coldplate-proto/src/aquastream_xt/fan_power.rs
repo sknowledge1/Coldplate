@@ -121,10 +121,6 @@ mod tests {
         let mut expected = CAPTURE;
         expected[0x1B] = 0x66;
         assert_eq!(after.report(), &expected);
-        assert_eq!(after.report().len(), 52);
-        for offset in [0x03, 0x08, 0x09, 0x2F, 0x30, 0x31, 0x32] {
-            assert_eq!(after.report()[offset], CAPTURE[offset]);
-        }
         assert!(before.only_fan_power_differs(&after));
         assert_eq!(SECONDARY_REPORT, [0x02, 0x05, 0x00, 0x00]);
     }

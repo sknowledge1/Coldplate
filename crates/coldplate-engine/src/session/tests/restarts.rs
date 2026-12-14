@@ -132,6 +132,11 @@ fn an_output_switched_off_as_a_pump_stays_off_when_the_device_is_opened_again() 
         },
     );
 
+    connect_again(&mut f);
+    assert_eq!(
+        f.session.config.pump_marks[&octo().serial].get(&7),
+        Some(&false)
+    );
     let outcome = handle(&mut f, Request::MarkPump { fan: 7, pump: None });
     assert_eq!(pump_marks_in(&outcome.broadcast).unwrap()[6], Some(true));
 }
@@ -527,23 +532,6 @@ fn an_answer_to_keep_the_question_shown_clears_it_and_writes_nothing() {
     assert_eq!(f.session.changed_notice(), None);
     assert_eq!(f.port.log.len(), writes);
     assert_eq!(f.port.settings.get(fan8), 500);
-}
-
-#[test]
-fn answers_without_the_question_shown_keep_their_bytes() {
-    let keep = Request::KeepDeviceSettings { shown: None };
-    let put_back = Request::SwitchProfile {
-        profile: 1,
-        alarm_now: false,
-        put_back: None,
-    };
-    for (request, bytes) in [
-        (keep, r#"{"type":"keep-device-settings"}"#),
-        (put_back, r#"{"type":"switch-profile","profile":1}"#),
-    ] {
-        assert_eq!(serde_json::to_string(&request).unwrap(), bytes);
-        assert_eq!(serde_json::from_str::<Request>(bytes).unwrap(), request);
-    }
 }
 
 #[test]

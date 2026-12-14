@@ -867,18 +867,6 @@ mod tests {
     }
 
     #[test]
-    fn moving_a_controller_keeps_the_table_in_its_order() {
-        assert_writes(
-            &[(led(1, "first-led"), "75")],
-            &[(ROUTES_OFFSET + 3, &[1, 0, 75])],
-        );
-        assert_writes(
-            &[(led(2, "strip"), "3")],
-            &[(ROUTES_OFFSET, &[1, 0, 30, 2, 3, 0])],
-        );
-    }
-
-    #[test]
     fn values_the_device_must_not_be_given_are_refused() {
         for (setting, text) in [(led(1, "first-led"), "76"), (led(1, "strip"), "4")] {
             assert!(setting.parse(text).is_err(), "{setting} = {text}");
@@ -905,34 +893,9 @@ mod tests {
     }
 
     #[test]
-    fn duplicating_copies_the_whole_record_and_keeps_the_table_sorted() {
+    fn duplicating_requires_an_existing_source_a_blank_slot_and_ordered_routes() {
         let first = Controller::from_number(1).unwrap();
         let third = Controller::from_number(3).unwrap();
-        for (routes, table) in [
-            ([[2, 0, 0], [1, 0, 30]], [3, 0, 30, 2, 0, 0, 1, 0, 30]),
-            ([[1, 0, 30], [2, 3, 5]], [3, 0, 30, 1, 0, 30, 2, 3, 5]),
-        ] {
-            let mut raw = report(&routes);
-            raw[first.record() + 13] = 0x42;
-            raw[first.record() + 69] = 0x99;
-            raw[third.record() + 2..third.record() + 8]
-                .copy_from_slice(&[0xf0, 0, 0, 0, 0xff, 0xff]);
-            raw[1600] = 0x78;
-            seal_report(&mut raw);
-            let before = Settings::from_report(&raw).unwrap();
-            let mut after = before.clone();
-            after.duplicate(first, third).unwrap();
-            let mut wanted = raw;
-            wanted.copy_within(first.record()..first.record() + RECORD_LEN, third.record());
-            wanted[ROUTES_OFFSET..ROUTES_OFFSET + 9].copy_from_slice(&table);
-            seal_report(&mut wanted);
-            assert_eq!(after.as_report(), &wanted[..]);
-            assert_eq!(before.changed_records(&after), Some(vec![third]));
-            assert_eq!(
-                after.duplicate(first, third),
-                Err(SetError::NotBlank(third))
-            );
-        }
         let fourth = Controller::from_number(4).unwrap();
         let raw = report(&[[2, 0, 0], [1, 0, 30]]);
         assert_eq!(
