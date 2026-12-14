@@ -441,6 +441,11 @@ msgstr ""
 msgid "Above"
 msgstr ""
 
+#. Coldplate's own comparison of a LEAKSHIELD's pressure with the maximum it reports
+#: crates/coldplate-ipc/src/leakshield.rs
+msgid "Above maximum"
+msgstr ""
+
 #. what a press of a button does to a value: it becomes the button's number
 #: crates/coldplate-ipc/src/play.rs
 msgid "Absolute"
@@ -1463,6 +1468,11 @@ msgstr ""
 #: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplatectl/src/aquaero/edits.rs
 msgid "Below Start, the curve may hold point 1's output. Lowering it can reduce cooling at every temperature below Start."
+msgstr ""
+
+#. Coldplate's own comparison of a LEAKSHIELD's pressure with the minimum it reports
+#: crates/coldplate-ipc/src/leakshield.rs
+msgid "Below minimum"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
@@ -3070,6 +3080,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate shows the USB details only. It sends no commands to this device."
+msgstr ""
+
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Coldplate skips the comparison if the reading is unclear or the limits do not form a valid range. It cannot read the LEAKSHIELD’s mode, warnings or alarms."
 msgstr ""
 
 #: crates/coldplate-ui/src/main.rs
@@ -8215,6 +8229,11 @@ msgstr ""
 msgid "Not"
 msgstr ""
 
+#. Coldplate did not compare a LEAKSHIELD's pressure with its limits, because a value could not be read with certainty
+#: crates/coldplate-ipc/src/leakshield.rs
+msgid "Not compared"
+msgstr ""
+
 #. beside a fan's controller source when it is the flow sensor; 10 l/h as 1 °C: a flow of 10 l/h compares as a temperature of 1 °C
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
@@ -9572,6 +9591,16 @@ msgstr ""
 #: crates/coldplate-ui/ui/leakshield.slint
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Pressure change"
+msgstr ""
+
+#. Coldplate's own comparison of the pressure with the reported minimum and maximum
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Pressure vs. limits"
+msgstr ""
+
+#. label of Coldplate's own comparison of the pressure with the reported minimum and maximum
+#: crates/coldplatectl/src/leakshield.rs
+msgid "Pressure vs. limits (calculated)"
 msgstr ""
 
 #: crates/coldplate-ui/ui/device-backups.slint
@@ -16486,6 +16515,11 @@ msgstr ""
 #. {0} is the name of a pump output, {1} and {2} powers in percent, {3} the number of a device profile
 #: crates/coldplate-ipc/src/lib.rs
 msgid "With them {0} can run at {1} %, below the {2} % that profile {3} keeps it at."
+msgstr ""
+
+#. Coldplate's own comparison of a LEAKSHIELD's pressure with the minimum and maximum it reports
+#: crates/coldplate-ipc/src/leakshield.rs
+msgid "Within limits"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs

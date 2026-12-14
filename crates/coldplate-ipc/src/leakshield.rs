@@ -80,6 +80,45 @@ impl Sources {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PressureComparison {
+    Within,
+    Below,
+    Above,
+    Skipped,
+}
+
+impl PressureComparison {
+    pub fn from_decimillibars(pressure: i16, minimum: i16, maximum: i16) -> Self {
+        if matches!(pressure, i16::MIN | i16::MAX)
+            || minimum < 0
+            || maximum == i16::MAX
+            || minimum >= maximum
+        {
+            Self::Skipped
+        } else if pressure < minimum {
+            Self::Below
+        } else if pressure > maximum {
+            Self::Above
+        } else {
+            Self::Within
+        }
+    }
+
+    pub fn text(self) -> String {
+        match self {
+            // i18n: Coldplate's own comparison of a LEAKSHIELD's pressure with the minimum and maximum it reports
+            Self::Within => tr("Within limits"),
+            // i18n: Coldplate's own comparison of a LEAKSHIELD's pressure with the minimum it reports
+            Self::Below => tr("Below minimum"),
+            // i18n: Coldplate's own comparison of a LEAKSHIELD's pressure with the maximum it reports
+            Self::Above => tr("Above maximum"),
+            // i18n: Coldplate did not compare a LEAKSHIELD's pressure with its limits, because a value could not be read with certainty
+            Self::Skipped => tr("Not compared"),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Values {
     pub rpm: Option<u16>,

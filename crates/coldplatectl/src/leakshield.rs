@@ -8,7 +8,7 @@ use clap::Subcommand;
 use coldplate_device::hidraw;
 use coldplate_device::leakshield::{LeakShield, LeakShieldFeed};
 use coldplate_i18n::{tr, trf};
-use coldplate_ipc::leakshield::{Input, PUMP_RPM_FLOOR, Sources, Values};
+use coldplate_ipc::leakshield::{Input, PUMP_RPM_FLOOR, PressureComparison, Sources, Values};
 use coldplate_ipc::{Event, Request, write_message};
 use coldplate_proto::leakshield::{
     FEED_NONE, FIRMWARE_OFFSET, STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN, Status, feed_packet,
@@ -155,6 +155,16 @@ fn status(serial: Option<&str>) -> CommandResult {
         (
             tr("Maximum pressure"),
             mbar(status.pressure_max_decimillibar),
+        ),
+        (
+            // i18n: label of Coldplate's own comparison of the pressure with the reported minimum and maximum
+            tr("Pressure vs. limits (calculated)"),
+            PressureComparison::from_decimillibars(
+                status.pressure_decimillibar,
+                status.pressure_min_decimillibar,
+                status.pressure_max_decimillibar,
+            )
+            .text(),
         ),
         (
             tr("Pressure change"),
