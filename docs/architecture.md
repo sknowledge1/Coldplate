@@ -103,8 +103,9 @@ waits 210 ms from its own turn. One holder keeping a gate for 6 s is
 stuck and passed over. A request fails unsent when every held gate is
 stuck, no gate is free within 7 s, or the clock fails. An unsent request
 at refresh, at a status change or before a save leaves the OCTO connected.
-The service checks a change again on a later sample. It updates settings
-and names together once it has both reports.
+After a refused status check the service waits for both reports, even
+if the next sample looks normal. It rejects edits queued before the
+reports arrived and updates settings and names together.
 
 Stamping needs write access to the device file. Without it, without
 `/proc`, or while stamps are refused, a handle keeps its own 200 ms and

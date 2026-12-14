@@ -104,6 +104,7 @@ struct Device {
     written: VecDeque<u16>,
     told: Option<Vec<PumpFloor>>,
     save_at: Option<saves::Due>,
+    reports_pending: bool,
     save_held: bool,
     held_by_change: Option<Names>,
     kept: PathBuf,
@@ -136,7 +137,7 @@ impl Outcome {
 
 pub(crate) fn octo_changed_message() -> String {
     tr(
-        "The OCTO connection changed while this request was waiting. Check the device and try again.",
+        "The OCTO or its settings may have changed. Wait for the current settings and names, then check the device and try again.",
     )
 }
 
@@ -1891,7 +1892,10 @@ impl Session {
     }
 
     pub(crate) fn octo_changed_since(&self, queued: Instant) -> bool {
-        self.octo_changed.is_some_and(|changed| queued <= changed)
+        self.device
+            .as_ref()
+            .is_some_and(|device| device.reports_pending)
+            || self.octo_changed.is_some_and(|changed| queued <= changed)
     }
 
     fn other_octo() -> String {

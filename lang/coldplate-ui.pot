@@ -13534,10 +13534,6 @@ msgid "The OCTO can start again with other settings than its active profile, for
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
-msgid "The OCTO connection changed while this request was waiting. Check the device and try again."
-msgstr ""
-
-#: crates/coldplate-engine/src/session.rs
 msgid "The OCTO connection changed. Reconnect to the service and check the device before retrying."
 msgstr ""
 
@@ -13621,6 +13617,10 @@ msgstr ""
 #. a line of the event log; the System page is a page of the window
 #: crates/coldplate-engine/src/session/saves.rs
 msgid "The OCTO no longer held the settings and names Coldplate wrote when their save was due, so Coldplate did not save. Check its settings and names, then retry the save on the System page or with coldplatectl retry-save."
+msgstr ""
+
+#: crates/coldplate-engine/src/session.rs
+msgid "The OCTO or its settings may have changed. Wait for the current settings and names, then check the device and try again."
 msgstr ""
 
 #: crates/coldplate-engine/src/server.rs

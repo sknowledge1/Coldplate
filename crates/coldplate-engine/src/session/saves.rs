@@ -132,6 +132,7 @@ impl Session {
             && self.restart_pending.is_none_or(guard::Held::settled)
             && let Some(device) = &mut self.device
             && !device.save_held
+            && !device.reports_pending
             && let Some(due) = &device.save_at
             && timer.is_none_or(|now| now >= due.at)
         {

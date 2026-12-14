@@ -131,6 +131,7 @@ impl Session {
         self.screen = screen::Screen::default();
         self.sound = sound::Sound::default();
         self.device = Some(Device {
+            reports_pending: false,
             save_held: self.held_saves.contains(&info.serial),
             info,
             settings,
@@ -191,7 +192,7 @@ impl Session {
         if self
             .device
             .as_ref()
-            .is_none_or(|device| device.save_at.is_some())
+            .is_none_or(|device| device.reports_pending || device.save_at.is_some())
             || self.listening.pending()
         {
             return Ok(Vec::new());
@@ -282,11 +283,21 @@ impl Session {
         };
         let mut events = Vec::new();
         let mut seen = seen;
-        if seen.restarted || seen.other_settings {
+        if seen.restarted || seen.other_settings || device.reports_pending {
             match self.read_again(port) {
-                Ok(read) => events.extend(read),
+                Ok(read) => {
+                    if let Some(device) = &mut self.device
+                        && std::mem::take(&mut device.reports_pending)
+                    {
+                        self.octo_changed = Some(Instant::now());
+                    }
+                    events.extend(read);
+                }
                 Err(error) if error.sent_nothing() => {
                     self.restart_pending = pending;
+                    if let Some(device) = &mut self.device {
+                        device.reports_pending = true;
+                    }
                     return Ok(events);
                 }
                 Err(error) => return Err(error),
