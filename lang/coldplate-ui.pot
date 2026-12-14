@@ -2729,7 +2729,7 @@ msgstr ""
 msgid "Coldplate cannot read the farbwerk 360 settings the service sent."
 msgstr ""
 
-#. coldplatectl checking a meter before restoring a page from a backup
+#. coldplatectl checking a meter before changing settings or names
 #: crates/coldplatectl/src/highflow/shared.rs
 msgid "Coldplate cannot read the high flow NEXT settings and names the service sent."
 msgstr ""
@@ -10146,6 +10146,11 @@ msgstr ""
 msgid "Read the high flow NEXT again before retrying. To undo the change, check Restore Previous on that page in the window."
 msgstr ""
 
+#. the service may have changed names on a high flow NEXT even though confirmation failed
+#: crates/coldplatectl/src/highflow/shared.rs
+msgid "Read the high flow NEXT again before retrying. To undo the change, check Restore Previous on the Names page in the window."
+msgstr ""
+
 #: crates/coldplate-ipc/src/highflow.rs
 msgid "Read the high flow NEXT again to check its alarms."
 msgstr ""
@@ -13388,7 +13393,9 @@ msgstr ""
 msgid "The high flow NEXT did not confirm its USB serial number and running firmware."
 msgstr ""
 
+#. the high flow NEXT changed after the service read its names
 #: crates/coldplate-device/src/highflow.rs
+#: crates/coldplatectl/src/highflow.rs
 msgid "The high flow NEXT firmware changed. Read the meter again."
 msgstr ""
 
@@ -13851,7 +13858,7 @@ msgstr ""
 msgid "The selected farbwerk 360 has changed. Read it again."
 msgstr ""
 
-#. another meter appeared between review and restore in coldplatectl
+#. another meter appeared between review and write in coldplatectl
 #: crates/coldplate-device/src/highflow.rs
 #: crates/coldplatectl/src/highflow/shared.rs
 msgid "The selected high flow NEXT has changed. Read it again."
@@ -13985,7 +13992,7 @@ msgstr ""
 msgid "The service is stopping. It did not carry out this request."
 msgstr ""
 
-#. the connection failed after coldplatectl asked the service to restore a page
+#. the connection failed after coldplatectl asked the service to write a page
 #: crates/coldplatectl/src/highflow/shared.rs
 msgid "The service may already have written the page."
 msgstr ""
@@ -16504,6 +16511,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Write the value"
+msgstr ""
+
+#. coldplatectl highflow name is about to write without window undo
+#: crates/coldplatectl/src/highflow.rs
+msgid "Writing directly to the meter. The window cannot undo this change."
 msgstr ""
 
 #. coldplatectl writes the settings itself. restore is the command name.

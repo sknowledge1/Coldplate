@@ -18,7 +18,7 @@ const WRITE: u32 = 2;
 const ANSWER: Duration = Duration::from_secs(30);
 
 fn unreadable() -> String {
-    // i18n: coldplatectl checking a meter before restoring a page from a backup
+    // i18n: coldplatectl checking a meter before changing settings or names
     tr("Coldplate cannot read the high flow NEXT settings and names the service sent.")
 }
 
@@ -76,7 +76,7 @@ impl Meter {
         let (change, expected) = prepare(&self.review, wanted)?;
         let node = self.found.node.as_deref().ok_or_else(unreadable)?;
         if HighFlow::selected(Some(&self.found.serial))? != self.found {
-            // i18n: another meter appeared between review and restore in coldplatectl
+            // i18n: another meter appeared between review and write in coldplatectl
             return Err(tr("The selected high flow NEXT has changed. Read it again.").into());
         }
         print(UNTESTED)?;
@@ -94,6 +94,12 @@ impl Meter {
         thread::sleep(hidraw::CONTROL_SPACING);
         written_through(&mut self.service, &self.found.serial, change, &expected)
     }
+}
+
+pub(super) fn can_restore_names(before: &Names, after: &Names) -> bool {
+    names::Snapshot::new(after, Some(before))
+        .restore(after)
+        .is_some()
 }
 
 fn decode(text: &str) -> Option<Settings> {
@@ -206,6 +212,7 @@ fn answer(
     query: u32,
     edit: Option<Change>,
 ) -> Result<Snapshot, Box<dyn Error>> {
+    let writing_names = matches!(edit, Some(Change::Names(_)));
     let request = Request::HighFlowSettings {
         serial: serial.to_owned(),
         query,
@@ -217,9 +224,9 @@ fn answer(
     loop {
         let event = match service.next(until) {
             Err(error) if query == WRITE => {
-                // i18n: the connection failed after coldplatectl asked the service to restore a page
+                // i18n: the connection failed after coldplatectl asked the service to write a page
                 let warning = tr("The service may already have written the page.");
-                return Err(recovery(&format!("{error}\n{warning}")));
+                return Err(recovery(&format!("{error}\n{warning}"), writing_names));
             }
             result => result?,
         };
@@ -237,11 +244,18 @@ fn answer(
     }
 }
 
-fn recovery(problem: &str) -> Box<dyn Error> {
-    // i18n: the service may have applied a high flow NEXT restore even though confirmation failed
-    let check = tr(
-        "Read the high flow NEXT again before retrying. To undo the change, check Restore Previous on that page in the window.",
-    );
+fn recovery(problem: &str, writing_names: bool) -> Box<dyn Error> {
+    let check = if writing_names {
+        // i18n: the service may have changed names on a high flow NEXT even though confirmation failed
+        tr(
+            "Read the high flow NEXT again before retrying. To undo the change, check Restore Previous on the Names page in the window.",
+        )
+    } else {
+        // i18n: the service may have applied a high flow NEXT restore even though confirmation failed
+        tr(
+            "Read the high flow NEXT again before retrying. To undo the change, check Restore Previous on that page in the window.",
+        )
+    };
     format!("{problem}\n{check}").into()
 }
 
@@ -251,6 +265,7 @@ fn written_through(
     change: Change,
     expected: &Snapshot,
 ) -> CommandResult {
+    let writing_names = matches!(change, Change::Names(_));
     let written = answer(service, serial, WRITE, Some(change))?;
     if written.firmware != expected.firmware
         || written.settings != expected.settings
@@ -259,7 +274,7 @@ fn written_through(
     {
         // i18n: the service saved a different result from the one the command reviewed
         let message = tr("The service reported a save, but its reply differs from the review.");
-        return Err(recovery(&message));
+        return Err(recovery(&message, writing_names));
     }
     crate::written_by_service()
 }
@@ -350,6 +365,20 @@ mod tests {
             with_names: true,
             edit,
         }
+    }
+
+    #[test]
+    fn only_name_writes_that_can_restore_every_byte_go_through_the_service() {
+        let (_, before) = meter();
+        let mut bytes = before.as_report().to_vec();
+        bytes[3 + 18 * 24 + 22] = 0xfe;
+        seal_report(&mut bytes);
+        let before = Names::from_report(&bytes).unwrap();
+        let mut after = before.clone();
+        after.set(NameSlot::Internal, "Water").unwrap();
+        assert!(can_restore_names(&before, &after));
+        after.set(NameSlot::Flow, "Return").unwrap();
+        assert!(!can_restore_names(&before, &after));
     }
 
     #[test]
