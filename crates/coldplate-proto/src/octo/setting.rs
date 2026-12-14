@@ -97,7 +97,7 @@ const CHANNEL_LEN: usize = 0x55;
 
 const SOURCE_NONE: i32 = 0xFFFF;
 const SOURCE_FLOW: usize = 4;
-const SOURCE_FIRST_SOFTWARE_SENSOR: usize = 5;
+pub(super) const SOURCE_FIRST_SOFTWARE_SENSOR: usize = 5;
 
 const MODE_NAMES: [&str; 3] = ["power-preset", "target-temperature", "curve"];
 const MODE_FIRST_FOLLOW: usize = 3;

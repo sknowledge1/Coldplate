@@ -8,14 +8,10 @@ use std::path::PathBuf;
 use coldplate_device::octo::Octo;
 use coldplate_ipc::folders::{self, Folders};
 use coldplate_ipc::is_pump;
-use coldplate_proto::octo::{
-    Fan, FanMode, NameSlot, Names, Setting, Settings, SoftwareSensorValue,
-};
+use coldplate_proto::octo::{Fan, NameSlot, Names, Settings, SoftwareSensorValue};
 use serde::Deserialize;
 
 use crate::{APP_ID, CommandResult};
-
-const SOFTWARE_SOURCE_FIRST: i32 = 5;
 
 #[derive(Default, Deserialize)]
 struct EngineFile {
@@ -42,15 +38,9 @@ fn fed(settings: &Settings, values: &[Option<SoftwareSensorValue>]) -> Vec<Fan> 
     Fan::all()
         .filter(|&fan| {
             settings
-                .get(Setting::Source(fan))
-                .checked_sub(SOFTWARE_SOURCE_FIRST)
-                .and_then(|index| usize::try_from(index).ok())
-                .and_then(|index| values.get(index))
+                .fed_by(fan)
+                .and_then(|sensor| values.get(sensor.index()))
                 .is_some_and(Option::is_some)
-                && !matches!(
-                    settings.mode(fan),
-                    FanMode::PowerPreset | FanMode::Follows(_)
-                )
         })
         .collect()
 }
@@ -70,9 +60,14 @@ pub(crate) fn check_feed(
              Nothing was sent. Add --force to go on without"
         )
     })?;
-    pumps
-        .check(serial, &settings, &names, &fed(&settings, values))
-        .map_err(|error| format!("a supplied value reaches a pump's controller: {error}").into())
+    match pumps.reached(serial, &settings, &names, &fed(&settings, values)) {
+        Some(why) => Err(format!(
+            "a supplied value reaches a pump's controller: {why}; nothing was sent. \
+             Add --force to send the values anyway"
+        )
+        .into()),
+        None => Ok(()),
+    }
 }
 
 pub(crate) fn engine_files(skip: bool) -> Result<Vec<PathBuf>, Box<dyn Error>> {
@@ -249,6 +244,21 @@ impl Pumps {
         names: &Names,
         touched: &[Fan],
     ) -> CommandResult {
+        match self.reached(serial, settings, names, touched) {
+            Some(why) => {
+                Err(format!("{why}; nothing was changed. Add --force to change it anyway").into())
+            }
+            None => Ok(()),
+        }
+    }
+
+    fn reached(
+        &self,
+        serial: &str,
+        settings: &Settings,
+        names: &Names,
+        touched: &[Fan],
+    ) -> Option<String> {
         let named = |fan: Fan| named(fan, names);
         let pumps = Fan::all().filter(|&fan| {
             let name = names.get(NameSlot::Fan(fan));
@@ -265,10 +275,7 @@ impl Pumps {
             };
             for _ in 0..Fan::COUNT {
                 if touched.contains(&fan) {
-                    return Err(format!(
-                        "{why}; nothing was changed. Add --force to change it anyway"
-                    )
-                    .into());
+                    return Some(why);
                 }
                 let leader = settings.mode(fan).leader();
                 let Some(leader) = leader.filter(|leader| *leader != pump) else {
@@ -282,7 +289,7 @@ impl Pumps {
                 fan = leader;
             }
         }
-        Ok(())
+        None
     }
 }
 
@@ -291,6 +298,7 @@ pub(crate) mod tests {
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::octo::{
         FanMode, NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
+        Setting,
     };
 
     use super::*;
@@ -462,7 +470,8 @@ pub(crate) mod tests {
             let raw = setting.parse(&format!("soft{soft}")).unwrap();
             settings.set(setting, raw).unwrap();
         };
-        source(7, FanMode::Curve, 3);
+        source(7, FanMode::Curve, 1);
+        source(3, FanMode::TargetTemperature, 16);
         source(1, FanMode::Curve, 2);
         source(4, FanMode::PowerPreset, 6);
         source(5, FanMode::Follows(fan(2)), 9);
@@ -470,7 +479,7 @@ pub(crate) mod tests {
         source(2, FanMode::TargetTemperature, 5);
         source(8, FanMode::Follows(fan(5)), 4);
         let pumps = pumps_from(&[
-            "[pump_outputs.\"12345-00042\"]\nfan4 = true\nfan7 = true\nfan8 = true\n",
+            "[pump_outputs.\"12345-00042\"]\nfan3 = true\nfan4 = true\nfan7 = true\nfan8 = true\n",
         ]);
         let feed = |pumps: Option<&Pumps>, soft: &[usize]| {
             let mut values = [None; coldplate_proto::octo::SoftwareSensor::COUNT];
@@ -483,17 +492,20 @@ pub(crate) mod tests {
             .map_err(|error| error.to_string())
         };
 
-        let own = feed(Some(&pumps), &[3]).unwrap_err();
+        let own = feed(Some(&pumps), &[1]).unwrap_err();
         assert!(own.contains("reaches a pump's controller"), "{own}");
         assert!(own.contains("fan7 is marked as a pump"), "{own}");
+        assert!(own.contains("nothing was sent"), "{own}");
         assert!(own.contains("--force"), "{own}");
+        let last = feed(Some(&pumps), &[16]).unwrap_err();
+        assert!(last.contains("fan3 is marked as a pump"), "{last}");
         let chain = feed(Some(&pumps), &[5]).unwrap_err();
         assert!(
             chain.contains("fan2 gives its settings to the pump fan8"),
             "{chain}"
         );
-        feed(Some(&pumps), &[2, 4, 6, 9, 16]).unwrap();
-        feed(None, &[3, 5]).unwrap();
+        feed(Some(&pumps), &[2, 3, 4, 6, 9, 15]).unwrap();
+        feed(None, &[1, 5, 16]).unwrap();
         check_feed(None, "12345-00042", &[None; 16], || {
             Err("the stand-in has no settings".into())
         })
