@@ -11,7 +11,10 @@ use coldplate_device::hidraw;
 use coldplate_i18n::{tr, trf};
 use coldplate_ipc::farbwerk::backup::{self, Target};
 use coldplate_ipc::farbwerk::{self, Slot};
-use coldplate_ipc::{Event, FARBWERK_360_SINCE, FARBWERK_360_SLOTS_SINCE, Request, write_message};
+use coldplate_ipc::{
+    Event, FARBWERK_360_OFFSETS_SINCE, FARBWERK_360_SINCE, FARBWERK_360_SLOTS_SINCE, Request,
+    write_message,
+};
 use coldplate_proto::farbwerk360::{
     CONTROLLER_COUNT, CONTROLLER_LEDS, Controller, Difference, LedField, Setting, Settings, Status,
     TemperatureSensor,
@@ -387,9 +390,7 @@ fn prepare_write(found: &hidraw::Found, before: &Settings, keep: Keep) -> Comman
         .node
         .as_ref()
         .ok_or("the selected farbwerk 360 has no hidraw device file")?;
-    if Farbwerk360::selected(Some(&found.serial))? != *found {
-        return Err(tr("The selected farbwerk 360 has changed. Read it again.").into());
-    }
+    check_selection(found)?;
     print(UNTESTED)?;
     before_write_notice(node, DriverPwm::Apart)?;
     if keep == Keep::Copy {
@@ -397,6 +398,19 @@ fn prepare_write(found: &hidraw::Found, before: &Settings, keep: Keep) -> Comman
         crate::keep_copy("farbwerk360", &key, before.as_report(), false)?;
     }
     Ok(())
+}
+
+fn check_selection(found: &hidraw::Found) -> CommandResult {
+    if Farbwerk360::selected(Some(&found.serial))? != *found {
+        return Err(tr("The selected farbwerk 360 has changed. Read it again.").into());
+    }
+    Ok(())
+}
+
+enum Change<'a> {
+    Set(&'a [(Setting, i32)]),
+    Page,
+    Controller(Slot),
 }
 
 enum Writer {
@@ -438,25 +452,61 @@ impl Writer {
         }
     }
 
+    fn target(&mut self) -> Result<Target, Box<dyn Error>> {
+        Ok(match self {
+            Self::Direct(connection) => Target::from_status(
+                &connection
+                    .device
+                    .verified_status(&connection.found, STATUS_TIMEOUT)?,
+            ),
+            Self::Service(_, found, firmware) => Target {
+                serial: found.serial.clone(),
+                firmware: *firmware,
+                demo: false,
+            },
+        })
+    }
+
     fn write(
         self,
         before: &Settings,
         after: &Settings,
-        slot: Option<Slot>,
+        change: Change<'_>,
         save: bool,
         keep: Keep,
     ) -> CommandResult {
-        match self {
-            Self::Direct(mut connection) => {
-                write_and_save(&mut connection, before, after, save, keep)
-            }
+        let mut connection = match self {
+            Self::Direct(connection) => connection,
             Self::Service(mut service, found, firmware) => {
-                let edit = farbwerk::edit(before, after, None, REVIEW, slot)?;
-                prepare_write(&found, before, keep)?;
-                let expected = farbwerk::Snapshot::new(firmware, after, Some(before));
-                written_through(&mut service, &found.serial, edit, &expected)
+                let edit = match change {
+                    Change::Set(wanted) => named_edit(before, after, wanted),
+                    Change::Page => Some(farbwerk::edit(before, after, None, REVIEW, None)?),
+                    Change::Controller(slot) => {
+                        Some(farbwerk::edit(before, after, None, REVIEW, Some(slot))?)
+                    }
+                };
+                if let Some(edit) = edit {
+                    prepare_write(&found, before, keep)?;
+                    let expected = farbwerk::Snapshot::new(firmware, after, Some(before));
+                    return written_through(&mut service, &found.serial, edit, &expected);
+                }
+                drop(service);
+                check_selection(&found)?;
+                let connection = connect(found, Access::ReadWrite, true)?;
+                if connection.firmware != Some(firmware) {
+                    return Err(tr("The selected farbwerk 360 has changed. Read it again.").into());
+                }
+                connection
             }
+        };
+        if matches!(change, Change::Set(_)) && keep == Keep::Copy {
+            // i18n: coldplatectl writes the settings itself. restore is the command name.
+            let line = tr(
+                "Writing directly. The window cannot undo this change. To undo, preview restore with the copy kept before writing.",
+            );
+            print(&format!("{line}\n"))?;
         }
+        write_and_save(&mut connection, before, after, save, keep)
     }
 }
 
@@ -549,8 +599,7 @@ fn set(serial: Option<&str>, changes: &[String], save: bool, keep: Keep) -> Comm
         wanted.push((setting, raw));
     }
 
-    let mut connection = open(serial, Access::ReadWrite)?;
-    let before = connection.device.read_settings()?;
+    let (writer, before) = Writer::open(serial, true, named_since(&wanted, save, keep))?;
     let mut after = before.clone();
     for &(setting, raw) in &wanted {
         after.set(setting, raw)?;
@@ -561,7 +610,39 @@ fn set(serial: Option<&str>, changes: &[String], save: bool, keep: Keep) -> Comm
     }
     print(&list_differences(&differences))?;
     check_offsets(&before, &after)?;
-    write_and_save(&mut connection, &before, &after, save, keep)
+    writer.write(&before, &after, Change::Set(&wanted), save, keep)
+}
+
+fn named_since(wanted: &[(Setting, i32)], save: bool, keep: Keep) -> Option<u32> {
+    if !save || keep == Keep::Nothing {
+        return None;
+    }
+    if wanted
+        .iter()
+        .any(|(setting, _)| matches!(setting, Setting::TemperatureOffset(_)))
+    {
+        Some(FARBWERK_360_OFFSETS_SINCE)
+    } else {
+        Some(FARBWERK_360_SINCE)
+    }
+}
+
+fn named_edit(
+    before: &Settings,
+    after: &Settings,
+    wanted: &[(Setting, i32)],
+) -> Option<farbwerk::Edit> {
+    let edit = farbwerk::edit(before, after, None, REVIEW, None).ok()?;
+    let named = edit.changes.iter().all(|change| {
+        let setting = change.name.parse::<Setting>().ok();
+        wanted
+            .iter()
+            .rev()
+            .find(|(asked, _)| Some(*asked) == setting)
+            .is_some_and(|&(_, raw)| raw == change.value)
+    });
+    let undone = farbwerk::apply(after, &farbwerk::changes(after, before));
+    (named && undone.as_ref() == Ok(before)).then_some(edit)
 }
 
 fn controller(text: &str) -> Result<Controller, String> {
@@ -598,7 +679,7 @@ fn copy_effect(
         let message = tr("Preview only. Add --apply to copy the effect.");
         return print(&format!("{message}\n"));
     }
-    writer.write(&before, &after, None, save, keep)
+    writer.write(&before, &after, Change::Page, save, keep)
 }
 
 fn range(settings: &Settings, led: Controller) -> Result<String, &'static str> {
@@ -696,7 +777,7 @@ fn change_slot(serial: Option<&str>, led: Controller, remove: bool, apply: bool)
         return print(&text);
     }
     print(&text)?;
-    writer.write(&before, &after, Some(slot), true, Keep::Copy)
+    writer.write(&before, &after, Change::Controller(slot), true, Keep::Copy)
 }
 
 fn move_controller(
@@ -733,7 +814,7 @@ fn move_controller(
         return print(&text);
     }
     print(&text)?;
-    writer.write(&before, &after, None, true, Keep::Copy)
+    writer.write(&before, &after, Change::Page, true, Keep::Copy)
 }
 
 fn describe_differences(from: &Settings, to: &Settings) -> (usize, usize, String) {
@@ -876,7 +957,7 @@ fn restore(
     let report = backup::read_file(file)
         .map_err(|error| format!("cannot read {}: {error}", file.display()))?;
     let json = report.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{');
-    let raw = if json {
+    if json {
         if allowed {
             return Err("a Coldplate backup always preserves unknown bytes".into());
         }
@@ -886,16 +967,13 @@ fn restore(
                     .into(),
             );
         }
-        None
-    } else {
-        if page.is_some() {
-            return Err("--page needs a Coldplate JSON backup".into());
-        }
-        Some(
-            Settings::from_report(&report)
-                .map_err(|error| format!("{}: {error}", file.display()))?,
-        )
-    };
+        return restore_backup(serial, &report, page, apply, save, keep);
+    }
+    if page.is_some() {
+        return Err("--page needs a Coldplate JSON backup".into());
+    }
+    let wanted =
+        Settings::from_report(&report).map_err(|error| format!("{}: {error}", file.display()))?;
     let mut connection = open(
         serial,
         if apply {
@@ -905,34 +983,44 @@ fn restore(
         },
     )?;
     let current = connection.device.read_settings()?;
-    let wanted = if let Some(wanted) = raw {
-        if !check_restore(
-            file,
-            &connection.found.serial,
-            &current,
-            &wanted,
-            apply,
-            allowed,
-            || connection.device.read_status_report(STATUS_TIMEOUT).ok(),
-        )? {
-            return Ok(());
-        }
-        wanted
-    } else {
-        let status = connection
-            .device
-            .verified_status(&connection.found, STATUS_TIMEOUT)?;
-        let backup = Target::from_status(&status).open(&report)?;
-        let pending = review_backup(&backup, &current, page)?;
-        if !apply {
-            return print("Nothing written. Review one page with --page before adding --apply.\n");
-        }
-        let Some(after) = pending else {
-            return print("Nothing written.\n");
-        };
-        after
-    };
+    if !check_restore(
+        file,
+        &connection.found.serial,
+        &current,
+        &wanted,
+        apply,
+        allowed,
+        || connection.device.read_status_report(STATUS_TIMEOUT).ok(),
+    )? {
+        return Ok(());
+    }
     write_and_save(&mut connection, &current, &wanted, save, keep)
+}
+
+fn restore_backup(
+    serial: Option<&str>,
+    report: &[u8],
+    page: Option<Page>,
+    apply: bool,
+    save: bool,
+    keep: Keep,
+) -> CommandResult {
+    let since = match page {
+        Some(Page::Sensors) => Some(FARBWERK_360_OFFSETS_SINCE),
+        Some(Page::Rgbpx) => Some(FARBWERK_360_SINCE),
+        None => None,
+    }
+    .filter(|_| save && keep == Keep::Copy);
+    let (mut writer, current) = Writer::open(serial, apply, since)?;
+    let backup = writer.target()?.open(report)?;
+    let pending = review_backup(&backup, &current, page)?;
+    if !apply {
+        return print("Nothing written. Review one page with --page before adding --apply.\n");
+    }
+    let Some(after) = pending else {
+        return print("Nothing written.\n");
+    };
+    writer.write(&current, &after, Change::Page, save, keep)
 }
 
 fn dump(serial: Option<&str>, dir: &Path) -> CommandResult {
@@ -1237,5 +1325,98 @@ mod tests {
             assert_eq!(reviewed(&mut older, serial, since).unwrap(), None);
             assert_eq!(sent(older), [Request::Subscribe]);
         }
+    }
+
+    #[test]
+    fn a_set_reaches_the_service_only_as_the_named_reversible_change() {
+        use coldplate_ipc::SettingChange;
+
+        let serial = "00000-00004";
+        let before = lighting();
+        let mut report = before.as_report().to_vec();
+        report[1419] = 21;
+        seal_report(&mut report);
+        let unknown_table = Settings::from_report(&report).unwrap();
+        let setting = |name: &str| name.parse::<Setting>().unwrap();
+        let changed = |from: &Settings, wanted: &[(Setting, i32)]| {
+            let mut after = from.clone();
+            for &(setting, raw) in wanted {
+                after.set(setting, raw).unwrap();
+            }
+            after
+        };
+        let brightness = setting("rgbpx.brightness");
+        let offset = setting("sensor1.offset");
+        let twice = [(brightness, 10), (brightness, 99)];
+        let offsets = [(offset, 150)];
+        let mixed = [(offset, 150), (brightness, 99)];
+
+        assert_eq!(
+            named_since(&twice, true, Keep::Copy),
+            Some(FARBWERK_360_SINCE)
+        );
+        assert_eq!(
+            named_since(&offsets, true, Keep::Copy),
+            Some(FARBWERK_360_OFFSETS_SINCE)
+        );
+        assert_eq!(
+            named_since(&mixed, true, Keep::Copy),
+            Some(FARBWERK_360_OFFSETS_SINCE)
+        );
+        assert_eq!(named_since(&twice, false, Keep::Copy), None);
+        assert_eq!(named_since(&twice, true, Keep::Nothing), None);
+
+        let brighter = changed(&before, &twice);
+        let edit = named_edit(&before, &brighter, &twice).unwrap();
+        let same_offset = [(offset, before.get(offset).unwrap()), (brightness, 99)];
+        assert_eq!(
+            named_edit(&before, &brighter, &same_offset),
+            Some(edit.clone())
+        );
+        assert_eq!(
+            edit.changes,
+            [SettingChange {
+                name: "rgbpx.brightness".into(),
+                value: 99
+            }]
+        );
+        for from in [&before, &unknown_table] {
+            assert!(named_edit(from, &changed(from, &offsets), &offsets).is_some());
+        }
+        for (from, wanted) in [
+            (&before, &mixed[..]),
+            (&before, &[(setting("rgbpx.led1.p9"), 1)][..]),
+            (&before, &[(setting("rgbpx.led1.flags"), 0x40)][..]),
+            (&unknown_table, &twice[..]),
+        ] {
+            assert!(named_edit(from, &changed(from, wanted), wanted).is_none());
+        }
+
+        let expected = Snapshot::new(1025, &brighter, Some(&before));
+        let mut service = fake(
+            FARBWERK_360_SINCE,
+            &[
+                (serial, REVIEW, Ok(Snapshot::new(1025, &before, None))),
+                (serial, WRITE, Ok(expected.clone())),
+            ],
+        );
+        assert_eq!(
+            reviewed(&mut service, serial, FARBWERK_360_SINCE).unwrap(),
+            Some((1025, before))
+        );
+        written_through(&mut service, serial, edit.clone(), &expected).unwrap();
+        assert_eq!(
+            sent(service)[2],
+            Request::Farbwerk360Settings {
+                serial: serial.into(),
+                query: WRITE,
+                edit: Some(edit),
+            }
+        );
+        let mut older = fake(FARBWERK_360_OFFSETS_SINCE - 1, &[]);
+        assert_eq!(
+            reviewed(&mut older, serial, FARBWERK_360_OFFSETS_SINCE).unwrap(),
+            None
+        );
     }
 }
