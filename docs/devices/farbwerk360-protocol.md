@@ -63,13 +63,23 @@ A move changes the output and first LED together. The window and
 `move-controller` require a known effect and valid colour count.
 Check that named edits reproduce the move and its inverse exactly.
 Only the sorted triples and checksum may change. The overlap warnings
-assume 15 LEDs per controller. Layer priority remains unknown.
+assume 15 LEDs per controller. The [manual §§10.3–10.5](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/farbwerk_360_english.pdf)
+gives higher rows priority where ranges overlap. Where the report keeps
+that order is unknown.
+
+A duplicate copies all 70 bytes of a placed controller into the next
+empty record. Its triple takes the same strip and first LED. A removal
+clears +0, +1 and the last controller’s triple. Another placed controller
+must keep the same 70 bytes. Neither change renumbers controllers.
+Both need controllers 1..k placed, +0 and +1 zero in later records and
+`0x5C7..0x641` zero. The controller needs a known effect, valid
+parameters, +4 zero and source `FFFF`. These changes need protocol 53.
 
 ### LED controllers
 
 | Offset | aquacontrol bytes and interpretation |
 |---|---|
-| +0/+1 | `0x0F` and effect when used, both zero otherwise. Meaning of “on” byte open, preserved. OCTO stores strip and first LED here. |
+| +0/+1 | `0x0F` and effect when used, both zero otherwise. aquacontrol’s empty records 1–9 keep `F0`, source `FFFF`, curves and red colours; 10–20 are zero. Meaning of “on” byte open. The manual switches each controller per profile, so it may be a mask of four. OCTO stores strip and first LED here. |
 | +2..4/+5 | `F0 00 00` unexplained, then effect flags byte. OCTO stores length, effect and flags word here. |
 | +6..21 | Matches OCTO per effect. Assumed source `0xFFFF`, attenuation 10 and 15, speed and brightness curves. Preserved. |
 | +22+2i, +40..45 | Nine [parameter words](#byte-order-of-the-parameters), then six zeros |

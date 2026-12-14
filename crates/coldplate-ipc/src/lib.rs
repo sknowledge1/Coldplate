@@ -422,7 +422,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 52;
+pub const PROTOCOL: u32 = 53;
+pub const FARBWERK_360_SLOTS_SINCE: u32 = 53;
 pub const AQUAERO_FIRST_POINT_SINCE: u32 = 52;
 pub const OCTO_MEMORY_SINCE: u32 = 51;
 pub const D5_NEXT_ALARM_LIMIT_SINCE: u32 = 50;

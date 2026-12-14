@@ -85,6 +85,22 @@ pub enum Command {
         #[arg(long, help = "Write and save the move")]
         apply: bool,
     },
+    #[command(
+        about = "Preview a copy of an LED controller at the same position in the next free slot"
+    )]
+    DuplicateController {
+        #[arg(value_parser = controller, help = "Source LED controller number (1 to 20)")]
+        controller: Controller,
+        #[arg(long, help = "Write and save the copy")]
+        apply: bool,
+    },
+    #[command(about = "Preview removing the last LED controller while an identical effect remains")]
+    RemoveController {
+        #[arg(value_parser = controller, help = "LED controller number (1 to 20)")]
+        controller: Controller,
+        #[arg(long, help = "Write and save the removal")]
+        apply: bool,
+    },
     #[command(about = "Save the raw reports and a Coldplate backup to a folder")]
     Dump {
         #[arg(help = "Folder to write the reports into; created if missing")]
@@ -147,6 +163,12 @@ pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
             first_led,
             apply,
         } => move_controller(serial, controller, strip, first_led, apply),
+        Command::DuplicateController { controller, apply } => {
+            change_slot(serial, controller, false, apply)
+        }
+        Command::RemoveController { controller, apply } => {
+            change_slot(serial, controller, true, apply)
+        }
         Command::Dump { dir } => dump(serial, &dir),
         Command::Restore {
             file,
@@ -427,6 +449,91 @@ fn copy_effect(
     write_and_save(&mut connection, &before, &after, save, keep)
 }
 
+fn range(settings: &Settings, led: Controller) -> Result<String, &'static str> {
+    let route = settings
+        .placements()
+        .and_then(|routes| routes.into_iter().find(|r| r.controller == led))
+        .ok_or("LED controller is not in use")?;
+    let first = i32::from(route.first_led);
+    Ok(format!(
+        "RGBpx {}, LEDs {}–{}",
+        route.strip + 1,
+        first + 1,
+        first + CONTROLLER_LEDS
+    ))
+}
+
+fn overlaps(text: &mut String, settings: &Settings, led: Controller) -> CommandResult {
+    writeln!(
+        text,
+        "{}",
+        tr("Coldplate assumes each controller lights 15 LEDs.")
+    )?;
+    for note in farbwerk::overlaps(settings, [led]) {
+        writeln!(text, "{note}")?;
+    }
+    Ok(())
+}
+
+fn changed_controller(before: &Settings, after: &Settings) -> Result<Controller, &'static str> {
+    match before.changed_records(after).as_deref() {
+        Some([led]) => Ok(*led),
+        _ => Err("cannot identify the changed LED controller"),
+    }
+}
+
+fn change_slot(serial: Option<&str>, led: Controller, remove: bool, apply: bool) -> CommandResult {
+    let access = if apply {
+        Access::ReadWrite
+    } else {
+        Access::ReadOnly
+    };
+    let mut connection = open(serial, access)?;
+    let before = connection.device.read_settings()?;
+    let after = if remove {
+        farbwerk::remove(&before, led)?
+    } else {
+        farbwerk::duplicate(&before, led)?
+    };
+    let mut text = format!("farbwerk 360 {}\n", connection.found.serial);
+    if remove {
+        writeln!(
+            text,
+            "Remove rgbpx.led{} ({})",
+            led.number(),
+            range(&before, led)?
+        )?;
+        overlaps(&mut text, &before, led)?;
+    } else {
+        let added = changed_controller(&before, &after)?;
+        writeln!(
+            text,
+            "Duplicate rgbpx.led{} as rgbpx.led{} ({})",
+            led.number(),
+            added.number(),
+            range(&after, added)?
+        )?;
+        writeln!(
+            text,
+            "{}",
+            tr(
+                "The copy keeps all settings, including hidden ones. Overlapping effects may change the colours. Apply before moving the copy."
+            )
+        )?;
+        overlaps(&mut text, &after, added)?;
+    }
+    writeln!(
+        text,
+        "To undo this change, preview restore with the copy kept before writing."
+    )?;
+    if !apply {
+        writeln!(text, "Preview only. Add --apply to write and save.")?;
+        return print(&text);
+    }
+    print(&text)?;
+    write_and_save(&mut connection, &before, &after, true, Keep::Copy)
+}
+
 fn move_controller(
     serial: Option<&str>,
     led: Controller,
@@ -442,33 +549,13 @@ fn move_controller(
     let mut connection = open(serial, access)?;
     let before = connection.device.read_settings()?;
     let after = farbwerk::move_controller(&before, led, strip, first_led)?;
-    let range = |settings: &Settings| -> Result<String, &'static str> {
-        let route = settings
-            .placements()
-            .and_then(|routes| routes.into_iter().find(|r| r.controller == led))
-            .ok_or("LED controller is not in use")?;
-        let first = i32::from(route.first_led);
-        Ok(format!(
-            "RGBpx {}, LEDs {}–{}",
-            route.strip + 1,
-            first + 1,
-            first + CONTROLLER_LEDS
-        ))
-    };
     let mut text = format!(
         "rgbpx.led{}: {} -> {}\n",
         led.number(),
-        range(&before)?,
-        range(&after)?
+        range(&before, led)?,
+        range(&after, led)?
     );
-    writeln!(
-        text,
-        "{}",
-        tr("Coldplate assumes each controller lights 15 LEDs.")
-    )?;
-    for note in farbwerk::overlaps(&after, [led]) {
-        writeln!(text, "{note}")?;
-    }
+    overlaps(&mut text, &after, led)?;
     if before == after {
         writeln!(
             text,
@@ -504,8 +591,33 @@ fn describe_differences(from: &Settings, to: &Settings) -> (usize, usize, String
     (count, unexplained.len(), text)
 }
 
+fn kept_undo(file: &Path, serial: &str, current: &Settings, wanted: &Settings) -> bool {
+    let Some(folders) = crate::Folders::current() else {
+        return false;
+    };
+    let folder = folders.before_write.join(format!(
+        "farbwerk360-{:08x}",
+        coldplate_ipc::short_hash(serial.trim())
+    ));
+    if serial.trim().is_empty()
+        || !file
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.ends_with("-feature-03.bin"))
+        || file.parent() != Some(folder.as_path())
+        || file.is_symlink()
+    {
+        return false;
+    }
+    matches!(
+        farbwerk::slot_change(wanted, current),
+        Some(farbwerk::Slot::Duplicate { .. } | farbwerk::Slot::Remove { .. })
+    )
+}
+
 fn check_restore(
     file: &Path,
+    serial: &str,
     current: &Settings,
     wanted: &Settings,
     apply: bool,
@@ -517,7 +629,20 @@ fn check_restore(
         print("The device already matches this file. Nothing written.\n")?;
         return Ok(false);
     }
+    let undo = kept_undo(file, serial, current, wanted);
+    if undo {
+        let led = changed_controller(current, wanted)?;
+        let placed = if current.in_use(led) { current } else { wanted };
+        writeln!(
+            text,
+            "Undo the change to rgbpx.led{} ({}) from the kept copy.",
+            led.number(),
+            range(placed, led)?
+        )?;
+        overlaps(&mut text, placed, led)?;
+    }
     let own = unknown == 0
+        || undo
         || own_dump(file, device_status, |report| {
             Status::parse(report).ok().map(|s| s.serial)
         });
@@ -613,9 +738,15 @@ fn restore(
     )?;
     let current = connection.device.read_settings()?;
     let wanted = if let Some(wanted) = raw {
-        if !check_restore(file, &current, &wanted, apply, allowed, || {
-            connection.device.read_status_report(STATUS_TIMEOUT).ok()
-        })? {
+        if !check_restore(
+            file,
+            &connection.found.serial,
+            &current,
+            &wanted,
+            apply,
+            allowed,
+            || connection.device.read_status_report(STATUS_TIMEOUT).ok(),
+        )? {
             return Ok(());
         }
         wanted
@@ -686,8 +817,8 @@ mod tests {
         assert!(text.contains("sensor1.offset: 0.00 °C -> -1.50 °C"));
         assert!(text.contains("sensor4.offset: 0.00 °C -> 1.50 °C"));
         let no_status = || panic!("known changes need no status report");
-        assert!(!check_restore(file, &current, &current, true, false, no_status).unwrap());
-        assert!(check_restore(file, &current, &wanted, true, false, no_status).unwrap());
+        assert!(!check_restore(file, "", &current, &current, true, false, no_status).unwrap());
+        assert!(check_restore(file, "", &current, &wanted, true, false, no_status).unwrap());
     }
 
     #[test]
@@ -696,7 +827,7 @@ mod tests {
         let normal = settings(0, 0);
         let outside = settings(1501, 0);
         for (current, wanted) in [(&normal, &outside), (&outside, &normal)] {
-            assert!(check_restore(file, current, wanted, true, true, || None).is_err());
+            assert!(check_restore(file, "", current, wanted, true, true, || None).is_err());
         }
         assert!(check_offsets(&outside, &settings(1501, 1)).is_ok());
     }
@@ -717,7 +848,7 @@ mod tests {
         live[0] = STATUS_REPORT_ID;
         live[3..7].copy_from_slice(&[1, 2, 3, 4]);
         let check = |apply, allowed| {
-            check_restore(&file, &current, &wanted, apply, allowed, || {
+            check_restore(&file, "", &current, &wanted, apply, allowed, || {
                 Some(live.clone())
             })
         };
@@ -737,9 +868,9 @@ mod tests {
         let mut blank = live.clone();
         blank[3..7].fill(0);
         fs::write(&path, &blank).unwrap();
-        assert!(check_restore(&file, &current, &wanted, true, false, || Some(blank)).is_err());
+        assert!(check_restore(&file, "", &current, &wanted, true, false, || Some(blank)).is_err());
         fs::write(&path, &live).unwrap();
-        assert!(check_restore(&file, &current, &wanted, true, false, || None).is_err());
+        assert!(check_restore(&file, "", &current, &wanted, true, false, || None).is_err());
         assert!(!check(false, true).unwrap());
         assert!(check(true, false).unwrap());
         fs::remove_dir_all(&folder).unwrap();

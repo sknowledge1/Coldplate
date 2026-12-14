@@ -811,6 +811,10 @@ impl Controller {
             .place_farbwerk(start, strip, first));
         connect!(c, app, on_copy_farbwerk_effect, |this, session, index| this
             .copy_farbwerk_effect(session, index));
+        connect!(c, app, on_duplicate_farbwerk, |this, session, led| this
+            .change_farbwerk_slot(session, led, false));
+        connect!(c, app, on_remove_farbwerk, |this, session, led| this
+            .change_farbwerk_slot(session, led, true));
         connect!(c, app, on_restore_farbwerk, |this, previous| this
             .restore_farbwerk(previous));
         connect!(c, app, on_apply_farbwerk, |this| this.apply_farbwerk());
@@ -1118,6 +1122,7 @@ impl Controller {
             window.global::<App>().set_can_edit_quadro_aquabus(false);
             window.global::<App>().set_can_edit_farbwerk(false);
             window.global::<App>().set_can_edit_farbwerk_offsets(false);
+            window.global::<App>().set_can_edit_farbwerk_slots(false);
             window.global::<App>().set_can_calibrate_flow(false);
             window.global::<App>().set_can_edit_flow_display(false);
             window.global::<App>().set_can_edit_flow_standby(false);
@@ -1457,6 +1462,9 @@ impl Controller {
                         .set_can_edit_farbwerk(protocol >= coldplate_ipc::FARBWERK_360_SINCE);
                     window.global::<App>().set_can_edit_farbwerk_offsets(
                         protocol >= coldplate_ipc::FARBWERK_360_OFFSETS_SINCE,
+                    );
+                    window.global::<App>().set_can_edit_farbwerk_slots(
+                        protocol >= coldplate_ipc::FARBWERK_360_SLOTS_SINCE,
                     );
                     window.global::<App>().set_can_edit_flow_display(
                         protocol >= coldplate_ipc::HIGH_FLOW_DISPLAY_SINCE,

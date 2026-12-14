@@ -839,6 +839,10 @@ msgstr ""
 msgid "All"
 msgstr ""
 
+#: crates/coldplate-ipc/src/farbwerk.rs
+msgid "All 20 LED controllers are in use."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 #: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/quadro-lighting.slint
@@ -1161,6 +1165,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Apply and Save"
+msgstr ""
+
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "Apply or discard the proposed change before editing a controller."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/overrides.rs
@@ -2637,6 +2645,10 @@ msgstr ""
 msgid "Coldplate can draw a curve only when all 16 temperatures rise in order and every output is between 0 and 100 %."
 msgstr ""
 
+#: crates/coldplate-ipc/src/farbwerk.rs
+msgid "Coldplate can duplicate or remove only LED controllers that follow no sensor."
+msgstr ""
+
 #: crates/coldplate-engine/src/aquaero.rs
 #: crates/coldplate-ipc/src/aquaero.rs
 #: crates/coldplate-ui/src/demo.rs
@@ -2667,6 +2679,10 @@ msgstr[1] ""
 msgid "Coldplate cannot detect what is connected to the signal output."
 msgstr ""
 
+#: crates/coldplate-ipc/src/farbwerk.rs
+msgid "Coldplate cannot duplicate or remove an LED controller with an unknown effect or settings."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Coldplate cannot edit this effect, source or range yet. Its settings will stay as they are."
 msgstr ""
@@ -2680,7 +2696,6 @@ msgid "Coldplate cannot identify all 12 aquaero fan controller assignments."
 msgstr ""
 
 #: crates/coldplate-ipc/src/farbwerk.rs
-#: crates/coldplate-ui/src/controller/farbwerk.rs
 msgid "Coldplate cannot make or undo this change to the farbwerk 360. Read the settings again."
 msgstr ""
 
@@ -2808,6 +2823,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Coldplate does not know this effect. It stays on the device as it is."
+msgstr ""
+
+#: crates/coldplate-ipc/src/farbwerk.rs
+msgid "Coldplate does not know this order of LED controllers, so it adds or removes none."
 msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
@@ -3005,6 +3024,7 @@ msgstr ""
 msgid "Coldplate recognises this device. Its pages are still to be built."
 msgstr ""
 
+#: crates/coldplate-ipc/src/farbwerk.rs
 #: crates/coldplate-ipc/src/quadro/lighting.rs
 msgid "Coldplate removes LED controller {0} only while another controller holds the same effect."
 msgstr ""
@@ -4272,6 +4292,11 @@ msgstr ""
 msgid "Duplicate"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
+msgid "Duplicate controller {0} as controller {1}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "Duplicate the Controller"
 msgstr ""
@@ -8587,6 +8612,10 @@ msgstr ""
 msgid "Only temperature inputs and expansion sensors use °F. Other sources can represent temperature differences."
 msgstr ""
 
+#: crates/coldplate-ipc/src/farbwerk.rs
+msgid "Only the last LED controller ({0}) can be removed, and only if a copy remains."
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Only the listed names will change. Check the controller and the spelling before saving."
 msgstr ""
@@ -10272,6 +10301,11 @@ msgstr ""
 msgid "Remove This Value"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
+msgid "Remove controller {0}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "Remove the Controller"
 msgstr ""
@@ -10492,12 +10526,20 @@ msgstr ""
 msgid "Restore Previous"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
+msgid "Restore Previous brings it back until the next change."
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Restore a JSON backup from this simulated QUADRO. Compare Windows XML files for the same serial number and firmware without applying them."
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero/edits.rs
 msgid "Restore assignment to the previous preset. Preset {0} ({1}) → preset {2} ({3})"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
+msgid "Restore controller {0} with its earlier settings"
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero/edits.rs
@@ -12986,6 +13028,11 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/d5next.rs
 msgid "The coolant has reached the D5 NEXT alarm limit. Check cooling before making changes."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
+#: crates/coldplatectl/src/farbwerk360.rs
+msgid "The copy keeps all settings, including hidden ones. Overlapping effects may change the colours. Apply before moving the copy."
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -15633,6 +15680,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Update the Coldplate service to check readings and change alarms on this high flow NEXT."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
+msgid "Update the Coldplate service to duplicate or remove LED controllers on this farbwerk 360."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs

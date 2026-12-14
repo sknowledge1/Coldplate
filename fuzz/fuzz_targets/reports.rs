@@ -184,6 +184,8 @@ fn farbwerk360(body: &[u8]) {
         let _ = settings.routes();
         for controller in farbwerk360::Controller::all() {
             let _ = settings.in_use(controller);
+            let _ = coldplate_ipc::farbwerk::can_duplicate(&settings, controller);
+            let _ = coldplate_ipc::farbwerk::can_remove(&settings, controller);
         }
         let all = farbwerk360::Setting::all();
         for &setting in &all {

@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use coldplate_ipc::farbwerk::{self, copy_effect, number_of_colours, shows_colour, switches};
+use coldplate_ipc::farbwerk::{self, Slot, copy_effect, number_of_colours, shows_colour, switches};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::rgbpx::{Control, controls};
 use coldplate_proto::farbwerk360::{
@@ -63,6 +63,50 @@ pub(super) fn show_sources(
         }
     }
     setup.copy_sources = sources.as_slice().into();
+}
+
+pub(super) fn slots_need_update() -> String {
+    tr("Update the Coldplate service to duplicate or remove LED controllers on this farbwerk 360.")
+}
+
+pub(super) fn show_slots(
+    setup: &mut FarbwerkSetup,
+    settings: &Settings,
+    led: Controller,
+    slots: bool,
+) {
+    setup.slot_controller = led.number() as i32;
+    if !slots {
+        setup.slot_note = slots_need_update().into();
+        return;
+    }
+    let remove = farbwerk::remove(settings, led);
+    let duplicate = farbwerk::duplicate(settings, led);
+    setup.can_remove = remove.is_ok();
+    setup.can_duplicate = duplicate.is_ok();
+    let mut notes = Vec::new();
+    for reason in [remove.err(), duplicate.err()].into_iter().flatten() {
+        if !notes.contains(&reason) {
+            notes.push(reason);
+        }
+    }
+    setup.slot_note = notes.join("\n").into();
+}
+
+pub(super) fn slot_selection(before: &Settings, after: &Settings) -> Option<Controller> {
+    let placed = |settings: &Settings| -> Vec<Controller> {
+        settings
+            .placements()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|route| route.controller)
+            .collect()
+    };
+    let (old, new) = (placed(before), placed(after));
+    new.iter()
+        .copied()
+        .find(|led| !old.contains(led))
+        .or_else(|| new.iter().copied().max())
 }
 
 fn palette(
@@ -187,11 +231,14 @@ pub(super) fn show(
     selected: &mut Option<Controller>,
     model: &Rc<VecModel<PropRow>>,
 ) {
-    if settings.placements().is_none() {
+    let Some(placements) = settings.placements() else {
         setup.problem =
             tr("Coldplate does not recognise this controller layout. Nothing can be changed here.")
                 .into();
         return;
+    };
+    if selected.is_some_and(|led| !placements.iter().any(|route| route.controller == led)) {
+        *selected = None;
     }
     setup.brightness = settings.get(Setting::Brightness).unwrap_or_default();
     let mut strips = Vec::new();
@@ -401,6 +448,61 @@ pub(super) fn edit(
     Some(next)
 }
 
+fn span(route: &Route) -> String {
+    let first = i32::from(route.first_led);
+    trf(
+        "RGBpx {0} · LEDs {1}–{2}",
+        &[&(route.strip + 1), &(first + 1), &(first + CONTROLLER_LEDS)],
+    )
+}
+
+pub(super) fn slot_summary(before: &Settings, after: &Settings, slot: Slot) -> String {
+    let old = before.placements().unwrap_or_default();
+    let new = after.placements().unwrap_or_default();
+    let mut lines = Vec::new();
+    for route in old
+        .iter()
+        .filter(|route| !new.iter().any(|r| r.controller == route.controller))
+    {
+        lines.push(trf("Remove controller {0}", &[&route.controller.number()]));
+        lines.push(span(route));
+        lines.push(tr("Restore Previous brings it back until the next change."));
+        lines.push(tr("Coldplate assumes each controller lights 15 LEDs."));
+        lines.extend(farbwerk::overlaps(before, [route.controller]));
+    }
+    let added: Vec<Route> = new
+        .iter()
+        .filter(|route| !old.iter().any(|r| r.controller == route.controller))
+        .copied()
+        .collect();
+    for route in &added {
+        lines.push(match slot {
+            Slot::Duplicate { from } => trf(
+                "Duplicate controller {0} as controller {1}",
+                &[&from, &route.controller.number()],
+            ),
+            _ => trf(
+                "Restore controller {0} with its earlier settings",
+                &[&route.controller.number()],
+            ),
+        });
+        lines.push(span(route));
+    }
+    if matches!(slot, Slot::Duplicate { .. }) {
+        lines.push(tr(
+            "The copy keeps all settings, including hidden ones. Overlapping effects may change the colours. Apply before moving the copy.",
+        ));
+    }
+    if !added.is_empty() {
+        lines.push(tr("Coldplate assumes each controller lights 15 LEDs."));
+        lines.extend(farbwerk::overlaps(
+            after,
+            added.iter().map(|route| route.controller),
+        ));
+    }
+    lines.join("\n")
+}
+
 pub(super) fn summary(before: &Settings, after: &Settings, copied_from: Option<Route>) -> String {
     let mut lines = Vec::new();
     let brightness = |settings: &Settings| {
@@ -455,11 +557,7 @@ pub(super) fn summary(before: &Settings, after: &Settings, copied_from: Option<R
         }
         lines.extend(details);
         if *original != route {
-            let first = i32::from(route.first_led);
-            lines.push(trf(
-                "RGBpx {0} · LEDs {1}–{2}",
-                &[&(route.strip + 1), &(first + 1), &(first + CONTROLLER_LEDS)],
-            ));
+            lines.push(span(&route));
         }
     }
     if !changed.is_empty() {
