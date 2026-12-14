@@ -92,6 +92,7 @@ pub(super) fn report(
                     serial: id,
                     query: answer,
                     report,
+                    ..
                 },
             )
             | (
@@ -100,6 +101,7 @@ pub(super) fn report(
                     serial: id,
                     query: answer,
                     report,
+                    ..
                 },
             ) if id == *serial && query == answer => {
                 let data = report.map_err(|message| crate::refusal(&message))?;

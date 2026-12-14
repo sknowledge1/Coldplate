@@ -20,7 +20,7 @@ pub(super) fn uncertain() -> String {
 trait Port {
     fn check(&mut self) -> Result<(), String>;
     fn read(&self, like: &Report) -> Result<Report, String>;
-    fn keep(&mut self, settings: &Report) -> Result<(), String>;
+    fn keep(&mut self, before: &Report, after: &Report) -> Result<(), String>;
     fn write_and_check(&mut self, settings: &Report) -> Result<(), String>;
     fn wait(&self);
     fn save(&mut self) -> Result<(), String>;
@@ -31,7 +31,7 @@ fn apply(port: &mut impl Port, before: &Report, after: Report) -> Result<Report,
     if port.read(before)? != *before {
         return Err(changed());
     }
-    port.keep(before)?;
+    port.keep(before, &after)?;
     port.check()?;
     if port.read(before)? != *before {
         return Err(changed());
@@ -103,7 +103,7 @@ impl Port for Hardware {
         .map_err(|e| e.to_string())
     }
 
-    fn keep(&mut self, report: &Report) -> Result<(), String> {
+    fn keep(&mut self, report: &Report, after: &Report) -> Result<(), String> {
         let target = coldplate_ipc::quadro::Target::from_status(&self.expected);
         match report {
             Report::Settings(settings) => {
@@ -118,6 +118,15 @@ impl Port for Hardware {
                     .map(|_| ())
             }
         }
+        .and_then(|()| {
+            super::undo::stage(
+                &self.folder,
+                &target,
+                report.part(),
+                report.bytes(),
+                after.bytes(),
+            )
+        })
         .map_err(|e| {
             trf(
                 "Could not keep the original QUADRO data. Nothing was written. {0}",
@@ -250,7 +259,7 @@ mod tests {
         fn read(&self, _: &Report) -> Result<Report, String> {
             Ok(self.live.clone())
         }
-        fn keep(&mut self, settings: &Report) -> Result<(), String> {
+        fn keep(&mut self, settings: &Report, _: &Report) -> Result<(), String> {
             if self.failure == Failure::Backup {
                 return Err(changed());
             }
@@ -287,14 +296,17 @@ mod tests {
         let before = Report::Settings(Settings::from_report(&bytes).unwrap());
         let review = coldplate_ipc::quadro::AquabusReview { from: 28, to: 29 };
         let after = before
-            .edit(&coldplate_ipc::Request::ApplyQuadroSettings {
-                serial: "demo".into(),
-                read: 1,
-                query: 2,
-                changes: vec![review.change()],
-                allow_low: false,
-                aquabus_review: Some(review),
-            })
+            .edit(
+                &coldplate_ipc::Request::ApplyQuadroSettings {
+                    serial: "demo".into(),
+                    read: 1,
+                    query: 2,
+                    changes: vec![review.change()],
+                    allow_low: false,
+                    aquabus_review: Some(review),
+                },
+                None,
+            )
             .unwrap();
         bytes[3] = 29;
         seal_report(&mut bytes);
@@ -325,6 +337,95 @@ mod tests {
     }
 
     #[test]
+    fn a_one_slot_undo_after_a_restart_writes_back_every_byte_of_the_kept_report() {
+        use super::super::undo::{recall, stage};
+        use coldplate_ipc::quadro::{EffectSlot, Part, SlotRestore, Target};
+        use coldplate_proto::quadro::{LedColour, LedController, LedField, Template};
+        let dir = tempfile::tempdir().unwrap();
+        let target = Target {
+            serial: "00000-00004".into(),
+            firmware: 1034,
+            profile: Some(1),
+            demo: false,
+        };
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        bytes[2] = 3;
+        bytes[3] = 28;
+        bytes[0x37..0x39].copy_from_slice(&5000u16.to_be_bytes());
+        bytes[0x3bd] = 1;
+        bytes[0x1d3..0x219]
+            .copy_from_slice(&coldplate_proto::quadro::SingleColour::empty_slot().to_bytes());
+        seal_report(&mut bytes);
+        let led = LedController::from_number(2).unwrap();
+        let mut scanner = Settings::from_report(&bytes)
+            .unwrap()
+            .with_effect(led, Template::Scanner, 15, 15)
+            .unwrap();
+        let colour = LedColour::from_number(2).unwrap();
+        scanner
+            .set(Setting::Led(led, LedField::Hue(colour)), 700)
+            .unwrap();
+        let original = Report::Settings(scanner.clone());
+        let request = |changes| coldplate_ipc::Request::ApplyQuadroSettings {
+            serial: target.serial.clone(),
+            read: 1,
+            query: 2,
+            changes,
+            allow_low: false,
+            aquabus_review: None,
+        };
+        let removal = EffectSlot { led, effect: None }.changes();
+        let removed = original.edit(&request(removal), None).unwrap();
+        let mut port = StandIn::new(Failure::None);
+        port.live = original.clone();
+        assert_eq!(
+            apply(&mut port, &original, removed.clone()),
+            Ok(removed.clone())
+        );
+        stage(
+            dir.path(),
+            &target,
+            Part::Settings,
+            original.bytes(),
+            removed.bytes(),
+        )
+        .unwrap();
+
+        let kept = recall(dir.path(), &target, Part::Settings, removed.bytes())
+            .and_then(|bytes| removed.like(&bytes));
+        assert_eq!(kept.as_ref(), Some(&original));
+        let restore = SlotRestore { led }.changes();
+        assert!(removed.edit(&request(restore.clone()), None).is_err());
+        let other = Target {
+            profile: Some(2),
+            ..target.clone()
+        };
+        assert_eq!(
+            recall(dir.path(), &other, Part::Settings, removed.bytes()),
+            None
+        );
+        let mut wider = scanner;
+        wider
+            .set(
+                Setting::PowerPreset(coldplate_proto::quadro::Fan::new(0).unwrap()),
+                3000,
+            )
+            .unwrap();
+        let wider = Report::Settings(wider);
+        assert!(
+            removed
+                .edit(&request(restore.clone()), Some(&wider))
+                .is_err()
+        );
+        let back = removed.edit(&request(restore), kept.as_ref()).unwrap();
+        assert_eq!(back.bytes(), original.bytes());
+        assert_eq!(apply(&mut port, &removed, back), Ok(original.clone()));
+        assert_eq!((port.writes, port.saves), (2, 2));
+        assert_eq!(port.live.bytes(), original.bytes());
+    }
+
+    #[test]
     fn a_name_change_keeps_the_original_names_and_saves_only_verified_bytes() {
         let mut bytes = [0; NAMES_REPORT_LEN];
         bytes[0] = NAMES_REPORT_ID;
@@ -333,15 +434,18 @@ mod tests {
         seal_report(&mut bytes);
         let before = Report::Names(Names::from_report(&bytes).unwrap());
         let after = before
-            .edit(&coldplate_ipc::Request::ApplyQuadroNames {
-                serial: "demo".into(),
-                read: 4,
-                query: 5,
-                changes: vec![coldplate_ipc::quadro::NameChange {
-                    slot: "fan1".into(),
-                    name: "Front".into(),
-                }],
-            })
+            .edit(
+                &coldplate_ipc::Request::ApplyQuadroNames {
+                    serial: "demo".into(),
+                    read: 4,
+                    query: 5,
+                    changes: vec![coldplate_ipc::quadro::NameChange {
+                        slot: "fan1".into(),
+                        name: "Front".into(),
+                    }],
+                },
+                None,
+            )
             .unwrap();
         bytes[3..8].copy_from_slice(b"Front");
         seal_report(&mut bytes);
