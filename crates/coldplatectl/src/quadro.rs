@@ -544,7 +544,7 @@ fn effect_name(record: &LedRecord) -> String {
             Some(Lighting::Blinking { .. }) => "blinking".into(),
             Some(Lighting::Scanner) => "scanner".into(),
             Some(Lighting::ColourSequence) => "colour-sequence".into(),
-            _ => coldplate_proto::octo::Effect::from_code(code)
+            _ => Lighting::foreign(code)
                 .map_or_else(|| format!("unknown ({code})"), |e| e.key().into()),
         },
     }

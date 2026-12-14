@@ -176,7 +176,7 @@ profile changes and leave device settings alone.
 | [farbwerk 360](devices/farbwerk360-protocol.md) | Check software readings against their sources. They cannot directly feed OCTO or QUADRO. Brightness affects all outputs. |
 | farbwerk 360 RGBpx | Select an existing controller. Drag its bar along a strip or across outputs. Left and Right move one LED. Up and Down change output. Check shared LEDs before saving. Coldplate assumes 15 LEDs per controller. Only the last controller can be removed. Without an identical copy, only **Restore Previous**, a kept copy or a backup brings it back. |
 | Duplicate the Controller | The new controller starts on the same LEDs. Overlap can change the colours. Apply before moving the copy. Only a recognised effect without a sensor can be duplicated. **Restore Previous** undoes the last change. |
-| Effects Coldplate cannot change | On QUADRO, farbwerk 360 and D5 NEXT, such an effect shows its OCTO effect name and stays as it is. What its other settings do there is unverified. On high flow NEXT, the note also names the data source, such as a software sensor or Sound. `quadro get` and `d5next get` print the same names. |
+| Effects Coldplate cannot change | On QUADRO, farbwerk 360 and D5 NEXT, an effect code Coldplate never edits there shows its OCTO effect name and stays as it is. What its other settings do there is unverified. On high flow NEXT, the note also names the data source, such as a software sensor or Sound. `quadro get` and `d5next get` print the same names. |
 
 ### Sending to LEAKSHIELD
 

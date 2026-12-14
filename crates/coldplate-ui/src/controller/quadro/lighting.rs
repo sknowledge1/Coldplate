@@ -152,7 +152,8 @@ fn effect_name(record: &LedRecord) -> String {
             Some(Lighting::Scanner) => tr("Scanner"),
             Some(Lighting::Blinking { .. }) => tr("Blinking"),
             Some(Lighting::RotatingRainbow) => tr("Rotating rainbow"),
-            _ => crate::controller::rgbpx::code_name(code),
+            _ if Lighting::foreign(code).is_some() => crate::controller::rgbpx::code_name(code),
+            _ => trf("Effect {0}", &[&code]),
         },
     }
 }
