@@ -31,7 +31,6 @@ BUDGETS = {
     "crates/coldplate-engine/src/web/api.rs": 2000,
     "crates/coldplate-ipc/src/aquaero.rs": 2500,
     "crates/coldplate-ipc/src/farbwerk.rs": 1500,
-    "crates/coldplate-ipc/src/graph.rs": 1500,
     "crates/coldplate-ipc/src/highflow.rs": 1500,
     "crates/coldplate-ipc/src/lib.rs": 2000,
     "crates/coldplate-ipc/src/play.rs": 1500,
