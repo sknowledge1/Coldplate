@@ -201,9 +201,8 @@ mod tests {
         let outputs = [true, false, false, false];
         let aquabus = std::array::from_fn(|i| i < 2);
         assert_eq!(state.shared_target_group(8), Ok((outputs, aquabus)));
-        let refusal = tr(
-            "Aquabus fan slots follow this controller too. Change it under Controllers in the window.",
-        );
+        let refusal =
+            tr("Aquabus fan slots follow this controller too. Change it under Controllers.");
         assert_eq!(state.target_output(8), Err(refusal.clone()));
         assert_eq!(state.shared_target_outputs(8), Err(refusal));
         let change = SharedTargetChange {

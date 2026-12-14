@@ -597,9 +597,11 @@ impl Snapshot {
             return self.bus_group(expected);
         }
         if self.aquabus_followers(expected).contains(&true) {
-            return Err(tr(
-                "Aquabus fan slots follow this controller too. Change it under Controllers in the window.",
-            ));
+            return Err(if matches!(expected, Control::Preset { .. }) {
+                tr("Aquabus fan slots follow this preset too, so no fan can move to or from it.")
+            } else {
+                tr("Aquabus fan slots follow this controller too. Change it under Controllers.")
+            });
         }
         let shared = fans == Fans::Shared;
         let conflict = match (expected, shared) {
@@ -1200,9 +1202,7 @@ impl Snapshot {
             .and_then(|index| self.outputs.get(index))
             .ok_or_else(|| tr("Choose an aquaero output from 1 to 4."))?;
         let Control::Preset { number, .. } = fan.control else {
-            return Err(tr(
-                "Choose a local fan that already uses a preset. To move a fan on a PID controller or curve, use Outputs in the window.",
-            ));
+            return Err(tr("Choose a local fan that already uses a preset."));
         };
         Ok(number)
     }

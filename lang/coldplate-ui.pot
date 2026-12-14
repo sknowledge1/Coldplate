@@ -1264,7 +1264,11 @@ msgid "Aquabus address: {}. Restoring keeps this address, device names and setti
 msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
-msgid "Aquabus fan slots follow this controller too. Change it under Controllers in the window."
+msgid "Aquabus fan slots follow this controller too. Change it under Controllers."
+msgstr ""
+
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Aquabus fan slots follow this preset too, so no fan can move to or from it."
 msgstr ""
 
 #. printed by coldplatectl aquaero status; {0} is the slot number, {1} the available readings such as 3140 rpm, 12.01 V, 583 mA
@@ -2521,7 +2525,7 @@ msgid "Choose a live pump reading between 1000 and 32766 rpm."
 msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
-msgid "Choose a local fan that already uses a preset. To move a fan on a PID controller or curve, use Outputs in the window."
+msgid "Choose a local fan that already uses a preset."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/feeds.rs
