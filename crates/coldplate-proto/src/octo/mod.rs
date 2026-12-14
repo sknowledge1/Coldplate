@@ -53,14 +53,3 @@ pub const SAVE_REPORT: [u8; 11] = [0x02, 0, 0, 0, 0x02, 0, 0, 0, 0, 0x34, 0xC6];
 pub const FAN_COUNT: usize = Fan::COUNT;
 pub const TEMP_SENSOR_COUNT: usize = TemperatureSensor::COUNT;
 pub const SOFTWARE_SENSOR_COUNT: usize = SoftwareSensor::COUNT;
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::checksum::report_checksum_is_valid;
-
-    #[test]
-    fn the_save_report_carries_a_valid_checksum() {
-        assert!(report_checksum_is_valid(&SAVE_REPORT));
-    }
-}

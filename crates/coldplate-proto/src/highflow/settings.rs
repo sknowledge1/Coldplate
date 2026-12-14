@@ -604,11 +604,15 @@ mod tests {
     #[track_caller]
     fn assert_writes(setting: Setting, value: i32, offset: usize, bytes: &[u8]) {
         let mut settings = blank();
+        let mut expected = settings.as_report().to_vec();
+        expected[offset..offset + bytes.len()].copy_from_slice(bytes);
+        seal_report(&mut expected);
         settings.set(setting, value).unwrap();
-        assert_eq!(
-            &settings.as_report()[offset..offset + bytes.len()],
-            bytes,
-            "{setting} = {value}"
+        assert_eq!(settings.get(setting), value, "{setting}");
+        crate::checksum::assert_report(
+            settings.as_report(),
+            &expected,
+            format_args!("{setting} = {value}"),
         );
     }
 
@@ -739,37 +743,8 @@ mod tests {
     }
 
     #[test]
-    fn changing_a_setting_touches_only_its_own_bytes_and_the_checksum() {
+    fn an_unknown_standby_bit_is_reported_separately() {
         let before = blank();
-        for setting in Setting::all() {
-            assert_eq!(setting.to_string().parse(), Ok(setting));
-            let Some(value) = [1, 0, 2, 100, 500, 600, 3000, 58, 0xFFFF]
-                .into_iter()
-                .find(|&v| setting.accepts(v) && before.get(setting) != v)
-            else {
-                assert!(
-                    matches!(setting, Setting::Led(_, LedField::Strip)),
-                    "{setting}"
-                );
-                continue;
-            };
-            let mut after = before.clone();
-            after.set(setting, value).unwrap();
-
-            assert_eq!(after.get(setting), value, "{setting}");
-            assert!(report_checksum_is_valid(after.as_report()), "{setting}");
-            let (start, len) = setting.layout().span();
-            for offset in 0..SETTINGS_REPORT_LEN - 2 {
-                if !(start..start + len).contains(&offset) {
-                    assert_eq!(
-                        after.as_report()[offset],
-                        before.as_report()[offset],
-                        "{setting} changed byte {offset:#05x}"
-                    );
-                }
-            }
-        }
-
         let mut file = before.as_report().to_vec();
         file[STANDBY] |= 0x08;
         seal_report(&mut file);

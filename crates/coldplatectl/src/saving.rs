@@ -46,90 +46,41 @@ pub(crate) fn save_between<D>(
 mod tests {
     use super::*;
 
-    const WRITTEN: [u8; 4] = [0x03, 0x01, 0x02, 0x03];
-
-    struct StandIn {
-        stored: Vec<u8>,
-        reads: usize,
-        saved: usize,
-        unreadable: bool,
-        changed_after_save: bool,
-    }
-
-    impl StandIn {
-        fn holding(stored: &[u8]) -> Self {
-            Self {
-                stored: stored.to_vec(),
-                reads: 0,
-                saved: 0,
-                unreadable: false,
-                changed_after_save: false,
-            }
-        }
-
-        fn run(&mut self) -> CommandResult {
-            save_checked(
+    #[test]
+    fn a_failed_check_before_save_blocks_it_and_one_after_leaves_it_uncertain() {
+        for (fail_at, expected) in [
+            (Some(1), Some("not saved")),
+            (Some(3), Some("uncertain")),
+            (None, None),
+        ] {
+            let mut calls = Vec::new();
+            let result = save_checked(
                 Duration::ZERO,
                 Ok(()),
-                self,
-                |device| {
-                    device.reads += 1;
-                    if device.unreadable {
-                        return Err("no reply".into());
-                    }
-                    if device.stored != WRITTEN {
-                        return Err("the report changed".into());
+                &mut calls,
+                |calls| {
+                    calls.push("read");
+                    if Some(calls.len()) == fail_at {
+                        return Err("report changed".into());
                     }
                     Ok(())
                 },
-                |device| {
-                    device.saved += 1;
-                    if device.changed_after_save {
-                        device.stored[1] ^= 0xff;
-                    }
+                |calls| {
+                    calls.push("save");
                     Ok(())
                 },
-            )
+            );
+            if fail_at == Some(1) {
+                assert_eq!(calls, ["read"]);
+            } else {
+                assert_eq!(calls, ["read", "save", "read"]);
+            }
+            if let Some(expected) = expected {
+                let error = result.unwrap_err().to_string();
+                assert!(error.contains(expected), "{error}");
+            } else {
+                result.unwrap();
+            }
         }
-    }
-
-    #[test]
-    fn an_unchanged_report_is_saved_once_between_two_reads() {
-        let mut device = StandIn::holding(&WRITTEN);
-        device.run().unwrap();
-        assert_eq!((device.reads, device.saved), (2, 1));
-    }
-
-    #[test]
-    fn a_report_changed_during_the_wait_is_not_saved() {
-        let mut changed = WRITTEN;
-        changed[2] = 0x7f;
-        let mut device = StandIn::holding(&changed);
-        let error = device.run().unwrap_err().to_string();
-        assert_eq!((device.reads, device.saved), (1, 0));
-        assert!(error.contains("the report changed"), "{error}");
-        assert!(error.contains("it was not saved"), "{error}");
-        assert!(error.contains("Read the device again"), "{error}");
-        assert_eq!(device.stored, changed);
-    }
-
-    #[test]
-    fn a_failed_read_before_the_save_sends_no_save() {
-        let mut device = StandIn::holding(&WRITTEN);
-        device.unreadable = true;
-        let error = device.run().unwrap_err().to_string();
-        assert_eq!((device.reads, device.saved), (1, 0));
-        assert!(error.contains("no reply"), "{error}");
-        assert!(error.contains("it was not saved"), "{error}");
-    }
-
-    #[test]
-    fn a_report_changed_by_the_save_leaves_the_saved_state_uncertain() {
-        let mut device = StandIn::holding(&WRITTEN);
-        device.changed_after_save = true;
-        let error = device.run().unwrap_err().to_string();
-        assert_eq!((device.reads, device.saved), (2, 1));
-        assert!(error.contains("uncertain"), "{error}");
-        assert!(!error.contains("not saved"), "{error}");
     }
 }

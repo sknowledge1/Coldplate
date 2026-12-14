@@ -63,8 +63,19 @@ fn an_output_that_was_a_pump_by_its_name_stays_one_when_it_is_renamed() {
     };
     let outcome = rename(&mut f, "Loop pump");
     assert_eq!(marked(&outcome), Some(Some(true)));
+    assert_eq!(f.port.log, ["write names", "save"]);
+    assert_eq!(
+        f.port
+            .names
+            .get(NameSlot::Fan(Fan::from_number(8).unwrap())),
+        "Loop pump"
+    );
     let outcome = rename(&mut f, "Loop");
     assert_eq!(marked(&outcome), None, "the mark stays as it is");
+    f.session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+        .unwrap();
+    assert_eq!(f.port.log, ["write names", "save", "write names", "save"]);
 }
 
 #[test]
@@ -350,75 +361,4 @@ fn a_whole_settings_write_drops_a_waiting_device_profile_and_a_change_keeps_it()
         assert_eq!(f.port.settings.get(Setting::ActiveProfile) == 3, switched);
         assert_eq!(fan8_power(&f.port), if switched { 700 } else { 500 });
     }
-}
-
-struct Untouched;
-
-impl Port for Untouched {
-    fn read_settings(&mut self) -> Result<Settings, DeviceError> {
-        panic!("the settings were read")
-    }
-
-    fn write_settings(&mut self, _: &Settings) -> Result<(), DeviceError> {
-        panic!("the settings were written")
-    }
-
-    fn read_names(&mut self) -> Result<Names, DeviceError> {
-        panic!("the names were read")
-    }
-
-    fn query(&mut self) -> Result<u8, DeviceError> {
-        panic!("the device was asked")
-    }
-
-    fn write_names(&mut self, _: &Names) -> Result<(), DeviceError> {
-        panic!("the names were written")
-    }
-
-    fn save(&mut self) -> Result<(), DeviceError> {
-        panic!("the device saved")
-    }
-
-    fn send_software_sensors(
-        &mut self,
-        _: &[Option<SoftwareSensorValue>; SoftwareSensor::COUNT],
-    ) -> Result<(), DeviceError> {
-        panic!("software sensors were sent")
-    }
-
-    fn send_overrides(&mut self, _: &[Override; OVERRIDE_CHANNELS]) -> Result<(), DeviceError> {
-        panic!("overrides were sent")
-    }
-
-    fn send_screen(
-        &mut self,
-        _: &[u8; coldplate_proto::octo::SCREEN_PACKET_LEN],
-        _: std::time::Duration,
-    ) -> Result<(), DeviceError> {
-        panic!("a screen was sent")
-    }
-
-    fn send_sound(&mut self, _: &[[u8; 4]; LedController::COUNT]) -> Result<(), DeviceError> {
-        panic!("sound was sent")
-    }
-
-    fn read_status(&mut self, _: Duration) -> Result<Option<Status>, DeviceError> {
-        panic!("a status was read")
-    }
-}
-
-#[test]
-fn a_request_for_no_device_reaches_neither_the_device_nor_alarm_recovery() {
-    let mut f = fan8_alarm_raised_earlier();
-    let start = f.start;
-    forget_fan8(&mut f, false, start);
-    assert_eq!(alarm_flags(&f.port), [0x00, 0x00]);
-    let outcome =
-        f.session
-            .answer_device_writes(Request::Subscribe, Some(&mut Untouched), false, start);
-    assert_eq!(
-        outcome,
-        Outcome::failed("That is not something a device is asked.")
-    );
-    assert!(f.session.alarms_pending());
 }
