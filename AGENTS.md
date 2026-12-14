@@ -99,6 +99,15 @@ Check the affected paths and report which ones changed.
   them. When something changes, rewrite its text; add no second account.
   Leave `CHANGELOG.md` alone.
 
+## Approved roadmap
+
+- For autonomous batches use the [campaign controls](tools/roadmap/README.md).
+  Follow the owner's scope, priorities, resource limits and stop state.
+  Check the cycle before assigning, writing to devices or publishing.
+- Keep unfinished branches and record the next step. Independent review
+  and verification cover the same revision. Record a merge only after
+  checking the result on main.
+
 ## Git and publishing
 
 - Publish within explicit task or standing roadmap authority. Check

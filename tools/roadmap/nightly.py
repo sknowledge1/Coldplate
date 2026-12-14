@@ -1,0 +1,193 @@
+import argparse
+import contextlib
+import fcntl
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from allocation import LIMITS
+from assurance import OPERATIONS, git, require
+from storage import persist, read
+
+
+def checkout(private, advance=False):
+    tree = private / "worktrees/roadmap-nightly"
+    require(tree.is_dir() and tree.resolve() == tree, f"missing dedicated checkout at {tree}")
+    common = Path(git(tree, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    require(common == private.parent / ".git" and Path(git(tree, "rev-parse", "--show-toplevel")) == tree,
+            "expected a linked checkout of this repository")
+    require(not git(tree, "branch", "--show-current"), "detach the nightly checkout")
+    head = git(tree, "rev-parse", "HEAD")
+    base = git(tree, "rev-parse", "refs/remotes/origin/main")
+    operations = Path(git(tree, "rev-parse", "--absolute-git-dir"))
+    require(not any((operations / name).exists() for name in OPERATIONS), "unfinished nightly Git operation")
+    require(not git(tree, "status", "--porcelain"), "nightly checkout is dirty")
+    if advance and head != base:
+        require(git(tree, "merge-base", head, base) == head, "nightly revision diverged")
+        git(tree, "switch", "--no-overwrite-ignore", "--detach", base)
+        return checkout(private)
+    require(head == base, "update nightly checkout to origin/main")
+    return tree, head
+
+
+def free_space(tree):
+    reserve = LIMITS["minimum_free_gib"]
+    require(shutil.disk_usage(tree).free >= reserve * 1024**3, f"nightly needs {reserve} GiB free")
+
+
+def plan(private, tree, day, output):
+    suite = private / "tests/customer_uses/verify.py"
+    visual = tree / "tools/verify/visual.py"
+    fuzz = tree / "tools/verify/fuzz.py"
+    approved = private / "tests/verification/visual/approved"
+    for script in (suite, visual, fuzz, tree / "tools/dev"):
+        require(script.is_file() and script.resolve() == script, f"missing or linked {script}")
+    for tool in ("bwrap", "xvfb-run", "distrobox"):
+        require(shutil.which(tool), f"missing {tool}")
+    require(approved.is_dir() and any(approved.glob("*.png")), f"missing reviewed demo frames at {approved}")
+    require((private / "locks").is_dir(), "missing shared build locks")
+    free_space(tree)
+    py = [sys.executable, "-B"]
+    family = ("quadro", "d5next", "highflow", "aquaero")[day.toordinal() % 4]
+    target = ("request", "reports", "setting_text", "backup", "page")[day.toordinal() % 5]
+    return {
+        "workflows": [*py, str(suite), "--worktree", str(tree), "--tier", "review", "--theme", "both",
+                      "--case", "pair", "--case", "recovery", "--case", "faults", "--case", family],
+        "visual": ["xvfb-run", "-a", "-s", "-screen 0 1600x1000x24 -nolisten tcp",
+                   *py, str(visual), str(output / "candidate"),
+                   "--capture", "target/debug/coldplate", "--base", str(approved), "--output", str(output / "review")],
+        "fuzz": [*py, str(fuzz), "parser", "--fresh", "--jobs", "1", "--target", target],
+    }
+
+
+def authority(folder):
+    state = read(folder / "state.json")
+    require(state["status"] == "running" and not (folder / "STOP").exists(), "nightly paused or stopped")
+    require(type(state["epoch"]) is int, "missing campaign epoch")
+    lease = state.get("lease")
+    require(not lease or lease["until"] <= time.time(), "development cycle active")
+    return state["epoch"]
+
+
+def execute(command, tree, path, guard):
+    env = dict(os.environ, CARGO_NET_OFFLINE="true", RUSTUP_AUTO_INSTALL="0", CARGO_BUILD_JOBS="2",
+               COLDPLATE_CARGO_MAX_SLOTS="1", COLDPLATE_CARGO_LEAN="1", COLDPLATE_CARGO_TIMING="1")
+    for key in ("CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "COLDPLATE_CARGO_LOCKS"):
+        env.pop(key, None)
+    if command[0] == "xvfb-run":
+        env.update(LIBGL_ALWAYS_SOFTWARE="1", DBUS_SESSION_BUS_ADDRESS="unix:path=/dev/null")
+    with path.open("xb") as log:
+        guard()
+        child = subprocess.Popen(command, cwd=tree, env=env, start_new_session=True,
+                                 stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+        try:
+            while child.poll() is None:
+                guard()
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    child.wait(timeout=0.5)
+            guard()
+            return child.returncode
+        finally:
+            if child.returncode is None:
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(child.pid, signal.SIGTERM)
+                    time.sleep(0.25)
+                    os.killpg(child.pid, signal.SIGKILL)
+                child.wait()
+
+
+def run(private, day, minutes, enabled):
+    require(0 < minutes <= min(LIMITS["minutes"], 45), "invalid nightly budget")
+    folder = private / "tools/streams/campaign"
+    nightly = folder / "nightly"
+    output = nightly / day.isoformat()
+    receipt = output.with_suffix(".json")
+    if not enabled:
+        tree, head = checkout(private)
+        return dict(head=head, minutes=minutes, plan=plan(private, tree, day, output))
+    nightly.mkdir(mode=0o700, exist_ok=True)
+    with (nightly / "nightly.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        epoch = authority(folder)
+        if receipt.exists():
+            prior = read(receipt)
+            if prior["status"] == "running":
+                prior.update(status="interrupted", reason="lost the nightly runner")
+                persist(receipt, prior)
+            raise ValueError(f"already attempted today, see {receipt}")
+        start = time.monotonic()
+        report = dict(status="running", epoch=epoch, day=day.isoformat(), steps={})
+
+        def save():
+            report["seconds"] = round(time.monotonic() - start, 2)
+            persist(receipt, report)
+
+        def guard():
+            require(authority(folder) == epoch, "campaign changed")
+            free_space(private)
+            if time.monotonic() >= start + minutes * 60:
+                raise TimeoutError("nightly time limit reached")
+
+        save()
+        try:
+            guard()
+            tree, head = checkout(private, advance=True)
+            report["head"] = head
+            commands = plan(private, tree, day, output)
+            require(commands, "no nightly checks configured")
+            output.mkdir(mode=0o700)
+            for name, command in commands.items():
+                require(checkout(private) == (tree, head), "nightly revision changed")
+                log = output / f"{name}.log"
+                step = dict(status="running", command=command, log=str(log))
+                report["steps"][name] = step
+                save()
+                code = execute(command, tree, log, guard)
+                step.update(code=code, status="passed" if code == 0 else "blocked" if code == 2 else "failed")
+                if code and name == "workflows":
+                    break
+            require(checkout(private) == (tree, head), "nightly revision changed")
+            guard()
+            statuses = {step["status"] for step in report["steps"].values()}
+            report["status"] = "failed" if "failed" in statuses else "blocked" if "blocked" in statuses else "passed"
+        except (OSError, KeyError, ValueError, KeyboardInterrupt) as error:
+            status = "timeout" if isinstance(error, TimeoutError) else "blocked"
+            report.update(status=status, reason=str(error) or "nightly interrupted")
+            for step in report["steps"].values():
+                if step["status"] == "running":
+                    step["status"] = status
+        finally:
+            save()
+        return report
+
+
+def interrupt(signum, frame):
+    raise KeyboardInterrupt
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Preview the isolated nightly checks or run them once per UTC day.")
+    parser.add_argument("--run", action="store_true")
+    parser.add_argument("--minutes", type=int, default=45, choices=range(1, 46), metavar="1..45")
+    args = parser.parse_args()
+    signal.signal(signal.SIGTERM, interrupt)
+    common = git(Path(__file__).resolve().parent, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    result = run(Path(common).parent / "internal_use", datetime.now(timezone.utc).date(), args.minutes, args.run)
+    print(json.dumps(result, indent=2))
+    if not args.run or result["status"] == "passed":
+        return 0
+    return 2 if result["status"] == "blocked" else 1
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    try:
+        sys.exit(main())
+    except (KeyError, OSError, ValueError) as error:
+        sys.exit(f"nightly: {error}")
