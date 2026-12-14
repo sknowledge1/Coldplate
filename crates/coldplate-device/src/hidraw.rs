@@ -451,7 +451,7 @@ impl Hidraw {
 }
 
 struct Pacing {
-    state: Mutex<(Instant, clock::Clock)>,
+    state: Mutex<(Instant, Box<clock::Clock>)>,
     device: RawFd,
     path: PathBuf,
     after_refusal: Duration,
@@ -461,7 +461,7 @@ struct Pacing {
 impl Pacing {
     fn new(device: RawFd, path: PathBuf) -> Self {
         Self {
-            state: Mutex::new((Instant::now(), clock::Clock::default())),
+            state: Mutex::new((Instant::now(), Box::default())),
             device,
             path,
             after_refusal: CONTROL_SPACING,
