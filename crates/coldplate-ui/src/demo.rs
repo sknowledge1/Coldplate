@@ -954,6 +954,7 @@ fn demo_poweradjust3() -> coldplate_proto::poweradjust3::Status {
         fan_centivolts: 1190,
         fan_milliamps: 125,
         flow_centilitres_per_hour: 12856,
+        output_raw: 0xFF,
     }
 }
 

@@ -212,6 +212,7 @@ impl Controller {
                 ..data.channel("fan")
             },
             firmware: data.value("firmware"),
+            output: data.value("output"),
             location: data.location(),
         })
     }

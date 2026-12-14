@@ -48,6 +48,13 @@ pub struct Status {
     pub fan_centivolts: u16,
     pub flow_centilitres_per_hour: u16,
     pub fan_rpm: u16,
+    pub output_raw: u8,
+}
+
+impl Status {
+    pub fn output_hundredths(&self) -> u16 {
+        ((u32::from(self.output_raw) * 10_000 + 127) / 255) as u16
+    }
 }
 
 impl Status {
@@ -74,6 +81,7 @@ impl Status {
             fan_centivolts: word(0x07),
             flow_centilitres_per_hour: word(0x09),
             fan_rpm: word(0x0B),
+            output_raw: report[0x0D],
         })
     }
 }
@@ -84,8 +92,8 @@ mod tests {
 
     fn recorded_fields() -> [u8; 49] {
         let mut report = [0; 49];
-        report[..13].copy_from_slice(&[
-            3, 0x8A, 0x0F, 0xAA, 9, 0x78, 0, 0xA9, 4, 0x82, 0xF9, 0x14, 5,
+        report[..14].copy_from_slice(&[
+            3, 0x8A, 0x0F, 0xAA, 9, 0x78, 0, 0xA9, 4, 0x82, 0xF9, 0x14, 5, 0xFF,
         ]);
         report[0x21..0x23].copy_from_slice(&[0xF2, 3]);
         report[0x27..0x29].copy_from_slice(&[0x34, 0x12]);
@@ -103,8 +111,28 @@ mod tests {
         assert_eq!(status.fan_centivolts, 1193);
         assert_eq!(status.flow_centilitres_per_hour, 63874);
         assert_eq!(status.fan_rpm, 1300);
+        assert_eq!(status.output_raw, 0xFF);
+        assert_eq!(status.output_hundredths(), 10_000);
         report.push(0);
         assert_eq!(Status::parse(&report, 0x1234), Ok(status));
+    }
+
+    #[test]
+    fn the_output_byte_scales_to_hundredths_of_a_percent_without_touching_other_fields() {
+        let mut report = recorded_fields();
+        let full = Status::parse(&report, 0x1234).unwrap();
+        for (byte, hundredths) in [(0, 0), (1, 39), (0x80, 5020), (0xFE, 9961)] {
+            report[0x0D] = byte;
+            let status = Status::parse(&report, 0x1234).unwrap();
+            assert_eq!(status.output_hundredths(), hundredths);
+            assert_eq!(
+                Status {
+                    output_raw: 0xFF,
+                    ..status
+                },
+                full
+            );
+        }
     }
 
     #[test]

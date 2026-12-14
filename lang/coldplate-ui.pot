@@ -9054,6 +9054,12 @@ msgctxt "graph"
 msgid "Output"
 msgstr ""
 
+#: crates/coldplate-engine/src/poweradjust3.rs
+#: crates/coldplate-ui/ui/poweradjust3.slint
+#: crates/coldplatectl/src/poweradjust3.rs
+msgid "Output (unverified)"
+msgstr ""
+
 #. the event log of the output actions that ran
 #: crates/coldplate-ui/src/controller/settings/event_log.rs
 #: crates/coldplate-ui/src/controller/settings/service.rs
@@ -14025,6 +14031,10 @@ msgstr ""
 msgid "The output block belongs to the graph; delete the sensor or the action instead."
 msgstr ""
 
+#: crates/coldplate-ui/ui/poweradjust3.slint
+msgid "The output byte is shown as a share of 255. What it controls is not confirmed."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 msgid "The output switches off during an alarm. A connected power switch can cut power to the computer."
 msgstr ""
@@ -18448,6 +18458,11 @@ msgstr ""
 #. coldplatectl, before it writes to a device; {0} is a program's name, {1} its process number
 #: crates/coldplatectl/src/programs.rs
 msgid "{0} (pid {1}) holds this device."
+msgstr ""
+
+#. {0} is a percentage such as 100.00 %, {1} the raw byte such as 0xff.
+#: crates/coldplatectl/src/poweradjust3.rs
+msgid "{0} (raw byte {1})"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk.rs

@@ -19,6 +19,7 @@ Words are little-endian, 16 bits. Byte zero holds the ID.
 | `0x07` | Output voltage | 0.01 V | 11.93 V |
 | `0x09` | Flow | 0.01 l/h | 638.74 l/h |
 | `0x0B` | Speed | 1 rpm | 1300 rpm |
+| `0x0D` | Output, unverified | % = byte × 100 / 255, **assumed** | 255, or 100 % |
 | `0x21` | Firmware version | 1 | 1010 |
 | `0x27` | Serial number | One word | Omitted |
 | `0x29`–`0x2E` | Device key | Six bytes discarded by the status reader | Omitted |
@@ -40,6 +41,6 @@ require one matching interface, firmware ≥1000 and the
 
 ## Open questions
 
-The layout calls byte `0x0D` fan PWM. Its meaning, scale, settings layout
-and [output control](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/109) remain unknown.
+The layout calls byte `0x0D` fan PWM. Sensors and the CLI show it as output, unverified.
+Its meaning, scale, settings layout and [output control](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/109) remain unknown.
 Coldplate cannot distinguish Standard from Ultra or identify pumps by speed.
