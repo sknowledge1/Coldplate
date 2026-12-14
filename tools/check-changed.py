@@ -146,6 +146,8 @@ def plan(files, *, full=False):
 
     if full or "tools/check-changed.py" in files:
         commands.append(["python3", "tools/check-changed.py", "--self-test"])
+    if full or "tools/dev" in files or "tools/cargo-slots.py" in files:
+        commands.append(["python3", "tools/cargo-slots.py", "--self-test"])
     if full or "tools/extract-texts.py" in files:
         commands.append(["python3", "tools/extract-texts.py", "--self-test"])
     if full or any(
