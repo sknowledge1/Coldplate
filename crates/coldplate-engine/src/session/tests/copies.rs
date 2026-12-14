@@ -97,10 +97,17 @@ fn a_profile_load_keeps_a_copy_of_the_settings_it_replaces() {
 #[test]
 fn copies_stay_few_however_many_changes_are_made() {
     let mut f = fixture();
-    for power in 0..25 {
-        handle(&mut f, set("fan8.power", 1000 + power * 10));
+    fs::create_dir_all(kept_folder(&f)).unwrap();
+    for minute in 10..40 {
+        let old = kept_folder(&f).join(format!("2026-01-01T00-{minute}-00.000Z-feature-03.bin"));
+        fs::write(old, [minute]).unwrap();
     }
-    assert_eq!(copies(&f, "-feature-03.bin").len(), 20);
+    let before = f.port.settings.as_report().to_vec();
+    handle(&mut f, set("fan8.power", 500));
+    let kept = copies(&f, "-feature-03.bin");
+    assert_eq!(kept.len(), 20);
+    assert_eq!(kept.last(), Some(&before));
+    assert_eq!(kept.first(), Some(&vec![21]));
 }
 
 #[test]
