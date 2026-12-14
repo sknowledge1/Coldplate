@@ -1,0 +1,208 @@
+use std::path::{Path, PathBuf};
+use std::sync::Weak;
+use std::sync::mpsc::SyncSender;
+
+use coldplate_device::aquastream_xt::{self, Failure, Port, Writer};
+use coldplate_device::hidraw::Found;
+use coldplate_ipc::aquastream_xt::{confirm, keep, recall};
+use coldplate_ipc::i18n::{tr, trf};
+use coldplate_proto::aquastream_xt::{Settings, Status};
+
+use crate::feature_status::Task;
+
+pub(super) type Answer = Result<(Vec<u8>, Option<u8>), Failure>;
+
+fn undo_byte(dir: &Path, current: &Settings) -> Option<u8> {
+    recall(dir, current).map(|before| before.fan_power_byte())
+}
+
+pub(super) fn read(dir: PathBuf, reply: SyncSender<Answer>) -> Task<Status> {
+    Box::new(move |device| {
+        let answer = device
+            .and_then(|device| device.read_settings())
+            .and_then(|bytes| {
+                let settings = Settings::parse(&bytes).map_err(|error| error.to_string())?;
+                Ok((bytes, undo_byte(&dir, &settings)))
+            })
+            .map_err(Failure::Refused);
+        let _ = reply.send(answer);
+    })
+}
+
+pub(super) fn write(
+    found: Found,
+    dir: PathBuf,
+    reviewed: Settings,
+    after: Settings,
+    awake: Weak<()>,
+    reply: SyncSender<Answer>,
+) -> Task<Status> {
+    Box::new(move |device| {
+        let answer = device.map_err(Failure::Refused).and_then(|_| {
+            let mut writer = Writer::open(&found, coldplate_ipc::udev::how_to_install_briefly)
+                .map_err(Failure::Refused)?;
+            change(&mut writer, &dir, &reviewed, &after, &awake)
+        });
+        let _ = reply.send(answer);
+    })
+}
+
+fn change(
+    port: &mut dyn Port,
+    dir: &Path,
+    reviewed: &Settings,
+    after: &Settings,
+    awake: &Weak<()>,
+) -> Answer {
+    let mut kept = |before: &Settings, after: &Settings| {
+        if awake.strong_count() == 0 {
+            return Err(tr(
+                "The aquastream XT connection changed before the write. Nothing was written. Read it again.",
+            ));
+        }
+        keep(dir, before, after).map_err(|error| {
+            trf(
+                "Could not back up the aquastream XT settings. Nothing was written. {0}",
+                &[&error],
+            )
+        })
+    };
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the service's one way to write an aquastream XT: apply reads fresh, compares with the review and keeps the pair first"
+    )]
+    aquastream_xt::apply(port, reviewed, after, &mut kept)?;
+    confirm(dir)
+        .map_err(|e| Failure::Unconfirmed(format!("{} {e}", aquastream_xt::unconfirmed())))?;
+    Ok((after.report().to_vec(), undo_byte(dir, after)))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use coldplate_ipc::aquastream_xt::{Edit, folder};
+
+    use super::*;
+
+    const CAPTURE: [u8; 52] = [
+        0x06, 0x0a, 0x00, 0x04, 0x00, 0x02, 0x08, 0x08, 0xda, 0x29, 0x70, 0x05, 0x03, 0x00, 0x10,
+        0x04, 0x96, 0x00, 0x00, 0x00, 0x00, 0x00, 0xc0, 0x12, 0xc0, 0x12, 0x01, 0xff, 0x64, 0x00,
+        0x02, 0xac, 0x0d, 0x64, 0x00, 0x64, 0x00, 0x64, 0x00, 0x60, 0x09, 0x04, 0x10, 0x4c, 0xff,
+        0x00, 0x00, 0x83, 0x32, 0x4c, 0x1d, 0x00,
+    ];
+
+    struct Pump {
+        held: Vec<u8>,
+        sent: Vec<Vec<u8>>,
+    }
+
+    impl Pump {
+        fn new(held: &[u8]) -> Self {
+            Self {
+                held: held.to_vec(),
+                sent: Vec::new(),
+            }
+        }
+
+        fn settings(&self) -> Settings {
+            Settings::parse(&self.held).unwrap()
+        }
+    }
+
+    impl Port for Pump {
+        fn read(&mut self) -> Result<Settings, String> {
+            Ok(self.settings())
+        }
+
+        fn send(&mut self, report: &[u8]) -> Result<(), String> {
+            self.sent.push(report.to_vec());
+            if report[0] == 0x06 {
+                self.held = report.to_vec();
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn undo_after_a_service_restart_restores_the_original_report_byte_for_byte() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = folder(root.path(), "12345-00000");
+        let awake = Arc::new(());
+        let mut pump = Pump::new(&CAPTURE);
+        let reviewed = pump.settings();
+        let after = Edit::FanPower {
+            read: 1,
+            percent: 40,
+        }
+        .after(&reviewed, &dir)
+        .unwrap();
+        let (report, undo) =
+            change(&mut pump, &dir, &reviewed, &after, &Arc::downgrade(&awake)).unwrap();
+        let mut written = CAPTURE.to_vec();
+        written[0x1B] = 0x66;
+        assert_eq!(pump.sent, vec![written.clone(), vec![2, 5, 0, 0]]);
+        assert_eq!(report, written);
+        assert_eq!(undo, Some(0xFF));
+        assert_eq!(
+            std::fs::read(dir.join("original.bin")).unwrap(),
+            CAPTURE.to_vec()
+        );
+        assert!(!dir.join("fan.pending").exists());
+
+        let restarted = pump.settings();
+        let back = Edit::Undo { read: 7 }.after(&restarted, &dir).unwrap();
+        pump.sent.clear();
+        let (report, undo) =
+            change(&mut pump, &dir, &restarted, &back, &Arc::downgrade(&awake)).unwrap();
+        assert_eq!(pump.sent, vec![CAPTURE.to_vec(), vec![2, 5, 0, 0]]);
+        assert_eq!(pump.held, CAPTURE);
+        assert_eq!(report, CAPTURE);
+        assert_eq!(undo, Some(0x66));
+        assert_eq!(
+            std::fs::read(dir.join("original.bin")).unwrap(),
+            CAPTURE.to_vec()
+        );
+    }
+
+    #[test]
+    fn undo_is_refused_once_the_pump_holds_something_else() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = folder(root.path(), "12345-00000");
+        let awake = Arc::new(());
+        let mut pump = Pump::new(&CAPTURE);
+        let reviewed = pump.settings();
+        let after = reviewed.with_fan_power(0x66).unwrap();
+        change(&mut pump, &dir, &reviewed, &after, &Arc::downgrade(&awake)).unwrap();
+        let mut elsewhere = pump.held.clone();
+        elsewhere[0x1B] = 0x80;
+        let elsewhere = Settings::parse(&elsewhere).unwrap();
+        assert!(Edit::Undo { read: 2 }.after(&elsewhere, &dir).is_err());
+        let other = folder(root.path(), "54321-00000");
+        assert_ne!(other, dir);
+        assert!(
+            Edit::Undo { read: 2 }
+                .after(&pump.settings(), &other)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn sleep_before_the_write_sends_nothing_and_keeps_no_pair() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = folder(root.path(), "12345-00000");
+        let awake = Arc::new(());
+        let gone = Arc::downgrade(&awake);
+        drop(awake);
+        let mut pump = Pump::new(&CAPTURE);
+        let reviewed = pump.settings();
+        let after = reviewed.with_fan_power(0x66).unwrap();
+        assert!(matches!(
+            change(&mut pump, &dir, &reviewed, &after, &gone),
+            Err(Failure::Refused(_))
+        ));
+        assert!(pump.sent.is_empty());
+        assert!(!dir.join("fan.pending").exists());
+        assert!(Edit::Undo { read: 1 }.after(&reviewed, &dir).is_err());
+    }
+}

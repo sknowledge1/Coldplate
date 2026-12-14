@@ -65,12 +65,28 @@ impl<R: FeatureStatus> Device<R> {
     }
 
     pub fn open_selected(found: &Found, how_to_install: fn() -> String) -> Result<Self, String> {
+        Self::open_with(found, how_to_install, false)
+    }
+
+    pub(crate) fn open_held(found: &Found, how_to_install: fn() -> String) -> Result<Self, String> {
+        Self::open_with(found, how_to_install, true)
+    }
+
+    fn open_with(
+        found: &Found,
+        how_to_install: fn() -> String,
+        writing: bool,
+    ) -> Result<Self, String> {
         let node = found
             .node
             .as_deref()
             .ok_or_else(|| trf("{0} has no hidraw device file.", &[&R::LABEL]))?;
-        let hid = Hidraw::open_read_only(node)
-            .map_err(|error| hidraw::open_refused(node, &error, how_to_install))?;
+        let opened = if writing {
+            Hidraw::open_read_write(node).and_then(|hid| hid.hold().map(|()| hid))
+        } else {
+            Hidraw::open_read_only(node)
+        };
+        let hid = opened.map_err(|error| hidraw::open_refused(node, &error, how_to_install))?;
         if Self::selected(Some(&found.serial))? != *found {
             return Err(trf("The {0} connection changed. Try again.", &[&R::LABEL]));
         }
@@ -83,6 +99,10 @@ impl<R: FeatureStatus> Device<R> {
 
     pub fn path(&self) -> &Path {
         self.hid.path()
+    }
+
+    pub(crate) fn hid(&self) -> &Hidraw {
+        &self.hid
     }
 
     pub fn read_status(&self) -> Result<R, String> {

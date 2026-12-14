@@ -94,6 +94,14 @@ fn handle(request: Request) {
                 let _ = settings.refused_changes(&settings);
             }
         }
+        Request::AquastreamXtSettings {
+            edit: Some(edit), ..
+        } => {
+            let _ = edit.read();
+            if let coldplate_ipc::aquastream_xt::Edit::FanPower { percent, .. } = edit {
+                let _ = coldplate_proto::aquastream_xt::fan_power_byte(percent);
+            }
+        }
         Request::SetName { slot, .. } => {
             let _ = slot.parse::<octo::NameSlot>();
         }

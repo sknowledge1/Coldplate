@@ -556,6 +556,16 @@ fuzz_target!(|data: &[u8]| {
                 if let Ok(settings) = aquastream_xt::Settings::parse(&report[..len]) {
                     let _ = settings.rows(false);
                     let _ = settings.rows(true);
+                    let byte = body.last().copied().unwrap_or_default();
+                    if let Ok(after) = settings.with_fan_power(byte) {
+                        assert!(settings.only_fan_power_differs(&after));
+                        let pair = [settings.report(), after.report()].concat();
+                        assert_eq!(
+                            aquastream_xt::undo_target(&pair, &after),
+                            Some(settings.clone())
+                        );
+                    }
+                    let _ = aquastream_xt::undo_target(body, &settings);
                 }
             }
         }

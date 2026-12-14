@@ -39,24 +39,24 @@ impl Drop for Lease {
     }
 }
 
-pub(crate) type SettingsReply = SyncSender<Result<Vec<u8>, String>>;
+pub(crate) type Task<R> = Box<dyn FnOnce(Result<&Device<R>, String>) + Send>;
 
-enum Job {
+enum Job<R> {
     Status,
-    Settings(SettingsReply),
+    Run(Task<R>),
 }
 
 pub(crate) struct Worker<R> {
-    request: SyncSender<Job>,
+    request: SyncSender<Job<R>>,
     result: Receiver<Result<R, String>>,
     pending: Option<Instant>,
     next: Instant,
-    settings: VecDeque<SettingsReply>,
+    tasks: VecDeque<Task<R>>,
 }
 
 impl<R> Worker<R> {
-    pub fn queue_settings(&mut self, reply: SettingsReply) {
-        self.settings.push_back(reply);
+    pub fn queue(&mut self, task: Task<R>) {
+        self.tasks.push_back(task);
     }
 }
 
@@ -90,10 +90,7 @@ impl<R: Report<Input = Worker<R>> + FeatureStatus + Send + 'static> Input<R> for
                                 break;
                             }
                         }
-                        Job::Settings(reply) => {
-                            let _ =
-                                reply.send(checked.and_then(|(_, handle)| handle.read_settings()));
-                        }
+                        Job::Run(task) => task(checked.map(|(_, handle)| handle)),
                     }
                 }
             })
@@ -103,7 +100,7 @@ impl<R: Report<Input = Worker<R>> + FeatureStatus + Send + 'static> Input<R> for
             result,
             pending: None,
             next: Instant::now(),
-            settings: VecDeque::new(),
+            tasks: VecDeque::new(),
         })
     }
 
@@ -112,13 +109,13 @@ impl<R: Report<Input = Worker<R>> + FeatureStatus + Send + 'static> Input<R> for
             return Ok(());
         };
         if worker.pending.is_none()
-            && let Some(reply) = worker.settings.pop_front()
+            && let Some(task) = worker.tasks.pop_front()
         {
-            match worker.request.try_send(Job::Settings(reply)) {
+            match worker.request.try_send(Job::Run(task)) {
                 Ok(()) => return Ok(()),
                 Err(TrySendError::Full(job)) => {
-                    if let Job::Settings(reply) = job {
-                        worker.settings.push_front(reply);
+                    if let Job::Run(task) = job {
+                        worker.tasks.push_front(task);
                     }
                     return Ok(());
                 }

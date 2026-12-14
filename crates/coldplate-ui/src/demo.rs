@@ -464,6 +464,7 @@ pub struct Device {
     pump: coldplate_ipc::d5next::Snapshot,
     pump_read: Option<u32>,
     highflow: highflow::Meter,
+    xt: aquastream_xt::Pump,
     leak_feed: coldplate_engine::leakshield::Feeder,
     shield: coldplate_proto::leakshield::Status,
     leak_expiry: [Option<u64>; 2],
@@ -1957,6 +1958,7 @@ impl Device {
             pump: demo_pump_settings(),
             pump_read: None,
             highflow: highflow::Meter::new(),
+            xt: aquastream_xt::Pump::new(),
             leak_feed: Default::default(),
             shield: demo_shield(),
             leak_expiry: [None; 2],
@@ -2406,8 +2408,13 @@ impl Device {
                 },
             ];
         }
-        if let Request::ReadAquastreamXtSettings { serial, query } = request {
-            return aquastream_xt::answer(serial, query, LINUX_DEVICES[5].1);
+        if let Request::AquastreamXtSettings {
+            serial,
+            query,
+            edit,
+        } = request
+        {
+            return self.xt.answer(serial, query, edit, LINUX_DEVICES[5].1);
         }
         if let Request::HighFlowVolume {
             serial,

@@ -49,7 +49,7 @@ pub struct Row {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
-    report: Vec<u8>,
+    pub(super) report: Vec<u8>,
 }
 
 const FAN_MODE_BITS: [&str; 3] = [

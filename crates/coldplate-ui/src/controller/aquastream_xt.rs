@@ -1,21 +1,38 @@
+use coldplate_ipc::aquastream_xt::Edit;
 use coldplate_ipc::{Request, hex};
-use coldplate_proto::aquastream_xt::{Section, Settings};
+use coldplate_proto::aquastream_xt::{Section, Settings, fan_power_byte, fan_power_percent};
 use slint::{ComponentHandle, SharedString};
 
 use super::settings::TemperatureUnit;
 use super::{Awaiting, Controller};
 use crate::{App, DeviceReading, DeviceView, OtherDevice, XtSetup};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Change {
+    Power(u8),
+    Undo,
+}
+
 #[derive(Default)]
 pub(super) struct State {
     serial: Option<String>,
     query: u32,
     read: Option<(Settings, String)>,
+    undo: Option<u8>,
+    draft: Option<u8>,
+    review: Option<Change>,
+    saving: bool,
+    saved: bool,
+}
+
+fn power(byte: u8) -> String {
+    format!("{} % ({byte:#04x})", fan_power_percent(byte))
 }
 
 impl Controller {
     pub(super) fn clear_xt(&mut self) {
         self.xt.read = None;
+        self.forget_xt_change();
         if self.xt.serial.take().is_some()
             && let Some(window) = self.window.upgrade()
         {
@@ -47,6 +64,7 @@ impl Controller {
             return;
         };
         self.xt.read = None;
+        self.forget_xt_change();
         self.xt.query = self.xt.query.wrapping_add(1);
         let query = self.xt.query;
         window.global::<App>().set_xt_setup(XtSetup {
@@ -54,15 +72,77 @@ impl Controller {
             ..Default::default()
         });
         self.send(
-            Request::ReadAquastreamXtSettings { serial, query },
+            Request::AquastreamXtSettings {
+                serial,
+                query,
+                edit: None,
+            },
             Awaiting::XtSettings(query),
         );
     }
 
-    pub(super) fn xt_answer(&mut self, serial: &str, query: u32, report: Result<String, String>) {
+    fn forget_xt_change(&mut self) {
+        self.xt.undo = None;
+        self.xt.draft = None;
+        self.xt.review = None;
+        self.xt.saving = false;
+        self.xt.saved = false;
+    }
+
+    pub(super) fn draft_xt_fan(&mut self, value: i32) {
+        self.xt.draft = u8::try_from(value.clamp(0, 100)).ok();
+        self.show_xt();
+    }
+
+    pub(super) fn review_xt_fan(&mut self, kind: i32) {
+        let current = self
+            .xt
+            .read
+            .as_ref()
+            .map(|(s, _)| fan_power_percent(s.fan_power_byte()));
+        self.xt.review = match kind {
+            1 => self.xt.draft.or(current).map(Change::Power),
+            2 if self.xt.undo.is_some() => Some(Change::Undo),
+            _ => None,
+        };
+        self.xt.saved = false;
+        self.show_xt();
+    }
+
+    pub(super) fn save_xt_fan(&mut self) {
+        let (Some(serial), Some(change)) = (self.xt.serial.clone(), self.xt.review) else {
+            return;
+        };
+        let read = self.xt.query;
+        let edit = match change {
+            Change::Power(percent) => Edit::FanPower { read, percent },
+            Change::Undo => Edit::Undo { read },
+        };
+        self.xt.query = self.xt.query.wrapping_add(1);
+        let query = self.xt.query;
+        self.xt.saving = true;
+        self.show_xt();
+        self.send(
+            Request::AquastreamXtSettings {
+                serial,
+                query,
+                edit: Some(edit),
+            },
+            Awaiting::XtSettings(query),
+        );
+    }
+
+    pub(super) fn xt_answer(
+        &mut self,
+        serial: &str,
+        query: u32,
+        report: Result<String, String>,
+        undo: Option<u8>,
+    ) {
         if self.xt.serial.as_deref() != Some(serial) || self.xt.query != query {
             return;
         }
+        let saving = self.xt.saving;
         let settings = report.and_then(|text| {
             let bytes = hex::decode(&text).unwrap_or_default();
             Settings::parse(&bytes).map_err(|error| error.to_string())
@@ -71,6 +151,9 @@ impl Controller {
             Ok(settings) => {
                 let time = chrono::Local::now().format("%H:%M:%S").to_string();
                 self.xt.read = Some((settings, time));
+                self.forget_xt_change();
+                self.xt.undo = undo;
+                self.xt.saved = saving;
                 self.show_xt();
             }
             Err(message) => self.xt_failure(query, message),
@@ -83,6 +166,7 @@ impl Controller {
             && let Some(window) = self.window.upgrade()
         {
             self.xt.read = None;
+            self.forget_xt_change();
             window.global::<App>().set_xt_setup(XtSetup {
                 problem: message.into(),
                 ..Default::default()
@@ -109,6 +193,13 @@ impl Controller {
             slint::ModelRc::from(rows.as_slice())
         };
         let raw: Vec<_> = settings.report().chunks(16).map(hex::encode).collect();
+        let byte = settings.fan_power_byte();
+        let draft = self.xt.draft.unwrap_or_else(|| fan_power_percent(byte));
+        let after = match self.xt.review {
+            Some(Change::Power(percent)) => fan_power_byte(percent).ok(),
+            Some(Change::Undo) => self.xt.undo,
+            None => None,
+        };
         window.global::<App>().set_xt_setup(XtSetup {
             read_at: SharedString::from(time.as_str()),
             pump: section(Section::Pump),
@@ -116,6 +207,18 @@ impl Controller {
             alarms: section(Section::Alarms),
             system: section(Section::System),
             raw: raw.join("\n").into(),
+            manual: settings.fan_manual(),
+            hold_minimum: settings.fan_hold_minimum(),
+            power: i32::from(fan_power_percent(byte)),
+            power_text: power(byte).into(),
+            draft: i32::from(draft),
+            review: after.is_some(),
+            undoing: self.xt.review == Some(Change::Undo),
+            after_text: after.map(power).unwrap_or_default().into(),
+            saving: self.xt.saving,
+            saved: self.xt.saved,
+            has_undo: self.xt.undo.is_some(),
+            undo_text: self.xt.undo.map(power).unwrap_or_default().into(),
             ..Default::default()
         });
     }

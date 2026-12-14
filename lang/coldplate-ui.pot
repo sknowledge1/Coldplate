@@ -54,6 +54,10 @@ msgstr ""
 msgid "0 switches a time off: no delay, no limit, no repeat."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquastream-xt.slint
+msgid "0 to 100 %"
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "0 when A is above 0, otherwise 1."
 msgstr ""
@@ -1725,7 +1729,7 @@ msgid "Buzzer"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquastream-xt.slint
-msgid "Bytes without a row above are unknown. Coldplate reads this report and writes nothing."
+msgid "Bytes without a row above are unknown. Coldplate writes back only the manual fan power, on the Fan page."
 msgstr ""
 
 #. a temperature of an AMD processor: of one of its core dies; {0} is its number
@@ -1774,6 +1778,7 @@ msgstr ""
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/aquaero.slint
+#: crates/coldplate-ui/ui/aquastream-xt.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/profiles-page.slint
@@ -1989,6 +1994,10 @@ msgstr ""
 msgid "Cannot write to the system's log: {0}"
 msgstr ""
 
+#: crates/coldplate-device/src/aquastream_xt.rs
+msgid "Cannot write to {0}. {1}"
+msgstr ""
+
 #. {0} is the name of a file, {1} what went wrong
 #: crates/coldplate-engine/src/session/requests.rs
 #: crates/coldplate-ui/src/controller/data.rs
@@ -2046,6 +2055,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Change the coolant offset from {0} to {1}? Coldplate will back up the settings first."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquastream-xt.slint
+msgid "Change the fan's manual power from {0} to {1}? Only this byte changes. Coldplate keeps the current settings first."
 msgstr ""
 
 #. coldplatectl highflow set or a raw restore changes the flow alarm switch and the calibration together
@@ -2419,6 +2432,10 @@ msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "Choose a different preset from 1 to 32 that no local output or aquabus slot uses."
+msgstr ""
+
+#: crates/coldplate-proto/src/aquastream_xt/fan_power.rs
+msgid "Choose a fan power from 0 to 100 %, not {0} %."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -2877,6 +2894,10 @@ msgstr ""
 msgid "Coldplate cannot yet read the coolant level."
 msgstr ""
 
+#: crates/coldplate-device/src/aquastream_xt.rs
+msgid "Coldplate changes only the manual fan power of an aquastream XT. Nothing was written."
+msgstr ""
+
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "Coldplate checks the settings and names together. It writes the settings first, then any changed names. The second flow name stays as it is."
 msgstr ""
@@ -2950,6 +2971,11 @@ msgstr ""
 #: crates/coldplate-ui/src/demo.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate has no current status report from this aquaero."
+msgstr ""
+
+#: crates/coldplate-ipc/src/aquastream_xt.rs
+#: crates/coldplate-ui/src/demo/aquastream_xt.rs
+msgid "Coldplate has no earlier fan power to restore. The pump changed after the last change, or none was saved."
 msgstr ""
 
 #: crates/coldplate-proto/src/octo/alarm.rs
@@ -3775,6 +3801,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/aquaero/edits.rs
 msgid "Could not back up the aquaero settings. Nothing was written. {0}"
+msgstr ""
+
+#: crates/coldplate-engine/src/aquastream_xt/change.rs
+msgid "Could not back up the aquastream XT settings. Nothing was written. {0}"
 msgstr ""
 
 #. {0} is the device profile number, {1} is the error
@@ -5979,6 +6009,10 @@ msgstr ""
 msgid "Global profile: {0}"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquastream-xt.slint
+msgid "Go back to the manual power before the last change, from {0} to {1}? Coldplate writes back the settings it kept."
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Goes up to 1 and back down to 0 again and again, one round every T seconds. Runs while EN is above 0; otherwise, and while RES is above 0, it gives 0 and starts over."
 msgstr ""
@@ -6132,6 +6166,14 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Hold Minimum"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquastream-xt.slint
+msgid "Hold minimum is off: the fan can run below its minimum power."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquastream-xt.slint
+msgid "Hold minimum is on: the fan keeps its minimum power."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
@@ -6859,6 +6901,10 @@ msgstr ""
 msgid "Keep the {0}"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquastream-xt.slint
+msgid "Keeping the settings, writing the fan power and reading it back…"
+msgstr ""
+
 #. a line of the event log; {0} is a firmware version number
 #: crates/coldplate-engine/src/session/profiles.rs
 msgid "Kept a copy of the OCTO's settings and names as found (firmware {0})."
@@ -7574,6 +7620,10 @@ msgstr ""
 msgid "Manual"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquastream-xt.slint
+msgid "Manual Fan Power"
+msgstr ""
+
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Manual Setup"
 msgstr ""
@@ -8054,6 +8104,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "New limit"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquastream-xt.slint
+msgid "New manual power"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
@@ -11036,6 +11090,7 @@ msgstr ""
 msgid "Review Assignment…"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquastream-xt.slint
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Review Change"
 msgstr ""
@@ -11062,6 +11117,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Review Shared Move…"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquastream-xt.slint
+msgid "Review Undo ({})"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
@@ -11328,6 +11387,7 @@ msgstr ""
 msgid "Save the last settings read from this pump. The file includes its serial number. Use it only with this pump and firmware."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquastream-xt.slint
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Save to Pump"
 msgstr ""
@@ -11358,6 +11418,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Saved and read back. Check cooling. To undo, choose the previous offset and review the change."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquastream-xt.slint
+msgid "Saved and read back. Check the fan. Review Undo goes back to the power before."
 msgstr ""
 
 #: crates/coldplate-ui/src/pages/model.rs
@@ -13418,12 +13482,37 @@ msgstr ""
 msgid "The aquastream ULTIMATE sent no status report in time."
 msgstr ""
 
+#: crates/coldplate-proto/src/aquastream_xt/fan_power.rs
+msgid "The aquastream XT already holds this fan power. Nothing to write."
+msgstr ""
+
+#: crates/coldplate-engine/src/aquastream_xt.rs
+#: crates/coldplate-ui/src/demo/aquastream_xt.rs
+msgid "The aquastream XT changed or reconnected after the review. Read it again and review the change."
+msgstr ""
+
+#: crates/coldplate-engine/src/aquastream_xt/change.rs
+msgid "The aquastream XT connection changed before the write. Nothing was written. Read it again."
+msgstr ""
+
 #: crates/coldplate-engine/src/aquastream_xt.rs
 msgid "The aquastream XT connection changed during the read. Read again."
 msgstr ""
 
 #: crates/coldplate-engine/src/aquastream_xt.rs
 msgid "The aquastream XT did not answer. Read again."
+msgstr ""
+
+#: crates/coldplate-proto/src/aquastream_xt/fan_power.rs
+msgid "The aquastream XT fan mode is not manual ({0}). Coldplate changes the manual power only while the mode is manual and does not switch the mode."
+msgstr ""
+
+#: crates/coldplate-device/src/aquastream_xt.rs
+msgid "The aquastream XT fan power change is unconfirmed. Read the settings again and check the fan before another change."
+msgstr ""
+
+#: crates/coldplate-device/src/aquastream_xt.rs
+msgid "The aquastream XT settings changed after the review. Nothing was written. Read them again."
 msgstr ""
 
 #. a line of the event log; {0} says what went wrong
@@ -13725,6 +13814,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "The fan can slow down or stop. Check cooling after saving."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquastream-xt.slint
+msgid "The fan output could then run slower. Check what it drives first. Pump speed, pump mode, fan mode and all limits stay unchanged."
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquastream-xt.slint
@@ -14324,6 +14417,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/config.rs
 msgid "The saved OCTO choice changed. Restart the service and check it again."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquastream-xt.slint
+msgid "The saved fan mode is not manual, so Coldplate offers no change here. Coldplate does not switch the fan mode."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/feeds.rs
@@ -16284,6 +16381,10 @@ msgstr ""
 msgid "Update the Coldplate service to change the display of this high flow NEXT."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquastream-xt.slint
+msgid "Update the Coldplate service to change the fan power."
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Update the Coldplate service to change the lighting on this high flow NEXT."
 msgstr ""
@@ -17133,6 +17234,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Writing to a high flow NEXT has not yet been tested on real hardware. Coldplate keeps a copy before writing. Stop other programs that change this meter first."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquastream-xt.slint
+msgid "Writing to an aquastream XT has not yet been tested on real hardware. Coldplate keeps a copy before writing. Stop other programs that change this pump first."
 msgstr ""
 
 #. printed by coldplatectl after the service wrote changed settings or names to the device

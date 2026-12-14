@@ -1,6 +1,6 @@
 # aquastream XT USB protocol
 
-Coldplate requests status and settings on hidraw (`0c70:f0b6`) and writes nothing.
+Coldplate requests status and settings on hidraw (`0c70:f0b6`). It writes only the manual fan power.
 The [ULTIMATE](aquastream-protocol.md) streams input instead.
 The [driver](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/blob/9ae7fd514d635f2d8bc5cdfefbbeecd4198641e9/aquacomputer_d5next.c) and [samples](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/tree/9ae7fd514d635f2d8bc5cdfefbbeecd4198641e9/re-docs/aquastreamxt) report these fields.
 [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/920c78236589abfe7431eb077495ffc7603424bd/LibreHardwareMonitorLib/Hardware/Controller/AquaComputer/AquastreamXT.cs#L133-L141) (MPL-2.0) gives maximum pump frequency and fan
@@ -68,7 +68,7 @@ Words are little-endian. Other bytes are unknown and appear only in the raw repo
 | `0x12` | Flow alarm limit | Raw word, unverified | 0 | **Open**: 16 bits in the layout, 32 in openstreamcontrol |
 | `0x16`, `0x18` | External and coolant alarm limits | 0.01 °C | 48.00 °C | Layout |
 | `0x1A` | Fan mode | Bits: manual, automatic, hold minimum | manual | Layout. The driver writes 1 for manual. |
-| `0x1B` | Fan power | % = byte × 100 / 255 | 100 % | Driver |
+| `0x1B` | Fan power | % = byte × 100 / 255. Written as round(% × 255 / 100) | 100 % | Driver |
 | `0x1C` | Controller hysteresis | Raw word | 100 | Layout |
 | `0x1E` | Controller temperature source | Raw byte, unverified | 2 | Layout |
 | `0x1F` | Controller target | 0.01 °C | 35.00 °C | Layout |
@@ -76,4 +76,7 @@ Words are little-endian. Other bytes are unknown and appear only in the raw repo
 | `0x27`, `0x29` | Controller temperature range | 0.01 °C | 24.00 to 41.00 °C | Layout |
 | `0x2B`, `0x2C` | Fan minimum and maximum power | % = byte × 100 / 255 | 30 % and 100 % | Layout |
 | `0x2F`, `0x31` | Pump minimum and maximum speed | rpm = 45 000 000 / raw | 3480 and 6000 rpm | Layout. [openstreamcontrol](https://github.com/catpawsniffer/openstreamcontrol) limits them to 3000–6000 rpm. |
-| Save | No checksum. The driver follows a write with `02 05 00 00`. | Nothing: Coldplate never writes | | Driver |
+| Write | No checksum. Coldplate sends the report at the length it read. | Only `0x1B`, while `0x1A` has manual set, automatic clear and no unnamed bit | | Driver |
+| After a write | `02 05 00 00` on feature report `0x02`, then a read of `0x06` | Sent after each write. A read-back that differs is unconfirmed | | **Assumed**: the driver's comment says the Windows software sends it after every change |
+| Before a write | A fresh status and `0x06` read on a held read-write handle | Must equal the reviewed report byte for byte | | Coldplate |
+| Undo | The reports before and after the last write, kept as a pair | Writes back the earlier report only while the pump holds the later one | | Coldplate |

@@ -792,6 +792,11 @@ impl Controller {
             .apply_aquaero(fan_only));
         connect!(c, app, on_read_d5, |this| this.read_d5());
         connect!(c, app, on_read_xt, |this| this.read_xt());
+        connect!(c, app, on_draft_xt_fan, |this, value| this
+            .draft_xt_fan(value));
+        connect!(c, app, on_review_xt_fan, |this, kind| this
+            .review_xt_fan(kind));
+        connect!(c, app, on_save_xt_fan, |this| this.save_xt_fan());
         connect!(c, app, on_draft_d5, |this, value| this.draft_d5(value));
         connect!(c, app, on_review_d5, |this, review| this.review_d5(review));
         connect!(c, app, on_save_d5, |this| this.save_d5());
@@ -1123,6 +1128,7 @@ impl Controller {
             window.global::<App>().set_can_edit_d5_fan(false);
             window.global::<App>().set_can_light_d5(false);
             window.global::<App>().set_can_read_xt(false);
+            window.global::<App>().set_can_change_xt_fan(false);
             window.global::<App>().set_can_feed_leak(false);
             window.global::<App>().set_can_feed_quadro(false);
             window.global::<App>().set_can_light_quadro(false);
@@ -1285,8 +1291,9 @@ impl Controller {
             Event::AquastreamXtSettings {
                 serial,
                 query,
+                undo,
                 report,
-            } => self.xt_answer(&serial, query, report),
+            } => self.xt_answer(&serial, query, report, undo),
             Event::Farbwerk360Settings {
                 serial,
                 query,
@@ -1460,6 +1467,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_read_xt(protocol >= coldplate_ipc::AQUASTREAM_XT_SETTINGS_SINCE);
+                    window.global::<App>().set_can_change_xt_fan(
+                        protocol >= coldplate_ipc::AQUASTREAM_XT_FAN_POWER_SINCE,
+                    );
                     window
                         .global::<App>()
                         .set_can_light_quadro(protocol >= coldplate_ipc::QUADRO_RGBPX_SINCE);

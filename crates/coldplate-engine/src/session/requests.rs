@@ -633,7 +633,7 @@ impl Session {
             Request::Farbwerk360Settings { .. } => {
                 Outcome::failed(tr("No farbwerk 360 is available."))
             }
-            Request::ReadAquastreamXtSettings { .. } => {
+            Request::AquastreamXtSettings { .. } => {
                 Outcome::failed(tr("No aquastream XT is available."))
             }
             Request::HighFlowSettings { .. } | Request::HighFlowVolume { .. } => {
