@@ -1,6 +1,6 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
-use std::os::fd::AsRawFd;
+use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
@@ -9,8 +9,10 @@ use std::time::{Duration, Instant};
 
 use coldplate_i18n::{trf, trn};
 
+mod clock;
 mod reservation;
 
+pub use clock::{Unsent, sent_nothing};
 pub use reservation::{HeldByColdplate, held_by};
 
 const MAX_REPORT_LEN: usize = (1 << 14) - 1;
@@ -225,7 +227,9 @@ impl Hidraw {
     }
 
     pub fn open_read_write(path: impl Into<PathBuf>) -> io::Result<Self> {
-        Self::open(path.into(), OpenOptions::new().read(true).write(true))
+        let hid = Self::open(path.into(), OpenOptions::new().read(true).write(true))?;
+        hid.pacing.open_clock();
+        Ok(hid)
     }
 
     pub fn open_direct(path: impl Into<PathBuf>) -> io::Result<Self> {
@@ -251,9 +255,9 @@ impl Hidraw {
     fn open(path: PathBuf, options: &OpenOptions) -> io::Result<Self> {
         let file = options.open(&path)?;
         Ok(Self {
+            pacing: Pacing::new(file.as_raw_fd(), path.clone()),
             file,
             path,
-            pacing: Pacing::new(),
         })
     }
 
@@ -349,7 +353,8 @@ impl Hidraw {
             ));
         }
 
-        self.pacing.run(retry, || {
+        self.pacing.run(retry, |go| {
+            go()?;
             let mut report = vec![0u8; max_len];
             report[0] = report_id;
             // SAFETY: the request encodes `max_len` as the buffer size, and
@@ -393,8 +398,9 @@ impl Hidraw {
                 format!("feature report size must be between 1 and {MAX_REPORT_LEN} bytes"),
             ));
         }
-        let sent = self.pacing.run(retry, || {
+        let sent = self.pacing.run(retry, |go| {
             check()?;
+            go()?;
             // SAFETY: the request encodes `report.len()` as the buffer size, and
             // `report` is valid for reads of exactly that many bytes. The kernel
             // only reads from the buffer for this request.
@@ -425,7 +431,13 @@ impl Hidraw {
     }
 
     pub fn write_output_report(&mut self, report: &[u8]) -> io::Result<()> {
-        let sent = self.pacing.run(|_| false, || (&self.file).write(report))?;
+        let sent = self.pacing.run(
+            |_| false,
+            |go| {
+                go()?;
+                (&self.file).write(report)
+            },
+        )?;
         if sent != report.len() {
             return Err(io::Error::new(
                 io::ErrorKind::WriteZero,
@@ -442,30 +454,47 @@ impl Hidraw {
 }
 
 struct Pacing {
-    next: Mutex<Instant>,
+    state: Mutex<(Instant, Box<clock::Clock>)>,
+    device: RawFd,
+    path: PathBuf,
     after_refusal: Duration,
+    limits: clock::Limits,
 }
 
 impl Pacing {
-    fn new() -> Self {
+    fn new(device: RawFd, path: PathBuf) -> Self {
         Self {
-            next: Mutex::new(Instant::now()),
+            state: Mutex::new((Instant::now(), Box::default())),
+            device,
+            path,
             after_refusal: CONTROL_SPACING,
+            limits: clock::Limits::default(),
         }
+    }
+
+    fn open_clock(&self) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.1.open(self.device, &self.path);
     }
 
     fn run<T>(
         &self,
         retry: fn(&io::Error) -> bool,
-        mut operation: impl FnMut() -> io::Result<T>,
+        mut operation: impl FnMut(&mut dyn FnMut() -> io::Result<()>) -> io::Result<T>,
     ) -> io::Result<T> {
-        let mut next = self.next.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut tried = false;
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let (next, clock) = &mut *state;
+        let mut first: Option<io::Error> = None;
         loop {
             if let Some(wait) = next.checked_duration_since(Instant::now()) {
                 thread::sleep(wait);
             }
-            let result = operation();
+            if let Err(error) = clock.begin(self.device, &self.path, self.limits) {
+                return Err(first.unwrap_or(error));
+            }
+            let result =
+                operation(&mut || clock.again_if_paused(self.device, &self.path, self.limits));
+            clock.end();
             let pause = if result.is_ok() {
                 CONTROL_SPACING
             } else {
@@ -473,7 +502,8 @@ impl Pacing {
             };
             *next = Instant::now() + pause;
             match result {
-                Err(error) if !tried && retry(&error) => tried = true,
+                Err(error) if first.is_none() && retry(&error) => first = Some(error),
+                Err(error) if clock::sent_nothing(&error) => return Err(first.unwrap_or(error)),
                 result => return result,
             }
         }
@@ -521,15 +551,48 @@ fn hid_feature_request(number: u32, len: usize) -> libc::Ioctl {
 mod tests {
     use super::*;
 
+    pub(super) struct StandIn(PathBuf);
+
+    impl StandIn {
+        pub(super) fn new(name: &str) -> Self {
+            let path =
+                std::env::temp_dir().join(format!("coldplate-{name}-{}", std::process::id()));
+            File::create(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl std::ops::Deref for StandIn {
+        type Target = Path;
+
+        fn deref(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl AsRef<Path> for StandIn {
+        fn as_ref(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for StandIn {
+        fn drop(&mut self) {
+            let _ = fs::remove_file(&self.0);
+        }
+    }
+
     #[test]
     fn a_refused_write_retries_once_and_a_timeout_never_retries() {
         for (error, attempts) in [(libc::EPIPE, 2), (libc::ETIMEDOUT, 1)] {
+            let path = StandIn::new(&format!("pacing-errno-{error}"));
+            let file = File::open(&path).unwrap();
             let pacing = Pacing {
                 after_refusal: Duration::ZERO,
-                ..Pacing::new()
+                ..Pacing::new(file.as_raw_fd(), path.to_path_buf())
             };
             let mut sent = 0;
-            let result: io::Result<()> = pacing.run(write_refused, || {
+            let result: io::Result<()> = pacing.run(write_refused, |_| {
                 sent += 1;
                 Err(io::Error::from_raw_os_error(error))
             });
@@ -538,42 +601,34 @@ mod tests {
         }
     }
 
-    fn plain_file(name: &str) -> PathBuf {
-        let path = std::env::temp_dir().join(format!("coldplate-{name}-{}", std::process::id()));
-        File::create(&path).unwrap();
-        path
-    }
-
     #[test]
     fn a_single_attempt_checks_after_pacing_and_never_retries_a_refusal() {
-        let path = plain_file("single-attempt");
-        let device = Hidraw::open_read_write(&path).unwrap();
+        let path = StandIn::new("single-attempt");
+        let device = Hidraw::open_read_write(&*path).unwrap();
         let start = Instant::now();
-        device.pacing.run(|_| false, || Ok(())).unwrap();
-        assert!(*device.pacing.next.lock().unwrap() >= start + CONTROL_SPACING);
+        device.pacing.run(|_| false, |_| Ok(())).unwrap();
+        assert!(device.pacing.state.lock().unwrap().0 >= start + CONTROL_SPACING);
         let due = Instant::now() + Duration::from_millis(5);
-        *device.pacing.next.lock().unwrap() = due;
+        device.pacing.state.lock().unwrap().0 = due;
         let mut checks = 0;
         let result = device.set_feature_report_once(&[0x0b], || {
             assert!(Instant::now() >= due);
             checks += 1;
             Err(io::Error::from_raw_os_error(libc::EPIPE))
         });
-        fs::remove_file(path).unwrap();
         assert_eq!(result.unwrap_err().raw_os_error(), Some(libc::EPIPE));
         assert_eq!(checks, 1);
     }
 
     #[test]
     fn a_second_holder_is_refused_until_the_first_lets_go() {
-        let path = plain_file("hold");
-        let first = Hidraw::open_read_write(&path).unwrap();
-        let second = Hidraw::open_read_write(&path).unwrap();
+        let path = StandIn::new("hold");
+        let first = Hidraw::open_read_write(&*path).unwrap();
+        let second = Hidraw::open_read_write(&*path).unwrap();
         first.hold().unwrap();
         let refused = second.hold().unwrap_err();
         assert_eq!(refused.kind(), io::ErrorKind::ResourceBusy);
         assert!(held_by_coldplate(&refused));
-        fs::remove_file(&path).unwrap();
     }
 
     #[test]

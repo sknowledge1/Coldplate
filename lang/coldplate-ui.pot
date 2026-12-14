@@ -17831,6 +17831,11 @@ msgstr ""
 msgid "a message needs a topic without # or +"
 msgstr ""
 
+#. {0} is a device file such as /dev/hidraw3; a stopped or hung Coldplate program holds every turn
+#: crates/coldplate-device/src/hidraw/clock.rs
+msgid "a stopped Coldplate program holds every turn on {0}, so nothing was sent"
+msgstr ""
+
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
 msgid "amplifier at 100 °C"
 msgstr ""
@@ -17841,6 +17846,11 @@ msgstr ""
 
 #: crates/coldplate-device/src/hidraw/reservation.rs
 msgid "another Coldplate program is using the device"
+msgstr ""
+
+#. {0} is a device file such as /dev/hidraw3, {1} a number of seconds
+#: crates/coldplate-device/src/hidraw/clock.rs
+msgid "another Coldplate program kept {0} busy for {1} s, so nothing was sent"
 msgstr ""
 
 #. why the OCTO cannot be used, after "No OCTO can be used right now:"
@@ -17962,6 +17972,11 @@ msgstr ""
 #. {0} is what the system said went wrong
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "cannot be written: {0}"
+msgstr ""
+
+#. {0} is a device file such as /dev/hidraw3, {1} the reason; nothing was sent to the device
+#: crates/coldplate-device/src/hidraw/clock.rs
+msgid "cannot keep 200 ms between Coldplate programs on {0}, so nothing was sent: {1}"
 msgstr ""
 
 #. error printed by coldplatectl before a write; {0} is the reason. --no-keep stays as it is
@@ -19816,6 +19831,11 @@ msgstr ""
 #. {0} is the name of a fan or the pump; {1} and {2} are powers in percent: the least the backup lets it get, and the least it gets now
 #: crates/coldplate-engine/src/guard.rs
 msgid "{0}: can go down to {1} (now at least {2})"
+msgstr ""
+
+#. a warning on standard error; {0} is a device file such as /dev/hidraw3, {1} the reason
+#: crates/coldplate-device/src/hidraw/clock.rs
+msgid "{0}: cannot keep 200 ms between Coldplate programs, so this program keeps its own 200 ms only: {1}"
 msgstr ""
 
 #. a line of coldplatectl pump-mark; {0} is a fan such as fan7 ("Pump")

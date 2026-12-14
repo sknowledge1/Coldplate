@@ -90,8 +90,24 @@ socket. Other controllers and subscriptions stay available.
 
 ## Writes to the device
 
-[Hidraw](../crates/coldplate-device/src/hidraw.rs) serialises control reports
-per handle. Status and bulk transfers have separate timing.
+[Hidraw](../crates/coldplate-device/src/hidraw.rs) spaces control reports
+per handle and across programs. Status and bulk transfers have separate
+timing.
+
+The shared clock is the device file's modification time in devtmpfs.
+Each control report stamps it before and after, holding one of four
+gates, open file description locks named by a random length. A live
+holder marks its end stamp with a lock. The next handle waits until
+210 ms after a marked stamp. After an unmarked stamp under 6.2 s old, it
+waits 210 ms from its own turn. One holder keeping a gate for 6 s is
+stuck and passed over. A request fails unsent when every held gate is
+stuck, no gate is free within 7 s, or the clock fails. The service does
+not count such a refresh as failed.
+
+Stamping needs write access to the device file. Without it, without
+`/proc`, or while stamps are refused, a handle keeps its own 200 ms and
+warns once. Other programs then cannot see its requests. This happens
+while the login session is inactive: logind removes the udev access.
 
 | Operation | Interval or retry |
 |---|---|
@@ -114,7 +130,8 @@ names each listed write once; `tools/lint-writes.py` keeps the two in step.
 ### Who may write when
 
 Two kernel locks on the device file keep writers apart. A crash
-releases both. Neither ever waits: a conflict fails busy.
+releases both. Neither ever waits: a conflict fails busy. The shared
+clock's gates are separate and wait.
 
 | Lock | Holder | Effect |
 |---|---|---|

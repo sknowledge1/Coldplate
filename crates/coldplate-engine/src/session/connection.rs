@@ -201,6 +201,7 @@ impl Session {
             .and_then(|settings| Ok((settings, port.read_names()?)));
         let (settings, names) = match read {
             Ok(both) => both,
+            Err(error) if error.sent_nothing() => return Ok(Vec::new()),
             Err(error) => {
                 self.refresh_failures = self.refresh_failures.saturating_add(1);
                 if self.refresh_failures >= REFRESH_TRIES {

@@ -134,6 +134,15 @@ pub fn not_running(not: NotRunning) -> String {
     }
 }
 
+impl Error {
+    pub fn sent_nothing(&self) -> bool {
+        match self {
+            Self::Io(error) | Self::Write(_, error) => hidraw::sent_nothing(error),
+            _ => false,
+        }
+    }
+}
+
 impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
