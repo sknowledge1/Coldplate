@@ -36,7 +36,7 @@ use std::path::PathBuf;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-pub use choice::{OctoChoice, OverrideReset};
+pub use choice::{OctoChoice, OverrideReset, Unfed};
 use i18n::{tr, tr_static, trc, trf, trn};
 pub use play::{
     AccountKind, Accounts, Action, AutoRule, Category, Compare, ControlKind, Deed, FanOverride,

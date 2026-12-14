@@ -164,6 +164,7 @@ impl Session {
         self.park_save();
         self.device = None;
         self.reset_shown = None;
+        self.overrides_unseen = None;
         self.octo_connection += 1;
         self.octo_changed = Some(Instant::now());
         self.screen = screen::Screen::default();

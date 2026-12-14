@@ -18,6 +18,8 @@ pub struct OctoChoice {
     pub reset: Option<OverrideReset>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub reset_result: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reset_unconfirmed: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,7 +33,23 @@ pub struct OverrideReset {
     pub strips: Vec<u8>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pumps: Vec<u8>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unfed: Vec<Unfed>,
     pub code: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct Unfed {
+    pub output: u8,
+    pub sensor: u8,
+    pub fallback: u16,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pump: bool,
+}
+
+fn percent(centipercent: u16) -> String {
+    format!("{}", f64::from(centipercent) / 100.0)
 }
 
 fn numbers(list: &[u8]) -> String {
@@ -47,7 +65,54 @@ impl OverrideReset {
             && !(self.fans.is_empty() && self.strips.is_empty())
     }
 
+    pub fn warns(&self) -> bool {
+        !self.pumps.is_empty() || self.unfed.iter().any(|unfed| unfed.pump)
+    }
+
     pub fn preview(&self) -> Vec<String> {
+        let mut lines = self.reset_preview();
+        if self.unfed.is_empty() {
+            return lines;
+        }
+        let outputs: Vec<u8> = self.unfed.iter().map(|unfed| unfed.output).collect();
+        let fallbacks = self
+            .unfed
+            .iter()
+            .map(|unfed| {
+                // i18n: one output and its fallback power; {0} is an output number, {1} a percentage
+                trf(
+                    "output {0} at {1} %",
+                    &[&unfed.output, &percent(unfed.fallback)],
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("; ");
+        // i18n: {0} lists the numbers of OCTO outputs, {1} each with its fallback power, {n} how many there are
+        lines.push(trn(
+            "After the switch, output {0} gets no more software sensor values from this computer. About 15 s later it runs at its fallback: {1}.",
+            "After the switch, outputs {0} get no more software sensor values from this computer. About 15 s later they run at their fallback: {1}.",
+            outputs.len(),
+            &[&numbers(&outputs), &fallbacks],
+        ));
+        for unfed in self.unfed.iter().filter(|unfed| unfed.pump) {
+            lines.push(if unfed.fallback == 0 {
+                // i18n: {0} is an output number
+                trf(
+                    "Output {0} drives a pump or gives its settings to one. About 15 s after the switch that pump stops: its fallback is 0 %.",
+                    &[&unfed.output],
+                )
+            } else {
+                // i18n: {0} is an output number, {1} a percentage
+                trf(
+                    "Output {0} drives a pump or gives its settings to one. About 15 s after the switch that pump runs at its fallback of {1} %.",
+                    &[&unfed.output, &percent(unfed.fallback)],
+                )
+            });
+        }
+        lines
+    }
+
+    fn reset_preview(&self) -> Vec<String> {
         let octo = &self.octo;
         if self.firmware < coldplate_proto::versions::OCTO_OVERRIDE_FROM {
             // i18n: {0} is a USB serial number, {1} the firmware version the OCTO reports, {2} a version number such as 1017

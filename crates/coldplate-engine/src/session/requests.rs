@@ -461,6 +461,23 @@ impl Session {
         Outcome::done(Vec::new())
     }
 
+    pub fn handle_with_port<P: Port>(
+        &mut self,
+        client: u64,
+        request: Request,
+        port: &mut Option<P>,
+        queued: Option<Instant>,
+        now: Instant,
+    ) -> Outcome {
+        let choosing = matches!(request, Request::RememberOcto { .. });
+        let lent = port.as_mut().map(|port| port as &mut dyn Port);
+        let outcome = self.handle_from(client, request, lent, queued, now);
+        if choosing && outcome.reply.contains(&Event::Done) && !self.has_device() {
+            *port = None;
+        }
+        outcome
+    }
+
     pub fn handle_from(
         &mut self,
         client: u64,

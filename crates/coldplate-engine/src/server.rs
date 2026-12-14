@@ -2202,16 +2202,18 @@ impl Service {
                     Request::BindHotkeys => Some(true),
                     _ => None,
                 };
-                let port = self.port.as_mut().map(|port| port as &mut dyn Port);
                 let editing = changes_log(&request);
-                let outcome =
-                    self.session
-                        .handle_from(client, request, port, Some(queued), Instant::now());
+                let outcome = self.session.handle_with_port(
+                    client,
+                    request,
+                    &mut self.port,
+                    Some(queued),
+                    Instant::now(),
+                );
                 self.hub.broadcast(&outcome.broadcast);
                 self.hub.reply(client, &outcome.reply);
                 if choosing && matches!(outcome.reply.as_slice(), [Event::Done]) {
-                    if !self.session.has_device() {
-                        self.port = None;
+                    if self.port.is_none() {
                         self.next_host_sample = Instant::now() + HOST_INTERVAL;
                     }
                     self.query_refused = None;

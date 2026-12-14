@@ -428,6 +428,7 @@ export component ServicePage inherits Rectangle {
             }
 
             if App.service-connected && Octo.reset-result != "": Notice {
+                warning: Octo.reset-result-warning;
                 text: Octo.reset-result;
             }
 

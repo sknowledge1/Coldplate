@@ -2,13 +2,15 @@ use std::time::Duration;
 
 use coldplate_device::octo::parse_serial;
 use coldplate_ipc::i18n::{trf, trn};
-use coldplate_ipc::{Deed, Event, OctoChoice, OverrideReset};
+use coldplate_ipc::{Deed, Event, OctoChoice, OverrideReset, Unfed};
 use coldplate_proto::octo::{
-    FIRST_STRIP_CHANNEL, Fan, OVERRIDE_CHANNELS, Override, Status, USB_PRODUCT_ID,
+    FIRST_STRIP_CHANNEL, Fan, FanMode, OVERRIDE_CHANNELS, Override, Setting, Status, USB_PRODUCT_ID,
 };
 use coldplate_proto::versions::OCTO_OVERRIDE_FROM;
 
-use super::{Config, Instant, OctoBinding, Outcome, Port, Session, State, tr};
+use super::{
+    Config, Device, Instant, OctoBinding, Outcome, Port, SOFTWARE_SOURCE_FIRST, Session, State, tr,
+};
 
 const RESET_WAIT: Duration = Duration::from_secs(3);
 
@@ -148,10 +150,15 @@ impl Session {
     pub(super) fn reset_preview(&self) -> Option<OverrideReset> {
         let device = self.device.as_ref()?;
         let status = self.reading.0.as_ref()?;
-        let held = status.overrides();
-        let fans: Vec<Fan> = Fan::all()
-            .filter(|fan| held[fan.index()] != Override::NONE)
-            .collect();
+        let reported = status.overrides();
+        let sent = self
+            .overrides_unseen
+            .unwrap_or([Override::NONE; OVERRIDE_CHANNELS]);
+        let mut held = [false; OVERRIDE_CHANNELS];
+        for (index, held) in held.iter_mut().enumerate() {
+            *held = reported[index] != Override::NONE || sent[index] != Override::NONE;
+        }
+        let fans: Vec<Fan> = Fan::all().filter(|fan| held[fan.index()]).collect();
         let mut pumps: Vec<u8> = self
             .reaching_pumps(device, &fans)
             .into_iter()
@@ -165,14 +172,17 @@ impl Session {
             fans: fans.iter().map(|fan| fan.number() as u8).collect(),
             strips: (1..)
                 .zip(&held[FIRST_STRIP_CHANNEL..])
-                .filter(|(_, strip)| **strip != Override::NONE)
+                .filter(|(_, strip)| **strip)
                 .map(|(number, _)| number)
                 .collect(),
             pumps,
+            unfed: self.unfed(device),
             code: String::new(),
         };
+        let sent_held: Vec<bool> = sent.iter().map(|sent| *sent != Override::NONE).collect();
         let tie = (
             &reset,
+            sent_held,
             status.serial,
             status.hardware,
             status.firmware,
@@ -183,6 +193,46 @@ impl Session {
         let hash = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, &bytes);
         reset.code = coldplate_ipc::hex::encode(&hash.as_ref()[..16]);
         Some(reset)
+    }
+
+    fn unfed(&self, device: &Device) -> Vec<Unfed> {
+        let settings = &device.settings;
+        let fed_sensor = |fan: Fan| -> Option<u8> {
+            let reads = matches!(
+                settings.mode(fan),
+                FanMode::Curve | FanMode::TargetTemperature | FanMode::Unknown(_)
+            );
+            let index = settings
+                .get(Setting::Source(fan))
+                .checked_sub(SOFTWARE_SOURCE_FIRST)
+                .and_then(|index| usize::try_from(index).ok())?;
+            (reads && *self.sent_software.get(index)?).then(|| index as u8 + 1)
+        };
+        let mut unfed = Vec::new();
+        for fan in Fan::all() {
+            let mut controller = Some(fan);
+            for _ in 0..Fan::COUNT {
+                match controller.and_then(|each| settings.mode(each).leader()) {
+                    Some(leader) => controller = Some(leader),
+                    None => break,
+                }
+            }
+            let Some(controller) =
+                controller.filter(|each| settings.mode(*each).leader().is_none())
+            else {
+                continue;
+            };
+            if let Some(sensor) = fed_sensor(controller) {
+                unfed.push(Unfed {
+                    output: fan.number() as u8,
+                    sensor,
+                    fallback: u16::try_from(settings.get(Setting::FallbackPower(controller)))
+                        .unwrap_or(0),
+                    pump: !self.reaching_pumps(device, &[fan]).is_empty(),
+                });
+            }
+        }
+        unfed
     }
 
     pub(super) fn tell_reset_preview(&mut self) -> Option<Event> {
@@ -210,6 +260,7 @@ impl Session {
                 &[octo],
             );
         };
+        self.octo_choice.reset_unconfirmed = true;
         #[expect(
             clippy::disallowed_methods,
             reason = "neutral overrides for the OCTO the service lets go of, after the user confirmed the preview that names them"
@@ -243,6 +294,7 @@ impl Session {
                     let done = status.overrides() == [Override::NONE; OVERRIDE_CHANNELS];
                     last = status;
                     if done {
+                        self.octo_choice.reset_unconfirmed = false;
                         // i18n: {0} is a USB serial number
                         return trf(
                             "OCTO {0} confirmed neutral overrides before the service let go of it.",
@@ -319,15 +371,22 @@ impl Session {
             return Outcome::failed(self.alarm_blocked());
         }
         let letting_go = if open {
-            let preview = self
+            let Some(port) = port else {
+                return Outcome::failed(tr(
+                    "The open OCTO may have restarted. Nothing was sent or chosen. Wait a few seconds and choose again.",
+                ));
+            };
+            let Some(preview) = self
                 .reset_preview()
-                .filter(|preview| Some(preview.code.as_str()) == asked.reset);
-            let (Some(preview), Some(port)) = (preview, port) else {
+                .filter(|preview| Some(preview.code.as_str()) == asked.reset)
+            else {
                 return Outcome::failed(stale_reset());
             };
             if let Some(device) = &self.device {
                 if device.save_held {
-                    return Outcome::failed(Self::save_held_message());
+                    return Outcome::failed(tr(
+                        "The open OCTO has a save that did not finish, so the service keeps it. Retry the save on the System page, or disconnect that OCTO and choose again.",
+                    ));
                 }
                 if device.save_at.is_some() {
                     return Outcome::failed(tr(
@@ -337,7 +396,9 @@ impl Session {
             }
             Some((preview, port))
         } else if asked.reset.is_some() {
-            return Outcome::failed(stale_reset());
+            return Outcome::failed(tr(
+                "The OCTO the question named is no longer open. Nothing was sent or chosen. Check the choice again.",
+            ));
         } else {
             None
         };
@@ -349,6 +410,7 @@ impl Session {
         ));
         let mut events = Vec::new();
         self.octo_choice.reset_result = String::new();
+        self.octo_choice.reset_unconfirmed = false;
         if let Some((preview, port)) = letting_go {
             let result = self.reset_overrides(port, &preview);
             self.note(&result);

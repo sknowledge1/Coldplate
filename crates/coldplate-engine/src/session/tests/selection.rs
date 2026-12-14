@@ -1,3 +1,4 @@
+use coldplate_ipc::Unfed;
 use coldplate_proto::versions::OCTO_OVERRIDE_FROM;
 
 use super::*;
@@ -251,7 +252,7 @@ fn fan1_raised() -> [Override; OVERRIDE_CHANNELS] {
 
 const NEUTRAL: [Override; OVERRIDE_CHANNELS] = [Override::NONE; OVERRIDE_CHANNELS];
 
-fn second_octo_with_fan1_override() -> Fixture {
+fn second_octo_with_fan1_sent() -> Fixture {
     let mut f = fixture();
     f.session.claim_octo(OPEN).unwrap();
     f.session.set_seen(vec![
@@ -269,6 +270,13 @@ fn second_octo_with_fan1_override() -> Fixture {
     let none = holding(&f, &NEUTRAL, 100).to_report();
     sample_report(&mut f, 1, &none);
     assert_eq!(f.port.overrides.last(), Some(&fan1_raised()));
+    f.port.writes.clear();
+    f.port.overrides.clear();
+    f
+}
+
+fn second_octo_with_fan1_override() -> Fixture {
+    let mut f = second_octo_with_fan1_sent();
     let raised = holding(&f, &fan1_raised(), 110).to_report();
     sample_report(&mut f, 2, &raised);
     f.port.writes.clear();
@@ -318,6 +326,7 @@ fn a_switch_with_an_octo_open_resets_its_overrides_and_then_lets_go() {
     let outcome = switch(&mut f, Some(preview.code));
 
     assert!(outcome.reply.contains(&Event::Done), "{outcome:?}");
+    assert!(!f.session.reviewed_choice().reset_unconfirmed);
     assert_eq!(f.port.writes, [DeviceWrite::Overrides(NEUTRAL)]);
     assert_eq!(f.port.looked, ["read status"]);
     assert!(f.port.log.is_empty(), "{:?}", f.port.log);
@@ -361,6 +370,30 @@ fn an_open_octo_is_never_switched_without_its_current_preview() {
     let outcome = switch(&mut f, Some(code.clone()));
     not_switched(&f, &outcome);
     f.session.device.as_mut().unwrap().save_at = None;
+
+    f.session.device.as_mut().unwrap().save_held = true;
+    let outcome = switch(&mut f, Some(code.clone()));
+    not_switched(&f, &outcome);
+    assert!(
+        matches!(outcome.reply.as_slice(), [Event::Failed { message }] if message.contains("did not finish")),
+        "{outcome:?}"
+    );
+    f.session.device.as_mut().unwrap().save_held = false;
+
+    let choice = f.session.reviewed_choice();
+    let unlent = Request::RememberOcto {
+        serial: OTHER.into(),
+        replacing: Some(OPEN.into()),
+        connection: f.session.octo_connection,
+        review: choice.review,
+        reset: Some(code.clone()),
+    };
+    let outcome = f.session.handle(unlent, None, Instant::now());
+    not_switched(&f, &outcome);
+    assert!(
+        matches!(outcome.reply.as_slice(), [Event::Failed { message }] if message.contains("restarted")),
+        "{outcome:?}"
+    );
 
     let connection = f.session.octo_connection;
     connect_again(&mut f);
@@ -418,6 +451,7 @@ fn an_unconfirmed_reset_still_switches_and_says_what_the_octo_reported() {
     assert_eq!(f.session.octo_choice().selected.as_deref(), Some(OTHER));
     assert!(!f.session.has_device());
     let said = result(&f);
+    assert!(f.session.reviewed_choice().reset_unconfirmed);
     assert!(said.contains("did not confirm"), "{said}");
     assert!(
         said.contains("output 1 with input offset 0.00, output offset 10.00"),
@@ -467,4 +501,181 @@ fn a_switch_sends_nothing_when_there_is_nothing_to_reset_or_the_firmware_takes_n
     assert!(outcome.reply.contains(&Event::Done), "{outcome:?}");
     assert!(f.port.writes.is_empty(), "{:?}", f.port.writes);
     assert!(result(&f).contains("firmware"), "{}", result(&f));
+}
+
+#[test]
+fn an_override_sent_but_not_yet_reported_is_named_and_reset() {
+    let mut f = second_octo_with_fan1_sent();
+    let preview = f.session.reviewed_choice().reset.unwrap();
+    assert_eq!(preview.fans, [1]);
+    assert!(preview.sends());
+    f.port.echo = Some(holding(&f, &fan1_raised(), 120));
+    let outcome = switch(&mut f, Some(preview.code));
+    assert!(outcome.reply.contains(&Event::Done), "{outcome:?}");
+    assert_eq!(f.port.writes, [DeviceWrite::Overrides(NEUTRAL)]);
+    assert!(
+        result(&f).contains("confirmed neutral overrides"),
+        "{}",
+        result(&f)
+    );
+}
+
+#[test]
+fn a_packet_sent_after_the_question_that_reaches_a_pump_asks_again() {
+    let mut f = second_octo_with_fan1_override();
+    f.session
+        .config
+        .pump_marks
+        .entry(OPEN.into())
+        .or_default()
+        .insert(7, true);
+    let before = f.session.reviewed_choice().reset.unwrap();
+    assert!(before.pumps.is_empty());
+    let mut overrides = vec![FanOverride::default(); 7];
+    overrides[0].output_offset = 10.0;
+    overrides[6].output_offset = 20.0;
+    f.session.config.play.overrides = overrides;
+    let raised = holding(&f, &fan1_raised(), 120).to_report();
+    sample_report(&mut f, 3, &raised);
+    assert_eq!(f.port.overrides.last().unwrap()[6].output_offset, 2000);
+    f.port.writes.clear();
+    let after = f.session.reviewed_choice().reset.unwrap();
+    assert_eq!(
+        (after.fans.as_slice(), after.pumps.as_slice()),
+        (&[1, 7][..], &[7][..])
+    );
+
+    let outcome = switch(&mut f, Some(before.code));
+    not_switched(&f, &outcome);
+
+    f.port.echo = Some(holding(&f, &fan1_raised(), 130));
+    let outcome = switch(&mut f, Some(after.code));
+    assert!(outcome.reply.contains(&Event::Done), "{outcome:?}");
+    assert_eq!(f.port.writes, [DeviceWrite::Overrides(NEUTRAL)]);
+}
+
+#[test]
+fn outputs_that_lose_the_services_sensor_values_are_named_with_their_fallback() {
+    let mut f = second_octo_with_fan1_override();
+    for sensor in [1, 2] {
+        assert_eq!(feed(&mut f, sensor, "hwmon/cpu/temp1").reply, [Event::Done]);
+    }
+    let raised = holding(&f, &fan1_raised(), 120).to_report();
+    sample_report(&mut f, 3, &raised);
+    assert_eq!(f.session.sent_software[..2], [true, true]);
+    f.port.writes.clear();
+    let pump = pump();
+    let follower = Fan::from_number(2).unwrap();
+    let set = |f: &mut Fixture, setting: Setting, value: i32| {
+        f.session
+            .device
+            .as_mut()
+            .unwrap()
+            .settings
+            .set(setting, value)
+            .unwrap();
+    };
+    set(&mut f, Setting::Mode(pump), i32::from(FanMode::Curve));
+    set(&mut f, Setting::Source(pump), 5);
+    set(&mut f, Setting::FallbackPower(pump), 3000);
+    set(
+        &mut f,
+        Setting::Mode(follower),
+        i32::from(FanMode::Follows(pump)),
+    );
+    f.session
+        .config
+        .pump_marks
+        .entry(OPEN.into())
+        .or_default()
+        .insert(7, true);
+    let shown = f.session.reviewed_choice().reset.unwrap();
+    assert_eq!(
+        shown.unfed,
+        [
+            Unfed {
+                output: 2,
+                sensor: 1,
+                fallback: 3000,
+                pump: false
+            },
+            Unfed {
+                output: 7,
+                sensor: 1,
+                fallback: 3000,
+                pump: true
+            },
+        ]
+    );
+    assert!(shown.warns());
+    assert!(
+        shown
+            .preview()
+            .iter()
+            .any(|line| line.contains("that pump runs at its fallback of 30 %")),
+        "{:?}",
+        shown.preview()
+    );
+
+    set(&mut f, Setting::FallbackPower(pump), 0);
+    let stopping = f.session.reviewed_choice().reset.unwrap();
+    assert_ne!(stopping.code, shown.code);
+    assert!(
+        stopping
+            .preview()
+            .iter()
+            .any(|line| line.contains("that pump stops"))
+    );
+    set(&mut f, Setting::Source(pump), 6);
+    let other_source = f.session.reviewed_choice().reset.unwrap();
+    assert_ne!(other_source.code, stopping.code);
+    assert_eq!(other_source.unfed[1].sensor, 2);
+
+    for stale in [shown.code, stopping.code] {
+        let outcome = switch(&mut f, Some(stale));
+        not_switched(&f, &outcome);
+    }
+}
+
+#[test]
+fn a_confirmed_switch_hands_the_open_port_back_and_a_refused_one_keeps_it() {
+    let mut f = second_octo_with_fan1_override();
+    let code = shown_code(&f);
+    let request = |f: &Fixture, reset: String| Request::RememberOcto {
+        serial: OTHER.into(),
+        replacing: Some(OPEN.into()),
+        connection: f.session.octo_connection,
+        review: f.session.reviewed_choice().review,
+        reset: Some(reset),
+    };
+    let mut echo = FakePort::new();
+    echo.echo = Some(holding(&f, &fan1_raised(), 120));
+    let mut port = Some(echo);
+    let stale = request(&f, "00".into());
+    let outcome = f
+        .session
+        .handle_with_port(0, stale, &mut port, None, Instant::now());
+    assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
+    assert!(port.is_some());
+    let asked = request(&f, code);
+    let outcome = f
+        .session
+        .handle_with_port(0, asked, &mut port, None, Instant::now());
+    assert!(outcome.reply.contains(&Event::Done), "{outcome:?}");
+    assert!(port.is_none());
+}
+
+#[test]
+fn a_reset_code_with_no_octo_open_is_refused() {
+    let mut f = second_octo_with_fan1_override();
+    let code = shown_code(&f);
+    f.session.disconnected();
+    f.port.writes.clear();
+    let outcome = switch(&mut f, Some(code));
+    assert!(
+        matches!(outcome.reply.as_slice(), [Event::Failed { message }] if message.contains("no longer open")),
+        "{outcome:?}"
+    );
+    assert!(f.port.writes.is_empty());
+    assert_eq!(f.session.octo_choice().selected.as_deref(), Some(OPEN));
 }

@@ -184,7 +184,8 @@ impl Controller {
                 .unwrap_or_default()
                 .into(),
         );
-        octo.set_choosing_reset_pumps(reset.is_some_and(|reset| !reset.pumps.is_empty()));
+        octo.set_choosing_reset_pumps(reset.is_some_and(OverrideReset::warns));
+        octo.set_reset_result_warning(choice.is_some_and(|choice| choice.reset_unconfirmed));
         octo.set_reset_result(
             choice
                 .map(|choice| choice.reset_result.as_str())
