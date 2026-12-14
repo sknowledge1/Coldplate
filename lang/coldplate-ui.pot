@@ -269,7 +269,7 @@ msgstr ""
 msgid "A firewall on this computer has to let TCP port {0} in."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/profiles.rs
 msgid "A global profile is taken away on its own, not with others."
 msgstr ""
 
@@ -1799,7 +1799,7 @@ msgid "Cannot import {0}: {1}."
 msgstr ""
 
 #. a line of the event log; {0} says what went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/profiles.rs
 msgid "Cannot keep a copy of the OCTO's settings: {0}"
 msgstr ""
 
@@ -1859,7 +1859,7 @@ msgstr ""
 msgid "Cannot read the log's data: {0}"
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/profiles.rs
 #: crates/coldplate-engine/src/session/writes.rs
 msgid "Cannot read the profile: {0}"
 msgstr ""
@@ -1890,6 +1890,7 @@ msgid "Cannot save the overview pages: {0}"
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/profiles.rs
 #: crates/coldplate-engine/src/session/writes.rs
 msgid "Cannot save the profile: {0}"
 msgstr ""
@@ -1950,7 +1951,7 @@ msgid "Cannot take the picture: {0}."
 msgstr ""
 
 #. a line of the event log; {0} says what went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/profiles.rs
 msgid "Cannot write to the OCTO: {0}"
 msgstr ""
 
@@ -6693,12 +6694,12 @@ msgid "Keep the {0}"
 msgstr ""
 
 #. a line of the event log; {0} is a firmware version number
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/profiles.rs
 msgid "Kept a copy of the OCTO's settings and names as found (firmware {0})."
 msgstr ""
 
 #. a line of the event log; {0} is a file
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/profiles.rs
 msgid "Kept a copy of the OCTO's settings as found in {0}."
 msgstr ""
 
@@ -8015,6 +8016,7 @@ msgstr ""
 #: crates/coldplate-engine/src/session/alarms.rs
 #: crates/coldplate-engine/src/session/apply.rs
 #: crates/coldplate-engine/src/session/asks.rs
+#: crates/coldplate-engine/src/session/profiles.rs
 msgid "No device is connected."
 msgstr ""
 
@@ -8107,7 +8109,7 @@ msgid "No matching {0} status interface was found."
 msgstr ""
 
 #. an answer to a request to copy a fan's settings into the other device profiles
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/profiles.rs
 msgid "No other device profile is stored to copy into."
 msgstr ""
 
@@ -9753,7 +9755,7 @@ msgid "Profile {0}  {1}"
 msgstr ""
 
 #. a line of the event log and a notification; {0} is the number of a device profile
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/profiles.rs
 msgid "Profile {0} could not be put back on the OCTO."
 msgstr ""
 
@@ -9763,7 +9765,7 @@ msgid "Profile {0} has no stored copy and is left as it is."
 msgstr ""
 
 #. a line of the event log and a notification; {0} is the number of a device profile
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/profiles.rs
 msgid "Profile {0} was put back on the OCTO."
 msgstr ""
 
@@ -9803,7 +9805,7 @@ msgstr ""
 
 #. added to what the event log and a notification say when the device has settings
 #. Coldplate did not write; {0} is a list of program names, such as "fan2go, liquidctl"
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/profiles.rs
 msgid "Programs running now that can change them: {0}."
 msgstr ""
 
@@ -12695,7 +12697,7 @@ msgstr ""
 msgid "The OCTO firmware changed while opening the device."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/profiles.rs
 msgid "The OCTO had other settings"
 msgstr ""
 
@@ -12704,12 +12706,12 @@ msgid "The OCTO has no hidraw device file."
 msgstr ""
 
 #. a line of the event log; {0} is the number the device gives as its active profile
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/profiles.rs
 msgid "The OCTO has settings Coldplate did not write, with profile {0}, which Coldplate does not keep."
 msgstr ""
 
 #. a line of the event log; {0} is the number of a device profile
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/profiles.rs
 msgid "The OCTO has settings Coldplate did not write; they are those of profile {0}."
 msgstr ""
 
@@ -12814,7 +12816,7 @@ msgid "The OCTO still holds the previous settings and names. {0}"
 msgstr ""
 
 #. a line of the event log
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/profiles.rs
 msgid "The OCTO was given other settings again and again; Coldplate asks instead of putting the profile back."
 msgstr ""
 
@@ -13399,7 +13401,7 @@ msgstr ""
 msgid "The firmware or profile has changed. Sending is paused. Switch back or turn off the saved sources before starting again."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/profiles.rs
 msgid "The first four global profiles stay."
 msgstr ""
 
@@ -13425,7 +13427,7 @@ msgstr ""
 msgid "The four inputs are assumed to be in temperature mode."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/profiles.rs
 msgid "The global profiles are not set up sensibly."
 msgstr ""
 
@@ -14176,7 +14178,7 @@ msgid "The settings in {0} were last used on another computer. Coldplate leaves 
 msgstr ""
 
 #. a line of the event log; {0} is the name of a fan output, {1} numbers of device profiles such as "2, 3, 4"
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/profiles.rs
 msgid "The settings of {0} were copied into device profiles {1}."
 msgstr ""
 
@@ -14271,7 +14273,7 @@ msgstr ""
 msgid "The stored correction is outside ±10 %. Enter a value within this range to change it."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/profiles.rs
 #: crates/coldplate-engine/src/session/writes.rs
 msgid "The stored profile is damaged: {0}"
 msgstr ""
@@ -14451,7 +14453,7 @@ msgid "There is no e-mail account {0}."
 msgstr ""
 
 #. {0} is a number
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/profiles.rs
 msgid "There is no fan output {0}."
 msgstr ""
 
@@ -14460,8 +14462,8 @@ msgstr ""
 msgid "There is no fan {0}."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-engine/src/session/asks.rs
+#: crates/coldplate-engine/src/session/profiles.rs
 #: crates/coldplate-engine/src/session/scheduling.rs
 msgid "There is no global profile {0}."
 msgstr ""
@@ -18074,7 +18076,7 @@ msgid "{0} AM"
 msgstr ""
 
 #. a notification; {0} is whole sentences on how the device's settings differ from its profile, {1} the profile's number
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/profiles.rs
 msgid "{0} Open Coldplate to put profile {1} back or keep them."
 msgstr ""
 
