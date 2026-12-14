@@ -74,13 +74,19 @@ pub(super) fn show_slots(
     settings: &Settings,
     led: Controller,
     slots: bool,
+    returns: bool,
 ) {
     setup.slot_controller = led.number() as i32;
     if !slots {
         setup.slot_note = slots_need_update().into();
         return;
     }
-    let remove = farbwerk::remove(settings, led);
+    let mut remove = farbwerk::remove(settings, led);
+    if remove.is_ok() && !returns && !farbwerk::has_copy(settings, led) {
+        remove = Err(tr(
+            "Update the Coldplate service to remove an LED controller that no other controller copies.",
+        ));
+    }
     let duplicate = farbwerk::duplicate(settings, led);
     setup.can_remove = remove.is_ok();
     setup.can_duplicate = duplicate.is_ok();
@@ -467,6 +473,11 @@ pub(super) fn slot_summary(before: &Settings, after: &Settings, slot: Slot) -> S
         lines.push(trf("Remove controller {0}", &[&route.controller.number()]));
         lines.push(span(route));
         lines.push(tr("Restore Previous brings it back until the next change."));
+        if matches!(slot, Slot::Remove { .. }) && !farbwerk::has_copy(before, route.controller) {
+            lines.push(tr(
+                "No other controller holds these settings, and Coldplate cannot create them from defaults. After the next change, only a backup or a copy kept before writing brings it back.",
+            ));
+        }
         lines.push(tr("Coldplate assumes each controller lights 15 LEDs."));
         lines.extend(farbwerk::overlaps(before, [route.controller]));
     }
@@ -480,6 +491,10 @@ pub(super) fn slot_summary(before: &Settings, after: &Settings, slot: Slot) -> S
             Slot::Duplicate { from } => trf(
                 "Duplicate controller {0} as controller {1}",
                 &[&from, &route.controller.number()],
+            ),
+            Slot::Return { .. } => trf(
+                "Put back controller {0} from the backup",
+                &[&route.controller.number()],
             ),
             _ => trf(
                 "Restore controller {0} with its earlier settings",

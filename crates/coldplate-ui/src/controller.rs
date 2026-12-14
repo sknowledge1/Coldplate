@@ -1125,6 +1125,7 @@ impl Controller {
             window.global::<App>().set_can_edit_farbwerk(false);
             window.global::<App>().set_can_edit_farbwerk_offsets(false);
             window.global::<App>().set_can_edit_farbwerk_slots(false);
+            window.global::<App>().set_can_return_farbwerk(false);
             window.global::<App>().set_can_calibrate_flow(false);
             window.global::<App>().set_can_edit_flow_display(false);
             window.global::<App>().set_can_edit_flow_standby(false);
@@ -1467,6 +1468,9 @@ impl Controller {
                     );
                     window.global::<App>().set_can_edit_farbwerk_slots(
                         protocol >= coldplate_ipc::FARBWERK_360_SLOTS_SINCE,
+                    );
+                    window.global::<App>().set_can_return_farbwerk(
+                        protocol >= coldplate_ipc::FARBWERK_360_RETURN_SINCE,
                     );
                     window.global::<App>().set_can_edit_flow_display(
                         protocol >= coldplate_ipc::HIGH_FLOW_DISPLAY_SINCE,

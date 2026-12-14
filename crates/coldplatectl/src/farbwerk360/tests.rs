@@ -109,6 +109,8 @@ fn only_a_kept_copy_for_this_unit_can_reverse_one_controller_change_without_perm
     assert!(!qualifies(&file));
     fs::write(&file, before.as_report()).unwrap();
     assert!(qualifies(&file));
+    let lone = farbwerk::remove(&before, first).unwrap();
+    assert!(kept_undo(&file, &root, serial, &lone, &before));
     assert!(qualifies(&alias.join(name)));
     assert!(qualifies(&folder.join("../alias").join(name)));
     assert!(!qualifies(&link));
@@ -141,6 +143,8 @@ fn only_a_kept_copy_for_this_unit_can_reverse_one_controller_change_without_perm
     assert!(!kept_undo(&file, &root, serial, &offset, &before));
     fs::write(&file, copied.as_report()).unwrap();
     assert!(kept_undo(&file, &root, serial, &removed, &copied));
+    fs::write(&file, lone.as_report()).unwrap();
+    assert!(kept_undo(&file, &root, serial, &before, &lone));
     fs::remove_dir_all(&root).unwrap();
 }
 
@@ -202,9 +206,12 @@ fn the_service_request_reproduces_the_reviewed_change_and_checks_the_undo_copy()
         .unwrap();
     let moved = farbwerk::move_controller(&before, first, 1, 0).unwrap();
     let effect = farbwerk::copy_effect(&different, first, second).unwrap();
+    let lone = farbwerk::remove(&before, first).unwrap();
     for (old, new, slot) in [
         (&before, &copied, Some(Slot::Duplicate { from: 1 })),
         (&copied, &removed, Some(Slot::Remove { led: 2 })),
+        (&before, &lone, Some(Slot::Remove { led: 1 })),
+        (&lone, &before, Some(Slot::Return { led: 1 })),
         (&before, &moved, None),
         (&different, &effect, None),
     ] {
@@ -224,8 +231,11 @@ fn the_service_request_reproduces_the_reviewed_change_and_checks_the_undo_copy()
             ],
         );
         let seen = reviewed(&mut service, serial, since).unwrap();
-        assert_eq!(seen, Some((1025, old.clone())));
-        let edit = farbwerk::edit(old, new, None, REVIEW, slot).unwrap();
+        assert_eq!(seen, Some((1025, old.clone(), since)));
+        let edit = match slot {
+            Some(Slot::Return { .. }) => farbwerk::put_back_edit(old, new, REVIEW).unwrap().1,
+            _ => farbwerk::edit(old, new, None, REVIEW, slot).unwrap(),
+        };
         written_through(&mut service, serial, edit.clone(), &expected).unwrap();
         let request = |query, edit| Request::Farbwerk360Settings {
             serial: serial.into(),
@@ -352,7 +362,7 @@ fn a_set_reaches_the_service_only_as_the_named_reversible_change() {
     );
     assert_eq!(
         reviewed(&mut service, serial, FARBWERK_360_SINCE).unwrap(),
-        Some((1025, before))
+        Some((1025, before, FARBWERK_360_SINCE))
     );
     written_through(&mut service, serial, edit.clone(), &expected).unwrap();
     assert_eq!(

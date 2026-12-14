@@ -1,4 +1,5 @@
 pub mod backup;
+mod returns;
 
 use std::collections::HashSet;
 
@@ -11,6 +12,8 @@ use serde::{Deserialize, Serialize};
 use crate::i18n::{tr, trf};
 use crate::rgbpx::{Control, controls};
 use crate::{SettingChange, hex};
+
+pub use returns::{put_back, put_back_edit};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
@@ -49,6 +52,7 @@ pub enum Slot {
     Duplicate { from: u8 },
     Remove { led: u8 },
     Undo { led: u8 },
+    Return { led: u8 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,6 +61,8 @@ pub struct Edit {
     pub changes: Vec<SettingChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slot: Option<Slot>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup: Option<String>,
 }
 
 pub fn changes(before: &Settings, after: &Settings) -> Vec<SettingChange> {
@@ -254,15 +260,14 @@ fn duplicated(before: &Settings, source: Controller) -> Option<Settings> {
     (copyable(before, source) && after.duplicate(source, destination).is_ok()).then_some(after)
 }
 
-fn has_copy(settings: &Settings, led: Controller) -> bool {
+pub fn has_copy(settings: &Settings, led: Controller) -> bool {
     placed(settings).any(|other| other != led && settings.same_record(led, other))
 }
 
 fn removed(before: &Settings, led: Controller) -> Option<Settings> {
     let last = gapless(before)?.checked_sub(1).and_then(Controller::new)?;
     let mut after = before.clone();
-    (led == last && copyable(before, led) && has_copy(before, led) && after.remove(led).is_ok())
-        .then_some(after)
+    (led == last && copyable(before, led) && after.remove(led).is_ok()).then_some(after)
 }
 
 pub fn slot_change(before: &Settings, after: &Settings) -> Option<Slot> {
@@ -282,6 +287,16 @@ pub fn slot_change(before: &Settings, after: &Settings) -> Option<Slot> {
     }
     if let Some(led) = placed(before).find(|&led| removed(before, led).as_ref() == Some(after)) {
         return Some(Slot::Remove {
+            led: as_number(led),
+        });
+    }
+    if let Some(led) = returns::returned(before, after) {
+        return Some(Slot::Return {
+            led: as_number(led),
+        });
+    }
+    if let Some(led) = returns::returned(after, before) {
+        return Some(Slot::Undo {
             led: as_number(led),
         });
     }
@@ -359,17 +374,11 @@ pub fn remove(before: &Settings, led: Controller) -> Result<Settings, String> {
         .ok_or_else(invalid)?;
     if led != last {
         return Err(trf(
-            "Only the last LED controller ({0}) can be removed, and only if a copy remains.",
+            "Only the last LED controller ({0}) can be removed.",
             &[&last.number()],
         ));
     }
     check_source(before, led)?;
-    if !has_copy(before, led) {
-        return Err(trf(
-            "To remove LED controller {0}, another controller must have identical settings, including hidden ones.",
-            &[&led.number()],
-        ));
-    }
     exact(before, removed(before, led), led)
 }
 
@@ -387,6 +396,7 @@ pub fn edit(
             None => changes(before, after),
         },
         slot,
+        backup: None,
     };
     (apply_edit(before, previous, &edit)? == *after)
         .then_some(edit)
@@ -398,6 +408,10 @@ pub fn apply_edit(
     previous: Option<&Settings>,
     edit: &Edit,
 ) -> Result<Settings, String> {
+    let returning = matches!(edit.slot, Some(Slot::Return { .. }));
+    if edit.backup.is_some() != returning {
+        return Err(invalid());
+    }
     let Some(slot) = edit.slot else {
         return apply(before, &edit.changes);
     };
@@ -405,6 +419,7 @@ pub fn apply_edit(
         return Err(invalid());
     }
     match slot {
+        Slot::Return { led } => returns::apply(before, edit.backup.as_deref(), led),
         Slot::Duplicate { from } => duplicate(before, as_led(from)?),
         Slot::Remove { led } => remove(before, as_led(led)?),
         Slot::Undo { .. } => previous
@@ -851,11 +866,11 @@ mod tests {
         }
     }
 
-    fn led(number: usize) -> Controller {
+    pub(super) fn led(number: usize) -> Controller {
         Controller::from_number(number).unwrap()
     }
 
-    fn gapless_layout() -> Vec<u8> {
+    pub(super) fn gapless_layout() -> Vec<u8> {
         let mut report = vec![0; SETTINGS_REPORT_LEN];
         report[..6].copy_from_slice(&[3, 0, 1, 2, 0, 0xa9]);
         report[16] = 0xff;
@@ -916,7 +931,8 @@ mod tests {
                 Edit {
                     read: 7,
                     changes: Vec::new(),
-                    slot: Some(slot)
+                    slot: Some(slot),
+                    backup: None,
                 }
             );
             assert_eq!(apply_edit(&before, None, &forward).as_ref(), Ok(&after));
@@ -986,67 +1002,69 @@ mod tests {
     }
 
     #[test]
-    fn only_a_last_controller_with_a_matching_copy_can_be_removed_and_restored() {
-        let mut bytes = gapless_layout();
-        let unique = Settings::from_report(&bytes).unwrap();
-        assert!(remove(&unique, led(3)).is_err());
-        let mut lost = unique.clone();
-        lost.remove(led(3)).unwrap();
-        assert_eq!(slot_change(&unique, &lost), None);
-        assert_eq!(slot_change(&lost, &unique), None);
-        bytes.copy_within(19..89, 159);
-        bytes[159 + 21] ^= 1;
-        seal_report(&mut bytes);
-        assert!(!can_remove(&Settings::from_report(&bytes).unwrap(), led(3)));
-        bytes[159 + 21] ^= 1;
-        seal_report(&mut bytes);
-        let before = Settings::from_report(&bytes).unwrap();
-        let after = remove(&before, led(3)).unwrap();
-        let mut expected = bytes.clone();
-        expected[159..161].fill(0);
-        expected[1419..1428].copy_from_slice(&[1, 0, 0, 2, 2, 30, 0, 0, 0]);
-        seal_report(&mut expected);
-        assert_eq!(after.as_report(), expected);
-        let slot = Slot::Remove { led: 3 };
-        assert_eq!(slot_change(&before, &after), Some(slot));
-        assert_eq!(
-            edit(&before, &after, None, 2, Some(slot)).unwrap().slot,
-            Some(slot)
-        );
-        let back = edit(
-            &after,
-            &before,
-            Some(&before),
-            3,
-            Some(Slot::Undo { led: 3 }),
-        )
-        .unwrap();
-        assert_eq!(back.slot, Some(Slot::Undo { led: 3 }));
-        assert_eq!(
-            apply_edit(&after, Some(&before), &back).as_ref(),
-            Ok(&before)
-        );
-        assert_eq!(
-            Snapshot::new(1025, &after, Some(&before)).restore(&after),
-            Some(before.clone())
-        );
-        for number in [1, 2, 4] {
-            assert!(remove(&before, led(number)).is_err());
-            assert!(!can_remove(&before, led(number)));
+    fn the_last_controller_is_removed_with_or_without_a_copy_and_restored_exactly() {
+        let mut twin = gapless_layout();
+        twin.copy_within(19..89, 159);
+        twin[159 + 21] ^= 1;
+        seal_report(&mut twin);
+        let hidden = twin.clone();
+        twin[159 + 21] ^= 1;
+        seal_report(&mut twin);
+        for (bytes, copy) in [(gapless_layout(), false), (hidden, false), (twin, true)] {
+            let before = Settings::from_report(&bytes).unwrap();
+            assert_eq!(has_copy(&before, led(3)), copy);
+            assert!(can_remove(&before, led(3)));
+            let after = remove(&before, led(3)).unwrap();
+            let mut expected = bytes.clone();
+            expected[159..161].fill(0);
+            expected[1419..1428].copy_from_slice(&[1, 0, 0, 2, 2, 30, 0, 0, 0]);
+            seal_report(&mut expected);
+            assert_eq!(after.as_report(), expected);
+            let slot = Slot::Remove { led: 3 };
+            assert_eq!(slot_change(&before, &after), Some(slot));
+            assert_eq!(
+                edit(&before, &after, None, 2, Some(slot)).unwrap().slot,
+                Some(slot)
+            );
+            let back = edit(
+                &after,
+                &before,
+                Some(&before),
+                3,
+                Some(Slot::Undo { led: 3 }),
+            )
+            .unwrap();
+            assert_eq!(back.slot, Some(Slot::Undo { led: 3 }));
+            assert_eq!(
+                apply_edit(&after, Some(&before), &back)
+                    .unwrap()
+                    .as_report(),
+                bytes
+            );
+            let kept = serde_json::to_string(&Snapshot::new(1025, &after, Some(&before))).unwrap();
+            let restarted: Snapshot = serde_json::from_str(&kept).unwrap();
+            assert_eq!(restarted.restore(&after), Some(before.clone()));
+            for number in [1, 2, 4] {
+                assert!(remove(&before, led(number)).is_err());
+                assert!(!can_remove(&before, led(number)));
+            }
+            let mut middle = before.clone();
+            middle.remove(led(2)).unwrap();
+            assert_eq!(slot_change(&before, &middle), None);
+            assert_eq!(slot_change(&middle, &before), None);
+            assert!(edit(&before, &middle, None, 5, Some(Slot::Remove { led: 2 })).is_err());
+            assert_eq!(
+                Snapshot::new(1025, &middle, Some(&before)).restore(&middle),
+                None
+            );
+            assert!(remove(&after, led(2)).is_ok());
+            let again = duplicate(&after, led(1)).unwrap();
+            assert_eq!(again.as_report()[159..229], bytes[19..89]);
+            assert_eq!(
+                move_controller(&again, led(3), 0, 15).unwrap() == before,
+                copy
+            );
         }
-        let mut middle = before.clone();
-        middle.remove(led(2)).unwrap();
-        assert_eq!(slot_change(&before, &middle), None);
-        assert_eq!(slot_change(&middle, &before), None);
-        assert!(edit(&before, &middle, None, 5, Some(Slot::Remove { led: 2 })).is_err());
-        assert_eq!(
-            Snapshot::new(1025, &middle, Some(&before)).restore(&middle),
-            None
-        );
-        let again = duplicate(&after, led(1)).unwrap();
-        assert_eq!(again.as_report()[159..229], bytes[19..89]);
-        assert!(remove(&after, led(2)).is_err());
-        assert_eq!(move_controller(&again, led(3), 0, 15).unwrap(), before);
     }
 
     #[test]
@@ -1054,7 +1072,7 @@ mod tests {
         let bytes = gapless_layout();
         let before = Settings::from_report(&bytes).unwrap();
         assert!(can_duplicate(&before, led(1)));
-        assert!(!can_remove(&before, led(3)));
+        assert!(can_remove(&before, led(3)));
         for (offset, value, sources) in [
             (19 + 4, 0x40, &[1][..]),
             (19 + 4, 0x01, &[1][..]),
@@ -1086,7 +1104,11 @@ mod tests {
                 );
                 assert_eq!(can_duplicate(&bad, led(number)), !refused);
             }
-            assert!(remove(&bad, led(3)).is_err(), "offset {offset}");
+            assert_eq!(
+                remove(&bad, led(3)).is_err(),
+                sources.contains(&3),
+                "offset {offset}"
+            );
         }
         let mut gap = bytes;
         gap[19..21].fill(0);
@@ -1108,6 +1130,7 @@ mod tests {
             read: 5,
             changes: Vec::new(),
             slot: Some(slot),
+            backup: None,
         };
         let json = serde_json::to_string(&alone(Slot::Duplicate { from: 2 })).unwrap();
         assert_eq!(
@@ -1121,6 +1144,7 @@ mod tests {
         for (wanted, json) in [
             (Slot::Remove { led: 3 }, r#"{"remove":{"led":3}}"#),
             (Slot::Undo { led: 4 }, r#"{"undo":{"led":4}}"#),
+            (Slot::Return { led: 4 }, r#"{"return":{"led":4}}"#),
         ] {
             assert_eq!(serde_json::to_string(&wanted).unwrap(), json);
         }
@@ -1128,6 +1152,7 @@ mod tests {
             read: 5,
             changes: vec![change("rgbpx.brightness", 99)],
             slot: None,
+            backup: None,
         };
         assert_eq!(
             serde_json::to_string(&named).unwrap(),

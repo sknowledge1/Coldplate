@@ -1,11 +1,12 @@
 use std::path::Path;
 
 use coldplate_ipc::farbwerk::backup::{self, Backup, Page, Target};
+use coldplate_ipc::farbwerk::{Edit, put_back_edit};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::farbwerk360::Settings;
 use slint::{ComponentHandle, Model, ModelRc};
 
-use super::{Controller, available};
+use super::{Controller, available, editor};
 use crate::{App, BackupPage, BackupSetup, DeviceView};
 
 pub(super) struct Preview {
@@ -21,7 +22,44 @@ fn page(view: DeviceView) -> Option<Page> {
     }
 }
 
-pub(super) fn show(setup: &mut BackupSetup, current: &Settings, preview: Option<&Preview>) {
+fn update_for_put_back() -> String {
+    tr("Update the Coldplate service to put back LED controllers from a backup.")
+}
+
+pub(super) fn put_back(
+    before: &Settings,
+    after: &Settings,
+    backup: &Settings,
+    read: u32,
+    returns: bool,
+) -> Result<Edit, String> {
+    if !returns {
+        return Err(update_for_put_back());
+    }
+    let (expected, edit) = put_back_edit(before, backup, read)?;
+    (expected == *after)
+        .then_some(edit)
+        .ok_or_else(|| tr("Read the farbwerk 360 again and open the backup again."))
+}
+
+fn rgbpx(file: &Backup, current: &Settings, returns: bool) -> Result<Option<usize>, String> {
+    if !file.puts_back(current) {
+        return file
+            .settings(current, Page::Rgbpx)
+            .map(|after| after.map(|s| current.differences(&s).len()));
+    }
+    if !returns {
+        return Err(update_for_put_back());
+    }
+    file.put_back(current, 0).map(|_| Some(1))
+}
+
+pub(super) fn show(
+    setup: &mut BackupSetup,
+    current: &Settings,
+    preview: Option<&Preview>,
+    returns: bool,
+) {
     setup.ready = true;
     let Some(file) = preview else { return };
     setup.name = file.name.as_str().into();
@@ -34,6 +72,7 @@ pub(super) fn show(setup: &mut BackupSetup, current: &Settings, preview: Option<
     ]
     .map(|(view, label)| {
         let count = match page(view) {
+            Some(Page::Rgbpx) => rgbpx(&file.data, current, returns),
             Some(area) => file
                 .data
                 .settings(current, area)
@@ -143,10 +182,21 @@ impl Controller {
         if file.data.device != target {
             return;
         }
-        let Ok(Some(after)) = file.data.settings(&draft.before, area) else {
-            return;
-        };
-        draft.after = after;
+        if area == Page::Rgbpx && file.data.puts_back(&draft.before) {
+            let Ok((after, edit)) = file.data.put_back(&draft.before, 0) else {
+                return;
+            };
+            draft.chosen = self.farbwerk.selected;
+            self.farbwerk.selected = editor::slot_selection(&draft.before, &after);
+            draft.after = after;
+            draft.slot = edit.slot;
+            draft.returning = Some(file.data.saved().clone());
+        } else {
+            let Ok(Some(after)) = file.data.settings(&draft.before, area) else {
+                return;
+            };
+            draft.after = after;
+        }
         self.farbwerk.view = view;
         self.farbwerk.session = self.farbwerk.session.wrapping_add(1);
         window.global::<App>().set_other_view(view);

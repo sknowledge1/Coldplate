@@ -12,8 +12,8 @@ use coldplate_i18n::{tr, trf};
 use coldplate_ipc::farbwerk::backup::{self, Target};
 use coldplate_ipc::farbwerk::{self, Slot};
 use coldplate_ipc::{
-    Event, FARBWERK_360_OFFSETS_SINCE, FARBWERK_360_SINCE, FARBWERK_360_SLOTS_SINCE, Request,
-    write_message,
+    Event, FARBWERK_360_OFFSETS_SINCE, FARBWERK_360_RETURN_SINCE, FARBWERK_360_SINCE,
+    FARBWERK_360_SLOTS_SINCE, Request, write_message,
 };
 use coldplate_proto::farbwerk360::{
     CONTROLLER_COUNT, CONTROLLER_LEDS, Controller, Difference, LedField, Setting, Settings, Status,
@@ -103,7 +103,9 @@ pub enum Command {
         #[arg(long, help = "Write and save the copy")]
         apply: bool,
     },
-    #[command(about = "Preview removing the last LED controller while an identical effect remains")]
+    #[command(
+        about = "Preview removing the last LED controller. Without an identical copy, only an undo or a backup brings it back"
+    )]
     RemoveController {
         #[arg(value_parser = controller, help = "LED controller number (1 to 20)")]
         controller: Controller,
@@ -425,11 +427,12 @@ enum Change<'a> {
     Set(&'a [(Setting, i32)]),
     Page,
     Controller(Slot),
+    Return(&'a Settings),
 }
 
 enum Writer {
     Direct(Connection),
-    Service(crate::through::Socket, hidraw::Found, u16),
+    Service(crate::through::Socket, hidraw::Found, u16, u32),
 }
 
 impl Writer {
@@ -444,10 +447,11 @@ impl Writer {
             && !found.serial.is_empty()
             && found.node.is_some()
             && let Some(mut service) = crate::service()?
-            && let Some((firmware, before)) = reviewed(&mut service, &found.serial, since)?
+            && let Some((firmware, before, protocol)) =
+                reviewed(&mut service, &found.serial, since)?
         {
             std::thread::sleep(hidraw::CONTROL_SPACING);
-            return Ok((Self::Service(service, found, firmware), before));
+            return Ok((Self::Service(service, found, firmware, protocol), before));
         }
         let access = if apply {
             Access::ReadWrite
@@ -462,8 +466,12 @@ impl Writer {
     fn serial(&self) -> &str {
         match self {
             Self::Direct(connection) => &connection.found.serial,
-            Self::Service(_, found, _) => &found.serial,
+            Self::Service(_, found, ..) => &found.serial,
         }
+    }
+
+    fn older_than(&self, since: u32) -> bool {
+        matches!(self, Self::Service(.., protocol) if *protocol < since)
     }
 
     fn target(&mut self) -> Result<Target, Box<dyn Error>> {
@@ -473,7 +481,7 @@ impl Writer {
                     .device
                     .verified_status(&connection.found, STATUS_TIMEOUT)?,
             ),
-            Self::Service(_, found, firmware) => Target {
+            Self::Service(_, found, firmware, _) => Target {
                 serial: found.serial.clone(),
                 firmware: *firmware,
                 demo: false,
@@ -491,12 +499,16 @@ impl Writer {
     ) -> CommandResult {
         let mut connection = match self {
             Self::Direct(connection) => connection,
-            Self::Service(mut service, found, firmware) => {
+            Self::Service(mut service, found, firmware, _) => {
                 let edit = match change {
                     Change::Set(wanted) => named_edit(before, after, wanted),
                     Change::Page => Some(farbwerk::edit(before, after, None, REVIEW, None)?),
                     Change::Controller(slot) => {
                         Some(farbwerk::edit(before, after, None, REVIEW, Some(slot))?)
+                    }
+                    Change::Return(backup) => {
+                        let (expected, edit) = farbwerk::put_back_edit(before, backup, REVIEW)?;
+                        (expected == *after).then_some(edit)
                     }
                 };
                 if let Some(edit) = edit {
@@ -524,21 +536,23 @@ impl Writer {
     }
 }
 
+type Reviewed = (u16, Settings, u32);
+
 fn reviewed(
     service: &mut crate::Service<impl BufRead, impl Write>,
     serial: &str,
     since: u32,
-) -> Result<Option<(u16, Settings)>, Box<dyn Error>> {
+) -> Result<Option<Reviewed>, Box<dyn Error>> {
     write_message(&mut service.writer, &Request::Subscribe)?;
     let until = Instant::now() + crate::SERVICE_TIMEOUT;
-    loop {
+    let protocol = loop {
         match service.next(until)? {
             Event::Hello { protocol, .. } if protocol < since => return Ok(None),
-            Event::Hello { .. } => break,
+            Event::Hello { protocol, .. } => break protocol,
             Event::Failed { message } => return Err(crate::refusal(&message)),
             _ => {}
         }
-    }
+    };
     let snapshot = answer(service, serial, REVIEW, None)?;
     let before = snapshot
         .current()
@@ -551,7 +565,7 @@ fn reviewed(
             tr("The service could not confirm that the farbwerk 360 firmware is running.").into(),
         );
     }
-    Ok(Some((snapshot.firmware, before)))
+    Ok(Some((snapshot.firmware, before, protocol)))
 }
 
 fn answer(
@@ -730,7 +744,11 @@ fn changed_controller(before: &Settings, after: &Settings) -> Result<Controller,
 }
 
 fn change_slot(serial: Option<&str>, led: Controller, remove: bool, apply: bool) -> CommandResult {
-    let (writer, before) = Writer::open(serial, apply, Some(FARBWERK_360_SLOTS_SINCE))?;
+    let (mut writer, mut before) = Writer::open(serial, apply, Some(FARBWERK_360_SLOTS_SINCE))?;
+    if remove && writer.older_than(FARBWERK_360_RETURN_SINCE) && !farbwerk::has_copy(&before, led) {
+        drop(writer);
+        (writer, before) = Writer::open(serial, apply, None)?;
+    }
     let number = led.number() as u8;
     let (after, slot) = if remove {
         (
@@ -755,6 +773,16 @@ fn change_slot(serial: Option<&str>, led: Controller, remove: bool, apply: bool)
             )
         )?;
         overlaps(&mut text, &before, led)?;
+        if !farbwerk::has_copy(&before, led) {
+            writeln!(
+                text,
+                "{}",
+                // i18n: coldplatectl preview. Keep the command name restore unchanged.
+                tr(
+                    "No other controller holds these settings, and Coldplate cannot create them from defaults. Only restore with the kept copy or a backup of this farbwerk 360 brings it back."
+                )
+            )?;
+        }
     } else {
         let added = changed_controller(&before, &after)?;
         writeln!(
@@ -870,7 +898,7 @@ fn kept_undo(
     }
     matches!(
         farbwerk::slot_change(wanted, current),
-        Some(farbwerk::Slot::Duplicate { .. } | farbwerk::Slot::Remove { .. })
+        Some(Slot::Duplicate { .. } | Slot::Remove { .. } | Slot::Return { .. })
     )
 }
 
@@ -941,13 +969,31 @@ fn review_backup(
             backup::Page::Sensors => "sensors",
             backup::Page::Rgbpx => "rgbpx",
         };
-        match file.settings(current, area) {
+        let putting_back = area == backup::Page::Rgbpx && file.puts_back(current);
+        let result = if putting_back {
+            file.put_back(current, REVIEW).map(|(after, _)| Some(after))
+        } else {
+            file.settings(current, area)
+        };
+        match result {
             Ok(None) => print(&format!("{name} already matches.\n"))?,
             Ok(Some(after)) => {
-                print(&format!(
-                    "--page {name}\n{}",
-                    list_differences(&current.differences(&after))
-                ))?;
+                let mut text = format!("--page {name}\n");
+                if putting_back {
+                    let led = changed_controller(current, &after)?;
+                    writeln!(
+                        text,
+                        "{}",
+                        // i18n: coldplatectl restore. {0} is a controller number, {1} its LEDs. Keep rgbpx.led unchanged.
+                        trf(
+                            "Put back rgbpx.led{0} ({1}) from the backup. Preview again afterwards for other changes.",
+                            &[&led.number(), &range(&after, led)?]
+                        )
+                    )?;
+                    overlaps(&mut text, &after, led)?;
+                }
+                text.push_str(&list_differences(&current.differences(&after)));
+                print(&text)?;
                 pending = Some(after);
             }
             Err(message) if page.is_none() => {
@@ -1025,8 +1071,14 @@ fn restore_backup(
         None => None,
     }
     .filter(|_| save && keep == Keep::Copy);
-    let (mut writer, current) = Writer::open(serial, apply, since)?;
-    let backup = writer.target()?.open(report)?;
+    let (mut writer, mut current) = Writer::open(serial, apply, since)?;
+    let mut backup = writer.target()?.open(report)?;
+    let putting_back = matches!(page, Some(Page::Rgbpx)) && backup.puts_back(&current);
+    if putting_back && writer.older_than(FARBWERK_360_RETURN_SINCE) {
+        drop(writer);
+        (writer, current) = Writer::open(serial, apply, None)?;
+        backup = writer.target()?.open(report)?;
+    }
     let pending = review_backup(&backup, &current, page)?;
     if !apply {
         return print("Nothing written. Review one page with --page before adding --apply.\n");
@@ -1034,7 +1086,12 @@ fn restore_backup(
     let Some(after) = pending else {
         return print("Nothing written.\n");
     };
-    writer.write(&current, &after, Change::Page, save, keep)
+    let change = if backup.puts_back(&current) {
+        Change::Return(backup.saved())
+    } else {
+        Change::Page
+    };
+    writer.write(&current, &after, change, save, keep)
 }
 
 fn dump(serial: Option<&str>, dir: &Path) -> CommandResult {

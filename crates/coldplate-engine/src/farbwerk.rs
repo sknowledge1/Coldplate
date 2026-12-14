@@ -240,4 +240,33 @@ mod tests {
         assert_eq!(recall(&path, 1025, &before), None);
         assert_eq!(recall(&path, 1025, &after).as_ref(), Some(&before));
     }
+
+    #[test]
+    fn a_removal_without_a_copy_and_a_put_back_are_undone_after_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("last.json");
+        let mut bytes = vec![0; SETTINGS_REPORT_LEN];
+        bytes[..3].copy_from_slice(&[3, 0, 1]);
+        bytes[19..27].copy_from_slice(&[15, 2, 240, 0, 0, 0, 255, 255]);
+        bytes[41..49].copy_from_slice(&[0, 60, 0, 80, 0, 5, 0, 20]);
+        bytes[1419..1422].copy_from_slice(&[1, 3, 40]);
+        seal_report(&mut bytes);
+        let placed = Settings::from_report(&bytes).unwrap();
+        let led = Controller::from_number(1).unwrap();
+        let removed = farbwerk::remove(&placed, led).unwrap();
+        let back = farbwerk::put_back(&removed, &placed).unwrap();
+        assert_eq!(back.as_report(), bytes);
+        for (old, new) in [(&placed, &removed), (&removed, &back)] {
+            let copy = serde_json::to_vec(&Snapshot::new(1025, new, Some(old))).unwrap();
+            stage(&path, 1025, old, &copy).unwrap();
+            fs::rename(path.with_extension("pending"), &path).unwrap();
+            let previous = recall(&path, 1025, new).unwrap();
+            assert_eq!(previous.as_report(), old.as_report());
+            let slot = farbwerk::slot_undo(new, &previous);
+            assert_eq!(slot, Some(farbwerk::Slot::Undo { led: 1 }));
+            let undo = farbwerk::edit(new, old, Some(&previous), 3, slot).unwrap();
+            let undone = farbwerk::apply_edit(new, Some(&previous), &undo).unwrap();
+            assert_eq!(undone.as_report(), old.as_report());
+        }
+    }
 }
