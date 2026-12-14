@@ -1,3 +1,4 @@
+mod aquabus;
 mod feeds;
 mod lighting;
 mod names;
@@ -47,6 +48,7 @@ pub(super) struct Read {
     feeds: Vec<coldplate_ipc::quadro::Feeds>,
     draft: Option<coldplate_ipc::quadro::Feed>,
     lights: lighting::Lights,
+    aquabus: aquabus::Links,
 }
 
 impl Read {
@@ -580,6 +582,15 @@ impl Controller {
             &edit.before,
             &edit.after,
         ));
+        if list.iter().any(|d| !d.setting.is_lighting())
+            && let Some(line) = self
+                .quadro
+                .target
+                .as_ref()
+                .and_then(|target| self.aquabus_review_line(&target.serial))
+        {
+            lines.insert(0, line);
+        }
         if !list.is_empty() {
             if (!app.get_can_light_quadro() && list.iter().any(|d| d.setting.is_lighting()))
                 || (!app.get_can_edit_quadro_effects()

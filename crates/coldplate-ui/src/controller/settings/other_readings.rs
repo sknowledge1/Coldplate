@@ -26,6 +26,7 @@ impl Controller {
             .row_data(app.get_other_selected() as usize);
         self.follow_aquaero(&app, selected.as_ref());
         self.follow_quadro(&app, selected.as_ref());
+        self.show_aquabus_link(&app, selected.as_ref());
         let device = self
             .seen
             .iter()
@@ -167,7 +168,12 @@ impl Controller {
                         let label = trf("Fan {0}", &[&number]);
                         crate::FanReadings {
                             number: number as i32,
-                            name: self.channel_label(&format!("fan{number}"), &label).into(),
+                            name: self
+                                .aquabus_fan_label(device, number, &label)
+                                .unwrap_or_else(|| {
+                                    self.channel_label(&format!("fan{number}"), &label)
+                                })
+                                .into(),
                             ..Default::default()
                         }
                     });

@@ -833,15 +833,25 @@ fn aquaero_setup(
     }
 }
 
-fn aquaero_layout(status: ReportStatus) -> Vec<Slot> {
-    aquaero::present(&aquaero_readings(status, 0.0, &mut Noise(1)))
+fn aquaero_layout(status: ReportStatus, bus: bool) -> Vec<Slot> {
+    let mut readings = aquaero_readings(status, 0.0, &mut Noise(1));
+    if bus {
+        readings.fans[4..8].fill(Some(FanReading {
+            rpm: 0,
+            power_centipercent: 0,
+            voltage_centivolts: 0,
+            current_milliamps: 0,
+            power_centiwatts: 0,
+        }));
+    }
+    aquaero::present(&readings)
 }
 
-fn aquaero_values(report: &Readings) -> Vec<Option<i64>> {
+fn aquaero_values(report: &Readings, bus: bool) -> Vec<Option<i64>> {
     let status = report.status;
     let readings = Readings::from_report(&report.to_report(status.firmware, status.hardware))
         .expect("the made-up aquaero report reads back");
-    aquaero_layout(status)
+    aquaero_layout(status, bus)
         .into_iter()
         .map(|slot| aquaero::hundredths(&readings, slot))
         .collect()
@@ -1304,12 +1314,12 @@ fn host_sensors(
         0
     };
     let aquaero = if aquaero_state(monitor.aquaero, controllers.aquaero) == State::Reading {
-        aquaero_layout(AQUAERO_STATUS)
+        aquaero_layout(AQUAERO_STATUS, quadros > 0)
     } else {
         Vec::new()
     };
     let second = if monitor.aquaero && controllers.pair() {
-        aquaero_layout(AQUAERO_5_STATUS)
+        aquaero_layout(AQUAERO_5_STATUS, false)
     } else {
         Vec::new()
     };
@@ -2623,7 +2633,7 @@ impl Device {
         aquaero_state(self.session.monitor().aquaero, self.controllers.aquaero)
     }
 
-    fn aquaero(&mut self) -> Vec<Option<i64>> {
+    fn aquaero(&mut self, bus: Option<&coldplate_proto::quadro::Status>) -> Vec<Option<i64>> {
         if self.aquaero_state() != State::Reading {
             return Vec::new();
         }
@@ -2695,12 +2705,15 @@ impl Device {
                 }
             }
         }
-        let mut values = aquaero_values(&made_up);
+        if let Some(status) = bus {
+            made_up.fans[4..8].copy_from_slice(&controller::on_aquabus(status));
+        }
+        let mut values = aquaero_values(&made_up, bus.is_some());
         values.extend_from_within(..);
         if let Some(settings) = &mut self.aquaero_5_setup {
             let second = aquaero_readings(AQUAERO_5_STATUS, -self.aquaero_drift, noise);
             settings.temperatures = Some(second.temperatures);
-            values.extend(aquaero_values(&second));
+            values.extend(aquaero_values(&second, false));
         }
         values
     }
@@ -2726,9 +2739,15 @@ impl Device {
             Some(3800),
             Some(5261),
         ];
-        host.extend(self.aquaero());
-        for device in self.quadros.iter_mut().take(usize::from(quadros)) {
-            host.extend(quadro::values(Some(&device.status(time))));
+        let statuses: Vec<_> = self
+            .quadros
+            .iter_mut()
+            .take(usize::from(quadros))
+            .map(|device| device.status(time))
+            .collect();
+        host.extend(self.aquaero(statuses.first()));
+        for status in &statuses {
+            host.extend(quadro::values(Some(status)));
         }
         if self.session.monitor().boards {
             host.extend(linux_readings().map(|(index, slot, _, _, value)| {

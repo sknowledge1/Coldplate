@@ -426,3 +426,15 @@ impl Quadro {
         status
     }
 }
+
+pub fn on_aquabus(status: &Status) -> [Option<coldplate_proto::aquaero::FanReading>; Fan::COUNT] {
+    status.fans.map(|fan| {
+        Some(coldplate_proto::aquaero::FanReading {
+            rpm: fan.rpm,
+            power_centipercent: fan.power_centipercent,
+            voltage_centivolts: fan.voltage_centivolts,
+            current_milliamps: fan.current_milliamps,
+            power_centiwatts: fan.power_centiwatts,
+        })
+    })
+}

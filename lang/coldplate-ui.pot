@@ -1017,6 +1017,11 @@ msgstr ""
 msgid "An alarm presses the computer’s power button for one second. This may shut it down or suspend it."
 msgstr ""
 
+#. aquabus is the name of a connection between devices
+#: crates/coldplate-ui/src/controller/quadro/aquabus.rs
+msgid "An aquaero is connected too. A QUADRO connected to an aquaero by aquabus stores what is written, but does not act on it."
+msgstr ""
+
 #. a line of the event log; aquabus is the name of a connection between devices
 #: crates/coldplate-engine/src/server.rs
 msgid "An aquaero is connected too. If the OCTO is connected to it by aquabus, the aquaero controls the OCTO's outputs, and what Coldplate writes over USB has no effect on them."
@@ -5302,6 +5307,7 @@ msgstr ""
 #: crates/coldplate-engine/src/session/overrides.rs
 #: crates/coldplate-ui/src/controller/aquaero.rs
 #: crates/coldplate-ui/src/controller/pages.rs
+#: crates/coldplate-ui/src/controller/quadro/aquabus.rs
 #: crates/coldplate-ui/src/controller/quadro/names.rs
 #: crates/coldplate-ui/src/controller/settings/other_readings.rs
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -7348,6 +7354,16 @@ msgstr ""
 #: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Live output"
+msgstr ""
+
+#. {0} is an aquaero with its short code; {1} and {2} are its first and last fan numbers, such as 5 and 8
+#: crates/coldplate-ui/src/controller/quadro/aquabus.rs
+msgid "Live readings link this QUADRO to {0} on aquabus: its fans 1–4 read the same as the aquaero's fans {1}–{2}. The aquaero controls these outputs."
+msgstr ""
+
+#. {0} is an aquaero with its short code; {1} and {2} are its first and last fan numbers, such as 5 and 8; aquabus is the name of a connection between devices
+#: crates/coldplate-ui/src/controller/quadro/aquabus.rs
+msgid "Live readings show fans {1}–{2} of {0} reading the same as this QUADRO's fans 1–4. A QUADRO connected to an aquaero by aquabus stores what is written, but does not act on it."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/other_readings.rs
@@ -16160,6 +16176,10 @@ msgid "USB and Linux readings are separate. If the chosen reading disappears, se
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "USB cannot tell which devices share the bus or which addresses are free."
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "USB cannot tell which devices share the bus, which addresses are free, which aquaero slot matches this QUADRO or who controls its outputs."
 msgstr ""
 
@@ -19269,6 +19289,7 @@ msgstr ""
 
 #. where a series of a chart comes from and what it reads: {0} is a log, {1} a value, {2} a stretch of time
 #: crates/coldplate-ui/src/controller/data.rs
+#: crates/coldplate-ui/src/controller/quadro/aquabus.rs
 msgid "{0} · {1} · {2}"
 msgstr ""
 
