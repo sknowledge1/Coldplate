@@ -735,6 +735,7 @@ fn writes(command: &Command) -> bool {
         Command::Highflow { command, .. } => matches!(
             command,
             highflow::Command::Set { .. }
+                | highflow::Command::CopyEffect { apply: true, .. }
                 | highflow::Command::Name { .. }
                 | highflow::Command::ResetVolume { .. }
                 | highflow::Command::Restore { apply: true, .. }
@@ -838,6 +839,7 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
         Command::Highflow { command, .. } => match command {
             highflow::Command::Get { .. }
             | highflow::Command::Dump { .. }
+            | highflow::Command::CopyEffect { apply: false, .. }
             | highflow::Command::Restore { apply: false, .. } => highflow,
             _ if writing => highflow,
             _ => return None,
@@ -4152,6 +4154,7 @@ mod tests {
             "quadro name fan1=Front",
             "quadro restore settings.bin --apply",
             "highflow set alarm.flow=50",
+            "highflow copy-effect 2 7 --apply",
             "highflow name flow=Loop",
             "highflow reset-volume --yes",
             "highflow restore settings.bin --apply",
