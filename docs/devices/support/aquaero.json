@@ -13,7 +13,7 @@
     },
     {
       "part": "aquaero followed unit",
-      "result": "Session tests checked the first stamp, that an older window keeps the choice, and refusals of stale, offline and unchanged choices. The demo switched the followed unit under Device Details. With a simulated older service, the window hid the choice and kept the older texts. No hardware test."
+      "result": "Tests checked that the lowest serial is followed and stamped without a choice, that an older window keeps the choice, and refusals of stale, offline and unchanged choices. The demo switched the followed unit under Device Details. With a simulated older service, the window hid the choice and kept the older texts. No hardware test."
     },
     {
       "part": "aquaero overview",

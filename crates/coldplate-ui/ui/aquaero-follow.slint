@@ -15,7 +15,7 @@ export component AquaeroFollow inherits VerticalLayout {
     spacing: 8px;
     Label {
         text: root.followed ? @tr("Overview pages, logs, automation, sensor feeds and edits that name no aquaero follow this one, also after a restart.")
-            : App.aquaero-followed == "" ? @tr("No aquaero is chosen yet for overview pages, logs, automation, sensor feeds and edits that name none. Their values stay blank until you choose one.")
+            : App.aquaero-followed == "" ? @tr("No aquaero is chosen yet. Overview pages, logs, automation, sensor feeds and edits that name none follow the one with the lowest USB serial number.")
             // i18n: {} is the USB serial number of another aquaero
             : @tr("Overview pages, logs, automation, sensor feeds and edits that name no aquaero follow the one with serial number {}.", App.aquaero-followed);
     }

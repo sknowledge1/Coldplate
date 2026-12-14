@@ -376,9 +376,7 @@ fn selected<'a>(
     let mut units = nodes.iter().filter(|f| reachable(f));
     let chosen = match remembered {
         Some(serial) => units.find(|f| f.serial == serial),
-        None => units
-            .next()
-            .filter(|first| units.all(|other| other.serial == first.serial)),
+        None => units.min_by_key(|f| &f.serial),
     }
     .ok_or(State::NoInterface)?;
     identifiable(nodes, chosen)
@@ -686,7 +684,7 @@ mod tests {
     }
 
     #[test]
-    fn readings_and_edits_without_a_code_stay_on_the_remembered_aquaero() {
+    fn readings_and_edits_without_a_code_follow_the_remembered_or_else_the_lowest_aquaero() {
         let first = unit("20000-00002", "1-1");
         let lower = unit("10000-00001", "1-2");
         let remembered = Some(first.serial.as_str());
@@ -694,7 +692,8 @@ mod tests {
         let pair = [first.clone(), lower.clone()];
         let reversed = [lower.clone(), first.clone()];
         assert_eq!(selected(&alone, None), Ok(&alone[0]));
-        assert!(selected(&pair, None).is_err());
+        assert_eq!(selected(&pair, None), Ok(&pair[1]));
+        assert_eq!(selected(&reversed, None), Ok(&reversed[0]));
         assert_eq!(selected(&pair, remembered), Ok(&pair[0]));
         assert_eq!(selected(&reversed, remembered), Ok(&reversed[1]));
         assert!(selected(std::slice::from_ref(&lower), remembered).is_err());
@@ -706,8 +705,8 @@ mod tests {
         assert_eq!(watch.serial(), remembered);
         assert!(watch.look(std::slice::from_ref(&lower), &[], true, remembered));
         assert_eq!(watch.serial(), None);
-        watch.look(&reversed, &[], true, None);
-        assert_eq!(watch.serial(), None);
+        assert!(watch.look(&reversed, &[], true, None));
+        assert_eq!(watch.serial(), Some(lower.serial.as_str()));
         watch.look(std::slice::from_ref(&lower), &[], true, None);
         assert_eq!(watch.serial(), Some(lower.serial.as_str()));
         watch.look(&reversed, &[], false, remembered);

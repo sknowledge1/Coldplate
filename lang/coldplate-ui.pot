@@ -8458,7 +8458,7 @@ msgid "No aquaero is available."
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero-follow.slint
-msgid "No aquaero is chosen yet for overview pages, logs, automation, sensor feeds and edits that name none. Their values stay blank until you choose one."
+msgid "No aquaero is chosen yet. Overview pages, logs, automation, sensor feeds and edits that name none follow the one with the lowest USB serial number."
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero.rs
