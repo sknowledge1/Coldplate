@@ -97,35 +97,37 @@ The shared clock is the device file's modification time. Each feature
 read, feature write and output report stamps it before and after. In
 between it holds one of four gates: an open file description lock on a
 range whose random length names the holder. After taking a gate, a
-handle checks the others. If one is held, it lets go and waits. A
-handle that finds another program's stamp waits until 210 ms after it.
-The extra 10 ms covers the kernel's coarse timestamps. If the stamp has
-not changed since the handle saw a gate held, the holder ended without
-its end stamp. The handle then waits 210 ms from taking the gate. After
-its own stamp, its own timer is enough. If another handle waits, it
-waits 220 ms instead, so the other goes first. With three or more
-handles, this does not set their order. Nobody holds a gate while
-sleeping.
+handle checks the others. If one is held, it lets go and waits. After
+its end stamp, a live holder keeps a lock named after that stamp. A
+handle that finds such a stamp waits until 210 ms after it. The extra
+10 ms covers the kernel's coarse timestamps. A stamp under 5.2 s old
+without that lock may start a request that never ended. The handle then
+waits 210 ms from taking the gate. After its own stamp, its own timer is
+enough. If another handle waits, it waits 220 ms instead, so the other
+goes first. With three or more handles, this does not set their order,
+and a wait can reach the limit. Nobody holds a gate while sleeping.
 
 The stamp lives in devtmpfs, so it outlasts a crashed program. Host,
 Flatpak and AppImage see the same one. A crash releases the gate. A
 stopped or hung program may keep it. No request lasts past the kernel's
-5 s control timeout. So a gate one holder keeps for 6 s is stuck. A
-handle watches all gates at once, so any number of stuck gates costs it
-6 s once. It remembers each stuck holder by gate and length. A new
-holder on that gate is waited for again. A request fails unsent if no
-gate is free within 10 s, or if its wait would end later. A handle
-that paused 6 s between taking its gate and sending takes its turn
-again.
+5 s control timeout. So a gate one holder keeps for 6 s after a handle
+first saw it is stuck. A handle watches all gates at once, so any number
+of stuck gates costs it 6 s once. It remembers each stuck holder by gate
+and length. A new holder on that gate is waited for again. A request
+fails unsent at once when every held gate is stuck and none is free. It
+also fails unsent if no gate is free within 7 s, or if its wait would
+end later. A handle that paused 1 s between taking its gate and sending
+takes its turn again, so its request still ends within 6 s.
 
-The clock is reopened through `/proc/self/fd`, so it follows the open
-file. Stamping needs write access to the device file. The udev rule
-gives it, and every program that may write has it. Without it, or
-without `/proc`, a handle keeps only its own 200 ms. It says so once on
-standard error. Any other error from the clock fails that request
-unsent, and the next request uses the clock again. A wall clock step
-forward can shorten one gap. The 1 s pause after a refused QUADRO read
-stays per handle.
+A handle that may write reopens the clock through `/proc/self/fd` when
+it opens. A read-only handle does so at its first control request. The
+clock follows the open file. Stamping needs write access to the device
+file. The udev rule gives it, and every program that may write has it.
+Without it, or without `/proc`, a handle keeps only its own 200 ms. It
+says so once per handle on standard error. Any other error from the
+clock fails that request unsent, and the next request uses the clock
+again. A wall clock step forward can shorten one gap. The 1 s pause
+after a refused QUADRO read stays per handle.
 
 | Operation | Interval or retry |
 |---|---|

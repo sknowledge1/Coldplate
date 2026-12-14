@@ -652,14 +652,23 @@ mod tests {
 
     #[test]
     fn a_stamp_in_the_future_delays_a_request_by_the_spacing_at_most() {
-        let path = stand_in("future");
-        other_program(&path)
-            .set_modified(SystemTime::now() + Duration::from_secs(3600))
-            .unwrap();
-        let device = with_limits(&path, Duration::from_secs(6), Duration::from_secs(5));
-        let asked = Instant::now();
-        let sent = started(&device);
-        assert!(sent - asked < Duration::from_secs(2), "{:?}", sent - asked);
+        for marked in [false, true] {
+            let path = stand_in(&format!("future-{marked}"));
+            let future = SystemTime::now() + Duration::from_secs(3600);
+            let writer = other_program(&path);
+            writer.set_modified(future).unwrap();
+            if marked {
+                assert!(take(&writer, done_at(stamp_of(&writer).unwrap()), 1).unwrap());
+            }
+            let device = with_limits(&path, Duration::from_secs(6), Duration::from_secs(5));
+            let asked = Instant::now();
+            let sent = started(&device);
+            assert!(
+                sent - asked < Duration::from_secs(2),
+                "{marked}: {:?}",
+                sent - asked
+            );
+        }
     }
 
     #[test]
@@ -741,7 +750,7 @@ mod tests {
         let path = stand_in("new-holder");
         let stuck = other_program(&path);
         assert!(take(&stuck, FIRST, identity()).unwrap());
-        let device = with_limits(&path, Duration::from_millis(500), Duration::from_secs(3));
+        let device = with_limits(&path, Duration::from_millis(1500), Duration::from_secs(3));
         started(&device);
         drop(stuck);
         let holding = Arc::new(AtomicBool::new(false));
@@ -752,7 +761,7 @@ mod tests {
                 assert!(take(&file, FIRST, identity()).unwrap());
                 holding.store(true, Ordering::SeqCst);
                 touch(&file).unwrap();
-                thread::sleep(Duration::from_millis(250));
+                thread::sleep(Duration::from_millis(800));
                 touch(&file).unwrap();
                 holding.store(false, Ordering::SeqCst);
             });
@@ -805,9 +814,12 @@ mod tests {
             })
             .collect();
         let device = with_limits(&path, Duration::from_secs(60), Duration::from_millis(300));
+        let asked = Instant::now();
         let refused = sent(&device).unwrap_err();
+        let waited = asked.elapsed();
         drop(holders);
         assert_eq!(refused.kind(), io::ErrorKind::TimedOut);
+        assert!(waited < Duration::from_secs(5), "{waited:?}");
     }
 
     #[test]
