@@ -290,7 +290,7 @@ enum Command {
         input: String,
     },
     #[command(
-        about = "Do what the hotkey of this name does, as pressing it would. Pump marks do not apply"
+        about = "Do what the hotkey of this name does, as pressing it would. Exits with status 1 if any action fails. Pump marks do not apply"
     )]
     Hotkey { name: String },
     #[command(

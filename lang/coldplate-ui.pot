@@ -7679,6 +7679,11 @@ msgstr ""
 msgid "No Tray Icon"
 msgstr ""
 
+#. the answer to a hotkey's test button, coldplate --hotkey or coldplatectl hotkey; {0} is the name of the hotkey, {1} says why its actions did not run
+#: crates/coldplate-engine/src/session/scheduling.rs
+msgid "No actions were confirmed for hotkey {0}. {1}"
+msgstr ""
+
 #. why no pairing string is given
 #. printed by coldplatectl homeassistant status
 #: crates/coldplate-engine/src/session/remote.rs
@@ -8342,6 +8347,11 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Only software sensors 1–8 are confirmed to work with fan curves."
+msgstr ""
+
+#. the answer to a hotkey's test button, coldplate --hotkey or coldplatectl hotkey, when its other actions ran; {0} is the name of the hotkey, {1} says why some did not run
+#: crates/coldplate-engine/src/session/scheduling.rs
+msgid "Only some actions were confirmed for hotkey {0}. {1}"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint

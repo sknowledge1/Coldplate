@@ -100,7 +100,7 @@ struct Cli {
     #[arg(
         long,
         value_name = "NAME",
-        help = "Do what the hotkey of this name does and exit, without a window"
+        help = "Do what the hotkey of this name does and exit, without a window. Exits with status 1 if any action fails"
     )]
     hotkey: Option<String>,
     #[arg(long, help = "Run the background service instead of the window")]
