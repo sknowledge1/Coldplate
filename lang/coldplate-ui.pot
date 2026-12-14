@@ -2009,7 +2009,7 @@ msgstr ""
 msgid "Change pages automatically"
 msgstr ""
 
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "Change the QUADRO aquabus address separately from other settings."
 msgstr ""
 
@@ -2195,7 +2195,7 @@ msgstr ""
 msgid "Check that each input is set to temperature. Coldplate cannot detect voltage or resistance mode."
 msgstr ""
 
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "Check that the address is free on this bus. Changing it can interrupt cooling control by an aquaero. Check the readings and outputs afterwards."
 msgstr ""
 
@@ -8331,7 +8331,7 @@ msgid "Note: an aquaero is connected too. If the QUADRO is connected to it by aq
 msgstr ""
 
 #. coldplatectl quadro set, before writing; {0} is a number of flow sensor pulses per litre
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "Note: {0} pulses per litre belongs to none of the flow sensors the Windows software offers on an OCTO. It is written all the same."
 msgstr ""
 
@@ -8346,7 +8346,7 @@ msgid "Nothing changed. To choose it, run {0}"
 msgstr ""
 
 #. coldplatectl quadro restore, after the line that the device keeps its aquabus address
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/backup.rs
 msgid "Nothing else differs. Nothing written."
 msgstr ""
 
@@ -10660,7 +10660,7 @@ msgstr ""
 msgid "Restore the coolant offset under Sensors, the fan controller under Fan and the lighting under RGBpx. Pump control and alarms stay as read."
 msgstr ""
 
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/backup.rs
 msgid "Restore the other settings without --file-address. Then change aquabus.address separately."
 msgstr ""
 
@@ -12889,7 +12889,7 @@ msgstr ""
 msgid "The QUADRO software sensors changed. Review them again."
 msgstr ""
 
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "The QUADRO, its profile or its settings changed. Read the device again."
 msgstr ""
 
@@ -12931,7 +12931,7 @@ msgstr ""
 msgid "The active profile does not match this QUADRO backup. Check the active profile and read the settings again."
 msgstr ""
 
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "The address change is unconfirmed. Read the QUADRO again and check cooling before retrying."
 msgstr ""
 
@@ -12954,7 +12954,7 @@ msgid "The alarm was not switched off, as the note to switch it back on cannot b
 msgstr ""
 
 #. coldplatectl quadro restore, before the list of changes; aquabus is the name of a connection between devices; {0} is the device's address, {1} the file's
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/backup.rs
 msgid "The aquabus address stays {0}. The file holds {1}."
 msgstr ""
 
@@ -13235,7 +13235,7 @@ msgstr ""
 #: crates/coldplate-ipc/src/quadro.rs
 #: crates/coldplatectl/src/highflow.rs
 #: crates/coldplatectl/src/octo.rs
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "The device already holds these names. Nothing written."
 msgstr ""
 
@@ -13550,7 +13550,7 @@ msgstr ""
 msgid "The last {0} status reports of the OCTO show no value for software sensors Coldplate sends values to ({1}). Fans that follow them run at fallback power."
 msgstr ""
 
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "The lighting change is unconfirmed. Read the QUADRO again before retrying."
 msgstr ""
 
@@ -13670,7 +13670,7 @@ msgid "The meter stores these names. Naming a software sensor does not send a re
 msgstr ""
 
 #. coldplatectl quadro set; follows "Warning: fan … still runs at … %"; aquabus is the name of a connection between devices
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "The minimum or maximum power may hold it there, start boost may keep a fan without a speed signal at 100 %, an aquaero connected by aquabus may be in control, or another fan program may have set it back."
 msgstr ""
 
@@ -13711,6 +13711,7 @@ msgstr ""
 
 #. coldplatectl quadro get, after the settings; {0} is the reason
 #: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/backup.rs
 msgid "The names cannot be read: {0}"
 msgstr ""
 
@@ -13860,7 +13861,7 @@ msgid "The save is still unconfirmed."
 msgstr ""
 
 #: crates/coldplate-engine/src/quadro/write.rs
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "The save is unconfirmed. Read the QUADRO again before making another change."
 msgstr ""
 
@@ -15927,7 +15928,7 @@ msgstr ""
 msgid "Upper limit"
 msgstr ""
 
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "Use 28 or 29 for the QUADRO aquabus address."
 msgstr ""
 
@@ -16321,7 +16322,7 @@ msgid "Warning"
 msgstr ""
 
 #. coldplatectl quadro set and restore, before writing; aquabus is the name of a connection between devices
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "Warning: an aquaero is connected too. A QUADRO connected to an aquaero by aquabus stores what is written, but does not act on it."
 msgstr ""
 
@@ -16331,7 +16332,7 @@ msgid "Warning: an aquaero is connected too. If the OCTO is connected to it by a
 msgstr ""
 
 #. coldplatectl quadro set, a few seconds after a fan's power was changed; {0} is the fan's number, {1} its power in %
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "Warning: fan {0} still runs at {1} %, as before the change."
 msgstr ""
 
@@ -16565,7 +16566,7 @@ msgid "Without an aquabus connection the meter may stay in standby. Coldplate ca
 msgstr ""
 
 #. coldplatectl quadro set, when --no-save was given and a fan did not follow the change
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "Without the save, the QUADRO may not act on a change at all."
 msgstr ""
 
@@ -18258,7 +18259,7 @@ msgstr ""
 #. error printed by coldplatectl; {0} is what was typed, in quotes. SLOT=TEXT stays as it is
 #: crates/coldplatectl/src/highflow.rs
 #: crates/coldplatectl/src/octo.rs
-#: crates/coldplatectl/src/quadro.rs
+#: crates/coldplatectl/src/quadro/write.rs
 msgid "{0} is not of the form SLOT=TEXT"
 msgstr ""
 

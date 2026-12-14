@@ -63,7 +63,6 @@ BUDGETS = {
     "crates/coldplatectl/src/farbwerk360.rs": 1500,
     "crates/coldplatectl/src/main.rs": 1500,
     "crates/coldplatectl/src/octo.rs": 1500,
-    "crates/coldplatectl/src/quadro.rs": 2000,
     "tools/extract-texts.py": 1500,
     "tools/lint-comments.py": 1500,
 }
