@@ -1,5 +1,9 @@
 # Arranging overview pages
 
+If a page is wider than the window, drag the bottom scrollbar or hold
+Shift and turn the mouse wheel. With the scrollbar focused, use Left
+and Right to scroll or Home and End to reach either edge.
+
 ## The lock
 
 Unlock the padlock beside a page to edit it. Choose **Done** to lock it

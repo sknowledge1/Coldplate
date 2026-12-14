@@ -6,6 +6,7 @@ export global Pages {
     in property <int> desktop-page: -1;
     callback toggle-desktop(index: int);
     in property <[PageElement]> elements;
+    in property <length> right-edge;
     in-out property <bool> editing;
     in property <int> selected: -1;
     in property <int> selected-count;
