@@ -444,6 +444,7 @@ fn switch_to(f: &mut Fixture, profile: u8) {
         Request::SwitchProfile {
             profile,
             alarm_now: false,
+            put_back: None,
         },
     );
     assert!(

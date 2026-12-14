@@ -441,9 +441,11 @@ impl Session {
                 fan,
                 settings: FanOverride::default(),
             }),
-            Ask::SwitchProfile { profile, alarm_now } => {
-                plain(Request::SwitchProfile { profile, alarm_now })
-            }
+            Ask::SwitchProfile { profile, alarm_now } => plain(Request::SwitchProfile {
+                profile,
+                alarm_now,
+                put_back: None,
+            }),
             Ask::SaveProfile { profile } => plain(Request::SaveProfile { profile }),
             Ask::RenameProfile { profile, name } => plain(Request::RenameProfile {
                 profile,
@@ -462,11 +464,12 @@ impl Session {
                 .global_edit(profile, name, colour, device_profile)
                 .map(|request| (request, None))
                 .or_else(refused),
-            Ask::KeepSettings => plain(Request::KeepDeviceSettings),
+            Ask::KeepSettings => plain(Request::KeepDeviceSettings { shown: None }),
             Ask::PutBack => match self.changed_notice() {
                 Some(notice) => plain(Request::SwitchProfile {
                     profile: notice.profile,
                     alarm_now: false,
+                    put_back: None,
                 }),
                 None => refused(tr("The OCTO has the settings of its profile.")),
             },

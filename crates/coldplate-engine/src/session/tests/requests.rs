@@ -23,6 +23,7 @@ fn a_bad_request_is_refused_and_nothing_reaches_the_device() {
         Request::SwitchProfile {
             profile: 5,
             alarm_now: false,
+            put_back: None,
         },
     ] {
         let outcome = f
@@ -78,6 +79,7 @@ fn a_failed_query_prevents_manual_and_scheduled_profile_writes() {
     let request = Request::SwitchProfile {
         profile,
         alarm_now: false,
+        put_back: None,
     };
     let outcome = handle(&mut f, request);
     assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
@@ -102,6 +104,7 @@ fn choosing_the_profile_the_device_is_in_writes_nothing_and_keeps_unsaved_change
         Request::SwitchProfile {
             profile: active,
             alarm_now: false,
+            put_back: None,
         },
         Some(&mut f.port),
         f.start + SAVE_DELAY,

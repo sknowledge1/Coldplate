@@ -91,6 +91,7 @@ impl Controller {
                     Request::SwitchProfile {
                         profile,
                         alarm_now: true,
+                        put_back: None,
                     },
                     Awaiting::Other,
                 );

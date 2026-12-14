@@ -163,6 +163,8 @@ when a write appears. Status can lag behind a write.
 3. Ask, restore or leave alone according to the Service setting.
    After three automatic restores in ten minutes, ask. An unanswered
    question survives restart and blocks further automatic restores.
+   From protocol 54 an answer may name the serial and question it read.
+   If that question changed or was answered, it is refused unwritten.
 
 Before sleep the service holds a logind delay lock until it sends an
 owed save. On wake check the whole profile, including RGBpx.

@@ -220,6 +220,8 @@ pub enum Request {
         profile: u8,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         alarm_now: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        put_back: Option<ShownNotice>,
     },
     RenameProfile {
         profile: u8,
@@ -388,7 +390,10 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         confirmed: bool,
     },
-    KeepDeviceSettings,
+    KeepDeviceSettings {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        shown: Option<ShownNotice>,
+    },
     SetAccounts {
         accounts: Accounts,
     },
@@ -422,7 +427,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 53;
+pub const PROTOCOL: u32 = 54;
+pub const CHANGED_NOTICE_SINCE: u32 = 54;
 pub const FARBWERK_360_SLOTS_SINCE: u32 = 53;
 pub const AQUAERO_FIRST_POINT_SINCE: u32 = 52;
 pub const OCTO_MEMORY_SINCE: u32 = 51;
@@ -1482,6 +1488,12 @@ pub struct ChangedNotice {
     pub pumps: Vec<PumpFloor>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub firmware: Option<(u16, u16)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShownNotice {
+    pub serial: String,
+    pub notice: ChangedNotice,
 }
 
 impl ChangedNotice {

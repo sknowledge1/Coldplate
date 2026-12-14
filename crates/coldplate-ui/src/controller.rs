@@ -527,8 +527,10 @@ impl Controller {
                 this.profile_request(profile, true);
             }
         });
-        connect!(c, octo, on_keep_device_settings, |this| this
-            .send(Request::KeepDeviceSettings, Awaiting::Other));
+        connect!(c, octo, on_keep_device_settings, |this| this.send(
+            Request::KeepDeviceSettings { shown: None },
+            Awaiting::Other
+        ));
         connect!(c, octo, on_save_profile, |this, profile| this
             .profile_request(profile, false));
         connect!(c, octo, on_confirm_import, |this, risks_shown| this
@@ -2104,6 +2106,7 @@ impl Controller {
             Request::SwitchProfile {
                 profile,
                 alarm_now: false,
+                put_back: None,
             }
         } else {
             Request::SaveProfile { profile }

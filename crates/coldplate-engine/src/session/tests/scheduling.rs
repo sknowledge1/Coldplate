@@ -92,6 +92,7 @@ fn a_manual_device_choice_stands_until_the_global_profile_is_loaded_again() {
                 Request::SwitchProfile {
                     profile: 2,
                     alarm_now: false,
+                    put_back: None,
                 },
             );
         }
@@ -128,7 +129,7 @@ fn the_restart_question_and_the_settings_as_found_come_before_a_waiting_load() {
         .unwrap()
         .unwrap();
     assert_eq!(fs::read(found.path()).unwrap(), f.port.settings.as_report());
-    handle(&mut f, Request::KeepDeviceSettings);
+    handle(&mut f, Request::KeepDeviceSettings { shown: None });
     sample_report(&mut f, 4, &later(&after_restart(), 2, None));
     assert!(f.port.log.is_empty());
 }
@@ -143,7 +144,7 @@ fn keeping_the_settings_as_found_drops_the_waiting_load() {
             .unwrap();
         let profile_1 = load_waiting_behind_the_restart_question(&mut f, found);
         if keep {
-            let kept = handle(&mut f, Request::KeepDeviceSettings);
+            let kept = handle(&mut f, Request::KeepDeviceSettings { shown: None });
             assert_eq!(kept.reply, [Event::Done]);
         }
         profile_1_comes_back(&mut f, profile_1);

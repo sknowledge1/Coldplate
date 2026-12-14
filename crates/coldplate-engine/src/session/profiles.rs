@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use coldplate_device::octo::SAVE_DELAY;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{
-    Action, ChangedNotice, Deed, DeviceInfo, Event, GlobalProfiles, RestartChoice,
+    Action, ChangedNotice, Deed, DeviceInfo, Event, GlobalProfiles, RestartChoice, ShownNotice,
 };
 use coldplate_proto::octo::{CurvePoint, Fan, NameSlot, Names, Setting, Settings, Status};
 
@@ -228,6 +228,26 @@ impl Session {
             .get(&device.info.serial)?
             .notice
             .as_ref()
+    }
+
+    pub(super) fn still_shown(
+        &self,
+        shown: &ShownNotice,
+        profile: Option<u8>,
+    ) -> Result<(), String> {
+        let Some(device) = &self.device else {
+            return Err(tr("No OCTO is connected."));
+        };
+        if device.info.serial == shown.serial
+            && self.changed_notice() == Some(&shown.notice)
+            && profile.is_none_or(|profile| profile == shown.notice.profile)
+        {
+            return Ok(());
+        }
+        // i18n: why an answer to the question about the OCTO's changed settings is refused
+        Err(tr(
+            "Nothing changed: the question about the OCTO's settings is no longer the one shown. Review it again.",
+        ))
     }
 
     pub(super) fn set_changed_notice(

@@ -2,11 +2,13 @@ use std::env;
 use std::path::{Path, PathBuf};
 
 use coldplate_device::octo::Octo;
+use coldplate_i18n::trf;
 use coldplate_ipc::folders::{self, Folders};
-use coldplate_ipc::{Event, Request};
+use coldplate_ipc::{Event, Request, ShownNotice, hex};
+use coldplate_proto::octo::{Fan, NameSlot, Names};
 
 use crate::octo::OctoGuard;
-use crate::through::service;
+use crate::through::{service, written_by_service};
 use crate::{APP_ID, CommandResult, STATUS_TIMEOUT, print};
 
 #[derive(Clone, Copy, clap::ValueEnum)]
@@ -97,6 +99,78 @@ pub(crate) fn alarm_recovery(choice: Option<AlarmChoice>, confirm: bool) -> Comm
         switch_on,
     })?;
     print("Alarm decision accepted.\n")
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub(crate) enum SettingsChoice {
+    Keep,
+    PutBack,
+}
+
+pub(crate) fn settings_recovery(choice: Option<SettingsChoice>, confirm: bool) -> CommandResult {
+    let mut service =
+        service()?.ok_or("start the Coldplate service to review the OCTO's settings")?;
+    let (mut serial, mut names) = (None, None);
+    let notice = service.held(|event| match event {
+        Event::Hello { protocol, .. } if protocol < coldplate_ipc::CHANGED_NOTICE_SINCE => Some(
+            Err("update and restart the Coldplate service to answer the question about the OCTO's settings"),
+        ),
+        Event::Device { device, .. } => {
+            serial = device.map(|device| device.serial);
+            names = None;
+            None
+        }
+        Event::Names { report } => {
+            names = hex::decode(&report).and_then(|report| Names::from_report(&report).ok());
+            None
+        }
+        Event::DeviceChanged { notice } if serial.is_some() => Some(Ok(notice)),
+        _ => None,
+    })??;
+    let (Some(notice), Some(serial)) = (notice, serial) else {
+        return print("No changed OCTO settings need a decision.\n");
+    };
+    let name = |fan: u8| match (&names, Fan::from_number(usize::from(fan))) {
+        (Some(names), Some(fan)) => names.get(NameSlot::Fan(fan)),
+        _ => trf("output {0}", &[&fan]),
+    };
+    print(&format!("OCTO {serial}: {}\n", notice.text(&name)))?;
+    let Some(choice) = choice else {
+        return print(
+            "Choose settings-recovery keep or settings-recovery put-back to review the effect.\n",
+        );
+    };
+    let profile = notice.profile;
+    let shown = Some(ShownNotice { serial, notice });
+    let request = match choice {
+        SettingsChoice::Keep => {
+            print(&format!(
+                "Keep leaves the OCTO with the settings it has now. Profile {profile} stays as stored. \
+                 A profile load that waited for this answer is dropped.\n"
+            ))?;
+            Request::KeepDeviceSettings { shown }
+        }
+        SettingsChoice::PutBack => {
+            print(&format!(
+                "Put back writes the whole of profile {profile} over the OCTO's settings, and the \
+                 service saves it. Check pumps and alarms first: an alarm the profile sets can act \
+                 on the signal output at once.\n"
+            ))?;
+            Request::SwitchProfile {
+                profile,
+                alarm_now: false,
+                put_back: shown,
+            }
+        }
+    };
+    if !confirm {
+        return print("Nothing changed. Add --confirm to accept.\n");
+    }
+    service.ask(&request)?;
+    match choice {
+        SettingsChoice::Keep => print("The OCTO keeps its settings.\n"),
+        SettingsChoice::PutBack => written_by_service(),
+    }
 }
 
 fn check_alarm_file(path: &Path, serial: &str) -> CommandResult {

@@ -138,6 +138,7 @@ fn an_alarm_left_off_blocks_settings_names_and_saves_until_verified() {
         Request::SwitchProfile {
             profile: 2,
             alarm_now: true,
+            put_back: None,
         },
         Request::SaveProfile { profile: 2 },
         Request::CopyFanToProfiles {

@@ -221,7 +221,7 @@ fn settings_that_let_a_remote_value_stop_a_fan_cannot_be_kept_and_the_load_still
     found.set(Setting::MaximumPower(fan), 10000).unwrap();
     found.set(Setting::FallbackPower(fan), 0).unwrap();
     let profile_1 = load_waiting_behind_the_restart_question(&mut f, found);
-    let kept = handle(&mut f, Request::KeepDeviceSettings);
+    let kept = handle(&mut f, Request::KeepDeviceSettings { shown: None });
     assert!(
         matches!(kept.reply.as_slice(), [Event::Failed { .. }]),
         "{:?}",

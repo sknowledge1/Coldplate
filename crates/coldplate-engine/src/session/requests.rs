@@ -415,7 +415,7 @@ impl Session {
             | Request::SwitchGlobalProfile { .. }
             | Request::PressHotkey { .. }
             | Request::MarkPump { .. }
-            | Request::KeepDeviceSettings
+            | Request::KeepDeviceSettings { .. }
             | Request::ReadState
             | Request::ConfirmState { .. }
             | Request::ResolveAlarm { .. }
@@ -706,12 +706,27 @@ impl Session {
                 Outcome::failed(self.alarm_blocked())
             }
             Request::CopyFanToProfiles { fan, confirmed } => self.copy_fan(fan, confirmed),
-            Request::KeepDeviceSettings => {
+            Request::SwitchProfile {
+                profile,
+                put_back: Some(ref shown),
+                ..
+            } => {
+                if let Err(message) = self.still_shown(shown, Some(profile)) {
+                    return Break(Outcome::failed(message));
+                }
+                return Continue(request);
+            }
+            Request::KeepDeviceSettings { shown } => {
                 if let Err(message) = self.remote_settings(None, None) {
                     return Break(Outcome::failed(message));
                 }
                 if self.device.is_none() {
                     return Break(Outcome::failed(tr("No OCTO is connected.")));
+                }
+                if let Some(shown) = &shown
+                    && let Err(message) = self.still_shown(shown, None)
+                {
+                    return Break(Outcome::failed(message));
                 }
                 if self.changed_notice().is_some() {
                     // i18n: a line of the event log
@@ -1040,7 +1055,10 @@ impl Session {
             .and_then(|seen| seen.notice.as_ref())
             .map(|notice| notice.profile);
         let mut warned = None;
-        if let Request::SwitchProfile { profile, alarm_now } = request {
+        if let Request::SwitchProfile {
+            profile, alarm_now, ..
+        } = request
+        {
             let risks = Self::profile_alarms(device, profile, self.reading.0.as_ref());
             let active = device.settings.get(Setting::ActiveProfile) == i32::from(profile);
             if asked == Some(profile) || alarm_now {
