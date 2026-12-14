@@ -42,6 +42,6 @@ disallowed-methods = [
     { path = "coldplatectl::octo::finish_write", reason = "a device write: only where marked with #[expect] (docs/architecture.md)" },
     { path = "coldplatectl::overrides::Port::send", reason = "a device write: only where marked with #[expect] (docs/architecture.md)" },
     { path = "coldplatectl::overrides::restore", reason = "a device write: only where marked with #[expect] (docs/architecture.md)" },
-    { path = "coldplatectl::quadro::finish_write", reason = "a device write: only where marked with #[expect] (docs/architecture.md)" },
-    { path = "coldplatectl::quadro::write_checked", reason = "a device write: only where marked with #[expect] (docs/architecture.md)" },
+    { path = "coldplatectl::quadro::write::finish_write", reason = "a device write: only where marked with #[expect] (docs/architecture.md)" },
+    { path = "coldplatectl::quadro::write::write_checked", reason = "a device write: only where marked with #[expect] (docs/architecture.md)" },
 ]
