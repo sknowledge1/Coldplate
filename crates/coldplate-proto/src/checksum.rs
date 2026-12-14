@@ -33,3 +33,15 @@ pub fn seal_report(report: &mut [u8]) {
         *end = checksum.to_be_bytes();
     }
 }
+
+#[cfg(test)]
+#[track_caller]
+pub(crate) fn assert_report(actual: &[u8], expected: &[u8], setting: impl std::fmt::Display) {
+    assert_eq!(actual.len(), expected.len(), "{setting}");
+    if let Some(at) = actual.iter().zip(expected).position(|(a, b)| a != b) {
+        panic!(
+            "{setting} at {at:#05x}: expected {:#04x}, got {:#04x}",
+            expected[at], actual[at]
+        );
+    }
+}

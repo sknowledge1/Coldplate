@@ -95,16 +95,6 @@ mod tests {
             seal_report(&mut expected);
             assert_eq!(changed.as_report(), expected, "{}", field.name());
             assert_eq!(field.get_on(Channel::Pump, &changed), value);
-            assert_eq!(
-                changed.as_report()[0x2f..0x39],
-                report[0x2f..0x39],
-                "fan setup and pump flags"
-            );
-            assert_eq!(changed.as_report()[0x3f..0x41], report[0x3f..0x41]);
-            assert_eq!(changed.as_report()[0x41..0x96], report[0x41..0x96]);
-            assert_eq!(changed.as_report()[0x99..0x9b], report[0x99..0x9b]);
-            assert_eq!(changed.as_report()[0x9d..0xa9], report[0x9d..0xa9]);
-            assert_eq!(changed.as_report()[0xeb..807], report[0xeb..807]);
             changed.set_control(Channel::Pump, field, 0).unwrap();
             assert_eq!(changed, original);
         }

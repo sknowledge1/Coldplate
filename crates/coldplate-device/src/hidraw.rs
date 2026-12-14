@@ -572,31 +572,22 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_write_is_sent_once_more_and_a_second_refusal_stays_an_error() {
-        let path = StandIn::new("pacing-refused");
-        let file = File::open(&path).unwrap();
-        let pacing = Pacing::new(file.as_raw_fd(), path.to_path_buf());
-        let mut sent = 0;
-        let result: io::Result<()> = pacing.run(write_refused, |_| {
-            sent += 1;
-            Err(io::Error::from_raw_os_error(libc::EPIPE))
-        });
-        assert_eq!(sent, 2);
-        assert_eq!(result.unwrap_err().raw_os_error(), Some(libc::EPIPE));
-    }
-
-    #[test]
-    fn a_write_that_timed_out_is_not_sent_again() {
-        let path = StandIn::new("pacing-timed-out");
-        let file = File::open(&path).unwrap();
-        let pacing = Pacing::new(file.as_raw_fd(), path.to_path_buf());
-        let mut sent = 0;
-        let result: io::Result<()> = pacing.run(write_refused, |_| {
-            sent += 1;
-            Err(io::Error::from_raw_os_error(libc::ETIMEDOUT))
-        });
-        assert_eq!(sent, 1);
-        assert!(result.is_err());
+    fn a_refused_write_retries_once_and_a_timeout_never_retries() {
+        for (error, attempts) in [(libc::EPIPE, 2), (libc::ETIMEDOUT, 1)] {
+            let path = StandIn::new(&format!("pacing-errno-{error}"));
+            let file = File::open(&path).unwrap();
+            let pacing = Pacing {
+                after_refusal: Duration::ZERO,
+                ..Pacing::new(file.as_raw_fd(), path.to_path_buf())
+            };
+            let mut sent = 0;
+            let result: io::Result<()> = pacing.run(write_refused, |_| {
+                sent += 1;
+                Err(io::Error::from_raw_os_error(error))
+            });
+            assert_eq!(sent, attempts, "errno {error}");
+            assert_eq!(result.unwrap_err().raw_os_error(), Some(error));
+        }
     }
 
     #[test]
@@ -605,26 +596,17 @@ mod tests {
         let device = Hidraw::open_read_write(&*path).unwrap();
         let start = Instant::now();
         device.pacing.run(|_| false, |_| Ok(())).unwrap();
+        assert!(device.pacing.state.lock().unwrap().0 >= start + CONTROL_SPACING);
+        let due = Instant::now() + Duration::from_millis(5);
+        device.pacing.state.lock().unwrap().0 = due;
         let mut checks = 0;
         let result = device.set_feature_report_once(&[0x0b], || {
-            assert!(start.elapsed() >= CONTROL_SPACING);
+            assert!(Instant::now() >= due);
             checks += 1;
             Err(io::Error::from_raw_os_error(libc::EPIPE))
         });
         assert_eq!(result.unwrap_err().raw_os_error(), Some(libc::EPIPE));
         assert_eq!(checks, 1);
-    }
-
-    #[test]
-    fn reports_go_out_at_least_the_control_spacing_apart() {
-        let path = StandIn::new("pacing-spacing");
-        let file = File::open(&path).unwrap();
-        let pacing = Pacing::new(file.as_raw_fd(), path.to_path_buf());
-        let start = Instant::now();
-        for _ in 0..2 {
-            pacing.run(write_refused, |_| Ok(())).unwrap();
-        }
-        assert!(start.elapsed() >= CONTROL_SPACING);
     }
 
     #[test]

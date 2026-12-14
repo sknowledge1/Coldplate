@@ -21,8 +21,10 @@ impl std::fmt::Display for HeldByColdplate {
             Self::Program => tr("another Coldplate program is using the device"),
             // i18n: why a device cannot be written directly; the service reads or changes it
             Self::Service => tr("the Coldplate service is using the device"),
-            // i18n: why the service cannot use a device for now; coldplatectl is the command-line program
-            Self::DirectWrite => tr("another program, such as coldplatectl, holds the device for a direct write"),
+            Self::DirectWrite => {
+                // i18n: why the service cannot use a device for now; coldplatectl is the command-line program
+                tr("another program, such as coldplatectl, holds the device for a direct write")
+            }
         })
     }
 }

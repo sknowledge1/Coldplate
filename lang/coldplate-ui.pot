@@ -17421,6 +17421,7 @@ msgstr ""
 msgid "another Coldplate service or another program is using the OCTO"
 msgstr ""
 
+#. why the service cannot use a device for now; coldplatectl is the command-line program
 #: crates/coldplate-device/src/hidraw/reservation.rs
 msgid "another program, such as coldplatectl, holds the device for a direct write"
 msgstr ""

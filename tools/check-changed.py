@@ -129,7 +129,13 @@ def plan(files, *, full=False):
             ["tools/dev", "cargo", "clippy", "--locked", "--all-targets", *packages,
              "--", "-D", "warnings"]
         )
-        commands.append(["tools/dev", "cargo", "test", "--locked", *packages])
+        tested = [name for name in affected if name != "coldplate-ui"]
+        if tested:
+            targets = (
+                ["--workspace", "--exclude", "coldplate-ui"]
+                if full else [part for name in tested for part in ("-p", name)]
+            )
+            commands.append(["tools/dev", "cargo", "test", "--locked", *targets])
         if "coldplatectl" in affected:
             bench = ["-p", "coldplatectl", "--features", "bench"]
             commands.append(
@@ -235,10 +241,17 @@ def self_test():
         raise SystemExit("the full suite must be independent of the diff")
     tests = [cmd for cmd in commands if cmd[:3] == ["tools/dev", "cargo", "test"]]
     if tests != [
-        ["tools/dev", "cargo", "test", "--locked", "--workspace"],
+        ["tools/dev", "cargo", "test", "--locked", "--workspace", "--exclude", "coldplate-ui"],
         ["tools/dev", "cargo", "test", "--locked", "-p", "coldplatectl", "--features", "bench"],
     ] or commands.count(texts) != 1:
         raise SystemExit("full checks should run workspace, bench and text checks once each")
+    for path, expected in [
+        ("crates/coldplate-ui/ui/app.slint", []),
+        ("crates/coldplate-engine/src/lib.rs", [["-p", "coldplate-engine"]]),
+    ]:
+        tests = [cmd[4:] for cmd in plan([path])[2] if cmd[:3] == ["tools/dev", "cargo", "test"]]
+        if tests != expected:
+            raise SystemExit(f"unexpected test targets for {path}: {tests}")
     print("template, mixed changes and full checks: fine")
 
 

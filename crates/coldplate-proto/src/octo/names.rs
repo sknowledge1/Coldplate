@@ -233,35 +233,39 @@ mod tests {
     }
 
     #[test]
-    fn slots_sit_where_the_device_was_recorded_to_keep_them() {
-        assert_eq!(NameSlot::Fan(Fan::from_number(1).unwrap()).offset(), 0x003);
-        assert_eq!(
-            NameSlot::LedController(LedController::from_number(1).unwrap()).offset(),
-            0x0C3
-        );
-        assert_eq!(
-            NameSlot::TemperatureSensor(TemperatureSensor::from_number(1).unwrap()).offset(),
-            0x1E3
-        );
-        assert_eq!(NameSlot::Flow.offset(), 0x243);
-        assert_eq!(NameSlot::SecondFlow.offset(), 0x25B);
-        assert_eq!(
-            NameSlot::SoftwareSensor(SoftwareSensor::from_number(1).unwrap()).offset(),
-            0x273
-        );
-    }
-
-    #[test]
-    fn stores_a_name_zero_padded_as_recorded() {
+    fn each_name_is_zero_padded_in_its_recorded_slot() {
         let mut names = blank();
-        let slot = NameSlot::Fan(Fan::from_number(8).unwrap());
-        names.set(slot, "Header 8 xy").unwrap();
-        assert_eq!(&names.as_report()[0x0AB..0x0AB + 11], b"Header 8 xy");
-        assert!(
-            names.as_report()[0x0AB + 11..0x0AB + 24]
-                .iter()
-                .all(|&b| b == 0)
-        );
-        assert!(report_checksum_is_valid(names.as_report()));
+        let mut expected = names.as_report().to_vec();
+        for (slot, offset, text) in [
+            (NameSlot::Fan(Fan::from_number(1).unwrap()), 0x003, "Intake"),
+            (
+                NameSlot::Fan(Fan::from_number(8).unwrap()),
+                0x0AB,
+                "Header 8 xy",
+            ),
+            (
+                NameSlot::LedController(LedController::from_number(1).unwrap()),
+                0x0C3,
+                "Strip",
+            ),
+            (
+                NameSlot::TemperatureSensor(TemperatureSensor::from_number(1).unwrap()),
+                0x1E3,
+                "Water",
+            ),
+            (NameSlot::Flow, 0x243, "Flow"),
+            (NameSlot::SecondFlow, 0x25B, "Return"),
+            (
+                NameSlot::SoftwareSensor(SoftwareSensor::from_number(1).unwrap()),
+                0x273,
+                "CPU",
+            ),
+        ] {
+            names.set(slot, text).unwrap();
+            expected[offset..offset + text.len()].copy_from_slice(text.as_bytes());
+            assert_eq!(names.get(slot), text);
+        }
+        seal_report(&mut expected);
+        assert_eq!(names.as_report(), expected);
     }
 }
