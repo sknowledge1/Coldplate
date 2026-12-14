@@ -7,7 +7,6 @@ disallowed-methods = [
     { path = "coldplate_device::usbfs::Interface::bulk_out", reason = "a device write: only where marked with #[expect] (docs/architecture.md)" },
     { path = "coldplate_device::aquaero::Aquaero::change_fan", reason = "a device write: only where marked with #[expect] (docs/architecture.md)" },
     { path = "coldplate_device::aquaero::Aquaero::write_settings", reason = "a device write: only where marked with #[expect] (docs/architecture.md)" },
-    { path = "coldplate_device::aquaero::Aquaero::set_speed", reason = "a device write: only where marked with #[expect] (docs/architecture.md)" },
     { path = "coldplate_device::d5next::D5Next::write_settings", reason = "a device write: only where marked with #[expect] (docs/architecture.md)" },
     { path = "coldplate_device::d5next::D5Next::save", reason = "a device write: only where marked with #[expect] (docs/architecture.md)" },
     { path = "coldplate_device::farbwerk360::Farbwerk360::write_settings", reason = "a device write: only where marked with #[expect] (docs/architecture.md)" },

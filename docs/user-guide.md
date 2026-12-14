@@ -312,7 +312,7 @@ Use `highflow-usb` for high flow USB and mps flow,
 | farbwerk 360 writes | The service can handle lighting from protocol 23, temperature offsets from 24 and controller duplication or removal from 53. Removal without a copy and putting back from a backup need 55. This includes `set` and restoring one JSON page. Choose **Read Again** in the window, then **Restore Previous**, even after a service restart. A `set` that changes both offsets and lighting or needs hidden settings goes directly to the controller. To undo, preview `restore` with the kept copy. Raw restores, `--no-save`, `--no-keep` and writes without a compatible service also go directly. The CLI never retries a service error directly. |
 | `d5next` | Preview calibration, the alarm limit, lighting, fan changes or a one-page restore with the serial. Repeat with `--apply CODE` from the preview. Fan changes also need `--confirm-fan`. |
 | `aquaero` | Review each controller or assignment change by serial. Use `assign-shared-preset` for group moves and `shared-` commands for shared controllers. Repeat with `--apply CODE` and `--confirm-fan` or `--confirm-fans`. Reconnects or changed settings require fresh review. Use `previous` to preview undo. |
-| Direct aquaero commands | `set` and `speed` require exactly one aquaero and accept no serial. Direct `set` has no window undo. DC needs `--force`. Speed needs `--unrecorded` and below 100 % also `--force`. An output may drive a pump. |
+| Direct aquaero `set` | It requires exactly one aquaero and accepts no serial. It has no window undo. DC needs `--force`. An output may drive a pump. |
 | `leakshield` | Check `live` for sources and last send. Use `live --stop --apply` to stop. |
 
 ## Web page

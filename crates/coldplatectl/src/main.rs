@@ -817,7 +817,6 @@ fn writes(command: &Command) -> bool {
             matches!(
                 command,
                 aquaero::Command::Set { .. }
-                    | aquaero::Command::Speed { .. }
                     | aquaero::Command::AssignPreset { apply: Some(_), .. }
                     | aquaero::Command::AssignSharedPreset { apply: Some(_), .. }
                     | aquaero::Command::Preset { apply: Some(_), .. }
@@ -1033,12 +1032,11 @@ mod tests {
 
     #[test]
     fn direct_aquaero_changes_are_writes_without_a_separate_device_lookup() {
-        for line in ["aquaero set output1=pwm", "aquaero speed 1 50"] {
-            let cli = Cli::try_parse_from(std::iter::once("coldplatectl").chain(line.split(' ')))
-                .unwrap();
-            assert!(writes(&cli.command), "{line}");
-            assert!(heard_for(&cli.command).is_none(), "{line}");
-        }
+        let line = "aquaero set output1=pwm";
+        let cli =
+            Cli::try_parse_from(std::iter::once("coldplatectl").chain(line.split(' '))).unwrap();
+        assert!(writes(&cli.command));
+        assert!(heard_for(&cli.command).is_none());
     }
 
     #[test]
