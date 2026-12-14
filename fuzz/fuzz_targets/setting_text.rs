@@ -2,7 +2,7 @@
 
 use coldplate_ipc::{hex, play};
 use coldplate_proto::checksum::seal_report;
-use coldplate_proto::{aquaero, farbwerk360, highflow, octo, quadro};
+use coldplate_proto::{farbwerk360, highflow, octo, quadro};
 use libfuzzer_sys::fuzz_target;
 
 fn blank(id: u8, len: usize) -> Vec<u8> {
@@ -97,7 +97,6 @@ fuzz_target!(|text: &str| {
     let _ = coldplate_proto::d5next::FanField::Power.parse(value);
     let _ = coldplate_proto::d5next::FanField::Minimum
         .parse_on(coldplate_proto::d5next::Channel::Pump, value);
-    let _ = aquaero::OutputMode::from_key(text);
     let _ = octo::Effect::from_key(text);
     let _ = hex::decode(text);
     let _ = play::is_id(text);
