@@ -29,6 +29,7 @@ jobs:
       rust: ${{ steps.detect.outputs.rust }}
       texts: ${{ steps.detect.outputs.texts }}
       docs: ${{ steps.detect.outputs.docs }}
+      sizes: ${{ steps.detect.outputs.sizes }}
       packaging: ${{ steps.detect.outputs.packaging }}
       workflows: ${{ steps.detect.outputs.workflows }}
     steps:
@@ -217,6 +218,19 @@ jobs:
       - run: python3 tools/lint-changelog.py
       - run: python3 tools/lint-docs.py
 
+  sizes:
+    name: Line budgets
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.sizes != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 tools/lint-size.py --self-test
+      - run: python3 tools/lint-size.py
+
   packaging:
     name: Packaging
     needs: changes
@@ -260,7 +274,7 @@ jobs:
 
   check:
     name: Check
-    needs: [changes, fmt, build, texts, deny, comments, writes, docs, packaging, workflows]
+    needs: [changes, fmt, build, texts, deny, comments, writes, docs, sizes, packaging, workflows]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

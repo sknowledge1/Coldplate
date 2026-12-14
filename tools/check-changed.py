@@ -30,7 +30,7 @@ def changed_files(ref):
         known = git("branch", "--remotes", "--list", "origin/main").strip()
         ref = "origin/main" if known else "main"
     base = git("merge-base", "HEAD", ref).strip()
-    names = git("diff", "--name-only", base).splitlines()
+    names = git("diff", "--name-only", "--no-renames", base).splitlines()
     names += git("ls-files", "--others", "--exclude-standard").splitlines()
     return sorted(set(names))
 
@@ -73,10 +73,15 @@ def with_users(touched, uses):
     return result
 
 
+def tool(name):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), ROOT / "tools" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def commented(files):
-    spec = importlib.util.spec_from_file_location("lint_comments", ROOT / "tools" / "lint-comments.py")
-    lint = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(lint)
+    lint = tool("lint-comments")
     found = []
     for file in files:
         path = ROOT / file
@@ -89,6 +94,11 @@ def commented(files):
         if lint.kind_of(file, first):
             found.append(file)
     return found
+
+
+def sized(files):
+    lint = tool("lint-size")
+    return [file for file in files if file in lint.BUDGETS or lint.counted(ROOT, file)]
 
 
 def plan(files):
@@ -149,6 +159,12 @@ def plan(files):
     ):
         commands.append(["python3", "tools/lint-writes.py"])
 
+    if "tools/lint-size.py" in files:
+        commands.append(["python3", "tools/lint-size.py", "--self-test"])
+        commands.append(["python3", "tools/lint-size.py"])
+    elif measured := sized(files):
+        commands.append(["python3", "tools/lint-size.py", *measured])
+
     if "tools/lint-docs.py" in files:
         commands.append(["python3", "tools/lint-docs.py"])
     else:
@@ -179,6 +195,7 @@ def jobs(files):
         "docs": everything
         or any(file.endswith(".md") for file in files)
         or bool({"tools/lint-docs.py", "tools/lint-changelog.py"} & set(files)),
+        "sizes": everything or "tools/lint-size.py" in files or bool(sized(files)),
         "packaging": everything
         or "rust-toolchain.toml" in files
         or any(file.startswith(("packaging/", "tools/")) for file in files),
@@ -192,13 +209,14 @@ def main():
     parser = argparse.ArgumentParser(
         description="Runs the checks for what changed, and only those.",
         epilog=(
-            "Uncommitted and untracked files count. A changed crate brings the lints and tests of every "
-            "crate that uses it; lang/ counts as coldplate-i18n, a file a crate builds in from packaging/ "
-            "or assets/ as that crate, and Cargo.toml, Cargo.lock or clippy.toml bring every crate. fuzz/ "
-            "and the code it reads bring the lints of the fuzz targets. A changed file of a kind "
-            "tools/lint-comments.py reads brings that lint. A Rust file, a clippy.toml, or a file in .github/, "
-            ".cargo/ or tools/ brings tools/lint-writes.py. Cargo runs in the coldplate-dev container "
-            "(tools/dev). Needs Python 3.11 and git."
+            "Uncommitted and untracked files count, and a renamed file under both its names. A changed "
+            "crate brings the lints and tests of every crate that uses it; lang/ counts as coldplate-i18n, "
+            "a file a crate builds in from packaging/ or assets/ as that crate, and Cargo.toml, Cargo.lock "
+            "or clippy.toml bring every crate. fuzz/ and the code it reads bring the lints of the fuzz "
+            "targets. A changed file that tools/lint-comments.py or tools/lint-size.py reads brings that "
+            "lint. A Rust file, a clippy.toml, or a file in .github/, .cargo/ or tools/ "
+            "brings tools/lint-writes.py. Cargo runs in the coldplate-dev container (tools/dev). Needs "
+            "Python 3.11 and git."
         ),
     )
     parser.add_argument("ref", nargs="?", help="compare with the merge base with this; origin/main if left out")

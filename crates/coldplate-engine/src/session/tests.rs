@@ -6,11 +6,12 @@ use coldplate_ipc::SettingChange;
 use coldplate_ipc::graph::{Block, Graph, Input, Kind, Missing};
 use coldplate_ipc::octo::{Change, Review};
 use coldplate_ipc::{
-    Category, ChangedNotice, MailAccount, MqttAccount, RestartChoice, SoundSource,
+    Category, ChangedNotice, FanOverride, InputControl, MailAccount, MqttAccount, OutputAction,
+    Request, RestartChoice, SensorScaling, SoundSource,
 };
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::octo::{
-    Effect, FanMode, LedField, NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID,
+    Effect, FanMode, LedField, MAX_NAME_LEN, NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID,
     SETTINGS_REPORT_LEN, STATUS_FIRMWARE_OFFSET as FIRMWARE_OFFSET, STATUS_REPORT_ID,
     STATUS_REPORT_LEN, TemperatureSensor,
 };
@@ -19,6 +20,7 @@ use super::alarms::FORGET_WITHIN;
 use super::profiles::PUT_BACK_SPAN;
 use super::sampling::{MAINTENANCE_HOLD, software_sensor_value};
 use super::*;
+use crate::effects::{Mail, Message};
 use crate::play::Clock;
 use crate::{curve, fans};
 
@@ -639,6 +641,33 @@ fn connect_again(f: &mut Fixture) -> Vec<Event> {
             },
         )
         .unwrap()
+}
+
+fn load_waiting_behind_the_restart_question(f: &mut Fixture, found: Settings) -> Settings {
+    sample_report(f, 1, &before_restart());
+    f.port.log.clear();
+    f.session.config.play.profiles.profiles[1].actions = vec![device_profile(3)];
+    f.session.disconnected();
+    let chosen = Request::SwitchGlobalProfile {
+        profile: 2,
+        again: false,
+    };
+    assert_eq!(f.session.handle(chosen, None, f.start).reply, [Event::Done]);
+    let profile_1 = std::mem::replace(&mut f.port.settings, found);
+    connect_again(f);
+    sample_report(f, 2, &after_restart());
+    let events = sample_report(f, 3, &later(&after_restart(), 1, None));
+    assert!(notice_in(&events).flatten().is_some());
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+    profile_1
+}
+
+fn profile_1_comes_back(f: &mut Fixture, settings: Settings) {
+    let checksum = settings.checksum();
+    f.port.settings = settings;
+    for (time, seconds) in [(4, 2), (5, 3)] {
+        sample_report(f, time, &later(&after_restart(), seconds, Some(checksum)));
+    }
 }
 
 fn octo() -> DeviceInfo {
