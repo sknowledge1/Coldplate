@@ -3,7 +3,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use coldplate_ipc::folders::{Folders, Place};
-use coldplate_ipc::i18n::{self, tr, tr_later, tr_static, trc, trf};
+use coldplate_ipc::i18n::{self, tr, tr_later, tr_static, trc, trf, trn};
 use coldplate_ipc::play::{MAIL_PORT, MQTT_PORT, MQTT_TEST_TOPIC};
 use coldplate_ipc::telemetry;
 use coldplate_ipc::values::{Source, ValueInfo};
@@ -29,6 +29,32 @@ use coldplate_engine::events::Category;
 
 const APP_ID: &str = "io.github.sknowledge1.Coldplate";
 const MOST_DEEDS: usize = 16;
+
+fn new_hotkey(hotkeys: &[Hotkey]) -> Hotkey {
+    let next = hotkeys.len() + 1;
+    let mut hotkey = Hotkey {
+        id: String::new(),
+        name: String::new(),
+        keys: String::new(),
+        actions: Vec::new(),
+    };
+    for number in std::iter::once(next).chain(1..next) {
+        // i18n: the name a new hotkey starts with; {0} is a number
+        hotkey.name = trf("Hotkey {0}", &[&number]);
+        if hotkeys.iter().all(|other| other.name != hotkey.name) {
+            break;
+        }
+    }
+    for number in std::iter::once(next).chain(1..=10) {
+        hotkey.keys = format!("CTRL+ALT+{}", number % 10);
+        let parts = hotkey.parts();
+        if hotkeys.iter().all(|other| other.parts() != parts) {
+            return hotkey;
+        }
+    }
+    hotkey.keys.clear();
+    hotkey
+}
 
 fn hotkey_keys() -> Vec<String> {
     let mut keys: Vec<String> = ('A'..='Z').map(String::from).collect();
@@ -136,6 +162,48 @@ fn deed_rows(rows: &mut Vec<PropRow>, prefix: &str, deeds: &[Deed], offered: &[(
             0,
         ));
     }
+}
+
+fn direct_hotkey_rows(
+    rows: &mut Vec<PropRow>,
+    index: usize,
+    hotkey: &Hotkey,
+    offered: &[(String, Deed)],
+    saved: bool,
+) {
+    let key = |what: &str| format!("hotkey{index}-{what}");
+    // i18n: shown under a hotkey from an old settings file that loads one of the device's own profiles itself
+    rows.push(note_row(&tr(
+        "This hotkey comes from an old settings file. Pressing it still loads a device profile. \
+         To edit the hotkey, remove the device profile action first. You cannot add it back. \
+         You can use a global profile to load a device profile instead.",
+    )));
+    for (place, deed) in hotkey.actions.iter().enumerate() {
+        let words = match offered.iter().find(|(_, known)| known == deed) {
+            Some((name, _)) => name.clone(),
+            None if matches!(deed, Deed::DeviceProfile { .. }) => deed_words(deed),
+            None => trf("{0} (no longer there)", &[&deed_words(deed)]),
+        };
+        // i18n: one action of a hotkey that cannot be changed; {0} is its number, {1} says what it does
+        rows.push(note_row(&trf("Action {0}: {1}", &[&(place + 1), &words])));
+    }
+    let mut test = button_row(&key("test"), &tr("Test: Do What This Hotkey Does"));
+    test.refuse = !saved;
+    rows.push(test);
+    let direct = hotkey
+        .actions
+        .iter()
+        .filter(|deed| matches!(deed, Deed::DeviceProfile { .. }))
+        .count();
+    // i18n: a button under a hotkey from an old settings file; it takes away the hotkey's actions that load a device profile
+    let label = trn(
+        "Remove the Device Profile Action",
+        "Remove the Device Profile Actions",
+        direct,
+        &[],
+    );
+    rows.push(button_row(&key("direct"), &label));
+    rows.push(button_row(&key("remove"), &tr("Remove This Hotkey")));
 }
 
 fn inner(label: &str) -> String {
@@ -2253,6 +2321,11 @@ impl Controller {
             } else {
                 format!("{} ({})", hotkey.name, hotkey.keys)
             }));
+            if hotkey.loads_device_profile() {
+                let saved = self.play.hotkey_saved(index);
+                direct_hotkey_rows(&mut rows, index, hotkey, &offered, saved);
+                continue;
+            }
             rows.push(text_row(&key("name"), &tr("Name"), &hotkey.name));
             let modifiers = [
                 // i18n: a key held with another key, as a keyboard names it
@@ -2334,14 +2407,7 @@ impl Controller {
         let hotkeys = &mut self.play.hotkeys;
         let before = hotkeys.clone();
         if key == "hotkey-add" {
-            let number = hotkeys.len() + 1;
-            hotkeys.push(Hotkey {
-                id: String::new(),
-                // i18n: the name a new hotkey starts with; {0} is a number
-                name: trf("Hotkey {0}", &[&number]),
-                keys: format!("CTRL+ALT+{}", number % 10),
-                actions: Vec::new(),
-            });
+            hotkeys.push(new_hotkey(hotkeys));
         } else {
             let Some((index, what)) = key
                 .strip_prefix("hotkey")
@@ -2353,6 +2419,10 @@ impl Controller {
             let Some(hotkey) = hotkeys.get_mut(index) else {
                 return;
             };
+            let direct = hotkey.loads_device_profile();
+            if direct && !matches!(what, "test" | "remove" | "direct") {
+                return;
+            }
             let (mut held, mut on) = hotkey.parts();
             match what {
                 "name" => {
@@ -2387,6 +2457,11 @@ impl Controller {
                 }
                 "remove" => {
                     hotkeys.remove(index);
+                }
+                "direct" if direct => {
+                    hotkey
+                        .actions
+                        .retain(|deed| !matches!(deed, Deed::DeviceProfile { .. }));
                 }
                 _ => {
                     if let Some(modifier) = what

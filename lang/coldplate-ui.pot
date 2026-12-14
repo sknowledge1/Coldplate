@@ -280,6 +280,11 @@ msgstr ""
 msgid "A graph has exactly one output block."
 msgstr ""
 
+#. refused when a hotkey from an old settings file that loads a device profile itself is changed or copied, or such an action is added
+#: crates/coldplate-engine/src/session.rs
+msgid "A hotkey cannot be given a device profile action. To change a hotkey that has one, remove that action first."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "A hotkey does things from anywhere: it loads a global profile, runs the action of an input value or puts an overview page on the desktop. On Linux the desktop owns the keyboard: Coldplate asks it for these key combinations, the desktop asks you to confirm them, and from then on they are the desktop's. Which keys they are on can be changed in its shortcut settings, where they are listed under Coldplate."
 msgstr ""
@@ -467,6 +472,11 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/play.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Action {0}"
+msgstr ""
+
+#. one action of a hotkey that cannot be changed; {0} is its number, {1} says what it does
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Action {0}: {1}"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
@@ -10172,6 +10182,13 @@ msgstr ""
 msgid "Remove the Controller"
 msgstr ""
 
+#. a button under a hotkey from an old settings file; it takes away the hotkey's actions that load a device profile
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Remove the Device Profile Action"
+msgid_plural "Remove the Device Profile Actions"
+msgstr[0] ""
+msgstr[1] ""
+
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "Remove the Home Assistant value from the rule or output action that can make changes."
 msgstr ""
@@ -13421,6 +13438,11 @@ msgstr ""
 msgid "The name of the program as the system lists it, for example \"steam\" or \"blender\". Installed as a Flatpak, Coldplate cannot see the programs that run outside it."
 msgstr ""
 
+#. {0} is a name that would call an old hotkey by name or by id
+#: crates/coldplate-engine/src/session.rs
+msgid "The name {0} would run a hotkey that loads a device profile. Choose another name."
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "The named presets use OCTO rates, unverified on QUADRO. Check the fitting’s inner diameter and pulses per litre or enter a custom rate."
 msgstr ""
@@ -14513,6 +14535,11 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/highflow.rs
 msgid "This high flow NEXT setting cannot be changed here."
+msgstr ""
+
+#. shown under a hotkey from an old settings file that loads one of the device's own profiles itself
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "This hotkey comes from an old settings file. Pressing it still loads a device profile. To edit the hotkey, remove the device profile action first. You cannot add it back. You can use a global profile to load a device profile instead."
 msgstr ""
 
 #: crates/coldplate-ui/src/choice.rs

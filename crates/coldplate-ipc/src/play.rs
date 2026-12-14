@@ -1059,6 +1059,12 @@ impl From<HotkeyFile> for Hotkey {
 impl Hotkey {
     pub const MODIFIERS: [&'static str; 4] = ["SUPER", "ALT", "SHIFT", "CTRL"];
 
+    pub fn loads_device_profile(&self) -> bool {
+        self.actions
+            .iter()
+            .any(|deed| matches!(deed, Deed::DeviceProfile { .. }))
+    }
+
     pub fn parts(&self) -> ([bool; 4], String) {
         let mut held = [false; 4];
         let mut key = String::new();
