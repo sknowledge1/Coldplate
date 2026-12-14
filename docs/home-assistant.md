@@ -11,7 +11,7 @@ Turn off the main switch to stop the API and discovery.
 
 | Setting | Effect |
 |---|---|
-| Pairing | `coldplate:1:<address>:<port>:<32 hex key>` in lowercase. Choose a private, non-link-local address. Use `coldplatectl homeassistant pairing` privately. `new-key` ends sessions and requires pairing again. |
+| Pairing | `coldplate:1:<address>:<port>:<32 hex key>` in lowercase. Choose a private, non-link-local address. Show or copy it on **Remote** privately. **New Key** ends sessions and requires pairing again. |
 | Access | Off by default. Local protocol 3 enables reading, 7 adds optional controls. Safe mode blocks commands without granting permissions on exit. |
 | Changes | Enable **Allow changes to selected profiles and inputs** and mark each allowed item. Removing access leaves input values in place. Reset them on Remote. |
 | Readings | Enable **Accept readings from Home Assistant**. Add a reading, then bind its source in Home Assistant. Check fallback power first. |
