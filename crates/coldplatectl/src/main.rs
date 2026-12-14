@@ -255,6 +255,8 @@ enum Command {
         about = "Lay offsets and a scale over fan controllers for a while, for example: fan8.input=1.5 fan8.output=10 fan8.scale=1.2"
     )]
     Override(overrides::Options),
+    #[command(about = "Read all devices together and print one report to review for issue #68")]
+    Collect(coldplate_collect::Options),
     #[command(
         about = "Read local diagnostics for connected Aqua Computer devices. Keep the output private. For a public report, use the collector at https://github.com/sknowledge1/Coldplate/issues/68"
     )]
@@ -660,6 +662,7 @@ fn main() -> ExitCode {
             watch_after,
             force,
         } => feed(&values, seconds, watch_after, force),
+        Command::Collect(options) => coldplate_collect::print_report(options),
         Command::Probe {
             seconds,
             with_serial,

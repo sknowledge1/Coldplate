@@ -27,6 +27,7 @@ all-renderers = [
 ]
 
 [dependencies]
+coldplate-collect = { workspace = true, features = ["desktop"] }
 coldplate-engine.workspace = true
 coldplate-ipc.workspace = true
 coldplate-proto.workspace = true

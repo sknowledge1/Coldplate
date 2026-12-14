@@ -15,3 +15,5 @@ tools/dev env CARGO_ENCODED_RUSTFLAGS="$encoded" cargo build --locked --release 
 mkdir -p dist
 tools/dev x86_64-w64-mingw32-strip --strip-all -o dist/coldplate-collect.exe \
     "$export_dir/$target/release/coldplate-collect.exe"
+install -Dm644 LICENSE collect_devices/source/THIRD-PARTY-NOTICES.txt \
+    crates/coldplate-ui/ui/fonts/LICENSE-NotoSans.txt -t dist/coldplate-collect-licenses

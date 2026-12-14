@@ -4,13 +4,13 @@ Issues and pull requests are welcome, for devices and everything else.
 
 ## Help with a device
 
-The **Coldplate Device Collector** makes one read-only report of your
-devices, on Windows or Linux, without installing Coldplate.
+One read-only report covers all your devices. No installation needed.
+If you see **Create Device Report** under **Help** in Coldplate,
+choose it and skip to step 2.
 
-1. **Download it** for [Windows](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/coldplate-collect.exe)
+1. **Download the collector** for [Windows](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/coldplate-collect.exe)
    or [Linux](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/Coldplate-Collect.AppImage).
-   On Linux, allow it to run in its file properties. Open it outside
-   Flatpak.
+   On Linux, allow it to run in file properties. Open outside Flatpak.
 2. **Choose Create Report.** It reads for ten seconds and changes
    nothing.
 3. **Check your devices.** Untick any to leave out; the questions are
@@ -28,8 +28,8 @@ devices, on Windows or Linux, without installing Coldplate.
 <sub>Pictures from <code>--demo</code> with made-up devices, where sharing is off.
 Device missing? See the <a href="collect_devices/README.md">collector's page</a>.</sub>
 
-A description alone helps. Name your device, what it connects to and
-what you want to do. Leave your cooling and settings as they are.
+A description also helps. Name the model, connections and missing feature.
+Leave your cooling and settings alone.
 Keep serial numbers, personal details, diagnostic output, backups,
 recordings and screenshots private.
 

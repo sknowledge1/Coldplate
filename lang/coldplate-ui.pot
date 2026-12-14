@@ -16,6 +16,10 @@ msgstr ""
 msgid "  controller {0} %"
 msgstr ""
 
+#: collect_devices/source/gui.rs
+msgid " · firmware {0}"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/design.rs
 msgid "\"Follow the system\" does what the desktop prefers for applications, and changes over when that changes: on KDE Plasma it takes the colours of the colour scheme, elsewhere the light or dark design with the desktop's accent colour; a desktop with no preference gets the light design, unless its GTK theme is a dark one. The design applies at once."
 msgstr ""
@@ -389,6 +393,10 @@ msgstr ""
 msgid "A saved chart keeps its series with the stretch each reads, their looks, the setup of the chart and its axes, and the lines and notes put on it. Loading it reads the data again. Saved charts can be put on overview pages as \"Log chart\"."
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "A separate backup outline is included."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "A short description of what you need also helps. Leave out serial numbers, screenshots and diagnostic output."
 msgstr ""
@@ -539,6 +547,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Add Linux Overview Page"
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Add More Details"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -1385,6 +1397,7 @@ msgstr ""
 msgid "Axis title"
 msgstr ""
 
+#: collect_devices/source/collector.slint
 #: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Back"
@@ -1424,6 +1437,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/quadro/windows.rs
 msgid "Backup data version {0}."
+msgstr ""
+
+#: collect_devices/source/gui.rs
+msgid "Backup structure included."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -1746,6 +1763,7 @@ msgstr ""
 msgid "Calibration is untested on real hardware."
 msgstr ""
 
+#: collect_devices/source/collector.slint
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -2158,8 +2176,16 @@ msgstr ""
 msgid "Charts"
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "Check"
+msgstr ""
+
 #: crates/coldplate-engine/src/session/recovery.rs
 msgid "Check Coldplate’s service state"
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Check Your Devices"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
@@ -2289,6 +2315,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/update.rs
 msgid "Checking…"
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Choose Backup…"
 msgstr ""
 
 #. a button: goes on to choose the file the settings are exported to
@@ -2642,6 +2672,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
 msgid "Coldplate Desktop Page"
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Coldplate Device Collector"
 msgstr ""
 
 #: crates/coldplate-ui/src/choice.rs
@@ -3409,6 +3443,10 @@ msgstr ""
 msgid "Constant"
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "Continue"
+msgstr ""
+
 #. a kind of element to put on an overview page: something to set an input value with
 #. a kind of page element: something to set a value with
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -3497,6 +3535,7 @@ msgid "Controlling the fans and pump · Profile: {0}"
 msgstr ""
 
 #. what flows through the flow sensor
+#: collect_devices/source/collector.slint
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/highflow.rs
@@ -3526,6 +3565,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Coolant and Alarms"
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Coolant and fitting diameter"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
@@ -3570,6 +3613,10 @@ msgstr ""
 msgid "Copy Page"
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "Copy Report and Open GitHub"
+msgstr ""
+
 #: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/quadro-lighting.slint
 msgid "Copy effect from"
@@ -3596,6 +3643,10 @@ msgstr ""
 #. coldplatectl highflow copy-effect, before the changes; {0} and {1} each describe an LED controller, such as rgbpx.led2 "Reservoir" (colour-switch, LEDs 31–45 of 90)
 #: crates/coldplatectl/src/highflow.rs
 msgid "Copy the effect of {0} into {1}. The destination keeps its LEDs and name."
+msgstr ""
+
+#: collect_devices/source/gui.rs
+msgid "Copy the text above yourself or save it to a file."
 msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk.slint
@@ -3715,6 +3766,18 @@ msgstr ""
 msgid "Could not look for a new version: {0}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings/desktop.rs
+msgid "Could not open the device collector."
+msgstr ""
+
+#: collect_devices/source/gui.rs
+msgid "Could not read this backup. You can continue without it."
+msgstr ""
+
+#: collect_devices/source/gui.rs
+msgid "Could not save the report. Choose another folder."
+msgstr ""
+
 #. event log, {0} is the USB error
 #: crates/coldplate-engine/src/session/sound.rs
 msgid "Could not send sound levels to the OCTO. {0}"
@@ -3734,6 +3797,14 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Counts up by one for every T seconds that CNT has been above 0 while EN was. RES above 0 sets it back to 0."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Create Device Report"
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Create Report"
 msgstr ""
 
 #. label; when a backup of the settings was made follows
@@ -3883,6 +3954,14 @@ msgstr ""
 #. a memory module, as a folder of values; {0} is its number
 #: crates/coldplate-engine/src/host.rs
 msgid "DIMM #{0}"
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "DP Ultra · over 7 mm"
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "DP Ultra · up to 7 mm"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -4056,8 +4135,16 @@ msgstr ""
 msgid "Delete {}"
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "Demo · Made-up devices. Sharing is off."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Depth (%)"
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Describe My Device"
 msgstr ""
 
 #. label of a field: what the user writes about a backup of the settings
@@ -4090,6 +4177,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "Device Settings"
+msgstr ""
+
+#: collect_devices/source/gui.rs
+msgid "Device access is limited. Try the standalone collector outside Flatpak."
 msgstr ""
 
 #. a kind of file in a file dialog: the settings of a device
@@ -4134,6 +4225,7 @@ msgstr ""
 msgid "Direction"
 msgstr ""
 
+#: collect_devices/source/collector.slint
 #: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/farbwerk.slint
@@ -4641,6 +4733,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Event Log"
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Event Marked"
 msgstr ""
 
 #: crates/coldplate-ipc/src/play.rs
@@ -5262,6 +5358,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/login.rs
 msgid "Feeds software sensors, writes the data logs and runs the automation"
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Fewer Details"
 msgstr ""
 
 #. a kind of control on a page: a field to type a number into
@@ -5915,6 +6015,10 @@ msgstr ""
 msgid "Help"
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "Help Coldplate Support Your Device"
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Help Improve Device Support"
 msgstr ""
@@ -6510,10 +6614,6 @@ msgstr ""
 msgid "Is Coldplate Working Well for You?"
 msgstr ""
 
-#: crates/coldplate-ui/ui/app-pages.slint
-msgid "Issue #68 has a read-only collector for Linux and Windows. Review the report, then paste it into one public comment there."
-msgstr ""
-
 #. printed by coldplatectl octo; {0} is a USB serial number
 #: crates/coldplatectl/src/choose.rs
 msgid "It has OCTO {0} open."
@@ -6583,6 +6683,11 @@ msgstr ""
 #. the text of a notification
 #: crates/coldplate-engine/src/main.rs
 msgid "Its settings were last used on another computer. Open Coldplate to use them here; until then it leaves the device alone."
+msgstr ""
+
+#: collect_devices/source/collector.slint
+#: collect_devices/source/gui.rs
+msgid "I’m Not Sure"
 msgstr ""
 
 #. what an MQTT message carries: an object in JSON with the action's name, the topic, the message and the values
@@ -6919,6 +7024,10 @@ msgstr ""
 msgid "Leave the alarm for {0} off? You may miss a cooling failure. The next save will keep it off."
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "Leave this unticked if you’re unsure."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 msgid "Leaving this mode could cut power immediately. Disconnect the signal cable before changing modes."
 msgstr ""
@@ -7085,6 +7194,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "List the profiles in the tray menu"
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Listen for two minutes to catch changes during normal use"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/display.rs
@@ -7415,6 +7528,10 @@ msgstr ""
 msgid "March"
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "Mark an Event Now"
+msgstr ""
+
 #. a switch: a dial marks the stretch between the lowest
 #. and the highest value of the time its statistics cover
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -7722,6 +7839,10 @@ msgstr ""
 msgid "Multiplier"
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "My QUADRO connects to the aquaero by aquabus"
+msgstr ""
+
 #. what a graphics card is called that gives no name; {0} is its number
 #: crates/coldplate-engine/src/nvidia.rs
 msgid "NVIDIA GPU {0}"
@@ -7970,6 +8091,10 @@ msgstr ""
 msgid "No Tray Icon"
 msgstr ""
 
+#: collect_devices/source/gui.rs
+msgid "No access to readings. See Install in the project README for USB access."
+msgstr ""
+
 #. the answer to a hotkey's test button, coldplate --hotkey or coldplatectl hotkey; {0} is the name of the hotkey, {1} says why its actions did not run
 #: crates/coldplate-engine/src/session/scheduling.rs
 msgid "No actions were confirmed for hotkey {0}. {1}"
@@ -8021,6 +8146,10 @@ msgstr ""
 #: crates/coldplate-engine/src/session/profiles.rs
 #: crates/coldplate-engine/src/session/requests.rs
 msgid "No device is connected."
+msgstr ""
+
+#: collect_devices/source/gui.rs
+msgid "No devices visible. Try the standalone collector outside Flatpak."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
@@ -8147,6 +8276,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/settings/other_readings.rs
 #: crates/coldplatectl/src/aquaero/edits.rs
 msgid "No recent fan readings."
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "No serial numbers or custom names. Nothing is changed or sent."
 msgstr ""
 
 #. the first choice of the sound an output action plays
@@ -8362,6 +8495,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/event_log.rs
 msgid "Nothing has been noted yet."
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Nothing has been sent. Review your report before posting it in a public GitHub comment."
 msgstr ""
 
 #: crates/coldplate-ui/ui/log-pages.slint
@@ -8631,6 +8768,10 @@ msgstr ""
 msgid "One of them runs"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "One read-only report covers all your devices. Review it before posting a public comment on issue #68. Nothing is sent automatically."
+msgstr ""
+
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Only a fan is connected here. There is no pump or flow sensor on this output."
 msgstr ""
@@ -8695,6 +8836,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Only the listed names will change. Check the controller and the spelling before saving."
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Only the model, versions, item types and sizes are included."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/apply.rs
@@ -8830,6 +8975,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages/edit.rs
 msgid "Open this page at start"
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Optional · {}"
 msgstr ""
 
 #. a kind of block: the logical or
@@ -9971,6 +10120,10 @@ msgstr ""
 msgid "Puts the overview pages and the devices in the navigation in another order. The sections themselves keep their places."
 msgstr ""
 
+#: collect_devices/source/gui.rs
+msgid "QUADRO connected to aquaero by aquabus."
+msgstr ""
+
 #. QUADRO is the name of a device
 #: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "QUADRO over USB: its own sensors and fans"
@@ -10233,6 +10386,14 @@ msgstr ""
 msgid "Read the high flow NEXT again to check its alarms."
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "Reading Your Devices…"
+msgstr ""
+
+#: collect_devices/source/gui.rs
+msgid "Reading cancelled. Nothing was sent."
+msgstr ""
+
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Reading the D5 NEXT settings…"
 msgstr ""
@@ -10279,8 +10440,20 @@ msgstr ""
 msgid "Readings"
 msgstr ""
 
+#: collect_devices/source/gui.rs
+msgid "Readings and selected settings included."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app.slint
 msgid "Readings exported"
+msgstr ""
+
+#: collect_devices/source/gui.rs
+msgid "Readings included."
+msgstr ""
+
+#: collect_devices/source/gui.rs
+msgid "Readings included. We couldn’t check the settings."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-sensors.slint
@@ -10372,6 +10545,10 @@ msgstr ""
 #. the tools of the log chart: zoom into a frame, move what is shown, put a line across or down, put a note, remove a line or note
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "Remove"
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Remove Backup"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
@@ -10501,6 +10678,18 @@ msgstr ""
 #. error reason, after "the aquaero did not take the change"
 #: crates/coldplate-device/src/aquaero.rs
 msgid "Report 0x06 was refused too"
+msgstr ""
+
+#: collect_devices/source/gui.rs
+msgid "Report copied. Open the link above in your browser."
+msgstr ""
+
+#: collect_devices/source/gui.rs
+msgid "Report copied. Paste it into the comment box, then choose Comment."
+msgstr ""
+
+#: collect_devices/source/gui.rs
+msgid "Report saved on this computer."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -10683,6 +10872,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/scales.rs
 msgid "Restore the service state before changing the speed scale."
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Retry"
 msgstr ""
 
 #: crates/coldplate-ui/ui/system-page.slint
@@ -10918,6 +11111,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 msgid "Save"
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Save As…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/device-backups.slint
@@ -11497,6 +11694,10 @@ msgstr ""
 msgid "Share Screen"
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "Share or Save"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "Shared Curve {0}, point {1} at {2} · {3} → {4}"
 msgstr ""
@@ -11546,6 +11747,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/app-pages.slint
 msgctxt "pairing string"
 msgid "Show"
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Show Summary"
 msgstr ""
 
 #. a switch: the ring shows a number set here instead of the value
@@ -11669,6 +11874,10 @@ msgstr ""
 msgid "Single colour"
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "Skip All"
+msgstr ""
+
 #: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Slide the colours"
 msgstr ""
@@ -11700,6 +11909,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Snap to the grid"
+msgstr ""
+
+#: collect_devices/source/gui.rs
+msgid "Snapshots require demo mode."
 msgstr ""
 
 #: crates/coldplate-ipc/src/rgbpx.rs
@@ -11893,6 +12106,7 @@ msgid "Stardust"
 msgstr ""
 
 #. marks the startup temperature on the curve
+#: collect_devices/source/collector.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Start"
 msgstr ""
@@ -13868,6 +14082,10 @@ msgstr ""
 msgid "The release has no signature, {0}. The update was refused."
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "The report includes models, firmware, sensor readings and selected settings. You choose which devices to include."
+msgstr ""
+
 #: crates/coldplate-ui/ui/props.slint
 msgid "The rule is met now."
 msgstr ""
@@ -15032,6 +15250,10 @@ msgstr ""
 msgid "This profile would act on the signal output at once."
 msgstr ""
 
+#: collect_devices/source/gui.rs
+msgid "This report is too long for one comment. Select fewer devices."
+msgstr ""
+
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "This restores the limit from before Coldplate first changed any setting on this pump and firmware."
 msgstr ""
@@ -15404,6 +15626,7 @@ msgid "Trigger"
 msgstr ""
 
 #. a button: do again what did not work
+#: collect_devices/source/collector.slint
 #: crates/coldplate-ui/src/update.rs
 msgid "Try Again"
 msgstr ""
@@ -15649,6 +15872,10 @@ msgstr ""
 msgid "Unknown mode {}"
 msgstr ""
 
+#: collect_devices/source/gui.rs
+msgid "Unknown model"
+msgstr ""
+
 #: crates/coldplate-ipc/src/aquaero.rs
 msgid "Unknown source ({0})"
 msgstr ""
@@ -15724,6 +15951,10 @@ msgstr ""
 
 #: crates/coldplatectl/src/aquaero/edits.rs
 msgid "Untested on hardware. The fan can stop even above 0 %. Confirm this preset controls only this fan, no pump, and the new value is safe."
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Untick a device to leave all its details out of the report."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
@@ -16191,6 +16422,10 @@ msgstr ""
 msgid "Video"
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "View Full Report"
+msgstr ""
+
 #. a folder of values: the working memory and the swap space together
 #: crates/coldplate-engine/src/host.rs
 msgid "Virtual Memory"
@@ -16428,6 +16663,7 @@ msgid "Watch this limit"
 msgstr ""
 
 #. a coolant; "DP Ultra" is the name of another one
+#: collect_devices/source/collector.slint
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/demo/highflow.rs
@@ -16460,12 +16696,40 @@ msgstr ""
 msgid "Water temperature sensor on the OCTO"
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "Water · over 7 mm"
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Water · up to 7 mm"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Wave"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Waves of colour roll along the LEDs."
+msgstr ""
+
+#: collect_devices/source/gui.rs
+msgid "We also removed the backup for this model."
+msgstr ""
+
+#: collect_devices/source/gui.rs
+msgid "We couldn’t find that device again. Your original results are still here."
+msgstr ""
+
+#: collect_devices/source/gui.rs
+msgid "We couldn’t finish reading this device. You can keep the partial report."
+msgstr ""
+
+#: collect_devices/source/gui.rs
+msgid "We couldn’t see a device. Check the USB connection or tell us which controller it connects to."
+msgstr ""
+
+#: collect_devices/source/gui.rs
+msgid "We don’t recognise this layout. The basic details still help."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -16480,6 +16744,10 @@ msgstr ""
 #. a day of the week, as a date names it
 #: crates/coldplate-ui/src/controller.rs
 msgid "Wednesday"
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "We’ll read your connected Aqua Computer devices for about {} seconds."
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph/kind.rs
@@ -16545,6 +16813,10 @@ msgstr ""
 msgid "Which effect takes priority is unknown."
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "Which flow sensor is selected in the Windows software? If you can’t tell the devices apart, skip this."
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Whichever of A and B is higher."
 msgstr ""
@@ -16597,6 +16869,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Windows Backup Comparison"
+msgstr ""
+
+#: collect_devices/source/gui.rs
+msgid "Windows denied access. You can still include the basic details."
 msgstr ""
 
 #: crates/coldplate-ui/src/pages/sensor_import.rs
@@ -16694,6 +16970,14 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/highflow.rs
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "Yes"
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "You can keep using your computer. Leave your settings as they are."
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Your Report Is Ready"
 msgstr ""
 
 #. the tools of the log chart: zoom into a frame, move what is shown, put a line across or down, put a note, remove a line or note

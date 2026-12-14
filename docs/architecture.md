@@ -299,8 +299,12 @@ with eight copies of the sample dashboard.
 The hidden `--demo-config` starts from a settings file without its
 exports, which would write to the paths the file names.
 See [tested coverage](../TESTED.md) for hardware evidence.
-The [standalone collector](../collect_devices/README.md) reads USB
-directly without starting the service.
+
+[Device reports](../collect_devices/README.md) use the same [library](../collect_devices/source)
+in the standalone downloads, `coldplate --collect` and `coldplatectl collect`.
+The window launches a separate collector with its language, design and demo setting.
+The collector reads USB directly without starting the service.
+In demo mode it uses made-up devices and disables sharing.
 
 ## Network access
 
