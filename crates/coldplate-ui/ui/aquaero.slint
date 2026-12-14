@@ -1,3 +1,4 @@
+import { ConfirmationActions } from "workflow-actions.slint";
 import { App, AquaeroCurve, AquaeroDestinations, AquaeroPointOptions, AquaeroRow, OtherDevice, ChartData } from "state.slint";
 import { AreaChart, Button, KeyFocus, SelectableText, TextField, Toggle, Units } from "widgets.slint";
 import { Picker } from "props.slint";
@@ -286,24 +287,18 @@ component ChangeReview inherits VerticalLayout {
             toggled(on) => { root.confirmed = on; }
         }
     }
-    HorizontalLayout {
+    ConfirmationActions {
         alignment: start;
-        spacing: 8px;
-        Button {
-            text: @tr("Cancel");
-            clicked => { root.confirmed = false; App.review-aquaero(0); }
-        }
-        Button {
-            text: root.shared-assignment ? @tr("Apply Shared Assignment")
-                : root.assignment ? @tr("Apply Assignment")
-                : root.shared-point && App.aquaero-setup.review-temperature ? @tr("Apply Shared Temperature")
-                : root.shared-point ? @tr("Apply Shared Output")
-                : App.aquaero-setup.review-temperature ? @tr("Apply Temperature") : root.point ? @tr("Apply Point")
-                : root.shared-target ? @tr("Apply Shared Target") : root.target ? @tr("Apply Target")
-                : root.shared ? @tr("Apply Shared Preset") : root.preset ? @tr("Apply Preset") : @tr("Apply Mode");
-            enabled: root.confirmed && !root.missing-input;
-            clicked => { App.apply-aquaero(root.confirmed); }
-        }
+        back => { root.confirmed = false; App.review-aquaero(0); }
+        accept-label: root.shared-assignment ? @tr("Apply Shared Assignment")
+            : root.assignment ? @tr("Apply Assignment")
+            : root.shared-point && App.aquaero-setup.review-temperature ? @tr("Apply Shared Temperature")
+            : root.shared-point ? @tr("Apply Shared Output")
+            : App.aquaero-setup.review-temperature ? @tr("Apply Temperature") : root.point ? @tr("Apply Point")
+            : root.shared-target ? @tr("Apply Shared Target") : root.target ? @tr("Apply Target")
+            : root.shared ? @tr("Apply Shared Preset") : root.preset ? @tr("Apply Preset") : @tr("Apply Mode");
+        allowed: root.confirmed && !root.missing-input;
+        confirm => { App.apply-aquaero(root.confirmed); }
     }
 }
 

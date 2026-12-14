@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { App, BackupSetup, DeviceView } from "state.slint";
+import { BackupSetup, DeviceView } from "state.slint";
 import { Button, Panel, SelectableText } from "widgets.slint";
 
 component Label inherits SelectableText {
@@ -8,31 +8,43 @@ component Label inherits SelectableText {
     vertical-alignment: center;
 }
 
+export component BackupActions inherits HorizontalLayout {
+    in property <bool> ready: true;
+    callback save-backup();
+    callback open-backup();
+    alignment: start;
+    spacing: 8px;
+    Button {
+        text: @tr("Save Backup…");
+        enabled: root.ready;
+        clicked => { root.save-backup(); }
+    }
+    Button {
+        text: @tr("Preview Backup…");
+        enabled: root.ready;
+        clicked => { root.open-backup(); }
+    }
+    @children
+}
+
 export component DeviceBackups inherits Panel {
     in property <BackupSetup> backup;
     in property <string> device;
     in property <string> message;
     in property <bool> available;
     in property <bool> busy;
+    callback save-backup();
+    callback open-backup();
     callback read-again();
     callback close-backup();
     callback preview(DeviceView);
     if root.device != "": Label { text: root.device; font-weight: 600; }
     Label { text: root.message; }
-    HorizontalLayout {
-        alignment: start;
-        spacing: 8px;
-        if root.available: Button {
-            text: @tr("Save Backup…");
-            enabled: root.backup.ready;
-            clicked => { App.save-setup-file(); }
-        }
-        if root.available: Button {
-            text: @tr("Preview Backup…");
-            enabled: root.backup.ready;
-            clicked => { App.open-setup-file(); }
-        }
-        if root.available: Button {
+    if root.available: BackupActions {
+        ready: root.backup.ready;
+        save-backup => { root.save-backup(); }
+        open-backup => { root.open-backup(); }
+        Button {
             text: @tr("Read Again");
             enabled: !root.busy;
             clicked => { root.read-again(); }
