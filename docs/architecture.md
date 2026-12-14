@@ -72,8 +72,20 @@ socket. Other controllers and subscriptions stay available.
 
 ## Writes to the device
 
-[Hidraw](../crates/coldplate-device/src/hidraw.rs) serialises control reports
-per handle. Status and bulk transfers have separate timing.
+[Hidraw](../crates/coldplate-device/src/hidraw.rs) spaces control reports
+per handle and across programs. Status and bulk transfers have separate timing.
+
+The shared clock is the device file's modification time. Each feature
+read, feature write and output report stamps it before and after, under
+an open file description lock on byte 1. A handle that finds another
+program's stamp waits until 210 ms after it. The extra 10 ms covers the
+kernel's coarse timestamps. After its own stamp, its own timer is enough.
+The stamp lives in devtmpfs, so it outlasts a crashed program. Host,
+Flatpak and AppImage see the same one. A crash releases the lock. A
+request waits at most 10 s, then fails unsent. Stamping needs write access
+to the device file, which the udev rule gives. A wall clock step forward
+can shorten one gap. The 1 s pause after a refused QUADRO read stays per
+handle.
 
 | Operation | Interval or retry |
 |---|---|

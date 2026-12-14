@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use coldplate_i18n::{trf, trn};
 
+mod clock;
 mod reservation;
 
 pub use reservation::{HeldByColdplate, held_by};
@@ -252,8 +253,8 @@ impl Hidraw {
         let file = options.open(&path)?;
         Ok(Self {
             file,
+            pacing: Pacing::new(path.clone()),
             path,
-            pacing: Pacing::new(),
         })
     }
 
@@ -442,15 +443,19 @@ impl Hidraw {
 }
 
 struct Pacing {
-    next: Mutex<Instant>,
+    state: Mutex<(Instant, clock::Clock)>,
+    path: PathBuf,
     after_refusal: Duration,
+    wait_limit: Duration,
 }
 
 impl Pacing {
-    fn new() -> Self {
+    fn new(path: PathBuf) -> Self {
         Self {
-            next: Mutex::new(Instant::now()),
+            state: Mutex::new((Instant::now(), clock::Clock::default())),
+            path,
             after_refusal: CONTROL_SPACING,
+            wait_limit: clock::WAIT_LIMIT,
         }
     }
 
@@ -459,13 +464,16 @@ impl Pacing {
         retry: fn(&io::Error) -> bool,
         mut operation: impl FnMut() -> io::Result<T>,
     ) -> io::Result<T> {
-        let mut next = self.next.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let (next, clock) = &mut *state;
         let mut tried = false;
         loop {
             if let Some(wait) = next.checked_duration_since(Instant::now()) {
                 thread::sleep(wait);
             }
+            clock.begin(&self.path, self.wait_limit)?;
             let result = operation();
+            clock.end();
             let pause = if result.is_ok() {
                 CONTROL_SPACING
             } else {
@@ -523,24 +531,28 @@ mod tests {
 
     #[test]
     fn a_refused_write_is_sent_once_more_and_a_second_refusal_stays_an_error() {
-        let pacing = Pacing::new();
+        let path = plain_file("pacing-refused");
+        let pacing = Pacing::new(path.clone());
         let mut sent = 0;
         let result: io::Result<()> = pacing.run(write_refused, || {
             sent += 1;
             Err(io::Error::from_raw_os_error(libc::EPIPE))
         });
+        fs::remove_file(path).unwrap();
         assert_eq!(sent, 2);
         assert_eq!(result.unwrap_err().raw_os_error(), Some(libc::EPIPE));
     }
 
     #[test]
     fn a_write_that_timed_out_is_not_sent_again() {
-        let pacing = Pacing::new();
+        let path = plain_file("pacing-timed-out");
+        let pacing = Pacing::new(path.clone());
         let mut sent = 0;
         let result: io::Result<()> = pacing.run(write_refused, || {
             sent += 1;
             Err(io::Error::from_raw_os_error(libc::ETIMEDOUT))
         });
+        fs::remove_file(path).unwrap();
         assert_eq!(sent, 1);
         assert!(result.is_err());
     }
@@ -570,11 +582,13 @@ mod tests {
 
     #[test]
     fn reports_go_out_at_least_the_control_spacing_apart() {
-        let pacing = Pacing::new();
+        let path = plain_file("pacing-spacing");
+        let pacing = Pacing::new(path.clone());
         let start = Instant::now();
         for _ in 0..2 {
             pacing.run(write_refused, || Ok(())).unwrap();
         }
+        fs::remove_file(path).unwrap();
         assert!(start.elapsed() >= CONTROL_SPACING);
     }
 

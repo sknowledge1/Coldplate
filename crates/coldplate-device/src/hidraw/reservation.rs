@@ -41,7 +41,7 @@ pub fn held_by(error: &io::Error) -> Option<HeldByColdplate> {
 }
 
 pub(super) fn share(file: &File) -> io::Result<()> {
-    if take(file, libc::F_RDLCK)? {
+    if take(file, libc::F_RDLCK, RESERVED_BYTE)? {
         Ok(())
     } else {
         Err(busy(HeldByColdplate::DirectWrite))
@@ -50,10 +50,10 @@ pub(super) fn share(file: &File) -> io::Result<()> {
 
 pub(super) fn take_alone(file: &File, path: &Path) -> io::Result<()> {
     seen_by_every_installation(file, path)?;
-    if take(file, libc::F_WRLCK)? {
+    if take(file, libc::F_WRLCK, RESERVED_BYTE)? {
         return Ok(());
     }
-    let holder = match lock(file, libc::F_OFD_GETLK, libc::F_WRLCK) {
+    let holder = match lock(file, libc::F_OFD_GETLK, libc::F_WRLCK, RESERVED_BYTE) {
         Ok(found) if found.l_type == libc::F_RDLCK as libc::c_short => HeldByColdplate::Service,
         Ok(found) if found.l_type == libc::F_WRLCK as libc::c_short => HeldByColdplate::DirectWrite,
         _ => HeldByColdplate::Program,
@@ -61,8 +61,8 @@ pub(super) fn take_alone(file: &File, path: &Path) -> io::Result<()> {
     Err(busy(holder))
 }
 
-fn take(file: &File, kind: libc::c_int) -> io::Result<bool> {
-    match lock(file, libc::F_OFD_SETLK, kind) {
+pub(super) fn take(file: &File, kind: libc::c_int, byte: libc::off_t) -> io::Result<bool> {
+    match lock(file, libc::F_OFD_SETLK, kind, byte) {
         Ok(_) => Ok(true),
         Err(error) if matches!(error.raw_os_error(), Some(libc::EAGAIN | libc::EACCES)) => {
             Ok(false)
@@ -71,16 +71,22 @@ fn take(file: &File, kind: libc::c_int) -> io::Result<bool> {
     }
 }
 
-fn lock(file: &File, command: libc::c_int, kind: libc::c_int) -> io::Result<libc::flock> {
+pub(super) fn lock(
+    file: &File,
+    command: libc::c_int,
+    kind: libc::c_int,
+    byte: libc::off_t,
+) -> io::Result<libc::flock> {
     let mut lock = libc::flock {
         l_type: kind as libc::c_short,
         l_whence: libc::SEEK_SET as libc::c_short,
-        l_start: RESERVED_BYTE,
+        l_start: byte,
         l_len: 1,
         l_pid: 0,
     };
     // SAFETY: `lock` is a valid, exclusively borrowed `struct flock`, which
     // is what F_OFD_SETLK and F_OFD_GETLK read and, for GETLK, fill in.
+    // F_UNLCK through F_OFD_SETLK reads it the same way.
     if unsafe { libc::fcntl(file.as_raw_fd(), command, &raw mut lock) } < 0 {
         return Err(io::Error::last_os_error());
     }
