@@ -9001,7 +9001,7 @@ msgid "Output action {0} would suspend the computer, but {1} has not been read s
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Output actions send e-mails and MQTT messages through the accounts set up here. Passwords stay with the service, in a file only you can read; they are never shown again. Coldplate has no account of its own and talks to no online service."
+msgid "Output actions send e-mails and MQTT messages through the accounts set up here. The service saves passwords in a file only you can read and never shows them again. You need no Coldplate account."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/service.rs
