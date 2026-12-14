@@ -25,7 +25,7 @@ use crate::recovery::check_direct_alarm;
 use crate::reports::{
     dump_warning, own_dump, preview_restore, refuse_foreign_bytes, save_file, unknown_bytes,
 };
-use crate::saving::save_checked;
+use crate::saving::save_between;
 use crate::through::{Service, saved_by_service, service, written_by_service};
 use crate::{
     Access, CommandResult, Lifted, STATUS_TIMEOUT, firmware_note, highflow, listen, overrides,
@@ -368,9 +368,13 @@ fn list_differences(differences: &[Difference]) -> String {
     text
 }
 
-fn unchanged(device: &mut Octo, guard: &mut OctoGuard, written: &Settings) -> CommandResult {
+fn same_octo(device: &mut Octo, guard: &mut OctoGuard) -> CommandResult {
     guard.read(device, STATUS_TIMEOUT)?;
-    guard.before_write(device)?;
+    guard.before_write(device)
+}
+
+fn unchanged(device: &mut Octo, guard: &mut OctoGuard, written: &Settings) -> CommandResult {
+    same_octo(device, guard)?;
     if device.read_settings()? != *written {
         // i18n: coldplatectl, when the OCTO no longer holds the settings just written
         return Err(tr("The OCTO settings changed.").into());
@@ -391,7 +395,7 @@ pub(crate) fn finish_write(
         "Written and read back. Saving in {:.1} s.\n",
         SAVE_DELAY.as_secs_f32()
     ));
-    save_checked(
+    save_between(
         SAVE_DELAY,
         told,
         &mut (device, guard),
@@ -399,11 +403,12 @@ pub(crate) fn finish_write(
         |(device, _)| {
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the delayed OCTO save, between two checks of the same OCTO in the same run and the settings just written; finish_write is listed, so each caller is marked"
+                reason = "the delayed OCTO save, after a check of the same OCTO in the same run and the settings just written, and before a check of the OCTO and run; finish_write is listed, so each caller is marked"
             )]
             device.save()?;
             Ok(())
         },
+        |(device, guard)| same_octo(device, guard),
     )
 }
 
