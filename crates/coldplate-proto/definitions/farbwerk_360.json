@@ -1,0 +1,21 @@
+{
+  "model": "farbwerk_360",
+  "name": "farbwerk 360",
+  "product_id": 61456,
+  "tested": [],
+  "reported": [
+    1022,
+    1025
+  ],
+  "status": {
+    "id": 1,
+    "length": 182,
+    "min_length": 90
+  },
+  "settings": {
+    "id": 3,
+    "length": 1666,
+    "checksum": "crc16-usb"
+  },
+  "save": "output-02"
+}

@@ -144,7 +144,7 @@ pub struct Restore {
 }
 
 pub const BACKUP_NAME: &str = "quadro-settings.json";
-const FORMAT: &str = "coldplate-quadro-1";
+use coldplate_proto::quadro::BACKUP_FORMAT as FORMAT;
 
 pub fn read_file(path: &Path) -> Result<Vec<u8>, String> {
     crate::folders::read_backup(path, || tr("Choose a small QUADRO settings file."))
@@ -255,30 +255,6 @@ pub fn changes(before: &Settings, after: &Settings) -> Vec<SettingChange> {
         .collect()
 }
 
-fn output(setting: Setting) -> Option<Fan> {
-    match setting {
-        Setting::Mode(fan)
-        | Setting::Source(fan)
-        | Setting::PowerPreset(fan)
-        | Setting::StartBoost(fan)
-        | Setting::HoldMinimumPower(fan)
-        | Setting::MinimumPower(fan)
-        | Setting::MaximumPower(fan)
-        | Setting::FallbackPower(fan)
-        | Setting::ChartMaximumSpeed(fan)
-        | Setting::TargetTemperature(fan)
-        | Setting::FactorP(fan)
-        | Setting::FactorI(fan)
-        | Setting::FactorD(fan)
-        | Setting::ResetTime(fan)
-        | Setting::Hysteresis(fan)
-        | Setting::StartupTemperature(fan)
-        | Setting::CurveTemperature(fan, _)
-        | Setting::CurvePower(fan, _) => Some(fan),
-        _ => None,
-    }
-}
-
 pub fn changes_animation(before: &Settings, after: &Settings) -> bool {
     LedController::all().any(|led| {
         let record = before.led(led);
@@ -345,7 +321,7 @@ pub fn preview(before: &Settings, changes: &[SettingChange]) -> Result<Preview, 
         }
         settings.set(key, change.value).map_err(|e| e.to_string())?;
         if change.value != before.get(key) {
-            if let Some(fan) = output(key) {
+            if let Some(fan) = key.controller_output() {
                 touched[fan.index()] = true;
             }
             match key {

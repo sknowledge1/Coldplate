@@ -198,6 +198,10 @@ impl Quadro {
     }
 
     pub fn save(&self) -> Result<(), Error> {
+        const _: () = assert!(matches!(
+            coldplate_proto::quadro::SAVE_KIND,
+            coldplate_proto::hid_descriptor::ReportKind::Feature
+        ));
         Ok(self.hid.set_feature_report(&SAVE_REPORT)?)
     }
 

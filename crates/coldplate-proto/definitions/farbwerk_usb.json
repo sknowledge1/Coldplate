@@ -1,0 +1,16 @@
+{
+  "model": "farbwerk_usb",
+  "name": "farbwerk",
+  "product_id": 61450,
+  "tested": [],
+  "reported": [
+    1009
+  ],
+  "status": {
+    "id": 1,
+    "lengths": [
+      139,
+      140
+    ]
+  }
+}

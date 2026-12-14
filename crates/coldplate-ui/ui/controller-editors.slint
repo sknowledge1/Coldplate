@@ -1,0 +1,67 @@
+export struct InputSpec {
+    key: string, unit: string, low: int, high: int,
+    scale: int, decimals: int, step: int,
+}
+
+export global Editors {
+    out property <InputSpec> quadro-min-power: {
+        key: "minimum-power", unit: "%", low: 0, high: 10000,
+        scale: 100, decimals: 2, step: 100,
+    };
+    out property <InputSpec> quadro-max-power: {
+        key: "maximum-power", unit: "%", low: 0, high: 10000,
+        scale: 100, decimals: 2, step: 100,
+    };
+    out property <InputSpec> quadro-fallback: {
+        key: "fallback-power", unit: "%", low: 0, high: 10000,
+        scale: 100, decimals: 2, step: 100,
+    };
+    out property <InputSpec> quadro-power: {
+        key: "power", unit: "%", low: 0, high: 10000,
+        scale: 100, decimals: 2, step: 100,
+    };
+    out property <InputSpec> quadro-p: {
+        key: "factor-p", unit: "", low: 0, high: 65535,
+        scale: 1, decimals: 0, step: 1,
+    };
+    out property <InputSpec> quadro-i: {
+        key: "factor-i", unit: "", low: 0, high: 65535,
+        scale: 1, decimals: 0, step: 1,
+    };
+    out property <InputSpec> quadro-d: {
+        key: "factor-d", unit: "", low: 0, high: 65535,
+        scale: 1, decimals: 0, step: 1,
+    };
+    out property <InputSpec> quadro-reset-time: {
+        key: "reset-time", unit: "s", low: 0, high: 65535,
+        scale: 10, decimals: 1, step: 10,
+    };
+    out property <InputSpec> quadro-hysteresis: {
+        key: "hysteresis", unit: "K", low: 0, high: 65535,
+        scale: 100, decimals: 2, step: 100,
+    };
+    out property <InputSpec> octo-power: {
+        key: "power", unit: "%", low: 0, high: 10000,
+        scale: 100, decimals: 0, step: 100,
+    };
+    out property <InputSpec> octo-p: {
+        key: "factor-p", unit: "", low: 0, high: 30000,
+        scale: 1, decimals: 0, step: 10,
+    };
+    out property <InputSpec> octo-i: {
+        key: "factor-i", unit: "", low: 0, high: 30000,
+        scale: 1, decimals: 0, step: 10,
+    };
+    out property <InputSpec> octo-d: {
+        key: "factor-d", unit: "", low: 0, high: 30000,
+        scale: 1, decimals: 0, step: 100,
+    };
+    out property <InputSpec> octo-reset-time: {
+        key: "reset-time", unit: "s", low: 1, high: 600,
+        scale: 10, decimals: 1, step: 1,
+    };
+    out property <InputSpec> octo-hysteresis: {
+        key: "hysteresis", unit: "K", low: 0, high: 1000,
+        scale: 100, decimals: 1, step: 10,
+    };
+}
