@@ -517,7 +517,8 @@ fn flow_sensor(pulses: i32) -> String {
         text.push_str(", ");
         text.push_str(&fittings);
     }
-    text
+    // i18n: coldplatectl quadro get, where {0} names the sensor, coolant and any fittings that match the stored pulses per litre
+    trf("{0} (OCTO rate, unverified on QUADRO)", &[&text])
 }
 
 fn note_unknown_flow_rate(differences: &[Difference]) -> CommandResult {
