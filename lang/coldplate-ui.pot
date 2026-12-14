@@ -1601,7 +1601,7 @@ msgid "Both preset powers stay the same. Later changes to a preset affect every 
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro/windows.rs
-msgid "Both report checksums match. The backup version, file hash and profile are unverified."
+msgid "Both report checksums match. The backup version and file hash are unverified."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/display.rs
@@ -14970,6 +14970,15 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "The stored correction is outside ±10 %. Enter a value within this range to change it."
+msgstr ""
+
+#. {0} and {1} are raw byte values from the QUADRO settings, not profile numbers
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "The stored profile byte differs: {0} on this QUADRO, {1} in the backup. The backup may come from another profile. Its meaning is unverified."
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "The stored profile byte matches this QUADRO. Its meaning is unverified."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/profiles.rs

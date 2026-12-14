@@ -181,10 +181,12 @@ Read exactly two base64 items under `Data`. Check both IDs, structures and check
 |---|---|
 | `settings` | 961-byte `0x03` report followed by 52 zero bytes |
 | `flash` | 1013-byte `0x08` names report |
+| First byte 0 | Read as the report ID before the checks. A guard: [OCTO exports](octo-protocol.md#backup-files) began with 0 or the ID. No QUADRO export seen |
+| Byte `0x3BD` | Compared with the current settings for equality only. A difference warns of another profile. Meaning unverified |
 
-Show the numeric `DataVersion` if present. Its meaning, the outer `Hash`
-and the backup profile are unverified. Only compare shared settings and the
-address. Count other differing settings bytes. Never apply XML or use it for undo.
+Show the numeric `DataVersion` if present. Its meaning and the outer `Hash`
+are unverified. Only compare shared settings and the address. Count other
+differing settings bytes. Never apply XML or use it for undo.
 
 ## Saving
 
