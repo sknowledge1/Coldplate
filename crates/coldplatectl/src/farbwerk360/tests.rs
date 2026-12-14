@@ -288,6 +288,47 @@ fn the_service_request_reproduces_the_reviewed_change_and_checks_the_undo_copy()
 }
 
 #[test]
+fn a_sensors_restore_from_a_backup_with_a_removed_controller_stays_a_page_edit() {
+    let target = Target {
+        serial: "00000-00004".into(),
+        firmware: 1025,
+        demo: false,
+    };
+    let mut saved = lighting();
+    let offset = "sensor1.offset".parse::<Setting>().unwrap();
+    saved.set(offset, 150).unwrap();
+    let backup = target.open(&target.backup(&saved).unwrap()).unwrap();
+    let current = farbwerk::remove(&lighting(), Controller::new(0).unwrap()).unwrap();
+    assert!(backup.puts_back(&current));
+
+    let after = backup
+        .settings(&current, backup::Page::Sensors)
+        .unwrap()
+        .unwrap();
+    for page in [Some(Page::Sensors), None] {
+        let change = backup_change(&backup, &current, page);
+        assert!(matches!(change, Change::Page));
+        let edit = service_edit(&current, &after, &change).unwrap().unwrap();
+        assert_eq!(
+            edit,
+            farbwerk::edit(&current, &after, None, REVIEW, None).unwrap()
+        );
+        assert_eq!(edit.slot, None);
+        assert_eq!(
+            farbwerk::apply_edit(&current, None, &edit).as_ref(),
+            Ok(&after)
+        );
+    }
+
+    let change = backup_change(&backup, &current, Some(Page::Rgbpx));
+    assert!(matches!(change, Change::Return(_)));
+    let (returned, _) = backup.put_back(&current, REVIEW).unwrap();
+    let edit = service_edit(&current, &returned, &change).unwrap().unwrap();
+    assert_eq!(edit.slot, Some(Slot::Return { led: 1 }));
+    assert_eq!(service_edit(&current, &after, &change), Ok(None));
+}
+
+#[test]
 fn a_set_reaches_the_service_only_as_the_named_reversible_change() {
     use coldplate_ipc::SettingChange;
 

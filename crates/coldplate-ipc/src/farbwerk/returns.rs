@@ -174,6 +174,9 @@ mod tests {
         let mut gap = Settings::from_report(&saved).unwrap();
         gap.remove(led(2)).unwrap();
         assert!(put_back(&gap, &backup).is_err());
+        let same = target().open(&target().backup(&gap).unwrap()).unwrap();
+        assert!(!same.puts_back(&gap));
+        assert_eq!(same.settings(&gap, Page::Rgbpx), Ok(None));
         assert!(put_back(&before, &before).is_err());
         assert!(put_back(&backup, &backup).is_err());
         let mut full = saved;

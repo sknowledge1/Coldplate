@@ -101,9 +101,8 @@ fn unused(current: &Settings, setting: Setting) -> bool {
 
 impl Backup {
     pub fn puts_back(&self, current: &Settings) -> bool {
-        current
-            .placements()
-            .and_then(|routes| Controller::new(routes.len()))
+        super::gapless(current)
+            .and_then(Controller::new)
             .is_some_and(|led| self.settings.in_use(led))
     }
 

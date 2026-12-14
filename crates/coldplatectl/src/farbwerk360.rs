@@ -500,18 +500,7 @@ impl Writer {
         let mut connection = match self {
             Self::Direct(connection) => connection,
             Self::Service(mut service, found, firmware, _) => {
-                let edit = match change {
-                    Change::Set(wanted) => named_edit(before, after, wanted),
-                    Change::Page => Some(farbwerk::edit(before, after, None, REVIEW, None)?),
-                    Change::Controller(slot) => {
-                        Some(farbwerk::edit(before, after, None, REVIEW, Some(slot))?)
-                    }
-                    Change::Return(backup) => {
-                        let (expected, edit) = farbwerk::put_back_edit(before, backup, REVIEW)?;
-                        (expected == *after).then_some(edit)
-                    }
-                };
-                if let Some(edit) = edit {
+                if let Some(edit) = service_edit(before, after, &change)? {
                     prepare_write(&found, before, keep)?;
                     let expected = farbwerk::Snapshot::new(firmware, after, Some(before));
                     return written_through(&mut service, &found.serial, edit, &expected);
@@ -533,6 +522,34 @@ impl Writer {
             print(&format!("{line}\n"))?;
         }
         write_and_save(&mut connection, before, after, save, keep)
+    }
+}
+
+fn service_edit(
+    before: &Settings,
+    after: &Settings,
+    change: &Change<'_>,
+) -> Result<Option<farbwerk::Edit>, String> {
+    Ok(match *change {
+        Change::Set(wanted) => named_edit(before, after, wanted),
+        Change::Page => Some(farbwerk::edit(before, after, None, REVIEW, None)?),
+        Change::Controller(slot) => Some(farbwerk::edit(before, after, None, REVIEW, Some(slot))?),
+        Change::Return(backup) => {
+            let (expected, edit) = farbwerk::put_back_edit(before, backup, REVIEW)?;
+            (expected == *after).then_some(edit)
+        }
+    })
+}
+
+fn backup_change<'a>(
+    backup: &'a backup::Backup,
+    current: &Settings,
+    page: Option<Page>,
+) -> Change<'a> {
+    if matches!(page, Some(Page::Rgbpx)) && backup.puts_back(current) {
+        Change::Return(backup.saved())
+    } else {
+        Change::Page
     }
 }
 
@@ -1073,7 +1090,7 @@ fn restore_backup(
     .filter(|_| save && keep == Keep::Copy);
     let (mut writer, mut current) = Writer::open(serial, apply, since)?;
     let mut backup = writer.target()?.open(report)?;
-    let putting_back = matches!(page, Some(Page::Rgbpx)) && backup.puts_back(&current);
+    let putting_back = matches!(backup_change(&backup, &current, page), Change::Return(_));
     if putting_back && writer.older_than(FARBWERK_360_RETURN_SINCE) {
         drop(writer);
         (writer, current) = Writer::open(serial, apply, None)?;
@@ -1086,11 +1103,7 @@ fn restore_backup(
     let Some(after) = pending else {
         return print("Nothing written.\n");
     };
-    let change = if backup.puts_back(&current) {
-        Change::Return(backup.saved())
-    } else {
-        Change::Page
-    };
+    let change = backup_change(&backup, &current, page);
     writer.write(&current, &after, change, save, keep)
 }
 
