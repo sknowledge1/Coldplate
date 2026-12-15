@@ -1,8 +1,35 @@
-use coldplate_engine::readings::Source;
+use std::sync::LazyLock;
+
+use coldplate_engine::readings::{Source, SpeedInput};
 use coldplate_ipc::SeenDevice;
 use coldplate_ipc::i18n::tr;
 
-use super::AquaeroSettings;
+use super::{AQUAERO_5_SERIAL, AQUAERO_SERIAL, AquaeroSettings};
+
+pub(super) fn selected(followed: Option<&str>) -> &str {
+    followed.unwrap_or(AQUAERO_SERIAL)
+}
+
+pub(super) fn speed(followed: &str, id: &str, rpm: Option<u32>) -> SpeedInput {
+    static SOURCES: LazyLock<[(&str, String); 2]> = LazyLock::new(|| {
+        [AQUAERO_SERIAL, AQUAERO_5_SERIAL]
+            .map(|serial| (serial, Source::aquaero_usb(serial, "aquaero").prefix))
+    });
+    for (serial, prefix) in SOURCES.iter() {
+        if let Some(slot) = id.strip_prefix(prefix) {
+            return SpeedInput::aquaero(serial, slot, rpm, followed == *serial);
+        }
+    }
+    SpeedInput::new(format!("host/{id}"), rpm)
+}
+
+pub(super) fn shared<'a, T>(followed: Option<&str>, first: &'a [T], second: &'a [T]) -> &'a [T] {
+    if selected(followed) == AQUAERO_5_SERIAL {
+        second
+    } else {
+        first
+    }
+}
 
 pub(super) fn mark(devices: &mut [SeenDevice], followed: Option<&str>) {
     let Some(followed) = followed else {

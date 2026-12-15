@@ -8,9 +8,9 @@ mod highflow;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, LazyLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -20,7 +20,7 @@ use coldplate_engine::effects::{Delivery, Doer, Errand, Mail, Message, Note};
 use coldplate_engine::host::{self, HostSensor};
 use coldplate_engine::play::Clock;
 use coldplate_engine::quadro;
-use coldplate_engine::readings::{Source, SpeedInput};
+use coldplate_engine::readings::Source;
 use coldplate_engine::server::host_sensor_infos;
 use coldplate_engine::session::{Port, Session};
 use coldplate_engine::web::{Asking, Web};
@@ -522,8 +522,6 @@ pub struct Device {
 
 const AQUAERO_SERIAL: &str = "00000-00003";
 const AQUAERO_5_SERIAL: &str = "00000-00023";
-static AQUAERO_5_SOURCE: LazyLock<String> =
-    LazyLock::new(|| Source::aquaero_usb(AQUAERO_5_SERIAL, "aquaero").prefix);
 const AQUAERO_STATUS: ReportStatus = ReportStatus {
     structure: coldplate_proto::aquaero::STRUCTURE_VERSION,
     firmware: 2009,
@@ -1364,6 +1362,7 @@ fn host_sensors(
     clock: &[HostSensor],
     controllers: Controllers,
     monitor: coldplate_ipc::Monitor,
+    followed: Option<&str>,
 ) -> Vec<HostSensorInfo> {
     let boards = monitor.boards;
     let quadros = if monitor.quadro {
@@ -1400,12 +1399,20 @@ fn host_sensors(
         unit: Unit::Gigabyte,
         folder: vec![tr("Drives"), "NVMe SSD".into()],
     }])
-    .chain(aquaero.iter().map(|&slot| aquaero::info(slot)))
+    .chain(
+        follow::shared(followed, &aquaero, &second)
+            .iter()
+            .copied()
+            .map(aquaero::info),
+    )
     .chain(aquaero::usb_sensors(
         AQUAERO_SERIAL,
         aquaero.iter().copied(),
     ))
-    .chain(aquaero::usb_sensors(AQUAERO_5_SERIAL, second.into_iter()))
+    .chain(aquaero::usb_sensors(
+        AQUAERO_5_SERIAL,
+        second.iter().copied(),
+    ))
     .chain((0..quadros).flat_map(|index| quadro::sensors(&quadro_serial(index))))
     .chain(
         linux_readings()
@@ -1501,8 +1508,7 @@ fn speed_slots(sensors: &[HostSensorInfo]) -> Vec<(usize, String)> {
             sensor.unit == Unit::Rpm
                 && !sensor.id.ends_with("/max-speed")
                 && !sensor.id.starts_with("leakshield/")
-                && (!sensor.id.starts_with("aquaero-usb/")
-                    || sensor.id.starts_with(AQUAERO_5_SOURCE.as_str()))
+                && !sensor.id.starts_with("aquaero/")
         })
         .map(|(index, sensor)| (index, sensor.id.clone()))
         .collect()
@@ -1929,7 +1935,12 @@ impl Device {
         let clock = host::time_sensors();
         let monitor = config.service.monitor;
         let aquaero = aquaero_state(monitor.aquaero, controllers.aquaero);
-        let sensors = host_sensors(&clock, controllers, monitor);
+        let sensors = host_sensors(
+            &clock,
+            controllers,
+            monitor,
+            config.service.aquaero.as_deref(),
+        );
         let speed_slots = speed_slots(&sensors);
         let mut session = Session::new(
             config,
@@ -1964,7 +1975,9 @@ impl Device {
                 )
                 .expect("the made-up device answers");
         }
-        session.set_seen(other_devices(&aquaero, controllers, monitor));
+        let mut devices = other_devices(&aquaero, controllers, monitor);
+        follow::mark(&mut devices, session.followed_aquaero());
+        session.set_seen(devices);
         if aquaero == State::Reading {
             session.stamp_aquaero(AQUAERO_SERIAL);
         }
@@ -2580,6 +2593,7 @@ impl Device {
             }
         }
         if following && matches!(outcome.reply.as_slice(), [Event::Done]) {
+            outcome.broadcast.extend(self.refresh_hardware(true));
             let seen = self.seen();
             outcome.broadcast.extend(self.session.set_seen(seen));
         }
@@ -2816,14 +2830,27 @@ impl Device {
             }
             controller::on_aquabus(status, &made_up.fans[4..8]);
         }
-        let mut values = aquaero_values(&made_up, linked);
-        values.extend_from_within(..);
-        if let Some(settings) = &mut self.aquaero_5_setup {
+        let first = aquaero_values(&made_up, linked);
+        let second = if let Some(settings) = &mut self.aquaero_5_setup {
             let second = aquaero_readings(AQUAERO_5_STATUS, -self.aquaero_drift, noise);
             settings.set_sources(second.sources());
-            values.extend(aquaero_values(&second, false));
-        }
-        values
+            aquaero_values(&second, false)
+        } else {
+            Vec::new()
+        };
+        let shared = follow::shared(self.session.followed_aquaero(), &first, &second);
+        [shared, &first, &second].concat()
+    }
+
+    fn refresh_hardware(&mut self, reset_aquaero: bool) -> Vec<Event> {
+        let sensors = host_sensors(
+            &self.clock,
+            self.controllers,
+            self.session.monitor(),
+            self.session.followed_aquaero(),
+        );
+        self.speed_slots = speed_slots(&sensors);
+        self.session.replace_hardware(sensors, reset_aquaero)
     }
 
     fn step(&mut self, time: u64, clock: Vec<Option<i64>>) -> Vec<Event> {
@@ -2834,9 +2861,7 @@ impl Device {
             if self.aquaero_state() != State::Reading {
                 self.aquaero_read = None;
             }
-            let sensors = host_sensors(&self.clock, self.controllers, self.session.monitor());
-            self.speed_slots = speed_slots(&sensors);
-            events = self.session.set_hardware(sensors);
+            events = self.refresh_hardware(false);
             events.extend(self.session.set_seen(self.seen()));
         }
         self.cpu =
@@ -2900,6 +2925,7 @@ impl Device {
             host.extend(coldplate_engine::ampinel::values(Some(&demo_ampinel())));
         }
         host.extend(clock);
+        let followed = follow::selected(self.session.followed_aquaero());
         self.session.speed_inputs(
             self.speed_slots
                 .iter()
@@ -2909,13 +2935,7 @@ impl Device {
                         .copied()
                         .flatten()
                         .and_then(|v| u32::try_from(v / 100).ok());
-                    if let Some(slot) = id.strip_prefix("aquaero/") {
-                        SpeedInput::aquaero(AQUAERO_SERIAL, slot, rpm, true)
-                    } else if let Some(slot) = id.strip_prefix(AQUAERO_5_SOURCE.as_str()) {
-                        SpeedInput::aquaero(AQUAERO_5_SERIAL, slot, rpm, false)
-                    } else {
-                        SpeedInput::new(format!("host/{id}"), rpm)
-                    }
+                    follow::speed(followed, id, rpm)
                 })
                 .collect(),
         );
