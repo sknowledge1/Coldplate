@@ -230,21 +230,6 @@ fn pump(config: &Config, device: &Device, names: Option<&Names>, fan: Fan) -> bo
     )
 }
 
-fn changed_output(before: &Settings, after: &Settings, fan: Fan) -> bool {
-    let mut leader = fan;
-    for _ in 0..=Fan::COUNT {
-        if output_differs(before, after, leader) {
-            return true;
-        }
-        match after.mode(leader) {
-            FanMode::Follows(next) => leader = next,
-            FanMode::Unknown(_) => return true,
-            _ => return false,
-        }
-    }
-    true
-}
-
 fn bad_profile() -> Refusal {
     (
         "unsafe-profile",
@@ -390,7 +375,7 @@ impl Session {
                             ));
                         }
                         for fan in Fan::all() {
-                            if changed_output(before, &next, fan) {
+                            if output_differs(before, &next, fan) {
                                 if pump(config, device, None, fan) {
                                     return Err((
                                         "reaches-pump",

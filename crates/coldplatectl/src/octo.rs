@@ -1126,7 +1126,7 @@ mod tests {
 
     use coldplate_ipc::{DeviceInfo, Event, MOST_REQUEST_LINE, read_message, write_message};
     use coldplate_proto::checksum::seal_report;
-    use coldplate_proto::octo::Fan;
+    use coldplate_proto::octo::{Fan, FanMode};
 
     use super::*;
     use crate::OutputClosed;
@@ -1292,6 +1292,28 @@ mod tests {
         let requests = sent(service);
         assert_eq!(requests.len(), 2, "{requests:?}");
         assert!(matches!(&requests[1], Request::SetSettings { changes } if changes.len() == 2));
+    }
+
+    #[test]
+    fn the_speed_alarm_at_the_end_of_a_follower_chain_needs_an_answer() {
+        let [first, middle, last] = [1, 2, 3].map(|n| Fan::from_number(n).unwrap());
+        let mut report = blank_settings();
+        report.set_mode(middle, FanMode::Follows(last)).unwrap();
+        report.set(Setting::SignalOutput, 1).unwrap();
+        report.set(Setting::FanSpeedAlarm(first), 1).unwrap();
+        let wanted = [(Setting::PowerPreset(last), 5000)];
+        for leader in [last, middle] {
+            report.set_mode(first, FanMode::Follows(leader)).unwrap();
+            let fake = service_with(&report, &blank_names(), &[Event::Done]);
+            let mut service = recent(hello_then(fake, coldplate_ipc::PROTOCOL)).unwrap();
+            let result = set_through(&mut service, &wanted, Some(Pumps::default()), false);
+            assert_eq!(sent(service), [Request::Subscribe]);
+            let error = result.unwrap_err().to_string();
+            assert!(
+                error.contains("act on the signal output at once"),
+                "{error}"
+            );
+        }
     }
 
     #[test]

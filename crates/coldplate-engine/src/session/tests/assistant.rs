@@ -282,6 +282,24 @@ fn a_manual_switch_cannot_load_a_profile_that_gives_a_pump_a_remote_value() {
 #[test]
 fn a_remote_profile_cannot_change_a_pump_or_an_alarm_or_keep_the_start_profile() {
     let mut f = remote_fixture();
+    let [watched, middle, leader, relay, drive] =
+        [1, 2, 3, 4, 5].map(|n| Fan::from_number(n).unwrap());
+    for (fan, follows) in [
+        (watched, middle),
+        (middle, leader),
+        (pump(), relay),
+        (relay, drive),
+    ] {
+        f.port
+            .settings
+            .set_mode(fan, FanMode::Follows(follows))
+            .unwrap();
+    }
+    f.port
+        .settings
+        .set(Setting::FanSpeedAlarm(watched), 1)
+        .unwrap();
+    connect_again(&mut f);
     handle(
         &mut f,
         Request::SetName {
@@ -328,11 +346,20 @@ fn a_remote_profile_cannot_change_a_pump_or_an_alarm_or_keep_the_start_profile()
     f.session.reading.0 = Status::parse(&status_with_alarms(1, 1)).ok();
     assert_eq!(load(&mut f)["code"], "not-settled");
     f.session.reading.0 = Status::parse(&status_report()).ok();
-    for setting in [Setting::PowerPreset(pump()), Setting::FanSpeedAlarm(fan)] {
+    let writes = f.port.writes.len();
+    for (setting, reason) in [
+        (Setting::PowerPreset(pump()), "reaches-pump"),
+        (Setting::FanSpeedAlarm(fan), "alarm-change"),
+        (Setting::PowerPreset(leader), "alarm-change"),
+        (Setting::PowerPreset(drive), "reaches-pump"),
+    ] {
         let mut bad = target.clone();
         bad.set(setting, 1).unwrap();
         store(&f, &bad);
-        assert_eq!(load(&mut f)["ok"], false);
+        let refusal = load(&mut f);
+        assert_eq!(refusal["ok"], false);
+        assert_eq!(refusal["code"], reason, "{refusal}");
+        assert_eq!(f.port.writes.len(), writes);
         assert_eq!(f.port.settings, before);
     }
     store(&f, &target);
