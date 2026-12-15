@@ -485,16 +485,20 @@ impl Session {
         settings: Option<&Settings>,
         names: Option<&Names>,
     ) -> Result<(), String> {
-        if !self.has_sources(&self.config) {
+        self.check_remote_settings(&self.config, settings, names)
+    }
+
+    pub(super) fn check_remote_settings(
+        &self,
+        config: &Config,
+        settings: Option<&Settings>,
+        names: Option<&Names>,
+    ) -> Result<(), String> {
+        if !self.has_sources(config) {
             return Ok(());
         }
-        self.checked(
-            &self.config,
-            &mut self.sources(&self.config),
-            settings,
-            names,
-        )
-        .map_err(|(_, message)| message)
+        self.checked(config, &mut self.sources(config), settings, names)
+            .map_err(|(_, message)| message)
     }
 
     fn has_sources(&self, config: &Config) -> bool {

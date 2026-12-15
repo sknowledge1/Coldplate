@@ -9,6 +9,7 @@ use coldplate_proto::octo::{
 
 use super::writes::{Keeping, keep_before};
 use super::{Device, Outcome, Port, Session};
+use crate::config::Config;
 use crate::guard;
 
 struct Candidate {
@@ -92,7 +93,12 @@ impl Session {
         }
     }
 
-    fn prepare(&self, device: &Device, change: Change) -> Result<Candidate, String> {
+    fn prepare(
+        &self,
+        device: &Device,
+        change: Change,
+        config: &Config,
+    ) -> Result<Candidate, String> {
         let retry = change == Change::RetrySave;
         if device.save_held != retry {
             return Err(if retry {
@@ -160,7 +166,7 @@ impl Session {
             Change::RetrySave => {}
         }
         if !retry {
-            self.remote_settings(Some(&settings), Some(&names))?;
+            self.check_remote_settings(config, Some(&settings), Some(&names))?;
         }
         Ok(Candidate {
             settings,
@@ -172,6 +178,7 @@ impl Session {
     pub(super) fn apply_octo(
         &mut self,
         request: Request,
+        selection: Option<&Config>,
         port: &mut dyn Port,
         now: Instant,
     ) -> Outcome {
@@ -223,7 +230,7 @@ impl Session {
             return Outcome::failed(stale());
         };
         let replaces_settings = matches!(change, Change::Import { .. } | Change::Restore { .. });
-        let wanted = match self.prepare(device, change) {
+        let wanted = match self.prepare(device, change, selection.unwrap_or(&self.config)) {
             Ok(wanted) => wanted,
             Err(message) => return Outcome::failed(message),
         };
