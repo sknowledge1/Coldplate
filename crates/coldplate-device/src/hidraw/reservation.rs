@@ -18,13 +18,9 @@ pub enum HeldByColdplate {
 impl std::fmt::Display for HeldByColdplate {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&match self {
-            Self::Program => tr("another Coldplate program is using the device"),
-            // i18n: why a device cannot be written directly; the service reads or changes it
-            Self::Service => tr("the Coldplate service is using the device"),
-            Self::DirectWrite => {
-                // i18n: why the service cannot use a device for now; coldplatectl is the command-line program
-                tr("another program, such as coldplatectl, holds the device for a direct write")
-            }
+            Self::Program => tr("the device was busy"),
+            Self::Service => tr("a shared lock prevented the write"),
+            Self::DirectWrite => tr("an exclusive lock prevented access to the device"),
         })
     }
 }
@@ -63,12 +59,16 @@ fn take_alone_with(
     if take(file, libc::F_WRLCK)? {
         return Ok(());
     }
+    Err(conflict(file))
+}
+
+fn conflict(file: &File) -> io::Error {
     let holder = match lock(file, libc::F_OFD_GETLK, libc::F_WRLCK, RESERVED_BYTE, 1) {
         Ok(found) if found.l_type == libc::F_RDLCK as libc::c_short => HeldByColdplate::Service,
         Ok(found) if found.l_type == libc::F_WRLCK as libc::c_short => HeldByColdplate::DirectWrite,
         _ => HeldByColdplate::Program,
     };
-    Err(busy(holder))
+    busy(holder)
 }
 
 fn take(file: &File, kind: libc::c_int) -> io::Result<bool> {
@@ -137,6 +137,41 @@ fn on_devtmpfs(mountinfo: &str, dev: u64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use crate::hidraw::tests::StandIn;
+
+    #[test]
+    fn an_unrelated_lock_does_not_identify_a_service_or_a_direct_writer() {
+        let path = StandIn::new("unrelated-reservation");
+        let unrelated = File::options().read(true).write(true).open(&*path).unwrap();
+        let writer = File::options().read(true).write(true).open(&*path).unwrap();
+        for kind in [libc::F_RDLCK, libc::F_WRLCK] {
+            lock(&unrelated, libc::F_SETLK, kind, RESERVED_BYTE, 1).unwrap();
+            let error = take_alone(&writer, &path).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::ResourceBusy);
+            let text = error.to_string();
+            assert!(!text.contains("service"), "{text}");
+            assert!(!text.contains("direct write"), "{text}");
+            assert_eq!(take_alone(&writer, &path).unwrap_err().kind(), error.kind());
+        }
+        drop(unrelated);
+        take_alone(&writer, &path).unwrap();
+    }
+
+    #[test]
+    fn release_before_inspection_still_refuses_the_write() {
+        let path = StandIn::new("released-reservation");
+        let reader = File::open(&*path).unwrap();
+        let writer = File::options().read(true).write(true).open(&*path).unwrap();
+        share(&reader).unwrap();
+        assert!(!take(&writer, libc::F_WRLCK).unwrap());
+        drop(reader);
+        let error = conflict(&writer);
+        assert_eq!(error.kind(), io::ErrorKind::ResourceBusy);
+        assert_eq!(held_by(&error), Some(HeldByColdplate::Program));
+        assert!(!error.to_string().contains("Coldplate"));
+        take_alone(&writer, &path).unwrap();
+    }
 
     const MOUNTS: &str = "\
 22 1 0:5 / /dev rw,nosuid shared:2 - devtmpfs devtmpfs rw,size=4096k,mode=755
