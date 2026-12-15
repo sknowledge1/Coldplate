@@ -22,6 +22,67 @@ pub(crate) struct Service<R, W> {
     pub(crate) writer: W,
 }
 
+pub(crate) trait ReplyReader: BufRead {
+    fn set_remaining(&self, remaining: Duration) -> io::Result<()>;
+}
+
+impl ReplyReader for BufReader<UnixStream> {
+    fn set_remaining(&self, remaining: Duration) -> io::Result<()> {
+        if self.buffer().is_empty() {
+            self.get_ref().set_read_timeout(Some(remaining))?;
+        }
+        Ok(())
+    }
+}
+
+struct Reply<'a, R> {
+    reader: &'a mut R,
+    until: Instant,
+}
+
+impl<R: ReplyReader> io::Read for Reply<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        let n = io::Read::read(&mut self.fill_buf()?, buf)?;
+        self.consume(n);
+        Ok(n)
+    }
+}
+
+impl<R: ReplyReader> BufRead for Reply<'_, R> {
+    fn fill_buf(&mut self) -> io::Result<&[u8]> {
+        let remaining = self.until.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        self.reader.set_remaining(remaining)?;
+        let bytes = self.reader.fill_buf()?;
+        if Instant::now() >= self.until {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        Ok(bytes)
+    }
+
+    fn consume(&mut self, amt: usize) {
+        self.reader.consume(amt);
+    }
+}
+
+impl<R: ReplyReader, W: io::Write> Service<R, W> {
+    pub(crate) fn next_reply(&mut self, until: Instant) -> Result<Event, Box<dyn Error>> {
+        Service {
+            reader: Reply {
+                reader: &mut self.reader,
+                until,
+            },
+            writer: &mut self.writer,
+        }
+        .next(until)
+    }
+}
+
 pub(crate) fn service() -> io::Result<Option<Service<BufReader<UnixStream>, UnixStream>>> {
     let Some(stream) = coldplate_ipc::connect() else {
         return Ok(None);
