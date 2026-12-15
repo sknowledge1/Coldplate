@@ -180,7 +180,10 @@ impl Session {
         };
         let change = match request {
             Request::ApplyOcto { review, change } => {
-                if review.device != device.info {
+                if review.device != device.info
+                    || (change == Change::RetrySave
+                        && self.restart_pending.is_some_and(|held| !held.settled()))
+                {
                     return Outcome::failed(stale());
                 }
                 let current = port
@@ -325,6 +328,9 @@ impl Session {
             return Outcome::failed(stale());
         };
         if rename {
+            if !write && let Err(error) = device.save_marker.stage() {
+                return Outcome::failed(error);
+            }
             #[expect(
                 clippy::disallowed_methods,
                 reason = "names that differ from the OCTO's are written"
@@ -334,16 +340,20 @@ impl Session {
             }
             device.names = wanted.names;
         }
-        if rename && let Some(owed) = device.owed_settings().cloned() {
-            match port.read_settings() {
-                Ok(found) if found == owed => {}
+        if rename {
+            let expected = device.owed_settings().unwrap_or(&device.settings);
+            match port
+                .read_settings()
+                .and_then(|settings| Ok((settings, port.read_names()?)))
+            {
+                Ok((settings, names)) if settings == *expected && names == device.names => {}
                 Ok(found) => {
-                    let names = device.names.clone();
-                    let mut broadcast = self.hold_changed_save((found, names.clone()), names);
+                    let wrote = device.names.clone();
+                    let mut broadcast = self.hold_changed_save(found, wrote);
                     broadcast.extend(self.mark_named_pumps());
                     // i18n: the answer to a rename; the text after it says what to do
                     let written = tr(
-                        "The names were written, but the OCTO's settings changed since Coldplate wrote them, so Coldplate did not save.",
+                        "The names were written, but the OCTO’s settings or names changed before the save. Coldplate did not save.",
                     );
                     return Outcome {
                         broadcast,
@@ -356,6 +366,11 @@ impl Session {
         let Some(device) = self.device.as_mut() else {
             return Outcome::failed(stale());
         };
+        if wanted.retry
+            && let Err(error) = device.save_marker.stage()
+        {
+            return Outcome::failed(error);
+        }
         if rename || wanted.retry {
             #[expect(
                 clippy::disallowed_methods,
@@ -368,11 +383,15 @@ impl Session {
             if device.save_at.take().is_some() {
                 device.saved = device.written.back().map(|checksum| (now, *checksum));
             }
+            device.save_marker.clear(&self.events);
             device.save_held = false;
             device.held_by_change = None;
             self.held_saves.remove(&device.info.serial);
         }
         let mut events = reports(device);
+        if wanted.retry {
+            self.cancel_device_profile();
+        }
         if rename {
             events.extend(self.mark_named_pumps());
         }
@@ -426,6 +445,9 @@ impl Session {
             };
             format!("{result} {} {error}", Self::save_held_message())
         } else {
+            if device.save_at.is_none() {
+                device.save_marker.clear(&self.events);
+            }
             // i18n: {0} is the error while writing to the device
             trf(
                 "The OCTO still holds the previous settings and names. {0}",

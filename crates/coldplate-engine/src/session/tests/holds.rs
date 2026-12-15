@@ -175,10 +175,12 @@ fn after_an_uncertain_rename_and_a_restart_the_next_change_is_written_and_saved_
 }
 
 #[test]
-fn a_rename_with_no_save_owed_saves_at_once_without_a_read() {
+fn a_rename_with_no_save_owed_checks_the_reports_and_saves_at_once() {
     let mut f = fixture();
     f.port.log.clear();
+    f.port.looked.clear();
     assert_eq!(rename(&mut f).reply, [Event::Done]);
+    assert_eq!(f.port.looked, ["read names"]);
     assert_eq!(f.port.log, ["write names", "save"]);
 }
 

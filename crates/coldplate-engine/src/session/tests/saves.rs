@@ -1,5 +1,7 @@
 use super::*;
 
+mod interruption;
+
 #[test]
 fn a_setting_change_is_written_and_saved_once_things_are_quiet() {
     let mut f = fixture();

@@ -717,6 +717,8 @@ fn a_separate_service_cannot_take_over_recovery_or_a_parked_save() {
     assert!(f.session.can_open_separately(&serial).is_err());
     f.session.held_saves.clear();
     f.session.parked_saves.clear();
+    assert!(f.session.can_open_separately(&serial).is_err());
+    super::super::saves::Marker::new(&f.session.folders, &serial).clear(&f.session.events);
     f.session.can_open_separately(&serial).unwrap();
     let folders = f.session.instance_folders(&serial).unwrap();
     assert!(!f.session.separate_recovery(&serial));
@@ -724,6 +726,11 @@ fn a_separate_service_cannot_take_over_recovery_or_a_parked_save() {
     std::fs::write(folders.root.join("enabled"), "").unwrap();
     assert!(f.session.separate_recovery(&serial));
     std::fs::remove_file(folders.root.join("enabled")).unwrap();
+    assert!(!f.session.separate_recovery(&serial));
+    let pending = super::super::saves::Marker::new(&folders, &serial);
+    pending.stage().unwrap();
+    assert!(f.session.separate_recovery(&serial));
+    pending.clear(&f.session.events);
     assert!(!f.session.separate_recovery(&serial));
 }
 

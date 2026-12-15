@@ -182,8 +182,13 @@ versions take no reservation.
 - `apply-octo` compares the reviewed device and both fresh reports.
   A stale review fails. Write changed settings first, then merge changed names
   once, preserving slot 25 and unknown bytes. Read back each write.
-  An uncertain transfer triggers fresh reads. A hold follows the serial
-  across reconnects for this service run. **Retry Save** sends only the save.
+  Reread uncertain transfers. **Retry Save** saves the reviewed reports
+  and cancels a waiting profile for this OCTO. Recheck USB identity at each save.
+- Sync an empty file per serial before changing settings or names.
+  Temporary alarms have separate recovery. After a service restart,
+  require review even if interrupted before writing or after saving.
+  A second instance cannot take over. Clear the file on save, confirmed
+  device restart or cancellation of a parked save.
 - [Before each OCTO write](../crates/coldplate-engine/src/session/writes.rs)
   of settings or names, the service keeps its view of the old report under
   `before-write`, as the CLI does. This holds from protocol 62. That view can be about 5 s
@@ -199,19 +204,15 @@ versions take no reservation.
   the last settings edit, sooner on sleep or stop. Wait while a restart or
   other settings are still being confirmed. Read both reports first.
   If either differs from what was written, hold the save and log why.
-  A restart drops an owed save and releases a held one: the OCTO runs what
-  it had saved. A save held because the OCTO changed lets through the
-  answer that puts a profile back. Its checked save follows only while the
-  OCTO keeps the names Coldplate wrote; otherwise the save stays held and
-  the log says so. If that write fails, both reports are read again and the
-  save is held as after a failed transfer. Such a hold refuses the put-back.
-  Keeping the settings leaves **Retry Save**. A parked save dropped at a
-  reconnect is logged, and so is a save skipped at sleep or stop while a
-  restart is unconfirmed.
-  The 5-second refresh waits while a save is owed. Names trigger a save at
-  the next control interval, including pending settings. With a save owed,
-  the settings are read first, and a change holds both. Only settings have
-  a status checksum. A missing match after five seconds warns without retry.
+  An OCTO restart clears both timed and held saves.
+  A hold caused by changed reports lets the user put a profile back.
+  Save only if the names still match. Otherwise keep the hold and log why.
+  A failed transfer triggers a reread and blocks putting the profile back.
+  Keeping the settings leaves **Retry Save**. Log a parked save dropped on
+  reconnect or a save skipped at sleep or stop during a suspected restart.
+  The 5-second refresh waits for pending saves. A rename saves pending
+  settings too, after checking both reports. Only settings have a status
+  checksum. Warn after five seconds without a match. Do not retry.
 
 ### Other controllers
 

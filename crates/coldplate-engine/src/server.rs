@@ -691,7 +691,7 @@ impl Port for OctoPort {
         reason = "the service's one way to have the OCTO keep what was written"
     )]
     fn save(&mut self) -> Result<(), DeviceError> {
-        self.check()?;
+        self.query()?;
         self.octo.save()
     }
 
@@ -2059,7 +2059,7 @@ impl Service {
                 }
                 let choosing = if let Request::RememberOcto { serial, reset, .. } = &request {
                     if self.instances.running(serial) || self.session.separate_recovery(serial) {
-                        self.hub.reply(client, &[Event::Failed { message: tr("Finish any alarm recovery and stop the separate service for this OCTO before switching to it.") }]);
+                        self.hub.reply(client, &[Event::Failed { message: tr("Finish any pending save or alarm recovery and stop the separate service for this OCTO before switching to it.") }]);
                         return;
                     }
                     if self.port.is_some() && reset.is_none() {

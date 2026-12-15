@@ -1,3 +1,8 @@
+use std::collections::HashSet;
+use std::fs::{self, File};
+use std::io;
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use coldplate_device::octo::{Error as DeviceError, SAVE_DELAY};
@@ -5,12 +10,76 @@ use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Event, hex};
 use coldplate_proto::octo::{Names, Settings};
 
-use std::collections::HashSet;
-
-use super::{Device, Port, Session};
+use super::{Device, EventLog, Folders, Port, Session};
 use crate::guard;
 
 const SAVE_SHOWN_WITHIN: Duration = Duration::from_secs(5);
+
+pub(super) struct Marker(PathBuf);
+
+impl Marker {
+    pub(super) fn new(folders: &Folders, serial: &str) -> Self {
+        let key = hex::encode(serial.as_bytes());
+        Self(folders.state.with_file_name(format!("octo-{key}.pending")))
+    }
+
+    pub(super) fn pending(&self) -> bool {
+        !matches!(self.0.symlink_metadata(), Err(error) if error.kind() == io::ErrorKind::NotFound)
+    }
+
+    fn validate(&self) -> io::Result<()> {
+        let entry = self.0.symlink_metadata()?;
+        if entry.is_file() && entry.len() == 0 {
+            Ok(())
+        } else {
+            Err(io::ErrorKind::AlreadyExists.into())
+        }
+    }
+
+    fn create(&self) -> io::Result<()> {
+        let folder = self.0.parent().ok_or(io::ErrorKind::InvalidInput)?;
+        fs::create_dir_all(folder)?;
+        match File::options()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&self.0)
+        {
+            Ok(file) => file.sync_all()?,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => self.validate()?,
+            Err(error) => return Err(error),
+        }
+        File::open(folder)?.sync_all()
+    }
+
+    pub(super) fn stage(&self) -> Result<(), String> {
+        self.create().map_err(|error| {
+            // i18n: {0} explains why a file could not be created before an OCTO change
+            trf(
+                "Coldplate could not record the pending OCTO save. Nothing was written. {0}",
+                &[&error],
+            )
+        })
+    }
+
+    pub(super) fn clear(&self, events: &EventLog) {
+        let removed = self.validate().and_then(|()| {
+            fs::remove_file(&self.0)?;
+            let folder = self.0.parent().ok_or(io::ErrorKind::InvalidInput)?;
+            File::open(folder)?.sync_all()
+        });
+        if let Err(error) = removed
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            // i18n: {0} explains why a file could not be removed after an OCTO save or restart
+            let line = trf(
+                "Coldplate could not clear the pending OCTO save. Check the settings and names if Retry Save appears again. {0}",
+                &[&error],
+            );
+            events.note_as(coldplate_ipc::Category::Warning.name(), &line);
+        }
+    }
+}
 
 #[derive(Clone)]
 pub(super) struct Due {
@@ -88,6 +157,7 @@ impl Session {
             device.save_at = Some(owed.due);
             return;
         }
+        device.save_marker.clear(&self.events);
         // i18n: a line of the event log
         let line = tr(
             "The OCTO came back with other settings or names than it had when Coldplate lost it, so Coldplate did not save its last change. Check its settings and names.",
@@ -122,6 +192,7 @@ impl Session {
             )]
             port.save()?;
             device.save_at = None;
+            device.save_marker.clear(&self.events);
             device.saved = device.written.back().map(|checksum| (now, *checksum));
         }
         Ok(Vec::new())
@@ -164,6 +235,7 @@ impl Session {
             )]
             port.save()?;
             device.save_at = None;
+            device.save_marker.clear(&self.events);
         }
         Ok(events)
     }

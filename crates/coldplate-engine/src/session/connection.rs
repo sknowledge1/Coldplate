@@ -130,7 +130,18 @@ impl Session {
         self.not_taken_noted = false;
         self.screen = screen::Screen::default();
         self.sound = sound::Sound::default();
+        let save_marker = super::saves::Marker::new(&self.folders, &info.serial);
+        if !self.parked_saves.contains_key(&info.serial)
+            && save_marker.pending()
+            && self.held_saves.insert(info.serial.clone())
+        {
+            self.events.note_as(
+                coldplate_ipc::Category::Warning.name(),
+                &Self::save_held_message(),
+            );
+        }
         self.device = Some(Device {
+            save_marker,
             save_held: self.held_saves.contains(&info.serial),
             info,
             settings,
@@ -319,6 +330,9 @@ impl Session {
                 &[&status.starts],
             ));
             if let Some(device) = self.device.as_mut() {
+                if device.save_held || device.save_at.is_some() {
+                    device.save_marker.clear(&self.events);
+                }
                 if device.save_at.take().is_some() {
                     // i18n: a line of the event log
                     let line = tr(

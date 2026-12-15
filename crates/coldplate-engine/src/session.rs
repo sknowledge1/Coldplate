@@ -104,6 +104,7 @@ struct Device {
     written: VecDeque<u16>,
     told: Option<Vec<PumpFloor>>,
     save_at: Option<saves::Due>,
+    save_marker: saves::Marker,
     save_held: bool,
     held_by_change: Option<Names>,
     kept: PathBuf,

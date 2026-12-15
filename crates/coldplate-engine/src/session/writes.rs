@@ -12,6 +12,7 @@ use crate::profiles::{self, PROFILE_COUNT};
 #[derive(Clone, Copy)]
 pub(super) enum Keeping<'a> {
     Needed,
+    TemporaryAlarm,
     Tried(&'a EventLog),
 }
 
@@ -25,15 +26,17 @@ pub(super) fn keep_before(
     let folder = format!("octo-{:08x}", coldplate_ipc::short_hash(serial.trim()));
     let kept = match keeping {
         Keeping::Tried(_) => profiles::keep_unasked(root, &folder, report, names),
-        Keeping::Needed if names => profiles::keep_names(root, &folder, report),
-        Keeping::Needed => profiles::keep_found(root, &folder, report),
+        Keeping::Needed | Keeping::TemporaryAlarm if names => {
+            profiles::keep_names(root, &folder, report)
+        }
+        Keeping::Needed | Keeping::TemporaryAlarm => profiles::keep_found(root, &folder, report),
     };
     let Err(error) = kept else {
         return Ok(());
     };
     match keeping {
         // i18n: why an OCTO write is refused; {0} says what went wrong
-        Keeping::Needed => Err(trf(
+        Keeping::Needed | Keeping::TemporaryAlarm => Err(trf(
             "Could not keep a copy of what the OCTO holds now. Nothing was written. {0}",
             &[&error],
         )),
@@ -246,6 +249,9 @@ impl Session {
                 false,
                 keeping,
             )?;
+            if !matches!(keeping, Keeping::TemporaryAlarm) {
+                device.save_marker.stage()?;
+            }
             #[expect(
                 clippy::disallowed_methods,
                 reason = "a settings change the session accepted"
