@@ -471,6 +471,15 @@ impl Session {
         reached.check(config, self.device.as_ref(), names, &settings)
     }
 
+    pub(super) fn check_recovery_sources(&self, next: &Settings) -> Result<(), String> {
+        if !self.has_sources(&self.config) {
+            return Ok(());
+        }
+        self.sources(&self.config)
+            .check(&self.config, self.device.as_ref(), None, &[next])
+            .map_err(|(_, message)| message)
+    }
+
     pub(super) fn remote_settings(
         &self,
         settings: Option<&Settings>,

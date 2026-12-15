@@ -386,6 +386,70 @@ fn replace_first_profile(f: &Fixture, settings: &Settings) {
     device.profiles.save(1, settings.as_report()).unwrap();
 }
 
+fn recover_local_preset(f: &mut Fixture, safe: Settings, choice: RestartChoice) {
+    replace_first_profile(f, &safe);
+    sample_report(f, 2, &after_restart());
+    let events = sample_report(f, 3, &later(&after_restart(), 1, None));
+    if choice == RestartChoice::Ask {
+        assert!(f.port.log.is_empty());
+        let notice = notice_in(&events).flatten().unwrap();
+        let answer = handle(
+            f,
+            Request::SwitchProfile {
+                profile: notice.profile,
+                alarm_now: false,
+                put_back: Some(coldplate_ipc::ShownNotice {
+                    serial: octo().serial,
+                    notice,
+                }),
+            },
+        );
+        assert_eq!(answer.reply, [Event::Done]);
+    }
+    assert_eq!(f.port.log, ["write settings"]);
+    assert_eq!(f.port.settings, safe);
+    assert!(f.session.changed_notice().is_none());
+}
+
+#[test]
+fn a_safe_profile_can_replace_a_live_remote_pump_after_restart() {
+    for choice in [RestartChoice::PutBack, RestartChoice::Ask] {
+        let (mut f, safe, remote) = remote_restart(choice, true);
+        f.port.settings = remote;
+        recover_local_preset(&mut f, safe, choice);
+    }
+}
+
+#[test]
+fn a_bad_unrelated_profile_does_not_prevent_safe_recovery() {
+    for choice in [RestartChoice::Ask, RestartChoice::PutBack] {
+        for damaged in [true, false] {
+            let (mut f, safe, remote) = remote_restart(choice, false);
+            let device = f.session.device.as_ref().unwrap();
+            let other: &[u8] = if damaged {
+                b"damaged"
+            } else {
+                remote.as_report()
+            };
+            device.profiles.save(3, other).unwrap();
+            recover_local_preset(&mut f, safe, choice);
+            let status = later(&after_restart(), 2, Some(f.port.settings.checksum()));
+            sample_report(&mut f, 4, &status);
+            assert!(f.session.assistant.problem.is_some());
+            let switch = Request::SwitchProfile {
+                profile: 2,
+                alarm_now: false,
+                put_back: None,
+            };
+            assert!(matches!(
+                handle(&mut f, switch).reply.as_slice(),
+                [Event::Failed { .. }]
+            ));
+            assert_eq!(f.port.log, ["write settings"]);
+        }
+    }
+}
+
 #[test]
 fn automatic_recovery_refuses_a_remote_pump_leader_and_keeps_the_question() {
     let (mut f, safe, remote) = remote_restart(RestartChoice::PutBack, true);

@@ -385,7 +385,7 @@ impl Session {
                     back.extend(self.ask_about(notice, &said, now));
                     return back;
                 }
-                if let Err(message) = self.remote_settings(Some(&stored), None) {
+                if let Err(message) = self.check_recovery_sources(&stored) {
                     self.events.note(&message);
                     back.extend(self.ask_about(notice, &said, now));
                     return back;

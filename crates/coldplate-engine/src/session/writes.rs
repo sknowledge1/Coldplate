@@ -181,7 +181,11 @@ impl Session {
             return Ok(None);
         }
         let next = Self::stored_profile(device, profile)?;
-        self.remote_settings(Some(&next), None)?;
+        if restoring {
+            self.check_recovery_sources(&next)?;
+        } else {
+            self.remote_settings(Some(&next), None)?;
+        }
         Ok(Some(next))
     }
 
