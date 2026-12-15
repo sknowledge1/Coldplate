@@ -38,6 +38,10 @@ impl Device {
         self.save_at.as_ref().map(|due| &due.settings)
     }
 
+    pub(super) fn owed_names(&self) -> Option<&Names> {
+        self.save_at.as_ref().map(|due| &due.names)
+    }
+
     pub(super) fn lift_change_hold(&mut self, held: &mut HashSet<String>) -> Option<Names> {
         if !self.save_held {
             return None;
@@ -189,7 +193,7 @@ impl Session {
         events.push(Event::OctoSaveHeld { held: true });
         // i18n: a line of the event log; the System page is a page of the window
         let line = tr(
-            "The OCTO no longer held the settings and names Coldplate wrote when their save was due, so Coldplate did not save. Check its settings and names, then retry the save on the System page or with coldplatectl retry-save.",
+            "The OCTO's settings or names changed before Coldplate could save them. Check both, then choose Retry Save on the System page or run coldplatectl retry-save.",
         );
         self.events
             .note_as(coldplate_ipc::Category::Warning.name(), &line);

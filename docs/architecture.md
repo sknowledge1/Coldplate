@@ -180,7 +180,9 @@ versions take no reservation.
   Ask again for lower output or immediate signal risks.
   Count a curve without minimum hold as zero at startup.
 - `apply-octo` compares the reviewed device and both fresh reports.
-  A stale review fails. Write changed settings first, then merge changed names
+  A stale review fails. If either report changed on the OCTO, show both
+  reports and hold any pending save for **Retry Save**.
+  Write changed settings first, then merge changed names
   once, preserving slot 25 and unknown bytes. Read back each write.
   An uncertain transfer triggers fresh reads. A hold follows the serial
   across reconnects for this service run. **Retry Save** sends only the save.
