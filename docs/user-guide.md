@@ -137,6 +137,8 @@ Choose **Help → Create Device Report** to [review all devices](../collect_devi
   power preset the input offset also changes the output. Reset offsets
   to 0 and scales to 1 to remove their effect.
 - On **Sensors**, assign a computer temperature to a software sensor.
+  If the OCTO cannot save the name, the source stays unchanged.
+  Check the name and any pending save before choosing the source again.
   Select that sensor on Fans. To map another unit, use a
   [virtual sensor](automation-behaviour.md#choosing-a-fallback-value)
   with a Table and a °C output.

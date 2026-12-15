@@ -1075,7 +1075,7 @@ impl Session {
             return Outcome::failed(tr("No device is connected."));
         };
         if matches!(request, Request::ApplyOcto { .. } | Request::SetName { .. }) {
-            let mut outcome = self.apply_octo(request, port, now);
+            let mut outcome = self.apply_octo(request, None, port, now);
             outcome.broadcast.splice(..0, back);
             return outcome;
         }
@@ -1217,36 +1217,55 @@ impl Session {
                 let slot = NameSlot::SoftwareSensor(sensor);
                 (device.names.get(slot) != name).then(|| (slot.to_string(), name))
             });
-        if rename.is_some()
-            && let Some(device) = self.device.as_ref()
-            && let Err(message) = super::writes::keep_before(
-                &device.kept,
-                &device.info.serial,
-                device.names.as_report(),
-                true,
-                Keeping::Needed,
-            )
-        {
-            return Outcome::failed(message);
-        }
-
-        self.remember_software_units(now);
-        let mut changed = self.config.clone();
-        if source.is_none() {
-            changed.software_scaling[sensor.index()] = SensorScaling::NONE;
-        }
-        changed.software_sensors[sensor.index()] = source;
-        if let Err(message) = self.commit(changed) {
-            return Outcome::failed(message);
-        }
-        self.remember_software_units(now);
-        let broadcast = vec![self.software_sensors_event()];
-
+        let selection = |session: &Self| {
+            let mut changed = session.config.clone();
+            if source.is_none() {
+                changed.software_scaling[sensor.index()] = SensorScaling::NONE;
+            }
+            changed.software_sensors[sensor.index()] = source.clone();
+            changed
+        };
+        let renamed = rename.is_some();
+        let mut broadcast = Vec::new();
         if let (Some((slot, name)), Some(port)) = (rename, port) {
-            let mut outcome = self.apply_octo(Request::SetName { slot, name }, port, now);
-            outcome.broadcast.splice(..0, broadcast);
-            return outcome;
+            let mut proposed = selection(self);
+            if let Err(message) = self
+                .check_change(&mut proposed)
+                .and_then(|()| self.save_config(&self.config))
+            {
+                return Outcome::failed(message);
+            }
+            let mut outcome =
+                self.apply_octo(Request::SetName { slot, name }, Some(&proposed), port, now);
+            if let [Event::Failed { message }] = outcome.reply.as_mut_slice() {
+                // i18n: {0} explains why the OCTO name could not be saved
+                *message = trf(
+                    "The source is unchanged. Check the name before choosing the source again. {0}",
+                    &[message],
+                );
+                return outcome;
+            }
+            broadcast = outcome.broadcast;
         }
+
+        self.remember_software_units(now);
+        if let Err(message) = self.commit(selection(self)) {
+            let message = if renamed {
+                // i18n: {0} explains why the computer could not save the source
+                trf(
+                    "The OCTO saved the name. The source is unchanged. {0}",
+                    &[&message],
+                )
+            } else {
+                message
+            };
+            return Outcome {
+                broadcast,
+                ..Outcome::failed(message)
+            };
+        }
+        self.remember_software_units(now);
+        broadcast.insert(0, self.software_sensors_event());
         Outcome::done(broadcast)
     }
 }

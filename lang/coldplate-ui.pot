@@ -13660,6 +13660,11 @@ msgid_plural "The OCTO restarted and came up with other settings than profile {0
 msgstr[0] ""
 msgstr[1] ""
 
+#. {0} explains why the computer could not save the source
+#: crates/coldplate-engine/src/session/requests.rs
+msgid "The OCTO saved the name. The source is unchanged. {0}"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/octo_memory.rs
 msgid "The OCTO selection or connection changed. Nothing was chosen. Check the Service page and choose again."
 msgstr ""
@@ -15293,6 +15298,11 @@ msgstr ""
 #. shown while the source of this output's controller, or of the fan it follows, has no value; {0} is the fallback power in whole percent
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "The source has no value: this output gets its fallback power, {0} %."
+msgstr ""
+
+#. {0} explains why the OCTO name could not be saved
+#: crates/coldplate-engine/src/session/requests.rs
+msgid "The source is unchanged. Check the name before choosing the source again. {0}"
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph/kind.rs
