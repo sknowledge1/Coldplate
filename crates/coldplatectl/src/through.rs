@@ -105,24 +105,12 @@ impl<R: BufRead, W: io::Write> Service<R, W> {
 
     pub(crate) fn protocol(&mut self) -> Result<u32, Box<dyn Error>> {
         self.held(|event| match event {
-            Event::Hello { protocol, .. } => Some(protocol),
+            Event::Hello { protocol, .. } => Some(Ok(protocol)),
+            Event::Device { .. } | Event::Settings { .. } | Event::Names { .. } => Some(Err(
+                "The service sent OCTO data before its protocol version.".into(),
+            )),
             _ => None,
-        })
-    }
-
-    pub(crate) fn pump_marks(&mut self) -> Result<Vec<Option<bool>>, Box<dyn Error>> {
-        self.held(|event| match event {
-            Event::PumpMarks { marks } => Some(marks),
-            _ => None,
-        })
-    }
-
-    pub(crate) fn settings(&mut self) -> Result<Settings, Box<dyn Error>> {
-        let report = self.held(|event| match event {
-            Event::Settings { report } => hex::decode(&report),
-            _ => None,
-        })?;
-        Ok(Settings::from_report(&report)?)
+        })?
     }
 
     pub(crate) fn status_report(&mut self) -> Result<Vec<u8>, Box<dyn Error>> {
@@ -137,57 +125,79 @@ impl<R: BufRead, W: io::Write> Service<R, W> {
         Ok(Status::parse(&self.status_report()?)?)
     }
 
-    pub(crate) fn device(&mut self) -> Result<(String, Settings, Names), Box<dyn Error>> {
-        let (mut serial, mut settings) = (String::new(), None);
-        let names = self.held(|event| match event {
-            Event::Device {
-                device: Some(device),
-                ..
-            } => {
-                serial = device.serial;
-                None
+    fn next_for_octo(&mut self, until: Instant) -> Result<Event, Box<dyn Error>> {
+        match self.next(until)? {
+            Event::Failed { message } => Err(refusal(&message)),
+            Event::Device { .. }
+            | Event::Hello { .. }
+            | Event::Settings { .. }
+            | Event::Names { .. } => Err("The OCTO changed during the review. Try again.".into()),
+            event => Ok(event),
+        }
+    }
+
+    pub(crate) fn current_pump_marks(&mut self) -> Result<Vec<Option<bool>>, Box<dyn Error>> {
+        let until = Instant::now() + SERVICE_TIMEOUT;
+        loop {
+            match self.next_for_octo(until)? {
+                Event::PumpMarks { marks } => return Ok(marks),
+                Event::History { .. } | Event::Sample(_) => {
+                    return Err("The Coldplate service did not send its pump marks.".into());
+                }
+                _ => {}
             }
-            Event::Settings { report } => {
-                settings = hex::decode(&report);
-                None
+        }
+    }
+
+    pub(crate) fn current_status(&mut self) -> Result<Status, Box<dyn Error>> {
+        let until = Instant::now() + SERVICE_TIMEOUT;
+        loop {
+            let report = match self.next_for_octo(until)? {
+                Event::History { samples } => samples.into_iter().last().and_then(|s| s.report),
+                Event::Sample(sample) => sample.report,
+                _ => None,
+            };
+            if let Some(report) = report {
+                return Ok(Status::parse(
+                    &hex::decode(&report).ok_or("Invalid status from service")?,
+                )?);
             }
-            Event::Names { report } if settings.is_some() && !serial.is_empty() => {
-                hex::decode(&report)
+        }
+    }
+
+    pub(crate) fn current_octo(&mut self) -> Result<(Review, Settings, Names), Box<dyn Error>> {
+        let until = Instant::now() + SERVICE_TIMEOUT;
+        let device = loop {
+            match self.next(until)? {
+                Event::Device { device, .. } => {
+                    break device
+                        .filter(|info| !info.serial.trim().is_empty())
+                        .ok_or("The Coldplate service has no identified OCTO open.")?;
+                }
+                Event::Failed { message } => return Err(refusal(&message)),
+                Event::Hello { .. } | Event::Settings { .. } | Event::Names { .. } => {
+                    return Err("The Coldplate service sent an incomplete OCTO snapshot.".into());
+                }
+                _ => {}
             }
-            _ => None,
-        })?;
-        let settings = Settings::from_report(&settings.unwrap_or_default())?;
-        Ok((serial, settings, Names::from_report(&names)?))
+        };
+        let Event::Settings { report } = self.next(until)? else {
+            return Err("The OCTO changed before its settings arrived. Try again.".into());
+        };
+        let settings =
+            Settings::from_report(&hex::decode(&report).ok_or("Invalid settings from service")?)?;
+        let Event::Names { report } = self.next(until)? else {
+            return Err("The OCTO changed before its names arrived. Try again.".into());
+        };
+        let names = Names::from_report(&hex::decode(&report).ok_or("Invalid names from service")?)?;
+        Ok((Review::new(&device, &settings, &names), settings, names))
     }
 
     pub(crate) fn reviewed(&mut self) -> Result<(Review, Settings, Names), Box<dyn Error>> {
-        let (mut protocol, mut device, mut settings) = (0, None, None);
-        let names = self.held(|event| match event {
-            Event::Hello { protocol: number, .. } => {
-                protocol = number;
-                None
-            }
-            Event::Device { device: Some(info), .. } => {
-                if protocol < coldplate_ipc::OCTO_REVIEW_SINCE {
-                    return Some(Err("This service cannot check the reviewed settings and names together. Update and restart the Coldplate service.".to_string()));
-                }
-                device = Some(info);
-                settings = None;
-                None
-            }
-            Event::Settings { report } => {
-                settings = hex::decode(&report);
-                None
-            }
-            Event::Names { report } if device.is_some() && settings.is_some() => {
-                Some(hex::decode(&report).ok_or_else(|| "Invalid names from service".to_string()))
-            }
-            _ => None,
-        })??;
-        let settings = Settings::from_report(&settings.unwrap_or_default())?;
-        let names = Names::from_report(&names)?;
-        let review = Review::new(&device.ok_or("No OCTO connected")?, &settings, &names);
-        Ok((review, settings, names))
+        if self.protocol()? < coldplate_ipc::OCTO_REVIEW_SINCE {
+            return Err("This service cannot check the reviewed settings and names together. Update and restart the Coldplate service.".into());
+        }
+        self.current_octo()
     }
 
     pub(crate) fn ask(&mut self, request: &Request) -> CommandResult {
@@ -636,6 +646,6 @@ mod tests {
             reader: Cursor::new(answers),
             writer: Vec::new(),
         };
-        assert!(service.device().is_err());
+        assert!(service.current_octo().is_err());
     }
 }
