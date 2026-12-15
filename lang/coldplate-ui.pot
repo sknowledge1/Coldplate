@@ -8903,14 +8903,14 @@ msgstr ""
 msgid "Nothing of it has been logged yet."
 msgstr ""
 
+#. error printed by coldplatectl name; {0} is a fan such as fan7 ("Pump"). Fans is a page of the window; coldplatectl pump-mark stays as it is
+#: crates/coldplatectl/src/octo.rs
+msgid "Nothing renamed. At least one Coldplate settings file identifies {0} as a pump only by its name. Mark it as a pump in each installation first, using the switch on the Fans page or coldplatectl pump-mark."
+msgstr ""
+
 #. error printed by coldplatectl name; {0} says what went wrong
 #: crates/coldplatectl/src/octo.rs
 msgid "Nothing renamed: Coldplate cannot read the pump marks of all its installations, so a rename could take a pump's protection away in one of them. {0}"
-msgstr ""
-
-#. error printed by coldplatectl name; {0} is a fan such as fan7 ("Pump"). Fans is a page of the window; coldplatectl pump-mark stays as it is
-#: crates/coldplatectl/src/octo.rs
-msgid "Nothing renamed: {0} is a pump by its name in another Coldplate installation, and the new name would make it a fan there. Mark it as a pump in that installation first, with the switch on its Fans page or its coldplatectl pump-mark, then try again."
 msgstr ""
 
 #. printed by coldplatectl pump-mark when the fan already has the mark asked for
@@ -13585,6 +13585,11 @@ msgstr ""
 
 #: crates/coldplate-engine/src/server.rs
 msgid "The OCTO identity could not be verified."
+msgstr ""
+
+#. error printed by coldplatectl when a lock prevents direct OCTO access
+#: crates/coldplatectl/src/octo.rs
+msgid "The OCTO is busy. Nothing was written. Wait for any other coldplatectl command to finish. If the Coldplate service is running, try the window."
 msgstr ""
 
 #. {0} is the device profile number
@@ -18720,11 +18725,6 @@ msgstr ""
 #. why a device cannot be written directly; the service reads or changes it
 #: crates/coldplate-device/src/hidraw/reservation.rs
 msgid "the Coldplate service is using the device"
-msgstr ""
-
-#. error printed by coldplatectl before a direct OCTO write
-#: crates/coldplatectl/src/octo.rs
-msgid "the Coldplate service is using the device, so nothing was written. Make the change in the window: it works while the service runs. Stopping the service stops all its readings and feeds"
 msgstr ""
 
 #. error printed by coldplatectl before a direct write; {0} is a switch on the Service page.
