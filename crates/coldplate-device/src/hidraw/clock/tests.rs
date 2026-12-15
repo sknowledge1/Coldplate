@@ -514,10 +514,18 @@ fn a_paused_holder_takes_its_turn_again_before_sending() {
     let other = with_limits(&path, Duration::from_millis(400), Duration::from_secs(3));
     let (other_ended, paused_sent) = thread::scope(|scope| {
         let late = scope.spawn(|| {
-            let _ = paused.set_feature_report_once(&[3, 0], || {
-                thread::sleep(Duration::from_millis(700));
-                Ok(())
-            });
+            let mut checks = 0;
+            let error = paused
+                .set_feature_report_once(&[3, 0], || {
+                    checks += 1;
+                    if checks == 1 {
+                        thread::sleep(Duration::from_millis(700));
+                    }
+                    Ok(())
+                })
+                .unwrap_err();
+            assert_eq!(checks, 2);
+            assert_eq!(error.raw_os_error(), Some(libc::ENOTTY));
             Instant::now()
         });
         thread::sleep(Duration::from_millis(50));
@@ -537,7 +545,7 @@ fn a_paused_holder_takes_its_turn_again_before_sending() {
 }
 
 #[test]
-fn a_holder_that_paused_past_its_check_takes_its_turn_again() {
+fn a_second_pause_during_the_check_refuses_the_transfer() {
     let path = stand_in("paused-briefly");
     let mut device = open(&path);
     device.pacing.limits = Limits {
@@ -545,15 +553,20 @@ fn a_holder_that_paused_past_its_check_takes_its_turn_again() {
         stuck: Duration::from_secs(1),
         pause: Duration::from_millis(300),
     };
-    let mut woke = None;
-    let _ = device.set_feature_report_once(&[3, 0], || {
-        thread::sleep(Duration::from_millis(500));
-        woke = Some(Instant::now());
-        Ok(())
-    });
-    let sent = Instant::now();
-    let woke = woke.unwrap();
-    assert!(sent - woke >= CONTROL_SPACING, "{:?}", sent - woke);
+    let mut checks = 0;
+    let error = device
+        .set_feature_report_once(&[3, 0], || {
+            checks += 1;
+            thread::sleep(Duration::from_millis(500));
+            Ok(())
+        })
+        .unwrap_err();
+    assert_eq!(checks, 2);
+    assert!(sent_nothing(&error));
+    let other = other_program(&path);
+    for gate in gates() {
+        assert!(holder_of(&other, gate).unwrap().is_none());
+    }
 }
 
 #[test]
@@ -724,4 +737,27 @@ fn the_clock_follows_the_open_device_file_not_its_name() {
     let sent = started(&first);
     let next = started(&second);
     assert!(next - sent >= CONTROL_SPACING, "{:?}", next - sent);
+}
+
+#[test]
+fn a_single_attempt_checks_for_cancellation_after_a_second_wait() {
+    let path = stand_in("cancel-on-second-turn");
+    let mut device = open(&path);
+    device.pacing.limits.pause = Duration::from_millis(100);
+    let mut checks = 0;
+    let mut returned = None;
+    let error = device
+        .set_feature_report_once(&[0x0b], || {
+            checks += 1;
+            if let Some(at) = returned {
+                assert!(Instant::now() - at >= CONTROL_SPACING);
+                return Err(io::Error::from_raw_os_error(libc::ECANCELED));
+            }
+            thread::sleep(Duration::from_millis(150));
+            returned = Some(Instant::now());
+            Ok(())
+        })
+        .unwrap_err();
+    assert_eq!(error.raw_os_error(), Some(libc::ECANCELED));
+    assert_eq!(checks, 2);
 }

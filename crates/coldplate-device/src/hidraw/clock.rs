@@ -128,17 +128,18 @@ impl Clock {
         device: RawFd,
         path: &Path,
         limits: Limits,
-    ) -> io::Result<()> {
+    ) -> io::Result<bool> {
         let Self { shared, state } = self;
         let (Shared::On(file), Some((gate, taken))) = (&*shared, state.gate) else {
-            return Ok(());
+            return Ok(false);
         };
         if taken.elapsed() < limits.pause {
-            return Ok(());
+            return Ok(false);
         }
         state.gate = None;
         release(file, gate);
-        self.begin(device, path, limits)
+        self.begin(device, path, limits)?;
+        Ok(true)
     }
 
     pub(super) fn end(&mut self) {

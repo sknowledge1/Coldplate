@@ -15072,6 +15072,10 @@ msgstr ""
 msgid "The service may already have written the page."
 msgstr ""
 
+#: crates/coldplate-device/src/hidraw.rs
+msgid "The service paused twice while checking the change. Nothing was sent. Read the settings again."
+msgstr ""
+
 #. coldplatectl highflow name, when the service refuses the names; {0} is the service's reason
 #: crates/coldplatectl/src/highflow.rs
 msgid "The service refuses these names: {0} Nothing written. The window cannot set them either."

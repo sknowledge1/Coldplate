@@ -94,26 +94,27 @@ socket. Other controllers and subscriptions stay available.
 per handle and across programs. Status and bulk transfers have separate
 timing.
 
-The shared clock is the device file's modification time in devtmpfs.
-Each control report stamps it before and after, holding one of four
-gates, open file description locks named by a random length. A live
-holder marks its end stamp with a lock. The next handle waits until
-210 ms after a marked stamp. After an unmarked stamp under 6.2 s old, it
-waits 210 ms from its own turn. One holder keeping a gate for 6 s is
-stuck and passed over. A request fails unsent when every held gate is
-stuck, no gate is free within 7 s, or the clock fails. The service does
-not count such a refresh as failed.
+Programs share the device file's modification time in devtmpfs. Each
+control report stamps it before and after under one of four gates
+(open file description locks with random lengths). A live holder locks
+its end stamp. Wait until 210 ms after a marked stamp. For unmarked
+stamps under 6.2 s old, wait 210 ms from acquiring the gate.
 
-Stamping needs write access to the device file. Without it, without
-`/proc`, or while stamps are refused, a handle keeps its own 200 ms and
-warns once. Other programs then cannot see its requests. This happens
-while the login session is inactive: logind removes the udev access.
+Skip holders stuck for 6 s. If all stick, no gate opens within 7 s or
+the clock fails, send nothing. Skip those refreshes when counting failures.
+
+After retaking a gate, an aquaero edit rechecks the controller, editing
+role, source and client. Cancellation or another pause prevents transfer.
+
+Without device write access, `/proc` or permission to stamp, handles
+warn once and keep 200 ms independently. Other programs cannot see
+these requests. Logind removes udev access for inactive sessions.
 
 | Operation | Interval or retry |
 |---|---|
 | Feature reads, writes and saves | At least 200 ms apart. Read back after 200 ms, or 500 ms on QUADRO and high flow NEXT. |
 | Refused read | Retry once for EPIPE, EIO or EAGAIN after 200 ms, or 1 s on QUADRO. |
-| Refused feature write | Retry the same report once for EPIPE or EAGAIN after that pause. Never retry a timeout or output write. |
+| Refused feature write | Retry the same report once for EPIPE or EAGAIN after that pause. Never retry a timeout, output write or aquaero edit. |
 
 These delays follow the kernel driver, acm-quadro and rgb-studio.
 See the [device notes](devices/adding-a-device.md) for evidence and limits.
