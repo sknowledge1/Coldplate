@@ -863,24 +863,144 @@ pub(crate) fn feed(
         );
     }
 
-    let skip = force || seconds == 0;
-    let ((mut device, mut guard), pumps) =
-        Pumps::read_holding(|| OctoGuard::open(overrides::OPEN), skip, engine_files)?;
-    check_feed(pumps.as_ref(), guard.target.serial(), &values, || {
-        Ok((device.read_settings()?, device.read_names()?))
-    })?;
-    let (bulk, _) = guard.bulk(&device)?;
-    for second in 1..=seconds + watch_after {
-        let sending = second <= seconds;
-        if sending {
-            guard.before_write(&mut device)?;
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "OCTO software sensor values from feed, sent each second"
-            )]
-            bulk.send_software_sensors(&values)?;
+    run_feed(seconds, watch_after, || {
+        let skip = force || seconds == 0;
+        let ((device, guard), pumps) =
+            Pumps::read_holding(|| OctoGuard::open(overrides::OPEN), skip, engine_files)?;
+        check_feed(pumps.as_ref(), guard.target.serial(), &values, || {
+            Ok((device.read_settings()?, device.read_names()?))
+        })?;
+        let (bulk, _) = guard.bulk(&device)?;
+        Ok(DirectFeed {
+            bulk,
+            device,
+            guard,
+            values,
+            start: Instant::now(),
+        })
+    })
+}
+
+#[cfg(feature = "bench")]
+pub(super) trait FeedPort {
+    fn elapsed(&self) -> Duration;
+    fn prepare(&mut self) -> CommandResult;
+    fn send(&mut self) -> CommandResult;
+    fn observe(&mut self, timeout: Duration) -> Result<(), OctoError>;
+    fn report(&mut self, second: u64, sent: bool) -> CommandResult;
+    fn wait(&mut self, duration: Duration);
+}
+
+#[cfg(feature = "bench")]
+pub(super) fn run_feed<P: FeedPort>(
+    seconds: u32,
+    watch_after: u32,
+    open: impl FnOnce() -> Result<P, Box<dyn Error>>,
+) -> CommandResult {
+    let total = seconds
+        .checked_add(watch_after)
+        .ok_or("the combined feed and watch time is too long")?;
+    if total == 0 {
+        return Err("set --seconds or --watch-after to at least one second".into());
+    }
+    let stop = Duration::from_secs(u64::from(seconds));
+    let end = Duration::from_secs(u64::from(total));
+    let mut port = open()?;
+    let mut supplied = false;
+    let mut last_sample = None;
+    loop {
+        let mut at = port.elapsed();
+        if at < stop {
+            port.prepare()?;
+            at = port.elapsed();
         }
-        let status = guard.read(&mut device, STATUS_TIMEOUT)?;
+        if at >= stop && seconds != 0 && !supplied {
+            return Err("the feed time elapsed before any values could be sent".into());
+        }
+        if at >= end {
+            break;
+        }
+        let sending = at < stop;
+        if sending {
+            port.send()?;
+            supplied = true;
+        }
+        let next = (at + Duration::from_secs(1)).min(if sending { stop } else { end });
+        let remaining = end.saturating_sub(port.elapsed());
+        match port.observe(STATUS_TIMEOUT.min(remaining)) {
+            Ok(()) => last_sample = Some(port.elapsed()),
+            Err(OctoError::NoStatus) if remaining < STATUS_TIMEOUT => {
+                if sending {
+                    return Err(
+                        "no report after the last send in time. Use --watch-after to wait longer"
+                            .into(),
+                    );
+                }
+                port.wait(end.saturating_sub(port.elapsed()));
+                break;
+            }
+            Err(error) => return Err(error.into()),
+        }
+        while port.elapsed() < next {
+            match port.observe(next.saturating_sub(port.elapsed())) {
+                Ok(()) => last_sample = Some(port.elapsed()),
+                Err(OctoError::NoStatus) => {
+                    port.wait(next.saturating_sub(port.elapsed()));
+                    break;
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
+        port.report(at.as_secs() + 1, sending)?;
+    }
+    if watch_after > 0
+        && !last_sample
+            .is_some_and(|sample| sample >= stop && end.saturating_sub(sample) < STATUS_TIMEOUT)
+    {
+        return Err(OctoError::NoStatus.into());
+    }
+    Ok(())
+}
+
+#[cfg(feature = "bench")]
+struct DirectFeed {
+    bulk: OctoBulk,
+    device: Octo,
+    guard: OctoGuard,
+    values: [Option<SoftwareSensorValue>; SoftwareSensor::COUNT],
+    start: Instant,
+}
+
+#[cfg(feature = "bench")]
+impl FeedPort for DirectFeed {
+    fn elapsed(&self) -> Duration {
+        self.start.elapsed()
+    }
+
+    fn prepare(&mut self) -> CommandResult {
+        self.guard.before_write(&mut self.device)
+    }
+
+    fn send(&mut self) -> CommandResult {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "OCTO software sensor values from feed, sent each second"
+        )]
+        self.bulk.send_software_sensors(&self.values)?;
+        Ok(())
+    }
+
+    fn observe(&mut self, timeout: Duration) -> Result<(), OctoError> {
+        self.guard.last = self.guard.read(&mut self.device, timeout)?;
+        Ok(())
+    }
+
+    fn wait(&mut self, duration: Duration) {
+        thread::sleep(duration);
+    }
+
+    fn report(&mut self, second: u64, sending: bool) -> CommandResult {
+        let status = &self.guard.last;
         let seen: Vec<String> = status
             .software_sensors
             .iter()
@@ -897,9 +1017,8 @@ pub(crate) fn feed(
             } else {
                 seen.join(" ")
             }
-        ))?;
+        ))
     }
-    Ok(())
 }
 
 pub(crate) fn dump(dir: &Path) -> CommandResult {
@@ -1014,6 +1133,14 @@ mod tests {
     use crate::pumps::tests::{blank_names, blank_settings, pumps_from};
     use crate::reports::STATUS_FILE;
     use crate::reports::tests::DUMP_SERIAL;
+
+    #[cfg(feature = "bench")]
+    #[test]
+    fn invalid_feed_totals_do_not_open_the_device() {
+        for (seconds, watch) in [(0, 0), (u32::MAX, 1), (1, u32::MAX)] {
+            assert!(run_feed::<DirectFeed>(seconds, watch, || panic!("opened")).is_err());
+        }
+    }
 
     #[test]
     fn a_busy_octo_stays_closed_without_guessing_which_program_holds_it() {
