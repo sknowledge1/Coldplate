@@ -240,7 +240,8 @@ def compare(before, after, marked, old=None, new=None, expected=(), diff=None):
     result = {"issues": [], "regions": []}
     issues = result["issues"]
     with Image.open(before) as first, Image.open(after) as last:
-        if diff and diff.ready() and first.mode == last.mode == "RGB":
+        if (diff and diff.ready() and first.mode == last.mode == "RGB"
+                and "transparency" not in first.info and "transparency" not in last.info):
             first.load()
             last.load()
             a, b = first, last

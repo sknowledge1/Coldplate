@@ -178,6 +178,17 @@ class Screens(Files):
                                  visual.review(self.base, self.new, self.out, pages, backend="cpu"))
             self.assertEqual(admission.call_count, 2)
 
+    def test_rgb_transparency_on_gpu_path(self):
+        import visual
+        first = self.base / "page-dark.png"
+        last = self.new / first.name
+        self.image.save(last, transparency=(5, 0, 0))
+        diff = visual.Diff(acceleration.Session("cpu"))
+        with patch.object(diff, "ready", return_value=True):
+            for before, after in ((first, last), (last, first)):
+                result = visual.compare(before, after, self.root / "marked.png", diff=diff)
+                self.assertEqual(result["regions"], [(0, 0, 24, 24)])
+
     def test_auto_disabled_and_failed_output(self):
         import visual
         self.image.putpixel((60, 40), (255, 0, 0))
