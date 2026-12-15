@@ -2,8 +2,10 @@ use std::any::Any;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 
-use coldplate_device::hidraw::{Found, HeldByColdplate, held_by};
+use coldplate_device::hidraw::{Found, HeldByColdplate, Hidraw, held_by};
 use coldplate_device::octo::Octo;
+
+use crate::usb_readings::{Input, InputReport};
 
 type Job = Box<dyn Any>;
 type Opener = fn(&Path, bool) -> Result<Job, String>;
@@ -14,8 +16,8 @@ fn boxed<T: 'static, E: ToString>(opened: Result<T, E>) -> Result<Job, String> {
         .map_err(|e| e.to_string())
 }
 
-fn high_flow(node: &Path, writing: bool) -> Result<Job, String> {
-    let found = Found {
+fn found(node: &Path) -> Found {
+    Found {
         product_id: 0,
         name: String::new(),
         serial: String::new(),
@@ -23,11 +25,14 @@ fn high_flow(node: &Path, writing: bool) -> Result<Job, String> {
         node: Some(node.to_owned()),
         hid: PathBuf::new(),
         usb_interface: String::new(),
-    };
-    boxed(crate::highflow::open(&found, writing))
+    }
 }
 
-fn jobs() -> [(&'static str, &'static [bool], Opener); 6] {
+fn input<R: InputReport>(node: &Path, _: bool) -> Result<Job, String> {
+    boxed(<Hidraw as Input<R>>::open(&found(node)))
+}
+
+fn jobs() -> [(&'static str, &'static [bool], Opener); 8] {
     [
         ("OCTO port", &[true], |node, _| {
             boxed(crate::server::open_octo(node))
@@ -35,7 +40,19 @@ fn jobs() -> [(&'static str, &'static [bool], Opener); 6] {
         ("QUADRO write", &[true], |node, _| {
             boxed(crate::quadro::write::open(node))
         }),
-        ("high flow NEXT", &[false, true], high_flow),
+        ("high flow NEXT", &[false, true], |node, writing| {
+            boxed(crate::highflow::open(&found(node), writing))
+        }),
+        (
+            "AMPINEL",
+            &[false],
+            input::<coldplate_proto::ampinel::Status>,
+        ),
+        (
+            "farbwerk USB",
+            &[false],
+            input::<coldplate_proto::farbwerk_usb::Status>,
+        ),
         ("farbwerk 360", &[false, true], |node, writing| {
             boxed(crate::farbwerk::open(node, writing))
         }),

@@ -16,19 +16,11 @@ pub(crate) enum Monitoring {
 }
 
 impl Monitoring {
-    fn switch(&self) -> String {
+    fn readings(&self) -> String {
         match self {
-            // i18n: a switch on the Service page; QUADRO is the name of a device
-            Self::Quadro => tr("QUADRO over USB: its own sensors and fans"),
-            Self::Boards => tr("Mainboard and other sensor chips"),
-        }
-    }
-
-    fn stops(&self) -> String {
-        match self {
-            // i18n: what a switch on the Service page also stops; QUADRO is the name of a device
+            // i18n: readings that depend on monitoring; QUADRO is the name of a device
             Self::Quadro => tr("the QUADRO's readings and the values sent to its software sensors"),
-            // i18n: what a switch on the Service page also stops; the names are devices, kept as they are
+            // i18n: readings that depend on monitoring; keep the device names as they are
             Self::Boards => tr(
                 "the mainboard sensors and the readings of the D5 NEXT, LEAKSHIELD, aquastream, poweradjust, ampinel, farbwerk, high flow and farbwerk 360",
             ),
@@ -46,16 +38,14 @@ pub(crate) fn open_refused(node: &Path, error: &io::Error, monitoring: Monitorin
             coldplate_ipc::udev::how_to_install,
         );
     }
-    // i18n: error printed by coldplatectl before a direct write; {0} is a switch on the Service page.
-    // i18n: The window is the Coldplate window
-    let refused = trf(
-        "the Coldplate service is using this device, so nothing was written. The window makes settings changes and restores Coldplate backups while the service runs. For anything else, switch off “{0}” on the Service page, or stop the service, and try again",
-        &[&monitoring.switch()],
+    // i18n: the window is the Coldplate window
+    let refused = tr(
+        "A shared lock blocked the change, so nothing was written. Check which programs are using the device. If the Coldplate service is running, you can change settings and restore Coldplate backups in the window",
     );
-    // i18n: follows the error above; {0} lists the readings the switch also stops
+    // i18n: {0} lists readings that depend on monitoring
     let stops = trf(
-        "The switch also stops {0}, and any feed that uses them. Stopping the service stops all its readings and feeds",
-        &[&monitoring.stops()],
+        "Stopping monitoring can interrupt {0} and any feed that uses them",
+        &[&monitoring.readings()],
     );
     format!("{refused}. {stops}. {}", fallback())
 }
@@ -210,4 +200,30 @@ pub(crate) fn keep_copy(device: &str, key: &str, report: &[u8], names: bool) -> 
         trf("The settings as they were are kept in {0}.", &[&kept])
     };
     print(&format!("{line}\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use coldplate_device::hidraw::Hidraw;
+
+    #[test]
+    fn a_shared_lock_does_not_call_for_stopping_monitoring() {
+        let path = env::temp_dir().join(format!("coldplate-shared-{}", std::process::id()));
+        let file = fs::File::create_new(&path).unwrap();
+        let reader = Hidraw::open_for_service(&path, false).unwrap();
+        let error = Hidraw::open_direct(&path).err().unwrap();
+        drop(reader);
+        drop(file);
+        fs::remove_file(&path).unwrap();
+        for monitoring in [Monitoring::Quadro, Monitoring::Boards] {
+            let message = open_refused(&path, &error, monitoring);
+            assert!(!message.contains("service is using"), "{message}");
+            assert!(!message.contains("stop the service"), "{message}");
+            assert!(!message.contains("switch off"), "{message}");
+            assert!(message.contains("nothing was written"), "{message}");
+            assert!(message.contains("window"), "{message}");
+            assert!(message.contains("fallback"), "{message}");
+        }
+    }
 }
