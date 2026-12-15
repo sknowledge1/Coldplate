@@ -15265,6 +15265,10 @@ msgstr ""
 msgid "The settings in {0} were last used on another computer. Coldplate leaves the device alone until you decide. Use them here if they were made for the devices of this computer. Otherwise quit and move the folder away; Coldplate then starts without settings."
 msgstr ""
 
+#: crates/coldplatectl/src/quadro/write.rs
+msgid "The settings may still be active. No save was sent."
+msgstr ""
+
 #. a line of the event log; {0} is the name of a fan output, {1} numbers of device profiles such as "2, 3, 4"
 #: crates/coldplate-engine/src/session/profiles.rs
 msgid "The settings of {0} were copied into device profiles {1}."

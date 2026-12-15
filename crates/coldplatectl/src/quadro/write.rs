@@ -3,7 +3,7 @@ use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
 use coldplate_device::hidraw;
-use coldplate_device::quadro::{Quadro, SAVE_DELAY};
+use coldplate_device::quadro::{Error as QuadroError, Quadro, SAVE_DELAY};
 use coldplate_i18n::{tr, trf};
 use coldplate_ipc::Request;
 use coldplate_ipc::quadro::{self, AquabusReview};
@@ -183,7 +183,7 @@ fn confirm_restore<D>(
     change: RestoreChange,
     delay: Option<Duration>,
     check: impl Fn(&mut D) -> CommandResult,
-    save: impl FnOnce(&mut D) -> CommandResult,
+    save: impl FnOnce(&mut D) -> Result<(), QuadroError>,
 ) -> CommandResult {
     let Some(wait) = delay else {
         check(device).map_err(|error| {
@@ -202,10 +202,13 @@ fn confirm_restore<D>(
         |device| check(device).map_err(|error| change.context(error)),
         |device| {
             save(device).map_err(|error| {
-                change.failed(
-                    error,
-                    tr("The save request failed. It may have reached the QUADRO."),
-                )
+                let message = match &error {
+                    QuadroError::Io(io) if hidraw::sent_nothing(io) => {
+                        tr("The settings may still be active. No save was sent.")
+                    }
+                    _ => tr("The save request failed. It may have reached the QUADRO."),
+                };
+                change.failed(error.into(), message)
             })
         },
     )
@@ -229,8 +232,7 @@ pub(crate) fn finish_write(
                 clippy::disallowed_methods,
                 reason = "the delayed QUADRO save, between two checks of device, profile and the report just written; finish_write is listed, so each caller is marked"
             )]
-            device.save()?;
-            Ok(())
+            device.save()
         },
     )
 }
@@ -658,10 +660,10 @@ mod tests {
                 (true, 3, &checks[..], "save was sent"),
             ] {
                 let mut calls = Vec::new();
-                let step = |calls: &mut Vec<&str>, step: &'static str| -> CommandResult {
+                let step = |calls: &mut Vec<&str>, step: &'static str| -> std::io::Result<()> {
                     calls.push(step);
                     if calls.len() == fail_at {
-                        return Err("lost reply".into());
+                        return Err(std::io::Error::other("lost reply"));
                     }
                     Ok(())
                 };
@@ -669,8 +671,8 @@ mod tests {
                     &mut calls,
                     change,
                     save.then_some(Duration::ZERO),
-                    |calls| step(calls, "check"),
-                    |calls| step(calls, "save"),
+                    |calls| step(calls, "check").map_err(Into::into),
+                    |calls| step(calls, "save").map_err(Into::into),
                 );
                 assert_eq!(calls, expected);
                 if fail_at == 0 {
@@ -693,6 +695,27 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_refused_turn_keeps_the_settings_write_separate_from_the_unsent_save() {
+        let mut checks = 0;
+        let error = confirm_restore(
+            &mut checks,
+            RestoreChange::Settings,
+            Some(Duration::ZERO),
+            |checks| {
+                *checks += 1;
+                Ok(())
+            },
+            |_| Err(std::io::Error::other(hidraw::Unsent("busy".into())).into()),
+        )
+        .unwrap_err()
+        .to_string();
+        assert_eq!(checks, 1);
+        assert!(error.contains("busy") && error.contains("No save was sent."));
+        assert!(!error.contains("may have reached"));
+        assert_eq!(error.matches("Read the ").count(), 1);
     }
 
     #[test]
