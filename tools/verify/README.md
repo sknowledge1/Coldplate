@@ -37,7 +37,7 @@ The three longest tiers always run fresh. Use `--fresh` for shorter runs.
 
 ## Review the window
 
-Compare approved and candidate folders with Pillow.
+Use Pillow to read approved and candidate folders.
 The optional capture step needs the local desktop harness, Xvfb, xdotool and AT-SPI.
 Use a fresh directory for captures.
 
@@ -59,6 +59,32 @@ for a capture after scrolling. Each target must fit in the frame.
 For a planned text change, supply a `labels` entry with `text`, `box`,
 `measured_width` and `measured_height` in pixels.
 Only matching accessible text inside a large enough rectangle gets an exemption.
+
+Reviews try the GPU. Large reviews start on the CPU during GPU setup.
+Keep the executable name `coldplate` for AT-SPI.
+
+## Restore a build artifact from VRAM
+
+Snapshot one trusted regular file up to 2 GiB.
+Use new paths on a filesystem with hard links.
+
+```sh
+python3 -B tools/verify/vram.py target/debug/coldplate --to "$first/coldplate" --to "$second/coldplate"
+```
+
+Each copy preserves permissions and modification time after SHA-256 verification.
+`--stdin` accepts paths until EOF or 60 idle seconds.
+
+## Choose a processor
+
+Both tools take `--backend auto`, `gpu` or `cpu`.
+GPU mode requires OpenCL, `nvidia-smi` and one idle NVIDIA GPU with 4 GiB free.
+Auto falls back to Pillow or the unchanged source.
+Set `COLDPLATE_GPU=0` to disable acceleration.
+
+```sh
+COLDPLATE_TEST_GPU=1 python3 -B tools/verify/test_verify.py
+```
 
 ## Inspect simulated devices
 
