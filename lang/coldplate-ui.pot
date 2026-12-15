@@ -14749,6 +14749,10 @@ msgstr ""
 msgid "The overview page {0}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/pages.rs
+msgid "The overview pages changed. Select the page you want and import the file again."
+msgstr ""
+
 #: crates/coldplate-ui/src/pages/page_import.rs
 msgid "The page file has nothing on it that Coldplate can show."
 msgstr ""
