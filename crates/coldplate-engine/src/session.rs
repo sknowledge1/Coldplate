@@ -861,7 +861,7 @@ impl Session {
         self.replace_hardware(hardware, false)
     }
 
-    pub(crate) fn replace_hardware(
+    pub fn replace_hardware(
         &mut self,
         hardware: Vec<HostSensorInfo>,
         reset_aquaero: bool,
