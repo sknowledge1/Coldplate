@@ -216,13 +216,13 @@ enum Command {
         #[arg(
             long,
             default_value_t = 10,
-            help = "How long to keep supplying the values"
+            help = "Seconds to supply values, at most once a second. Use 0 to watch only"
         )]
         seconds: u32,
         #[arg(
             long,
             default_value_t = 0,
-            help = "How long to keep watching the device after the last value was sent"
+            help = "Seconds to watch without sending after the feed. The combined duration must be positive"
         )]
         watch_after: u32,
         #[arg(
@@ -895,3 +895,104 @@ struct Lifted {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(all(test, feature = "bench"))]
+mod feed_tests {
+    use coldplate_device::octo::Error as OctoError;
+
+    use super::*;
+    use octo::{FeedPort, run_feed};
+
+    #[derive(Default)]
+    struct Script {
+        now: u64,
+        interval: u64,
+        checks: u64,
+        restart: Option<u64>,
+        sent: Vec<u64>,
+        reports: Vec<(u64, bool)>,
+    }
+
+    impl FeedPort for &mut Script {
+        fn elapsed(&self) -> Duration {
+            Duration::from_millis(self.now)
+        }
+
+        fn prepare(&mut self) -> CommandResult {
+            self.checks += 1;
+            Ok(())
+        }
+
+        fn send(&mut self) -> CommandResult {
+            assert_eq!(self.checks, self.sent.len() as u64 + 1);
+            self.sent.push(self.now);
+            Ok(())
+        }
+
+        fn observe(&mut self, timeout: Duration) -> Result<(), OctoError> {
+            let until = self.now + timeout.as_millis() as u64;
+            let next = (self.now / self.interval + 1) * self.interval;
+            if next > until {
+                self.now = until;
+                return Err(OctoError::NoStatus);
+            }
+            self.now = next;
+            if self.restart == Some(self.now) {
+                return Err(std::io::Error::other("device restarted").into());
+            }
+            Ok(())
+        }
+
+        fn wait(&mut self, duration: Duration) {
+            self.now += duration.as_millis() as u64;
+        }
+
+        fn report(&mut self, second: u64, sent: bool) -> CommandResult {
+            self.reports.push((second, sent));
+            Ok(())
+        }
+    }
+
+    fn replay(s: u32, watch: u32, interval: u64, restart: Option<u64>) -> (Script, CommandResult) {
+        let mut port = Script {
+            interval,
+            restart,
+            ..Script::default()
+        };
+        let result = run_feed(s, watch, || Ok(&mut port));
+        (port, result)
+    }
+
+    #[test]
+    fn reports_do_not_set_the_feed_rate_or_extend_the_watch() {
+        let (fast, result) = replay(4, 2, 250, None);
+        result.unwrap();
+        assert_eq!(fast.now, 6000);
+        assert_eq!(fast.sent, [0, 1000, 2000, 3000]);
+        let expected: Vec<_> = (1..=6).map(|s| (s, s <= 4)).collect();
+        assert_eq!(fast.reports, expected);
+        let (slow, result) = replay(4, 2, 1500, None);
+        result.unwrap();
+        assert_eq!(slow.now, 6000);
+        assert_eq!(slow.sent, [0, 1500, 3000]);
+        assert_eq!(slow.reports, [(1, true), (2, true), (4, true), (5, false)]);
+    }
+
+    #[test]
+    fn watching_is_silent_and_a_timeout_or_restart_stops_the_feed() {
+        let (silent, result) = replay(0, 2, 250, None);
+        result.unwrap();
+        assert_eq!(silent.now, 2000);
+        assert_eq!(silent.checks, 0);
+        assert_eq!(silent.reports, [(1, false), (2, false)]);
+        for (seconds, limit) in [(2, 2000), (8, 3000)] {
+            let (missing, result) = replay(seconds, 0, 4000, None);
+            assert!(result.is_err());
+            assert_eq!(missing.sent, [0]);
+            assert_eq!(missing.now, limit);
+        }
+        let (changed, result) = replay(4, 0, 250, Some(500));
+        assert!(result.is_err());
+        assert_eq!(changed.sent, [0]);
+    }
+}
