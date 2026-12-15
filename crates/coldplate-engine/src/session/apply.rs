@@ -191,12 +191,15 @@ impl Session {
                     Err(error) => return Outcome::failed(error.to_string()),
                 };
                 if device.settings != settings || device.names != names {
-                    device.settings = settings;
-                    device.names = names;
-                    device.save_at = None;
-                    device.saved = None;
-                    device.told = None;
-                    let mut broadcast = reports(device);
+                    let mut broadcast = if let Some(wrote) = device.owed_names().cloned() {
+                        self.hold_changed_save((settings, names), wrote)
+                    } else {
+                        device.settings = settings;
+                        device.names = names;
+                        device.saved = None;
+                        device.told = None;
+                        reports(device)
+                    };
                     broadcast.extend(self.mark_named_pumps());
                     return Outcome {
                         broadcast,

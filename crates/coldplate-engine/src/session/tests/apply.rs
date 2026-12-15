@@ -48,6 +48,11 @@ fn neither_report_is_written_for_a_stale_import_or_a_bad_last_name() {
     f.port.names.set(NameSlot::Flow, "Changed").unwrap();
     let outcome = handle(&mut f, stale);
     assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
+    assert!(
+        outcome
+            .broadcast
+            .contains(&Event::OctoSaveHeld { held: false })
+    );
     assert!(outcome.broadcast.iter().any(
         |e| matches!(e, Event::Names { report } if report == &hex::encode(f.port.names.as_report()))
     ));
@@ -60,6 +65,73 @@ fn neither_report_is_written_for_a_stale_import_or_a_bad_last_name() {
         [Event::Failed { .. }]
     ));
     assert!(f.port.log.is_empty());
+}
+
+#[test]
+fn a_stale_edit_keeps_the_pending_save_for_a_fresh_review() {
+    let original = hex::encode(FakePort::new().settings.as_report());
+    for change in [
+        Change::Import {
+            settings: original.clone(),
+            names: None,
+            lower: true,
+            alarms: Vec::new(),
+        },
+        Change::Restore {
+            settings: original,
+            force: false,
+            alarm_now: false,
+        },
+        Change::Rename {
+            changes: vec![("flow".into(), "Loop".into())],
+        },
+    ] {
+        let mut f = fixture();
+        assert_eq!(handle(&mut f, set("fan8.power", 500)).reply, [Event::Done]);
+        let stale = reviewed(&f, change);
+        let old_retry = reviewed(&f, Change::RetrySave);
+        f.port.names.set(NameSlot::Fan(pump()), "Pump").unwrap();
+        let outcome = handle(&mut f, stale);
+        assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
+        assert!(outcome.broadcast.contains(&Event::Settings {
+            report: hex::encode(f.port.settings.as_report()),
+        }));
+        assert!(outcome.broadcast.contains(&Event::Names {
+            report: hex::encode(f.port.names.as_report()),
+        }));
+        assert_eq!(fan7_mark(&f), Some(true));
+        assert!(
+            outcome
+                .broadcast
+                .contains(&Event::OctoSaveHeld { held: true })
+        );
+        assert!(matches!(
+            handle(&mut f, set("fan8.power", 600)).reply.as_slice(),
+            [Event::Failed { .. }]
+        ));
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+            .unwrap();
+        f.session.save_now(&mut f.port).unwrap();
+        assert!(matches!(
+            handle(&mut f, old_retry).reply.as_slice(),
+            [Event::Failed { .. }]
+        ));
+        assert_eq!(f.port.log, ["write settings"]);
+        let retry = reviewed(&f, Change::RetrySave);
+        let saved = handle(&mut f, retry.clone());
+        assert_eq!(saved.reply, [Event::Done]);
+        assert!(
+            saved
+                .broadcast
+                .contains(&Event::OctoSaveHeld { held: false })
+        );
+        assert!(matches!(
+            handle(&mut f, retry).reply.as_slice(),
+            [Event::Failed { .. }]
+        ));
+        assert_eq!(f.port.log, ["write settings", "save"]);
+    }
 }
 
 #[test]
