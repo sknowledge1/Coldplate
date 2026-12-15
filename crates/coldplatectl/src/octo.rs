@@ -918,7 +918,7 @@ pub(super) fn run_feed<P: FeedPort>(
             return Err("the feed time elapsed before any values could be sent".into());
         }
         if at >= end {
-            return Ok(());
+            break;
         }
         let sending = at < stop;
         if sending {
@@ -936,13 +936,8 @@ pub(super) fn run_feed<P: FeedPort>(
                             .into(),
                     );
                 }
-                if last_sample.is_some_and(|sample| {
-                    sample >= stop && end.saturating_sub(sample) < STATUS_TIMEOUT
-                }) {
-                    port.wait(end.saturating_sub(port.elapsed()));
-                    return Ok(());
-                }
-                return Err(OctoError::NoStatus.into());
+                port.wait(end.saturating_sub(port.elapsed()));
+                break;
             }
             Err(error) => return Err(error.into()),
         }
@@ -958,6 +953,13 @@ pub(super) fn run_feed<P: FeedPort>(
         }
         port.report(at.as_secs() + 1, sending)?;
     }
+    if watch_after > 0
+        && !last_sample
+            .is_some_and(|sample| sample >= stop && end.saturating_sub(sample) < STATUS_TIMEOUT)
+    {
+        return Err(OctoError::NoStatus.into());
+    }
+    Ok(())
 }
 
 #[cfg(feature = "bench")]
