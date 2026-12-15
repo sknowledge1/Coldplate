@@ -189,11 +189,12 @@ versions take no reservation.
 - [Before each OCTO write](../crates/coldplate-engine/src/session/writes.rs)
   of settings or names, the service copies the old report under
   `before-write` (since protocol 62). Its view can be 5 s old,
-  or older during a pending save. An OCTO's `requested` and
-  `automatic` subfolders each keep 20 time-stamped reports per kind.
-  The parent retains direct and earlier copies. Requested writes skip
-  a match with the newest requested copy. Automatic writes skip
-  matches across all three folders. Eight occupied names prevent a copy.
+  or older during a pending save. The file name ends in
+  `-requested.bin` or `-automatic.bin`. Each group keeps 20 time-stamped
+  copies per report. Direct and earlier files stay in place.
+  Requested writes skip a match with the newest requested copy.
+  Automatic writes skip matches in all three groups.
+  Eight occupied file names prevent a copy.
   A failed copy blocks requested writes, including a device profile
   chosen in the window. Automatic writes and
   global profiles, from the window, tray, hotkeys or `coldplatectl profile`,
