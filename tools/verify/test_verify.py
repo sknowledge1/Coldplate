@@ -103,10 +103,6 @@ class Screens(Files):
     def setUp(self):
         super().setUp()
         from PIL import Image
-        if os.getenv("COLDPLATE_TEST_GPU") != "1":
-            disabled = patch.dict(os.environ, COLDPLATE_GPU="0")
-            disabled.start()
-            self.addCleanup(disabled.stop)
         self.base = self.root / "base"
         self.out = self.root / "review"
         self.new = self.root / "new"
@@ -128,18 +124,18 @@ class Screens(Files):
         rows.append(["label", "Waiting for the Coldplate service.", 2, 1, 2, 4])
         self.assertFalse(visual.ready(rows))
         self.image.save(self.new / "page-light.png")
-        self.assertEqual(len(visual.review(self.base, self.new, self.out, ["page"])), 2)
+        self.assertEqual(len(visual.review(self.base, self.new, self.out, ["page"], backend="cpu")), 2)
         with self.assertRaises(ValueError):
-            visual.review(self.base, self.new, self.base, ["page"])
+            visual.review(self.base, self.new, self.base, ["page"], backend="cpu")
 
     def test_pixels(self):
         import visual
-        self.assertFalse(visual.review(self.base, self.new, self.out, ["page"]))
+        self.assertFalse(visual.review(self.base, self.new, self.out, ["page"], backend="cpu"))
         self.image.putpixel((60, 40), (255, 0, 0))
         self.image.save(self.new / "page-dark.png")
-        self.assertEqual(visual.review(self.base, self.new, self.out, ["page"]), ["page-dark"])
+        self.assertEqual(visual.review(self.base, self.new, self.out, ["page"], backend="cpu"), ["page-dark"])
         self.assertTrue((self.out / "page-dark.png").exists())
-        self.assertEqual(len(visual.review(self.base, self.new, self.out, ["page"], True)), 2)
+        self.assertEqual(len(visual.review(self.base, self.new, self.out, ["page"], True, "cpu")), 2)
 
     def test_controls(self):
         import visual
@@ -151,7 +147,7 @@ class Screens(Files):
         for risk in ("overlap", "outside viewport", "alignment", "missing control", "clipped text"):
             self.assertIn(risk, str(result["issues"]))
         (self.base / "page-light.expect.json").write_text(json.dumps({"scroll_to": ["last"]}))
-        self.assertEqual(visual.review(self.base, self.new, self.out, ["page"]), ["page-light"])
+        self.assertEqual(visual.review(self.base, self.new, self.out, ["page"], backend="cpu"), ["page-light"])
 
     def test_label_interior_only(self):
         import visual
@@ -198,7 +194,7 @@ class Screens(Files):
         self.assertEqual(pending, ["page-dark"])
         with patch("PIL.Image.Image.save", side_effect=OSError("write failed")):
             with self.assertRaisesRegex(OSError, "write failed"):
-                visual.review(self.base, self.new, self.out, ["page"])
+                visual.review(self.base, self.new, self.out, ["page"], backend="cpu")
 
     def test_gpu_failure_falls_back(self):
         import visual
