@@ -345,6 +345,106 @@ fn a_remote_profile_cannot_change_a_pump_or_an_alarm_or_keep_the_start_profile()
     assert!(super::copies::logged(&f).contains("before an automatic change"));
 }
 
+fn remote_restart(choice: RestartChoice, follows: bool) -> (Fixture, Settings, Settings) {
+    let mut f = remote_fixture();
+    let mut service = f.session.config.service.clone();
+    service.restart = choice;
+    handle(&mut f, Request::SetService { settings: service });
+    handle(
+        &mut f,
+        Request::SetName {
+            slot: "fan7".into(),
+            name: "Pump".into(),
+        },
+    );
+    assert_eq!(feed(&mut f, 1, "remote/room").reply, [Event::Done]);
+    let mut safe = f.port.settings.clone();
+    safe.set(Setting::PowerPreset(pump()), 4500).unwrap();
+    let mut remote = safe.clone();
+    let source = if follows {
+        let fan = Fan::from_number(3).unwrap();
+        remote.set_mode(pump(), FanMode::Follows(fan)).unwrap();
+        fan
+    } else {
+        pump()
+    };
+    remote.set_mode(source, FanMode::Curve).unwrap();
+    remote
+        .set(Setting::Source(source), SOFTWARE_SOURCE_FIRST)
+        .unwrap();
+    remote.set(Setting::HoldMinimumPower(source), 1).unwrap();
+    remote.set(Setting::MinimumPower(source), 3000).unwrap();
+    remote.set(Setting::MaximumPower(source), 10000).unwrap();
+    remote.set(Setting::FallbackPower(source), 10000).unwrap();
+    sample_report(&mut f, 1, &before_restart());
+    f.port.log.clear();
+    (f, safe, remote)
+}
+
+fn replace_first_profile(f: &Fixture, settings: &Settings) {
+    let device = f.session.device.as_ref().unwrap();
+    device.profiles.save(1, settings.as_report()).unwrap();
+}
+
+#[test]
+fn automatic_recovery_refuses_a_remote_pump_leader_and_keeps_the_question() {
+    let (mut f, safe, remote) = remote_restart(RestartChoice::PutBack, true);
+    replace_first_profile(&f, &remote);
+    let before = f.port.settings.clone();
+    sample_report(&mut f, 2, &after_restart());
+    let events = sample_report(&mut f, 3, &later(&after_restart(), 1, None));
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+    assert_eq!(f.port.settings, before);
+    assert!(notice_in(&events).flatten().is_some());
+    replace_first_profile(&f, &safe);
+    let request = Request::SwitchProfile {
+        profile: 1,
+        alarm_now: false,
+        put_back: None,
+    };
+    assert_eq!(handle(&mut f, request).reply, [Event::Done]);
+    assert_eq!(f.port.settings, safe);
+    assert_eq!(f.port.log, ["write settings"]);
+}
+
+#[test]
+fn requested_recovery_rechecks_a_remote_pump_after_the_question_appears() {
+    let (mut f, safe, remote) = remote_restart(RestartChoice::Ask, false);
+    replace_first_profile(&f, &safe);
+    sample_report(&mut f, 2, &after_restart());
+    let events = sample_report(&mut f, 3, &later(&after_restart(), 1, None));
+    let notice = notice_in(&events).flatten().unwrap();
+    let request = Request::SwitchProfile {
+        profile: notice.profile,
+        alarm_now: false,
+        put_back: Some(coldplate_ipc::ShownNotice {
+            serial: octo().serial,
+            notice: notice.clone(),
+        }),
+    };
+    let before = f.port.settings.clone();
+    replace_first_profile(&f, &remote);
+    let serial = octo().serial;
+    let device = f.session.device.as_mut().unwrap();
+    device.hold_for_change(&mut f.session.held_saves, f.port.names.clone());
+    let refused = handle(&mut f, request.clone());
+    assert!(
+        matches!(refused.reply.as_slice(), [Event::Failed { .. }]),
+        "{:?}",
+        refused.reply
+    );
+    assert!(f.port.log.is_empty());
+    assert_eq!(f.port.settings, before);
+    assert_eq!(f.session.changed_notice(), Some(&notice));
+    assert!(f.session.held_saves.contains(&serial));
+    assert!(f.session.device.as_ref().unwrap().held_by_change.is_some());
+    replace_first_profile(&f, &safe);
+    assert_eq!(handle(&mut f, request).reply, [Event::Done]);
+    assert!(!f.session.held_saves.contains(&serial));
+    assert_eq!(f.port.settings, safe);
+    assert_eq!(f.port.log, ["write settings"]);
+}
+
 #[test]
 fn an_unsafe_link_keeps_an_input_it_sets_from_a_software_sensor_and_a_strip_override() {
     let mut f = fixture();

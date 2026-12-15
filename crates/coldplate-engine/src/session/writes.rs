@@ -2,7 +2,7 @@ use std::path::Path;
 
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Event, Request, hex};
-use coldplate_proto::octo::{AlarmRisk, Setting, Settings, Status, alarms_raised_at_once};
+use coldplate_proto::octo::{AlarmRisk, Setting, Settings};
 
 use super::{Device, Port, Session, WRITTEN_KEPT};
 use crate::effects::{Note, Shown};
@@ -135,13 +135,6 @@ impl Session {
                     .map_err(|error| trf("Cannot save the profile: {0}", &[&error]))?;
                 Ok(vec![Self::profiles_event(device)])
             }
-            Request::SwitchProfile { profile, .. } => {
-                Self::check_profile(profile)?;
-                if device.settings.get(Setting::ActiveProfile) == i32::from(profile) {
-                    return Ok(Self::settings_events(device));
-                }
-                self.checked_write(port, Self::stored_profile(device, profile)?)
-            }
             _ => Err(NOT_FOR_A_DEVICE.to_string()),
         }
     }
@@ -152,27 +145,6 @@ impl Session {
             eprintln!("reading the names before a profile switch failed: {error}");
         }
         Ok(())
-    }
-
-    pub(super) fn load_profile(
-        device: &mut Device,
-        port: &mut dyn Port,
-        profile: u8,
-        keeping: Keeping<'_>,
-    ) -> Result<Vec<Event>, String> {
-        let settings = Self::stored_profile(device, profile)?;
-        Self::write_settings(device, port, settings, keeping)
-    }
-
-    pub(super) fn profile_alarms(
-        device: &Device,
-        profile: u8,
-        status: Option<&Status>,
-    ) -> Vec<AlarmRisk> {
-        Self::stored_profile(device, profile).map_or_else(
-            |_| Vec::new(),
-            |stored| alarms_raised_at_once(&device.settings, &stored, status),
-        )
     }
 
     pub(super) fn warn_profile_alarms(&mut self, profile: u8, risks: &[AlarmRisk]) {
@@ -196,6 +168,21 @@ impl Session {
             marked: false,
             shown: Shown::Stays,
         });
+    }
+
+    pub(super) fn switch_settings(
+        &self,
+        device: &Device,
+        profile: u8,
+        restoring: bool,
+    ) -> Result<Option<Settings>, String> {
+        if !restoring && device.settings.get(Setting::ActiveProfile) == i32::from(profile) {
+            Self::check_profile(profile)?;
+            return Ok(None);
+        }
+        let next = Self::stored_profile(device, profile)?;
+        self.remote_settings(Some(&next), None)?;
+        Ok(Some(next))
     }
 
     pub(super) fn stored_profile(device: &Device, profile: u8) -> Result<Settings, String> {

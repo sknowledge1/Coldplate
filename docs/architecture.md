@@ -201,12 +201,13 @@ versions take no reservation.
   the last settings edit, sooner on sleep or stop. Wait while a restart or
   other settings are still being confirmed. Read both reports first.
   If either differs from what was written, hold the save and log why.
-  A restart drops an owed save and releases a held one: the OCTO runs what
-  it had saved. A save held because the OCTO changed lets through the
-  answer that puts a profile back. Its checked save follows only while the
-  OCTO keeps the names Coldplate wrote; otherwise the save stays held and
-  the log says so. If that write fails, both reports are read again and the
-  save is held as after a failed transfer. Such a hold refuses the put-back.
+  A restart drops pending saves and holds. The OCTO runs its saved settings.
+  Automatic and requested profile recovery check remote sources and alarms
+  on the settings to write. A refused source leaves the question and hold
+  in place. Recovery can pass a hold caused by changed settings. Save only
+  if the OCTO kept the names Coldplate wrote. Otherwise log the hold.
+  A failed write triggers fresh reads of both reports and a transfer hold.
+  This hold blocks recovery.
   Keeping the settings leaves **Retry Save**. A parked save dropped at a
   reconnect is logged, and so is a save skipped at sleep or stop while a
   restart is unconfirmed.

@@ -12,7 +12,7 @@ use coldplate_ipc::{
     AccountKind, Accounts, Action, AudioFilter, Deed, Event, Hotkey, OutputAction, Request,
     SensorScaling, ServiceSettings, i18n,
 };
-use coldplate_proto::octo::{MAX_NAME_LEN, NameSlot, Setting, SoftwareSensor};
+use coldplate_proto::octo::{MAX_NAME_LEN, NameSlot, SoftwareSensor, alarms_raised_at_once};
 
 use super::scheduling::Chosen;
 use super::selection;
@@ -1071,7 +1071,7 @@ impl Session {
                 ..Outcome::failed(self.alarm_blocked())
             };
         }
-        let Some(device) = self.device.as_mut() else {
+        let Some(device) = self.device.as_ref() else {
             return Outcome::failed(tr("No device is connected."));
         };
         if matches!(request, Request::ApplyOcto { .. } | Request::SetName { .. }) {
@@ -1082,36 +1082,39 @@ impl Session {
         let before = device.settings.clone();
         let switches = matches!(request, Request::SwitchProfile { .. });
         let replaces = matches!(request, Request::WriteSettings { .. });
-        let asked = self
-            .state
-            .stored
-            .devices
-            .get(&device.info.serial)
-            .and_then(|seen| seen.notice.as_ref())
-            .map(|notice| notice.profile);
         let mut warned = None;
-        if let Request::SwitchProfile {
+        let mut passed = None;
+        let answer = if let Request::SwitchProfile {
             profile, alarm_now, ..
         } = request
         {
-            let risks = Self::profile_alarms(device, profile, self.reading.0.as_ref());
-            let active = device.settings.get(Setting::ActiveProfile) == i32::from(profile);
-            if asked == Some(profile) || alarm_now {
-                warned = Some((profile, risks));
-            } else if !risks.is_empty() && !active {
-                return Outcome {
-                    broadcast: back,
-                    reply: vec![
-                        Event::ProfileAlarms {
-                            profile,
-                            risks: risks.iter().map(ToString::to_string).collect(),
-                        },
-                        Event::Done,
-                    ],
-                };
+            let restoring = self.changed_notice().is_some_and(|n| n.profile == profile);
+            let next = match self.switch_settings(device, profile, restoring) {
+                Ok(next) => next,
+                Err(message) => {
+                    return Outcome {
+                        broadcast: back,
+                        ..Outcome::failed(message)
+                    };
+                }
+            };
+            if let Some(next) = &next {
+                let risks = alarms_raised_at_once(&before, next, self.reading.0.as_ref());
+                if restoring || alarm_now {
+                    warned = Some((profile, risks));
+                } else if !risks.is_empty() {
+                    return Outcome {
+                        broadcast: back,
+                        reply: vec![
+                            Event::ProfileAlarms {
+                                profile,
+                                risks: risks.iter().map(ToString::to_string).collect(),
+                            },
+                            Event::Done,
+                        ],
+                    };
+                }
             }
-        }
-        if switches {
             self.pending_profiles.remove(&device.info.serial);
             self.pending_profiles.remove("");
             if let Err(message) = Self::look_before_switching(port, true) {
@@ -1120,13 +1123,15 @@ impl Session {
                     ..Outcome::failed(message)
                 };
             }
-        }
-        let mut passed = None;
-        let answer = match request {
-            Request::SwitchProfile { profile, .. } if asked == Some(profile) => {
+            if let Some(next) = next {
+                let Some(device) = self.device.as_mut() else {
+                    return Outcome::failed(tr("No OCTO is connected."));
+                };
                 let found = (device.settings.clone(), device.names.clone());
-                passed = device.lift_change_hold(&mut self.held_saves);
-                match Self::load_profile(device, port, profile, Keeping::Needed) {
+                if restoring {
+                    passed = device.lift_change_hold(&mut self.held_saves);
+                }
+                match Self::write_settings(device, port, next, Keeping::Needed) {
                     Err(message) if passed.is_some() => {
                         device.save_held = true;
                         let mut outcome = self.transfer_failed(port, found, message);
@@ -1135,8 +1140,11 @@ impl Session {
                     }
                     loaded => loaded,
                 }
+            } else {
+                Ok(Self::settings_events(device))
             }
-            request => self.handle_device_request(request, port),
+        } else {
+            self.handle_device_request(request, port)
         };
         match answer {
             Ok(answered) => {
