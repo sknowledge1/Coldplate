@@ -222,7 +222,7 @@ enum Command {
         #[arg(
             long,
             default_value_t = 0,
-            help = "Seconds to watch without sending after the feed. The combined duration must be positive"
+            help = "Seconds to watch without sending after the feed. Use this to allow time for the last status report. The combined duration must be positive"
         )]
         watch_after: u32,
         #[arg(
@@ -908,7 +908,7 @@ mod feed_tests {
         now: u64,
         interval: u64,
         checks: u64,
-        restart: Option<u64>,
+        restart: u64,
         sent: Vec<u64>,
         reports: Vec<(u64, bool)>,
     }
@@ -937,7 +937,7 @@ mod feed_tests {
                 return Err(OctoError::NoStatus);
             }
             self.now = next;
-            if self.restart == Some(self.now) {
+            if self.restart == self.now {
                 return Err(std::io::Error::other("device restarted").into());
             }
             Ok(())
@@ -953,26 +953,25 @@ mod feed_tests {
         }
     }
 
-    fn replay(s: u32, watch: u32, interval: u64, restart: Option<u64>) -> (Script, CommandResult) {
+    fn replay(seconds: u32, watch: u32, interval: u64, restart: u64, succeeds: bool) -> Script {
         let mut port = Script {
             interval,
             restart,
             ..Script::default()
         };
-        let result = run_feed(s, watch, || Ok(&mut port));
-        (port, result)
+        let result = run_feed(seconds, watch, || Ok(&mut port));
+        assert_eq!(result.is_ok(), succeeds, "{result:?}");
+        port
     }
 
     #[test]
     fn reports_do_not_set_the_feed_rate_or_extend_the_watch() {
-        let (fast, result) = replay(4, 2, 250, None);
-        result.unwrap();
+        let fast = replay(4, 2, 250, 0, true);
         assert_eq!(fast.now, 6000);
         assert_eq!(fast.sent, [0, 1000, 2000, 3000]);
         let expected: Vec<_> = (1..=6).map(|s| (s, s <= 4)).collect();
         assert_eq!(fast.reports, expected);
-        let (slow, result) = replay(4, 2, 1500, None);
-        result.unwrap();
+        let slow = replay(4, 2, 1500, 0, true);
         assert_eq!(slow.now, 6000);
         assert_eq!(slow.sent, [0, 1500, 3000]);
         assert_eq!(slow.reports, [(1, true), (2, true), (4, true), (5, false)]);
@@ -980,19 +979,21 @@ mod feed_tests {
 
     #[test]
     fn watching_is_silent_and_a_timeout_or_restart_stops_the_feed() {
-        let (silent, result) = replay(0, 2, 250, None);
-        result.unwrap();
+        let silent = replay(0, 2, 250, 0, true);
         assert_eq!(silent.now, 2000);
         assert_eq!(silent.checks, 0);
         assert_eq!(silent.reports, [(1, false), (2, false)]);
         for (seconds, limit) in [(2, 2000), (8, 3000)] {
-            let (missing, result) = replay(seconds, 0, 4000, None);
-            assert!(result.is_err());
+            let missing = replay(seconds, 0, 4000, 0, false);
             assert_eq!(missing.sent, [0]);
             assert_eq!(missing.now, limit);
         }
-        let (changed, result) = replay(4, 0, 250, Some(500));
-        assert!(result.is_err());
-        assert_eq!(changed.sent, [0]);
+        assert_eq!(replay(4, 0, 250, 500, false).sent, [0]);
+        assert_eq!(replay(0, 2, 1500, 0, true).reports, [(1, false)]);
+        let measured = replay(4, 2, 1010, 0, true);
+        assert_eq!(measured.now, 6000);
+        assert_eq!(measured.sent, [0, 1010, 2020, 3030]);
+        assert_eq!(measured.reports.last(), Some(&(5, false)));
+        assert_eq!(replay(0, 2, 2500, 0, false).now, 2000);
     }
 }

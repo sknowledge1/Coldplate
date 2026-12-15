@@ -872,9 +872,9 @@ pub(crate) fn feed(
         })?;
         let (bulk, _) = guard.bulk(&device)?;
         Ok(DirectFeed {
+            bulk,
             device,
             guard,
-            bulk,
             values,
             start: Instant::now(),
         })
@@ -907,6 +907,7 @@ pub(super) fn run_feed<P: FeedPort>(
     let end = Duration::from_secs(u64::from(total));
     let mut port = open()?;
     let mut supplied = false;
+    let mut last_sample = None;
     loop {
         let mut at = port.elapsed();
         if at < stop {
@@ -925,10 +926,29 @@ pub(super) fn run_feed<P: FeedPort>(
             supplied = true;
         }
         let next = (at + Duration::from_secs(1)).min(if sending { stop } else { end });
-        port.observe(STATUS_TIMEOUT.min(end.saturating_sub(port.elapsed())))?;
+        let remaining = end.saturating_sub(port.elapsed());
+        match port.observe(STATUS_TIMEOUT.min(remaining)) {
+            Ok(()) => last_sample = Some(port.elapsed()),
+            Err(OctoError::NoStatus) if remaining < STATUS_TIMEOUT => {
+                if sending {
+                    return Err(
+                        "no report after the last send in time. Use --watch-after to wait longer"
+                            .into(),
+                    );
+                }
+                if last_sample.is_some_and(|sample| {
+                    sample >= stop && end.saturating_sub(sample) < STATUS_TIMEOUT
+                }) {
+                    port.wait(end.saturating_sub(port.elapsed()));
+                    return Ok(());
+                }
+                return Err(OctoError::NoStatus.into());
+            }
+            Err(error) => return Err(error.into()),
+        }
         while port.elapsed() < next {
             match port.observe(next.saturating_sub(port.elapsed())) {
-                Ok(()) => {}
+                Ok(()) => last_sample = Some(port.elapsed()),
                 Err(OctoError::NoStatus) => {
                     port.wait(next.saturating_sub(port.elapsed()));
                     break;
@@ -942,9 +962,9 @@ pub(super) fn run_feed<P: FeedPort>(
 
 #[cfg(feature = "bench")]
 struct DirectFeed {
+    bulk: OctoBulk,
     device: Octo,
     guard: OctoGuard,
-    bulk: OctoBulk,
     values: [Option<SoftwareSensorValue>; SoftwareSensor::COUNT],
     start: Instant,
 }
