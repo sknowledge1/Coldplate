@@ -3,7 +3,7 @@ use std::fmt;
 use coldplate_i18n::{tr, trf, trn};
 
 use super::index::{CurvePoint, Fan, TemperatureSensor};
-use super::setting::Setting;
+use super::setting::{FanMode, Setting};
 use super::settings::Settings;
 use super::status::{Alarms, Status};
 
@@ -165,9 +165,18 @@ fn fan_output(fan: Fan) -> impl Iterator<Item = Setting> {
     }))
 }
 
-pub fn output_differs(before: &Settings, after: &Settings, fan: Fan) -> bool {
-    let own = |fan: Fan| fan_output(fan).any(|setting| before.get(setting) != after.get(setting));
-    own(fan) || after.mode(fan).leader().is_some_and(own)
+pub fn output_differs(before: &Settings, after: &Settings, mut fan: Fan) -> bool {
+    for _ in 0..Fan::COUNT {
+        if fan_output(fan).any(|setting| before.get(setting) != after.get(setting)) {
+            return true;
+        }
+        match after.mode(fan) {
+            FanMode::Follows(next) => fan = next,
+            FanMode::Unknown(_) => return true,
+            _ => return false,
+        }
+    }
+    true
 }
 
 pub fn alarm_settings_differ(before: &Settings, after: &Settings) -> bool {
@@ -330,6 +339,67 @@ mod tests {
 
     fn sensor(number: usize) -> TemperatureSensor {
         TemperatureSensor::from_number(number).unwrap()
+    }
+
+    #[test]
+    fn a_speed_alarm_covers_every_link_but_only_its_own_chain() {
+        let [first, middle, last, other] = [1, 2, 3, 4].map(|n| Fan::from_number(n).unwrap());
+        let mut before = blank();
+        before.set_mode(first, FanMode::Follows(middle)).unwrap();
+        before.set_mode(middle, FanMode::Follows(last)).unwrap();
+        before.set(Setting::FanSpeedAlarm(first), 1).unwrap();
+        before.set(Setting::SignalOutput, PULSE).unwrap();
+        let stopped = Status::default();
+        let mut running = stopped.clone();
+        running.fans[first.index()].rpm = 500;
+        let mut unrelated = before.clone();
+        unrelated.set(Setting::PowerPreset(other), 5000).unwrap();
+        assert!(!alarm_settings_differ(&before, &unrelated));
+        assert_eq!(
+            alarms_raised_at_once(&before, &unrelated, Some(&stopped)),
+            []
+        );
+
+        let mut relinked = before.clone();
+        relinked.set_mode(middle, FanMode::Follows(other)).unwrap();
+        let mut changed = before.clone();
+        changed.set(Setting::PowerPreset(last), 5000).unwrap();
+        for after in [relinked, changed] {
+            assert!(alarm_settings_differ(&before, &after));
+            assert_eq!(
+                alarms_raised_at_once(&before, &after, Some(&stopped)),
+                [AlarmRisk::FanStill(first)]
+            );
+            assert_eq!(alarms_raised_at_once(&before, &after, Some(&running)), []);
+        }
+    }
+
+    #[test]
+    fn a_full_chain_can_be_unchanged_but_an_unresolved_chain_cannot_be_trusted() {
+        use super::super::setting::Layout;
+
+        let mut chain = blank();
+        let first = Fan::from_number(1).unwrap();
+        let mut last = first;
+        for next in Fan::all().skip(1) {
+            chain.set_mode(last, FanMode::Follows(next)).unwrap();
+            last = next;
+        }
+        assert!(!output_differs(&chain, &chain, first));
+        let mut changed = chain.clone();
+        changed.set(Setting::PowerPreset(last), 5000).unwrap();
+        assert!(output_differs(&chain, &changed, first));
+        chain.set_mode(last, FanMode::Follows(first)).unwrap();
+        assert!(output_differs(&chain, &chain, first));
+
+        let Layout::U8(offset) = Setting::Mode(last).layout() else {
+            unreachable!()
+        };
+        let mut report = chain.as_report().to_vec();
+        report[offset] = 255;
+        seal_report(&mut report);
+        let unknown = Settings::from_report(&report).unwrap();
+        assert!(output_differs(&unknown, &unknown, first));
     }
 
     #[test]
