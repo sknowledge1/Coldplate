@@ -101,31 +101,44 @@ pub fn keep_baseline(
 }
 
 pub fn keep_found(found: &Path, serial: &str, settings: &[u8]) -> io::Result<Option<PathBuf>> {
-    keep_report(found, serial, "-feature-03.bin", settings, Equal::Newest)
+    keep_report(
+        &found.join(serial),
+        "-feature-03.bin",
+        settings,
+        Equal::Newest,
+    )
 }
 
 pub(crate) fn keep_names(found: &Path, serial: &str, names: &[u8]) -> io::Result<Option<PathBuf>> {
-    keep_report(found, serial, "-feature-08.bin", names, Equal::Newest)
+    keep_report(&found.join(serial), "-feature-08.bin", names, Equal::Newest)
 }
 
-pub(crate) fn keep_unasked(
-    found: &Path,
-    serial: &str,
+pub(crate) fn keep_octo(
+    folder: &Path,
     report: &[u8],
     names: bool,
+    automatic: bool,
 ) -> io::Result<Option<PathBuf>> {
-    let kind = if names {
-        "-feature-08.bin"
+    let feature = if names { "-feature-08" } else { "-feature-03" };
+    let requested = format!("{feature}-requested.bin");
+    if automatic {
+        keep_report(
+            folder,
+            &format!("{feature}-automatic.bin"),
+            report,
+            Equal::Any {
+                earlier: format!("{feature}.bin"),
+                requested,
+            },
+        )
     } else {
-        "-feature-03.bin"
-    };
-    keep_report(found, serial, kind, report, Equal::Any)
+        keep_report(folder, &requested, report, Equal::Newest)
+    }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
 enum Equal {
     Newest,
-    Any,
+    Any { earlier: String, requested: String },
 }
 
 const STAMP: &str = "%Y-%m-%dT%H-%M-%S%.3fZ";
@@ -138,51 +151,83 @@ fn stamped(path: &Path, kind: &str) -> bool {
         .is_some_and(|stamp| chrono::NaiveDateTime::parse_from_str(stamp, STAMP).is_ok())
 }
 
-fn keep_report(
-    found: &Path,
-    serial: &str,
+fn write_copy(
+    dir: &Path,
     kind: &str,
     report: &[u8],
-    equal: Equal,
-) -> io::Result<Option<PathBuf>> {
-    let dir = found.join(serial);
-    fs::create_dir_all(&dir)?;
-    let mut older: Vec<PathBuf> = fs::read_dir(&dir)?
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| stamped(path, kind))
-        .collect();
+    now: chrono::DateTime<chrono::Utc>,
+) -> io::Result<PathBuf> {
+    for step in 0..NAME_TRIES {
+        let time = now + chrono::Duration::milliseconds(step);
+        let path = dir.join(format!("{}{kind}", time.format(STAMP)));
+        match path.symlink_metadata() {
+            Ok(_) => continue,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                write_whole(&path, report)?;
+                return Ok(path);
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        format!(
+            "every name for a copy at this time is taken in {}",
+            dir.display()
+        ),
+    ))
+}
+
+fn keep_report(dir: &Path, kind: &str, report: &[u8], equal: Equal) -> io::Result<Option<PathBuf>> {
+    fs::create_dir_all(dir)?;
+    let matches = |path: &Path| fs::read(path).is_ok_and(|kept| kept == report);
+    let mut older = Vec::new();
+    for entry in fs::read_dir(dir)?.flatten() {
+        if !entry.file_type().is_ok_and(|ty| ty.is_file()) {
+            continue;
+        }
+        let path = entry.path();
+        let own = stamped(&path, kind);
+        if let Equal::Any { earlier, requested } = &equal
+            && (own || stamped(&path, earlier) || stamped(&path, requested))
+            && matches(&path)
+        {
+            return Ok(None);
+        }
+        if own {
+            older.push(path);
+        }
+    }
     older.sort();
-    let compared = match equal {
-        Equal::Newest => older.len().saturating_sub(1),
-        Equal::Any => 0,
-    };
-    if older[compared..]
-        .iter()
-        .any(|path| fs::read(path).is_ok_and(|kept| kept == report))
-    {
+    if matches!(equal, Equal::Newest) && older.last().is_some_and(|path| matches(path)) {
         return Ok(None);
     }
-    let now = chrono::Utc::now();
-    let path = (0..NAME_TRIES)
-        .map(|step| {
-            let time = now + chrono::Duration::milliseconds(step);
-            dir.join(format!("{}{kind}", time.format(STAMP)))
-        })
-        .find(|path| !path.exists())
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::AlreadyExists,
-                format!(
-                    "every name for a copy at this time is taken in {}",
-                    dir.display()
-                ),
-            )
-        })?;
-    write_whole(&path, report)?;
+    let path = write_copy(dir, kind, report, chrono::Utc::now())?;
     let surplus = older.len().saturating_sub(FOUND_KEPT - 1);
     for old in &older[..surplus] {
         let _ = fs::remove_file(old);
     }
     Ok(Some(path))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_set_of_copy_names_is_left_intact() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = chrono::Utc::now();
+        let kind = "-feature-03-requested.bin";
+        let mut kept = Vec::new();
+        for i in 0..8u8 {
+            kept.push(write_copy(dir.path(), kind, &[i], now).unwrap());
+        }
+        let err = write_copy(dir.path(), kind, b"next", now).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+        for (i, path) in kept.iter().enumerate() {
+            assert_eq!(fs::read(path).unwrap(), [i as u8]);
+        }
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 8);
+    }
 }
