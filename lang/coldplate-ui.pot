@@ -2280,6 +2280,10 @@ msgstr ""
 msgid "Check both preset assignments. At least one other local fan must use one of the two presets. Neither preset may control an aquabus slot."
 msgstr ""
 
+#: crates/coldplatectl/src/quadro/write.rs
+msgid "Check cooling before retrying the address change."
+msgstr ""
+
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Check every controller that uses this temperature, including an aquaero on aquabus. Stop other programs that change this pump first."
 msgstr ""
@@ -2988,6 +2992,10 @@ msgstr ""
 #. {0} is the name of a sensor, a fan output or the flow meter
 #: crates/coldplate-ipc/src/lib.rs
 msgid "Coldplate could not confirm that the alarm for {0} is back on. Settings and names cannot be saved until you decide what to do."
+msgstr ""
+
+#: crates/coldplatectl/src/quadro/write.rs
+msgid "Coldplate could not confirm the settings write. No save was sent."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/apply.rs
@@ -10888,6 +10896,10 @@ msgstr ""
 msgid "Read the D5 NEXT settings again."
 msgstr ""
 
+#: crates/coldplatectl/src/quadro/write.rs
+msgid "Read the QUADRO again before making another change."
+msgstr ""
+
 #: crates/coldplate-ui/src/demo/controller.rs
 msgid "Read the QUADRO names again before applying a change."
 msgstr ""
@@ -13769,6 +13781,10 @@ msgstr ""
 msgid "The QUADRO names report has an invalid layout or checksum."
 msgstr ""
 
+#: crates/coldplatectl/src/quadro/write.rs
+msgid "The QUADRO passed its final check, but standard output was closed."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "The QUADRO read-back differs from the settings you approved. Read the settings again."
 msgstr ""
@@ -13825,10 +13841,6 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "The active profile does not match this QUADRO backup. Check the active profile and read the settings again."
-msgstr ""
-
-#: crates/coldplatectl/src/quadro/write.rs
-msgid "The address change is unconfirmed. Read the QUADRO again and check cooling before retrying."
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
@@ -14337,6 +14349,10 @@ msgstr ""
 msgid "The file writer stopped. Check the files before trying again."
 msgstr ""
 
+#: crates/coldplatectl/src/quadro/write.rs
+msgid "The final check failed. No save was sent."
+msgstr ""
+
 #. ufw is the name of a firewall; {0} is the number of a network port
 #: crates/coldplate-ui/src/controller/web.rs
 msgid "The firewall (ufw) is on. If a phone cannot open the page, let TCP port {0} in."
@@ -14512,7 +14528,7 @@ msgid "The last {0} status reports of the OCTO show no value for software sensor
 msgstr ""
 
 #: crates/coldplatectl/src/quadro/write.rs
-msgid "The lighting change is unconfirmed. Read the QUADRO again before retrying."
+msgid "The lighting change is unconfirmed."
 msgstr ""
 
 #: crates/coldplatectl/src/highflow.rs
@@ -14875,7 +14891,6 @@ msgid "The save is still unconfirmed."
 msgstr ""
 
 #: crates/coldplate-engine/src/quadro/write.rs
-#: crates/coldplatectl/src/quadro/write.rs
 msgid "The save is unconfirmed. Read the QUADRO again before making another change."
 msgstr ""
 
@@ -14887,6 +14902,10 @@ msgstr ""
 #: crates/coldplate-engine/src/highflow.rs
 #: crates/coldplate-ui/src/controller/highflow.rs
 msgid "The save is unconfirmed. Read the high flow NEXT again before making another change."
+msgstr ""
+
+#: crates/coldplatectl/src/quadro/write.rs
+msgid "The save request failed. It may have reached the QUADRO."
 msgstr ""
 
 #. coldplatectl, when a device no longer holds what was just written, right after its save was sent
