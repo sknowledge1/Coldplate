@@ -1817,14 +1817,39 @@ impl Session {
             return Vec::new();
         }
         let mut changed = self.config.clone();
-        let marks = changed.pump_marks.entry(serial).or_default();
-        for fan in named {
+        let marks = changed.pump_marks.entry(serial.clone()).or_default();
+        for &fan in &named {
             marks.insert(fan, true);
         }
         match self.commit(changed) {
             Ok(_) => vec![self.pump_marks_event()],
             Err(message) => {
-                self.events.note(&message);
+                let outputs = named
+                    .iter()
+                    .map(u8::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let suffix = serial
+                    .get(serial.len().saturating_sub(3)..)
+                    .unwrap_or_default();
+                // i18n: a warning and event log entry. {0} is the last three digits of the OCTO serial number. {1} lists the affected output numbers
+                let text = trn(
+                    "Coldplate could not save the pump mark for output {1} on OCTO …{0}. Protection still depends on the output name.",
+                    "Coldplate could not save the pump marks for outputs {1} on OCTO …{0}. Protection still depends on the output names.",
+                    named.len(),
+                    &[&suffix, &outputs],
+                );
+                let category = coldplate_ipc::Category::Warning;
+                self.events
+                    .note_as(category.name(), &format!("{text} {message}"));
+                self.doer.notify(&Note {
+                    source: "pump-marks",
+                    title: &tr("Check pump protection"),
+                    text: &text,
+                    category,
+                    marked: false,
+                    shown: Shown::Stays,
+                });
                 Vec::new()
             }
         }
