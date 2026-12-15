@@ -2991,6 +2991,11 @@ msgstr ""
 msgid "Coldplate could not confirm that the alarm for {0} is back on. Settings and names cannot be saved until you decide what to do."
 msgstr ""
 
+#. {0} explains why the option to put a profile back could not be kept
+#: crates/coldplate-engine/src/session/saves.rs
+msgid "Coldplate could not keep the profile recovery choice for the next service start. {0}"
+msgstr ""
+
 #: crates/coldplate-engine/src/session/apply.rs
 msgid "Coldplate could not read back both reports. Reconnect the OCTO to check what changed."
 msgstr ""

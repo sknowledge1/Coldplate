@@ -250,7 +250,7 @@ impl Session {
                 keeping,
             )?;
             if !matches!(keeping, Keeping::TemporaryAlarm) {
-                device.save_marker.stage()?;
+                device.stage_save()?;
             }
             #[expect(
                 clippy::disallowed_methods,

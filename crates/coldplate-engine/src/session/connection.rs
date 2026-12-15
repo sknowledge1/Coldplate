@@ -140,8 +140,32 @@ impl Session {
                 &Self::save_held_message(),
             );
         }
+        let observed_at = port.opened_at();
+        let mut held_by_change = None;
+        if let Some(record) = save_marker.for_device(&info) {
+            let history = &mut self.state.stored.devices;
+            if let Some((starts, uptime)) = record.observed_at {
+                let last = history.entry(info.serial.clone()).or_insert_with(|| {
+                    crate::state::DeviceSeen {
+                        checksum: settings.checksum(),
+                        firmware: info.firmware,
+                        ..Default::default()
+                    }
+                });
+                last.starts = starts;
+                last.uptime = uptime;
+            }
+            if self.held_saves.contains(&info.serial)
+                && history
+                    .get(&info.serial)
+                    .is_some_and(|last| last.notice.is_some())
+            {
+                held_by_change = record.written_names(&settings);
+            }
+        }
         self.device = Some(Device {
             save_marker,
+            observed_at,
             save_held: self.held_saves.contains(&info.serial),
             info,
             settings,
@@ -151,7 +175,7 @@ impl Session {
             told: None,
             save_at: None,
             saved,
-            held_by_change: None,
+            held_by_change,
             kept: self.folders.before_write.clone(),
         });
         self.resume_save();
@@ -290,6 +314,9 @@ impl Session {
         else {
             return Ok(Vec::new());
         };
+        if let Some(device) = self.device.as_mut() {
+            device.observed_at = Some((status.starts, status.uptime_deciseconds));
+        }
         if let Some(device) = self.device.as_mut()
             && let Some(shown) = device
                 .written

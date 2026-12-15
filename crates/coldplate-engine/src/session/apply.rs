@@ -178,11 +178,22 @@ impl Session {
         let Some(device) = self.device.as_mut() else {
             return Outcome::failed(tr("No device is connected."));
         };
+        let waiting = self
+            .start_profile
+            .and_then(|start| start.checked_sub(1))
+            .and_then(|index| self.config.play.profiles.profiles.get(usize::from(index)))
+            .is_some_and(|profile| {
+                profile.actions.iter().any(|action| {
+                    matches!(action, coldplate_ipc::Deed::DeviceProfile { serial, .. }
+                        if serial.is_empty() || *serial == device.info.serial)
+                })
+            })
+            && self.config.service.running().profiles;
         let change = match request {
             Request::ApplyOcto { review, change } => {
                 if review.device != device.info
                     || (change == Change::RetrySave
-                        && self.restart_pending.is_some_and(|held| !held.settled()))
+                        && (waiting || self.restart_pending.is_some_and(|held| !held.settled())))
                 {
                     return Outcome::failed(stale());
                 }
@@ -328,7 +339,7 @@ impl Session {
             return Outcome::failed(stale());
         };
         if rename {
-            if !write && let Err(error) = device.save_marker.stage() {
+            if !write && let Err(error) = device.stage_save() {
                 return Outcome::failed(error);
             }
             #[expect(
@@ -367,7 +378,7 @@ impl Session {
             return Outcome::failed(stale());
         };
         if wanted.retry
-            && let Err(error) = device.save_marker.stage()
+            && let Err(error) = device.stage_save()
         {
             return Outcome::failed(error);
         }

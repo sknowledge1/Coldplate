@@ -208,3 +208,97 @@ fn an_unusable_pending_file_blocks_changes_before_the_first_transfer() {
     f.session.save_now(&mut f.port).unwrap();
     assert!(f.port.log.is_empty());
 }
+
+#[test]
+fn an_edit_after_a_restart_survives_loss_of_the_service_before_its_next_state_save() {
+    let mut f = fixture();
+    sample_report(&mut f, 1, &before_restart());
+    sample_report(&mut f, 2, &later(&before_restart(), 1, None));
+    f.session.keep_state();
+    sample_report(&mut f, 3, &after_restart());
+    sample_report(&mut f, 4, &later(&after_restart(), 1, None));
+    assert!(f.session.take_reopen());
+    connect_again(&mut f);
+    sample_report(&mut f, 5, &later(&after_restart(), 2, None));
+    assert_eq!(handle(&mut f, set("fan8.power", 500)).reply, [Event::Done]);
+    restart(&mut f);
+    assert!(held_in(&f.session.connected(&mut f.port, octo()).unwrap()));
+    for seconds in 3..=5 {
+        let live = later(&after_restart(), seconds, Some(f.port.settings.checksum()));
+        sample_report(&mut f, u64::from(seconds) + 3, &live);
+    }
+    assert!(f.session.device.as_ref().unwrap().save_held);
+    f.session.save_now(&mut f.port).unwrap();
+    assert_eq!(f.port.log, ["write settings"]);
+}
+
+#[test]
+fn the_saved_question_still_allows_put_back_but_a_lost_reply_never_repeats_it() {
+    for lose in [false, true] {
+        let (mut f, profile) = held_for_a_change_with_the_question_asked();
+        restart(&mut f);
+        assert!(held_in(&f.session.connected(&mut f.port, octo()).unwrap()));
+        f.port.lose_answers = lose;
+        let outcome = put_back(&mut f, profile);
+        assert_eq!(f.port.log, ["write settings"]);
+        assert_eq!(fan8_power(&f.port), 4300);
+        if lose {
+            assert!(matches!(&outcome.reply[..], [Event::Failed { .. }]));
+            restart(&mut f);
+            assert!(held_in(&f.session.connected(&mut f.port, octo()).unwrap()));
+            assert!(matches!(
+                &put_back(&mut f, profile).reply[..],
+                [Event::Failed { .. }]
+            ));
+            assert_eq!(f.port.log, ["write settings"]);
+        } else {
+            assert_eq!(outcome.reply, [Event::Done]);
+            f.session.save_now(&mut f.port).unwrap();
+            assert_eq!(f.port.log, ["write settings", "save"]);
+        }
+    }
+}
+
+#[test]
+fn put_back_after_service_loss_keeps_an_external_rename_unsaved() {
+    let (mut f, profile) = held_for_a_change_with_the_question_asked();
+    restart(&mut f);
+    f.port.names.set(NameSlot::Flow, "External").unwrap();
+    assert!(held_in(&f.session.connected(&mut f.port, octo()).unwrap()));
+    assert_eq!(put_back(&mut f, profile).reply, [Event::Done]);
+    f.session.save_now(&mut f.port).unwrap();
+    assert!(f.session.device.as_ref().unwrap().save_held);
+    assert_eq!(f.port.log, ["write settings"]);
+}
+
+#[test]
+fn a_retry_cannot_be_overtaken_by_the_first_startup_action() {
+    let mut f = fixture();
+    handle(&mut f, set("fan8.power", 500));
+    f.session.config.play.profiles.profiles[0].actions = vec![device_profile(3)];
+    restart(&mut f);
+    assert!(held_in(&f.session.connected(&mut f.port, octo()).unwrap()));
+    let early = reviewed(&f, Change::RetrySave);
+    assert!(matches!(
+        &handle(&mut f, early).reply[..],
+        [Event::Failed { .. }]
+    ));
+    sample_report(&mut f, 1, &status_report());
+    let retry = reviewed(&f, Change::RetrySave);
+    assert_eq!(handle(&mut f, retry).reply, [Event::Done]);
+    sample_report(&mut f, 2, &status_report());
+    assert_eq!(f.port.log, ["write settings", "save"]);
+}
+
+#[test]
+fn a_parked_save_cannot_resume_under_different_firmware() {
+    let mut f = fixture();
+    handle(&mut f, set("fan8.power", 500));
+    f.session.disconnected();
+    let mut changed = octo();
+    changed.firmware += 1;
+    let events = f.session.connected(&mut f.port, changed).unwrap();
+    f.session.save_now(&mut f.port).unwrap();
+    assert_eq!(f.port.log, ["write settings"]);
+    assert!(held_in(&events));
+}

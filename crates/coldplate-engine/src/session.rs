@@ -70,6 +70,9 @@ const WRITTEN_KEPT: usize = 64;
 const SOFTWARE_SOURCE_FIRST: i32 = 5;
 
 pub trait Port {
+    fn opened_at(&self) -> Option<(u32, u32)> {
+        None
+    }
     fn read_settings(&mut self) -> Result<Settings, DeviceError>;
     fn write_settings(&mut self, settings: &Settings) -> Result<(), DeviceError>;
     fn read_names(&mut self) -> Result<Names, DeviceError>;
@@ -106,7 +109,8 @@ struct Device {
     save_at: Option<saves::Due>,
     save_marker: saves::Marker,
     save_held: bool,
-    held_by_change: Option<Names>,
+    observed_at: Option<(u32, u32)>,
+    held_by_change: Option<[u8; 32]>,
     kept: PathBuf,
     saved: Option<(Instant, u16)>,
 }

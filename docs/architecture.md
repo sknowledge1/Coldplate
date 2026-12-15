@@ -184,11 +184,11 @@ versions take no reservation.
   once, preserving slot 25 and unknown bytes. Read back each write.
   Reread uncertain transfers. **Retry Save** saves the reviewed reports
   and cancels a waiting profile for this OCTO. Recheck USB identity at each save.
-- Sync an empty file per serial before changing settings or names.
-  Temporary alarms have separate recovery. After a service restart,
-  require review even if interrupted before writing or after saving.
-  A second instance cannot take over. Clear the file on save, confirmed
-  device restart or cancellation of a parked save.
+- Before changing settings or names, sync the OCTO identity, start count
+  and uptime per serial. Temporary alarms have separate recovery.
+  After interruption, require review even if the save arrived.
+  A second instance cannot take over. Clear the record on save,
+  confirmed device restart or cancellation of a parked save.
 - [Before each OCTO write](../crates/coldplate-engine/src/session/writes.rs)
   of settings or names, the service keeps its view of the old report under
   `before-write`, as the CLI does. This holds from protocol 62. That view can be about 5 s
@@ -205,8 +205,9 @@ versions take no reservation.
   other settings are still being confirmed. Read both reports first.
   If either differs from what was written, hold the save and log why.
   An OCTO restart clears both timed and held saves.
-  A hold caused by changed reports lets the user put a profile back.
-  Save only if the names still match. Otherwise keep the hold and log why.
+  For changed reports, keep the profile question and fingerprints of the
+  settings found and names written. Matching settings allow putting the
+  profile back. Different names keep the save on hold.
   A failed transfer triggers a reread and blocks putting the profile back.
   Keeping the settings leaves **Retry Save**. Log a parked save dropped on
   reconnect or a save skipped at sleep or stop during a suspected restart.

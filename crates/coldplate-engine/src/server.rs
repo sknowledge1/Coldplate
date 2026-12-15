@@ -651,6 +651,10 @@ impl OctoPort {
 }
 
 impl Port for OctoPort {
+    fn opened_at(&self) -> Option<(u32, u32)> {
+        Some((self.status.starts, self.status.uptime_deciseconds))
+    }
+
     fn read_settings(&mut self) -> Result<Settings, DeviceError> {
         self.octo.read_settings()
     }
