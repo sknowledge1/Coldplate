@@ -9,10 +9,13 @@ pub(super) fn kept_folder(f: &Fixture) -> PathBuf {
 }
 
 pub(super) fn copies(f: &Fixture, kind: &str) -> Vec<Vec<u8>> {
-    let Ok(entries) = fs::read_dir(kept_folder(f)) else {
-        return Vec::new();
-    };
-    let mut paths: Vec<PathBuf> = entries
+    let mut paths: Vec<PathBuf> = ["requested", "automatic"]
+        .into_iter()
+        .flat_map(|name| {
+            fs::read_dir(kept_folder(f).join(name))
+                .into_iter()
+                .flatten()
+        })
         .filter_map(Result::ok)
         .map(|entry| entry.path())
         .filter(|path| path.to_string_lossy().ends_with(kind))
@@ -98,9 +101,10 @@ fn a_profile_load_keeps_a_copy_of_the_settings_it_replaces() {
 #[test]
 fn copies_stay_few_however_many_changes_are_made() {
     let mut f = fixture();
-    fs::create_dir_all(kept_folder(&f)).unwrap();
+    let folder = kept_folder(&f).join("requested");
+    fs::create_dir_all(&folder).unwrap();
     for minute in 10..40 {
-        let old = kept_folder(&f).join(format!("2000-01-01T00-{minute}-00.000Z-feature-03.bin"));
+        let old = folder.join(format!("2000-01-01T00-{minute}-00.000Z-feature-03.bin"));
         fs::write(old, [minute]).unwrap();
     }
     let before = f.port.settings.as_report().to_vec();
@@ -175,7 +179,7 @@ fn keep(f: &Fixture, report: &[u8], keeping: super::super::writes::Keeping<'_>) 
 }
 
 fn files(f: &Fixture) -> Vec<String> {
-    let mut names: Vec<String> = fs::read_dir(kept_folder(f))
+    let mut names: Vec<String> = fs::read_dir(kept_folder(f).join("requested"))
         .unwrap()
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
@@ -186,7 +190,7 @@ fn files(f: &Fixture) -> Vec<String> {
 #[test]
 fn automatic_copies_alternating_between_two_reports_stay_two_and_leave_an_older_one_alone() {
     let f = fixture();
-    let folder = kept_folder(&f);
+    let folder = kept_folder(&f).join("automatic");
     fs::create_dir_all(&folder).unwrap();
     let older = folder.join("2000-01-01T00-00-00.000Z-feature-03.bin");
     fs::write(&older, b"C").unwrap();
@@ -203,7 +207,7 @@ fn automatic_copies_alternating_between_two_reports_stay_two_and_leave_an_older_
 #[test]
 fn an_asked_copy_equal_to_an_older_copy_but_not_the_newest_is_kept_again_beside_it() {
     let f = fixture();
-    let folder = kept_folder(&f);
+    let folder = kept_folder(&f).join("requested");
     fs::create_dir_all(&folder).unwrap();
     let cli = folder.join("2026-01-01T00-00-00.000Z-feature-03.bin");
     fs::write(&cli, b"A").unwrap();
@@ -218,7 +222,7 @@ fn an_asked_copy_equal_to_an_older_copy_but_not_the_newest_is_kept_again_beside_
 #[test]
 fn a_foreign_file_and_a_copy_dated_ahead_neither_stop_a_copy_nor_count() {
     let f = fixture();
-    let folder = kept_folder(&f);
+    let folder = kept_folder(&f).join("requested");
     fs::create_dir_all(&folder).unwrap();
     let foreign = folder.join("my-backup-feature-03.bin");
     fs::write(&foreign, b"A").unwrap();
@@ -299,4 +303,91 @@ fn the_answer_that_puts_a_profile_back_is_refused_when_no_copy_can_be_kept() {
         outcome.reply
     );
     assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+}
+
+#[test]
+fn an_octo_change_does_not_remove_a_direct_recovery_copy() {
+    let mut f = fixture();
+    let folder = kept_folder(&f);
+    fs::create_dir_all(&folder).unwrap();
+    let before = f.port.settings.as_report().to_vec();
+    for minute in 10..30 {
+        let file = folder.join(format!("2000-01-01T00-{minute}-00.000Z-feature-03.bin"));
+        fs::write(file, [minute]).unwrap();
+    }
+    let oldest = folder.join("2000-01-01T00-10-00.000Z-feature-03.bin");
+    assert_eq!(handle(&mut f, set("fan8.power", 500)).reply, [Event::Done]);
+    assert_eq!(fs::read(&oldest).unwrap(), [10]);
+    assert_eq!(copies(&f, "-feature-03.bin"), [before]);
+}
+
+#[test]
+fn an_automatic_change_leaves_requested_and_direct_recovery_files_alone() {
+    let f = fixture();
+    let folder = kept_folder(&f);
+    let requested = folder.join("requested");
+    fs::create_dir_all(&requested).unwrap();
+    for minute in 10..30 {
+        let file = format!("2000-01-01T00-{minute}-00.000Z-feature-03.bin");
+        for path in [&folder, &requested] {
+            fs::write(path.join(&file), [minute]).unwrap();
+        }
+    }
+    keep(&f, b"next", Keeping::Tried(&f.session.events));
+    let automatic = folder.join("automatic");
+    let saved: Vec<_> = fs::read_dir(automatic)
+        .unwrap()
+        .map(|entry| fs::read(entry.unwrap().path()).unwrap())
+        .collect();
+    assert_eq!(saved, [b"next".to_vec()]);
+    for path in [folder, requested] {
+        assert_eq!(
+            fs::read(path.join("2000-01-01T00-10-00.000Z-feature-03.bin")).unwrap(),
+            [10]
+        );
+    }
+}
+
+#[test]
+fn a_blocked_requested_folder_still_allows_an_automatic_copy() {
+    let f = fixture();
+    let folder = kept_folder(&f);
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("requested"), b"mine").unwrap();
+    keep(&f, b"before", Keeping::Tried(&f.session.events));
+    assert_eq!(fs::read(folder.join("requested")).unwrap(), b"mine");
+    assert_eq!(copies(&f, "-feature-03.bin"), [b"before".to_vec()]);
+}
+
+#[test]
+fn a_requested_folder_link_cannot_redirect_retention_to_the_direct_copies() {
+    let mut f = fixture();
+    let folder = kept_folder(&f);
+    fs::create_dir_all(&folder).unwrap();
+    std::os::unix::fs::symlink(".", folder.join("requested")).unwrap();
+    let outcome = handle(&mut f, set("fan8.power", 500));
+    assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
+    assert!(f.port.log.is_empty());
+    assert_eq!(fs::read_dir(folder).unwrap().count(), 1);
+}
+
+#[test]
+fn an_automatic_change_can_reuse_a_direct_or_requested_copy() {
+    let f = fixture();
+    let folder = kept_folder(&f);
+    keep(&f, b"first", Keeping::Needed);
+    keep(&f, b"second", Keeping::Needed);
+    fs::write(
+        folder.join("2000-01-01T00-00-00.000Z-feature-03.bin"),
+        b"direct",
+    )
+    .unwrap();
+    for bytes in [b"direct".as_slice(), b"first", b"second"] {
+        keep(&f, bytes, Keeping::Tried(&f.session.events));
+    }
+    assert!(!folder.join("automatic").exists());
+    assert_eq!(
+        copies(&f, "-feature-03.bin"),
+        [b"first".to_vec(), b"second".to_vec()]
+    );
 }

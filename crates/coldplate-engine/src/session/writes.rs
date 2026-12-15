@@ -22,12 +22,12 @@ pub(super) fn keep_before(
     names: bool,
     keeping: Keeping<'_>,
 ) -> Result<(), String> {
-    let folder = format!("octo-{:08x}", coldplate_ipc::short_hash(serial.trim()));
-    let kept = match keeping {
-        Keeping::Tried(_) => profiles::keep_unasked(root, &folder, report, names),
-        Keeping::Needed if names => profiles::keep_names(root, &folder, report),
-        Keeping::Needed => profiles::keep_found(root, &folder, report),
-    };
+    let folder = root.join(format!(
+        "octo-{:08x}",
+        coldplate_ipc::short_hash(serial.trim())
+    ));
+    let automatic = matches!(keeping, Keeping::Tried(_));
+    let kept = profiles::keep_octo(&folder, report, names, automatic);
     let Err(error) = kept else {
         return Ok(());
     };

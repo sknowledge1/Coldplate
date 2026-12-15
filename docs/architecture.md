@@ -187,14 +187,15 @@ versions take no reservation.
   An uncertain transfer triggers fresh reads. A hold follows the serial
   across reconnects for this service run. **Retry Save** sends only the save.
 - [Before each OCTO write](../crates/coldplate-engine/src/session/writes.rs)
-  of settings or names, the service keeps its view of the old report under
-  `before-write`, as the CLI does. This holds from protocol 62. That view can be about 5 s
-  old, or older while a save is owed. A copy equal to the newest kept one
-  is not written again. An automatic write also skips one equal to any kept
-  copy. A copy never moves or replaces a file. Only names that are
-  Coldplate time stamps count as copies, for the newest and for the limit
-  of 20. A failed copy refuses a requested write,
-  including a device profile chosen in the window. Automatic writes and
+  of settings or names, the service copies the old report under
+  `before-write` (since protocol 62). Its view can be 5 s old,
+  or older during a pending save. An OCTO's `requested` and
+  `automatic` subfolders each keep 20 time-stamped reports per kind.
+  The parent retains direct and earlier copies. Requested writes skip
+  a match with the newest requested copy. Automatic writes skip
+  matches across all three folders. Eight occupied names prevent a copy.
+  A failed copy blocks requested writes, including a device profile
+  chosen in the window. Automatic writes and
   global profiles, from the window, tray, hotkeys or `coldplatectl profile`,
   go ahead and log it. Nothing writes a names copy back yet.
 - [Save](../crates/coldplate-engine/src/session/saves.rs) 3.8 seconds after

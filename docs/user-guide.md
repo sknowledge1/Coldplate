@@ -251,12 +251,21 @@ reports must be readable, equally long and have the same nonblank serial.
 On farbwerk 360, the unit’s own kept copy can also undo one duplication,
 removal or put-back without the flag. Leave it in its original folder.
 
-Direct settings and name changes, and the service's OCTO changes,
-normally keep the old report under `before-write` (20 copies per kind).
-The service and the CLI share that folder and its limit, so many changes push
-out older copies.
-A failed copy stops the write. Automatic OCTO changes and global
-profiles go ahead and log it. Where offered, `--no-keep` skips that protection. A change can take effect
+Direct writes normally keep 20 copies per kind under `before-write` in
+[Coldplate's folder](architecture.md#where-things-are-kept).
+An OCTO's `octo-…` folder holds direct and earlier copies. The service
+uses `requested` for manual edits and `automatic` for automatic changes
+and global profile switches. Each subfolder keeps 20 settings and 20 names
+copies. Only the same kind in the same folder can be displaced.
+
+The window does not list these files. Back up settings and names on
+**System** first. To preview older settings, run `coldplatectl restore`
+with the path ending in `-feature-03.bin`. Check the OCTO, pump power
+and alarms before applying changes.
+
+If a copy fails, check the folder and retry the refused write.
+Automatic OCTO changes and global profiles go ahead and log the failure.
+Where offered, `--no-keep` skips that protection. A change can take effect
 immediately even with `--no-save`. A delayed save rereads the report
 first. A change stops it. On the OCTO the service then holds the save.
 Put the profile back when asked, or check settings and names and use
