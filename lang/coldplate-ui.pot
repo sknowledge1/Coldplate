@@ -2292,6 +2292,10 @@ msgstr ""
 msgid "Check how this firmware interprets flow before relying on it for cooling."
 msgstr ""
 
+#: crates/coldplate-engine/src/session.rs
+msgid "Check pump protection"
+msgstr ""
+
 #: crates/coldplate-ui/ui/farbwerk-usb.slint
 msgid "Check that each input is set to temperature. Coldplate cannot detect voltage or resistance mode."
 msgstr ""
@@ -2998,6 +3002,13 @@ msgstr ""
 #: crates/coldplate-engine/src/session/recovery.rs
 msgid "Coldplate could not reset the service state. Check access and read it again. {0}"
 msgstr ""
+
+#. a warning and event log entry. {0} is the last three digits of the OCTO serial number. {1} lists the affected output numbers
+#: crates/coldplate-engine/src/session.rs
+msgid "Coldplate could not save the pump mark for output {1} on OCTO …{0}. Protection still depends on the output name."
+msgid_plural "Coldplate could not save the pump marks for outputs {1} on OCTO …{0}. Protection still depends on the output names."
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-engine/src/session/actions.rs
 msgid "Coldplate could not save the shutdown count. The computer will stay on."
