@@ -1054,6 +1054,7 @@ impl Service {
         }
         let mut earlier = earlier.into_iter();
         while !self.stopping() {
+            self.session.begin_pass();
             let now = Instant::now();
             self.notify.alive(now);
             if let Ok(command) = commands.urgent.try_recv() {
@@ -2399,7 +2400,7 @@ impl Service {
         }
         if now >= self.next_refresh {
             self.next_refresh = now + REFRESH_INTERVAL;
-            match self.session.refresh(port) {
+            match self.session.refresh_in_pass(port) {
                 Ok(events) => self.hub.broadcast(&events),
                 Err(error) => self.lose_device(&error),
             }
