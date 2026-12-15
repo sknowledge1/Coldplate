@@ -7,7 +7,7 @@ use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use coldplate_i18n::{trf, trn};
+use coldplate_i18n::{tr, trf, trn};
 
 mod clock;
 mod reservation;
@@ -375,22 +375,22 @@ impl Hidraw {
     }
 
     pub fn set_feature_report(&self, report: &[u8]) -> io::Result<()> {
-        self.set_feature_report_with(report, write_refused, || Ok(()))
+        self.set_feature_report_with(report, write_refused, None)
     }
 
     pub(crate) fn set_feature_report_once(
         &self,
         report: &[u8],
-        check: impl FnMut() -> io::Result<()>,
+        mut check: impl FnMut() -> io::Result<()>,
     ) -> io::Result<()> {
-        self.set_feature_report_with(report, |_| false, check)
+        self.set_feature_report_with(report, |_| false, Some(&mut check))
     }
 
     fn set_feature_report_with(
         &self,
         report: &[u8],
         retry: fn(&io::Error) -> bool,
-        mut check: impl FnMut() -> io::Result<()>,
+        mut check: Option<&mut dyn FnMut() -> io::Result<()>>,
     ) -> io::Result<()> {
         if report.is_empty() || report.len() > MAX_REPORT_LEN {
             return Err(io::Error::new(
@@ -399,8 +399,18 @@ impl Hidraw {
             ));
         }
         let sent = self.pacing.run(retry, |go| {
-            check()?;
-            go()?;
+            if let Some(check) = &mut check {
+                check()?;
+            }
+            if go()? && let Some(check) = &mut check {
+                check()?;
+                if go()? {
+                    return Err(io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        Unsent(tr("The service paused twice while checking the change. Nothing was sent. Read the settings again.")),
+                    ));
+                }
+            }
             // SAFETY: the request encodes `report.len()` as the buffer size, and
             // `report` is valid for reads of exactly that many bytes. The kernel
             // only reads from the buffer for this request.
@@ -480,7 +490,7 @@ impl Pacing {
     fn run<T>(
         &self,
         retry: fn(&io::Error) -> bool,
-        mut operation: impl FnMut(&mut dyn FnMut() -> io::Result<()>) -> io::Result<T>,
+        mut operation: impl FnMut(&mut dyn FnMut() -> io::Result<bool>) -> io::Result<T>,
     ) -> io::Result<T> {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         let (next, clock) = &mut *state;

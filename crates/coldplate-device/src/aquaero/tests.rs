@@ -9,6 +9,7 @@ struct StandIn {
     reads: VecDeque<Settings>,
     writes: Vec<Vec<u8>>,
     refuse: bool,
+    second_turn: Option<io::Result<()>>,
 }
 
 impl FanPort for StandIn {
@@ -28,6 +29,10 @@ impl FanPort for StandIn {
         mut check: impl FnMut() -> io::Result<()>,
     ) -> io::Result<()> {
         check()?;
+        if let Some(turn) = self.second_turn.take() {
+            turn?;
+            check()?;
+        }
         self.writes.push(report.to_vec());
         if self.refuse {
             return Err(io::Error::from_raw_os_error(libc::EPIPE));
@@ -61,6 +66,7 @@ fn reviewed(hardware: u16, index: usize) -> (Status, Settings, StandIn) {
         reads: [before.clone(), before.clone(), after].into(),
         writes: Vec::new(),
         refuse: false,
+        second_turn: None,
     };
     (sample.status, before, port)
 }
@@ -267,8 +273,10 @@ fn check_source(
     source: usize,
 ) {
     let hardware = status.hardware;
-    for missing in [Some(0), Some(1), Some(2), None] {
+    for missing in [Some(0), Some(1), Some(2), Some(3), None] {
         port.writes.clear();
+        port.second_turn = Some(Ok(()));
+        let checks = std::cell::Cell::new(0);
         port.statuses = [readings(hardware); 2].into();
         if let Some(i @ 0..=1) = missing {
             let mut report = readings(hardware).to_report(status.firmware, hardware);
@@ -291,7 +299,8 @@ fn check_source(
             |input| {
                 if let Some(index) = input {
                     assert_eq!(index, source);
-                    if missing == Some(2) {
+                    checks.set(checks.get() + 1);
+                    if missing == Some(1 + checks.get()) {
                         return Err(SettingsError::TargetMissing.to_string());
                     }
                 }
@@ -299,6 +308,14 @@ fn check_source(
             },
         );
         assert_eq!(backed_up, missing != Some(0));
+        assert_eq!(
+            checks.get(),
+            match missing {
+                Some(0 | 1) => 0,
+                Some(2) => 1,
+                _ => 2,
+            }
+        );
         if missing.is_some() {
             assert_eq!(result, Err(SettingsError::TargetMissing.to_string()));
             assert!(port.writes.is_empty());
@@ -622,4 +639,16 @@ fn an_interrupted_write_or_missing_or_different_read_back_stays_unconfirmed() {
     uncertain(|port| port.refuse = true);
     uncertain(|port| port.reads.truncate(2));
     uncertain(|port| alter(&mut port.reads[2], SETTINGS_REPORT_LEN - 1));
+}
+
+#[test]
+fn losing_a_second_turn_is_a_refusal_before_transfer() {
+    let (error, sent) = failed_change(
+        |port| {
+            port.second_turn = Some(Err(io::Error::other(hidraw::Unsent("busy".into()))));
+        },
+        Ok(()),
+    );
+    assert_eq!(sent, 0);
+    assert_eq!(error, "busy");
 }
