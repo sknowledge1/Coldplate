@@ -394,6 +394,7 @@ impl Session {
         let settings = port.read_settings();
         let names = port.read_names();
         let known = settings.is_ok() && names.is_ok();
+        device.recovered_reports = known;
         let mut broadcast = Vec::new();
         if let Ok(settings) = settings {
             device.settings = settings;

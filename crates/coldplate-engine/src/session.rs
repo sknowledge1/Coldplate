@@ -106,6 +106,7 @@ struct Device {
     save_at: Option<saves::Due>,
     save_held: bool,
     held_by_change: Option<Names>,
+    recovered_reports: bool,
     kept: PathBuf,
     saved: Option<(Instant, u16)>,
 }
