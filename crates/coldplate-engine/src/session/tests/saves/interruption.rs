@@ -302,3 +302,46 @@ fn a_parked_save_cannot_resume_under_different_firmware() {
     assert_eq!(f.port.log, ["write settings"]);
     assert!(held_in(&events));
 }
+
+#[test]
+fn a_question_that_arrives_after_reconnect_still_allows_put_back() {
+    let mut f = fixture();
+    sample_report(&mut f, 1, &before_restart());
+    handle(&mut f, set("fan8.power", 4200));
+    let first = f.port.settings.clone();
+    handle(&mut f, set("fan8.power", 4300));
+    let second = f.port.settings.checksum();
+    sample_report(&mut f, 2, &later(&before_restart(), 1, Some(second)));
+    f.port.settings = first.clone();
+    let report = later(&before_restart(), 2, Some(first.checksum()));
+    f.session.save_now(&mut f.port).unwrap();
+    restart(&mut f);
+    assert!(held_in(&f.session.connected(&mut f.port, octo()).unwrap()));
+    f.port.log.clear();
+    sample_report(&mut f, 3, &report);
+    let events = sample_report(&mut f, 3, &later(&report, 1, None));
+    let notice = notice_in(&events).flatten().expect("the user is asked");
+    assert!(f.port.log.is_empty());
+    assert_eq!(put_back(&mut f, notice.profile).reply, [Event::Done]);
+    assert_eq!(f.port.log, ["write settings"]);
+    assert_eq!(fan8_power(&f.port), 4300);
+}
+
+#[test]
+fn an_accepted_edit_between_restart_reports_survives_a_service_loss() {
+    let mut f = fixture();
+    sample_report(&mut f, 1, &before_restart());
+    sample_report(&mut f, 2, &later(&before_restart(), 1, None));
+    f.session.keep_state();
+    sample_report(&mut f, 3, &after_restart());
+    assert_eq!(handle(&mut f, set("fan8.power", 500)).reply, [Event::Done]);
+    restart(&mut f);
+    assert!(held_in(&f.session.connected(&mut f.port, octo()).unwrap()));
+    for seconds in 3..=5 {
+        let live = later(&after_restart(), seconds, Some(f.port.settings.checksum()));
+        sample_report(&mut f, u64::from(seconds) + 3, &live);
+    }
+    assert!(f.session.device.as_ref().unwrap().save_held);
+    f.session.save_now(&mut f.port).unwrap();
+    assert_eq!(f.port.log, ["write settings"]);
+}
