@@ -228,6 +228,8 @@ pub struct Snapshot {
     pub previous_alarm_limit: Option<i16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub original_alarm_limit: Option<i16>,
+    #[serde(default)]
+    pub control_sources_checked: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub previous_fan: Vec<SettingChange>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -254,6 +256,7 @@ impl Snapshot {
             original: None,
             previous_alarm_limit: None,
             original_alarm_limit: None,
+            control_sources_checked: true,
             previous_fan: Vec::new(),
             original_fan: Vec::new(),
             previous_pump: Vec::new(),
@@ -261,6 +264,31 @@ impl Snapshot {
             previous_lighting: None,
             original_lighting: None,
         }
+    }
+
+    pub fn retain_verified_controls(&mut self) {
+        if self.control_sources_checked {
+            return;
+        }
+        if !self.restores_preset(Channel::Fan, &self.previous_fan) {
+            self.previous_fan.clear();
+        }
+        if !self.restores_preset(Channel::Fan, &self.original_fan) {
+            self.original_fan.clear();
+        }
+        if !self.restores_preset(Channel::Pump, &self.previous_pump) {
+            self.previous_pump.clear();
+        }
+        if !self.restores_preset(Channel::Pump, &self.original_pump) {
+            self.original_pump.clear();
+        }
+    }
+
+    fn restores_preset(&self, channel: Channel, changes: &[SettingChange]) -> bool {
+        !changes.is_empty()
+            && self
+                .control(channel, changes)
+                .is_ok_and(|after| after.control(channel).mode == Mode::PowerPreset)
     }
 
     fn running(&self) -> Result<Settings, String> {
@@ -451,6 +479,49 @@ mod tests {
         assert!(state.lighting(Lighting::from(&before)).is_err());
         state.firmware = 1;
         assert!(edit.apply(&state).is_err());
+    }
+
+    #[test]
+    fn earlier_services_can_offer_presets_but_cannot_verify_temperature_sources() {
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        bytes[0x96] = 1;
+        bytes[0x9b..0x9d].copy_from_slice(&3200_i16.to_be_bytes());
+        seal_report(&mut bytes);
+        let settings = Settings::from_report(&bytes).unwrap();
+        let mut state = Snapshot::new(
+            &Status {
+                firmware: 1019,
+                coolant_centidegrees: Some(3000),
+                alarm_word: Some(0),
+                ..Default::default()
+            },
+            &settings,
+        );
+        let change = |name: &str, value| {
+            vec![SettingChange {
+                name: name.to_owned(),
+                value,
+            }]
+        };
+        state.original_fan = change("mode", 2);
+        state.previous_fan = change("power", 3300);
+        state.original_pump = change("mode", 0);
+        state.previous_pump = change("power", 4500);
+        let mut wire = serde_json::to_value(&state).unwrap();
+        let mut checked: Snapshot = serde_json::from_value(wire.clone()).unwrap();
+        checked.retain_verified_controls();
+        assert_eq!(checked, state);
+
+        wire.as_object_mut()
+            .unwrap()
+            .remove("control_sources_checked");
+        let mut old: Snapshot = serde_json::from_value(wire).unwrap();
+        old.retain_verified_controls();
+        assert_eq!(old.previous_fan, state.previous_fan);
+        assert!(old.original_fan.is_empty());
+        assert_eq!(old.original_pump, state.original_pump);
+        assert!(old.previous_pump.is_empty());
     }
 
     #[test]

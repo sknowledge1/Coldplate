@@ -345,6 +345,20 @@ impl Group {
         Self::Lighting,
     ];
 
+    fn same_choices(self, reviewed: &Snapshot, current: &Snapshot) -> bool {
+        match self {
+            Self::Fan => {
+                reviewed.previous_fan == current.previous_fan
+                    && reviewed.original_fan == current.original_fan
+            }
+            Self::Pump => {
+                reviewed.previous_pump == current.previous_pump
+                    && reviewed.original_pump == current.original_pump
+            }
+            _ => true,
+        }
+    }
+
     fn stem(self) -> &'static str {
         match self {
             Self::Calibration => "last",
@@ -508,10 +522,16 @@ fn run(
             Ok(())
         };
         let before = review.current().ok_or_else(changed)?;
-        check(&status, &current, &before)?;
-        let mut known = Snapshot::new(&status, &current);
-        recall(&dir, &current, &mut known);
-        let after = edit.apply(&known)?;
+        let reviewed_change = |live: &Status, actual: &Settings| {
+            check(live, actual, &before)?;
+            let mut known = Snapshot::new(live, actual);
+            recall(&dir, actual, &mut known);
+            if !group.same_choices(&review, &known) {
+                return Err(changed());
+            }
+            edit.apply(&known)
+        };
+        let after = reviewed_change(&status, &current)?;
         keep(folder, &name, group, &pending, &before, &after).map_err(|e| {
             trf(
                 "Could not back up the D5 NEXT settings. Nothing was written. {0}",
@@ -519,12 +539,7 @@ fn run(
             )
         })?;
         let (live, actual) = read(&mut device, &found, &awake)?;
-        check(&live, &actual, &before)?;
-        edit.apply(&Snapshot {
-            previous_alarm_limit: known.previous_alarm_limit,
-            original_alarm_limit: known.original_alarm_limit,
-            ..Snapshot::new(&live, &actual)
-        })?;
+        reviewed_change(&live, &actual)?;
         #[expect(
             clippy::disallowed_methods,
             reason = "the service's one way to write a D5 NEXT's settings"
@@ -697,6 +712,39 @@ mod tests {
         assert_eq!(previous(&pair, &after, Group::Calibration), None);
         seal_report(&mut pair[..SETTINGS_REPORT_LEN]);
         assert_eq!(previous(&pair, &after, Group::Calibration), None);
+    }
+
+    #[test]
+    fn a_new_recovery_choice_invalidates_only_its_own_output_review() {
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        seal_report(&mut bytes);
+        let current = Settings::from_report(&bytes).unwrap();
+        let mut reviewed = Snapshot::new(&Status::default(), &current);
+        bytes[0x43] = 100;
+        bytes[0x98] = 100;
+        seal_report(&mut bytes);
+        let saved = Settings::from_report(&bytes).unwrap();
+        reviewed.original_fan = fan_changes(&current, &saved);
+        reviewed.original_pump = pump_changes(&current, &saved);
+        reviewed.previous_fan = reviewed.original_fan.clone();
+        reviewed.previous_pump = reviewed.original_pump.clone();
+        for group in [Group::Fan, Group::Pump] {
+            assert!(group.same_choices(&reviewed, &reviewed));
+            for channel in [Group::Fan, Group::Pump] {
+                for previous in [false, true] {
+                    let mut changed = reviewed.clone();
+                    match (channel, previous) {
+                        (Group::Fan, false) => changed.original_fan.clear(),
+                        (Group::Fan, true) => changed.previous_fan.clear(),
+                        (Group::Pump, false) => changed.original_pump.clear(),
+                        (Group::Pump, true) => changed.previous_pump.clear(),
+                        _ => unreachable!(),
+                    }
+                    assert_eq!(group.same_choices(&reviewed, &changed), group != channel);
+                }
+            }
+        }
     }
 
     #[test]
