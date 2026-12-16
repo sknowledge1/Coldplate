@@ -13564,10 +13564,6 @@ msgid "The OCTO can start again with other settings than its active profile, for
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
-msgid "The OCTO connection changed while this request was waiting. Check the device and try again."
-msgstr ""
-
-#: crates/coldplate-engine/src/session.rs
 msgid "The OCTO connection changed. Reconnect to the service and check the device before retrying."
 msgstr ""
 
@@ -13651,6 +13647,10 @@ msgstr ""
 
 #: crates/coldplate-device/src/octo/target.rs
 msgid "The OCTO needs a USB serial number in the form 12345-00042."
+msgstr ""
+
+#: crates/coldplate-engine/src/session.rs
+msgid "The OCTO or its settings may have changed. Wait for the current settings and names, then check the device and try again."
 msgstr ""
 
 #: crates/coldplate-engine/src/server.rs
@@ -17093,6 +17093,11 @@ msgstr ""
 #. the heading of the part of the settings about new versions of Coldplate
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Updates"
+msgstr ""
+
+#. {0} is a software sensor number, {1} lists outputs with their fallback power in brackets
+#: crates/coldplate-engine/src/session/sampling.rs
+msgid "Updates to software sensor {0} are paused. After 15 seconds without a reading the OCTO uses fallback power. The outputs and fallback power at the last check were {1}."
 msgstr ""
 
 #. a sensor of the computer: how fast a network connection sends

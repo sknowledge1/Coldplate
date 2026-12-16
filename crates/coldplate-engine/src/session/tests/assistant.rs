@@ -740,3 +740,260 @@ fn an_unsafe_link_stops_a_rule_whose_profile_presses_an_input_an_override_follow
         assert_eq!(f.session.active_profile, active);
     }
 }
+
+#[test]
+fn a_refused_read_cannot_feed_a_remote_value_to_a_changed_pump() {
+    let (mut f, _, remote) = remote_restart(RestartChoice::Ask, true);
+    let value = serde_json::json!({"do":"feed-value","seen":1,"values":{"host/remote/room":{"value":21.5,"unit":"celsius"}}});
+    assert_eq!(assistant_command(&mut f, value)["ok"], true);
+    sample_report(&mut f, 2, &later(&before_restart(), 1, None));
+    let room = Some(SoftwareSensorValue::Temperature(Temperature(2150)));
+    assert_eq!(f.port.sent.last().unwrap()[0], room);
+    f.port.settings = remote;
+    let changed = later(&before_restart(), 2, Some(f.port.settings.checksum()));
+    f.port.refuse_names = true;
+    f.port.sent.clear();
+    for step in 0..20 {
+        sample_report(&mut f, step + 3, &later(&changed, step as u32, None));
+    }
+    assert!(f.session.listening.reports.is_some());
+    f.session
+        .sample(23, None, vec![], Some(&mut f.port))
+        .unwrap();
+    assert!(f.port.sent.is_empty());
+    f.port.refuse_names = false;
+    sample_report(&mut f, 24, &later(&changed, 21, None));
+    assert!(f.session.listening.reports.is_none());
+    assert!(f.session.assistant.problem.is_some());
+    assert_ne!(f.port.sent.last().unwrap()[0], room);
+}
+
+#[test]
+fn changed_reports_after_a_save_refusal_block_the_remote_feed_even_without_status() {
+    let (mut f, _, remote) = remote_restart(RestartChoice::Ask, true);
+    assert_eq!(handle(&mut f, set("fan8.power", 3750)).reply, [Event::Done]);
+    let value = serde_json::json!({"do":"feed-value","seen":1,"values":{"host/remote/room":{"value":21.5,"unit":"celsius"}}});
+    assert_eq!(assistant_command(&mut f, value)["ok"], true);
+    f.port.refuse_names = true;
+    f.session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+        .unwrap();
+    assert!(f.session.listening.reports.is_some());
+    f.port.refuse_names = false;
+    f.port.settings = remote;
+    f.session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+        .unwrap();
+    assert!(f.session.device.as_ref().unwrap().save_held);
+    f.port.sent.clear();
+    f.session
+        .sample(2, None, vec![], Some(&mut f.port))
+        .unwrap();
+    assert!(f.session.assistant.problem.is_some());
+    assert_eq!(f.port.sent.last().unwrap()[0], None);
+}
+
+#[test]
+fn readback_gap_cannot_renew_a_remote_reading_that_expired_during_io() {
+    let mut f = remote_fixture();
+    assert_eq!(feed(&mut f, 1, "remote/room").reply, [Event::Done]);
+    sample_report(&mut f, 1, &before_restart());
+    f.port
+        .settings
+        .set(Setting::PowerPreset(Fan::from_number(8).unwrap()), 3500)
+        .unwrap();
+    let changed = later(&before_restart(), 1, Some(f.port.settings.checksum()));
+    sample_report(&mut f, 2, &changed);
+    f.port.refuse_names = true;
+    sample_report(&mut f, 3, &later(&changed, 1, None));
+    assert!(f.session.listening.reports.is_some());
+    f.port.refuse_names = false;
+    f.port.names_delay = Duration::from_millis(1200);
+    f.start = Instant::now() - Duration::from_secs(9);
+    let value = serde_json::json!({"do":"feed-value","seen":1,"values":{"host/remote/room":{"value":21.5,"unit":"celsius"}}});
+    assert_eq!(assistant_command(&mut f, value)["ok"], true);
+    f.port.sent.clear();
+    assert!(f.start.elapsed() < Duration::from_secs(10));
+    sample_report(&mut f, 4, &later(&changed, 2, None));
+    assert!(f.start.elapsed() >= Duration::from_secs(10));
+    assert!(f.session.listening.reports.is_none());
+    assert_eq!(
+        f.port.sent.last().unwrap()[0],
+        None,
+        "age after read {:?}",
+        f.start.elapsed()
+    );
+    f.start = Instant::now();
+    let fresh = serde_json::json!({"do":"feed-value","seen":2,"values":{"host/remote/room":{"value":23.0,"unit":"celsius"}}});
+    assert_eq!(assistant_command(&mut f, fresh)["ok"], true);
+    sample_report(&mut f, 5, &later(&changed, 3, None));
+    assert_eq!(
+        f.port.sent.last().unwrap()[0],
+        Some(SoftwareSensorValue::Temperature(Temperature(2300)))
+    );
+}
+
+#[test]
+fn readback_boundary_a_paused_holding_temperature_reports_last_checked_fallback() {
+    let mut f = remote_fixture();
+    assert_eq!(feed(&mut f, 1, "remote/room").reply, [Event::Done]);
+    let fan = Fan::from_number(8).unwrap();
+    let mut report = f.port.settings.clone();
+    report.set_mode(fan, FanMode::Curve).unwrap();
+    report
+        .set(Setting::Source(fan), SOFTWARE_SOURCE_FIRST)
+        .unwrap();
+    report.set(Setting::MaximumPower(fan), 10000).unwrap();
+    report.set(Setting::FallbackPower(fan), 0).unwrap();
+    for point in coldplate_proto::octo::CurvePoint::all() {
+        let n = point.index() as i32;
+        report
+            .set(Setting::CurveTemperature(fan, point), 2000 + 100 * n)
+            .unwrap();
+        report
+            .set(Setting::CurvePower(fan, point), 1000 + 600 * n)
+            .unwrap();
+    }
+    f.port.settings = report.clone();
+    f.session.device.as_mut().unwrap().settings = report;
+    let before = before_restart();
+    sample_report(&mut f, 1, &before);
+    let holding = Some(SoftwareSensorValue::Temperature(Temperature(3500)));
+    assert_eq!(f.port.sent.last().unwrap()[0], holding);
+    assert!(
+        f.session
+            .activity()
+            .join(" ")
+            .contains("sending a holding temperature")
+    );
+    f.port.refuse_names = true;
+    f.port.sent.clear();
+    f.port
+        .settings
+        .set(Setting::PowerPreset(Fan::from_number(4).unwrap()), 3500)
+        .unwrap();
+    let changed = later(&before, 1, Some(f.port.settings.checksum()));
+    for step in 0..20 {
+        sample_report(&mut f, step + 2, &later(&changed, step as u32, None));
+    }
+    assert!(f.port.sent.is_empty());
+    let paused = f.session.activity().join(" ");
+    assert!(
+        !paused.contains("sending a holding temperature"),
+        "{paused}"
+    );
+    assert!(
+        paused.contains("8 (0 %)") && paused.contains("15 seconds"),
+        "{paused}"
+    );
+    f.port.refuse_names = false;
+    sample_report(&mut f, 22, &later(&changed, 20, None));
+    assert_eq!(f.port.sent.last().unwrap()[0], holding);
+    assert!(
+        f.session
+            .activity()
+            .join(" ")
+            .contains("sending a holding temperature")
+    );
+}
+
+#[test]
+fn readback_a_lost_remote_profile_reply_updates_the_window_and_holds_saving() {
+    let mut f = remote_fixture();
+    let mut profiles = GlobalProfiles::default();
+    profiles.profiles[1].actions = vec![device_profile(2)];
+    handle(&mut f, Request::SetGlobalProfiles { profiles });
+    f.session
+        .config
+        .accounts
+        .home_assistant
+        .get_mut("demo")
+        .unwrap()
+        .access
+        .profiles
+        .insert(2);
+    sample_report(&mut f, 1, &status_report());
+    f.port.lose_answers = true;
+    let command =
+        serde_json::from_value(serde_json::json!({"do":"load-profile","seen":1,"profile":2}))
+            .unwrap();
+    let (events, reply) = f
+        .session
+        .apply_home_assistant(command, Some(&mut f.port), f.start);
+    assert!(reply.contains("write-failed"), "{reply}");
+    assert_ne!(f.session.active_profile, 2);
+    assert_eq!(f.port.settings.get(Setting::ActiveProfile), 2);
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, Event::OctoSaveHeld { held: true }))
+    );
+    assert_eq!(f.session.device.as_ref().unwrap().settings, f.port.settings);
+    assert!(!f.session.ready_for_profile());
+    f.session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+        .unwrap();
+    assert_eq!(f.port.log, ["write settings"]);
+}
+
+fn lost_feed_write(names: bool, unsafe_route: bool) {
+    let (mut f, _, remote) = remote_restart(RestartChoice::Ask, true);
+    let value = serde_json::json!({"do":"feed-value","seen":1,"values":{"host/remote/room":{"value":21.5,"unit":"celsius"}}});
+    assert_eq!(assistant_command(&mut f, value)["ok"], true);
+    let room = Some(SoftwareSensorValue::Temperature(Temperature(2150)));
+    let settings = FanOverride {
+        output_scale: 1.2,
+        ..FanOverride::default()
+    };
+    assert_eq!(
+        handle(&mut f, Request::SetOverride { fan: 8, settings }).reply,
+        [Event::Done]
+    );
+    f.port.lose_answers = true;
+    f.port.refuse_names = names;
+    f.port.refuse_reads = !names;
+    let outcome = handle(&mut f, set("fan8.power", 3750));
+    assert!(matches!(&outcome.reply[..], [Event::Failed { .. }]));
+    assert!(f.session.reopen);
+    if unsafe_route {
+        f.port.settings = remote;
+    }
+    f.port.sent.clear();
+    f.port.overrides.clear();
+    f.port.lose_answers = false;
+    for n in 2..=3 {
+        sample_report(&mut f, n, &later(&before_restart(), n as u32, None));
+        assert!(f.port.sent.is_empty(), "sent a sensor before reconnect");
+        assert!(
+            f.port.overrides.is_empty(),
+            "sent an override before reconnect"
+        );
+    }
+    f.port.refuse_reads = false;
+    f.port.refuse_names = false;
+    connect_again(&mut f);
+    for n in 4..=5 {
+        let report = later(&before_restart(), n as u32, None);
+        sample_report(&mut f, n, &report);
+        let sent = f.port.sent.last().unwrap()[0];
+        assert_eq!(sent == room, !unsafe_route);
+        assert_eq!(f.session.assistant.problem.is_some(), unsafe_route);
+        assert_eq!(f.port.overrides.last().unwrap()[7].output_scale, 1200);
+    }
+}
+
+#[test]
+fn paired_lost_settings_read_suspends_remote_values_and_fixed_overrides() {
+    for blocked in [false, true] {
+        lost_feed_write(false, blocked);
+    }
+}
+
+#[test]
+fn paired_lost_names_read_suspends_remote_values_and_fixed_overrides() {
+    for blocked in [false, true] {
+        lost_feed_write(true, blocked);
+    }
+}
+
+mod storage;

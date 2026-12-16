@@ -7,6 +7,7 @@ use coldplate_proto::octo::{
     Fan, NameSlot, Names, Setting, Settings, Status, TemperatureSensor, alarms_raised_at_once,
 };
 
+use super::connection::Readback;
 use super::writes::Keeping;
 use super::{Device, DeviceError, Outcome, Port, Session, WRITTEN_KEPT, in_quotes};
 use crate::effects::{Note, Shown};
@@ -141,6 +142,9 @@ impl Session {
         let (Some(port), Some(device)) = (port, self.device.as_ref()) else {
             return Outcome::failed(tr("No device is connected."));
         };
+        if device.pending_mismatch() {
+            return Outcome::failed(super::octo_changed_message());
+        }
         if device.save_held {
             return Outcome::failed(Self::save_held_message());
         }
@@ -218,7 +222,19 @@ impl Session {
                 ));
                 Outcome::done(events)
             }
-            Err(message) => {
+            Err(super::writes::WriteFailure::Rejected(message)) => {
+                self.forget_until = None;
+                if let Err(error) = self.clear_alarm(&serial) {
+                    return Outcome {
+                        broadcast: vec![self.alarm_event()],
+                        ..Outcome::failed(format!("{message} {error}"))
+                    };
+                }
+                let mut outcome = Outcome::failed(message);
+                self.resume_save(&mut outcome.broadcast);
+                outcome
+            }
+            Err(super::writes::WriteFailure::Unconfirmed(message)) => {
                 self.forget_until = Some(now);
                 Outcome::failed(message)
             }
@@ -290,8 +306,10 @@ impl Session {
         &mut self,
         serial: &str,
         settings: &mut Settings,
+        names: &Names,
         port: &mut dyn Port,
         choice: Option<bool>,
+        verification: &mut Option<Readback>,
     ) -> Result<bool, String> {
         if self.state.holds_settings() {
             return Ok(false);
@@ -304,6 +322,12 @@ impl Session {
         {
             self.mark_attempt(serial)?;
             return Err(tr("The stored alarm number is invalid."));
+        }
+        if switched_alarms(settings) & record.alarms != 0 && choice.is_none() {
+            if !record.failed {
+                self.mark_attempt(serial)?;
+            }
+            return Ok(false);
         }
         if switched_alarms(settings) & record.alarms != 0 || choice == Some(false) {
             self.clear_alarm(serial)?;
@@ -336,10 +360,19 @@ impl Session {
             reason = "a forgotten alarm is switched back on"
         )]
         if let Err(error) = port.write_settings(&back) {
-            *settings = port.read_settings().map_err(|read| read.to_string())?;
-            if *settings != back {
+            if error.sent_nothing() {
                 return Err(error.to_string());
             }
+            *verification = Some(Readback::Status);
+            let found = port.read_settings().map_err(|read| read.to_string())?;
+            let current = port.read_names().map_err(|read| read.to_string())?;
+            if current == *names && (found == back || found == *settings) {
+                *verification = None;
+            }
+            if verification.is_some() || found != back {
+                return Err(error.to_string());
+            }
+            *settings = found;
         } else {
             *settings = back;
         }
@@ -362,19 +395,62 @@ impl Session {
         };
         let gone = status.alarms_seen.0 & off.alarms == 0;
         let due = self.forget_until.is_none_or(|until| now >= until);
-        if !off.failed && (gone || due) {
-            self.alarms_back(port)
-        } else {
-            Vec::new()
+        if off.failed || !(gone || due) {
+            return Vec::new();
         }
+        let mut events = self.alarms_back(port);
+        if due {
+            self.report_unrestored_alarm(&mut events);
+        }
+        events
     }
 
     pub(super) fn alarms_back(&mut self, port: &mut dyn Port) -> Vec<Event> {
-        if self.state.holds_settings() || !self.alarms_pending() || self.alarm_recovery().is_some()
+        if self.listening.awaiting_status() {
+            return Vec::new();
+        }
+        self.restore_before_stop(port)
+    }
+
+    pub(super) fn restore_before_stop(&mut self, port: &mut dyn Port) -> Vec<Event> {
+        if self.listening.status_pending
+            || self.restart_pending.is_some_and(|held| !held.settled())
+            || matches!(
+                self.listening.reports,
+                Some(Readback::Restart | Readback::Reopen)
+            )
+            || self.state.holds_settings()
+            || !self.alarms_pending()
+            || self.alarm_recovery().is_some()
         {
             return Vec::new();
         }
         self.finish_alarm(port, None).broadcast
+    }
+
+    pub(super) fn report_unrestored_alarm(&mut self, events: &mut Vec<Event>) {
+        let Some(device) = self.device.as_ref() else {
+            return;
+        };
+        let serial = device.info.serial.clone();
+        if self
+            .state
+            .stored
+            .alarms_off
+            .get(&serial)
+            .is_none_or(|record| record.failed)
+        {
+            return;
+        }
+        self.forget_until = None;
+        let reason = self
+            .mark_attempt(&serial)
+            .err()
+            .unwrap_or_else(super::octo_changed_message);
+        if let Some(recovery) = self.alarm_recovery() {
+            self.alarm_left_off(&recovery.name, &reason);
+            events.push(self.alarm_event());
+        }
     }
 
     pub(super) fn resolve_alarm(
@@ -404,6 +480,9 @@ impl Session {
         let mut events = Vec::new();
         let result = match self.read_again(port) {
             Ok(read) => {
+                if choice.is_none() {
+                    self.listening.reports_checked();
+                }
                 events.extend(read);
                 if choice
                     .as_ref()
@@ -412,12 +491,19 @@ impl Session {
                     Err(tr("The alarm has changed. Check the current settings."))
                 } else if let Some(device) = &self.device {
                     let mut settings = device.settings.clone();
+                    let names = device.names.clone();
+                    let mut verification = None;
                     let result = self.reconcile_alarm(
                         &serial,
                         &mut settings,
+                        &names,
                         port,
                         choice.map(|(_, on)| on),
+                        &mut verification,
                     );
+                    if let Some(reason) = verification {
+                        self.listening.reports.get_or_insert(reason);
+                    }
                     if let Some(device) = &mut self.device {
                         if matches!(result, Ok(true)) {
                             device.written.push_back(settings.checksum());
@@ -438,10 +524,14 @@ impl Session {
             }
             Err(error) => self.mark_attempt(&serial).and(Err(error.to_string())),
         };
-        events.push(self.alarm_event());
+        if result.is_ok() && self.alarm_recovery().is_some() {
+            self.observe_alarm(&mut events);
+        } else {
+            events.push(self.alarm_event());
+        }
         match result {
             Ok(_) => {
-                self.resume_save();
+                self.resume_save(&mut events);
                 Outcome::done(events)
             }
             Err(message) => {
@@ -460,14 +550,24 @@ impl Session {
         if self.state.stored.check_alarms && !events.is_empty() {
             events.push(self.state_event());
         }
+        let previous = self.listening.alarm_pair.take();
         if let Some(recovery) = self.alarm_recovery() {
-            if self
-                .device
-                .as_ref()
-                .is_some_and(|device| switched_alarms(&device.settings) & recovery.alarms != 0)
-                && self.clear_alarm(&recovery.serial).is_ok()
+            if let Some(device) = self.device.as_ref()
+                && switched_alarms(&device.settings) & recovery.alarms != 0
             {
-                self.resume_save();
+                let pair = (device.settings.clone(), device.names.clone());
+                if previous.as_ref() == Some(&pair) {
+                    if self.clear_alarm(&recovery.serial).is_ok() {
+                        self.resume_save(events);
+                    } else {
+                        self.listening.alarm_pair = Some(pair);
+                    }
+                } else {
+                    self.listening.alarm_pair = Some(pair);
+                    self.listening
+                        .reports
+                        .get_or_insert(super::connection::Readback::Status);
+                }
             }
             events.push(self.alarm_event());
         }

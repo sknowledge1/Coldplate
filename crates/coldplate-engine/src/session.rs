@@ -19,8 +19,9 @@ use coldplate_proto::octo::{
     FIRST_STRIP_CHANNEL, Fan, LedController, NameSlot, Names, OVERRIDE_CHANNELS, Override, Setting,
     Settings, SoftwareSensor, SoftwareSensorValue, Status, Temperature,
 };
-use coldplate_proto::versions::{Listening, NotRunning};
+use coldplate_proto::versions::NotRunning;
 
+use self::connection::OctoChecks;
 use crate::config::Config;
 use crate::desktop::Stop;
 use crate::effects::{Doer, Errand, Failure, Note, Shown};
@@ -137,7 +138,7 @@ impl Outcome {
 
 pub(crate) fn octo_changed_message() -> String {
     tr(
-        "The OCTO connection changed while this request was waiting. Check the device and try again.",
+        "The OCTO or its settings may have changed. Wait for the current settings and names, then check the device and try again.",
     )
 }
 
@@ -170,7 +171,7 @@ pub struct Session {
     octo_clients: HashMap<u64, OctoBinding>,
     device_problem: Option<(String, ProblemKind)>,
     problems_noted: HashSet<(PathBuf, std::mem::Discriminant<ProblemKind>)>,
-    listening: Listening,
+    listening: OctoChecks,
     overrides_held_noted: bool,
     sent_software: [bool; SoftwareSensor::COUNT],
     not_taken: [u8; SoftwareSensor::COUNT],
@@ -180,8 +181,11 @@ pub struct Session {
     unlisted_old: Vec<String>,
     history: VecDeque<Sample>,
     scales: scales::Scales,
+    profile_answers: HashMap<String, profiles::ProfileAnswer>,
     parked_saves: HashMap<String, saves::Owed>,
     held_saves: HashSet<String>,
+    parked_changes: HashMap<String, saves::HeldChange>,
+    unchecked_starts: HashMap<String, crate::state::DeviceSeen>,
     logs: logs::Logs,
     prune_at: u64,
     automatic: exports::Automatic,
@@ -506,7 +510,7 @@ impl Session {
             hardware,
             device_problem: None,
             problems_noted: HashSet::new(),
-            listening: Listening::default(),
+            listening: OctoChecks::default(),
             overrides_held_noted: false,
             sent_software: [false; SoftwareSensor::COUNT],
             not_taken: [0; SoftwareSensor::COUNT],
@@ -529,8 +533,11 @@ impl Session {
             octo_clients: HashMap::new(),
             history: VecDeque::new(),
             scales: scales::Scales::default(),
+            profile_answers: HashMap::new(),
             parked_saves: HashMap::new(),
             held_saves: HashSet::new(),
+            parked_changes: HashMap::new(),
+            unchecked_starts: HashMap::new(),
             logs: logs::Logs::default(),
             prune_at: 0,
             automatic: exports::Automatic::default(),
@@ -1917,7 +1924,13 @@ impl Session {
     }
 
     pub(crate) fn octo_changed_since(&self, queued: Instant) -> bool {
-        self.octo_changed.is_some_and(|changed| queued <= changed)
+        self.listening.status_pending
+            || self.listening.reports.is_some()
+            || self
+                .listening
+                .checked_at
+                .is_some_and(|checked| queued <= checked)
+            || self.octo_changed.is_some_and(|changed| queued <= changed)
     }
 
     fn other_octo() -> String {
@@ -1942,7 +1955,7 @@ impl Session {
         let result = match port {
             Some(port) => {
                 self.let_go_of_sound(port);
-                self.save_now(port)
+                self.flush_save(port, true)
             }
             None => Ok(Vec::new()),
         };

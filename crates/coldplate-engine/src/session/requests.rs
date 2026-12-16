@@ -487,7 +487,10 @@ impl Session {
         now: Instant,
     ) -> Outcome {
         if self.targets_octo(&request) {
-            if queued.is_some_and(|at| self.octo_changed_since(at)) {
+            if queued.is_some_and(|at| self.octo_changed_since(at))
+                || (self.listening.status_pending
+                    && !matches!(request, Request::ShareScreen { on: false }))
+            {
                 let message = octo_changed_message();
                 if client == 0 {
                     self.note(&message);
@@ -763,7 +766,7 @@ impl Session {
                 {
                     return Break(Outcome::failed(message));
                 }
-                if self.changed_notice().is_some() {
+                if self.unresolved_profile().is_some() {
                     // i18n: a line of the event log
                     self.events.note(&tr(
                         "The OCTO keeps the settings it has, at the user's word.",
@@ -1064,7 +1067,7 @@ impl Session {
         let Some(port) = port else {
             return Outcome::failed(tr("No device is connected."));
         };
-        let back = self.alarms_back(port);
+        let mut back = self.alarms_back(port);
         if self.alarms_pending() {
             return Outcome {
                 broadcast: back,
@@ -1079,6 +1082,18 @@ impl Session {
             outcome.broadcast.splice(..0, back);
             return outcome;
         }
+        if let Request::SwitchProfile {
+            profile,
+            put_back: Some(shown),
+            ..
+        } = &request
+            && let Err(message) = self.still_shown(shown, Some(*profile))
+        {
+            return Outcome {
+                broadcast: back,
+                ..Outcome::failed(message)
+            };
+        }
         let before = device.settings.clone();
         let switches = matches!(request, Request::SwitchProfile { .. });
         let replaces = matches!(request, Request::WriteSettings { .. });
@@ -1088,7 +1103,7 @@ impl Session {
             profile, alarm_now, ..
         } = request
         {
-            let restoring = self.changed_notice().is_some_and(|n| n.profile == profile);
+            let restoring = self.restoring_profile(profile);
             let next = match self.switch_settings(device, profile, restoring) {
                 Ok(next) => next,
                 Err(message) => {
@@ -1117,34 +1132,26 @@ impl Session {
             }
             self.pending_profiles.remove(&device.info.serial);
             self.pending_profiles.remove("");
-            if let Err(message) = Self::look_before_switching(port, true) {
+            if let Err(message) = self.look_before_switching(port, true, &mut back) {
                 return Outcome {
                     broadcast: back,
                     ..Outcome::failed(message)
                 };
             }
+            let Some(device) = self.device.as_mut() else {
+                return Outcome::failed(tr("No OCTO is connected."));
+            };
             if let Some(next) = next {
-                let Some(device) = self.device.as_mut() else {
-                    return Outcome::failed(tr("No OCTO is connected."));
-                };
-                let found = (device.settings.clone(), device.names.clone());
                 if restoring {
                     passed = device.lift_change_hold(&mut self.held_saves);
                 }
-                match Self::write_settings(device, port, next, Keeping::Needed) {
-                    Err(message) if passed.is_some() => {
-                        device.save_held = true;
-                        let mut outcome = self.transfer_failed(port, found, message);
-                        outcome.broadcast.splice(..0, back);
-                        return outcome;
-                    }
-                    loaded => loaded,
-                }
+                Self::write_settings(device, port, next, Keeping::Needed)
+                    .map_err(|error| error.recover(self, port, passed.take(), &mut back))
             } else {
                 Ok(Self::settings_events(device))
             }
         } else {
-            self.handle_device_request(request, port)
+            self.handle_device_request(request, port, &mut back)
         };
         match answer {
             Ok(answered) => {

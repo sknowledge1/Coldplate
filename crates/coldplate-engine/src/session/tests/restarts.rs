@@ -1,4 +1,5 @@
 use super::*;
+mod rechecked;
 
 fn sample_change(f: &mut Fixture, time: u64, report: &[u8]) -> Vec<Event> {
     let held = sample_report(f, time, report);
@@ -228,6 +229,8 @@ fn a_change_goes_into_the_active_profile_only_while_the_device_holds_it() {
             put_back: None,
         },
     );
+    f.session.save_now(&mut f.port).unwrap();
+    assert_eq!(f.port.log.last().unwrap(), "save");
     assert_eq!(stored(&f, 2), in_2);
     let mut theirs = f.port.settings.clone();
     theirs.set(Setting::PowerPreset(pump()), 2000).unwrap();
@@ -840,4 +843,133 @@ fn refreshes_the_clock_refused_unsent_keep_the_device_and_real_failures_lose_it(
     assert!(f.session.refresh(&mut f.port).is_ok());
     assert!(f.session.refresh(&mut f.port).is_ok());
     assert!(f.session.refresh(&mut f.port).is_err());
+}
+
+#[test]
+fn a_clock_refusal_keeps_both_reports_until_the_restart_can_be_checked() {
+    for names in [false, true] {
+        let mut f = fixture();
+        let older = pump_kept_in_profile_1(&mut f);
+        sample_report(&mut f, 1, &before_restart());
+        sample_report(&mut f, 2, &later(&before_restart(), 1, None));
+        let before = f.port.settings.clone();
+        f.port.refuse_reads = true;
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+            .unwrap();
+        f.port.refuse_reads = false;
+        f.port.settings = older;
+        f.port.refuse_reads = !names;
+        f.port.refuse_names = names;
+        f.port.log.clear();
+        for time in 3..6 {
+            let events = sample_report(&mut f, time, &later(&after_restart(), time as u32, None));
+            assert_eq!(notice_in(&events), None);
+            assert_eq!(f.session.device.as_ref().unwrap().settings, before);
+            assert!(!f.session.restart_pending.unwrap().settled());
+        }
+        f.port.refuse_reads = false;
+        f.port.refuse_names = false;
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+            .unwrap();
+        assert!(f.port.log.is_empty());
+        let events = sample_report(&mut f, 6, &later(&after_restart(), 6, None));
+        assert!(notice_in(&events).flatten().unwrap().restarted);
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, Event::Settings { .. }))
+        );
+        assert!(f.session.device.as_ref().unwrap().save_at.is_none());
+    }
+}
+
+#[test]
+fn a_queued_edit_cannot_use_the_old_reports_after_a_clock_refusal() {
+    for rename in [false, true] {
+        let mut f = fixture();
+        sample_report(&mut f, 1, &before_restart());
+        sample_report(&mut f, 2, &later(&before_restart(), 1, None));
+        f.port
+            .settings
+            .set(Setting::PowerPreset(pump()), 3000)
+            .unwrap();
+        f.port.names.set(NameSlot::Fan(pump()), "Pump").unwrap();
+        let changed = later(&before_restart(), 2, Some(f.port.settings.checksum()));
+        let queued = Instant::now();
+        sample_report(&mut f, 3, &changed);
+        f.port.refuse_names = true;
+        sample_report(&mut f, 4, &later(&changed, 1, None));
+        f.port.refuse_names = false;
+        f.port.log.clear();
+        let request = if rename {
+            Request::SetName {
+                slot: "fan6".into(),
+                name: "Rear".into(),
+            }
+        } else {
+            set("fan8.power", 500)
+        };
+        let outcome = f.session.handle_from(
+            7,
+            request.clone(),
+            Some(&mut f.port),
+            Some(queued),
+            Instant::now(),
+        );
+        assert!(
+            f.port.log.is_empty(),
+            "{:?}, pump power {}",
+            f.port.log,
+            f.port.settings.get(Setting::PowerPreset(pump()))
+        );
+        assert!(matches!(&outcome.reply[..], [Event::Failed { .. }]));
+        for waiting in [
+            request.clone(),
+            Request::SetSoftwareSensor {
+                sensor: 1,
+                source: Some("hwmon/cpu/temp1".into()),
+            },
+            Request::ForgetAlarms {
+                alarms: FAN8_ALARM,
+                confirmed: true,
+            },
+        ] {
+            assert!(matches!(
+                &from_client(&mut f, 7, waiting)[..],
+                [Event::Failed { message }] if message.contains("current settings and names")
+            ));
+        }
+        assert!(f.port.log.is_empty());
+        let queued = Instant::now();
+        let next = if rename {
+            later(&before_restart(), 4, None)
+        } else {
+            later(&changed, 2, None)
+        };
+        let events = sample_report(&mut f, 5, &next);
+        assert!(notice_in(&events).flatten().is_some());
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, Event::Settings { .. }))
+        );
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, Event::Names { .. }))
+        );
+        let stale = f.session.handle_from(
+            7,
+            request.clone(),
+            Some(&mut f.port),
+            Some(queued),
+            Instant::now(),
+        );
+        assert!(matches!(&stale.reply[..], [Event::Failed { .. }]));
+        assert!(f.port.log.is_empty());
+        assert_eq!(from_client(&mut f, 7, request), [Event::Done]);
+        assert_eq!(f.port.settings.get(Setting::PowerPreset(pump())), 3000);
+    }
 }

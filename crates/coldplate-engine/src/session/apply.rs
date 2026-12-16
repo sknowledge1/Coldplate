@@ -99,6 +99,9 @@ impl Session {
         change: Change,
         config: &Config,
     ) -> Result<Candidate, String> {
+        if device.pending_mismatch() {
+            return Err(stale());
+        }
         let retry = change == Change::RetrySave;
         if device.save_held != retry {
             return Err(if retry {
@@ -175,6 +178,33 @@ impl Session {
         })
     }
 
+    pub(super) fn changed_before_write(&mut self, settings: Settings, names: Names) -> Vec<Event> {
+        let answering = self.changed_notice().is_some();
+        let Some(device) = self.device.as_mut() else {
+            return Vec::new();
+        };
+        self.listening.checked_at = Some(Instant::now());
+        let mut events = if let Some(due) = device.owed_names()
+            && (*due != names || device.owed_settings() != Some(&settings))
+        {
+            let wrote = due.clone();
+            self.hold_changed_save((settings, names), wrote)
+        } else {
+            if answering {
+                device.held_by_change = None;
+            }
+            device.observe_settings(settings);
+            device.names = names;
+            device.saved = None;
+            device.told = None;
+            let mut events = reports(device);
+            events.extend(self.retire_question());
+            events
+        };
+        events.extend(self.mark_named_pumps());
+        events
+    }
+
     pub(super) fn apply_octo(
         &mut self,
         request: Request,
@@ -190,26 +220,16 @@ impl Session {
                 if review.device != device.info {
                     return Outcome::failed(stale());
                 }
-                let current = port
-                    .read_settings()
-                    .and_then(|settings| Ok((settings, port.read_names()?)));
+                let current = self
+                    .listening
+                    .read_pair(port, super::connection::Readback::Status);
                 let (settings, names) = match current {
                     Ok(current) => current,
                     Err(error) => return Outcome::failed(error.to_string()),
                 };
                 if device.settings != settings || device.names != names {
-                    let mut broadcast = if let Some(wrote) = device.owed_names().cloned() {
-                        self.hold_changed_save((settings, names), wrote)
-                    } else {
-                        device.settings = settings;
-                        device.names = names;
-                        device.saved = None;
-                        device.told = None;
-                        reports(device)
-                    };
-                    broadcast.extend(self.mark_named_pumps());
                     return Outcome {
-                        broadcast,
+                        broadcast: self.changed_before_write(settings, names),
                         ..Outcome::failed(stale())
                     };
                 }
@@ -326,7 +346,12 @@ impl Session {
             let kept = Self::kept_profile(device, &wanted.settings);
             if let Err(error) = Self::write_settings(device, port, wanted.settings, Keeping::Needed)
             {
-                return self.transfer_failed(port, before, error);
+                let mut broadcast = Vec::new();
+                let message = error.recover(self, port, None, &mut broadcast);
+                return Outcome {
+                    broadcast,
+                    ..Outcome::failed(message)
+                };
             }
             device.owe_save(now);
             self.keep_in_profile(kept);
@@ -383,28 +408,49 @@ impl Session {
             self.held_saves.remove(&device.info.serial);
         }
         let mut events = reports(device);
+        if rename || wanted.retry {
+            events.extend(self.saved_profile(now));
+        }
         if rename {
+            if !write {
+                self.resume_question();
+            }
             events.extend(self.mark_named_pumps());
         }
         Outcome::done(events)
     }
 
-    pub(super) fn transfer_failed(
+    fn transfer_failed(
         &mut self,
         port: &mut dyn Port,
         before: (Settings, Names),
         error: String,
     ) -> Outcome {
+        let mut broadcast = Vec::new();
+        let message = self.check_failed_transfer(port, before, error, &mut broadcast);
+        Outcome {
+            broadcast,
+            ..Outcome::failed(message)
+        }
+    }
+
+    pub(super) fn check_failed_transfer(
+        &mut self,
+        port: &mut dyn Port,
+        before: (Settings, Names),
+        error: String,
+        broadcast: &mut Vec<Event>,
+    ) -> String {
         let Some(device) = self.device.as_mut() else {
-            return Outcome::failed(error);
+            return error;
         };
         let settings = port.read_settings();
         let names = port.read_names();
         let known = settings.is_ok() && names.is_ok();
         device.recovered_reports = known;
-        let mut broadcast = Vec::new();
+        self.listening.checked_at = Some(Instant::now());
         if let Ok(settings) = settings {
-            device.settings = settings;
+            device.observe_settings(settings);
             device.told = None;
             broadcast.extend(Self::settings_events(device));
         }
@@ -423,6 +469,7 @@ impl Session {
             self.held_saves.insert(device.info.serial.clone());
             broadcast.push(Event::OctoSaveHeld { held: true });
             let result = if !known {
+                self.listening.reports = Some(super::connection::Readback::Reopen);
                 self.reopen = true;
                 tr(
                     "Coldplate could not read back both reports. Reconnect the OCTO to check what changed.",
@@ -448,9 +495,6 @@ impl Session {
         }
         self.events
             .note_as(coldplate_ipc::Category::Warning.name(), &message);
-        Outcome {
-            broadcast,
-            ..Outcome::failed(message)
-        }
+        message
     }
 }

@@ -98,6 +98,10 @@ impl Session {
         {
             return Err(tr("Choose a different primary OCTO first."));
         }
+        self.can_release_octo(serial)
+    }
+
+    fn can_release_octo(&self, serial: &str) -> Result<(), String> {
         if self.parked_saves.contains_key(serial)
             || self.held_saves.contains(serial)
             || self.state.stored.alarms_off.contains_key(serial)
@@ -439,6 +443,9 @@ impl Session {
                     return Outcome::failed(tr(
                         "The open OCTO is about to save a change. Wait a few seconds and choose again.",
                     ));
+                }
+                if let Err(message) = self.can_release_octo(&device.info.serial) {
+                    return Outcome::failed(message);
                 }
             }
             Some((preview, port))
