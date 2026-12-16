@@ -2,7 +2,7 @@ pub mod backup;
 pub mod source;
 
 use coldplate_proto::d5next::{
-    ALARM_LIMIT_HIGHEST, Channel, FanField, Lowest, SETTINGS_REPORT_LEN, Settings, Status,
+    ALARM_LIMIT_HIGHEST, Channel, FanField, Lowest, Mode, SETTINGS_REPORT_LEN, Settings, Status,
 };
 use coldplate_proto::octo::Hsv;
 use coldplate_proto::versions::FIRST_RUNNING;
@@ -171,15 +171,19 @@ impl Edit {
 }
 
 pub fn fan_changes(before: &Settings, after: &Settings) -> Vec<SettingChange> {
-    control_changes(Channel::Fan, before, after)
+    control_changes(Channel::Fan, before, after).unwrap_or_default()
 }
 
 pub fn pump_changes(before: &Settings, after: &Settings) -> Vec<SettingChange> {
-    control_changes(Channel::Pump, before, after)
+    control_changes(Channel::Pump, before, after).unwrap_or_default()
 }
 
-fn control_changes(channel: Channel, before: &Settings, after: &Settings) -> Vec<SettingChange> {
-    FanField::all()
+fn control_changes(
+    channel: Channel,
+    before: &Settings,
+    after: &Settings,
+) -> Option<Vec<SettingChange>> {
+    let changes: Vec<_> = FanField::all()
         .filter_map(|field| {
             let value = field.get_on(channel, after);
             (field.get_on(channel, before) != value).then(|| SettingChange {
@@ -187,7 +191,12 @@ fn control_changes(channel: Channel, before: &Settings, after: &Settings) -> Vec
                 value,
             })
         })
-        .collect()
+        .collect();
+    let saved = after.control(channel);
+    (changes.is_empty()
+        || saved.mode == Mode::PowerPreset
+        || saved.source == before.control(channel).source)
+        .then_some(changes)
 }
 
 pub fn lowest_cause(cause: Lowest) -> String {

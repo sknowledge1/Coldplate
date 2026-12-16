@@ -5,3 +5,8 @@
 | Device | Before applying a change |
 |---|---|
 | [D5 NEXT](../d5next-protocol.md) | **Sensors → Calibrate** takes the total coolant correction in kelvin. It can slow the pump and fan or change alarms. **Alarms** accepts a new limit from 5 to 50 °C. Leave at least 2 °C above the current coolant temperature. **Use Previous** and **Use Original** restore a limit this pump stored, up to 100 °C. An unconfirmed limit may persist after a restart. Read again before saving anything else. Save fan settings only with a fan attached. A pump or flow sensor must never be on that connector during a change. **Pump** shows minimum power first. Its review names the lowest output the change allows. It counts a preset below the minimum, and a maximum below the preset. Target and curve modes may stop the pump. When their source reads missing, **Pump** and **Fan** name the expected fallback power. Leaving a page discards edits. |
+
+On **Fan** and **Pump**, **Original Settings** offers a target or curve
+only when the temperature source matches the original. The same rule
+applies to **Previous Settings** and backups. Restoring a power preset
+keeps the current source.

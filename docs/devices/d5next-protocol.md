@@ -81,7 +81,9 @@ Only these fields and the checksum change.
 | Lighting | `0xED` brightness 0..255, `0xEF` bit 1, `0x297` effects 1–5, 7–12, 14, 15, 19, `0x2C2..2C4` hue 0..1535 and saturation 0..255. Unknown hue or effect locks both colour and effect only. |
 
 Page restore takes only listed fields from Coldplate backups.
-Target and curve need the same source as now. Keep all other bytes.
+For each fan or pump, a target or curve needs the same temperature
+source as now. This also applies to Undo and Original Settings.
+A power preset needs no source. Keep all other bytes.
 
 1. Send feature `0x03` and compare all 809 bytes on read-back.
 2. Wait 3.8 s as on OCTO. Discard queued readings.

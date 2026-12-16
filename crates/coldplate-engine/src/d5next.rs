@@ -700,6 +700,71 @@ mod tests {
     }
 
     #[test]
+    fn original_temperature_controls_need_the_same_source_on_their_own_channel() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut report = [0; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        let status = Status {
+            firmware: 1019,
+            coolant_centidegrees: Some(2800),
+            ..Default::default()
+        };
+        for base in [0x41, 0x96] {
+            report[base + 4] = 3;
+            report[base + 5..base + 7].copy_from_slice(&3200_i16.to_be_bytes());
+            for point in 0..16 {
+                let index = base + 0x15 + 2 * point;
+                report[index..index + 2]
+                    .copy_from_slice(&(2000 + 100 * point as i16).to_be_bytes());
+            }
+        }
+        for mode in [0, 1, 2] {
+            report[0x41] = mode;
+            report[0x96] = mode;
+            seal_report(&mut report);
+            fs::write(dir.path().join("original.bin"), report).unwrap();
+            for (fan, pump) in [(1, 1), (1, 3), (3, 1), (3, 3)] {
+                let mut live = report;
+                live[0x41] = 0;
+                live[0x96] = 0;
+                live[0x45] = fan;
+                live[0x9a] = pump;
+                live[0x43] = 100;
+                live[0x98] = 100;
+                seal_report(&mut live);
+                let current = Settings::from_report(&live).unwrap();
+                let mut snapshot = Snapshot::new(&status, &current);
+                recall(dir.path(), &current, &mut snapshot);
+                for (base, source, changes, restored) in [
+                    (
+                        0x41,
+                        fan,
+                        &snapshot.original_fan,
+                        snapshot.fan(&snapshot.original_fan),
+                    ),
+                    (
+                        0x96,
+                        pump,
+                        &snapshot.original_pump,
+                        snapshot.pump(&snapshot.original_pump),
+                    ),
+                ] {
+                    if mode != 0 && source != 3 {
+                        assert!(changes.is_empty());
+                        assert!(restored.is_err());
+                    } else {
+                        let mut expected = live;
+                        expected[base] = mode;
+                        expected[base + 2] = 0;
+                        seal_report(&mut expected);
+                        assert_eq!(restored.unwrap().as_report(), expected);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn pump_undo_restores_its_own_bytes_and_stays_apart_from_the_fan() {
         let root = tempfile::tempdir().unwrap();
         let dir = root.path().join("demo");
