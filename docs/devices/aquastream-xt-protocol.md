@@ -81,4 +81,5 @@ Words are little-endian. Other bytes are unknown and appear only in the raw repo
 | Before a write | A fresh status and `0x06` read on a held read-write handle | Must equal the reviewed report byte for byte | | Coldplate |
 | Undo | The reports before and after the last write, kept as a pair | Writes back the earlier report only while the pump holds the later one | | Coldplate |
 | Original | The report before Coldplate's first write, kept once | Written back only while it differs from the pump's report at `0x1B` alone | | Coldplate |
+| Undo and Original | The service keeps both offers with the reviewed settings | The chosen power byte must match the offer for that action |
 | Direct reads | `coldplatectl` status and the probe hold the device lock for their status request | Refused while the service writes | | Coldplate |

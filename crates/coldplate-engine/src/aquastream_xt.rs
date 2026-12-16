@@ -186,9 +186,30 @@ impl SettingsRead {
     }
 }
 
+struct Review {
+    settings: Settings,
+    undo: Option<u8>,
+    original: Option<u8>,
+}
+
+impl Review {
+    fn after(&self, edit: Edit, dir: &Path) -> Result<Settings, String> {
+        let after = edit.after(&self.settings, dir)?;
+        let offered = match edit {
+            Edit::FanPower { .. } => return Ok(after),
+            Edit::Undo { .. } => self.undo,
+            Edit::Original { .. } => self.original,
+        };
+        if offered != Some(after.fan_power_byte()) {
+            return Err(stale_review());
+        }
+        Ok(after)
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct SettingsReads {
-    reads: Devices<Settings, SettingsRead>,
+    reads: Devices<Review, SettingsRead>,
 }
 
 fn stale_review() -> String {
@@ -246,8 +267,8 @@ impl SettingsReads {
         let dir = folder(before_write, serial);
         let write = if let Some(edit) = edit {
             let (_, reviewed) = request.review(edit.read()).ok_or_else(stale_review)?;
-            let after = edit.after(&reviewed, &dir)?;
-            Some((reviewed, after))
+            let after = reviewed.after(edit, &dir)?;
+            Some((reviewed.settings, after))
         } else {
             None
         };
@@ -292,7 +313,17 @@ impl SettingsReads {
                 let (report, (undo, original), snapshot) = match result {
                     Ok((bytes, offers)) => match Settings::parse(bytes) {
                         Ok(settings) => {
-                            (Ok(hex::encode(settings.report())), *offers, Some(settings))
+                            let (undo, original) = *offers;
+                            let report = Ok(hex::encode(settings.report()));
+                            (
+                                report,
+                                *offers,
+                                Some(Review {
+                                    settings,
+                                    undo,
+                                    original,
+                                }),
+                            )
                         }
                         Err(error) => (Err(error.to_string()), (None, None), None),
                     },
