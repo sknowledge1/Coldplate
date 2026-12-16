@@ -72,7 +72,7 @@ Each command below takes the token and task first.
 | observe | Independent reviewer ID and evidence after a private submission |
 | fail | Record a reason. Two failures block the task |
 | block | Record a dependency or scope problem and release the reservation |
-| reopen | Explain new evidence. Dispatch must admit the work again |
+| reopen | Explain why. Failed attempts still count. After two, add `--likely` with the reason Fable 5.2 gave that a user would see it. That allows one more attempt. Dispatch must admit the work again |
 
 Never infer a hardware result from a passing simulation.
 Review evidence independently. The coordinator compares identities and
