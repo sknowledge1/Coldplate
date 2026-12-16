@@ -261,8 +261,9 @@ def self_test():
         touched, affected, checks = plan([path])
         if "coldplate-views" not in touched or "coldplate-ui" not in affected:
             raise SystemExit(f"the views and window must be checked for {path}")
-        if any("coldplate-views" not in command for command in checks[:2]):
-            raise SystemExit(f"the view crate needs formatting and Clippy for {path}")
+        for check in ("fmt", "clippy"):
+            if not any(cmd[:3] == ["tools/dev", "cargo", check] and "coldplate-views" in cmd for cmd in checks):
+                raise SystemExit(f"the views need {check} for {path}")
     commands = plan([], full=True)[2]
     if plan([TEMPLATE], full=True)[2] != commands:
         raise SystemExit("the full suite must be independent of the diff")
@@ -289,7 +290,7 @@ def main():
         epilog=(
             "Uncommitted and untracked files count, and a renamed file under both its names. A changed "
             "crate brings the lints and tests of every crate that uses it. Changes under lang/ except "
-            "the template count as coldplate-i18n, "
+            "the template count as coldplate-i18n and coldplate-views, "
             "a file a crate builds in from packaging/ or assets/ as that crate, and Cargo.toml, Cargo.lock "
             "or clippy.toml bring every crate. fuzz/ and the code it reads bring the lints of the fuzz "
             "targets. A changed file that tools/lint-comments.py or tools/lint-size.py reads brings that "
