@@ -208,7 +208,7 @@ impl Session {
         };
         let profiles = ProfileStore::new(&self.folders.profiles, &info.serial);
         self.keep_profiles(&info, &settings, &names, &profiles)?;
-        self.park_save();
+        self.park_connection();
         let (mut written, saved) = match self.device.take() {
             Some(before) if before.info.serial == info.serial && before.settings == settings => {
                 (before.written, before.saved)
@@ -230,6 +230,14 @@ impl Session {
         self.not_taken_noted = false;
         self.screen = screen::Screen::default();
         self.sound = sound::Sound::default();
+        if let Some(prior) = self.unchecked_starts.get(&info.serial) {
+            if self.state.stored.devices.get(&info.serial) == Some(prior) {
+                self.listening.reports = Some(Readback::Restart);
+            } else {
+                self.unchecked_starts.remove(&info.serial);
+            }
+        }
+        let held_by_change = self.returning_change(&info.serial, &settings, &names);
         self.device = Some(Device {
             save_held: self.held_saves.contains(&info.serial),
             info,
@@ -240,7 +248,7 @@ impl Session {
             told: None,
             save_at: None,
             saved,
-            held_by_change: None,
+            held_by_change,
             recovered_reports: false,
             kept: self.folders.before_write.clone(),
         });
@@ -265,7 +273,7 @@ impl Session {
     }
 
     pub fn disconnected(&mut self) -> Vec<Event> {
-        self.park_save();
+        self.park_connection();
         self.listening = OctoChecks::default();
         self.device = None;
         self.reset_shown = None;
@@ -421,6 +429,9 @@ impl Session {
         if seen.restarted
             && let Some(device) = self.device.as_mut()
         {
+            if let Some(prior) = self.state.stored.devices.get(&serial) {
+                self.unchecked_starts.insert(serial.clone(), prior.clone());
+            }
             let parked = self.parked_saves.remove(&serial);
             if device.save_at.take().is_some() || parked.is_some() {
                 // i18n: a line of the event log
@@ -496,7 +507,7 @@ impl Session {
         }
         self.watch_save(status.settings_checksum, now);
         if let Some(last) = last {
-            self.state.stored.devices.insert(serial, last);
+            self.state.stored.devices.insert(serial.clone(), last);
         }
         if keep {
             self.state.touch(now);
@@ -528,6 +539,7 @@ impl Session {
         }
         if (seen.restarted || seen.other_settings) && !self.state.holds_settings() {
             events.extend(self.compare_with_profile(seen, status, port, now));
+            self.unchecked_starts.remove(&serial);
         }
         Ok(events)
     }
@@ -609,6 +621,9 @@ impl Session {
             return Vec::new();
         };
         let mut events = Vec::new();
+        if settings != device.settings || names != device.names {
+            self.listening.checked_at = Some(Instant::now());
+        }
         if settings != device.settings {
             device.observe_settings(settings);
             events.push(Event::Settings {

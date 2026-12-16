@@ -382,9 +382,20 @@ impl Session {
     }
 
     pub(super) fn alarms_back(&mut self, port: &mut dyn Port) -> Vec<Event> {
+        if self.listening.awaiting_status() {
+            return Vec::new();
+        }
+        self.restore_before_stop(port)
+    }
+
+    pub(super) fn restore_before_stop(&mut self, port: &mut dyn Port) -> Vec<Event> {
+        use super::connection::Readback;
         if self.listening.status_pending
-            || self.listening.awaiting_status()
-            || self.listening.reports == Some(super::connection::Readback::Reopen)
+            || self.restart_pending.is_some_and(|held| !held.settled())
+            || matches!(
+                self.listening.reports,
+                Some(Readback::Restart | Readback::Reopen)
+            )
             || self.state.holds_settings()
             || !self.alarms_pending()
             || self.alarm_recovery().is_some()
@@ -421,6 +432,9 @@ impl Session {
         let mut events = Vec::new();
         let result = match self.read_again(port) {
             Ok(read) => {
+                if choice.is_none() {
+                    self.listening.reports_checked();
+                }
                 events.extend(read);
                 if choice
                     .as_ref()

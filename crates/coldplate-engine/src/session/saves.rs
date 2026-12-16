@@ -27,6 +27,12 @@ pub(super) struct Owed {
     due: Due,
 }
 
+pub(super) struct HeldChange {
+    settings: Settings,
+    names: Names,
+    wrote: Names,
+}
+
 impl Device {
     pub(super) fn owe_save(&mut self, now: Instant) {
         self.save_at = Some(Due {
@@ -68,6 +74,39 @@ impl Device {
 }
 
 impl Session {
+    pub(super) fn park_connection(&mut self) {
+        self.park_save();
+        if let Some(device) = self.device.as_mut()
+            && device.save_held
+            && let Some(wrote) = device.held_by_change.take()
+        {
+            self.parked_changes.insert(
+                device.info.serial.clone(),
+                HeldChange {
+                    settings: device.settings.clone(),
+                    names: device.names.clone(),
+                    wrote,
+                },
+            );
+        }
+    }
+
+    pub(super) fn returning_change(
+        &mut self,
+        serial: &str,
+        settings: &Settings,
+        names: &Names,
+    ) -> Option<Names> {
+        self.parked_changes
+            .remove(serial)
+            .filter(|held| {
+                self.held_saves.contains(serial)
+                    && held.settings == *settings
+                    && held.names == *names
+            })
+            .map(|held| held.wrote)
+    }
+
     pub(super) fn park_save(&mut self) {
         if let Some(device) = &mut self.device
             && let Some(due) = device.save_at.take()
@@ -231,7 +270,7 @@ impl Session {
     ) -> Result<Vec<Event>, DeviceError> {
         let mut events = Vec::new();
         if !self.listening.firmware.pending() {
-            events = self.alarms_back(port);
+            events = self.restore_before_stop(port);
         }
         if (self.listening.status_pending
             || self.restart_pending.is_some_and(|held| !held.settled()))
@@ -269,6 +308,7 @@ impl Session {
         let Some(device) = self.device.as_mut() else {
             return Vec::new();
         };
+        self.listening.checked_at = Some(Instant::now());
         device.save_at = None;
         device.saved = None;
         device.told = None;

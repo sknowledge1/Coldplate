@@ -110,8 +110,8 @@ a device profile.
 A changed start count or unexpected checksum pauses periodic reads.
 A read can also find new settings before the checksum changes.
 Check both reports when the status settles, even at the old checksum.
-Refuse queued edits
-and switches. Ask for a fresh request. After an external change, treat
+After either report changes, refuse edits, profile saves and switches
+queued before the check. Ask for a fresh request. After an external change, treat
 an older checksum as a new change. A normal status alone cannot finish
 a refused check or undo a confirmed restart.
 Screen sharing can still be stopped.
@@ -242,6 +242,7 @@ versions take no reservation.
   safe recovery. A refused source keeps the question and hold.
   Hold a pending save as soon as a read finds different names.
   Recovery can put the profile back without saving the new names.
+  After reconnect, require the same serial and both held reports for this.
   After an unconfirmed edit or profile write, reread both reports.
   If either changed or cannot be read, hold the save and block
   further writes until review. A refused profile restore leaves
@@ -294,7 +295,8 @@ for a restart or unexpected settings. Discard older expected checksums
 when a write appears. Status can lag behind a write.
 
 1. Reopen after a USB reset. Read settings and names together before
-   advancing the watch. Resend overrides and software values.
+   advancing the watch. Finish a confirmed restart check even if the
+   uptime has caught up. Resend overrides and software values.
    Resume a pending save only if both reports still match.
 2. Compare with the stored active profile. Keep differing settings in
    `found/` first. A failed copy logs a warning. Flag pumps that could run lower.
@@ -313,7 +315,8 @@ owed save. On wake check the whole profile, including RGBpx.
 **Forget** temporarily disables one enabled alarm raised earlier and
 currently clear. Record the serial, alarm and expected settings synchronously
 before switching it off. Hold saves. Recheck when cleared, after five
-seconds, before another write, on sleep, stop or reconnect.
+seconds, before another write, on sleep, stop or reconnect. At sleep
+or stop, retry both reads after an interrupted refresh.
 
 Record the attempt before re-enabling. Require matching settings and check
 a lost reply by reading again. Never repeat an uncertain attempt automatically.
