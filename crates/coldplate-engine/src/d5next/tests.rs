@@ -588,3 +588,28 @@ fn only_an_uncertain_transfer_keeps_the_reviewed_pending_pair() {
         }
     }
 }
+
+#[test]
+fn a_closed_window_blocks_transfer_even_with_unread_commands() {
+    use std::io::{Read, Write};
+    use std::net::Shutdown;
+
+    let (mut server, mut window) = UnixStream::pair().unwrap();
+    let connected = Arc::new(AtomicBool::new(true));
+    let connection = Connection::new(&connected, &server).unwrap();
+    window.write_all(b"queued").unwrap();
+    assert!(connection.active());
+    window.shutdown(Shutdown::Write).unwrap();
+    assert!(!connection.active());
+    let mut input = Vec::new();
+    server.read_to_end(&mut input).unwrap();
+    assert_eq!(input, b"queued");
+    drop(window);
+    assert!(!connection.active());
+
+    let (peer, _other) = UnixStream::pair().unwrap();
+    let fresh = Connection::new(&connected, &peer).unwrap();
+    assert!(fresh.active());
+    connected.store(false, Ordering::Release);
+    assert!(!fresh.active());
+}

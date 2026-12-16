@@ -27,7 +27,7 @@ impl Service {
                 query,
                 edit,
                 self.session.before_write(),
-                Arc::clone(&entry.connected),
+                crate::d5next::Connection::new(&entry.connected, &entry.stream)?,
             )
         };
         let settings = match request {

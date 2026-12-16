@@ -942,6 +942,7 @@ dependencies = [
  "libloading 0.9.1",
  "png",
  "resvg 0.50.0",
+ "rustix 1.1.6",
  "rustls",
  "serde",
  "serde_json",

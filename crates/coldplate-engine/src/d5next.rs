@@ -1,4 +1,5 @@
 use std::fs;
+use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
@@ -229,6 +230,28 @@ pub(crate) struct SettingsWorker {
     requests: Requests<Snapshot, Failure>,
 }
 
+pub(crate) struct Connection {
+    connected: Arc<AtomicBool>,
+    stream: UnixStream,
+}
+
+impl Connection {
+    pub(crate) fn new(connected: &Arc<AtomicBool>, stream: &UnixStream) -> Result<Self, String> {
+        Ok(Self {
+            connected: Arc::clone(connected),
+            stream: stream.try_clone().map_err(|_| changed())?,
+        })
+    }
+
+    fn active(&self) -> bool {
+        use rustix::event::{PollFd, PollFlags, Timespec, poll};
+
+        let mut socket = [PollFd::new(&self.stream, PollFlags::RDHUP)];
+        matches!(poll(&mut socket, Some(&Timespec::default())), Ok(0))
+            && self.connected.load(Ordering::Acquire)
+    }
+}
+
 impl SettingsWorker {
     pub fn look(&mut self, nodes: &[Found]) {
         self.requests.look::<Status>(nodes);
@@ -241,7 +264,7 @@ impl SettingsWorker {
         query: u32,
         edit: Option<Edit>,
         folder: &Path,
-        connected: Arc<AtomicBool>,
+        connection: Connection,
     ) -> Result<(), String> {
         let found = D5Next::selected(Some(&serial))?;
         let Some(mut request) = self.requests.request(
@@ -262,7 +285,7 @@ impl SettingsWorker {
             None
         };
         let folder = folder.to_owned();
-        request.spawn(move |found, awake| run(found, awake, &connected, &folder, write))
+        request.spawn(move |found, awake| run(found, awake, &connection, &folder, write))
     }
 
     pub fn answers(&mut self) -> Vec<(u64, Event)> {
@@ -672,11 +695,11 @@ pub(crate) fn open(node: &Path, writing: bool) -> Result<D5Next, String> {
 fn run(
     found: Found,
     awake: Weak<()>,
-    connected: &AtomicBool,
+    connection: &Connection,
     folder: &Path,
     write: Option<(Snapshot, Edit)>,
 ) -> Result<Snapshot, Failure> {
-    let active = || awake.strong_count() > 0 && connected.load(Ordering::Acquire);
+    let active = || awake.strong_count() > 0 && connection.active();
     let node = found
         .node
         .as_ref()
