@@ -24,6 +24,7 @@ DEVICE_DEFINITIONS = (
     "docs/devices/controller-fields.md",
 )
 BUILT_IN = {
+    "crates/coldplate-ui/ui/": ("coldplate-views",),
     "collect_devices/source/": ("coldplate-ui", "coldplatectl"),
     "packaging/udev/": ("coldplate-ipc", "coldplate-ui"),
     "packaging/release-key.pub": ("coldplate-ui",),
@@ -49,7 +50,8 @@ def changed_files(ref):
 
 def crates():
     folders, uses = {}, {}
-    for manifest in sorted(ROOT.glob("crates/*/Cargo.toml")):
+    manifests = [*ROOT.glob("crates/*/Cargo.toml"), *ROOT.glob("crates/*/views/Cargo.toml")]
+    for manifest in sorted(manifests):
         data = tomllib.loads(manifest.read_text("utf-8"))
         name = data["package"]["name"]
         folders[name] = manifest.parent.relative_to(ROOT).as_posix()
@@ -120,7 +122,7 @@ def plan(files, *, full=False):
         if file in EVERY_CRATE:
             touched |= set(folders)
         elif file.startswith("lang/") and file != TEMPLATE:
-            touched.add("coldplate-i18n")
+            touched.update(("coldplate-i18n", "coldplate-views"))
         for start, names in BUILT_IN.items():
             if file.startswith(start) and not file.endswith(".md"):
                 touched |= set(names) & set(folders)
@@ -139,7 +141,7 @@ def plan(files, *, full=False):
             ["tools/dev", "cargo", "clippy", "--locked", "--all-targets", *packages,
              "--", "-D", "warnings"]
         )
-        tested = [name for name in affected if name != "coldplate-ui"]
+        tested = [name for name in affected if name not in {"coldplate-ui", "coldplate-views"}]
         if tested:
             targets = (
                 ["--workspace", "--exclude", "coldplate-ui"]
@@ -255,6 +257,13 @@ def self_test():
         files = [path, TEMPLATE]
         if not jobs(files)["rust"] or not plan(files)[1] or plan(files) != plan([path]):
             raise SystemExit(f"the template must preserve the checks for {path}")
+    for path in ("crates/coldplate-ui/views/build.rs", "crates/coldplate-ui/ui/app.slint",
+                 "lang/de/LC_MESSAGES/coldplate-ui.po"):
+        touched, affected, checks = plan([path])
+        if "coldplate-views" not in touched or "coldplate-ui" not in affected:
+            raise SystemExit(f"the views and window must be checked for {path}")
+        if any("coldplate-views" not in command for command in checks[:2]):
+            raise SystemExit(f"the view crate needs formatting and Clippy for {path}")
     commands = plan([], full=True)[2]
     if plan([TEMPLATE], full=True)[2] != commands:
         raise SystemExit("the full suite must be independent of the diff")

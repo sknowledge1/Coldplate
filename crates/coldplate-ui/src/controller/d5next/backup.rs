@@ -5,7 +5,7 @@ use coldplate_ipc::i18n::{tr, trf};
 use slint::{ComponentHandle, Model};
 
 use super::Controller;
-use crate::{App, BackupPage, BackupSetup, DeviceView};
+use crate::{App, BackupSetup, DeviceView};
 
 pub(super) struct Preview {
     data: Backup,
@@ -137,7 +137,7 @@ impl Controller {
                         .map(|preview| preview.map(|p| p.count)),
                     None => Ok(None),
                 };
-                BackupPage::review(view, label, count)
+                crate::files::backup_page(view, label, count)
             });
             setup.backup.pages = pages.as_slice().into();
         } else {

@@ -36,12 +36,10 @@ use clap::{Parser, ValueEnum};
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::i18n::{self, tr, trf};
 use coldplate_ipc::{package, taking};
-use slint::ComponentHandle as _;
+use coldplate_views::*;
 
 use crate::client::{Backend, Deliver, Incoming};
 use crate::controller::{Controller, Design};
-
-slint::include_modules!();
 
 const APP_ID: &str = "io.github.sknowledge1.Coldplate";
 
