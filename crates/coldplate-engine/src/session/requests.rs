@@ -487,7 +487,10 @@ impl Session {
         now: Instant,
     ) -> Outcome {
         if self.targets_octo(&request) {
-            if queued.is_some_and(|at| self.octo_changed_since(at)) {
+            if queued.is_some_and(|at| self.octo_changed_since(at))
+                || (self.listening.status_pending
+                    && !matches!(request, Request::ShareScreen { on: false }))
+            {
                 let message = octo_changed_message();
                 if client == 0 {
                     self.note(&message);

@@ -242,7 +242,10 @@ impl Session {
         };
         if device.info.serial == shown.serial
             && self.changed_notice() == Some(&shown.notice)
-            && profile.is_none_or(|profile| profile == shown.notice.profile)
+            && profile.is_none_or(|profile| {
+                profile == shown.notice.profile
+                    && device.settings.get(Setting::ActiveProfile) == i32::from(profile)
+            })
         {
             return Ok(());
         }

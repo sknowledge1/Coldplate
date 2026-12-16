@@ -272,6 +272,7 @@ impl Session {
         if !self.listening.firmware.pending() {
             events = self.restore_before_stop(port);
         }
+        self.report_unrestored_alarm(&mut events);
         if (self.listening.status_pending
             || self.restart_pending.is_some_and(|held| !held.settled()))
             && self
@@ -305,16 +306,21 @@ impl Session {
         (settings, names): (Settings, Names),
         wrote: Names,
     ) -> Vec<Event> {
+        let answering = self.changed_notice().is_some();
         let Some(device) = self.device.as_mut() else {
             return Vec::new();
         };
         self.listening.checked_at = Some(Instant::now());
+        let superseded = answering && (device.settings != settings || device.names != names);
         device.save_at = None;
         device.saved = None;
         device.told = None;
         device.observe_settings(settings);
         device.names = names;
         device.hold_for_change(&mut self.held_saves, wrote);
+        if superseded {
+            device.held_by_change = None;
+        }
         let mut events = Self::settings_events(device);
         events.push(Event::Names {
             report: hex::encode(device.names.as_report()),

@@ -185,6 +185,7 @@ impl Session {
         port: &mut dyn Port,
         now: Instant,
     ) -> Outcome {
+        let answering = self.changed_notice().is_some();
         let Some(device) = self.device.as_mut() else {
             return Outcome::failed(tr("No device is connected."));
         };
@@ -201,6 +202,9 @@ impl Session {
                     Err(error) => return Outcome::failed(error.to_string()),
                 };
                 if device.settings != settings || device.names != names {
+                    if answering {
+                        device.held_by_change = None;
+                    }
                     self.listening.checked_at = Some(Instant::now());
                     let mut broadcast = if let Some(wrote) = device.owed_names().cloned() {
                         self.hold_changed_save((settings, names), wrote)

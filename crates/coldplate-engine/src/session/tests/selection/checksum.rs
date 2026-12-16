@@ -364,3 +364,69 @@ fn paired_an_interrupted_import_holds_switches_until_both_reports_arrive() {
         unverified_source(false, true, malformed);
     }
 }
+
+#[test]
+fn renew_the_demo_refuses_an_edit_or_choice_on_a_suspect_checksum() {
+    for switch in [false, true] {
+        let (mut f, request) = suspect(switch, true);
+        let denied = handle(&mut f, request);
+        assert_ne!(denied.reply, [Event::Done]);
+        assert!(f.port.writes.is_empty());
+        assert!(f.session.has_device());
+    }
+    let mut f = second_octo_with_fan1_override();
+    let report = holding(&f, &fan1_raised(), 80).to_report();
+    sample_report(&mut f, 3, &report);
+    assert_eq!(handle(&mut f, set("fan8.power", 3500)).reply, [Event::Done]);
+}
+
+#[test]
+fn renew_a_failed_first_refresh_read_blocks_edits_and_switches() {
+    for hard in [false, true] {
+        for switch in [false, true] {
+            let mut f = second_octo_with_fan1_override();
+            let report = holding(&f, &fan1_raised(), 120).to_report();
+            f.session
+                .config
+                .pump_marks
+                .entry(OPEN.into())
+                .or_default()
+                .insert(7, true);
+            f.port
+                .settings
+                .set_mode(pump(), FanMode::Follows(Fan::from_number(1).unwrap()))
+                .unwrap();
+            f.port.refuse_reads = !hard;
+            f.port.fail_reads = hard;
+            f.session.refresh(&mut f.port).unwrap();
+            f.port.refuse_reads = false;
+            f.port.fail_reads = false;
+            f.port.writes.clear();
+            let request = if switch {
+                Request::RememberOcto {
+                    serial: OTHER.into(),
+                    replacing: Some(OPEN.into()),
+                    connection: f.session.octo_connection,
+                    review: f.session.reviewed_choice().review,
+                    reset: Some(shown_code(&f)),
+                }
+            } else {
+                set("fan8.power", 3500)
+            };
+            assert_ne!(handle(&mut f, request.clone()).reply, [Event::Done]);
+            assert_ne!(from_client(&mut f, 7, request.clone()), [Event::Done]);
+            assert!(f.port.writes.is_empty());
+            f.port.refuse_names = true;
+            sample_report(&mut f, 3, &report);
+            assert_ne!(handle(&mut f, request).reply, [Event::Done]);
+            f.port.refuse_names = false;
+            sample_report(&mut f, 4, &report);
+            assert!(!f.session.listening.pending());
+            assert_eq!(f.session.device.as_ref().unwrap().settings, f.port.settings);
+            assert_eq!(
+                f.port.settings.mode(pump()),
+                FanMode::Follows(Fan::from_number(1).unwrap())
+            );
+        }
+    }
+}

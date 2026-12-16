@@ -39,7 +39,7 @@ pub(super) struct OctoChecks {
 
 impl OctoChecks {
     pub(super) fn pending(&self) -> bool {
-        self.firmware.pending() || self.reports.is_some()
+        self.status_pending || self.firmware.pending() || self.reports.is_some()
     }
 
     pub(super) fn awaiting_status(&self) -> bool {
@@ -337,7 +337,14 @@ impl Session {
             self.observe_alarm(&mut events);
             return Ok(events);
         }
-        if device.save_at.is_some() || self.listening.pending() || self.listening.status_pending {
+        if device.save_at.is_some()
+            || self.listening.firmware.pending()
+            || self.listening.status_pending
+            || self
+                .listening
+                .reports
+                .is_some_and(|reason| reason != Readback::Refresh)
+        {
             return Ok(Vec::new());
         }
         if device.recovered_reports {
@@ -346,14 +353,7 @@ impl Session {
             self.observe_alarm(&mut events);
             return Ok(events);
         }
-        let read = port.read_settings().and_then(|settings| {
-            let names = port.read_names();
-            if settings != device.settings || names.is_err() {
-                self.listening.reports = Some(Readback::Refresh);
-            }
-            Ok((settings, names?))
-        });
-        let (settings, names) = match read {
+        let (settings, names) = match self.listening.read_pair(port, Readback::Refresh) {
             Ok(both) => both,
             Err(error) if error.sent_nothing() => return Ok(Vec::new()),
             Err(error) => {
@@ -362,6 +362,9 @@ impl Session {
             }
         };
         self.refresh_failures = 0;
+        if settings != device.settings {
+            self.listening.reports = Some(Readback::Refresh);
+        }
         if self.listening.awaiting_status() {
             if self
                 .alarm_recovery()
@@ -617,11 +620,24 @@ impl Session {
     }
 
     pub(super) fn accept_reports(&mut self, settings: Settings, names: Names) -> Vec<Event> {
+        let answering = self.changed_notice().is_some();
         let Some(device) = self.device.as_mut() else {
             return Vec::new();
         };
         let mut events = Vec::new();
         if settings != device.settings || names != device.names {
+            if answering {
+                if device.pending_mismatch()
+                    && (device.owed_settings() != Some(&settings)
+                        || device.owed_names() != Some(&names))
+                    && let Some(wrote) = device.owed_names().cloned()
+                {
+                    let mut held = self.hold_changed_save((settings, names), wrote);
+                    held.extend(self.mark_named_pumps());
+                    return held;
+                }
+                device.held_by_change = None;
+            }
             self.listening.checked_at = Some(Instant::now());
         }
         if settings != device.settings {

@@ -104,9 +104,9 @@ Skip holders stuck for 6 s. If all stick, no gate opens within 7 s or
 the clock fails, send nothing. Keep the OCTO connected.
 Count real refresh failures through the next status check. A complete
 read resets the count. The third failure in a row loses the device.
-Ignore a busy clock when counting failures. After a refused status or
-save check, wait for both reports before switching OCTOs or applying
-a device profile.
+Ignore a busy clock when counting failures. A failed read of either
+report, even the first refresh read, blocks edits and switches until
+both reports can be checked. The demo follows the same rule.
 A changed start count or unexpected checksum pauses periodic reads.
 A read can also find new settings before the checksum changes.
 Check both reports when the status settles, even at the old checksum.
@@ -243,7 +243,9 @@ versions take no reservation.
   safe recovery. A refused source keeps the question and hold.
   Hold a pending save as soon as a read finds different names.
   Recovery can put the profile back without saving the new names.
-  After reconnect, require the same serial and both held reports for this.
+  Require the same serial and both held reports, even after reconnect.
+  A second change while the question is open cancels that permission.
+  Review both reports before choosing **Retry Save**.
   After an unconfirmed edit or profile write, reread both reports.
   If either changed or cannot be read, hold the save and block
   further writes until review. A refused profile restore leaves
@@ -318,7 +320,8 @@ owed save. On wake check the whole profile, including RGBpx.
 currently clear. Record the serial, alarm and expected settings synchronously
 before switching it off. Hold saves. Recheck when cleared, after five
 seconds, before another write, on sleep, stop or reconnect. At sleep
-or stop, retry both reads after an interrupted refresh.
+or stop, retry both reads after an interrupted refresh. If a possible
+restart prevents restoration, keep the alarm for review and warn.
 
 Record the attempt before re-enabling. Require matching settings and check
 a lost reply by reading again. Never repeat an uncertain attempt automatically.

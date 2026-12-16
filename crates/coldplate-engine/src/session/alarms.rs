@@ -413,6 +413,31 @@ impl Session {
         self.finish_alarm(port, None).broadcast
     }
 
+    pub(super) fn report_unrestored_alarm(&mut self, events: &mut Vec<Event>) {
+        let Some(device) = self.device.as_ref() else {
+            return;
+        };
+        let serial = device.info.serial.clone();
+        if self
+            .state
+            .stored
+            .alarms_off
+            .get(&serial)
+            .is_none_or(|record| record.failed)
+        {
+            return;
+        }
+        self.forget_until = None;
+        let reason = self
+            .mark_attempt(&serial)
+            .err()
+            .unwrap_or_else(super::octo_changed_message);
+        if let Some(recovery) = self.alarm_recovery() {
+            self.alarm_left_off(&recovery.name, &reason);
+            events.push(self.alarm_event());
+        }
+    }
+
     pub(super) fn resolve_alarm(
         &mut self,
         port: Option<&mut dyn Port>,

@@ -342,3 +342,55 @@ fn lifecycle_an_alarm_and_its_parked_save_follow_only_the_original_controller() 
         assert!(other.log.is_empty());
     }
 }
+
+#[test]
+fn renew_a_second_change_before_the_deadline_expires_the_first_answer() {
+    for tick in [false, true] {
+        let mut f = external_pump(false);
+        let notice = f.session.changed_notice().unwrap().clone();
+        let answer = Request::SwitchProfile {
+            profile: notice.profile,
+            alarm_now: false,
+            put_back: Some(coldplate_ipc::ShownNotice {
+                serial: octo().serial,
+                notice,
+            }),
+        };
+        f.port
+            .settings
+            .set(Setting::PowerPreset(pump()), 600)
+            .unwrap();
+        if tick {
+            f.session
+                .tick(Some(&mut f.port), Instant::now() + SAVE_DELAY * 2)
+                .unwrap();
+        }
+        for _ in 0..2 {
+            assert_ne!(handle(&mut f, answer.clone()).reply, [Event::Done]);
+        }
+        assert!(f.port.log.is_empty());
+        assert!(f.session.device.as_ref().unwrap().save_held);
+        let retry = reviewed(&f, Change::RetrySave);
+        assert_eq!(handle(&mut f, retry).reply, [Event::Done]);
+        assert_eq!(f.port.log, ["save"]);
+    }
+}
+
+#[test]
+fn renew_an_observed_return_to_the_owed_pair_still_saves_once() {
+    let mut f = external_pump(false);
+    f.port.settings = f
+        .session
+        .device
+        .as_ref()
+        .unwrap()
+        .owed_settings()
+        .unwrap()
+        .clone();
+    f.session.read_again(&mut f.port).unwrap();
+    f.session
+        .tick(Some(&mut f.port), Instant::now() + SAVE_DELAY * 2)
+        .unwrap();
+    assert_eq!(f.port.log, ["save"]);
+    assert!(f.session.changed_notice().is_none());
+}

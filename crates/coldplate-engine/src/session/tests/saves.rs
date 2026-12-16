@@ -2,6 +2,7 @@ use super::*;
 mod boundaries;
 mod lifecycle;
 mod readback;
+mod renew;
 
 #[test]
 fn a_setting_change_is_written_and_saved_once_things_are_quiet() {
