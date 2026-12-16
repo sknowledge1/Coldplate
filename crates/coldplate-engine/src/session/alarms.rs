@@ -308,6 +308,12 @@ impl Session {
             self.mark_attempt(serial)?;
             return Err(tr("The stored alarm number is invalid."));
         }
+        if switched_alarms(settings) & record.alarms != 0 && choice.is_none() {
+            if !record.failed {
+                self.mark_attempt(serial)?;
+            }
+            return Ok(false);
+        }
         if switched_alarms(settings) & record.alarms != 0 || choice == Some(false) {
             self.clear_alarm(serial)?;
             return Ok(false);
@@ -373,7 +379,12 @@ impl Session {
     }
 
     pub(super) fn alarms_back(&mut self, port: &mut dyn Port) -> Vec<Event> {
-        if self.state.holds_settings() || !self.alarms_pending() || self.alarm_recovery().is_some()
+        if self.listening.status_pending
+            || self.listening.awaiting_status()
+            || self.listening.reports == Some(super::connection::Readback::Reopen)
+            || self.state.holds_settings()
+            || !self.alarms_pending()
+            || self.alarm_recovery().is_some()
         {
             return Vec::new();
         }
@@ -441,7 +452,11 @@ impl Session {
             }
             Err(error) => self.mark_attempt(&serial).and(Err(error.to_string())),
         };
-        events.push(self.alarm_event());
+        if result.is_ok() && self.alarm_recovery().is_some() {
+            self.observe_alarm(&mut events);
+        } else {
+            events.push(self.alarm_event());
+        }
         match result {
             Ok(_) => {
                 self.resume_save();
@@ -463,14 +478,20 @@ impl Session {
         if self.state.stored.check_alarms && !events.is_empty() {
             events.push(self.state_event());
         }
+        let previous = self.listening.alarm_pair.take();
         if let Some(recovery) = self.alarm_recovery() {
-            if self
-                .device
-                .as_ref()
-                .is_some_and(|device| switched_alarms(&device.settings) & recovery.alarms != 0)
-                && self.clear_alarm(&recovery.serial).is_ok()
+            if let Some(device) = self.device.as_ref()
+                && switched_alarms(&device.settings) & recovery.alarms != 0
             {
-                self.resume_save();
+                let pair = (device.settings.clone(), device.names.clone());
+                if previous.as_ref() == Some(&pair) && self.clear_alarm(&recovery.serial).is_ok() {
+                    self.resume_save();
+                } else {
+                    self.listening.alarm_pair = Some(pair);
+                    self.listening
+                        .reports
+                        .get_or_insert(super::connection::Readback::Status);
+                }
             }
             events.push(self.alarm_event());
         }

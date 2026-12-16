@@ -935,3 +935,63 @@ fn readback_a_lost_remote_profile_reply_updates_the_window_and_holds_saving() {
         .unwrap();
     assert_eq!(f.port.log, ["write settings"]);
 }
+
+fn lost_feed_write(names: bool, unsafe_route: bool) {
+    let (mut f, _, remote) = remote_restart(RestartChoice::Ask, true);
+    let value = serde_json::json!({"do":"feed-value","seen":1,"values":{"host/remote/room":{"value":21.5,"unit":"celsius"}}});
+    assert_eq!(assistant_command(&mut f, value)["ok"], true);
+    let room = Some(SoftwareSensorValue::Temperature(Temperature(2150)));
+    let settings = FanOverride {
+        output_scale: 1.2,
+        ..FanOverride::default()
+    };
+    assert_eq!(
+        handle(&mut f, Request::SetOverride { fan: 8, settings }).reply,
+        [Event::Done]
+    );
+    f.port.lose_answers = true;
+    f.port.refuse_names = names;
+    f.port.refuse_reads = !names;
+    let outcome = handle(&mut f, set("fan8.power", 3750));
+    assert!(matches!(&outcome.reply[..], [Event::Failed { .. }]));
+    assert!(f.session.reopen);
+    if unsafe_route {
+        f.port.settings = remote;
+    }
+    f.port.sent.clear();
+    f.port.overrides.clear();
+    f.port.lose_answers = false;
+    for n in 2..=3 {
+        sample_report(&mut f, n, &later(&before_restart(), n as u32, None));
+        assert!(f.port.sent.is_empty(), "sent a sensor before reconnect");
+        assert!(
+            f.port.overrides.is_empty(),
+            "sent an override before reconnect"
+        );
+    }
+    f.port.refuse_reads = false;
+    f.port.refuse_names = false;
+    connect_again(&mut f);
+    for n in 4..=5 {
+        let report = later(&before_restart(), n as u32, None);
+        sample_report(&mut f, n, &report);
+        let sent = f.port.sent.last().unwrap()[0];
+        assert_eq!(sent == room, !unsafe_route);
+        assert_eq!(f.session.assistant.problem.is_some(), unsafe_route);
+        assert_eq!(f.port.overrides.last().unwrap()[7].output_scale, 1200);
+    }
+}
+
+#[test]
+fn paired_lost_settings_read_suspends_remote_values_and_fixed_overrides() {
+    for blocked in [false, true] {
+        lost_feed_write(false, blocked);
+    }
+}
+
+#[test]
+fn paired_lost_names_read_suspends_remote_values_and_fixed_overrides() {
+    for blocked in [false, true] {
+        lost_feed_write(true, blocked);
+    }
+}

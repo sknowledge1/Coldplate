@@ -22,6 +22,7 @@ const NOT_TAKEN_AFTER: u8 = 20;
 pub(super) enum Readback {
     Status,
     Restart,
+    Reopen,
     Save,
 }
 
@@ -31,7 +32,8 @@ pub(super) struct OctoChecks {
     pub(super) reports: Option<Readback>,
     pub(super) checked_at: Option<Instant>,
     pub(super) skipped_feed: bool,
-    pub(super) checksum_pending: bool,
+    pub(super) status_pending: bool,
+    pub(super) alarm_pair: Option<(Settings, Names)>,
 }
 
 impl OctoChecks {
@@ -41,6 +43,19 @@ impl OctoChecks {
 
     pub(super) fn awaiting_status(&self) -> bool {
         matches!(self.reports, Some(Readback::Status | Readback::Restart))
+    }
+
+    pub(super) fn read_pair(
+        &mut self,
+        port: &mut dyn Port,
+    ) -> Result<(Settings, Names), DeviceError> {
+        let pair = port
+            .read_settings()
+            .and_then(|settings| Ok((settings, port.read_names()?)));
+        if pair.is_err() {
+            self.reports.get_or_insert(Readback::Status);
+        }
+        pair
     }
 
     pub(super) fn reports_checked(&mut self) {
@@ -224,6 +239,7 @@ impl Session {
             recovered_reports: false,
             kept: self.folders.before_write.clone(),
         });
+        self.observe_alarm(&mut Vec::new());
         self.resume_save();
         self.fresh = true;
         self.reopen = false;
@@ -287,7 +303,13 @@ impl Session {
         let Some(device) = &self.device else {
             return Ok(Vec::new());
         };
-        if device.save_at.is_some() || self.listening.pending() || self.listening.checksum_pending {
+        if self.listening.reports == Some(Readback::Reopen) && !self.reopen {
+            let mut events = self.read_again(port)?;
+            self.listening.reports_checked();
+            self.observe_alarm(&mut events);
+            return Ok(events);
+        }
+        if device.save_at.is_some() || self.listening.pending() || self.listening.status_pending {
             return Ok(Vec::new());
         }
         if device.recovered_reports {
@@ -297,10 +319,11 @@ impl Session {
             return Ok(events);
         }
         let read = port.read_settings().and_then(|settings| {
-            if settings != device.settings {
+            let names = port.read_names();
+            if settings != device.settings || names.is_err() {
                 self.listening.reports = Some(Readback::Status);
             }
-            Ok((settings, port.read_names()?))
+            Ok((settings, names?))
         });
         let (settings, names) = match read {
             Ok(both) => both,
@@ -321,19 +344,17 @@ impl Session {
             }
         };
         self.refresh_failures = 0;
-        if self.listening.awaiting_status() && self.alarm_recovery().is_none() {
+        if self.listening.awaiting_status() {
+            if self
+                .alarm_recovery()
+                .is_some_and(|alarm| super::alarms::switched_alarms(&settings) & alarm.alarms != 0)
+            {
+                self.listening.alarm_pair = Some((settings, names));
+            }
             return Ok(Vec::new());
         }
         let mut events = self.accept_reports(settings, names);
         self.observe_alarm(&mut events);
-        if self.listening.awaiting_status()
-            && self
-                .device
-                .as_ref()
-                .is_some_and(|device| device.save_at.is_some())
-        {
-            self.listening.reports = Some(Readback::Save);
-        }
         Ok(events)
     }
 
@@ -367,6 +388,9 @@ impl Session {
         let Some(device) = &self.device else {
             return Ok(Vec::new());
         };
+        if self.listening.reports == Some(Readback::Reopen) {
+            return Ok(Vec::new());
+        }
         let serial = device.info.serial.clone();
         let mut last = self.state.stored.devices.get(&serial).cloned();
         let kept_firmware = last.as_ref().map(|last| last.firmware);
@@ -376,9 +400,9 @@ impl Session {
                 device.written.contains(&checksum)
             })
         else {
-            self.listening.checksum_pending |= last
-                .as_ref()
-                .is_some_and(|before| before.checksum != status.settings_checksum);
+            self.listening.status_pending |= last.as_ref().is_some_and(|before| {
+                before.starts != status.starts || before.checksum != status.settings_checksum
+            });
             return Ok(Vec::new());
         };
         let mut events = Vec::new();
@@ -411,7 +435,7 @@ impl Session {
         }
         if seen.restarted
             || seen.other_settings
-            || self.listening.checksum_pending
+            || self.listening.status_pending
             || self.listening.awaiting_status()
         {
             match self.read_again(port) {
@@ -438,7 +462,7 @@ impl Session {
             }
             self.observe_alarm(&mut events);
         }
-        if std::mem::take(&mut self.listening.checksum_pending) {
+        if std::mem::take(&mut self.listening.status_pending) {
             self.listening.checked_at = Some(Instant::now());
         }
         if let Some(device) = self.device.as_mut()
@@ -543,8 +567,7 @@ impl Session {
         let Some(device) = &self.device else {
             return Ok(Vec::new());
         };
-        let settings = port.read_settings()?;
-        let names = port.read_names()?;
+        let (settings, names) = self.listening.read_pair(port)?;
         let differences = if self.listening.awaiting_status() && settings != device.settings {
             settings.differences(&device.settings).len().max(1)
         } else {

@@ -190,14 +190,13 @@ impl Session {
                 if review.device != device.info {
                     return Outcome::failed(stale());
                 }
-                let current = port
-                    .read_settings()
-                    .and_then(|settings| Ok((settings, port.read_names()?)));
+                let current = self.listening.read_pair(port);
                 let (settings, names) = match current {
                     Ok(current) => current,
                     Err(error) => return Outcome::failed(error.to_string()),
                 };
                 if device.settings != settings || device.names != names {
+                    self.listening.checked_at = Some(Instant::now());
                     let mut broadcast = if let Some(wrote) = device.owed_names().cloned() {
                         self.hold_changed_save((settings, names), wrote)
                     } else {
@@ -446,6 +445,7 @@ impl Session {
             self.held_saves.insert(device.info.serial.clone());
             broadcast.push(Event::OctoSaveHeld { held: true });
             let result = if !known {
+                self.listening.reports = Some(super::connection::Readback::Reopen);
                 self.reopen = true;
                 tr(
                     "Coldplate could not read back both reports. Reconnect the OCTO to check what changed.",

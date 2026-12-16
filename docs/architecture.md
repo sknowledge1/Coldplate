@@ -104,14 +104,16 @@ Skip holders stuck for 6 s. If all stick, no gate opens within 7 s or
 the clock fails, send nothing. Skip those refreshes when counting failures.
 Keep the OCTO connected. After a refused status or save check, wait for
 both reports before switching OCTOs or applying a device profile.
-An unexpected checksum pauses periodic reads. It can also follow a read
-that found new settings. In either order, check both reports when the
-status settles, even if it shows the old checksum. Refuse queued edits
+A changed start count or unexpected checksum pauses periodic reads.
+A read can also find new settings before the checksum changes.
+Check both reports when the status settles, even at the old checksum.
+Refuse queued edits
 and switches. Ask for a fresh request. After an external change, treat
 an older checksum as a new change. A normal status alone cannot finish
 a refused check or undo a confirmed restart.
 Screen sharing can still be stopped.
-Pause OCTO software sensor packets until the reports are known.
+Pause OCTO software sensor packets until both reports are known,
+including when a lost reply requires reopening the device.
 After about 15 seconds without a reading the device uses its fallback.
 Overrides persist. Keep the values in the current status, except that
 a missing linked input still returns its offset to zero or scale to one.
@@ -309,8 +311,9 @@ seconds, before another write, on sleep, stop or reconnect.
 
 Record the attempt before re-enabling. Require matching settings and check
 a lost reply by reading again. Never repeat an uncertain attempt automatically.
-Continue sensor feeds. Block settings, names, profiles and saves until a
-read confirms recovery or the user decides in the window or `coldplatectl alarm-recovery`.
+Block settings, names, profiles and saves during recovery. On reconnect
+or refresh, require two matching reads of settings and names with the
+alarm enabled. The user can decide in the window or `coldplatectl alarm-recovery`.
 Sync the cleared record before releasing a matching save.
 
 Only a missing state file means first start. Damage or lost access holds

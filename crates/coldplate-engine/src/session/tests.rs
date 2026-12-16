@@ -153,6 +153,7 @@ struct FakePort {
     fail_reads: bool,
     refuse_reads: bool,
     refuse_names: bool,
+    corrupt_names: bool,
     names_delay: Duration,
     refuse_save: bool,
     fail_saves: bool,
@@ -193,6 +194,7 @@ impl FakePort {
             fail_reads: false,
             refuse_reads: false,
             refuse_names: false,
+            corrupt_names: false,
             names_delay: Duration::ZERO,
             refuse_save: false,
             fail_saves: false,
@@ -246,6 +248,9 @@ impl Port for FakePort {
     }
 
     fn read_names(&mut self) -> Result<Names, DeviceError> {
+        if self.corrupt_names {
+            return Err(DeviceError::Io(io::Error::from(io::ErrorKind::InvalidData)));
+        }
         if !self.names_delay.is_zero() {
             std::thread::sleep(self.names_delay);
         }

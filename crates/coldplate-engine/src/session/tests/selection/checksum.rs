@@ -276,3 +276,91 @@ fn readback_an_old_status_cannot_authorise_a_stale_switch_preview() {
     stale_status(true, false);
     stale_status(true, true);
 }
+
+fn unverified_source(start: bool, switch: bool, malformed: bool) {
+    let mut f = second_octo_with_fan1_override();
+    f.session
+        .config
+        .pump_marks
+        .entry(OPEN.into())
+        .or_default()
+        .insert(7, true);
+    let old = f.port.settings.clone();
+    let review = import(&f, &old, None);
+    let mut status = holding(&f, &fan1_raised(), 120);
+    f.port
+        .settings
+        .set_mode(pump(), FanMode::Follows(Fan::from_number(1).unwrap()))
+        .unwrap();
+    if start {
+        status.starts += 1;
+        sample_report(&mut f, 3, &status.to_report());
+    } else {
+        f.port.refuse_names = !malformed;
+        f.port.corrupt_names = malformed;
+        assert!(matches!(
+            &handle(&mut f, review).reply[..],
+            [Event::Failed { .. }]
+        ));
+    }
+    let request = if switch {
+        Request::RememberOcto {
+            serial: OTHER.into(),
+            replacing: Some(OPEN.into()),
+            connection: f.session.octo_connection,
+            review: f.session.reviewed_choice().review,
+            reset: Some(shown_code(&f)),
+        }
+    } else {
+        set("fan8.power", 3700)
+    };
+    let queued = Instant::now();
+    f.port.writes.clear();
+    f.port.echo = Some(status.clone());
+    let mut port = Some(f.port);
+    let outcome = f
+        .session
+        .handle_queued(7, request.clone(), &mut port, queued, Instant::now());
+    assert!(
+        matches!(&outcome.reply[..], [Event::Failed { .. }]),
+        "{:?}",
+        outcome.reply
+    );
+    f.port = port.unwrap();
+    assert!(f.port.writes.is_empty());
+    f.port.refuse_names = false;
+    f.port.corrupt_names = false;
+    status.uptime_deciseconds += 10;
+    sample_report(&mut f, 4, &status.to_report());
+    assert_eq!(f.session.device.as_ref().unwrap().settings, f.port.settings);
+    let mut port = Some(f.port);
+    let stale = f
+        .session
+        .handle_queued(7, request, &mut port, queued, Instant::now());
+    assert!(matches!(&stale.reply[..], [Event::Failed { .. }]));
+    assert!(port.unwrap().writes.is_empty());
+}
+
+#[test]
+fn paired_a_changed_start_count_blocks_edits_before_the_checksum_changes() {
+    unverified_source(true, false, false);
+}
+
+#[test]
+fn paired_a_changed_start_count_blocks_a_new_switch_preview() {
+    unverified_source(true, true, false);
+}
+
+#[test]
+fn paired_an_interrupted_import_holds_edits_until_both_reports_arrive() {
+    for malformed in [false, true] {
+        unverified_source(false, false, malformed);
+    }
+}
+
+#[test]
+fn paired_an_interrupted_import_holds_switches_until_both_reports_arrive() {
+    for malformed in [false, true] {
+        unverified_source(false, true, malformed);
+    }
+}

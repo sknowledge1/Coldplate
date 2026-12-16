@@ -173,6 +173,9 @@ fn an_alarm_left_off_blocks_settings_names_and_saves_until_verified() {
         .set(Setting::FanSpeedAlarm(Fan::from_number(8).unwrap()), 1)
         .unwrap();
     f.session.refresh(&mut f.port).unwrap();
+    assert!(f.session.alarms_pending());
+    assert!(f.port.log.is_empty());
+    sample_report(&mut f, 14, &status_with_alarms(0, 0));
     assert!(!f.session.alarms_pending());
     f.session.tick(Some(&mut f.port), due).unwrap();
     assert_eq!(f.port.log, ["save"]);
@@ -263,8 +266,12 @@ fn a_failed_record_clear_keeps_an_owed_save_blocked() {
     f.session.save_now(&mut f.port).unwrap();
     assert!(f.session.alarms_pending());
     assert!(f.port.log.is_empty());
+    sample_report(&mut f, 3, &status_with_alarms(0, 0));
+    assert!(f.session.alarms_pending());
+    assert!(f.port.log.is_empty());
     fs::remove_dir(temporary).unwrap();
     f.session.refresh(&mut f.port).unwrap();
+    sample_report(&mut f, 4, &status_with_alarms(0, 0));
     f.session.save_now(&mut f.port).unwrap();
     assert_eq!(f.port.log, ["save"]);
 }
@@ -442,4 +449,98 @@ fn alarm_recovery_on_reconnect_precedes_a_save_of_both_matching_reports() {
             assert_eq!(f.port.log, ["write settings", "save"]);
         }
     }
+}
+
+fn passive_alarm(open: bool, sustained: bool, refused: bool) {
+    let mut f = failed_alarm_restore();
+    let alarm = Setting::FanSpeedAlarm(Fan::from_number(8).unwrap());
+    f.port.settings.set(alarm, 1).unwrap();
+    if open {
+        connect_again(&mut f);
+    } else {
+        f.session.refresh(&mut f.port).unwrap();
+    }
+    let waiting = |f: &Fixture| {
+        assert!(f.session.alarm_recovery().is_some());
+        assert!(
+            State::load(Some(f.session.folders.state.clone()))
+                .stored
+                .alarms_off[&octo().serial]
+                .failed
+        );
+        assert!(f.port.log.is_empty());
+    };
+    waiting(&f);
+    if !sustained {
+        f.port.settings.set(alarm, 0).unwrap();
+    }
+    let due = f.start + SAVE_DELAY * 3;
+    f.session.tick(Some(&mut f.port), due).unwrap();
+    waiting(&f);
+    if refused {
+        f.port.refuse_names = true;
+        sample_report(&mut f, 3, &status_with_alarms(0, 0));
+        waiting(&f);
+        f.port.refuse_names = false;
+    }
+    sample_report(&mut f, 4, &status_with_alarms(0, 0));
+    sample_report(&mut f, 5, &status_with_alarms(0, 0));
+    f.session.tick(Some(&mut f.port), due + SAVE_DELAY).unwrap();
+    f.session.save_now(&mut f.port).unwrap();
+    if sustained {
+        assert!(!f.session.alarms_pending());
+        assert!(
+            State::load(Some(f.session.folders.state.clone()))
+                .stored
+                .alarms_off
+                .is_empty()
+        );
+        assert_eq!(f.port.log, ["save"]);
+    } else {
+        waiting(&f);
+        assert!(matches!(
+            &from_client(&mut f, 7, set("fan8.power", 700))[..],
+            [Event::Failed { .. }]
+        ));
+        waiting(&f);
+    }
+}
+
+#[test]
+fn paired_an_alarm_must_stay_enabled_after_refresh() {
+    for sustained in [false, true] {
+        for refused in [false, true] {
+            passive_alarm(false, sustained, refused);
+        }
+    }
+}
+
+#[test]
+fn paired_an_alarm_must_stay_enabled_after_reconnect() {
+    for sustained in [false, true] {
+        for refused in [false, true] {
+            passive_alarm(true, sustained, refused);
+        }
+    }
+}
+
+#[test]
+fn paired_failed_alarm_review_cannot_leave_the_last_route_writable() {
+    let mut f = failed_alarm_restore();
+    let recovery = f.session.alarm_recovery().unwrap();
+    f.port.refuse_names = true;
+    let result = handle(
+        &mut f,
+        Request::ResolveAlarm {
+            recovery,
+            switch_on: true,
+        },
+    );
+    assert!(matches!(&result.reply[..], [Event::Failed { .. }]));
+    assert!(f.session.listening.pending());
+    f.port.refuse_names = false;
+    sample_report(&mut f, 3, &status_with_alarms(0, 0));
+    assert!(!f.session.listening.pending());
+    assert!(f.session.alarms_pending());
+    assert!(f.port.log.is_empty());
 }
