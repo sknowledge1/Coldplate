@@ -470,12 +470,67 @@ fn keep(
     if !original.try_exists()? {
         write_whole(&original, before.as_report())?;
     }
-    Settings::from_report(&fs::read(original)?).map_err(std::io::Error::other)?;
+    Settings::from_report(&fs::read(&original)?).map_err(std::io::Error::other)?;
     if pending.try_exists()? && previous(&fs::read(pending)?, before, group).is_some() {
         fs::rename(pending, pending.with_extension("bin"))?;
     }
     let pair = [before.as_report(), after.as_report()].concat();
-    write_whole(pending, &pair)
+    write_whole(pending, &pair)?;
+    fs::File::open(original)?.sync_all()?;
+    fs::File::open(pending)?.sync_all()?;
+    fs::File::open(dir)?.sync_all()?;
+    fs::File::open(folder)?.sync_all()?;
+    if let Some(parent) = folder.parent().filter(|path| !path.as_os_str().is_empty()) {
+        fs::File::open(parent)?.sync_all()?;
+    }
+    Ok(())
+}
+
+#[derive(PartialEq, Eq)]
+struct Revision {
+    device: u64,
+    inode: u64,
+    seconds: i64,
+    nanos: i64,
+}
+
+fn recovery_files(
+    dir: &Path,
+    stem: &str,
+) -> Result<(Revision, Revision, Option<Revision>), String> {
+    use std::os::unix::fs::MetadataExt;
+    let revision = |path: &Path| match fs::metadata(path) {
+        Ok(meta) if meta.is_file() => Ok(Some(Revision {
+            device: meta.dev(),
+            inode: meta.ino(),
+            seconds: meta.ctime(),
+            nanos: meta.ctime_nsec(),
+        })),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        _ => Err(changed()),
+    };
+    let original = revision(&dir.join("original.bin"))?.ok_or_else(changed)?;
+    let pending = revision(&dir.join(format!("{stem}.pending")))?.ok_or_else(changed)?;
+    let previous = revision(&dir.join(format!("{stem}.bin")))?;
+    Ok((original, pending, previous))
+}
+
+fn confirm_edit(
+    edit: &Edit,
+    mut known: Snapshot,
+    expected: &Settings,
+    refresh: impl FnOnce() -> Result<Status, String>,
+) -> Result<(), String> {
+    if edit.apply(&known)? != *expected {
+        return Err(changed());
+    }
+    let latest = refresh()?;
+    known.coolant = latest.coolant_centidegrees;
+    known.alarms = latest.alarm_word;
+    if edit.apply(&known)? != *expected {
+        return Err(changed());
+    }
+    Ok(())
 }
 
 pub(crate) fn open(node: &Path, writing: bool) -> Result<D5Next, String> {
@@ -538,13 +593,20 @@ fn run(
                 &[&e],
             )
         })?;
+        let staged = recovery_files(&dir, stem)?;
         let (live, actual) = read(&mut device, &found, &awake)?;
-        let mut known = reviewed_snapshot(&live, &actual)?;
-        let (latest, settings) = read(&mut device, &found, &awake)?;
-        check(&latest, &settings, &before)?;
-        known.coolant = latest.coolant_centidegrees;
-        known.alarms = latest.alarm_word;
-        edit.apply(&known)?;
+        let known = reviewed_snapshot(&live, &actual)?;
+        confirm_edit(&edit, known, &after, || {
+            let (latest, settings) = read(&mut device, &found, &awake)?;
+            check(&latest, &settings, &before)?;
+            Ok(latest)
+        })?;
+        if recovery_files(&dir, stem)? != staged
+            || D5Next::selected(Some(&found.serial)).as_ref() != Ok(&found)
+            || awake.strong_count() == 0
+        {
+            return Err(changed().into());
+        }
         #[expect(
             clippy::disallowed_methods,
             reason = "the service's one way to write a D5 NEXT's settings"
@@ -553,6 +615,7 @@ fn run(
             .write_settings(&after)
             .map_err(|e| Failure::Unconfirmed(format!("{} {e}", unsure())))?;
         fs::rename(pending, dir.join(format!("{stem}.bin")))
+            .and_then(|_| fs::File::open(&dir)?.sync_all())
             .map_err(|e| Failure::Unconfirmed(format!("{} {e}", unsure())))?;
         thread::sleep(coldplate_device::octo::SAVE_DELAY);
         let verify = |device: &mut D5Next, before_save: bool| {
@@ -815,6 +878,62 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_clear_last_sample_cannot_excuse_an_unsafe_pump_edit() {
+        let mut report = [0; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[0x3b..0x3d].copy_from_slice(&10000_u16.to_be_bytes());
+        report[0x97..0x99].copy_from_slice(&6000_u16.to_be_bytes());
+        report[0x321] = 4;
+        report[0x324..0x326].copy_from_slice(&4500_i16.to_be_bytes());
+        seal_report(&mut report);
+        let before = Settings::from_report(&report).unwrap();
+        let edit = Edit::Pump(coldplate_ipc::d5next::PumpEdit {
+            read: 1,
+            confirm_pump: true,
+            changes: vec![coldplate_ipc::SettingChange {
+                name: "power".into(),
+                value: 4500,
+            }],
+        });
+        let status = |alarm, coolant| Status {
+            firmware: 1019,
+            alarm_word: Some(alarm),
+            coolant_centidegrees: coolant,
+            ..Status::default()
+        };
+        let clear = || status(0, Some(3000));
+        let known = Snapshot::new(&clear(), &before);
+        let after = edit.apply(&known).unwrap();
+        confirm_edit(&edit, known.clone(), &after, || Ok(clear())).unwrap();
+        for bad in [
+            status(16, Some(3000)),
+            status(0, None),
+            status(0, Some(4500)),
+        ] {
+            let unsafe_sample = Snapshot::new(&bad, &before);
+            assert!(confirm_edit(&edit, unsafe_sample, &after, || Ok(clear())).is_err());
+            assert!(confirm_edit(&edit, known.clone(), &after, || Ok(bad)).is_err());
+        }
+    }
+
+    #[test]
+    fn a_replaced_original_expires_the_staged_recovery_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let original = dir.join("original.bin");
+        fs::write(&original, b"original").unwrap();
+        fs::write(dir.join("pump.pending"), b"pair").unwrap();
+        let staged = recovery_files(dir, "pump").unwrap();
+        fs::write(dir.join("fan.bin"), b"fan").unwrap();
+        assert!(staged == recovery_files(dir, "pump").unwrap());
+        fs::write(dir.join("new"), b"replaced").unwrap();
+        fs::rename(dir.join("new"), &original).unwrap();
+        assert!(staged != recovery_files(dir, "pump").unwrap());
+        fs::remove_file(dir.join("pump.pending")).unwrap();
+        assert!(recovery_files(dir, "pump").is_err());
     }
 
     #[test]

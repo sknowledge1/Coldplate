@@ -86,9 +86,9 @@ source as now. This also applies to Undo and Original Settings.
 A power preset needs no source. Keep all other bytes.
 The service marks checked snapshots with `control_sources_checked`.
 With an older service the window offers only preset restores from history.
-Before writing, the service checks both recovery choices for the
-selected output again. It then checks the connection, status and all
-settings after reading the files. A changed choice requires a fresh read.
+Before writing, sync the recovery pair and check both choices again.
+Keep the same files, settings and connection through the final read.
+Every reading must pass the coolant and alarm checks.
 
 1. Send feature `0x03` and compare all 809 bytes on read-back.
 2. Wait 3.8 s as on OCTO. Discard queued readings.
