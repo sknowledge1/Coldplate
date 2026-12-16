@@ -51,7 +51,7 @@ impl Pump {
                     "Coldplate has no earlier fan power to restore. The pump changed after the last change, or none was saved.",
                 )
             })?,
-            Edit::Original { .. } => original_target(&self.original, current).ok_or_else(|| {
+            Edit::Original { .. } => self.original().ok_or_else(|| {
                 tr(
                     "Coldplate has no original fan power to restore. Other settings changed since Coldplate first wrote, or nothing was kept.",
                 )

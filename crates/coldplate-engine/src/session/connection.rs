@@ -141,6 +141,7 @@ impl Session {
             save_at: None,
             saved,
             held_by_change: None,
+            recovered_reports: false,
             kept: self.folders.before_write.clone(),
         });
         self.resume_save();
@@ -188,14 +189,32 @@ impl Session {
         ]
     }
 
+    pub(crate) fn begin_pass(&mut self) {
+        if let Some(device) = &mut self.device {
+            device.recovered_reports = false;
+        }
+    }
+
     pub fn refresh(&mut self, port: &mut dyn Port) -> Result<Vec<Event>, DeviceError> {
-        if self
-            .device
-            .as_ref()
-            .is_none_or(|device| device.save_at.is_some())
-            || self.listening.pending()
-        {
+        self.begin_pass();
+        self.refresh_in_pass(port)
+    }
+
+    pub(crate) fn refresh_in_pass(
+        &mut self,
+        port: &mut dyn Port,
+    ) -> Result<Vec<Event>, DeviceError> {
+        let Some(device) = &self.device else {
             return Ok(Vec::new());
+        };
+        if device.save_at.is_some() || self.listening.pending() {
+            return Ok(Vec::new());
+        }
+        if device.recovered_reports {
+            self.refresh_failures = 0;
+            let mut events = Vec::new();
+            self.observe_alarm(&mut events);
+            return Ok(events);
         }
         let read = port
             .read_settings()

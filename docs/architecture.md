@@ -94,30 +94,31 @@ socket. Other controllers and subscriptions stay available.
 per handle and across programs. Status and bulk transfers have separate
 timing.
 
-The shared clock is the device file's modification time in devtmpfs.
-Each control report stamps it before and after, holding one of four
-gates, open file description locks named by a random length. A live
-holder marks its end stamp with a lock. The next handle waits until
-210 ms after a marked stamp. After an unmarked stamp under 6.2 s old, it
-waits 210 ms from its own turn. One holder keeping a gate for 6 s is
-stuck and passed over. A request fails unsent when every held gate is
-stuck, no gate is free within 7 s, or the clock fails. An unsent request
-at refresh, at a status change or before a save leaves the OCTO connected.
-After a refused status or save check, the service waits for settings
-and names before switching OCTOs or applying a device profile. It
-rejects edits queued before both reports arrived. Even a normal status
-sample cannot clear an unfinished status check without those reports.
+Programs share the device file's modification time in devtmpfs. Each
+control report stamps it before and after under one of four gates
+(open file description locks with random lengths). A live holder locks
+its end stamp. Wait until 210 ms after a marked stamp. For unmarked
+stamps under 6.2 s old, wait 210 ms from acquiring the gate.
 
-Stamping needs write access to the device file. Without it, without
-`/proc`, or while stamps are refused, a handle keeps its own 200 ms and
-warns once. Other programs then cannot see its requests. This happens
-while the login session is inactive: logind removes the udev access.
+Skip holders stuck for 6 s. If all stick, no gate opens within 7 s or
+the clock fails, send nothing. Skip those refreshes when counting failures.
+Keep the OCTO connected. After a refused status or save check, wait for
+both reports before switching OCTOs or applying a device profile.
+Reject edits queued before both arrived. A normal status sample alone
+cannot finish the check.
+
+After retaking a gate, an aquaero edit rechecks the controller, editing
+role, source and client. Cancellation or another pause prevents transfer.
+
+Without device write access, `/proc` or permission to stamp, handles
+warn once and keep 200 ms independently. Other programs cannot see
+these requests. Logind removes udev access for inactive sessions.
 
 | Operation | Interval or retry |
 |---|---|
 | Feature reads, writes and saves | At least 200 ms apart. Read back after 200 ms, or 500 ms on QUADRO and high flow NEXT. |
 | Refused read | Retry once for EPIPE, EIO or EAGAIN after 200 ms, or 1 s on QUADRO. |
-| Refused feature write | Retry the same report once for EPIPE or EAGAIN after that pause. Never retry a timeout or output write. |
+| Refused feature write | Retry the same report once for EPIPE or EAGAIN after that pause. Never retry a timeout, output write or aquaero edit. |
 
 These delays follow the kernel driver, acm-quadro and rgb-studio.
 See the [device notes](devices/adding-a-device.md) for evidence and limits.
@@ -140,21 +141,22 @@ clock's gates are separate and wait.
 | Lock | Holder | Effect |
 |---|---|---|
 | Write lock (`flock`) | Each writing handle, for its whole change | A second writer is refused. |
-| Shared reservation (open file description lock on byte 0) | Each service handle on a device `coldplatectl` can write: monitoring, a QUADRO feed, settings and names reads, write jobs | A direct write is refused and names the service. The service's own writer shares it. |
+| Shared reservation (open file description lock on byte 0) | Service input readers, the QUADRO feed, settings and names reads and write jobs | A direct write is refused. The service's own writer shares the reservation. |
 | Exclusive reservation, same byte | A direct `coldplatectl` write, before it reads pump marks or settings, until its last check | The service neither monitors, reads nor writes that device. It retries at its next look, every 5 s. |
 
 Reading in `coldplatectl` takes neither lock. The OCTO listener takes
 none either. Its port reserves before it reads settings.
 `override` and `feed` take the OCTO's write lock and reservation before
-claiming bulk. A QUADRO feed keeps its monitor's handle. Feature status
-workers and the ampinel and farbwerk USB readers take no reservation.
-`coldplatectl` writes none of those devices.
+claiming bulk. A QUADRO feed keeps its monitor's handle.
+The service's AMPINEL and farbwerk USB input readers share the
+reservation too. Direct reads and feature status workers take none.
 The LEAKSHIELD feed in `coldplatectl` takes no reservation. Its interface
 claim excludes the service's feed.
 
 A direct write that is stopped or hangs keeps its reservation. Until it
 ends, that device has no monitoring, settings reads or QUADRO feed. The
-window names the direct write as the device's problem.
+window reports the exclusive lock. A lock alone cannot identify the
+program that holds it.
 
 Host, Flatpak and AppImage share the device file in devtmpfs, so they
 see each other's locks. A direct write refuses a device file elsewhere,
@@ -183,19 +185,23 @@ versions take no reservation.
   Ask again for lower output or immediate signal risks.
   Count a curve without minimum hold as zero at startup.
 - `apply-octo` compares the reviewed device and both fresh reports.
-  A stale review fails. Write changed settings first, then merge changed names
+  A stale review fails. If either report changed on the OCTO, show both
+  reports and hold any pending save for **Retry Save**.
+  Write changed settings first, then merge changed names
   once, preserving slot 25 and unknown bytes. Read back each write.
   An uncertain transfer triggers fresh reads. A hold follows the serial
   across reconnects for this service run. **Retry Save** sends only the save.
 - [Before each OCTO write](../crates/coldplate-engine/src/session/writes.rs)
-  of settings or names, the service keeps its view of the old report under
-  `before-write`, as the CLI does. This holds from protocol 62. That view can be about 5 s
-  old, or older while a save is owed. A copy equal to the newest kept one
-  is not written again. An automatic write also skips one equal to any kept
-  copy. A copy never moves or replaces a file. Only names that are
-  Coldplate time stamps count as copies, for the newest and for the limit
-  of 20. A failed copy refuses a requested write,
-  including a device profile chosen in the window. Automatic writes and
+  of settings or names, the service copies the old report under
+  `before-write` (since protocol 62). Its view can be 5 s old,
+  or older during a pending save. The file name ends in
+  `-requested.bin` or `-automatic.bin`. Each group keeps 20 time-stamped
+  copies per report. Direct and earlier files stay in place.
+  Requested writes skip a match with the newest requested copy.
+  Automatic writes skip matches in all three groups.
+  Eight occupied file names prevent a copy.
+  A failed copy blocks requested writes, including a device profile
+  chosen in the window. Automatic writes and
   global profiles, from the window, tray, hotkeys or `coldplatectl profile`,
   go ahead and log it. Nothing writes a names copy back yet.
 - [Save](../crates/coldplate-engine/src/session/saves.rs) 3.8 seconds after
@@ -206,12 +212,17 @@ versions take no reservation.
   wakes. At a stop, report the failure. If the save may have reached the
   OCTO, hold it for **Retry Save** even after a reconnect.
   If either differs from what was written, hold the save and log why.
-  A restart drops an owed save and releases a held one: the OCTO runs what
-  it had saved. A save held because the OCTO changed lets through the
-  answer that puts a profile back. Its checked save follows only while the
-  OCTO keeps the names Coldplate wrote; otherwise the save stays held and
-  the log says so. If that write fails, both reports are read again and the
-  save is held as after a failed transfer. Such a hold refuses the put-back.
+  After a successful save, show the reports just checked and use them
+  for the next edit.
+  A restart drops pending saves and holds. The OCTO runs its saved settings.
+  Automatic and requested recovery check remote sources and alarms on the
+  profile to write. Unsafe live settings or other profiles cannot block a
+  safe recovery. A refused source keeps the question and hold.
+  Recovery can pass a hold caused by changed settings. Save only
+  if the OCTO kept the names Coldplate wrote. Otherwise log the hold.
+  If that write fails, reread both reports and hold
+  the save as a failed transfer.
+  A transfer hold blocks recovery.
   Keeping the settings leaves **Retry Save**. A parked save dropped at a
   reconnect is logged, and so is a save skipped at sleep or stop while a
   restart is unconfirmed.
@@ -306,17 +317,21 @@ readings. Unplugging removes them. For requested reports, one worker per
 interface reads at most once per second and discards late results.
 
 Each [aquaero listener](../crates/coldplate-engine/src/aquaero.rs) checks
-the serial, port and status interface before and after opening. Each retries
+serial, port and status interface before and after opening. Listeners retry
 independently. `host/aquaero-usb/<id>/` follows one serial. Edits and
-`host/aquaero/` follow the serial in `[service] aquaero`. Without one, the
-service follows the lowest reachable serial. It stamps that serial once every
-listed unit has reported and none lacks its status interface. The list must
-also hold for 30 s. The event log notes the stamp. An ambiguous choice blocks both. Both IDs share the speed scale for each fan or aquabus pump.
+`host/aquaero/` follow `[service] aquaero` or the lowest reachable serial.
+Ambiguity blocks both. The service saves and logs the default once the list
+holds for 30 s and every listed unit has a status interface and has reported.
+
+The service and demo copy the selected unit’s sample into the shared
+columns before all serial-specific columns. Both IDs share a speed scale
+for each fan or aquabus pump.
+
 A fresh report gives the selected unit’s `aquaero` status and
-`aquaero-source` prefix. Others use `aquaero-monitor` and give older
-windows an update hint in `reading`. On those units `aquaero-read-only`
-allows settings reads. The service keeps no edit review for them.
-A change of role invalidates pending reads and reviews on both units.
+`aquaero-source` prefix. Others use `aquaero-monitor`, with an update
+hint for older windows in `reading`. For these, `aquaero-read-only`
+allows settings reads without retaining edit reviews. Switching invalidates
+pending reads and reviews on both units.
 
 | aquaero choice | Service response |
 |---|---|

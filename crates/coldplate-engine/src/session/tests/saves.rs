@@ -174,6 +174,33 @@ fn a_due_save_is_held_when_only_the_names_changed_since_the_write() {
 }
 
 #[test]
+fn a_stale_rename_keeps_the_names_from_the_pending_write_for_profile_recovery() {
+    let mut f = fixture();
+    let original = f.port.names.clone();
+    handle(&mut f, set("fan8.power", 500));
+    f.port.names.set(NameSlot::Flow, "Other").unwrap();
+    f.session.read_again(&mut f.port).unwrap();
+    let request = reviewed(
+        &f,
+        Change::Rename {
+            changes: vec![("flow".into(), "Loop".into())],
+        },
+    );
+    f.port
+        .settings
+        .set(Setting::PowerPreset(Fan::from_number(8).unwrap()), 900)
+        .unwrap();
+    let outcome = handle(&mut f, request);
+    assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
+    assert!(held_in(&outcome.broadcast));
+    let device = f.session.device.as_ref().unwrap();
+    assert_eq!(device.held_by_change.as_ref(), Some(&original));
+    assert_eq!(device.settings, f.port.settings);
+    assert_eq!(device.names, f.port.names);
+    assert_eq!(f.port.log, ["write settings"]);
+}
+
+#[test]
 fn a_save_at_sleep_is_held_when_the_octo_holds_other_settings_than_were_written() {
     let mut f = fixture();
     handle(&mut f, set("fan8.power", 500));

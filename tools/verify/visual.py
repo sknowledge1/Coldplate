@@ -8,10 +8,12 @@ import tempfile
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageGrab, ImageStat
 
+import acceleration
 import proof
 
 DEVICES = {"1": "LEAKSHIELD", "2": "aquaero 6", "3": "QUADRO", "4": "D5 NEXT",
@@ -117,6 +119,10 @@ def boxes(mask, step=24):
     width, height = mask.size
     cells = {(x, y) for y in range(0, height, step) for x in range(0, width, step)
              if mask.crop((x, y, x+step, y+step)).getbbox()}
+    yield from regions(cells, width, height, step)
+
+
+def regions(cells, width, height, step):
     while cells:
         pending = [cells.pop()]
         area = []
@@ -129,6 +135,77 @@ def boxes(mask, step=24):
                     pending.append(other)
         xs, ys = zip(*area)
         yield min(xs), min(ys), min(max(xs)+step, width), min(max(ys)+step, height)
+
+
+class Diff:
+    def __init__(self, session, startup=None):
+        self.session = session
+        self.startup = startup
+        self.kernel = None
+        self.gpu_frames = 0
+        self.cpu_frames = 0
+        self.writer = None
+        self.pending = None
+
+    def ready(self):
+        if self.startup and self.startup.done():
+            self.session = self.startup.result()
+            self.startup = None
+        return self.session.card is not None
+
+    def flush(self):
+        if self.pending:
+            self.pending.result()
+            self.pending = None
+
+    def save(self, image, path):
+        self.flush()
+        if self.writer:
+            self.pending = self.writer.submit(image.save, path)
+        else:
+            image.save(path)
+
+    def scan(self, a, b, step=24):
+        card = self.session.card
+        if card and a.width * a.height <= 16 * 1024**2:
+            try:
+                self.session.check()
+                if self.kernel is None:
+                    self.kernel = card.program(Path(__file__).with_name("tiles.cl").read_bytes())
+                    test = card.tiles(self.kernel, bytes(8), bytes(7) + b"\1", 2, 1, 1)
+                    if list(test) != [0, 7]:
+                        raise RuntimeError("GPU pixel self-test failed")
+                flags = card.tiles(self.kernel, a.tobytes("raw", "RGBA"), b.tobytes("raw", "RGBA"),
+                                   a.width, a.height, step)
+                stride = (a.width+step-1)//step
+                if len(flags) != stride * ((a.height+step-1)//step):
+                    raise RuntimeError("Wrong GPU tile count")
+                cells = set()
+                blank = True
+                for index, flag in enumerate(flags):
+                    if flag >> 2 != index:
+                        raise RuntimeError("Incomplete GPU pixel comparison")
+                    if flag & 2:
+                        blank = False
+                    if flag & 1:
+                        cells.add((index % stride * step, index // stride * step))
+                self.gpu_frames += 1
+                return sorted(regions(cells, a.width, a.height, step)), blank
+            except acceleration.UNAVAILABLE as error:
+                self.session.disable(error)
+        elif card:
+            self.session.disable(RuntimeError("Frame exceeds the GPU pixel limit"))
+        self.cpu_frames += 1
+        return cpu_scan(a, b, step)
+
+
+def cpu_scan(a, b, step=24):
+    bands = ImageChops.difference(a, b).split()
+    mask = bands[0]
+    for band in bands[1:]:
+        mask = ImageChops.lighter(mask, band)
+    changed = sorted(boxes(mask, step)) if mask.getbbox() else []
+    return changed, all(low == high for low, high in b.getextrema())
 
 
 def controls(rows):
@@ -159,16 +236,20 @@ def layout(rows, size):
     return issues
 
 
-def compare(before, after, marked, old=None, new=None, expected=()):
+def compare(before, after, marked, old=None, new=None, expected=(), diff=None):
     result = {"issues": [], "regions": []}
     issues = result["issues"]
     with Image.open(before) as first, Image.open(after) as last:
-        a, b = first.convert("RGBA"), last.convert("RGBA")
+        if (diff and diff.ready() and first.mode == last.mode == "RGB"
+                and "transparency" not in first.info and "transparency" not in last.info):
+            first.load()
+            last.load()
+            a, b = first, last
+        else:
+            a, b = first.convert("RGBA"), last.convert("RGBA")
     if a.size != b.size:
         issues.append("window size changed")
         return result
-    if all(low == high for low, high in b.getextrema()):
-        issues.append("blank frame")
     if old is not None or new is not None:
         if old is None or new is None:
             issues.append("missing accessibility data")
@@ -180,10 +261,6 @@ def compare(before, after, marked, old=None, new=None, expected=()):
             for key in sorted(left.keys() & right.keys()):
                 if left[key] != right[key]:
                     issues.append(f"alignment or size changed {key}")
-    bands = ImageChops.difference(a, b).split()
-    mask = bands[0]
-    for band in bands[1:]:
-        mask = ImageChops.lighter(mask, band)
     for label in expected:
         x, y, w, h = label["box"]
         if x < 0 or y < 0 or w <= 2 or h <= 2 or x+w > b.width or y+h > b.height:
@@ -195,14 +272,22 @@ def compare(before, after, marked, old=None, new=None, expected=()):
         if not any(row[1] == label["text"] and row[2:6] == label["box"] for row in new or []):
             issues.append("unconfirmed text change")
             continue
-        mask.paste(0, (x+1, y+1, x+w-1, y+h-1))
-    if mask.getbbox():
-        result["regions"] = sorted(boxes(mask))
+        interior = (x+1, y+1, x+w-1, y+h-1)
+        a.paste(b.crop(interior), interior)
+    result["regions"], blank = diff.scan(a, b) if diff else cpu_scan(a, b)
+    if blank:
+        issues.insert(0, "blank frame")
+    if result["regions"]:
         issues.append("unexpected pixels or colours")
+        if b.mode != "RGBA":
+            b = b.convert("RGBA")
         draw = ImageDraw.Draw(b)
         for region in result["regions"]:
             draw.rectangle(region, outline="#ff0077", width=2)
-        b.save(marked)
+        if diff:
+            diff.save(b, marked)
+        else:
+            b.save(marked)
     return result
 
 
@@ -221,12 +306,40 @@ def visible(rows):
             and x + w <= left + width and y + h <= top + height}
 
 
-def review(base, candidate, output, pages, release=False):
+def review(base, candidate, output, pages, release=False, backend="auto"):
+    with ExitStack() as stack, ThreadPoolExecutor(max_workers=1) as startup:
+        session = acceleration.Session(backend)
+        if backend == "auto" and len(pages) >= 8:
+            diff = Diff(acceleration.Session("cpu"), startup.submit(stack.enter_context, session))
+        else:
+            diff = Diff(stack.enter_context(session))
+        pending = review_frames(base, candidate, output, pages, release, diff)
+        if diff.startup:
+            diff.startup.result()
+        if backend != "cpu":
+            reason = f" ({session.reason})" if session.reason else ""
+            print(f"Pixel comparison: {diff.gpu_frames} GPU, {diff.cpu_frames} CPU{reason}", file=sys.stderr)
+        return pending
+
+
+def review_frames(base, candidate, output, pages, release, diff):
     if len({path.resolve() for path in (candidate, base, output)}) != 3:
         raise ValueError("use distinct input and output directories")
     if any(not re.fullmatch(r"(?:\d+-)?[a-z][a-z0-9-]*", p) for p in pages):
         raise ValueError("invalid page")
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with ThreadPoolExecutor(max_workers=1) as writer:
+        diff.writer = writer
+        try:
+            results = compare_pages(base, candidate, output, pages, release, diff)
+            diff.flush()
+        finally:
+            diff.writer = None
+    (output / "review.json").write_text(json.dumps(results, indent=2))
+    return [name for name, result in results.items() if result["issues"]]
+
+
+def compare_pages(base, candidate, output, pages, release, diff):
     results = {}
     duplicates = repeated(candidate, pages)
     for page in pages:
@@ -234,13 +347,15 @@ def review(base, candidate, output, pages, release=False):
             name = f"{page}-{theme}"
             old, new = (folder / (name + ".png") for folder in (base, candidate))
             marked = output / new.name
+            if name in results:
+                diff.flush()
             marked.unlink(missing_ok=True)
             if not new.is_file() or not old.is_file():
                 results[name] = {"issues": ["missing capture" if not new.is_file() else "new page"]}
                 continue
             rules = load(base / (name + ".expect.json"), {})
             previous, current = (load(folder / (name + ".json")) for folder in (base, candidate))
-            result = compare(old, new, marked, previous, current, rules.get("labels", []))
+            result = compare(old, new, marked, previous, current, rules.get("labels", []), diff)
             if name in duplicates:
                 result["issues"].append(f"duplicate of {duplicates[name]}")
             for anchor in rules.get("scroll_to", []):
@@ -249,8 +364,7 @@ def review(base, candidate, output, pages, release=False):
             if release:
                 result["issues"].append("full release review")
             results[name] = result
-    (output / "review.json").write_text(json.dumps(results, indent=2))
-    return [name for name, result in results.items() if result["issues"]]
+    return results
 
 
 if __name__ == "__main__":
@@ -262,6 +376,8 @@ if __name__ == "__main__":
     parser.add_argument("--page", action="append")
     parser.add_argument("--release", action="store_true")
     parser.add_argument("--jobs", type=int, default=1)
+    parser.add_argument("--backend", choices=("auto", "cpu", "gpu"), default="auto",
+                        help="Compare pixels on an idle GPU or on the CPU. Defaults to auto")
     args = parser.parse_args()
     pages = PAGES if args.release else args.page or PAGES
     if args.jobs < 1 or any(not re.fullmatch(r"(?:\d+-)?[a-z][a-z0-9-]*", p) for p in pages):
@@ -269,7 +385,10 @@ if __name__ == "__main__":
     if args.capture:
         capture(args.capture, args.candidate, pages, args.jobs)
     if args.base and args.output:
-        pending = review(args.base, args.candidate, args.output, pages, args.release)
+        try:
+            pending = review(args.base, args.candidate, args.output, pages, args.release, args.backend)
+        except RuntimeError as error:
+            parser.error(str(error))
         print(2 * len(pages), "snapshots,", len(pending), "need review")
         raise SystemExit(int(bool(pending)))
     if not args.capture or args.base or args.output:

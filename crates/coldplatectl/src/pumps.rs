@@ -203,24 +203,38 @@ impl Pumps {
         Ok(())
     }
 
-    pub(crate) fn unmarked_elsewhere(
+    pub(crate) fn include_service(
+        &mut self,
+        serial: &str,
+        marks: Vec<Option<bool>>,
+    ) -> CommandResult {
+        if marks.len() != Fan::COUNT {
+            return Err(
+                "The Coldplate service sent incomplete pump marks. Nothing written.".into(),
+            );
+        }
+        let outputs = Fan::all()
+            .zip(marks)
+            .filter_map(|(fan, mark)| mark.map(|pump| (fan, pump)))
+            .collect();
+        self.0.push(BTreeMap::from([(serial.to_owned(), outputs)]));
+        Ok(())
+    }
+
+    pub(crate) fn loses_protection(
         &self,
         serial: &str,
-        service: &[Option<bool>],
         before: &Names,
         after: &Names,
     ) -> Option<Fan> {
         Fan::all().find(|&fan| {
             let slot = NameSlot::Fan(fan);
-            let unmarked = self
-                .0
-                .iter()
-                .filter(|file| file.get(serial).and_then(|marks| marks.get(&fan)).is_none())
-                .count();
-            let own = service.get(fan.number() - 1).copied().flatten();
             is_pump(None, &before.get(slot))
                 && !is_pump(None, &after.get(slot))
-                && unmarked > usize::from(own.is_none())
+                && self
+                    .0
+                    .iter()
+                    .any(|file| file.get(serial).and_then(|marks| marks.get(&fan)).is_none())
         })
     }
 
@@ -554,7 +568,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_rename_that_drops_pump_is_refused_only_where_the_service_cannot_mark_it() {
+    fn a_rename_cannot_assume_an_unmarked_file_belongs_to_the_service() {
         let fan = Fan::from_number(3).unwrap();
         let mut before = blank_names();
         before.set(NameSlot::Fan(fan), "Pump").unwrap();
@@ -563,26 +577,16 @@ pub(crate) mod tests {
         let unmarked = "[pump_outputs.\"12345-00042\"]\nfan1 = true\n";
         let marked = "[pump_outputs.\"12345-00042\"]\nfan3 = true\n";
         let freed = "[pump_outputs.\"12345-00042\"]\nfan3 = false\n";
-        let elsewhere = |files: &[&str], own: Option<bool>| {
-            let mut service = vec![None; 8];
-            service[2] = own;
-            pumps_from(files).unmarked_elsewhere("12345-00042", &service, &before, &after)
-        };
+        let loses =
+            |files: &[&str]| pumps_from(files).loses_protection("12345-00042", &before, &after);
 
-        assert_eq!(elsewhere(&[], None), None);
-        assert_eq!(elsewhere(&[unmarked], None), None);
-        assert_eq!(elsewhere(&[unmarked, marked, freed], None), None);
-        assert_eq!(elsewhere(&[unmarked, unmarked], None), Some(fan));
-        assert_eq!(elsewhere(&[unmarked], Some(true)), Some(fan));
-        assert_eq!(elsewhere(&[unmarked], Some(false)), Some(fan));
-        assert_eq!(elsewhere(&[marked], Some(true)), None);
+        assert_eq!(loses(&[]), None);
+        assert_eq!(loses(&[unmarked]), Some(fan));
+        assert_eq!(loses(&[unmarked, marked, freed]), Some(fan));
+        assert_eq!(loses(&[marked, freed]), None);
+        assert_eq!(loses(&[marked]), None);
         assert_eq!(
-            pumps_from(&[unmarked, unmarked]).unmarked_elsewhere(
-                "12345-00042",
-                &[],
-                &before,
-                &before
-            ),
+            pumps_from(&[unmarked]).loses_protection("12345-00042", &before, &before),
             None
         );
     }

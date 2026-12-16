@@ -157,6 +157,104 @@ fn a_web_profile_switch_that_would_act_on_the_signal_output_waits_for_the_answer
     );
 }
 
+fn stopped_follower() -> (Fixture, Settings) {
+    let [first, middle, last] = [1, 2, 3].map(|n| Fan::from_number(n).unwrap());
+    let mut f = fixture();
+    let report = &mut f.port.settings;
+    report.set_mode(first, FanMode::Follows(middle)).unwrap();
+    report.set_mode(middle, FanMode::Follows(last)).unwrap();
+    report.set(Setting::SignalOutput, 1).unwrap();
+    report.set(Setting::FanSpeedAlarm(first), 1).unwrap();
+    connect_again(&mut f);
+    sample_report(&mut f, 1, &status_report());
+    let mut target = f.port.settings.clone();
+    target.set(Setting::PowerPreset(last), 5000).unwrap();
+    (f, target)
+}
+
+#[test]
+fn a_profile_switch_checks_the_speed_alarm_at_the_end_of_a_follower_chain() {
+    let (mut f, mut target) = stopped_follower();
+    let before = f.port.settings.clone();
+    let writes = f.port.writes.len();
+    f.session
+        .device
+        .as_ref()
+        .unwrap()
+        .profiles
+        .save(2, target.as_report())
+        .unwrap();
+    let switch = |alarm_now| Ask::SwitchProfile {
+        profile: 2,
+        alarm_now,
+    };
+    let question = ask(&mut f, switch(false));
+    assert_eq!(f.port.writes.len(), writes);
+    assert_eq!(question.switches, Some(2));
+    let first = Fan::from_number(1).unwrap();
+    assert_eq!(
+        question.question,
+        [coldplate_proto::octo::AlarmRisk::FanStill(first).to_string()]
+    );
+    assert_eq!(f.port.settings, before);
+    ask(&mut f, switch(true));
+    target.set(Setting::ActiveProfile, 2).unwrap();
+    assert_eq!(f.port.settings.as_report(), target.as_report());
+}
+
+fn refused_before_writing(f: &mut Fixture, change: Change) {
+    let before = f.port.settings.clone();
+    let writes = f.port.writes.len();
+    let request = reviewed(f, change);
+    let outcome = handle(f, request);
+    assert!(
+        matches!(outcome.reply.as_slice(), [Event::Failed { .. }]),
+        "{:?}",
+        outcome.reply
+    );
+    assert_eq!(f.port.writes.len(), writes);
+    assert_eq!(f.port.settings, before);
+}
+
+#[test]
+fn restoring_a_pump_leader_needs_both_answers() {
+    let (mut f, target) = stopped_follower();
+    f.port
+        .names
+        .set(NameSlot::Fan(Fan::from_number(1).unwrap()), "Pump")
+        .unwrap();
+    connect_again(&mut f);
+    sample_report(&mut f, 1, &status_report());
+    let restore = |force, alarm_now| Change::Restore {
+        settings: hex::encode(target.as_report()),
+        force,
+        alarm_now,
+    };
+    refused_before_writing(&mut f, restore(false, true));
+    refused_before_writing(&mut f, restore(true, false));
+    let request = reviewed(&f, restore(true, true));
+    assert_eq!(handle(&mut f, request).reply, [Event::Done]);
+    assert_eq!(f.port.settings, target);
+}
+
+#[test]
+fn importing_a_leader_change_needs_the_alarm_for_the_right_follower() {
+    use coldplate_ipc::octo::Alarm;
+
+    let (mut f, target) = stopped_follower();
+    let import = |alarms| Change::Import {
+        settings: hex::encode(target.as_report()),
+        names: None,
+        lower: false,
+        alarms,
+    };
+    refused_before_writing(&mut f, import(Vec::new()));
+    refused_before_writing(&mut f, import(vec![Alarm::FanStill(2)]));
+    let request = reviewed(&f, import(vec![Alarm::FanStill(1)]));
+    assert_eq!(handle(&mut f, request).reply, [Event::Done]);
+    assert_eq!(f.port.settings, target);
+}
+
 #[test]
 fn the_web_page_takes_a_pump_mark_away_only_for_the_question_it_showed() {
     use crate::web::{Web, WebRequest};

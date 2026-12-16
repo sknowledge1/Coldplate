@@ -5,7 +5,9 @@ use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{
     Action, ChangedNotice, Deed, DeviceInfo, Event, GlobalProfiles, RestartChoice, ShownNotice,
 };
-use coldplate_proto::octo::{CurvePoint, Fan, NameSlot, Names, Setting, Settings, Status};
+use coldplate_proto::octo::{
+    CurvePoint, Fan, NameSlot, Names, Setting, Settings, Status, alarms_raised_at_once,
+};
 
 use super::writes::Keeping;
 use super::{Device, MOST_DEEDS, MOST_NAME_LEN, MOST_OF_A_KIND, Outcome, Port, Session, in_quotes};
@@ -378,8 +380,18 @@ impl Session {
                 self.ask_about(notice, &said, now)
             }
             RestartChoice::PutBack => {
+                let mut back = self.alarms_back(port);
+                if self.alarms_pending() {
+                    back.extend(self.ask_about(notice, &said, now));
+                    return back;
+                }
+                if let Err(message) = self.check_recovery_sources(&stored) {
+                    self.events.note(&message);
+                    back.extend(self.ask_about(notice, &said, now));
+                    return back;
+                }
                 self.put_backs.push_back(now);
-                let mut events = self.put_profile_back(profile, status, port, now);
+                let mut events = self.put_profile_back(profile, stored, status, port, now);
                 let line = if events.is_empty() {
                     events = self.ask_about(notice, &said, now);
                     // i18n: a line of the event log and a notification; {0} is the number of a device profile
@@ -400,7 +412,8 @@ impl Session {
                     marked: false,
                     shown: Shown::For(30),
                 });
-                events
+                back.extend(events);
+                back
             }
             RestartChoice::Ask => self.ask_about(notice, &said, now),
         }
@@ -454,24 +467,19 @@ impl Session {
     fn put_profile_back(
         &mut self,
         profile: u8,
+        stored: Settings,
         status: &Status,
         port: &mut dyn Port,
         now: Instant,
     ) -> Vec<Event> {
-        let back = self.alarms_back(port);
-        if self.alarms_pending() {
-            return back;
-        }
         let Some(device) = self.device.as_mut() else {
-            return back;
+            return Vec::new();
         };
-        let risks = Self::profile_alarms(device, profile, Some(status));
+        let risks = alarms_raised_at_once(&device.settings, &stored, Some(status));
         let found = (device.settings.clone(), device.names.clone());
         let passed = device.lift_change_hold(&mut self.held_saves);
-        match Self::load_profile(device, port, profile, Keeping::Tried(&self.events)) {
-            Ok(loaded) => {
-                let mut events = back;
-                events.extend(loaded);
+        match Self::write_settings(device, port, stored, Keeping::Tried(&self.events)) {
+            Ok(mut events) => {
                 device.owe_save(now);
                 if let Some(wrote) = passed {
                     events = self.passed_change_hold(wrote, events);
@@ -482,15 +490,13 @@ impl Session {
             }
             Err(message) if passed.is_some() => {
                 device.save_held = true;
-                let mut events = back;
-                events.extend(self.transfer_failed(port, found, message).broadcast);
-                events
+                self.transfer_failed(port, found, message).broadcast
             }
             Err(message) => {
                 self.events
                     // i18n: a line of the event log; {0} says what went wrong
                     .note(&trf("Cannot write to the OCTO: {0}", &[&message]));
-                back
+                Vec::new()
             }
         }
     }

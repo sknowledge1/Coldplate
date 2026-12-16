@@ -12,7 +12,7 @@ use coldplate_ipc::{
     AccountKind, Accounts, Action, AudioFilter, Deed, Event, Hotkey, OutputAction, Request,
     SensorScaling, ServiceSettings, i18n,
 };
-use coldplate_proto::octo::{MAX_NAME_LEN, NameSlot, Setting, SoftwareSensor};
+use coldplate_proto::octo::{MAX_NAME_LEN, NameSlot, SoftwareSensor, alarms_raised_at_once};
 
 use super::scheduling::Chosen;
 use super::selection;
@@ -1071,47 +1071,50 @@ impl Session {
                 ..Outcome::failed(self.alarm_blocked())
             };
         }
-        let Some(device) = self.device.as_mut() else {
+        let Some(device) = self.device.as_ref() else {
             return Outcome::failed(tr("No device is connected."));
         };
         if matches!(request, Request::ApplyOcto { .. } | Request::SetName { .. }) {
-            let mut outcome = self.apply_octo(request, port, now);
+            let mut outcome = self.apply_octo(request, None, port, now);
             outcome.broadcast.splice(..0, back);
             return outcome;
         }
         let before = device.settings.clone();
         let switches = matches!(request, Request::SwitchProfile { .. });
         let replaces = matches!(request, Request::WriteSettings { .. });
-        let asked = self
-            .state
-            .stored
-            .devices
-            .get(&device.info.serial)
-            .and_then(|seen| seen.notice.as_ref())
-            .map(|notice| notice.profile);
         let mut warned = None;
-        if let Request::SwitchProfile {
+        let mut passed = None;
+        let answer = if let Request::SwitchProfile {
             profile, alarm_now, ..
         } = request
         {
-            let risks = Self::profile_alarms(device, profile, self.reading.0.as_ref());
-            let active = device.settings.get(Setting::ActiveProfile) == i32::from(profile);
-            if asked == Some(profile) || alarm_now {
-                warned = Some((profile, risks));
-            } else if !risks.is_empty() && !active {
-                return Outcome {
-                    broadcast: back,
-                    reply: vec![
-                        Event::ProfileAlarms {
-                            profile,
-                            risks: risks.iter().map(ToString::to_string).collect(),
-                        },
-                        Event::Done,
-                    ],
-                };
+            let restoring = self.changed_notice().is_some_and(|n| n.profile == profile);
+            let next = match self.switch_settings(device, profile, restoring) {
+                Ok(next) => next,
+                Err(message) => {
+                    return Outcome {
+                        broadcast: back,
+                        ..Outcome::failed(message)
+                    };
+                }
+            };
+            if let Some(next) = &next {
+                let risks = alarms_raised_at_once(&before, next, self.reading.0.as_ref());
+                if restoring || alarm_now {
+                    warned = Some((profile, risks));
+                } else if !risks.is_empty() {
+                    return Outcome {
+                        broadcast: back,
+                        reply: vec![
+                            Event::ProfileAlarms {
+                                profile,
+                                risks: risks.iter().map(ToString::to_string).collect(),
+                            },
+                            Event::Done,
+                        ],
+                    };
+                }
             }
-        }
-        if switches {
             self.pending_profiles.remove(&device.info.serial);
             self.pending_profiles.remove("");
             if let Err(message) = Self::look_before_switching(port, true) {
@@ -1120,13 +1123,15 @@ impl Session {
                     ..Outcome::failed(message)
                 };
             }
-        }
-        let mut passed = None;
-        let answer = match request {
-            Request::SwitchProfile { profile, .. } if asked == Some(profile) => {
+            if let Some(next) = next {
+                let Some(device) = self.device.as_mut() else {
+                    return Outcome::failed(tr("No OCTO is connected."));
+                };
                 let found = (device.settings.clone(), device.names.clone());
-                passed = device.lift_change_hold(&mut self.held_saves);
-                match Self::load_profile(device, port, profile, Keeping::Needed) {
+                if restoring {
+                    passed = device.lift_change_hold(&mut self.held_saves);
+                }
+                match Self::write_settings(device, port, next, Keeping::Needed) {
                     Err(message) if passed.is_some() => {
                         device.save_held = true;
                         let mut outcome = self.transfer_failed(port, found, message);
@@ -1135,8 +1140,11 @@ impl Session {
                     }
                     loaded => loaded,
                 }
+            } else {
+                Ok(Self::settings_events(device))
             }
-            request => self.handle_device_request(request, port),
+        } else {
+            self.handle_device_request(request, port)
         };
         match answer {
             Ok(answered) => {
@@ -1209,36 +1217,55 @@ impl Session {
                 let slot = NameSlot::SoftwareSensor(sensor);
                 (device.names.get(slot) != name).then(|| (slot.to_string(), name))
             });
-        if rename.is_some()
-            && let Some(device) = self.device.as_ref()
-            && let Err(message) = super::writes::keep_before(
-                &device.kept,
-                &device.info.serial,
-                device.names.as_report(),
-                true,
-                Keeping::Needed,
-            )
-        {
-            return Outcome::failed(message);
-        }
-
-        self.remember_software_units(now);
-        let mut changed = self.config.clone();
-        if source.is_none() {
-            changed.software_scaling[sensor.index()] = SensorScaling::NONE;
-        }
-        changed.software_sensors[sensor.index()] = source;
-        if let Err(message) = self.commit(changed) {
-            return Outcome::failed(message);
-        }
-        self.remember_software_units(now);
-        let broadcast = vec![self.software_sensors_event()];
-
+        let selection = |session: &Self| {
+            let mut changed = session.config.clone();
+            if source.is_none() {
+                changed.software_scaling[sensor.index()] = SensorScaling::NONE;
+            }
+            changed.software_sensors[sensor.index()] = source.clone();
+            changed
+        };
+        let renamed = rename.is_some();
+        let mut broadcast = Vec::new();
         if let (Some((slot, name)), Some(port)) = (rename, port) {
-            let mut outcome = self.apply_octo(Request::SetName { slot, name }, port, now);
-            outcome.broadcast.splice(..0, broadcast);
-            return outcome;
+            let mut proposed = selection(self);
+            if let Err(message) = self
+                .check_change(&mut proposed)
+                .and_then(|()| self.save_config(&self.config))
+            {
+                return Outcome::failed(message);
+            }
+            let mut outcome =
+                self.apply_octo(Request::SetName { slot, name }, Some(&proposed), port, now);
+            if let [Event::Failed { message }] = outcome.reply.as_mut_slice() {
+                // i18n: {0} explains why the OCTO name could not be saved
+                *message = trf(
+                    "The source is unchanged. Check the name before choosing the source again. {0}",
+                    &[message],
+                );
+                return outcome;
+            }
+            broadcast = outcome.broadcast;
         }
+
+        self.remember_software_units(now);
+        if let Err(message) = self.commit(selection(self)) {
+            let message = if renamed {
+                // i18n: {0} explains why the computer could not save the source
+                trf(
+                    "The OCTO saved the name. The source is unchanged. {0}",
+                    &[&message],
+                )
+            } else {
+                message
+            };
+            return Outcome {
+                broadcast,
+                ..Outcome::failed(message)
+            };
+        }
+        self.remember_software_units(now);
+        broadcast.insert(0, self.software_sensors_event());
         Outcome::done(broadcast)
     }
 }

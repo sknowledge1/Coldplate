@@ -79,10 +79,13 @@ pub fn keep(dir: &Path, before: &Settings, after: &Settings) -> io::Result<()> {
     if !original.try_exists()? {
         write_whole(&original, before.report())?;
     }
-    write_whole(
-        &dir.join("fan.pending"),
-        &[before.report(), after.report()].concat(),
-    )
+    let pending = dir.join("fan.pending");
+    match fs::read(&pending) {
+        Ok(pair) if undo_target(&pair, before).is_some() => confirm(dir)?,
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    write_whole(&pending, &[before.report(), after.report()].concat())
 }
 
 pub fn confirm(dir: &Path) -> io::Result<()> {

@@ -464,17 +464,14 @@ fn change_fan(
     backup(&after)?;
     preflight()?;
     let unconfirmed = |reason: String| format!("{} {reason}", change_unconfirmed());
-    let mut attempted = false;
     port.send_once(after.as_report(), || {
-        check(input).map_err(io::Error::other)?;
-        attempted = true;
-        Ok(())
+        check(input).map_err(|message| io::Error::other(hidraw::Unsent(message)))
     })
     .map_err(|e| {
-        if attempted {
-            unconfirmed(e.to_string())
-        } else {
+        if hidraw::sent_nothing(&e) {
             e.to_string()
+        } else {
+            unconfirmed(e.to_string())
         }
     })?;
     let stored = port

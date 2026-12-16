@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::fmt::Write as _;
 use std::fs;
-use std::io::{BufRead, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -23,6 +23,7 @@ use coldplate_proto::versions;
 
 use crate::before_write::{Monitoring, open_refused};
 use crate::saving::save_checked;
+use crate::through::ReplyReader;
 use crate::{
     Access, CommandResult, DriverPwm, Keep, STATUS_FILE, STATUS_TIMEOUT, before_write_notice,
     firmware_note, own_dump, preview_restore, print, refuse_foreign_bytes, save_file,
@@ -512,7 +513,7 @@ fn backup_change<'a>(
 type Reviewed = (u16, Settings, u32);
 
 fn reviewed(
-    service: &mut crate::Service<impl BufRead, impl Write>,
+    service: &mut crate::Service<impl ReplyReader, impl Write>,
     serial: &str,
     since: u32,
 ) -> Result<Option<Reviewed>, Box<dyn Error>> {
@@ -542,7 +543,7 @@ fn reviewed(
 }
 
 fn answer(
-    service: &mut crate::Service<impl BufRead, impl Write>,
+    service: &mut crate::Service<impl ReplyReader, impl Write>,
     serial: &str,
     query: u32,
     edit: Option<farbwerk::Edit>,
@@ -555,7 +556,7 @@ fn answer(
     write_message(&mut service.writer, &request)?;
     let until = Instant::now() + ANSWER;
     loop {
-        match service.next(until)? {
+        match service.next_reply(until)? {
             Event::Farbwerk360Settings {
                 serial: id,
                 query: answered,
@@ -570,7 +571,7 @@ fn answer(
 }
 
 fn written_through(
-    service: &mut crate::Service<impl BufRead, impl Write>,
+    service: &mut crate::Service<impl ReplyReader, impl Write>,
     serial: &str,
     edit: farbwerk::Edit,
     expected: &farbwerk::Snapshot,
@@ -674,7 +675,7 @@ struct Planned<'a> {
     since: u32,
 }
 
-fn through_service<R: BufRead, W: Write>(
+fn through_service<R: ReplyReader, W: Write>(
     service: Result<crate::Service<R, W>, Box<dyn Error>>,
     found: &hidraw::Found,
     change: &Planned<'_>,
