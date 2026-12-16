@@ -1,17 +1,119 @@
+use std::collections::HashSet;
+use std::fs::{self, File};
+use std::io::{self, Write};
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use coldplate_device::octo::{Error as DeviceError, SAVE_DELAY};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::{Event, hex};
+use coldplate_ipc::{DeviceInfo, Event, hex};
 use coldplate_proto::octo::{Names, Setting, Settings};
-
-use std::collections::HashSet;
+use serde::{Deserialize, Serialize};
 
 use super::connection::Readback;
-use super::{Device, Port, Session};
+use super::{Device, EventLog, Folders, Port, Session};
 use crate::guard;
 
 const SAVE_SHOWN_WITHIN: Duration = Duration::from_secs(5);
+
+pub(super) fn fingerprint(bytes: &[u8]) -> [u8; 32] {
+    let mut result = [0; 32];
+    result.copy_from_slice(aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, bytes).as_ref());
+    result
+}
+
+#[derive(Serialize, Deserialize)]
+struct Changed {
+    found_settings: [u8; 32],
+    written_names: [u8; 32],
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct Pending {
+    device: DeviceInfo,
+    pub(super) observed_at: Option<(u32, u32)>,
+    changed: Option<Changed>,
+}
+
+impl Pending {
+    pub(super) fn written_names(&self, settings: &Settings) -> Option<[u8; 32]> {
+        self.changed
+            .as_ref()
+            .filter(|change| change.found_settings == fingerprint(settings.as_report()))
+            .map(|change| change.written_names)
+    }
+}
+
+pub(super) struct Marker(PathBuf);
+
+impl Marker {
+    pub(super) fn new(folders: &Folders, serial: &str) -> Self {
+        let key = hex::encode(serial.as_bytes());
+        Self(folders.state.with_file_name(format!("octo-{key}.pending")))
+    }
+
+    pub(super) fn pending(&self) -> bool {
+        !matches!(self.0.symlink_metadata(), Err(error) if error.kind() == io::ErrorKind::NotFound)
+    }
+
+    fn read(&self) -> io::Result<Option<Pending>> {
+        match self.0.symlink_metadata() {
+            Ok(entry) if entry.is_file() && entry.len() <= 4096 => {
+                Ok(Some(serde_json::from_slice(&fs::read(&self.0)?)?))
+            }
+            Ok(_) => Err(io::ErrorKind::InvalidData.into()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub(super) fn for_device(&self, info: &DeviceInfo) -> Option<Pending> {
+        self.read()
+            .ok()
+            .flatten()
+            .filter(|record| record.device == *info)
+    }
+
+    fn store(&self, pending: &Pending) -> io::Result<()> {
+        self.read()?;
+        let folder = self.0.parent().ok_or(io::ErrorKind::InvalidInput)?;
+        fs::create_dir_all(folder)?;
+        let temporary = self.0.with_added_extension("tmp");
+        if let Err(error) = fs::remove_file(&temporary)
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            return Err(error);
+        }
+        let mut file = File::options()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&temporary)?;
+        file.write_all(&serde_json::to_vec(pending)?)?;
+        file.sync_all()?;
+        fs::rename(&temporary, &self.0)?;
+        File::open(folder)?.sync_all()
+    }
+
+    pub(super) fn clear(&self, events: &EventLog) {
+        let removed = self.read().and_then(|_| {
+            fs::remove_file(&self.0)?;
+            let folder = self.0.parent().ok_or(io::ErrorKind::InvalidInput)?;
+            File::open(folder)?.sync_all()
+        });
+        if let Err(error) = removed
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            // i18n: {0} explains why a file could not be removed after an OCTO save or restart
+            let line = trf(
+                "Coldplate could not clear the pending OCTO save. Check the settings and names if Retry Save appears again. {0}",
+                &[&error],
+            );
+            events.note_as(coldplate_ipc::Category::Warning.name(), &line);
+        }
+    }
+}
 
 #[derive(Clone)]
 pub(super) struct Due {
@@ -21,6 +123,7 @@ pub(super) struct Due {
 }
 
 pub(super) struct Owed {
+    info: DeviceInfo,
     settings: Settings,
     names: Names,
     written: bool,
@@ -30,10 +133,28 @@ pub(super) struct Owed {
 pub(super) struct HeldChange {
     settings: Settings,
     names: Names,
-    wrote: Names,
+    wrote: [u8; 32],
 }
 
 impl Device {
+    pub(super) fn stage_save(&self) -> Result<(), String> {
+        self.record_save(None).map_err(|error| {
+            // i18n: {0} explains why a file could not be created before an OCTO change
+            trf(
+                "Coldplate could not record the pending OCTO save. Nothing was written. {0}",
+                &[&error],
+            )
+        })
+    }
+
+    fn record_save(&self, changed: Option<Changed>) -> io::Result<()> {
+        self.save_marker.store(&Pending {
+            device: self.info.clone(),
+            observed_at: self.observed_at,
+            changed,
+        })
+    }
+
     pub(super) fn owe_save(&mut self, now: Instant) {
         self.save_at = Some(Due {
             at: now + SAVE_DELAY,
@@ -56,9 +177,12 @@ impl Device {
             .is_some_and(|due| due.settings != self.settings || due.names != self.names)
     }
 
-    pub(super) fn lift_change_hold(&mut self, held: &mut HashSet<String>) -> Option<Names> {
+    pub(super) fn lift_change_hold(&mut self, held: &mut HashSet<String>) -> Option<[u8; 32]> {
         if self.pending_mismatch() {
-            return self.save_at.take().map(|due| due.names);
+            return self
+                .save_at
+                .take()
+                .map(|due| fingerprint(due.names.as_report()));
         }
         let wrote = self.held_by_change.take()?;
         self.save_held = false;
@@ -66,7 +190,23 @@ impl Device {
         Some(wrote)
     }
 
-    pub(super) fn hold_for_change(&mut self, held: &mut HashSet<String>, wrote: Names) {
+    pub(super) fn hold_for_change(
+        &mut self,
+        held: &mut HashSet<String>,
+        wrote: [u8; 32],
+        events: &EventLog,
+    ) {
+        if let Err(error) = self.record_save(Some(Changed {
+            found_settings: fingerprint(self.settings.as_report()),
+            written_names: wrote,
+        })) {
+            // i18n: {0} explains why the option to put a profile back could not be kept
+            let line = trf(
+                "Coldplate could not keep the profile recovery choice for the next service start. {0}",
+                &[&error],
+            );
+            events.note_as(coldplate_ipc::Category::Warning.name(), &line);
+        }
         self.save_held = true;
         self.held_by_change = Some(wrote);
         held.insert(self.info.serial.clone());
@@ -96,7 +236,7 @@ impl Session {
         serial: &str,
         settings: &Settings,
         names: &Names,
-    ) -> Option<Names> {
+    ) -> Option<[u8; 32]> {
         self.parked_changes
             .remove(serial)
             .filter(|held| {
@@ -114,6 +254,7 @@ impl Session {
             self.parked_saves.insert(
                 device.info.serial.clone(),
                 Owed {
+                    info: device.info.clone(),
                     written: device.written.back() == Some(&due.settings.checksum()),
                     settings: device.settings.clone(),
                     names: device.names.clone(),
@@ -136,6 +277,15 @@ impl Session {
         let Some(owed) = self.parked_saves.remove(&device.info.serial) else {
             return;
         };
+        if owed.info != device.info {
+            device.save_held = true;
+            self.held_saves.insert(device.info.serial.clone());
+            self.events.note_as(
+                coldplate_ipc::Category::Warning.name(),
+                &Self::save_held_message(),
+            );
+            return;
+        }
         if owed.settings == device.settings && owed.names == device.names {
             if owed.written
                 && device.written.is_empty()
@@ -231,6 +381,7 @@ impl Session {
             let mut events = self.accept_reports(settings, names);
             if let Some(device) = &mut self.device {
                 device.save_at = None;
+                device.save_marker.clear(&self.events);
                 if device.written.back() != Some(&checksum) {
                     device.written.clear();
                     device.written.push_back(checksum);
@@ -312,6 +463,9 @@ impl Session {
         wrote: Names,
     ) -> Vec<Event> {
         let answering = self.changed_notice().is_some();
+        if answering {
+            self.keep_state();
+        }
         let Some(device) = self.device.as_mut() else {
             return Vec::new();
         };
@@ -322,9 +476,16 @@ impl Session {
         device.told = None;
         device.observe_settings(settings);
         device.names = names;
-        device.hold_for_change(&mut self.held_saves, wrote);
         if superseded {
+            device.save_held = true;
             device.held_by_change = None;
+            self.held_saves.insert(device.info.serial.clone());
+        } else {
+            device.hold_for_change(
+                &mut self.held_saves,
+                fingerprint(wrote.as_report()),
+                &self.events,
+            );
         }
         let mut events = Self::settings_events(device);
         events.push(Event::Names {
@@ -342,18 +503,21 @@ impl Session {
 
     pub(super) fn passed_change_hold(
         &mut self,
-        wrote: Names,
+        wrote: [u8; 32],
         mut events: Vec<Event>,
     ) -> Vec<Event> {
         let Some(device) = self.device.as_mut() else {
             return events;
         };
-        if device.names == wrote {
+        if fingerprint(device.names.as_report()) == wrote {
+            if device.save_at.is_none() {
+                device.save_marker.clear(&self.events);
+            }
             events.push(Event::OctoSaveHeld { held: false });
             return events;
         }
         device.save_at = None;
-        device.hold_for_change(&mut self.held_saves, wrote);
+        device.hold_for_change(&mut self.held_saves, wrote, &self.events);
         events.push(Event::OctoSaveHeld { held: true });
         // i18n: a line of the event log; the System page is a page of the window
         let line = tr(

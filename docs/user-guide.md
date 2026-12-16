@@ -222,7 +222,7 @@ For **Restore Previous**, check that current settings still match the last save.
 | Device | Save and restore |
 |---|---|
 | OCTO | Use **System**. Check settings, names, pump power and alarm warnings. Another serial or firmware only warns. Import writes settings first and keeps the second flow name. A rename saves pending edits too. Settings alone wait 3.8 s. |
-| Interrupted OCTO import | Leave the service running. Check settings and names. **Retry Save** or `coldplatectl retry-save` saves current values without repeating the import. Import again if names still need updating. |
+| Interrupted OCTO change | If the service stopped, restart it. Check settings, pump power and names. If asked, decide which profile to keep first. On **System**, **Retry Save** saves current values and cancels a waiting profile for this OCTO. It does not repeat the change. Review an incomplete import before repeating it. |
 | QUADRO | Under **System**, save or preview Coldplate JSON for the same profile. Names and address stay. **Restore Previous** undoes the last settings or names the service wrote for any window or `coldplatectl`, even after restart. A direct write, another profile or other firmware hides it. **Preview Last Service Copy** shows the settings before the last service write. Undo an address under **Aquabus**. JSON keeps the current lighting effects. Use **RGBpx** to undo the last slot change, also after a restart. |
 | QUADRO XML | Choose **Preview Backup** under **System**. Select a [Windows XML backup](devices/quadro-protocol.md#comparing-backups-from-the-windows-software) for this serial and firmware. Compare current values on the left with the backup on the right. A differing stored profile byte gets a warning. **Dismiss** closes the comparison. XML cannot be applied. |
 | D5 NEXT, high flow NEXT, farbwerk 360 | In **Device Details**, read again, **Save Backup** or **Preview Backup**, then review and save one page at a time. JSON needs matching device and firmware. Demo files stay in demo. Unknown settings stay untouched. |
@@ -273,7 +273,9 @@ immediately even with `--no-save`. A delayed save rereads the report
 first. A change stops it. On the OCTO the service then holds the save.
 Put the profile back when asked, or check settings and names and use
 **Retry Save**. If another program changed the names, Coldplate puts the
-profile back but does not save it. A restart of the OCTO ends the hold.
+profile back but does not save it. A confirmed OCTO restart ends the hold.
+A service restart keeps it. Finish recovery before downgrading.
+Older versions ignore the pending save file.
 
 Missing or short status reports and firmware below 1000 normally block
 writes. Manual LEAKSHIELD feeds refuse version 1 and only warn for other

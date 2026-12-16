@@ -213,7 +213,7 @@ impl Session {
         let Some(device) = self.device.as_mut() else {
             return Outcome::failed(tr("No device is connected."));
         };
-        match Self::write_settings(device, port, off, Keeping::Needed) {
+        match Self::write_settings(device, port, off, Keeping::TemporaryAlarm) {
             Ok(events) => {
                 // i18n: a line of the event log; {0} is the name of a sensor, the flow or a fan output
                 self.events.note(&trf(

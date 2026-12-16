@@ -1,19 +1,17 @@
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
-use std::fs;
-use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
+use std::{fs, io};
 
 pub use coldplate_device::octo::Error as DeviceError;
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::i18n::{tr, trf, trn};
 use coldplate_ipc::play::is_id;
-use coldplate_ipc::taking;
 use coldplate_ipc::values::{self, STATE_PREFIX, Source};
 use coldplate_ipc::{
     AccountKind, Action, Deed, DeviceInfo, Event, ExportSet, GlobalProfileStatus, GlobalProfiles,
     HostSensorInfo, Hotkey, InputValue, LOG_INTERVAL, LOG_KEEP, LogSet, PageValues, Power,
-    ProblemKind, PumpFloor, Sample, SeenDevice, ServiceSettings, Unit, VirtualSensor, hex,
+    ProblemKind, PumpFloor, Sample, SeenDevice, ServiceSettings, Unit, VirtualSensor, hex, taking,
 };
 use coldplate_proto::octo::{
     FIRST_STRIP_CHANNEL, Fan, LedController, NameSlot, Names, OVERRIDE_CHANNELS, Override, Setting,
@@ -71,6 +69,9 @@ const WRITTEN_KEPT: usize = 64;
 const SOFTWARE_SOURCE_FIRST: i32 = 5;
 
 pub trait Port {
+    fn opened_at(&self) -> Option<(u32, u32)> {
+        None
+    }
     fn read_settings(&mut self) -> Result<Settings, DeviceError>;
     fn write_settings(&mut self, settings: &Settings) -> Result<(), DeviceError>;
     fn read_names(&mut self) -> Result<Names, DeviceError>;
@@ -105,8 +106,10 @@ struct Device {
     written: VecDeque<u16>,
     told: Option<Vec<PumpFloor>>,
     save_at: Option<saves::Due>,
+    save_marker: saves::Marker,
     save_held: bool,
-    held_by_change: Option<Names>,
+    observed_at: Option<(u32, u32)>,
+    held_by_change: Option<[u8; 32]>,
     recovered_reports: bool,
     kept: PathBuf,
     saved: Option<(Instant, u16)>,

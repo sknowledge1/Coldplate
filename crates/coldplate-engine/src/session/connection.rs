@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use coldplate_ipc::i18n::{tr, trf, trn};
 use coldplate_ipc::{DeviceInfo, Event, ProblemKind, Request, hex};
-use coldplate_proto::octo::{Names, Settings, SoftwareSensor, Status};
+use coldplate_proto::octo::{Names, Setting, Settings, SoftwareSensor, Status};
 use coldplate_proto::versions::{self, Listening, Look, NotRunning};
 
 use super::{
@@ -251,8 +251,47 @@ impl Session {
                 self.unchecked_starts.remove(&info.serial);
             }
         }
-        let held_by_change = self.returning_change(&info.serial, &settings, &names);
+        let mut held_by_change = self.returning_change(&info.serial, &settings, &names);
+        let save_marker = super::saves::Marker::new(&self.folders, &info.serial);
+        let interrupted = !self.parked_saves.contains_key(&info.serial)
+            && save_marker.pending()
+            && self.held_saves.insert(info.serial.clone());
+        if interrupted {
+            self.events.note_as(
+                coldplate_ipc::Category::Warning.name(),
+                &Self::save_held_message(),
+            );
+        }
+        let observed_at = port.opened_at();
+        if interrupted && let Some(record) = save_marker.for_device(&info) {
+            let history = &mut self.state.stored.devices;
+            if let Some((starts, uptime)) = record.observed_at {
+                let last = history.entry(info.serial.clone()).or_insert_with(|| {
+                    crate::state::DeviceSeen {
+                        checksum: settings.checksum(),
+                        firmware: info.firmware,
+                        ..Default::default()
+                    }
+                });
+                last.starts = starts;
+                last.uptime = uptime;
+            }
+            held_by_change = record.written_names(&settings);
+            if held_by_change.is_some()
+                && let Some(notice) = history
+                    .get(&info.serial)
+                    .and_then(|last| last.notice.as_ref())
+                && settings.get(Setting::ActiveProfile) == i32::from(notice.profile)
+            {
+                self.profile_answers.insert(
+                    info.serial.clone(),
+                    super::profiles::ProfileAnswer::Shown(settings.clone(), names.clone()),
+                );
+            }
+        }
         self.device = Some(Device {
+            save_marker,
+            observed_at,
             save_held: self.held_saves.contains(&info.serial),
             info,
             settings,
@@ -453,6 +492,9 @@ impl Session {
                 self.unchecked_starts.insert(serial.clone(), prior.clone());
             }
             let parked = self.parked_saves.remove(&serial);
+            if device.save_held || device.save_at.is_some() || parked.is_some() {
+                device.save_marker.clear(&self.events);
+            }
             if device.save_at.take().is_some() || parked.is_some() {
                 // i18n: a line of the event log
                 let line = tr(
@@ -508,6 +550,9 @@ impl Session {
         }
         if std::mem::take(&mut self.listening.status_pending) {
             self.listening.checked_at = Some(Instant::now());
+        }
+        if let Some(device) = self.device.as_mut() {
+            device.observed_at = Some((status.starts, status.uptime_deciseconds));
         }
         if let Some(device) = self.device.as_mut()
             && let Some(shown) = device

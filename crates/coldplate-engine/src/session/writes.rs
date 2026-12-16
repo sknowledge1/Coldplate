@@ -2,7 +2,7 @@ use std::path::Path;
 
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Event, Request, hex};
-use coldplate_proto::octo::{AlarmRisk, Names, Setting, Settings};
+use coldplate_proto::octo::{AlarmRisk, Setting, Settings};
 
 use super::{Device, Port, Session, WRITTEN_KEPT};
 use crate::effects::{Note, Shown};
@@ -12,6 +12,7 @@ use crate::profiles::{self, PROFILE_COUNT};
 #[derive(Clone, Copy)]
 pub(super) enum Keeping<'a> {
     Needed,
+    TemporaryAlarm,
     Tried(&'a EventLog),
 }
 
@@ -33,7 +34,7 @@ pub(super) fn keep_before(
     };
     match keeping {
         // i18n: why an OCTO write is refused; {0} says what went wrong
-        Keeping::Needed => Err(trf(
+        Keeping::Needed | Keeping::TemporaryAlarm => Err(trf(
             "Could not keep a copy of what the OCTO holds now. Nothing was written. {0}",
             &[&error],
         )),
@@ -61,7 +62,7 @@ impl WriteFailure {
         self,
         session: &mut Session,
         port: &mut dyn Port,
-        passed: Option<Names>,
+        passed: Option<[u8; 32]>,
         events: &mut Vec<Event>,
     ) -> String {
         let Some(device) = session.device.as_mut() else {
@@ -70,7 +71,7 @@ impl WriteFailure {
         match self {
             Self::Rejected(message) => {
                 if let Some(names) = passed {
-                    device.hold_for_change(&mut session.held_saves, names);
+                    device.hold_for_change(&mut session.held_saves, names, &session.events);
                     events.push(Event::OctoSaveHeld { held: true });
                 }
                 message
@@ -316,6 +317,9 @@ impl Session {
                 keeping,
             )
             .map_err(WriteFailure::Rejected)?;
+            if !matches!(keeping, Keeping::TemporaryAlarm) {
+                device.stage_save().map_err(WriteFailure::Rejected)?;
+            }
             #[expect(
                 clippy::disallowed_methods,
                 reason = "a settings change the session accepted"

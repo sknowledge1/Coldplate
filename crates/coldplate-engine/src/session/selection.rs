@@ -78,7 +78,9 @@ impl Session {
         let Some(folders) = self.instance_folders(serial) else {
             return false;
         };
-        if folders.root.join("enabled").is_file() {
+        if folders.root.join("enabled").is_file()
+            || super::saves::Marker::new(&folders, serial).pending()
+        {
             return true;
         }
         let state = State::load(Some(folders.state));
@@ -102,7 +104,8 @@ impl Session {
     }
 
     fn can_release_octo(&self, serial: &str) -> Result<(), String> {
-        if self.parked_saves.contains_key(serial)
+        if super::saves::Marker::new(&self.folders, serial).pending()
+            || self.parked_saves.contains_key(serial)
             || self.held_saves.contains(serial)
             || self.state.stored.alarms_off.contains_key(serial)
         {
