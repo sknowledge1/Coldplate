@@ -517,11 +517,8 @@ fn requested_recovery_rechecks_a_remote_pump_after_the_question_appears() {
     replace_first_profile(&f, &remote);
     let serial = octo().serial;
     let device = f.session.device.as_mut().unwrap();
-    device.hold_for_change(
-        &mut f.session.held_saves,
-        super::super::saves::fingerprint(f.port.names.as_report()),
-        &f.session.events,
-    );
+    let names = super::super::saves::fingerprint(f.port.names.as_report());
+    device.hold_for_change(&mut f.session.held_saves, names, &f.session.events);
     let refused = handle(&mut f, request.clone());
     assert!(
         matches!(refused.reply.as_slice(), [Event::Failed { .. }]),

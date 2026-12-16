@@ -1,19 +1,17 @@
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
-use std::fs;
-use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
+use std::{fs, io};
 
 pub use coldplate_device::octo::Error as DeviceError;
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::i18n::{tr, trf, trn};
 use coldplate_ipc::play::is_id;
-use coldplate_ipc::taking;
 use coldplate_ipc::values::{self, STATE_PREFIX, Source};
 use coldplate_ipc::{
     AccountKind, Action, Deed, DeviceInfo, Event, ExportSet, GlobalProfileStatus, GlobalProfiles,
     HostSensorInfo, Hotkey, InputValue, LOG_INTERVAL, LOG_KEEP, LogSet, PageValues, Power,
-    ProblemKind, PumpFloor, Sample, SeenDevice, ServiceSettings, Unit, VirtualSensor, hex,
+    ProblemKind, PumpFloor, Sample, SeenDevice, ServiceSettings, Unit, VirtualSensor, hex, taking,
 };
 use coldplate_proto::octo::{
     FIRST_STRIP_CHANNEL, Fan, LedController, NameSlot, Names, OVERRIDE_CHANNELS, Override, Setting,
