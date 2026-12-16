@@ -813,3 +813,122 @@ fn a_refused_status_read_blocks_an_old_override_reset() {
     assert!(outcome.reply.contains(&Event::Done));
     assert_eq!(f.port.writes, [DeviceWrite::Overrides(NEUTRAL)]);
 }
+
+#[test]
+fn readback_gap_keeps_the_last_fed_pump_in_the_switch_preview() {
+    let mut f = second_octo_with_fan1_override();
+    assert_eq!(feed(&mut f, 1, "hwmon/cpu/temp1").reply, [Event::Done]);
+    f.session
+        .config
+        .pump_marks
+        .entry(OPEN.into())
+        .or_default()
+        .insert(7, true);
+    f.port.settings.set_mode(pump(), FanMode::Curve).unwrap();
+    f.port
+        .settings
+        .set(Setting::Source(pump()), SOFTWARE_SOURCE_FIRST)
+        .unwrap();
+    f.port
+        .settings
+        .set(Setting::FallbackPower(pump()), 0)
+        .unwrap();
+    f.session.device.as_mut().unwrap().settings = f.port.settings.clone();
+    assert_eq!(handle(&mut f, set("fan8.power", 3500)).reply, [Event::Done]);
+    let report = holding(&f, &fan1_raised(), 120).to_report();
+    sample_report(&mut f, 3, &report);
+    let preview = f.session.reviewed_choice().reset.unwrap();
+    assert_eq!(
+        preview.unfed,
+        [Unfed {
+            output: 7,
+            sensor: 1,
+            fallback: 0,
+            pump: true
+        }]
+    );
+    let count = f.port.sent.len();
+    f.port.refuse_names = true;
+    f.session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+        .unwrap();
+    assert!(f.session.listening.reports.is_some());
+    sample_report(&mut f, 4, &later(&report, 1, None));
+    assert_eq!(f.port.sent.len(), count);
+    f.port.refuse_names = false;
+    f.session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+        .unwrap();
+    assert!(f.session.listening.reports.is_none());
+    assert!(f.session.device.as_ref().unwrap().save_at.is_none());
+    let after = f.session.reviewed_choice().reset.unwrap();
+    assert_eq!(after.unfed, preview.unfed);
+}
+
+#[test]
+fn readback_gap_rejects_a_queued_switch_even_with_an_unchanged_preview() {
+    let mut f = second_octo_with_fan1_override();
+    assert_eq!(handle(&mut f, set("fan8.power", 3500)).reply, [Event::Done]);
+    let report = holding(&f, &fan1_raised(), 120).to_report();
+    sample_report(&mut f, 3, &report);
+    f.port.refuse_names = true;
+    f.session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+        .unwrap();
+    assert!(f.session.listening.reports.is_some());
+    let queued = Instant::now();
+    let code = shown_code(&f);
+    let request = Request::RememberOcto {
+        serial: OTHER.into(),
+        replacing: Some(OPEN.into()),
+        connection: f.session.octo_connection,
+        review: f.session.reviewed_choice().review,
+        reset: Some(code.clone()),
+    };
+    f.port.refuse_names = false;
+    f.session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+        .unwrap();
+    assert_eq!(shown_code(&f), code);
+    assert!(f.session.octo_changed_since(queued));
+    f.port.writes.clear();
+    f.port.echo = Some(holding(&f, &fan1_raised(), 130));
+    let at = f.session.request_time(&request, queued);
+    let mut port = Some(f.port);
+    let outcome = f
+        .session
+        .handle_with_port(7, request, &mut port, at, Instant::now());
+    assert!(
+        matches!(&outcome.reply[..], [Event::Failed { .. }]),
+        "reply {:?}, port attached {}, current OCTO {:?}",
+        outcome.reply,
+        port.is_some(),
+        f.session.octo_choice().selected
+    );
+    assert!(port.unwrap().writes.is_empty());
+}
+
+#[test]
+fn readback_gap_cannot_lose_a_confirmed_restart_when_uptime_catches_up() {
+    let mut f = fixture();
+    assert_eq!(handle(&mut f, set("fan8.power", 3500)).reply, [Event::Done]);
+    for (time, uptime) in [100, 110, 80, 90, 100].into_iter().enumerate() {
+        let report = holding(&f, &NEUTRAL, uptime).to_report();
+        f.port.refuse_names = uptime == 90;
+        sample_report(&mut f, time as u64 + 1, &report);
+        if uptime == 90 {
+            assert!(f.session.listening.reports.is_some());
+        }
+    }
+    assert!(f.session.listening.reports.is_none());
+    f.port.log.clear();
+    f.session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+        .unwrap();
+    assert!(
+        f.port.log.is_empty(),
+        "writes after restart {:?}",
+        f.port.log
+    );
+    assert!(f.session.device.as_ref().unwrap().save_at.is_none());
+}

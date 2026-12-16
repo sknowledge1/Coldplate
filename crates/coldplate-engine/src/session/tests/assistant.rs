@@ -792,3 +792,35 @@ fn changed_reports_after_a_save_refusal_block_the_remote_feed_even_without_statu
     assert!(f.session.assistant.problem.is_some());
     assert_eq!(f.port.sent.last().unwrap()[0], None);
 }
+
+#[test]
+fn readback_gap_cannot_renew_a_remote_reading_that_expired_during_io() {
+    let mut f = remote_fixture();
+    assert_eq!(feed(&mut f, 1, "remote/room").reply, [Event::Done]);
+    sample_report(&mut f, 1, &before_restart());
+    f.port
+        .settings
+        .set(Setting::PowerPreset(Fan::from_number(8).unwrap()), 3500)
+        .unwrap();
+    let changed = later(&before_restart(), 1, Some(f.port.settings.checksum()));
+    sample_report(&mut f, 2, &changed);
+    f.port.refuse_names = true;
+    sample_report(&mut f, 3, &later(&changed, 1, None));
+    assert!(f.session.listening.reports.is_some());
+    f.port.refuse_names = false;
+    f.port.names_delay = Duration::from_millis(1200);
+    f.start = Instant::now() - Duration::from_secs(9);
+    let value = serde_json::json!({"do":"feed-value","seen":1,"values":{"host/remote/room":{"value":21.5,"unit":"celsius"}}});
+    assert_eq!(assistant_command(&mut f, value)["ok"], true);
+    f.port.sent.clear();
+    assert!(f.start.elapsed() < Duration::from_secs(10));
+    sample_report(&mut f, 4, &later(&changed, 2, None));
+    assert!(f.start.elapsed() >= Duration::from_secs(10));
+    assert!(f.session.listening.reports.is_none());
+    assert_eq!(
+        f.port.sent.last().unwrap()[0],
+        None,
+        "age after read {:?}",
+        f.start.elapsed()
+    );
+}
