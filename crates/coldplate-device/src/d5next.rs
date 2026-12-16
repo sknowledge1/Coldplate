@@ -15,6 +15,7 @@ use crate::hidraw::{self, Hidraw};
 #[derive(Debug)]
 pub enum Error {
     Io(io::Error),
+    Unsent(io::Error),
     NoStatus,
     Report(ReportError),
 }
@@ -22,7 +23,7 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Io(error) => write!(f, "{error}"),
+            Self::Io(error) | Self::Unsent(error) => write!(f, "{error}"),
             Self::NoStatus => f.write_str("the D5 NEXT sent no status report in time"),
             Self::Report(error) => write!(f, "{error}"),
         }
@@ -150,8 +151,20 @@ impl D5Next {
             .get_feature_report(SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN)?)
     }
 
-    pub fn write_settings(&self, settings: &Settings) -> Result<(), Error> {
-        self.hid.set_feature_report(settings.as_report())?;
+    pub fn write_settings(
+        &self,
+        settings: &Settings,
+        check: &dyn Fn() -> io::Result<()>,
+    ) -> Result<(), Error> {
+        self.hid
+            .set_feature_report_once(settings.as_report(), check)
+            .map_err(|error| {
+                if hidraw::sent_nothing(&error) {
+                    Error::Unsent(error)
+                } else {
+                    Error::Io(error)
+                }
+            })?;
         if self.read_settings()? != *settings {
             return Err(io::Error::other(tr(
                 "The D5 NEXT settings read back differ from the write.",
@@ -161,12 +174,12 @@ impl D5Next {
         Ok(())
     }
 
-    pub fn save(&self) -> io::Result<()> {
+    pub fn save(&self, check: &dyn Fn() -> io::Result<()>) -> io::Result<()> {
         const _: () = assert!(matches!(
             coldplate_proto::d5next::SAVE_KIND,
             coldplate_proto::hid_descriptor::ReportKind::Feature
         ));
-        self.hid.set_feature_report(&SAVE_REPORT)
+        self.hid.set_feature_report_once(&SAVE_REPORT, check)
     }
 
     pub fn read_settings(&self) -> Result<Settings, Error> {

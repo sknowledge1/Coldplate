@@ -437,3 +437,82 @@ fn alarm_limit_undo_stays_apart_from_the_other_groups() {
         Some(after)
     );
 }
+
+#[test]
+fn interrupted_pump_save_keeps_the_last_confirmed_undo_until_verified() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("demo");
+    let pending = dir.join("pump.pending");
+    let saved = dir.join("pump.bin");
+    let pump = |power: u16| {
+        let mut report = [0; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[0x32..0x34].copy_from_slice(&10000_u16.to_be_bytes());
+        report[0x3b..0x3d].copy_from_slice(&10000_u16.to_be_bytes());
+        report[0x97..0x99].copy_from_slice(&power.to_be_bytes());
+        seal_report(&mut report);
+        Settings::from_report(&report).unwrap()
+    };
+    let offered = |power| {
+        let current = pump(power);
+        let mut snap = Snapshot::new(&Status::default(), &current);
+        recall(&dir, &current, &mut snap);
+        snap.previous_pump.first().map(|change| change.value)
+    };
+    let first = keep(
+        root.path(),
+        "demo",
+        Group::Pump,
+        &pending,
+        &pump(7000),
+        &pump(6000),
+    )
+    .unwrap();
+    confirm_pair(&pending, &first).unwrap();
+    let next = keep(
+        root.path(),
+        "demo",
+        Group::Pump,
+        &pending,
+        &pump(6000),
+        &pump(4500),
+    )
+    .unwrap();
+    assert_eq!(offered(6000), Some(7000));
+    assert_eq!(offered(4500), Some(6000));
+    assert_eq!(offered(4600), None);
+    let wrong = [pump(2000).as_report(), pump(4500).as_report()].concat();
+    fs::write(&pending, wrong).unwrap();
+    assert!(confirm_pair(&pending, &next).is_err());
+    assert_eq!(fs::read(&saved).unwrap(), first);
+    write_pair(&pending, &next).unwrap();
+    confirm_pair(&pending, &next).unwrap();
+    assert_eq!(fs::read(&saved).unwrap(), next);
+    assert!(!pending.exists());
+    assert_eq!(offered(4500), Some(6000));
+    assert_eq!(offered(6000), None);
+}
+
+#[test]
+fn only_an_uncertain_transfer_keeps_the_reviewed_pending_pair() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("pump.pending");
+    let pair = b"reviewed";
+    for sent in [false, true] {
+        write_pair(&path, pair).unwrap();
+        let result = staged_transfer(&path, pair, || {
+            fs::write(&path, b"replaced").unwrap();
+            Err::<(), _>(if sent {
+                Failure::Unconfirmed(uncertain())
+            } else {
+                Failure::Refused(changed())
+            })
+        });
+        assert_eq!(matches!(result, Err(Failure::Unconfirmed(_))), sent);
+        if sent {
+            assert_eq!(fs::read(&path).unwrap(), pair);
+        } else {
+            assert!(!path.exists());
+        }
+    }
+}

@@ -462,7 +462,7 @@ fn keep(
     pending: &Path,
     before: &Settings,
     after: &Settings,
-) -> std::io::Result<()> {
+) -> std::io::Result<Vec<u8>> {
     use crate::profiles::{keep_found, write_whole};
     keep_found(folder, name, before.as_report())?;
     let dir = folder.join(name);
@@ -471,19 +471,74 @@ fn keep(
         write_whole(&original, before.as_report())?;
     }
     Settings::from_report(&fs::read(&original)?).map_err(std::io::Error::other)?;
-    if pending.try_exists()? && previous(&fs::read(pending)?, before, group).is_some() {
-        fs::rename(pending, pending.with_extension("bin"))?;
+    if pending.try_exists()? {
+        let prior = fs::read(pending)?;
+        if previous(&prior, before, group).is_some() {
+            confirm_pair(pending, &prior)?;
+        }
     }
     let pair = [before.as_report(), after.as_report()].concat();
-    write_whole(pending, &pair)?;
     fs::File::open(original)?.sync_all()?;
-    fs::File::open(pending)?.sync_all()?;
     fs::File::open(dir)?.sync_all()?;
     fs::File::open(folder)?.sync_all()?;
     if let Some(parent) = folder.parent().filter(|path| !path.as_os_str().is_empty()) {
         fs::File::open(parent)?.sync_all()?;
     }
-    Ok(())
+    if let Err(error) = write_pair(pending, &pair) {
+        if pair_matches(pending, &pair) {
+            let _ = discard_pair(pending);
+        }
+        return Err(error);
+    }
+    Ok(pair)
+}
+
+fn discard_pair(pending: &Path) -> std::io::Result<()> {
+    fs::remove_file(pending)?;
+    fs::File::open(pending.parent().ok_or(std::io::ErrorKind::InvalidInput)?)?.sync_all()
+}
+
+fn write_pair(path: &Path, pair: &[u8]) -> std::io::Result<()> {
+    crate::profiles::write_whole(path, pair)?;
+    fs::File::open(path)?.sync_all()?;
+    fs::File::open(path.parent().ok_or(std::io::ErrorKind::InvalidInput)?)?.sync_all()
+}
+
+fn pair_matches(path: &Path, pair: &[u8]) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() == pair.len() as u64)
+        && fs::read(path).is_ok_and(|bytes| bytes == pair)
+}
+
+fn staged_transfer<T>(
+    pending: &Path,
+    pair: &[u8],
+    transfer: impl FnOnce() -> Result<T, Failure>,
+) -> Result<T, Failure> {
+    match transfer() {
+        Ok(verified) => Ok(verified),
+        Err(Failure::Refused(message)) => {
+            if let Err(error) = discard_pair(pending) {
+                return Err(Failure::Refused(format!("{message} {error}")));
+            }
+            Err(Failure::Refused(message))
+        }
+        Err(Failure::Unconfirmed(message)) => {
+            if !pair_matches(pending, pair)
+                && let Err(error) = write_pair(pending, pair)
+            {
+                return Err(Failure::Unconfirmed(format!("{message} {error}")));
+            }
+            Err(Failure::Unconfirmed(message))
+        }
+    }
+}
+
+fn confirm_pair(pending: &Path, pair: &[u8]) -> std::io::Result<()> {
+    if !pair_matches(pending, pair) {
+        return Err(std::io::Error::other(changed()));
+    }
+    write_pair(&pending.with_extension("bin"), pair)?;
+    discard_pair(pending)
 }
 
 #[derive(PartialEq, Eq)]
@@ -587,68 +642,81 @@ fn run(
             Ok(known)
         };
         let after = edit.apply(&reviewed_snapshot(&status, &current)?)?;
-        keep(folder, &name, group, &pending, &before, &after).map_err(|e| {
+        let pair = keep(folder, &name, group, &pending, &before, &after).map_err(|e| {
             trf(
                 "Could not back up the D5 NEXT settings. Nothing was written. {0}",
                 &[&e],
             )
         })?;
-        let staged = recovery_files(&dir, stem)?;
-        let (live, actual) = read(&mut device, &found, &awake)?;
-        let known = reviewed_snapshot(&live, &actual)?;
-        confirm_edit(&edit, known, &after, || {
-            let (latest, settings) = read(&mut device, &found, &awake)?;
-            check(&latest, &settings, &before)?;
-            Ok(latest)
-        })?;
-        if recovery_files(&dir, stem)? != staged
-            || D5Next::selected(Some(&found.serial)).as_ref() != Ok(&found)
-            || awake.strong_count() == 0
-        {
-            return Err(changed().into());
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the service's one way to write a D5 NEXT's settings"
-        )]
-        device
-            .write_settings(&after)
-            .map_err(|e| Failure::Unconfirmed(format!("{} {e}", unsure())))?;
-        fs::rename(pending, dir.join(format!("{stem}.bin")))
-            .and_then(|_| fs::File::open(&dir)?.sync_all())
-            .map_err(|e| Failure::Unconfirmed(format!("{} {e}", unsure())))?;
-        thread::sleep(coldplate_device::octo::SAVE_DELAY);
-        let verify = |device: &mut D5Next, before_save: bool| {
-            let (live, actual) =
-                read(device, &found, &awake).map_err(|_| Failure::Unconfirmed(unsure()))?;
-            check(&live, &actual, &after).map_err(|_| Failure::Unconfirmed(unsure()))?;
-            let state = Snapshot::new(&live, &actual);
-            if group == Group::AlarmLimit {
-                state.check_alarm_state(&actual).and_then(|coolant| {
-                    if before_save {
-                        Snapshot::check_alarm_margin(
-                            coolant,
-                            before.alarm_coolant_limit_centidegrees(),
-                            actual.alarm_coolant_limit_centidegrees(),
-                        )?;
+        staged_transfer(&pending, &pair, || {
+            let staged = recovery_files(&dir, stem)?;
+            let gate = || {
+                if !pair_matches(&pending, &pair)
+                    || recovery_files(&dir, stem).as_ref() != Ok(&staged)
+                    || D5Next::selected(Some(&found.serial)).as_ref() != Ok(&found)
+                    || awake.strong_count() == 0
+                {
+                    return Err(std::io::Error::other(hidraw::Unsent(changed())));
+                }
+                Ok(())
+            };
+            let (live, actual) = read(&mut device, &found, &awake)?;
+            let known = reviewed_snapshot(&live, &actual)?;
+            confirm_edit(&edit, known, &after, || {
+                let (latest, settings) = read(&mut device, &found, &awake)?;
+                check(&latest, &settings, &before)?;
+                Ok(latest)
+            })?;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the service's one way to write a D5 NEXT's settings"
+            )]
+            device
+                .write_settings(&after, &gate)
+                .map_err(|error| match error {
+                    coldplate_device::d5next::Error::Unsent(error) => {
+                        Failure::Refused(error.to_string())
                     }
-                    Ok(())
-                })
-            } else {
-                state.check_coolant(&actual).map(|_| ())
-            }
-            .map_err(|e| Failure::Unconfirmed(format!("{} {e}", unsure())))?;
-            Ok::<_, Failure>((live, actual))
-        };
-        verify(&mut device, true)?;
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the save that follows a D5 NEXT settings write"
-        )]
-        device
-            .save()
-            .map_err(|e| Failure::Unconfirmed(format!("{} {e}", unsure())))?;
-        verify(&mut device, false)?
+                    error => Failure::Unconfirmed(format!("{} {error}", unsure())),
+                })?;
+            gate().map_err(|_| Failure::Unconfirmed(unsure()))?;
+            thread::sleep(coldplate_device::octo::SAVE_DELAY);
+            let verify = |device: &mut D5Next, before_save: bool| {
+                let (live, actual) =
+                    read(device, &found, &awake).map_err(|_| Failure::Unconfirmed(unsure()))?;
+                check(&live, &actual, &after).map_err(|_| Failure::Unconfirmed(unsure()))?;
+                let state = Snapshot::new(&live, &actual);
+                if group == Group::AlarmLimit {
+                    state.check_alarm_state(&actual).and_then(|coolant| {
+                        if before_save {
+                            Snapshot::check_alarm_margin(
+                                coolant,
+                                before.alarm_coolant_limit_centidegrees(),
+                                actual.alarm_coolant_limit_centidegrees(),
+                            )?;
+                        }
+                        Ok(())
+                    })
+                } else {
+                    state.check_coolant(&actual).map(|_| ())
+                }
+                .map_err(|e| Failure::Unconfirmed(format!("{} {e}", unsure())))?;
+                Ok::<_, Failure>((live, actual))
+            };
+            verify(&mut device, true)?;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the save that follows a D5 NEXT settings write"
+            )]
+            device
+                .save(&gate)
+                .map_err(|e| Failure::Unconfirmed(format!("{} {e}", unsure())))?;
+            let verified = verify(&mut device, false)?;
+            gate().map_err(|_| Failure::Unconfirmed(unsure()))?;
+            confirm_pair(&pending, &pair)
+                .map_err(|error| Failure::Unconfirmed(format!("{} {error}", unsure())))?;
+            Ok(verified)
+        })?
     } else {
         (status, current)
     };
