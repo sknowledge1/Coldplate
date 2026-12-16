@@ -81,13 +81,28 @@ Only these fields and the checksum change.
 | Lighting | `0xED` brightness 0..255, `0xEF` bit 1, `0x297` effects 1–5, 7–12, 14, 15, 19, `0x2C2..2C4` hue 0..1535 and saturation 0..255. Unknown hue or effect locks both colour and effect only. |
 
 Page restore takes only listed fields from Coldplate backups.
-Target and curve need the same source as now. Keep all other bytes.
+For each fan or pump, a target or curve needs the same temperature
+source as now. This also applies to Undo and Original Settings.
+A power preset needs no source. Keep all other bytes.
+The service marks checked snapshots with `control_sources_checked`.
+With an older service the window offers only preset restores from history.
+Sync the recovery pair. Check both choices again on the edited page.
+After each USB wait, check the connection, device and recovery files.
+Check each queued status for a restart, alarms and coolant before
+taking a fresh reading. Repeat after the final settings read.
+Count from the last known empty queue. A reading a second old cannot
+authorise a transfer or confirm a save. Check the socket directly.
+Send once. Keep replaced pending files as numbered conflicts outside Undo.
 
 1. Send feature `0x03` and compare all 809 bytes on read-back.
-2. Wait 3.8 s as on OCTO. Discard queued readings.
+2. Wait 3.8 s as on OCTO. Check queued readings.
    Check fresh status, coolant, alarms and all settings.
 3. Save by feature `02 00 00 00 02 00 00 00 00 34 C6`.
-   Repeat both checks. Kernel, aquapx and open-aqua Linux report feature
+   Repeat both checks before replacing the confirmed undo pair.
+   Keep the last confirmed pair across interrupted edits. When another edit
+   starts, keep matching pairs in `.interrupted`, newest first, until a save
+   succeeds. Offer only the pair that matches the live settings.
+   Kernel, aquapx and open-aqua Linux report feature
    transport. On Windows, open-aqua uses output.
 
 Names (`0x08` on OCTO) and remaining bytes are open.
