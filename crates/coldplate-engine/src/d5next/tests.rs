@@ -519,6 +519,32 @@ fn interrupted_pump_save_keeps_the_last_confirmed_undo_until_verified() {
     assert_eq!(offered(4500), Some(6000));
     assert_eq!(offered(4100), None);
     assert_eq!(offered(4600), None);
+
+    keep(
+        root.path(),
+        "demo",
+        Group::Pump,
+        &pending,
+        &pump(4500),
+        &pump(4100),
+    )
+    .unwrap();
+    let last = keep(
+        root.path(),
+        "demo",
+        Group::Pump,
+        &pending,
+        &pump(4100),
+        &pump(4000),
+    )
+    .unwrap();
+    let failed = staged_transfer::<()>(&pending, &last, || Err(Failure::Refused(changed())));
+    assert!(matches!(failed, Err(Failure::Refused(_))));
+    assert_eq!(offered(4000), None);
+    assert_eq!(offered(4100), Some(4500));
+    assert_eq!(offered(4600), None);
+    assert_eq!(offered(6000), Some(7000));
+    assert_eq!(offered(4500), Some(6000));
     let wrong = [pump(2000).as_report(), pump(4500).as_report()].concat();
     fs::write(&pending, wrong).unwrap();
     assert!(confirm_pair(&pending, &next).is_err());

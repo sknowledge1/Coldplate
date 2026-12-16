@@ -306,14 +306,27 @@ fn uncertain_limit() -> String {
     )
 }
 
+fn check_queue(
+    device: &D5Next,
+    found: &Found,
+    check: impl Fn(&Status) -> Result<(), String>,
+) -> Result<(), String> {
+    device.check_queued_status(
+        |report| check(&Status::decode(report, &found.serial)?),
+        changed,
+    )
+}
+
 fn read(
     device: &mut D5Next,
     found: &Found,
     awake: &Weak<()>,
+    check: impl Fn(&Status) -> Result<(), String>,
 ) -> Result<(Status, Settings, Instant), String> {
+    check_queue(device, found, check)?;
     let report = device
-        .fresh_status_report(Duration::from_secs(3))
-        .map_err(|e| e.to_string())?;
+        .read_status_report(Duration::from_secs(3))
+        .map_err(|_| changed())?;
     let received = Instant::now();
     let status = Status::decode(&report, &found.serial)?;
     let same =
@@ -436,11 +449,16 @@ fn recall(dir: &Path, current: &Settings, snapshot: &mut Snapshot) {
         ["pending", "interrupted", "bin"]
             .into_iter()
             .find_map(|ext| {
-                previous(
-                    &fs::read(dir.join(format!("{stem}.{ext}"))).ok()?,
-                    current,
-                    group,
-                )
+                let bytes = fs::read(dir.join(format!("{stem}.{ext}"))).ok()?;
+                if ext == "interrupted" {
+                    let mut pairs = bytes.chunks_exact(2 * current.as_report().len());
+                    if !pairs.remainder().is_empty() {
+                        return None;
+                    }
+                    pairs.find_map(|pair| previous(pair, current, group))
+                } else {
+                    previous(&bytes, current, group)
+                }
             })
     };
     snapshot.previous = undo(Group::Calibration).map(|old| old.coolant_correction_centidegrees());
@@ -487,7 +505,21 @@ fn keep(
     if pending.try_exists()? {
         let prior = fs::read(pending)?;
         if previous(&prior, before, group).is_some() {
-            write_pair(&pending.with_extension("interrupted"), &prior)?;
+            let interrupted = pending.with_extension("interrupted");
+            let mut history = prior;
+            if interrupted.try_exists()? {
+                let older = fs::read(&interrupted)?;
+                let pairs = older.chunks_exact(history.len());
+                if !pairs.remainder().is_empty() {
+                    return Err(std::io::ErrorKind::InvalidData.into());
+                }
+                for pair in pairs {
+                    if previous(pair, before, group).is_none() {
+                        history.extend_from_slice(pair);
+                    }
+                }
+            }
+            write_pair(&interrupted, &history)?;
         }
     }
     let pair = [before.as_report(), after.as_report()].concat();
@@ -619,10 +651,22 @@ fn run(
         .as_ref()
         .ok_or_else(|| tr("The D5 NEXT has no hidraw device file."))?;
     let mut device = open(node, write.is_some())?;
-    let (status, current, _) = read(&mut device, &found, &awake)?;
+    let before_write = |live: &Status| {
+        if let Some((review, edit)) = &write {
+            if live.firmware != review.firmware || live.power_cycles != review.power_cycles {
+                return Err(changed());
+            }
+            let mut checked = review.clone();
+            checked.coolant = live.coolant_centidegrees;
+            checked.alarms = live.alarm_word;
+            edit.apply(&checked)?;
+        }
+        Ok(())
+    };
+    let (status, current, _) = read(&mut device, &found, &awake, before_write)?;
     let name = format!("d5next-{}-{}", found.serial, status.firmware);
     let dir = folder.join(&name);
-    let (status, current) = if let Some((review, edit)) = write {
+    let (status, current) = if let Some((review, edit)) = &write {
         let group = match edit {
             Edit::Calibration(_) => Group::Calibration,
             Edit::AlarmLimit(_) => Group::AlarmLimit,
@@ -656,7 +700,7 @@ fn run(
             }
             Ok(known)
         };
-        let mut expected = reviewed_snapshot(&status, &current, &review)?;
+        let mut expected = reviewed_snapshot(&status, &current, review)?;
         let after = edit.apply(&expected)?;
         if !dir
             .join("original.bin")
@@ -685,14 +729,17 @@ fn run(
                 }
                 Ok(())
             };
-            let (live, actual, _) = read(&mut device, &found, &awake)?;
+            let (live, actual, _) = read(&mut device, &found, &awake, before_write)?;
             let known = reviewed_snapshot(&live, &actual, &expected)?;
-            let checked = confirm_edit(&edit, known.clone(), &after, || {
-                let (latest, settings, received) = read(&mut device, &found, &awake)?;
+            let checked = confirm_edit(edit, known, &after, || {
+                let (latest, settings, received) = read(&mut device, &found, &awake, before_write)?;
                 check(&latest, &settings, &before)?;
                 Ok((latest, received))
             })?;
             let safe_to_save = |live: &Status, before_save: bool| {
+                if live.firmware != review.firmware || live.power_cycles != review.power_cycles {
+                    return Err(changed());
+                }
                 let state = Snapshot::new(live, &after);
                 if group == Group::AlarmLimit {
                     let coolant = state.check_alarm_state(&after)?;
@@ -708,41 +755,24 @@ fn run(
                 }
                 Ok::<_, String>(())
             };
-            let before_send = |device: &D5Next, received: Instant, saving: bool| {
-                let refused = |reason| std::io::Error::other(hidraw::Unsent(reason));
-                gate()?;
-                device
-                    .check_queued_status(|report| {
-                        let live = Status::decode(report, &found.serial)?;
-                        if live.firmware != review.firmware
-                            || live.power_cycles != review.power_cycles
-                        {
-                            return Err(changed());
-                        }
-                        if saving {
-                            safe_to_save(&live, true)
-                        } else {
-                            let mut current = known.clone();
-                            current.coolant = live.coolant_centidegrees;
-                            current.alarms = live.alarm_word;
-                            if edit.apply(&current)? != after {
-                                return Err(changed());
-                            }
-                            Ok(())
-                        }
-                    })
-                    .map_err(refused)?;
-                if received.elapsed() >= Duration::from_secs(1) || awake.strong_count() == 0 {
-                    return Err(refused(changed()));
-                }
-                Ok(())
-            };
+            let validate =
+                |device: &D5Next,
+                 received: Instant,
+                 check: &dyn Fn(&Status) -> Result<(), String>| {
+                    let refused = |reason| std::io::Error::other(hidraw::Unsent(reason));
+                    gate()?;
+                    check_queue(device, &found, check).map_err(refused)?;
+                    if received.elapsed() >= Duration::from_secs(1) || awake.strong_count() == 0 {
+                        return Err(refused(changed()));
+                    }
+                    Ok(())
+                };
             #[expect(
                 clippy::disallowed_methods,
                 reason = "the service's one way to write a D5 NEXT's settings"
             )]
             device
-                .write_settings(&after, &|| before_send(&device, checked, false))
+                .write_settings(&after, &|| validate(&device, checked, &before_write))
                 .map_err(|error| match error {
                     coldplate_device::d5next::Error::Unsent(error) => {
                         Failure::Refused(error.to_string())
@@ -752,8 +782,10 @@ fn run(
             gate().map_err(|_| Failure::Unconfirmed(unsure()))?;
             thread::sleep(coldplate_device::octo::SAVE_DELAY);
             let verify = |device: &mut D5Next, before_save: bool| {
-                let (live, actual, received) =
-                    read(device, &found, &awake).map_err(|_| Failure::Unconfirmed(unsure()))?;
+                let (live, actual, received) = read(device, &found, &awake, |live| {
+                    safe_to_save(live, before_save)
+                })
+                .map_err(|_| Failure::Unconfirmed(unsure()))?;
                 check(&live, &actual, &after).map_err(|_| Failure::Unconfirmed(unsure()))?;
                 safe_to_save(&live, before_save)
                     .map_err(|e| Failure::Unconfirmed(format!("{} {e}", unsure())))?;
@@ -765,10 +797,11 @@ fn run(
                 reason = "the save that follows a D5 NEXT settings write"
             )]
             device
-                .save(&|| before_send(&device, checked, true))
+                .save(&|| validate(&device, checked, &|live| safe_to_save(live, true)))
                 .map_err(|e| Failure::Unconfirmed(format!("{} {e}", unsure())))?;
-            let (verified, _) = verify(&mut device, false)?;
-            gate().map_err(|_| Failure::Unconfirmed(unsure()))?;
+            let (verified, received) = verify(&mut device, false)?;
+            validate(&device, received, &|live| safe_to_save(live, false))
+                .map_err(|_| Failure::Unconfirmed(unsure()))?;
             confirm_pair(&pending, &pair)
                 .map_err(|error| Failure::Unconfirmed(format!("{} {error}", unsure())))?;
             Ok(verified)

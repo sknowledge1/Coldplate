@@ -132,12 +132,13 @@ impl D5Next {
     pub fn check_queued_status(
         &self,
         mut check: impl FnMut(&[u8]) -> Result<(), String>,
+        unavailable: fn() -> String,
     ) -> Result<(), String> {
         for _ in 0..64 {
             match self
                 .hid
                 .read_input_report(Duration::ZERO)
-                .map_err(|error| error.to_string())?
+                .map_err(|_| unavailable())?
             {
                 None => return Ok(()),
                 Some(report) if report.is_empty() => break,
@@ -145,7 +146,7 @@ impl D5Next {
                 Some(_) => {}
             }
         }
-        Err(Error::NoStatus.to_string())
+        Err(unavailable())
     }
 
     pub fn fresh_status_report(&mut self, timeout: Duration) -> Result<Vec<u8>, Error> {
