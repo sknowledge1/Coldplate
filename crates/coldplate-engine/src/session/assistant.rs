@@ -230,21 +230,6 @@ fn pump(config: &Config, device: &Device, names: Option<&Names>, fan: Fan) -> bo
     )
 }
 
-fn changed_output(before: &Settings, after: &Settings, fan: Fan) -> bool {
-    let mut leader = fan;
-    for _ in 0..=Fan::COUNT {
-        if output_differs(before, after, leader) {
-            return true;
-        }
-        match after.mode(leader) {
-            FanMode::Follows(next) => leader = next,
-            FanMode::Unknown(_) => return true,
-            _ => return false,
-        }
-    }
-    true
-}
-
 fn bad_profile() -> Refusal {
     (
         "unsafe-profile",
@@ -390,7 +375,7 @@ impl Session {
                             ));
                         }
                         for fan in Fan::all() {
-                            if changed_output(before, &next, fan) {
+                            if output_differs(before, &next, fan) {
                                 if pump(config, device, None, fan) {
                                     return Err((
                                         "reaches-pump",
@@ -471,21 +456,34 @@ impl Session {
         reached.check(config, self.device.as_ref(), names, &settings)
     }
 
+    pub(super) fn check_recovery_sources(&self, next: &Settings) -> Result<(), String> {
+        if !self.has_sources(&self.config) {
+            return Ok(());
+        }
+        self.sources(&self.config)
+            .check(&self.config, self.device.as_ref(), None, &[next])
+            .map_err(|(_, message)| message)
+    }
+
     pub(super) fn remote_settings(
         &self,
         settings: Option<&Settings>,
         names: Option<&Names>,
     ) -> Result<(), String> {
-        if !self.has_sources(&self.config) {
+        self.check_remote_settings(&self.config, settings, names)
+    }
+
+    pub(super) fn check_remote_settings(
+        &self,
+        config: &Config,
+        settings: Option<&Settings>,
+        names: Option<&Names>,
+    ) -> Result<(), String> {
+        if !self.has_sources(config) {
             return Ok(());
         }
-        self.checked(
-            &self.config,
-            &mut self.sources(&self.config),
-            settings,
-            names,
-        )
-        .map_err(|(_, message)| message)
+        self.checked(config, &mut self.sources(config), settings, names)
+            .map_err(|(_, message)| message)
     }
 
     fn has_sources(&self, config: &Config) -> bool {
@@ -855,7 +853,8 @@ impl Session {
         port: Option<&mut dyn Port>,
         now: Instant,
     ) -> (Vec<Event>, String) {
-        match self.run_remote(command, port, now) {
+        let mut recovery = Vec::new();
+        match self.run_remote(command, port, now, &mut recovery) {
             Ok((events, message)) => {
                 if let Some(message) = message {
                     self.remember_command(message);
@@ -868,7 +867,7 @@ impl Session {
                     self.remember_command(line);
                 }
                 (
-                    Vec::new(),
+                    recovery,
                     json!({"ok":false,"code":code,"message":message}).to_string(),
                 )
             }
@@ -880,7 +879,7 @@ impl Session {
             seen: 0,
             values: BTreeMap::from([(format!("host/remote/{id}"), reading)]),
         };
-        match self.run_remote(command, None, now) {
+        match self.run_remote(command, None, now, &mut Vec::new()) {
             Ok((events, _)) => Outcome::done(events),
             Err((_, message)) => Outcome::failed(message),
         }
@@ -891,6 +890,7 @@ impl Session {
         command: Command,
         port: Option<&mut dyn Port>,
         now: Instant,
+        recovery: &mut Vec<Event>,
     ) -> Result<(Vec<Event>, Option<String>), Refusal> {
         let entry = self
             .mark
@@ -950,20 +950,25 @@ impl Session {
                 self.assistant.loads.push_back(now);
                 if self.active_profile != profile {
                     if let Some(next) = next {
-                        let device = self.device.as_mut().ok_or_else(unavailable)?;
                         let port = port.ok_or_else(unavailable)?;
-                        if device.settings != next {
-                            Self::look_before_switching(port, false)
+                        if self.device.as_ref().ok_or_else(unavailable)?.settings != next {
+                            self.look_before_switching(port, false, recovery)
                                 .map_err(|message| ("write-failed", message))?;
-                            events.extend(
-                                Self::write_settings(
-                                    device,
-                                    port,
-                                    next,
-                                    Keeping::Tried(&self.events),
-                                )
-                                .map_err(|message| ("write-failed", message))?,
-                            );
+                            let device = self.device.as_mut().ok_or_else(unavailable)?;
+                            match Self::write_settings(
+                                device,
+                                port,
+                                next,
+                                Keeping::Tried(&self.events),
+                            ) {
+                                Ok(changed) => events.extend(changed),
+                                Err(error) => {
+                                    return Err((
+                                        "write-failed",
+                                        error.recover(self, port, None, recovery),
+                                    ));
+                                }
+                            }
                             device.owe_save(now);
                         }
                     }

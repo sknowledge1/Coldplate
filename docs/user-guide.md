@@ -95,19 +95,22 @@ Enabling both can start competing services. Copy the unit into
 
 ### Restart and recovery
 
-The window clears unfinished OCTO edits on reconnect. Check the settings
-before retrying. Reopen older windows to edit the reconnected OCTO.
+Reconnecting clears unfinished OCTO edits. Reopen older windows.
+Check settings before retrying. Wait for a reading before switching
+OCTOs or using **Forget**. Saves resume only with matching settings
+and names. An OCTO restart cancels pending saves.
 
-After an OCTO restart the service rereads settings and names and resends
-overrides and software readings. A pending save resumes only if both
-reports still match.
+Verified sensor feeds continue during alarm or state recovery.
+Software readings and new overrides pause until Coldplate can check
+settings and names. After about 15 seconds without readings, affected
+outputs use fallback power. Zero stops a pump.
 
 | If you see | What to do |
 |---|---|
-| Settings differ from the active profile | Check pumps and alarms. **Keep** leaves the device as found. **Put profile back** replaces its settings. Choosing the active profile while asked also writes it back. The question survives a restart. Without the window, use `coldplatectl settings-recovery`. |
+| Settings differ from the active profile | Check pumps and alarms. **Keep** leaves the device as found. **Put profile back** replaces its settings. Choosing the active profile while asked also writes it back. Automatic profile changes wait even after a restart. If an answer expires, check settings and names and select the profile explicitly. Without the window, use `coldplatectl settings-recovery`. |
 | Repeated changes | Under **Service**, choose whether to ask, restore or do nothing. After three automatic restores in ten minutes Coldplate asks. Automatic loads and restores can operate the signal output immediately. |
-| An alarm may still be off | **Forget** briefly disables an alarm. Check the warning or `coldplatectl alarm-recovery`. Review **Switch On** or **Leave Off** before confirming. Leaving it off can hide a cooling failure. Settings, names, profiles and saves wait. Sensor feeds continue. |
-| Unreadable state | Restore access or a good `state/state.json` and choose **Read Again**. OCTO writes, automatic restoration and guarded shutdowns and restarts wait. Sensor feeds continue. |
+| An alarm may still be off | **Forget** briefly disables an alarm. If it stays off for five seconds, check the warning or `coldplatectl alarm-recovery`. Review **Switch On** or **Leave Off** before confirming. Leaving it off can hide a cooling failure. Settings, names, profiles and saves wait. Finish recovery before switching an open OCTO. |
+| Unreadable state | Restore access or a good `state/state.json` and choose **Read Again**. OCTO writes, automatic restoration and guarded shutdowns and restarts wait. |
 | No good state copy | **Reset State** keeps up to three damaged copies. Saved inputs, profile choice, shutdown count and pending questions are lost. **Review Alarms** before allowing saves on each OCTO. Restore missing alarms first. See `coldplatectl state-recovery --help`. |
 
 ## The window
@@ -137,6 +140,8 @@ Choose **Help → Create Device Report** to [review all devices](../collect_devi
   power preset the input offset also changes the output. Reset offsets
   to 0 and scales to 1 to remove their effect.
 - On **Sensors**, assign a computer temperature to a software sensor.
+  If the OCTO cannot save the name, the source stays unchanged.
+  Check the name and any pending save before choosing the source again.
   Select that sensor on Fans. To map another unit, use a
   [virtual sensor](automation-behaviour.md#choosing-a-fallback-value)
   with a Table and a °C output.
@@ -249,12 +254,21 @@ reports must be readable, equally long and have the same nonblank serial.
 On farbwerk 360, the unit’s own kept copy can also undo one duplication,
 removal or put-back without the flag. Leave it in its original folder.
 
-Direct settings and name changes, and the service's OCTO changes,
-normally keep the old report under `before-write` (20 copies per kind).
-The service and the CLI share that folder and its limit, so many changes push
-out older copies.
-A failed copy stops the write. Automatic OCTO changes and global
-profiles go ahead and log it. Where offered, `--no-keep` skips that protection. A change can take effect
+Direct writes normally keep 20 copies per kind under `before-write` in
+[Coldplate's folder](architecture.md#where-things-are-kept).
+In the OCTO's `octo-…` folder, look for `-requested.bin` after manual
+edits or `-automatic.bin` after automatic changes and global profile
+switches. Each group keeps 20 settings and 20 names copies.
+The service leaves direct and earlier files alone.
+
+The window does not list these files. Back up settings and names on
+**System** first. Preview settings with `coldplatectl restore` and
+the path to a `feature-03` file. Check the OCTO, pump power and alarms
+before applying changes.
+
+If a copy fails, check the folder and retry the refused write.
+Automatic OCTO changes and global profiles go ahead and log the failure.
+Where offered, `--no-keep` skips that protection. A change can take effect
 immediately even with `--no-save`. A delayed save rereads the report
 first. A change stops it. On the OCTO the service then holds the save.
 Put the profile back when asked, or check settings and names and use
@@ -273,8 +287,8 @@ An unknown firmware can still allow reads.
 | Task | Protection |
 |---|---|
 | `status`, `get`, `diff`, `dump` | Follow the open OCTO by serial. If the service has none open, these commands can read a single connected OCTO directly. |
-| `set`, `name`, `restore` | `set` and `name` need a running service from protocol 62. It keeps a copy, checks the OCTO and saves. Without it they write nothing, so names cannot be written then. `name` saves at once. `set` saves about 4 s later, or holds the save if the OCTO changed; `retry-save` then saves. `restore` takes a settings copy only. Nothing writes a names copy (`-feature-08.bin`) back yet; it shows the old names. `restore` uses the service when it runs, including previews, and then refuses `--no-save`. Otherwise it writes directly. Outside speed signal mode, immediate signal action needs `--alarm-now`. |
-| Pump marks | Unless given `--force`, `set`, `restore --apply` and `override --clear-all` protect pumps and fans whose settings they use. The service marks unmarked outputs whose names contain “pump”. A rename that drops that word marks the output first, or is refused. `name` also refuses it while another installation's settings file has no mark for that output. Mark it there first, with its window's switch or its `pump-mark`. Verify marks if names were lost. `pump-mark` shows each fan's protection. It marks fans of the OCTO the service has open, never on the device: `pump`, `not-pump`, or `automatic`, which removes the mark. Only `not-pump` takes a fan named “pump” out. Taking protection away needs `--confirm`. |
+| `set`, `name`, `restore` | `set` and `name` need a running service from protocol 62. It keeps a copy, checks the OCTO and saves. Without it they write nothing, so names cannot be written then. `name` saves at once. `set` saves about 4 s later, or holds the save if the OCTO changed; `retry-save` then saves. `restore` takes a settings copy only. A `feature-08` copy shows the old names. Coldplate cannot restore it. `restore` uses the service when it runs, including previews, and then refuses `--no-save`. Otherwise it writes directly. Outside speed signal mode, immediate signal action needs `--alarm-now`. |
+| Pump marks | Unless given `--force`, `set`, `restore --apply` and `override --clear-all` protect pumps and fans whose settings they use. The service marks unmarked outputs whose names contain “pump”. If it cannot save the marks, a warning lists the outputs. Their names still protect them. Check the event log, fix the settings file error and let the service retry on the next connection. A rename that drops that word marks the output first, or is refused. The service and CLI can use different settings folders. `set` checks the service's pump marks and the settings files the CLI finds. Before `name` removes “pump”, each of those files needs an explicit mark for that output. Mark the pump in each installation on **Fans** or with `pump-mark`. Verify marks if names were lost. `pump-mark` shows each fan's protection. It marks fans of the OCTO the service has open, never on the device: `pump`, `not-pump`, or `automatic`, which removes the mark. Only `not-pump` takes a fan named “pump” out. Taking protection away needs `--confirm`. |
 | Profiles | `set profile=2` changes only the number. Use **Profiles** to load stored settings. `profile` selects a global profile. Like `input` and `hotkey`, it needs the service and bypasses pump marks. |
 | `settings-recovery` | Shows the question about settings that differ from the active profile. Add `keep` or `put-back` to see the effect, then `--confirm`. The service refuses the answer if the question changed or was answered after the command read it. Needs an updated service. |
 | `override --clear-all`, `info` | Require a single OCTO and the service stopped. Overrides need firmware 1017 or later. |

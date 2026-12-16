@@ -408,6 +408,11 @@ msgstr ""
 msgid "A separate backup outline is included."
 msgstr ""
 
+#. the window is the Coldplate window
+#: crates/coldplatectl/src/before_write.rs
+msgid "A shared lock blocked the change, so nothing was written. Check which programs are using the device. If the Coldplate service is running, you can change settings and restore Coldplate backups in the window"
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "A short description of what you need also helps. Leave out serial numbers, screenshots and diagnostic output."
 msgstr ""
@@ -2280,6 +2285,10 @@ msgstr ""
 msgid "Check both preset assignments. At least one other local fan must use one of the two presets. Neither preset may control an aquabus slot."
 msgstr ""
 
+#: crates/coldplatectl/src/quadro/write.rs
+msgid "Check cooling before retrying the address change."
+msgstr ""
+
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Check every controller that uses this temperature, including an aquaero on aquabus. Stop other programs that change this pump first."
 msgstr ""
@@ -2290,6 +2299,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Check how this firmware interprets flow before relying on it for cooling."
+msgstr ""
+
+#: crates/coldplate-engine/src/session.rs
+msgid "Check pump protection"
 msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk-usb.slint
@@ -2991,6 +3004,10 @@ msgstr ""
 msgid "Coldplate could not confirm that the alarm for {0} is back on. Settings and names cannot be saved until you decide what to do."
 msgstr ""
 
+#: crates/coldplatectl/src/quadro/write.rs
+msgid "Coldplate could not confirm the settings write. No save was sent."
+msgstr ""
+
 #. {0} explains why the option to put a profile back could not be kept
 #: crates/coldplate-engine/src/session/saves.rs
 msgid "Coldplate could not keep the profile recovery choice for the next service start. {0}"
@@ -3013,6 +3030,13 @@ msgstr ""
 #: crates/coldplate-engine/src/session/recovery.rs
 msgid "Coldplate could not reset the service state. Check access and read it again. {0}"
 msgstr ""
+
+#. a warning and event log entry. {0} is the last three digits of the OCTO serial number. {1} lists the affected output numbers
+#: crates/coldplate-engine/src/session.rs
+msgid "Coldplate could not save the pump mark for output {1} on OCTO …{0}. Protection still depends on the output name."
+msgid_plural "Coldplate could not save the pump marks for outputs {1} on OCTO …{0}. Protection still depends on the output names."
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-engine/src/session/actions.rs
 msgid "Coldplate could not save the shutdown count. The computer will stay on."
@@ -7797,7 +7821,6 @@ msgid "Mainboard"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/service.rs
-#: crates/coldplatectl/src/before_write.rs
 msgid "Mainboard and other sensor chips"
 msgstr ""
 
@@ -8918,14 +8941,14 @@ msgstr ""
 msgid "Nothing of it has been logged yet."
 msgstr ""
 
+#. error printed by coldplatectl name; {0} is a fan such as fan7 ("Pump"). Fans is a page of the window; coldplatectl pump-mark stays as it is
+#: crates/coldplatectl/src/octo.rs
+msgid "Nothing renamed. At least one Coldplate settings file identifies {0} as a pump only by its name. Mark it as a pump in each installation first, using the switch on the Fans page or coldplatectl pump-mark."
+msgstr ""
+
 #. error printed by coldplatectl name; {0} says what went wrong
 #: crates/coldplatectl/src/octo.rs
 msgid "Nothing renamed: Coldplate cannot read the pump marks of all its installations, so a rename could take a pump's protection away in one of them. {0}"
-msgstr ""
-
-#. error printed by coldplatectl name; {0} is a fan such as fan7 ("Pump"). Fans is a page of the window; coldplatectl pump-mark stays as it is
-#: crates/coldplatectl/src/octo.rs
-msgid "Nothing renamed: {0} is a pump by its name in another Coldplate installation, and the new name would make it a fan there. Mark it as a pump in that installation first, with the switch on its Fans page or its coldplatectl pump-mark, then try again."
 msgstr ""
 
 #. printed by coldplatectl pump-mark when the fan already has the mark asked for
@@ -10647,9 +10670,7 @@ msgid "QUADRO connected to aquaero by aquabus."
 msgstr ""
 
 #. QUADRO is the name of a device
-#. a switch on the Service page; QUADRO is the name of a device
 #: crates/coldplate-ui/src/controller/settings/service.rs
-#: crates/coldplatectl/src/before_write.rs
 msgid "QUADRO over USB: its own sensors and fans"
 msgstr ""
 
@@ -10890,6 +10911,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/demo/d5next.rs
 msgid "Read the D5 NEXT settings again."
+msgstr ""
+
+#: crates/coldplatectl/src/quadro/write.rs
+msgid "Read the QUADRO again before making another change."
 msgstr ""
 
 #: crates/coldplate-ui/src/demo/controller.rs
@@ -12920,6 +12945,11 @@ msgstr ""
 msgid "Stop this OCTO before starting it in safe mode."
 msgstr ""
 
+#. {0} lists readings that depend on monitoring
+#: crates/coldplatectl/src/before_write.rs
+msgid "Stopping monitoring can interrupt {0} and any feed that uses them"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 msgid "Stopping the signal can make a mainboard report a stopped fan. Disconnect the signal cable before applying changes."
 msgstr ""
@@ -13549,10 +13579,6 @@ msgid "The OCTO can start again with other settings than its active profile, for
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
-msgid "The OCTO connection changed while this request was waiting. Check the device and try again."
-msgstr ""
-
-#: crates/coldplate-engine/src/session.rs
 msgid "The OCTO connection changed. Reconnect to the service and check the device before retrying."
 msgstr ""
 
@@ -13602,6 +13628,11 @@ msgstr ""
 msgid "The OCTO identity could not be verified."
 msgstr ""
 
+#. error printed by coldplatectl when a lock prevents direct OCTO access
+#: crates/coldplatectl/src/octo.rs
+msgid "The OCTO is busy. Nothing was written. Wait for any other coldplatectl command to finish. If the Coldplate service is running, try the window."
+msgstr ""
+
 #. {0} is the device profile number
 #: crates/coldplate-engine/src/session/scheduling.rs
 msgid "The OCTO is on profile {0}."
@@ -13633,9 +13664,8 @@ msgstr ""
 msgid "The OCTO needs a USB serial number in the form 12345-00042."
 msgstr ""
 
-#. a line of the event log; the System page is a page of the window
-#: crates/coldplate-engine/src/session/saves.rs
-msgid "The OCTO no longer held the settings and names Coldplate wrote when their save was due, so Coldplate did not save. Check its settings and names, then retry the save on the System page or with coldplatectl retry-save."
+#: crates/coldplate-engine/src/session.rs
+msgid "The OCTO or its settings may have changed. Wait for the current settings and names, then check the device and try again."
 msgstr ""
 
 #: crates/coldplate-engine/src/server.rs
@@ -13663,6 +13693,11 @@ msgid "The OCTO restarted and came up with other settings than profile {0}: {n} 
 msgid_plural "The OCTO restarted and came up with other settings than profile {0}: {n} settings differ."
 msgstr[0] ""
 msgstr[1] ""
+
+#. {0} explains why the computer could not save the source
+#: crates/coldplate-engine/src/session/requests.rs
+msgid "The OCTO saved the name. The source is unchanged. {0}"
+msgstr ""
 
 #: crates/coldplate-ui/src/controller/octo_memory.rs
 msgid "The OCTO selection or connection changed. Nothing was chosen. Check the Service page and choose again."
@@ -13717,6 +13752,11 @@ msgstr ""
 msgid "The OCTO's firmware changed from {0} to {1}."
 msgstr ""
 
+#. a line of the event log; the System page is a page of the window
+#: crates/coldplate-engine/src/session/saves.rs
+msgid "The OCTO's settings or names changed before Coldplate could save them. Check both, then choose Retry Save on the System page or run coldplatectl retry-save."
+msgstr ""
+
 #. the title of a notification
 #: crates/coldplate-engine/src/session/connection.rs
 msgid "The OCTO's status report cannot be read"
@@ -13761,6 +13801,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/quadro/windows.rs
 msgid "The QUADRO names report has an invalid layout or checksum."
+msgstr ""
+
+#: crates/coldplatectl/src/quadro/write.rs
+msgid "The QUADRO passed its final check, but standard output was closed."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
@@ -13819,10 +13863,6 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "The active profile does not match this QUADRO backup. Check the active profile and read the settings again."
-msgstr ""
-
-#: crates/coldplatectl/src/quadro/write.rs
-msgid "The address change is unconfirmed. Read the QUADRO again and check cooling before retrying."
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
@@ -14331,6 +14371,10 @@ msgstr ""
 msgid "The file writer stopped. Check the files before trying again."
 msgstr ""
 
+#: crates/coldplatectl/src/quadro/write.rs
+msgid "The final check failed. No save was sent."
+msgstr ""
+
 #. ufw is the name of a firewall; {0} is the number of a network port
 #: crates/coldplate-ui/src/controller/web.rs
 msgid "The firewall (ufw) is on. If a phone cannot open the page, let TCP port {0} in."
@@ -14506,7 +14550,7 @@ msgid "The last {0} status reports of the OCTO show no value for software sensor
 msgstr ""
 
 #: crates/coldplatectl/src/quadro/write.rs
-msgid "The lighting change is unconfirmed. Read the QUADRO again before retrying."
+msgid "The lighting change is unconfirmed."
 msgstr ""
 
 #: crates/coldplatectl/src/highflow.rs
@@ -14743,6 +14787,10 @@ msgstr ""
 msgid "The overview page {0}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/pages.rs
+msgid "The overview pages changed. Select the page you want and import the file again."
+msgstr ""
+
 #: crates/coldplate-ui/src/pages/page_import.rs
 msgid "The page file has nothing on it that Coldplate can show."
 msgstr ""
@@ -14865,7 +14913,6 @@ msgid "The save is still unconfirmed."
 msgstr ""
 
 #: crates/coldplate-engine/src/quadro/write.rs
-#: crates/coldplatectl/src/quadro/write.rs
 msgid "The save is unconfirmed. Read the QUADRO again before making another change."
 msgstr ""
 
@@ -14877,6 +14924,10 @@ msgstr ""
 #: crates/coldplate-engine/src/highflow.rs
 #: crates/coldplate-ui/src/controller/highflow.rs
 msgid "The save is unconfirmed. Read the high flow NEXT again before making another change."
+msgstr ""
+
+#: crates/coldplatectl/src/quadro/write.rs
+msgid "The save request failed. It may have reached the QUADRO."
 msgstr ""
 
 #. coldplatectl, when a device no longer holds what was just written, right after its save was sent
@@ -15236,6 +15287,10 @@ msgstr ""
 msgid "The settings in {0} were last used on another computer. Coldplate leaves the device alone until you decide. Use them here if they were made for the devices of this computer. Otherwise quit and move the folder away; Coldplate then starts without settings."
 msgstr ""
 
+#: crates/coldplatectl/src/quadro/write.rs
+msgid "The settings may still be active. No save was sent."
+msgstr ""
+
 #. a line of the event log; {0} is the name of a fan output, {1} numbers of device profiles such as "2, 3, 4"
 #: crates/coldplate-engine/src/session/profiles.rs
 msgid "The settings of {0} were copied into device profiles {1}."
@@ -15294,6 +15349,11 @@ msgstr ""
 msgid "The source has no value: this output gets its fallback power, {0} %."
 msgstr ""
 
+#. {0} explains why the OCTO name could not be saved
+#: crates/coldplate-engine/src/session/requests.rs
+msgid "The source is unchanged. Check the name before choosing the source again. {0}"
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "The square root of A; 0 for a number below 0."
 msgstr ""
@@ -15348,11 +15408,6 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-lighting.slint
 msgid "The strip is off or its brightness is zero. The colours below are the saved or proposed settings."
-msgstr ""
-
-#. follows the error above; {0} lists the readings the switch also stops
-#: crates/coldplatectl/src/before_write.rs
-msgid "The switch also stops {0}, and any feed that uses them. Stopping the service stops all its readings and feeds"
 msgstr ""
 
 #. a line of the event log; {0} is the name of a unit of systemd
@@ -17055,6 +17110,11 @@ msgstr ""
 msgid "Updates"
 msgstr ""
 
+#. {0} is a software sensor number, {1} lists outputs with their fallback power in brackets
+#: crates/coldplate-engine/src/session/sampling.rs
+msgid "Updates to software sensor {0} are paused. After 15 seconds without a reading the OCTO uses fallback power. The outputs and fallback power at the last check were {1}."
+msgstr ""
+
 #. a sensor of the computer: how fast a network connection sends
 #: crates/coldplate-engine/src/host.rs
 msgid "Upload Speed"
@@ -17850,6 +17910,10 @@ msgstr ""
 msgid "a message needs a topic without # or +"
 msgstr ""
 
+#: crates/coldplate-device/src/hidraw/reservation.rs
+msgid "a shared lock prevented the write"
+msgstr ""
+
 #. {0} is a device file such as /dev/hidraw3; a stopped or hung Coldplate program holds every turn
 #: crates/coldplate-device/src/hidraw/clock.rs
 msgid "a stopped Coldplate program holds every turn on {0}, so nothing was sent"
@@ -17864,7 +17928,7 @@ msgid "amplifier at 80 °C"
 msgstr ""
 
 #: crates/coldplate-device/src/hidraw/reservation.rs
-msgid "another Coldplate program is using the device"
+msgid "an exclusive lock prevented access to the device"
 msgstr ""
 
 #. {0} is a device file such as /dev/hidraw3, {1} a number of seconds
@@ -17885,11 +17949,6 @@ msgstr ""
 #. why the OCTO cannot be used, after "No OCTO can be used right now:"
 #: crates/coldplate-ipc/src/package.rs
 msgid "another Coldplate service or another program is using the OCTO"
-msgstr ""
-
-#. why the service cannot use a device for now; coldplatectl is the command-line program
-#: crates/coldplate-device/src/hidraw/reservation.rs
-msgid "another program, such as coldplatectl, holds the device for a direct write"
 msgstr ""
 
 #. the device whose profile an action loads: whichever OCTO is connected
@@ -18732,22 +18791,6 @@ msgstr ""
 msgid "the Coldplate service is not running. Start it with the window."
 msgstr ""
 
-#. why a device cannot be written directly; the service reads or changes it
-#: crates/coldplate-device/src/hidraw/reservation.rs
-msgid "the Coldplate service is using the device"
-msgstr ""
-
-#. error printed by coldplatectl before a direct OCTO write
-#: crates/coldplatectl/src/octo.rs
-msgid "the Coldplate service is using the device, so nothing was written. Make the change in the window: it works while the service runs. Stopping the service stops all its readings and feeds"
-msgstr ""
-
-#. error printed by coldplatectl before a direct write; {0} is a switch on the Service page.
-#. The window is the Coldplate window
-#: crates/coldplatectl/src/before_write.rs
-msgid "the Coldplate service is using this device, so nothing was written. The window makes settings changes and restores Coldplate backups while the service runs. For anything else, switch off “{0}” on the Service page, or stop the service, and try again"
-msgstr ""
-
 #. error printed by coldplatectl homeassistant
 #: crates/coldplatectl/src/homeassistant.rs
 msgid "the Coldplate service that runs is older and has no Home Assistant API. Restart it after the update."
@@ -18778,7 +18821,7 @@ msgstr ""
 msgid "the PipeWire library cannot be loaded: {0}"
 msgstr ""
 
-#. what a switch on the Service page also stops; QUADRO is the name of a device
+#. readings that depend on monitoring; QUADRO is the name of a device
 #: crates/coldplatectl/src/before_write.rs
 msgid "the QUADRO's readings and the values sent to its software sensors"
 msgstr ""
@@ -18927,6 +18970,10 @@ msgid_plural "the device did not take the settings as sent: {n} bytes read back 
 msgstr[0] ""
 msgstr[1] ""
 
+#: crates/coldplate-device/src/hidraw/reservation.rs
+msgid "the device was busy"
+msgstr ""
+
 #. why a file could not be written, said after a sentence that ends in a colon
 #: crates/coldplate-ui/src/icon.rs
 msgid "the home folder is not known"
@@ -18949,7 +18996,7 @@ msgid_plural "the length of this aquaero's report 0x0b could not be read from it
 msgstr[0] ""
 msgstr[1] ""
 
-#. what a switch on the Service page also stops; the names are devices, kept as they are
+#. readings that depend on monitoring; keep the device names as they are
 #: crates/coldplatectl/src/before_write.rs
 msgid "the mainboard sensors and the readings of the D5 NEXT, LEAKSHIELD, aquastream, poweradjust, ampinel, farbwerk, high flow and farbwerk 360"
 msgstr ""

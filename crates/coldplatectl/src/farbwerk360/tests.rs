@@ -5,9 +5,16 @@ use coldplate_proto::checksum::seal_report;
 use coldplate_proto::farbwerk360::{
     SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID, STATUS_REPORT_LEN,
 };
-use std::io::Cursor;
+use std::io::{BufReader, Cursor};
+use std::os::unix::net::UnixStream;
 
 type Fake = crate::Service<Cursor<Vec<u8>>, Vec<u8>>;
+
+impl ReplyReader for Cursor<Vec<u8>> {
+    fn set_remaining(&self, _: Duration) -> std::io::Result<()> {
+        Ok(())
+    }
+}
 
 fn lighting() -> Settings {
     let mut report = settings(0, 0).as_report().to_vec();
@@ -521,4 +528,82 @@ fn a_service_write_needs_the_review_to_match_the_read_and_the_step_before_sendin
 
     let missing: Result<Fake, Box<dyn Error>> = Err("no service".into());
     assert!(through_service(missing, &found, &planned(1025, "before"), || Ok(())).is_err());
+}
+
+#[test]
+fn a_quiet_connection_waits_for_the_matching_reply_without_repeating_the_edit() {
+    let serial = "00000-00004";
+    let before = lighting();
+    let after = farbwerk::move_controller(&before, Controller::new(0).unwrap(), 1, 0).unwrap();
+    let edit = farbwerk::edit(&before, &after, None, REVIEW, None).unwrap();
+    let expected = Snapshot::new(1025, &after, Some(&before));
+    let (client, mut peer) = UnixStream::pair().unwrap();
+    client
+        .set_read_timeout(Some(Duration::from_millis(20)))
+        .unwrap();
+    let mut service = crate::Service {
+        writer: client.try_clone().unwrap(),
+        reader: BufReader::new(client),
+    };
+    let reply = expected.clone();
+    let sent = edit.clone();
+    let server = std::thread::Builder::new()
+        .spawn(move || {
+            let mut input = BufReader::new(peer.try_clone().unwrap());
+            assert_eq!(
+                read_message(&mut input, MOST_REQUEST_LINE).unwrap(),
+                Some(Request::Farbwerk360Settings {
+                    serial: serial.into(),
+                    query: WRITE,
+                    edit: Some(sent),
+                })
+            );
+            std::thread::sleep(Duration::from_millis(100));
+            for (id, query) in [("00000-00005", WRITE), (serial, REVIEW), (serial, WRITE)] {
+                let result = if id == serial && query == WRITE {
+                    Ok(reply.clone())
+                } else {
+                    Err("unrelated".into())
+                };
+                write_message(
+                    &mut peer,
+                    &Event::Farbwerk360Settings {
+                        serial: id.into(),
+                        query,
+                        result,
+                    },
+                )
+                .unwrap();
+            }
+            assert_eq!(
+                read_message::<Request>(&mut input, MOST_REQUEST_LINE).unwrap(),
+                None
+            );
+        })
+        .unwrap();
+    let result = written_through(&mut service, serial, edit, &expected);
+    drop(service);
+    server.join().unwrap();
+    result.unwrap();
+}
+
+#[test]
+fn a_partial_reply_times_out_and_a_closed_connection_is_reported_separately() {
+    let (client, mut peer) = UnixStream::pair().unwrap();
+    client
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    let mut service = crate::Service {
+        reader: BufReader::new(client),
+        writer: Vec::new(),
+    };
+    peer.write_all(b"{").unwrap();
+    let until = Instant::now() + Duration::from_millis(150);
+    let timeout = service.next_reply(until).unwrap_err();
+    assert!(timeout.to_string().contains("did not answer in time"));
+    let limit = service.reader.get_ref().read_timeout().unwrap();
+    assert!(limit.is_some_and(|t| t < Duration::from_secs(1)));
+    drop(peer);
+    let closed = service.next_reply(Instant::now() + ANSWER).unwrap_err();
+    assert!(closed.to_string().contains("closed the connection"));
 }

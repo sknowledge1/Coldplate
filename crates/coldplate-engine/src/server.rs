@@ -1058,6 +1058,7 @@ impl Service {
         }
         let mut earlier = earlier.into_iter();
         while !self.stopping() {
+            self.session.begin_pass();
             let now = Instant::now();
             self.notify.alive(now);
             if let Ok(command) = commands.urgent.try_recv() {
@@ -1243,10 +1244,11 @@ impl Service {
     }
 
     fn local_request(&mut self, request: Request, queued: Instant) {
+        let queued = self.session.request_time(&request, queued);
         let port = self.port.as_mut().map(|port| port as &mut dyn Port);
         let outcome = self
             .session
-            .handle_from(0, request, port, Some(queued), Instant::now());
+            .handle_from(0, request, port, queued, Instant::now());
         self.hub.broadcast(&outcome.broadcast);
     }
 
@@ -2124,11 +2126,11 @@ impl Service {
                     _ => None,
                 };
                 let editing = changes_log(&request);
-                let outcome = self.session.handle_with_port(
+                let outcome = self.session.handle_queued(
                     client,
                     request,
                     &mut self.port,
-                    Some(queued),
+                    queued,
                     Instant::now(),
                 );
                 self.hub.broadcast(&outcome.broadcast);
@@ -2403,7 +2405,7 @@ impl Service {
         }
         if now >= self.next_refresh {
             self.next_refresh = now + REFRESH_INTERVAL;
-            match self.session.refresh(port) {
+            match self.session.refresh_in_pass(port) {
                 Ok(events) => self.hub.broadcast(&events),
                 Err(error) => self.lose_device(&error),
             }

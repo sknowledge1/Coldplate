@@ -154,18 +154,17 @@ pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) {
             let _ = slint::spawn_local(export_page(controller.clone(), true));
         }
     });
-    pages.on_import_page({
+    let start_import = |replace| {
         let controller = Rc::downgrade(controller);
         move || {
-            let _ = slint::spawn_local(import_page(controller.clone(), true));
+            if let Some(current) = controller.upgrade() {
+                let session = current.borrow().page_import_session();
+                let _ = slint::spawn_local(import_page(controller.clone(), session, replace));
+            }
         }
-    });
-    pages.on_import_elements({
-        let controller = Rc::downgrade(controller);
-        move || {
-            let _ = slint::spawn_local(import_page(controller.clone(), false));
-        }
-    });
+    };
+    pages.on_import_page(start_import(true));
+    pages.on_import_elements(start_import(false));
     pages.on_choose_picture({
         let controller = Rc::downgrade(controller);
         move || {
@@ -203,7 +202,7 @@ async fn export_page(controller: Weak<RefCell<Controller>>, selected_only: bool)
     }
 }
 
-async fn import_page(controller: Weak<RefCell<Controller>>, replace: bool) {
+async fn import_page(controller: Weak<RefCell<Controller>>, session: u64, replace: bool) {
     let chosen = rfd::AsyncFileDialog::new()
         .set_title(if replace {
             tr("Import Page")
@@ -223,7 +222,9 @@ async fn import_page(controller: Weak<RefCell<Controller>>, replace: bool) {
         .map_err(|_| tr("This file is not text."))
         .and_then(|text| {
             controller.upgrade().map_or(Ok(()), |controller| {
-                controller.borrow_mut().import_page_text(&text, replace)
+                controller
+                    .borrow_mut()
+                    .import_page_file(session, &text, replace)
             })
         });
     if let Err(error) = result {
@@ -556,24 +557,22 @@ fn report(controller: &Weak<RefCell<Controller>>, message: &str) {
     }
 }
 
-impl BackupPage {
-    pub(crate) fn review(
-        view: DeviceView,
-        label: String,
-        count: Result<Option<usize>, String>,
-    ) -> Self {
-        let available = matches!(count, Ok(Some(_)));
-        let summary = match count {
-            Ok(None) => tr("Already matches"),
-            Ok(Some(n)) => trf("Changes to review · {0}", &[&n]),
-            Err(message) => message,
-        };
-        Self {
-            view,
-            label: label.into(),
-            summary: summary.into(),
-            available,
-        }
+pub(crate) fn backup_page(
+    view: DeviceView,
+    label: String,
+    count: Result<Option<usize>, String>,
+) -> BackupPage {
+    let available = matches!(count, Ok(Some(_)));
+    let summary = match count {
+        Ok(None) => tr("Already matches"),
+        Ok(Some(n)) => trf("Changes to review · {0}", &[&n]),
+        Err(message) => message,
+    };
+    BackupPage {
+        view,
+        label: label.into(),
+        summary: summary.into(),
+        available,
     }
 }
 

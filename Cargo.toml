@@ -38,3 +38,6 @@ overflow-checks = true
 
 [profile.release.package."*"]
 overflow-checks = false
+
+[profile.dev.package.coldplate-views]
+debug = false

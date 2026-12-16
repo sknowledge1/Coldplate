@@ -2,7 +2,7 @@ use std::path::Path;
 
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Event, Request, hex};
-use coldplate_proto::octo::{AlarmRisk, Setting, Settings, Status, alarms_raised_at_once};
+use coldplate_proto::octo::{AlarmRisk, Setting, Settings};
 
 use super::{Device, Port, Session, WRITTEN_KEPT};
 use crate::effects::{Note, Shown};
@@ -23,14 +23,12 @@ pub(super) fn keep_before(
     names: bool,
     keeping: Keeping<'_>,
 ) -> Result<(), String> {
-    let folder = format!("octo-{:08x}", coldplate_ipc::short_hash(serial.trim()));
-    let kept = match keeping {
-        Keeping::Tried(_) => profiles::keep_unasked(root, &folder, report, names),
-        Keeping::Needed | Keeping::TemporaryAlarm if names => {
-            profiles::keep_names(root, &folder, report)
-        }
-        Keeping::Needed | Keeping::TemporaryAlarm => profiles::keep_found(root, &folder, report),
-    };
+    let folder = root.join(format!(
+        "octo-{:08x}",
+        coldplate_ipc::short_hash(serial.trim())
+    ));
+    let automatic = matches!(keeping, Keeping::Tried(_));
+    let kept = profiles::keep_octo(&folder, report, names, automatic);
     let Err(error) = kept else {
         return Ok(());
     };
@@ -54,11 +52,47 @@ pub(super) fn keep_before(
 
 pub(super) const NOT_FOR_A_DEVICE: &str = "That is not something a device is asked.";
 
+pub(super) enum WriteFailure {
+    Rejected(String),
+    Unconfirmed(String),
+}
+
+impl WriteFailure {
+    pub(super) fn recover(
+        self,
+        session: &mut Session,
+        port: &mut dyn Port,
+        passed: Option<[u8; 32]>,
+        events: &mut Vec<Event>,
+    ) -> String {
+        let Some(device) = session.device.as_mut() else {
+            return tr("No OCTO is connected.");
+        };
+        match self {
+            Self::Rejected(message) => {
+                if let Some(names) = passed {
+                    device.hold_for_change(&mut session.held_saves, names, &session.events);
+                    events.push(Event::OctoSaveHeld { held: true });
+                }
+                message
+            }
+            Self::Unconfirmed(message) => {
+                if passed.is_some() {
+                    device.save_held = true;
+                }
+                let before = (device.settings.clone(), device.names.clone());
+                session.check_failed_transfer(port, before, message, events)
+            }
+        }
+    }
+}
+
 impl Session {
     fn checked_write(
         &mut self,
         port: &mut dyn Port,
         settings: Settings,
+        events: &mut Vec<Event>,
     ) -> Result<Vec<Event>, String> {
         self.remote_settings(Some(&settings), None)?;
         let device = self
@@ -66,7 +100,8 @@ impl Session {
             .as_mut()
             .ok_or_else(|| tr("No OCTO is connected."))?;
         let kept = Self::kept_profile(device, &settings);
-        Self::write_settings(device, port, settings, Keeping::Needed)?;
+        Self::write_settings(device, port, settings, Keeping::Needed)
+            .map_err(|error| error.recover(self, port, None, events))?;
         self.keep_in_profile(kept);
         let device = self
             .device
@@ -104,6 +139,7 @@ impl Session {
         &mut self,
         request: Request,
         port: &mut dyn Port,
+        events: &mut Vec<Event>,
     ) -> Result<Vec<Event>, String> {
         let device = self
             .device
@@ -120,11 +156,11 @@ impl Session {
                         .set(setting, change.value)
                         .map_err(|error| error.to_string())?;
                 }
-                self.checked_write(port, settings)
+                self.checked_write(port, settings, events)
             }
             Request::WriteSettings { report } => {
                 let settings = Self::checked_settings(device, &report)?;
-                self.checked_write(port, settings)
+                self.checked_write(port, settings, events)
             }
             Request::SaveProfile { profile } => {
                 self.remote_settings(None, None)?;
@@ -138,44 +174,48 @@ impl Session {
                     .map_err(|error| trf("Cannot save the profile: {0}", &[&error]))?;
                 Ok(vec![Self::profiles_event(device)])
             }
-            Request::SwitchProfile { profile, .. } => {
-                Self::check_profile(profile)?;
-                if device.settings.get(Setting::ActiveProfile) == i32::from(profile) {
-                    return Ok(Self::settings_events(device));
-                }
-                self.checked_write(port, Self::stored_profile(device, profile)?)
-            }
             _ => Err(NOT_FOR_A_DEVICE.to_string()),
         }
     }
 
-    pub(super) fn look_before_switching(port: &mut dyn Port, names: bool) -> Result<(), String> {
-        port.query().map_err(|error| error.to_string())?;
-        if names && let Err(error) = port.read_names() {
-            eprintln!("reading the names before a profile switch failed: {error}");
-        }
-        Ok(())
-    }
-
-    pub(super) fn load_profile(
-        device: &mut Device,
+    pub(super) fn look_before_switching(
+        &mut self,
         port: &mut dyn Port,
-        profile: u8,
-        keeping: Keeping<'_>,
-    ) -> Result<Vec<Event>, String> {
-        let settings = Self::stored_profile(device, profile)?;
-        Self::write_settings(device, port, settings, keeping)
-    }
-
-    pub(super) fn profile_alarms(
-        device: &Device,
-        profile: u8,
-        status: Option<&Status>,
-    ) -> Vec<AlarmRisk> {
-        Self::stored_profile(device, profile).map_or_else(
-            |_| Vec::new(),
-            |stored| alarms_raised_at_once(&device.settings, &stored, status),
-        )
+        manual: bool,
+        events: &mut Vec<Event>,
+    ) -> Result<(), String> {
+        port.query().map_err(|error| error.to_string())?;
+        let Some(device) = &self.device else {
+            return Err(tr("No OCTO is connected."));
+        };
+        if device.save_at.is_none()
+            && device.held_by_change.is_none()
+            && self.unresolved_profile().is_none()
+        {
+            if !manual {
+                return Ok(());
+            }
+            let names = port.read_names();
+            if names.as_ref().is_ok_and(|names| *names == device.names) {
+                return Ok(());
+            }
+            self.listening
+                .reports
+                .get_or_insert(super::connection::Readback::Status);
+            return Err(match names {
+                Ok(_) => super::octo_changed_message(),
+                Err(error) => error.to_string(),
+            });
+        }
+        let (settings, names) = self
+            .listening
+            .read_pair(port, super::connection::Readback::Status)
+            .map_err(|error| error.to_string())?;
+        if settings == device.settings && names == device.names {
+            return Ok(());
+        }
+        events.extend(self.changed_before_write(settings, names));
+        Err(super::octo_changed_message())
     }
 
     pub(super) fn warn_profile_alarms(&mut self, profile: u8, risks: &[AlarmRisk]) {
@@ -199,6 +239,30 @@ impl Session {
             marked: false,
             shown: Shown::Stays,
         });
+    }
+
+    pub(super) fn switch_settings(
+        &self,
+        device: &Device,
+        profile: u8,
+        restoring: bool,
+    ) -> Result<Option<Settings>, String> {
+        if !restoring
+            && self
+                .unresolved_profile()
+                .is_none_or(|notice| notice.profile != profile)
+            && device.settings.get(Setting::ActiveProfile) == i32::from(profile)
+        {
+            Self::check_profile(profile)?;
+            return Ok(None);
+        }
+        let next = Self::stored_profile(device, profile)?;
+        if restoring {
+            self.check_recovery_sources(&next)?;
+        } else {
+            self.remote_settings(Some(&next), None)?;
+        }
+        Ok(Some(next))
     }
 
     pub(super) fn stored_profile(device: &Device, profile: u8) -> Result<Settings, String> {
@@ -237,9 +301,12 @@ impl Session {
         port: &mut dyn Port,
         settings: Settings,
         keeping: Keeping<'_>,
-    ) -> Result<Vec<Event>, String> {
+    ) -> Result<Vec<Event>, WriteFailure> {
+        if device.pending_mismatch() {
+            return Err(WriteFailure::Rejected(super::octo_changed_message()));
+        }
         if device.save_held {
-            return Err(Self::save_held_message());
+            return Err(WriteFailure::Rejected(Self::save_held_message()));
         }
         if settings != device.settings {
             keep_before(
@@ -248,16 +315,22 @@ impl Session {
                 device.settings.as_report(),
                 false,
                 keeping,
-            )?;
+            )
+            .map_err(WriteFailure::Rejected)?;
             if !matches!(keeping, Keeping::TemporaryAlarm) {
-                device.stage_save()?;
+                device.stage_save().map_err(WriteFailure::Rejected)?;
             }
             #[expect(
                 clippy::disallowed_methods,
                 reason = "a settings change the session accepted"
             )]
-            port.write_settings(&settings)
-                .map_err(|error| error.to_string())?;
+            port.write_settings(&settings).map_err(|error| {
+                if error.sent_nothing() {
+                    WriteFailure::Rejected(error.to_string())
+                } else {
+                    WriteFailure::Unconfirmed(error.to_string())
+                }
+            })?;
             device.written.push_back(settings.checksum());
             if device.written.len() > WRITTEN_KEPT {
                 device.written.pop_front();

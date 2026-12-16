@@ -1,30 +1,51 @@
-use coldplate_engine::readings::Source;
+use std::sync::LazyLock;
+
+use coldplate_engine::readings::{Source, SpeedInput};
 use coldplate_ipc::SeenDevice;
 use coldplate_ipc::i18n::tr;
 
-use super::AquaeroSettings;
+use super::{AQUAERO_5_SERIAL, AQUAERO_SERIAL, AquaeroSettings, State};
+
+pub(super) fn selected(followed: Option<&str>) -> &str {
+    followed.unwrap_or(AQUAERO_SERIAL)
+}
+
+pub(super) fn speed(followed: &str, id: &str, rpm: Option<u32>) -> SpeedInput {
+    static SOURCES: LazyLock<[(&str, String); 2]> = LazyLock::new(|| {
+        [AQUAERO_SERIAL, AQUAERO_5_SERIAL]
+            .map(|serial| (serial, Source::aquaero_usb(serial, "aquaero").prefix))
+    });
+    for (serial, prefix) in SOURCES.iter() {
+        if let Some(slot) = id.strip_prefix(prefix) {
+            return SpeedInput::aquaero(serial, slot, rpm, followed == *serial);
+        }
+    }
+    SpeedInput::new(format!("host/{id}"), rpm)
+}
+
+pub(super) fn shared<'a, T>(followed: Option<&str>, first: &'a [T], second: &'a [T]) -> &'a [T] {
+    match selected(followed) {
+        AQUAERO_SERIAL => first,
+        AQUAERO_5_SERIAL => second,
+        _ => &[],
+    }
+}
 
 pub(super) fn mark(devices: &mut [SeenDevice], followed: Option<&str>) {
-    let Some(followed) = followed else {
-        return;
-    };
-    let old = devices.iter().position(|d| d.aquaero.is_some());
-    let new = devices
-        .iter()
-        .position(|d| d.serial == followed && d.aquaero_monitor.is_some());
-    let (Some(old), Some(new)) = (old, new) else {
-        return;
-    };
-    let status = devices[old].aquaero.take();
-    let reading = std::mem::take(&mut devices[new].reading);
-    devices[old].aquaero_source.clear();
-    devices[old].aquaero_monitor = status;
-    devices[old].aquaero_read_only = true;
-    devices[old].reading = reading;
-    let unit = &mut devices[new];
-    unit.aquaero = unit.aquaero_monitor.take();
-    unit.aquaero_read_only = false;
-    unit.aquaero_source = Source::aquaero_usb(&unit.serial, "aquaero").prefix;
+    let followed = selected(followed);
+    for unit in devices {
+        if unit.serial != followed && unit.aquaero.is_some() {
+            unit.aquaero_monitor = unit.aquaero.take();
+            unit.aquaero_source.clear();
+            unit.aquaero_read_only = true;
+            unit.reading = State::Monitor.text();
+        } else if unit.serial == followed && unit.aquaero_monitor.is_some() {
+            unit.aquaero = unit.aquaero_monitor.take();
+            unit.aquaero_source = Source::aquaero_usb(&unit.serial, "aquaero").prefix;
+            unit.aquaero_read_only = false;
+            unit.reading.clear();
+        }
+    }
 }
 
 pub(super) fn refused(followed: Option<&str>, serial: &str, read: bool) -> Option<String> {

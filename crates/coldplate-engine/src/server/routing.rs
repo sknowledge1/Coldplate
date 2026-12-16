@@ -17,6 +17,19 @@ impl Service {
             }
             return false;
         }
+        let mut pump = |serial: &str, query, edit| {
+            let Some(entry) = self.hub.clients.get(&client) else {
+                return Ok(());
+            };
+            self.pump_settings.start(
+                client,
+                serial.to_owned(),
+                query,
+                edit,
+                self.session.before_write(),
+                crate::d5next::Connection::new(&entry.connected, &entry.stream)?,
+            )
+        };
         let settings = match request {
             Request::ReadAquaeroSettings { .. }
             | Request::SetAquaeroMode { .. }
@@ -47,67 +60,51 @@ impl Service {
                     Err(aquaero::State::Off.text())
                 })
             }
-            Request::ReadD5NextSettings { serial, query } => Some(self.pump_settings.start(
-                client,
-                serial.clone(),
-                *query,
-                None,
-                self.session.before_write(),
-            )),
+            Request::ReadD5NextSettings { serial, query } => Some(pump(serial, *query, None)),
             Request::CalibrateD5Next {
                 serial,
                 query,
                 edit,
-            } => Some(self.pump_settings.start(
-                client,
-                serial.clone(),
+            } => Some(pump(
+                serial,
                 *query,
                 Some(coldplate_ipc::d5next::Edit::Calibration(*edit)),
-                self.session.before_write(),
             )),
             Request::SetD5NextAlarmLimit {
                 serial,
                 query,
                 edit,
-            } => Some(self.pump_settings.start(
-                client,
-                serial.clone(),
+            } => Some(pump(
+                serial,
                 *query,
                 Some(coldplate_ipc::d5next::Edit::AlarmLimit(*edit)),
-                self.session.before_write(),
             )),
             Request::SetD5NextFan {
                 serial,
                 query,
                 edit,
-            } => Some(self.pump_settings.start(
-                client,
-                serial.clone(),
+            } => Some(pump(
+                serial,
                 *query,
                 Some(coldplate_ipc::d5next::Edit::Fan(edit.clone())),
-                self.session.before_write(),
             )),
             Request::SetD5NextPump {
                 serial,
                 query,
                 edit,
-            } => Some(self.pump_settings.start(
-                client,
-                serial.clone(),
+            } => Some(pump(
+                serial,
                 *query,
                 Some(coldplate_ipc::d5next::Edit::Pump(edit.clone())),
-                self.session.before_write(),
             )),
             Request::SetD5NextLighting {
                 serial,
                 query,
                 edit,
-            } => Some(self.pump_settings.start(
-                client,
-                serial.clone(),
+            } => Some(pump(
+                serial,
                 *query,
                 Some(coldplate_ipc::d5next::Edit::Lighting(*edit)),
-                self.session.before_write(),
             )),
             Request::Farbwerk360Settings {
                 serial,

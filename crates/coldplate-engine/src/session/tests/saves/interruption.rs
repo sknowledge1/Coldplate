@@ -328,20 +328,22 @@ fn a_question_that_arrives_after_reconnect_still_allows_put_back() {
 }
 
 #[test]
-fn an_accepted_edit_between_restart_reports_survives_a_service_loss() {
+fn an_edit_refused_between_restart_reports_sends_nothing_across_a_service_loss() {
     let mut f = fixture();
     sample_report(&mut f, 1, &before_restart());
     sample_report(&mut f, 2, &later(&before_restart(), 1, None));
     f.session.keep_state();
     sample_report(&mut f, 3, &after_restart());
-    assert_eq!(handle(&mut f, set("fan8.power", 500)).reply, [Event::Done]);
+    let outcome = handle(&mut f, set("fan8.power", 500));
+    assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
+    assert!(f.port.log.is_empty());
     restart(&mut f);
-    assert!(held_in(&f.session.connected(&mut f.port, octo()).unwrap()));
+    assert!(!held_in(&f.session.connected(&mut f.port, octo()).unwrap()));
     for seconds in 3..=5 {
         let live = later(&after_restart(), seconds, Some(f.port.settings.checksum()));
         sample_report(&mut f, u64::from(seconds) + 3, &live);
     }
-    assert!(f.session.device.as_ref().unwrap().save_held);
+    assert!(!f.session.device.as_ref().unwrap().save_held);
     f.session.save_now(&mut f.port).unwrap();
-    assert_eq!(f.port.log, ["write settings"]);
+    assert!(f.port.log.is_empty());
 }

@@ -48,6 +48,11 @@ fn neither_report_is_written_for_a_stale_import_or_a_bad_last_name() {
     f.port.names.set(NameSlot::Flow, "Changed").unwrap();
     let outcome = handle(&mut f, stale);
     assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
+    assert!(
+        outcome
+            .broadcast
+            .contains(&Event::OctoSaveHeld { held: false })
+    );
     assert!(outcome.broadcast.iter().any(
         |e| matches!(e, Event::Names { report } if report == &hex::encode(f.port.names.as_report()))
     ));
@@ -60,6 +65,73 @@ fn neither_report_is_written_for_a_stale_import_or_a_bad_last_name() {
         [Event::Failed { .. }]
     ));
     assert!(f.port.log.is_empty());
+}
+
+#[test]
+fn a_stale_edit_keeps_the_pending_save_for_a_fresh_review() {
+    let original = hex::encode(FakePort::new().settings.as_report());
+    for change in [
+        Change::Import {
+            settings: original.clone(),
+            names: None,
+            lower: true,
+            alarms: Vec::new(),
+        },
+        Change::Restore {
+            settings: original,
+            force: false,
+            alarm_now: false,
+        },
+        Change::Rename {
+            changes: vec![("flow".into(), "Loop".into())],
+        },
+    ] {
+        let mut f = fixture();
+        assert_eq!(handle(&mut f, set("fan8.power", 500)).reply, [Event::Done]);
+        let stale = reviewed(&f, change);
+        let old_retry = reviewed(&f, Change::RetrySave);
+        f.port.names.set(NameSlot::Fan(pump()), "Pump").unwrap();
+        let outcome = handle(&mut f, stale);
+        assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
+        assert!(outcome.broadcast.contains(&Event::Settings {
+            report: hex::encode(f.port.settings.as_report()),
+        }));
+        assert!(outcome.broadcast.contains(&Event::Names {
+            report: hex::encode(f.port.names.as_report()),
+        }));
+        assert_eq!(fan7_mark(&f), Some(true));
+        assert!(
+            outcome
+                .broadcast
+                .contains(&Event::OctoSaveHeld { held: true })
+        );
+        assert!(matches!(
+            handle(&mut f, set("fan8.power", 600)).reply.as_slice(),
+            [Event::Failed { .. }]
+        ));
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+            .unwrap();
+        f.session.save_now(&mut f.port).unwrap();
+        assert!(matches!(
+            handle(&mut f, old_retry).reply.as_slice(),
+            [Event::Failed { .. }]
+        ));
+        assert_eq!(f.port.log, ["write settings"]);
+        let retry = reviewed(&f, Change::RetrySave);
+        let saved = handle(&mut f, retry.clone());
+        assert_eq!(saved.reply, [Event::Done]);
+        assert!(
+            saved
+                .broadcast
+                .contains(&Event::OctoSaveHeld { held: false })
+        );
+        assert!(matches!(
+            handle(&mut f, retry).reply.as_slice(),
+            [Event::Failed { .. }]
+        ));
+        assert_eq!(f.port.log, ["write settings", "save"]);
+    }
 }
 
 #[test]
@@ -289,4 +361,99 @@ fn a_rename_of_an_output_not_taken_for_a_pump_adds_no_mark() {
             .get("12345-00042")
             .is_none_or(|marks| marks.get(&8).is_none())
     );
+}
+
+#[test]
+fn a_failed_transfer_reads_both_reports_only_once_before_the_next_pass() {
+    for failure in 0..5 {
+        let mut f = fixture();
+        let (settings, names) = backup(&f);
+        f.port.fail_writes = failure == 0;
+        f.port.lose_answers = failure == 1;
+        f.port.fail_names = failure == 2;
+        f.port.lose_names_reply = failure == 3;
+        f.port.fail_saves = failure == 4;
+        let request = import(&f, &settings, Some(&names));
+        f.port.looked.clear();
+        let outcome = handle(&mut f, request);
+        assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
+        if f.port.fail_saves {
+            assert_eq!(f.port.looked, ["read names", "read names", "read names"]);
+        } else {
+            assert_eq!(f.port.looked, ["read names", "read names"]);
+        }
+        let writes = f.port.log.clone();
+        let held = failure != 0;
+        assert_eq!(f.session.device.as_ref().unwrap().save_held, held);
+        f.port.looked.clear();
+        f.session.refresh_failures = 2;
+        f.port.fail_reads = true;
+        f.session.refresh_in_pass(&mut f.port).unwrap();
+        assert_eq!(f.session.refresh_failures, 0);
+        f.port.fail_reads = false;
+        assert!(f.port.looked.is_empty(), "{failure}: {:?}", f.port.looked);
+        f.session.begin_pass();
+        f.port.names.set(NameSlot::Flow, "Changed").unwrap();
+        let events = f.session.refresh_in_pass(&mut f.port).unwrap();
+        assert_eq!(f.port.looked, ["read names"]);
+        assert!(events.iter().any(|e| matches!(e, Event::Names { .. })));
+        assert_eq!(f.port.log, writes);
+        assert_eq!(f.session.device.as_ref().unwrap().save_held, held);
+    }
+}
+
+fn refuse_rename(f: &mut Fixture) {
+    f.port.fail_names = true;
+    let outcome = handle(
+        f,
+        Request::SetName {
+            slot: "fan8".into(),
+            name: "Rear".into(),
+        },
+    );
+    assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
+}
+
+#[test]
+fn a_missing_readback_still_needs_a_refresh_even_after_a_complete_one() {
+    let mut f = fixture();
+    refuse_rename(&mut f);
+    f.port.fail_reads = true;
+    refuse_rename(&mut f);
+    assert!(f.session.take_reopen());
+    f.port.fail_reads = false;
+    f.port.looked.clear();
+    f.port.names.set(NameSlot::Flow, "Changed").unwrap();
+    let events = f.session.refresh_in_pass(&mut f.port).unwrap();
+    assert_eq!(f.port.looked, ["read names"]);
+    assert!(events.iter().any(|e| matches!(e, Event::Names { .. })));
+    assert!(f.session.device.as_ref().unwrap().save_held);
+    assert!(f.port.log.is_empty());
+}
+
+#[test]
+fn a_readback_does_not_replace_a_later_refresh_or_another_octos_reads() {
+    let mut f = fixture();
+    let mut other = fixture();
+    refuse_rename(&mut f);
+    other.port.looked.clear();
+    other.session.refresh_in_pass(&mut other.port).unwrap();
+    assert_eq!(other.port.looked, ["read names"]);
+
+    f.session.begin_pass();
+    f.port.looked.clear();
+    f.session.refresh_in_pass(&mut f.port).unwrap();
+    assert_eq!(f.port.looked, ["read names"]);
+
+    refuse_rename(&mut f);
+    connect_again(&mut f);
+    f.port.looked.clear();
+    f.session.refresh_in_pass(&mut f.port).unwrap();
+    assert_eq!(f.port.looked, ["read names"]);
+
+    refuse_rename(&mut f);
+    f.port.looked.clear();
+    f.session.refresh(&mut f.port).unwrap();
+    assert_eq!(f.port.looked, ["read names"]);
+    assert!(f.port.log.is_empty());
 }

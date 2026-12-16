@@ -1,14 +1,17 @@
 import importlib.util
 import json
+import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import acceleration
 import fuzz
 import lab
 import proof
+import vram
 
 
 class Files(unittest.TestCase):
@@ -121,18 +124,18 @@ class Screens(Files):
         rows.append(["label", "Waiting for the Coldplate service.", 2, 1, 2, 4])
         self.assertFalse(visual.ready(rows))
         self.image.save(self.new / "page-light.png")
-        self.assertEqual(len(visual.review(self.base, self.new, self.out, ["page"])), 2)
+        self.assertEqual(len(visual.review(self.base, self.new, self.out, ["page"], backend="cpu")), 2)
         with self.assertRaises(ValueError):
-            visual.review(self.base, self.new, self.base, ["page"])
+            visual.review(self.base, self.new, self.base, ["page"], backend="cpu")
 
     def test_pixels(self):
         import visual
-        self.assertFalse(visual.review(self.base, self.new, self.out, ["page"]))
+        self.assertFalse(visual.review(self.base, self.new, self.out, ["page"], backend="cpu"))
         self.image.putpixel((60, 40), (255, 0, 0))
         self.image.save(self.new / "page-dark.png")
-        self.assertEqual(visual.review(self.base, self.new, self.out, ["page"]), ["page-dark"])
+        self.assertEqual(visual.review(self.base, self.new, self.out, ["page"], backend="cpu"), ["page-dark"])
         self.assertTrue((self.out / "page-dark.png").exists())
-        self.assertEqual(len(visual.review(self.base, self.new, self.out, ["page"], True)), 2)
+        self.assertEqual(len(visual.review(self.base, self.new, self.out, ["page"], True, "cpu")), 2)
 
     def test_controls(self):
         import visual
@@ -144,7 +147,162 @@ class Screens(Files):
         for risk in ("overlap", "outside viewport", "alignment", "missing control", "clipped text"):
             self.assertIn(risk, str(result["issues"]))
         (self.base / "page-light.expect.json").write_text(json.dumps({"scroll_to": ["last"]}))
-        self.assertEqual(visual.review(self.base, self.new, self.out, ["page"]), ["page-light"])
+        self.assertEqual(visual.review(self.base, self.new, self.out, ["page"], backend="cpu"), ["page-light"])
+
+    def test_label_interior_only(self):
+        import visual
+        box = [2, 3, 30, 10]
+        nodes = [["label", "words", *box]]
+        labels = [{"box": box, "text": "words", "measured_width": 27, "measured_height": 9}]
+        source = self.base / "page-dark.png"
+        target = self.new / source.name
+        marked = self.root / "marked.png"
+        self.image.putpixel((3, 4), (255, 0, 0))
+        self.image.save(target)
+        self.assertEqual(visual.compare(source, target, marked, nodes, nodes, labels)["issues"], [])
+        self.image.putpixel((2, 3), (255, 0, 0))
+        self.image.save(target)
+        self.assertEqual(visual.compare(source, target, marked, nodes, nodes, labels)["regions"], [(0, 0, 24, 24)])
+
+    def test_default_tries_gpu_and_preserves_cpu_results(self):
+        import visual
+        with patch.dict(os.environ, COLDPLATE_GPU="1"), patch.object(
+            acceleration, "admission", side_effect=RuntimeError("busy")
+        ) as admission, patch.object(proof, "home", return_value=None):
+            for pages in (["page"], visual.PAGES):
+                self.assertEqual(visual.review(self.base, self.new, self.out, pages),
+                                 visual.review(self.base, self.new, self.out, pages, backend="cpu"))
+            self.assertEqual(admission.call_count, 2)
+
+    def test_rgb_transparency_on_gpu_path(self):
+        import visual
+        first = self.base / "page-dark.png"
+        last = self.new / first.name
+        self.image.save(last, transparency=(5, 0, 0))
+        diff = visual.Diff(acceleration.Session("cpu"))
+        with patch.object(diff, "ready", return_value=True):
+            for before, after in ((first, last), (last, first)):
+                result = visual.compare(before, after, self.root / "marked.png", diff=diff)
+                self.assertEqual(result["regions"], [(0, 0, 24, 24)])
+
+    def test_auto_disabled_and_failed_output(self):
+        import visual
+        self.image.putpixel((60, 40), (255, 0, 0))
+        self.image.save(self.new / "page-dark.png")
+        with patch.dict(os.environ, COLDPLATE_GPU="0"):
+            pending = visual.review(self.base, self.new, self.out, ["page"], backend="auto")
+        self.assertEqual(pending, ["page-dark"])
+        with patch("PIL.Image.Image.save", side_effect=OSError("write failed")):
+            with self.assertRaisesRegex(OSError, "write failed"):
+                visual.review(self.base, self.new, self.out, ["page"], backend="cpu")
+
+    def test_gpu_failure_falls_back(self):
+        import visual
+        session = acceleration.Session("auto")
+        session.card = object()
+        diff = visual.Diff(session)
+        changed = self.image.convert("RGBA")
+        changed.putpixel((89, 59), (255, 255, 255, 0))
+        with patch.object(session, "check", side_effect=RuntimeError("offline")):
+            self.assertEqual(diff.scan(self.image.convert("RGBA"), changed), ([(72, 48, 90, 60)], False))
+        self.assertIsNone(session.card)
+        self.assertEqual((diff.gpu_frames, diff.cpu_frames), (0, 1))
+
+    @unittest.skipUnless(os.getenv("COLDPLATE_TEST_GPU") == "1", "Requires an idle GPU")
+    def test_real_tiles(self):
+        import visual
+        from PIL import Image
+        with acceleration.Session("gpu") as session:
+            diff = visual.Diff(session)
+            for size in [(1, 1), (23, 24), (24, 24), (25, 49), (173, 101), (3, 2)]:
+                a = Image.new("RGBA", size, (0, 0, 0, 0))
+                self.assertEqual(diff.scan(a, a), ([], True))
+                b = a.copy()
+                for point in [(0, 0), (size[0]-1, size[1]-1), (size[0]//2, size[1]//2)]:
+                    for color in [(0, 0, 0, 1), (0, 0, 1, 0), (1, 2, 3, 255)]:
+                        b.putpixel(point, color)
+                        self.assertEqual(diff.scan(a, b), visual.cpu_scan(a, b))
+            self.assertEqual(diff.cpu_frames, 0)
+
+
+class Restores(Files):
+    def setUp(self):
+        super().setUp()
+        self.source = self.root / "artifact"
+        self.target = self.root / "copy"
+        self.source.write_bytes(b"test\x00data")
+        self.source.chmod(0o700)
+
+    def test_stop_and_changed_epoch(self):
+        campaign = self.root / "tools/streams/campaign"
+        campaign.mkdir(parents=True)
+        path = campaign / "state.json"
+        path.write_text(json.dumps({"status": "running", "epoch": 1}))
+        session = acceleration.Session("auto")
+        session.home = self.root / "tests"
+        with patch.dict(os.environ, COLDPLATE_GPU="1"), patch.object(acceleration.time, "monotonic", return_value=1):
+            session.last = 1
+            session.check()
+            stop = campaign / "STOP"
+            stop.touch()
+            with self.assertRaisesRegex(RuntimeError, "stopped"):
+                session.check()
+            stop.unlink()
+            path.write_text(json.dumps({"status": "running", "epoch": 200}))
+            with self.assertRaisesRegex(RuntimeError, "changed"):
+                session.check()
+
+    def test_disabled_and_existing(self):
+        with patch.dict(os.environ, COLDPLATE_GPU="0"):
+            with acceleration.Session("auto") as session:
+                snapshot = vram.Snapshot(session, self.source)
+                self.assertEqual(snapshot.restore(self.target), "disk")
+                self.assertEqual(self.source.read_bytes(), self.target.read_bytes())
+                self.assertEqual(self.target.stat().st_mode & 0o777, 0o700)
+                self.target.write_bytes(b"keep")
+                with self.assertRaises(FileExistsError):
+                    snapshot.restore(self.target)
+                self.assertEqual(self.target.read_bytes(), b"keep")
+            with self.assertRaisesRegex(RuntimeError, "GPU disabled"), acceleration.Session("gpu"):
+                self.fail("GPU should not start")
+
+    def test_stale_source_and_wrong_digest(self):
+        with acceleration.Session("cpu") as session:
+            snapshot = vram.Snapshot(session, self.source)
+            snapshot.digest = "bad"
+            with self.assertRaisesRegex(RuntimeError, "SHA-256"):
+                snapshot.restore(self.target)
+            self.source.write_bytes(b"new")
+            with self.assertRaisesRegex(RuntimeError, "changed"):
+                snapshot.restore(self.target)
+            self.assertEqual(list(self.root.iterdir()), [self.source])
+
+    def test_damaged_device_buffer(self):
+        session = acceleration.Session("auto")
+        snapshot = vram.Snapshot(session, self.source)
+        session.card = object()
+        with patch.object(snapshot, "write_gpu", side_effect=lambda f: f.write(bytes(snapshot.size))):
+            self.assertEqual(snapshot.restore(self.target), "disk")
+        self.assertIn("SHA-256", session.reason)
+        self.assertEqual(self.target.read_bytes(), self.source.read_bytes())
+
+    def test_bounded_and_no_links(self):
+        with acceleration.Session("cpu") as session:
+            self.target.symlink_to(self.source)
+            with self.assertRaises(OSError):
+                vram.Snapshot(session, self.target)
+            with patch.object(vram, "LIMIT", 4), self.assertRaises(ValueError):
+                vram.Snapshot(session, self.source)
+
+    @unittest.skipUnless(os.getenv("COLDPLATE_TEST_GPU") == "1", "Requires an idle GPU")
+    def test_real_restore_after_source_removed(self):
+        data = self.source.read_bytes()
+        with acceleration.Session("gpu") as session, patch.object(vram, "CHUNK", 4):
+            snapshot = vram.Snapshot(session, self.source)
+            self.source.unlink()
+            for target in [self.target, self.root / "second"]:
+                self.assertEqual(snapshot.restore(target), "VRAM")
+                self.assertEqual(target.read_bytes(), data)
 
 
 if __name__ == "__main__":

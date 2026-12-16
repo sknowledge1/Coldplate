@@ -942,6 +942,7 @@ dependencies = [
  "libloading 0.9.1",
  "png",
  "resvg 0.50.0",
+ "rustix 1.1.6",
  "rustls",
  "serde",
  "serde_json",
@@ -989,6 +990,7 @@ dependencies = [
  "coldplate-engine",
  "coldplate-ipc",
  "coldplate-proto",
+ "coldplate-views",
  "i-slint-backend-winit",
  "i-slint-core",
  "libc",
@@ -1001,12 +1003,19 @@ dependencies = [
  "serde",
  "serde_json",
  "slint",
- "slint-build",
  "smithay-clipboard",
  "ureq",
  "wayland-client",
  "wayland-protocols",
  "zbus",
+]
+
+[[package]]
+name = "coldplate-views"
+version = "0.6.0"
+dependencies = [
+ "slint",
+ "slint-build",
 ]
 
 [[package]]

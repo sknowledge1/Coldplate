@@ -31,6 +31,7 @@ coldplate-collect = { workspace = true, features = ["desktop"] }
 coldplate-engine.workspace = true
 coldplate-ipc.workspace = true
 coldplate-proto.workspace = true
+coldplate-views = { path = "../coldplate-views" }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 clap = { version = "4.6", features = ["derive"] }
 i-slint-backend-winit = { version = "=1.18.1", default-features = false }
@@ -59,6 +60,3 @@ libc = "0.2"
 wayland-client = { version = "0.31", features = ["system"] }
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 zbus = "5"
-
-[build-dependencies]
-slint-build = "=1.18.1"

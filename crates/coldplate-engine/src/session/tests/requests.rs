@@ -362,3 +362,95 @@ fn a_whole_settings_write_drops_a_waiting_device_profile_and_a_change_keeps_it()
         assert_eq!(fan8_power(&f.port), if switched { 700 } else { 500 });
     }
 }
+
+#[test]
+fn a_failed_automatic_pump_mark_warns_and_retries_on_reconnect() {
+    let mut f = fixture();
+    let fan = Fan::from_number(8).unwrap();
+    let slot = NameSlot::Fan(fan);
+    f.port.names.set(slot, "Loop pump").unwrap();
+    fs::create_dir_all(&f.config_path).unwrap();
+    let events = connect_again(&mut f);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::PumpMarks { marks } if marks[7].is_none()))
+    );
+    assert_eq!(
+        f.session
+            .reaching_pumps(f.session.device.as_ref().unwrap(), &[fan]),
+        [(fan, fan)]
+    );
+    let rename = Request::SetName {
+        slot: "fan8".into(),
+        name: "Loop".into(),
+    };
+    assert!(matches!(
+        handle(&mut f, rename.clone()).reply.as_slice(),
+        [Event::Failed { .. }]
+    ));
+    assert_eq!(f.port.names.get(slot), "Loop pump");
+    assert!(f.port.log.is_empty());
+    let warning = |s: &str| {
+        s.contains("Warning")
+            && s.contains("output 8")
+            && s.contains("…042")
+            && !s.contains("12345-00042")
+            && s.contains("name")
+    };
+    assert!(
+        f.done
+            .borrow()
+            .iter()
+            .any(|s| s.contains("stays") && warning(s)),
+        "{:?}",
+        f.done.borrow()
+    );
+    assert!(
+        copies::logged(&f)
+            .lines()
+            .any(|s| warning(s) && s.contains("engine.toml"))
+    );
+
+    fs::remove_dir(&f.config_path).unwrap();
+    f.done.borrow_mut().clear();
+    connect_again(&mut f);
+    assert_eq!(f.session.pump_mark_list()[7], Some(true));
+    assert_eq!(handle(&mut f, rename).reply, [Event::Done]);
+    f.session = Session::new(
+        Config::load(&f.config_path).unwrap(),
+        Some(f.config_path.clone()),
+        f.session.folders.clone(),
+        f.session.hardware.clone(),
+        Box::new(FakeDoer {
+            done: Rc::clone(&f.done),
+        }),
+    );
+    f.session.connected(&mut f.port, octo()).unwrap();
+    assert_eq!(f.port.names.get(slot), "Loop");
+    assert_eq!(f.session.pump_mark_list()[7], Some(true));
+    assert!(!f.done.borrow().iter().any(|s| warning(s)));
+}
+
+#[test]
+fn one_warning_lists_only_the_automatic_pump_marks_that_failed() {
+    let mut f = fixture();
+    f.session
+        .config
+        .pump_marks
+        .entry(octo().serial)
+        .or_default()
+        .insert(7, false);
+    for number in [2, 7, 8] {
+        let slot = NameSlot::Fan(Fan::from_number(number).unwrap());
+        f.port.names.set(slot, "Pump").unwrap();
+    }
+    fs::create_dir_all(&f.config_path).unwrap();
+    connect_again(&mut f);
+    let done = f.done.borrow();
+    let notes: Vec<_> = done.iter().filter(|s| s.contains("Warning")).collect();
+    assert_eq!(notes.len(), 1, "{done:?}");
+    assert!(notes[0].contains("outputs 2, 8"), "{notes:?}");
+    assert_eq!(f.session.pump_mark_list()[6], Some(false));
+    assert!(f.port.log.is_empty());
+}

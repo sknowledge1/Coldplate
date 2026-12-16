@@ -119,3 +119,43 @@ fn screen_area_maps_an_edge_in_reverse_and_never_writes_settings() {
     assert_eq!(f.port.screen.len(), 20);
     assert!(f.port.log.is_empty());
 }
+
+#[test]
+fn stopping_screen_sharing_during_readback_still_checks_the_connection() {
+    for client in [0, 7] {
+        let mut f = fixture();
+        listening(&mut f, &[(1, Effect::Ambient)]);
+        handle(&mut f, Request::ShareScreen { on: true });
+        let now = Instant::now() + Duration::from_secs(2);
+        f.session.screen.frame(240, 80, &vec![255; 240 * 80 * 3]);
+        f.session.send_screen(&mut f.port, now);
+        assert_eq!(f.port.screen.len(), 1);
+        f.session.listening.reports = Some(super::super::connection::Readback::Status);
+        let mut share = |on, queued| {
+            let request = Request::ShareScreen { on };
+            let at = f.session.request_time(&request, queued);
+            f.session
+                .handle_from(client, request, Some(&mut f.port), at, Instant::now())
+        };
+        assert!(matches!(
+            &share(true, Instant::now()).reply[..],
+            [Event::Failed { .. }]
+        ));
+        assert!(matches!(
+            &share(false, Instant::now() - Duration::from_secs(60)).reply[..],
+            [Event::Failed { .. }]
+        ));
+        let stopped = share(false, Instant::now());
+        assert_eq!(stopped.reply, [Event::Done]);
+        assert!(
+            stopped
+                .broadcast
+                .iter()
+                .any(|event| matches!(event, Event::ScreenLighting { sharing: false, .. }))
+        );
+        assert!(f.session.screen_due().is_none());
+        f.session
+            .send_screen(&mut f.port, now + Duration::from_secs(1));
+        assert_eq!(f.port.screen.len(), 1);
+    }
+}

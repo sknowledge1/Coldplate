@@ -70,6 +70,9 @@ Check the affected paths and report which ones changed.
 - No comments, except `// i18n:` notes for translators and `// SAFETY:`
   notes. Command help is written as clap attributes.
   `tools/lint-comments.py` refuses the rest.
+- Test only what a person would do with Coldplate. Follow
+  [what blocks a merge](CONTRIBUTING.md#what-blocks-a-merge). When a
+  recheck finds more, fix only what Fable 5.2 says a user is likely to see.
 - Follow the test rules in CONTRIBUTING.md. Fuzz targets in `fuzz/` may check
   that a parser, and what runs unasked on what it read, never panics. They
   run by hand with nightly, not in CI.
@@ -80,9 +83,9 @@ Check the affected paths and report which ones changed.
   device, undo and restart where applicable. Compare [demo snapshots](tools/verify/README.md)
   in both themes. Inspect changed regions, new pages and full releases.
   Without a baseline, inspect each affected page. Isolate input from hardware.
-- Reproduce faults before fixing where possible. Replay after. Record
-  unrelated faults privately. Distinguish simulation, package and hardware
-  results and gaps.
+- Reproduce faults before fixing where possible. Replay after.
+  Privately record unrelated faults that users would meet. Distinguish
+  simulation, package and hardware results and gaps.
 - Cargo runs in the dev container: `tools/dev cargo …`.
 - Use the checks in CONTRIBUTING.md. Integrate any needed base changes
   before final checks. Give one contributor the shared files in a batch.

@@ -205,6 +205,178 @@ fn a_software_sensor_rename_with_changed_settings_saves_nothing() {
         .set(Setting::PowerPreset(Fan::from_number(8).unwrap()), 900)
         .unwrap();
     f.port.log.clear();
-    feed(&mut f, 1, "hwmon/cpu/temp1");
+    let failed = feed(&mut f, 1, "hwmon/cpu/temp1");
+    assert!(matches!(failed.reply.as_slice(), [Event::Failed { .. }]));
     assert_eq!(saves(&f), 0, "{:?}", f.port.log);
+    assert!(f.session.device.as_ref().unwrap().save_held);
+    assert_source(&f, None);
+}
+
+fn assert_source(f: &Fixture, source: Option<&str>) {
+    assert_eq!(f.session.config.software_sensors[0].as_deref(), source);
+    let stored = Config::load_or_default(&f.config_path).unwrap();
+    assert_eq!(stored.software_sensors[0].as_deref(), source);
+}
+
+#[test]
+fn a_failed_software_sensor_rename_keeps_the_previous_feed_through_retry() {
+    let mut f = fixture();
+    assert_eq!(feed(&mut f, 1, "hwmon/cpu/temp1").reply, [Event::Done]);
+    f.port.log.clear();
+    f.port.fail_saves = true;
+    let failed = feed(&mut f, 1, "cpu/load");
+    assert!(matches!(failed.reply.as_slice(), [Event::Failed { .. }]));
+    assert!(f.session.device.as_ref().unwrap().save_held);
+    assert_source(&f, Some("hwmon/cpu/temp1"));
+    assert!(
+        failed
+            .broadcast
+            .contains(&Event::OctoSaveHeld { held: true })
+    );
+    assert!(
+        failed
+            .broadcast
+            .iter()
+            .any(|event| matches!(event, Event::Names { .. }))
+    );
+    assert!(
+        !failed
+            .broadcast
+            .iter()
+            .any(|event| matches!(event, Event::SoftwareSensors { .. }))
+    );
+    f.session
+        .sample(
+            1,
+            Some(&status_report()),
+            vec![Some(4550), None, Some(1200), None],
+            Some(&mut f.port),
+        )
+        .unwrap();
+    assert_eq!(
+        f.port.sent.last().unwrap()[0],
+        Some(SoftwareSensorValue::Temperature(Temperature(4550)))
+    );
+    f.port.fail_saves = false;
+    let retry = reviewed(&f, Change::RetrySave);
+    assert_eq!(handle(&mut f, retry).reply, [Event::Done]);
+    switch_to(&mut f, 2);
+    assert_source(&f, Some("hwmon/cpu/temp1"));
+    f.port.log.clear();
+    assert_eq!(feed(&mut f, 1, "cpu/load").reply, [Event::Done]);
+    assert_source(&f, Some("cpu/load"));
+    assert!(f.port.log.is_empty());
+}
+
+#[test]
+fn a_refused_or_unconfirmed_software_sensor_name_does_not_start_a_feed() {
+    for lost in [false, true] {
+        let mut f = fixture();
+        f.port.fail_names = !lost;
+        f.port.lose_names_reply = lost;
+        let outcome = feed(&mut f, 1, "hwmon/cpu/temp1");
+        assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
+        assert_eq!(f.session.device.as_ref().unwrap().save_held, lost);
+        assert_source(&f, None);
+        assert_eq!(saves(&f), 0);
+    }
+}
+
+#[test]
+fn a_software_sensor_with_nowhere_to_save_its_source_leaves_the_octo_alone() {
+    let mut f = fixture();
+    std::fs::create_dir_all(&f.config_path).unwrap();
+    let before = f.port.names.clone();
+    let outcome = feed(&mut f, 1, "hwmon/cpu/temp1");
+    assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
+    assert_eq!(f.port.names, before);
+    assert!(f.port.log.is_empty());
+    assert!(f.session.config.software_sensors[0].is_none());
+}
+
+#[test]
+fn a_pump_can_leave_a_remote_feed_but_cannot_take_it_back() {
+    let mut f = fixture();
+    assert_eq!(
+        handle(
+            &mut f,
+            Request::SetName {
+                slot: "fan7".into(),
+                name: "Pump".into()
+            }
+        )
+        .reply,
+        [Event::Done]
+    );
+    f.session.config.software_sensors[0] = Some("remote/room".into());
+    f.port.settings.set_mode(pump(), FanMode::Curve).unwrap();
+    f.port
+        .settings
+        .set(Setting::Source(pump()), SOFTWARE_SOURCE_FIRST)
+        .unwrap();
+    f.session.device.as_mut().unwrap().settings = f.port.settings.clone();
+    assert!(f.session.remote_settings(None, None).is_err());
+    let outcome = feed(&mut f, 1, "hwmon/cpu/temp1");
+    assert_eq!(outcome.reply, [Event::Done]);
+    assert_source(&f, Some("hwmon/cpu/temp1"));
+    assert_eq!(f.port.names.get("soft1".parse().unwrap()), "cpu Tctl");
+
+    f.session.host_sensors.push(HostSensorInfo {
+        id: "remote/room".into(),
+        name: "Room".into(),
+        unit: Unit::Celsius,
+        folder: Vec::new(),
+    });
+    f.port.log.clear();
+    let refused = feed(&mut f, 1, "remote/room");
+    assert!(matches!(refused.reply.as_slice(), [Event::Failed { .. }]));
+    assert!(f.port.log.is_empty());
+    assert_source(&f, Some("hwmon/cpu/temp1"));
+}
+
+#[test]
+fn clearing_a_sensor_during_a_held_save_survives_the_retry() {
+    let mut f = fixture();
+    assert_eq!(feed(&mut f, 1, "hwmon/cpu/temp1").reply, [Event::Done]);
+    f.port.fail_saves = true;
+    assert!(matches!(
+        feed(&mut f, 1, "cpu/load").reply.as_slice(),
+        [Event::Failed { .. }]
+    ));
+    f.port.fail_saves = false;
+    f.port.log.clear();
+    let clear = Request::SetSoftwareSensor {
+        sensor: 1,
+        source: None,
+    };
+    assert_eq!(handle(&mut f, clear).reply, [Event::Done]);
+    assert!(f.port.log.is_empty());
+    assert_source(&f, None);
+    let retry = reviewed(&f, Change::RetrySave);
+    assert_eq!(handle(&mut f, retry).reply, [Event::Done]);
+    assert_source(&f, None);
+}
+
+#[test]
+fn a_source_from_an_old_connection_cannot_rename_or_feed_the_next_octo() {
+    let mut f = fixture();
+    from_client(&mut f, 1, Request::Subscribe);
+    let source = Request::SetSoftwareSensor {
+        sensor: 1,
+        source: Some("hwmon/cpu/temp1".into()),
+    };
+    let next = DeviceInfo {
+        serial: "12345-00099".into(),
+        ..octo()
+    };
+    f.session.connected(&mut f.port, next).unwrap();
+    f.port.log.clear();
+    assert!(matches!(
+        from_client(&mut f, 1, source.clone()).as_slice(),
+        [Event::Failed { .. }]
+    ));
+    assert!(f.port.log.is_empty());
+    assert_source(&f, None);
+    assert_eq!(from_client(&mut f, 2, source), [Event::Done]);
+    assert_source(&f, Some("hwmon/cpu/temp1"));
 }

@@ -85,8 +85,8 @@ A socket opened offline can wait for its first OCTO. Each open and
 disconnect changes the connection number, even with the same serial.
 To accept a new target, send `use-octo` with the `connection` from the
 `device` event and the exact serial, or a null serial while offline.
-A mismatch blocks OCTO edits on that socket until a match or a new
-socket. Other controllers and subscriptions stay available.
+A mismatch blocks edits and switching away from an open OCTO until a
+match or a new socket. Offline choices and subscriptions stay available.
 
 ## Writes to the device
 
@@ -101,7 +101,28 @@ its end stamp. Wait until 210 ms after a marked stamp. For unmarked
 stamps under 6.2 s old, wait 210 ms from acquiring the gate.
 
 Skip holders stuck for 6 s. If all stick, no gate opens within 7 s or
-the clock fails, send nothing. Skip those refreshes when counting failures.
+the clock fails, send nothing. Keep the OCTO connected.
+Count real refresh failures through the next status check. A complete
+read resets the count. The third failure in a row loses the device.
+Ignore a busy clock when counting failures. A failed read of either
+report, even the first refresh read, blocks edits and switches until
+both reports can be checked. The demo follows the same rule.
+A changed start count or unexpected checksum pauses periodic reads.
+A read can also find new settings before the checksum changes.
+Check both reports when the status settles, even at the old checksum.
+After either report changes, refuse edits, profile saves and switches
+queued before the check. Ask for a fresh request. After an external change, treat
+an older checksum as a new change. A normal status alone cannot finish
+a refused check or undo a confirmed restart.
+Screen sharing can still be stopped.
+Pause OCTO software sensor packets until both reports are known,
+including when a lost reply requires reopening the device.
+After about 15 seconds without a reading the device uses its fallback.
+Overrides persist. Keep the values in the current status, except that
+a missing linked input still returns its offset to zero or scale to one.
+Keep the last feed in the switch preview during the pause. Show the
+last checked fallback power when holding temperatures pause. Check remote
+readings for age and safety against the new settings after the reads.
 
 After retaking a gate, an aquaero edit rechecks the controller, editing
 role, source and client. Cancellation or another pause prevents transfer.
@@ -137,21 +158,22 @@ clock's gates are separate and wait.
 | Lock | Holder | Effect |
 |---|---|---|
 | Write lock (`flock`) | Each writing handle, for its whole change | A second writer is refused. |
-| Shared reservation (open file description lock on byte 0) | Each service handle on a device `coldplatectl` can write: monitoring, a QUADRO feed, settings and names reads, write jobs | A direct write is refused and names the service. The service's own writer shares it. |
+| Shared reservation (open file description lock on byte 0) | Service input readers, the QUADRO feed, settings and names reads and write jobs | A direct write is refused. The service's own writer shares the reservation. |
 | Exclusive reservation, same byte | A direct `coldplatectl` write, before it reads pump marks or settings, until its last check | The service neither monitors, reads nor writes that device. It retries at its next look, every 5 s. |
 
 Reading in `coldplatectl` takes neither lock. The OCTO listener takes
 none either. Its port reserves before it reads settings.
 `override` and `feed` take the OCTO's write lock and reservation before
-claiming bulk. A QUADRO feed keeps its monitor's handle. Feature status
-workers and the ampinel and farbwerk USB readers take no reservation.
-`coldplatectl` writes none of those devices.
+claiming bulk. A QUADRO feed keeps its monitor's handle.
+The service's AMPINEL and farbwerk USB input readers share the
+reservation too. Direct reads and feature status workers take none.
 The LEAKSHIELD feed in `coldplatectl` takes no reservation. Its interface
 claim excludes the service's feed.
 
 A direct write that is stopped or hangs keeps its reservation. Until it
 ends, that device has no monitoring, settings reads or QUADRO feed. The
-window names the direct write as the device's problem.
+window reports the exclusive lock. A lock alone cannot identify the
+program that holds it.
 
 Host, Flatpak and AppImage share the device file in devtmpfs, so they
 see each other's locks. A direct write refuses a device file elsewhere,
@@ -180,40 +202,74 @@ versions take no reservation.
   Ask again for lower output or immediate signal risks.
   Count a curve without minimum hold as zero at startup.
 - `apply-octo` compares the reviewed device and both fresh reports.
-  A stale review fails. Write changed settings first, then merge changed names
+  A stale review fails. If either report changed on the OCTO, show both
+  reports and hold any pending save for **Retry Save**.
+  Write changed settings first, then merge changed names
   once, preserving slot 25 and unknown bytes. Read back each write.
   Reread uncertain transfers. **Retry Save** saves the reviewed reports
   and cancels a waiting profile for this OCTO. Recheck USB identity at each save.
 - Before changing settings or names, sync the OCTO identity, start count
   and uptime per serial. Temporary alarms have separate recovery.
   After interruption, require review even if the save arrived.
-  A second instance cannot take over. Clear the record on save,
-  confirmed device restart or cancellation of a parked save.
+  A second instance cannot take over. Clear the record on save
+  or confirmed device restart. For a change found before the save,
+  keep fingerprints of the settings found and the names written.
+  On service restart, matching settings allow profile recovery.
+  Changed names keep the save on hold.
 - [Before each OCTO write](../crates/coldplate-engine/src/session/writes.rs)
-  of settings or names, the service keeps its view of the old report under
-  `before-write`, as the CLI does. This holds from protocol 62. That view can be about 5 s
-  old, or older while a save is owed. A copy equal to the newest kept one
-  is not written again. An automatic write also skips one equal to any kept
-  copy. A copy never moves or replaces a file. Only names that are
-  Coldplate time stamps count as copies, for the newest and for the limit
-  of 20. A failed copy refuses a requested write,
-  including a device profile chosen in the window. Automatic writes and
+  of settings or names, the service copies the old report under
+  `before-write` (since protocol 62). Its view can be 5 s old,
+  or older during a pending save. The file name ends in
+  `-requested.bin` or `-automatic.bin`. Each group keeps 20 time-stamped
+  copies per report. Direct and earlier files stay in place.
+  Requested writes skip a match with the newest requested copy.
+  Automatic writes skip matches in all three groups.
+  Eight occupied file names prevent a copy.
+  A failed copy blocks requested writes, including a device profile
+  chosen in the window. Automatic writes and
   global profiles, from the window, tray, hotkeys or `coldplatectl profile`,
   go ahead and log it. Nothing writes a names copy back yet.
 - [Save](../crates/coldplate-engine/src/session/saves.rs) 3.8 seconds after
   the last settings edit, sooner on sleep or stop. Wait while a restart or
   other settings are still being confirmed. Read both reports first.
-  If either differs from what was written, hold the save and log why.
-  An OCTO restart clears both timed and held saves.
-  For changed reports, keep the profile question and fingerprints of the
-  settings found and names written. Matching settings allow putting the
-  profile back. Different names keep the save on hold.
-  A failed transfer triggers a reread and blocks putting the profile back.
-  Keeping the settings leaves **Retry Save**. Log a parked save dropped on
-  reconnect or a save skipped at sleep or stop during a suspected restart.
-  The 5-second refresh waits for pending saves. A rename saves pending
-  settings too, after checking both reports. Only settings have a status
-  checksum. Warn after five seconds without a match. Do not retry.
+  If the clock refuses a read or the save, wait another 3.8 seconds.
+  At sleep, log the refusal and leave the save due for when the computer
+  wakes. At a stop, report the failure. If the save may have reached the
+  OCTO, hold it for **Retry Save** even after a reconnect.
+  Before the deadline, refuse unrelated edits if either report differs
+  from the pending write. Save only if both match at the deadline.
+  Check both reports before answering a profile question or switching
+  profiles with a save due. A stale switch or import leaves a matching
+  save due. Bind the answer to the serial, settings and names in memory.
+  If either report changes, the old answer expires. Keep the mismatch
+  in service state. Automatic profile changes wait for a verified match
+  or a user decision, even after another restart.
+  At sleep or stop, recheck both even after an interrupted import.
+  Hold a mismatch for review. After reconnect, recognise a late
+  checksum from a pending write only if both reports still match.
+  Use the verified reports for the window and the next edit. A successful
+  save clears the recovery question if the active profile matches again.
+  A restart drops pending saves and holds. Compare the live settings
+  with the active profile even if the checksum has yet to change.
+  Automatic and requested recovery check remote sources and alarms on the
+  profile to write. Unsafe live settings or other profiles cannot block a
+  safe recovery. A refused source keeps the question and hold.
+  Hold a pending save as soon as a read finds different names.
+  Recovery can put the profile back without saving the new names.
+  Require the same serial and both held reports, even after reconnect.
+  A second change while the question is open cancels that permission.
+  Review both reports before choosing **Retry Save**.
+  After an unconfirmed edit or profile write, reread both reports.
+  If either changed or cannot be read, hold the save and block
+  further writes until review. A refused profile restore leaves
+  a detected mismatch on hold.
+  Keeping the settings leaves **Retry Save**. A parked save dropped at a
+  reconnect is logged, and so is a save skipped at sleep or stop while a
+  restart is unconfirmed.
+  The 5-second refresh waits while a save is owed. Names trigger a save at
+  the next control interval, including pending settings. With a save owed,
+  the settings are read first, and a change holds both. Only settings have
+  a status checksum. A missing match after five seconds warns without retry.
 
 ### Other controllers
 
@@ -255,7 +311,9 @@ for a restart or unexpected settings. Discard older expected checksums
 when a write appears. Status can lag behind a write.
 
 1. Reopen after a USB reset. Read settings and names together before
-   advancing the watch. Resend overrides and software values.
+   advancing the watch. Finish a confirmed restart check even if the
+   uptime has caught up. An unfinished comparison is lost if the service
+   exits before reading both reports. Resend overrides and software values.
    Resume a pending save only if both reports still match.
 2. Compare with the stored active profile. Keep differing settings in
    `found/` first. A failed copy logs a warning. Flag pumps that could run lower.
@@ -274,13 +332,20 @@ owed save. On wake check the whole profile, including RGBpx.
 **Forget** temporarily disables one enabled alarm raised earlier and
 currently clear. Record the serial, alarm and expected settings synchronously
 before switching it off. Hold saves. Recheck when cleared, after five
-seconds, before another write, on sleep, stop or reconnect.
+seconds, before another write, on sleep, stop or reconnect. At sleep
+or stop, retry both reads after an interrupted refresh. If a possible
+restart prevents restoration, keep the alarm for review and warn.
 
 Record the attempt before re-enabling. Require matching settings and check
-a lost reply by reading again. Never repeat an uncertain attempt automatically.
-Continue sensor feeds. Block settings, names, profiles and saves until a
-read confirms recovery or the user decides in the window or `coldplatectl alarm-recovery`.
-Sync the cleared record before releasing a matching save.
+a lost reply by reading settings and names. Pause feeds until both
+are verified. Never repeat an uncertain attempt automatically.
+Block settings, names, profiles and saves during recovery. Keep the
+open OCTO until alarm recovery and pending saves finish. On reconnect
+or refresh, require two matching reads of settings and names with the
+alarm enabled. The user can decide in the window or `coldplatectl alarm-recovery`.
+Once both reads agree, resume sensor feeds. Keep saves blocked until
+the cleared record reaches disk. If the alarm change was never sent,
+clear the record and resume the earlier save on a match.
 
 Only a missing state file means first start. Damage or lost access holds
 writes, saves and automatic profile loads. `coldplatectl state-recovery`
@@ -301,17 +366,21 @@ readings. Unplugging removes them. For requested reports, one worker per
 interface reads at most once per second and discards late results.
 
 Each [aquaero listener](../crates/coldplate-engine/src/aquaero.rs) checks
-the serial, port and status interface before and after opening. Each retries
+serial, port and status interface before and after opening. Listeners retry
 independently. `host/aquaero-usb/<id>/` follows one serial. Edits and
-`host/aquaero/` follow the serial in `[service] aquaero`. Without one, the
-service follows the lowest reachable serial. It stamps that serial once every
-listed unit has reported and none lacks its status interface. The list must
-also hold for 30 s. The event log notes the stamp. An ambiguous choice blocks both. Both IDs share the speed scale for each fan or aquabus pump.
+`host/aquaero/` follow `[service] aquaero` or the lowest reachable serial.
+Ambiguity blocks both. The service saves and logs the default once the list
+holds for 30 s and every listed unit has a status interface and has reported.
+
+The service and demo copy the selected unit’s sample into the shared
+columns before all serial-specific columns. Both IDs share a speed scale
+for each fan or aquabus pump.
+
 A fresh report gives the selected unit’s `aquaero` status and
-`aquaero-source` prefix. Others use `aquaero-monitor` and give older
-windows an update hint in `reading`. On those units `aquaero-read-only`
-allows settings reads. The service keeps no edit review for them.
-A change of role invalidates pending reads and reviews on both units.
+`aquaero-source` prefix. Others use `aquaero-monitor`, with an update
+hint for older windows in `reading`. For these, `aquaero-read-only`
+allows settings reads without retaining edit reviews. Switching invalidates
+pending reads and reviews on both units.
 
 | aquaero choice | Service response |
 |---|---|

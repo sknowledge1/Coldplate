@@ -457,7 +457,6 @@ impl Followed {
         values: &mut Vec<Option<i64>>,
         speeds: &mut Vec<SpeedInput>,
     ) {
-        let start = values.len();
         let latest = lock(&self.latest);
         let report = latest.as_ref().filter(|r| r.fresh());
         let at = report.map(|r| r.at);
@@ -480,9 +479,6 @@ impl Followed {
                     shared,
                 ));
             }
-        }
-        if shared {
-            values.extend_from_within(start..);
         }
     }
 }
@@ -651,14 +647,16 @@ impl Watch {
             .is_some_and(|serial| self.settings.busy(serial))
     }
 
-    pub(crate) fn sensors(&self) -> impl Iterator<Item = HostSensorInfo> + '_ {
-        let shared = self
-            .primary
+    fn shared_slots(&self) -> impl Iterator<Item = Slot> + '_ {
+        self.primary
             .as_ref()
             .and_then(|s| self.followed.get(s))
             .into_iter()
-            .flat_map(|f| f.seen.iter().copied().map(info));
-        shared.chain(
+            .flat_map(|f| f.seen.iter().copied())
+    }
+
+    pub(crate) fn sensors(&self) -> impl Iterator<Item = HostSensorInfo> + '_ {
+        self.shared_slots().map(info).chain(
             self.followed
                 .iter()
                 .flat_map(|(serial, f)| usb_sensors(serial, f.seen.iter().copied())),
@@ -666,8 +664,15 @@ impl Watch {
     }
 
     pub(crate) fn sample(&mut self, values: &mut Vec<Option<i64>>, speeds: &mut Vec<SpeedInput>) {
+        let shared = values.len();
+        values.resize(shared + self.shared_slots().count(), None);
         for (serial, reader) in &mut self.followed {
-            reader.sample(self.primary.as_ref() == Some(serial), values, speeds);
+            let start = values.len();
+            let followed = self.primary.as_ref() == Some(serial);
+            reader.sample(followed, values, speeds);
+            if followed {
+                values.copy_within(start.., shared);
+            }
         }
     }
 
@@ -693,6 +698,91 @@ impl Watch {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn feed(watch: &mut Watch, serial: &str, temp: i16, flow: u16, rpm: u16, extra: bool) {
+        let mut bytes = [0; coldplate_proto::aquaero::READINGS_STATUS_LENS[1]];
+        bytes[0] = coldplate_proto::aquaero::STATUS_REPORT_ID;
+        bytes[5..7].copy_from_slice(&coldplate_proto::aquaero::STRUCTURE_VERSION.to_be_bytes());
+        let mut readings = Readings::from_report(&bytes).unwrap();
+        readings.temperatures[0] = Some(temp);
+        readings.flows[0] = Some(flow);
+        readings.fans[0].as_mut().unwrap().rpm = rpm;
+        let reader = watch.followed.get_mut(serial).unwrap();
+        reader.seen.extend([
+            Slot::Temperature(0),
+            Slot::Flow(0),
+            Slot::Fan(0, FanPart::Speed),
+        ]);
+        if extra {
+            reader.seen.insert(Slot::Temperature(1));
+            readings.temperatures[1] = Some(2925);
+        }
+        *lock(&reader.latest) = Some(Report {
+            at: Instant::now(),
+            readings,
+            connection: Arc::default(),
+        });
+    }
+
+    #[test]
+    fn shared_values_follow_the_chosen_aquaero_and_coded_values_stay_with_each_unit() {
+        let lower = unit("10000-00001", "1-1");
+        let higher = unit("20000-00002", "1-2");
+        let low = &lower.serial;
+        let high = &higher.serial;
+        let pair = [higher.clone(), lower.clone()];
+        for extra in [false, true] {
+            let mut watch = Watch::default();
+            watch.look(&pair, &[], true, None);
+            for serial in [low, high, low] {
+                watch.look(&pair, &[], true, Some(serial));
+                feed(&mut watch, low, 2350, 1234, 1100, false);
+                feed(&mut watch, high, 4150, 2176, 1810, extra);
+                let mut values = vec![Some(123)];
+                let mut speeds = Vec::new();
+                watch.sample(&mut values, &mut speeds);
+                assert_eq!(values.remove(0), Some(123));
+                assert_eq!(watch.sensors().count(), values.len());
+                let ids = watch.sensors().map(|s| s.id);
+                let sample: HashMap<_, _> = ids.zip(values).collect();
+                for (source, owner) in [
+                    (Source::aquaero(), serial),
+                    (Source::aquaero_usb(low, "aquaero"), low),
+                    (Source::aquaero_usb(high, "aquaero"), high),
+                ] {
+                    let (temp, flow, rpm) = if owner == low {
+                        (2350, 12340, 110000)
+                    } else {
+                        (4150, 21760, 181000)
+                    };
+                    let get = |key: &str| sample.get(&format!("{}{key}", source.prefix)).copied();
+                    assert_eq!(get("temp1"), Some(Some(temp)));
+                    assert_eq!(get("flow1"), Some(Some(flow)));
+                    assert_eq!(get("fan1/speed"), Some(Some(rpm)));
+                    assert_eq!(get("temp2"), (extra && owner == high).then_some(Some(2925)));
+                }
+                assert_eq!(speeds.len(), 2);
+                for (speed, owner, rpm) in [(&speeds[0], low, 1100), (&speeds[1], high, 1810)] {
+                    let expected =
+                        SpeedInput::aquaero(owner, "fan1/speed", Some(rpm), owner == serial);
+                    assert_eq!(speed.id, expected.id);
+                    assert_eq!(speed.rpm, expected.rpm);
+                    assert_eq!(speed.shared, expected.shared);
+                }
+                let reader = &watch.followed[serial];
+                lock(&reader.latest).as_mut().unwrap().at -= STALE + Duration::from_secs(1);
+                let mut values = Vec::new();
+                let mut speeds = Vec::new();
+                watch.sample(&mut values, &mut speeds);
+                assert!(speeds.iter().all(|speed| speed.rpm.is_none()));
+                let peer = if serial == low { high } else { low };
+                let prefix = Source::aquaero_usb(peer, "aquaero").prefix;
+                for (sensor, value) in watch.sensors().zip(values) {
+                    assert_eq!(value.is_some(), sensor.id.starts_with(&prefix));
+                }
+            }
+        }
+    }
 
     fn unit(serial: &str, port: &str) -> hidraw::Found {
         hidraw::Found {

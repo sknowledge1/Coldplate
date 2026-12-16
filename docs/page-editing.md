@@ -57,6 +57,9 @@ prevents automatic recreation.
 adds elements in their saved positions. **Export Selected** keeps those
 positions.
 
+If you switch or edit pages while choosing a file, Coldplate cancels
+the import. Select the page you want and import the file again.
+
 Check the import notice and each source. Input values and virtual sensors
 can have different IDs elsewhere. Coldplate tries names before IDs.
 XML strips invalid characters from names, which can leave only the ID.

@@ -249,6 +249,7 @@ pub(super) struct PagesState {
     newer_notice: Option<String>,
     starter_blocks: usize,
     unsaved: bool,
+    import_session: u64,
     selection: Vec<usize>,
     nested: Vec<Nested>,
     pictures: HashMap<String, Option<slint::Image>>,
@@ -412,6 +413,7 @@ impl PagesState {
             newer_notice,
             starter_blocks: 1,
             unsaved: false,
+            import_session: 0,
             selection: Vec::new(),
             nested: Vec::new(),
             pictures: HashMap::new(),
@@ -446,7 +448,12 @@ impl PagesState {
         })
     }
 
+    fn invalidate_imports(&mut self) {
+        self.import_session = self.import_session.wrapping_add(1);
+    }
+
     fn save(&mut self) -> io::Result<()> {
+        self.invalidate_imports();
         self.unsaved = false;
         let Some(path) = &self.path else {
             return Ok(());
@@ -2354,7 +2361,11 @@ impl Controller {
     pub(super) fn show_page(&mut self, index: i32) {
         self.pages.requested_overview = None;
         if let Some(window) = self.window.upgrade() {
-            window.global::<Pages>().set_current(index);
+            let pages = window.global::<Pages>();
+            if pages.get_current() != index {
+                self.pages.invalidate_imports();
+                pages.set_current(index);
+            }
         }
         self.apply_lock();
         self.clear_selection();
@@ -2779,6 +2790,27 @@ impl Controller {
         Some((format!("{name}.page"), text))
     }
 
+    pub fn page_import_session(&self) -> u64 {
+        self.pages.import_session
+    }
+
+    pub fn import_page_file(
+        &mut self,
+        session: u64,
+        text: &str,
+        replace: bool,
+    ) -> Result<(), String> {
+        if session != self.pages.import_session
+            || self.pages.unsaved
+            || !self.pages.current_on_disk()
+        {
+            return Err(tr(
+                "The overview pages changed. Select the page you want and import the file again.",
+            ));
+        }
+        self.import_page_text(text, replace)
+    }
+
     pub fn import_page_text(&mut self, text: &str, replace: bool) -> Result<(), String> {
         let trimmed = text.trim_start_matches('\u{feff}').trim_start();
         let mut grid = None;
@@ -2888,6 +2920,7 @@ impl Controller {
         if written == self.pages.read_at {
             return;
         }
+        self.pages.invalidate_imports();
         self.pages.read_at = written;
         let Some(stored) = fs::read_to_string(&path)
             .ok()
