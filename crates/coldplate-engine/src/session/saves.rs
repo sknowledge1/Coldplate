@@ -7,7 +7,8 @@ use coldplate_proto::octo::{Names, Settings};
 
 use std::collections::HashSet;
 
-use super::{Device, Port, Readback, Session};
+use super::connection::Readback;
+use super::{Device, Port, Session};
 use crate::guard;
 
 const SAVE_SHOWN_WITHIN: Duration = Duration::from_secs(5);

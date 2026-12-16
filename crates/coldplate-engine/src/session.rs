@@ -19,8 +19,9 @@ use coldplate_proto::octo::{
     FIRST_STRIP_CHANNEL, Fan, LedController, NameSlot, Names, OVERRIDE_CHANNELS, Override, Setting,
     Settings, SoftwareSensor, SoftwareSensorValue, Status, Temperature,
 };
-use coldplate_proto::versions::{Listening, NotRunning};
+use coldplate_proto::versions::NotRunning;
 
+use self::connection::OctoChecks;
 use crate::config::Config;
 use crate::desktop::Stop;
 use crate::effects::{Doer, Errand, Failure, Note, Shown};
@@ -93,30 +94,6 @@ pub trait Port {
     fn read_status(&mut self, timeout: Duration) -> Result<Option<Status>, DeviceError>;
     fn holders(&mut self) -> Vec<String> {
         Vec::new()
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Readback {
-    Status,
-    Save,
-}
-
-#[derive(Default)]
-struct OctoChecks {
-    firmware: Listening,
-    reports: Option<Readback>,
-}
-
-impl OctoChecks {
-    fn pending(&self) -> bool {
-        self.firmware.pending() || self.reports.is_some()
-    }
-
-    fn reports_checked(&mut self, changed: &mut Option<Instant>) {
-        if self.reports.take().is_some() {
-            *changed = Some(Instant::now());
-        }
     }
 }
 

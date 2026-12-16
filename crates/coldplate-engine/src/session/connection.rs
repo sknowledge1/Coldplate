@@ -4,11 +4,11 @@ use std::time::{Duration, Instant};
 use coldplate_ipc::i18n::{tr, trf, trn};
 use coldplate_ipc::{DeviceInfo, Event, ProblemKind, hex};
 use coldplate_proto::octo::{Names, Settings, SoftwareSensor, Status};
-use coldplate_proto::versions::{self, Look, NotRunning};
+use coldplate_proto::versions::{self, Listening, Look, NotRunning};
 
 use super::{
-    Device, DeviceError, OctoBinding, OctoChecks, Port, Readback, Session, WRITTEN_KEPT,
-    problem_kind, screen, sound, upper_first,
+    Device, DeviceError, OctoBinding, Port, Session, WRITTEN_KEPT, problem_kind, screen, sound,
+    upper_first,
 };
 use crate::effects::{Note, Shown};
 use crate::guard;
@@ -17,6 +17,30 @@ use crate::profiles::ProfileStore;
 const FOREIGN_NOTE_GAP: Duration = Duration::from_secs(60);
 const REFRESH_TRIES: u8 = 3;
 const NOT_TAKEN_AFTER: u8 = 20;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Readback {
+    Status,
+    Save,
+}
+
+#[derive(Default)]
+pub(super) struct OctoChecks {
+    pub(super) firmware: Listening,
+    pub(super) reports: Option<Readback>,
+}
+
+impl OctoChecks {
+    pub(super) fn pending(&self) -> bool {
+        self.firmware.pending() || self.reports.is_some()
+    }
+
+    pub(super) fn reports_checked(&mut self, changed: &mut Option<Instant>) {
+        if self.reports.take().is_some() {
+            *changed = Some(Instant::now());
+        }
+    }
+}
 
 impl Session {
     pub fn waiting(&mut self, reason: &str, kind: ProblemKind) -> Vec<Event> {
