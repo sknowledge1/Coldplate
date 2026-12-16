@@ -107,8 +107,8 @@ both reports before switching OCTOs or applying a device profile.
 An unexpected checksum pauses periodic reads. If a periodic read finds
 new settings first, check both reports again when the status settles.
 In either case, refuse queued edits and switches. Ask for a fresh request.
-Once another writer changes the settings, an older checksum no longer
-identifies a delayed report. A normal status alone cannot finish a refused
+After an external change, treat an older checksum as a new change.
+A normal status alone cannot finish a refused
 check or undo a confirmed restart.
 Screen sharing can still be stopped.
 Pause OCTO software sensor packets until the reports are known.
