@@ -177,6 +177,25 @@ tools/check-changed.py --full
   line per change, with its pull request or commit.
   `python3 tools/lint-changelog.py` checks it.
 
+## What blocks a merge
+
+Ship working features. What a person would not do is not taken care of.
+
+- **Test what people do:** ordinary tasks, in an order someone would
+  use. A restart, sleep or an unplugged cable counts. Leave out
+  split-second timing, several rare faults together and anything only a
+  script could cause.
+- **A finding blocks** only if a person would meet it in ordinary use.
+  It must also be worse than `main`, or able to stop cooling or lose
+  settings. Run the same steps on `main` to compare.
+- **Drop what a person would not meet.** Add no test, fix or issue for it.
+- **A fault people meet** that `main` already has does not block. Report
+  it separately.
+- **One review** lists every blocker. One recheck covers those fixes.
+  If it finds more, ask Claude Fable 5.2 whether a user is likely to see
+  it. Fix only what is likely.
+- **Security** reports follow [SECURITY.md](SECURITY.md).
+
 ## What runs on GitHub
 
 | Workflow or job | What it does |
