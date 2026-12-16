@@ -47,9 +47,10 @@ fn fan_settings(fan: Fan) -> impl Iterator<Item = Setting> {
         }))
 }
 
-pub(super) enum ProfileAnswer {
-    Shown(Settings, Names),
-    Withdrawn,
+pub(super) struct ProfileAnswer {
+    settings: Settings,
+    names: Names,
+    notice: ChangedNotice,
 }
 
 impl Session {
@@ -228,22 +229,38 @@ impl Session {
     }
 
     pub(super) fn changed_notice(&self) -> Option<&ChangedNotice> {
-        let device = self.device.as_ref()?;
-        if matches!(
-            self.profile_answers.get(&device.info.serial),
-            Some(ProfileAnswer::Withdrawn)
-        ) {
-            return None;
-        }
-        self.unresolved_profile()
+        self.profile_answers
+            .get(&self.device.as_ref()?.info.serial)
+            .map(|answer| &answer.notice)
     }
 
     fn answer_matches(&self, device: &Device) -> bool {
-        matches!(
-            self.profile_answers.get(&device.info.serial),
-            Some(ProfileAnswer::Shown(settings, names))
-                if *settings == device.settings && *names == device.names
-        )
+        self.profile_answers
+            .get(&device.info.serial)
+            .is_some_and(|answer| {
+                answer.settings == device.settings && answer.names == device.names
+            })
+    }
+
+    pub(super) fn renew_question(&mut self) {
+        let Some(device) = &self.device else { return };
+        if self.answer_matches(device) {
+            return;
+        }
+        let Some(mut notice) = self.unresolved_profile().cloned() else {
+            return;
+        };
+        notice.question = crate::web::new_key()
+            .ok()
+            .map(|bytes| coldplate_ipc::hex::encode(&bytes));
+        self.profile_answers.insert(
+            device.info.serial.clone(),
+            ProfileAnswer {
+                settings: device.settings.clone(),
+                names: device.names.clone(),
+                notice,
+            },
+        );
     }
 
     pub(super) fn unresolved_profile(&self) -> Option<&ChangedNotice> {
@@ -260,23 +277,19 @@ impl Session {
         let Some(device) = &self.device else {
             return Vec::new();
         };
-        if !matches!(
-            self.profile_answers.get(&device.info.serial),
-            Some(ProfileAnswer::Shown(..))
-        ) || self.answer_matches(device)
-        {
+        if self.changed_notice().is_none() || self.answer_matches(device) {
             return Vec::new();
         }
+        self.profile_answers.remove(&device.info.serial);
         if device.save_held
             || device.save_at.is_some()
             || self.parked_saves.contains_key(&device.info.serial)
         {
-            self.profile_answers.remove(&device.info.serial);
-            return Vec::new();
+            self.renew_question();
         }
-        self.profile_answers
-            .insert(device.info.serial.clone(), ProfileAnswer::Withdrawn);
-        vec![Event::DeviceChanged { notice: None }]
+        vec![Event::DeviceChanged {
+            notice: self.changed_notice().cloned(),
+        }]
     }
 
     pub(super) fn restoring_profile(&self, profile: u8) -> bool {
@@ -296,7 +309,8 @@ impl Session {
         let Some(device) = &self.device else {
             return Err(tr("No OCTO is connected."));
         };
-        if device.info.serial == shown.serial
+        if shown.notice.question.is_some()
+            && device.info.serial == shown.serial
             && self.answer_matches(device)
             && self.changed_notice() == Some(&shown.notice)
             && profile.is_none_or(|profile| {
@@ -317,6 +331,10 @@ impl Session {
         notice: Option<ChangedNotice>,
         now: Instant,
     ) -> Vec<Event> {
+        let current = self
+            .device
+            .as_ref()
+            .is_some_and(|device| self.answer_matches(device));
         let Some(device) = self.device.as_mut() else {
             return Vec::new();
         };
@@ -330,19 +348,18 @@ impl Session {
             .entry(device.info.serial.clone())
             .or_default();
         if seen.notice == notice {
-            return Vec::new();
-        }
-        if notice.is_none() || seen.notice.is_some() {
-            self.profile_answers.remove(&device.info.serial);
+            if notice.is_none() || current {
+                return Vec::new();
+            }
         } else {
-            self.profile_answers.insert(
-                device.info.serial.clone(),
-                ProfileAnswer::Shown(device.settings.clone(), device.names.clone()),
-            );
+            seen.notice = notice;
+            self.state.touch(now);
         }
-        seen.notice.clone_from(&notice);
-        self.state.touch(now);
-        vec![Event::DeviceChanged { notice }]
+        self.profile_answers.remove(&device.info.serial);
+        self.renew_question();
+        vec![Event::DeviceChanged {
+            notice: self.changed_notice().cloned(),
+        }]
     }
 
     pub(super) fn compare_with_profile(
@@ -396,6 +413,7 @@ impl Session {
         }
         let marks = self.config.pump_marks.get(&serial);
         let notice = ChangedNotice {
+            question: None,
             restarted,
             profile,
             differences: (stored.differences(&device.settings).len().max(1)) as u32,

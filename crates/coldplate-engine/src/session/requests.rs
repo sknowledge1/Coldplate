@@ -543,7 +543,7 @@ impl Session {
         let mut port = port.filter(|_| !held);
         match self.answer_families(client, request, &mut port, held, now) {
             Break(outcome) => outcome,
-            Continue(request) => self.answer_device_writes(request, port, held, now),
+            Continue(request) => self.answer_device_writes(client, request, port, held, now),
         }
     }
 
@@ -559,7 +559,7 @@ impl Session {
         let request = Self::answer_other_devices(request)?;
         let request = self.answer_home_assistant(request, now)?;
         let request = self.answer_software_sensors(request, lend(port), now)?;
-        let request = self.answer_profiles(request, now)?;
+        let request = self.answer_profiles(client, request, lend(port), now)?;
         let request = self.answer_automation(request, lend(port), now)?;
         let request = self.answer_global_profiles(request, lend(port), now)?;
         let request = self.answer_overrides(request)?;
@@ -726,7 +726,13 @@ impl Session {
         })
     }
 
-    fn answer_profiles(&mut self, request: Request, now: Instant) -> ControlFlow<Outcome, Request> {
+    fn answer_profiles(
+        &mut self,
+        client: u64,
+        request: Request,
+        port: Option<&mut dyn Port>,
+        now: Instant,
+    ) -> ControlFlow<Outcome, Request> {
         Break(match request {
             Request::RenameProfile { profile, name } => {
                 let Some(device) = self.device.as_ref() else {
@@ -761,12 +767,25 @@ impl Session {
                 if self.device.is_none() {
                     return Break(Outcome::failed(tr("No OCTO is connected.")));
                 }
+                if client != 0 && shown.is_none() {
+                    return Break(Outcome::failed(octo_changed_message()));
+                }
                 if let Some(shown) = &shown
                     && let Err(message) = self.still_shown(shown, None)
                 {
                     return Break(Outcome::failed(message));
                 }
                 if self.unresolved_profile().is_some() {
+                    let Some(port) = port else {
+                        return Break(Outcome::failed(octo_changed_message()));
+                    };
+                    let mut broadcast = Vec::new();
+                    if let Err(message) = self.look_before_switching(port, true, &mut broadcast) {
+                        return Break(Outcome {
+                            broadcast,
+                            ..Outcome::failed(message)
+                        });
+                    }
                     // i18n: a line of the event log
                     self.events.note(&tr(
                         "The OCTO keeps the settings it has, at the user's word.",
@@ -1040,8 +1059,9 @@ impl Session {
         })
     }
 
-    pub(super) fn answer_device_writes(
+    fn answer_device_writes(
         &mut self,
+        client: u64,
         request: Request,
         port: Option<&mut dyn Port>,
         held: bool,
@@ -1100,10 +1120,12 @@ impl Session {
         let mut warned = None;
         let mut passed = None;
         let answer = if let Request::SwitchProfile {
-            profile, alarm_now, ..
+            profile,
+            alarm_now,
+            put_back,
         } = request
         {
-            let restoring = self.restoring_profile(profile);
+            let restoring = (client == 0 || put_back.is_some()) && self.restoring_profile(profile);
             let next = match self.switch_settings(device, profile, restoring) {
                 Ok(next) => next,
                 Err(message) => {

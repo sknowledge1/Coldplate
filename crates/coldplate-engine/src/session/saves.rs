@@ -30,7 +30,13 @@ pub(super) struct Owed {
 pub(super) struct HeldChange {
     settings: Settings,
     names: Names,
-    wrote: Names,
+    pub(super) wrote: Names,
+}
+
+impl HeldChange {
+    fn matches(&self, settings: &Settings, names: &Names) -> bool {
+        self.settings == *settings && self.names == *names
+    }
 }
 
 impl Device {
@@ -60,15 +66,22 @@ impl Device {
         if self.pending_mismatch() {
             return self.save_at.take().map(|due| due.names);
         }
-        let wrote = self.held_by_change.take()?;
+        let change = self.held_by_change.take()?;
+        if !change.matches(&self.settings, &self.names) {
+            return None;
+        }
         self.save_held = false;
         held.remove(&self.info.serial);
-        Some(wrote)
+        Some(change.wrote)
     }
 
     pub(super) fn hold_for_change(&mut self, held: &mut HashSet<String>, wrote: Names) {
         self.save_held = true;
-        self.held_by_change = Some(wrote);
+        self.held_by_change = Some(HeldChange {
+            settings: self.settings.clone(),
+            names: self.names.clone(),
+            wrote,
+        });
         held.insert(self.info.serial.clone());
     }
 }
@@ -78,16 +91,11 @@ impl Session {
         self.park_save();
         if let Some(device) = self.device.as_mut()
             && device.save_held
-            && let Some(wrote) = device.held_by_change.take()
+            && let Some(change) = device.held_by_change.take()
+            && change.matches(&device.settings, &device.names)
         {
-            self.parked_changes.insert(
-                device.info.serial.clone(),
-                HeldChange {
-                    settings: device.settings.clone(),
-                    names: device.names.clone(),
-                    wrote,
-                },
-            );
+            self.parked_changes
+                .insert(device.info.serial.clone(), change);
         }
     }
 
@@ -96,15 +104,10 @@ impl Session {
         serial: &str,
         settings: &Settings,
         names: &Names,
-    ) -> Option<Names> {
+    ) -> Option<HeldChange> {
         self.parked_changes
             .remove(serial)
-            .filter(|held| {
-                self.held_saves.contains(serial)
-                    && held.settings == *settings
-                    && held.names == *names
-            })
-            .map(|held| held.wrote)
+            .filter(|held| self.held_saves.contains(serial) && held.matches(settings, names))
     }
 
     pub(super) fn park_save(&mut self) {
@@ -241,7 +244,11 @@ impl Session {
                 self.listening.checked_at = Some(Instant::now());
                 self.observe_alarm(&mut events);
             }
-            events.extend(self.saved_profile(Instant::now()));
+            let cleared = self.saved_profile(Instant::now());
+            if !cleared.is_empty() {
+                events.retain(|event| !matches!(event, Event::DeviceChanged { .. }));
+                events.extend(cleared);
+            }
             return Ok(events);
         }
         Ok(Vec::new())

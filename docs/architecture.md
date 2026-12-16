@@ -232,9 +232,10 @@ versions take no reservation.
   from the pending write. Save only if both match at the deadline.
   Check both reports before answering a profile question or switching
   profiles with a save due. A stale switch or import leaves a matching
-  save due. Bind the answer to the serial, settings and names in memory.
-  If either report changes, the old answer expires. Keep the mismatch
-  in service state. Automatic profile changes wait for a verified match
+  save due. Protocol 63 gives each question a new ID. Check the ID,
+  serial, settings and names for both **Keep** and **Put profile back**.
+  Store the mismatch on disk. Issue a fresh ID after a service restart.
+  Automatic profile changes wait for a verified match
   or a user decision, even after another restart.
   At sleep or stop, recheck both even after an interrupted import.
   Hold a mismatch for review. After reconnect, recognise a late
