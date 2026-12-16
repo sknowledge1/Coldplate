@@ -468,11 +468,12 @@ fn held_with_names_another_program_wrote() -> (Fixture, u8) {
         .flatten()
         .expect("the user is asked")
         .profile;
-    let events = f
-        .session
+    assert!(held_in(&events), "{events:?}");
+    f.session
         .tick(Some(&mut f.port), f.start + SAVE_DELAY)
         .unwrap();
-    assert!(held_in(&events), "{events:?}");
+    assert!(f.session.device.as_ref().unwrap().save_held);
+    assert_eq!(saves(&f), 0);
     f.port.log.clear();
     (f, profile)
 }
@@ -684,23 +685,52 @@ fn a_refused_save_read_cannot_leave_old_settings_writable() {
     }
 }
 
+fn intermediate_pump_setting() -> (Fixture, Settings, Vec<u8>) {
+    let mut f = fixture();
+    sample_report(&mut f, 1, &before_restart());
+    handle(&mut f, set("fan7.power", 500));
+    let first = f.port.settings.clone();
+    handle(&mut f, set("fan7.power", 3000));
+    let second = f.port.settings.clone();
+    let reported = later(&before_restart(), 1, Some(second.checksum()));
+    sample_report(&mut f, 2, &reported);
+    f.port.settings = first.clone();
+    let changed = later(&reported, 1, Some(first.checksum()));
+    sample_report(&mut f, 3, &changed);
+    sample_report(&mut f, 4, &later(&changed, 1, None));
+    assert_eq!(f.session.device.as_ref().unwrap().settings, first);
+    assert!(f.session.changed_notice().is_some());
+    (f, second, reported)
+}
+
+#[test]
+fn readback_sleep_persists_only_unresolved_profile_questions() {
+    for (mismatch, failed) in [(true, false), (false, true), (false, false)] {
+        let (mut f, second, _) = intermediate_pump_setting();
+        if !mismatch {
+            f.port.settings = second;
+        }
+        f.port.fail_saves = failed;
+        let result = f.session.going_to_sleep(Some(&mut f.port));
+        assert_eq!(result.is_err(), failed);
+        let expected = mismatch || failed;
+        assert_eq!(f.session.changed_notice().is_some(), expected);
+        let mut loaded = Session::new(
+            Config::default(),
+            Some(f.config_path.clone()),
+            f.session.folders.clone(),
+            Vec::new(),
+            Box::new(FakeDoer::default()),
+        );
+        loaded.connected(&mut f.port, octo()).unwrap();
+        assert_eq!(loaded.changed_notice().is_some(), expected);
+    }
+}
+
 #[test]
 fn a_save_retry_cannot_leave_an_intermediate_pump_setting_for_the_next_edit() {
     for (refused, changed_profile) in [(true, false), (false, false), (true, true)] {
-        let mut f = fixture();
-        sample_report(&mut f, 1, &before_restart());
-        handle(&mut f, set("fan7.power", 500));
-        let first = f.port.settings.clone();
-        handle(&mut f, set("fan7.power", 3000));
-        let second = f.port.settings.clone();
-        let reported = later(&before_restart(), 1, Some(second.checksum()));
-        sample_report(&mut f, 2, &reported);
-        f.port.settings = first.clone();
-        let changed = later(&reported, 1, Some(first.checksum()));
-        sample_report(&mut f, 3, &changed);
-        sample_report(&mut f, 4, &later(&changed, 1, None));
-        assert_eq!(f.session.device.as_ref().unwrap().settings, first);
-        assert!(f.session.changed_notice().is_some());
+        let (mut f, second, reported) = intermediate_pump_setting();
         if refused {
             f.port.refuse_names = true;
             f.session

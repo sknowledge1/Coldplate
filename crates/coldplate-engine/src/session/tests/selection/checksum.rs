@@ -175,3 +175,58 @@ fn readback_switching_an_open_octo_requires_a_matching_rebind_after_refusal() {
     assert_eq!(send(&mut f.session, &mut port, request), [Event::Done]);
     assert!(port.is_none());
 }
+
+#[test]
+fn readback_a_periodic_refresh_cannot_adopt_an_unconfirmed_pump_source() {
+    let (mut f, edit) = suspect(false, true);
+    let previous = f.session.device.as_ref().unwrap().settings.clone();
+    let preview = f.session.reset_preview();
+    let events = f.session.refresh(&mut f.port).unwrap();
+    assert_eq!(f.session.reset_preview(), preview);
+    assert!(events.is_empty());
+    f.port.settings = previous.clone();
+    let report = holding(&f, &fan1_raised(), 130).to_report();
+    sample_report(&mut f, 4, &report);
+    assert_eq!(from_client(&mut f, 7, edit), [Event::Done]);
+    assert_eq!(f.port.settings.mode(pump()), previous.mode(pump()));
+}
+
+#[test]
+fn readback_a_return_to_a_previous_write_invalidates_a_queued_switch() {
+    let mut f = second_octo_with_fan1_override();
+    assert_eq!(handle(&mut f, set("fan7.power", 3000)).reply, [Event::Done]);
+    let saved = f.port.settings.clone();
+    let sample = |f: &mut Fixture, time| {
+        let report = holding(f, &fan1_raised(), 90 + time as u32 * 10).to_report();
+        sample_report(f, time, &report);
+    };
+    sample(&mut f, 3);
+    f.session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+        .unwrap();
+    f.port
+        .settings
+        .set(Setting::PowerPreset(pump()), 500)
+        .unwrap();
+    sample(&mut f, 4);
+    sample(&mut f, 5);
+    let request = Request::RememberOcto {
+        serial: OTHER.into(),
+        replacing: Some(OPEN.into()),
+        connection: f.session.octo_connection,
+        review: f.session.reviewed_choice().review,
+        reset: Some(shown_code(&f)),
+    };
+    let queued = Instant::now();
+    f.port.settings = saved;
+    sample(&mut f, 6);
+    f.port.echo = Some(holding(&f, &fan1_raised(), 160));
+    f.port.writes.clear();
+    let mut port = Some(f.port);
+    let outcome = f
+        .session
+        .handle_queued(7, request, &mut port, queued, Instant::now());
+    assert!(matches!(&outcome.reply[..], [Event::Failed { .. }]));
+    assert!(port.unwrap().writes.is_empty());
+    assert!(f.session.octo_changed_since(queued));
+}

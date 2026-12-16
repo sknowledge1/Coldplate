@@ -201,7 +201,7 @@ impl Session {
                     let mut broadcast = if let Some(wrote) = device.owed_names().cloned() {
                         self.hold_changed_save((settings, names), wrote)
                     } else {
-                        device.settings = settings;
+                        device.observe_settings(settings);
                         device.names = names;
                         device.saved = None;
                         device.told = None;
@@ -404,7 +404,7 @@ impl Session {
         device.recovered_reports = known;
         let mut broadcast = Vec::new();
         if let Ok(settings) = settings {
-            device.settings = settings;
+            device.observe_settings(settings);
             device.told = None;
             broadcast.extend(Self::settings_events(device));
         }

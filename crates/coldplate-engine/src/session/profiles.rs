@@ -391,17 +391,22 @@ impl Session {
                     return back;
                 }
                 self.put_backs.push_back(now);
-                let mut events = self.put_profile_back(profile, stored, status, port, now);
-                let line = if events.is_empty() {
-                    events = self.ask_about(notice, &said, now);
-                    // i18n: a line of the event log and a notification; {0} is the number of a device profile
-                    trf(
-                        "Profile {0} could not be put back on the OCTO.",
-                        &[&profile],
-                    )
-                } else {
-                    // i18n: a line of the event log and a notification; {0} is the number of a device profile
-                    trf("Profile {0} was put back on the OCTO.", &[&profile])
+                let result = self.put_profile_back(profile, stored, status, port, now);
+                let line = match result {
+                    Err(events) => {
+                        back.extend(events);
+                        back.extend(self.ask_about(notice, &said, now));
+                        // i18n: a line of the event log and a notification; {0} is the number of a device profile
+                        trf(
+                            "Profile {0} could not be put back on the OCTO.",
+                            &[&profile],
+                        )
+                    }
+                    Ok(events) => {
+                        back.extend(events);
+                        // i18n: a line of the event log and a notification; {0} is the number of a device profile
+                        trf("Profile {0} was put back on the OCTO.", &[&profile])
+                    }
                 };
                 self.events.note(&line);
                 self.doer.notify(&Note {
@@ -412,7 +417,6 @@ impl Session {
                     marked: false,
                     shown: Shown::For(30),
                 });
-                back.extend(events);
                 back
             }
             RestartChoice::Ask => self.ask_about(notice, &said, now),
@@ -471,9 +475,9 @@ impl Session {
         status: &Status,
         port: &mut dyn Port,
         now: Instant,
-    ) -> Vec<Event> {
+    ) -> Result<Vec<Event>, Vec<Event>> {
         let Some(device) = self.device.as_mut() else {
-            return Vec::new();
+            return Err(Vec::new());
         };
         let risks = alarms_raised_at_once(&device.settings, &stored, Some(status));
         let found = (device.settings.clone(), device.names.clone());
@@ -486,17 +490,17 @@ impl Session {
                 }
                 self.warn_profile_alarms(profile, &risks);
                 events.extend(self.set_changed_notice(None, now));
-                events
+                Ok(events)
             }
             Err(message) if passed.is_some() => {
                 device.save_held = true;
-                self.transfer_failed(port, found, message).broadcast
+                Err(self.transfer_failed(port, found, message).broadcast)
             }
             Err(message) => {
                 self.events
                     // i18n: a line of the event log; {0} says what went wrong
                     .note(&trf("Cannot write to the OCTO: {0}", &[&message]));
-                Vec::new()
+                Err(Vec::new())
             }
         }
     }

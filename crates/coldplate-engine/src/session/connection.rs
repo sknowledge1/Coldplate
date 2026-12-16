@@ -50,6 +50,17 @@ impl OctoChecks {
     }
 }
 
+impl Device {
+    pub(super) fn observe_settings(&mut self, settings: Settings) {
+        if self.settings != settings {
+            self.written.clear();
+            self.saved = None;
+            self.told = None;
+            self.settings = settings;
+        }
+    }
+}
+
 impl Session {
     pub(crate) fn handle_queued<P: Port>(
         &mut self,
@@ -179,7 +190,9 @@ impl Session {
         self.keep_profiles(&info, &settings, &names, &profiles)?;
         self.park_save();
         let (mut written, saved) = match self.device.take() {
-            Some(before) if before.info.serial == info.serial => (before.written, before.saved),
+            Some(before) if before.info.serial == info.serial && before.settings == settings => {
+                (before.written, before.saved)
+            }
             _ => (VecDeque::new(), None),
         };
         if let Some(checksum) = restored {
@@ -274,7 +287,7 @@ impl Session {
         let Some(device) = &self.device else {
             return Ok(Vec::new());
         };
-        if device.save_at.is_some() || self.listening.pending() {
+        if device.save_at.is_some() || self.listening.pending() || self.listening.checksum_pending {
             return Ok(Vec::new());
         }
         if device.recovered_reports {
@@ -283,9 +296,12 @@ impl Session {
             self.observe_alarm(&mut events);
             return Ok(events);
         }
-        let read = port
-            .read_settings()
-            .and_then(|settings| Ok((settings, port.read_names()?)));
+        let read = port.read_settings().and_then(|settings| {
+            if settings != device.settings {
+                self.listening.reports = Some(Readback::Status);
+            }
+            Ok((settings, port.read_names()?))
+        });
         let (settings, names) = match read {
             Ok(both) => both,
             Err(error) if error.sent_nothing() => return Ok(Vec::new()),
@@ -305,26 +321,23 @@ impl Session {
             }
         };
         self.refresh_failures = 0;
-        let Some(device) = self.device.as_mut() else {
+        if self.listening.awaiting_status() && self.alarm_recovery().is_none() {
             return Ok(Vec::new());
-        };
-        let mut events = Vec::new();
-        let mut differences = 0;
-        if settings != device.settings {
-            differences = settings.differences(&device.settings).len().max(1);
-            device.settings = settings;
-            events.push(Event::Settings {
-                report: hex::encode(device.settings.as_report()),
-            });
-            events.push(Self::profiles_event(device));
         }
-        if names != device.names {
-            device.names = names;
-            events.push(Event::Names {
-                report: hex::encode(device.names.as_report()),
-            });
-            events.extend(self.mark_named_pumps());
+        let mut events = self.accept_reports(settings, names);
+        self.observe_alarm(&mut events);
+        if self.listening.awaiting_status()
+            && self
+                .device
+                .as_ref()
+                .is_some_and(|device| device.save_at.is_some())
+        {
+            self.listening.reports = Some(Readback::Save);
         }
+        Ok(events)
+    }
+
+    fn note_foreign_settings(&mut self, differences: usize, port: &mut dyn Port) {
         let quiet = self
             .foreign_noted
             .is_some_and(|noted| noted.elapsed() < FOREIGN_NOTE_GAP);
@@ -343,8 +356,6 @@ impl Session {
             self.events
                 .note_as(coldplate_ipc::Category::Warning.name(), &said);
         }
-        self.observe_alarm(&mut events);
-        Ok(events)
     }
 
     pub(super) fn watch_device(
@@ -526,10 +537,28 @@ impl Session {
     }
 
     pub(super) fn read_again(&mut self, port: &mut dyn Port) -> Result<Vec<Event>, DeviceError> {
-        if self.device.is_none() {
+        let Some(device) = &self.device else {
             return Ok(Vec::new());
+        };
+        let settings = port.read_settings()?;
+        let names = port.read_names()?;
+        let differences = if self.listening.awaiting_status() && settings != device.settings {
+            settings.differences(&device.settings).len().max(1)
+        } else {
+            0
+        };
+        if let Some(wrote) = device
+            .owed_names()
+            .filter(|wrote| **wrote != names)
+            .cloned()
+        {
+            let mut events = self.hold_changed_save((settings, names), wrote);
+            events.extend(self.mark_named_pumps());
+            return Ok(events);
         }
-        Ok(self.accept_reports(port.read_settings()?, port.read_names()?))
+        let events = self.accept_reports(settings, names);
+        self.note_foreign_settings(differences, port);
+        Ok(events)
     }
 
     pub(super) fn accept_reports(&mut self, settings: Settings, names: Names) -> Vec<Event> {
@@ -538,8 +567,7 @@ impl Session {
         };
         let mut events = Vec::new();
         if settings != device.settings {
-            device.told = None;
-            device.settings = settings;
+            device.observe_settings(settings);
             events.push(Event::Settings {
                 report: hex::encode(device.settings.as_report()),
             });

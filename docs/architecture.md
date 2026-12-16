@@ -104,9 +104,11 @@ Skip holders stuck for 6 s. If all stick, no gate opens within 7 s or
 the clock fails, send nothing. Skip those refreshes when counting failures.
 Keep the OCTO connected. After a refused status or save check, wait for
 both reports before switching OCTOs or applying a device profile.
-From the first unexpected checksum, refuse queued edits and switches
-until the status settles. Ask for a fresh request even when both reports
-arrive at once. A normal status sample alone cannot finish a refused
+An unexpected checksum pauses periodic reads. If a periodic read finds
+new settings first, check both reports again when the status settles.
+In either case, refuse queued edits and switches. Ask for a fresh request.
+Once another writer changes the settings, an older checksum no longer
+identifies a delayed report. A normal status alone cannot finish a refused
 check or undo a confirmed restart.
 Screen sharing can still be stopped.
 Pause OCTO software sensor packets until the reports are known.
@@ -230,8 +232,9 @@ versions take no reservation.
   Automatic and requested recovery check remote sources and alarms on the
   profile to write. Unsafe live settings or other profiles cannot block a
   safe recovery. A refused source keeps the question and hold.
-  Recovery can pass a hold caused by changed settings. Save only
-  if the OCTO kept the names Coldplate wrote. Otherwise log the hold.
+  Hold a pending save as soon as a read finds different names.
+  Recovery can put the profile back. Save only if the OCTO kept
+  the names Coldplate wrote.
   If that write fails, reread both reports and hold
   the save as a failed transfer.
   A transfer hold blocks recovery.

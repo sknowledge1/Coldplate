@@ -45,12 +45,6 @@ impl Device {
     }
 
     pub(super) fn lift_change_hold(&mut self, held: &mut HashSet<String>) -> Option<Names> {
-        if !self.save_held {
-            return self
-                .owed_names()
-                .filter(|names| **names != self.names)
-                .cloned();
-        }
         let wrote = self.held_by_change.take()?;
         self.save_held = false;
         held.remove(&self.info.serial);
@@ -180,10 +174,15 @@ impl Session {
                 return Err(error);
             }
             device.save_at = None;
-            if let Some(now) = timer {
-                device.saved = device.written.back().map(|checksum| (now, *checksum));
-            }
+            let checksum = settings.checksum();
             let mut events = self.accept_reports(settings, names);
+            if let Some(device) = &mut self.device {
+                if device.written.back() != Some(&checksum) {
+                    device.written.clear();
+                    device.written.push_back(checksum);
+                }
+                device.saved = timer.map(|now| (now, checksum));
+            }
             if !events.is_empty() {
                 self.listening.checked_at = Some(Instant::now());
                 self.observe_alarm(&mut events);
@@ -219,7 +218,6 @@ impl Session {
         if !self.listening.firmware.pending() {
             events = self.alarms_back(port);
         }
-        self.keep_state();
         if self.restart_pending.is_some_and(|held| !held.settled())
             && self
                 .device
@@ -233,7 +231,9 @@ impl Session {
             self.events
                 .note_as(coldplate_ipc::Category::Warning.name(), &line);
         }
-        match self.save_due(port, None) {
+        let result = self.save_due(port, None);
+        self.keep_state();
+        match result {
             Ok(saved) => events.extend(saved),
             Err(error) if sleeping && error.sent_nothing() => {
                 self.listening.reports = Some(Readback::Save);
@@ -256,7 +256,7 @@ impl Session {
         device.save_at = None;
         device.saved = None;
         device.told = None;
-        device.settings = settings;
+        device.observe_settings(settings);
         device.names = names;
         device.hold_for_change(&mut self.held_saves, wrote);
         let mut events = Self::settings_events(device);
