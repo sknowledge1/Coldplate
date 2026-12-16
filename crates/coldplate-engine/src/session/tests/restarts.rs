@@ -986,16 +986,29 @@ fn a_save_retry_cannot_leave_an_intermediate_pump_setting_for_the_next_edit() {
         assert_eq!(f.session.device.as_ref().unwrap().settings, first);
         if refused {
             f.port.refuse_names = true;
-            f.session.tick(Some(&mut f.port), f.start + SAVE_DELAY).unwrap();
+            f.session
+                .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+                .unwrap();
             f.port.refuse_names = false;
         }
         f.port.settings = second.clone();
-        f.session.tick(Some(&mut f.port), f.start + SAVE_DELAY * 2).unwrap();
+        let queued = Instant::now();
+        let events = f
+            .session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+            .unwrap();
+        assert!(events.iter().any(|event| matches!(event, Event::Settings { report } if *report == hex::encode(second.as_report()))));
+        assert_eq!(f.session.device.as_ref().unwrap().settings, second);
+        assert!(f.session.octo_changed_since(queued));
         sample_report(&mut f, 6, &later(&reported, 4, None));
         let reply = from_client(&mut f, 8, set("fan8.power", 700));
+        assert_eq!(reply, [Event::Done]);
+        assert_eq!(fan8_power(&f.port), 700);
         assert_eq!(
-            f.port.settings.get(Setting::PowerPreset(pump())), 3000,
-            "refusal {refused}, log {:?}, reply {reply:?}", f.port.log
+            f.port.settings.get(Setting::PowerPreset(pump())),
+            3000,
+            "refusal {refused}, log {:?}, reply {reply:?}",
+            f.port.log
         );
     }
 }

@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use coldplate_ipc::i18n::{tr, trf, trn};
 use coldplate_ipc::{DeviceInfo, Event, ProblemKind, hex};
-use coldplate_proto::octo::{SoftwareSensor, Status};
+use coldplate_proto::octo::{Names, Settings, SoftwareSensor, Status};
 use coldplate_proto::versions::{self, Look, NotRunning};
 
 use super::{
@@ -435,13 +435,19 @@ impl Session {
     }
 
     pub(super) fn read_again(&mut self, port: &mut dyn Port) -> Result<Vec<Event>, DeviceError> {
-        let Some(device) = self.device.as_mut() else {
+        if self.device.is_none() {
             return Ok(Vec::new());
+        }
+        Ok(self.accept_reports(port.read_settings()?, port.read_names()?))
+    }
+
+    pub(super) fn accept_reports(&mut self, settings: Settings, names: Names) -> Vec<Event> {
+        let Some(device) = self.device.as_mut() else {
+            return Vec::new();
         };
         let mut events = Vec::new();
-        let settings = port.read_settings()?;
-        let names = port.read_names()?;
         if settings != device.settings {
+            device.told = None;
             device.settings = settings;
             events.push(Event::Settings {
                 report: hex::encode(device.settings.as_report()),
@@ -455,6 +461,6 @@ impl Session {
             });
             events.extend(self.mark_named_pumps());
         }
-        Ok(events)
+        events
     }
 }

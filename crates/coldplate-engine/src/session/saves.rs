@@ -170,6 +170,12 @@ impl Session {
             if let Some(now) = timer {
                 device.saved = device.written.back().map(|checksum| (now, *checksum));
             }
+            let mut events = self.accept_reports(settings, names);
+            if !events.is_empty() {
+                self.octo_changed = Some(Instant::now());
+                self.observe_alarm(&mut events);
+            }
+            return Ok(events);
         }
         Ok(Vec::new())
     }
