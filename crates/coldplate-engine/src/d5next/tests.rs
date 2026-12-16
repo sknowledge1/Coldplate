@@ -574,6 +574,13 @@ fn only_an_uncertain_transfer_keeps_the_reviewed_pending_pair() {
             })
         });
         assert_eq!(matches!(result, Err(Failure::Unconfirmed(_))), sent);
+        let saved = fs::read_dir(root.path())
+            .unwrap()
+            .flatten()
+            .filter(|entry| entry.path() != path)
+            .map(|entry| fs::read(entry.path()).unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(saved, vec![b"replaced".to_vec(); if sent { 2 } else { 1 }]);
         if sent {
             assert_eq!(fs::read(&path).unwrap(), pair);
         } else {

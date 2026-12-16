@@ -118,15 +118,33 @@ impl D5Next {
     }
 
     pub fn read_status_report(&mut self, timeout: Duration) -> Result<Vec<u8>, Error> {
+        self.timed_status_report(Instant::now(), timeout)
+            .map(|(report, _)| report)
+    }
+
+    pub fn timed_status_report(
+        &self,
+        mut earliest: Instant,
+        timeout: Duration,
+    ) -> Result<(Vec<u8>, Instant), Error> {
         let until = Instant::now() + timeout;
-        while let Some(left) = until.checked_duration_since(Instant::now()) {
-            match self.hid.read_input_report(left)? {
-                Some(report) if report.first() == Some(&STATUS_REPORT_ID) => return Ok(report),
-                Some(report) if !report.is_empty() => {}
-                _ => break,
+        loop {
+            let start = Instant::now();
+            let Some(left) = until.checked_duration_since(start) else {
+                return Err(Error::NoStatus);
+            };
+            match self
+                .hid
+                .read_input_report(left.min(Duration::from_millis(50)))?
+            {
+                Some(report) if report.first() == Some(&STATUS_REPORT_ID) => {
+                    return Ok((report, earliest));
+                }
+                Some(report) if report.is_empty() => return Err(Error::NoStatus),
+                Some(_) => {}
+                None => earliest = start,
             }
         }
-        Err(Error::NoStatus)
     }
 
     pub fn check_queued_status(

@@ -90,8 +90,9 @@ Sync the recovery pair. Check both choices again on the edited page.
 After each USB wait, check the connection, device and recovery files.
 Check each queued status for a restart, alarms and coolant before
 taking a fresh reading. Repeat after the final settings read.
-A reading a second old cannot authorise a transfer or confirm a save.
-Send once.
+Count from the last known empty queue. A reading a second old cannot
+authorise a transfer or confirm a save. Check the socket directly.
+Send once. Keep replaced pending files as numbered conflicts outside Undo.
 
 1. Send feature `0x03` and compare all 809 bytes on read-back.
 2. Wait 3.8 s as on OCTO. Check queued readings.

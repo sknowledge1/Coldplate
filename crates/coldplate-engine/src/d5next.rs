@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::Path;
-use std::sync::Weak;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -240,6 +241,7 @@ impl SettingsWorker {
         query: u32,
         edit: Option<Edit>,
         folder: &Path,
+        connected: Arc<AtomicBool>,
     ) -> Result<(), String> {
         let found = D5Next::selected(Some(&serial))?;
         let Some(mut request) = self.requests.request(
@@ -260,7 +262,7 @@ impl SettingsWorker {
             None
         };
         let folder = folder.to_owned();
-        request.spawn(move |found, awake| run(found, awake, &folder, write))
+        request.spawn(move |found, awake| run(found, awake, &connected, &folder, write))
     }
 
     pub fn answers(&mut self) -> Vec<(u64, Event)> {
@@ -323,11 +325,11 @@ fn read(
     awake: &Weak<()>,
     check: impl Fn(&Status) -> Result<(), String>,
 ) -> Result<(Status, Settings, Instant), String> {
+    let started = Instant::now();
     check_queue(device, found, check)?;
-    let report = device
-        .read_status_report(Duration::from_secs(3))
+    let (report, received) = device
+        .timed_status_report(started, Duration::from_secs(3))
         .map_err(|_| changed())?;
-    let received = Instant::now();
     let status = Status::decode(&report, &found.serial)?;
     let same =
         || D5Next::selected(Some(&found.serial)).as_ref() == Ok(found) && awake.strong_count() > 0;
@@ -554,6 +556,32 @@ fn pair_matches(path: &Path, pair: &[u8]) -> bool {
         && fs::read(path).is_ok_and(|bytes| bytes == pair)
 }
 
+fn retire_pending(path: &Path, expected: &[u8]) -> std::io::Result<()> {
+    let mut index = 0_u64;
+    loop {
+        let saved = path.with_extension(format!("conflict-{index}"));
+        match fs::File::create_new(&saved) {
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                index += 1;
+                continue;
+            }
+            result => drop(result?),
+        }
+        if let Err(error) = fs::rename(path, &saved) {
+            let _ = fs::remove_file(saved);
+            if error.kind() == std::io::ErrorKind::NotFound {
+                return Ok(());
+            }
+            return Err(error);
+        }
+        return if pair_matches(&saved, expected) {
+            discard_pair(&saved)
+        } else {
+            fs::File::open(path.parent().ok_or(std::io::ErrorKind::InvalidInput)?)?.sync_all()
+        };
+    }
+}
+
 fn staged_transfer<T>(
     pending: &Path,
     pair: &[u8],
@@ -562,14 +590,15 @@ fn staged_transfer<T>(
     match transfer() {
         Ok(verified) => Ok(verified),
         Err(Failure::Refused(message)) => {
-            if let Err(error) = discard_pair(pending) {
+            if let Err(error) = retire_pending(pending, pair) {
                 return Err(Failure::Refused(format!("{message} {error}")));
             }
             Err(Failure::Refused(message))
         }
         Err(Failure::Unconfirmed(message)) => {
             if !pair_matches(pending, pair)
-                && let Err(error) = write_pair(pending, pair)
+                && let Err(error) =
+                    retire_pending(pending, pair).and_then(|()| write_pair(pending, pair))
             {
                 return Err(Failure::Unconfirmed(format!("{message} {error}")));
             }
@@ -587,7 +616,7 @@ fn confirm_pair(pending: &Path, pair: &[u8]) -> std::io::Result<()> {
     if interrupted.try_exists()? {
         discard_pair(&interrupted)?;
     }
-    discard_pair(pending)
+    retire_pending(pending, pair)
 }
 
 #[derive(PartialEq, Eq)]
@@ -643,9 +672,11 @@ pub(crate) fn open(node: &Path, writing: bool) -> Result<D5Next, String> {
 fn run(
     found: Found,
     awake: Weak<()>,
+    connected: &AtomicBool,
     folder: &Path,
     write: Option<(Snapshot, Edit)>,
 ) -> Result<Snapshot, Failure> {
+    let active = || awake.strong_count() > 0 && connected.load(Ordering::Acquire);
     let node = found
         .node
         .as_ref()
@@ -723,7 +754,7 @@ fn run(
                 if !pair_matches(&pending, &pair)
                     || recovery_files(&dir, stem).as_ref() != Ok(&staged)
                     || D5Next::selected(Some(&found.serial)).as_ref() != Ok(&found)
-                    || awake.strong_count() == 0
+                    || !active()
                 {
                     return Err(std::io::Error::other(hidraw::Unsent(changed())));
                 }
@@ -762,7 +793,7 @@ fn run(
                     let refused = |reason| std::io::Error::other(hidraw::Unsent(reason));
                     gate()?;
                     check_queue(device, &found, check).map_err(refused)?;
-                    if received.elapsed() >= Duration::from_secs(1) || awake.strong_count() == 0 {
+                    if received.elapsed() >= Duration::from_secs(1) || !active() {
                         return Err(refused(changed()));
                     }
                     Ok(())
