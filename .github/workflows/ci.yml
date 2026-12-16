@@ -141,12 +141,19 @@ jobs:
         env:
           OTHER_TOOLCHAIN: ${{ matrix.toolchain }}
         run: |
-          rustup toolchain install
-          if [ -n "$OTHER_TOOLCHAIN" ]; then rustup toolchain install --profile minimal "$OTHER_TOOLCHAIN"; fi
+          echo "SETUP_START=$(date +%s)" >> "$GITHUB_ENV"
+          if [ -n "$OTHER_TOOLCHAIN" ]; then
+            rustup toolchain install --profile minimal "$OTHER_TOOLCHAIN"
+            echo "RUSTUP_TOOLCHAIN=$OTHER_TOOLCHAIN" >> "$GITHUB_ENV"
+          else
+            rustup toolchain install
+          fi
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - id: dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           key: ${{ matrix.name }}
+          cache-bin: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Finish installing what the window needs to build
@@ -161,7 +168,13 @@ jobs:
       - name: Run ${{ matrix.name }}
         env:
           COMMAND: ${{ matrix.command }}
-        run: $COMMAND
+          HIT: ${{ steps.dependencies.outputs.cache-hit }}
+        run: |
+          printf 'Rust and dependency setup took %ss. Exact cache hit was %s.\n' \
+            "$(( $(date +%s) - SETUP_START ))" "${HIT:-unknown}" >> "$GITHUB_STEP_SUMMARY"
+          start=$SECONDS
+          $COMMAND
+          printf 'Build and checks took %ss.\n' "$((SECONDS - start))" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run ${{ matrix.name }} on the bench commands
         if: ${{ matrix.bench }}
