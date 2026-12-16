@@ -6,7 +6,7 @@ use coldplate_ipc::i18n::{tr, trf};
 use slint::{ComponentHandle, Model, ModelRc};
 
 use super::{Controller, Draft, section};
-use crate::{App, BackupPage, DeviceView, FlowSetup};
+use crate::{App, DeviceView, FlowSetup};
 
 pub(super) struct Preview {
     pub(super) data: Backup,
@@ -55,7 +55,7 @@ pub(super) fn show(
                 .map(|after| after.map(|s| draft.before.differences(&s).len())),
             None => Ok(None),
         };
-        BackupPage::review(view, label, count)
+        crate::files::backup_page(view, label, count)
     });
     setup.backup.pages = ModelRc::from(pages.as_slice());
 }

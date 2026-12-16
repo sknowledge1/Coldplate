@@ -7,7 +7,7 @@ use coldplate_proto::farbwerk360::Settings;
 use slint::{ComponentHandle, Model, ModelRc};
 
 use super::{Controller, available, editor};
-use crate::{App, BackupPage, BackupSetup, DeviceView};
+use crate::{App, BackupSetup, DeviceView};
 
 pub(super) struct Preview {
     pub(super) data: Backup,
@@ -79,7 +79,7 @@ pub(super) fn show(
                 .map(|after| after.map(|s| current.differences(&s).len())),
             None => Ok(None),
         };
-        BackupPage::review(view, label, count)
+        crate::files::backup_page(view, label, count)
     });
     setup.pages = ModelRc::from(pages.as_slice());
 }
