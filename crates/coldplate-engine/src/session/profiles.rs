@@ -47,6 +47,11 @@ fn fan_settings(fan: Fan) -> impl Iterator<Item = Setting> {
         }))
 }
 
+pub(super) enum ProfileAnswer {
+    Shown(Settings, Names),
+    Withdrawn,
+}
+
 impl Session {
     pub(super) fn global_profiles_event(&self) -> Event {
         Event::GlobalProfiles {
@@ -224,6 +229,25 @@ impl Session {
 
     pub(super) fn changed_notice(&self) -> Option<&ChangedNotice> {
         let device = self.device.as_ref()?;
+        if matches!(
+            self.profile_answers.get(&device.info.serial),
+            Some(ProfileAnswer::Withdrawn)
+        ) {
+            return None;
+        }
+        self.unresolved_profile()
+    }
+
+    fn answer_matches(&self, device: &Device) -> bool {
+        matches!(
+            self.profile_answers.get(&device.info.serial),
+            Some(ProfileAnswer::Shown(settings, names))
+                if *settings == device.settings && *names == device.names
+        )
+    }
+
+    pub(super) fn unresolved_profile(&self) -> Option<&ChangedNotice> {
+        let device = self.device.as_ref()?;
         self.state
             .stored
             .devices
@@ -236,17 +260,32 @@ impl Session {
         let Some(device) = &self.device else {
             return Vec::new();
         };
+        if !matches!(
+            self.profile_answers.get(&device.info.serial),
+            Some(ProfileAnswer::Shown(..))
+        ) || self.answer_matches(device)
+        {
+            return Vec::new();
+        }
         if device.save_held
             || device.save_at.is_some()
             || self.parked_saves.contains_key(&device.info.serial)
         {
+            self.profile_answers.remove(&device.info.serial);
             return Vec::new();
         }
-        let Some(notice) = self.changed_notice().cloned() else {
-            return Vec::new();
-        };
-        self.listening.retired = Some(notice);
-        self.set_changed_notice(None, Instant::now())
+        self.profile_answers
+            .insert(device.info.serial.clone(), ProfileAnswer::Withdrawn);
+        vec![Event::DeviceChanged { notice: None }]
+    }
+
+    pub(super) fn restoring_profile(&self, profile: u8) -> bool {
+        self.device
+            .as_ref()
+            .is_some_and(|device| self.answer_matches(device))
+            && self
+                .changed_notice()
+                .is_some_and(|notice| notice.profile == profile)
     }
 
     pub(super) fn still_shown(
@@ -258,6 +297,7 @@ impl Session {
             return Err(tr("No OCTO is connected."));
         };
         if device.info.serial == shown.serial
+            && self.answer_matches(device)
             && self.changed_notice() == Some(&shown.notice)
             && profile.is_none_or(|profile| {
                 profile == shown.notice.profile
@@ -291,6 +331,14 @@ impl Session {
             .or_default();
         if seen.notice == notice {
             return Vec::new();
+        }
+        if notice.is_none() || seen.notice.is_some() {
+            self.profile_answers.remove(&device.info.serial);
+        } else {
+            self.profile_answers.insert(
+                device.info.serial.clone(),
+                ProfileAnswer::Shown(device.settings.clone(), device.names.clone()),
+            );
         }
         seen.notice.clone_from(&notice);
         self.state.touch(now);
@@ -356,18 +404,13 @@ impl Session {
             }),
             firmware: seen.firmware_changed,
         };
-        let retired = self.listening.retired.is_some() && !restarted;
-        if retired && self.listening.retired.as_ref() == Some(&notice) {
-            return Vec::new();
-        }
-        self.listening.retired = None;
+        let waiting = self.unresolved_profile().is_some();
         let names = device.names.clone();
         let name = |fan: u8| {
             Fan::from_number(usize::from(fan))
                 .map(|fan| names.get(NameSlot::Fan(fan)))
                 .unwrap_or_default()
         };
-        let waiting = self.changed_notice().is_some();
         let told_already = device
             .told
             .as_ref()
@@ -401,9 +444,7 @@ impl Session {
                 ));
                 self.ask_about(notice, &said, now)
             }
-            RestartChoice::PutBack if retired || self.changed_notice().is_some() => {
-                self.ask_about(notice, &said, now)
-            }
+            RestartChoice::PutBack if waiting => self.ask_about(notice, &said, now),
             RestartChoice::PutBack => {
                 let mut back = self.alarms_back(port);
                 if self.alarms_pending() {
@@ -475,7 +516,7 @@ impl Session {
     }
 
     fn ask_about(&mut self, notice: ChangedNotice, said: &str, now: Instant) -> Vec<Event> {
-        if self.changed_notice().is_some() {
+        if self.unresolved_profile().is_some() {
             return self.set_changed_notice(Some(notice), now);
         }
         self.doer.notify(&Note {

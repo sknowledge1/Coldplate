@@ -118,3 +118,139 @@ fn rechecked_a_refresh_cannot_reissue_an_identical_answer_for_different_reports(
         assert_eq!(f.port.settings, original);
     }
 }
+
+fn waiting() -> (Fixture, Settings, Request) {
+    let mut f = fixture();
+    let mut changed = f.port.settings.clone();
+    changed.set(Setting::PowerPreset(pump()), 500).unwrap();
+    let stored = load_waiting_behind_the_restart_question(&mut f, changed);
+    let answer = Request::SwitchProfile {
+        profile: 1,
+        alarm_now: false,
+        put_back: Some(coldplate_ipc::ShownNotice {
+            serial: octo().serial,
+            notice: f.session.changed_notice().unwrap().clone(),
+        }),
+    };
+    (f, stored, answer)
+}
+
+#[test]
+fn unresolved_rename_does_not_release_a_waiting_profile() {
+    for keep in [false, true] {
+        let (mut f, stored, answer) = waiting();
+        f.port.names.set(NameSlot::Fan(pump()), "Changed").unwrap();
+        f.session.refresh(&mut f.port).unwrap();
+        sample_report(&mut f, 4, &later(&after_restart(), 2, None));
+        assert!(f.port.log.is_empty());
+        assert!(!f.session.ready_for_profile());
+        assert_ne!(handle(&mut f, answer).reply, [Event::Done]);
+        if keep {
+            assert_eq!(
+                handle(&mut f, Request::KeepDeviceSettings { shown: None }).reply,
+                [Event::Done]
+            );
+        }
+        profile_1_comes_back(&mut f, stored);
+        assert_eq!(
+            f.port.settings.get(Setting::ActiveProfile),
+            if keep { 1 } else { 3 }
+        );
+    }
+}
+
+#[test]
+fn unresolved_restart_cannot_authorise_an_automatic_restore() {
+    for policy in [
+        RestartChoice::Ask,
+        RestartChoice::PutBack,
+        RestartChoice::Nothing,
+    ] {
+        let (mut f, _, answer) = waiting();
+        f.session.config.service.restart = policy;
+        f.port
+            .settings
+            .set(Setting::PowerPreset(pump()), 1200)
+            .unwrap();
+        let report = later(&before_restart(), 1, Some(f.port.settings.checksum()));
+        sample_change(&mut f, 4, &report);
+        assert!(f.port.log.is_empty(), "{policy:?}");
+        assert!(!f.session.ready_for_profile());
+        assert_ne!(handle(&mut f, answer).reply, [Event::Done]);
+        assert!(f.port.log.is_empty());
+    }
+}
+
+#[test]
+fn unresolved_reconnect_binds_the_answer_to_both_reports_on_that_octo() {
+    for change in 0..4 {
+        let (mut f, stored, answer) = waiting();
+        f.session.disconnected();
+        let mut other = octo();
+        other.serial = "99999-00001".into();
+        f.session.connected(&mut f.port, other).unwrap();
+        assert!(f.session.changed_notice().is_none());
+        assert_ne!(handle(&mut f, answer.clone()).reply, [Event::Done]);
+        f.session.disconnected();
+        match change {
+            1 => f
+                .port
+                .settings
+                .set(Setting::PowerPreset(pump()), 1200)
+                .unwrap(),
+            2 => f.port.names.set(NameSlot::Fan(pump()), "Other").unwrap(),
+            3 => {
+                f.session.keep_state();
+                f.session = Session::new(
+                    Config::default(),
+                    Some(f.config_path.clone()),
+                    f.session.folders.clone(),
+                    Vec::new(),
+                    Box::new(FakeDoer::default()),
+                );
+            }
+            _ => (),
+        }
+        f.session.connected(&mut f.port, octo()).unwrap();
+        if change == 0 {
+            assert_eq!(handle(&mut f, answer).reply, [Event::Done]);
+        } else {
+            for _ in 0..2 {
+                assert_ne!(
+                    handle(&mut f, answer.clone()).reply,
+                    [Event::Done],
+                    "change {change}"
+                );
+            }
+            assert!(!f.session.ready_for_profile());
+            assert!(f.port.log.is_empty());
+            switch_to(&mut f, 1);
+        }
+        assert_eq!(f.port.settings, stored);
+        assert_eq!(f.port.log, ["write settings"]);
+    }
+}
+
+#[test]
+fn unresolved_reloading_or_resetting_state_cannot_reuse_the_live_answer() {
+    for reset in [true, false] {
+        let (mut f, _, answer) = waiting();
+        let path = f.session.folders.state.clone();
+        f.session.keep_state();
+        let saved = fs::read(&path).unwrap();
+        fs::write(&path, b"{").unwrap();
+        f.session.state = State::load(Some(path.clone()));
+        let request = if reset {
+            Request::ConfirmState {
+                recovery: f.session.state_recovery().unwrap(),
+            }
+        } else {
+            fs::write(&path, &saved).unwrap();
+            Request::ReadState
+        };
+        assert_eq!(handle(&mut f, request).reply, [Event::Done]);
+        assert_eq!(f.session.changed_notice().is_none(), reset);
+        assert_ne!(handle(&mut f, answer).reply, [Event::Done]);
+        assert!(f.port.log.is_empty());
+    }
+}

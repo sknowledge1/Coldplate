@@ -766,7 +766,7 @@ impl Session {
                 {
                     return Break(Outcome::failed(message));
                 }
-                if self.changed_notice().is_some() {
+                if self.unresolved_profile().is_some() {
                     // i18n: a line of the event log
                     self.events.note(&tr(
                         "The OCTO keeps the settings it has, at the user's word.",
@@ -1103,7 +1103,7 @@ impl Session {
             profile, alarm_now, ..
         } = request
         {
-            let restoring = self.changed_notice().is_some_and(|n| n.profile == profile);
+            let restoring = self.restoring_profile(profile);
             let next = match self.switch_settings(device, profile, restoring) {
                 Ok(next) => next,
                 Err(message) => {
@@ -1174,7 +1174,6 @@ impl Session {
                     events = self.passed_change_hold(wrote, events);
                 }
                 if switches {
-                    self.listening.retired = None;
                     events.extend(self.set_changed_notice(None, now));
                 }
                 Outcome::done(events)

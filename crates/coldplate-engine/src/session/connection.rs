@@ -34,7 +34,6 @@ pub(super) struct OctoChecks {
     pub(super) checked_at: Option<Instant>,
     pub(super) skipped_feed: bool,
     pub(super) status_pending: bool,
-    pub(super) retired: Option<coldplate_ipc::ChangedNotice>,
     pub(super) alarm_pair: Option<(Settings, Names)>,
 }
 
@@ -269,6 +268,7 @@ impl Session {
         });
         self.observe_alarm(&mut Vec::new());
         self.resume_save(&mut Vec::new());
+        self.retire_question();
         self.fresh = true;
         self.reopen = false;
         self.restart_pending = None;
@@ -526,7 +526,7 @@ impl Session {
         }
         self.watch_save(status.settings_checksum, now);
         if let Some(mut last) = last {
-            last.notice = self.changed_notice().cloned();
+            last.notice = self.unresolved_profile().cloned();
             self.state.stored.devices.insert(serial.clone(), last);
         }
         if keep {

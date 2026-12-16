@@ -980,3 +980,5 @@ fn visible_a_new_octo_has_no_reset_preview_until_its_first_sample() {
     assert_eq!(preview.octo, OTHER);
     assert!(preview.fans.contains(&3));
 }
+
+mod recovery;

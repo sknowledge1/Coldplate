@@ -232,8 +232,10 @@ versions take no reservation.
   from the pending write. Save only if both match at the deadline.
   Check both reports before answering a profile question or switching
   profiles with a save due. A stale switch or import leaves a matching
-  save due. Without a pending save, withdraw the outdated question.
-  The user can still choose a profile explicitly.
+  save due. Bind the answer to the serial, settings and names in memory.
+  If either report changes, the old answer expires. Keep the mismatch
+  in service state. Automatic profile changes wait for a verified match
+  or a user decision, even after another restart.
   At sleep or stop, recheck both even after an interrupted import.
   Hold a mismatch for review. After reconnect, recognise a late
   checksum from a pending write only if both reports still match.
@@ -329,7 +331,8 @@ restart prevents restoration, keep the alarm for review and warn.
 Record the attempt before re-enabling. Require matching settings and check
 a lost reply by reading settings and names. Pause feeds until both
 are verified. Never repeat an uncertain attempt automatically.
-Block settings, names, profiles and saves during recovery. On reconnect
+Block settings, names, profiles and saves during recovery. Keep the
+open OCTO until alarm recovery and pending saves finish. On reconnect
 or refresh, require two matching reads of settings and names with the
 alarm enabled. The user can decide in the window or `coldplatectl alarm-recovery`.
 Once both reads agree, resume sensor feeds. Keep saves blocked until

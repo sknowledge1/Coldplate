@@ -133,7 +133,7 @@ impl Session {
         self.restart_pending.is_some_and(guard::Held::settled)
             && !self.reopen
             && !self.listening.pending()
-            && self.changed_notice().is_none()
+            && self.unresolved_profile().is_none()
             && !self.alarms_pending()
             && self
                 .device

@@ -189,8 +189,7 @@ impl Session {
         };
         if device.save_at.is_none()
             && device.held_by_change.is_none()
-            && self.changed_notice().is_none()
-            && self.listening.retired.is_none()
+            && self.unresolved_profile().is_none()
         {
             if !manual {
                 return Ok(());
@@ -249,9 +248,7 @@ impl Session {
     ) -> Result<Option<Settings>, String> {
         if !restoring
             && self
-                .listening
-                .retired
-                .as_ref()
+                .unresolved_profile()
                 .is_none_or(|notice| notice.profile != profile)
             && device.settings.get(Setting::ActiveProfile) == i32::from(profile)
         {

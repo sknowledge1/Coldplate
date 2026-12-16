@@ -248,7 +248,7 @@ impl Session {
     }
 
     pub(super) fn saved_profile(&mut self, now: Instant) -> Vec<Event> {
-        if let Some(notice) = self.changed_notice()
+        if let Some(notice) = self.unresolved_profile()
             && let Some(device) = &self.device
             && device.settings.get(Setting::ActiveProfile) == i32::from(notice.profile)
             && matches!(
