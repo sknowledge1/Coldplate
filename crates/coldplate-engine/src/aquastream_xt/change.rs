@@ -203,6 +203,61 @@ mod tests {
     }
 
     #[test]
+    fn a_second_interrupted_save_keeps_undo_for_the_report_on_the_pump() {
+        for length in [52, 66] {
+            let root = tempfile::tempdir().unwrap();
+            let dir = root.path();
+            let mut bytes = CAPTURE.to_vec();
+            bytes.resize(length, 0x5a);
+            let original = Settings::parse(&bytes).unwrap();
+            let forty = original.with_fan_power(102).unwrap();
+            let twenty = original.with_fan_power(51).unwrap();
+            let sixty = original.with_fan_power(153).unwrap();
+
+            keep(dir, &original, &forty).unwrap();
+            confirm(dir).unwrap();
+            keep(dir, &forty, &twenty).unwrap();
+            assert_eq!(offers(dir, &twenty), (Some(102), Some(255)));
+            keep(dir, &twenty, &sixty).unwrap();
+            assert_eq!(offers(dir, &twenty), (Some(102), Some(255)));
+            assert_eq!(offers(dir, &sixty), (Some(51), Some(255)));
+
+            let mut pump = Pump::new(twenty.report());
+            let current = pump.settings();
+            let undo = Edit::Undo { read: 3 }.after(&current, dir).unwrap();
+            let live = Arc::new(());
+            change(&mut pump, dir, &current, &undo, &Arc::downgrade(&live)).unwrap();
+            assert_eq!(pump.held, forty.report());
+            assert_eq!(pump.sent, [forty.report().to_vec(), vec![2, 5, 0, 0]]);
+            assert_eq!(offers(dir, &forty), (Some(51), Some(255)));
+        }
+    }
+
+    #[test]
+    fn failing_to_preserve_undo_stops_the_next_write() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path();
+        let mut pump = Pump::new(&CAPTURE);
+        let current = pump.settings();
+        let before = current.with_fan_power(102).unwrap();
+        let after = current.with_fan_power(51).unwrap();
+        let live = Arc::new(());
+        let awake = Arc::downgrade(&live);
+        keep(dir, &before, &current).unwrap();
+        let blocked = dir.join("fan.bin");
+        std::fs::create_dir(&blocked).unwrap();
+        assert!(matches!(
+            change(&mut pump, dir, &current, &after, &awake),
+            Err(Failure::Refused(_))
+        ));
+        assert!(pump.sent.is_empty());
+        assert_eq!(offers(dir, &current), (Some(102), None));
+        std::fs::remove_dir(blocked).unwrap();
+        change(&mut pump, dir, &current, &after, &awake).unwrap();
+        assert_eq!(offers(dir, &after), (Some(255), Some(102)));
+    }
+
+    #[test]
     fn restores_require_the_exact_power_offered_for_that_action() {
         for length in [52, 66] {
             let root = tempfile::tempdir().unwrap();
