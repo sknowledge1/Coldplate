@@ -86,16 +86,19 @@ source as now. This also applies to Undo and Original Settings.
 A power preset needs no source. Keep all other bytes.
 The service marks checked snapshots with `control_sources_checked`.
 With an older service the window offers only preset restores from history.
-Sync the recovery pair and recheck both choices. Check coolant and
-alarms on every reading. After each USB wait, check the connection,
-device and recovery files before sending settings or saving. Send once.
+Sync the recovery pair. Check both choices again on the edited page.
+After each USB wait, check the connection, device and recovery files.
+Check each incoming status for a restart, alarms and coolant.
+If the last check is a second old, refuse the transfer. Send once.
 
 1. Send feature `0x03` and compare all 809 bytes on read-back.
 2. Wait 3.8 s as on OCTO. Discard queued readings.
    Check fresh status, coolant, alarms and all settings.
 3. Save by feature `02 00 00 00 02 00 00 00 00 34 C6`.
    Repeat both checks before replacing the confirmed undo pair.
-   An interrupted save keeps both pairs. Offer only the matching one.
+   Keep the last confirmed pair across interrupted edits. When another edit
+   starts, keep the matching pending pair in `.interrupted` until a save
+   succeeds. Offer only the pair that matches the live settings.
    Kernel, aquapx and open-aqua Linux report feature
    transport. On Windows, open-aqua uses output.
 

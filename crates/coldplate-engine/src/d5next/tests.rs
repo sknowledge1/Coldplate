@@ -40,11 +40,14 @@ fn alarm_undo_keeps_the_latest_matching_pair_across_failed_writes() {
         &next,
     )
     .unwrap();
-    assert_eq!(fs::read(&saved).unwrap(), pair(5000));
+    assert_eq!(fs::read(&saved).unwrap(), pair(4000));
+    let interrupted = pending.with_extension("interrupted");
+    assert_eq!(fs::read(&interrupted).unwrap(), pair(5000));
     assert_eq!(recalled().previous_alarm_limit, Some(5000));
     let previous = coldplate_ipc::d5next::LimitSource::Previous;
     snapshot.alarm_limit(5000, previous).unwrap();
-    fs::remove_file(saved).unwrap();
+    fs::remove_file(interrupted).unwrap();
+    assert_eq!(recalled().previous_alarm_limit, Some(4000));
     assert!(recalled().alarm_limit(5000, previous).is_err());
     assert_eq!(recalled().original_alarm_limit, Some(4500));
     bytes[0x324..0x326].copy_from_slice(&i16::MAX.to_be_bytes());
@@ -136,9 +139,9 @@ fn a_new_recovery_choice_invalidates_only_its_own_output_review() {
     reviewed.original_pump = pump_changes(&current, &saved);
     reviewed.previous_fan = reviewed.original_fan.clone();
     reviewed.previous_pump = reviewed.original_pump.clone();
-    for group in [Group::Fan, Group::Pump] {
+    for group in Group::ALL {
         assert!(group.same_choices(&reviewed, &reviewed));
-        for channel in [Group::Fan, Group::Pump] {
+        for channel in Group::ALL {
             for previous in [false, true] {
                 let mut changed = reviewed.clone();
                 match (channel, previous) {
@@ -146,7 +149,16 @@ fn a_new_recovery_choice_invalidates_only_its_own_output_review() {
                     (Group::Fan, true) => changed.previous_fan.clear(),
                     (Group::Pump, false) => changed.original_pump.clear(),
                     (Group::Pump, true) => changed.previous_pump.clear(),
-                    _ => unreachable!(),
+                    (Group::Lighting, false) => {
+                        changed.original_lighting = Some(Lighting::from(&saved))
+                    }
+                    (Group::Lighting, true) => {
+                        changed.previous_lighting = Some(Lighting::from(&saved))
+                    }
+                    (Group::Calibration, false) => changed.original = Some(-50),
+                    (Group::Calibration, true) => changed.previous = Some(-50),
+                    (Group::AlarmLimit, false) => changed.original_alarm_limit = Some(4500),
+                    (Group::AlarmLimit, true) => changed.previous_alarm_limit = Some(4500),
                 }
                 assert_eq!(group.same_choices(&reviewed, &changed), group != channel);
             }
@@ -245,15 +257,24 @@ fn a_clear_last_sample_cannot_excuse_an_unsafe_pump_edit() {
     let clear = || status(0, Some(3000));
     let known = Snapshot::new(&clear(), &before);
     let after = edit.apply(&known).unwrap();
-    confirm_edit(&edit, known.clone(), &after, || Ok(clear())).unwrap();
+    confirm_edit(&edit, known.clone(), &after, || {
+        Ok((clear(), Instant::now()))
+    })
+    .unwrap();
     for bad in [
         status(16, Some(3000)),
         status(0, None),
         status(0, Some(4500)),
     ] {
         let unsafe_sample = Snapshot::new(&bad, &before);
-        assert!(confirm_edit(&edit, unsafe_sample, &after, || Ok(clear())).is_err());
-        assert!(confirm_edit(&edit, known.clone(), &after, || Ok(bad)).is_err());
+        assert!(
+            confirm_edit(&edit, unsafe_sample, &after, || Ok((
+                clear(),
+                Instant::now()
+            )))
+            .is_err()
+        );
+        assert!(confirm_edit(&edit, known.clone(), &after, || Ok((bad, Instant::now()))).is_err());
     }
 }
 
@@ -481,6 +502,23 @@ fn interrupted_pump_save_keeps_the_last_confirmed_undo_until_verified() {
     assert_eq!(offered(6000), Some(7000));
     assert_eq!(offered(4500), Some(6000));
     assert_eq!(offered(4600), None);
+    let third = keep(
+        root.path(),
+        "demo",
+        Group::Pump,
+        &pending,
+        &pump(4500),
+        &pump(4100),
+    )
+    .unwrap();
+    assert_eq!(offered(4100), Some(4500));
+    let refused = staged_transfer::<()>(&pending, &third, || Err(Failure::Refused(changed())));
+    assert!(matches!(refused, Err(Failure::Refused(_))));
+    assert_eq!(fs::read(&saved).unwrap(), first);
+    assert_eq!(offered(6000), Some(7000));
+    assert_eq!(offered(4500), Some(6000));
+    assert_eq!(offered(4100), None);
+    assert_eq!(offered(4600), None);
     let wrong = [pump(2000).as_report(), pump(4500).as_report()].concat();
     fs::write(&pending, wrong).unwrap();
     assert!(confirm_pair(&pending, &next).is_err());
@@ -489,6 +527,7 @@ fn interrupted_pump_save_keeps_the_last_confirmed_undo_until_verified() {
     confirm_pair(&pending, &next).unwrap();
     assert_eq!(fs::read(&saved).unwrap(), next);
     assert!(!pending.exists());
+    assert!(!pending.with_extension("interrupted").exists());
     assert_eq!(offered(4500), Some(6000));
     assert_eq!(offered(6000), None);
 }
