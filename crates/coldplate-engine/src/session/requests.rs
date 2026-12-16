@@ -1117,16 +1117,16 @@ impl Session {
             }
             self.pending_profiles.remove(&device.info.serial);
             self.pending_profiles.remove("");
-            if let Err(message) = Self::look_before_switching(port, true) {
+            if let Err(message) = self.look_before_switching(port, true, &mut back) {
                 return Outcome {
                     broadcast: back,
                     ..Outcome::failed(message)
                 };
             }
+            let Some(device) = self.device.as_mut() else {
+                return Outcome::failed(tr("No OCTO is connected."));
+            };
             if let Some(next) = next {
-                let Some(device) = self.device.as_mut() else {
-                    return Outcome::failed(tr("No OCTO is connected."));
-                };
                 if restoring {
                     passed = device.lift_change_hold(&mut self.held_saves);
                 }

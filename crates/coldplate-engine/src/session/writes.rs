@@ -177,12 +177,33 @@ impl Session {
         }
     }
 
-    pub(super) fn look_before_switching(port: &mut dyn Port, names: bool) -> Result<(), String> {
+    pub(super) fn look_before_switching(
+        &mut self,
+        port: &mut dyn Port,
+        manual: bool,
+        events: &mut Vec<Event>,
+    ) -> Result<(), String> {
         port.query().map_err(|error| error.to_string())?;
-        if names && let Err(error) = port.read_names() {
-            eprintln!("reading the names before a profile switch failed: {error}");
+        let Some(device) = &self.device else {
+            return Err(tr("No OCTO is connected."));
+        };
+        if !manual && device.save_at.is_none() {
+            return Ok(());
         }
-        Ok(())
+        let (settings, names) = self
+            .listening
+            .read_pair(port, super::connection::Readback::Status)
+            .map_err(|error| error.to_string())?;
+        if settings == device.settings && names == device.names {
+            return Ok(());
+        }
+        if let Some(wrote) = device.owed_names().cloned() {
+            events.extend(self.hold_changed_save((settings, names), wrote));
+            events.extend(self.mark_named_pumps());
+        } else {
+            events.extend(self.accept_reports(settings, names));
+        }
+        Err(super::octo_changed_message())
     }
 
     pub(super) fn warn_profile_alarms(&mut self, profile: u8, risks: &[AlarmRisk]) {

@@ -230,6 +230,7 @@ versions take no reservation.
   OCTO, hold it for **Retry Save** even after a reconnect.
   Before the deadline, refuse unrelated edits if either report differs
   from the pending write. Save only if both match at the deadline.
+  Before a profile switch with a save due, check both reports again.
   At sleep or stop, recheck both even after an interrupted import.
   Hold a mismatch for review. After reconnect, recognise a late
   checksum from a pending write only if both reports still match.
@@ -296,7 +297,8 @@ when a write appears. Status can lag behind a write.
 
 1. Reopen after a USB reset. Read settings and names together before
    advancing the watch. Finish a confirmed restart check even if the
-   uptime has caught up. Resend overrides and software values.
+   uptime has caught up. An unfinished comparison is lost if the service
+   exits before reading both reports. Resend overrides and software values.
    Resume a pending save only if both reports still match.
 2. Compare with the stored active profile. Keep differing settings in
    `found/` first. A failed copy logs a warning. Flag pumps that could run lower.
@@ -323,7 +325,9 @@ a lost reply by reading again. Never repeat an uncertain attempt automatically.
 Block settings, names, profiles and saves during recovery. On reconnect
 or refresh, require two matching reads of settings and names with the
 alarm enabled. The user can decide in the window or `coldplatectl alarm-recovery`.
-Sync the cleared record before releasing a matching save.
+Once both reads agree, resume sensor feeds. Keep saves blocked until
+the cleared record reaches disk. If the alarm change was never sent,
+clear the record and resume the earlier save on a match.
 
 Only a missing state file means first start. Damage or lost access holds
 writes, saves and automatic profile loads. `coldplatectl state-recovery`

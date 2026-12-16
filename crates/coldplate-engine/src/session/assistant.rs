@@ -950,11 +950,11 @@ impl Session {
                 self.assistant.loads.push_back(now);
                 if self.active_profile != profile {
                     if let Some(next) = next {
-                        let device = self.device.as_mut().ok_or_else(unavailable)?;
                         let port = port.ok_or_else(unavailable)?;
-                        if device.settings != next {
-                            Self::look_before_switching(port, false)
+                        if self.device.as_ref().ok_or_else(unavailable)?.settings != next {
+                            self.look_before_switching(port, false, recovery)
                                 .map_err(|message| ("write-failed", message))?;
+                            let device = self.device.as_mut().ok_or_else(unavailable)?;
                             match Self::write_settings(
                                 device,
                                 port,

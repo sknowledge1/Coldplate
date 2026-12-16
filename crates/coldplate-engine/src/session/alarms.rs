@@ -221,10 +221,18 @@ impl Session {
                 ));
                 Outcome::done(events)
             }
-            Err(
-                super::writes::WriteFailure::Rejected(message)
-                | super::writes::WriteFailure::Unconfirmed(message),
-            ) => {
+            Err(super::writes::WriteFailure::Rejected(message)) => {
+                self.forget_until = None;
+                if let Err(error) = self.clear_alarm(&serial) {
+                    return Outcome {
+                        broadcast: vec![self.alarm_event()],
+                        ..Outcome::failed(format!("{message} {error}"))
+                    };
+                }
+                self.resume_save();
+                Outcome::failed(message)
+            }
+            Err(super::writes::WriteFailure::Unconfirmed(message)) => {
                 self.forget_until = Some(now);
                 Outcome::failed(message)
             }
@@ -501,8 +509,12 @@ impl Session {
                 && switched_alarms(&device.settings) & recovery.alarms != 0
             {
                 let pair = (device.settings.clone(), device.names.clone());
-                if previous.as_ref() == Some(&pair) && self.clear_alarm(&recovery.serial).is_ok() {
-                    self.resume_save();
+                if previous.as_ref() == Some(&pair) {
+                    if self.clear_alarm(&recovery.serial).is_ok() {
+                        self.resume_save();
+                    } else {
+                        self.listening.alarm_pair = Some(pair);
+                    }
                 } else {
                     self.listening.alarm_pair = Some(pair);
                     self.listening

@@ -220,11 +220,11 @@ impl Session {
         let next = Self::stored_profile(device, profile)?;
         let risks = alarms_raised_at_once(&device.settings, &next, self.reading.0.as_ref());
         self.remote_settings(Some(&next), None)?;
+        self.look_before_switching(port, false, recovery)?;
         let device = self
             .device
             .as_mut()
             .ok_or_else(|| tr("No OCTO is connected."))?;
-        Self::look_before_switching(port, false)?;
         let events = match Self::write_settings(device, port, next, Keeping::Tried(&self.events)) {
             Ok(events) => events,
             Err(error) => return Err(error.recover(self, port, None, recovery)),
