@@ -31,7 +31,7 @@ coldplate-collect = { workspace = true, features = ["desktop"] }
 coldplate-engine.workspace = true
 coldplate-ipc.workspace = true
 coldplate-proto.workspace = true
-coldplate-views = { path = "views" }
+coldplate-views = { path = "../coldplate-views" }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 clap = { version = "4.6", features = ["derive"] }
 i-slint-backend-winit = { version = "=1.18.1", default-features = false }

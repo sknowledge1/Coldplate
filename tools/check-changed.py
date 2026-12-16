@@ -50,8 +50,7 @@ def changed_files(ref):
 
 def crates():
     folders, uses = {}, {}
-    manifests = [*ROOT.glob("crates/*/Cargo.toml"), *ROOT.glob("crates/*/views/Cargo.toml")]
-    for manifest in sorted(manifests):
+    for manifest in sorted(ROOT.glob("crates/*/Cargo.toml")):
         data = tomllib.loads(manifest.read_text("utf-8"))
         name = data["package"]["name"]
         folders[name] = manifest.parent.relative_to(ROOT).as_posix()
@@ -257,7 +256,7 @@ def self_test():
         files = [path, TEMPLATE]
         if not jobs(files)["rust"] or not plan(files)[1] or plan(files) != plan([path]):
             raise SystemExit(f"the template must preserve the checks for {path}")
-    for path in ("crates/coldplate-ui/views/build.rs", "crates/coldplate-ui/ui/app.slint",
+    for path in ("crates/coldplate-views/build.rs", "crates/coldplate-ui/ui/app.slint",
                  "lang/de/LC_MESSAGES/coldplate-ui.po"):
         touched, affected, checks = plan([path])
         if "coldplate-views" not in touched or "coldplate-ui" not in affected:
