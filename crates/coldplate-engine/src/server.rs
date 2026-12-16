@@ -2122,8 +2122,7 @@ impl Service {
                     _ => None,
                 };
                 let editing = changes_log(&request);
-                let queued = self.session.request_time(&request, queued);
-                let outcome = self.session.handle_with_port(
+                let outcome = self.session.handle_queued(
                     client,
                     request,
                     &mut self.port,

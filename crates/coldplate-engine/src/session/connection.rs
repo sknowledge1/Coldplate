@@ -21,6 +21,7 @@ const NOT_TAKEN_AFTER: u8 = 20;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Readback {
     Status,
+    Restart,
     Save,
 }
 
@@ -29,11 +30,16 @@ pub(super) struct OctoChecks {
     pub(super) firmware: Listening,
     pub(super) reports: Option<Readback>,
     pub(super) checked_at: Option<Instant>,
+    pub(super) skipped_feed: bool,
 }
 
 impl OctoChecks {
     pub(super) fn pending(&self) -> bool {
         self.firmware.pending() || self.reports.is_some()
+    }
+
+    pub(super) fn awaiting_status(&self) -> bool {
+        matches!(self.reports, Some(Readback::Status | Readback::Restart))
     }
 
     pub(super) fn reports_checked(&mut self) {
@@ -44,6 +50,21 @@ impl OctoChecks {
 }
 
 impl Session {
+    pub(crate) fn handle_queued<P: Port>(
+        &mut self,
+        client: u64,
+        request: Request,
+        port: &mut Option<P>,
+        queued: Instant,
+        now: Instant,
+    ) -> super::Outcome {
+        if matches!(request, Request::RememberOcto { .. }) && self.octo_changed_since(queued) {
+            return super::Outcome::failed(super::octo_changed_message());
+        }
+        let queued = self.request_time(&request, queued);
+        self.handle_with_port(client, request, port, queued, now)
+    }
+
     pub(crate) fn request_time(&self, request: &Request, queued: Instant) -> Option<Instant> {
         if matches!(request, Request::ShareScreen { on: false })
             && self.octo_changed.is_none_or(|changed| queued > changed)
@@ -336,11 +357,24 @@ impl Session {
         };
         let mut events = Vec::new();
         let mut seen = seen;
-        if seen.restarted || seen.other_settings || self.listening.reports == Some(Readback::Status)
+        seen.restarted |= self.listening.reports == Some(Readback::Restart);
+        if seen.restarted
+            && let Some(device) = self.device.as_mut()
         {
+            let parked = self.parked_saves.remove(&serial);
+            if device.save_at.take().is_some() || parked.is_some() {
+                // i18n: a line of the event log
+                let line = tr(
+                    "The OCTO started again before Coldplate saved its last change, so that change is gone. The OCTO runs the settings it had saved.",
+                );
+                self.events
+                    .note_as(coldplate_ipc::Category::Warning.name(), &line);
+            }
+        }
+        if seen.restarted || seen.other_settings || self.listening.awaiting_status() {
             match self.read_again(port) {
                 Ok(read) => {
-                    if self.listening.reports == Some(Readback::Status)
+                    if self.listening.awaiting_status()
                         && read
                             .iter()
                             .any(|event| matches!(event, Event::Settings { .. }))
@@ -352,7 +386,11 @@ impl Session {
                 }
                 Err(error) if error.sent_nothing() => {
                     self.restart_pending = pending;
-                    self.listening.reports = Some(Readback::Status);
+                    self.listening.reports = Some(if seen.restarted {
+                        Readback::Restart
+                    } else {
+                        Readback::Status
+                    });
                     return Ok(events);
                 }
                 Err(error) => return Err(error),
@@ -392,27 +430,19 @@ impl Session {
                 "The OCTO started again (start {0})",
                 &[&status.starts],
             ));
-            if let Some(device) = self.device.as_mut() {
-                if device.save_at.take().is_some() {
-                    // i18n: a line of the event log
-                    let line = tr(
-                        "The OCTO started again before Coldplate saved its last change, so that change is gone. The OCTO runs the settings it had saved.",
-                    );
-                    self.events
-                        .note_as(coldplate_ipc::Category::Warning.name(), &line);
-                }
-                if device.save_held {
-                    device.save_held = false;
-                    device.held_by_change = None;
-                    self.held_saves.remove(&device.info.serial);
-                    events.push(Event::OctoSaveHeld { held: false });
-                    // i18n: a line of the event log
-                    let line = tr(
-                        "The OCTO started again and runs the settings and names it had saved, so no unsaved change is held any more. Check its settings and names.",
-                    );
-                    self.events
-                        .note_as(coldplate_ipc::Category::Warning.name(), &line);
-                }
+            if let Some(device) = self.device.as_mut()
+                && device.save_held
+            {
+                device.save_held = false;
+                device.held_by_change = None;
+                self.held_saves.remove(&device.info.serial);
+                events.push(Event::OctoSaveHeld { held: false });
+                // i18n: a line of the event log
+                let line = tr(
+                    "The OCTO started again and runs the settings and names it had saved, so no unsaved change is held any more. Check its settings and names.",
+                );
+                self.events
+                    .note_as(coldplate_ipc::Category::Warning.name(), &line);
             }
         }
         if let Some((from, to)) = seen.firmware_changed {
@@ -436,6 +466,10 @@ impl Session {
     }
 
     pub(super) fn watch_taken(&mut self, status: &Status) {
+        if self.listening.skipped_feed {
+            self.not_taken.fill(0);
+            return;
+        }
         for ((count, sent), shown) in self
             .not_taken
             .iter_mut()

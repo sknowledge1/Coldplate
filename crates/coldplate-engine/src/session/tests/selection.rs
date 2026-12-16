@@ -853,7 +853,11 @@ fn readback_gap_keeps_the_last_fed_pump_in_the_switch_preview() {
         .tick(Some(&mut f.port), f.start + SAVE_DELAY)
         .unwrap();
     assert!(f.session.listening.reports.is_some());
-    sample_report(&mut f, 4, &later(&report, 1, None));
+    for step in 1..=24 {
+        sample_report(&mut f, 3 + u64::from(step), &later(&report, step, None));
+    }
+    assert!(!f.session.not_taken_noted);
+    assert_eq!(f.session.not_taken[0], 0);
     assert_eq!(f.port.sent.len(), count);
     f.port.refuse_names = false;
     f.session
@@ -893,11 +897,10 @@ fn readback_gap_rejects_a_queued_switch_even_with_an_unchanged_preview() {
     assert!(f.session.octo_changed_since(queued));
     f.port.writes.clear();
     f.port.echo = Some(holding(&f, &fan1_raised(), 130));
-    let at = f.session.request_time(&request, queued);
     let mut port = Some(f.port);
     let outcome = f
         .session
-        .handle_with_port(7, request, &mut port, at, Instant::now());
+        .handle_queued(7, request.clone(), &mut port, queued, Instant::now());
     assert!(
         matches!(&outcome.reply[..], [Event::Failed { .. }]),
         "reply {:?}, port attached {}, current OCTO {:?}",
@@ -905,7 +908,13 @@ fn readback_gap_rejects_a_queued_switch_even_with_an_unchanged_preview() {
         port.is_some(),
         f.session.octo_choice().selected
     );
-    assert!(port.unwrap().writes.is_empty());
+    assert!(port.as_ref().unwrap().writes.is_empty());
+    let fresh = f
+        .session
+        .handle_queued(7, request, &mut port, Instant::now(), Instant::now());
+    assert_eq!(fresh.reply, [Event::Done]);
+    assert!(port.is_none());
+    assert_eq!(f.session.octo_choice().selected.as_deref(), Some(OTHER));
 }
 
 #[test]

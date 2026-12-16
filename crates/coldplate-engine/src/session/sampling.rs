@@ -119,7 +119,7 @@ impl Session {
         let running = self.running();
 
         let watched = self.watch_status(&mut port, &status, now)?;
-        let reached = self.remote_sample(&mut host, now);
+        let reached = self.remote_sample(&mut host, Instant::now());
         let unsafe_link = self.assistant.problem.is_some();
         let first_input = host.len();
         let inputs = self.push_inputs(&mut host, running);
@@ -420,10 +420,13 @@ impl Session {
         unsafe_link: bool,
         now: Instant,
     ) -> Result<(), DeviceError> {
+        self.listening.skipped_feed = self.awaiting_octo_reports();
+        if self.listening.skipped_feed {
+            return Ok(());
+        }
         let mut sent = [false; SoftwareSensor::COUNT];
         if let Some(port) = port.as_deref_mut()
             && self.feeds_software_sensors()
-            && !self.awaiting_octo_reports()
         {
             let mut values = self.software_sensor_values(device_host);
             if unsafe_link {

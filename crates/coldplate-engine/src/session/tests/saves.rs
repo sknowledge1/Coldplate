@@ -727,3 +727,82 @@ fn a_save_retry_cannot_leave_an_intermediate_pump_setting_for_the_next_edit() {
         );
     }
 }
+
+fn with_uptime(f: &Fixture, uptime: u32) -> Status {
+    let mut status = Status::parse(&status_report()).unwrap();
+    status.uptime_deciseconds = uptime;
+    status.settings_checksum = f.port.settings.checksum();
+    status
+}
+
+#[test]
+fn a_single_low_uptime_during_save_readback_does_not_cancel_the_save() {
+    let mut f = fixture();
+    assert_eq!(handle(&mut f, set("fan8.power", 3500)).reply, [Event::Done]);
+    for (time, uptime) in [100, 110, 80, 120].into_iter().enumerate() {
+        let report = with_uptime(&f, uptime).to_report();
+        if uptime == 80 {
+            f.port.refuse_names = true;
+            f.session
+                .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+                .unwrap();
+            f.port.refuse_names = false;
+        }
+        sample_report(&mut f, time as u64 + 1, &report);
+    }
+    f.port.log.clear();
+    f.session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+        .unwrap();
+    assert_eq!(f.port.log, ["save"]);
+}
+
+#[test]
+fn only_a_confirmed_restart_discards_the_save_before_reconnection() {
+    for (confirmed, failed, unplugged) in [
+        (false, false, true),
+        (true, false, true),
+        (true, false, false),
+        (true, true, true),
+        (true, true, false),
+    ] {
+        let mut f = fixture();
+        assert_eq!(handle(&mut f, set("fan8.power", 3500)).reply, [Event::Done]);
+        for (time, uptime) in [100, 110, 80].into_iter().enumerate() {
+            let report = with_uptime(&f, uptime).to_report();
+            sample_report(&mut f, time as u64 + 1, &report);
+        }
+        if confirmed {
+            f.port.refuse_names = true;
+            let report = with_uptime(&f, 90).to_report();
+            sample_report(&mut f, 4, &report);
+            f.port.refuse_names = false;
+            if failed {
+                f.port.fail_reads = true;
+                let report = with_uptime(&f, 100).to_report();
+                assert!(
+                    f.session
+                        .sample(5, Some(&report), vec![], Some(&mut f.port))
+                        .is_err()
+                );
+                f.port.fail_reads = false;
+            }
+        }
+        let info = f.session.device.as_ref().unwrap().info.clone();
+        if unplugged {
+            f.session.disconnected();
+        }
+        f.session.connected(&mut f.port, info).unwrap();
+        let report = with_uptime(&f, 100).to_report();
+        sample_report(&mut f, 6, &report);
+        f.port.log.clear();
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+            .unwrap();
+        assert_eq!(
+            f.port.log.contains(&"save".to_string()),
+            !confirmed,
+            "confirmed {confirmed}, failed {failed}, unplugged {unplugged}"
+        );
+    }
+}

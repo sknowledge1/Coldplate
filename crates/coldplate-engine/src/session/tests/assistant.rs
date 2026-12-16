@@ -823,4 +823,12 @@ fn readback_gap_cannot_renew_a_remote_reading_that_expired_during_io() {
         "age after read {:?}",
         f.start.elapsed()
     );
+    f.start = Instant::now();
+    let fresh = serde_json::json!({"do":"feed-value","seen":2,"values":{"host/remote/room":{"value":23.0,"unit":"celsius"}}});
+    assert_eq!(assistant_command(&mut f, fresh)["ok"], true);
+    sample_report(&mut f, 5, &later(&changed, 3, None));
+    assert_eq!(
+        f.port.sent.last().unwrap()[0],
+        Some(SoftwareSensorValue::Temperature(Temperature(2300)))
+    );
 }
