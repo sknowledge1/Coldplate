@@ -80,6 +80,7 @@ Words are little-endian. Other bytes are unknown and appear only in the raw repo
 | After a write | `02 05 00 00` on feature report `0x02`, then a read of `0x06` | Sent after each write. A read-back that differs is unconfirmed | | **Assumed**: the driver's comment says the Windows software sends it after every change |
 | Before a write | A fresh status and `0x06` read on a held read-write handle | Must equal the reviewed report byte for byte | | Coldplate |
 | Undo | The reports before and after the last write, kept as a pair | Writes back the earlier report only while the pump holds the later one | | Coldplate |
+| After an unconfirmed write | If the next fresh read matches the pending report, Coldplate keeps its Undo pair before starting another change | If it cannot keep the pair, it sends nothing | | Coldplate |
 | Original | The report before Coldplate's first write, kept once | Written back only while it differs from the pump's report at `0x1B` alone | | Coldplate |
 | Undo and Original | The service keeps both offers with the reviewed settings | The chosen power byte must match the offer for that action |
 | Direct reads | `coldplatectl` status and the probe hold the device lock for their status request | Refused while the service writes | | Coldplate |
