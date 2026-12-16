@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use coldplate_device::octo::{Error as DeviceError, SAVE_DELAY};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Event, hex};
-use coldplate_proto::octo::{Names, Settings};
+use coldplate_proto::octo::{Names, Setting, Settings};
 
 use std::collections::HashSet;
 
@@ -23,6 +23,7 @@ pub(super) struct Due {
 pub(super) struct Owed {
     settings: Settings,
     names: Names,
+    written: bool,
     due: Due,
 }
 
@@ -45,7 +46,10 @@ impl Device {
 
     pub(super) fn lift_change_hold(&mut self, held: &mut HashSet<String>) -> Option<Names> {
         if !self.save_held {
-            return None;
+            return self
+                .owed_names()
+                .filter(|names| **names != self.names)
+                .cloned();
         }
         let wrote = self.held_by_change.take()?;
         self.save_held = false;
@@ -68,6 +72,7 @@ impl Session {
             self.parked_saves.insert(
                 device.info.serial.clone(),
                 Owed {
+                    written: device.written.back() == Some(&due.settings.checksum()),
                     settings: device.settings.clone(),
                     names: device.names.clone(),
                     due,
@@ -90,6 +95,13 @@ impl Session {
             return;
         };
         if owed.settings == device.settings && owed.names == device.names {
+            if owed.written
+                && device.written.is_empty()
+                && owed.due.settings == device.settings
+                && owed.due.names == device.names
+            {
+                device.written.push_back(device.settings.checksum());
+            }
             device.save_at = Some(owed.due);
             return;
         }
@@ -175,6 +187,19 @@ impl Session {
             if !events.is_empty() {
                 self.listening.checked_at = Some(Instant::now());
                 self.observe_alarm(&mut events);
+            }
+            if let Some(notice) = self.changed_notice()
+                && let Some(device) = &self.device
+                && device.settings.get(Setting::ActiveProfile) == i32::from(notice.profile)
+                && matches!(
+                    Self::profiles_event(device),
+                    Event::Profiles {
+                        device_matches_active: true,
+                        ..
+                    }
+                )
+            {
+                events.extend(self.set_changed_notice(None, Instant::now()));
             }
             return Ok(events);
         }
@@ -262,6 +287,7 @@ impl Session {
         }
         device.save_at = None;
         device.hold_for_change(&mut self.held_saves, wrote);
+        events.push(Event::OctoSaveHeld { held: true });
         // i18n: a line of the event log; the System page is a page of the window
         let line = tr(
             "Coldplate put the profile back but did not save it, because another program changed the OCTO's names. Check its names, then retry the save on the System page or with coldplatectl retry-save.",

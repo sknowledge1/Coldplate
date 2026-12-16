@@ -59,8 +59,19 @@ impl Session {
         queued: Instant,
         now: Instant,
     ) -> super::Outcome {
-        if matches!(request, Request::RememberOcto { .. }) && self.octo_changed_since(queued) {
-            return super::Outcome::failed(super::octo_changed_message());
+        if matches!(request, Request::RememberOcto { .. }) {
+            if self.octo_changed_since(queued) {
+                return super::Outcome::failed(super::octo_changed_message());
+            }
+            if self.has_device()
+                && client != 0
+                && self
+                    .octo_clients
+                    .get(&client)
+                    .is_some_and(|binding| *binding != OctoBinding::Seen(self.octo_connection))
+            {
+                return super::Outcome::failed(Self::other_octo());
+            }
         }
         let queued = self.request_time(&request, queued);
         self.handle_with_port(client, request, port, queued, now)

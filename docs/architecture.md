@@ -85,8 +85,8 @@ A socket opened offline can wait for its first OCTO. Each open and
 disconnect changes the connection number, even with the same serial.
 To accept a new target, send `use-octo` with the `connection` from the
 `device` event and the exact serial, or a null serial while offline.
-A mismatch blocks OCTO edits on that socket until a match or a new
-socket. Other controllers and subscriptions stay available.
+A mismatch blocks edits and switching away from an open OCTO until a
+match or a new socket. Offline choices and subscriptions stay available.
 
 ## Writes to the device
 
@@ -221,9 +221,11 @@ versions take no reservation.
   At sleep, log the refusal and leave the save due for when the computer
   wakes. At a stop, report the failure. If the save may have reached the
   OCTO, hold it for **Retry Save** even after a reconnect.
-  If either differs from what was written, hold the save and log why.
-  After a successful save, show the reports just checked and use them
-  for the next edit.
+  Hold the save if either report differs from the write. Restoring a
+  profile cannot approve new names. After reconnect, recognise a late
+  checksum from a pending write only if both reports still match.
+  Use the verified reports for the window and the next edit. A successful
+  save clears the recovery question if the active profile matches again.
   A restart drops pending saves and holds. The OCTO runs its saved settings.
   Automatic and requested recovery check remote sources and alarms on the
   profile to write. Unsafe live settings or other profiles cannot block a

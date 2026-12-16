@@ -1,4 +1,5 @@
 use super::*;
+mod readback;
 
 #[test]
 fn a_setting_change_is_written_and_saved_once_things_are_quiet() {
@@ -685,7 +686,7 @@ fn a_refused_save_read_cannot_leave_old_settings_writable() {
 
 #[test]
 fn a_save_retry_cannot_leave_an_intermediate_pump_setting_for_the_next_edit() {
-    for refused in [true, false] {
+    for (refused, changed_profile) in [(true, false), (false, false), (true, true)] {
         let mut f = fixture();
         sample_report(&mut f, 1, &before_restart());
         handle(&mut f, set("fan7.power", 500));
@@ -699,12 +700,24 @@ fn a_save_retry_cannot_leave_an_intermediate_pump_setting_for_the_next_edit() {
         sample_report(&mut f, 3, &changed);
         sample_report(&mut f, 4, &later(&changed, 1, None));
         assert_eq!(f.session.device.as_ref().unwrap().settings, first);
+        assert!(f.session.changed_notice().is_some());
         if refused {
             f.port.refuse_names = true;
             f.session
                 .tick(Some(&mut f.port), f.start + SAVE_DELAY)
                 .unwrap();
             f.port.refuse_names = false;
+        }
+        if changed_profile {
+            let mut different = second.clone();
+            different.set(Setting::PowerPreset(pump()), 2700).unwrap();
+            f.session
+                .device
+                .as_ref()
+                .unwrap()
+                .profiles
+                .save(1, different.as_report())
+                .unwrap();
         }
         f.port.settings = second.clone();
         let queued = Instant::now();
@@ -714,6 +727,14 @@ fn a_save_retry_cannot_leave_an_intermediate_pump_setting_for_the_next_edit() {
             .unwrap();
         assert!(events.iter().any(|event| matches!(event, Event::Settings { report } if *report == hex::encode(second.as_report()))));
         assert_eq!(f.session.device.as_ref().unwrap().settings, second);
+        if changed_profile {
+            assert!(f.session.changed_notice().is_some());
+            assert!(!f.session.ready_for_profile());
+            continue;
+        }
+        assert_eq!(notice_in(&events), Some(None));
+        assert!(f.session.changed_notice().is_none());
+        assert!(f.session.ready_for_profile());
         assert!(f.session.octo_changed_since(queued));
         sample_report(&mut f, 6, &later(&reported, 4, None));
         let reply = from_client(&mut f, 8, set("fan8.power", 700));

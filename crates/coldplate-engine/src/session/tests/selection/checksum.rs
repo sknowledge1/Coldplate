@@ -139,3 +139,39 @@ fn readback_boundary_the_suspect_checksum_expires_with_its_connection() {
         .handle_queued(7, request, &mut port, Instant::now(), Instant::now());
     assert_eq!(choice.reply, [Event::Done]);
 }
+
+#[test]
+fn readback_switching_an_open_octo_requires_a_matching_rebind_after_refusal() {
+    let mut f = second_octo_with_fan1_override();
+    let connection = f.session.octo_connection;
+    let bind = |serial: &str| Request::UseOcto {
+        connection,
+        serial: Some(serial.into()),
+    };
+    assert!(matches!(
+        &from_client(&mut f, 7, bind(OTHER))[..],
+        [Event::Failed { .. }]
+    ));
+    let request = Request::RememberOcto {
+        serial: OTHER.into(),
+        replacing: Some(OPEN.into()),
+        connection,
+        review: f.session.reviewed_choice().review,
+        reset: Some(shown_code(&f)),
+    };
+    let mut port = Some(f.port);
+    let send = |session: &mut Session, port: &mut Option<FakePort>, req| {
+        session
+            .handle_queued(7, req, port, Instant::now(), Instant::now())
+            .reply
+    };
+    assert!(matches!(
+        &send(&mut f.session, &mut port, request.clone())[..],
+        [Event::Failed { .. }]
+    ));
+    assert!(port.as_ref().unwrap().writes.is_empty());
+    assert_eq!(f.session.octo_choice().selected.as_deref(), Some(OPEN));
+    assert_eq!(send(&mut f.session, &mut port, bind(OPEN)), [Event::Done]);
+    assert_eq!(send(&mut f.session, &mut port, request), [Event::Done]);
+    assert!(port.is_none());
+}

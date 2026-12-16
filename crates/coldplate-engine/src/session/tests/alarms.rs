@@ -124,6 +124,12 @@ fn a_forgotten_alarm_is_left_as_found_when_the_settings_changed_meanwhile() {
 #[test]
 fn an_alarm_left_off_blocks_settings_names_and_saves_until_verified() {
     let mut f = failed_alarm_restore();
+    for _ in 0..2 {
+        connect_again(&mut f);
+        f.session.save_now(&mut f.port).unwrap();
+        assert!(f.session.alarms_pending());
+        assert!(f.port.log.is_empty());
+    }
     let due = f.start + SAVE_DELAY * 2;
     for second in 3..13 {
         sample_report(&mut f, second, &status_with_alarms(0, 0));
@@ -253,7 +259,7 @@ fn a_failed_record_clear_keeps_an_owed_save_blocked() {
         .settings
         .set(Setting::FanSpeedAlarm(Fan::from_number(8).unwrap()), 1)
         .unwrap();
-    f.session.refresh(&mut f.port).unwrap();
+    connect_again(&mut f);
     f.session.save_now(&mut f.port).unwrap();
     assert!(f.session.alarms_pending());
     assert!(f.port.log.is_empty());
@@ -363,4 +369,66 @@ fn a_refused_save_at_sleep_still_reports_the_restored_alarm() {
     f.session.woke();
     f.session.tick(Some(&mut f.port), due).unwrap();
     assert_eq!(f.port.log, ["write settings", "save"]);
+}
+
+#[test]
+fn alarm_recovery_on_reconnect_precedes_a_save_of_both_matching_reports() {
+    for changed in [false, true] {
+        let mut f = fan8_alarm_raised_earlier();
+        let start = f.start;
+        handle(&mut f, set("fan8.power", 500));
+        let expected = f.port.settings.clone();
+        forget_fan8(&mut f, false, start);
+        f.session.disconnected();
+        let mut other = FakePort::new();
+        other.settings = f.port.settings.clone();
+        other.names = f.port.names.clone();
+        let info = DeviceInfo {
+            serial: "12345-00099".into(),
+            ..octo()
+        };
+        f.session.connected(&mut other, info).unwrap();
+        f.session
+            .tick(Some(&mut other), start + SAVE_DELAY * 2)
+            .unwrap();
+        assert!(other.log.is_empty());
+        assert!(
+            State::load(Some(f.session.folders.state.clone()))
+                .stored
+                .alarms_off
+                .contains_key(&octo().serial)
+        );
+        f.session.disconnected();
+        if changed {
+            f.port
+                .names
+                .set(NameSlot::Fan(Fan::from_number(5).unwrap()), "Rear")
+                .unwrap();
+        }
+        let names = f.port.names.clone();
+        f.port.log.clear();
+        f.session.connected(&mut f.port, octo()).unwrap();
+        assert_eq!(f.port.settings, expected);
+        assert_eq!(f.port.log, ["write settings"]);
+        assert!(
+            State::load(Some(f.session.folders.state.clone()))
+                .stored
+                .alarms_off
+                .is_empty()
+        );
+        for n in 2..=3 {
+            f.session
+                .tick(Some(&mut f.port), start + SAVE_DELAY * n)
+                .unwrap();
+        }
+        f.session.finish(Some(&mut f.port));
+        assert_eq!(f.port.names, names);
+        assert_eq!(f.port.settings, expected);
+        if changed {
+            assert_eq!(f.port.log, ["write settings"]);
+            assert!(super::copies::logged(&f).contains("came back with other settings or names"));
+        } else {
+            assert_eq!(f.port.log, ["write settings", "save"]);
+        }
+    }
 }
