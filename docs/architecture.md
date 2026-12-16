@@ -104,14 +104,17 @@ Skip holders stuck for 6 s. If all stick, no gate opens within 7 s or
 the clock fails, send nothing. Skip those refreshes when counting failures.
 Keep the OCTO connected. After a refused status or save check, wait for
 both reports before switching OCTOs or applying a device profile.
-Reject edits and switches queued before both arrived. A normal status
-sample alone cannot finish the check or undo a confirmed restart.
+From the first unexpected checksum, refuse queued edits and switches
+until the status settles. Ask for a fresh request even when both reports
+arrive at once. A normal status sample alone cannot finish a refused
+check or undo a confirmed restart.
 Screen sharing can still be stopped.
 Pause OCTO software sensor packets until the reports are known.
 After about 15 seconds without a reading the device uses its fallback.
 Overrides persist. Keep the values in the current status, except that
 a missing linked input still returns its offset to zero or scale to one.
-Keep the last feed in the switch preview during the pause. Check remote
+Keep the last feed in the switch preview during the pause. Show the
+last checked fallback power when holding temperatures pause. Check remote
 readings for age and safety against the new settings after the reads.
 
 After retaking a gate, an aquaero edit rechecks the controller, editing

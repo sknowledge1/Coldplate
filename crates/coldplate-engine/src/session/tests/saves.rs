@@ -806,3 +806,43 @@ fn only_a_confirmed_restart_discards_the_save_before_reconnection() {
         );
     }
 }
+
+#[test]
+fn readback_boundary_only_a_confirmed_restart_clears_the_hold_across_reconnect() {
+    for confirmed in [false, true] {
+        let mut f = fixture();
+        assert_eq!(handle(&mut f, set("fan8.power", 3500)).reply, [Event::Done]);
+        f.port.lose_save_reply = true;
+        assert!(
+            f.session
+                .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+                .is_err()
+        );
+        f.port.lose_save_reply = false;
+        assert!(f.session.device.as_ref().unwrap().save_held);
+        for (time, uptime) in [100, 110, 80].into_iter().enumerate() {
+            let report = with_uptime(&f, uptime).to_report();
+            sample_report(&mut f, time as u64 + 1, &report);
+        }
+        if confirmed {
+            f.port.refuse_names = true;
+            let report = with_uptime(&f, 90).to_report();
+            sample_report(&mut f, 4, &report);
+            assert!(f.session.listening.reports.is_some());
+            f.port.refuse_names = false;
+        }
+        connect_again(&mut f);
+        let report = with_uptime(&f, 100).to_report();
+        sample_report(&mut f, 5, &report);
+        let device = f.session.device.as_ref().unwrap();
+        assert_eq!(device.save_held, !confirmed, "confirmed {confirmed}");
+        assert_eq!(
+            f.session.held_saves.contains(&device.info.serial),
+            !confirmed
+        );
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+            .unwrap();
+        assert_eq!(saves(&f), 1);
+    }
+}

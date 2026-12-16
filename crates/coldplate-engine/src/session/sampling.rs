@@ -411,6 +411,39 @@ impl Session {
         self.listening.pending() || self.restart_pending.is_some_and(|held| !held.settled())
     }
 
+    fn pause_holding_temperatures(&mut self) {
+        let Some(device) = self.device.as_ref() else {
+            return;
+        };
+        let Some(held) = self.state.stored.held_sensors.get(&device.info.serial) else {
+            return;
+        };
+        let mut warnings = Vec::new();
+        for (&sensor, &leaders) in held {
+            let outputs = Fan::all()
+                .filter(|fan| leaders & (1 << fan.index()) != 0)
+                .map(|fan| {
+                    format!(
+                        "{} ({} %)",
+                        fan.number(),
+                        device.settings.get(Setting::FallbackPower(fan)) as f64 / 100.0
+                    )
+                })
+                .collect::<Vec<_>>();
+            // i18n: {0} is a software sensor number, {1} lists outputs with their fallback power in brackets
+            warnings.push(trf(
+                "Updates to software sensor {0} are paused. After 15 seconds without a reading the OCTO uses fallback power. The outputs and fallback power at the last check were {1}.",
+                &[&(sensor+1), &outputs.join(", ")],
+            ));
+        }
+        if self.assistant.warnings != warnings {
+            for warning in &warnings {
+                self.events.note(warning);
+            }
+            self.assistant.warnings = warnings;
+        }
+    }
+
     fn send_software_sensor_values(
         &mut self,
         port: &mut Option<&mut dyn Port>,
@@ -422,6 +455,7 @@ impl Session {
     ) -> Result<(), DeviceError> {
         self.listening.skipped_feed = self.awaiting_octo_reports();
         if self.listening.skipped_feed {
+            self.pause_holding_temperatures();
             return Ok(());
         }
         let mut sent = [false; SoftwareSensor::COUNT];

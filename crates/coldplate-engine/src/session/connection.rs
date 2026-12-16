@@ -31,6 +31,7 @@ pub(super) struct OctoChecks {
     pub(super) reports: Option<Readback>,
     pub(super) checked_at: Option<Instant>,
     pub(super) skipped_feed: bool,
+    pub(super) checksum_pending: bool,
 }
 
 impl OctoChecks {
@@ -353,6 +354,9 @@ impl Session {
                 device.written.contains(&checksum)
             })
         else {
+            self.listening.checksum_pending |= last
+                .as_ref()
+                .is_some_and(|before| before.checksum != status.settings_checksum);
             return Ok(Vec::new());
         };
         let mut events = Vec::new();
@@ -366,6 +370,18 @@ impl Session {
                 // i18n: a line of the event log
                 let line = tr(
                     "The OCTO started again before Coldplate saved its last change, so that change is gone. The OCTO runs the settings it had saved.",
+                );
+                self.events
+                    .note_as(coldplate_ipc::Category::Warning.name(), &line);
+            }
+            if device.save_held {
+                device.save_held = false;
+                device.held_by_change = None;
+                self.held_saves.remove(&device.info.serial);
+                events.push(Event::OctoSaveHeld { held: false });
+                // i18n: a line of the event log
+                let line = tr(
+                    "The OCTO started again and runs the settings and names it had saved, so no unsaved change is held any more. Check its settings and names.",
                 );
                 self.events
                     .note_as(coldplate_ipc::Category::Warning.name(), &line);
@@ -396,6 +412,9 @@ impl Session {
                 Err(error) => return Err(error),
             }
             self.observe_alarm(&mut events);
+        }
+        if std::mem::take(&mut self.listening.checksum_pending) {
+            self.listening.checked_at = Some(Instant::now());
         }
         if let Some(device) = self.device.as_mut()
             && let Some(shown) = device
@@ -430,20 +449,6 @@ impl Session {
                 "The OCTO started again (start {0})",
                 &[&status.starts],
             ));
-            if let Some(device) = self.device.as_mut()
-                && device.save_held
-            {
-                device.save_held = false;
-                device.held_by_change = None;
-                self.held_saves.remove(&device.info.serial);
-                events.push(Event::OctoSaveHeld { held: false });
-                // i18n: a line of the event log
-                let line = tr(
-                    "The OCTO started again and runs the settings and names it had saved, so no unsaved change is held any more. Check its settings and names.",
-                );
-                self.events
-                    .note_as(coldplate_ipc::Category::Warning.name(), &line);
-            }
         }
         if let Some((from, to)) = seen.firmware_changed {
             // i18n: a line of the event log; {0} and {1} are firmware version numbers

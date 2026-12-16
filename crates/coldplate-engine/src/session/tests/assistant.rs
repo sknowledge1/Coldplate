@@ -832,3 +832,67 @@ fn readback_gap_cannot_renew_a_remote_reading_that_expired_during_io() {
         Some(SoftwareSensorValue::Temperature(Temperature(2300)))
     );
 }
+
+#[test]
+fn readback_boundary_a_paused_holding_temperature_reports_last_checked_fallback() {
+    let mut f = remote_fixture();
+    assert_eq!(feed(&mut f, 1, "remote/room").reply, [Event::Done]);
+    let fan = Fan::from_number(8).unwrap();
+    let mut report = f.port.settings.clone();
+    report.set_mode(fan, FanMode::Curve).unwrap();
+    report
+        .set(Setting::Source(fan), SOFTWARE_SOURCE_FIRST)
+        .unwrap();
+    report.set(Setting::MaximumPower(fan), 10000).unwrap();
+    report.set(Setting::FallbackPower(fan), 0).unwrap();
+    for point in coldplate_proto::octo::CurvePoint::all() {
+        let n = point.index() as i32;
+        report
+            .set(Setting::CurveTemperature(fan, point), 2000 + 100 * n)
+            .unwrap();
+        report
+            .set(Setting::CurvePower(fan, point), 1000 + 600 * n)
+            .unwrap();
+    }
+    f.port.settings = report.clone();
+    f.session.device.as_mut().unwrap().settings = report;
+    let before = before_restart();
+    sample_report(&mut f, 1, &before);
+    let holding = Some(SoftwareSensorValue::Temperature(Temperature(3500)));
+    assert_eq!(f.port.sent.last().unwrap()[0], holding);
+    assert!(
+        f.session
+            .activity()
+            .join(" ")
+            .contains("sending a holding temperature")
+    );
+    f.port.refuse_names = true;
+    f.port.sent.clear();
+    f.port
+        .settings
+        .set(Setting::PowerPreset(Fan::from_number(4).unwrap()), 3500)
+        .unwrap();
+    let changed = later(&before, 1, Some(f.port.settings.checksum()));
+    for step in 0..20 {
+        sample_report(&mut f, step + 2, &later(&changed, step as u32, None));
+    }
+    assert!(f.port.sent.is_empty());
+    let paused = f.session.activity().join(" ");
+    assert!(
+        !paused.contains("sending a holding temperature"),
+        "{paused}"
+    );
+    assert!(
+        paused.contains("8 (0 %)") && paused.contains("15 seconds"),
+        "{paused}"
+    );
+    f.port.refuse_names = false;
+    sample_report(&mut f, 22, &later(&changed, 20, None));
+    assert_eq!(f.port.sent.last().unwrap()[0], holding);
+    assert!(
+        f.session
+            .activity()
+            .join(" ")
+            .contains("sending a holding temperature")
+    );
+}

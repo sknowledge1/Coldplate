@@ -1918,7 +1918,8 @@ impl Session {
     }
 
     pub(crate) fn octo_changed_since(&self, queued: Instant) -> bool {
-        self.listening.reports.is_some()
+        self.listening.checksum_pending
+            || self.listening.reports.is_some()
             || self
                 .listening
                 .checked_at

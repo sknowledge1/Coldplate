@@ -1,0 +1,141 @@
+use super::*;
+
+fn suspect(switch: bool, changes_pump: bool) -> (Fixture, Request) {
+    let mut f = second_octo_with_fan1_override();
+    f.session
+        .config
+        .pump_marks
+        .entry(OPEN.into())
+        .or_default()
+        .insert(7, true);
+    let request = if switch {
+        Request::RememberOcto {
+            serial: OTHER.into(),
+            replacing: Some(OPEN.into()),
+            connection: f.session.octo_connection,
+            review: f.session.reviewed_choice().review,
+            reset: Some(shown_code(&f)),
+        }
+    } else {
+        set("fan8.power", 3500)
+    };
+    if changes_pump {
+        f.port
+            .settings
+            .set_mode(pump(), FanMode::Follows(Fan::from_number(1).unwrap()))
+            .unwrap();
+    } else {
+        f.port
+            .settings
+            .set(Setting::PowerPreset(Fan::from_number(3).unwrap()), 4000)
+            .unwrap();
+    }
+    let report = holding(&f, &fan1_raised(), 120).to_report();
+    sample_report(&mut f, 3, &report);
+    assert!(!f.session.restart_pending.unwrap().settled());
+    f.port.writes.clear();
+    f.port.echo = Some(holding(&f, &fan1_raised(), 140));
+    (f, request)
+}
+
+fn refuse_before_confirmation(switch: bool) {
+    let (mut f, request) = suspect(switch, true);
+    let mut port = Some(f.port);
+    let outcome = f
+        .session
+        .handle_queued(7, request, &mut port, Instant::now(), Instant::now());
+    assert!(
+        matches!(&outcome.reply[..], [Event::Failed { .. }]),
+        "switch {switch}, {:?}, port present {}",
+        outcome.reply,
+        port.is_some()
+    );
+    let port = port.unwrap();
+    assert!(port.writes.is_empty());
+    assert_eq!(
+        port.settings.mode(pump()),
+        FanMode::Follows(Fan::from_number(1).unwrap())
+    );
+}
+
+#[test]
+fn readback_boundary_a_first_changed_checksum_prevents_a_stale_pump_write() {
+    refuse_before_confirmation(false);
+}
+
+#[test]
+fn readback_boundary_a_first_changed_checksum_prevents_a_stale_pump_reset() {
+    refuse_before_confirmation(true);
+}
+
+#[test]
+fn readback_boundary_a_switch_queued_before_immediate_readback_needs_resubmission() {
+    let (mut f, request) = suspect(true, false);
+    let queued = Instant::now();
+    let report = holding(&f, &fan1_raised(), 130).to_report();
+    sample_report(&mut f, 4, &report);
+    assert!(f.session.listening.reports.is_none());
+    let mut port = Some(f.port);
+    let stale = f
+        .session
+        .handle_queued(7, request.clone(), &mut port, queued, Instant::now());
+    assert!(
+        matches!(&stale.reply[..], [Event::Failed { .. }]),
+        "{:?}",
+        stale.reply
+    );
+    assert!(port.as_ref().unwrap().writes.is_empty());
+    let fresh = f
+        .session
+        .handle_queued(7, request, &mut port, Instant::now(), Instant::now());
+    assert_eq!(fresh.reply, [Event::Done]);
+}
+
+#[test]
+fn readback_boundary_a_single_odd_checksum_allows_a_fresh_edit_after_normal_status() {
+    let (mut f, request) = suspect(false, true);
+    f.port.settings = f.session.device.as_ref().unwrap().settings.clone();
+    let report = holding(&f, &fan1_raised(), 130).to_report();
+    let events = sample_report(&mut f, 4, &report);
+    assert!(notice_in(&events).flatten().is_none());
+    assert_eq!(from_client(&mut f, 7, request), [Event::Done]);
+}
+
+#[test]
+fn readback_boundary_an_uptime_dip_alone_does_not_change_the_edit_contract() {
+    let mut f = second_octo_with_fan1_override();
+    let report = holding(&f, &fan1_raised(), 80).to_report();
+    sample_report(&mut f, 3, &report);
+    assert_eq!(
+        from_client(&mut f, 7, set("fan8.power", 3500)),
+        [Event::Done]
+    );
+}
+
+#[test]
+fn readback_boundary_the_suspect_checksum_expires_with_its_connection() {
+    let (mut f, old) = suspect(true, true);
+    let queued = Instant::now();
+    f.session.disconnected();
+    f.session.set_seen(vec![seen_device(
+        coldplate_proto::octo::USB_PRODUCT_ID,
+        OTHER,
+        "OCTO",
+    )]);
+    let mut port: Option<FakePort> = None;
+    let stale = f
+        .session
+        .handle_queued(7, old, &mut port, queued, Instant::now());
+    assert!(matches!(&stale.reply[..], [Event::Failed { .. }]));
+    let request = Request::RememberOcto {
+        serial: OTHER.into(),
+        replacing: Some(OPEN.into()),
+        connection: f.session.octo_connection,
+        review: f.session.reviewed_choice().review,
+        reset: None,
+    };
+    let choice = f
+        .session
+        .handle_queued(7, request, &mut port, Instant::now(), Instant::now());
+    assert_eq!(choice.reply, [Event::Done]);
+}

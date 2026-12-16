@@ -17095,6 +17095,11 @@ msgstr ""
 msgid "Updates"
 msgstr ""
 
+#. {0} is a software sensor number, {1} lists outputs with their fallback power in brackets
+#: crates/coldplate-engine/src/session/sampling.rs
+msgid "Updates to software sensor {0} are paused. After 15 seconds without a reading the OCTO uses fallback power. The outputs and fallback power at the last check were {1}."
+msgstr ""
+
 #. a sensor of the computer: how fast a network connection sends
 #: crates/coldplate-engine/src/host.rs
 msgid "Upload Speed"

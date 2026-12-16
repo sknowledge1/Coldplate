@@ -941,3 +941,5 @@ fn readback_gap_cannot_lose_a_confirmed_restart_when_uptime_catches_up() {
     );
     assert!(f.session.device.as_ref().unwrap().save_at.is_none());
 }
+
+mod checksum;
