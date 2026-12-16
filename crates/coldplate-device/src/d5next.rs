@@ -15,6 +15,7 @@ use crate::hidraw::{self, Hidraw};
 #[derive(Debug)]
 pub enum Error {
     Io(io::Error),
+    Unsent(io::Error),
     NoStatus,
     Report(ReportError),
 }
@@ -22,7 +23,7 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Io(error) => write!(f, "{error}"),
+            Self::Io(error) | Self::Unsent(error) => write!(f, "{error}"),
             Self::NoStatus => f.write_str("the D5 NEXT sent no status report in time"),
             Self::Report(error) => write!(f, "{error}"),
         }
@@ -117,15 +118,53 @@ impl D5Next {
     }
 
     pub fn read_status_report(&mut self, timeout: Duration) -> Result<Vec<u8>, Error> {
+        self.timed_status_report(Instant::now(), timeout)
+            .map(|(report, _)| report)
+    }
+
+    pub fn timed_status_report(
+        &self,
+        mut earliest: Instant,
+        timeout: Duration,
+    ) -> Result<(Vec<u8>, Instant), Error> {
         let until = Instant::now() + timeout;
-        while let Some(left) = until.checked_duration_since(Instant::now()) {
-            match self.hid.read_input_report(left)? {
-                Some(report) if report.first() == Some(&STATUS_REPORT_ID) => return Ok(report),
-                Some(report) if !report.is_empty() => {}
-                _ => break,
+        loop {
+            let start = Instant::now();
+            let Some(left) = until.checked_duration_since(start) else {
+                return Err(Error::NoStatus);
+            };
+            match self
+                .hid
+                .read_input_report(left.min(Duration::from_millis(50)))?
+            {
+                Some(report) if report.first() == Some(&STATUS_REPORT_ID) => {
+                    return Ok((report, earliest));
+                }
+                Some(report) if report.is_empty() => return Err(Error::NoStatus),
+                Some(_) => {}
+                None => earliest = start,
             }
         }
-        Err(Error::NoStatus)
+    }
+
+    pub fn check_queued_status(
+        &self,
+        mut check: impl FnMut(&[u8]) -> Result<(), String>,
+        unavailable: fn() -> String,
+    ) -> Result<(), String> {
+        for _ in 0..64 {
+            match self
+                .hid
+                .read_input_report(Duration::ZERO)
+                .map_err(|_| unavailable())?
+            {
+                None => return Ok(()),
+                Some(report) if report.is_empty() => break,
+                Some(report) if report.first() == Some(&STATUS_REPORT_ID) => check(&report)?,
+                Some(_) => {}
+            }
+        }
+        Err(unavailable())
     }
 
     pub fn fresh_status_report(&mut self, timeout: Duration) -> Result<Vec<u8>, Error> {
@@ -150,8 +189,20 @@ impl D5Next {
             .get_feature_report(SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN)?)
     }
 
-    pub fn write_settings(&self, settings: &Settings) -> Result<(), Error> {
-        self.hid.set_feature_report(settings.as_report())?;
+    pub fn write_settings(
+        &self,
+        settings: &Settings,
+        check: &dyn Fn() -> io::Result<()>,
+    ) -> Result<(), Error> {
+        self.hid
+            .set_feature_report_once(settings.as_report(), check)
+            .map_err(|error| {
+                if hidraw::sent_nothing(&error) {
+                    Error::Unsent(error)
+                } else {
+                    Error::Io(error)
+                }
+            })?;
         if self.read_settings()? != *settings {
             return Err(io::Error::other(tr(
                 "The D5 NEXT settings read back differ from the write.",
@@ -161,12 +212,12 @@ impl D5Next {
         Ok(())
     }
 
-    pub fn save(&self) -> io::Result<()> {
+    pub fn save(&self, check: &dyn Fn() -> io::Result<()>) -> io::Result<()> {
         const _: () = assert!(matches!(
             coldplate_proto::d5next::SAVE_KIND,
             coldplate_proto::hid_descriptor::ReportKind::Feature
         ));
-        self.hid.set_feature_report(&SAVE_REPORT)
+        self.hid.set_feature_report_once(&SAVE_REPORT, check)
     }
 
     pub fn read_settings(&self) -> Result<Settings, Error> {

@@ -30,6 +30,7 @@ libloading = "0.9"
 png = "0.18"
 resvg = { version = "0.50", default-features = false }
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
+rustix = { version = "1.1", features = ["event"] }
 rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

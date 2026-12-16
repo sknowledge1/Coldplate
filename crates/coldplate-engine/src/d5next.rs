@@ -1,8 +1,10 @@
 use std::fs;
+use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::sync::Weak;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Weak};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use coldplate_device::d5next::D5Next;
 use coldplate_device::hidraw::{self, Found};
@@ -228,6 +230,28 @@ pub(crate) struct SettingsWorker {
     requests: Requests<Snapshot, Failure>,
 }
 
+pub(crate) struct Connection {
+    connected: Arc<AtomicBool>,
+    stream: UnixStream,
+}
+
+impl Connection {
+    pub(crate) fn new(connected: &Arc<AtomicBool>, stream: &UnixStream) -> Result<Self, String> {
+        Ok(Self {
+            connected: Arc::clone(connected),
+            stream: stream.try_clone().map_err(|_| changed())?,
+        })
+    }
+
+    fn active(&self) -> bool {
+        use rustix::event::{PollFd, PollFlags, Timespec, poll};
+
+        let mut socket = [PollFd::new(&self.stream, PollFlags::RDHUP)];
+        matches!(poll(&mut socket, Some(&Timespec::default())), Ok(0))
+            && self.connected.load(Ordering::Acquire)
+    }
+}
+
 impl SettingsWorker {
     pub fn look(&mut self, nodes: &[Found]) {
         self.requests.look::<Status>(nodes);
@@ -240,6 +264,7 @@ impl SettingsWorker {
         query: u32,
         edit: Option<Edit>,
         folder: &Path,
+        connection: Connection,
     ) -> Result<(), String> {
         let found = D5Next::selected(Some(&serial))?;
         let Some(mut request) = self.requests.request(
@@ -260,7 +285,7 @@ impl SettingsWorker {
             None
         };
         let folder = folder.to_owned();
-        request.spawn(move |found, awake| run(found, awake, &folder, write))
+        request.spawn(move |found, awake| run(found, awake, &connection, &folder, write))
     }
 
     pub fn answers(&mut self) -> Vec<(u64, Event)> {
@@ -306,17 +331,31 @@ fn uncertain_limit() -> String {
     )
 }
 
+fn check_queue(
+    device: &D5Next,
+    found: &Found,
+    check: impl Fn(&Status) -> Result<(), String>,
+) -> Result<(), String> {
+    device.check_queued_status(
+        |report| check(&Status::decode(report, &found.serial)?),
+        changed,
+    )
+}
+
 fn read(
     device: &mut D5Next,
     found: &Found,
     awake: &Weak<()>,
-) -> Result<(Status, Settings), String> {
-    let report = device
-        .fresh_status_report(Duration::from_secs(3))
-        .map_err(|e| e.to_string())?;
+    check: impl Fn(&Status) -> Result<(), String>,
+) -> Result<(Status, Settings, Instant), String> {
+    let started = Instant::now();
+    check_queue(device, found, check)?;
+    let (report, received) = device
+        .timed_status_report(started, Duration::from_secs(3))
+        .map_err(|_| changed())?;
     let status = Status::decode(&report, &found.serial)?;
     let same =
-        || awake.strong_count() > 0 && D5Next::selected(Some(&found.serial)).as_ref() == Ok(found);
+        || D5Next::selected(Some(&found.serial)).as_ref() == Ok(found) && awake.strong_count() > 0;
     if !same() {
         return Err(changed());
     }
@@ -324,7 +363,7 @@ fn read(
     if !same() {
         return Err(changed());
     }
-    Ok((status, settings))
+    Ok((status, settings, received))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -344,6 +383,30 @@ impl Group {
         Self::Pump,
         Self::Lighting,
     ];
+
+    fn same_choices(self, reviewed: &Snapshot, current: &Snapshot) -> bool {
+        match self {
+            Self::Fan => {
+                reviewed.previous_fan == current.previous_fan
+                    && reviewed.original_fan == current.original_fan
+            }
+            Self::Pump => {
+                reviewed.previous_pump == current.previous_pump
+                    && reviewed.original_pump == current.original_pump
+            }
+            Self::Calibration => {
+                reviewed.previous == current.previous && reviewed.original == current.original
+            }
+            Self::Lighting => {
+                reviewed.previous_lighting == current.previous_lighting
+                    && reviewed.original_lighting == current.original_lighting
+            }
+            Self::AlarmLimit => {
+                reviewed.previous_alarm_limit == current.previous_alarm_limit
+                    && reviewed.original_alarm_limit == current.original_alarm_limit
+            }
+        }
+    }
 
     fn stem(self) -> &'static str {
         match self {
@@ -408,13 +471,20 @@ fn previous(bytes: &[u8], current: &Settings, group: Group) -> Option<Settings> 
 fn recall(dir: &Path, current: &Settings, snapshot: &mut Snapshot) {
     let undo = |group: Group| {
         let stem = group.stem();
-        ["pending", "bin"].into_iter().find_map(|ext| {
-            previous(
-                &fs::read(dir.join(format!("{stem}.{ext}"))).ok()?,
-                current,
-                group,
-            )
-        })
+        ["pending", "interrupted", "bin"]
+            .into_iter()
+            .find_map(|ext| {
+                let bytes = fs::read(dir.join(format!("{stem}.{ext}"))).ok()?;
+                if ext == "interrupted" {
+                    let mut pairs = bytes.chunks_exact(2 * current.as_report().len());
+                    if !pairs.remainder().is_empty() {
+                        return None;
+                    }
+                    pairs.find_map(|pair| previous(pair, current, group))
+                } else {
+                    previous(&bytes, current, group)
+                }
+            })
     };
     snapshot.previous = undo(Group::Calibration).map(|old| old.coolant_correction_centidegrees());
     snapshot.previous_alarm_limit =
@@ -448,7 +518,7 @@ fn keep(
     pending: &Path,
     before: &Settings,
     after: &Settings,
-) -> std::io::Result<()> {
+) -> std::io::Result<Vec<u8>> {
     use crate::profiles::{keep_found, write_whole};
     keep_found(folder, name, before.as_report())?;
     let dir = folder.join(name);
@@ -456,12 +526,165 @@ fn keep(
     if !original.try_exists()? {
         write_whole(&original, before.as_report())?;
     }
-    Settings::from_report(&fs::read(original)?).map_err(std::io::Error::other)?;
-    if pending.try_exists()? && previous(&fs::read(pending)?, before, group).is_some() {
-        fs::rename(pending, pending.with_extension("bin"))?;
+    Settings::from_report(&fs::read(&original)?).map_err(std::io::Error::other)?;
+    if pending.try_exists()? {
+        let prior = fs::read(pending)?;
+        if previous(&prior, before, group).is_some() {
+            let interrupted = pending.with_extension("interrupted");
+            let mut history = prior;
+            if interrupted.try_exists()? {
+                let older = fs::read(&interrupted)?;
+                let pairs = older.chunks_exact(history.len());
+                if !pairs.remainder().is_empty() {
+                    return Err(std::io::ErrorKind::InvalidData.into());
+                }
+                for pair in pairs {
+                    if previous(pair, before, group).is_none() {
+                        history.extend_from_slice(pair);
+                    }
+                }
+            }
+            write_pair(&interrupted, &history)?;
+        }
     }
     let pair = [before.as_report(), after.as_report()].concat();
-    write_whole(pending, &pair)
+    fs::File::open(original)?.sync_all()?;
+    fs::File::open(dir)?.sync_all()?;
+    fs::File::open(folder)?.sync_all()?;
+    if let Some(parent) = folder.parent().filter(|path| !path.as_os_str().is_empty()) {
+        fs::File::open(parent)?.sync_all()?;
+    }
+    if let Err(error) = write_pair(pending, &pair) {
+        if pair_matches(pending, &pair) {
+            let _ = discard_pair(pending);
+        }
+        return Err(error);
+    }
+    Ok(pair)
+}
+
+fn discard_pair(pending: &Path) -> std::io::Result<()> {
+    fs::remove_file(pending)?;
+    fs::File::open(pending.parent().ok_or(std::io::ErrorKind::InvalidInput)?)?.sync_all()
+}
+
+fn write_pair(path: &Path, pair: &[u8]) -> std::io::Result<()> {
+    crate::profiles::write_whole(path, pair)?;
+    fs::File::open(path)?.sync_all()?;
+    fs::File::open(path.parent().ok_or(std::io::ErrorKind::InvalidInput)?)?.sync_all()
+}
+
+fn pair_matches(path: &Path, pair: &[u8]) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() == pair.len() as u64)
+        && fs::read(path).is_ok_and(|bytes| bytes == pair)
+}
+
+fn retire_pending(path: &Path, expected: &[u8]) -> std::io::Result<()> {
+    let mut index = 0_u64;
+    loop {
+        let saved = path.with_extension(format!("conflict-{index}"));
+        match fs::File::create_new(&saved) {
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                index += 1;
+                continue;
+            }
+            result => drop(result?),
+        }
+        if let Err(error) = fs::rename(path, &saved) {
+            let _ = fs::remove_file(saved);
+            if error.kind() == std::io::ErrorKind::NotFound {
+                return Ok(());
+            }
+            return Err(error);
+        }
+        return if pair_matches(&saved, expected) {
+            discard_pair(&saved)
+        } else {
+            fs::File::open(path.parent().ok_or(std::io::ErrorKind::InvalidInput)?)?.sync_all()
+        };
+    }
+}
+
+fn staged_transfer<T>(
+    pending: &Path,
+    pair: &[u8],
+    transfer: impl FnOnce() -> Result<T, Failure>,
+) -> Result<T, Failure> {
+    match transfer() {
+        Ok(verified) => Ok(verified),
+        Err(Failure::Refused(message)) => {
+            if let Err(error) = retire_pending(pending, pair) {
+                return Err(Failure::Refused(format!("{message} {error}")));
+            }
+            Err(Failure::Refused(message))
+        }
+        Err(Failure::Unconfirmed(message)) => {
+            if !pair_matches(pending, pair)
+                && let Err(error) =
+                    retire_pending(pending, pair).and_then(|()| write_pair(pending, pair))
+            {
+                return Err(Failure::Unconfirmed(format!("{message} {error}")));
+            }
+            Err(Failure::Unconfirmed(message))
+        }
+    }
+}
+
+fn confirm_pair(pending: &Path, pair: &[u8]) -> std::io::Result<()> {
+    if !pair_matches(pending, pair) {
+        return Err(std::io::Error::other(changed()));
+    }
+    write_pair(&pending.with_extension("bin"), pair)?;
+    let interrupted = pending.with_extension("interrupted");
+    if interrupted.try_exists()? {
+        discard_pair(&interrupted)?;
+    }
+    retire_pending(pending, pair)
+}
+
+#[derive(PartialEq, Eq)]
+struct Revision {
+    device: u64,
+    inode: u64,
+    seconds: i64,
+    nanos: i64,
+}
+
+fn recovery_files(dir: &Path, stem: &str) -> Result<[Option<Revision>; 4], String> {
+    use std::os::unix::fs::MetadataExt;
+    let revision = |path: &Path| match fs::metadata(path) {
+        Ok(meta) if meta.is_file() => Ok(Some(Revision {
+            device: meta.dev(),
+            inode: meta.ino(),
+            seconds: meta.ctime(),
+            nanos: meta.ctime_nsec(),
+        })),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        _ => Err(changed()),
+    };
+    let original = revision(&dir.join("original.bin"))?.ok_or_else(changed)?;
+    let pending = revision(&dir.join(format!("{stem}.pending")))?.ok_or_else(changed)?;
+    let previous = revision(&dir.join(format!("{stem}.bin")))?;
+    let interrupted = revision(&dir.join(format!("{stem}.interrupted")))?;
+    Ok([Some(original), Some(pending), previous, interrupted])
+}
+
+fn confirm_edit(
+    edit: &Edit,
+    mut known: Snapshot,
+    expected: &Settings,
+    refresh: impl FnOnce() -> Result<(Status, Instant), String>,
+) -> Result<Instant, String> {
+    if edit.apply(&known)? != *expected {
+        return Err(changed());
+    }
+    let (latest, received) = refresh()?;
+    known.coolant = latest.coolant_centidegrees;
+    known.alarms = latest.alarm_word;
+    if edit.apply(&known)? != *expected {
+        return Err(changed());
+    }
+    Ok(received)
 }
 
 pub(crate) fn open(node: &Path, writing: bool) -> Result<D5Next, String> {
@@ -472,18 +695,32 @@ pub(crate) fn open(node: &Path, writing: bool) -> Result<D5Next, String> {
 fn run(
     found: Found,
     awake: Weak<()>,
+    connection: &Connection,
     folder: &Path,
     write: Option<(Snapshot, Edit)>,
 ) -> Result<Snapshot, Failure> {
+    let active = || awake.strong_count() > 0 && connection.active();
     let node = found
         .node
         .as_ref()
         .ok_or_else(|| tr("The D5 NEXT has no hidraw device file."))?;
     let mut device = open(node, write.is_some())?;
-    let (status, current) = read(&mut device, &found, &awake)?;
+    let before_write = |live: &Status| {
+        if let Some((review, edit)) = &write {
+            if live.firmware != review.firmware || live.power_cycles != review.power_cycles {
+                return Err(changed());
+            }
+            let mut checked = review.clone();
+            checked.coolant = live.coolant_centidegrees;
+            checked.alarms = live.alarm_word;
+            edit.apply(&checked)?;
+        }
+        Ok(())
+    };
+    let (status, current, _) = read(&mut device, &found, &awake, before_write)?;
     let name = format!("d5next-{}-{}", found.serial, status.firmware);
     let dir = folder.join(&name);
-    let (status, current) = if let Some((review, edit)) = write {
+    let (status, current) = if let Some((review, edit)) = &write {
         let group = match edit {
             Edit::Calibration(_) => Group::Calibration,
             Edit::AlarmLimit(_) => Group::AlarmLimit,
@@ -508,64 +745,121 @@ fn run(
             Ok(())
         };
         let before = review.current().ok_or_else(changed)?;
-        check(&status, &current, &before)?;
-        let mut known = Snapshot::new(&status, &current);
-        recall(&dir, &current, &mut known);
-        let after = edit.apply(&known)?;
-        keep(folder, &name, group, &pending, &before, &after).map_err(|e| {
+        let reviewed_snapshot = |live: &Status, actual: &Settings, expected: &Snapshot| {
+            check(live, actual, &before)?;
+            let mut known = Snapshot::new(live, actual);
+            recall(&dir, actual, &mut known);
+            if !group.same_choices(expected, &known) {
+                return Err(changed());
+            }
+            Ok(known)
+        };
+        let mut expected = reviewed_snapshot(&status, &current, review)?;
+        let after = edit.apply(&expected)?;
+        if !dir
+            .join("original.bin")
+            .try_exists()
+            .map_err(|_| changed())?
+        {
+            expected.original = Some(before.coolant_correction_centidegrees());
+            let limit = before.alarm_coolant_limit_centidegrees();
+            expected.original_alarm_limit = before.restoring_alarm_limit(limit).ok().map(|_| limit);
+        }
+        let pair = keep(folder, &name, group, &pending, &before, &after).map_err(|e| {
             trf(
                 "Could not back up the D5 NEXT settings. Nothing was written. {0}",
                 &[&e],
             )
         })?;
-        let (live, actual) = read(&mut device, &found, &awake)?;
-        check(&live, &actual, &before)?;
-        edit.apply(&Snapshot {
-            previous_alarm_limit: known.previous_alarm_limit,
-            original_alarm_limit: known.original_alarm_limit,
-            ..Snapshot::new(&live, &actual)
-        })?;
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the service's one way to write a D5 NEXT's settings"
-        )]
-        device
-            .write_settings(&after)
-            .map_err(|e| Failure::Unconfirmed(format!("{} {e}", unsure())))?;
-        fs::rename(pending, dir.join(format!("{stem}.bin")))
-            .map_err(|e| Failure::Unconfirmed(format!("{} {e}", unsure())))?;
-        thread::sleep(coldplate_device::octo::SAVE_DELAY);
-        let verify = |device: &mut D5Next, before_save: bool| {
-            let (live, actual) =
-                read(device, &found, &awake).map_err(|_| Failure::Unconfirmed(unsure()))?;
-            check(&live, &actual, &after).map_err(|_| Failure::Unconfirmed(unsure()))?;
-            let state = Snapshot::new(&live, &actual);
-            if group == Group::AlarmLimit {
-                state.check_alarm_state(&actual).and_then(|coolant| {
+        staged_transfer(&pending, &pair, || {
+            let staged = recovery_files(&dir, stem)?;
+            let gate = || {
+                if !pair_matches(&pending, &pair)
+                    || recovery_files(&dir, stem).as_ref() != Ok(&staged)
+                    || D5Next::selected(Some(&found.serial)).as_ref() != Ok(&found)
+                    || !active()
+                {
+                    return Err(std::io::Error::other(hidraw::Unsent(changed())));
+                }
+                Ok(())
+            };
+            let (live, actual, _) = read(&mut device, &found, &awake, before_write)?;
+            let known = reviewed_snapshot(&live, &actual, &expected)?;
+            let checked = confirm_edit(edit, known, &after, || {
+                let (latest, settings, received) = read(&mut device, &found, &awake, before_write)?;
+                check(&latest, &settings, &before)?;
+                Ok((latest, received))
+            })?;
+            let safe_to_save = |live: &Status, before_save: bool| {
+                if live.firmware != review.firmware || live.power_cycles != review.power_cycles {
+                    return Err(changed());
+                }
+                let state = Snapshot::new(live, &after);
+                if group == Group::AlarmLimit {
+                    let coolant = state.check_alarm_state(&after)?;
                     if before_save {
                         Snapshot::check_alarm_margin(
                             coolant,
                             before.alarm_coolant_limit_centidegrees(),
-                            actual.alarm_coolant_limit_centidegrees(),
+                            after.alarm_coolant_limit_centidegrees(),
                         )?;
                     }
+                } else {
+                    state.check_coolant(&after)?;
+                }
+                Ok::<_, String>(())
+            };
+            let validate =
+                |device: &D5Next,
+                 received: Instant,
+                 check: &dyn Fn(&Status) -> Result<(), String>| {
+                    let refused = |reason| std::io::Error::other(hidraw::Unsent(reason));
+                    gate()?;
+                    check_queue(device, &found, check).map_err(refused)?;
+                    if received.elapsed() >= Duration::from_secs(1) || !active() {
+                        return Err(refused(changed()));
+                    }
                     Ok(())
+                };
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the service's one way to write a D5 NEXT's settings"
+            )]
+            device
+                .write_settings(&after, &|| validate(&device, checked, &before_write))
+                .map_err(|error| match error {
+                    coldplate_device::d5next::Error::Unsent(error) => {
+                        Failure::Refused(error.to_string())
+                    }
+                    error => Failure::Unconfirmed(format!("{} {error}", unsure())),
+                })?;
+            gate().map_err(|_| Failure::Unconfirmed(unsure()))?;
+            thread::sleep(coldplate_device::octo::SAVE_DELAY);
+            let verify = |device: &mut D5Next, before_save: bool| {
+                let (live, actual, received) = read(device, &found, &awake, |live| {
+                    safe_to_save(live, before_save)
                 })
-            } else {
-                state.check_coolant(&actual).map(|_| ())
-            }
-            .map_err(|e| Failure::Unconfirmed(format!("{} {e}", unsure())))?;
-            Ok::<_, Failure>((live, actual))
-        };
-        verify(&mut device, true)?;
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the save that follows a D5 NEXT settings write"
-        )]
-        device
-            .save()
-            .map_err(|e| Failure::Unconfirmed(format!("{} {e}", unsure())))?;
-        verify(&mut device, false)?
+                .map_err(|_| Failure::Unconfirmed(unsure()))?;
+                check(&live, &actual, &after).map_err(|_| Failure::Unconfirmed(unsure()))?;
+                safe_to_save(&live, before_save)
+                    .map_err(|e| Failure::Unconfirmed(format!("{} {e}", unsure())))?;
+                Ok::<_, Failure>(((live, actual), received))
+            };
+            let (_, checked) = verify(&mut device, true)?;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the save that follows a D5 NEXT settings write"
+            )]
+            device
+                .save(&|| validate(&device, checked, &|live| safe_to_save(live, true)))
+                .map_err(|e| Failure::Unconfirmed(format!("{} {e}", unsure())))?;
+            let (verified, received) = verify(&mut device, false)?;
+            validate(&device, received, &|live| safe_to_save(live, false))
+                .map_err(|_| Failure::Unconfirmed(unsure()))?;
+            confirm_pair(&pending, &pair)
+                .map_err(|error| Failure::Unconfirmed(format!("{} {error}", unsure())))?;
+            Ok(verified)
+        })?
     } else {
         (status, current)
     };
@@ -575,291 +869,4 @@ fn run(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use coldplate_proto::checksum::seal_report;
-    use coldplate_proto::d5next::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
-
-    #[test]
-    fn alarm_undo_keeps_the_latest_matching_pair_across_failed_writes() {
-        let root = tempfile::tempdir().unwrap();
-        let dir = root.path().join("demo");
-        fs::create_dir(&dir).unwrap();
-        let pending = dir.join("alarm.pending");
-        let saved = dir.join("alarm.bin");
-        let mut bytes = [0; SETTINGS_REPORT_LEN];
-        bytes[0] = SETTINGS_REPORT_ID;
-        bytes[0x324..0x326].copy_from_slice(&4500_i16.to_be_bytes());
-        seal_report(&mut bytes);
-        let current = Settings::from_report(&bytes).unwrap();
-        let pair = |limit| {
-            let from = current.with_alarm_limit(limit).unwrap();
-            [from.as_report(), current.as_report()].concat()
-        };
-        let recalled = || {
-            let mut snapshot = Snapshot::new(&Status::default(), &current);
-            snapshot.firmware = 1019;
-            snapshot.alarms = Some(0);
-            snapshot.coolant = Some(3200);
-            recall(&dir, &current, &mut snapshot);
-            snapshot
-        };
-        fs::write(&saved, pair(4000)).unwrap();
-        fs::write(&pending, pair(5000)).unwrap();
-        let snapshot = recalled();
-        assert_eq!(snapshot.previous_alarm_limit, Some(5000));
-        let next = current.with_alarm_limit(4700).unwrap();
-        keep(
-            root.path(),
-            "demo",
-            Group::AlarmLimit,
-            &pending,
-            &current,
-            &next,
-        )
-        .unwrap();
-        assert_eq!(fs::read(&saved).unwrap(), pair(5000));
-        assert_eq!(recalled().previous_alarm_limit, Some(5000));
-        let previous = coldplate_ipc::d5next::LimitSource::Previous;
-        snapshot.alarm_limit(5000, previous).unwrap();
-        fs::remove_file(saved).unwrap();
-        assert!(recalled().alarm_limit(5000, previous).is_err());
-        assert_eq!(recalled().original_alarm_limit, Some(4500));
-        bytes[0x324..0x326].copy_from_slice(&i16::MAX.to_be_bytes());
-        seal_report(&mut bytes);
-        fs::write(dir.join("original.bin"), bytes).unwrap();
-        let original = recalled();
-        assert_eq!(original.original_alarm_limit, None);
-        assert_eq!(original.original, Some(0));
-    }
-
-    #[test]
-    fn undo_only_offers_the_offset_from_a_matching_pair_of_reports() {
-        let mut report = [0; SETTINGS_REPORT_LEN];
-        report[0] = SETTINGS_REPORT_ID;
-        seal_report(&mut report);
-        let before = Settings::from_report(&report)
-            .unwrap()
-            .with_offset(-45)
-            .unwrap();
-        let after = before.with_offset(100).unwrap();
-        let mut pair = [before.as_report(), after.as_report()].concat();
-        let mut fan = after.clone();
-        fan.set_fan(FanField::Power, 5150).unwrap();
-        let fan_pair = [after.as_report(), fan.as_report()].concat();
-        assert_eq!(previous(&fan_pair, &fan, Group::Fan), Some(after.clone()));
-        assert_eq!(previous(&fan_pair, &after, Group::Fan), None);
-        assert_eq!(
-            previous(&fan_pair, &fan.with_offset(25).unwrap(), Group::Fan),
-            Some(after.clone())
-        );
-        assert_eq!(previous(&fan_pair, &fan, Group::Calibration), None);
-        assert_eq!(
-            previous(&pair, &fan, Group::Calibration),
-            Some(before.clone())
-        );
-        assert_eq!(
-            previous(&pair, &after, Group::Calibration),
-            Some(before.clone())
-        );
-        assert_eq!(previous(&pair, &after, Group::Fan), None);
-        assert_eq!(previous(&pair, &before, Group::Calibration), None);
-        assert_eq!(previous(&pair[..40], &after, Group::Calibration), None);
-        let mut light = Lighting::from(&fan);
-        light.enabled = false;
-        light.brightness = 157;
-        let dim = light.apply_to(&fan).unwrap();
-        let lights = [fan.as_report(), dim.as_report()].concat();
-        let mut later = dim.with_offset(25).unwrap();
-        later.set_fan(FanField::Power, 5550).unwrap();
-        assert_eq!(previous(&pair, &dim, Group::Calibration), Some(before));
-        assert_eq!(previous(&fan_pair, &dim, Group::Fan), Some(after.clone()));
-        assert_eq!(
-            previous(&lights, &later, Group::Lighting),
-            Some(fan.clone())
-        );
-        assert_eq!(previous(&lights, &fan, Group::Lighting), None);
-        assert_eq!(previous(&lights, &dim, Group::Fan), None);
-        let mixed = [after.as_report(), dim.as_report()].concat();
-        assert_eq!(previous(&mixed, &dim, Group::Lighting), None);
-        let mut unrelated = later.as_report().to_vec();
-        unrelated[239] ^= 4;
-        seal_report(&mut unrelated);
-        assert_eq!(
-            previous(
-                &lights,
-                &Settings::from_report(&unrelated).unwrap(),
-                Group::Lighting
-            ),
-            None
-        );
-        pair[300] ^= 8;
-        assert_eq!(previous(&pair, &after, Group::Calibration), None);
-        seal_report(&mut pair[..SETTINGS_REPORT_LEN]);
-        assert_eq!(previous(&pair, &after, Group::Calibration), None);
-    }
-
-    #[test]
-    fn pump_undo_restores_its_own_bytes_and_stays_apart_from_the_fan() {
-        let root = tempfile::tempdir().unwrap();
-        let dir = root.path().join("demo");
-        fs::create_dir(&dir).unwrap();
-        let mut report = [0; SETTINGS_REPORT_LEN];
-        report[0] = SETTINGS_REPORT_ID;
-        report[0x32..0x34].copy_from_slice(&10000_u16.to_be_bytes());
-        report[0x3b..0x3d].copy_from_slice(&10000_u16.to_be_bytes());
-        report[0x97..0x99].copy_from_slice(&6000_u16.to_be_bytes());
-        seal_report(&mut report);
-        let first = Settings::from_report(&report).unwrap();
-        let mut pumped = first.clone();
-        pumped
-            .set_control(Channel::Pump, FanField::Power, 4500)
-            .unwrap();
-        pumped
-            .set_control(Channel::Pump, FanField::Fallback, 2500)
-            .unwrap();
-        let pending = dir.join("pump.pending");
-        keep(root.path(), "demo", Group::Pump, &pending, &first, &pumped).unwrap();
-        fs::rename(&pending, dir.join("pump.bin")).unwrap();
-        let mut fanned = pumped.clone();
-        fanned.set_fan(FanField::Power, 5150).unwrap();
-        let fan_pending = dir.join("fan.pending");
-        keep(
-            root.path(),
-            "demo",
-            Group::Fan,
-            &fan_pending,
-            &pumped,
-            &fanned,
-        )
-        .unwrap();
-        let recalled = |current: &Settings| {
-            let mut snapshot = Snapshot::new(&Status::default(), current);
-            snapshot.firmware = 1019;
-            snapshot.alarms = Some(0);
-            snapshot.coolant = Some(3000);
-            recall(&dir, current, &mut snapshot);
-            snapshot
-        };
-        let state = recalled(&fanned);
-        assert_eq!(
-            state.previous_pump,
-            coldplate_ipc::d5next::pump_changes(&fanned, &first)
-        );
-        assert_eq!(state.previous_fan, fan_changes(&fanned, &pumped));
-        assert_eq!(state.original_pump, state.previous_pump);
-        let mut back = state.pump(&state.previous_pump).unwrap();
-        assert_eq!(back.as_report()[..0x41], first.as_report()[..0x41]);
-        assert_eq!(back.as_report()[0x96..807], first.as_report()[0x96..807]);
-        back.set_fan(FanField::Power, 0).unwrap();
-        assert_eq!(back, first);
-        let fan_back = state.fan(&state.previous_fan).unwrap();
-        assert_eq!(fan_back, pumped);
-        let unpumped = state.pump(&state.previous_pump).unwrap();
-        let after_undo = recalled(&unpumped);
-        assert_eq!(after_undo.previous_fan, fan_changes(&unpumped, &first));
-        assert!(after_undo.previous_pump.is_empty());
-        assert_eq!(
-            previous(
-                &fs::read(dir.join("pump.bin")).unwrap(),
-                &fanned,
-                Group::Fan
-            ),
-            None
-        );
-        assert_eq!(
-            previous(
-                &fs::read(dir.join("pump.bin")).unwrap(),
-                &fanned,
-                Group::Pump
-            ),
-            Some(first)
-        );
-        let mut moved = fanned.as_report().to_vec();
-        moved[0x99] ^= 1;
-        seal_report(&mut moved);
-        assert_eq!(
-            previous(
-                &fs::read(dir.join("pump.bin")).unwrap(),
-                &Settings::from_report(&moved).unwrap(),
-                Group::Pump
-            ),
-            None
-        );
-    }
-
-    #[test]
-    fn alarm_limit_undo_stays_apart_from_the_other_groups() {
-        let mut report = [0; SETTINGS_REPORT_LEN];
-        report[0] = SETTINGS_REPORT_ID;
-        report[0x324..0x326].copy_from_slice(&7000_i16.to_be_bytes());
-        seal_report(&mut report);
-        let before = Settings::from_report(&report).unwrap();
-        let after = before.with_alarm_limit(4000).unwrap();
-        let pair = [before.as_report(), after.as_report()].concat();
-        assert_eq!(
-            previous(&pair, &after, Group::AlarmLimit),
-            Some(before.clone())
-        );
-        assert_eq!(previous(&pair, &after, Group::Calibration), None);
-        assert_eq!(previous(&pair, &before, Group::AlarmLimit), None);
-        assert_eq!(
-            previous(
-                &pair,
-                &after.with_alarm_limit(4100).unwrap(),
-                Group::AlarmLimit
-            ),
-            None
-        );
-        let mut unknown = after.as_report().to_vec();
-        unknown[0x322] ^= 1;
-        seal_report(&mut unknown);
-        assert_eq!(
-            previous(
-                &pair,
-                &Settings::from_report(&unknown).unwrap(),
-                Group::AlarmLimit
-            ),
-            None
-        );
-        let calibrated = after.with_offset(75).unwrap();
-        assert_eq!(
-            previous(&pair, &calibrated, Group::AlarmLimit),
-            Some(before)
-        );
-        let offsets = [after.as_report(), calibrated.as_report()].concat();
-        assert_eq!(
-            previous(&offsets, &calibrated, Group::Calibration),
-            Some(after.clone())
-        );
-        assert_eq!(previous(&offsets, &calibrated, Group::AlarmLimit), None);
-        assert_eq!(
-            previous(
-                &offsets,
-                &calibrated.with_alarm_limit(4500).unwrap(),
-                Group::Calibration
-            ),
-            Some(after.clone())
-        );
-        let mut fan = after.clone();
-        fan.set_fan(FanField::Power, 5150).unwrap();
-        let fans = [after.as_report(), fan.as_report()].concat();
-        assert_eq!(
-            previous(&fans, &fan.with_alarm_limit(4500).unwrap(), Group::Fan),
-            Some(after.clone())
-        );
-        let mut light = Lighting::from(&after);
-        light.enabled = false;
-        light.brightness = 157;
-        let dim = light.apply_to(&after).unwrap();
-        let lights = [after.as_report(), dim.as_report()].concat();
-        assert_eq!(
-            previous(
-                &lights,
-                &dim.with_alarm_limit(4500).unwrap(),
-                Group::Lighting
-            ),
-            Some(after)
-        );
-    }
-}
+mod tests;
