@@ -316,7 +316,7 @@ fn read(
         .map_err(|e| e.to_string())?;
     let status = Status::decode(&report, &found.serial)?;
     let same =
-        || awake.strong_count() > 0 && D5Next::selected(Some(&found.serial)).as_ref() == Ok(found);
+        || D5Next::selected(Some(&found.serial)).as_ref() == Ok(found) && awake.strong_count() > 0;
     if !same() {
         return Err(changed());
     }
@@ -522,16 +522,16 @@ fn run(
             Ok(())
         };
         let before = review.current().ok_or_else(changed)?;
-        let reviewed_change = |live: &Status, actual: &Settings| {
+        let reviewed_snapshot = |live: &Status, actual: &Settings| {
             check(live, actual, &before)?;
             let mut known = Snapshot::new(live, actual);
             recall(&dir, actual, &mut known);
             if !group.same_choices(&review, &known) {
                 return Err(changed());
             }
-            edit.apply(&known)
+            Ok(known)
         };
-        let after = reviewed_change(&status, &current)?;
+        let after = edit.apply(&reviewed_snapshot(&status, &current)?)?;
         keep(folder, &name, group, &pending, &before, &after).map_err(|e| {
             trf(
                 "Could not back up the D5 NEXT settings. Nothing was written. {0}",
@@ -539,7 +539,12 @@ fn run(
             )
         })?;
         let (live, actual) = read(&mut device, &found, &awake)?;
-        reviewed_change(&live, &actual)?;
+        let mut known = reviewed_snapshot(&live, &actual)?;
+        let (latest, settings) = read(&mut device, &found, &awake)?;
+        check(&latest, &settings, &before)?;
+        known.coolant = latest.coolant_centidegrees;
+        known.alarms = latest.alarm_word;
+        edit.apply(&known)?;
         #[expect(
             clippy::disallowed_methods,
             reason = "the service's one way to write a D5 NEXT's settings"
