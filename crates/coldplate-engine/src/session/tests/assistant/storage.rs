@@ -219,3 +219,38 @@ fn storage_global_switch_checks_the_pending_pair() {
 fn storage_remote_switch_checks_the_pending_pair() {
     check_switches(Route::Remote);
 }
+
+#[test]
+fn storage_a_settled_manual_switch_keeps_the_query_and_checks_names() {
+    for variant in [Read::Match, Read::Renamed, Read::BusyNames, Read::BadNames] {
+        let mut f = fixture();
+        f.port.looked.clear();
+        match variant {
+            Read::Renamed => f.port.names.set(NameSlot::Fan(pump()), "Pump").unwrap(),
+            Read::BadNames => f.port.corrupt_names = true,
+            Read::BusyNames => f.port.refuse_names = true,
+            _ => {}
+        }
+        let switch = Request::SwitchProfile {
+            profile: 2,
+            alarm_now: false,
+            put_back: None,
+        };
+        f.port.refuse_reads = true;
+        let result = handle(&mut f, switch.clone());
+        f.port.refuse_reads = false;
+        if variant == Read::Match {
+            assert_eq!(result.reply, [Event::Done]);
+            assert_eq!(f.port.looked, ["query", "read names"]);
+        } else {
+            assert_ne!(result.reply, [Event::Done]);
+            assert!(f.port.log.is_empty());
+            assert!(f.session.listening.pending());
+            f.port.refuse_names = false;
+            f.port.corrupt_names = false;
+            sample_report(&mut f, 1, &status_report());
+            assert_eq!(handle(&mut f, switch).reply, [Event::Done]);
+        }
+        assert_eq!(f.port.log, ["write settings"]);
+    }
+}

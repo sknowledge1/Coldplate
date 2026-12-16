@@ -187,8 +187,21 @@ impl Session {
         let Some(device) = &self.device else {
             return Err(tr("No OCTO is connected."));
         };
-        if !manual && device.save_at.is_none() {
-            return Ok(());
+        if device.save_at.is_none() && device.held_by_change.is_none() {
+            if !manual {
+                return Ok(());
+            }
+            let names = port.read_names();
+            if names.as_ref().is_ok_and(|names| *names == device.names) {
+                return Ok(());
+            }
+            self.listening
+                .reports
+                .get_or_insert(super::connection::Readback::Status);
+            return Err(match names {
+                Ok(_) => super::octo_changed_message(),
+                Err(error) => error.to_string(),
+            });
         }
         let (settings, names) = self
             .listening
