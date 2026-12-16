@@ -229,8 +229,9 @@ impl Session {
                         ..Outcome::failed(format!("{message} {error}"))
                     };
                 }
-                self.resume_save();
-                Outcome::failed(message)
+                let mut outcome = Outcome::failed(message);
+                self.resume_save(&mut outcome.broadcast);
+                outcome
             }
             Err(super::writes::WriteFailure::Unconfirmed(message)) => {
                 self.forget_until = Some(now);
@@ -382,11 +383,14 @@ impl Session {
         };
         let gone = status.alarms_seen.0 & off.alarms == 0;
         let due = self.forget_until.is_none_or(|until| now >= until);
-        if !off.failed && (gone || due) {
-            self.alarms_back(port)
-        } else {
-            Vec::new()
+        if off.failed || !(gone || due) {
+            return Vec::new();
         }
+        let mut events = self.alarms_back(port);
+        if due {
+            self.report_unrestored_alarm(&mut events);
+        }
+        events
     }
 
     pub(super) fn alarms_back(&mut self, port: &mut dyn Port) -> Vec<Event> {
@@ -509,7 +513,7 @@ impl Session {
         }
         match result {
             Ok(_) => {
-                self.resume_save();
+                self.resume_save(&mut events);
                 Outcome::done(events)
             }
             Err(message) => {
@@ -536,7 +540,7 @@ impl Session {
                 let pair = (device.settings.clone(), device.names.clone());
                 if previous.as_ref() == Some(&pair) {
                     if self.clear_alarm(&recovery.serial).is_ok() {
-                        self.resume_save();
+                        self.resume_save(events);
                     } else {
                         self.listening.alarm_pair = Some(pair);
                     }

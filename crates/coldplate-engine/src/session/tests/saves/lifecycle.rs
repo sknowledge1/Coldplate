@@ -394,3 +394,49 @@ fn renew_an_observed_return_to_the_owed_pair_still_saves_once() {
     assert_eq!(f.port.log, ["save"]);
     assert!(f.session.changed_notice().is_none());
 }
+
+#[test]
+fn visible_a_second_change_while_unplugged_retires_the_original_answer() {
+    for change in 0..3 {
+        let mut f = external_pump(false);
+        let shown = coldplate_ipc::ShownNotice {
+            serial: octo().serial,
+            notice: f.session.changed_notice().unwrap().clone(),
+        };
+        f.session.disconnected();
+        match change {
+            1 => f.port.names.set(NameSlot::Fan(pump()), "Renamed").unwrap(),
+            2 => f
+                .port
+                .settings
+                .set(Setting::PowerPreset(pump()), 600)
+                .unwrap(),
+            _ => (),
+        }
+        let settings = f.port.settings.clone();
+        let names = f.port.names.clone();
+        let events = f.session.connected(&mut f.port, octo()).unwrap();
+        let answer = Request::SwitchProfile {
+            profile: 1,
+            alarm_now: false,
+            put_back: Some(shown),
+        };
+        let reply = handle(&mut f, answer.clone()).reply;
+        if change == 0 {
+            assert_eq!(reply, [Event::Done]);
+            f.session.save_now(&mut f.port).unwrap();
+            assert_eq!(f.port.log, ["write settings", "save"]);
+        } else {
+            assert_ne!(reply, [Event::Done]);
+            assert!(held_in(&events));
+            assert_ne!(handle(&mut f, answer).reply, [Event::Done]);
+            f.session.save_now(&mut f.port).unwrap();
+            assert_eq!(f.port.settings, settings);
+            assert_eq!(f.port.names, names);
+            assert!(f.port.log.is_empty());
+            let retry = reviewed(&f, Change::RetrySave);
+            assert_eq!(handle(&mut f, retry).reply, [Event::Done]);
+            assert_eq!(f.port.log, ["save"]);
+        }
+    }
+}

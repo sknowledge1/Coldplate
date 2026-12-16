@@ -123,7 +123,7 @@ impl Session {
         }
     }
 
-    pub(super) fn resume_save(&mut self) {
+    pub(super) fn resume_save(&mut self, events: &mut Vec<Event>) {
         if self.alarms_pending() {
             return;
         }
@@ -147,6 +147,11 @@ impl Session {
             device.save_at = Some(owed.due);
             return;
         }
+        device.save_held = true;
+        device.held_by_change = None;
+        self.held_saves.insert(device.info.serial.clone());
+        self.listening.checked_at = Some(Instant::now());
+        events.push(Event::OctoSaveHeld { held: true });
         // i18n: a line of the event log
         let line = tr(
             "The OCTO came back with other settings or names than it had when Coldplate lost it, so Coldplate did not save its last change. Check its settings and names.",

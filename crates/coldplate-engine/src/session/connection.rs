@@ -223,6 +223,9 @@ impl Session {
         }
         self.device_problem = None;
         self.problems_noted.clear();
+        self.reading.0 = None;
+        self.reset_shown = None;
+        self.overrides_unseen = None;
         self.listening = OctoChecks::default();
         self.overrides_held_noted = false;
         self.sent_software = [false; SoftwareSensor::COUNT];
@@ -253,7 +256,7 @@ impl Session {
             kept: self.folders.before_write.clone(),
         });
         self.observe_alarm(&mut Vec::new());
-        self.resume_save();
+        self.resume_save(&mut Vec::new());
         self.fresh = true;
         self.reopen = false;
         self.restart_pending = None;
@@ -276,6 +279,7 @@ impl Session {
         self.park_connection();
         self.listening = OctoChecks::default();
         self.device = None;
+        self.reading.0 = None;
         self.reset_shown = None;
         self.overrides_unseen = None;
         self.octo_connection += 1;

@@ -45,6 +45,7 @@ fn a_forgotten_alarm_goes_back_on_after_5_s_after_a_lost_device_and_at_a_stop() 
     f.session.disconnected();
     f.session.connected(&mut f.port, octo()).unwrap();
     assert_eq!(alarm_flags(&f.port), [0x00, 0x80], "after a lost device");
+    sample_report(&mut f, 3, &status_with_alarms(0, FAN8_ALARM));
 
     handle(&mut f, set("fan8.power", 500));
     forget_fan8(&mut f, false, start);
@@ -543,4 +544,145 @@ fn paired_failed_alarm_review_cannot_leave_the_last_route_writable() {
     assert!(!f.session.listening.pending());
     assert!(f.session.alarms_pending());
     assert!(f.port.log.is_empty());
+}
+
+#[test]
+fn visible_the_five_second_limit_still_applies_while_either_report_is_busy() {
+    for settings in [false, true] {
+        for switch_on in [false, true] {
+            let mut f = fan8_alarm_raised_earlier();
+            handle(&mut f, set("fan8.power", 4300));
+            let start = f.start;
+            forget_fan8(&mut f, false, start);
+            f.port.log.clear();
+            f.port.refuse_reads = settings;
+            f.port.refuse_names = !settings;
+            let marked = status_with_alarms(0, FAN8_ALARM);
+            f.session.refresh(&mut f.port).unwrap();
+            sample_report(&mut f, 2, &marked);
+            assert!(f.session.alarm_recovery().is_none());
+            f.session.forget_until = Some(start);
+            let events = sample_report(&mut f, 3, &marked);
+            let recovery = f.session.alarm_recovery().unwrap();
+            assert!(events.contains(&Event::AlarmRecovery {
+                recovery: Some(recovery.clone())
+            }));
+            let state = State::load(Some(f.session.folders.state.clone()));
+            assert!(state.stored.alarms_off[&octo().serial].failed);
+            let request = Request::ResolveAlarm {
+                recovery,
+                switch_on,
+            };
+            assert_ne!(handle(&mut f, request.clone()).reply, [Event::Done]);
+            sample_report(&mut f, 4, &marked);
+            f.session
+                .tick(Some(&mut f.port), start + SAVE_DELAY * 2)
+                .unwrap();
+            assert!(f.port.log.is_empty());
+            f.port.refuse_reads = false;
+            f.port.refuse_names = false;
+            sample_report(&mut f, 5, &marked);
+            assert!(f.port.log.is_empty());
+            assert_eq!(handle(&mut f, request).reply, [Event::Done]);
+            assert!(!f.session.alarms_pending());
+            f.session.finish(Some(&mut f.port));
+            if switch_on {
+                assert_eq!(f.port.log, ["write settings", "save"]);
+            } else {
+                assert!(f.port.log.is_empty());
+            }
+        }
+    }
+}
+
+#[test]
+fn visible_a_short_refusal_still_restores_the_alarm_automatically() {
+    let mut f = fan8_alarm_raised_earlier();
+    let start = f.start;
+    forget_fan8(&mut f, false, start);
+    f.port.log.clear();
+    f.port.refuse_names = true;
+    f.session.refresh(&mut f.port).unwrap();
+    sample_report(&mut f, 2, &status_with_alarms(0, 0));
+    assert!(f.port.log.is_empty());
+    f.port.refuse_names = false;
+    sample_report(&mut f, 3, &status_with_alarms(0, 0));
+    assert_eq!(f.port.log, ["write settings"]);
+    assert!(!f.session.alarms_pending());
+}
+
+#[test]
+fn visible_forget_waits_for_the_current_alarm_history() {
+    let mut f = fan8_alarm_raised_earlier();
+    let start = f.start;
+    connect_again(&mut f);
+    assert_ne!(forget_fan8(&mut f, true, start).reply, [Event::Done]);
+    assert!(f.port.log.is_empty());
+    sample_report(&mut f, 2, &status_with_alarms(0, FAN8_ALARM));
+    assert_eq!(forget_fan8(&mut f, true, start).reply, [Event::Done]);
+    assert_eq!(f.port.log, ["write settings"]);
+}
+
+#[test]
+fn visible_a_switch_waits_for_recovery_when_alarm_restoration_fails() {
+    for lost in [false, true] {
+        let mut f = fan8_alarm_raised_earlier();
+        handle(&mut f, set("fan8.power", 4300));
+        let start = f.start;
+        forget_fan8(&mut f, false, start);
+        let off = f.port.settings.clone();
+        f.port.log.clear();
+        f.port.refuse_write = !lost;
+        f.port.lose_answers = lost;
+        f.port.unplug_after_settings = lost;
+        let answer = handle(
+            &mut f,
+            Request::SwitchProfile {
+                profile: 2,
+                alarm_now: false,
+                put_back: None,
+            },
+        );
+        assert_ne!(answer.reply, [Event::Done]);
+        assert_eq!(f.port.log.len(), usize::from(lost));
+        f.session.disconnected();
+        f.port = FakePort::new();
+        f.port.settings = off;
+        f.session.connected(&mut f.port, octo()).unwrap();
+        f.session
+            .tick(Some(&mut f.port), start + SAVE_DELAY * 2)
+            .unwrap();
+        assert!(f.port.log.is_empty());
+        assert!(f.session.alarm_recovery().is_some());
+        assert!(f.session.parked_saves.contains_key(&octo().serial));
+    }
+}
+
+#[test]
+fn visible_a_lost_alarm_reply_at_the_deadline_needs_one_matching_save() {
+    let mut f = fan8_alarm_raised_earlier();
+    handle(&mut f, set("fan8.power", 4300));
+    let start = f.start;
+    let expected = f.port.settings.clone();
+    forget_fan8(&mut f, false, start);
+    f.port.log.clear();
+    f.port.lose_answers = true;
+    f.session.forget_until = Some(start);
+    for second in 2..5 {
+        sample_report(&mut f, second, &status_with_alarms(0, FAN8_ALARM));
+        f.session
+            .tick(Some(&mut f.port), start + SAVE_DELAY * 2)
+            .unwrap();
+    }
+    assert_eq!(f.port.log, ["write settings", "save"]);
+    assert_eq!(f.port.settings, expected);
+    let device = f.session.device.as_ref().unwrap();
+    let stored = Settings::from_report(&device.profiles.load(1).unwrap().unwrap()).unwrap();
+    assert_eq!(stored, expected);
+    assert!(
+        State::load(Some(f.session.folders.state.clone()))
+            .stored
+            .alarms_off
+            .is_empty()
+    );
 }

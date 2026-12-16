@@ -95,19 +95,22 @@ Enabling both can start competing services. Copy the unit into
 
 ### Restart and recovery
 
-The window clears unfinished OCTO edits on reconnect. Check the settings
-before retrying. Reopen older windows to edit the reconnected OCTO.
+Reconnecting clears unfinished OCTO edits. Reopen older windows.
+Check settings before retrying. Wait for a reading before switching
+OCTOs or using **Forget**. Saves resume only with matching settings
+and names. An OCTO restart cancels pending saves.
 
-After an OCTO restart the service rereads settings and names and resends
-overrides and software readings. A pending save resumes only if both
-reports still match.
+Verified sensor feeds continue during alarm or state recovery.
+Software readings and new overrides pause until Coldplate can check
+settings and names. After about 15 seconds without readings, affected
+outputs use fallback power. Zero stops a pump.
 
 | If you see | What to do |
 |---|---|
 | Settings differ from the active profile | Check pumps and alarms. **Keep** leaves the device as found. **Put profile back** replaces its settings. Choosing the active profile while asked also writes it back. The question survives a restart. Without the window, use `coldplatectl settings-recovery`. |
 | Repeated changes | Under **Service**, choose whether to ask, restore or do nothing. After three automatic restores in ten minutes Coldplate asks. Automatic loads and restores can operate the signal output immediately. |
-| An alarm may still be off | **Forget** briefly disables an alarm. Check the warning or `coldplatectl alarm-recovery`. Review **Switch On** or **Leave Off** before confirming. Leaving it off can hide a cooling failure. Settings, names, profiles and saves wait. Sensor feeds continue. |
-| Unreadable state | Restore access or a good `state/state.json` and choose **Read Again**. OCTO writes, automatic restoration and guarded shutdowns and restarts wait. Sensor feeds continue. |
+| An alarm may still be off | **Forget** briefly disables an alarm. If it stays off for five seconds, check the warning or `coldplatectl alarm-recovery`. Review **Switch On** or **Leave Off** before confirming. Leaving it off can hide a cooling failure. Settings, names, profiles and saves wait. |
+| Unreadable state | Restore access or a good `state/state.json` and choose **Read Again**. OCTO writes, automatic restoration and guarded shutdowns and restarts wait. |
 | No good state copy | **Reset State** keeps up to three damaged copies. Saved inputs, profile choice, shutdown count and pending questions are lost. **Review Alarms** before allowing saves on each OCTO. Restore missing alarms first. See `coldplatectl state-recovery --help`. |
 
 ## The window

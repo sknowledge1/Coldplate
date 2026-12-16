@@ -943,3 +943,40 @@ fn readback_gap_cannot_lose_a_confirmed_restart_when_uptime_catches_up() {
 }
 
 mod checksum;
+
+#[test]
+fn visible_a_new_octo_has_no_reset_preview_until_its_first_sample() {
+    let mut f = second_octo_with_fan1_override();
+    let code = shown_code(&f);
+    f.port.echo = Some(holding(&f, &fan1_raised(), 120));
+    assert!(switch(&mut f, Some(code)).reply.contains(&Event::Done));
+    f.port = FakePort::new();
+    f.session.claim_octo(OTHER).unwrap();
+    f.session
+        .connected(
+            &mut f.port,
+            DeviceInfo {
+                serial: OTHER.into(),
+                ..octo()
+            },
+        )
+        .unwrap();
+    let choice = f.session.reviewed_choice();
+    let request = Request::RememberOcto {
+        serial: OPEN.into(),
+        replacing: Some(OTHER.into()),
+        connection: f.session.octo_connection,
+        review: choice.review,
+        reset: choice.reset.as_ref().map(|preview| preview.code.clone()),
+    };
+    assert_ne!(handle(&mut f, request).reply, [Event::Done]);
+    assert!(choice.reset.is_none());
+    assert!(f.port.writes.is_empty());
+    let mut actual = NEUTRAL;
+    actual[2].input_offset = 500;
+    let status = holding(&f, &actual, 200).to_report();
+    sample_report(&mut f, 3, &status);
+    let preview = f.session.reviewed_choice().reset.unwrap();
+    assert_eq!(preview.octo, OTHER);
+    assert!(preview.fans.contains(&3));
+}
