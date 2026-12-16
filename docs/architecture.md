@@ -104,12 +104,12 @@ Skip holders stuck for 6 s. If all stick, no gate opens within 7 s or
 the clock fails, send nothing. Skip those refreshes when counting failures.
 Keep the OCTO connected. After a refused status or save check, wait for
 both reports before switching OCTOs or applying a device profile.
-An unexpected checksum pauses periodic reads. If a periodic read finds
-new settings first, check both reports again when the status settles.
-In either case, refuse queued edits and switches. Ask for a fresh request.
-After an external change, treat an older checksum as a new change.
-A normal status alone cannot finish a refused
-check or undo a confirmed restart.
+An unexpected checksum pauses periodic reads. It can also follow a read
+that found new settings. In either order, check both reports when the
+status settles, even if it shows the old checksum. Refuse queued edits
+and switches. Ask for a fresh request. After an external change, treat
+an older checksum as a new change. A normal status alone cannot finish
+a refused check or undo a confirmed restart.
 Screen sharing can still be stopped.
 Pause OCTO software sensor packets until the reports are known.
 After about 15 seconds without a reading the device uses its fallback.
@@ -233,11 +233,11 @@ versions take no reservation.
   profile to write. Unsafe live settings or other profiles cannot block a
   safe recovery. A refused source keeps the question and hold.
   Hold a pending save as soon as a read finds different names.
-  Recovery can put the profile back. Save only if the OCTO kept
-  the names Coldplate wrote.
-  If that write fails, reread both reports and hold
-  the save as a failed transfer.
-  A transfer hold blocks recovery.
+  Recovery can put the profile back without saving the new names.
+  After an unconfirmed edit or profile write, reread both reports.
+  If either changed or cannot be read, hold the save and block
+  further writes until review. A refusal before transfer leaves
+  the previous save or hold in place.
   Keeping the settings leaves **Retry Save**. A parked save dropped at a
   reconnect is logged, and so is a save skipped at sleep or stop while a
   restart is unconfirmed.

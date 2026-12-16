@@ -148,6 +148,7 @@ struct FakePort {
     fail_overrides: bool,
     fail_lighting: bool,
     fail_writes: bool,
+    refuse_write: bool,
     lose_answers: bool,
     fail_reads: bool,
     refuse_reads: bool,
@@ -187,6 +188,7 @@ impl FakePort {
             fail_overrides: false,
             fail_lighting: false,
             fail_writes: false,
+            refuse_write: false,
             lose_answers: false,
             fail_reads: false,
             refuse_reads: false,
@@ -223,6 +225,9 @@ impl Port for FakePort {
     }
 
     fn write_settings(&mut self, settings: &Settings) -> Result<(), DeviceError> {
+        if self.refuse_write {
+            return Err(clock_refusal());
+        }
         if self.fail_writes {
             self.log.push("refused settings".into());
             return Err(DeviceError::Io(io::Error::other("the write failed")));

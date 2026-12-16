@@ -409,13 +409,16 @@ impl Session {
                     .note_as(coldplate_ipc::Category::Warning.name(), &line);
             }
         }
-        if seen.restarted || seen.other_settings || self.listening.awaiting_status() {
+        if seen.restarted
+            || seen.other_settings
+            || self.listening.checksum_pending
+            || self.listening.awaiting_status()
+        {
             match self.read_again(port) {
                 Ok(read) => {
-                    if self.listening.awaiting_status()
-                        && read
-                            .iter()
-                            .any(|event| matches!(event, Event::Settings { .. }))
+                    if read
+                        .iter()
+                        .any(|event| matches!(event, Event::Settings { .. }))
                     {
                         seen.other_settings = true;
                     }

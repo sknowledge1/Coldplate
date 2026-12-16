@@ -218,7 +218,10 @@ impl Session {
                 ));
                 Outcome::done(events)
             }
-            Err(message) => {
+            Err(
+                super::writes::WriteFailure::Rejected(message)
+                | super::writes::WriteFailure::Unconfirmed(message),
+            ) => {
                 self.forget_until = Some(now);
                 Outcome::failed(message)
             }

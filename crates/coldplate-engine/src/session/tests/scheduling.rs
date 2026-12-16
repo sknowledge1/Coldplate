@@ -157,12 +157,23 @@ fn keeping_the_settings_as_found_drops_the_waiting_load() {
 #[test]
 fn a_waiting_profile_cannot_write_over_an_unresolved_alarm() {
     let mut f = failed_alarm_restore();
+    let current = f.port.settings.clone();
+    let profiles = |f: &Fixture| {
+        let store = &f.session.device.as_ref().unwrap().profiles;
+        (1..=4).map(|n| store.load(n).unwrap()).collect::<Vec<_>>()
+    };
+    let before = profiles(&f);
     f.session.config.play.profiles.profiles[1].actions = vec![device_profile(3)];
     choose_away(&mut f, 2, false);
     connect_again(&mut f);
     sample_report(&mut f, 3, &status_report());
     sample_report(&mut f, 4, &status_report());
     assert!(f.session.alarm_recovery().is_some());
+    f.session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY * 3)
+        .unwrap();
+    assert_eq!(f.port.settings, current);
+    assert_eq!(profiles(&f), before);
     assert!(f.port.log.is_empty());
 }
 
@@ -660,4 +671,27 @@ fn the_start_profile_is_checked_for_alarms_against_the_status_of_its_own_sample(
             .any(|done| done.contains("from profile-alarms"));
         assert_eq!(warning, warned, "{water}: {:?}", f.done.borrow());
     }
+}
+
+#[test]
+fn readback_a_lost_pending_profile_reply_is_shown_and_never_saved() {
+    let mut f = fixture();
+    f.session.config.play.profiles.profiles[1].actions = vec![device_profile(3)];
+    choose_away(&mut f, 2, false);
+    connect_again(&mut f);
+    f.port.lose_answers = true;
+    let events = sample_report(&mut f, 1, &status_report());
+    f.port.lose_answers = false;
+    assert_eq!(f.port.settings.get(Setting::ActiveProfile), 3);
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, Event::OctoSaveHeld { held: true }))
+    );
+    assert_eq!(f.session.device.as_ref().unwrap().settings, f.port.settings);
+    sample_report(&mut f, 2, &status_report());
+    f.session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+        .unwrap();
+    assert_eq!(f.port.log, ["write settings"]);
 }

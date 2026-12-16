@@ -230,3 +230,49 @@ fn readback_a_return_to_a_previous_write_invalidates_a_queued_switch() {
     assert!(port.unwrap().writes.is_empty());
     assert!(f.session.octo_changed_since(queued));
 }
+
+fn stale_status(switch: bool, refuse: bool) {
+    let (mut f, request) = suspect(switch, true);
+    let mut status = holding(&f, &fan1_raised(), 130);
+    status.settings_checksum = f.session.device.as_ref().unwrap().settings.checksum();
+    let queued = Instant::now();
+    f.port.refuse_names = refuse;
+    sample_report(&mut f, 4, &status.to_report());
+    if refuse {
+        assert!(f.session.listening.awaiting_status());
+        assert!(matches!(
+            &from_client(&mut f, 7, set("fan8.power", 700))[..],
+            [Event::Failed { .. }]
+        ));
+        f.port.refuse_names = false;
+        status.uptime_deciseconds += 10;
+        sample_report(&mut f, 5, &status.to_report());
+    }
+    assert!(f.session.octo_changed_since(queued));
+    let mut port = Some(f.port);
+    let result = f
+        .session
+        .handle_queued(7, request, &mut port, Instant::now(), Instant::now());
+    if switch {
+        assert!(matches!(&result.reply[..], [Event::Failed { .. }]));
+        assert!(port.as_ref().unwrap().writes.is_empty());
+    } else {
+        assert_eq!(result.reply, [Event::Done]);
+    }
+    assert_eq!(
+        port.unwrap().settings.mode(pump()),
+        FanMode::Follows(Fan::from_number(1).unwrap())
+    );
+}
+
+#[test]
+fn readback_an_old_status_cannot_authorise_a_stale_pump_write() {
+    stale_status(false, false);
+    stale_status(false, true);
+}
+
+#[test]
+fn readback_an_old_status_cannot_authorise_a_stale_switch_preview() {
+    stale_status(true, false);
+    stale_status(true, true);
+}

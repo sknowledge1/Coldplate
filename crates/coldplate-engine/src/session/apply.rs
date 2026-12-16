@@ -326,7 +326,12 @@ impl Session {
             let kept = Self::kept_profile(device, &wanted.settings);
             if let Err(error) = Self::write_settings(device, port, wanted.settings, Keeping::Needed)
             {
-                return self.transfer_failed(port, before, error);
+                let mut broadcast = Vec::new();
+                let message = error.recover(self, port, None, &mut broadcast);
+                return Outcome {
+                    broadcast,
+                    ..Outcome::failed(message)
+                };
             }
             device.owe_save(now);
             self.keep_in_profile(kept);
@@ -383,26 +388,44 @@ impl Session {
             self.held_saves.remove(&device.info.serial);
         }
         let mut events = reports(device);
+        if rename || wanted.retry {
+            events.extend(self.saved_profile(now));
+        }
         if rename {
             events.extend(self.mark_named_pumps());
         }
         Outcome::done(events)
     }
 
-    pub(super) fn transfer_failed(
+    fn transfer_failed(
         &mut self,
         port: &mut dyn Port,
         before: (Settings, Names),
         error: String,
     ) -> Outcome {
+        let mut broadcast = Vec::new();
+        let message = self.check_failed_transfer(port, before, error, &mut broadcast);
+        Outcome {
+            broadcast,
+            ..Outcome::failed(message)
+        }
+    }
+
+    pub(super) fn check_failed_transfer(
+        &mut self,
+        port: &mut dyn Port,
+        before: (Settings, Names),
+        error: String,
+        broadcast: &mut Vec<Event>,
+    ) -> String {
         let Some(device) = self.device.as_mut() else {
-            return Outcome::failed(error);
+            return error;
         };
         let settings = port.read_settings();
         let names = port.read_names();
         let known = settings.is_ok() && names.is_ok();
         device.recovered_reports = known;
-        let mut broadcast = Vec::new();
+        self.listening.checked_at = Some(Instant::now());
         if let Ok(settings) = settings {
             device.observe_settings(settings);
             device.told = None;
@@ -448,9 +471,6 @@ impl Session {
         }
         self.events
             .note_as(coldplate_ipc::Category::Warning.name(), &message);
-        Outcome {
-            broadcast,
-            ..Outcome::failed(message)
-        }
+        message
     }
 }

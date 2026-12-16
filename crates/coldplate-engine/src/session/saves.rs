@@ -187,22 +187,27 @@ impl Session {
                 self.listening.checked_at = Some(Instant::now());
                 self.observe_alarm(&mut events);
             }
-            if let Some(notice) = self.changed_notice()
-                && let Some(device) = &self.device
-                && device.settings.get(Setting::ActiveProfile) == i32::from(notice.profile)
-                && matches!(
-                    Self::profiles_event(device),
-                    Event::Profiles {
-                        device_matches_active: true,
-                        ..
-                    }
-                )
-            {
-                events.extend(self.set_changed_notice(None, Instant::now()));
-            }
+            events.extend(self.saved_profile(Instant::now()));
             return Ok(events);
         }
         Ok(Vec::new())
+    }
+
+    pub(super) fn saved_profile(&mut self, now: Instant) -> Vec<Event> {
+        if let Some(notice) = self.changed_notice()
+            && let Some(device) = &self.device
+            && device.settings.get(Setting::ActiveProfile) == i32::from(notice.profile)
+            && matches!(
+                Self::profiles_event(device),
+                Event::Profiles {
+                    device_matches_active: true,
+                    ..
+                }
+            )
+        {
+            return self.set_changed_notice(None, now);
+        }
+        Vec::new()
     }
 
     pub fn save_now(&mut self, port: &mut dyn Port) -> Result<Vec<Event>, DeviceError> {

@@ -1064,7 +1064,7 @@ impl Session {
         let Some(port) = port else {
             return Outcome::failed(tr("No device is connected."));
         };
-        let back = self.alarms_back(port);
+        let mut back = self.alarms_back(port);
         if self.alarms_pending() {
             return Outcome {
                 broadcast: back,
@@ -1127,24 +1127,16 @@ impl Session {
                 let Some(device) = self.device.as_mut() else {
                     return Outcome::failed(tr("No OCTO is connected."));
                 };
-                let found = (device.settings.clone(), device.names.clone());
                 if restoring {
                     passed = device.lift_change_hold(&mut self.held_saves);
                 }
-                match Self::write_settings(device, port, next, Keeping::Needed) {
-                    Err(message) if passed.is_some() => {
-                        device.save_held = true;
-                        let mut outcome = self.transfer_failed(port, found, message);
-                        outcome.broadcast.splice(..0, back);
-                        return outcome;
-                    }
-                    loaded => loaded,
-                }
+                Self::write_settings(device, port, next, Keeping::Needed)
+                    .map_err(|error| error.recover(self, port, passed.take(), &mut back))
             } else {
                 Ok(Self::settings_events(device))
             }
         } else {
-            self.handle_device_request(request, port)
+            self.handle_device_request(request, port, &mut back)
         };
         match answer {
             Ok(answered) => {

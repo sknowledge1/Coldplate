@@ -2,7 +2,7 @@ use std::path::Path;
 
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Event, Request, hex};
-use coldplate_proto::octo::{AlarmRisk, Setting, Settings};
+use coldplate_proto::octo::{AlarmRisk, Names, Setting, Settings};
 
 use super::{Device, Port, Session, WRITTEN_KEPT};
 use crate::effects::{Note, Shown};
@@ -51,11 +51,46 @@ pub(super) fn keep_before(
 
 pub(super) const NOT_FOR_A_DEVICE: &str = "That is not something a device is asked.";
 
+pub(super) enum WriteFailure {
+    Rejected(String),
+    Unconfirmed(String),
+}
+
+impl WriteFailure {
+    pub(super) fn recover(
+        self,
+        session: &mut Session,
+        port: &mut dyn Port,
+        passed: Option<Names>,
+        events: &mut Vec<Event>,
+    ) -> String {
+        let Some(device) = session.device.as_mut() else {
+            return tr("No OCTO is connected.");
+        };
+        match self {
+            Self::Rejected(message) => {
+                if let Some(names) = passed {
+                    device.hold_for_change(&mut session.held_saves, names);
+                }
+                message
+            }
+            Self::Unconfirmed(message) => {
+                if passed.is_some() {
+                    device.save_held = true;
+                }
+                let before = (device.settings.clone(), device.names.clone());
+                session.check_failed_transfer(port, before, message, events)
+            }
+        }
+    }
+}
+
 impl Session {
     fn checked_write(
         &mut self,
         port: &mut dyn Port,
         settings: Settings,
+        events: &mut Vec<Event>,
     ) -> Result<Vec<Event>, String> {
         self.remote_settings(Some(&settings), None)?;
         let device = self
@@ -63,7 +98,8 @@ impl Session {
             .as_mut()
             .ok_or_else(|| tr("No OCTO is connected."))?;
         let kept = Self::kept_profile(device, &settings);
-        Self::write_settings(device, port, settings, Keeping::Needed)?;
+        Self::write_settings(device, port, settings, Keeping::Needed)
+            .map_err(|error| error.recover(self, port, None, events))?;
         self.keep_in_profile(kept);
         let device = self
             .device
@@ -101,6 +137,7 @@ impl Session {
         &mut self,
         request: Request,
         port: &mut dyn Port,
+        events: &mut Vec<Event>,
     ) -> Result<Vec<Event>, String> {
         let device = self
             .device
@@ -117,11 +154,11 @@ impl Session {
                         .set(setting, change.value)
                         .map_err(|error| error.to_string())?;
                 }
-                self.checked_write(port, settings)
+                self.checked_write(port, settings, events)
             }
             Request::WriteSettings { report } => {
                 let settings = Self::checked_settings(device, &report)?;
-                self.checked_write(port, settings)
+                self.checked_write(port, settings, events)
             }
             Request::SaveProfile { profile } => {
                 self.remote_settings(None, None)?;
@@ -225,9 +262,9 @@ impl Session {
         port: &mut dyn Port,
         settings: Settings,
         keeping: Keeping<'_>,
-    ) -> Result<Vec<Event>, String> {
+    ) -> Result<Vec<Event>, WriteFailure> {
         if device.save_held {
-            return Err(Self::save_held_message());
+            return Err(WriteFailure::Rejected(Self::save_held_message()));
         }
         if settings != device.settings {
             keep_before(
@@ -236,13 +273,19 @@ impl Session {
                 device.settings.as_report(),
                 false,
                 keeping,
-            )?;
+            )
+            .map_err(WriteFailure::Rejected)?;
             #[expect(
                 clippy::disallowed_methods,
                 reason = "a settings change the session accepted"
             )]
-            port.write_settings(&settings)
-                .map_err(|error| error.to_string())?;
+            port.write_settings(&settings).map_err(|error| {
+                if error.sent_nothing() {
+                    WriteFailure::Rejected(error.to_string())
+                } else {
+                    WriteFailure::Unconfirmed(error.to_string())
+                }
+            })?;
             device.written.push_back(settings.checksum());
             if device.written.len() > WRITTEN_KEPT {
                 device.written.pop_front();

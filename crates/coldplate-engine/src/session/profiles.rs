@@ -480,7 +480,6 @@ impl Session {
             return Err(Vec::new());
         };
         let risks = alarms_raised_at_once(&device.settings, &stored, Some(status));
-        let found = (device.settings.clone(), device.names.clone());
         let passed = device.lift_change_hold(&mut self.held_saves);
         match Self::write_settings(device, port, stored, Keeping::Tried(&self.events)) {
             Ok(mut events) => {
@@ -492,15 +491,15 @@ impl Session {
                 events.extend(self.set_changed_notice(None, now));
                 Ok(events)
             }
-            Err(message) if passed.is_some() => {
-                device.save_held = true;
-                Err(self.transfer_failed(port, found, message).broadcast)
-            }
-            Err(message) => {
-                self.events
-                    // i18n: a line of the event log; {0} says what went wrong
-                    .note(&trf("Cannot write to the OCTO: {0}", &[&message]));
-                Err(Vec::new())
+            Err(error) => {
+                let mut events = Vec::new();
+                let message = error.recover(self, port, passed, &mut events);
+                if events.is_empty() {
+                    self.events
+                        // i18n: a line of the event log; {0} says what went wrong
+                        .note(&trf("Cannot write to the OCTO: {0}", &[&message]));
+                }
+                Err(events)
             }
         }
     }

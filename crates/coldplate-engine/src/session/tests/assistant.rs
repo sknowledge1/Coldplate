@@ -896,3 +896,42 @@ fn readback_boundary_a_paused_holding_temperature_reports_last_checked_fallback(
             .contains("sending a holding temperature")
     );
 }
+
+#[test]
+fn readback_a_lost_remote_profile_reply_updates_the_window_and_holds_saving() {
+    let mut f = remote_fixture();
+    let mut profiles = GlobalProfiles::default();
+    profiles.profiles[1].actions = vec![device_profile(2)];
+    handle(&mut f, Request::SetGlobalProfiles { profiles });
+    f.session
+        .config
+        .accounts
+        .home_assistant
+        .get_mut("demo")
+        .unwrap()
+        .access
+        .profiles
+        .insert(2);
+    sample_report(&mut f, 1, &status_report());
+    f.port.lose_answers = true;
+    let command =
+        serde_json::from_value(serde_json::json!({"do":"load-profile","seen":1,"profile":2}))
+            .unwrap();
+    let (events, reply) = f
+        .session
+        .apply_home_assistant(command, Some(&mut f.port), f.start);
+    assert!(reply.contains("write-failed"), "{reply}");
+    assert_ne!(f.session.active_profile, 2);
+    assert_eq!(f.port.settings.get(Setting::ActiveProfile), 2);
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, Event::OctoSaveHeld { held: true }))
+    );
+    assert_eq!(f.session.device.as_ref().unwrap().settings, f.port.settings);
+    assert!(!f.session.ready_for_profile());
+    f.session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+        .unwrap();
+    assert_eq!(f.port.log, ["write settings"]);
+}

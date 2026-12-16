@@ -392,6 +392,17 @@ fn alarm_recovery_on_reconnect_precedes_a_save_of_both_matching_reports() {
             .tick(Some(&mut other), start + SAVE_DELAY * 2)
             .unwrap();
         assert!(other.log.is_empty());
+        assert_eq!(
+            f.session
+                .handle(set("fan8.power", 900), Some(&mut other), start)
+                .reply,
+            [Event::Done]
+        );
+        f.session
+            .tick(Some(&mut other), start + SAVE_DELAY * 3)
+            .unwrap();
+        assert_eq!(other.log, ["write settings", "save"]);
+        assert_eq!(fan8_power(&other), 900);
         assert!(
             State::load(Some(f.session.folders.state.clone()))
                 .stored

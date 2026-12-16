@@ -88,7 +88,7 @@ impl Session {
                         if !global {
                             self.cancel_device_profile();
                         }
-                        self.apply_device_profile(*profile, port, now)
+                        self.apply_device_profile(*profile, port, now, &mut events)
                             .map(|changed| events.extend(changed))
                     } else if global && !self.state.holds_settings() {
                         if self.pending_profiles.insert(serial.clone()) {
@@ -181,7 +181,7 @@ impl Session {
             .collect();
         let mut events = Vec::new();
         for profile in wanted {
-            match self.apply_device_profile(profile, port, now) {
+            match self.apply_device_profile(profile, port, now, &mut events) {
                 Ok(changed) => {
                     events.extend(changed);
                     self.events
@@ -206,6 +206,7 @@ impl Session {
         profile: u8,
         port: &mut dyn Port,
         now: Instant,
+        recovery: &mut Vec<Event>,
     ) -> Result<Vec<Event>, String> {
         let Some(device) = self.device.as_mut() else {
             return Err(tr("No OCTO is connected."));
@@ -221,7 +222,10 @@ impl Session {
             .as_mut()
             .ok_or_else(|| tr("No OCTO is connected."))?;
         Self::look_before_switching(port, false)?;
-        let events = Self::write_settings(device, port, next, Keeping::Tried(&self.events))?;
+        let events = match Self::write_settings(device, port, next, Keeping::Tried(&self.events)) {
+            Ok(events) => events,
+            Err(error) => return Err(error.recover(self, port, None, recovery)),
+        };
         device.owe_save(now);
         self.warn_profile_alarms(profile, &risks);
         Ok(events)
