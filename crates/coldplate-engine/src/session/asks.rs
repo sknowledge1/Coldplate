@@ -475,17 +475,14 @@ impl Session {
                 .global_edit(profile, name, colour, device_profile)
                 .map(|request| (request, None))
                 .or_else(refused),
-            Ask::KeepSettings | Ask::PutBack => match (&self.device, self.changed_notice()) {
-                (Some(device), Some(notice)) => {
-                    let serial = &device.info.serial;
-                    let protocol = coldplate_ipc::PROTOCOL;
-                    plain(if matches!(ask, Ask::KeepSettings) {
-                        coldplate_ipc::octo::keep_settings(protocol, serial, notice)
-                    } else {
-                        coldplate_ipc::octo::put_profile_back(protocol, serial, notice, false)
-                    })
-                }
-                _ => refused(tr("The OCTO has the settings of its profile.")),
+            Ask::KeepSettings => plain(Request::KeepDeviceSettings { shown: None }),
+            Ask::PutBack => match self.changed_notice() {
+                Some(notice) => plain(Request::SwitchProfile {
+                    profile: notice.profile,
+                    alarm_now: false,
+                    put_back: None,
+                }),
+                None => refused(tr("The OCTO has the settings of its profile.")),
             },
         }
     }

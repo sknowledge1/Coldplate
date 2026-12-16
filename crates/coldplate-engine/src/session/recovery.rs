@@ -159,7 +159,6 @@ impl Session {
             _ => return Err(tr("There is no service state to recover this way.")),
         }
         self.profile_answers.clear();
-        self.renew_question();
         Self::guard_start(
             &mut self.config,
             self.config_path.as_deref(),

@@ -51,7 +51,7 @@ pub use play::{
 
 include!(concat!(env!("OUT_DIR"), "/messages.rs"));
 
-pub const PROTOCOL: u32 = 63;
+pub const PROTOCOL: u32 = 62;
 pub const CHANGED_NOTICE_SINCE: u32 = 54;
 pub const SPEED_SCALES_SINCE: u32 = 16;
 pub const HOME_CONTROL_SINCE: u32 = 7;
@@ -623,8 +623,6 @@ pub struct PumpFloor {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct ChangedNotice {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub question: Option<String>,
     pub restarted: bool,
     pub profile: u8,
     pub differences: u32,

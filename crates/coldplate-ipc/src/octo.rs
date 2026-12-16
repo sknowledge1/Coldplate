@@ -142,7 +142,6 @@ mod tests {
 
     fn notice() -> ChangedNotice {
         ChangedNotice {
-            question: Some("reviewed".into()),
             restarted: true,
             profile: 2,
             differences: 3,
@@ -153,24 +152,6 @@ mod tests {
             }],
             firmware: None,
         }
-    }
-
-    #[test]
-    fn a_question_round_trips_and_older_services_can_omit_its_number() {
-        let mut current = notice();
-        let mut json = serde_json::to_value(&current).unwrap();
-        assert_eq!(json["question"], "reviewed");
-        assert_eq!(
-            serde_json::from_value::<ChangedNotice>(json.clone()).unwrap(),
-            current
-        );
-        json.as_object_mut().unwrap().remove("question");
-        current.question = None;
-        assert_eq!(
-            serde_json::from_value::<ChangedNotice>(json.clone()).unwrap(),
-            current
-        );
-        assert_eq!(serde_json::to_value(current).unwrap(), json);
     }
 
     #[test]

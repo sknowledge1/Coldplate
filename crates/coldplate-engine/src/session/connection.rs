@@ -268,7 +268,7 @@ impl Session {
         });
         self.observe_alarm(&mut Vec::new());
         self.resume_save(&mut Vec::new());
-        self.renew_question();
+        self.retire_question();
         self.fresh = true;
         self.reopen = false;
         self.restart_pending = None;
@@ -644,17 +644,18 @@ impl Session {
         let mut events = Vec::new();
         let changed = settings != device.settings || names != device.names;
         if changed {
-            if answering
-                && device.pending_mismatch()
-                && (device.owed_settings() != Some(&settings)
-                    || device.owed_names() != Some(&names))
-                && let Some(wrote) = device.owed_names().cloned()
-            {
-                let mut held = self.hold_changed_save((settings, names), wrote);
-                held.extend(self.mark_named_pumps());
-                return held;
+            if answering {
+                if device.pending_mismatch()
+                    && (device.owed_settings() != Some(&settings)
+                        || device.owed_names() != Some(&names))
+                    && let Some(wrote) = device.owed_names().cloned()
+                {
+                    let mut held = self.hold_changed_save((settings, names), wrote);
+                    held.extend(self.mark_named_pumps());
+                    return held;
+                }
+                device.held_by_change = None;
             }
-            device.held_by_change = None;
             self.listening.checked_at = Some(Instant::now());
         }
         if settings != device.settings {

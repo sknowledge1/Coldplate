@@ -198,10 +198,7 @@ fn a_stale_rename_keeps_the_names_from_the_pending_write_for_profile_recovery() 
     assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
     assert!(held_in(&outcome.broadcast));
     let device = f.session.device.as_ref().unwrap();
-    assert_eq!(
-        device.held_by_change.as_ref().map(|change| &change.wrote),
-        Some(&original)
-    );
+    assert_eq!(device.held_by_change.as_ref(), Some(&original));
     assert_eq!(device.settings, f.port.settings);
     assert_eq!(device.names, f.port.names);
     assert_eq!(f.port.log, ["write settings"]);
