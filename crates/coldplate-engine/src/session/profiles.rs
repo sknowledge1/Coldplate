@@ -256,6 +256,30 @@ impl Session {
             .as_ref()
     }
 
+    pub(super) fn resume_question(&mut self) {
+        let Some(device) = &self.device else { return };
+        let Some(notice) = self.unresolved_profile() else {
+            return;
+        };
+        if device.save_held
+            || device.save_at.is_some()
+            || self.parked_saves.contains_key(&device.info.serial)
+            || device.settings.get(Setting::ActiveProfile) != i32::from(notice.profile)
+        {
+            return;
+        }
+        self.profile_answers
+            .entry(device.info.serial.clone())
+            .and_modify(|answer| {
+                if let ProfileAnswer::Shown(settings, names) = answer
+                    && *settings == device.settings
+                {
+                    names.clone_from(&device.names);
+                }
+            })
+            .or_insert_with(|| ProfileAnswer::Shown(device.settings.clone(), device.names.clone()));
+    }
+
     pub(super) fn retire_question(&mut self) -> Vec<Event> {
         let Some(device) = &self.device else {
             return Vec::new();

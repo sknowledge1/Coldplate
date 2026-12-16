@@ -182,7 +182,7 @@ fn unresolved_restart_cannot_authorise_an_automatic_restore() {
 }
 
 #[test]
-fn unresolved_reconnect_binds_the_answer_to_both_reports_on_that_octo() {
+fn unresolved_reconnect_keeps_the_question_for_the_same_settings_on_that_octo() {
     for change in 0..4 {
         let (mut f, stored, answer) = waiting();
         f.session.disconnected();
@@ -212,8 +212,22 @@ fn unresolved_reconnect_binds_the_answer_to_both_reports_on_that_octo() {
             _ => (),
         }
         f.session.connected(&mut f.port, octo()).unwrap();
-        if change == 0 {
-            assert_eq!(handle(&mut f, answer).reply, [Event::Done]);
+        if change != 1 {
+            let current = f.session.changed_notice().unwrap().clone();
+            let shown = coldplate_ipc::ShownNotice {
+                serial: octo().serial,
+                notice: current,
+            };
+            let put_back = Request::SwitchProfile {
+                profile: 1,
+                alarm_now: false,
+                put_back: Some(shown),
+            };
+            assert_eq!(
+                handle(&mut f, put_back).reply,
+                [Event::Done],
+                "change {change}"
+            );
         } else {
             for _ in 0..2 {
                 assert_ne!(
@@ -252,5 +266,49 @@ fn unresolved_reloading_or_resetting_state_cannot_reuse_the_live_answer() {
         assert_eq!(f.session.changed_notice().is_none(), reset);
         assert_ne!(handle(&mut f, answer).reply, [Event::Done]);
         assert!(f.port.log.is_empty());
+    }
+}
+
+#[test]
+fn keep_the_current_settings_after_renaming_or_restarting_the_service() {
+    for restart in [false, true] {
+        let (mut f, stored, _) = waiting();
+        let settings = f.port.settings.clone();
+        if restart {
+            f.session.disconnected();
+            f.session.keep_state();
+            f.session = Session::new(
+                Config::default(),
+                Some(f.config_path.clone()),
+                f.session.folders.clone(),
+                Vec::new(),
+                Box::new(FakeDoer::default()),
+            );
+            f.session.connected(&mut f.port, octo()).unwrap();
+        } else {
+            let rename = Request::SetName {
+                slot: "fan8".into(),
+                name: "Rear".into(),
+            };
+            assert_eq!(handle(&mut f, rename).reply, [Event::Done]);
+        }
+        assert!(!f.session.ready_for_profile());
+        let shown = coldplate_ipc::ShownNotice {
+            serial: octo().serial,
+            notice: f.session.changed_notice().unwrap().clone(),
+        };
+        f.port.log.clear();
+        assert_eq!(
+            handle(&mut f, Request::KeepDeviceSettings { shown: Some(shown) }).reply,
+            [Event::Done],
+            "restart {restart}"
+        );
+        assert!(f.session.changed_notice().is_none());
+        assert_eq!(f.port.settings, settings);
+        assert!(f.port.log.is_empty());
+        if !restart {
+            profile_1_comes_back(&mut f, stored);
+            assert_eq!(f.port.settings.get(Setting::ActiveProfile), 1);
+        }
     }
 }

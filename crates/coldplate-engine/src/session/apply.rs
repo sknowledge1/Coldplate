@@ -412,6 +412,9 @@ impl Session {
             events.extend(self.saved_profile(now));
         }
         if rename {
+            if !write {
+                self.resume_question();
+            }
             events.extend(self.mark_named_pumps());
         }
         Outcome::done(events)

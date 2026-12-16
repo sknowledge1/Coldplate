@@ -268,6 +268,7 @@ impl Session {
         });
         self.observe_alarm(&mut Vec::new());
         self.resume_save(&mut Vec::new());
+        self.resume_question();
         self.retire_question();
         self.fresh = true;
         self.reopen = false;
