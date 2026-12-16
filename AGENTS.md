@@ -83,8 +83,8 @@ Check the affected paths and report which ones changed.
   device, undo and restart where applicable. Compare [demo snapshots](tools/verify/README.md)
   in both themes. Inspect changed regions, new pages and full releases.
   Without a baseline, inspect each affected page. Isolate input from hardware.
-- Reproduce faults before fixing where possible. Replay after. Record
-  unrelated faults that users would meet privately. Distinguish
+- Reproduce faults before fixing where possible. Replay after.
+  Privately record unrelated faults that users would meet. Distinguish
   simulation, package and hardware results and gaps.
 - Cargo runs in the dev container: `tools/dev cargo …`.
 - Use the checks in CONTRIBUTING.md. Integrate any needed base changes

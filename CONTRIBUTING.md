@@ -188,7 +188,9 @@ Ship working features. What a person would not do is not taken care of.
 - **A finding blocks** only if a person would meet it in ordinary use.
   It must also be worse than `main`, or able to stop cooling or lose
   settings. Run the same steps on `main` to compare.
-- **Drop the rest.** Add no test, fix or issue for it.
+- **Drop what a person would not meet.** Add no test, fix or issue for it.
+- **A fault people meet** that `main` already has does not block. Report
+  it separately.
 - **One review** lists every blocker. One recheck covers those fixes.
   If it finds more, ask Claude Fable 5.2 whether a user is likely to see
   it. Fix only what is likely.
