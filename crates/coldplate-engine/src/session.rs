@@ -1919,6 +1919,10 @@ impl Session {
 
     pub(crate) fn octo_changed_since(&self, queued: Instant) -> bool {
         self.listening.reports.is_some()
+            || self
+                .listening
+                .checked_at
+                .is_some_and(|checked| queued <= checked)
             || self.octo_changed.is_some_and(|changed| queued <= changed)
     }
 

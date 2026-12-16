@@ -118,6 +118,7 @@ impl Session {
         self.push_service_values(&mut host, time);
         let running = self.running();
 
+        let watched = self.watch_status(&mut port, &status, now)?;
         let reached = self.remote_sample(&mut host, now);
         let unsafe_link = self.assistant.problem.is_some();
         let first_input = host.len();
@@ -143,7 +144,6 @@ impl Session {
         };
 
         self.prepare_quadro_feeds(&device_host);
-        let watched = self.watch_status(&mut port, &status, now)?;
         self.send_software_sensor_values(
             &mut port,
             &device_host,
@@ -407,6 +407,10 @@ impl Session {
         Ok(watched)
     }
 
+    fn awaiting_octo_reports(&self) -> bool {
+        self.listening.pending() || self.restart_pending.is_some_and(|held| !held.settled())
+    }
+
     fn send_software_sensor_values(
         &mut self,
         port: &mut Option<&mut dyn Port>,
@@ -419,6 +423,7 @@ impl Session {
         let mut sent = [false; SoftwareSensor::COUNT];
         if let Some(port) = port.as_deref_mut()
             && self.feeds_software_sensors()
+            && !self.awaiting_octo_reports()
         {
             let mut values = self.software_sensor_values(device_host);
             if unsafe_link {
@@ -463,6 +468,7 @@ impl Session {
         if let (Some(port), Some(status), true) =
             (port.as_deref_mut(), status.as_ref(), self.device.is_some())
         {
+            let held = status.overrides();
             let wanted = {
                 let mut seen = std::borrow::Cow::Borrowed(device_host);
                 if !running.inputs {
@@ -475,9 +481,27 @@ impl Session {
                     Source::parse(id, &self.host_sensors, &self.config.software_sensors)
                         .and_then(|source| source.read(Some(status), &seen))
                 };
-                self.overrides_now(&read)
+                if self.awaiting_octo_reports() {
+                    let mut fallback = held;
+                    let missing = |id: &str| !id.is_empty() && read(id).is_none();
+                    for (channel, link) in fallback.iter_mut().zip(&self.config.play.overrides) {
+                        if link.linked {
+                            if missing(&link.input_source) {
+                                channel.input_offset = 0;
+                            }
+                            if missing(&link.output_source) {
+                                channel.output_offset = 0;
+                            }
+                            if missing(&link.scale_source) {
+                                channel.output_scale = super::Override::NONE.output_scale;
+                            }
+                        }
+                    }
+                    fallback
+                } else {
+                    self.overrides_now(&read)
+                }
             };
-            let held = status.overrides();
             if self.overrides_unseen == Some(held) {
                 self.overrides_unseen = None;
             }

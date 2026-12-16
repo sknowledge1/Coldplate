@@ -1240,10 +1240,11 @@ impl Service {
     }
 
     fn local_request(&mut self, request: Request, queued: Instant) {
+        let queued = self.session.request_time(&request, queued);
         let port = self.port.as_mut().map(|port| port as &mut dyn Port);
         let outcome = self
             .session
-            .handle_from(0, request, port, Some(queued), Instant::now());
+            .handle_from(0, request, port, queued, Instant::now());
         self.hub.broadcast(&outcome.broadcast);
     }
 
@@ -2121,11 +2122,12 @@ impl Service {
                     _ => None,
                 };
                 let editing = changes_log(&request);
+                let queued = self.session.request_time(&request, queued);
                 let outcome = self.session.handle_with_port(
                     client,
                     request,
                     &mut self.port,
-                    Some(queued),
+                    queued,
                     Instant::now(),
                 );
                 self.hub.broadcast(&outcome.broadcast);

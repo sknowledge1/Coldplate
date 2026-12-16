@@ -740,3 +740,55 @@ fn an_unsafe_link_stops_a_rule_whose_profile_presses_an_input_an_override_follow
         assert_eq!(f.session.active_profile, active);
     }
 }
+
+#[test]
+fn a_refused_read_cannot_feed_a_remote_value_to_a_changed_pump() {
+    let (mut f, _, remote) = remote_restart(RestartChoice::Ask, true);
+    let value = serde_json::json!({"do":"feed-value","seen":1,"values":{"host/remote/room":{"value":21.5,"unit":"celsius"}}});
+    assert_eq!(assistant_command(&mut f, value)["ok"], true);
+    sample_report(&mut f, 2, &later(&before_restart(), 1, None));
+    let room = Some(SoftwareSensorValue::Temperature(Temperature(2150)));
+    assert_eq!(f.port.sent.last().unwrap()[0], room);
+    f.port.settings = remote;
+    let changed = later(&before_restart(), 2, Some(f.port.settings.checksum()));
+    f.port.refuse_names = true;
+    f.port.sent.clear();
+    for step in 0..20 {
+        sample_report(&mut f, step + 3, &later(&changed, step as u32, None));
+    }
+    assert!(f.session.listening.reports.is_some());
+    f.session
+        .sample(23, None, vec![], Some(&mut f.port))
+        .unwrap();
+    assert!(f.port.sent.is_empty());
+    f.port.refuse_names = false;
+    sample_report(&mut f, 24, &later(&changed, 21, None));
+    assert!(f.session.listening.reports.is_none());
+    assert!(f.session.assistant.problem.is_some());
+    assert_ne!(f.port.sent.last().unwrap()[0], room);
+}
+
+#[test]
+fn changed_reports_after_a_save_refusal_block_the_remote_feed_even_without_status() {
+    let (mut f, _, remote) = remote_restart(RestartChoice::Ask, true);
+    assert_eq!(handle(&mut f, set("fan8.power", 3750)).reply, [Event::Done]);
+    let value = serde_json::json!({"do":"feed-value","seen":1,"values":{"host/remote/room":{"value":21.5,"unit":"celsius"}}});
+    assert_eq!(assistant_command(&mut f, value)["ok"], true);
+    f.port.refuse_names = true;
+    f.session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+        .unwrap();
+    assert!(f.session.listening.reports.is_some());
+    f.port.refuse_names = false;
+    f.port.settings = remote;
+    f.session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+        .unwrap();
+    assert!(f.session.device.as_ref().unwrap().save_held);
+    f.port.sent.clear();
+    f.session
+        .sample(2, None, vec![], Some(&mut f.port))
+        .unwrap();
+    assert!(f.session.assistant.problem.is_some());
+    assert_eq!(f.port.sent.last().unwrap()[0], None);
+}

@@ -946,6 +946,7 @@ fn a_queued_edit_cannot_use_the_old_reports_after_a_clock_refusal() {
             later(&changed, 2, None)
         };
         let events = sample_report(&mut f, 5, &next);
+        assert!(notice_in(&events).flatten().is_some());
         assert!(
             events
                 .iter()

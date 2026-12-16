@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use coldplate_ipc::i18n::{tr, trf, trn};
-use coldplate_ipc::{DeviceInfo, Event, ProblemKind, hex};
+use coldplate_ipc::{DeviceInfo, Event, ProblemKind, Request, hex};
 use coldplate_proto::octo::{Names, Settings, SoftwareSensor, Status};
 use coldplate_proto::versions::{self, Listening, Look, NotRunning};
 
@@ -28,6 +28,7 @@ pub(super) enum Readback {
 pub(super) struct OctoChecks {
     pub(super) firmware: Listening,
     pub(super) reports: Option<Readback>,
+    pub(super) checked_at: Option<Instant>,
 }
 
 impl OctoChecks {
@@ -35,14 +36,23 @@ impl OctoChecks {
         self.firmware.pending() || self.reports.is_some()
     }
 
-    pub(super) fn reports_checked(&mut self, changed: &mut Option<Instant>) {
+    pub(super) fn reports_checked(&mut self) {
         if self.reports.take().is_some() {
-            *changed = Some(Instant::now());
+            self.checked_at = Some(Instant::now());
         }
     }
 }
 
 impl Session {
+    pub(crate) fn request_time(&self, request: &Request, queued: Instant) -> Option<Instant> {
+        if matches!(request, Request::ShareScreen { on: false })
+            && self.octo_changed.is_none_or(|changed| queued > changed)
+        {
+            return None;
+        }
+        Some(queued)
+    }
+
     pub fn waiting(&mut self, reason: &str, kind: ProblemKind) -> Vec<Event> {
         let problem = (reason.to_string(), kind);
         if self.device_problem.as_ref() == Some(&problem) {
@@ -330,7 +340,14 @@ impl Session {
         {
             match self.read_again(port) {
                 Ok(read) => {
-                    self.listening.reports_checked(&mut self.octo_changed);
+                    if self.listening.reports == Some(Readback::Status)
+                        && read
+                            .iter()
+                            .any(|event| matches!(event, Event::Settings { .. }))
+                    {
+                        seen.other_settings = true;
+                    }
+                    self.listening.reports_checked();
                     events.extend(read);
                 }
                 Err(error) if error.sent_nothing() => {

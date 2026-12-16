@@ -144,7 +144,7 @@ impl Session {
         {
             let settings = port.read_settings()?;
             let names = port.read_names()?;
-            self.listening.reports_checked(&mut self.octo_changed);
+            self.listening.reports_checked();
             if settings != due.settings || names != due.names {
                 let wrote = due.names.clone();
                 return Ok(self.hold_changed_save((settings, names), wrote));
@@ -173,7 +173,7 @@ impl Session {
             }
             let mut events = self.accept_reports(settings, names);
             if !events.is_empty() {
-                self.octo_changed = Some(Instant::now());
+                self.listening.checked_at = Some(Instant::now());
                 self.observe_alarm(&mut events);
             }
             return Ok(events);
