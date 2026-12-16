@@ -187,7 +187,11 @@ impl Session {
         let Some(device) = &self.device else {
             return Err(tr("No OCTO is connected."));
         };
-        if device.save_at.is_none() && device.held_by_change.is_none() {
+        if device.save_at.is_none()
+            && device.held_by_change.is_none()
+            && self.changed_notice().is_none()
+            && self.listening.retired.is_none()
+        {
             if !manual {
                 return Ok(());
             }
@@ -210,12 +214,7 @@ impl Session {
         if settings == device.settings && names == device.names {
             return Ok(());
         }
-        if let Some(wrote) = device.owed_names().cloned() {
-            events.extend(self.hold_changed_save((settings, names), wrote));
-            events.extend(self.mark_named_pumps());
-        } else {
-            events.extend(self.accept_reports(settings, names));
-        }
+        events.extend(self.changed_before_write(settings, names));
         Err(super::octo_changed_message())
     }
 
@@ -248,7 +247,14 @@ impl Session {
         profile: u8,
         restoring: bool,
     ) -> Result<Option<Settings>, String> {
-        if !restoring && device.settings.get(Setting::ActiveProfile) == i32::from(profile) {
+        if !restoring
+            && self
+                .listening
+                .retired
+                .as_ref()
+                .is_none_or(|notice| notice.profile != profile)
+            && device.settings.get(Setting::ActiveProfile) == i32::from(profile)
+        {
             Self::check_profile(profile)?;
             return Ok(None);
         }

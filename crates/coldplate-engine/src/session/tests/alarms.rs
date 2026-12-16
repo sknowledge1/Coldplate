@@ -686,3 +686,58 @@ fn visible_a_lost_alarm_reply_at_the_deadline_needs_one_matching_save() {
             .is_empty()
     );
 }
+
+fn alarm_packets(open: bool) {
+    let mut f = fan8_alarm_raised_earlier();
+    assert_eq!(feed(&mut f, 1, "hwmon/cpu/temp1").reply, [Event::Done]);
+    let settings = FanOverride {
+        output_offset: 10.0,
+        ..FanOverride::default()
+    };
+    assert_eq!(
+        handle(&mut f, Request::SetOverride { fan: 1, settings }).reply,
+        [Event::Done]
+    );
+    let start = f.start;
+    forget_fan8(&mut f, false, start);
+    f.port.log.clear();
+    f.port.lose_answers = true;
+    f.port.unplug_after_settings = true;
+    f.port.sent.clear();
+    f.port.overrides.clear();
+    let status = status_with_alarms(0, 0);
+    if open {
+        connect_again(&mut f);
+    } else {
+        sample_report(&mut f, 2, &status);
+    }
+    assert!(f.session.alarm_recovery().is_some());
+    assert!(f.port.sent.is_empty() && f.port.overrides.is_empty());
+    f.port.fail_reads = false;
+    f.port.fail_names = false;
+    f.port.unplug_after_settings = false;
+    f.port.lose_answers = false;
+    f.port.refuse_names = true;
+    for second in 3..6 {
+        sample_report(&mut f, second, &status);
+        assert!(f.port.sent.is_empty() && f.port.overrides.is_empty());
+        assert!(f.session.alarm_recovery().is_some());
+    }
+    f.port.refuse_names = false;
+    sample_report(&mut f, 6, &status);
+    sample_report(&mut f, 7, &status);
+    assert_eq!(f.port.sent.len(), 1);
+    assert_eq!(f.port.overrides.len(), 1);
+    assert!(!f.session.alarms_pending());
+    assert_eq!(f.port.log, ["write settings"]);
+}
+
+#[test]
+fn rechecked_lost_alarm_restoration_pauses_both_feeds() {
+    alarm_packets(false);
+}
+
+#[test]
+fn rechecked_reopening_cannot_clear_uncertainty_after_alarm_restoration() {
+    alarm_packets(true);
+}

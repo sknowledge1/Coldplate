@@ -1082,6 +1082,18 @@ impl Session {
             outcome.broadcast.splice(..0, back);
             return outcome;
         }
+        if let Request::SwitchProfile {
+            profile,
+            put_back: Some(shown),
+            ..
+        } = &request
+            && let Err(message) = self.still_shown(shown, Some(*profile))
+        {
+            return Outcome {
+                broadcast: back,
+                ..Outcome::failed(message)
+            };
+        }
         let before = device.settings.clone();
         let switches = matches!(request, Request::SwitchProfile { .. });
         let replaces = matches!(request, Request::WriteSettings { .. });
@@ -1162,6 +1174,7 @@ impl Session {
                     events = self.passed_change_hold(wrote, events);
                 }
                 if switches {
+                    self.listening.retired = None;
                     events.extend(self.set_changed_notice(None, now));
                 }
                 Outcome::done(events)

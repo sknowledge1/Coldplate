@@ -230,7 +230,10 @@ versions take no reservation.
   OCTO, hold it for **Retry Save** even after a reconnect.
   Before the deadline, refuse unrelated edits if either report differs
   from the pending write. Save only if both match at the deadline.
-  Before a profile switch with a save due, check both reports again.
+  Check both reports before answering a profile question or switching
+  profiles with a save due. A stale switch or import leaves a matching
+  save due. Without a pending save, withdraw the outdated question.
+  The user can still choose a profile explicitly.
   At sleep or stop, recheck both even after an interrupted import.
   Hold a mismatch for review. After reconnect, recognise a late
   checksum from a pending write only if both reports still match.
@@ -324,7 +327,8 @@ or stop, retry both reads after an interrupted refresh. If a possible
 restart prevents restoration, keep the alarm for review and warn.
 
 Record the attempt before re-enabling. Require matching settings and check
-a lost reply by reading again. Never repeat an uncertain attempt automatically.
+a lost reply by reading settings and names. Pause feeds until both
+are verified. Never repeat an uncertain attempt automatically.
 Block settings, names, profiles and saves during recovery. On reconnect
 or refresh, require two matching reads of settings and names with the
 alarm enabled. The user can decide in the window or `coldplatectl alarm-recovery`.

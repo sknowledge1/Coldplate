@@ -227,10 +227,10 @@ impl Session {
                 }
                 return Err(error);
             }
-            device.save_at = None;
             let checksum = settings.checksum();
             let mut events = self.accept_reports(settings, names);
             if let Some(device) = &mut self.device {
+                device.save_at = None;
                 if device.written.back() != Some(&checksum) {
                     device.written.clear();
                     device.written.push_back(checksum);

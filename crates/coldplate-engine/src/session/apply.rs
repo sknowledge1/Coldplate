@@ -178,6 +178,33 @@ impl Session {
         })
     }
 
+    pub(super) fn changed_before_write(&mut self, settings: Settings, names: Names) -> Vec<Event> {
+        let answering = self.changed_notice().is_some();
+        let Some(device) = self.device.as_mut() else {
+            return Vec::new();
+        };
+        self.listening.checked_at = Some(Instant::now());
+        let mut events = if let Some(due) = device.owed_names()
+            && (*due != names || device.owed_settings() != Some(&settings))
+        {
+            let wrote = due.clone();
+            self.hold_changed_save((settings, names), wrote)
+        } else {
+            if answering {
+                device.held_by_change = None;
+            }
+            device.observe_settings(settings);
+            device.names = names;
+            device.saved = None;
+            device.told = None;
+            let mut events = reports(device);
+            events.extend(self.retire_question());
+            events
+        };
+        events.extend(self.mark_named_pumps());
+        events
+    }
+
     pub(super) fn apply_octo(
         &mut self,
         request: Request,
@@ -185,7 +212,6 @@ impl Session {
         port: &mut dyn Port,
         now: Instant,
     ) -> Outcome {
-        let answering = self.changed_notice().is_some();
         let Some(device) = self.device.as_mut() else {
             return Outcome::failed(tr("No device is connected."));
         };
@@ -202,22 +228,8 @@ impl Session {
                     Err(error) => return Outcome::failed(error.to_string()),
                 };
                 if device.settings != settings || device.names != names {
-                    if answering {
-                        device.held_by_change = None;
-                    }
-                    self.listening.checked_at = Some(Instant::now());
-                    let mut broadcast = if let Some(wrote) = device.owed_names().cloned() {
-                        self.hold_changed_save((settings, names), wrote)
-                    } else {
-                        device.observe_settings(settings);
-                        device.names = names;
-                        device.saved = None;
-                        device.told = None;
-                        reports(device)
-                    };
-                    broadcast.extend(self.mark_named_pumps());
                     return Outcome {
-                        broadcast,
+                        broadcast: self.changed_before_write(settings, names),
                         ..Outcome::failed(stale())
                     };
                 }

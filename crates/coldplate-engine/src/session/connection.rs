@@ -34,6 +34,7 @@ pub(super) struct OctoChecks {
     pub(super) checked_at: Option<Instant>,
     pub(super) skipped_feed: bool,
     pub(super) status_pending: bool,
+    pub(super) retired: Option<coldplate_ipc::ChangedNotice>,
     pub(super) alarm_pair: Option<(Settings, Names)>,
 }
 
@@ -196,7 +197,15 @@ impl Session {
         {
             self.state.stored.check_alarms = true;
         }
-        let restored = match self.reconcile_alarm(&info.serial, &mut settings, port, None) {
+        let mut verification = None;
+        let restored = match self.reconcile_alarm(
+            &info.serial,
+            &mut settings,
+            &names,
+            port,
+            None,
+            &mut verification,
+        ) {
             Ok(written) => written.then(|| settings.checksum()),
             Err(error) => {
                 if let Some(record) = self.state.stored.alarms_off.get(&info.serial) {
@@ -226,7 +235,10 @@ impl Session {
         self.reading.0 = None;
         self.reset_shown = None;
         self.overrides_unseen = None;
-        self.listening = OctoChecks::default();
+        self.listening = OctoChecks {
+            reports: verification,
+            ..OctoChecks::default()
+        };
         self.overrides_held_noted = false;
         self.sent_software = [false; SoftwareSensor::COUNT];
         self.not_taken = [0; SoftwareSensor::COUNT];
@@ -513,7 +525,8 @@ impl Session {
             device.told = None;
         }
         self.watch_save(status.settings_checksum, now);
-        if let Some(last) = last {
+        if let Some(mut last) = last {
+            last.notice = self.changed_notice().cloned();
             self.state.stored.devices.insert(serial.clone(), last);
         }
         if keep {
@@ -629,7 +642,8 @@ impl Session {
             return Vec::new();
         };
         let mut events = Vec::new();
-        if settings != device.settings || names != device.names {
+        let changed = settings != device.settings || names != device.names;
+        if changed {
             if answering {
                 if device.pending_mismatch()
                     && (device.owed_settings() != Some(&settings)
@@ -657,6 +671,9 @@ impl Session {
                 report: hex::encode(device.names.as_report()),
             });
             events.extend(self.mark_named_pumps());
+        }
+        if answering && changed {
+            events.extend(self.retire_question());
         }
         events
     }

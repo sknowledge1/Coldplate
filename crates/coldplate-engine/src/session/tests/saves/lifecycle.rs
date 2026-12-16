@@ -440,3 +440,54 @@ fn visible_a_second_change_while_unplugged_retires_the_original_answer() {
         }
     }
 }
+
+fn recheck_original(apply: bool) {
+    for change in 0..3 {
+        let mut f = external_pump(false);
+        let request = if apply {
+            import(&f, &f.port.settings, None)
+        } else {
+            Request::SwitchProfile {
+                profile: 1,
+                alarm_now: false,
+                put_back: None,
+            }
+        };
+        let device = f.session.device.as_ref().unwrap();
+        f.port.settings = device.owed_settings().unwrap().clone();
+        match change {
+            1 => f
+                .port
+                .settings
+                .set(Setting::PowerPreset(pump()), 750)
+                .unwrap(),
+            2 => f.port.names.set(NameSlot::Fan(pump()), "Another").unwrap(),
+            _ => (),
+        }
+        let outcome = handle(&mut f, request);
+        assert_ne!(outcome.reply, [Event::Done]);
+        assert!(f.port.log.is_empty());
+        assert_eq!(held_in(&outcome.broadcast), change != 0);
+        let device = f.session.device.as_ref().unwrap();
+        assert_eq!(device.settings, f.port.settings);
+        assert_eq!(device.names, f.port.names);
+        assert_eq!(device.save_held, change != 0);
+        for n in 2..=3 {
+            f.session
+                .tick(Some(&mut f.port), f.start + SAVE_DELAY * n)
+                .unwrap();
+        }
+        assert_eq!(saves(&f), usize::from(change == 0));
+        assert_eq!(f.session.changed_notice().is_none(), change == 0);
+    }
+}
+
+#[test]
+fn rechecked_an_outdated_import_leaves_a_matching_save_due() {
+    recheck_original(true);
+}
+
+#[test]
+fn rechecked_an_outdated_switch_leaves_a_matching_save_due() {
+    recheck_original(false);
+}

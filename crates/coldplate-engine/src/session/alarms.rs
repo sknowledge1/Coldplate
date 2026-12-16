@@ -7,6 +7,7 @@ use coldplate_proto::octo::{
     Fan, NameSlot, Names, Setting, Settings, Status, TemperatureSensor, alarms_raised_at_once,
 };
 
+use super::connection::Readback;
 use super::writes::Keeping;
 use super::{Device, DeviceError, Outcome, Port, Session, WRITTEN_KEPT, in_quotes};
 use crate::effects::{Note, Shown};
@@ -305,8 +306,10 @@ impl Session {
         &mut self,
         serial: &str,
         settings: &mut Settings,
+        names: &Names,
         port: &mut dyn Port,
         choice: Option<bool>,
+        verification: &mut Option<Readback>,
     ) -> Result<bool, String> {
         if self.state.holds_settings() {
             return Ok(false);
@@ -357,10 +360,19 @@ impl Session {
             reason = "a forgotten alarm is switched back on"
         )]
         if let Err(error) = port.write_settings(&back) {
-            *settings = port.read_settings().map_err(|read| read.to_string())?;
-            if *settings != back {
+            if error.sent_nothing() {
                 return Err(error.to_string());
             }
+            *verification = Some(Readback::Status);
+            let found = port.read_settings().map_err(|read| read.to_string())?;
+            let current = port.read_names().map_err(|read| read.to_string())?;
+            if current == *names && (found == back || found == *settings) {
+                *verification = None;
+            }
+            if verification.is_some() || found != back {
+                return Err(error.to_string());
+            }
+            *settings = found;
         } else {
             *settings = back;
         }
@@ -401,7 +413,6 @@ impl Session {
     }
 
     pub(super) fn restore_before_stop(&mut self, port: &mut dyn Port) -> Vec<Event> {
-        use super::connection::Readback;
         if self.listening.status_pending
             || self.restart_pending.is_some_and(|held| !held.settled())
             || matches!(
@@ -480,12 +491,19 @@ impl Session {
                     Err(tr("The alarm has changed. Check the current settings."))
                 } else if let Some(device) = &self.device {
                     let mut settings = device.settings.clone();
+                    let names = device.names.clone();
+                    let mut verification = None;
                     let result = self.reconcile_alarm(
                         &serial,
                         &mut settings,
+                        &names,
                         port,
                         choice.map(|(_, on)| on),
+                        &mut verification,
                     );
+                    if let Some(reason) = verification {
+                        self.listening.reports.get_or_insert(reason);
+                    }
                     if let Some(device) = &mut self.device {
                         if matches!(result, Ok(true)) {
                             device.written.push_back(settings.checksum());

@@ -232,6 +232,23 @@ impl Session {
             .as_ref()
     }
 
+    pub(super) fn retire_question(&mut self) -> Vec<Event> {
+        let Some(device) = &self.device else {
+            return Vec::new();
+        };
+        if device.save_held
+            || device.save_at.is_some()
+            || self.parked_saves.contains_key(&device.info.serial)
+        {
+            return Vec::new();
+        }
+        let Some(notice) = self.changed_notice().cloned() else {
+            return Vec::new();
+        };
+        self.listening.retired = Some(notice);
+        self.set_changed_notice(None, Instant::now())
+    }
+
     pub(super) fn still_shown(
         &self,
         shown: &ShownNotice,
@@ -339,6 +356,11 @@ impl Session {
             }),
             firmware: seen.firmware_changed,
         };
+        let retired = self.listening.retired.is_some() && !restarted;
+        if retired && self.listening.retired.as_ref() == Some(&notice) {
+            return Vec::new();
+        }
+        self.listening.retired = None;
         let names = device.names.clone();
         let name = |fan: u8| {
             Fan::from_number(usize::from(fan))
@@ -379,7 +401,7 @@ impl Session {
                 ));
                 self.ask_about(notice, &said, now)
             }
-            RestartChoice::PutBack if self.changed_notice().is_some() => {
+            RestartChoice::PutBack if retired || self.changed_notice().is_some() => {
                 self.ask_about(notice, &said, now)
             }
             RestartChoice::PutBack => {
