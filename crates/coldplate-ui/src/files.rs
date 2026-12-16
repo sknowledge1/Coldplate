@@ -557,24 +557,22 @@ fn report(controller: &Weak<RefCell<Controller>>, message: &str) {
     }
 }
 
-impl BackupPage {
-    pub(crate) fn review(
-        view: DeviceView,
-        label: String,
-        count: Result<Option<usize>, String>,
-    ) -> Self {
-        let available = matches!(count, Ok(Some(_)));
-        let summary = match count {
-            Ok(None) => tr("Already matches"),
-            Ok(Some(n)) => trf("Changes to review · {0}", &[&n]),
-            Err(message) => message,
-        };
-        Self {
-            view,
-            label: label.into(),
-            summary: summary.into(),
-            available,
-        }
+pub(crate) fn backup_page(
+    view: DeviceView,
+    label: String,
+    count: Result<Option<usize>, String>,
+) -> BackupPage {
+    let available = matches!(count, Ok(Some(_)));
+    let summary = match count {
+        Ok(None) => tr("Already matches"),
+        Ok(Some(n)) => trf("Changes to review · {0}", &[&n]),
+        Err(message) => message,
+    };
+    BackupPage {
+        view,
+        label: label.into(),
+        summary: summary.into(),
+        available,
     }
 }
 

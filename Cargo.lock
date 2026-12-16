@@ -989,6 +989,7 @@ dependencies = [
  "coldplate-engine",
  "coldplate-ipc",
  "coldplate-proto",
+ "coldplate-views",
  "i-slint-backend-winit",
  "i-slint-core",
  "libc",
@@ -1001,12 +1002,19 @@ dependencies = [
  "serde",
  "serde_json",
  "slint",
- "slint-build",
  "smithay-clipboard",
  "ureq",
  "wayland-client",
  "wayland-protocols",
  "zbus",
+]
+
+[[package]]
+name = "coldplate-views"
+version = "0.6.0"
+dependencies = [
+ "slint",
+ "slint-build",
 ]
 
 [[package]]
