@@ -259,8 +259,13 @@ fn raised(alarms: Alarms) -> String {
 }
 
 fn status(serial: Option<&str>) -> CommandResult {
-    let mut device = open(serial, Access::ReadOnly)?;
-    let status = device.read_status(STATUS_TIMEOUT)?;
+    let found = HighFlow::selected(serial)?;
+    let mut device = open_found(&found, Access::ReadOnly)?;
+    let status = if serial.is_some() {
+        device.verified_status(&found, STATUS_TIMEOUT)?
+    } else {
+        device.read_status(STATUS_TIMEOUT)?
+    };
     let reading = |value: Option<String>, unit: &str| {
         value.map_or_else(
             || "no reading".to_string(),
