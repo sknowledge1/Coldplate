@@ -99,6 +99,9 @@ impl Session {
         change: Change,
         config: &Config,
     ) -> Result<Candidate, String> {
+        if device.pending_mismatch() {
+            return Err(stale());
+        }
         let retry = change == Change::RetrySave;
         if device.save_held != retry {
             return Err(if retry {
@@ -190,7 +193,9 @@ impl Session {
                 if review.device != device.info {
                     return Outcome::failed(stale());
                 }
-                let current = self.listening.read_pair(port);
+                let current = self
+                    .listening
+                    .read_pair(port, super::connection::Readback::Status);
                 let (settings, names) = match current {
                     Ok(current) => current,
                     Err(error) => return Outcome::failed(error.to_string()),

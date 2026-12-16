@@ -141,6 +141,9 @@ impl Session {
         let (Some(port), Some(device)) = (port, self.device.as_ref()) else {
             return Outcome::failed(tr("No device is connected."));
         };
+        if device.pending_mismatch() {
+            return Outcome::failed(super::octo_changed_message());
+        }
         if device.save_held {
             return Outcome::failed(Self::save_held_message());
         }

@@ -228,6 +228,8 @@ fn a_change_goes_into_the_active_profile_only_while_the_device_holds_it() {
             put_back: None,
         },
     );
+    f.session.save_now(&mut f.port).unwrap();
+    assert_eq!(f.port.log.last().unwrap(), "save");
     assert_eq!(stored(&f, 2), in_2);
     let mut theirs = f.port.settings.clone();
     theirs.set(Setting::PowerPreset(pump()), 2000).unwrap();

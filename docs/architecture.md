@@ -101,9 +101,12 @@ its end stamp. Wait until 210 ms after a marked stamp. For unmarked
 stamps under 6.2 s old, wait 210 ms from acquiring the gate.
 
 Skip holders stuck for 6 s. If all stick, no gate opens within 7 s or
-the clock fails, send nothing. Skip those refreshes when counting failures.
-Keep the OCTO connected. After a refused status or save check, wait for
-both reports before switching OCTOs or applying a device profile.
+the clock fails, send nothing. Keep the OCTO connected.
+Count real refresh failures through the next status check. A complete
+read resets the count. The third failure in a row loses the device.
+Ignore a busy clock when counting failures. After a refused status or
+save check, wait for both reports before switching OCTOs or applying
+a device profile.
 A changed start count or unexpected checksum pauses periodic reads.
 A read can also find new settings before the checksum changes.
 Check both reports when the status settles, even at the old checksum.
@@ -225,12 +228,15 @@ versions take no reservation.
   At sleep, log the refusal and leave the save due for when the computer
   wakes. At a stop, report the failure. If the save may have reached the
   OCTO, hold it for **Retry Save** even after a reconnect.
-  Hold the save if either report differs from the write. Restoring a
-  profile cannot approve new names. After reconnect, recognise a late
+  Before the deadline, refuse unrelated edits if either report differs
+  from the pending write. Save only if both match at the deadline.
+  At sleep or stop, recheck both even after an interrupted import.
+  Hold a mismatch for review. After reconnect, recognise a late
   checksum from a pending write only if both reports still match.
   Use the verified reports for the window and the next edit. A successful
   save clears the recovery question if the active profile matches again.
-  A restart drops pending saves and holds. The OCTO runs its saved settings.
+  A restart drops pending saves and holds. Compare the live settings
+  with the active profile even if the checksum has yet to change.
   Automatic and requested recovery check remote sources and alarms on the
   profile to write. Unsafe live settings or other profiles cannot block a
   safe recovery. A refused source keeps the question and hold.
@@ -238,8 +244,8 @@ versions take no reservation.
   Recovery can put the profile back without saving the new names.
   After an unconfirmed edit or profile write, reread both reports.
   If either changed or cannot be read, hold the save and block
-  further writes until review. A refusal before transfer leaves
-  the previous save or hold in place.
+  further writes until review. A refused profile restore leaves
+  a detected mismatch on hold.
   Keeping the settings leaves **Retry Save**. A parked save dropped at a
   reconnect is logged, and so is a save skipped at sleep or stop while a
   restart is unconfirmed.

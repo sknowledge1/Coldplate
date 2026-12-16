@@ -44,7 +44,16 @@ impl Device {
         self.save_at.as_ref().map(|due| &due.names)
     }
 
+    pub(super) fn pending_mismatch(&self) -> bool {
+        self.save_at
+            .as_ref()
+            .is_some_and(|due| due.settings != self.settings || due.names != self.names)
+    }
+
     pub(super) fn lift_change_hold(&mut self, held: &mut HashSet<String>) -> Option<Names> {
+        if self.pending_mismatch() {
+            return self.save_at.take().map(|due| due.names);
+        }
         let wrote = self.held_by_change.take()?;
         self.save_held = false;
         held.remove(&self.info.serial);
@@ -144,12 +153,13 @@ impl Session {
             && self.restart_pending.is_none_or(guard::Held::settled)
             && let Some(device) = &mut self.device
             && !device.save_held
-            && matches!(self.listening.reports, None | Some(Readback::Save))
+            && !self.listening.status_pending
+            && (matches!(self.listening.reports, None | Some(Readback::Save))
+                || timer.is_none() && self.listening.reports == Some(Readback::Status))
             && let Some(due) = &device.save_at
             && timer.is_none_or(|now| now >= due.at)
         {
-            let settings = port.read_settings()?;
-            let names = port.read_names()?;
+            let (settings, names) = self.listening.read_pair(port, Readback::Save)?;
             self.listening.reports_checked();
             if settings != due.settings || names != due.names {
                 let wrote = due.names.clone();
@@ -223,7 +233,8 @@ impl Session {
         if !self.listening.firmware.pending() {
             events = self.alarms_back(port);
         }
-        if self.restart_pending.is_some_and(|held| !held.settled())
+        if (self.listening.status_pending
+            || self.restart_pending.is_some_and(|held| !held.settled()))
             && self
                 .device
                 .as_ref()

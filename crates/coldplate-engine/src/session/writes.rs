@@ -71,6 +71,7 @@ impl WriteFailure {
             Self::Rejected(message) => {
                 if let Some(names) = passed {
                     device.hold_for_change(&mut session.held_saves, names);
+                    events.push(Event::OctoSaveHeld { held: true });
                 }
                 message
             }
@@ -263,6 +264,9 @@ impl Session {
         settings: Settings,
         keeping: Keeping<'_>,
     ) -> Result<Vec<Event>, WriteFailure> {
+        if device.pending_mismatch() {
+            return Err(WriteFailure::Rejected(super::octo_changed_message()));
+        }
         if device.save_held {
             return Err(WriteFailure::Rejected(Self::save_held_message()));
         }

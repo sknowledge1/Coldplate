@@ -494,7 +494,10 @@ impl Session {
             Err(error) => {
                 let mut events = Vec::new();
                 let message = error.recover(self, port, passed, &mut events);
-                if events.is_empty() {
+                if events
+                    .iter()
+                    .all(|event| matches!(event, Event::OctoSaveHeld { .. }))
+                {
                     self.events
                         // i18n: a line of the event log; {0} says what went wrong
                         .note(&trf("Cannot write to the OCTO: {0}", &[&message]));

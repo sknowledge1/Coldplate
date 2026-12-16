@@ -21,6 +21,7 @@ const NOT_TAKEN_AFTER: u8 = 20;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Readback {
     Status,
+    Refresh,
     Restart,
     Reopen,
     Save,
@@ -42,18 +43,22 @@ impl OctoChecks {
     }
 
     pub(super) fn awaiting_status(&self) -> bool {
-        matches!(self.reports, Some(Readback::Status | Readback::Restart))
+        matches!(
+            self.reports,
+            Some(Readback::Status | Readback::Refresh | Readback::Restart)
+        )
     }
 
     pub(super) fn read_pair(
         &mut self,
         port: &mut dyn Port,
+        reason: Readback,
     ) -> Result<(Settings, Names), DeviceError> {
         let pair = port
             .read_settings()
             .and_then(|settings| Ok((settings, port.read_names()?)));
         if pair.is_err() {
-            self.reports.get_or_insert(Readback::Status);
+            self.reports.get_or_insert(reason);
         }
         pair
     }
@@ -296,6 +301,21 @@ impl Session {
         self.refresh_in_pass(port)
     }
 
+    fn failed_refresh(&mut self, error: DeviceError) -> Result<(), DeviceError> {
+        self.refresh_failures = self.refresh_failures.saturating_add(1);
+        if self.refresh_failures >= REFRESH_TRIES {
+            return Err(error);
+        }
+        if self.refresh_failures == 1 {
+            // i18n: a line of the event log; {0} says what went wrong
+            self.events.note(&trf(
+                        "Reading the OCTO's settings and names failed: {0}. Coldplate tries again; the third failure in a row loses the device.",
+                        &[&error],
+                    ));
+        }
+        Ok(())
+    }
+
     pub(crate) fn refresh_in_pass(
         &mut self,
         port: &mut dyn Port,
@@ -321,7 +341,7 @@ impl Session {
         let read = port.read_settings().and_then(|settings| {
             let names = port.read_names();
             if settings != device.settings || names.is_err() {
-                self.listening.reports = Some(Readback::Status);
+                self.listening.reports = Some(Readback::Refresh);
             }
             Ok((settings, names?))
         });
@@ -329,17 +349,7 @@ impl Session {
             Ok(both) => both,
             Err(error) if error.sent_nothing() => return Ok(Vec::new()),
             Err(error) => {
-                self.refresh_failures = self.refresh_failures.saturating_add(1);
-                if self.refresh_failures >= REFRESH_TRIES {
-                    return Err(error);
-                }
-                if self.refresh_failures == 1 {
-                    // i18n: a line of the event log; {0} says what went wrong
-                    self.events.note(&trf(
-                        "Reading the OCTO's settings and names failed: {0}. Coldplate tries again; the third failure in a row loses the device.",
-                        &[&error],
-                    ));
-                }
+                self.failed_refresh(error)?;
                 return Ok(Vec::new());
             }
         };
@@ -438,8 +448,10 @@ impl Session {
             || self.listening.status_pending
             || self.listening.awaiting_status()
         {
+            let refreshing = self.listening.reports == Some(Readback::Refresh);
             match self.read_again(port) {
                 Ok(read) => {
+                    self.refresh_failures = 0;
                     if read
                         .iter()
                         .any(|event| matches!(event, Event::Settings { .. }))
@@ -449,13 +461,14 @@ impl Session {
                     self.listening.reports_checked();
                     events.extend(read);
                 }
-                Err(error) if error.sent_nothing() => {
+                Err(error) if error.sent_nothing() || refreshing => {
+                    if !error.sent_nothing() {
+                        self.failed_refresh(error)?;
+                    }
                     self.restart_pending = pending;
-                    self.listening.reports = Some(if seen.restarted {
-                        Readback::Restart
-                    } else {
-                        Readback::Status
-                    });
+                    if seen.restarted {
+                        self.listening.reports = Some(Readback::Restart);
+                    }
                     return Ok(events);
                 }
                 Err(error) => return Err(error),
@@ -513,7 +526,7 @@ impl Session {
                 &[&versions::OCTO.tested_text(), &status.firmware],
             ));
         }
-        if seen.other_settings && !self.state.holds_settings() {
+        if (seen.restarted || seen.other_settings) && !self.state.holds_settings() {
             events.extend(self.compare_with_profile(seen, status, port, now));
         }
         Ok(events)
@@ -567,7 +580,7 @@ impl Session {
         let Some(device) = &self.device else {
             return Ok(Vec::new());
         };
-        let (settings, names) = self.listening.read_pair(port)?;
+        let (settings, names) = self.listening.read_pair(port, Readback::Status)?;
         let differences = if self.listening.awaiting_status() && settings != device.settings {
             settings.differences(&device.settings).len().max(1)
         } else {
@@ -575,7 +588,11 @@ impl Session {
         };
         if let Some(wrote) = device
             .owed_names()
-            .filter(|wrote| **wrote != names)
+            .filter(|wrote| {
+                **wrote != names
+                    || (self.listening.reports == Some(Readback::Save)
+                        && device.owed_settings() != Some(&settings))
+            })
             .cloned()
         {
             let mut events = self.hold_changed_save((settings, names), wrote);

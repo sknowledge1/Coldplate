@@ -135,7 +135,10 @@ impl Session {
             && !self.listening.pending()
             && self.changed_notice().is_none()
             && !self.alarms_pending()
-            && self.device.as_ref().is_some_and(|device| !device.save_held)
+            && self
+                .device
+                .as_ref()
+                .is_some_and(|device| !device.save_held && !device.pending_mismatch())
     }
 
     pub(super) fn cancel_device_profile(&mut self) {
