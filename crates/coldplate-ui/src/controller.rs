@@ -182,6 +182,7 @@ pub struct Controller {
     description: String,
     flow_small_fittings: bool,
     flow_other: bool,
+    flow_reading: Option<u16>,
     profiles_saved: Vec<Option<u64>>,
     profile_names: Vec<String>,
     profile_matches: bool,
@@ -367,6 +368,7 @@ impl Controller {
             description: String::new(),
             flow_small_fittings: false,
             flow_other: false,
+            flow_reading: None,
             profiles_saved: Vec::new(),
             profile_names: Vec::new(),
             profile_matches: true,
@@ -1230,6 +1232,8 @@ impl Controller {
         self.description.clear();
         self.flow_small_fittings = false;
         self.flow_other = false;
+        self.flow_reading = None;
+        self.models.fans_live.set_vec(Vec::new());
         self.pump_marks.clear();
         self.screen_areas.clear();
         self.sharing_screen = false;
@@ -1402,6 +1406,7 @@ impl Controller {
             }
             Event::Sample(sample) => {
                 self.history.push_back(moment(sample));
+                self.flow_reading = self.latest().map(|status| status.flow_decilitres_per_hour);
                 self.check_device_pages();
                 while self.history.len() > HISTORY_LEN {
                     self.history.pop_front();
@@ -1675,6 +1680,13 @@ impl Controller {
             }
             Event::History { samples } => {
                 self.history = samples.into_iter().map(moment).collect();
+                if self
+                    .window
+                    .upgrade()
+                    .is_some_and(|window| window.global::<App>().get_demo())
+                {
+                    self.flow_reading = self.latest().map(|status| status.flow_decilitres_per_hour);
+                }
                 self.check_device_pages();
                 while self.history.len() > HISTORY_LEN {
                     self.history.pop_front();
@@ -2465,9 +2477,9 @@ impl Controller {
             Ok(index @ 5..=20) => SoftwareSensor::new(index - 5)
                 .map_or_else(String::new, |sensor| self.software_value(sensor)),
             Ok(0..=3) => self.device_temperature_text(self.source_raw(raw).map(i32::from)),
-            Ok(4) => self.latest().map_or_else(String::new, |status| {
-                self.device_flow_text(status.flow_decilitres_per_hour)
-            }),
+            Ok(4) => self
+                .flow_reading
+                .map_or_else(|| NO_VALUE.to_string(), |flow| self.device_flow_text(flow)),
             _ => String::new(),
         }
     }
@@ -2670,12 +2682,12 @@ impl Controller {
                 ..SensorInfo::default()
             });
         }
-        let flow = status.map_or(0, |status| status.flow_decilitres_per_hour);
+        let flow = self.source_value(4);
         if Fan::all().any(|fan| settings.get(Setting::Source(fan)) == 4) {
             sources.push(SourceChoice {
                 raw: 4,
                 name: names.get(NameSlot::Flow).into(),
-                value: self.device_flow_text(flow).into(),
+                value: flow.as_str().into(),
             });
         }
         sensors.push(SensorInfo {
@@ -2683,7 +2695,7 @@ impl Controller {
             kind: 1,
             number: 1,
             name: names.get(NameSlot::Flow).into(),
-            value: self.device_flow_text(flow).into(),
+            value: flow.into(),
             ..SensorInfo::default()
         });
         for sensor in SoftwareSensor::all() {
