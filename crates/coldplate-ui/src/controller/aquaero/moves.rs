@@ -122,6 +122,24 @@ pub(super) fn review(
         // i18n: {0} lists the curve's 16 points, each a temperature → output such as 20 °C → 30 %
         details.push(trf("Points · {0}", &[&points.join(", ")]));
     }
+    let warning = match snapshot.destination_source(change.from) {
+        Err(_) => trf(
+            "Undo will be unavailable. Coldplate cannot move this fan back to {0}.",
+            &[&name(from)],
+        ),
+        Ok(Some(source)) if snapshot.check_input(source).is_err() => trf(
+            "Undo needs a fresh reading from {0}.",
+            &[&source_name(source)],
+        ),
+        _ => String::new(),
+    };
+    if !warning.is_empty() {
+        note = if note.is_empty() {
+            warning
+        } else {
+            format!("{warning}\n{note}")
+        };
+    }
     Some(Review {
         // i18n: {0} is the fan's number, {1} its mode, {2} and {3} the old and new controllers
         title: trf(

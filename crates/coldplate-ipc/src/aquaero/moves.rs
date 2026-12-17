@@ -139,6 +139,13 @@ impl Snapshot {
         if fan.min_power >= fan.max_power || fan.max_power > 10_000 {
             return Err(SettingsError::PresetLimits.to_string());
         }
+        if let Some(source) = self.destination_source(to)? {
+            self.check_input(source)?;
+        }
+        Ok(())
+    }
+
+    pub fn destination_source(&self, to: u16) -> Result<Option<u16>, String> {
         let bank = self
             .controllers
             .as_deref()
@@ -151,7 +158,7 @@ impl Snapshot {
                 if !target.is_some_and(|v| (TARGET_MIN..=TARGET_MAX).contains(&v)) {
                     return Err(SettingsError::TargetValue.to_string());
                 }
-                self.check_input(source)
+                Ok(Some(source))
             }
             Some(Control::Curve { number, source, .. }) => {
                 let curve = bank.curves[usize::from(number - 1)];
@@ -165,10 +172,10 @@ impl Snapshot {
                 }
                 .check_fan_curve()
                 .map_err(|e| e.to_string())?;
-                self.check_input(source)
+                Ok(Some(source))
             }
             Some(Control::Preset { hundredths, .. }) if (1..=10_000).contains(&hundredths) => {
-                Ok(())
+                Ok(None)
             }
             _ => Err(SettingsError::PresetValue.to_string()),
         }
@@ -234,8 +241,7 @@ mod tests {
         snapshot
     }
 
-    #[test]
-    fn a_move_needs_the_fan_only_answer_a_source_reading_and_no_aquabus_follower() {
+    fn fan_report() -> [u8; SETTINGS_REPORT_LEN] {
         let mut report = [0; SETTINGS_REPORT_LEN];
         report[0] = SETTINGS_REPORT_ID;
         report[1..3].copy_from_slice(&STRUCTURE_VERSION.to_be_bytes());
@@ -243,8 +249,40 @@ mod tests {
             let start = 0x21C + index * 20;
             report[start..start + 2].fill(0xff);
         }
-        report[0x244..0x246].copy_from_slice(&0x0060u16.to_be_bytes());
         report[0x23a..0x23c].copy_from_slice(&10_000u16.to_be_bytes());
+        report
+    }
+
+    #[test]
+    fn moving_from_a_pid_with_an_unsupported_input_is_one_way() {
+        let mut report = fan_report();
+        report[0x244..0x246].copy_from_slice(&0x0041u16.to_be_bytes());
+        report[0x564..0x566].copy_from_slice(&6000u16.to_be_bytes());
+        let change = ControllerChange {
+            output: 3,
+            from: 0x41,
+            to: 0x60,
+        };
+        for source in [11, 12] {
+            report[0x5ac..0x5b0].copy_from_slice(&[0, source, 0x0d, 0xac]);
+            let mut shown = snapshot(&report);
+            let reversible = shown.destination_source(change.from).is_ok();
+            assert_eq!(reversible, source == 11);
+            let undo = shown
+                .apply_controller(ControllerEdit {
+                    review: 1,
+                    change,
+                    fan_only: true,
+                })
+                .unwrap();
+            assert_eq!(shown.check_controller_change(undo).is_ok(), reversible);
+        }
+    }
+
+    #[test]
+    fn a_move_needs_the_fan_only_answer_a_source_reading_and_no_aquabus_follower() {
+        let mut report = fan_report();
+        report[0x244..0x246].copy_from_slice(&0x0060u16.to_be_bytes());
         report[0x564..0x566].copy_from_slice(&4000u16.to_be_bytes());
         report[0x5ac..0x5b0].copy_from_slice(&[0, 0x11, 0x0d, 0xac]);
         let mut shown = snapshot(&report);
