@@ -7,7 +7,7 @@ with its own copyright lines above it. This file is written by
 
 ## Crates by licence
 
-- MIT License (MIT): 382
+- MIT License (MIT): 387
 - Unicode License v3 (Unicode-3.0): 26
 - Apache License 2.0 (Apache-2.0): 20
 - GNU General Public License v3.0 only (GPL-3.0-only): 12
@@ -1493,7 +1493,7 @@ Used by, under each copyright line:
   - lyon_extra 1.1.0, https://github.com/nical/lyon
   - lyon_geom 1.0.20, https://github.com/nical/lyon
   - lyon_path 1.0.19, https://github.com/nical/lyon
-  - minisign-verify 0.3.0, https://github.com/jedisct1/rust-minisign-verify
+  - minisign-verify 0.3.1, https://github.com/jedisct1/rust-minisign-verify
   - num_enum 0.7.6, https://github.com/illicitonion/num_enum
   - num_enum_derive 0.7.6, https://github.com/illicitonion/num_enum
   - once_cell 1.21.4, https://github.com/matklad/once_cell
@@ -1520,9 +1520,9 @@ Used by, under each copyright line:
   - rustix 1.1.6, https://github.com/bytecodealliance/rustix
   - rustversion 1.0.23, https://github.com/dtolnay/rustversion
   - semver 1.0.28, https://github.com/dtolnay/semver
-  - serde 1.0.229, https://github.com/serde-rs/serde
-  - serde_core 1.0.229, https://github.com/serde-rs/serde
-  - serde_derive 1.0.229, https://github.com/serde-rs/serde
+  - serde 1.0.230, https://github.com/serde-rs/serde
+  - serde_core 1.0.230, https://github.com/serde-rs/serde
+  - serde_derive 1.0.230, https://github.com/serde-rs/serde
   - serde_json 1.0.157, https://github.com/serde-rs/json
   - serde_repr 0.1.21, https://github.com/dtolnay/serde-repr
   - siphasher 1.0.4, https://github.com/jedisct1/rust-siphash
@@ -1670,10 +1670,20 @@ Used by, under each copyright line:
   - errno 0.3.15, https://github.com/lambda-fairy/rust-errno
 - Copyright (c) 2012-2013 Mozilla Foundation
   - euclid 0.22.14, https://github.com/servo/euclid
+- Copyright (c) 2018 Raph Levien
+  - fearless_simd 1.3.0, https://github.com/linebender/fearless_simd
+  - kurbo 0.13.1, https://github.com/linebender/kurbo
+  - peniko 0.6.1, https://github.com/linebender/peniko
+  - polycool 0.4.0, https://github.com/linebender/kurbo
 - Copyright 2021 Developers of the femtovg project
   - femtovg 0.27.0, https://github.com/femtovg/femtovg
 - Copyright (c) 2016-2021 Diggory Blake, and other contributors.
   - field-offset 0.3.6, https://github.com/Diggsey/rust-field-offset
+- Copyright 2026 the filtra Authors
+  - filtra 0.1.1, https://github.com/LaurenzV/filtra
+  - filtra_core 0.1.1, https://github.com/LaurenzV/filtra
+  - filtra_kernels 0.1.1, https://github.com/LaurenzV/filtra
+  - filtra_types 0.1.1, https://github.com/LaurenzV/filtra
 - Copyright (c) 2015-2017
   - fixedbitset 0.5.9, https://github.com/petgraph/fixedbitset
 - Copyright (c) 2014-2026 Alex Crichton
@@ -1746,10 +1756,6 @@ Used by, under each copyright line:
   - imagesize 0.15.0, https://github.com/Roughsketch/imagesize
 - Copyright (c) 2016--2017
   - indexmap 2.14.2, https://github.com/indexmap-rs/indexmap
-- Copyright (c) 2018 Raph Levien
-  - kurbo 0.13.1, https://github.com/linebender/kurbo
-  - peniko 0.6.1, https://github.com/linebender/peniko
-  - polycool 0.4.0, https://github.com/linebender/kurbo
 - Copyright (c) The Rust Project Developers
   - libc 0.2.191, https://github.com/rust-lang/libc
 - Copyright (c) 2020 Project Developers
@@ -1813,9 +1819,9 @@ Used by, under each copyright line:
   - renderdoc-sys 1.1.0, https://github.com/ebkalderon/renderdoc-rs
 - Copyright 2017 the Resvg Authors
   - resvg 0.48.1, https://github.com/linebender/resvg
-  - resvg 0.50.0, https://github.com/linebender/resvg
+  - resvg 0.51.0, https://github.com/linebender/resvg
   - usvg 0.48.1, https://github.com/linebender/resvg
-  - usvg 0.50.0, https://github.com/linebender/resvg
+  - usvg 0.51.0, https://github.com/linebender/resvg
 - Copyright (c) 2020 Bilal Elmoussaoui
   - rfd 0.18.0, https://github.com/PolyMeilex/rfd
 - Copyright (c) 2022 Bartłomiej Maryńczak

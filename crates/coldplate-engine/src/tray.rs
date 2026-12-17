@@ -238,7 +238,11 @@ fn icon_picture(name: &str, colour: u32) -> Vec<u8> {
          viewBox=\"0 0 24 24\"><path fill=\"#{colour:06x}\" fill-rule=\"evenodd\" d=\"{}\"/></svg>",
         crate::icons::commands(name)
     );
-    let Ok(tree) = resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default()) else {
+    let Ok(tree) = resvg::usvg::Tree::from_str(
+        &svg,
+        &resvg::usvg::Options::default(),
+        &resvg::usvg::Resolvers::default(),
+    ) else {
         return Vec::new();
     };
     let Some(mut pixmap) = resvg::tiny_skia::Pixmap::new(SIDE, SIDE) else {
