@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Weak;
 use std::thread;
 use std::time::Duration;
@@ -227,10 +227,12 @@ fn recall<T: serde::de::DeserializeOwned, U>(
     path: &Path,
     pick: impl Fn(T) -> Option<U>,
 ) -> Option<U> {
-    ["pending", "json"].into_iter().find_map(|extension| {
-        let bytes = std::fs::read(path.with_extension(extension)).ok()?;
-        pick(serde_json::from_slice(&bytes).ok()?)
-    })
+    ["pending", "retry", "json"]
+        .into_iter()
+        .find_map(|extension| {
+            let bytes = std::fs::read(path.with_extension(extension)).ok()?;
+            pick(serde_json::from_slice(&bytes).ok()?)
+        })
 }
 
 fn stage<T: serde::de::DeserializeOwned, U>(
@@ -298,7 +300,58 @@ fn run(
 }
 
 impl Write {
-    fn stage_copy(&self, path: &Path, copy: &[u8]) -> std::io::Result<()> {
+    fn alarm_recovery(&self, path: &Path) -> Result<Option<&'static str>, String> {
+        for extension in ["pending", "retry"] {
+            let bytes = match std::fs::read(path.with_extension(extension)) {
+                Ok(bytes) => bytes,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => return Err(error.to_string()),
+            };
+            let Some(old) = serde_json::from_slice(&bytes)
+                .ok()
+                .and_then(|copy| previous_settings(copy, self.firmware, &self.before))
+            else {
+                continue;
+            };
+            if highflow::alarm_review(&old, &self.before).is_none() {
+                continue;
+            }
+            if let Target::Settings(after) = &self.target
+                && old
+                    .differences(&self.before)
+                    .iter()
+                    .all(|d| after.get(d.setting) != d.to)
+            {
+                return Ok(Some(extension));
+            }
+            return Err(if old.standby_affects_alarms(&self.before) {
+                tr(
+                    "The standby change is unconfirmed. On Standby, choose Restore Previous and review the change before saving another page.",
+                )
+            } else {
+                tr(
+                    "The alarm change is unconfirmed. On Alarms, choose Restore Previous and review the change before saving another page.",
+                )
+            });
+        }
+        Ok(None)
+    }
+
+    fn stage_copy(
+        &self,
+        path: &Path,
+        copy: &[u8],
+        recovery: Option<&str>,
+    ) -> std::io::Result<PathBuf> {
+        if let Some(keep) = recovery {
+            let next = path.with_extension(if keep == "pending" {
+                "retry"
+            } else {
+                "pending"
+            });
+            crate::profiles::write_whole(&next, copy)?;
+            return Ok(next);
+        }
         match &self.target {
             Target::Settings(_) => stage(path, copy, |s: Snapshot| {
                 previous_settings(s, self.firmware, &self.before)
@@ -306,7 +359,8 @@ impl Write {
             Target::Names { before, .. } => {
                 stage(path, copy, |s: names::Snapshot| s.restore(before))
             }
-        }
+        }?;
+        Ok(path.with_extension("pending"))
     }
 
     fn save(
@@ -322,6 +376,7 @@ impl Write {
         {
             return Err(changed());
         }
+        let recovery = self.alarm_recovery(&folder.join(name).join("last.json"))?;
         let (keep, copy, file) = match &self.target {
             Target::Settings(after) => (
                 crate::profiles::keep_found(folder, name, self.before.as_report()),
@@ -336,8 +391,7 @@ impl Write {
         };
         let copy = copy.map_err(|e| e.to_string())?;
         let path = folder.join(name).join(file);
-        let pending = path.with_extension("pending");
-        keep.and_then(|_| self.stage_copy(&path, &copy))
+        let pending = keep.and_then(|_| self.stage_copy(&path, &copy, recovery))
             .map_err(|e| {
                 trf(
                     "Could not keep a copy of the original high flow NEXT data. Nothing was written. {0}",
@@ -382,7 +436,6 @@ impl Write {
                 (self.before, Some(after))
             }
         };
-        std::fs::rename(pending, path).map_err(|e| format!("{} {e}", uncertain()))?;
         thread::sleep(SAVE_DELAY);
         let confirm = |device: &mut HighFlow| {
             let status = fresh(device).map_err(|_| uncertain())?;
@@ -401,6 +454,11 @@ impl Write {
         )]
         device.save().map_err(|e| format!("{} {e}", uncertain()))?;
         let status = confirm(device)?;
+        std::fs::rename(pending, &path).map_err(|e| format!("{} {e}", uncertain()))?;
+        if let Some(keep) = recovery {
+            std::fs::remove_file(path.with_extension(keep))
+                .map_err(|e| format!("{} {e}", uncertain()))?;
+        }
         Ok((settings, names, status))
     }
 }
@@ -414,10 +472,7 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn a_write_whose_read_back_was_lost_still_offers_its_exact_undo() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("last.json");
+    fn settings() -> Settings {
         let mut bytes = vec![0; SETTINGS_REPORT_LEN];
         bytes[..3].copy_from_slice(&[SETTINGS_REPORT_ID, 0, 1]);
         for i in 0..10 {
@@ -427,7 +482,49 @@ mod tests {
         bytes[0x290..0x296].copy_from_slice(&[0xff, 0xf1, 0, 128, 1, 244]);
         bytes[0x298] = 0xa5;
         seal_report(&mut bytes);
-        let older = Settings::from_report(&bytes).unwrap();
+        Settings::from_report(&bytes).unwrap()
+    }
+
+    #[test]
+    fn a_display_change_waits_for_the_interrupted_alarm_change_to_be_resolved() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("last.json");
+        let mut original = settings();
+        original.set(Setting::PageChange, 10).unwrap();
+        original.set(Setting::AlarmStartupDelay, 10).unwrap();
+        let mut live = original.clone();
+        live.set(Setting::AlarmStartupDelay, 15).unwrap();
+        let mut display = live.clone();
+        display.set(Setting::PageChange, 20).unwrap();
+        let request = |before: &Settings, after: &Settings| Write {
+            firmware: 1017,
+            before: before.clone(),
+            target: Target::Settings(after.clone()),
+        };
+        let pending = path.with_extension("pending");
+        let copy = serde_json::to_vec(&Snapshot::new(1017, &live, Some(&original))).unwrap();
+        std::fs::write(&pending, &copy).unwrap();
+        let unrelated = request(&live, &display);
+        assert!(unrelated.alarm_recovery(&path).is_err());
+        assert_eq!(std::fs::read(&pending).unwrap(), copy);
+        let undo = request(&live, &original);
+        let held = undo.alarm_recovery(&path).unwrap();
+        let reverse = serde_json::to_vec(&Snapshot::new(1017, &original, Some(&live))).unwrap();
+        undo.stage_copy(&path, &reverse, held).unwrap();
+        assert!(unrelated.alarm_recovery(&path).is_err());
+        assert_eq!(
+            recall(&path, |s| previous_settings(s, 1017, &live)),
+            Some(original)
+        );
+        std::fs::rename(pending, &path).unwrap();
+        assert_eq!(unrelated.alarm_recovery(&path), Ok(None));
+    }
+
+    #[test]
+    fn a_write_whose_read_back_was_lost_still_offers_its_exact_undo() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("last.json");
+        let older = settings();
         let mut before = older.clone();
         before.set(Setting::InternalOffset, 100).unwrap();
         let mut after = before.clone();
