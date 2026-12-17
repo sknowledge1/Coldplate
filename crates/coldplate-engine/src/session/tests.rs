@@ -148,10 +148,16 @@ struct FakePort {
     fail_overrides: bool,
     fail_lighting: bool,
     fail_writes: bool,
+    refuse_write: bool,
     lose_answers: bool,
     fail_reads: bool,
     refuse_reads: bool,
+    refuse_names: bool,
+    corrupt_names: bool,
+    names_delay: Duration,
+    refuse_save: bool,
     fail_saves: bool,
+    lose_save_reply: bool,
     fail_names: bool,
     lose_names_reply: bool,
     unplug_after_settings: bool,
@@ -183,10 +189,16 @@ impl FakePort {
             fail_overrides: false,
             fail_lighting: false,
             fail_writes: false,
+            refuse_write: false,
             lose_answers: false,
             fail_reads: false,
             refuse_reads: false,
+            refuse_names: false,
+            corrupt_names: false,
+            names_delay: Duration::ZERO,
+            refuse_save: false,
             fail_saves: false,
+            lose_save_reply: false,
             fail_names: false,
             lose_names_reply: false,
             unplug_after_settings: false,
@@ -196,21 +208,28 @@ impl FakePort {
     }
 }
 
+fn clock_refusal() -> DeviceError {
+    DeviceError::Io(io::Error::new(
+        io::ErrorKind::TimedOut,
+        coldplate_device::hidraw::Unsent("the clock refused the request".into()),
+    ))
+}
+
 impl Port for FakePort {
     fn read_settings(&mut self) -> Result<Settings, DeviceError> {
         if self.fail_reads {
             return Err(DeviceError::Io(io::Error::other("the read failed")));
         }
         if self.refuse_reads {
-            return Err(DeviceError::Io(io::Error::new(
-                io::ErrorKind::TimedOut,
-                coldplate_device::hidraw::Unsent("the clock refused the read".into()),
-            )));
+            return Err(clock_refusal());
         }
         Ok(self.settings.clone())
     }
 
     fn write_settings(&mut self, settings: &Settings) -> Result<(), DeviceError> {
+        if self.refuse_write {
+            return Err(clock_refusal());
+        }
         if self.fail_writes {
             self.log.push("refused settings".into());
             return Err(DeviceError::Io(io::Error::other("the write failed")));
@@ -229,6 +248,15 @@ impl Port for FakePort {
     }
 
     fn read_names(&mut self) -> Result<Names, DeviceError> {
+        if self.corrupt_names {
+            return Err(DeviceError::Io(io::Error::from(io::ErrorKind::InvalidData)));
+        }
+        if !self.names_delay.is_zero() {
+            std::thread::sleep(self.names_delay);
+        }
+        if self.refuse_names {
+            return Err(clock_refusal());
+        }
         self.looked.push("read names".into());
         if self.unplug_after_settings && self.fail_reads {
             return Err(DeviceError::Io(io::Error::other("unplugged")));
@@ -258,11 +286,17 @@ impl Port for FakePort {
     }
 
     fn save(&mut self) -> Result<(), DeviceError> {
+        if self.refuse_save {
+            return Err(clock_refusal());
+        }
         if self.fail_saves {
             return Err(DeviceError::Io(io::Error::other("the save failed")));
         }
         self.log.push("save".into());
         self.writes.push(DeviceWrite::Save);
+        if self.lose_save_reply {
+            return Err(DeviceError::Io(io::ErrorKind::TimedOut.into()));
+        }
         Ok(())
     }
 

@@ -204,7 +204,7 @@ class CampaignTests(unittest.TestCase):
         self.command("observe", token, "one", reviewer="reviewer", note="Confirmed")
         self.assertEqual(self.dispatch(), {})
         self.assertEqual(self.tasks["one"]["status"], "open")
-        self.command("reopen", token, "one", note="new data")
+        self.command("reopen", token, "one", note="new data", likely=None)
         self.assertEqual(list(self.dispatch()), ["one"])
 
     def test_interrupted_transaction(self):
@@ -270,6 +270,35 @@ class CampaignTests(unittest.TestCase):
         job = self.command("fail", token, "one", note="Regression")
         self.assertNotIn("review", job)
         self.assertEqual(job["phase"], "published")
+
+    def test_failures_survive_reopening_and_a_third_needs_a_likely_scenario(self):
+        token = self.cycle()
+        self.dispatch()
+        state = read(self.c.statefile)
+        state["jobs"]["one"].update(phase="published", path="/checkout", pr=42)
+        persist(self.c.statefile, state)
+        self.command("fail", token, "one", note="First review")
+        self.command("block", token, "one", note="Needs another path")
+        self.command("reopen", token, "one", note="Path reserved", likely=None)
+        self.assertEqual(read(self.c.statefile)["waiting"]["one"]["attempts"], 1)
+        state = read(self.c.statefile)
+        state["jobs"]["one"] = dict(state["waiting"].pop("one"), phase="blocked", attempts=2)
+        persist(self.c.statefile, state)
+        for likely in (None, "", "  "):
+            with self.assertRaises(ValueError):
+                self.command("reopen", token, "one", note="New evidence", likely=likely)
+        self.command("reopen", token, "one", note="Fix the undo", likely="People undo a fan change")
+        self.assertEqual(read(self.c.statefile)["waiting"]["one"]["attempts"], 1)
+
+    def test_a_changed_scope_keeps_the_failed_attempt(self):
+        self.seed([sample("one", resource="build")])
+        self.dispatch(1)
+        state = read(self.c.statefile)
+        state["jobs"]["one"].update(attempts=1)
+        persist(self.c.statefile, state)
+        self.c.control("redirect", self.now, "research")
+        self.seed([sample("one", paths=["different"])])
+        self.assertEqual(self.dispatch(0)["one"]["attempts"], 1)
 
     def test_no_dispatch_before_activation(self):
         with self.assertRaises(ValueError):

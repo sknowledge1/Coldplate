@@ -1,9 +1,9 @@
 use std::path::Path;
 
-use coldplate_proto::d5next::{Channel, Mode, Settings};
+use coldplate_proto::d5next::{Channel, Settings};
 use serde::{Deserialize, Serialize};
 
-use super::{FIRST_RUNNING, Lighting, Snapshot, fan_changes, pump_changes};
+use super::{FIRST_RUNNING, Lighting, Snapshot, control_changes};
 use crate::i18n::{tr, trf};
 use crate::{folders, hex};
 
@@ -120,26 +120,22 @@ impl Backup {
                 (state.calibrated(offset)?, 1)
             }
             Page::Fan | Page::Pump => {
-                let (channel, changes) = if page == Page::Fan {
-                    (Channel::Fan, fan_changes(&current, &self.settings))
+                let channel = if page == Page::Fan {
+                    Channel::Fan
                 } else {
-                    (Channel::Pump, pump_changes(&current, &self.settings))
+                    Channel::Pump
                 };
-                if changes.is_empty() {
-                    return Ok(None);
-                }
-                let saved = self.settings.control(channel);
-                if saved.mode != Mode::PowerPreset
-                    && saved.source != current.control(channel).source
-                {
-                    return Err(match channel {
+                let changes = control_changes(channel, &current, &self.settings)
+                    .ok_or_else(|| match channel {
                         Channel::Fan => tr(
                             "The backup uses a different fan temperature source. Check the fan settings on this pump.",
                         ),
                         Channel::Pump => tr(
                             "The backup uses a different pump temperature source. Check the pump settings.",
                         ),
-                    });
+                    })?;
+                if changes.is_empty() {
+                    return Ok(None);
                 }
                 let after = match channel {
                     Channel::Fan => state.fan(&changes)?,
@@ -167,7 +163,7 @@ impl Backup {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::d5next::{Edit, PumpEdit};
+    use crate::d5next::{Edit, PumpEdit, pump_changes};
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::d5next::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Status};
 

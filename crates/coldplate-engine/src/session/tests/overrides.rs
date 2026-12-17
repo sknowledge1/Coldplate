@@ -412,3 +412,55 @@ fn an_override_linked_to_a_virtual_sensor_gets_its_neutral_number_while_virtual_
     sample(&mut f, 3, &neutral);
     assert_eq!(f.port.overrides, [following, neutral, following]);
 }
+
+#[test]
+fn a_refused_read_preserves_held_overrides_except_for_missing_links() {
+    let mut f = fixture();
+    let mut config = vec![FanOverride::default(); OVERRIDE_CHANNELS];
+    config[0].output_scale = 0.9;
+    config[1].linked = true;
+    config[1].input_source = "host/hwmon/cpu/temp1".into();
+    config[1].scale_source = "host/hwmon/cpu/temp1".into();
+    config[FIRST_STRIP_CHANNEL].linked = true;
+    config[FIRST_STRIP_CHANNEL].scale_source = "host/hwmon/cpu/temp1".into();
+    f.session.config.play.overrides = config;
+    let mut held = [Override::NONE; OVERRIDE_CHANNELS];
+    held[0].output_scale = 1200;
+    held[1].input_offset = -320;
+    held[1].output_offset = 345;
+    held[1].output_scale = 500;
+    held[FIRST_STRIP_CHANNEL].output_scale = 750;
+    held[FIRST_STRIP_CHANNEL + 1].output_scale = 125;
+    f.session.listening.reports = Some(super::super::connection::Readback::Save);
+    let sample = |f: &mut Fixture, time, value, reported: &[_; OVERRIDE_CHANNELS]| {
+        f.session
+            .sample(
+                time,
+                Some(&status_holding(reported)),
+                vec![value; 4],
+                Some(&mut f.port),
+            )
+            .unwrap();
+    };
+    sample(&mut f, 1, Some(1500), &held);
+    assert!(f.port.overrides.is_empty());
+    f.session.device.as_mut().unwrap().info.firmware = 1016;
+    sample(&mut f, 2, None, &held);
+    assert!(f.port.overrides.is_empty());
+    f.session.device.as_mut().unwrap().info.firmware = 1021;
+    sample(&mut f, 3, None, &held);
+    let mut fallback = held;
+    fallback[1].input_offset = 0;
+    fallback[1].output_scale = 1000;
+    fallback[FIRST_STRIP_CHANNEL].output_scale = 1000;
+    assert_eq!(f.port.overrides, [fallback]);
+    sample(&mut f, 4, None, &fallback);
+    sample(&mut f, 5, Some(1500), &fallback);
+    assert_eq!(f.port.overrides, [fallback]);
+    f.session.listening.reports = None;
+    sample(&mut f, 6, Some(1500), &fallback);
+    let resumed = f.port.overrides.last().unwrap();
+    assert_eq!(resumed[0].output_scale, 900);
+    assert_eq!(resumed[1].input_offset, 1500);
+    assert_eq!(resumed[FIRST_STRIP_CHANNEL + 1], Override::NONE);
+}

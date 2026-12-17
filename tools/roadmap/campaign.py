@@ -30,6 +30,8 @@ def parse():
     for name in ("dispatch", "end", "check", *TRANSITIONS):
         command = sub.add_parser(name)
         command.add_argument("token")
+        if name == "reopen":
+            command.add_argument("--likely", metavar="REASON", help="why Fable 5.2 says a user is likely to see it")
         if name in TRANSITIONS:
             command.add_argument("task")
             for field in TRANSITIONS[name]:
@@ -105,7 +107,7 @@ def execute(campaign, args):
         elif action == "dispatch":
             result = campaign.dispatch(now, slots)
         elif action == "reopen":
-            result = campaign.reopen(args.task, now, args.note)
+            result = campaign.reopen(args.task, now, args.note, args.likely)
         else:
             result = campaign.change(args.task, action, now, **{k: getattr(args, k) for k in TRANSITIONS[action]})
         campaign.renew(args.token, int(time.time()))

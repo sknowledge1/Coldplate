@@ -111,11 +111,12 @@ class Campaign(Store):
             owner = "worker-" + secrets.token_hex(5)
             branch = f"roadmap/{key}-{owner[7:]}"
             job = self.state.setdefault("waiting", {}).pop(key, None)
+            attempts = job.get("attempts", 0) if job else 0
             if job and job["scope"] != self.approvals[key]["identity"]:
                 self.state.setdefault("archive", []).append(dict(job, task=key))
                 job = None
             if job is None:
-                job = dict(phase="assigned", owner=owner, branch=branch, attempts=0,
+                job = dict(phase="assigned", owner=owner, branch=branch, attempts=attempts,
                            note=task.get("next_action") or task["title"])
             else:
                 owner = job["owner"]
@@ -174,16 +175,21 @@ class Campaign(Store):
             else:
                 job.update(phase="blocked", note="Review changed scope, prerequisites or reservation")
 
-    def reopen(self, key, now, reason):
+    def reopen(self, key, now, reason, likely=None):
         job = self.state["jobs"][key]
         require(job["phase"] in ("observed", "blocked"), "cannot reopen an active or merged task")
         require(approved(self.tasks[key], self.approvals.get(key)), "outside approved scope")
         require(key not in self.queue["claims"], "task already claimed")
+        attempts = job.get("attempts", 0)
+        if attempts >= LIMITS["attempts"]:
+            require(likely, "two attempts failed, ask Fable 5.2 whether a user is likely to see this")
+            self.log(now, "likely", key, check_note(likely))
+            attempts = LIMITS["attempts"] - 1
         self.state.setdefault("archive", []).append(dict(job, task=key))
         self.log(now, "reopened", key, check_note(reason))
         if job.get("path"):
             job.pop("review", None)
-            job.update(phase="working", attempts=0, note=reason)
+            job.update(phase="working", attempts=attempts, note=reason)
             self.state.setdefault("waiting", {})[key] = job
         del self.state["jobs"][key]
 

@@ -853,7 +853,8 @@ impl Session {
         port: Option<&mut dyn Port>,
         now: Instant,
     ) -> (Vec<Event>, String) {
-        match self.run_remote(command, port, now) {
+        let mut recovery = Vec::new();
+        match self.run_remote(command, port, now, &mut recovery) {
             Ok((events, message)) => {
                 if let Some(message) = message {
                     self.remember_command(message);
@@ -866,7 +867,7 @@ impl Session {
                     self.remember_command(line);
                 }
                 (
-                    Vec::new(),
+                    recovery,
                     json!({"ok":false,"code":code,"message":message}).to_string(),
                 )
             }
@@ -878,7 +879,7 @@ impl Session {
             seen: 0,
             values: BTreeMap::from([(format!("host/remote/{id}"), reading)]),
         };
-        match self.run_remote(command, None, now) {
+        match self.run_remote(command, None, now, &mut Vec::new()) {
             Ok((events, _)) => Outcome::done(events),
             Err((_, message)) => Outcome::failed(message),
         }
@@ -889,6 +890,7 @@ impl Session {
         command: Command,
         port: Option<&mut dyn Port>,
         now: Instant,
+        recovery: &mut Vec<Event>,
     ) -> Result<(Vec<Event>, Option<String>), Refusal> {
         let entry = self
             .mark
@@ -948,20 +950,25 @@ impl Session {
                 self.assistant.loads.push_back(now);
                 if self.active_profile != profile {
                     if let Some(next) = next {
-                        let device = self.device.as_mut().ok_or_else(unavailable)?;
                         let port = port.ok_or_else(unavailable)?;
-                        if device.settings != next {
-                            Self::look_before_switching(port, false)
+                        if self.device.as_ref().ok_or_else(unavailable)?.settings != next {
+                            self.look_before_switching(port, false, recovery)
                                 .map_err(|message| ("write-failed", message))?;
-                            events.extend(
-                                Self::write_settings(
-                                    device,
-                                    port,
-                                    next,
-                                    Keeping::Tried(&self.events),
-                                )
-                                .map_err(|message| ("write-failed", message))?,
-                            );
+                            let device = self.device.as_mut().ok_or_else(unavailable)?;
+                            match Self::write_settings(
+                                device,
+                                port,
+                                next,
+                                Keeping::Tried(&self.events),
+                            ) {
+                                Ok(changed) => events.extend(changed),
+                                Err(error) => {
+                                    return Err((
+                                        "write-failed",
+                                        error.recover(self, port, None, recovery),
+                                    ));
+                                }
+                            }
                             device.owe_save(now);
                         }
                     }

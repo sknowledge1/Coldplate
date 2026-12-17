@@ -651,6 +651,10 @@ impl OctoPort {
 }
 
 impl Port for OctoPort {
+    fn opened_at(&self) -> Option<(u32, u32)> {
+        Some((self.status.starts, self.status.uptime_deciseconds))
+    }
+
     fn read_settings(&mut self) -> Result<Settings, DeviceError> {
         self.octo.read_settings()
     }
@@ -691,7 +695,7 @@ impl Port for OctoPort {
         reason = "the service's one way to have the OCTO keep what was written"
     )]
     fn save(&mut self) -> Result<(), DeviceError> {
-        self.check()?;
+        self.query()?;
         self.octo.save()
     }
 
@@ -1240,10 +1244,11 @@ impl Service {
     }
 
     fn local_request(&mut self, request: Request, queued: Instant) {
+        let queued = self.session.request_time(&request, queued);
         let port = self.port.as_mut().map(|port| port as &mut dyn Port);
         let outcome = self
             .session
-            .handle_from(0, request, port, Some(queued), Instant::now());
+            .handle_from(0, request, port, queued, Instant::now());
         self.hub.broadcast(&outcome.broadcast);
     }
 
@@ -2060,7 +2065,7 @@ impl Service {
                 }
                 let choosing = if let Request::RememberOcto { serial, reset, .. } = &request {
                     if self.instances.running(serial) || self.session.separate_recovery(serial) {
-                        self.hub.reply(client, &[Event::Failed { message: tr("Finish any alarm recovery and stop the separate service for this OCTO before switching to it.") }]);
+                        self.hub.reply(client, &[Event::Failed { message: tr("Finish any pending save or alarm recovery and stop the separate service for this OCTO before switching to it.") }]);
                         return;
                     }
                     if self.port.is_some() && reset.is_none() {
@@ -2121,11 +2126,11 @@ impl Service {
                     _ => None,
                 };
                 let editing = changes_log(&request);
-                let outcome = self.session.handle_with_port(
+                let outcome = self.session.handle_queued(
                     client,
                     request,
                     &mut self.port,
-                    Some(queued),
+                    queued,
                     Instant::now(),
                 );
                 self.hub.broadcast(&outcome.broadcast);

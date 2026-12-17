@@ -550,10 +550,11 @@ impl Controller {
         }
         let sent = self.d5.limit_sent.take();
         self.d5.limit_source = LimitSource::New;
-        let snapshot = match result {
+        let mut snapshot = match result {
             Err(message) => return self.d5_failure(query, message, no_write),
             Ok(value) => value,
         };
+        snapshot.retain_verified_controls();
         let Some(settings) = snapshot.current() else {
             return self.d5_failure(
                 query,

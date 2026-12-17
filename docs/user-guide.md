@@ -95,19 +95,22 @@ Enabling both can start competing services. Copy the unit into
 
 ### Restart and recovery
 
-The window clears unfinished OCTO edits on reconnect. Check the settings
-before retrying. Reopen older windows to edit the reconnected OCTO.
+Reconnecting clears unfinished OCTO edits. Reopen older windows.
+Check settings before retrying. Wait for a reading before switching
+OCTOs or using **Forget**. Saves resume only with matching settings
+and names. An OCTO restart cancels pending saves.
 
-After an OCTO restart the service rereads settings and names and resends
-overrides and software readings. A pending save resumes only if both
-reports still match.
+Verified sensor feeds continue during alarm or state recovery.
+Software readings and new overrides pause until Coldplate can check
+settings and names. After about 15 seconds without readings, affected
+outputs use fallback power. Zero stops a pump.
 
 | If you see | What to do |
 |---|---|
-| Settings differ from the active profile | Check pumps and alarms. **Keep** leaves the device as found. **Put profile back** replaces its settings. Choosing the active profile while asked also writes it back. The question survives a restart. Without the window, use `coldplatectl settings-recovery`. |
+| Settings differ from the active profile | Check pumps and alarms. **Keep** leaves the device as found. **Put profile back** replaces its settings. Choosing the active profile while asked also writes it back. Automatic profile changes wait even after a restart. If an answer expires, check settings and names and select the profile explicitly. Without the window, use `coldplatectl settings-recovery`. |
 | Repeated changes | Under **Service**, choose whether to ask, restore or do nothing. After three automatic restores in ten minutes Coldplate asks. Automatic loads and restores can operate the signal output immediately. |
-| An alarm may still be off | **Forget** briefly disables an alarm. Check the warning or `coldplatectl alarm-recovery`. Review **Switch On** or **Leave Off** before confirming. Leaving it off can hide a cooling failure. Settings, names, profiles and saves wait. Sensor feeds continue. |
-| Unreadable state | Restore access or a good `state/state.json` and choose **Read Again**. OCTO writes, automatic restoration and guarded shutdowns and restarts wait. Sensor feeds continue. |
+| An alarm may still be off | **Forget** briefly disables an alarm. If it stays off for five seconds, check the warning or `coldplatectl alarm-recovery`. Review **Switch On** or **Leave Off** before confirming. Leaving it off can hide a cooling failure. Settings, names, profiles and saves wait. Finish recovery before switching an open OCTO. |
+| Unreadable state | Restore access or a good `state/state.json` and choose **Read Again**. OCTO writes, automatic restoration and guarded shutdowns and restarts wait. |
 | No good state copy | **Reset State** keeps up to three damaged copies. Saved inputs, profile choice, shutdown count and pending questions are lost. **Review Alarms** before allowing saves on each OCTO. Restore missing alarms first. See `coldplatectl state-recovery --help`. |
 
 ## The window
@@ -219,7 +222,7 @@ For **Restore Previous**, check that current settings still match the last save.
 | Device | Save and restore |
 |---|---|
 | OCTO | Use **System**. Check settings, names, pump power and alarm warnings. Another serial or firmware only warns. Import writes settings first and keeps the second flow name. A rename saves pending edits too. Settings alone wait 3.8 s. |
-| Interrupted OCTO import | Leave the service running. Check settings and names. **Retry Save** or `coldplatectl retry-save` saves current values without repeating the import. Import again if names still need updating. |
+| Interrupted OCTO change | If the service stopped, restart it. Check settings, pump power and names. If asked, decide which profile to keep first. On **System**, **Retry Save** saves current values and cancels a waiting profile for this OCTO. It does not repeat the change. Review an incomplete import before repeating it. |
 | QUADRO | Under **System**, save or preview Coldplate JSON for the same profile. Names and address stay. **Restore Previous** undoes the last settings or names the service wrote for any window or `coldplatectl`, even after restart. A direct write, another profile or other firmware hides it. **Preview Last Service Copy** shows the settings before the last service write. Undo an address under **Aquabus**. JSON keeps the current lighting effects. Use **RGBpx** to undo the last slot change, also after a restart. |
 | QUADRO XML | Choose **Preview Backup** under **System**. Select a [Windows XML backup](devices/quadro-protocol.md#comparing-backups-from-the-windows-software) for this serial and firmware. Compare current values on the left with the backup on the right. A differing stored profile byte gets a warning. **Dismiss** closes the comparison. XML cannot be applied. |
 | D5 NEXT, high flow NEXT, farbwerk 360 | In **Device Details**, read again, **Save Backup** or **Preview Backup**, then review and save one page at a time. JSON needs matching device and firmware. Demo files stay in demo. Unknown settings stay untouched. |
@@ -270,7 +273,9 @@ immediately even with `--no-save`. A delayed save rereads the report
 first. A change stops it. On the OCTO the service then holds the save.
 Put the profile back when asked, or check settings and names and use
 **Retry Save**. If another program changed the names, Coldplate puts the
-profile back but does not save it. A restart of the OCTO ends the hold.
+profile back but does not save it. A confirmed OCTO restart ends the hold.
+A service restart keeps it. Finish recovery before downgrading.
+Older versions ignore the pending save file.
 
 Missing or short status reports and firmware below 1000 normally block
 writes. Manual LEAKSHIELD feeds refuse version 1 and only warn for other

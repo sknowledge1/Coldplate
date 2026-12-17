@@ -24,6 +24,7 @@ DEVICE_DEFINITIONS = (
     "docs/devices/controller-fields.md",
 )
 BUILT_IN = {
+    "crates/coldplate-ui/ui/": ("coldplate-views",),
     "collect_devices/source/": ("coldplate-ui", "coldplatectl"),
     "packaging/udev/": ("coldplate-ipc", "coldplate-ui"),
     "packaging/release-key.pub": ("coldplate-ui",),
@@ -120,7 +121,7 @@ def plan(files, *, full=False):
         if file in EVERY_CRATE:
             touched |= set(folders)
         elif file.startswith("lang/") and file != TEMPLATE:
-            touched.add("coldplate-i18n")
+            touched.update(("coldplate-i18n", "coldplate-views"))
         for start, names in BUILT_IN.items():
             if file.startswith(start) and not file.endswith(".md"):
                 touched |= set(names) & set(folders)
@@ -139,7 +140,7 @@ def plan(files, *, full=False):
             ["tools/dev", "cargo", "clippy", "--locked", "--all-targets", *packages,
              "--", "-D", "warnings"]
         )
-        tested = [name for name in affected if name != "coldplate-ui"]
+        tested = [name for name in affected if name not in {"coldplate-ui", "coldplate-views"}]
         if tested:
             targets = (
                 ["--workspace", "--exclude", "coldplate-ui"]
@@ -255,6 +256,14 @@ def self_test():
         files = [path, TEMPLATE]
         if not jobs(files)["rust"] or not plan(files)[1] or plan(files) != plan([path]):
             raise SystemExit(f"the template must preserve the checks for {path}")
+    for path in ("crates/coldplate-views/build.rs", "crates/coldplate-ui/ui/app.slint",
+                 "lang/de/LC_MESSAGES/coldplate-ui.po"):
+        touched, affected, checks = plan([path])
+        if "coldplate-views" not in touched or "coldplate-ui" not in affected:
+            raise SystemExit(f"the views and window must be checked for {path}")
+        for check in ("fmt", "clippy"):
+            if not any(cmd[:3] == ["tools/dev", "cargo", check] and "coldplate-views" in cmd for cmd in checks):
+                raise SystemExit(f"the views need {check} for {path}")
     commands = plan([], full=True)[2]
     if plan([TEMPLATE], full=True)[2] != commands:
         raise SystemExit("the full suite must be independent of the diff")
@@ -281,7 +290,7 @@ def main():
         epilog=(
             "Uncommitted and untracked files count, and a renamed file under both its names. A changed "
             "crate brings the lints and tests of every crate that uses it. Changes under lang/ except "
-            "the template count as coldplate-i18n, "
+            "the template count as coldplate-i18n and coldplate-views, "
             "a file a crate builds in from packaging/ or assets/ as that crate, and Cargo.toml, Cargo.lock "
             "or clippy.toml bring every crate. fuzz/ and the code it reads bring the lints of the fuzz "
             "targets. A changed file that tools/lint-comments.py or tools/lint-size.py reads brings that "

@@ -47,6 +47,11 @@ fn fan_settings(fan: Fan) -> impl Iterator<Item = Setting> {
         }))
 }
 
+pub(super) enum ProfileAnswer {
+    Shown(Settings, Names),
+    Withdrawn,
+}
+
 impl Session {
     pub(super) fn global_profiles_event(&self) -> Event {
         Event::GlobalProfiles {
@@ -224,12 +229,87 @@ impl Session {
 
     pub(super) fn changed_notice(&self) -> Option<&ChangedNotice> {
         let device = self.device.as_ref()?;
+        if matches!(
+            self.profile_answers.get(&device.info.serial),
+            Some(ProfileAnswer::Withdrawn)
+        ) {
+            return None;
+        }
+        self.unresolved_profile()
+    }
+
+    fn answer_matches(&self, device: &Device) -> bool {
+        matches!(
+            self.profile_answers.get(&device.info.serial),
+            Some(ProfileAnswer::Shown(settings, names))
+                if *settings == device.settings && *names == device.names
+        )
+    }
+
+    pub(super) fn unresolved_profile(&self) -> Option<&ChangedNotice> {
+        let device = self.device.as_ref()?;
         self.state
             .stored
             .devices
             .get(&device.info.serial)?
             .notice
             .as_ref()
+    }
+
+    pub(super) fn resume_question(&mut self) {
+        let Some(device) = &self.device else { return };
+        let Some(notice) = self.unresolved_profile() else {
+            return;
+        };
+        if device.save_held
+            || device.save_at.is_some()
+            || self.parked_saves.contains_key(&device.info.serial)
+            || device.settings.get(Setting::ActiveProfile) != i32::from(notice.profile)
+        {
+            return;
+        }
+        self.profile_answers
+            .entry(device.info.serial.clone())
+            .and_modify(|answer| {
+                if let ProfileAnswer::Shown(settings, names) = answer
+                    && *settings == device.settings
+                {
+                    names.clone_from(&device.names);
+                }
+            })
+            .or_insert_with(|| ProfileAnswer::Shown(device.settings.clone(), device.names.clone()));
+    }
+
+    pub(super) fn retire_question(&mut self) -> Vec<Event> {
+        let Some(device) = &self.device else {
+            return Vec::new();
+        };
+        if !matches!(
+            self.profile_answers.get(&device.info.serial),
+            Some(ProfileAnswer::Shown(..))
+        ) || self.answer_matches(device)
+        {
+            return Vec::new();
+        }
+        if device.save_held
+            || device.save_at.is_some()
+            || self.parked_saves.contains_key(&device.info.serial)
+        {
+            self.profile_answers.remove(&device.info.serial);
+            return Vec::new();
+        }
+        self.profile_answers
+            .insert(device.info.serial.clone(), ProfileAnswer::Withdrawn);
+        vec![Event::DeviceChanged { notice: None }]
+    }
+
+    pub(super) fn restoring_profile(&self, profile: u8) -> bool {
+        self.device
+            .as_ref()
+            .is_some_and(|device| self.answer_matches(device))
+            && self
+                .changed_notice()
+                .is_some_and(|notice| notice.profile == profile)
     }
 
     pub(super) fn still_shown(
@@ -241,8 +321,12 @@ impl Session {
             return Err(tr("No OCTO is connected."));
         };
         if device.info.serial == shown.serial
+            && self.answer_matches(device)
             && self.changed_notice() == Some(&shown.notice)
-            && profile.is_none_or(|profile| profile == shown.notice.profile)
+            && profile.is_none_or(|profile| {
+                profile == shown.notice.profile
+                    && device.settings.get(Setting::ActiveProfile) == i32::from(profile)
+            })
         {
             return Ok(());
         }
@@ -271,6 +355,14 @@ impl Session {
             .or_default();
         if seen.notice == notice {
             return Vec::new();
+        }
+        if notice.is_none() || seen.notice.is_some() {
+            self.profile_answers.remove(&device.info.serial);
+        } else {
+            self.profile_answers.insert(
+                device.info.serial.clone(),
+                ProfileAnswer::Shown(device.settings.clone(), device.names.clone()),
+            );
         }
         seen.notice.clone_from(&notice);
         self.state.touch(now);
@@ -336,13 +428,13 @@ impl Session {
             }),
             firmware: seen.firmware_changed,
         };
+        let waiting = self.unresolved_profile().is_some();
         let names = device.names.clone();
         let name = |fan: u8| {
             Fan::from_number(usize::from(fan))
                 .map(|fan| names.get(NameSlot::Fan(fan)))
                 .unwrap_or_default()
         };
-        let waiting = self.changed_notice().is_some();
         let told_already = device
             .told
             .as_ref()
@@ -376,9 +468,7 @@ impl Session {
                 ));
                 self.ask_about(notice, &said, now)
             }
-            RestartChoice::PutBack if self.changed_notice().is_some() => {
-                self.ask_about(notice, &said, now)
-            }
+            RestartChoice::PutBack if waiting => self.ask_about(notice, &said, now),
             RestartChoice::PutBack => {
                 let mut back = self.alarms_back(port);
                 if self.alarms_pending() {
@@ -391,17 +481,22 @@ impl Session {
                     return back;
                 }
                 self.put_backs.push_back(now);
-                let mut events = self.put_profile_back(profile, stored, status, port, now);
-                let line = if events.is_empty() {
-                    events = self.ask_about(notice, &said, now);
-                    // i18n: a line of the event log and a notification; {0} is the number of a device profile
-                    trf(
-                        "Profile {0} could not be put back on the OCTO.",
-                        &[&profile],
-                    )
-                } else {
-                    // i18n: a line of the event log and a notification; {0} is the number of a device profile
-                    trf("Profile {0} was put back on the OCTO.", &[&profile])
+                let result = self.put_profile_back(profile, stored, status, port, now);
+                let line = match result {
+                    Err(events) => {
+                        back.extend(events);
+                        back.extend(self.ask_about(notice, &said, now));
+                        // i18n: a line of the event log and a notification; {0} is the number of a device profile
+                        trf(
+                            "Profile {0} could not be put back on the OCTO.",
+                            &[&profile],
+                        )
+                    }
+                    Ok(events) => {
+                        back.extend(events);
+                        // i18n: a line of the event log and a notification; {0} is the number of a device profile
+                        trf("Profile {0} was put back on the OCTO.", &[&profile])
+                    }
                 };
                 self.events.note(&line);
                 self.doer.notify(&Note {
@@ -412,7 +507,6 @@ impl Session {
                     marked: false,
                     shown: Shown::For(30),
                 });
-                back.extend(events);
                 back
             }
             RestartChoice::Ask => self.ask_about(notice, &said, now),
@@ -446,7 +540,7 @@ impl Session {
     }
 
     fn ask_about(&mut self, notice: ChangedNotice, said: &str, now: Instant) -> Vec<Event> {
-        if self.changed_notice().is_some() {
+        if self.unresolved_profile().is_some() {
             return self.set_changed_notice(Some(notice), now);
         }
         self.doer.notify(&Note {
@@ -471,12 +565,11 @@ impl Session {
         status: &Status,
         port: &mut dyn Port,
         now: Instant,
-    ) -> Vec<Event> {
+    ) -> Result<Vec<Event>, Vec<Event>> {
         let Some(device) = self.device.as_mut() else {
-            return Vec::new();
+            return Err(Vec::new());
         };
         let risks = alarms_raised_at_once(&device.settings, &stored, Some(status));
-        let found = (device.settings.clone(), device.names.clone());
         let passed = device.lift_change_hold(&mut self.held_saves);
         match Self::write_settings(device, port, stored, Keeping::Tried(&self.events)) {
             Ok(mut events) => {
@@ -486,17 +579,20 @@ impl Session {
                 }
                 self.warn_profile_alarms(profile, &risks);
                 events.extend(self.set_changed_notice(None, now));
-                events
+                Ok(events)
             }
-            Err(message) if passed.is_some() => {
-                device.save_held = true;
-                self.transfer_failed(port, found, message).broadcast
-            }
-            Err(message) => {
-                self.events
-                    // i18n: a line of the event log; {0} says what went wrong
-                    .note(&trf("Cannot write to the OCTO: {0}", &[&message]));
-                Vec::new()
+            Err(error) => {
+                let mut events = Vec::new();
+                let message = error.recover(self, port, passed, &mut events);
+                if events
+                    .iter()
+                    .all(|event| matches!(event, Event::OctoSaveHeld { .. }))
+                {
+                    self.events
+                        // i18n: a line of the event log; {0} says what went wrong
+                        .note(&trf("Cannot write to the OCTO: {0}", &[&message]));
+                }
+                Err(events)
             }
         }
     }
