@@ -198,7 +198,7 @@ impl<'a> Review<'a> {
         save: bool,
     ) -> CommandResult {
         if !save {
-            return print("Written and read back. Not saved: a power loss will undo this.\n");
+            return print("Written and read back. Save command skipped.\n");
         }
         let told = print(&format!(
             "Written and read back. Saving in {:.1} s.\n",
