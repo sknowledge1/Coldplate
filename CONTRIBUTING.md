@@ -61,7 +61,7 @@ with the collector.
 
 | A crate Coldplate builds on | What holds |
 |---|---|
-| The check | `tools/dev cargo deny check advisories bans licenses sources` reads `deny.toml`. CI's Dependencies job runs the same. |
+| The check | `tools/dev cargo deny check advisories bans licenses sources` reads `deny.toml`. |
 | Its licence | Every licence `deny.toml` allows can be combined with [Coldplate's own](#licence). |
 | `about.toml` | The licences cargo-about may pick, for `tools/third-party-notices.sh`, where a crate offers a choice. Keep the list in step with `deny.toml`. Its `clarify` blocks name the one `LICENSE` of aws-lc-rs and aws-lc-sys by checksum. The script stops when one is stale. |
 | The order in `about.toml` | Of the licences a crate offers, cargo-about takes the first listed. So MPL-2.0, the LGPL versions and GPL-2.0-or-later stay last. |
@@ -165,8 +165,8 @@ tools/check-changed.py --full
   contributing AI model or tool once. Skip routine CI output.
 - **Screenshots are optional.** Use `--demo` and keep them out of commits.
 - **Update the description** during review and check it against the
-  final diff before merging. [CI warns](tools/lint-pr.py) about missing
-  answers.
+  final diff before merging. Check for missing answers with
+  `python3 tools/lint-pr.py < description.md`.
 - **Flathub:** a person writes its manifest, its pull request and the
   replies there. Flathub accepts no AI help with them.
 - **Docs** need short sentences, accurate facts and working local links.
@@ -196,21 +196,20 @@ Ship working features. What a person would not do is not taken care of.
   it. Fix only what is likely.
 - **Security** reports follow [SECURITY.md](SECURITY.md).
 
-## What runs on GitHub
+## How checks reach GitHub
 
-| Workflow or job | What it does |
-|---|---|
-| CI | Checks pushes to `main` and pull requests. Its Changes job asks `tools/check-changed.py --jobs` which jobs the change can affect. The others are skipped. |
-| What Changes compares | A pull request with its base. A push to `main` with the commit of the last run on `main` that passed. So nothing a failed or cancelled run left unchecked is skipped. |
-| When every job runs | A job runs unless Changes says "false". So a run on `main` started again, or a Changes without an answer, runs them all. |
-| Workflows | Runs `tools/zizmor.sh`. On a push to `main` it runs even when no workflow changed: zizmor also asks GitHub about the pinned actions. |
-| Check | Passes when every other job passed or was skipped. It is the one check the ruleset for `main` requires. |
-| Minimum Rust | Runs `cargo check` with the `rust-version` in `Cargo.toml`. The other jobs use `rust-toolchain.toml`. |
-| The build cache | Only pushes to `main` save it. Pull requests restore main's and never evict it. |
-| Advisories | Looks for new advisories against the locked crates every week, also when nothing was pushed. It can be run by hand from the Actions tab. |
-| CodeQL | Looks for security problems once a day, in the workflows, Python and Rust. Pull requests and pushes do not wait for it. It can also be started by hand. It stands in for GitHub's default setup, which must stay off in the settings. |
-| Reproduce | [Builds a release's AppImage again](docs/releasing.md#how-the-packages-are-built). |
-| Dependabot | One pull request a week per ecosystem, with all its updates together. The workflows pin each action by commit. `git ls-remote --tags https://github.com/<owner>/<repository>` lists each version beside its commit. |
+Verification runs locally. GitHub Actions is disabled. A maintainer
+checks the proposed merge against the current base and records an
+independent review. The local publisher sends the **Check** result
+to GitHub for that revision. A missing result holds the merge.
+A change to the base or head requires a fresh comparison.
+
+The local checks include the affected steps above. Rust changes also
+need a workspace build with the minimum version in `Cargo.toml` and
+the dependency policy check. Test the bench commands separately.
+Check package metadata and shell scripts when their inputs change.
+Review dependencies locally each week. Automatic dependency updates
+and scheduled code scanning are off.
 
 ## Looks, words and keys
 
