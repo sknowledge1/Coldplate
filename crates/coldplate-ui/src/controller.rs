@@ -1405,12 +1405,8 @@ impl Controller {
                 self.refresh_other_readings();
             }
             Event::Sample(sample) => {
-                let reading = moment(sample);
-                self.flow_reading = reading
-                    .status
-                    .as_ref()
-                    .map(|status| status.flow_decilitres_per_hour);
-                self.history.push_back(reading);
+                self.history.push_back(moment(sample));
+                self.flow_reading = self.latest().map(|status| status.flow_decilitres_per_hour);
                 self.check_device_pages();
                 while self.history.len() > HISTORY_LEN {
                     self.history.pop_front();
@@ -1684,6 +1680,13 @@ impl Controller {
             }
             Event::History { samples } => {
                 self.history = samples.into_iter().map(moment).collect();
+                if self
+                    .window
+                    .upgrade()
+                    .is_some_and(|window| window.global::<App>().get_demo())
+                {
+                    self.flow_reading = self.latest().map(|status| status.flow_decilitres_per_hour);
+                }
                 self.check_device_pages();
                 while self.history.len() > HISTORY_LEN {
                     self.history.pop_front();
