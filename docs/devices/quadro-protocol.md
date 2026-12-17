@@ -154,18 +154,18 @@ are inferred from [OCTO](octo-protocol.md#rgbpx), untested on QUADRO.
 
 ### aquabus
 
-The aquaero controls outputs. QUADRO stores USB writes without acting
-on them (driver #113, CoolerControl #607, #142 output mismatch).
+When connected by aquabus, the aquaero controls the outputs.
+The QUADRO stores USB writes without acting on them (driver #113, CoolerControl #607, #142 output mismatch).
 With aquaero 4/5/6 on USB, the window's settings reviews, `quadro set`, `restore --apply` and
 `quadro status` warn. Change `aquabus.address` alone between 28 and 29.
 
-| Live link | Rule |
+| Fan readings | Comparison |
 |---|---|
 | Seen | One unit at address 28, in #144 and #68: QUADRO fans 1–4 read the same as [aquaero fans 5–8](aquaero-protocol.md#devices-on-aquabus). |
-| Window | Links a QUADRO to an aquaero 5 or 6 whose fans 5–8 or 9–12 match its fans 1–4 in order for 5 readings. |
-| Match | At least one fan turning. Speeds within 10 rpm or 1 %, voltages within 0.1 V where both report one. Each QUADRO links once, and each group of aquaero fans once. |
-| Shown | The QUADRO **Fans** and **Aquabus** pages, its settings reviews and the aquaero's fan rows. Otherwise the **Aquabus** page says USB cannot tell. |
-| Open | Slots for address 29, a second QUADRO or an aquaero 4. No address-to-slot table. |
+| Window | Compares QUADRO fans 1–4 with aquaero 5 or 6 fans 5–8 and 9–12 in order over five readings. |
+| Match | At least one fan turning. Speeds within 10 rpm or 1 %, voltages within 0.1 V where both report one. Only unique matches on both sides appear. |
+| Shown | The QUADRO **Fans** and **Aquabus** pages, its settings reviews and the aquaero's fan rows. Matching readings cannot confirm a connection. |
+| Open | Fans 9–12 remain unverified on hardware. No confirmed mapping for address 29, a second QUADRO or an aquaero 4. |
 
 ## Names report `0x08`
 

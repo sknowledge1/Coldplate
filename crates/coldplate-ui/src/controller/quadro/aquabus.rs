@@ -139,7 +139,7 @@ impl Controller {
                 let (first, last) = link.slots();
                 // i18n: {0} is an aquaero with its short code; {1} and {2} are its first and last fan numbers, such as 5 and 8
                 trf(
-                    "Live readings link this QUADRO to {0} on aquabus: its fans 1–4 read the same as the aquaero's fans {1}–{2}. The aquaero controls these outputs.",
+                    "Readings for fans 1–4 on this QUADRO match those for fans {1}–{2} on {0}. Check the wiring. If aquabus connects the two devices, the aquaero controls these fans.",
                     &[&link.aquaero_name(), &first, &last],
                 )
             })
@@ -168,7 +168,7 @@ impl Controller {
             .and_then(|names| names.get(fan - 1).cloned())
             .unwrap_or_else(|| trf("Fan {0}", &[&fan]));
         // i18n: shown under an aquaero fan whose readings match a QUADRO fan; {0} is the QUADRO with its short code, {1} that QUADRO's fan
-        let text = trc("aquabus link", "{0} · {1}");
+        let text = trc("fan readings", "Matches {0} · {1}");
         Some(fill(&text, &[&Source::quadro(&link.quadro).name, &name]))
     }
 
@@ -177,7 +177,7 @@ impl Controller {
             let (first, last) = link.slots();
             // i18n: {0} is an aquaero with its short code; {1} and {2} are its first and last fan numbers, such as 5 and 8; aquabus is the name of a connection between devices
             return Some(trf(
-                "Live readings show fans {1}–{2} of {0} reading the same as this QUADRO's fans 1–4. A QUADRO connected to an aquaero by aquabus stores what is written, but does not act on it.",
+                "Readings for fans 1–4 on this QUADRO match those for fans {1}–{2} on {0}. If aquabus connects the two devices, the QUADRO stores these settings but does not apply them.",
                 &[&link.aquaero_name(), &first, &last],
             ));
         }
