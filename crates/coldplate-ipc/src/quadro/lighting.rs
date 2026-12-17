@@ -281,7 +281,8 @@ mod tests {
             neighbour,
             invalid,
         ];
-        for (slot, record) in bytes[0x18d..].chunks_exact_mut(LED_RECORD_LEN).zip(records) {
+        let (slots, _) = bytes[0x18d..].as_chunks_mut::<LED_RECORD_LEN>();
+        for (slot, record) in slots.iter_mut().zip(records) {
             slot.copy_from_slice(&record.to_bytes());
         }
         seal_report(&mut bytes);
