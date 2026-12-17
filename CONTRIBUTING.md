@@ -198,18 +198,29 @@ Ship working features. What a person would not do is not taken care of.
 
 ## How checks reach GitHub
 
-Verification runs locally. GitHub Actions is disabled. A maintainer
-checks the proposed merge against the current base and records an
-independent review. The local publisher sends the **Check** result
-to GitHub for that revision. A missing result holds the merge.
-A change to the base or head requires a fresh comparison.
+Verification runs locally. A maintainer checks the proposed merge
+against the current base and records an independent review. The local
+publisher sends the **Check** result to GitHub for that revision.
+A missing result holds the merge. A change to the base or head
+requires a fresh comparison.
 
 The local checks include the affected steps above. Rust changes also
 need a workspace build with the minimum version in `Cargo.toml` and
 the dependency policy check. Test the bench commands separately.
 Check package metadata and shell scripts when their inputs change.
-Review dependencies locally each week. Automatic dependency updates
-and scheduled code scanning are off.
+Review dependencies locally each week. Once a month, Dependabot opens
+one pull request for the crates and one for the GitHub actions. Each
+needs the same local checks as any other change.
+
+GitHub Actions runs three workflows in the background. None runs on a
+pull request or a push, so no merge waits for them. Each can also be
+started by hand from the Actions tab.
+
+| Workflow | What it does |
+|---|---|
+| CodeQL | Looks for security problems once a day, in the workflows, Python and Rust. GitHub's default setup must stay off in the settings. |
+| Clean build | Runs Clippy and the tests on `main` once a week, on a fresh machine without a cache. |
+| Reproduce | [Builds a release's AppImage again](docs/releasing.md#how-the-packages-are-built) when the release is published. |
 
 ## Looks, words and keys
 
