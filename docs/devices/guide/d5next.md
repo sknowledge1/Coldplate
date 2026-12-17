@@ -12,3 +12,7 @@ applies to **Previous Settings** and backups. Restoring a power preset
 keeps the current source. If the service is too old to check the source,
 only power presets appear in the recovery choices. Update the service
 to restore targets and curves from history.
+
+If Coldplate could not confirm a pump change, check **Pump** before
+saving lighting. **Save Lighting** may save that pump change too.
+Choose **Back** to leave the review without saving.
