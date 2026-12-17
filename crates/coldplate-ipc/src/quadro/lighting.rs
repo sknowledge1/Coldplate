@@ -215,11 +215,7 @@ impl EffectCopy {
 }
 
 pub fn changed_overlaps(before: &Settings, after: &Settings) -> Vec<String> {
-    let changed = LedController::all().filter(|&led| {
-        let old = before.led(led);
-        let new = after.led(led);
-        old.effect != new.effect || old.first_led != new.first_led || old.led_count != new.led_count
-    });
+    let changed = LedController::all().filter(|&led| before.led(led) != after.led(led));
     overlaps(after, changed)
 }
 
@@ -261,4 +257,66 @@ pub fn overlaps(settings: &Settings, leds: impl IntoIterator<Item = LedControlle
         notes.push(tr("Which effect takes priority is unknown."));
     }
     notes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use coldplate_proto::checksum::seal_report;
+    use coldplate_proto::octo::LED_RECORD_LEN;
+    use coldplate_proto::quadro::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Template};
+
+    fn shared_strip() -> Settings {
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        bytes[2] = 3;
+        let mut neighbour = Template::Single.placed(15, 10).unwrap();
+        neighbour.effect = 2;
+        assert!(Lighting::of(&neighbour).is_none());
+        let mut invalid = neighbour.clone();
+        invalid.led_count = 90;
+        let records = [
+            Template::Switch.placed(0, 20).unwrap(),
+            Template::Scanner.placed(10, 5).unwrap(),
+            neighbour,
+            invalid,
+        ];
+        let (slots, _) = bytes[0x18d..].as_chunks_mut::<LED_RECORD_LEN>();
+        for (slot, record) in slots.iter_mut().zip(records) {
+            slot.copy_from_slice(&record.to_bytes());
+        }
+        seal_report(&mut bytes);
+        Settings::from_report(&bytes).unwrap()
+    }
+
+    #[test]
+    fn a_colour_or_source_change_shows_shared_leds_even_with_a_read_only_neighbour() {
+        let before = shared_strip();
+        assert!(changed_overlaps(&before, &before).is_empty());
+        for field in ["rgbpx.led1.colour1.hue", "rgbpx.led1.source"] {
+            let mut after = before.clone();
+            after.set(field.parse().unwrap(), 1).unwrap();
+            let notes = changed_overlaps(&before, &after);
+            assert_eq!(notes.len(), 3);
+            assert!(notes[0].contains("11–15"));
+            assert!(notes[1].contains("16–20"));
+            assert_eq!(changed_overlaps(&after, &before), notes);
+        }
+    }
+
+    #[test]
+    fn changing_two_effects_lists_each_shared_range_once_in_the_proposed_layout() {
+        let before = shared_strip();
+        let mut after = before.clone();
+        after.set("rgbpx.led2.speed".parse().unwrap(), 15).unwrap();
+        let notes = changed_overlaps(&before, &after);
+        assert_eq!(notes.len(), 2);
+        assert!(notes[0].contains("11–15"));
+        after
+            .set("rgbpx.led1.led-count".parse().unwrap(), 12)
+            .unwrap();
+        let notes = changed_overlaps(&before, &after);
+        assert_eq!(notes.len(), 2);
+        assert!(notes[0].contains("11–12"));
+    }
 }
