@@ -99,6 +99,12 @@ told to skip saving. It always saves names because of
 [OCTO power-loss evidence](octo-protocol.md#names-and-power-loss). No immediate effect was observed.
 Persistence and the need to save names remain **assumptions**.
 
+The service keeps the previous report until it verifies the save.
+If the live report matches an unconfirmed alarm or monitoring change,
+the service refuses unrelated writes, including names. A reviewed
+correction must replace each unconfirmed value. The service keeps
+both reports if the correction also loses its reply.
+
 ### Display
 
 Read fields below are bytes except the page mask and chart words.

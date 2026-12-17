@@ -13871,6 +13871,10 @@ msgstr ""
 msgid "The active profile does not match this QUADRO backup. Check the active profile and read the settings again."
 msgstr ""
 
+#: crates/coldplate-engine/src/highflow.rs
+msgid "The alarm change is unconfirmed. On Alarms, choose Restore Previous and review the change before saving another page."
+msgstr ""
+
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "The alarm choices, pump and fan control stay as set. Stop other programs that change this pump first."
 msgstr ""
@@ -15362,6 +15366,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "The square root of A; 0 for a number below 0."
+msgstr ""
+
+#: crates/coldplate-engine/src/highflow.rs
+msgid "The standby change is unconfirmed. On Standby, choose Restore Previous and review the change before saving another page."
 msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
