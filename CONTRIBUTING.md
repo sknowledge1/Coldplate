@@ -208,8 +208,9 @@ The local checks include the affected steps above. Rust changes also
 need a workspace build with the minimum version in `Cargo.toml` and
 the dependency policy check. Test the bench commands separately.
 Check package metadata and shell scripts when their inputs change.
-Review dependencies locally each week. Automatic dependency updates
-are off.
+Review dependencies locally each week. Once a month, Dependabot opens
+one pull request for the crates and one for the GitHub actions. Each
+needs the same local checks as any other change.
 
 GitHub Actions runs three workflows in the background. None runs on a
 pull request or a push, so no merge waits for them. Each can also be
