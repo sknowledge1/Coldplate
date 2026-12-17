@@ -54,7 +54,7 @@
     },
     {
       "part": "high flow NEXT volume",
-      "result": "The demo cancelled a reset and confirmed one. On two USB stand-ins the window reset only the chosen meter. The command line's service request ran only against a stand-in service. A changed serial, firmware or falling count blocked the write. An unchanged zero-litre reading left the reset unconfirmed. Neither client sent a save."
+      "result": "Both window themes and the demo cancelled and confirmed a reset. With two USB stand-ins, the window and CLI each reset only the selected meter once per confirmation. Neither sent a save. After a lost reply, Read Again and a service restart showed zero without a retry. Empty totals, an old review, a changed serial or firmware and falling counts blocked the reset. An unchanged zero-litre reading left it unconfirmed."
     }
   ]
 }
