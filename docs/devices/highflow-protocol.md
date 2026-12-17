@@ -34,6 +34,10 @@ All settings and names reads passed.
 
 ## Status report `0x01`
 
+`coldplatectl highflow --serial NUMBER status` prints the report it checks
+against the USB serial number and running firmware.
+Without `--serial`, a single meter can be read even if it lacks a USB serial number.
+
 Coldplate accepts ≥117 bytes through alarms. Missing readings use `0x7FFF`.
 aqdctl compared eleven consecutive reports with the kernel’s
 `aquacomputer_d5next` driver. Temperatures use signed 0.01 °C,
