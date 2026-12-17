@@ -47,6 +47,7 @@ writes. Flatpak can miss host programs.
 | Symptom | Check |
 |---|---|
 | Settings change by themselves | Check the event log for other writers. The service checks OCTO settings every 5 s and compares unexpected saved changes with the profile. |
+| OCTO or QUADRO flow meter | Under **Sensors**, check the meter, coolant and fittings. A matching pulse rate cannot identify the meter. QUADRO presets use unverified OCTO rates. For coolant temperature, connect the high flow 2 temperature lead to a separate temperature input. The high flow LT measures flow only. |
 | aquaero aquabus pumps | Under **Sensors** → **Aquabus Pumps**, check speed, voltage and current by slot. Zero is a reading. Missing values can leave gaps in a log. The slot number identifies a connection on the aquaero. A pump connected by USB has separate readings. |
 | aquaero raw outputs | **Outputs** → **Raw Output Readings** and `coldplatectl aquaero status --serial NUMBER` show three LED channels, the relay and two power outputs. The numbers follow the USB report. Physical order, units and relay polarity are unconfirmed. These readings cannot feed software sensors or OCTO overrides directly. |
 | aquastream ULTIMATE fan readings | **Sensors** → **USB Readings** and `coldplatectl aquastream-ultimate status` show raw torque and output. Their units are unknown. Check fan speed to see if the fan is turning. The two raw numbers cannot directly feed software sensors or OCTO overrides. |

@@ -332,6 +332,11 @@ export component SensorsPage inherits Rectangle {
                         }
                     }
                 }
+                if root.sensor.kind == 1: Label {
+                    wrap: word-wrap;
+                    color: Theme.text-dim;
+                    text: @tr("The pulse rate cannot identify the meter. Connect the high flow 2 temperature lead to a separate temperature input. The high flow LT measures flow only.");
+                }
                 if root.sensor.kind == 2: HorizontalLayout {
                     alignment: start;
                     height: 25px;

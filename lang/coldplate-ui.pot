@@ -14836,6 +14836,11 @@ msgstr ""
 msgid "The port has to be between {0} and {1}."
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+#: crates/coldplate-ui/ui/sensors-page.slint
+msgid "The pulse rate cannot identify the meter. Connect the high flow 2 temperature lead to a separate temperature input. The high flow LT measures flow only."
+msgstr ""
+
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "The pump can slow down or stop, and the coolant flow with it. Check cooling and the pump speed after saving."
 msgstr ""

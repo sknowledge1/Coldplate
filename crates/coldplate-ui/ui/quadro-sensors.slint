@@ -246,6 +246,10 @@ export component Calibration inherits VerticalLayout {
             color: Theme.text-dim;
             text: @tr("The named presets use OCTO rates, unverified on QUADRO. Check the fitting’s inner diameter and pulses per litre or enter a custom rate.");
         }
+        Label {
+            color: Theme.text-dim;
+            text: @tr("The pulse rate cannot identify the meter. Connect the high flow 2 temperature lead to a separate temperature input. The high flow LT measures flow only.");
+        }
         if root.setup.correction < -1000 || root.setup.correction > 1000: Label {
             color: Theme.warning;
             text: @tr("The stored correction is outside ±10 %. Enter a value within this range to change it.");
