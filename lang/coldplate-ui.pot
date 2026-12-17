@@ -7561,16 +7561,6 @@ msgstr ""
 msgid "Live output"
 msgstr ""
 
-#. {0} is an aquaero with its short code; {1} and {2} are its first and last fan numbers, such as 5 and 8
-#: crates/coldplate-ui/src/controller/quadro/aquabus.rs
-msgid "Live readings link this QUADRO to {0} on aquabus: its fans 1–4 read the same as the aquaero's fans {1}–{2}. The aquaero controls these outputs."
-msgstr ""
-
-#. {0} is an aquaero with its short code; {1} and {2} are its first and last fan numbers, such as 5 and 8; aquabus is the name of a connection between devices
-#: crates/coldplate-ui/src/controller/quadro/aquabus.rs
-msgid "Live readings show fans {1}–{2} of {0} reading the same as this QUADRO's fans 1–4. A QUADRO connected to an aquaero by aquabus stores what is written, but does not act on it."
-msgstr ""
-
 #: crates/coldplate-ui/src/controller/settings/other_readings.rs
 msgid "Live readings · {0} · {1} · {2} · {3} · {4}"
 msgstr ""
@@ -7930,6 +7920,12 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Marker width"
+msgstr ""
+
+#. shown under an aquaero fan whose readings match a QUADRO fan; {0} is the QUADRO with its short code, {1} that QUADRO's fan
+#: crates/coldplate-ui/src/controller/quadro/aquabus.rs
+msgctxt "fan readings"
+msgid "Matches {0} · {1}"
 msgstr ""
 
 #. a screen reader's name for the button at the top right that maximises the window, or gives it back its size
@@ -11012,6 +11008,16 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
 msgid "Readings exported"
+msgstr ""
+
+#. {0} is an aquaero with its short code; {1} and {2} are its first and last fan numbers, such as 5 and 8
+#: crates/coldplate-ui/src/controller/quadro/aquabus.rs
+msgid "Readings for fans 1–4 on this QUADRO match those for fans {1}–{2} on {0}. Check the wiring. If aquabus connects the two devices, the aquaero controls these fans."
+msgstr ""
+
+#. {0} is an aquaero with its short code; {1} and {2} are its first and last fan numbers, such as 5 and 8; aquabus is the name of a connection between devices
+#: crates/coldplate-ui/src/controller/quadro/aquabus.rs
+msgid "Readings for fans 1–4 on this QUADRO match those for fans {1}–{2} on {0}. If aquabus connects the two devices, the QUADRO stores these settings but does not apply them."
 msgstr ""
 
 #: collect_devices/source/gui.rs
@@ -19786,12 +19792,6 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/highflow/names.rs
 #: crates/coldplate-ui/src/controller/highflow/standby.rs
 #: crates/coldplate-ui/ui/d5next-pump.slint
-msgid "{0} · {1}"
-msgstr ""
-
-#. shown under an aquaero fan whose readings match a QUADRO fan; {0} is the QUADRO with its short code, {1} that QUADRO's fan
-#: crates/coldplate-ui/src/controller/quadro/aquabus.rs
-msgctxt "aquabus link"
 msgid "{0} · {1}"
 msgstr ""
 
