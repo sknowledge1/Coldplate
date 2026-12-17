@@ -97,7 +97,7 @@ pub enum Command {
         apply: bool,
         #[arg(
             long,
-            help = "Do not make the device keep the change across a power loss"
+            help = "Write and read back the settings without sending the save command"
         )]
         no_save: bool,
         #[arg(
