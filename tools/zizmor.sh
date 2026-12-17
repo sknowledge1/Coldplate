@@ -7,7 +7,7 @@ usage() {
     cat <<EOF
 usage: tools/zizmor.sh [arguments for zizmor...]
 
-Lints the GitHub workflows with zizmor $version, as the Workflows check does.
+Lints the GitHub workflows with zizmor $version.
 Run it as tools/dev tools/zizmor.sh. It uses pipx if there is one, otherwise
 a virtual environment in ~/.cache. With GH_TOKEN set, zizmor also asks GitHub
 about the pinned actions.
@@ -19,6 +19,14 @@ case "${1:-}" in
 esac
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+source_file=$(find .github -type f \( \
+    -name action.yml -o -name action.yaml -o -name dependabot.yml -o -name dependabot.yaml \
+    -o -path '.github/workflows/*.yml' -o -path '.github/workflows/*.yaml' \
+    \) -print -quit)
+if [[ -z "$source_file" ]]; then
+    echo "No workflow files to check."
+    exit 0
+fi
 if command -v pipx >/dev/null; then
     exec pipx run --spec "zizmor==$version" zizmor "$@" .github
 fi

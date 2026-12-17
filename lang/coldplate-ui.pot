@@ -7471,7 +7471,7 @@ msgid "Lighting saved and read back."
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next-lighting.slint
-msgid "Lighting shares a settings report with the pump and fan. Stop other programs that change this pump. Check cooling after saving."
+msgid "Lighting shares a settings report with the pump and fan. Saving lighting may also save an earlier unconfirmed pump change. Check the pump settings first. Stop other programs that change this pump. Check cooling after saving."
 msgstr ""
 
 #: crates/coldplate-ui/ui/workflow-alarms.slint

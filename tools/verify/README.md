@@ -12,7 +12,7 @@ The main checkout needs an `internal_use` directory for shared results.
 The database and locks live in `internal_use/tests/verification`.
 Failed or interrupted attempts invalidate a pass for those inputs.
 Use `--fresh` after changes outside the recorded inputs.
-CI and `--full` run fresh checks.
+Use `--full` to run fresh checks.
 
 ## Fuzz parsers
 
