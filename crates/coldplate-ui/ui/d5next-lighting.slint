@@ -106,7 +106,7 @@ export component PumpLighting inherits VerticalLayout {
             color: Theme.warning;
         }
         if root.setup.review && !App.demo: Note {
-            text: @tr("Lighting shares a settings report with the pump and fan. Stop other programs that change this pump. Check cooling after saving.");
+            text: @tr("Lighting shares a settings report with the pump and fan. Saving lighting may also save an earlier unconfirmed pump change. Check the pump settings first. Stop other programs that change this pump. Check cooling after saving.");
             color: Theme.warning;
         }
         if root.editing: OutputActions {
