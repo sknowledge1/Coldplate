@@ -52,7 +52,7 @@ is the newest. 0.6.1 comes from `maintenance/0.6`, a branch from `v0.6.0`.
 | Check | Requirement |
 |---|---|
 | [AppImage](../tools/build-appimage.sh) | Keep the glibc ceiling at 2.35 for Ubuntu 22.04 compatibility. Pin the image, archive snapshot, downloads and toolchain. Use a separate target directory. Leave `all-renderers` for benchmarks. |
-| Reproduction | Use the commit time or `SOURCE_DATE_EPOCH`. Reproduce rebuilds the published tag and compares the AppImage against the release's checksums. |
+| Reproduction | Use the commit time or `SOURCE_DATE_EPOCH`. Rebuild the tag locally in a clean environment. Compare the AppImage SHA256 with the published checksum. |
 | Contents | Fallback libraries load only if missing. The [CycloneDX inventory](../tools/appimage-sbom.py) covers all three binaries and bundled Ubuntu libraries. |
 | [Flatpak](../tools/build-flatpak.sh) | Generate crate sources from `Cargo.lock` for the offline build. |
 | [Smoke test](../tools/smoke-test-package.sh) | Both builds need a desktop. Check all three versions and render `--demo` with fresh and older settings. |
