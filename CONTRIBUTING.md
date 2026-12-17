@@ -61,7 +61,7 @@ with the collector.
 
 | A crate Coldplate builds on | What holds |
 |---|---|
-| The check | `tools/dev cargo deny check advisories bans licenses sources` reads `deny.toml`. CI's Dependencies job runs the same. |
+| The check | `tools/dev cargo deny check advisories bans licenses sources` reads `deny.toml`. CI's Dependencies step runs the same. |
 | Its licence | Every licence `deny.toml` allows can be combined with [Coldplate's own](#licence). |
 | `about.toml` | The licences cargo-about may pick, for `tools/third-party-notices.sh`, where a crate offers a choice. Keep the list in step with `deny.toml`. Its `clarify` blocks name the one `LICENSE` of aws-lc-rs and aws-lc-sys by checksum. The script stops when one is stale. |
 | The order in `about.toml` | Of the licences a crate offers, cargo-about takes the first listed. So MPL-2.0, the LGPL versions and GPL-2.0-or-later stay last. |
@@ -200,12 +200,12 @@ Ship working features. What a person would not do is not taken care of.
 
 | Workflow or job | What it does |
 |---|---|
-| CI | Checks pushes to `main` and pull requests. Its Changes job asks `tools/check-changed.py --jobs` which jobs the change can affect. The others are skipped. |
-| What Changes compares | A pull request with its base. A push to `main` with the commit of the last run on `main` that passed. So nothing a failed or cancelled run left unchecked is skipped. |
-| When every job runs | A job runs unless Changes says "false". So a run on `main` started again, or a Changes without an answer, runs them all. |
-| Workflows | Runs `tools/zizmor.sh`. On a push to `main` it runs even when no workflow changed: zizmor also asks GitHub about the pinned actions. |
-| Check | Passes when every other job passed or was skipped. It is the one check the ruleset for `main` requires. |
-| Minimum Rust | Runs `cargo check` with the `rust-version` in `Cargo.toml`. The other jobs use `rust-toolchain.toml`. |
+| CI | Checks pushes to `main` and pull requests. One runner checks out the code and runs the selected steps in order. |
+| Selection | `tools/check-changed.py --jobs` compares a pull request with its base. A push uses the last passing commit on `main` so that a failed or cancelled run leaves no gap. |
+| When every step runs | Only an explicit "false" skips a group. Rerunning a push to `main` or failing to find a base selects everything. |
+| Workflows | Runs `tools/zizmor.sh`. On a push to `main` it runs even when no workflow changed. It also asks GitHub about the pinned actions. |
+| Check | The required job on `main`. Open it to see each step. A failure still lets other checks run and fails the job. |
+| Minimum Rust | Runs `cargo check` with the `rust-version` in `Cargo.toml`. The other Rust steps use `rust-toolchain.toml`. |
 | The build cache | Only pushes to `main` save it. Pull requests restore main's and never evict it. |
 | Advisories | Looks for new advisories against the locked crates every week, also when nothing was pushed. It can be run by hand from the Actions tab. |
 | CodeQL | Looks for security problems once a day, in the workflows, Python and Rust. Pull requests and pushes do not wait for it. It can also be started by hand. It stands in for GitHub's default setup, which must stay off in the settings. |
