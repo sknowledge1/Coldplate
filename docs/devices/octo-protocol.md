@@ -602,8 +602,17 @@ screen areas stay local.
 Only pulses per litre encode meter, coolant and fittings. All 16 choices
 changed just `0x06..0x07` besides CRC, with save 3.83 s later.
 Digmesa has no fittings choice. The Windows software reapplied its stored choice even
-on correction edits (169 became 167). Coldplate preserves the pulse rate
-on such edits.
+on correction edits (169 became 167). Coldplate keeps the pulse rate.
+
+Sensors accepts corrections from −10% to +10%. With simulated OCTOs,
+the service also kept −10.01% and +10.01% through CLI edits, backup
+restores, profile switches and restarts. The hardware limits and the
+effect on a fan using flow remain unverified.
+
+For a low flow alarm, Coldplate estimates flow using both the ratio of
+new to old correction factors and its inverse. It checks the lower result.
+At 100 l/h with unchanged pulses per litre, changing from zero to −10.01%
+gives 89.9 l/h for this check. Changing to +10.01% gives 90.9 l/h.
 
 | Meter | Water >7 mm | Water ≤7 mm | DP Ultra >7 mm | DP Ultra ≤7 mm |
 |---|---|---|---|---|
