@@ -234,7 +234,9 @@ versions take no reservation.
   A failed copy blocks requested writes, including a device profile
   chosen in the window. Automatic writes and
   global profiles, from the window, tray, hotkeys or `coldplatectl profile`,
-  go ahead and log it. Nothing writes a names copy back yet.
+  go ahead and log it. The window previews this OCTO's names copies and
+  its baseline for the current firmware. It sends changed names, except
+  the second flow name, as one reviewed rename through the service.
 - [Save](../crates/coldplate-engine/src/session/saves.rs) 3.8 seconds after
   the last settings edit, sooner on sleep or stop. Wait while a restart or
   other settings are still being confirmed. Read both reports first.

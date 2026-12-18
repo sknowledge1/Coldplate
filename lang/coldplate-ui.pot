@@ -1845,6 +1845,7 @@ msgstr ""
 #: crates/coldplate-ui/ui/aquastream-xt.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
+#: crates/coldplate-ui/ui/system-page.slint
 #: crates/coldplate-ui/ui/workflow-actions.slint
 #: crates/coldplate-ui/ui/workflow-backups.slint
 #: crates/coldplate-ui/ui/workflow-profiles.slint
@@ -1975,6 +1976,11 @@ msgstr ""
 #. {0} is a file, {1} what the system said went wrong
 #: crates/coldplate-ui/src/update.rs
 msgid "Cannot replace {0}: {1}"
+msgstr ""
+
+#. {0} is a channel and {1} explains why its name cannot be written
+#: crates/coldplate-ui/src/controller/name_copies.rs
+msgid "Cannot restore {0}. {1}"
 msgstr ""
 
 #. {0} is what the system said went wrong
@@ -2190,6 +2196,7 @@ msgid "Channel Currents"
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/system-page.slint
 msgid "Channel Names"
 msgstr ""
 
@@ -5505,6 +5512,7 @@ msgstr ""
 #: crates/coldplate-engine/src/session/overrides.rs
 #: crates/coldplate-ui/src/controller/aquaero.rs
 #: crates/coldplate-ui/src/controller/aquaero/moves.rs
+#: crates/coldplate-ui/src/controller/name_copies.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/quadro/aquabus.rs
 #: crates/coldplate-ui/src/controller/quadro/names.rs
@@ -5822,6 +5830,7 @@ msgstr ""
 #: crates/coldplate-proto/src/d5next.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
+#: crates/coldplate-ui/src/controller/name_copies.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/controller/settings/other_readings.rs
@@ -7228,6 +7237,7 @@ msgid "LED channel {0}: {1}"
 msgstr ""
 
 #. what an LED controller is called while it has no name
+#: crates/coldplate-ui/src/controller/name_copies.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro/names.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -8341,6 +8351,10 @@ msgstr ""
 msgid "Names read back. Save sent. Check the labels on the meter."
 msgstr ""
 
+#: crates/coldplate-ui/ui/system-page.slint
+msgid "Names verified and save sent."
+msgstr ""
+
 #. a screen reader's name for the strip at the left edge that shows or hides the navigation
 #: crates/coldplate-ui/ui/app.slint
 msgid "Navigation"
@@ -8455,6 +8469,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/update.rs
 msgid "New versions of Coldplate come through the software centre it was installed from, together with your other applications."
+msgstr ""
+
+#: crates/coldplate-ui/ui/system-page.slint
+msgid "Newer"
 msgstr ""
 
 #. a screen reader's name for the button ">" that shows the next curve point
@@ -8719,6 +8737,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "No point output can change while keeping the curve rising and each edited output above zero."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/name_copies.rs
+msgid "No readable names copies for this OCTO. Check access to Coldplate's data folder on Service."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero/moves.rs
@@ -9192,6 +9214,10 @@ msgstr ""
 msgid "Offsets change the temperature readings. Conductivity sets the two ends of the water quality scale."
 msgstr ""
 
+#: crates/coldplate-ui/ui/system-page.slint
+msgid "Older"
+msgstr ""
+
 #. the label of the days of the week a condition holds on: "On: Mon Tue Wed"
 #: crates/coldplate-ui/src/controller/aquaero.rs
 #: crates/coldplate-ui/src/controller/highflow.rs
@@ -9512,6 +9538,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/controller-output.slint
 msgid "Original Settings"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/name_copies.rs
+msgid "Original names for this firmware"
 msgstr ""
 
 #. the last choice of flow sensors: one whose pulses per litre are typed in
@@ -11447,6 +11477,10 @@ msgstr ""
 msgid "Restore Coldplate JSON for the same device, firmware and profile. Compare Windows XML for this device and firmware in read-only mode."
 msgstr ""
 
+#: crates/coldplate-ui/ui/system-page.slint
+msgid "Restore Names and Save"
+msgstr ""
+
 #: crates/coldplate-ui/ui/workflow-actions.slint
 msgid "Restore Previous"
 msgstr ""
@@ -11552,12 +11586,20 @@ msgstr ""
 msgid "Review Pump Changes"
 msgstr ""
 
+#: crates/coldplate-ui/ui/system-page.slint
+msgid "Review Saved Names…"
+msgstr ""
+
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Review Shared Move…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquastream-xt.slint
 msgid "Review Undo ({})"
+msgstr ""
+
+#: crates/coldplate-ui/ui/system-page.slint
+msgid "Review a copy from this OCTO. Settings and the second flow name stay as they are."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
@@ -11917,6 +11959,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Saving the pump settings and reading them back…"
+msgstr ""
+
+#: crates/coldplate-ui/ui/system-page.slint
+msgid "Saving…"
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph/kind.rs
@@ -12621,6 +12667,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/aquaero.rs
 #: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
+#: crates/coldplate-ui/src/controller/name_copies.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Software sensor {0}"
@@ -13372,6 +13419,10 @@ msgstr ""
 msgid "Temperature input {}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/name_copies.rs
+msgid "Temperature sensor {0}"
+msgstr ""
+
 #. {0} is the number of a temperature sensor
 #: crates/coldplate-proto/src/octo/alarm.rs
 msgid "Temperature sensor {0} reads nothing, so its alarm would be raised at once."
@@ -13749,6 +13800,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/alarms.rs
 msgid "The OCTO or its readings have changed. Check the settings and try again."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/name_copies.rs
+msgid "The OCTO or its settings changed. Review the names again."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
@@ -15784,6 +15839,10 @@ msgstr ""
 msgid "These four USB readings still need a hardware check. The gauge uses the corrected pressure from the device."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/name_copies.rs
+msgid "These names already match the OCTO."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "These parts are switched off to find what keeps the service from running:"
 msgstr ""
@@ -16968,6 +17027,10 @@ msgstr ""
 msgid "Update Downloaded"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/name_copies.rs
+msgid "Update and restart the Coldplate service before restoring names."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/alarms.rs
 #: crates/coldplatectl/src/octo.rs
 msgid "Update and restart the Coldplate service so it can check this pump or alarm change."
@@ -17590,6 +17653,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "Wait for the OCTO to settle and check its alarms and settings."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/name_copies.rs
+msgid "Wait for the OCTO's settings and names before choosing a copy."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/backup.rs

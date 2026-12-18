@@ -145,6 +145,16 @@ export global Octo {
     callback confirm-import(risks-shown: bool);
     in property <bool> save-held;
     callback retry-save();
+    callback browse-names(step: int);
+    callback close-names();
+    callback restore-names();
+    in property <string> name-copy;
+    in property <string> names-preview;
+    in property <bool> names-changed;
+    in property <bool> has-older-names;
+    in property <bool> has-newer-names;
+    in property <bool> saving-names;
+    in property <bool> names-restored;
     callback cancel-import();
     in property <string> alarm-question;
     in property <int> alarm-question-kind;

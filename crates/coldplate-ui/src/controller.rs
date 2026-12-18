@@ -14,6 +14,7 @@ mod home_assistant;
 mod keys;
 mod language;
 mod leakshield;
+mod name_copies;
 mod octo_memory;
 mod overrides;
 mod pages;
@@ -112,6 +113,7 @@ enum Awaiting {
     OctoBinding(u64),
     OctoChoice,
     Import,
+    NameCopy,
     Settings,
     Override(usize),
     Name,
@@ -193,6 +195,7 @@ pub struct Controller {
     changed_notice: Option<ChangedNotice>,
     alarm_recovery: Option<AlarmRecovery>,
     state_recovery: Option<coldplate_ipc::state::Recovery>,
+    name_copies: Option<name_copies::Copies>,
     import_offer: Option<coldplate_proto::octo::Backup>,
     import_alarms: Vec<coldplate_ipc::octo::Alarm>,
     can_import: bool,
@@ -379,6 +382,7 @@ impl Controller {
             changed_notice: None,
             alarm_recovery: None,
             state_recovery: None,
+            name_copies: None,
             import_offer: None,
             import_alarms: Vec::new(),
             can_import: false,
@@ -544,6 +548,10 @@ impl Controller {
             .profile_request(profile, false));
         connect!(c, octo, on_confirm_import, |this, risks_shown| this
             .confirm_import(risks_shown));
+        connect!(c, octo, on_browse_names, |this, step| this
+            .browse_names(step));
+        connect!(c, octo, on_close_names, |this| this.close_names());
+        connect!(c, octo, on_restore_names, |this| this.restore_octo_names());
         connect!(c, octo, on_retry_save, |this| this.retry_save());
         connect!(c, octo, on_confirm_alarm_change, |this| this
             .confirm_alarm_change());
@@ -1199,6 +1207,12 @@ impl Controller {
     }
 
     fn forget_device(&mut self) {
+        self.close_names();
+        if let Some(window) = self.window.upgrade() {
+            let octo = window.global::<Octo>();
+            octo.set_saving_names(false);
+            octo.set_names_restored(false);
+        }
         self.octo_view = self.octo_view.wrapping_add(1);
         self.pending.clear();
         self.settings_in_flight = 0;
@@ -1210,6 +1224,7 @@ impl Controller {
                     | Awaiting::Override(_)
                     | Awaiting::Name
                     | Awaiting::Import
+                    | Awaiting::NameCopy
                     | Awaiting::Lighting
                     | Awaiting::OctoQuestion
                     | Awaiting::PutBack(..)
@@ -1372,6 +1387,9 @@ impl Controller {
                     ));
                     return;
                 };
+                if self.confirmed.as_ref() != Some(&settings) {
+                    self.close_names();
+                }
                 self.confirmed = Some(settings);
                 if self.settings_in_flight == 0 && self.pending.is_empty() {
                     self.shown.clone_from(&self.confirmed);
@@ -1387,6 +1405,12 @@ impl Controller {
                     ));
                     return;
                 };
+                if self.names_confirmed.as_ref() != Some(&names) {
+                    if let Some(window) = self.window.upgrade() {
+                        window.global::<Octo>().set_names_restored(false);
+                    }
+                    self.close_names();
+                }
                 self.names_confirmed = Some(names);
                 if self.names_in_flight == 0 {
                     self.names.clone_from(&self.names_confirmed);
@@ -1400,6 +1424,7 @@ impl Controller {
                     window.global::<Octo>().set_save_held(held);
                 }
                 if held {
+                    self.close_names();
                     self.cancel_import();
                 }
             }
@@ -1952,6 +1977,13 @@ impl Controller {
             Some(Awaiting::Quadro(query)) => {
                 if let Some(message) = failure {
                     self.quadro_failed(query, message);
+                }
+            }
+            Some(Awaiting::NameCopy) => {
+                if let Some(window) = self.window.upgrade() {
+                    let octo = window.global::<Octo>();
+                    octo.set_saving_names(false);
+                    octo.set_names_restored(failure.is_none());
                 }
             }
             Some(Awaiting::Import) => {
