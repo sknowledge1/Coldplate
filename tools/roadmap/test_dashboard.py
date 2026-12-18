@@ -59,11 +59,28 @@ class Dashboard(unittest.TestCase):
         self.tasks["task-2"]["blockers"] = ["device"]
         for slots in (0, 1):
             self.queue["capacity"] = slots
-            rows = dashboard.forecast(self.tasks, self.queue, entries, self.state)
-            self.assertEqual([key for key, ready in rows if ready],
-                             ["task-9", "task-3"] if slots else ["task-3", "task-4"])
-            self.assertNotIn("task-2", [k for k, ready in rows])
-        self.assertEqual(dashboard.forecast(self.tasks, self.queue, {}, self.state), [])
+            plan = dashboard.forecast(self.tasks, self.queue, entries, self.state)
+            self.assertEqual(plan.available, ["task-9", "task-3"] if slots else ["task-3", "task-4"])
+            self.assertNotIn("task-2", plan.preview())
+        self.assertEqual(dashboard.forecast(self.tasks, self.queue, {}, self.state).eligible, [])
+
+    def test_build_capacity_and_campaign_holds(self):
+        self.tasks = work.index([sample("restore", resource="build")])
+        self.queue = work.schedule(self.tasks, {}, 0)
+        html = self.render()
+        self.assertIn("Later", html)
+        for report_text in (html, (self.folder / "daily/2026-01-07.md").read_text()):
+            self.assertIn("Eligible for assignment · 1", report_text)
+            self.assertIn("Fits available slots and paths · 0", report_text)
+            self.assertIn("Waiting for capacity or shared files.", report_text)
+        self.queue["capacity"] = 1
+        self.assertIn("Fits available slots and paths · 1", self.render())
+        self.state["status"] = "paused"
+        self.assertNotIn("restore", self.render())
+        self.state["status"] = "running"
+        (self.folder / "STOP").touch()
+        self.assertNotIn("restore", self.render())
+        self.assertNotIn("restore", (self.folder / "daily/2026-01-07.md").read_text())
 
     def test_now_waiting_expiry_stop_and_hostile_input(self):
         self.state["jobs"]["task-1"] = dict(phase="assigned", resource="desk", activity="<img src=x>")

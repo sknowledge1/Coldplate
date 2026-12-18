@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import json
+from dataclasses import dataclass
 from datetime import datetime
 from html import escape
 from pathlib import Path
@@ -51,12 +52,30 @@ def recent(state):
                   reverse=True)[:5]
 
 
+@dataclass
+class Forecast:
+    eligible: list[str] | None
+    available: list[str] | None
+    message: str = ""
+
+    def preview(self):
+        if not self.eligible or self.available is None:
+            return []
+        return list(dict.fromkeys(self.available + self.eligible))[:3]
+
+
 def forecast(tasks, queue, scope, state):
-    if not scope or not queue.get("ready"):
-        return []
-    ordered = ranked(tasks, queue, scope, state)
-    available = select(tasks, queue, scope, state, queue.get("capacity", 0))
-    return [(key, key in available) for key in dict.fromkeys(available + ordered)][:3]
+    if scope is None or "ready" not in queue or "claims" not in queue or tasks is None:
+        return Forecast(None, None, "Assignment snapshot unavailable.")
+    eligible = ranked(tasks, queue, scope, state)
+    if state["status"] != "running":
+        return Forecast(eligible, None, f"Campaign {state['status']}. No new work can start.")
+    if not eligible:
+        return Forecast([], [], "No eligible task in the current mode.")
+    if queue.get("capacity") is None:
+        return Forecast(eligible, None, "Build capacity unknown.")
+    available = select(tasks, queue, scope, state, queue["capacity"])
+    return Forecast(eligible, available, "" if available else "Waiting for capacity or shared files.")
 
 
 def label(job, task):
@@ -113,17 +132,19 @@ def current(state, tasks, now, overnight):
     return "".join(result)
 
 
-def upcoming(tasks, queue, scope, state, handoff, waiting):
+def upcoming(tasks, plan, scope, handoff, waiting):
     items = []
     if waiting:
         items.append(("Overnight verification", "Check device workflows and both themes in isolation.", "Queued"))
     if handoff.get("status") == "waiting":
         items.append((handoff["title"], handoff["benefit"], "Priority after " + handoff["after"]))
-    for key, available in forecast(tasks, queue, scope, state):
-        badge = "Priority" if scope[key].get("first") is True else "Ready" if available else "Later"
+    for key in plan.preview():
+        badge = "Fits" if key in plan.available else "Later"
+        if scope[key].get("first") is True:
+            badge = "Priority · " + badge
         items.append((*describe(tasks[key]), badge))
     if not items:
-        return "<p>No eligible task in the current mode. Check the dependencies below.</p>"
+        return f"<li>{escape(plan.message)}</li>"
     return "".join(f'<li><span class="rank">{index:02d}</span><div><div class="meta">{escape(tag)}</div>'
                    f'<h3>{escape(title)}</h3><p>{escape(benefit)}</p></div></li>'
                    for index, (title, benefit, tag) in enumerate(items[:3], 1))
@@ -141,12 +162,11 @@ def completions(tasks, state, now):
     return "".join(result) or "<li>Verified results will appear here.</li>"
 
 
-def overview(folder, tasks, queue, state, now, mode):
+def overview(folder, tasks, plan, scope, state, now, mode):
     def data(name):
         path = folder / name
         return json.loads(path.read_text()) if path.exists() else {}
 
-    scope = data("scope.json")
     day = now.date().isoformat()
     overnight = data(f"nightly/{day}.json")
     request = data("nightly/request.json")
@@ -163,6 +183,6 @@ def overview(folder, tasks, queue, state, now, mode):
     <div class="{layout}"><section class="now"{live}><h2>Working now</h2>
     <div class="current">{current(state, tasks, now, overnight)}</div>
     <div class="stale">Activity check overdue. Waiting for a fresh update.</div></section>
-    <section class="next"><h2>Up next</h2><ol>{upcoming(tasks, queue, scope, state, data("handoff.json"), waiting)}</ol>
+    <section class="next"><h2>Up next</h2><ol>{upcoming(tasks, plan, scope, data("handoff.json"), waiting)}</ol>
     </section></div>
     <section class="completed"><h2>Last five completed tasks</h2><ul>{completions(tasks, state, now)}</ul></section>"""

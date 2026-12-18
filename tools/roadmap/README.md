@@ -86,6 +86,10 @@ Use `report` to rebuild them. Open `index.html` in a browser. It reloads
 every 30 seconds unless you are reading the details or selecting text.
 It shows the latest step, five recent completions and the likely next
 assignments. Research and merges are separate outcomes.
+
+The queue separates raw graph rows, eligible tasks and those that fit
+recorded capacity and file reservations. Dispatch rechecks live limits.
+
 Preview the overnight plan with `python3 -B "$main/tools/roadmap/nightly.py"`.
 Use `--run` once per UTC day. If development is active this queues the
 run. When `check` or `status` reports `nightly`, checkpoint and end the
