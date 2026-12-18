@@ -5,3 +5,19 @@
 | Device | Before applying a change |
 |---|---|
 | [aquastream XT](../aquastream-xt-protocol.md) | **Fan → Manual Fan Power** changes one byte while the saved fan mode is manual. Coldplate does not switch the mode. Check what the fan output drives: it can run slower. **Review Undo** writes back the settings kept before the last change while the pump still holds that change, also after a restart. **Review Original** goes back to the power before Coldplate first wrote, while only the fan power differs. If the saved power changes after review, read the settings again and review the new value. Standard editions may have no fan output. |
+
+## Keep a manual fan power
+
+On **Fan**, choose **Save Fan Power to File** before trying other speeds.
+It keeps the power last read from the pump. To keep a new value, first
+choose **Review Change** and **Save to Pump**. Coldplate refuses a power
+it cannot restore exactly in whole percent steps. Keep the JSON file
+private. It includes the pump’s serial number.
+
+Choose **Preview Fan Power From File** on the same pump. Coldplate reads
+the settings again. The firmware, report length, fan mode and hold
+minimum bit must match. Demo files work only in the demo.
+
+Check the pump and both power values. Choose **Cancel** to leave the
+pump alone or **Save to Pump** to change just the power. If the change
+is unconfirmed, choose **Read Again** and check the fan.
