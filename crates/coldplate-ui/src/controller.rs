@@ -113,6 +113,7 @@ enum Awaiting {
     OctoChoice,
     Import,
     Settings,
+    Override(usize),
     Name,
     Play,
     Query(u32),
@@ -1203,6 +1204,7 @@ impl Controller {
             if matches!(
                 awaiting,
                 Awaiting::Settings
+                    | Awaiting::Override(_)
                     | Awaiting::Name
                     | Awaiting::Import
                     | Awaiting::Lighting
@@ -1966,6 +1968,18 @@ impl Controller {
                     self.refresh_import_offer();
                 }
             }
+            Some(Awaiting::Override(fan)) => {
+                if failure.is_some()
+                    && let Some(previous) = self.overrides.get_mut(fan)
+                {
+                    *previous = self
+                        .confirmed_overrides
+                        .get(fan)
+                        .cloned()
+                        .unwrap_or_default();
+                    self.refresh_override_settings();
+                }
+            }
             Some(Awaiting::Name) => {
                 self.names_in_flight = self.names_in_flight.saturating_sub(1);
                 if self.names_in_flight == 0 {
@@ -2530,6 +2544,7 @@ impl Controller {
         };
         let octo = window.global::<Octo>();
         self.refresh_device_problem();
+        self.refresh_poweradjust_warning();
 
         let folder = self
             .device
@@ -2710,7 +2725,12 @@ impl Controller {
                 number: sensor.number() as i32,
                 name: names.get(slot).into(),
                 value: value.into(),
-                host_id: host.map_or_else(SharedString::new, |host| host.id.as_str().into()),
+                host_id: self
+                    .host_sources
+                    .get(sensor.index())
+                    .and_then(Option::as_deref)
+                    .unwrap_or_default()
+                    .into(),
                 host_name: host.map_or_else(SharedString::new, |host| host.name.as_str().into()),
                 scale: thousandths(scaling.scale),
                 shift: thousandths(scaling.offset),

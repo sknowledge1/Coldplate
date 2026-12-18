@@ -35,6 +35,7 @@ mod feeds;
 mod firmware;
 mod holds;
 mod overrides;
+mod poweradjust;
 mod recovery;
 mod requests;
 mod restarts;

@@ -457,6 +457,7 @@ impl Session {
     }
 
     pub(super) fn check_recovery_sources(&self, next: &Settings) -> Result<(), String> {
+        self.check_poweradjust(&self.config, Some(next), None)?;
         if !self.has_sources(&self.config) {
             return Ok(());
         }
@@ -479,6 +480,7 @@ impl Session {
         settings: Option<&Settings>,
         names: Option<&Names>,
     ) -> Result<(), String> {
+        self.check_poweradjust(config, settings, names)?;
         if !self.has_sources(config) {
             return Ok(());
         }
@@ -508,6 +510,7 @@ impl Session {
     }
 
     pub(super) fn check_change(&self, config: &mut Config) -> Result<(), String> {
+        self.check_poweradjust(config, None, None)?;
         let old = self.access_in(&self.config).cloned().unwrap_or_default();
         let mut access = self.access_in(config).cloned().unwrap_or_default();
         if config.play.profiles.profiles != self.config.play.profiles.profiles {
@@ -944,6 +947,8 @@ impl Session {
                     return Err(limit());
                 }
                 let next = self.plan_profile(&self.config, profile, &mut reached)?;
+                self.check_poweradjust(&self.config, next.as_ref(), None)
+                    .map_err(|message| ("not-allowed", message))?;
                 self.checked(&self.config, &mut reached, next.as_ref(), None)?;
                 let item = self.config.play.profiles.profiles[usize::from(profile) - 1].clone();
                 let mut events = Vec::new();

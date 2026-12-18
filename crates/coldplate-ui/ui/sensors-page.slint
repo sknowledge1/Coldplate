@@ -85,7 +85,8 @@ component HostPicker inherits SensorPicker {
     property <string> none: @tr("data source" => "None");
     label: @tr("Data source");
     compact: true;
-    name: root.sensor.host-name == "" ? root.none : root.sensor.host-name;
+    name: root.sensor.host-id == "" ? root.none
+        : root.sensor.host-name == "" ? @tr("Source unavailable") : root.sensor.host-name;
     count: Octo.host-sources.length + 1;
     name-at(index) => { return index == 0 ? root.none : Octo.host-sources[index - 1].name; }
     value-at(index) => { return index == 0 ? "" : Octo.host-sources[index - 1].value; }
@@ -349,7 +350,7 @@ export component SensorsPage inherits Rectangle {
                         sensor: root.sensor;
                     }
                 }
-                if root.sensor.kind == 2 && root.sensor.host-id != "": HorizontalLayout {
+                if root.sensor.kind == 2 && root.sensor.host-name != "": HorizontalLayout {
                     alignment: start;
                     height: 25px;
                     spacing: 10px;
@@ -375,7 +376,7 @@ export component SensorsPage inherits Rectangle {
                         }
                     }
                 }
-                if root.sensor.kind == 2 && root.sensor.host-id != "": HorizontalLayout {
+                if root.sensor.kind == 2 && root.sensor.host-name != "": HorizontalLayout {
                     alignment: start;
                     height: 25px;
                     spacing: 10px;
@@ -401,7 +402,7 @@ export component SensorsPage inherits Rectangle {
                         }
                     }
                 }
-                if root.sensor.kind == 2 && root.sensor.host-id != "": Label {
+                if root.sensor.kind == 2 && root.sensor.host-name != "": Label {
                     text: @tr("The device is sent the value times the multiplier, plus the offset. Temperatures and percentages keep two decimals; other values are sent as whole numbers.");
                     color: Theme.text-dim;
                     wrap: word-wrap;

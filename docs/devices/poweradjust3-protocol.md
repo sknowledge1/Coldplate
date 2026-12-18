@@ -43,4 +43,8 @@ require one matching interface, firmware ≥1000 and the
 
 The layout calls byte `0x0D` fan PWM. The Sensors page shows it as output, unverified.
 Its meaning, scale, settings layout and [output control](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/109) remain unknown.
+Before using this scale for new OCTO pump controls, compare the byte
+with three known output levels on hardware and record them in
+[TESTED.md](../../TESTED.md).
+
 Coldplate cannot distinguish Standard from Ultra or identify pumps by speed.
