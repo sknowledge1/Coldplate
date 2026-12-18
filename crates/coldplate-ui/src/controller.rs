@@ -878,6 +878,8 @@ impl Controller {
             .edit_leak_feed(&field, value));
         connect!(c, app, on_edit_quadro_feed, |this, field, value| this
             .edit_quadro_feed(&field, value));
+        connect!(c, app, on_remove_missing_feed, |this, row, session| this
+            .remove_missing_feed(row, session));
         connect!(c, app, on_apply_quadro_feed, |this| this
             .apply_quadro_feed());
         connect!(c, app, on_add_linux_page, |this, identity, prefix| {
@@ -1155,6 +1157,7 @@ impl Controller {
             window.global::<App>().set_can_read_xt(false);
             window.global::<App>().set_can_feed_leak(false);
             window.global::<App>().set_can_feed_quadro(false);
+            window.global::<App>().set_missing_feeds(Default::default());
             window.global::<App>().set_can_light_quadro(false);
             window.global::<App>().set_can_change_quadro_slot(false);
             window.global::<App>().set_can_edit_quadro_effects(false);
@@ -1294,6 +1297,8 @@ impl Controller {
             Event::Devices { devices } => {
                 self.seen = devices;
                 self.aquaero.devices_current = true;
+                self.quadro.devices_current = true;
+                self.refresh_missing_feeds();
                 let coded = self.resolve_device_overview();
                 self.overview_inventory_changed();
                 self.refresh_device_names();
@@ -2543,6 +2548,7 @@ impl Controller {
             return;
         };
         let octo = window.global::<Octo>();
+        self.refresh_missing_feeds();
         self.refresh_device_problem();
         self.refresh_poweradjust_warning();
 

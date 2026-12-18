@@ -73,6 +73,69 @@ fn selected(set: &Feeds, number: u8) -> Feed {
 }
 
 impl Controller {
+    pub(in crate::controller) fn refresh_missing_feeds(&mut self) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let app = window.global::<App>();
+        if !app.get_can_feed_quadro() || !self.quadro.devices_current {
+            return;
+        }
+        let missing: Vec<_> = self
+            .quadro
+            .feeds
+            .iter()
+            .filter(|set| {
+                !self.seen.iter().any(|device| {
+                    device.product == USB_PRODUCT_ID && device.serial == set.target.serial
+                })
+            })
+            .flat_map(|set| {
+                set.slots
+                    .iter()
+                    .map(|slot| (set.target.clone(), slot.clone()))
+            })
+            .collect();
+        let labels: Vec<SharedString> = missing
+            .iter()
+            .map(|(target, slot)| {
+                trf(
+                    "{0} · Software sensor {1} · {2}",
+                    &[
+                        &Source::quadro(&target.serial).name,
+                        &slot.sensor,
+                        &self.feed_name(&slot.source),
+                    ],
+                )
+                .into()
+            })
+            .collect();
+        if missing != self.quadro.missing
+            || !app.get_missing_feeds().iter().eq(labels.iter().cloned())
+        {
+            self.quadro.missing = missing;
+            app.set_missing_feed_session(app.get_missing_feed_session().wrapping_add(1));
+            app.set_missing_feeds(labels.as_slice().into());
+        }
+    }
+
+    pub(in crate::controller) fn remove_missing_feed(&mut self, row: i32, session: i32) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let app = window.global::<App>();
+        if !app.get_can_feed_quadro() || session != app.get_missing_feed_session() {
+            return;
+        }
+        let Some((target, slot)) = self.quadro.missing.get(row as usize) else {
+            return;
+        };
+        let set = self.quadro.saved(target);
+        if set.target == *target && set.slots.contains(slot) {
+            self.send(set.change(slot.sensor, None), Awaiting::Other);
+        }
+    }
+
     fn feed_name(&self, id: &str) -> String {
         if id.is_empty() {
             return tr("Off");

@@ -46,6 +46,8 @@ pub(super) struct Read {
     previous_names: HashMap<Target, Edit<Names>>,
     undo: HashMap<Target, Edit>,
     feeds: Vec<coldplate_ipc::quadro::Feeds>,
+    pub(super) devices_current: bool,
+    missing: Vec<(Target, coldplate_ipc::quadro::Feed)>,
     draft: Option<coldplate_ipc::quadro::Feed>,
     lights: lighting::Lights,
     aquabus: aquabus::Links,
@@ -54,6 +56,8 @@ pub(super) struct Read {
 impl Read {
     pub(super) fn disconnected(&mut self) -> Option<String> {
         self.feeds.clear();
+        self.devices_current = false;
+        self.missing.clear();
         self.chart_maxima.clear();
         if self.pending.is_empty() {
             return None;
