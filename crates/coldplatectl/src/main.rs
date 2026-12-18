@@ -732,14 +732,7 @@ fn writes(command: &Command) -> bool {
         | Command::Hotkey { .. } => true,
         Command::Input { input } => input.contains('='),
         Command::Screen { action } => action.is_some(),
-        Command::Quadro { command, .. } => matches!(
-            command,
-            quadro::Command::Set { .. }
-                | quadro::Command::Feed { apply: true, .. }
-                | quadro::Command::Curve { apply: true, .. }
-                | quadro::Command::Name { .. }
-                | quadro::Command::Restore { apply: true, .. }
-        ),
+        Command::Quadro { command, .. } => command.writes(),
         Command::Highflow { command, .. } => matches!(
             command,
             highflow::Command::Set { .. }
@@ -805,6 +798,7 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
     let writing = writes(command);
     let heard = match command {
         Command::Quadro { command, .. } => match command {
+            #[cfg(feature = "bench")]
             quadro::Command::Feed { .. } => return None,
             quadro::Command::Get { .. }
             | quadro::Command::Dump { .. }

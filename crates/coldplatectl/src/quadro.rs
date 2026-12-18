@@ -1,10 +1,10 @@
 mod backup;
+#[cfg(feature = "bench")]
 mod feed;
 mod service;
 pub(crate) mod write;
 
 use backup::{dump, restore};
-use feed::feed;
 use write::{curve, name, set};
 
 use std::error::Error;
@@ -33,6 +33,7 @@ const UNTESTED: &str = "Note: Coldplate has read a real QUADRO, but has not yet 
 
 #[derive(Subcommand)]
 pub enum Command {
+    #[cfg(feature = "bench")]
     #[command(
         about = "Show saved software sensors or preview soft1=ID from coldplatectl values, or soft1=off"
     )]
@@ -147,6 +148,18 @@ pub enum Command {
     },
 }
 
+impl Command {
+    pub(super) fn writes(&self) -> bool {
+        match self {
+            #[cfg(feature = "bench")]
+            Self::Feed { apply, .. } => *apply,
+            Self::Set { .. } | Self::Name { .. } => true,
+            Self::Curve { apply, .. } | Self::Restore { apply, .. } => *apply,
+            Self::Status | Self::Get { .. } | Self::Dump { .. } => false,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct RestoreFlags {
     apply: bool,
@@ -160,12 +173,13 @@ struct RestoreFlags {
 pub fn run(command: Command, serial: Option<&str>) -> CommandResult {
     match command {
         Command::Status => status(serial),
+        #[cfg(feature = "bench")]
         Command::Feed {
             assignment,
             scale,
             offset,
             apply,
-        } => feed(serial, assignment.as_deref(), scale, offset, apply),
+        } => feed::feed(serial, assignment.as_deref(), scale, offset, apply),
         Command::Get { filter } => get(serial, filter.as_deref()),
         Command::Curve {
             fan,
