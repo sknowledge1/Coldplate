@@ -77,6 +77,7 @@ export global Octo {
     in property <bool> flow-alarm;
     in property <[int]> alarm-states;
 
+    in property <string> poweradjust-warning;
     in property <[PropRow]> override-settings;
     callback set-override-setting(key: string, value: string);
     in-out property <bool> picking-override;

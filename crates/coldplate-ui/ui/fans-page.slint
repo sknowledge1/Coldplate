@@ -239,6 +239,11 @@ export component FansPage inherits Rectangle {
             }
         }
 
+        if Octo.poweradjust-warning != "": poweradjust-notice := Notice {
+            warning: true;
+            text: Octo.poweradjust-warning;
+        }
+
         Panel {
             title: @tr("Status");
             HorizontalLayout {

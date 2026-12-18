@@ -17,6 +17,13 @@ An immediate risk at the signal output needs a separate answer.
 If either question needs a newer version, update and restart both
 the service and the window or command. Reload any open web page.
 
+The **poweradjust 3** output percentage is unverified. You can use
+it for fans. Coldplate refuses new links to marked OCTO pumps and the
+fans they follow, including links through virtual or software sensors.
+Existing links keep working. **Fans** shows which pumps they affect
+and how to remove them. Check the controller settings and fallback
+power before removing a link.
+
 ## Access to the device
 
 Choose **Allow Access** or install the [udev rule](../README.md#install)

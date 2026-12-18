@@ -1,4 +1,4 @@
-use coldplate_proto::octo::{Fan, NameSlot, Names, Settings};
+use coldplate_proto::octo::{Fan, NameSlot, Names, Settings, SoftwareSensor};
 
 use crate::i18n::trf;
 use crate::{Request, is_pump};
@@ -19,6 +19,92 @@ pub fn chain(settings: &Settings, pump: Fan) -> Vec<Fan> {
         fan = leader;
     }
     chain
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PoweradjustLink {
+    pub pump: Fan,
+    pub fan: Fan,
+    pub sensor: Option<SoftwareSensor>,
+    pub part: usize,
+    source: String,
+    meter: String,
+}
+
+fn poweradjust_sources<'a>(
+    source: &'a str,
+    feeds: &'a [Option<String>],
+    sensors: &'a [crate::VirtualSensor],
+) -> Vec<&'a str> {
+    let mut outputs = Vec::new();
+    let mut pending = vec![source];
+    let mut seen = std::collections::HashSet::new();
+    while let Some(id) = pending.pop() {
+        if !seen.insert(id) {
+            continue;
+        }
+        let host = if let Some(host) = id.strip_prefix("host/") {
+            host
+        } else if let Some(crate::values::Source::Software(slot, _)) =
+            crate::values::Source::parse(id, &[], &[])
+            && let Some(Some(host)) = feeds.get(slot.index())
+        {
+            host
+        } else {
+            continue;
+        };
+        if host.starts_with("poweradjust3/") && host.ends_with("/output") {
+            outputs.push(host);
+        } else if let Some(key) = host.strip_prefix("virtual/")
+            && let Some(value) = sensors.iter().find(|s| s.active && s.id == key)
+        {
+            pending.extend(value.graph.sources());
+        }
+    }
+    outputs
+}
+
+pub fn poweradjust_links(
+    settings: &Settings,
+    names: &Names,
+    marks: &[Option<bool>],
+    overrides: &[crate::FanOverride],
+    feeds: &[Option<String>],
+    sensors: &[crate::VirtualSensor],
+) -> Vec<PoweradjustLink> {
+    let mut links = Vec::new();
+    for pump in Marks::new(settings, names, marks).pumps(None) {
+        for fan in chain(settings, pump) {
+            let mut trace = |source: &str, sensor, part| {
+                for host in poweradjust_sources(source, feeds, sensors) {
+                    links.push(PoweradjustLink {
+                        pump,
+                        fan,
+                        sensor,
+                        part,
+                        source: source.into(),
+                        meter: host.into(),
+                    });
+                }
+            };
+            if let Some(link) = overrides.get(fan.index()).filter(|link| link.linked) {
+                for (part, id) in [&link.input_source, &link.output_source, &link.scale_source]
+                    .into_iter()
+                    .enumerate()
+                {
+                    if !id.is_empty() {
+                        trace(id, None, part);
+                    }
+                }
+            }
+            if let Some(slot) = settings.fed_by(fan)
+                && let Some(Some(id)) = feeds.get(slot.index())
+            {
+                trace(&format!("host/{id}"), Some(slot), 0);
+            }
+        }
+    }
+    links
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

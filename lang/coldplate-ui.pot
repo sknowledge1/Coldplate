@@ -2355,6 +2355,11 @@ msgstr ""
 msgid "Check the cooling once it is open."
 msgstr ""
 
+#. {0} is a software sensor name, {1} its number. The arrows show how to remove its source.
+#: crates/coldplate-ui/src/controller/overrides.rs
+msgid "Check the fallback power first. Then choose Sensors → {0} (software sensor {1}) → Data source → None."
+msgstr ""
+
 #: crates/coldplatectl/src/farbwerk360.rs
 msgid "Check the farbwerk 360 settings before trying again."
 msgstr ""
@@ -2407,6 +2412,11 @@ msgstr ""
 
 #: collect_devices/source/collector.slint
 msgid "Choose Backup…"
+msgstr ""
+
+#. {0} identifies a fan output, {1} is a button such as “Take the Output Scale Away”
+#: crates/coldplate-ui/src/controller/overrides.rs
+msgid "Choose Fans → {0} → Controller override → Set Up… → {1}."
 msgstr ""
 
 #. a button: goes on to choose the file the settings are exported to
@@ -12665,6 +12675,10 @@ msgstr ""
 msgid "Source or Preset"
 msgstr ""
 
+#: crates/coldplate-ui/ui/sensors-page.slint
+msgid "Source unavailable"
+msgstr ""
+
 #. a source of a fan's controller that has no name: {0} is its number
 #: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ui/src/controller.rs
@@ -14874,6 +14888,11 @@ msgstr ""
 msgid "The port has to be between {0} and {1}."
 msgstr ""
 
+#. {0} is the output number of the affected pump
+#: crates/coldplate-engine/src/session/overrides.rs
+msgid "The poweradjust 3 output reading is unverified. Choose another source for the pump on output {0} or the fan it follows."
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "The pulse rate cannot identify the meter. Connect the high flow 2 temperature lead to a separate temperature input. The high flow LT measures flow only."
@@ -14892,6 +14911,16 @@ msgstr ""
 #: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "The pump did not report its alarm state."
+msgstr ""
+
+#. {0} identifies a pump output and {1} the fan it follows
+#: crates/coldplate-ui/src/controller/overrides.rs
+msgid "The pump on {0} follows {1}."
+msgstr ""
+
+#. {0} identifies a pump output
+#: crates/coldplate-ui/src/controller/overrides.rs
+msgid "The pump on {0} uses this reading."
 msgstr ""
 
 #. added to a line of coldplatectl pump-mark; {0} is a fan such as fan7 ("Pump")
@@ -15512,6 +15541,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "The unit does not match the value in Coldplate."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/overrides.rs
+msgid "The unverified poweradjust 3 output reading can affect pump speed. Before removing a link, check that the underlying controller can run the pump safely without it."
 msgstr ""
 
 #. {0} and {1} are version numbers
@@ -18677,6 +18710,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ui/src/controller.rs
 #: crates/coldplate-ui/src/controller/alarms.rs
+#: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplatectl/src/recovery.rs
 msgid "output {0}"
 msgstr ""
@@ -18689,6 +18723,11 @@ msgstr ""
 #. one override the OCTO reported; {0} is an output number, {1} and {2} offsets, {3} a scale factor
 #: crates/coldplate-engine/src/session/selection.rs
 msgid "output {0} with input offset {1}, output offset {2} and scale {3}"
+msgstr ""
+
+#. {0} is the name of a fan output, {1} its number
+#: crates/coldplate-ui/src/controller/overrides.rs
+msgid "output {1} ({0})"
 msgstr ""
 
 #. error reason; {0} is the output's number, {1} a byte such as 0x05

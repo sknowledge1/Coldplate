@@ -273,6 +273,10 @@ fn output_place(block: &Block) -> (f32, f32) {
 }
 
 impl PlayState {
+    pub(super) fn confirmed_sensors(&self) -> &[VirtualSensor] {
+        &self.confirmed.sensors
+    }
+
     pub(super) fn hotkey_saved(&self, index: usize) -> bool {
         self.confirmed.hotkeys.get(index) == self.hotkeys.get(index)
     }
@@ -452,6 +456,7 @@ impl Controller {
     pub(super) fn virtual_sensors_arrived(&mut self, sensors: Vec<VirtualSensor>) {
         self.play.confirmed.sensors.clone_from(&sensors);
         self.play.sensors = sensors;
+        self.refresh_poweradjust_warning();
         self.refresh_home_assistant();
         self.refresh_play();
     }

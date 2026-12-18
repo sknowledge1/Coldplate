@@ -1,6 +1,7 @@
-use coldplate_ipc::i18n::{tr, tr_later, tr_static};
+use coldplate_ipc::i18n::{tr, tr_later, tr_static, trf};
 use coldplate_ipc::values::{self, Source};
 use coldplate_ipc::{FanOverride, Request};
+use coldplate_proto::octo::NameSlot;
 use slint::ComponentHandle;
 
 use super::props::{
@@ -25,6 +26,79 @@ impl Controller {
         self.confirmed_overrides.clone_from(&overrides);
         self.overrides = overrides;
         self.refresh_static();
+    }
+
+    pub(super) fn refresh_poweradjust_warning(&self) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let octo = window.global::<Octo>();
+        let (Some(settings), Some(names)) = (&self.confirmed, &self.names_confirmed) else {
+            octo.set_poweradjust_warning("".into());
+            return;
+        };
+        let links = coldplate_ipc::pumps::poweradjust_links(
+            settings,
+            names,
+            &self.pump_marks,
+            &self.confirmed_overrides,
+            &self.host_sources,
+            self.play.confirmed_sensors(),
+        );
+        let output = |fan| {
+            let name = names.get(NameSlot::Fan(fan));
+            if name.trim().is_empty() {
+                trf("output {0}", &[&fan.number()])
+            } else {
+                // i18n: {0} is the name of a fan output, {1} its number
+                trf("output {1} ({0})", &[&name, &fan.number()])
+            }
+        };
+        let mut pumps = Vec::new();
+        let mut routes = Vec::new();
+        for link in links {
+            if link.sensor.is_none() && !settings.mode(link.fan).controls_itself() {
+                continue;
+            }
+            let pump = output(link.pump);
+            let fan = output(link.fan);
+            let affected = if link.fan == link.pump {
+                // i18n: {0} identifies a pump output
+                trf("The pump on {0} uses this reading.", &[&pump])
+            } else {
+                // i18n: {0} identifies a pump output and {1} the fan it follows
+                trf("The pump on {0} follows {1}.", &[&pump, &fan])
+            };
+            if !pumps.contains(&affected) {
+                pumps.push(affected);
+            }
+            let route = match link.sensor {
+                // i18n: {0} is a software sensor name, {1} its number. The arrows show how to remove its source.
+                Some(sensor) => trf(
+                    "Check the fallback power first. Then choose Sensors → {0} (software sensor {1}) → Data source → None.",
+                    &[
+                        &names.get(NameSlot::SoftwareSensor(sensor)),
+                        &sensor.number(),
+                    ],
+                ),
+                // i18n: {0} identifies a fan output, {1} is a button such as “Take the Output Scale Away”
+                None => trf(
+                    "Choose Fans → {0} → Controller override → Set Up… → {1}.",
+                    &[&fan, &tr(TAKE_AWAY[link.part])],
+                ),
+            };
+            if !routes.contains(&route) {
+                routes.push(route);
+            }
+        }
+        if !pumps.is_empty() {
+            pumps.insert(0, tr(
+                "The unverified poweradjust 3 output reading can affect pump speed. \
+                 Before removing a link, check that the underlying controller can run the pump safely without it.",
+            ));
+            pumps.extend(routes);
+        }
+        octo.set_poweradjust_warning(pumps.join("\n").into());
     }
 
     fn selected_override(&self) -> Option<(usize, FanOverride)> {
@@ -213,7 +287,7 @@ impl Controller {
                 fan: fan as u8 + 1,
                 settings: over,
             },
-            Awaiting::Other,
+            Awaiting::Override(fan),
         );
         self.refresh_override_settings();
     }

@@ -2,13 +2,47 @@ use coldplate_ipc::i18n::{tr, tr_static, trf};
 use coldplate_ipc::values::{self, Source};
 use coldplate_ipc::{Event, FanOverride, InputControl, InputValue, Unit};
 use coldplate_proto::octo::{
-    FIRST_STRIP_CHANNEL, Fan, NameSlot, OVERRIDE_CHANNELS, Override, STRIP_COUNT,
+    FIRST_STRIP_CHANNEL, Fan, NameSlot, Names, OVERRIDE_CHANNELS, Override, STRIP_COUNT, Settings,
 };
 use coldplate_proto::versions::OCTO_OVERRIDE_FROM;
 
-use super::{Outcome, Session};
+use super::{Config, Outcome, Session};
 
 impl Session {
+    pub(super) fn check_poweradjust(
+        &self,
+        config: &Config,
+        settings: Option<&Settings>,
+        names: Option<&Names>,
+    ) -> Result<(), String> {
+        let Some(device) = &self.device else {
+            return Ok(());
+        };
+        let marks = self.pump_mark_list();
+        let links = |config: &Config, settings: &Settings| {
+            coldplate_ipc::pumps::poweradjust_links(
+                settings,
+                names.unwrap_or(&device.names),
+                &marks,
+                &config.play.overrides,
+                &config.software_sensors,
+                &config.play.sensors,
+            )
+        };
+        let next = links(config, settings.unwrap_or(&device.settings));
+        if !next.is_empty() {
+            let old = links(&self.config, &device.settings);
+            if let Some(link) = next.iter().find(|link| !old.contains(link)) {
+                // i18n: {0} is the output number of the affected pump
+                return Err(trf(
+                    "The poweradjust 3 output reading is unverified. Choose another source for the pump on output {0} or the fan it follows.",
+                    &[&link.pump.number()],
+                ));
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn overrides_now(
         &self,
         read: &dyn Fn(&str) -> Option<f64>,
