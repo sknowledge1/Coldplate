@@ -243,6 +243,7 @@ For **Restore Previous**, check that current settings still match the last save.
 | D5 NEXT | Restore coolant offset, pump, fan or lighting independently. The alarm limit stays as set. Choose previous or original settings for this firmware, review and save. Targets and curves need the same source. A pump restore names its lowest output and needs confirmation. |
 | high flow NEXT | Restore Sensors, Alarms, Standby, Display, RGBpx or Names. JSON leaves USB current, address, protected names and counters alone. Undo remembers names separately from the last settings page. |
 | farbwerk 360 | Restore offsets or lighting. Lighting needs the same active controllers. If the backup holds the next controller, RGBpx first puts that one back. Preview again for the next. Open the last saved page for **Restore Previous**. |
+| aquaero preset | Under **Controllers → Show → Presets**, select a preset for one local fan. **Save Preset to File** keeps the displayed power. To restore it, select the same preset and choose **Preview Preset File**. Compare the fresh reading with the saved power. Check the wiring before **Apply Preset**. **Cancel** changes nothing. |
 | aquaero | Review and confirm the reverse change. Undo remembers the last change of each kind across service restarts while settings match. Shared and individual moves share one undo. Check the move review for an Undo warning. Returning to a PID or curve needs a live reading. The service sends no save command. Changes may survive power loss. |
 
 ## The command line

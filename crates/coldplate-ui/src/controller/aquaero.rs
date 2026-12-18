@@ -15,6 +15,7 @@ use slint::{ComponentHandle, SharedString};
 use super::{Awaiting, Controller};
 
 mod aquabus;
+mod backup;
 mod changes;
 mod follow;
 mod moves;
@@ -42,6 +43,8 @@ pub(super) struct State {
     query: u32,
     snapshot: Option<(Snapshot, String)>,
     review: Option<Edit>,
+    pending_preset: Option<backup::Preset>,
+    selected_preset: i32,
     writing: Option<(Unit, Edit)>,
     confirmed: Option<Edit>,
 }
@@ -1254,6 +1257,7 @@ impl Controller {
     }
 
     pub(super) fn clear_aquaero(&mut self) {
+        self.aquaero.pending_preset = None;
         self.aquaero.snapshot = None;
         self.aquaero.review = None;
         self.aquaero.confirmed = None;
@@ -1780,6 +1784,8 @@ impl Controller {
             return;
         }
         let serial = unit.serial.clone();
+        self.aquaero.pending_preset = None;
+        self.aquaero.selected_preset = self.preset_number().unwrap_or_default();
         self.aquaero.snapshot = None;
         self.aquaero.review = None;
         self.aquaero.writing = edit.map(|e| (unit.clone(), e));
@@ -1871,6 +1877,7 @@ impl Controller {
         if query != self.aquaero.query {
             return;
         }
+        self.aquaero.pending_preset = None;
         let mut problem = problem;
         if let Some((unit, edit)) = self.aquaero.writing.take() {
             problem = edit.failure(problem);
@@ -1960,7 +1967,13 @@ impl Controller {
                 }
                 let time = chrono::Local::now().format("%H:%M:%S").to_string();
                 self.aquaero.snapshot = Some((snapshot, time));
+                if let Some(file) = self.aquaero.pending_preset.take()
+                    && let Err(message) = self.preview_aquaero_preset(file)
+                {
+                    self.problem(&message);
+                }
                 self.show_aquaero();
+                self.reselect_preset(self.aquaero.selected_preset);
             }
             Ok(_) => {
                 self.aquaero_failure(query, tr("The aquaero changed. Read the settings again."))

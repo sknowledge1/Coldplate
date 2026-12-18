@@ -20,8 +20,9 @@ pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) {
         move || {
             if let Some((session, backup)) = controller.upgrade().and_then(|c| {
                 let c = c.borrow();
-                c.d5_backup()
-                    .map(|(id, bytes)| (Session::D5(id), bytes))
+                c.aquaero_preset_backup()
+                    .map(|(id, bytes)| (Session::Aquaero(id), bytes))
+                    .or_else(|| c.d5_backup().map(|(id, bytes)| (Session::D5(id), bytes)))
                     .or_else(|| {
                         c.farbwerk_backup()
                             .map(|(id, bytes)| (Session::Farbwerk(id), bytes))
@@ -44,8 +45,9 @@ pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) {
         move || {
             if let Some(session) = controller.upgrade().and_then(|c| {
                 let c = c.borrow();
-                c.d5_file_session()
-                    .map(Session::D5)
+                c.aquaero_file_session()
+                    .map(Session::Aquaero)
+                    .or_else(|| c.d5_file_session().map(Session::D5))
                     .or_else(|| c.farbwerk_file_session().map(Session::Farbwerk))
                     .or_else(|| c.flow_file_session().map(Session::Meter))
                     .or_else(|| c.setup_file_session().map(Session::Quadro))
@@ -577,6 +579,7 @@ pub(crate) fn backup_page(
 }
 
 enum Session {
+    Aquaero(u32),
     D5(u32),
     Farbwerk(u32),
     Quadro(u32),
@@ -586,6 +589,7 @@ enum Session {
 impl Session {
     fn dialog(&self) -> rfd::AsyncFileDialog {
         let filter = match self {
+            Self::Aquaero(_) => tr("aquaero fan preset"),
             Self::Quadro(_) => tr("QUADRO settings"),
             Self::D5(_) => tr("D5 NEXT settings"),
             Self::Farbwerk(_) => tr("farbwerk 360 settings"),
@@ -605,6 +609,7 @@ async fn save_setup(
         Err(message) => return report(&controller, &message),
     };
     let (title, prefix) = match session {
+        Session::Aquaero(_) => (tr("Save aquaero Preset"), "aquaero-preset"),
         Session::Quadro(_) => (tr("Save QUADRO Settings"), "quadro"),
         Session::D5(_) => (tr("Save D5 NEXT Backup"), "d5next"),
         Session::Farbwerk(_) => (tr("Save farbwerk 360 Backup"), "farbwerk360"),
@@ -625,6 +630,9 @@ async fn save_setup(
             if let Some(controller) = controller.upgrade() {
                 let mut controller = controller.borrow_mut();
                 match session {
+                    Session::Aquaero(query) => {
+                        controller.aquaero_preset_saved(query, &file.file_name())
+                    }
                     Session::Quadro(id) => controller.setup_backup_saved(id, &file.file_name()),
                     Session::D5(id) => controller.d5_backup_saved(id, &file.file_name()),
                     Session::Farbwerk(id) => {
@@ -650,6 +658,7 @@ async fn open_setup(controller: Weak<RefCell<Controller>>, session: Session) {
     };
     let chosen = dialog
         .set_title(match session {
+            Session::Aquaero(_) => tr("Preview aquaero Preset"),
             Session::Quadro(_) => tr("Preview QUADRO Settings"),
             Session::D5(_) => tr("Preview D5 NEXT Backup"),
             Session::Farbwerk(_) => tr("Preview farbwerk 360 Backup"),
@@ -660,6 +669,7 @@ async fn open_setup(controller: Weak<RefCell<Controller>>, session: Session) {
     if let (Some(file), Some(controller)) = (chosen, controller.upgrade()) {
         let mut controller = controller.borrow_mut();
         let preview = match session {
+            Session::Aquaero(id) => controller.offer_aquaero_preset(id, file.path()),
             Session::Quadro(id) => controller.offer_setup_file(id, file.path()),
             Session::D5(id) => controller.offer_d5_file(id, file.path()),
             Session::Farbwerk(id) => controller.offer_farbwerk_file(id, file.path()),
