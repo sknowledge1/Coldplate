@@ -4,6 +4,10 @@ The service runs automation once a second, even with the window closed.
 Before linking cooling to a computer value, check what happens
 [without the service](user-guide.md#the-service).
 
+With a systemd watchdog, the service reports progress as it works through
+slow device requests. If the same pass takes two minutes, those reports
+stop until the next pass. A stuck request cannot keep the service alive.
+
 ## Input values and their user controls
 
 Choose a range, startup value and precision. Add controls to overview
