@@ -36,6 +36,11 @@ def ready(rows, device=None):
                            "Reading the aquaero settings")) for row in rows)
 
 
+def structure(rows):
+    return [(role, name if role in ACTIONS else None, *box)
+            for role, name, *box in rows]
+
+
 def snapshot(binary, path, args, session, atspi):
     with tempfile.TemporaryDirectory() as home, session(home, size="1400x920", atspi=True) as desk:
         env = desk.env()
@@ -51,17 +56,34 @@ def snapshot(binary, path, args, session, atspi):
             desk.xdotool("windowmove", window, 0, 0, "windowsize", window, 1400, 920,
                          "windowfocus", window, "mousemove", 1399, 919).check_returncode()
             deadline = time.monotonic() + 60
+            device = DEVICES.get(path.name.partition("-")[0])
+            candidate = None
             while proc.poll() is None and time.monotonic() < deadline:
-                time.sleep(0.45)
-                nodes = atspi.read_tree(desk) or []
+                if candidate is None:
+                    time.sleep(0.45)
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                nodes = atspi.read_tree(desk, timeout=min(10, remaining)) or []
                 rows = [list(n.key) for n in nodes if n.visible_in(1400, 920)]
-                if not ready(rows, DEVICES.get(path.name.partition("-")[0])):
+                if any(n.role == "error" for n in nodes) or not ready(rows, device):
+                    candidate = None
                     continue
-                frame = ImageGrab.grab(xdisplay=desk.display)
-                if max(ImageStat.Stat(frame.crop((345, 60, 1390, 910))).stddev) < 4:
+                if candidate is None or structure(rows) != structure(candidate):
+                    frame = ImageGrab.grab(xdisplay=desk.display)
+                    if max(ImageStat.Stat(frame.crop((345, 60, 1390, 910))).stddev) < 4:
+                        candidate = None
+                        continue
+                    candidate = rows
+                    matches = 1
                     continue
+                matches += 1
+                if matches < 3:
+                    continue
+                if time.monotonic() >= deadline:
+                    break
                 frame.save(path)
-                path.with_suffix(".json").write_text(json.dumps(rows))
+                path.with_suffix(".json").write_text(json.dumps(candidate))
                 print("Captured", path.stem, flush=True)
                 return
             raise RuntimeError(f"demo did not finish loading {path.name}")
