@@ -16,6 +16,20 @@ impl Session {
         names: Option<&Names>,
     ) -> Result<(), String> {
         let Some(device) = &self.device else {
+            let controls = |c: &Config| {
+                coldplate_ipc::pumps::poweradjust_controls(
+                    None,
+                    &c.play.overrides,
+                    &c.software_sensors,
+                    &c.play.sensors,
+                )
+            };
+            let old = controls(&self.config);
+            if controls(config).iter().any(|link| !old.contains(link)) {
+                return Err(tr(
+                    "Reconnect the OCTO to check which outputs drive pumps before linking the unverified poweradjust 3 output reading.",
+                ));
+            }
             return Ok(());
         };
         let marks = self.pump_mark_list();

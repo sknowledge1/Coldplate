@@ -163,3 +163,55 @@ fn a_profile_cannot_put_a_pump_under_an_existing_poweradjust_override() {
         FanMode::Follows(Fan::from_number(8).unwrap())
     );
 }
+
+#[test]
+fn a_pump_cannot_use_a_fan_scaled_by_poweradjust_in_either_order() {
+    for reversed in [false, true] {
+        let mut f = with_pump();
+        let mut requests = [scale(6, OUTPUT), scale(8, "octo/fan6/output")];
+        if reversed {
+            requests.reverse();
+        }
+        let [first, next] = requests;
+        assert_eq!(handle(&mut f, first).reply, [Event::Done]);
+        refused(handle(&mut f, next));
+    }
+}
+
+#[test]
+fn changing_a_pump_input_waits_for_the_unplugged_octo() {
+    let mut f = with_pump();
+    assert_eq!(handle(&mut f, mirror("host/cpu/load")).reply, [Event::Done]);
+    assert_eq!(
+        handle(&mut f, scale(8, "host/virtual/mirror")).reply,
+        [Event::Done]
+    );
+    f.session.disconnected();
+    refused(handle(&mut f, mirror(OUTPUT)));
+    connect_again(&mut f);
+    refused(handle(&mut f, mirror(OUTPUT)));
+    assert_eq!(
+        handle(&mut f, scale(8, "host/cpu/load")).reply,
+        [Event::Done]
+    );
+    assert_eq!(handle(&mut f, mirror(OUTPUT)).reply, [Event::Done]);
+}
+
+#[test]
+fn a_spare_poweradjust_block_only_counts_when_wired_to_the_output() {
+    let mut f = with_pump();
+    let graph = |from| {
+        let Request::SetVirtualSensors { mut sensors } = mirror("host/cpu/load") else {
+            unreachable!()
+        };
+        sensors[0].graph.blocks.push(reading(3, OUTPUT));
+        sensors[0].graph.blocks[0].set_input(0, Input::From { from });
+        Request::SetVirtualSensors { sensors }
+    };
+    assert_eq!(handle(&mut f, graph(2)).reply, [Event::Done]);
+    assert_eq!(
+        handle(&mut f, scale(8, "host/virtual/mirror")).reply,
+        [Event::Done]
+    );
+    refused(handle(&mut f, graph(3)));
+}

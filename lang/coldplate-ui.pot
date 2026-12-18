@@ -11077,6 +11077,10 @@ msgstr ""
 msgid "Recipient name"
 msgstr ""
 
+#: crates/coldplate-engine/src/session/overrides.rs
+msgid "Reconnect the OCTO to check which outputs drive pumps before linking the unverified poweradjust 3 output reading."
+msgstr ""
+
 #. coldplatectl record, before the reports; {0} is a device name such as OCTO, {1} a device file such as /dev/hidraw3, {2} a number of seconds
 #: crates/coldplatectl/src/record.rs
 msgid "Recording {0} at {1} for {2} s. Nothing is sent to it."

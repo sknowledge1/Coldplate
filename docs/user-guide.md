@@ -19,7 +19,8 @@ the service and the window or command. Reload any open web page.
 
 The **poweradjust 3** output percentage is unverified. You can use
 it for fans. Coldplate refuses new links to marked OCTO pumps and the
-fans they follow, including links through virtual or software sensors.
+fans they follow. This includes links through fan readings and virtual
+or software sensors. Connect the OCTO before setting up these links.
 Existing links keep working. **Fans** shows which pumps they affect
 and how to remove them. Check the controller settings and fallback
 power before removing a link.
