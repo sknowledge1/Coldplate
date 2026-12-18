@@ -44,7 +44,6 @@ use coldplate_ipc::{
 use coldplate_proto::octo::{
     Coolant, CurvePoint, Fan, FanMode, FanStatus, FlowSensorChoice, FlowSensorType, MAX_NAME_LEN,
     NameSlot, Names, Setting, Settings, SoftwareSensor, Status, TemperatureSensor,
-    is_alarm_setting,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -2014,33 +2013,23 @@ impl Controller {
     }
 
     pub fn change_settings(&mut self, changes: &[(Setting, i32)]) {
-        let Some(shown) = &mut self.shown else {
-            return;
-        };
-        let mut refused = None;
-        let mut changed = false;
-        for &(setting, value) in changes {
-            if shown.get(setting) == value {
-                continue;
-            }
-            if let Err(error) = shown.set(setting, value) {
-                refused = Some(error.to_string());
-                continue;
-            }
-            changed = true;
-            let name = setting.to_string();
-            match self.pending.iter_mut().find(|change| change.name == name) {
-                Some(change) => change.value = value,
-                None => self.pending.push(SettingChange { name, value }),
+        self.edit_settings(changes, None, None);
+    }
+
+    fn queue_settings(&mut self, after: Settings, changes: Vec<SettingChange>) {
+        self.shown = Some(after);
+        for change in changes {
+            match self
+                .pending
+                .iter_mut()
+                .find(|pending| pending.name == change.name)
+            {
+                Some(pending) => pending.value = change.value,
+                None => self.pending.push(change),
             }
         }
-        if let Some(message) = refused {
-            self.problem(&message);
-        }
-        if changed {
-            self.refresh_static();
-            self.flush_settings();
-        }
+        self.refresh_static();
+        self.flush_settings();
     }
 
     fn flush_settings(&mut self) {
@@ -2081,9 +2070,6 @@ impl Controller {
                 let changes = Self::curve_changes(fan, &curve, &moved);
                 self.change_settings(&changes);
                 self.choose_curve_point(at);
-            }
-            Ok(setting) if is_alarm_setting(setting) => {
-                self.change_alarm(&[(setting, value)], None)
             }
             Ok(setting) => self.change_settings(&[(setting, value)]),
             Err(error) => self.problem(&error.to_string()),
@@ -2176,9 +2162,10 @@ impl Controller {
             coolant,
             small_fittings: self.flow_small_fittings,
         };
-        self.change_alarm(
+        self.edit_settings(
             &[(Setting::FlowPulsesPerLitre, i32::from(choice.pulses()))],
             Some(flow_before),
+            None,
         );
         self.refresh_static();
     }

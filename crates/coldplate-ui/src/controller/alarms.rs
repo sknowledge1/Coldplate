@@ -1,13 +1,24 @@
-use coldplate_ipc::i18n::trf;
-use coldplate_ipc::{CopyFloor, Request};
-use coldplate_proto::octo::{AlarmRisk, Fan, NameSlot, Setting, Settings, alarms_raised_at_once};
+use coldplate_engine::guard::least_output;
+use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::octo::EditReview;
+use coldplate_ipc::{CopyFloor, Request, SettingChange};
+use coldplate_proto::octo::{
+    AlarmRisk, Fan, NameSlot, Names, Setting, Settings, alarms_raised_at_once,
+};
 use slint::ComponentHandle;
 
 use super::{Awaiting, Controller};
 use crate::Octo;
 
+pub enum EditQuestion {
+    Pump,
+    Alarm,
+}
+
 pub enum AlarmWait {
     Change {
+        review: Box<EditReview>,
+        question: EditQuestion,
         changes: Vec<(Setting, i32)>,
         flow_before: Option<(bool, bool)>,
     },
@@ -27,40 +38,134 @@ pub fn risk_lines(risks: &[AlarmRisk]) -> String {
         .join("\n")
 }
 
+fn pump_lines(pumps: &[usize], before: &Settings, after: &Settings, names: &Names) -> String {
+    let mut lines = Vec::new();
+    for fan in pumps.iter().copied().filter_map(Fan::from_number) {
+        let name = names.get(NameSlot::Fan(fan));
+        let percent =
+            |settings: &Settings| format!("{:.2}", f64::from(least_output(settings, fan)) / 100.0);
+        let old = percent(before);
+        let new = percent(after);
+        lines.push(if old == new {
+            // i18n: {0} is a pump output number, {1} its name and {2} its lowest configured power
+            trf(
+                "Pump output {0} ({1}) can still run as low as {2} %.",
+                &[&fan.number(), &name, &new],
+            )
+        } else {
+            // i18n: {0} is a pump output number, {1} its name and {2} and {3} the lowest configured powers before and after a change
+            trf(
+                "Pump output {0} ({1}) could run as low as {3} % instead of {2} %.",
+                &[&fan.number(), &name, &old, &new],
+            )
+        });
+    }
+    lines.push(tr(
+        "Check that each pump will keep running. A pump can stop at low power.",
+    ));
+    lines.join("\n")
+}
+
 impl Controller {
     pub(super) fn alarm_risks(&self, before: &Settings, after: &Settings) -> Vec<AlarmRisk> {
         alarms_raised_at_once(before, after, self.latest())
     }
 
-    pub(super) fn change_alarm(
+    pub(super) fn edit_settings(
         &mut self,
         changes: &[(Setting, i32)],
         flow_before: Option<(bool, bool)>,
+        answer: Option<(Box<EditReview>, EditQuestion)>,
     ) {
-        let Some(shown) = &self.shown else {
+        let (Some(device), Some(before), Some(names)) = (&self.device, &self.shown, &self.names)
+        else {
             return;
         };
-        let before = self.confirmed.as_ref().unwrap_or(shown);
-        let mut after = shown.clone();
-        let risks = if changes
-            .iter()
-            .all(|&(setting, value)| after.set(setting, value).is_ok())
+        let mut after = before.clone();
+        let mut edits = Vec::new();
+        for &(setting, value) in changes {
+            if after.get(setting) == value {
+                continue;
+            }
+            if let Err(error) = after.set(setting, value) {
+                self.refuse_edit(flow_before, &error.to_string());
+                return;
+            }
+            edits.push(SettingChange {
+                name: setting.to_string(),
+                value,
+            });
+        }
+        let review = EditReview::new(
+            device,
+            before,
+            &after,
+            names,
+            &self.pump_marks,
+            self.latest(),
+        );
+        if let Some((shown, _)) = &answer
+            && **shown != review
         {
-            self.alarm_risks(before, &after)
-        } else {
-            Vec::new()
-        };
-        if risks.is_empty() {
-            self.change_settings(changes);
+            self.refuse_edit(
+                flow_before,
+                &tr("The OCTO or its readings have changed. Check the settings and try again."),
+            );
             return;
         }
-        let lines = risk_lines(&risks);
-        let wait = AlarmWait::Change {
-            changes: changes.to_vec(),
-            flow_before,
+        if edits.is_empty() {
+            return;
+        }
+        if !review.needed() {
+            self.queue_settings(after, edits);
+            return;
+        }
+        if self.protocol < coldplate_ipc::OCTO_EDIT_REVIEW_SINCE {
+            self.refuse_edit(flow_before, &tr("Update and restart the Coldplate service so it can check this pump or alarm change."));
+            return;
+        }
+        let question = if !review.pumps.is_empty() && answer.is_none() {
+            Some(EditQuestion::Pump)
+        } else if !review.alarms.is_empty() && !matches!(answer, Some((_, EditQuestion::Alarm))) {
+            Some(EditQuestion::Alarm)
+        } else {
+            None
         };
-        self.ask_about_alarms(wait, &lines);
+        if let Some(question) = question {
+            let lines = match question {
+                EditQuestion::Pump => pump_lines(&review.pumps, before, &after, names),
+                EditQuestion::Alarm => risk_lines(&self.alarm_risks(before, &after)),
+            };
+            let wait = AlarmWait::Change {
+                changes: changes.to_vec(),
+                review: Box::new(review),
+                question,
+                flow_before,
+            };
+            self.ask_about_alarms(wait, &lines);
+            self.refresh_static();
+            return;
+        }
+        self.send_pending();
+        self.shown = Some(after);
+        self.settings_in_flight += 1;
+        self.send(
+            Request::EditOcto {
+                changes: edits,
+                review: Box::new(review),
+            },
+            Awaiting::Settings,
+        );
         self.refresh_static();
+    }
+
+    fn refuse_edit(&mut self, flow_before: Option<(bool, bool)>, message: &str) {
+        if let Some((small_fittings, other)) = flow_before {
+            self.flow_small_fittings = small_fittings;
+            self.flow_other = other;
+        }
+        self.refresh_static();
+        self.problem(message);
     }
 
     pub(super) fn ask_about_alarms(&mut self, wait: AlarmWait, lines: &str) {
@@ -69,6 +174,10 @@ impl Controller {
         };
         let octo = window.global::<Octo>();
         octo.set_alarm_question_kind(match wait {
+            AlarmWait::Change {
+                question: EditQuestion::Pump,
+                ..
+            } => 9,
             AlarmWait::Change { .. } => 0,
             AlarmWait::Profile(..) => 1,
             AlarmWait::Forget(_) => 2,
@@ -86,7 +195,14 @@ impl Controller {
     pub(super) fn confirm_alarm_change(&mut self) {
         self.close_alarm_question();
         match self.alarm_wait.take() {
-            Some(AlarmWait::Change { changes, .. }) => self.change_settings(&changes),
+            Some(AlarmWait::Change {
+                changes,
+                flow_before,
+                review,
+                question,
+            }) => {
+                self.edit_settings(&changes, flow_before, Some((review, question)));
+            }
             Some(AlarmWait::Profile(profile, put_back)) => {
                 let request = match &put_back {
                     Some((serial, notice)) => {

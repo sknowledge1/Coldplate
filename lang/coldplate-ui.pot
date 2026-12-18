@@ -2309,6 +2309,10 @@ msgstr ""
 msgid "Check that each input is set to temperature. Coldplate cannot detect voltage or resistance mode."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/alarms.rs
+msgid "Check that each pump will keep running. A pump can stop at low power."
+msgstr ""
+
 #: crates/coldplatectl/src/quadro/write.rs
 msgid "Check that the address is free on this bus. Changing it can interrupt cooling control by an aquaero. Check the readings and outputs afterwards."
 msgstr ""
@@ -3559,6 +3563,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Confirm Changes"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app.slint
+msgid "Confirm Pump Change"
 msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero/aquabus.rs
@@ -8961,7 +8969,7 @@ msgid "Nothing written. Read the device again."
 msgstr ""
 
 #. error printed by coldplatectl set and name when no service runs
-#: crates/coldplatectl/src/octo.rs
+#: crates/coldplatectl/src/through.rs
 msgid "Nothing written: OCTO changes go through the Coldplate service, and it is not running. Start it with the window, or make the change in the window."
 msgstr ""
 
@@ -8981,7 +8989,7 @@ msgid "Nothing written: this Coldplate service is too old for this QUADRO change
 msgstr ""
 
 #. error printed by coldplatectl set and name when the running service is older than the command
-#: crates/coldplatectl/src/octo.rs
+#: crates/coldplatectl/src/through.rs
 msgid "Nothing written: this Coldplate service is too old to keep a copy and check the OCTO before it saves. Update and restart it, or make the change in the window."
 msgstr ""
 
@@ -10592,6 +10600,16 @@ msgstr ""
 msgid "Pump output"
 msgstr ""
 
+#. {0} is a pump output number, {1} its name and {2} its lowest configured power
+#: crates/coldplate-ui/src/controller/alarms.rs
+msgid "Pump output {0} ({1}) can still run as low as {2} %."
+msgstr ""
+
+#. {0} is a pump output number, {1} its name and {2} and {3} the lowest configured powers before and after a change
+#: crates/coldplate-ui/src/controller/alarms.rs
+msgid "Pump output {0} ({1}) could run as low as {3} % instead of {2} %."
+msgstr ""
+
 #: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/d5next.rs
 #: crates/coldplatectl/src/aquastream.rs
@@ -11117,6 +11135,12 @@ msgstr ""
 msgid "Reload Chart Data"
 msgstr ""
 
+#: crates/coldplate-engine/src/session/asks.rs
+#: crates/coldplate-engine/src/web.rs
+#: crates/coldplate-engine/src/web/page.js
+msgid "Reload the web page and review the change again."
+msgstr ""
+
 #. a navigation entry: the page that sets up the web page for phones
 #: crates/coldplate-ui/ui/app.slint
 msgid "Remote"
@@ -11524,6 +11548,11 @@ msgstr ""
 #: crates/coldplate-ipc/src/quadro.rs
 #: crates/coldplate-ipc/src/quadro/effects.rs
 msgid "Review the LED controller separately from other settings."
+msgstr ""
+
+#: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/app.slint
+msgid "Review the Pump Change"
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
@@ -13668,6 +13697,15 @@ msgstr ""
 
 #: crates/coldplate-device/src/octo/target.rs
 msgid "The OCTO needs a USB serial number in the form 12345-00042."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/asks.rs
+#: crates/coldplate-engine/src/session/writes.rs
+msgid "The OCTO or its alarm risks changed. Check the settings and review the change again."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/alarms.rs
+msgid "The OCTO or its readings have changed. Check the settings and try again."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
@@ -15885,8 +15923,17 @@ msgstr ""
 msgid "This can slow the pump or fan and change when alarms sound. Check cooling after saving."
 msgstr ""
 
+#. {0} is the number of an OCTO output marked as a pump
+#: crates/coldplate-engine/src/session/asks.rs
+msgid "This change affects pump output {0}. Check that the pump will keep running."
+msgstr ""
+
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "This change is untested on hardware. Coldplate backs up the settings and checks the result. It sends no save command. The device may keep the change after a restart."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/writes.rs
+msgid "This change needs confirmation for a pump or the signal output. Update and restart the window or coldplatectl, then review the change again."
 msgstr ""
 
 #. the heading of a question before an alarm setting is changed; the reasons follow
@@ -16857,6 +16904,11 @@ msgstr ""
 #. the heading of a note that a new version of Coldplate is downloaded
 #: crates/coldplate-ui/ui/app.slint
 msgid "Update Downloaded"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/alarms.rs
+#: crates/coldplatectl/src/octo.rs
+msgid "Update and restart the Coldplate service so it can check this pump or alarm change."
 msgstr ""
 
 #. error printed by coldplatectl pump-mark with an older service

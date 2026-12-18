@@ -39,8 +39,8 @@ fn pump_written(f: &mut Fixture) -> Settings {
             name: "Pump".into(),
         },
     );
-    handle(f, set("fan7.mode", 0));
-    handle(f, set("fan7.power", 3000));
+    confirmed_set(f, "fan7.mode", 0);
+    confirmed_set(f, "fan7.power", 3000);
     sample_report(f, 1, &before_restart());
     sample_report(f, 2, &later(&before_restart(), 1, None));
     first

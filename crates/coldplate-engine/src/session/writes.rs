@@ -1,7 +1,8 @@
 use std::path::Path;
 
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::{Event, Request, hex};
+use coldplate_ipc::octo::EditReview;
+use coldplate_ipc::{Event, Request, SettingChange, hex};
 use coldplate_proto::octo::{AlarmRisk, Setting, Settings};
 
 use super::{Device, Port, Session, WRITTEN_KEPT};
@@ -92,8 +93,34 @@ impl Session {
         &mut self,
         port: &mut dyn Port,
         settings: Settings,
+        review: Option<&EditReview>,
         events: &mut Vec<Event>,
     ) -> Result<Vec<Event>, String> {
+        let device = self
+            .device
+            .as_ref()
+            .ok_or_else(|| tr("No OCTO is connected."))?;
+        let current = EditReview::new(
+            &device.info,
+            &device.settings,
+            &settings,
+            &device.names,
+            &self.pump_mark_list(),
+            self.reading.0.as_ref(),
+        );
+        match review {
+            Some(shown) if *shown != current => {
+                return Err(tr(
+                    "The OCTO or its alarm risks changed. Check the settings and review the change again.",
+                ));
+            }
+            None if current.needed() => {
+                return Err(tr(
+                    "This change needs confirmation for a pump or the signal output. Update and restart the window or coldplatectl, then review the change again.",
+                ));
+            }
+            _ => {}
+        }
         self.remote_settings(Some(&settings), None)?;
         let device = self
             .device
@@ -135,6 +162,23 @@ impl Session {
         }
     }
 
+    pub(super) fn edited_settings(
+        before: &Settings,
+        changes: &[SettingChange],
+    ) -> Result<Settings, String> {
+        let mut settings = before.clone();
+        for change in changes {
+            let setting: Setting = change
+                .name
+                .parse()
+                .map_err(|error: coldplate_proto::octo::ParseSettingError| error.to_string())?;
+            settings
+                .set(setting, change.value)
+                .map_err(|error| error.to_string())?;
+        }
+        Ok(settings)
+    }
+
     pub(super) fn handle_device_request(
         &mut self,
         request: Request,
@@ -145,22 +189,18 @@ impl Session {
             .device
             .as_ref()
             .ok_or_else(|| tr("No OCTO is connected."))?;
+        let review = match &request {
+            Request::EditOcto { review, .. } => Some(review.as_ref()),
+            _ => None,
+        };
         match request {
-            Request::SetSettings { changes } => {
-                let mut settings = device.settings.clone();
-                for change in &changes {
-                    let setting: Setting = change.name.parse().map_err(
-                        |error: coldplate_proto::octo::ParseSettingError| error.to_string(),
-                    )?;
-                    settings
-                        .set(setting, change.value)
-                        .map_err(|error| error.to_string())?;
-                }
-                self.checked_write(port, settings, events)
+            Request::SetSettings { ref changes } | Request::EditOcto { ref changes, .. } => {
+                let settings = Self::edited_settings(&device.settings, changes)?;
+                self.checked_write(port, settings, review, events)
             }
             Request::WriteSettings { report } => {
                 let settings = Self::checked_settings(device, &report)?;
-                self.checked_write(port, settings, events)
+                self.checked_write(port, settings, None, events)
             }
             Request::SaveProfile { profile } => {
                 self.remote_settings(None, None)?;

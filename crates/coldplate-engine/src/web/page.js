@@ -26,6 +26,7 @@ const S = {
   flowPick: null,
   dragging: null,
   asking: 0,
+  answer: null,
   owed: false,
   online: false,
   lives: [],
@@ -126,22 +127,24 @@ function toast(text, problem) {
   setTimeout(() => element.remove(), problem ? 7000 : 3500);
 }
 
-function closeDialog() {
+function closeDialog(confirmed = false) {
   $("dialog").hidden = true;
   $("dialog").replaceChildren();
+  if (S.answer) {
+    S.answer(confirmed);
+    S.answer = null;
+  }
 }
 
-function question(title, lines, confirm, then) {
-  const cancel = h("button", { class: "button", type: "button", onclick: closeDialog }, tr("Cancel"));
+function question(title, lines, confirm) {
+  closeDialog();
+  const cancel = h("button", { class: "button", type: "button", onclick: () => closeDialog() }, tr("Cancel"));
   const go = h(
     "button",
     {
       class: "button accent",
       type: "button",
-      onclick: () => {
-        closeDialog();
-        then();
-      },
+      onclick: () => closeDialog(true),
     },
     confirm,
   );
@@ -155,6 +158,9 @@ function question(title, lines, confirm, then) {
   $("dialog").replaceChildren(box);
   $("dialog").hidden = false;
   cancel.focus();
+  return new Promise((resolve) => {
+    S.answer = resolve;
+  });
 }
 
 const ROUND = new Uint32Array([
@@ -290,25 +296,33 @@ async function ask(body) {
     }, 150);
   }
   if (answer.unmark && answer.question && answer.question.length) {
-    question(
+    const confirmed = await question(
       // i18n: the heading of a question before a fan output stops being taken for a pump; what loses protection follows
       tr("Stop protecting this output as a pump?"),
       answer.question,
       // i18n: a button: stop taking a fan output for a pump after the question named what loses protection
       tr("Stop Protecting"),
-      () => ask({ ...body, unmark: answer.unmark }),
     );
-    return answer;
+    return confirmed ? ask({ ...body, unmark: answer.unmark }) : answer;
+  }
+  if (answer.review) {
+    const confirmed = await question(
+      answer.pump_edit ? tr("Review the Pump Change") : tr("This change would act on the signal output at once."),
+      answer.review,
+      tr("Change Anyway"),
+    );
+    if (!confirmed) {
+      return answer;
+    }
+    return answer.pump_edit ? ask({ ...body, pump_edit: answer.pump_edit }) : ask({ ...body, alarm_edit: answer.alarm_edit });
   }
   if (answer.question && answer.question.length) {
-    const switches = answer.switches !== null && answer.switches !== undefined;
-    question(
-      switches ? tr("This profile would act on the signal output at once.") : tr("This change would act on the signal output at once."),
-      answer.question,
-      switches ? tr("Switch Anyway") : tr("Change Anyway"),
-      () => ask({ ...body, "alarm-now": true }),
-    );
-    return answer;
+    if (answer.switches === null || answer.switches === undefined) {
+      toast(tr("Reload the web page and review the change again."), true);
+      return answer;
+    }
+    const confirmed = await question(tr("This profile would act on the signal output at once."), answer.question, tr("Switch Anyway"));
+    return confirmed ? ask({ ...body, "alarm-now": true }) : answer;
   }
   if (!answer.ok) {
     toast(answer.error || tr("Coldplate's service did not answer."), true);

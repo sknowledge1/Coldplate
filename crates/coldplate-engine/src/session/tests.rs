@@ -451,6 +451,34 @@ fn set(name: &str, value: i32) -> Request {
     }
 }
 
+fn reviewed_edit(f: &Fixture, changes: Vec<SettingChange>) -> Request {
+    let device = f.session.device.as_ref().unwrap();
+    let after = Session::edited_settings(&device.settings, &changes).unwrap();
+    let review = coldplate_ipc::octo::EditReview::new(
+        &device.info,
+        &device.settings,
+        &after,
+        &device.names,
+        &f.session.pump_mark_list(),
+        f.session.reading.0.as_ref(),
+    );
+    Request::EditOcto {
+        changes,
+        review: Box::new(review),
+    }
+}
+
+fn confirmed_set(f: &mut Fixture, name: &str, value: i32) {
+    let request = reviewed_edit(
+        f,
+        vec![SettingChange {
+            name: name.into(),
+            value,
+        }],
+    );
+    assert_eq!(handle(f, request).reply, [Event::Done]);
+}
+
 fn fan8_power(port: &FakePort) -> i32 {
     port.settings
         .get(Setting::PowerPreset(Fan::from_number(8).unwrap()))

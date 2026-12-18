@@ -1,3 +1,4 @@
+pub const OCTO_EDIT_REVIEW_SINCE: u32 = 63;
 pub const OCTO_WRITE_PROTECTIONS_SINCE: u32 = 62;
 pub const OCTO_INSTANCE_SINCE: u32 = 60;
 pub const OCTO_OPEN_SWITCH_SINCE: u32 = 58;
@@ -19,6 +20,10 @@ enum Request {
     },
     SetSettings {
         changes: Vec<SettingChange>,
+    },
+    EditOcto {
+        changes: Vec<SettingChange>,
+        review: Box<octo::EditReview>,
     },
     ApplyOcto {
         review: Box<octo::Review>,

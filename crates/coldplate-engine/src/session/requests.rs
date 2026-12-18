@@ -401,6 +401,7 @@ impl Session {
                 .get(*index as usize)
                 .is_some_and(|action| matches!(action.action, Action::SwitchProfile { .. })),
             Request::SetSettings { .. }
+            | Request::EditOcto { .. }
             | Request::ApplyOcto { .. }
             | Request::WriteSettings { .. }
             | Request::SetName { .. }
@@ -1052,6 +1053,7 @@ impl Session {
             Request::ApplyOcto { .. }
                 | Request::SetName { .. }
                 | Request::SetSettings { .. }
+                | Request::EditOcto { .. }
                 | Request::WriteSettings { .. }
                 | Request::SaveProfile { .. }
                 | Request::SwitchProfile { .. }
