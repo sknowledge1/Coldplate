@@ -9,6 +9,13 @@ use super::alarms::risk_lines;
 use super::{Awaiting, Controller, time_text};
 use crate::{ImportOffer, Octo};
 
+pub(super) struct ImportReview {
+    current: Review,
+    alarms: Vec<Alarm>,
+    lower: bool,
+    unexplained: bool,
+}
+
 fn created_text(time: &str) -> String {
     chrono::DateTime::parse_from_rfc3339(time.trim())
         .ok()
@@ -49,33 +56,35 @@ impl Controller {
             return;
         };
         self.close_import();
-        if self.reviewed().is_none() {
+        self.import_review = None;
+        let (Some(current), Some(now), Some(names)) =
+            (self.reviewed(), &self.confirmed, &self.names_confirmed)
+        else {
             return;
-        }
+        };
         let Some(window) = self.window.upgrade() else {
             return;
         };
-        let other_device = self
-            .device
-            .as_ref()
-            .is_some_and(|device| device.serial != backup.serial);
-        let other_firmware = self.device.as_ref().is_some_and(|device| {
-            device.firmware != backup.firmware
-                && matches!(
-                    coldplate_proto::versions::of_firmware(backup.firmware),
-                    coldplate_proto::versions::Look::Running(_)
+        let other_device = current.device.serial != backup.serial;
+        let other_firmware = current.device.firmware != backup.firmware
+            && matches!(
+                coldplate_proto::versions::of_firmware(backup.firmware),
+                coldplate_proto::versions::Look::Running(_)
+            );
+        let lowers = lowered_power(now, &backup.settings, names);
+        let risks = self.alarm_risks(now, &backup.settings);
+        let unexplained = now
+            .unexplained_differences(&backup.settings)
+            .into_iter()
+            .map(|offset| {
+                format!(
+                    "{offset:#05X}   {:02X} → {:02X}",
+                    now.as_report()[offset],
+                    backup.settings.as_report()[offset]
                 )
-        });
-        let lowers = match (&self.confirmed, &self.names) {
-            (Some(now), Some(names)) => lowered_power(now, &backup.settings, names),
-            _ => Vec::new(),
-        };
-        let risks = self
-            .confirmed
-            .as_ref()
-            .map_or_else(Vec::new, |now| self.alarm_risks(now, &backup.settings));
-        self.import_alarms = risks.iter().map(Alarm::from).collect();
-        let alarms = risk_lines(&risks);
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
         let offer = ImportOffer {
             title: backup.title.as_str().into(),
             comment: backup.comment.as_str().into(),
@@ -86,8 +95,16 @@ impl Controller {
             other_device,
             other_firmware,
             lowers: lowers.join("\n").into(),
-            alarms: alarms.into(),
+            alarms: risk_lines(&risks).into(),
+            target: current.device.serial.as_str().into(),
+            unexplained: unexplained.as_str().into(),
         };
+        self.import_review = Some(ImportReview {
+            current,
+            alarms: risks.iter().map(Alarm::from).collect(),
+            lower: !lowers.is_empty(),
+            unexplained: !unexplained.is_empty(),
+        });
         let octo = window.global::<Octo>();
         octo.set_import_offer(offer);
         octo.set_import_offered(true);
@@ -99,15 +116,21 @@ impl Controller {
             self.refresh_import_offer();
             return;
         };
-        let (Some(backup), Some(now)) = (&self.import_offer, &self.confirmed) else {
+        let (Some(backup), Some(now), Some(shown)) =
+            (&self.import_offer, &self.confirmed, &self.import_review)
+        else {
             return;
         };
+        if review != shown.current {
+            self.refresh_import_offer();
+            return;
+        }
         let risks = self.alarm_risks(now, &backup.settings);
         if risks
             .iter()
             .map(Alarm::from)
-            .ne(self.import_alarms.iter().cloned())
-            || (!risks_shown && !risks.is_empty())
+            .ne(shown.alarms.iter().cloned())
+            || (!risks_shown && (shown.lower || shown.unexplained || !risks.is_empty()))
         {
             self.refresh_import_offer();
             if let Some(window) = self.window.upgrade() {
@@ -121,8 +144,8 @@ impl Controller {
                 .names
                 .as_ref()
                 .map(|names| hex::encode(names.as_report())),
-            lower: risks_shown,
-            alarms: self.import_alarms.clone(),
+            lower: shown.lower,
+            alarms: shown.alarms.clone(),
         };
         self.close_import();
         self.send(
@@ -152,7 +175,7 @@ impl Controller {
 
     pub(super) fn cancel_import(&mut self) {
         self.import_offer = None;
-        self.import_alarms.clear();
+        self.import_review = None;
         self.close_import();
     }
 
