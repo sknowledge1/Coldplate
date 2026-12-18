@@ -148,6 +148,18 @@ pub enum Command {
     },
 }
 
+impl Command {
+    pub(super) fn writes(&self) -> bool {
+        match self {
+            #[cfg(feature = "bench")]
+            Self::Feed { apply, .. } => *apply,
+            Self::Set { .. } | Self::Name { .. } => true,
+            Self::Curve { apply, .. } | Self::Restore { apply, .. } => *apply,
+            Self::Status | Self::Get { .. } | Self::Dump { .. } => false,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct RestoreFlags {
     apply: bool,

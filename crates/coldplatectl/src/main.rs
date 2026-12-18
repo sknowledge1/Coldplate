@@ -732,18 +732,7 @@ fn writes(command: &Command) -> bool {
         | Command::Hotkey { .. } => true,
         Command::Input { input } => input.contains('='),
         Command::Screen { action } => action.is_some(),
-        #[cfg(feature = "bench")]
-        Command::Quadro {
-            command: quadro::Command::Feed { apply, .. },
-            ..
-        } => *apply,
-        Command::Quadro { command, .. } => matches!(
-            command,
-            quadro::Command::Set { .. }
-                | quadro::Command::Curve { apply: true, .. }
-                | quadro::Command::Name { .. }
-                | quadro::Command::Restore { apply: true, .. }
-        ),
+        Command::Quadro { command, .. } => command.writes(),
         Command::Highflow { command, .. } => matches!(
             command,
             highflow::Command::Set { .. }
