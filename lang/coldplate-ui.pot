@@ -2895,6 +2895,11 @@ msgstr ""
 msgid "Coldplate cannot duplicate or remove an LED controller with an unknown effect or settings."
 msgstr ""
 
+#. {} is the serial number of the OCTO that would receive the backup
+#: crates/coldplate-ui/ui/workflow-backups.slint
+msgid "Coldplate cannot explain these changes on OCTO {}. Each line shows the byte offset, current value and backup value."
+msgstr ""
+
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Coldplate cannot identify a unique status interface for this aquaero."
 msgstr ""
@@ -6714,7 +6719,7 @@ msgstr ""
 msgid "Image"
 msgstr ""
 
-#. a button: writes the backup although it acts on the device's signal output at once, and may give fans less power
+#. a button: writes the backup despite unexplained changes or an immediate signal action, possibly with less fan power
 #: crates/coldplate-ui/ui/workflow-backups.slint
 msgid "Import Anyway"
 msgstr ""
