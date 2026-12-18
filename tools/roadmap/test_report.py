@@ -6,6 +6,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import report
+from allocation import scope, work
+from test_campaign import sample
 
 
 class DailyReport(unittest.TestCase):
@@ -29,6 +31,7 @@ class DailyReport(unittest.TestCase):
         self.assertIn("Hardware cells · Unknown", self.daily.read_text())
         self.assertIn("No snapshot from the previous day", self.daily.read_text())
         self.assertIn("No overnight run recorded", self.page.read_text())
+        self.assertIn("Eligible for assignment · Unknown", self.daily.read_text())
         for path in (self.page, self.daily):
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
         self.save("progress.json", {"hardware_verified": [], "recorded_loss_seconds": {"build": 0}})
@@ -61,14 +64,41 @@ class DailyReport(unittest.TestCase):
         self.state.update(status="stopped", jobs={"flow": {"phase": "observed", "owner": "qa"},
                                                   "fans": {"phase": "merged", "pr": 12}})
         report.render(self.root, self.state, self.now)
-        for phrase in ["Hardware cells added · new", "Hardware cells removed · lost", "Ready · 1 (-2 since yesterday)",
-                       "Flow · Try a sensor.", "Ready again · fans", "Build slots · 0", "observed · Flow · qa",
+        for phrase in ["Hardware cells added · new", "Hardware cells removed · lost", "Flow · Try a sensor.",
+                       "Graph rows with no unmet prerequisites · 1 (-2 since yesterday)",
+                       "Build slots · 0", "observed · Flow · qa",
                        "2026-04-02 · failed · 1.2 min · 12345678 · Missing frames"]:
             self.assertIn(phrase, self.daily.read_text())
         self.assertIn("visual failed", self.page.read_text())
         self.assertIn("merged · fans · PR #12", self.page.read_text())
         self.assertIn("width:100.00%", self.page.read_text())
         self.assertNotIn("outdated", self.daily.read_text())
+
+    def test_suggestions_follow_campaign_assignments(self):
+        tasks = work.index([sample(k) for k in ("observed", "blocked", "merged", "claimed", "next")])
+        self.save("backlog.json", {"tasks": list(tasks.values())})
+        self.save("campaign/scope.json", scope(tasks))
+        claims = {"claimed": {"task": tasks["claimed"], "owner": "worker"}}
+        queue = work.schedule(tasks, {"claims": claims, "blocked": {"observed": {}, "merged": {}}}, 1)
+        self.save("backlog.queue.json", queue)
+        self.state.update(status="running", jobs={key: {"phase": key} for key in ("observed", "blocked", "merged")})
+        report.render(self.root, self.state, self.now)
+        for path, end in ((self.daily, "\n## "), (self.page, "</section>")):
+            text = path.read_text()
+            self.assertIn("Graph rows with no unmet prerequisites · 4", text)
+            self.assertIn("Eligible for assignment · 1", text)
+            self.assertIn("Fits available slots and paths · 1", text)
+            self.assertIn("Assigned · 1", text)
+            suggestions = text.split("Queue suggestions")[1].split(end)[0]
+            self.assertIn("next", suggestions)
+            for key in ("observed", "merged", "blocked", "claimed"):
+                self.assertNotIn(key, suggestions)
+
+        self.state["jobs"]["next"] = {"phase": "observed"}
+        report.render(self.root, self.state, self.now)
+        for path in (self.daily, self.page):
+            self.assertIn("Eligible for assignment · 0", path.read_text())
+            self.assertIn("No eligible task in the current mode.", path.read_text())
 
     def test_input_is_plain_text(self):
         self.state["events"] = [
