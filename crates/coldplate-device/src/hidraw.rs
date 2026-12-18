@@ -293,6 +293,10 @@ impl Hidraw {
     }
 
     pub fn read_input_report(&self, timeout: Duration) -> io::Result<Option<Vec<u8>>> {
+        crate::completed(self.input(timeout))
+    }
+
+    fn input(&self, timeout: Duration) -> io::Result<Option<Vec<u8>>> {
         let timeout_ms = i32::try_from(timeout.as_millis()).unwrap_or(i32::MAX);
         let mut pollfd = libc::pollfd {
             fd: self.file.as_raw_fd(),
@@ -511,7 +515,7 @@ impl Pacing {
                 self.after_refusal
             };
             *next = Instant::now() + pause;
-            match result {
+            match crate::completed(result) {
                 Err(error) if first.is_none() && retry(&error) => first = Some(error),
                 Err(error) if clock::sent_nothing(&error) => return Err(first.unwrap_or(error)),
                 result => return result,
@@ -609,6 +613,34 @@ mod tests {
             assert_eq!(sent, attempts, "errno {error}");
             assert_eq!(result.unwrap_err().raw_os_error(), Some(error));
         }
+    }
+
+    #[test]
+    fn a_device_timeout_reports_progress_only_on_the_service_thread() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        let path = StandIn::new("slow-device");
+        let device = Hidraw::open_read_write(&*path).unwrap();
+        let timeout = || {
+            let result: io::Result<()> = device.pacing.run(write_refused, |_| {
+                Err(io::Error::from_raw_os_error(libc::ETIMEDOUT))
+            });
+            assert_eq!(result.unwrap_err().kind(), io::ErrorKind::TimedOut);
+        };
+        let count = Rc::new(Cell::new(0));
+        let progress = Rc::clone(&count);
+        crate::with_request_progress(
+            move || progress.set(progress.get() + 1),
+            || {
+                thread::scope(|scope| scope.spawn(timeout).join().unwrap());
+                assert_eq!(count.get(), 0);
+                timeout();
+                assert_eq!(count.get(), 1);
+            },
+        );
+        timeout();
+        assert_eq!(count.get(), 1);
     }
 
     #[test]

@@ -11,7 +11,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use coldplate_device::octo::{Error as DeviceError, Octo, OctoBulk, Target};
-use coldplate_device::{hidraw, usbfs};
+use coldplate_device::{completed, hidraw, usbfs};
 use coldplate_ipc::i18n::{tr, trf, trn};
 use coldplate_ipc::{
     Audio, DeviceInfo, Event, HostSensorInfo, MOST_REQUEST_LINE, ProblemKind, Request, SeenDevice,
@@ -621,7 +621,7 @@ impl OctoPort {
         target.recheck()?;
         let bulk = OctoBulk::open(target.node()).map_err(bulk_silent)?;
         target.recheck()?;
-        let info = bulk.query().map_err(bulk_silent)?;
+        let info = completed(bulk.query()).map_err(bulk_silent)?;
         target.check_query(&status, &info)?;
         target.pin();
         let info = DeviceInfo {
@@ -675,7 +675,7 @@ impl Port for OctoPort {
     fn query(&mut self) -> Result<u8, DeviceError> {
         self.check()?;
         self.invalid = true;
-        let info = self.bulk.query()?;
+        let info = completed(self.bulk.query())?;
         self.target.check_query(&self.status, &info)?;
         self.invalid = false;
         Ok(info.active_profile)
@@ -708,7 +708,7 @@ impl Port for OctoPort {
         values: &[Option<SoftwareSensorValue>; SoftwareSensor::COUNT],
     ) -> Result<(), DeviceError> {
         self.check()?;
-        Ok(self.bulk.send_software_sensors(values)?)
+        Ok(completed(self.bulk.send_software_sensors(values))?)
     }
 
     #[expect(
@@ -720,7 +720,7 @@ impl Port for OctoPort {
         overrides: &[Override; OVERRIDE_CHANNELS],
     ) -> Result<(), DeviceError> {
         self.check()?;
-        Ok(self.bulk.send_overrides(overrides)?)
+        Ok(completed(self.bulk.send_overrides(overrides))?)
     }
 
     #[expect(
@@ -733,7 +733,7 @@ impl Port for OctoPort {
         timeout: std::time::Duration,
     ) -> Result<(), DeviceError> {
         self.check()?;
-        Ok(self.bulk.send_screen(packet, timeout)?)
+        Ok(completed(self.bulk.send_screen(packet, timeout))?)
     }
 
     #[expect(
@@ -742,7 +742,7 @@ impl Port for OctoPort {
     )]
     fn send_sound(&mut self, levels: &[[u8; 4]; LedController::COUNT]) -> Result<(), DeviceError> {
         self.check()?;
-        Ok(self.bulk.send_sound(levels)?)
+        Ok(completed(self.bulk.send_sound(levels))?)
     }
 
     fn read_status(&mut self, timeout: Duration) -> Result<Option<Status>, DeviceError> {
@@ -1037,7 +1037,24 @@ impl Service {
     }
 
     pub fn run(mut self, commands: Inbox, earlier: Vec<Command>) {
-        self.notify.ready();
+        let notify = std::mem::replace(&mut self.notify, Notify::none());
+        notify.serving(|begin| self.serve(&commands, earlier, begin));
+        self.instances.stop();
+        self.aquaero.finish();
+        self.quadros.finish();
+        self.highflow.finish();
+        self.farbwerk.finish();
+        self.pump_settings.finish();
+        self.xt_settings.finish(&mut self.xt_pumps);
+        let port = self.port.as_mut().map(|port| port as &mut dyn Port);
+        let exported = self.session.finish(port);
+        self.storage_updates();
+        self.hub.broadcast(&exported);
+        self.hub.web.bye();
+        self.hub.settle(self.session.quit_requested());
+    }
+
+    fn serve(&mut self, commands: &Inbox, earlier: Vec<Command>, begin: &dyn Fn(Instant)) {
         // i18n: a line of the event log
         self.session.note(&tr("The service started"));
         let delay = self.session.start_delay();
@@ -1060,7 +1077,7 @@ impl Service {
         while !self.stopping() {
             self.session.begin_pass();
             let now = Instant::now();
-            self.notify.alive(now);
+            begin(now);
             if let Ok(command) = commands.urgent.try_recv() {
                 self.handle(command);
                 continue;
@@ -1097,7 +1114,7 @@ impl Service {
                 {
                     self.hub.reply(client, &[event]);
                 }
-                self.wait_for_work(now, &commands);
+                self.wait_for_work(now, commands);
                 continue;
             }
             if self.port.is_none() && now >= self.next_connect {
@@ -1119,7 +1136,7 @@ impl Service {
             } else {
                 self.note_long_loss(now);
                 self.listen();
-                self.wait_without_device(&commands);
+                self.wait_without_device(commands);
             }
             if let Ok(command) = commands.urgent.try_recv() {
                 self.handle(command);
@@ -1128,21 +1145,6 @@ impl Service {
                 self.do_what_is_due();
             }
         }
-
-        self.notify.stopping();
-        self.instances.stop();
-        self.aquaero.finish();
-        self.quadros.finish();
-        self.highflow.finish();
-        self.farbwerk.finish();
-        self.pump_settings.finish();
-        self.xt_settings.finish(&mut self.xt_pumps);
-        let port = self.port.as_mut().map(|port| port as &mut dyn Port);
-        let exported = self.session.finish(port);
-        self.storage_updates();
-        self.hub.broadcast(&exported);
-        self.hub.web.bye();
-        self.hub.settle(self.session.quit_requested());
     }
 
     fn storage_updates(&mut self) {

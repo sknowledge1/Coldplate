@@ -1,5 +1,7 @@
 #![warn(clippy::unwrap_used, clippy::expect_used)]
 
+use std::cell::RefCell;
+
 pub mod ampinel;
 pub mod aquaero;
 pub mod aquastream;
@@ -16,6 +18,35 @@ pub mod octo;
 pub mod poweradjust3;
 pub mod quadro;
 pub mod usbfs;
+
+thread_local! {
+    static PROGRESS: RefCell<Option<Box<dyn Fn()>>> = const { RefCell::new(None) };
+}
+
+pub fn with_request_progress(progress: impl Fn() + 'static, work: impl FnOnce()) {
+    struct Restore(Option<Box<dyn Fn()>>);
+
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            PROGRESS.replace(self.0.take());
+        }
+    }
+
+    let _restore = Restore(PROGRESS.replace(Some(Box::new(progress))));
+    work();
+}
+
+pub fn completed<T>(request: std::io::Result<T>) -> std::io::Result<T> {
+    if request.as_ref().is_err_and(hidraw::sent_nothing) {
+        return request;
+    }
+    PROGRESS.with_borrow(|progress| {
+        if let Some(progress) = progress {
+            progress();
+        }
+    });
+    request
+}
 
 #[cfg(test)]
 mod tests {
