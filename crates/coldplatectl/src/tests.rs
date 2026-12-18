@@ -46,6 +46,8 @@ fn writes_check_firmware_only_on_the_device_the_command_targets() {
             Some("farbwerk 360"),
         ),
         #[cfg(feature = "bench")]
+        ("quadro feed soft1=off --apply", None),
+        #[cfg(feature = "bench")]
         ("feed soft1=30", None),
         #[cfg(feature = "bench")]
         ("override fan1.output=50", None),
@@ -63,6 +65,8 @@ fn writes_check_firmware_only_on_the_device_the_command_targets() {
 #[test]
 fn a_shipped_build_sends_no_test_values() {
     for line in [
+        "quadro feed",
+        "quadro feed soft1=off --apply",
         "feed soft1=30",
         "override fan1.output=50",
         "override fan1.output=50 --clear-all",
