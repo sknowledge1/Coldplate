@@ -1,6 +1,6 @@
 import { SettingsTransfer } from "workflow-backups.slint";
 import { Theme } from "theme.slint";
-import { Panel, PageScroll, TextField, SelectableText } from "widgets.slint";
+import { Button, Panel, PageScroll, TextField, SelectableText } from "widgets.slint";
 import { Octo } from "state.slint";
 
 component Label inherits SelectableText {
@@ -141,6 +141,61 @@ export component SystemPage inherits Rectangle {
             export-settings(title, comment) => { Octo.export-settings(title, comment); }
             confirm-import(accepted) => { Octo.confirm-import(accepted); }
             cancel-import => { Octo.cancel-import(); }
+        }
+
+        Panel {
+            title: @tr("Channel Names");
+            Label {
+                color: Theme.text-dim;
+                text: @tr("Review a copy from this OCTO. Settings and the second flow name stay as they are.");
+                wrap: word-wrap;
+            }
+            if Octo.name-copy == "": HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: Octo.saving-names ? @tr("Saving…") : @tr("Review Saved Names…");
+                    enabled: Octo.connected && !Octo.save-held && !Octo.saving-names;
+                    clicked => { Octo.browse-names(0); }
+                }
+                if Octo.names-restored: Label {
+                    text: @tr("Names verified and save sent.");
+                }
+            }
+            if Octo.name-copy != "": VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 8px;
+                    Button {
+                        text: @tr("Older");
+                        enabled: Octo.has-older-names;
+                        clicked => { Octo.browse-names(1); }
+                    }
+                    Button {
+                        text: @tr("Newer");
+                        enabled: Octo.has-newer-names;
+                        clicked => { Octo.browse-names(-1); }
+                    }
+                    Label { text: Octo.name-copy; }
+                }
+                Label {
+                    text: Octo.names-preview;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 8px;
+                    Button {
+                        text: @tr("Restore Names and Save");
+                        enabled: Octo.names-changed && !Octo.save-held;
+                        clicked => { Octo.restore-names(); }
+                    }
+                    Button {
+                        text: @tr("Cancel");
+                        clicked => { Octo.close-names(); }
+                    }
+                }
+            }
         }
 
         Panel {

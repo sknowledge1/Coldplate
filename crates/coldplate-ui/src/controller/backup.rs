@@ -17,7 +17,7 @@ fn created_text(time: &str) -> String {
 }
 
 impl Controller {
-    fn reviewed(&self) -> Option<Review> {
+    pub(super) fn reviewed(&self) -> Option<Review> {
         if !self.pending.is_empty() || self.settings_in_flight != 0 || self.names_in_flight != 0 {
             return None;
         }

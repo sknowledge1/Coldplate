@@ -173,6 +173,8 @@ fn follow_web(web: &mut Web, device: &mut Device, deliver: &Deliver, running: bo
     pass(web, deliver, events);
 }
 
+pub(crate) static DATA: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
 fn run(
     queue: &Receiver<Asked>,
     deliver: &Deliver,
@@ -183,6 +185,7 @@ fn run(
     mut web: Web,
 ) {
     let mut device = Device::new(seed, controllers);
+    let _ = DATA.set(device.folder.join("data"));
     let connect = |device: &mut Device| {
         deliver(Incoming::Connected(0));
         for event in device.snapshot() {
