@@ -255,6 +255,12 @@ export component SettingsTransfer inherits Panel {
                 wrap: word-wrap;
             }
 
+            if root.import-asking && root.import-offer.unexplained != "": ImportWarning {
+                // i18n: {} is the serial number of the OCTO that would receive the backup
+                heading: @tr("Coldplate cannot explain these changes on OCTO {}. Each line shows the byte offset, current value and backup value.", root.import-offer.target);
+                details: root.import-offer.unexplained;
+            }
+
             if root.import-asking && root.import-offer.lowers != "": ImportWarning {
                 heading: @tr("The backup gives these fans less power than they have now:");
                 details: root.import-offer.lowers;
@@ -272,7 +278,7 @@ export component SettingsTransfer inherits Panel {
                     // i18n: a button: writes the settings of the backup file shown to the device
                     text: @tr("Import Data");
                     clicked => {
-                        if root.import-offer.lowers != "" || root.import-offer.alarms != "" {
+                        if root.import-offer.unexplained != "" || root.import-offer.lowers != "" || root.import-offer.alarms != "" {
                             root.import-asking = true;
                         } else {
                             root.confirm-import(false);
@@ -281,10 +287,10 @@ export component SettingsTransfer inherits Panel {
                 }
 
                 if root.import-asking: import-anyway := Button {
-                    text: root.import-offer.alarms == ""
+                    text: root.import-offer.alarms == "" && root.import-offer.unexplained == ""
                         // i18n: a button: writes the backup although it gives fans less power
                         ? @tr("Import With Less Power")
-                        // i18n: a button: writes the backup although it acts on the device's signal output at once, and may give fans less power
+                        // i18n: a button: writes the backup despite unexplained changes or an immediate signal action, possibly with less fan power
                         : @tr("Import Anyway");
                     clicked => {
                         root.import-asking = false;
