@@ -770,6 +770,10 @@ msgstr ""
 msgid "After each start, however it was started, the service waits this long before it opens the device, reads this computer's sensors and runs the automation. It answers the window at once."
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "After reconnecting, fans using this sensor may run at fallback power. A pump could slow down or stop."
+msgstr ""
+
 #. {0} lists the numbers of OCTO outputs, {1} each with its fallback power, {n} how many there are
 #: crates/coldplate-ipc/src/choice.rs
 msgid "After the switch, output {0} gets no more software sensor values from this computer. About 15 s later it runs at its fallback: {1}."
@@ -1840,6 +1844,7 @@ msgstr ""
 #: crates/coldplate-ui/ui/aquaero-follow.slint
 #: crates/coldplate-ui/ui/aquastream-xt.slint
 #: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/quadro-sensors.slint
 #: crates/coldplate-ui/ui/workflow-actions.slint
 #: crates/coldplate-ui/ui/workflow-backups.slint
 #: crates/coldplate-ui/ui/workflow-profiles.slint
@@ -4506,6 +4511,10 @@ msgstr ""
 #: crates/coldplate-engine/src/server.rs
 #: crates/coldplate-engine/src/session/selection.rs
 msgid "Disconnect the open OCTO before choosing another one."
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Disconnected QUADROs"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/home_assistant.rs
@@ -11177,6 +11186,14 @@ msgstr ""
 msgid "Remove Single Colour"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Remove Source"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Remove Source…"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "Remove This Account"
 msgstr ""
@@ -11204,6 +11221,10 @@ msgstr ""
 #. a button: take this value away from what an output action sends
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Remove This Value"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Remove a saved source to keep the service from sending it when the controller reconnects."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
@@ -11255,6 +11276,10 @@ msgstr ""
 #. printed by coldplatectl octo remember; {0} is an option of the service's start command
 #: crates/coldplatectl/src/choose.rs
 msgid "Remove {0} from the service's start command to choose here."
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Remove {0}?"
 msgstr ""
 
 #. a screen reader's name for the × beside a series of the chart; {} is the series
@@ -19888,6 +19913,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 msgid "{0} · RGBpx {1} · {2}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/feeds.rs
+msgid "{0} · Software sensor {1} · {2}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs

@@ -10,6 +10,65 @@ component Label inherits SelectableText {
     vertical-alignment: center;
 }
 
+export component MissingFeeds inherits Panel {
+    title: @tr("Disconnected QUADROs");
+    property <int> selected: -1;
+    property <int> reviewed: -1;
+    property <bool> checked;
+    property <bool> reviewing: root.selected >= 0 && root.reviewed == App.missing-feed-session;
+
+    Label {
+        text: @tr("Remove a saved source to keep the service from sending it when the controller reconnects.");
+    }
+
+    for description[i] in App.missing-feeds: HorizontalLayout {
+        spacing: 8px;
+        Label {
+            horizontal-stretch: 1;
+            text: description;
+        }
+        Button {
+            text: @tr("Remove Source…");
+            enabled: !root.reviewing;
+            clicked => {
+                root.checked = false;
+                root.reviewed = App.missing-feed-session;
+                root.selected = i;
+            }
+        }
+    }
+
+    if root.reviewing: Label {
+        text: @tr("Remove {0}?", App.missing-feeds[root.selected]);
+        font-weight: 600;
+    }
+    if root.reviewing: Label {
+        color: Theme.warning;
+        text: @tr("After reconnecting, fans using this sensor may run at fallback power. A pump could slow down or stop.");
+    }
+    if root.reviewing: Toggle {
+        text: @tr("I have checked every affected output");
+        on: root.checked;
+        toggled(on) => { root.checked = on; }
+    }
+    if root.reviewing: HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Button {
+            text: @tr("Cancel");
+            clicked => { root.selected = -1; }
+        }
+        Button {
+            text: @tr("Remove Source");
+            enabled: root.checked;
+            clicked => {
+                App.remove-missing-feed(root.selected, root.reviewed);
+                root.selected = -1;
+            }
+        }
+    }
+}
+
 export component SoftwareSensors inherits Panel {
     title: @tr("Software Sensors");
     property <QuadroFeed> feed: App.quadro-feed;

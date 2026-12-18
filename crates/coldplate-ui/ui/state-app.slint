@@ -84,6 +84,9 @@ export global App {
     in property <int> feed-session;
     callback edit-quadro-feed(field: string, value: int);
     callback apply-quadro-feed();
+    in property <[string]> missing-feeds;
+    in property <int> missing-feed-session;
+    callback remove-missing-feed(row: int, session: int);
     in property <string> channel-error;
     callback edit-channel(index: int, value: string);
     in property <SensorSetup> sensor-setup;

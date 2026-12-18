@@ -15,6 +15,7 @@ import { LeakReadingsPage } from "leakshield.slint";
 import { StoredControllers, OutputMode } from "aquaero.slint";
 import { AquaeroFollow } from "aquaero-follow.slint";
 import { QuadroSetup } from "quadro-fans.slint";
+import { MissingFeeds } from "quadro-sensors.slint";
 import { HighFlowLive, HighFlowSetup, MeterBackups } from "highflow.slint";
 import { App, Octo, Play, OtherDevice, FanReadings, PropRow, Updates } from "state.slint";
 
@@ -526,6 +527,8 @@ export component ServicePage inherits Rectangle {
                 text: @tr("This copy of Coldplate cannot add itself to the programs started at login. The service still starts with this window.");
             }
         }
+
+        if App.service-connected && App.missing-feeds.length > 0: MissingFeeds { }
 
         if App.service-connected: Panel {
             title: @tr("Service Administration");
