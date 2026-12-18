@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from html import escape
 from pathlib import Path
 
+from allocation import LIMITS, POLICY
 from dashboard import DIGEST, SCRIPT, STYLE, forecast, overview
 from storage import Store
 
@@ -165,7 +166,11 @@ def render(root: Path, state: dict, now: datetime):
         value, baseline = count(queue.get(key)), count(yesterday.get("queue", {}).get(key))
         delta = f" ({value - baseline:+d} since yesterday)" if None not in (value, baseline) else ""
         queue_lines.append(f"{name} · {shown(value)}{delta}")
-    queue_lines.append(f"Build slots · {shown(queue.get('capacity'))} / Desk slots · {shown(queue.get('desk_capacity'))}")
+    limits = LIMITS | POLICY["modes"][state["mode"]]
+    slots = queue.get("capacity")
+    builds = min(slots, limits["builds"]) if slots is not None else None
+    queue_lines.append(f"Campaign worker limit · {limits['workers']}")
+    queue_lines.append(f"Build slots · {shown(builds)}")
     queue_lines.append("Last recorded capacity. Dispatch checks live limits.")
     section("Queue", queue_lines)
     html.append('</div><div class="columns">')

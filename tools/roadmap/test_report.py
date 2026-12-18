@@ -100,6 +100,25 @@ class DailyReport(unittest.TestCase):
             self.assertIn("Eligible for assignment · 0", path.read_text())
             self.assertIn("No eligible task in the current mode.", path.read_text())
 
+    def test_full_speed_can_start_three_independent_desk_tasks(self):
+        tasks = work.index([sample(k) for k in ("fans", "alarms", "pumps")])
+        queue = work.schedule(tasks, {}, 1)
+        self.assertEqual(len(queue["selected"]), 2)
+        self.save("backlog.json", {"tasks": list(tasks.values())})
+        self.save("backlog.queue.json", queue)
+        self.save("campaign/scope.json", scope(tasks))
+        self.state.update(status="running", mode="full-speed")
+        report.render(self.root, self.state, self.now)
+        for path, end in ((self.daily, "\n## "), (self.page, "</section>")):
+            text = path.read_text()
+            self.assertIn("Campaign worker limit · 3", text)
+            self.assertIn("Build slots · 1", text)
+            self.assertNotIn("Desk slots", text)
+            self.assertIn("Fits available slots and paths · 3", text)
+            suggestions = text.split("Queue suggestions")[1].split(end)[0]
+            for key in tasks:
+                self.assertIn(key, suggestions)
+
     def test_input_is_plain_text(self):
         self.state["events"] = [
             {"event": "stale event", "at": self.now.timestamp() - 86400},
