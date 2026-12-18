@@ -1406,6 +1406,9 @@ impl Controller {
                     return;
                 };
                 if self.names_confirmed.as_ref() != Some(&names) {
+                    if let Some(window) = self.window.upgrade() {
+                        window.global::<Octo>().set_names_restored(false);
+                    }
                     self.close_names();
                 }
                 self.names_confirmed = Some(names);
