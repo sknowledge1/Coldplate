@@ -63,8 +63,13 @@ pub(super) fn deed_rows(
             .iter()
             .position(|(_, known)| known == deed)
             .unwrap_or_else(|| {
-                // i18n: {0} says what a hotkey or a profile was set to do
-                names.push(trf("{0} (no longer there)", &[&deed_words(deed)]));
+                names.push(match deed {
+                    Deed::DeviceProfile { profile, serial } => {
+                        device_profile_words(*profile, serial, "")
+                    }
+                    // i18n: {0} says what a hotkey or a profile was set to do
+                    _ => trf("{0} (no longer there)", &[&deed_words(deed)]),
+                });
                 names.len() - 1
             });
         names.push(tr("Remove this action"));
