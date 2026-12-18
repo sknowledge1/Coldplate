@@ -8,7 +8,8 @@ from datetime import datetime, timedelta, timezone
 from html import escape
 from pathlib import Path
 
-from dashboard import DIGEST, SCRIPT, STYLE, overview
+from allocation import LIMITS, POLICY
+from dashboard import DIGEST, SCRIPT, STYLE, forecast, overview
 from storage import Store
 
 
@@ -54,8 +55,7 @@ def history(path, now):
     return sorted(rows.items())
 
 
-def count(data, key):
-    value = data.get(key)
+def count(value):
     return len(value) if isinstance(value, (list, dict)) else value
 
 
@@ -131,8 +131,11 @@ def render(root: Path, state: dict, now: datetime):
     date = now.date()
     stamp = now.isoformat(timespec="minutes")
     stats = read(root / "progress.json")
-    tasks = {t["id"]: t for t in read(root / "backlog.json").get("tasks", [])}
+    backlog = read(root / "backlog.json")
+    tasks = {t["id"]: t for t in backlog.get("tasks", [])}
     queue = read(root / "backlog.queue.json")
+    scope = read(folder / "scope.json") if (folder / "scope.json").exists() else None
+    plan = forecast(tasks if "tasks" in backlog else None, queue, scope, state)
     rows = history(root / "history.jsonl", now)
     yesterday = next((r for at, r in reversed(rows) if at.date() == date - timedelta(days=1)), {})
     cards = [("Passing workflows", "completed_workflows"), ("Hardware cells", "hardware_verified"),
@@ -142,10 +145,10 @@ def render(root: Path, state: dict, now: datetime):
             f"""<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';"""
             f"""script-src 'sha256-{DIGEST}'">""",
             f"<title>Coldplate roadmap · {date}</title><style>{STYLE}</style><body>",
-            overview(folder, tasks, queue, state, now, mode), '<div class="metrics">']
+            overview(folder, tasks, plan, scope, state, now, mode), '<div class="metrics">']
     md = [f"# Coldplate roadmap · {date}", "", f"{markdown(mode)} · {stamp}", "", "## Outcomes", ""]
     for name, key in cards:
-        number = shown(count(stats, key))
+        number = shown(count(stats.get(key)))
         caption = {"Hardware cells": "Verified on hardware", "Passing workflows": "Workflows passed"}.get(name, name)
         html.append(f"<article><span>{caption}</span><strong>{escape(number)}</strong></article>")
         md.append(f"- {name} · {markdown(number)}")
@@ -156,12 +159,19 @@ def render(root: Path, state: dict, now: datetime):
         html.extend([f"<section><h2>{heading}</h2><ul>", *(f"<li>{escape(s)}</li>" for s in lines), "</ul></section>"])
         md.extend(["", f"## {heading}", "", *(f"- {markdown(s)}" for s in lines)])
 
-    queue_lines = []
-    for key, name in (("ready", "Ready"), ("claims", "Assigned"), ("blocked", "Blocked")):
-        value, baseline = count(queue, key), yesterday.get("queue", {}).get(key)
+    queue_lines = [f"Eligible for assignment · {shown(count(plan.eligible))}",
+                   f"Fits available slots and paths · {shown(count(plan.available))}"]
+    for key, name in (("claims", "Assigned"), ("blocked", "Waiting on dependencies or blockers"),
+                      ("ready", "Graph rows with no unmet prerequisites")):
+        value, baseline = count(queue.get(key)), count(yesterday.get("queue", {}).get(key))
         delta = f" ({value - baseline:+d} since yesterday)" if None not in (value, baseline) else ""
         queue_lines.append(f"{name} · {shown(value)}{delta}")
-    queue_lines.append(f"Build slots · {shown(queue.get('capacity'))}   /   Desk slots · {shown(queue.get('desk_capacity'))}")
+    limits = LIMITS | POLICY["modes"][state["mode"]]
+    slots = queue.get("capacity")
+    builds = min(slots, limits["builds"]) if slots is not None else None
+    queue_lines.append(f"Campaign worker limit · {limits['workers']}")
+    queue_lines.append(f"Build slots · {shown(builds)}")
+    queue_lines.append("Last recorded capacity. Dispatch checks live limits.")
     section("Queue", queue_lines)
     html.append('</div><div class="columns">')
     section("What changed", changes(stats, yesterday.get("outcomes"), tasks))
@@ -183,9 +193,7 @@ def render(root: Path, state: dict, now: datetime):
     blockers = stats.get("hardware_only_blockers")
     section("Needs hardware", [action(k) for k in blockers or []]
             or ["No hardware-only blockers recorded." if blockers is not None else "Unknown"])
-    suggestions = [f"Ready again · {action(k)}" for k in queue.get("newly_unblocked", [])]
-    suggestions.extend(action(k) for k in queue.get("selected", []) if k not in queue.get("newly_unblocked", []))
-    section("Queue suggestions", suggestions or ["No independent tasks selected at the last refresh."])
+    section("Queue suggestions", [action(k) for k in plan.available or []] or [plan.message])
     html.append('</div><div class="columns">')
     events = []
     for event in state.get("events", []):
