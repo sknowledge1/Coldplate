@@ -1,16 +1,16 @@
 use std::time::Instant;
 
 use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::octo::EditReview;
 use coldplate_ipc::pumps::{Marks, Toggle};
 use coldplate_ipc::{
     Deed, Event, FanOverride, Request, SettingChange, SpeedScaleAction, WebPage, is_pump,
 };
-use coldplate_proto::octo::{
-    Fan, FanMode, NameSlot, Setting, alarms_raised_at_once, is_alarm_setting,
-};
+use coldplate_proto::octo::{Fan, FanMode, NameSlot, Setting, alarms_raised_at_once};
 use serde::Deserialize;
 
 use super::{Outcome, Port, Session};
+use crate::web::PageAsk;
 use crate::{curve, fans};
 
 const MOST_PROFILE_NAME: usize = 40;
@@ -119,6 +119,8 @@ pub struct Asked {
     pub question: Vec<String>,
     pub switches: Option<u8>,
     pub unmark: Option<String>,
+    pub pump_edit: Option<String>,
+    pub alarm_edit: Option<String>,
 }
 
 impl Asked {
@@ -237,37 +239,68 @@ impl Session {
         })
     }
 
-    fn sensor_change(&self, name: &str, value: i32, alarm_now: bool) -> Result<Request, Asked> {
-        let setting = name.parse::<Setting>().ok().filter(|setting| {
-            matches!(
-                setting,
-                Setting::TemperatureOffset(_)
-                    | Setting::FlowPulsesPerLitre
-                    | Setting::FlowCorrection
-            )
-        });
-        let Some(setting) = setting else {
-            return Err(Asked::refused(tr(
-                "The web page does not change this setting.",
-            )));
-        };
-        let Some(device) = self.device.as_ref() else {
-            return Err(Asked::refused(tr("No device is connected.")));
-        };
-        if is_alarm_setting(setting) && !alarm_now {
-            let mut after = device.settings.clone();
-            if let Err(error) = after.set(setting, value) {
-                return Err(Asked::refused(error.to_string()));
-            }
-            let risks = alarms_raised_at_once(&device.settings, &after, self.reading.0.as_ref());
-            if !risks.is_empty() {
-                return Err(Asked {
-                    question: risks.iter().map(ToString::to_string).collect(),
-                    ..Asked::default()
-                });
-            }
+    fn web_edit(
+        &self,
+        changes: Vec<SettingChange>,
+        pump_edit: Option<String>,
+        alarm_edit: Option<String>,
+    ) -> Result<Request, Box<Asked>> {
+        let refused = |message| Box::new(Asked::refused(message));
+        let device = self
+            .device
+            .as_ref()
+            .ok_or_else(|| refused(tr("No device is connected.")))?;
+        let after = Self::edited_settings(&device.settings, &changes).map_err(refused)?;
+        let status = self.reading.0.as_ref();
+        let review = EditReview::new(
+            &device.info,
+            &device.settings,
+            &after,
+            &device.names,
+            &self.pump_mark_list(),
+            status,
+        );
+        if !review.needed() && pump_edit.is_none() && alarm_edit.is_none() {
+            return Ok(Request::SetSettings { changes });
         }
-        Ok(changes_of(&[(setting, value)]))
+        let code = |kind: &str| {
+            let bytes = serde_json::to_vec(&(kind, self.octo_connection, &review))
+                .map_err(|error| refused(error.to_string()))?;
+            let hash = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, &bytes);
+            Ok::<_, Box<Asked>>(coldplate_ipc::hex::encode(hash.as_ref()))
+        };
+        let pumps = code("pump")?;
+        let alarms = code("alarm")?;
+        if pump_edit.as_ref().is_some_and(|shown| shown != &pumps)
+            || alarm_edit.as_ref().is_some_and(|shown| shown != &alarms)
+        {
+            return Err(refused(tr(
+                "The OCTO or its alarm risks changed. Check the settings and review the change again.",
+            )));
+        }
+        if !review.pumps.is_empty() && pump_edit.is_none() {
+            let question = review.pumps.iter().map(|number| {
+                // i18n: {0} is the number of an OCTO output marked as a pump
+                trf("This change affects pump output {0}. Check that the pump will keep running.", &[number])
+            }).collect();
+            return Err(Box::new(Asked {
+                question,
+                pump_edit: Some(pumps),
+                ..Asked::default()
+            }));
+        }
+        if !review.alarms.is_empty() && alarm_edit.is_none() {
+            let risks = alarms_raised_at_once(&device.settings, &after, status);
+            return Err(Box::new(Asked {
+                question: risks.iter().map(ToString::to_string).collect(),
+                alarm_edit: Some(alarms),
+                ..Asked::default()
+            }));
+        }
+        Ok(Request::EditOcto {
+            changes,
+            review: Box::new(review),
+        })
     }
 
     fn global_edit(
@@ -313,9 +346,9 @@ impl Session {
         Ok(Request::SetGlobalProfiles { profiles })
     }
 
-    fn request_for(&self, ask: Ask) -> Result<(Request, Option<usize>), Asked> {
+    fn request_for(&self, ask: Ask) -> Result<(Request, Option<usize>), Box<Asked>> {
         let plain = |request: Request| Ok((request, None));
-        let refused = |message: String| Err(Asked::refused(message));
+        let refused = |message: String| Err(Box::new(Asked::refused(message)));
         match ask {
             Ask::Fan { fan, key, value } => Self::fan_asked(fan)
                 .and_then(|fan| self.fan_changes(fan, &key, value))
@@ -375,9 +408,15 @@ impl Session {
                 name,
                 value,
                 alarm_now,
-            } => self
-                .sensor_change(&name, value, alarm_now)
-                .map(|request| (request, None)),
+            } => match name.parse::<Setting>() {
+                Ok(
+                    setting @ (Setting::TemperatureOffset(_)
+                    | Setting::FlowPulsesPerLitre
+                    | Setting::FlowCorrection),
+                ) if !alarm_now => plain(changes_of(&[(setting, value)])),
+                _ if alarm_now => refused(tr("Reload the web page and review the change again.")),
+                _ => refused(tr("The web page does not change this setting.")),
+            },
             Ask::Name { slot, name } => match slot.parse::<NameSlot>() {
                 Ok(
                     NameSlot::Fan(_)
@@ -415,11 +454,11 @@ impl Session {
                     Toggle::Ask(question) if unmark.as_ref() == Some(&question.lost().key()) => {
                         plain(question.confirm())
                     }
-                    Toggle::Ask(question) => Err(Asked {
+                    Toggle::Ask(question) => Err(Box::new(Asked {
                         question: question.lost().lines(&device.names),
                         unmark: Some(question.lost().key()),
                         ..Asked::default()
-                    }),
+                    })),
                 }
             }
             Ask::Override { fan, .. } | Ask::ResetOverride { fan }
@@ -487,10 +526,19 @@ impl Session {
         }
     }
 
-    pub fn asked(&mut self, ask: Ask, port: Option<&mut dyn Port>, now: Instant) -> Asked {
-        let (request, point) = match self.request_for(ask) {
+    pub fn asked(&mut self, ask: PageAsk, port: Option<&mut dyn Port>, now: Instant) -> Asked {
+        let (request, point) = match self.request_for(ask.action) {
             Ok(found) => found,
-            Err(asked) => return asked,
+            Err(asked) => return *asked,
+        };
+        let request = match request {
+            Request::SetSettings { changes } => {
+                match self.web_edit(changes, ask.pump_edit, ask.alarm_edit) {
+                    Ok(edit) => edit,
+                    Err(asked) => return *asked,
+                }
+            }
+            other => other,
         };
         let mut outcome = self.handle(request, port, now);
         let mut asked = Asked {

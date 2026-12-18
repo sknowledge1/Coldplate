@@ -1,4 +1,6 @@
-use coldplate_proto::octo::{AlarmRisk, Fan, Names, Setting, Settings};
+use coldplate_proto::octo::{
+    AlarmRisk, Fan, Names, Setting, Settings, Status, alarms_raised_at_once,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::{CHANGED_NOTICE_SINCE, ChangedNotice, DeviceInfo, Request, ShownNotice, hex};
@@ -71,6 +73,53 @@ impl From<&AlarmRisk> for Alarm {
             AlarmRisk::OnNow => Self::OnNow,
             AlarmRisk::OnOnceClear { raised } => Self::OnOnceClear(raised),
         }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EditReview {
+    pub before: Review,
+    pub after: String,
+    pub marks: Vec<Option<bool>>,
+    pub pumps: Vec<usize>,
+    pub alarms: Vec<Alarm>,
+}
+
+impl EditReview {
+    pub fn new(
+        device: &DeviceInfo,
+        before: &Settings,
+        after: &Settings,
+        names: &Names,
+        marks: &[Option<bool>],
+        status: Option<&Status>,
+    ) -> Self {
+        let changes = touched(before, after);
+        let pumps = crate::pumps::Marks::new(before, names, marks)
+            .pumps(None)
+            .into_iter()
+            .filter(|&pump| {
+                crate::pumps::chain(before, pump)
+                    .iter()
+                    .any(|fan| changes.contains(fan))
+            })
+            .map(Fan::number)
+            .collect();
+        let alarms = alarms_raised_at_once(before, after, status)
+            .iter()
+            .map(Alarm::from)
+            .collect();
+        Self {
+            before: Review::new(device, before, names),
+            after: hex::encode(after.as_report()),
+            marks: marks.to_vec(),
+            pumps,
+            alarms,
+        }
+    }
+
+    pub fn needed(&self) -> bool {
+        !self.pumps.is_empty() || !self.alarms.is_empty()
     }
 }
 

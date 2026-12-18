@@ -54,8 +54,26 @@ const WRONG_PASSWORD_WAIT: Duration = Duration::ZERO;
 const LOOK: Duration = Duration::from_secs(5);
 const SECURITY: &str = "X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\n";
 
+#[derive(serde::Deserialize)]
+pub struct PageAsk {
+    #[serde(flatten)]
+    pub action: Ask,
+    pub pump_edit: Option<String>,
+    pub alarm_edit: Option<String>,
+}
+
+impl From<Ask> for PageAsk {
+    fn from(action: Ask) -> Self {
+        Self {
+            action,
+            pump_edit: None,
+            alarm_edit: None,
+        }
+    }
+}
+
 pub enum WebRequest {
-    Page(Ask, Instant),
+    Page(PageAsk, Instant),
     Command(api::Pending),
 }
 
@@ -124,6 +142,16 @@ pub struct Followed {
 }
 
 pub fn answer(asked: &Asked) -> String {
+    if asked.pump_edit.is_some() || asked.alarm_edit.is_some() {
+        return json!({
+            "ok": false,
+            "error": tr("Reload the web page and review the change again."),
+            "review": asked.question,
+            "pump_edit": asked.pump_edit,
+            "alarm_edit": asked.alarm_edit,
+        })
+        .to_string();
+    }
     let error = asked.outcome.reply.iter().find_map(|event| match event {
         Event::Failed { message } => Some(message.as_str()),
         _ => None,
@@ -779,7 +807,7 @@ impl Server {
     }
 
     fn ask<W: Write>(&self, stream: &mut W, body: &[u8], queued: Instant) -> io::Result<()> {
-        let ask: Ask = match serde_json::from_slice(body) {
+        let ask: PageAsk = match serde_json::from_slice(body) {
             Ok(ask) => ask,
             Err(error) => {
                 return respond_json(stream, "400 Bad Request", &refusal(&error.to_string()));

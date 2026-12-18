@@ -12,6 +12,11 @@ For OCTO curves and targets, use **Never go below the minimum**.
 Presets and fallback ignore that minimum. At 0 % some pumps stop
 and others run at full speed.
 
+On the OCTO, confirm edits to a marked pump or a fan it follows.
+An immediate risk at the signal output needs a separate answer.
+If either question needs a newer version, update and restart both
+the service and the window or command. Reload any open web page.
+
 ## Access to the device
 
 Choose **Allow Access** or install the [udev rule](../README.md#install)
@@ -288,7 +293,7 @@ An unknown firmware can still allow reads.
 | Task | Protection |
 |---|---|
 | `status`, `get`, `diff`, `dump` | Follow the open OCTO by serial. If the service has none open, these commands can read a single connected OCTO directly. |
-| `set`, `name`, `restore` | `set` and `name` need a running service from protocol 62. It keeps a copy, checks the OCTO and saves. Without it they write nothing, so names cannot be written then. `name` saves at once. `set` saves about 4 s later, or holds the save if the OCTO changed; `retry-save` then saves. `restore` takes a settings copy only. A `feature-08` copy shows the old names. Coldplate cannot restore it. `restore` uses the service when it runs, including previews, and then refuses `--no-save`. Otherwise it writes directly. Outside speed signal mode, immediate signal action needs `--alarm-now`. |
+| `set`, `name`, `restore` | `set` and `name` need a running service from protocol 62. Pump and immediate alarm confirmations for `set` need protocol 63 at both ends. It keeps a copy, checks the OCTO and saves. Without it they write nothing, so names cannot be written then. `name` saves at once. `set` saves about 4 s later, or holds the save if the OCTO changed; `retry-save` then saves. `restore` takes a settings copy only. A `feature-08` copy shows the old names. Coldplate cannot restore it. `restore` uses the service when it runs, including previews, and then refuses `--no-save`. Otherwise it writes directly. Outside speed signal mode, immediate signal action needs `--alarm-now`. |
 | Pump marks | Unless given `--force`, `set`, `restore --apply` and `override --clear-all` protect pumps and fans whose settings they use. The service marks unmarked outputs whose names contain “pump”. If it cannot save the marks, a warning lists the outputs. Their names still protect them. Check the event log, fix the settings file error and let the service retry on the next connection. A rename that drops that word marks the output first, or is refused. The service and CLI can use different settings folders. `set` checks the service's pump marks and the settings files the CLI finds. Before `name` removes “pump”, each of those files needs an explicit mark for that output. Mark the pump in each installation on **Fans** or with `pump-mark`. Verify marks if names were lost. `pump-mark` shows each fan's protection. It marks fans of the OCTO the service has open, never on the device: `pump`, `not-pump`, or `automatic`, which removes the mark. Only `not-pump` takes a fan named “pump” out. Taking protection away needs `--confirm`. |
 | Profiles | `set profile=2` changes only the number. Use **Profiles** to load stored settings. `profile` selects a global profile. Like `input` and `hotkey`, it needs the service and bypasses pump marks. |
 | `settings-recovery` | Shows the question about settings that differ from the active profile. Add `keep` or `put-back` to see the effect, then `--confirm`. The service refuses the answer if the question changed or was answered after the command read it. Needs an updated service. |

@@ -439,32 +439,9 @@ pub(crate) fn set(changes: &[String], force: bool, alarm_now: bool) -> CommandRe
         warn_flow_source();
     }
 
-    let mut service = required()?;
+    let (mut service, protocol) = crate::through::octo_service()?;
     let pumps = Pumps::read(force, &engine_files(force)?)?;
-    set_through(&mut service, &wanted, pumps, alarm_now)
-}
-
-fn required() -> Result<crate::through::Socket, Box<dyn Error>> {
-    let service = service()?.ok_or_else(|| {
-        // i18n: error printed by coldplatectl set and name when no service runs
-        tr(
-            "Nothing written: OCTO changes go through the Coldplate service, and it is not running. Start it with the window, or make the change in the window.",
-        )
-    })?;
-    recent(service)
-}
-
-fn recent<R: BufRead, W: io::Write>(
-    mut service: Service<R, W>,
-) -> Result<Service<R, W>, Box<dyn Error>> {
-    if service.protocol()? < coldplate_ipc::OCTO_WRITE_PROTECTIONS_SINCE {
-        // i18n: error printed by coldplatectl set and name when the running service is older than the command
-        return Err(tr(
-            "Nothing written: this Coldplate service is too old to keep a copy and check the OCTO before it saves. Update and restart it, or make the change in the window.",
-        )
-        .into());
-    }
-    Ok(service)
+    set_through(&mut service, protocol, &wanted, pumps, alarm_now)
 }
 
 fn saved_later() -> CommandResult {
@@ -495,6 +472,7 @@ fn changed(
 
 fn set_through<R: BufRead, W: io::Write>(
     service: &mut Service<R, W>,
+    protocol: u32,
     wanted: &[(Setting, i32)],
     pumps: Option<Pumps>,
     alarm_now: bool,
@@ -503,8 +481,9 @@ fn set_through<R: BufRead, W: io::Write>(
     let Some(after) = changed(&before, wanted)? else {
         return Ok(());
     };
+    let marks = service.current_pump_marks()?;
     if let Some(mut pumps) = pumps {
-        pumps.include_service(&review.device.serial, service.current_pump_marks()?)?;
+        pumps.include_service(&review.device.serial, marks.clone())?;
         pumps.check(
             &review.device.serial,
             &before,
@@ -512,7 +491,20 @@ fn set_through<R: BufRead, W: io::Write>(
             &touched(&before, &after),
         )?;
     }
-    check_alarms(&before, &after, alarm_now, || service.current_status())?;
+    let status = alarm_settings_differ(&before, &after)
+        .then(|| service.current_status())
+        .transpose()?;
+    if !alarm_now {
+        check_risks(alarms_raised_at_once(&before, &after, status.as_ref()))?;
+    }
+    let review = coldplate_ipc::octo::EditReview::new(
+        &review.device,
+        &before,
+        &after,
+        &names,
+        &marks,
+        status.as_ref(),
+    );
     let changes = wanted
         .iter()
         .map(|&(setting, value)| SettingChange {
@@ -520,7 +512,17 @@ fn set_through<R: BufRead, W: io::Write>(
             value,
         })
         .collect();
-    service.ask(&Request::SetSettings { changes })?;
+    if review.needed() {
+        if protocol < coldplate_ipc::OCTO_EDIT_REVIEW_SINCE {
+            return Err(tr("Update and restart the Coldplate service so it can check this pump or alarm change.").into());
+        }
+        service.ask(&Request::EditOcto {
+            changes,
+            review: Box::new(review),
+        })?;
+    } else {
+        service.ask(&Request::SetSettings { changes })?;
+    }
     saved_later()
 }
 
@@ -544,7 +546,7 @@ pub(crate) fn name(names: &[String]) -> CommandResult {
         wanted.push((key.parse::<NameSlot>()?, text));
     }
 
-    let mut service = required()?;
+    let (mut service, _) = crate::through::octo_service()?;
     let pumps = engine_files(false)
         .and_then(|files| Pumps::read(false, &files))
         .map_err(|error| {
@@ -663,7 +665,10 @@ fn check_alarms(
              to write it anyway"
         )
     })?;
-    let risks = alarms_raised_at_once(before, after, Some(&status));
+    check_risks(alarms_raised_at_once(before, after, Some(&status)))
+}
+
+fn check_risks(risks: Vec<coldplate_proto::octo::AlarmRisk>) -> CommandResult {
     if risks.is_empty() {
         return Ok(());
     }
@@ -1124,7 +1129,7 @@ mod tests {
     use std::env;
     use std::io::Cursor;
 
-    use coldplate_ipc::{DeviceInfo, Event, MOST_REQUEST_LINE, read_message, write_message};
+    use coldplate_ipc::{DeviceInfo, Event, read_message, write_message};
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::octo::{Fan, FanMode};
 
@@ -1133,6 +1138,8 @@ mod tests {
     use crate::pumps::tests::{blank_names, blank_settings, pumps_from};
     use crate::reports::STATUS_FILE;
     use crate::reports::tests::DUMP_SERIAL;
+    use crate::through::octo_stream::{hello_then, sent, service_with, service_with_marks};
+    use crate::through::recent_octo as recent;
 
     #[cfg(feature = "bench")]
     #[test]
@@ -1184,64 +1191,6 @@ mod tests {
         fs::remove_dir_all(&folder).unwrap();
     }
 
-    fn service_with(
-        settings: &Settings,
-        names: &Names,
-        last: &[Event],
-    ) -> Service<Cursor<Vec<u8>>, Vec<u8>> {
-        service_with_marks(settings, names, vec![None; Fan::COUNT], last)
-    }
-
-    fn service_with_marks(
-        settings: &Settings,
-        names: &Names,
-        marks: Vec<Option<bool>>,
-        last: &[Event],
-    ) -> Service<Cursor<Vec<u8>>, Vec<u8>> {
-        let mut status = vec![0u8; STATUS_REPORT_LEN];
-        status[0] = STATUS_REPORT_ID;
-        status[0x3F..0x41].copy_from_slice(&0x7FFFu16.to_be_bytes());
-        let mut answers = Vec::new();
-        let events = [
-            Event::Device {
-                connection: 1,
-                device: Some(DeviceInfo {
-                    name: "OCTO".into(),
-                    serial: "12345-00042".into(),
-                    firmware: 1021,
-                    hardware: 1000,
-                }),
-            },
-            Event::Settings {
-                report: hex::encode(settings.as_report()),
-            },
-            Event::Names {
-                report: hex::encode(names.as_report()),
-            },
-            Event::PumpMarks { marks },
-            Event::History {
-                samples: vec![coldplate_ipc::Sample {
-                    time: 1,
-                    report: Some(hex::encode(&status)),
-                    host: Vec::new(),
-                }],
-            },
-        ];
-        for event in events.iter().chain(last) {
-            write_message(&mut answers, event).unwrap();
-        }
-        Service {
-            reader: Cursor::new(answers),
-            writer: Vec::new(),
-        }
-    }
-
-    fn sent(service: Service<Cursor<Vec<u8>>, Vec<u8>>) -> Vec<Request> {
-        let mut sent = Cursor::new(service.writer);
-        std::iter::from_fn(|| read_message::<Request>(&mut sent, MOST_REQUEST_LINE).unwrap())
-            .collect()
-    }
-
     #[test]
     fn an_alarm_change_that_would_act_at_once_is_sent_only_with_alarm_now() {
         let mut report = vec![0u8; SETTINGS_REPORT_LEN];
@@ -1255,43 +1204,98 @@ mod tests {
             ("alarm.sensor2".parse().unwrap(), 1),
         ];
 
-        let mut service = recent(hello_then(
+        let (mut service, protocol) = recent(hello_then(
             service_with(&settings, &names, &[]),
             coldplate_ipc::PROTOCOL,
         ))
         .unwrap();
-        let refused = set_through(&mut service, &wanted, Some(Pumps::default()), false)
-            .unwrap_err()
-            .to_string();
+        let refused = set_through(
+            &mut service,
+            protocol,
+            &wanted,
+            Some(Pumps::default()),
+            false,
+        )
+        .unwrap_err()
+        .to_string();
         assert!(
             refused.contains("act on the signal output at once"),
             "{refused}"
         );
         assert_eq!(sent(service), [Request::Subscribe]);
 
-        let mut service = recent(hello_then(
+        let (mut service, protocol) = recent(hello_then(
             service_with(&settings, &names, &[]),
             coldplate_ipc::PROTOCOL,
         ))
         .unwrap();
-        let refused = set_through(&mut service, &[(Setting::SignalOutput, 3)], None, false)
-            .unwrap_err()
-            .to_string();
+        let refused = set_through(
+            &mut service,
+            protocol,
+            &[(Setting::SignalOutput, 3)],
+            None,
+            false,
+        )
+        .unwrap_err()
+        .to_string();
         assert!(
             refused.contains("act on the signal output at once"),
             "{refused}"
         );
         assert_eq!(sent(service), [Request::Subscribe]);
 
-        let mut service = recent(hello_then(
+        let (mut service, protocol) = recent(hello_then(
             service_with(&settings, &names, &[Event::Done]),
             coldplate_ipc::PROTOCOL,
         ))
         .unwrap();
-        set_through(&mut service, &wanted, Some(Pumps::default()), true).unwrap();
+        set_through(
+            &mut service,
+            protocol,
+            &wanted,
+            Some(Pumps::default()),
+            true,
+        )
+        .unwrap();
         let requests = sent(service);
         assert_eq!(requests.len(), 2, "{requests:?}");
-        assert!(matches!(&requests[1], Request::SetSettings { changes } if changes.len() == 2));
+        assert!(
+            matches!(&requests[1], Request::EditOcto { changes, review } if changes.len() == 2 && !review.alarms.is_empty() && review.pumps.is_empty())
+        );
+    }
+
+    #[test]
+    fn a_protocol_62_service_can_still_take_a_fan_edit_but_cannot_check_a_pump_answer() {
+        let mut names = blank_names();
+        names
+            .set(NameSlot::Fan(Fan::from_number(7).unwrap()), "Pump")
+            .unwrap();
+        for (name, version, allowed) in [
+            ("fan8.power", 62, true),
+            ("fan7.power", 62, false),
+            ("fan7.power", 63, true),
+        ] {
+            let stream = service_with(&blank_settings(), &names, &[Event::Done]);
+            let (mut service, protocol) = recent(hello_then(stream, version)).unwrap();
+            let result = set_through(
+                &mut service,
+                protocol,
+                &[(name.parse().unwrap(), 4500)],
+                None,
+                false,
+            );
+            assert_eq!(result.is_ok(), allowed);
+            let requests = sent(service);
+            if !allowed {
+                assert_eq!(requests, [Request::Subscribe]);
+            } else if version == 62 {
+                assert!(matches!(requests[1], Request::SetSettings { .. }));
+            } else {
+                assert!(
+                    matches!(&requests[1], Request::EditOcto { review, .. } if review.pumps == [7] && review.alarms.is_empty())
+                );
+            }
+        }
     }
 
     #[test]
@@ -1305,8 +1309,15 @@ mod tests {
         for leader in [last, middle] {
             report.set_mode(first, FanMode::Follows(leader)).unwrap();
             let fake = service_with(&report, &blank_names(), &[Event::Done]);
-            let mut service = recent(hello_then(fake, coldplate_ipc::PROTOCOL)).unwrap();
-            let result = set_through(&mut service, &wanted, Some(Pumps::default()), false);
+            let (mut service, protocol) =
+                recent(hello_then(fake, coldplate_ipc::PROTOCOL)).unwrap();
+            let result = set_through(
+                &mut service,
+                protocol,
+                &wanted,
+                Some(Pumps::default()),
+                false,
+            );
             assert_eq!(sent(service), [Request::Subscribe]);
             let error = result.unwrap_err().to_string();
             assert!(
@@ -1333,12 +1344,12 @@ mod tests {
             (Setting::SignalOutput, 1),
         ];
 
-        let mut service = recent(hello_then(
+        let (mut service, protocol) = recent(hello_then(
             service_with(&settings, &names, &[Event::Done]),
             coldplate_ipc::PROTOCOL,
         ))
         .unwrap();
-        let refused = set_through(&mut service, &wanted, Some(pumps), true)
+        let refused = set_through(&mut service, protocol, &wanted, Some(pumps), true)
             .unwrap_err()
             .to_string();
         assert!(refused.contains("--force"), "{refused}");
@@ -1354,30 +1365,14 @@ mod tests {
             let pumps = pumps_from(&["[pump_outputs.\"12345-00042\"]\nfan8 = false\n"]);
             let stream =
                 service_with_marks(&blank_settings(), &blank_names(), live, &[Event::Done]);
-            let mut service = recent(hello_then(stream, coldplate_ipc::PROTOCOL)).unwrap();
-            let refused = set_through(&mut service, &wanted, Some(pumps), false)
+            let (mut service, protocol) =
+                recent(hello_then(stream, coldplate_ipc::PROTOCOL)).unwrap();
+            let refused = set_through(&mut service, protocol, &wanted, Some(pumps), false)
                 .unwrap_err()
                 .to_string();
             assert!(refused.contains("pump"), "{refused}");
             assert_eq!(sent(service), [Request::Subscribe]);
         }
-    }
-
-    fn hello_then(
-        mut service: Service<Cursor<Vec<u8>>, Vec<u8>>,
-        protocol: u32,
-    ) -> Service<Cursor<Vec<u8>>, Vec<u8>> {
-        let mut answers = Vec::new();
-        let hello = Event::Hello {
-            version: "0".into(),
-            protocol,
-            newer_settings: None,
-        };
-        write_message(&mut answers, &Event::Tray { shown: false }).unwrap();
-        write_message(&mut answers, &hello).unwrap();
-        answers.extend(service.reader.into_inner());
-        service.reader = Cursor::new(answers);
-        service
     }
 
     #[test]
@@ -1392,7 +1387,7 @@ mod tests {
             .unwrap()
             .to_string();
         assert!(refused.contains("too old"), "{refused}");
-        let service = recent(hello_then(empty(), since)).ok().unwrap();
+        let (service, _) = recent(hello_then(empty(), since)).ok().unwrap();
         assert_eq!(sent(service), [Request::Subscribe]);
     }
 
@@ -1401,7 +1396,7 @@ mod tests {
         let settings = blank_settings();
         let names = blank_names();
         let slot = NameSlot::Fan(Fan::from_number(3).unwrap());
-        let mut service = recent(hello_then(
+        let (mut service, _) = recent(hello_then(
             service_with(&settings, &names, &[Event::Done]),
             coldplate_ipc::OCTO_WRITE_PROTECTIONS_SINCE,
         ))
@@ -1446,7 +1441,7 @@ mod tests {
         write_message(&mut incomplete, &next).unwrap();
         incomplete.extend_from_slice(&stream.reader.get_ref()[stream.reader.position() as usize..]);
         stream.reader = Cursor::new(incomplete);
-        let mut service = recent(hello_then(stream, coldplate_ipc::PROTOCOL)).unwrap();
+        let (mut service, _) = recent(hello_then(stream, coldplate_ipc::PROTOCOL)).unwrap();
         let slot = NameSlot::Fan(Fan::from_number(3).unwrap());
         assert!(name_through(&mut service, &[(slot, "Rear")], &Pumps::default()).is_err());
         assert_eq!(sent(service), [Request::Subscribe]);
@@ -1467,7 +1462,7 @@ mod tests {
             .unwrap()
         };
         for files in [vec![unmarked], vec![unmarked, unmarked]] {
-            let mut service = naming();
+            let (mut service, _) = naming();
             let refused = name_through(&mut service, &wanted, &pumps_from(&files))
                 .unwrap_err()
                 .to_string();
@@ -1477,7 +1472,7 @@ mod tests {
             );
             assert_eq!(sent(service), [Request::Subscribe]);
         }
-        let mut service = naming();
+        let (mut service, _) = naming();
         let marked = "[pump_outputs.\"12345-00042\"]\nfan3 = true\n";
         name_through(&mut service, &wanted, &pumps_from(&[marked])).unwrap();
         assert!(matches!(

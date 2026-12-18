@@ -158,12 +158,12 @@ fn a_copy_that_lowers_a_pump_stores_nothing_unless_confirmed() {
             name: "Pump".into(),
         },
     );
-    handle(&mut f, set("fan7.mode", i32::from(FanMode::Follows(fan8))));
-    handle(&mut f, set("fan8.power", 5000));
+    confirmed_set(&mut f, "fan7.mode", i32::from(FanMode::Follows(fan8)));
+    confirmed_set(&mut f, "fan8.power", 5000);
     for profile in 2..=4 {
         handle(&mut f, Request::SaveProfile { profile });
     }
-    handle(&mut f, set("fan8.power", 2000));
+    confirmed_set(&mut f, "fan8.power", 2000);
 
     let outcome = copy_fan8(&mut f, false);
     let Some(Event::FanCopy {
@@ -453,4 +453,139 @@ fn one_warning_lists_only_the_automatic_pump_marks_that_failed() {
     assert!(notes[0].contains("outputs 2, 8"), "{notes:?}");
     assert_eq!(f.session.pump_mark_list()[6], Some(false));
     assert!(f.port.log.is_empty());
+}
+
+#[test]
+fn unreviewed_settings_cannot_stop_an_output_marked_after_the_edit_was_prepared() {
+    let mut f = fixture();
+    let fan = Fan::from_number(8).unwrap();
+    f.port
+        .settings
+        .set(Setting::PowerPreset(fan), 3700)
+        .unwrap();
+    connect_again(&mut f);
+    let edit = set("fan8.power", 0);
+    let mark = Request::MarkPump {
+        fan: 8,
+        pump: Some(true),
+    };
+    assert_eq!(handle(&mut f, mark).reply, [Event::Done]);
+    assert_eq!(f.session.pump_mark_list()[7], Some(true));
+    f.port.log.clear();
+    let outcome = handle(&mut f, edit);
+    assert!(
+        matches!(outcome.reply.as_slice(), [Event::Failed { .. }]),
+        "{:?} {:?} power {}",
+        outcome.reply,
+        f.port.log,
+        fan8_power(&f.port)
+    );
+    assert_eq!(fan8_power(&f.port), 3700);
+    assert!(f.port.log.is_empty());
+}
+
+#[test]
+fn unreviewed_settings_cannot_arm_the_signal_output_without_a_reading() {
+    let mut f = fixture();
+    let mut proposed = f.port.settings.clone();
+    proposed.set(Setting::SignalOutput, 3).unwrap();
+    assert!(
+        !coldplate_proto::octo::alarms_raised_at_once(&f.port.settings, &proposed, None).is_empty()
+    );
+    let outcome = handle(&mut f, set("alarm.signal-output", 3));
+    assert!(
+        matches!(outcome.reply.as_slice(), [Event::Failed { .. }]),
+        "{:?} {:?} signal {}",
+        outcome.reply,
+        f.port.log,
+        f.port.settings.get(Setting::SignalOutput)
+    );
+    assert!(f.port.log.is_empty());
+}
+
+#[test]
+fn unreviewed_settings_report_cannot_change_a_pump_leader() {
+    let mut f = fixture();
+    let pump = Fan::from_number(7).unwrap();
+    let leader = Fan::from_number(8).unwrap();
+    f.port
+        .settings
+        .set_mode(pump, FanMode::Follows(leader))
+        .unwrap();
+    f.port
+        .settings
+        .set(Setting::PowerPreset(leader), 3700)
+        .unwrap();
+    f.port.names.set(NameSlot::Fan(pump), "Pump").unwrap();
+    connect_again(&mut f);
+    let mut next = f.port.settings.clone();
+    next.set(Setting::PowerPreset(leader), 0).unwrap();
+    let request = Request::WriteSettings {
+        report: hex::encode(next.as_report()),
+    };
+    f.port.log.clear();
+    let outcome = handle(&mut f, request);
+    assert!(
+        matches!(outcome.reply.as_slice(), [Event::Failed { .. }]),
+        "{:?} {:?} power {}",
+        outcome.reply,
+        f.port.log,
+        fan8_power(&f.port)
+    );
+    assert!(f.port.log.is_empty());
+}
+
+#[test]
+fn starting_a_pump_through_its_leader_needs_both_answers_for_the_same_edit() {
+    let mut f = fixture();
+    let pump = pump();
+    let leader = Fan::from_number(8).unwrap();
+    f.port
+        .settings
+        .set_mode(pump, FanMode::Follows(leader))
+        .unwrap();
+    f.port
+        .settings
+        .set(Setting::FanSpeedAlarm(pump), 1)
+        .unwrap();
+    f.port.settings.set(Setting::SignalOutput, 1).unwrap();
+    f.port.names.set(NameSlot::Fan(pump), "Pump").unwrap();
+    connect_again(&mut f);
+    sample_report(&mut f, 1, &status_report());
+    f.port.log.clear();
+
+    let request = |f: &Fixture| {
+        reviewed_edit(
+            f,
+            vec![SettingChange {
+                name: "fan8.power".into(),
+                value: 5000,
+            }],
+        )
+    };
+    let mut pump_only = request(&f);
+    let mut alarm_only = request(&f);
+    let mut changed = request(&f);
+    if let Request::EditOcto { review, .. } = &mut pump_only {
+        assert_eq!(review.pumps, [7]);
+        assert!(!review.alarms.is_empty());
+        review.alarms.clear();
+    }
+    if let Request::EditOcto { review, .. } = &mut alarm_only {
+        review.pumps.clear();
+    }
+    if let Request::EditOcto { changes, .. } = &mut changed {
+        changes[0].value = 3500;
+    }
+    for edit in [pump_only, alarm_only, changed] {
+        assert!(matches!(
+            handle(&mut f, edit).reply.as_slice(),
+            [Event::Failed { .. }]
+        ));
+    }
+    assert!(f.port.log.is_empty());
+    let confirmed = request(&f);
+    assert_eq!(handle(&mut f, confirmed).reply, [Event::Done]);
+    assert_eq!(fan8_power(&f.port), 5000);
+    assert_eq!(f.port.log, ["write settings"]);
 }

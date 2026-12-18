@@ -95,6 +95,30 @@ pub(crate) fn service() -> io::Result<Option<Service<BufReader<UnixStream>, Unix
     }))
 }
 
+pub(crate) fn octo_service() -> Result<(Socket, u32), Box<dyn Error>> {
+    let service = service()?.ok_or_else(|| {
+        // i18n: error printed by coldplatectl set and name when no service runs
+        tr(
+            "Nothing written: OCTO changes go through the Coldplate service, and it is not running. Start it with the window, or make the change in the window.",
+        )
+    })?;
+    recent_octo(service)
+}
+
+pub(crate) fn recent_octo<R: BufRead, W: io::Write>(
+    mut service: Service<R, W>,
+) -> Result<(Service<R, W>, u32), Box<dyn Error>> {
+    let protocol = service.protocol()?;
+    if protocol < coldplate_ipc::OCTO_WRITE_PROTECTIONS_SINCE {
+        // i18n: error printed by coldplatectl set and name when the running service is older than the command
+        return Err(tr(
+            "Nothing written: this Coldplate service is too old to keep a copy and check the OCTO before it saves. Update and restart it, or make the change in the window.",
+        )
+        .into());
+    }
+    Ok((service, protocol))
+}
+
 pub(crate) fn saved_by_service(save: bool) -> CommandResult {
     if save {
         return Ok(());
@@ -708,5 +732,88 @@ mod tests {
             writer: Vec::new(),
         };
         assert!(service.current_octo().is_err());
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod octo_stream {
+    use super::*;
+    use coldplate_ipc::MOST_REQUEST_LINE;
+    use coldplate_proto::octo::{Fan, STATUS_REPORT_ID, STATUS_REPORT_LEN};
+    use std::io::Cursor;
+
+    pub(crate) fn service_with(
+        settings: &Settings,
+        names: &Names,
+        last: &[Event],
+    ) -> Service<Cursor<Vec<u8>>, Vec<u8>> {
+        service_with_marks(settings, names, vec![None; Fan::COUNT], last)
+    }
+
+    pub(crate) fn service_with_marks(
+        settings: &Settings,
+        names: &Names,
+        marks: Vec<Option<bool>>,
+        last: &[Event],
+    ) -> Service<Cursor<Vec<u8>>, Vec<u8>> {
+        let mut status = vec![0u8; STATUS_REPORT_LEN];
+        status[0] = STATUS_REPORT_ID;
+        status[0x3F..0x41].copy_from_slice(&0x7FFFu16.to_be_bytes());
+        let mut answers = Vec::new();
+        let events = [
+            Event::Device {
+                connection: 1,
+                device: Some(DeviceInfo {
+                    name: "OCTO".into(),
+                    serial: "12345-00042".into(),
+                    firmware: 1021,
+                    hardware: 1000,
+                }),
+            },
+            Event::Settings {
+                report: hex::encode(settings.as_report()),
+            },
+            Event::Names {
+                report: hex::encode(names.as_report()),
+            },
+            Event::PumpMarks { marks },
+            Event::History {
+                samples: vec![coldplate_ipc::Sample {
+                    time: 1,
+                    report: Some(hex::encode(&status)),
+                    host: Vec::new(),
+                }],
+            },
+        ];
+        for event in events.iter().chain(last) {
+            write_message(&mut answers, event).unwrap();
+        }
+        Service {
+            reader: Cursor::new(answers),
+            writer: Vec::new(),
+        }
+    }
+
+    pub(crate) fn sent(service: Service<Cursor<Vec<u8>>, Vec<u8>>) -> Vec<Request> {
+        let mut sent = Cursor::new(service.writer);
+        std::iter::from_fn(|| read_message::<Request>(&mut sent, MOST_REQUEST_LINE).unwrap())
+            .collect()
+    }
+
+    pub(crate) fn hello_then(
+        mut service: Service<Cursor<Vec<u8>>, Vec<u8>>,
+        protocol: u32,
+    ) -> Service<Cursor<Vec<u8>>, Vec<u8>> {
+        let mut answers = Vec::new();
+        let hello = Event::Hello {
+            version: "0".into(),
+            protocol,
+            newer_settings: None,
+        };
+        write_message(&mut answers, &Event::Tray { shown: false }).unwrap();
+        write_message(&mut answers, &hello).unwrap();
+        answers.extend(service.reader.into_inner());
+        service.reader = Cursor::new(answers);
+        service
     }
 }

@@ -1,7 +1,7 @@
 use super::*;
 
 fn ask(f: &mut Fixture, ask: Ask) -> Asked {
-    f.session.asked(ask, Some(&mut f.port), f.start)
+    f.session.asked(ask.into(), Some(&mut f.port), f.start)
 }
 
 fn web_set(name: &str, value: i32, alarm_now: bool) -> Ask {
@@ -25,7 +25,7 @@ fn a_web_edit_queued_before_reconnect_never_reaches_the_new_connection() {
             value: 500,
         };
         let queued = Instant::now();
-        let pending = WebRequest::Page(edit.clone(), queued);
+        let pending = WebRequest::Page(edit.clone().into(), queued);
         f.session.disconnected();
         let mut port = FakePort::new();
         let info = DeviceInfo {
@@ -45,7 +45,7 @@ fn a_web_edit_queued_before_reconnect_never_reaches_the_new_connection() {
 
         let (_, reply) = web.answer_request(
             &mut f.session,
-            WebRequest::Page(edit, fresh),
+            WebRequest::Page(edit.into(), fresh),
             Some(&mut port),
             fresh,
         );
@@ -112,19 +112,29 @@ fn a_web_change_that_would_raise_an_alarm_at_once_waits_for_the_answer() {
     let mut f = fixture();
     let sensor = TemperatureSensor::from_number(2).unwrap();
     let offset = Setting::TemperatureOffset(sensor);
-    handle(&mut f, set("alarm.signal-output", 1));
-    handle(&mut f, set("alarm.sensor2.limit", 3500));
-    handle(&mut f, set("alarm.sensor2", 1));
+    confirmed_set(&mut f, "alarm.signal-output", 1);
+    confirmed_set(&mut f, "alarm.sensor2.limit", 3500);
+    confirmed_set(&mut f, "alarm.sensor2", 1);
     let mut report = status_report();
     report[0x3F..0x41].copy_from_slice(&3000_i16.to_be_bytes());
     sample_report(&mut f, 1, &report);
     let writes = f.port.log.len();
 
-    ask(&mut f, web_set("sensor2.offset", 1000, false));
+    let change = web_set("sensor2.offset", 1000, false);
+    let question = ask(&mut f, change.clone());
+    assert!(!question.question.is_empty());
+    let mut reviewed = crate::web::PageAsk::from(change);
+    reviewed.alarm_edit = Some(question.alarm_edit.unwrap());
+    let old = ask(&mut f, web_set("sensor2.offset", 1000, true));
+    assert!(matches!(
+        old.outcome.reply.as_slice(),
+        [Event::Failed { .. }]
+    ));
     assert_eq!(f.port.log.len(), writes, "{:?}", f.port.log);
     assert_eq!(f.port.settings.get(offset), 0);
 
-    ask(&mut f, web_set("sensor2.offset", 1000, true));
+    let accepted = f.session.asked(reviewed, Some(&mut f.port), f.start);
+    assert_eq!(accepted.outcome.reply, [Event::Done]);
     assert_eq!(f.port.settings.get(offset), 1000);
 }
 
@@ -133,10 +143,10 @@ fn a_web_profile_switch_that_would_act_on_the_signal_output_waits_for_the_answer
     let mut f = fixture();
     let active = f.port.settings.get(Setting::ActiveProfile);
     let other: u8 = if active == 2 { 3 } else { 2 };
-    handle(&mut f, set("alarm.signal-output", 1));
-    handle(&mut f, set("alarm.sensor2", 1));
+    confirmed_set(&mut f, "alarm.signal-output", 1);
+    confirmed_set(&mut f, "alarm.sensor2", 1);
     handle(&mut f, Request::SaveProfile { profile: other });
-    handle(&mut f, set("alarm.sensor2", 0));
+    confirmed_set(&mut f, "alarm.sensor2", 0);
     let mut report = status_report();
     report[0x3F..0x41].copy_from_slice(&0x7FFFu16.to_be_bytes());
     sample_report(&mut f, 1, &report);
@@ -170,6 +180,54 @@ fn stopped_follower() -> (Fixture, Settings) {
     let mut target = f.port.settings.clone();
     target.set(Setting::PowerPreset(last), 5000).unwrap();
     (f, target)
+}
+
+#[test]
+fn a_web_edit_of_a_pump_leader_reviews_the_pump_and_the_signal_separately() {
+    use crate::web::{Web, WebRequest};
+    use serde_json::{Value, json};
+
+    let (mut f, target) = stopped_follower();
+    let pump = Fan::from_number(1).unwrap();
+    f.port.names.set(NameSlot::Fan(pump), "Pump").unwrap();
+    connect_again(&mut f);
+    sample_report(&mut f, 1, &status_report());
+    let web = Web::none();
+    let page = |f: &mut Fixture, body: &Value| -> Value {
+        let now = Instant::now();
+        let pending = WebRequest::Page(serde_json::from_value(body.clone()).unwrap(), now);
+        let (_, reply) = web.answer_request(&mut f.session, pending, Some(&mut f.port), now);
+        serde_json::from_str(&reply).unwrap()
+    };
+    f.port.log.clear();
+    let edit = json!({"do":"fan", "fan":3, "key":"power", "value":5000});
+    let mut reply = edit.clone();
+    let first = page(&mut f, &edit);
+    assert!(first["pump_edit"].is_string(), "{first}");
+    reply["pump_edit"] = first["pump_edit"].clone();
+    connect_again(&mut f);
+    sample_report(&mut f, 2, &status_report());
+    let stale = page(&mut f, &reply);
+    assert!(
+        stale["error"].is_string() && stale["review"].is_null(),
+        "{stale}"
+    );
+
+    let fresh = page(&mut f, &edit);
+    assert!(fresh["pump_edit"].is_string(), "{fresh}");
+    reply["pump_edit"] = fresh["pump_edit"].clone();
+    let alarm = page(&mut f, &reply);
+    assert!(alarm["alarm_edit"].is_string(), "{alarm}");
+    assert_eq!(
+        alarm["review"],
+        json!([coldplate_proto::octo::AlarmRisk::FanStill(pump).to_string()])
+    );
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+    reply["alarm_edit"] = alarm["alarm_edit"].clone();
+    let done = page(&mut f, &reply);
+    assert_eq!(done["ok"], true, "{done}");
+    assert_eq!(f.port.log, ["write settings"]);
+    assert_eq!(f.port.settings, target);
 }
 
 #[test]
@@ -273,7 +331,7 @@ fn the_web_page_takes_a_pump_mark_away_only_for_the_question_it_showed() {
     connect_again(&mut f);
     let web = Web::none();
     let page = |f: &mut Fixture, body: &str| -> serde_json::Value {
-        let ask: Ask = serde_json::from_str(body).unwrap();
+        let ask = serde_json::from_str(body).unwrap();
         let now = Instant::now();
         let (_, reply) = web.answer_request(
             &mut f.session,

@@ -19,8 +19,8 @@ fn pump_kept_in_profile_1(f: &mut Fixture) -> Settings {
 }
 
 fn preset_kept_in_profile_1(f: &mut Fixture) -> Settings {
-    handle(f, set("fan7.mode", 0));
-    handle(f, set("fan7.power", 3000));
+    confirmed_set(f, "fan7.mode", 0);
+    confirmed_set(f, "fan7.power", 3000);
     handle(f, Request::SaveProfile { profile: 1 });
     let mut older = f.port.settings.clone();
     let fan = pump();
@@ -171,8 +171,8 @@ fn a_change_not_saved_by_hand_comes_back_when_the_device_starts_with_older_setti
             name: "Pump".into(),
         },
     );
-    handle(&mut f, set("fan7.mode", 0));
-    handle(&mut f, set("fan7.power", 3000));
+    confirmed_set(&mut f, "fan7.mode", 0);
+    confirmed_set(&mut f, "fan7.power", 3000);
     assert_eq!(stored(&f, 1), f.port.settings);
     sample_report(&mut f, 1, &before_restart());
     sample_report(&mut f, 2, &later(&before_restart(), 1, None));
@@ -270,7 +270,7 @@ fn a_profile_put_back_is_written_even_when_it_acts_on_the_signal_output_at_once(
     handle(&mut f, Request::SetService { settings: service });
     handle(&mut f, set("alarm.signal-output", 1));
     handle(&mut f, set("alarm.flow.limit", 1000));
-    handle(&mut f, set("alarm.flow", 1));
+    confirmed_set(&mut f, "alarm.flow", 1);
     let mut older = preset_kept_in_profile_1(&mut f);
     older.set(Setting::FlowAlarm, 0).unwrap();
     sample_report(&mut f, 1, &before_restart());
@@ -548,8 +548,8 @@ fn a_restart_before_the_save_drops_it_and_the_restart_answer_is_written() {
             name: "Pump".into(),
         },
     );
-    handle(&mut f, set("fan7.mode", 0));
-    handle(&mut f, set("fan7.power", 3000));
+    confirmed_set(&mut f, "fan7.mode", 0);
+    confirmed_set(&mut f, "fan7.power", 3000);
     sample_report(&mut f, 1, &before_restart());
     sample_report(&mut f, 2, &later(&before_restart(), 1, None));
     f.port.settings = first;
@@ -615,8 +615,8 @@ fn pump_written_then_restarted_once(f: &mut Fixture) {
             name: "Pump".into(),
         },
     );
-    handle(f, set("fan7.mode", 0));
-    handle(f, set("fan7.power", 3000));
+    confirmed_set(f, "fan7.mode", 0);
+    confirmed_set(f, "fan7.power", 3000);
     sample_report(f, 1, &before_restart());
     sample_report(f, 2, &later(&before_restart(), 1, None));
     f.port.settings = first;
