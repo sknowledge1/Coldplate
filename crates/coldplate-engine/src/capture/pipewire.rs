@@ -421,6 +421,7 @@ unsafe extern "C" fn state_changed(data: Pointer, _old: c_int, state: c_int, err
                 slot.paused = Some(Instant::now());
             }
         }
+        STATE_ERROR | STATE_UNCONNECTED if shared.slot().streaming => shared.end(super::ended()),
         STATE_ERROR => {
             let said = if error.is_null() {
                 String::new()
@@ -432,7 +433,6 @@ unsafe extern "C" fn state_changed(data: Pointer, _old: c_int, state: c_int, err
             };
             shared.end(trouble(&said));
         }
-        STATE_UNCONNECTED if shared.slot().streaming => shared.end(super::ended()),
         _ => {}
     }
 }
