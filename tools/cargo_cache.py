@@ -1,16 +1,56 @@
 import fcntl
 import hashlib
+import os
 import subprocess
 import tomllib
+from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+DEBUG = "CARGO_PROFILE_DEV_DEBUG"
+FULL = "full"
+REDUCED = "line-tables-only"
+KINDS = {
+    "": FULL, "2": FULL, "true": FULL, "full": FULL,
+    "0": "none", "false": "none", "none": "none",
+    "1": "limited", "limited": "limited",
+    REDUCED: REDUCED, "line-directives-only": "line-directives-only",
+}
+MARK = ".coldplate-debug"
 
-def key(root):
+
+def flavour(root, environ=None):
+    environ = os.environ if environ is None else environ
+    value = environ.get(DEBUG, "")
+    if not value and environ.get("COLDPLATE_CARGO_LEAN", "0") == "1":
+        value = "0"
+    if not value:
+        try:
+            head = subprocess.run(["git", "-C", str(root), "symbolic-ref", "--quiet", "--short", "HEAD"],
+                                  capture_output=True, text=True)
+        except OSError:
+            head = None
+        if head and head.returncode == 0 and head.stdout.startswith("roadmap/"):
+            value = REDUCED
+    return KINDS.get(value)
+
+
+def key(root, kind=FULL):
     digest = hashlib.sha256()
     for name in ("Cargo.lock", "rust-toolchain.toml"):
         digest.update((root / name).read_bytes())
+    if kind != FULL:
+        digest.update(b"\0debug=" + kind.encode())
     return digest.hexdigest()
+
+
+def slot(cache, kind=FULL):
+    return cache / ("current" if kind == FULL else "current-" + kind)
+
+
+def first(debug):
+    mark = debug / MARK
+    return mark.read_text() if mark.is_file() else FULL
 
 
 def copy(paths, destination):
@@ -18,8 +58,13 @@ def copy(paths, destination):
     subprocess.run(["cp", "-a", "--reflink=always", "--", *paths, destination], check=True)
 
 
-def publish(root, cache):
+def publish(root, cache, kind=FULL):
+    if kind is None:
+        raise ValueError(f"unknown {DEBUG}, dependencies not saved")
     debug = root / "target/debug"
+    if first(debug) != kind:
+        raise ValueError(f"target/debug started with the debug setting {first(debug)}, not {kind}. "
+                         f"Save dependencies from a checkout that started with {kind}")
     packages = tomllib.loads((root / "Cargo.lock").read_text())["package"]
     registry = {p["name"] for p in packages if p.get("source", "").startswith("registry+")}
     registry -= {p["name"] for p in packages if "source" not in p}
@@ -32,10 +77,10 @@ def publish(root, cache):
         with TemporaryDirectory(dir=cache) as temporary:
             stage = Path(temporary)
             copy(paths, stage / "new/build")
-            (stage / "new/key").write_text(key(root))
+            (stage / "new/key").write_text(key(root, kind))
             with (cache / "lock").open("a") as gate:
                 fcntl.flock(gate, fcntl.LOCK_EX)
-                current = cache / "current"
+                current = slot(cache, kind)
                 if current.exists():
                     if current.is_symlink() or not (current / "key").is_file():
                         raise ValueError("refusing to replace an unknown cache directory")
@@ -44,22 +89,78 @@ def publish(root, cache):
     return len(paths)
 
 
-def seed(root, cache):
+def seed(root, cache, kind=FULL):
     target = root / "target"
-    if target.exists() or not (cache / "lock").exists():
+    shared = (cache / "lock").exists()
+    if kind is None or target.exists() or (kind == FULL and not shared):
         return False
-    with (cache / "lock").open("r") as gate:
-        fcntl.flock(gate, fcntl.LOCK_SH)
-        current = cache / "current"
-        if not (current / "key").is_file() or (current / "key").read_text() != key(root):
+    with ExitStack() as stack:
+        found = False
+        if shared:
+            gate = stack.enter_context((cache / "lock").open("r"))
+            fcntl.flock(gate, fcntl.LOCK_SH)
+            current = slot(cache, kind)
+            found = (current / "key").is_file() and (current / "key").read_text() == key(root, kind)
+        if kind == FULL and not found:
             return False
         with TemporaryDirectory(dir=root) as temporary:
             stage = Path(temporary) / "target"
-            copy([current / "build"], stage / "debug")
+            if found:
+                copy([current / "build"], stage / "debug")
+            else:
+                (stage / "debug").mkdir(parents=True)
+            if kind != FULL:
+                (stage / "debug" / MARK).write_text(kind)
             if target.exists():
                 return False
             stage.rename(target)
-    return True
+    return found
+
+
+def wrapper_test(temporary):
+    import shutil
+
+    tools = Path(__file__).resolve().parent
+    root = temporary / "tree"
+    (root / "tools").mkdir(parents=True)
+    for name in ("dev", "cargo-slots.py", "cargo_cache.py"):
+        shutil.copy2(tools / name, root / "tools" / name)
+    programs = temporary / "bin"
+    programs.mkdir()
+    (programs / "distrobox").write_text(
+        '#!/bin/sh\nprintf "%s %s" "${CARGO_PROFILE_DEV_DEBUG-unset}" "${CARGO_INCREMENTAL-unset}"\n'
+    )
+    (programs / "distrobox").chmod(0o755)
+    clean = {k: v for k, v in os.environ.items()
+             if not k.startswith(("GIT_", "CARGO_", "COLDPLATE_"))}
+    clean["PATH"] = f"{programs}{os.pathsep}{clean['PATH']}"
+
+    def git(*args):
+        subprocess.run(["git", "-C", str(root), "-c", "user.name=test", "-c", "user.email=test@example.invalid",
+                        "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
+                       check=True, env=clean, capture_output=True)
+
+    git("init", "--quiet", "--initial-branch", "work")
+    git("add", "tools")
+    git("commit", "--quiet", "--message", "test")
+    cases = [
+        ("work", {}, "unset unset", FULL),
+        ("work", {"COLDPLATE_CARGO_LEAN": "1"}, "0 unset", "none"),
+        ("roadmap/phase", {}, "line-tables-only 0", REDUCED),
+        ("roadmap/phase", {"CARGO_INCREMENTAL": "1"}, "line-tables-only 1", REDUCED),
+        ("roadmap/phase", {DEBUG: "2"}, "2 0", FULL),
+        ("roadmap/phase", {"COLDPLATE_CARGO_LEAN": "1"}, "0 0", "none"),
+        ("--detach", {}, "unset unset", FULL),
+    ]
+    for branch, extra, exported, kind in cases:
+        git("checkout", "--quiet", *(["--detach"] if branch == "--detach" else ["-B", branch]))
+        environ = dict(clean, **extra)
+        got = subprocess.run([str(root / "tools/dev"), "cargo", "build"], env=environ,
+                             capture_output=True, text=True, check=True).stdout
+        if got != exported or flavour(root, environ) != kind:
+            raise SystemExit(f"wrong debug setting on {branch} with {extra}: {got!r}, {flavour(root, environ)}")
+    if flavour(root, dict(clean, **{DEBUG: "everything"})) is not None:
+        raise SystemExit("accepted an unknown debug setting")
 
 
 def self_test():
@@ -81,7 +182,7 @@ def self_test():
         with (debug / ".cargo-build-lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             try:
-                publish(source, cache)
+                publish(source, cache, FULL)
             except BlockingIOError:
                 pass
             else:
@@ -93,16 +194,65 @@ def self_test():
             for path in paths:
                 shutil.copytree(path, destination / path.name)
 
+        legacy = hashlib.sha256(b"".join((source / n).read_bytes() for n in ("Cargo.lock", "rust-toolchain.toml")))
+        if key(source) != legacy.hexdigest() or key(source, REDUCED) == key(source):
+            raise SystemExit("wrong cache keys")
         with patch(__name__ + ".copy", clone):
-            publish(source, cache)
-            publish(source, cache)
+            publish(source, cache, FULL)
+            publish(source, cache, FULL)
             (other / "rust-toolchain.toml").write_text("changed")
-            if seed(other, cache):
+            if seed(other, cache, FULL):
                 raise SystemExit("seeded a different toolchain")
             (other / "rust-toolchain.toml").write_text("test")
-            if not seed(other, cache) or seed(other, cache):
+            if seed(other, cache, REDUCED) or (other / "target/debug/build").exists():
+                raise SystemExit("seeded another debug setting")
+            if first(other / "target/debug") != REDUCED:
+                raise SystemExit("lost the debug setting of a new tree")
+            shutil.rmtree(other / "target")
+            if not seed(other, cache, FULL) or seed(other, cache, FULL):
                 raise SystemExit("failed to seed a new tree exactly once")
             built = other / "target/debug/build"
             if list(built.iterdir()) != [built / "dep"] or (built / "dep/artifact").read_text() != "dep":
                 raise SystemExit("wrong dependencies in seed")
-    print("Cargo dependency snapshot, lock, selection and reuse: fine")
+            if (other / "target/debug" / MARK).exists() or sorted(p.name for p in cache.iterdir()) != ["current", "lock"]:
+                raise SystemExit("changed the default cache layout")
+            try:
+                publish(source, cache, REDUCED)
+            except ValueError:
+                pass
+            else:
+                raise SystemExit("saved full debug dependencies as reduced ones")
+            lean = root / "lean"
+            shutil.copytree(other, lean, ignore=shutil.ignore_patterns("target"))
+            if seed(lean, cache, REDUCED):
+                raise SystemExit("seeded before the reduced dependencies were saved")
+            folder = lean / "target/debug/build/dep"
+            folder.mkdir(parents=True)
+            (folder / "artifact").write_text("reduced")
+            (lean / "target/debug/.cargo-build-lock").write_text("")
+            try:
+                publish(lean, cache, FULL)
+            except ValueError:
+                pass
+            else:
+                raise SystemExit("saved reduced dependencies as full debug ones")
+            publish(lean, cache, REDUCED)
+            before = (cache / "current/key").read_text(), (cache / "current/build/dep/artifact").read_text()
+            if before != (key(source), "dep") or (slot(cache, REDUCED) / "key").read_text() != key(lean, REDUCED):
+                raise SystemExit("mixed the caches of two debug settings")
+            for kind, artifact in ((REDUCED, "reduced"), (FULL, "dep")):
+                fresh = root / ("fresh-" + kind)
+                shutil.copytree(other, fresh, ignore=shutil.ignore_patterns("target"))
+                if not seed(fresh, cache, kind) or (fresh / "target/debug/build/dep/artifact").read_text() != artifact:
+                    raise SystemExit(f"wrong dependencies for {kind}")
+                if first(fresh / "target/debug") != kind:
+                    raise SystemExit(f"wrong debug setting recorded for {kind}")
+            for name, kind in (("lean", "none"), ("unknown", None)):
+                fresh = root / ("fresh-" + name)
+                shutil.copytree(other, fresh, ignore=shutil.ignore_patterns("target"))
+                if seed(fresh, cache, kind) or (fresh / "target/debug/build").exists():
+                    raise SystemExit(f"seeded a {name} build from another debug setting")
+            if (root / "fresh-unknown/target").exists():
+                raise SystemExit("prepared a tree for an unknown debug setting")
+        wrapper_test(root / "wrapper")
+    print("Cargo dependency snapshot, lock, selection, debug settings and reuse: fine")
