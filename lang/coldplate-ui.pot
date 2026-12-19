@@ -11453,6 +11453,18 @@ msgstr ""
 msgid "Reported"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquastream-xt.slint
+msgid "Reported output"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquastream-xt.slint
+msgid "Reported speed"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquastream-xt.slint
+msgid "Reported voltage"
+msgstr ""
+
 #: crates/coldplate-ui/src/demo/highflow.rs
 #: crates/coldplate-ui/ui/leakshield.slint
 msgid "Reservoir"
@@ -15433,6 +15445,7 @@ msgid "The service has OCTO {0} open. Choose the other OCTO on the window's Serv
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
+#: crates/coldplate-ui/ui/aquastream-xt.slint
 msgid "The service has no readings for this device."
 msgstr ""
 

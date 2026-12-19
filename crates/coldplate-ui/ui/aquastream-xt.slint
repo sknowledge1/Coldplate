@@ -1,7 +1,7 @@
 import { App, DeviceReading, DeviceView, XtSetup } from "state.slint";
 import { Theme } from "theme.slint";
 import { Button, NumberField, Panel } from "widgets.slint";
-import { Note } from "device-readings.slint";
+import { Note, Reading } from "device-readings.slint";
 
 component SettingRow inherits HorizontalLayout {
     in property <string> name;
@@ -22,6 +22,15 @@ component XtFanPower inherits Panel {
     property <XtSetup> setup: App.xt-setup;
     title: @tr("Manual Fan Power");
 
+    if App.aquastream-readings.ready: HorizontalLayout {
+        spacing: 12px;
+        Reading { label: @tr("Reported output"); value: App.aquastream-readings.fan.output; }
+        Reading { label: @tr("Reported speed"); value: App.aquastream-readings.fan.speed; }
+        Reading { label: @tr("Reported voltage"); value: App.aquastream-readings.fan.voltage; }
+    }
+    if !App.aquastream-readings.ready: Note {
+        text: @tr("The service has no readings for this device.");
+    }
     if !root.setup.manual: Note {
         text: @tr("The saved fan mode is not manual, so Coldplate offers no change here. Coldplate does not switch the fan mode.");
     }
