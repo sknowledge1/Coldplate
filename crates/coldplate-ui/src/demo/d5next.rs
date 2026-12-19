@@ -162,6 +162,12 @@ impl Device {
                     {
                         limits.maximum_centipercent
                     }
+                    (Mode::TargetTemperature, Channel::Pump)
+                        if pump.pump.power_centipercent != 0
+                            && pump.pump.power_centipercent < limits.minimum_centipercent =>
+                    {
+                        limits.minimum_centipercent.min(limits.maximum_centipercent)
+                    }
                     _ => continue,
                 };
                 match channel {
