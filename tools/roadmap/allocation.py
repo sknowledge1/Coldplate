@@ -53,29 +53,68 @@ def in_mode(task, rank, mode):
             or rank in mode.get("priorities", ()) or task["stream"] in mode.get("streams", ()))
 
 
-def ranked(tasks, queue, approvals, state):
+def ranked(tasks, queue, approvals, state, chained=False):
     mode = POLICY["modes"][state["mode"]]
     candidates = []
-    for position, key in enumerate(queue.get("ready", [])):
+    for position, key in enumerate([*queue.get("ready", []), *(queue.get("blocked", {}) if chained else ())]):
         task = tasks.get(key)
         entry = approvals.get(key)
         if not task or key in state["jobs"] or key in queue.get("claims", {}) or not approved(task, entry):
             continue
-        if task["blockers"] or any(tasks.get(k, {}).get("status") != "done" for k in task["requires"]):
+        if task["blockers"] or not chained and any(tasks.get(k, {}).get("status") != "done" for k in task["requires"]):
             continue
         if in_mode(task, entry["priority"], mode):
             candidates.append((entry.get("first") is not True, entry["priority"], position, key))
     return [key for *_, key in sorted(candidates)]
 
 
-def select(tasks, queue, approvals, state, slots):
+def related(task, other):
+    return (task.get("resource", "build") == other.get("resource", "build") == "build"
+            and all(task.get(k) == other.get(k) for k in ("stream", "product", "area"))
+            and work.overlap(task["paths"], other["paths"]))
+
+
+def unmet(tasks, key, group):
+    return [k for k in tasks[key]["requires"] if tasks[k]["status"] != "done" and k not in group]
+
+
+def resumable(state, approvals, key):
+    job = state.get("waiting", {}).get(key)
+    if not job or job["scope"] != approvals[key]["identity"]:
+        return False
+    if "bundle" in job:
+        return not any(j["owner"] == job["owner"] and j["phase"] not in FINISHED for j in state["jobs"].values())
+    archive = ((j.get("task"), j) for j in state.get("archive", []))
+    others = [*state["jobs"].items(), *state["waiting"].items(), *archive]
+    return not any(k != key and j.get("owner") == job["owner"] for k, j in others)
+
+
+def returning(tasks, pool, approvals, state, key, active):
+    waiting = state.get("waiting", {})
+    lead = waiting.get(key, {})
+    group = []
+    for k in lead.get("bundle", []):
+        job = waiting.get(k, {})
+        if (k in pool and all(job.get(f) == lead[f] for f in ("owner", "branch")) and key in job.get("bundle", ())
+                and resumable(state, approvals, k) and not unmet(tasks, k, group)
+                and not any(work.overlap(t["paths"], tasks[k]["paths"]) for t in active)):
+            group.append(k)
+    return group
+
+
+def bundles(tasks, queue, approvals, state, slots):
     limits = LIMITS | POLICY["modes"][state["mode"]]
-    active = [v["task"] for v in queue["claims"].values()]
-    active += [t for t in tasks.values() if t["status"] == "active"]
-    seats = limits["workers"] - len(active)
-    builds = min(slots, limits["builds"]) - sum(t.get("resource", "build") == "build" for t in active)
+    claims = queue["claims"].values()
+    running = [t for t in tasks.values() if t["status"] == "active"]
+    held = [*{v["owner"]: v["task"] for v in claims}.values(), *running]
+    active = [*(v["task"] for v in claims), *running]
+    seats = limits["workers"] - len(held)
+    builds = min(slots, limits["builds"]) - sum(t.get("resource", "build") == "build" for t in held)
+    order = ranked(tasks, queue, approvals, state)
+    pool = ranked(tasks, queue, approvals, state, chained=True)
+    waiting = state.get("waiting", {})
     selected = []
-    for key in ranked(tasks, queue, approvals, state):
+    for key in order:
         if len(selected) >= seats:
             break
         task = tasks[key]
@@ -84,7 +123,23 @@ def select(tasks, queue, approvals, state, slots):
             continue
         if any(work.overlap(t["paths"], task["paths"]) for t in active):
             continue
-        active.append(task)
+        group = returning(tasks, pool, approvals, state, key, active) or [key]
+        task = tasks[group[0]]
+        grown = "pr" not in waiting.get(group[0], {})
+        while grown:
+            grown = False
+            for other in pool:
+                if (len(group) < limits["bundle"] and other not in group
+                        and not {"pr", "path"} & set(waiting.get(other, {}))
+                        and related(task, tasks[other]) and not unmet(tasks, other, group)
+                        and not any(work.overlap(t["paths"], tasks[other]["paths"]) for t in active)):
+                    group.append(other)
+                    grown = True
+        active += [tasks[k] for k in group]
         builds -= int(build)
-        selected.append(key)
+        selected.append(group)
     return selected
+
+
+def select(tasks, queue, approvals, state, slots):
+    return [key for group in bundles(tasks, queue, approvals, state, slots) for key in group]

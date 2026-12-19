@@ -15,7 +15,7 @@ class Lifecycle(unittest.TestCase):
     def git(self, path, *args):
         return subprocess.check_output(["git", *args], cwd=path, text=True, stderr=subprocess.PIPE).strip()
 
-    def setup_repository(self):
+    def setup_repository(self, *rows):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         parent = Path(tmp.name).resolve()
@@ -34,9 +34,9 @@ class Lifecycle(unittest.TestCase):
         root = repo / "internal_use/tools/streams"
         root.mkdir(parents=True)
         campaign = Campaign(root)
-        task = sample("input", resource="build")
-        tasks = work.index([task])
-        persist(root / "backlog.json", {"tasks": [task]})
+        rows = rows or [sample("input", resource="build")]
+        tasks = work.index(rows)
+        persist(root / "backlog.json", {"tasks": list(rows)})
         persist(campaign.queuefile, work.schedule(tasks, {}, 1))
         persist(campaign.folder / "scope.json", scope(tasks))
         campaign.control("start", 10)
@@ -104,6 +104,117 @@ class Lifecycle(unittest.TestCase):
         self.assertFalse(read(c.queuefile)["claims"])
         self.assertEqual(read(c.statefile)["jobs"]["input"]["merged"], merged)
 
+    @patch("controller.shutil.disk_usage", return_value=SimpleNamespace(free=1 << 39))
+    def test_a_bundle_merges_every_member_in_one_squash(self, usage):
+        rows = [sample("input", resource="build", paths=["input"]),
+                sample("second", resource="build", paths=["input", "second"], requires=["input"])]
+        repo, base, c = self.setup_repository(*rows)
+        tree = repo.parent / "worker"
+        with c.locked():
+            c.begin(12)
+            c.load()
+            jobs = c.dispatch(13, 1)
+            c.commit()
+        self.assertEqual(set(jobs), {"input", "second"})
+        branch = jobs["input"]["branch"]
+        self.git(repo, "worktree", "add", "-qb", branch, str(tree), "main")
+        with c.locked():
+            c.load()
+            c.change("second", "bind", 14, path=str(tree))
+            c.commit()
+        (tree / "input").write_text("after")
+        (tree / "second").write_text("added")
+        self.git(tree, "add", ".")
+        self.git(tree, "commit", "-qm", "both")
+        head = self.git(tree, "rev-parse", "HEAD")
+        with c.locked():
+            c.load()
+            c.change("input", "publish", 15, pr=3)
+            c.commit()
+        receipt = c.root.parent / "integration/checked-3.json"
+        receipt.parent.mkdir()
+        persist(receipt, dict(number=3, branch=branch, base=base, head=head))
+        with c.locked():
+            c.load()
+            c.change("second", "review", 16, reviewer="independent", note="Checked both")
+            c.commit()
+        self.git(repo, "merge", "--squash", "-q", head)
+        self.git(repo, "commit", "-qm", "Both (#3)")
+        merged = self.git(repo, "rev-parse", "HEAD")
+        self.git(repo, "update-ref", "refs/remotes/origin/main", merged)
+        with c.locked():
+            c.load()
+            c.change("input", "merged", 17, sha=merged)
+            c.commit()
+        state = read(c.statefile)
+        for key in ("input", "second"):
+            self.assertEqual((state["jobs"][key]["phase"], state["jobs"][key]["pr"], state["jobs"][key]["merged"]),
+                             ("merged", 3, merged))
+        self.assertFalse(read(c.queuefile)["claims"])
+        self.assertEqual([e["task"] for e in state["events"] if e["event"] == "merged"], ["input", "second"])
+
+
+    @patch("controller.shutil.disk_usage", return_value=SimpleNamespace(free=1 << 39))
+    def test_a_member_that_leaves_takes_the_review_with_it(self, usage):
+        rows = [sample("d1", resource="build", paths=["input"]),
+                sample("d2", resource="build", paths=["input", "second"])]
+        repo, base, c = self.setup_repository(*rows)
+        tree = repo.parent / "worker"
+        with c.locked():
+            c.begin(12)
+            c.load()
+            branch = c.dispatch(13, 1)["d1"]["branch"]
+            c.commit()
+        self.git(repo, "worktree", "add", "-qb", branch, str(tree), "main")
+        receipt = c.root.parent / "integration/checked-42.json"
+        receipt.parent.mkdir()
+
+        def submit(message, at):
+            self.git(tree, "add", "-A")
+            self.git(tree, "commit", "-qm", message)
+            head = self.git(tree, "rev-parse", "HEAD")
+            with c.locked():
+                c.load()
+                c.change("d1", "publish", at, pr=42)
+                c.commit()
+            persist(receipt, dict(number=42, branch=branch, base=base, head=head))
+            with c.locked():
+                c.load()
+                c.change("d1", "review", at + 1, reviewer="independent", note="Checked " + message)
+                c.commit()
+            return head
+
+        with c.locked():
+            c.load()
+            c.change("d1", "bind", 14, path=str(tree))
+            c.commit()
+        (tree / "input").write_text("after")
+        (tree / "second").write_text("added")
+        submit("both", 15)
+        with c.locked():
+            c.load()
+            c.change("d2", "block", 17, note="Needs a device")
+            c.commit()
+        job = read(c.statefile)["jobs"]["d1"]
+        self.assertEqual((job["phase"], job["pr"]), ("published", 42))
+        self.assertFalse({"review", "receipt"} & set(job))
+        self.assertEqual(job["bundle"], ["d1"])
+        with c.locked():
+            c.load()
+            with self.assertRaisesRegex(ValueError, "review"):
+                c.handoff("d1", {})
+            with self.assertRaisesRegex(ValueError, "review"):
+                c.change("d1", "merged", 18, sha=base)
+        (tree / "second").unlink()
+        head = submit("d1 alone", 19)
+        pr = dict(host="github.com", repository="sknowledge1/Coldplate", number=42,
+                  headBranch=branch, baseBranch="main", headSha=head, behindBy=0,
+                  state="open", isDraft=False, mergeability="mergeable", unresolvedThreads=0,
+                  checks=dict(pending=0, passed=1, failed=[]),
+                  checkRuns=[dict(name="Check", status="success", required=True)])
+        with c.locked():
+            c.load()
+            self.assertEqual(c.handoff("d1", pr)["expectedHeadSha"], head)
 
 if __name__ == "__main__":
     unittest.main()

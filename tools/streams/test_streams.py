@@ -60,6 +60,15 @@ class Planning(unittest.TestCase):
         self.assertEqual(after["newly_unblocked"], ["a"])
         self.assertEqual(list(after["claims"]), ["a"])
 
+    def test_one_owner_may_hold_a_task_and_its_prerequisite(self):
+        records = index([item("a"), item("b", requires=["a"])])
+        held = {"claims": {k: {"owner": "bundle", "task": records[k]} for k in ("a", "b")}}
+        result = schedule(records, held, 1)
+        self.assertEqual((result["ready"], result["blocked"]), ([], {}))
+        held["claims"]["b"]["owner"] = "other"
+        with self.assertRaisesRegex(ValueError, "prerequisites"):
+            schedule(records, held, 1)
+
     def test_bad_graph(self):
         for tasks in ([item("a", requires=["b"])], [item("a"), item("a")],
                       [item("a", requires=["b"]), item("b", requires=["a"])],
