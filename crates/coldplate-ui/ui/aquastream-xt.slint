@@ -54,6 +54,24 @@ component XtFanPower inherits Panel {
             clicked => { App.review-xt-fan(1); }
         }
     }
+    if root.setup.manual && !root.setup.review && !root.setup.saving: HorizontalLayout {
+        spacing: 8px;
+        Note {
+            horizontal-stretch: 1;
+            text: @tr("Power on aquastream XT {0} · {1}", root.setup.serial, root.setup.power-text);
+        }
+        Button {
+            text: @tr("Save Fan Power to File");
+            clicked => { App.save-setup-file(); }
+        }
+        Button {
+            text: @tr("Preview Fan Power From File");
+            clicked => { App.open-setup-file(); }
+        }
+    }
+    if root.setup.file-saved != "": Note {
+        text: @tr("Fan power saved to {}. Keep the file private. It contains the pump’s serial number.", root.setup.file-saved);
+    }
     if root.setup.saving: Note {
         text: @tr("Keeping the settings, writing the fan power and reading it back…");
     }
@@ -61,7 +79,8 @@ component XtFanPower inherits Panel {
         text: @tr("Saved and read back. Check the fan. Review Undo goes back to the power before.");
     }
     if root.setup.review && !root.setup.saving: Note {
-        text: root.setup.undoing ? @tr("Go back to the manual power before the last change, from {0} to {1}? Coldplate writes back the settings it kept.", root.setup.power-text, root.setup.after-text)
+        text: root.setup.from-file ? @tr("Apply the file to aquastream XT {0}? Only the manual fan power changes, from {1} to {2}. Coldplate keeps the current settings first.", root.setup.serial, root.setup.power-text, root.setup.after-text)
+            : root.setup.undoing ? @tr("Go back to the manual power before the last change, from {0} to {1}? Coldplate writes back the settings it kept.", root.setup.power-text, root.setup.after-text)
             : root.setup.restoring ? @tr("Go back to the manual power from before Coldplate first wrote, from {0} to {1}? Coldplate writes back the settings it kept then.", root.setup.power-text, root.setup.after-text)
             : @tr("Change the fan's manual power from {0} to {1}? Only this byte changes. Coldplate keeps the current settings first.", root.setup.power-text, root.setup.after-text);
     }
