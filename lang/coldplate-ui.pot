@@ -2667,6 +2667,10 @@ msgid "Choose an existing controller to move it or change its effect. Coldplate 
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero/backup.rs
+msgid "Choose an intact Coldplate aquaero PID target file."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero/backup.rs
 msgid "Choose an intact Coldplate aquaero preset file."
 msgstr ""
 
@@ -9901,9 +9905,21 @@ msgstr ""
 msgid "PID controllers"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/aquaero/backup.rs
+msgid "PID target saved to {0}."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/aquaero.rs
 #: crates/coldplatectl/src/aquaero.rs
 msgid "PID {0}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero/backup.rs
+msgid "PID {0} already matches the file at {1}."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero/backup.rs
+msgid "PID {0} must still control fan {1} alone in the same mode."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
@@ -10433,8 +10449,16 @@ msgstr ""
 msgid "Preview QUADRO Settings"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Preview Target File…"
+msgstr ""
+
 #: crates/coldplate-ui/src/files.rs
 msgid "Preview aquaero Preset"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
+msgid "Preview aquaero Target"
 msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
@@ -11913,12 +11937,20 @@ msgstr ""
 msgid "Save Shown Data"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Save Target to File…"
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Save and Send"
 msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
 msgid "Save aquaero Preset"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
+msgid "Save aquaero Target"
 msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
@@ -12134,6 +12166,10 @@ msgstr ""
 msgid "Seconds until the reading expires"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/aquaero/backup.rs
+msgid "Select PID {0} and open the file again."
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Select a controller to change its effect. Choose Unused to remove the effect."
 msgstr ""
@@ -12172,6 +12208,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
 msgid "Select the same D5 NEXT and open the backup again."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero/backup.rs
+msgid "Select the same aquaero PID controller and open the file again."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero/backup.rs
@@ -16081,6 +16121,10 @@ msgstr ""
 msgid "This PID controller already has that target temperature."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/aquaero/backup.rs
+msgid "This PID controller uses a different temperature source."
+msgstr ""
+
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "This PID controls only this fan and the new target is safe for it"
 msgstr ""
@@ -16473,6 +16517,10 @@ msgstr ""
 #. {0} is a command to type
 #: crates/coldplate-ui/src/controller/web.rs
 msgid "This system has no pkexec to ask for the password. Run this in a terminal: {0}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero/backup.rs
+msgid "This target needs one local fan and a live temperature reading."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
@@ -17496,6 +17544,10 @@ msgstr ""
 msgid "Use a preset from this aquaero with the same firmware."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/aquaero/backup.rs
+msgid "Use a target from this aquaero with the same firmware."
+msgstr ""
+
 #. coldplatectl ampinel --serial NUMBER status is a command.
 #: crates/coldplate-ui/src/controller/settings/other_devices.rs
 msgid "Use coldplatectl ampinel --serial NUMBER status for a USB reading. Coldplate cannot read alarms or change protection settings."
@@ -18340,6 +18392,10 @@ msgstr ""
 #. {0} lists fan slots, such as "5, 6, 7".
 #: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "aquabus {0}"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
+msgid "aquaero PID target"
 msgstr ""
 
 #: crates/coldplate-ui/src/files.rs

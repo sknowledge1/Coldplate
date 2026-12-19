@@ -43,8 +43,9 @@ pub(super) struct State {
     query: u32,
     snapshot: Option<(Snapshot, String)>,
     review: Option<Edit>,
-    pending_preset: Option<backup::Preset>,
+    pending_file: Option<backup::Settings>,
     selected_preset: i32,
+    selected_pid: i32,
     writing: Option<(Unit, Edit)>,
     confirmed: Option<Edit>,
 }
@@ -1257,7 +1258,7 @@ impl Controller {
     }
 
     pub(super) fn clear_aquaero(&mut self) {
-        self.aquaero.pending_preset = None;
+        self.aquaero.pending_file = None;
         self.aquaero.snapshot = None;
         self.aquaero.review = None;
         self.aquaero.confirmed = None;
@@ -1784,8 +1785,8 @@ impl Controller {
             return;
         }
         let serial = unit.serial.clone();
-        self.aquaero.pending_preset = None;
-        self.aquaero.selected_preset = self.preset_number().unwrap_or_default();
+        self.aquaero.pending_file = None;
+        (self.aquaero.selected_preset, self.aquaero.selected_pid) = self.aquaero_choices();
         self.aquaero.snapshot = None;
         self.aquaero.review = None;
         self.aquaero.writing = edit.map(|e| (unit.clone(), e));
@@ -1877,7 +1878,7 @@ impl Controller {
         if query != self.aquaero.query {
             return;
         }
-        self.aquaero.pending_preset = None;
+        self.aquaero.pending_file = None;
         let mut problem = problem;
         if let Some((unit, edit)) = self.aquaero.writing.take() {
             problem = edit.failure(problem);
@@ -1967,13 +1968,13 @@ impl Controller {
                 }
                 let time = chrono::Local::now().format("%H:%M:%S").to_string();
                 self.aquaero.snapshot = Some((snapshot, time));
-                if let Some(file) = self.aquaero.pending_preset.take()
-                    && let Err(message) = self.preview_aquaero_preset(file)
+                if let Some(file) = self.aquaero.pending_file.take()
+                    && let Err(message) = self.preview_aquaero_file(file)
                 {
                     self.problem(&message);
                 }
                 self.show_aquaero();
-                self.reselect_preset(self.aquaero.selected_preset);
+                self.reselect_aquaero_choices();
             }
             Ok(_) => {
                 self.aquaero_failure(query, tr("The aquaero changed. Read the settings again."))
