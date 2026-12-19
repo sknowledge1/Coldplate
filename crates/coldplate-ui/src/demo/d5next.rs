@@ -148,7 +148,12 @@ impl Device {
                     (Mode::PowerPreset, Channel::Fan) => control
                         .power_centipercent
                         .clamp(limits.minimum_centipercent, limits.maximum_centipercent),
-                    (Mode::PowerPreset, Channel::Pump) => control.power_centipercent,
+                    (Mode::PowerPreset, Channel::Pump) => {
+                        let Some(lowest) = settings.lowest_output(channel) else {
+                            continue;
+                        };
+                        lowest.centipercent
+                    }
                     _ if source_missing(&settings, channel, inputs).is_some() => {
                         limits.fallback_centipercent
                     }
