@@ -52,13 +52,27 @@ and publication. After 30 minutes of inactivity the token expires. Acquire
 a new one and recover pending work before continuing. Never reuse an old
 token. Keep the returned branch and worker ID. Use a clean linked checkout.
 
+Dispatch bundles build tasks. An approved build task joins a selected one
+of the same stream, product and area when their paths overlap. A member
+may wait on prerequisites inside the bundle. All others must be done.
+The mandate's `limits.bundle` caps a bundle at 4 tasks. A bundle takes one
+worker seat and one build slot. Members share the owner, branch, checkout
+and pull request. Each keeps its own job, attempts and scope check. When a
+member leaves, members that need it are suspended too. Take its edits off
+the shared branch, then publish and review the rest again. A bundle
+suspended as a whole comes back as a whole. A member that cannot come back
+with it has left, and dispatch logs it. A member that left never resumes
+its old job.
+
 Mark an approved scope entry `"first": true` for an owner priority.
 Its dependencies, scope, mode, path and capacity checks still apply.
 For an expected handoff, a private `handoff.json` with `status` set to
 `waiting`, `after`, `title` and `benefit` describes the trigger on the
 dashboard. Clear the notice when the approved tasks take over.
 
-Each command below takes the token and task first.
+Each command below takes the token and task first. Name any member of a
+bundle. Commands except `block` act on every member, and `preflight`
+checks all their reserved paths.
 
 | Command | Remaining arguments and result |
 |---|---|
@@ -71,7 +85,8 @@ Each command below takes the token and task first.
 | merged | Verify the full squash hash on fetched main |
 | observe | Independent reviewer ID and evidence after a private submission |
 | fail | Record a reason. Two failures block the task |
-| block | Record a dependency or scope problem and release the reservation |
+| block | Record a dependency or scope problem and release this task's reservation |
+| join | A member of an unpublished build assignment. Adds the task as a member |
 | reopen | Explain why. Failed attempts still count. After two, add `--likely` with the reason Fable 5.2 gave that a user would see it. That allows one more attempt. Dispatch must admit the work again |
 
 Never infer a hardware result from a passing simulation.
@@ -85,7 +100,8 @@ Work updates refresh the offline dashboard and daily Markdown summary.
 Use `report` to rebuild them. Open `index.html` in a browser. It reloads
 every 30 seconds unless you are reading the details or selecting text.
 It shows the latest step, five recent completions and the likely next
-assignments. Research and merges are separate outcomes.
+assignments. A bundle appears once with its member titles. Research and
+merges are separate outcomes.
 
 The queue separates raw graph rows, eligible tasks and those that fit
 recorded capacity and file reservations. Dispatch rechecks live limits.

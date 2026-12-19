@@ -41,6 +41,9 @@ li:last-child {padding-bottom:0}
 .meta {font-size:11px;line-height:1.4;letter-spacing:.075em;color:var(--info);font-weight:700;text-transform:uppercase}
 .active .meta {color:var(--primary)}
 .active+.active {margin-top:16px;padding-top:16px}
+ul.members {margin-top:8px}
+ul.members li {display:block;padding:2px 0;border:none;font-size:13px}
+ul.members li::before {content:"+ ";color:var(--primary);font-weight:650}
 .step {font-size:13px;border-left:2px solid var(--primary);padding-left:10px;margin-top:12px}
 .next li {align-items:start}
 .rank,.tick {min-width:27px;min-height:27px;display:grid;place-items:center;border-radius:50%;font-size:12px}

@@ -30,6 +30,7 @@
     "workers": 2,
     "builds": 1,
     "attempts": 2,
+    "bundle": 4,
     "idle_seconds": 1800,
     "minimum_free_gib": 30
   },
