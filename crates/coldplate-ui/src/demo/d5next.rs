@@ -157,6 +157,11 @@ impl Device {
                     _ if source_missing(&settings, channel, inputs).is_some() => {
                         limits.fallback_centipercent
                     }
+                    (Mode::TargetTemperature | Mode::Curve, Channel::Pump)
+                        if limits.maximum_centipercent < pump.pump.power_centipercent =>
+                    {
+                        limits.maximum_centipercent
+                    }
                     _ => continue,
                 };
                 match channel {
