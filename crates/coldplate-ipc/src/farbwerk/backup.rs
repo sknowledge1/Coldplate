@@ -1,9 +1,9 @@
 use std::path::Path;
 
-use coldplate_proto::farbwerk360::{Controller, Setting, Settings, Status};
+use coldplate_proto::farbwerk360::{Controller, Route, Setting, Settings, Status};
 use serde::{Deserialize, Serialize};
 
-use super::{Edit, apply, changes, put_back_edit};
+use super::{Edit, Slot, apply, changes, invalid, put_back_edit};
 use crate::i18n::{tr, trf};
 use crate::{SettingChange, folders, hex};
 
@@ -29,6 +29,11 @@ struct File {
 pub struct Backup {
     pub device: Target,
     settings: Settings,
+}
+
+pub struct ReturnPreview {
+    pub route: Route,
+    pub keeps_other_values: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -108,6 +113,23 @@ impl Backup {
 
     pub fn put_back(&self, current: &Settings, read: u32) -> Result<(Settings, Edit), String> {
         put_back_edit(current, &self.settings, read)
+    }
+
+    pub fn preview_put_back(&self, current: &Settings) -> Result<ReturnPreview, String> {
+        let (after, edit) = self.put_back(current, 0)?;
+        let Some(Slot::Return { led }) = edit.slot else {
+            return Err(invalid());
+        };
+        let route = after
+            .placements()
+            .ok_or_else(invalid)?
+            .into_iter()
+            .find(|route| route.controller.number() == usize::from(led))
+            .ok_or_else(invalid)?;
+        Ok(ReturnPreview {
+            route,
+            keeps_other_values: self.keeps_other_values(&after),
+        })
     }
 
     pub fn saved(&self) -> &Settings {

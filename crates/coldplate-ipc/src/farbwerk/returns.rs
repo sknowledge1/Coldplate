@@ -149,6 +149,33 @@ mod tests {
     }
 
     #[test]
+    fn a_preview_shows_only_the_next_removed_controller_and_what_will_stay() {
+        let saved = gapless_layout();
+        let backup = Settings::from_report(&saved).unwrap();
+        let file = target().open(&target().backup(&backup).unwrap()).unwrap();
+        let one_missing = Settings::from_report(&removed(&saved)).unwrap();
+        let two_missing = remove(&one_missing, led(2)).unwrap();
+        let first = file.preview_put_back(&two_missing).unwrap();
+        assert_eq!(first.route.controller, led(2));
+        assert_eq!((first.route.strip, first.route.first_led), (2, 30));
+        assert!(first.keeps_other_values);
+        let (after, _) = file.put_back(&two_missing, 1).unwrap();
+        assert_eq!(after, one_missing);
+        let next = file.preview_put_back(&after).unwrap();
+        assert_eq!(next.route.controller, led(3));
+        assert_eq!((next.route.strip, next.route.first_led), (0, 15));
+        assert!(!next.keeps_other_values);
+        assert!(file.preview_put_back(&backup).is_err());
+        for offset in [17, 229 + 48] {
+            let mut bytes = removed(&saved);
+            bytes[offset] ^= 1;
+            seal_report(&mut bytes);
+            let current = Settings::from_report(&bytes).unwrap();
+            assert!(file.preview_put_back(&current).unwrap().keeps_other_values);
+        }
+    }
+
+    #[test]
     fn a_put_back_refuses_unknown_records_occupied_slots_and_altered_requests() {
         let saved = gapless_layout();
         let bytes = removed(&saved);
