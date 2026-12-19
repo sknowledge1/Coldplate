@@ -16,7 +16,7 @@ CONTROLS = ("pause", "stop", "resume", "start", "redirect")
 TRANSITIONS = {
     "focus": ["note"], "bind": ["path"], "checkpoint": ["note"], "publish": ["pr"], "review": ["reviewer", "note"],
     "handoff": [], "preflight": [], "merged": ["sha"], "observe": ["reviewer", "note"],
-    "block": ["note"], "fail": ["note"], "reopen": ["note"],
+    "block": ["note"], "fail": ["note"], "reopen": ["note"], "join": ["lead"],
 }
 
 
@@ -97,8 +97,8 @@ def execute(campaign, args):
             return {"status": state["status"]}
         campaign.load()
         if action == "check":
-            if args.task:
-                campaign.claim(args.task)
+            for member in campaign.members(args.task) if args.task else ():
+                campaign.claim(member)
             result = {"nightly": pending(campaign.folder, now)}
         elif action == "preflight":
             result = campaign.preflight(args.task)
@@ -106,6 +106,8 @@ def execute(campaign, args):
             result = campaign.handoff(args.task, response)
         elif action == "dispatch":
             result = campaign.dispatch(now, slots)
+        elif action == "join":
+            result = campaign.join(args.task, args.lead, now)
         elif action == "reopen":
             result = campaign.reopen(args.task, now, args.note, args.likely)
         else:

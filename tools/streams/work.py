@@ -80,13 +80,18 @@ def overlap(first, second):
     return False
 
 
+def pending(records, claims, key):
+    owner = claims.get(key, {}).get("owner")
+    return [k for k in records[key]["requires"] if records[k]["status"] != "done"
+            and not (owner and claims.get(k, {}).get("owner") == owner)]
+
+
 def schedule(records, previous, slots, owners=None, desk=2, limit=None):
     claims = dict(previous.get("claims", {}))
     active = [t for t in records.values() if t["status"] == "active"]
     for key, claim in claims.items():
         require(key in records and claim["task"] == records[key], f"release stale assignment {key}")
-        require(all(records[d]["status"] == "done" for d in records[key]["requires"]),
-                f"release assignment with changed prerequisites {key}")
+        require(not pending(records, claims, key), f"release assignment with changed prerequisites {key}")
         active.append(records[key])
     needed = {}
     ready = []
@@ -94,7 +99,7 @@ def schedule(records, previous, slots, owners=None, desk=2, limit=None):
     for key, task in records.items():
         if task["status"] != "open":
             continue
-        waiting = [k for k in task["requires"] if records[k]["status"] != "done"]
+        waiting = pending(records, claims, key)
         if waiting or task["blockers"]:
             blocked[key] = {"requires": waiting, "blockers": task["blockers"]}
             if len(waiting) == 1 and not task["blockers"]:
