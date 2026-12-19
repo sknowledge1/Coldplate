@@ -126,15 +126,18 @@ impl Controller {
             return;
         }
         let risks = self.alarm_risks(now, &backup.settings);
+        let needs_confirmation = shown.lower || shown.unexplained || !risks.is_empty();
         if risks
             .iter()
             .map(Alarm::from)
             .ne(shown.alarms.iter().cloned())
-            || (!risks_shown && (shown.lower || shown.unexplained || !risks.is_empty()))
+            || (!risks_shown && needs_confirmation)
         {
             self.refresh_import_offer();
             if let Some(window) = self.window.upgrade() {
-                window.global::<Octo>().set_import_asking(true);
+                window
+                    .global::<Octo>()
+                    .set_import_asking(needs_confirmation);
             }
             return;
         }
