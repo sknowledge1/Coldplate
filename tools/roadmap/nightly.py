@@ -92,7 +92,8 @@ def pending(folder, now):
 
 def execute(command, tree, path, guard):
     env = dict(os.environ, CARGO_NET_OFFLINE="true", RUSTUP_AUTO_INSTALL="0", CARGO_BUILD_JOBS="2",
-               COLDPLATE_CARGO_MAX_SLOTS="1", COLDPLATE_CARGO_LEAN="1", COLDPLATE_CARGO_TIMING="1")
+               COLDPLATE_CARGO_MAX_SLOTS="1", COLDPLATE_CARGO_LEAN="1", COLDPLATE_CARGO_TIMING="1",
+               CARGO_INCREMENTAL="0")
     for key in ("CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "COLDPLATE_CARGO_LOCKS"):
         env.pop(key, None)
     if command[0] == "xvfb-run":
