@@ -131,10 +131,18 @@ impl Controller {
         ))
     }
 
-    pub fn flow_backup_saved(&self, session: u32, name: &str) {
+    pub fn flow_backup_saved(&mut self, session: u32, name: &str) {
         if self.flow_file_session() == Some(session)
             && let Some(window) = self.window.upgrade()
         {
+            if self
+                .highflow
+                .backup
+                .as_ref()
+                .is_some_and(|preview| preview.name == name)
+            {
+                self.highflow.backup = None;
+            }
             let app = window.global::<App>();
             self.show_flow(false);
             let mut setup = app.get_flow_setup();
