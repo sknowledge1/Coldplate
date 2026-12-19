@@ -2,7 +2,7 @@ use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::devices;
 use slint::{ComponentHandle, Model};
 
-use super::super::Controller;
+use super::super::{Controller, RestartNote};
 use super::APP_ID;
 use super::login::packaging;
 
@@ -167,6 +167,67 @@ impl Controller {
         self.refresh_device_names();
     }
 
+    pub(in crate::controller) fn note_open_device(&mut self) {
+        if self
+            .restart_note
+            .as_ref()
+            .is_some_and(|note| note.page.is_some() || !note.groups.is_empty())
+        {
+            return;
+        }
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let app = window.global::<crate::App>();
+        let devices = app.get_other_devices();
+        let groups = devices
+            .iter()
+            .filter(|device| device.expanded)
+            .map(|device| (device.usb_id, device.identity))
+            .collect();
+        let page = (window.get_page() == crate::Page::OtherDevice)
+            .then(|| devices.row_data(app.get_other_selected() as usize))
+            .flatten()
+            .map(|device| (device.usb_id, device.identity, app.get_other_view()));
+        self.restart_note = Some(RestartNote {
+            groups,
+            page,
+            overview: None,
+        });
+    }
+
+    pub(in crate::controller) fn leave_restart_page(&mut self) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let Some(note) = self.restart_note.as_mut() else {
+            return;
+        };
+        let Some((usb_id, identity, view)) = &note.page else {
+            return;
+        };
+        let app = window.global::<crate::App>();
+        let stays = match window.get_page() {
+            crate::Page::OtherDevice => {
+                note.overview.is_none()
+                    && app.get_other_view() == *view
+                    && app
+                        .get_other_devices()
+                        .row_data(app.get_other_selected() as usize)
+                        .is_some_and(|device| {
+                            device.usb_id == *usb_id && device.identity == *identity
+                        })
+            }
+            crate::Page::Overview => note
+                .overview
+                .is_none_or(|shown| shown == window.global::<crate::Pages>().get_current()),
+            _ => false,
+        };
+        if !stays {
+            note.page = None;
+        }
+    }
+
     pub(in crate::controller) fn refresh_device_names(&mut self) {
         let Some(window) = self.window.upgrade() else {
             return;
@@ -249,7 +310,11 @@ impl Controller {
                     firmware: status.map(|s| s.firmware.to_string()).unwrap_or_default().into(),
                     hardware: status.map(|s| s.hardware.to_string()).unwrap_or_default().into(),
                     structure: status.map(|s| s.structure.to_string()).unwrap_or_default().into(),
-                    expanded: previous.iter().any(|d| d.expanded && d.usb_id == usb_id && d.identity == identity),
+                    expanded: previous.iter().any(|d| d.expanded && d.usb_id == usb_id && d.identity == identity)
+                        || (!previous.iter().any(|d| d.usb_id == usb_id && d.identity == identity)
+                            && self.restart_note.as_ref().is_some_and(|note| {
+                                note.groups.iter().any(|(u, i)| *u == usb_id && *i == identity)
+                            })),
                     d5next: seen.product == coldplate_proto::d5next::USB_PRODUCT_ID,
                     aquastream: matches!(seen.product, coldplate_proto::aquastream::USB_PRODUCT_ID | coldplate_proto::aquastream_xt::USB_PRODUCT_ID),
                     xt: seen.product == coldplate_proto::aquastream_xt::USB_PRODUCT_ID,
@@ -288,9 +353,32 @@ impl Controller {
             }) {
                 app.set_other_selected(place as i32);
             } else {
+                if let Some(note) = self.restart_note.as_mut()
+                    && let Some((usb_id, identity, view)) = &note.page
+                    && *usb_id == selected.usb_id
+                    && *identity == selected.identity
+                    && *view == app.get_other_view()
+                {
+                    note.overview = Some(window.global::<crate::Pages>().get_current());
+                }
                 app.set_other_selected(0);
                 window.set_page(crate::Page::Overview);
             }
+        }
+        if let Some(note) = &self.restart_note
+            && let (Some((usb_id, identity, view)), Some(shown)) = (&note.page, note.overview)
+            && window.get_page() == crate::Page::Overview
+            && window.global::<crate::Pages>().get_current() == shown
+            && let Some(place) = others
+                .iter()
+                .position(|device| device.usb_id == *usb_id && device.identity == *identity)
+        {
+            let device = &mut others[place];
+            device.expanded |=
+                device.hwmon || !device.prefix.is_empty() || device.farbwerk || device.xt;
+            app.set_other_selected(place as i32);
+            app.set_other_view(*view);
+            window.set_page(crate::Page::OtherDevice);
         }
         if let Some((page, place, view)) = self.other_page_waits
             && let Some(device) = others.get_mut(place)

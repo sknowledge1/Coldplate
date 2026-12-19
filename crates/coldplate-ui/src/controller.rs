@@ -165,6 +165,12 @@ fn sync<T: Clone + PartialEq + 'static>(model: &VecModel<T>, rows: Vec<T>) {
     }
 }
 
+struct RestartNote {
+    groups: Vec<(SharedString, SharedString)>,
+    page: Option<(SharedString, SharedString, crate::DeviceView)>,
+    overview: Option<i32>,
+}
+
 pub struct Controller {
     window: slint::Weak<AppWindow>,
     backend: Option<Box<dyn Backend>>,
@@ -249,6 +255,7 @@ pub struct Controller {
     desktop: Option<Box<dyn Fn(Option<String>)>>,
     seen: Vec<coldplate_ipc::SeenDevice>,
     other_page_waits: Option<(crate::Page, usize, crate::DeviceView)>,
+    restart_note: Option<RestartNote>,
     leak: Option<leakshield::Draft>,
     quadro: quadro::Read,
     aquaero: aquaero::State,
@@ -434,6 +441,7 @@ impl Controller {
             desktop: None,
             seen: Vec::new(),
             other_page_waits: None,
+            restart_note: None,
             leak: None,
             quadro: quadro::Read::default(),
             aquaero: aquaero::State::default(),
@@ -771,8 +779,10 @@ impl Controller {
         connect!(c, app, on_move_device, |this, place, by| this
             .move_device(place, by));
         connect!(c, app, on_take_screenshot, |this| this.take_screenshot());
-        connect!(c, app, on_other_device_shown, |this| this
-            .refresh_other_readings());
+        connect!(c, app, on_other_device_shown, |this| {
+            this.refresh_other_readings();
+            this.leave_restart_page();
+        });
         connect!(c, app, on_edit_channel, |this, index, name| this
             .edit_channel(index, name));
         connect!(c, app, on_read_setup, |this| this.read_quadro());
@@ -1048,6 +1058,7 @@ impl Controller {
                 self.set_service_connected(true);
             }
             Incoming::Disconnected => {
+                self.note_open_device();
                 self.play.profile_status = None;
                 self.play.active_profile = 0;
                 self.state_recovery = None;
@@ -1317,6 +1328,9 @@ impl Controller {
                 let coded = self.resolve_device_overview();
                 self.overview_inventory_changed();
                 self.refresh_device_names();
+                if !self.seen.is_empty() {
+                    self.restart_note = None;
+                }
                 self.other_page_waits = None;
                 if coded {
                     self.refresh_lines();
