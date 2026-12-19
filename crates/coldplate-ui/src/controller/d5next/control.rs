@@ -161,6 +161,7 @@ impl Controller {
             }
         }
         app.set_d5_setup(setup);
+        self.refresh_other_readings();
     }
 }
 

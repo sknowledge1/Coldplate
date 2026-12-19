@@ -646,6 +646,7 @@ impl Controller {
         control::show_lowest(&mut next, &settings, &settings);
         app.set_d5_setup(next);
         self.d5.snapshot = Some(snapshot);
+        self.refresh_other_readings();
         if self.d5.view == Some(DeviceView::Details) {
             self.show_d5_backup();
         }
