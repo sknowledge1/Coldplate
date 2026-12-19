@@ -159,7 +159,21 @@ impl Device {
                     _ if source_missing(&settings, channel, inputs).is_some() => {
                         limits.fallback_centipercent
                     }
-                    (Mode::TargetTemperature | Mode::Curve, Channel::Pump)
+                    (Mode::Curve, Channel::Pump) => {
+                        let Some(temperature) = std::iter::once(pump.coolant_centidegrees)
+                            .chain(pump.software_sensors)
+                            .nth(usize::from(control.source.0))
+                            .flatten()
+                        else {
+                            continue;
+                        };
+                        let points = control.curve.map(|point| {
+                            (f32::from(point.centidegrees), f32::from(point.centipercent))
+                        });
+                        let power = crate::firmware::on_curve(&points, f32::from(temperature));
+                        (power.round() as u16).min(limits.maximum_centipercent)
+                    }
+                    (Mode::TargetTemperature, Channel::Pump)
                         if limits.maximum_centipercent < pump.pump.power_centipercent =>
                     {
                         limits.maximum_centipercent
