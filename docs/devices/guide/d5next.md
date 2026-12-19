@@ -11,11 +11,11 @@ Choose **Preview Changes** on the **Alarms** row. The limit from the
 file counts as a new limit, even if it matches a previous one.
 Compare both temperatures and choose **Cancel** or **Save to Pump**.
 
-**Preview Backup** lists the values the D5 NEXT keeps, with its value
-and the backup's. These are the fan's hold minimum and start boost, each
-chart maximum and the alarm switches. Coldplate cannot change them.
-One line flags other unknown settings. With nothing kept, no list
-appears.
+**Preview Backup** lists the values the D5 NEXT keeps that differ, with
+its value and the backup's. These are the fan's hold minimum and start
+boost, each chart maximum and the alarm switches. Coldplate cannot
+change them. One line flags other unknown settings. With nothing kept
+that differs, no list appears.
 
 If a target or curve has no temperature reading, **Pump** and **Fan**
 show the expected fallback power. During review this is the proposed
