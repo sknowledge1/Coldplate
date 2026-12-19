@@ -42,6 +42,14 @@ component PumpLowest inherits VerticalLayout {
     }
 }
 
+export component SourceReview inherits Note {
+    in property <string> name;
+    in property <string> missing;
+    color: root.missing != "" ? Theme.warning : Theme.text;
+    text: root.missing != "" ? root.missing :
+        @tr("Temperature source (unconfirmed) remains {0}. Check its reading and fallback power.", root.name);
+}
+
 export component PumpReview inherits Panel {
     property <FanConfig> pump: App.d5-setup.pump.fan;
     property <bool> confirmed;
@@ -57,8 +65,9 @@ export component PumpReview inherits Panel {
         text: @tr("The pump did not report its alarm state.");
         color: Theme.warning;
     }
-    if root.pump.mode != 0: Note {
-        text: @tr("Temperature source (unconfirmed) remains {0}. Check its reading and fallback power.", root.pump.source-name);
+    if root.pump.mode != 0: SourceReview {
+        name: root.pump.source-name;
+        missing: App.d5-readings.pump-source;
     }
     Note {
         text: @tr("The pump can slow down or stop, and the coolant flow with it. Check cooling and the pump speed after saving.");

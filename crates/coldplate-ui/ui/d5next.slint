@@ -7,7 +7,7 @@ import { ConfirmationActions } from "workflow-actions.slint";
 import { OutputActions, OutputEditor, OutputReview } from "controller-output.slint";
 import { PowerLimits } from "controller-controls.slint";
 import { PumpLighting } from "d5next-lighting.slint";
-import { PumpEditor, PumpReview } from "d5next-pump.slint";
+import { PumpEditor, PumpReview, SourceReview } from "d5next-pump.slint";
 import { Reading, Gauge, Note, PumpChannelPanel } from "device-readings.slint";
 
 export component PumpBackups inherits DeviceBackups {
@@ -272,8 +272,9 @@ component FanReview inherits Panel {
         text: @tr("The pump did not report its alarm state.");
         color: Theme.warning;
     }
-    if root.fan.mode != 0: Note {
-        text: @tr("Temperature source (unconfirmed) remains {0}. Check its reading and fallback power.", root.fan.source-name);
+    if root.fan.mode != 0: SourceReview {
+        name: root.fan.source-name;
+        missing: App.d5-readings.fan-source;
     }
     Note {
         text: @tr("The fan can slow down or stop. Check cooling after saving.");
