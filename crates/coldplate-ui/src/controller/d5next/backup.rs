@@ -1,7 +1,8 @@
 use std::path::Path;
 
-use coldplate_ipc::d5next::backup::{Backup, Page, Target};
+use coldplate_ipc::d5next::backup::{Backup, Kept, Page, Retained, Target};
 use coldplate_ipc::i18n::{tr, trf};
+use coldplate_proto::d5next::Channel;
 use slint::{ComponentHandle, Model};
 
 use super::Controller;
@@ -21,6 +22,55 @@ fn page(view: DeviceView) -> Option<Page> {
         DeviceView::Rgbpx => Some(Page::Rgbpx),
         _ => None,
     }
+}
+
+fn alarm_switch(bit: u16) -> String {
+    match bit {
+        0 | 1 => tr("Flow"),
+        2 => tr("Coolant temperature"),
+        3 => tr("Fan speed"),
+        14 => tr("Blink LEDs"),
+        15 => tr("Buzzer"),
+        _ => tr("Unknown"),
+    }
+}
+
+fn kept_note(retained: Retained) -> String {
+    if retained == Retained::default() {
+        return String::new();
+    }
+    let mut lines = vec![tr(
+        "The D5 NEXT keeps these values. Coldplate cannot change them.",
+    )];
+    for value in retained.values {
+        let (page, label) = match value.kept {
+            Kept::HoldMinimum => (tr("Fan"), tr("Hold minimum power (unconfirmed)")),
+            Kept::StartBoost => (tr("Fan"), tr("Start boost (unconfirmed)")),
+            Kept::ChartMaximum(Channel::Pump) => (tr("Pump"), tr("Chart maximum")),
+            Kept::ChartMaximum(Channel::Fan) => (tr("Fan"), tr("Chart maximum")),
+            Kept::AlarmSwitch(bit) => (
+                tr("Alarms"),
+                // i18n: {0} is the possible meaning of bit {1} in the alarm settings.
+                trf("{0} · Bit {1}", &[&alarm_switch(bit), &bit]),
+            ),
+        };
+        let shown = |raw: u16| match value.kept {
+            Kept::HoldMinimum | Kept::StartBoost if raw != 0 => tr("On"),
+            Kept::HoldMinimum | Kept::StartBoost => tr("Off"),
+            Kept::ChartMaximum(_) => trf("{0} rpm", &[&raw]),
+            Kept::AlarmSwitch(_) if raw != 0 => tr("Bit set"),
+            Kept::AlarmSwitch(_) => tr("Bit clear"),
+        };
+        // i18n: {0} is a D5 NEXT page, {1} a setting on it, {2} its value on the pump, {3} its value in the backup
+        lines.push(trf(
+            "{0}  ·  {1}  ·  D5 NEXT {2}  ·  Backup {3}",
+            &[&page, &label, &shown(value.device), &shown(value.backup)],
+        ));
+    }
+    if retained.unknown {
+        lines.push(tr("Unknown settings differ."));
+    }
+    lines.join("\n")
 }
 
 impl Controller {
@@ -70,11 +120,17 @@ impl Controller {
                 .as_ref()
                 .is_some_and(|file| file.name == name)
             {
-                self.close_d5_backup();
+                self.d5.backup = None;
             }
+            self.show_d5_backup();
             let app = window.global::<App>();
             let mut setup = app.get_d5_setup();
-            setup.backup.note = trf("Settings saved to {0}.", &[&name]).into();
+            let mut note = trf("Settings saved to {0}.", &[&name]);
+            if !setup.backup.note.is_empty() {
+                note.push('\n');
+                note.push_str(&setup.backup.note);
+            }
+            setup.backup.note = note.into();
             app.set_d5_setup(setup);
         }
     }
@@ -119,7 +175,11 @@ impl Controller {
             .filter(|file| file.data.device == target)
         {
             setup.backup.name = file.name.as_str().into();
-            setup.backup.note = tr("Only editable fields can change. The pump keeps its temperature sources, timing and flags.").into();
+            setup.backup.note = snapshot
+                .current()
+                .map(|current| kept_note(file.data.retained(&current)))
+                .unwrap_or_default()
+                .into();
             let pages = [
                 (DeviceView::Sensors, tr("Sensors")),
                 (DeviceView::Pump, tr("Pump")),

@@ -1596,10 +1596,12 @@ msgstr ""
 msgid "Binding Keys by Hand"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Bit clear"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Bit set"
 msgstr ""
@@ -1623,6 +1625,7 @@ msgstr ""
 msgid "Blink"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Blink LEDs"
 msgstr ""
@@ -1799,6 +1802,7 @@ msgstr ""
 msgid "Button {0}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Buzzer"
 msgstr ""
@@ -2248,6 +2252,7 @@ msgstr ""
 msgid "Chart flow and both temperatures. The page also shows water quality, conductivity and power when Linux supplies them."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/d5next.slint
@@ -3842,6 +3847,7 @@ msgstr ""
 #. what flows through the flow sensor
 #: collect_devices/source/collector.slint
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ipc/src/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/highflow.rs
 #: crates/coldplate-ui/src/controller/settings/other_readings.rs
@@ -3889,6 +3895,7 @@ msgstr ""
 #: crates/coldplate-engine/src/d5next.rs
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-proto/src/d5next.rs
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
 #: crates/coldplate-ui/ui/aquastream.slint
@@ -5510,6 +5517,7 @@ msgstr ""
 #: crates/coldplate-engine/src/d5next.rs
 #: crates/coldplate-engine/src/poweradjust3.rs
 #: crates/coldplate-proto/src/d5next.rs
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/src/demo.rs
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplatectl/src/aquastream.rs
@@ -5524,6 +5532,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 msgid "Fan speed signal"
+msgstr ""
+
+#. {0} is the fan's temperature source on the D5 NEXT, {1} the one in the backup, such as Coolant or Software sensor 2
+#: crates/coldplate-ipc/src/d5next/backup.rs
+msgid "Fan temperature source: D5 NEXT {0}, backup {1} (numbering unconfirmed). Coldplate cannot change it."
 msgstr ""
 
 #: crates/coldplate-engine/src/aquastream.rs
@@ -5864,6 +5877,7 @@ msgstr ""
 #: crates/coldplate-engine/src/poweradjust3.rs
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-proto/src/d5next.rs
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
 #: crates/coldplate-ui/src/controller/name_copies.rs
@@ -6463,6 +6477,7 @@ msgstr ""
 msgid "Hold minimum power"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Hold minimum power (unconfirmed)"
 msgstr ""
@@ -8878,6 +8893,7 @@ msgstr ""
 #. a keyboard shortcut's action has no keys
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/audio.rs
+#: crates/coldplate-ipc/src/d5next/backup.rs
 #: crates/coldplate-ipc/src/play.rs
 #: crates/coldplate-ipc/src/state.rs
 #: crates/coldplate-ui/src/controller/aquaero.rs
@@ -9218,6 +9234,7 @@ msgid "October"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/highflow.rs
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
@@ -9267,6 +9284,7 @@ msgstr ""
 
 #. the label of the days of the week a condition holds on: "On: Mon Tue Wed"
 #: crates/coldplate-ui/src/controller/aquaero.rs
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/highflow.rs
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
@@ -9375,10 +9393,6 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk.slint
 msgid "Only brightness is available until a controller is assigned to an output in the Windows software."
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/d5next/backup.rs
-msgid "Only editable fields can change. The pump keeps its temperature sources, timing and flags."
 msgstr ""
 
 #: crates/coldplate-ui/src/choice.rs
@@ -10795,6 +10809,11 @@ msgstr ""
 #: crates/coldplate-ui/ui/leakshield.slint
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Pump speed received"
+msgstr ""
+
+#. {0} is the pump's temperature source on the D5 NEXT, {1} the one in the backup, such as Coolant or Software sensor 2
+#: crates/coldplate-ipc/src/d5next/backup.rs
+msgid "Pump temperature source: D5 NEXT {0}, backup {1} (numbering unconfirmed). Coldplate cannot change it."
 msgstr ""
 
 #: crates/coldplate-engine/src/aquastream.rs
@@ -12850,6 +12869,7 @@ msgstr ""
 #: crates/coldplate-engine/src/readings.rs
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-ipc/src/aquaero.rs
+#: crates/coldplate-ipc/src/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/aquaero.rs
 #: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
@@ -13070,6 +13090,7 @@ msgstr ""
 msgid "Start boost"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Start boost (unconfirmed)"
 msgstr ""
@@ -13802,6 +13823,10 @@ msgstr ""
 msgid "The D5 NEXT has no hidraw device file."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
+msgid "The D5 NEXT keeps these values. Coldplate cannot change them."
+msgstr ""
+
 #: crates/coldplate-ipc/src/d5next.rs
 msgid "The D5 NEXT pump already has these settings."
 msgstr ""
@@ -14358,14 +14383,6 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/backup.rs
 msgid "The backup is for firmware {0}. This high flow NEXT reports firmware {1}."
-msgstr ""
-
-#: crates/coldplate-ipc/src/d5next/backup.rs
-msgid "The backup uses a different fan temperature source. Check the fan settings on this pump."
-msgstr ""
-
-#: crates/coldplate-ipc/src/d5next/backup.rs
-msgid "The backup uses a different pump temperature source. Check the pump settings."
 msgstr ""
 
 #: crates/coldplate-ui/ui/workflow-backups.slint
@@ -17145,7 +17162,9 @@ msgid "Unix time"
 msgstr ""
 
 #. {0} is a power in percent, {1} names the setting that allows it, such as "fallback power"
+#: crates/coldplate-ipc/src/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/d5next.rs
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "Unknown"
@@ -17182,6 +17201,7 @@ msgstr ""
 msgid "Unknown model"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
 msgid "Unknown settings differ."
 msgstr ""
@@ -19818,6 +19838,11 @@ msgstr ""
 msgid "{0}  ·  Meter {1}  ·  Backup {2}"
 msgstr ""
 
+#. {0} is a D5 NEXT page, {1} a setting on it, {2} its value on the pump, {3} its value in the backup
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
+msgid "{0}  ·  {1}  ·  D5 NEXT {2}  ·  Backup {3}"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/highflow/names.rs
 msgid "{0}  “{1}” → “{2}”"
 msgstr ""
@@ -20149,6 +20174,10 @@ msgstr ""
 msgid "{0} power consumption"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
+msgid "{0} rpm"
+msgstr ""
+
 #. how long the statistics look back; s is short for seconds
 #: crates/coldplate-ui/src/controller/aquaero.rs
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
@@ -20239,6 +20268,7 @@ msgid "{0} {1} {2}"
 msgstr ""
 
 #. {0} is the possible meaning of bit {1} in the alarm settings.
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "{0} · Bit {1}"
 msgstr ""

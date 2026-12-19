@@ -47,11 +47,14 @@ const COOLANT_CORRECTION_OFFSET: usize = 0x2D;
 const ALARM_ENABLE_OFFSET: usize = 0x320;
 const ALARM_COOLANT_LIMIT_OFFSET: usize = 0x324;
 
+pub const ALARM_SWITCHES: [u16; 6] = [0, 1, 2, 3, 14, 15];
+
 const SETUP_FLAGS: usize = 0;
 const SETUP_MINIMUM: usize = 1;
 const SETUP_MAXIMUM: usize = 3;
 const SETUP_FALLBACK: usize = 5;
 const SETUP_CHART_RPM: usize = 7;
+const SETUP_LEN: usize = 9;
 const FLAG_HOLD_MINIMUM: u8 = 0x01;
 const FLAG_START_BOOST: u8 = 0x02;
 
@@ -62,6 +65,16 @@ const CONTROL_TARGET: usize = 0x05;
 const CONTROL_CURVE_START: usize = 0x13;
 const CONTROL_CURVE_TEMPERATURES: usize = 0x15;
 const CONTROL_CURVE_POWERS: usize = 0x35;
+const CONTROL_LEN: usize = 0x55;
+
+const LIGHTING_BITS: [(usize, u8); 6] = [
+    (0xED, 0xFF),
+    (0xEF, 0x02),
+    (0x297, 0xFF),
+    (0x2C2, 0xFF),
+    (0x2C3, 0xFF),
+    (0x2C4, 0xFF),
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Channel {
@@ -489,6 +502,41 @@ impl Settings {
             }),
         }
     }
+
+    pub fn unexplained_differences(&self, other: &Self) -> Vec<usize> {
+        let mut known = vec![0u8; SETTINGS_REPORT_LEN];
+        let mut spans = vec![
+            (COOLANT_CORRECTION_OFFSET, 2),
+            (ALARM_COOLANT_LIMIT_OFFSET, 2),
+        ];
+        for channel in Channel::ALL {
+            let control = channel.control_offset();
+            spans.push((
+                channel.setup_offset() + SETUP_MINIMUM,
+                SETUP_LEN - SETUP_MINIMUM,
+            ));
+            spans.push((control, CONTROL_TARGET + 2));
+            spans.push((
+                control + CONTROL_CURVE_START,
+                CONTROL_LEN - CONTROL_CURVE_START,
+            ));
+        }
+        for (start, len) in spans {
+            known[start..start + len].fill(0xFF);
+        }
+        known[Channel::Fan.setup_offset() + SETUP_FLAGS] |= FLAG_HOLD_MINIMUM | FLAG_START_BOOST;
+        for bit in ALARM_SWITCHES {
+            let [high, low] = (1u16 << bit).to_be_bytes();
+            known[ALARM_ENABLE_OFFSET] |= high;
+            known[ALARM_ENABLE_OFFSET + 1] |= low;
+        }
+        for (offset, mask) in LIGHTING_BITS {
+            known[offset] |= mask;
+        }
+        (0..SETTINGS_REPORT_LEN - 2)
+            .filter(|&offset| (self.report[offset] ^ other.report[offset]) & !known[offset] != 0)
+            .collect()
+    }
 }
 
 #[cfg(test)]
@@ -525,6 +573,70 @@ mod tests {
             );
         }
         assert_eq!(SAVE_REPORT, [2, 0, 0, 0, 2, 0, 0, 0, 0, 0x34, 0xc6]);
+    }
+
+    #[test]
+    fn a_backup_explains_restorable_and_kept_fields_but_not_timing_or_other_bits() {
+        let mut report = [0; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[0x297] = 1;
+        report[0x324..0x326].copy_from_slice(&4500_i16.to_be_bytes());
+        seal_report(&mut report);
+        let pump = Settings::from_report(&report).unwrap();
+        let mut restored = pump
+            .with_offset(-50)
+            .unwrap()
+            .with_alarm_limit(4000)
+            .unwrap()
+            .with_lighting(
+                false,
+                2,
+                crate::octo::Hsv {
+                    hue: 700,
+                    saturation: 9,
+                    value: 77,
+                },
+            )
+            .unwrap();
+        for channel in Channel::ALL {
+            for field in FanField::all() {
+                let value = if field == FanField::Mode { 2 } else { 1 };
+                restored.set_control(channel, field, value).unwrap();
+            }
+        }
+        let mut kept = restored.as_report().to_vec();
+        kept[0x2f] ^= 0x03;
+        kept[0x36] ^= 0x01;
+        kept[0x3f] ^= 0x01;
+        kept[0x44] ^= 0x01;
+        kept[0x99] ^= 0x01;
+        kept[0x320] ^= 0xc0;
+        kept[0x321] ^= 0x0f;
+        seal_report(&mut kept);
+        let kept = Settings::from_report(&kept).unwrap();
+        assert!(pump.unexplained_differences(&restored).is_empty());
+        assert!(pump.unexplained_differences(&kept).is_empty());
+        for (offset, bit) in [
+            (0x2f, 0x04),
+            (0x38, 0x01),
+            (0x48, 0x01),
+            (0x9d, 0x80),
+            (0xeb, 0x01),
+            (0xee, 0x01),
+            (0xef, 0x01),
+            (0x298, 0x01),
+            (0x320, 0x01),
+            (0x321, 0x10),
+            (0x322, 0x01),
+            (0x326, 0x01),
+        ] {
+            let mut other = kept.as_report().to_vec();
+            other[offset] ^= bit;
+            seal_report(&mut other);
+            let other = Settings::from_report(&other).unwrap();
+            assert_eq!(pump.unexplained_differences(&other), [offset]);
+            assert_eq!(other.unexplained_differences(&pump), [offset]);
+        }
     }
 
     #[test]
