@@ -211,6 +211,17 @@ impl Controller {
                     } else {
                         String::new()
                     };
+                    let hint = if device.aquaero
+                        && slot == "flow2"
+                        && self.reading_raw(&info.id) == Some(0.0)
+                    {
+                        // i18n: under Flow 2 on an aquaero's Sensors page while it reads zero; "input" is the aquaero's second flow sensor input
+                        tr(
+                            "A zero can also mean that this input is switched off. Check the input setting on the aquaero and whether coolant is actually flowing.",
+                        )
+                    } else {
+                        String::new()
+                    };
                     rows.push(crate::DeviceReading {
                         heading: heading.into(),
                         name: if device.quadro {
@@ -221,6 +232,7 @@ impl Controller {
                         .into(),
                         value,
                         missing: reading.is_none(),
+                        hint: hint.into(),
                     });
                 }
             }

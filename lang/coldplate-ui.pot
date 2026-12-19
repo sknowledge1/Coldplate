@@ -447,6 +447,11 @@ msgid_plural "A virtual sensor needs a name of at most {n} characters."
 msgstr[0] ""
 msgstr[1] ""
 
+#. under Flow 2 on an aquaero's Sensors page while it reads zero; "input" is the aquaero's second flow sensor input
+#: crates/coldplate-ui/src/controller/settings/other_readings.rs
+msgid "A zero can also mean that this input is switched off. Check the input setting on the aquaero and whether coolant is actually flowing."
+msgstr ""
+
 #. {0} is the device file of an AMPINEL power monitor
 #: crates/coldplatectl/src/ampinel.rs
 msgid "AMPINEL on {0}"
