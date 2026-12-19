@@ -1910,7 +1910,15 @@ impl Controller {
             // i18n: {0} is the number of a fan output, when its name is not known
             _ => trf("output {0}", &[&fan]),
         };
-        octo.set_changed_notice(notice.text(&name).into());
+        // i18n: {0} is the active profile number and {1} is the Keep button label
+        let choices = trf(
+            "Putting profile {0} back replaces the current settings on the OCTO. \
+             An alarm in the profile can act on the signal output at once. \
+             Selecting the active profile now also puts it back. \
+             Choose “{1}” to leave the current settings unchanged.",
+            &[&notice.profile, &tr("Keep")],
+        );
+        octo.set_changed_notice(format!("{}\n{choices}", notice.text(&name)).into());
         octo.set_changed_profile(i32::from(notice.profile));
     }
 

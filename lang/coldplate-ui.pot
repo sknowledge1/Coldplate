@@ -7129,6 +7129,7 @@ msgstr ""
 
 #. a button: leave the device with the settings it has now
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Keep"
 msgstr ""
@@ -10807,6 +10808,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "Puts the overview pages and the devices in the navigation in another order. The sections themselves keep their places."
+msgstr ""
+
+#. {0} is the active profile number and {1} is the Keep button label
+#: crates/coldplate-ui/src/controller.rs
+msgid "Putting profile {0} back replaces the current settings on the OCTO. An alarm in the profile can act on the signal output at once. Selecting the active profile now also puts it back. Choose “{1}” to leave the current settings unchanged."
 msgstr ""
 
 #: collect_devices/source/gui.rs
