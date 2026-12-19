@@ -9596,6 +9596,10 @@ msgstr ""
 msgid "Other programs find the file at {0}."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/farbwerk/backup.rs
+msgid "Other settings differ. Outside the controller shown below, unused LED controllers and unknown fields stay unchanged."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Other settings in this slot prevent duplication and removal."
 msgstr ""
@@ -10800,6 +10804,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 msgid "Put back controller {0} from the backup"
+msgstr ""
+
+#. {0} is an LED controller number, {1} an RGBpx output, {2} the first LED it lights
+#: crates/coldplate-ui/src/controller/farbwerk/backup.rs
+msgid "Put back controller {0} on RGBpx {1}, starting at LED {2}."
 msgstr ""
 
 #. coldplatectl restore. {0} is a controller number, {1} its LEDs. Keep rgbpx.led unchanged.
