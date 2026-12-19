@@ -10,7 +10,12 @@ To restore a coolant alarm limit, open **Device Details → Preview Backup**.
 Choose **Preview Changes** on the **Alarms** row. The limit from the
 file counts as a new limit, even if it matches a previous one.
 Compare both temperatures and choose **Cancel** or **Save to Pump**.
-The alarm switches stay as set.
+
+**Preview Backup** lists the values the D5 NEXT keeps, with its value
+and the backup's. These are the fan's hold minimum and start boost, each
+chart maximum and the alarm switches. Coldplate cannot change them.
+One line flags other unknown settings. With nothing kept, no list
+appears.
 
 If a target or curve has no temperature reading, **Pump** and **Fan**
 show the expected fallback power. During review this is the proposed
@@ -20,7 +25,8 @@ does not send these readings to the D5 NEXT.
 
 On **Fan** and **Pump**, **Original Settings** offers a target or curve
 only when the temperature source matches the original. The same rule
-applies to **Previous Settings** and backups. Restoring a power preset
+applies to **Previous Settings** and backups. A backup row then names
+both sources. Coldplate cannot change a source. Restoring a power preset
 keeps the current source. If the service is too old to check the source,
 only power presets appear in the recovery choices. Update the service
 to restore targets and curves from history.
