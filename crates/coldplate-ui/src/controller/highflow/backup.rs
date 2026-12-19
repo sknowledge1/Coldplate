@@ -3,6 +3,7 @@ use std::path::Path;
 use coldplate_ipc::highflow::backup::{self, Backup, Target};
 use coldplate_ipc::highflow::{Section, names};
 use coldplate_ipc::i18n::{tr, trf};
+use coldplate_proto::highflow::Setting;
 use slint::{ComponentHandle, Model, ModelRc};
 
 use super::{Controller, Draft, section};
@@ -11,6 +12,38 @@ use crate::{App, DeviceView, FlowSetup};
 pub(super) struct Preview {
     pub(super) data: Backup,
     name: String,
+}
+
+fn retained_note(retained: backup::Retained) -> String {
+    if retained == backup::Retained::default() {
+        return String::new();
+    }
+    let mut lines = vec![tr("The meter keeps these values.")];
+    for difference in retained.settings {
+        let setting = difference.setting;
+        let label = match setting {
+            Setting::UsbOverLimit => tr("Allow more than 500 mA"),
+            Setting::UsbCurrent => tr("USB current limit"),
+            _ => super::label(setting),
+        };
+        let value = |raw| match setting {
+            _ if !setting.accepts(raw) => tr("Unknown"),
+            Setting::UsbOverLimit => super::display::value(setting, raw),
+            Setting::UsbCurrent => trf("{0} mA", &[&raw]),
+            _ => super::value(setting, raw),
+        };
+        lines.push(trf(
+            "{0}  ·  Meter {1}  ·  Backup {2}",
+            &[&label, &value(difference.from), &value(difference.to)],
+        ));
+    }
+    if retained.names {
+        lines.push(tr("Protected names differ."));
+    }
+    if retained.unknown {
+        lines.push(tr("Unknown settings differ."));
+    }
+    lines.join("\n")
 }
 
 pub(super) fn show(
@@ -29,9 +62,7 @@ pub(super) fn show(
     setup.backup.ready = true;
     let Some(file) = preview else { return };
     setup.backup.name = file.name.as_str().into();
-    if file.data.keeps_other_values(&draft.before, labels) {
-        setup.backup.note = tr("Some values outside these pages differ. The meter keeps its USB current settings, aquabus address, protected names and unknown fields.").into();
-    }
+    setup.backup.note = retained_note(file.data.retained(&draft.before, labels)).into();
     let pages = [
         (DeviceView::Sensors, tr("Sensors")),
         (DeviceView::Alarms, tr("Alarms")),
@@ -105,8 +136,14 @@ impl Controller {
             && let Some(window) = self.window.upgrade()
         {
             let app = window.global::<App>();
+            self.show_flow(false);
             let mut setup = app.get_flow_setup();
-            setup.backup.note = trf("Settings and names saved to {0}.", &[&name]).into();
+            let mut note = trf("Settings and names saved to {0}.", &[&name]);
+            if !setup.backup.note.is_empty() {
+                note.push('\n');
+                note.push_str(&setup.backup.note);
+            }
+            setup.backup.note = note.into();
             app.set_flow_setup(setup);
         }
     }

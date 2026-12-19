@@ -944,6 +944,7 @@ msgstr ""
 msgid "Allow changes to selected profiles and inputs"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/backup.rs
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Allow more than 500 mA"
 msgstr ""
@@ -10647,6 +10648,10 @@ msgstr ""
 msgid "Protected connection (TLS)"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/backup.rs
+msgid "Protected names differ."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "Protected once agreed (STARTTLS)"
 msgstr ""
@@ -12852,10 +12857,6 @@ msgstr ""
 msgid "Some other settings differ. The device keeps its unknown fields and unused LED controllers."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/highflow/backup.rs
-msgid "Some values outside these pages differ. The meter keeps its USB current settings, aquabus address, protected names and unknown fields."
-msgstr ""
-
 #. {0} is the number of a device profile, {n} how many settings differ from it
 #: crates/coldplate-ipc/src/lib.rs
 msgid "Something other than Coldplate gave the OCTO other settings than profile {0}: {n} setting differs."
@@ -14954,6 +14955,10 @@ msgstr ""
 msgid "The meter ignores alarms during the startup delay. The same actions apply to all four alarms."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/backup.rs
+msgid "The meter keeps these values."
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "The meter may still check flow when the computer is off. A stopped pump can then trigger the flow alarm."
 msgstr ""
@@ -16980,6 +16985,10 @@ msgstr ""
 msgid "USB cannot tell which devices share the bus, which addresses are free, which aquaero slot matches this QUADRO or who controls its outputs."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/backup.rs
+msgid "USB current limit"
+msgstr ""
+
 #: crates/coldplate-engine/src/server.rs
 #: crates/coldplate-ui/src/demo.rs
 msgid "USB device"
@@ -17109,6 +17118,7 @@ msgstr ""
 
 #. {0} is a power in percent, {1} names the setting that allows it, such as "fallback power"
 #: crates/coldplate-ui/src/controller/d5next.rs
+#: crates/coldplate-ui/src/controller/highflow/backup.rs
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "Unknown"
 msgstr ""
@@ -17142,6 +17152,10 @@ msgstr ""
 
 #: collect_devices/source/gui.rs
 msgid "Unknown model"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/backup.rs
+msgid "Unknown settings differ."
 msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
@@ -19772,6 +19786,10 @@ msgstr ""
 msgid "{0}  {1} → {2}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/backup.rs
+msgid "{0}  ·  Meter {1}  ·  Backup {2}"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/highflow/names.rs
 msgid "{0}  “{1}” → “{2}”"
 msgstr ""
@@ -20083,6 +20101,7 @@ msgid "{0} m"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
+#: crates/coldplate-ui/src/controller/highflow/backup.rs
 #: crates/coldplatectl/src/aquaero.rs
 msgid "{0} mA"
 msgstr ""
