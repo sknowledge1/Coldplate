@@ -12,6 +12,7 @@ pub use windows::{WindowsBackup, is_windows_xml};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use coldplate_proto::octo::LedRecord;
 use coldplate_proto::quadro::{
     CurvePoint, Fan, LedController, Lighting, NameSlot, Names, Setting, Settings, Status, pump_risk,
 };
@@ -141,6 +142,9 @@ struct Backup {
 pub struct Restore {
     pub settings: Settings,
     pub skipped: usize,
+    pub address: Option<(u8, u8)>,
+    pub lighting: Vec<(LedController, LedRecord, LedRecord)>,
+    pub unknown: usize,
 }
 
 pub const BACKUP_NAME: &str = "quadro-settings.json";
@@ -231,9 +235,14 @@ impl Target {
     pub fn restore(&self, bytes: &[u8], current: &Settings) -> Result<Restore, String> {
         let saved = self.saved_settings(bytes)?;
         let known = changes(current, &saved);
+        let (from, to) = (current.aquabus_address(), saved.aquabus_address());
+        let record = |l| (l, current.led(l), saved.led(l));
         Ok(Restore {
             settings: preview(current, &known)?.settings,
             skipped: current.unexplained_differences(&saved).len(),
+            address: (from != to).then_some((from, to)),
+            lighting: current.kept_lighting(&saved).map(record).collect(),
+            unknown: current.unexplained_outside_lighting(&saved),
         })
     }
 }
@@ -940,6 +949,10 @@ mod tests {
             let restore = target.restore(&saved, current).unwrap();
             assert_eq!(restore.settings, *current);
             assert!(restore.skipped > 0);
+            let kept = |l| (l, current.led(l), previous.led(l));
+            let differ = LedController::all().filter(|&l| kept(l).1 != kept(l).2);
+            assert_eq!(restore.lighting, differ.map(kept).collect::<Vec<_>>());
+            assert_eq!((restore.unknown, restore.address), (0, None));
             let undo = target.previous_slot(&saved, current).unwrap();
             assert_eq!(undo, *previous);
             let edits = EffectCopy::between(current, &undo).unwrap().changes();
@@ -1293,6 +1306,8 @@ mod tests {
         let file = device.backup(&saved).unwrap();
         let restored = device.restore(&file, &before).unwrap();
         assert_eq!(restored.skipped, 1);
+        assert_eq!((restored.address, restored.unknown), (Some((29, 28)), 0));
+        assert!(restored.lighting.iter().map(|kept| kept.0.number()).eq([2]));
         assert_eq!(restored.settings.aquabus_address(), 29);
         assert_eq!(restored.settings.as_report()[512], 0xa5);
         assert_eq!(restored.settings.get(Setting::FlowCorrection), -1000);
