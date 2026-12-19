@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use coldplate_proto::d5next::{Channel, Settings};
+use coldplate_proto::d5next::{ALARM_SWITCHES, Channel, Mode, Settings, Source};
 use serde::{Deserialize, Serialize};
 
 use super::{FIRST_RUNNING, Lighting, LimitSource, Snapshot, control_changes};
@@ -43,6 +43,52 @@ pub enum Page {
 pub struct Preview {
     pub settings: Settings,
     pub count: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kept {
+    HoldMinimum,
+    StartBoost,
+    ChartMaximum(Channel),
+    AlarmSwitch(u16),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeptValue {
+    pub kept: Kept,
+    pub device: u16,
+    pub backup: u16,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Retained {
+    pub values: Vec<KeptValue>,
+    pub unknown: bool,
+}
+
+fn source_name(source: Source) -> String {
+    match source.0 {
+        0 => tr("Coolant"),
+        n @ 1..=8 => trf("Software sensor {0}", &[&n]),
+        0xFFFF => tr("None"),
+        _ => tr("Unknown"),
+    }
+}
+
+fn other_source(channel: Channel, device: Source, backup: Source) -> String {
+    let (device, backup) = (source_name(device), source_name(backup));
+    match channel {
+        // i18n: {0} is the fan's temperature source on the D5 NEXT, {1} the one in the backup, such as Coolant or Software sensor 2
+        Channel::Fan => trf(
+            "Fan temperature source: D5 NEXT {0}, backup {1} (numbering unconfirmed). Coldplate cannot change it.",
+            &[&device, &backup],
+        ),
+        // i18n: {0} is the pump's temperature source on the D5 NEXT, {1} the one in the backup, such as Coolant or Software sensor 2
+        Channel::Pump => trf(
+            "Pump temperature source: D5 NEXT {0}, backup {1} (numbering unconfirmed). Coldplate cannot change it.",
+            &[&device, &backup],
+        ),
+    }
 }
 
 impl Target {
@@ -133,15 +179,13 @@ impl Backup {
                 } else {
                     Channel::Pump
                 };
-                let changes = control_changes(channel, &current, &self.settings)
-                    .ok_or_else(|| match channel {
-                        Channel::Fan => tr(
-                            "The backup uses a different fan temperature source. Check the fan settings on this pump.",
-                        ),
-                        Channel::Pump => tr(
-                            "The backup uses a different pump temperature source. Check the pump settings.",
-                        ),
-                    })?;
+                let saved = self.settings.control(channel);
+                let source = current.control(channel).source;
+                if saved.mode != Mode::PowerPreset && saved.source != source {
+                    return Err(other_source(channel, source, saved.source));
+                }
+                let changes =
+                    control_changes(channel, &current, &self.settings).unwrap_or_default();
                 if changes.is_empty() {
                     return Ok(None);
                 }
@@ -165,6 +209,44 @@ impl Backup {
             }
         };
         Ok(Some(Preview { settings, count }))
+    }
+
+    pub fn retained(&self, current: &Settings) -> Retained {
+        let saved = &self.settings;
+        let flag = |on: Option<bool>| u16::from(on == Some(true));
+        let (fan, saved_fan) = (current.setup(Channel::Fan), saved.setup(Channel::Fan));
+        let mut values = vec![
+            KeptValue {
+                kept: Kept::ChartMaximum(Channel::Pump),
+                device: current.setup(Channel::Pump).chart_maximum_rpm,
+                backup: saved.setup(Channel::Pump).chart_maximum_rpm,
+            },
+            KeptValue {
+                kept: Kept::HoldMinimum,
+                device: flag(fan.hold_minimum),
+                backup: flag(saved_fan.hold_minimum),
+            },
+            KeptValue {
+                kept: Kept::StartBoost,
+                device: flag(fan.start_boost),
+                backup: flag(saved_fan.start_boost),
+            },
+            KeptValue {
+                kept: Kept::ChartMaximum(Channel::Fan),
+                device: fan.chart_maximum_rpm,
+                backup: saved_fan.chart_maximum_rpm,
+            },
+        ];
+        values.extend(ALARM_SWITCHES.map(|bit| KeptValue {
+            kept: Kept::AlarmSwitch(bit),
+            device: (current.alarm_enable() >> bit) & 1,
+            backup: (saved.alarm_enable() >> bit) & 1,
+        }));
+        values.retain(|value| value.device != value.backup);
+        Retained {
+            values,
+            unknown: !current.unexplained_differences(saved).is_empty(),
+        }
     }
 }
 
@@ -257,6 +339,118 @@ mod tests {
                 current
             );
         }
+    }
+
+    #[test]
+    fn a_preview_lists_the_kept_values_that_differ_and_names_both_sources() {
+        let target = Target {
+            serial: "00000-00006".into(),
+            firmware: 1019,
+            demo: false,
+        };
+        let status = Status {
+            firmware: target.firmware,
+            coolant_centidegrees: Some(2800),
+            alarm_word: Some(0),
+            ..Default::default()
+        };
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        bytes[0x2f] = 0x01;
+        for at in [0x32, 0x36, 0x3b, 0x3f] {
+            bytes[at..at + 2].copy_from_slice(&5000_u16.to_be_bytes());
+        }
+        bytes[0x297] = 1;
+        bytes[0x320..0x322].copy_from_slice(&0x0004_u16.to_be_bytes());
+        bytes[0x324..0x326].copy_from_slice(&4500_i16.to_be_bytes());
+        seal_report(&mut bytes);
+        let pump = Settings::from_report(&bytes).unwrap();
+        let file = target.open(&target.backup(&pump).unwrap()).unwrap();
+        assert_eq!(file.retained(&pump), Retained::default());
+
+        let mut changed = bytes;
+        changed[0x2f] = 0x02;
+        changed[0x3f..0x41].copy_from_slice(&4800_u16.to_be_bytes());
+        changed[0x36..0x38].copy_from_slice(&3000_u16.to_be_bytes());
+        changed[0x320..0x322].copy_from_slice(&0x8000_u16.to_be_bytes());
+        seal_report(&mut changed);
+        let changed = Settings::from_report(&changed).unwrap();
+        let value = |kept, device, backup| KeptValue {
+            kept,
+            device,
+            backup,
+        };
+        let listed = vec![
+            value(Kept::ChartMaximum(Channel::Pump), 4800, 5000),
+            value(Kept::HoldMinimum, 0, 1),
+            value(Kept::StartBoost, 1, 0),
+            value(Kept::ChartMaximum(Channel::Fan), 3000, 5000),
+            value(Kept::AlarmSwitch(2), 0, 1),
+            value(Kept::AlarmSwitch(15), 1, 0),
+        ];
+        assert_eq!(
+            file.retained(&changed),
+            Retained {
+                values: listed.clone(),
+                unknown: false,
+            }
+        );
+        let state = Snapshot::new(&status, &changed);
+        for page in [
+            Page::Sensors,
+            Page::Fan,
+            Page::Pump,
+            Page::Alarms,
+            Page::Rgbpx,
+        ] {
+            assert!(file.preview(&state, page).unwrap().is_none());
+        }
+        let mut timing = changed.as_report().to_vec();
+        timing[0x48] ^= 0x05;
+        seal_report(&mut timing);
+        assert_eq!(
+            file.retained(&Settings::from_report(&timing).unwrap()),
+            Retained {
+                values: listed,
+                unknown: true,
+            }
+        );
+
+        let mut preset = bytes;
+        preset[0x44..0x46].copy_from_slice(&2_u16.to_be_bytes());
+        preset[0x99..0x9b].copy_from_slice(&3_u16.to_be_bytes());
+        seal_report(&mut preset);
+        let preset = Settings::from_report(&preset).unwrap();
+        assert_eq!(file.retained(&preset), Retained::default());
+        let state = Snapshot::new(&status, &preset);
+        assert!(file.preview(&state, Page::Fan).unwrap().is_none());
+        assert!(file.preview(&state, Page::Pump).unwrap().is_none());
+
+        let mut controllers = bytes;
+        controllers[0x41] = 2;
+        controllers[0x96] = 1;
+        for (i, at) in (0x56..0x76).step_by(2).enumerate() {
+            controllers[at..at + 2].copy_from_slice(&(2000 + 100 * i as i16).to_be_bytes());
+        }
+        seal_report(&mut controllers);
+        let saved = Settings::from_report(&controllers).unwrap();
+        let file = target.open(&target.backup(&saved).unwrap()).unwrap();
+        controllers[0x44..0x46].copy_from_slice(&2_u16.to_be_bytes());
+        controllers[0x99..0x9b].copy_from_slice(&3_u16.to_be_bytes());
+        seal_report(&mut controllers);
+        let other = Settings::from_report(&controllers).unwrap();
+        assert_eq!(file.retained(&other), Retained::default());
+        let state = Snapshot::new(&status, &other);
+        assert_eq!(
+            file.preview(&state, Page::Fan).err().unwrap(),
+            "Fan temperature source: D5 NEXT Software sensor 2, backup Coolant (numbering unconfirmed). Coldplate cannot change it."
+        );
+        assert_eq!(
+            file.preview(&state, Page::Pump).err().unwrap(),
+            "Pump temperature source: D5 NEXT Software sensor 3, backup Coolant (numbering unconfirmed). Coldplate cannot change it."
+        );
+        let back = Snapshot::new(&status, &saved);
+        assert!(file.preview(&back, Page::Fan).unwrap().is_none());
     }
 
     #[test]
