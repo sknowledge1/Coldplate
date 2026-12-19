@@ -568,15 +568,15 @@ component ControllerEditor inherits VerticalLayout {
             clicked => { root.entry-problem = App.review-aquaero-controller(root.number, root.draft); }
         }
     }
-    if !root.target && !root.shared && root.number > 0: HorizontalLayout {
+    if !root.shared && root.number > 0: HorizontalLayout {
         spacing: 8px;
         alignment: start;
         Button {
-            text: @tr("Save Preset to File…");
+            text: root.target ? @tr("Save Target to File…") : @tr("Save Preset to File…");
             clicked => { App.save-setup-file(); }
         }
         Button {
-            text: @tr("Preview Preset File…");
+            text: root.target ? @tr("Preview Target File…") : @tr("Preview Preset File…");
             clicked => { App.open-setup-file(); }
         }
     }
@@ -653,10 +653,7 @@ export component StoredControllers inherits VerticalLayout {
             text: @tr("Update the Coldplate service to change an aquaero PID target.");
         }
         if root.targeting && App.aquaero-setup.target-choices.length > 0: VerticalLayout {
-            property <int> selected;
-            property <int> read-query: App.aquaero-setup.read-query;
-            changed read-query => { self.selected = 0; }
-            if App.aquaero-setup.review-source == "": ControllerEditor { target: true; selected <=> parent.selected; }
+            if App.aquaero-setup.review-source == "": ControllerEditor { target: true; selected <=> App.aquaero-target-index; }
             if App.aquaero-setup.review-source != "": ChangeReview { device: root.device; }
         }
         if root.editing && App.aquaero-setup.preset-choices.length > 0: VerticalLayout {
