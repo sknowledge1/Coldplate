@@ -49,6 +49,8 @@ python3 -B tools/verify/visual.py "$candidate" --base "$approved" --output "$rev
 Use `--page 3-fans` for QUADRO fans in both themes.
 Each PNG has a page and theme name such as `3-fans-dark.png`.
 The matching JSON holds accessible roles, names and rectangles.
+Three reads must agree on roles, rectangles and control names within 60 seconds.
+Live readings can change.
 The tool marks changed regions and writes `review.json`.
 A nonzero exit needs investigation. Compare equivalent displays and renderers.
 Inspect live readings and animations when their pixels change.

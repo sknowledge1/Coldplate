@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, Mock, patch
 
 import acceleration
 import fuzz
@@ -127,6 +127,42 @@ class Screens(Files):
         self.assertEqual(len(visual.review(self.base, self.new, self.out, ["page"], backend="cpu")), 2)
         with self.assertRaises(ValueError):
             visual.review(self.base, self.new, self.base, ["page"], backend="cpu")
+
+    def capture_sensors(self, trees):
+        import visual
+        from PIL import Image
+        path = self.new / "sensors-light.png"
+        frame = Image.new("RGB", (1400, 920), "white")
+        frame.paste("black", (350, 60, 600, 120))
+        atspi = Mock()
+        atspi.read_tree.side_effect = [
+            [Mock(key=row, role=row[0], visible_in=Mock(return_value=row[0] != "error")) for row in rows]
+            for rows in trees
+        ]
+        with (patch.object(visual.subprocess, "Popen") as run,
+              patch.object(visual.ImageGrab, "grab", return_value=frame),
+              patch.object(visual, "time") as clock):
+            run.return_value.poll.return_value = None
+            clock.monotonic.side_effect = range(100)
+            visual.snapshot(Path("coldplate"), path, [], MagicMock(), atspi)
+        return visual.load(path.with_suffix(".json"))
+
+    def test_sensors_settle_before_capture(self):
+        sidebar = [["frame", "Coldplate", 0, 0, 1400, 920], ["list item", "LEAKSHIELD", 39, 20, 55, 22]]
+        sensors = [*sidebar, ["entry", "Name", 534, 469, 264, 27], ["slider", "Offset", 658, 511, 711, 22]]
+        partial = [*sidebar, ["error", "unavailable"]]
+        self.assertEqual(self.capture_sensors([sidebar, sidebar, partial, sensors, sensors, sensors]), sensors)
+        self.assertEqual(self.capture_sensors([sidebar] * 3), sidebar)
+        readings = [[*sensors, ["label", value, 581, 413, 69, 28]] for value in ("33.7", "33.8", "33.9")]
+        self.assertEqual(self.capture_sensors(readings), readings[0])
+
+    def test_unsettled_window_fails(self):
+        sidebar = [["frame", "Coldplate", 0, 0, 1400, 920], ["list item", "LEAKSHIELD", 39, 20, 55, 22]]
+        trees = [[*sidebar, ["entry", "Name", x, 469, 264, 27]] for x in range(400, 460)]
+        with self.assertRaisesRegex(RuntimeError, "did not finish loading"):
+            self.capture_sensors(trees)
+        for suffix in ("png", "json"):
+            self.assertFalse((self.new / f"sensors-light.{suffix}").exists())
 
     def test_pixels(self):
         import visual
