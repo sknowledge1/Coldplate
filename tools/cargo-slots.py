@@ -177,6 +177,13 @@ def main():
             except (OSError, subprocess.CalledProcessError) as error:
                 print(f"tools/dev: skipping dependency cache: {error}", file=sys.stderr)
         return
+    if len(sys.argv) == 3 and sys.argv[1] == "--note":
+        root = Path(sys.argv[2])
+        try:
+            cargo_cache.note(root, cargo_cache.flavour(root))
+        except OSError as error:
+            print(f"tools/dev: debug setting not recorded: {error}", file=sys.stderr)
+        return
     if len(sys.argv) < 3:
         sys.exit("usage: cargo-slots.py DIRECTORY COMMAND [ARG ...] | --self-test")
     with take_cargo_slot(Path(sys.argv[1])) as slot:

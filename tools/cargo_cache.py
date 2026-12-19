@@ -17,6 +17,8 @@ KINDS = {
     REDUCED: REDUCED, "line-directives-only": "line-directives-only",
 }
 MARK = ".coldplate-debug"
+MIXED = "mixed"
+UNKNOWN = "unknown"
 
 
 def flavour(root, environ=None):
@@ -32,7 +34,7 @@ def flavour(root, environ=None):
             head = None
         if head and head.returncode == 0 and head.stdout.startswith("roadmap/"):
             value = REDUCED
-    return KINDS.get(value)
+    return KINDS.get(value, UNKNOWN)
 
 
 def key(root, kind=FULL):
@@ -53,18 +55,32 @@ def first(debug):
     return mark.read_text() if mark.is_file() else FULL
 
 
+def note(root, kind):
+    debug = root / "target/debug"
+    if kind == UNKNOWN or first(debug) == kind or not (root / "target").is_dir():
+        return
+    value = MIXED if (debug / "build").is_dir() else kind
+    if value == FULL:
+        (debug / MARK).unlink(missing_ok=True)
+    else:
+        debug.mkdir(exist_ok=True)
+        (debug / MARK).write_text(value)
+
+
 def copy(paths, destination):
     destination.mkdir(parents=True)
     subprocess.run(["cp", "-a", "--reflink=always", "--", *paths, destination], check=True)
 
 
-def publish(root, cache, kind=FULL):
-    if kind is None:
-        raise ValueError(f"unknown {DEBUG}, dependencies not saved")
+def publish(root, cache, kind=None):
     debug = root / "target/debug"
-    if first(debug) != kind:
-        raise ValueError(f"target/debug started with the debug setting {first(debug)}, not {kind}. "
-                         f"Save dependencies from a checkout that started with {kind}")
+    found = first(debug)
+    if kind == UNKNOWN:
+        raise ValueError(f"unknown {DEBUG}, dependencies not saved")
+    if kind is not None and found != kind:
+        raise ValueError(f"target/debug is not known to hold only builds with the debug setting {kind}, "
+                         "dependencies not saved. Remove target/ and build again to save them")
+    kind = kind or FULL
     packages = tomllib.loads((root / "Cargo.lock").read_text())["package"]
     registry = {p["name"] for p in packages if p.get("source", "").startswith("registry+")}
     registry -= {p["name"] for p in packages if "source" not in p}
@@ -89,10 +105,11 @@ def publish(root, cache, kind=FULL):
     return len(paths)
 
 
-def seed(root, cache, kind=FULL):
+def seed(root, cache, kind=None):
+    kind = kind or FULL
     target = root / "target"
     shared = (cache / "lock").exists()
-    if kind is None or target.exists() or (kind == FULL and not shared):
+    if kind == UNKNOWN or target.exists() or (kind == FULL and not shared):
         return False
     with ExitStack() as stack:
         found = False
@@ -159,8 +176,23 @@ def wrapper_test(temporary):
                              capture_output=True, text=True, check=True).stdout
         if got != exported or flavour(root, environ) != kind:
             raise SystemExit(f"wrong debug setting on {branch} with {extra}: {got!r}, {flavour(root, environ)}")
-    if flavour(root, dict(clean, **{DEBUG: "everything"})) is not None:
+    if flavour(root, dict(clean, **{DEBUG: "everything"})) != UNKNOWN:
         raise SystemExit("accepted an unknown debug setting")
+
+    def build(branch, **extra):
+        git("checkout", "--quiet", "-B", branch)
+        shutil.rmtree(root / "target", ignore_errors=True)
+        (root / "target/debug/build").mkdir(parents=True)
+        subprocess.run([str(root / "tools/dev"), "cargo", "build"], env=dict(clean, **extra),
+                       capture_output=True, text=True, check=True)
+        return first(root / "target/debug")
+
+    if build("work") != FULL or build("roadmap/phase", **{DEBUG: "2"}) != FULL:
+        raise SystemExit("marked a full debug build")
+    if build("roadmap/phase", CARGO_TARGET_DIR=str(temporary / "elsewhere")) != FULL:
+        raise SystemExit("marked a build that went elsewhere")
+    if build("roadmap/phase") != MIXED or build("work", COLDPLATE_CARGO_LEAN="1") != MIXED:
+        raise SystemExit("missed a second debug setting in one tree")
 
 
 def self_test():
@@ -240,6 +272,30 @@ def self_test():
             before = (cache / "current/key").read_text(), (cache / "current/build/dep/artifact").read_text()
             if before != (key(source), "dep") or (slot(cache, REDUCED) / "key").read_text() != key(lean, REDUCED):
                 raise SystemExit("mixed the caches of two debug settings")
+            note(lean, REDUCED)
+            publish(lean, cache, REDUCED)
+            note(lean, FULL)
+            for kind in (REDUCED, FULL):
+                try:
+                    publish(lean, cache, kind)
+                except ValueError:
+                    continue
+                raise SystemExit("saved a tree built with two debug settings")
+            publish(lean, root / "plain")
+            if (root / "plain/current/build/dep/artifact").read_text() != "reduced":
+                raise SystemExit("changed saving for a caller that names no debug setting")
+            late = root / "late"
+            shutil.copytree(other, late, ignore=shutil.ignore_patterns("target"))
+            note(late, REDUCED)
+            if (late / "target").exists():
+                raise SystemExit("kept a new tree from reusing dependencies")
+            (late / "target").mkdir()
+            note(late, REDUCED)
+            if first(late / "target/debug") != REDUCED:
+                raise SystemExit("lost the debug setting of a tree without a debug build")
+            note(late, FULL)
+            if (late / "target/debug" / MARK).exists():
+                raise SystemExit("kept the debug setting of a tree that built nothing with it")
             for kind, artifact in ((REDUCED, "reduced"), (FULL, "dep")):
                 fresh = root / ("fresh-" + kind)
                 shutil.copytree(other, fresh, ignore=shutil.ignore_patterns("target"))
@@ -247,7 +303,7 @@ def self_test():
                     raise SystemExit(f"wrong dependencies for {kind}")
                 if first(fresh / "target/debug") != kind:
                     raise SystemExit(f"wrong debug setting recorded for {kind}")
-            for name, kind in (("lean", "none"), ("unknown", None)):
+            for name, kind in (("lean", "none"), ("unknown", UNKNOWN)):
                 fresh = root / ("fresh-" + name)
                 shutil.copytree(other, fresh, ignore=shutil.ignore_patterns("target"))
                 if seed(fresh, cache, kind) or (fresh / "target/debug/build").exists():

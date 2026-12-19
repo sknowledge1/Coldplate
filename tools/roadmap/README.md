@@ -121,8 +121,8 @@ On a `roadmap/` branch, `tools/dev` builds without incremental
 compilation and keeps line tables as the only debug information. The
 overnight runner builds without either. Saved dependencies are kept per
 debug setting. A new checkout takes only those of its own setting. It
-compiles them when none are saved. Only a checkout that started with a
-setting can save its dependencies with `tools/dev --save-deps`.
+compiles them when none are saved. `tools/dev --save-deps` refuses a
+checkout built with more than one setting.
 
 ## Reporting and overnight checks
 
