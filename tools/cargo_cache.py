@@ -55,15 +55,15 @@ def first(debug):
     return mark.read_text() if mark.is_file() else FULL
 
 
-def note(root, kind):
+def note(root, kind, new=False):
     debug = root / "target/debug"
-    if kind == UNKNOWN or first(debug) == kind or not (root / "target").is_dir():
+    if first(debug) == kind or not (new or (root / "target").is_dir()):
         return
-    value = MIXED if (debug / "build").is_dir() else kind
+    value = MIXED if kind == UNKNOWN or (debug / "build").is_dir() else kind
     if value == FULL:
         (debug / MARK).unlink(missing_ok=True)
     else:
-        debug.mkdir(exist_ok=True)
+        debug.mkdir(parents=True, exist_ok=True)
         (debug / MARK).write_text(value)
 
 
@@ -179,11 +179,13 @@ def wrapper_test(temporary):
     if flavour(root, dict(clean, **{DEBUG: "everything"})) != UNKNOWN:
         raise SystemExit("accepted an unknown debug setting")
 
-    def build(branch, **extra):
+    def build(branch, *command, built=True, keep=False, **extra):
         git("checkout", "--quiet", "-B", branch)
-        shutil.rmtree(root / "target", ignore_errors=True)
-        (root / "target/debug/build").mkdir(parents=True)
-        subprocess.run([str(root / "tools/dev"), "cargo", "build"], env=dict(clean, **extra),
+        if not keep:
+            shutil.rmtree(root / "target", ignore_errors=True)
+        if built:
+            (root / "target/debug/build").mkdir(parents=True, exist_ok=True)
+        subprocess.run([str(root / "tools/dev"), *(command or ("cargo", "build"))], env=dict(clean, **extra),
                        capture_output=True, text=True, check=True)
         return first(root / "target/debug")
 
@@ -191,8 +193,24 @@ def wrapper_test(temporary):
         raise SystemExit("marked a full debug build")
     if build("roadmap/phase", CARGO_TARGET_DIR=str(temporary / "elsewhere")) != FULL:
         raise SystemExit("marked a build that went elsewhere")
+    if build("work", "cargo", "build", "--release", COLDPLATE_CARGO_LEAN="1") != FULL:
+        raise SystemExit("marked a release build")
+    if build("work", "cargo", "metadata", COLDPLATE_CARGO_LEAN="1") != FULL:
+        raise SystemExit("marked a command that builds nothing")
     if build("roadmap/phase") != MIXED or build("work", COLDPLATE_CARGO_LEAN="1") != MIXED:
         raise SystemExit("missed a second debug setting in one tree")
+    if build("roadmap/phase", CARGO_TARGET_DIR="target", **{DEBUG: "everything"}) != MIXED:
+        raise SystemExit("missed an unknown debug setting in this tree")
+    if build("roadmap/phase", "cargo", "metadata", built=False) != FULL or (root / "target").exists():
+        raise SystemExit("kept a new tree from reusing dependencies")
+    if build("roadmap/phase", "env", "A=1", "timeout", "60", "cargo", "+nightly", "test", built=False) != REDUCED:
+        raise SystemExit("lost the debug setting of a first build")
+    if build("roadmap/phase", keep=True, **{DEBUG: "2"}) != MIXED or build("work", keep=True) != MIXED:
+        raise SystemExit("missed a second debug setting after a recorded one")
+    if build("work", "timeout", "60", "cargo", "test", built=False, COLDPLATE_CARGO_LEAN="1") != "none":
+        raise SystemExit("lost the debug setting of a first lean build")
+    if build("work", keep=True) != MIXED:
+        raise SystemExit("missed a full debug build after a lean one")
 
 
 def self_test():
@@ -287,6 +305,7 @@ def self_test():
             late = root / "late"
             shutil.copytree(other, late, ignore=shutil.ignore_patterns("target"))
             note(late, REDUCED)
+            note(late, UNKNOWN)
             if (late / "target").exists():
                 raise SystemExit("kept a new tree from reusing dependencies")
             (late / "target").mkdir()
@@ -296,6 +315,9 @@ def self_test():
             note(late, FULL)
             if (late / "target/debug" / MARK).exists():
                 raise SystemExit("kept the debug setting of a tree that built nothing with it")
+            note(late, UNKNOWN)
+            if first(late / "target/debug") != MIXED:
+                raise SystemExit("took an unknown debug setting for a known one")
             for kind, artifact in ((REDUCED, "reduced"), (FULL, "dep")):
                 fresh = root / ("fresh-" + kind)
                 shutil.copytree(other, fresh, ignore=shutil.ignore_patterns("target"))

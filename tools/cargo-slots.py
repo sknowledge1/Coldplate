@@ -177,10 +177,10 @@ def main():
             except (OSError, subprocess.CalledProcessError) as error:
                 print(f"tools/dev: skipping dependency cache: {error}", file=sys.stderr)
         return
-    if len(sys.argv) == 3 and sys.argv[1] == "--note":
+    if len(sys.argv) == 4 and sys.argv[1] == "--note":
         root = Path(sys.argv[2])
         try:
-            cargo_cache.note(root, cargo_cache.flavour(root))
+            cargo_cache.note(root, cargo_cache.flavour(root), sys.argv[3] == "first")
         except OSError as error:
             print(f"tools/dev: debug setting not recorded: {error}", file=sys.stderr)
         return

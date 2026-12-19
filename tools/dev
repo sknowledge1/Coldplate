@@ -70,6 +70,21 @@ needs_cargo_slot() {
     return 1
 }
 
+cargo_command() {
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            cargo)
+                shift
+                if [[ ${1:-} == +* ]]; then shift; fi
+                echo "${1:-}"
+                return
+                ;;
+            env|*=*|timeout|--*|[0-9]*) shift ;;
+            *) return ;;
+        esac
+    done
+}
+
 take_cargo_slot=()
 if [[ "$1" == --save-deps ]] || needs_cargo_slot "$@"; then
     locks=${COLDPLATE_CARGO_LOCKS:-}
@@ -93,16 +108,25 @@ if [[ "$1" == --save-deps ]] || needs_cargo_slot "$@"; then
         export CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-0}
         export CARGO_PROFILE_DEV_DEBUG=${CARGO_PROFILE_DEV_DEBUG:-line-tables-only}
     fi
-    build=${CARGO_BUILD_BUILD_DIR:-${CARGO_TARGET_DIR:-}}
-    if [[ -z "$build" && " $* " != *" --target-dir"* ]]; then build=$root/target; fi
+    build=${CARGO_BUILD_BUILD_DIR:-}
+    if [[ -z "$build" && " $* " != *" --target-dir"* ]]; then
+        build=${CARGO_TARGET_DIR:-${CARGO_BUILD_TARGET_DIR:-target}}
+    fi
+    if [[ -n "$build" && "$build" != /* ]]; then build=$root/$build; fi
+    command=$(cargo_command "$@")
+    first=later
+    if [[ $command =~ ^(build|test|clippy|check|run)$ && " $* " != *" --release "* &&
+          " $* " != *" --profile"* ]]; then
+        first=first
+    fi
     if [[ -n "$locks" && ! -e "$root/target" && ( -f "$cache/lock" || -n ${CARGO_PROFILE_DEV_DEBUG:-} ) &&
           ${COLDPLATE_CARGO_SEED:-1} == 1 && -z ${CARGO_TARGET_DIR:-} &&
           "$1" == cargo && ${2:-} =~ ^(build|test|clippy|check|run)$ && " $* " != *" --release "* &&
           " $* " != *" --target-dir"* && " $* " != *" --profile"* ]]; then
         "${slots[@]}" --seed "$root" "$cache"
-    elif [[ "$build" == "$root/target" &&
+    elif [[ "${build%/}" == "$root/target" && $command != metadata && " $* " != *" --release "* &&
             ( -n ${CARGO_PROFILE_DEV_DEBUG:-} || -e "$root/target/debug/.coldplate-debug" ) ]]; then
-        "${slots[@]}" --note "$root" || true
+        "${slots[@]}" --note "$root" "$first" || true
     fi
     if [[ -n "$locks" ]]; then
         take_cargo_slot=("${slots[@]}" "$locks")
