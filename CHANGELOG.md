@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.7.0] - 2026-12-19
+
+_Release files now carry their version in their names, and the service sends anonymous weekly telemetry unless switched off._
+
+### Changed
+
+- **Breaking:** Name each release file with its version, such as `Coldplate-0.7.0-x86_64.AppImage` ([#357](https://github.com/sknowledge1/Coldplate/pull/357))
+- **Breaking:** Need the service for `coldplatectl` changes to OCTO, QUADRO, high flow NEXT, farbwerk 360 ([#428](https://github.com/sknowledge1/Coldplate/pull/428), [#418](https://github.com/sknowledge1/Coldplate/pull/418), [#419](https://github.com/sknowledge1/Coldplate/pull/419), [#422](https://github.com/sknowledge1/Coldplate/pull/422))
+- **Breaking:** Refuse direct writes to a device while the service uses it ([#412](https://github.com/sknowledge1/Coldplate/pull/412))
+- Keep each QUADRO's and aquaero's settings, pages and readings with that controller ([#240](https://github.com/sknowledge1/Coldplate/pull/240), [#242](https://github.com/sknowledge1/Coldplate/pull/242), [#244](https://github.com/sknowledge1/Coldplate/pull/244), [#246](https://github.com/sknowledge1/Coldplate/pull/246), [#296](https://github.com/sknowledge1/Coldplate/pull/296), [#433](https://github.com/sknowledge1/Coldplate/pull/433))
+- Check each OCTO write's copy before it is saved, and hold interrupted saves for review ([#426](https://github.com/sknowledge1/Coldplate/pull/426), [#445](https://github.com/sknowledge1/Coldplate/pull/445))
+- Leave 200 ms between control requests, also across programs ([#414](https://github.com/sknowledge1/Coldplate/pull/414))
+
+### Added
+
+- Send an anonymous weekly report of models and Linux setup, unless switched off ([#256](https://github.com/sknowledge1/Coldplate/pull/256))
+- Calibrate and restore the high flow NEXT's sensors, alarms, display, lighting and names ([#252](https://github.com/sknowledge1/Coldplate/pull/252), [#253](https://github.com/sknowledge1/Coldplate/pull/253), [#258](https://github.com/sknowledge1/Coldplate/pull/258), [#261](https://github.com/sknowledge1/Coldplate/pull/261), [#262](https://github.com/sknowledge1/Coldplate/pull/262), [#263](https://github.com/sknowledge1/Coldplate/pull/263), [#303](https://github.com/sknowledge1/Coldplate/pull/303), [#304](https://github.com/sknowledge1/Coldplate/pull/304), [#305](https://github.com/sknowledge1/Coldplate/pull/305))
+- Show, edit and restore the D5 NEXT's pump, fan, lighting and coolant alarm ([#273](https://github.com/sknowledge1/Coldplate/pull/273), [#274](https://github.com/sknowledge1/Coldplate/pull/274), [#275](https://github.com/sknowledge1/Coldplate/pull/275), [#276](https://github.com/sknowledge1/Coldplate/pull/276), [#277](https://github.com/sknowledge1/Coldplate/pull/277), [#278](https://github.com/sknowledge1/Coldplate/pull/278), [#358](https://github.com/sknowledge1/Coldplate/pull/358), [#415](https://github.com/sknowledge1/Coldplate/pull/415))
+- Edit and restore the farbwerk 360's lighting, offsets and settings backups ([#267](https://github.com/sknowledge1/Coldplate/pull/267), [#269](https://github.com/sknowledge1/Coldplate/pull/269), [#270](https://github.com/sknowledge1/Coldplate/pull/270), [#307](https://github.com/sknowledge1/Coldplate/pull/307), [#372](https://github.com/sknowledge1/Coldplate/pull/372))
+- Edit aquaero fan modes, presets, PID targets and curve points with undo ([#283](https://github.com/sknowledge1/Coldplate/pull/283), [#285](https://github.com/sknowledge1/Coldplate/pull/285), [#286](https://github.com/sknowledge1/Coldplate/pull/286), [#287](https://github.com/sknowledge1/Coldplate/pull/287), [#297](https://github.com/sknowledge1/Coldplate/pull/297), [#301](https://github.com/sknowledge1/Coldplate/pull/301), [#302](https://github.com/sknowledge1/Coldplate/pull/302), [#436](https://github.com/sknowledge1/Coldplate/pull/436))
+- Monitor several aquaero controllers at once, with aquabus pump and output readings ([#327](https://github.com/sknowledge1/Coldplate/pull/327), [#330](https://github.com/sknowledge1/Coldplate/pull/330), [#340](https://github.com/sknowledge1/Coldplate/pull/340), [#343](https://github.com/sknowledge1/Coldplate/pull/343))
+- Edit QUADRO lighting, compare its Windows software backups and use Automatic Setup ([#332](https://github.com/sknowledge1/Coldplate/pull/332), [#333](https://github.com/sknowledge1/Coldplate/pull/333), [#339](https://github.com/sknowledge1/Coldplate/pull/339), [#344](https://github.com/sknowledge1/Coldplate/pull/344), [#371](https://github.com/sknowledge1/Coldplate/pull/371), [#425](https://github.com/sknowledge1/Coldplate/pull/425))
+- Show readings and an overview for six more device families, LEAKSHIELD among them ([#271](https://github.com/sknowledge1/Coldplate/pull/271), [#279](https://github.com/sknowledge1/Coldplate/pull/279), [#289](https://github.com/sknowledge1/Coldplate/pull/289), [#290](https://github.com/sknowledge1/Coldplate/pull/290), [#291](https://github.com/sknowledge1/Coldplate/pull/291), [#292](https://github.com/sknowledge1/Coldplate/pull/292), [#293](https://github.com/sknowledge1/Coldplate/pull/293), [#369](https://github.com/sknowledge1/Coldplate/pull/369))
+- Change the aquastream XT's fan power in the window ([#411](https://github.com/sknowledge1/Coldplate/pull/411), [#507](https://github.com/sknowledge1/Coldplate/pull/507))
+- Let OCTO lighting follow a shared screen or its own sound source, and edit Sound flash ([#265](https://github.com/sknowledge1/Coldplate/pull/265), [#266](https://github.com/sknowledge1/Coldplate/pull/266), [#268](https://github.com/sknowledge1/Coldplate/pull/268))
+- Preview what a device keeps before a backup restore ([#510](https://github.com/sknowledge1/Coldplate/pull/510), [#512](https://github.com/sknowledge1/Coldplate/pull/512), [#514](https://github.com/sknowledge1/Coldplate/pull/514), [#516](https://github.com/sknowledge1/Coldplate/pull/516))
+- Report all connected devices in one device report, from the window too ([`588d1d1`](https://github.com/sknowledge1/Coldplate/commit/588d1d1), [#400](https://github.com/sknowledge1/Coldplate/pull/400))
+
+### Removed
+
+- **Breaking:** Remove 36 `coldplatectl` commands that only copied a window setting ([#416](https://github.com/sknowledge1/Coldplate/pull/416))
+- **Breaking:** Drop the test senders and the aquaero's direct speed and mode writes from `coldplatectl` ([#409](https://github.com/sknowledge1/Coldplate/pull/409), [#406](https://github.com/sknowledge1/Coldplate/pull/406), [#423](https://github.com/sknowledge1/Coldplate/pull/423))
+
+### Fixed
+
+- Keep OCTO edits with the controller and connection they were made for, across restarts ([#346](https://github.com/sknowledge1/Coldplate/pull/346), [#347](https://github.com/sknowledge1/Coldplate/pull/347), [#348](https://github.com/sknowledge1/Coldplate/pull/348), [#366](https://github.com/sknowledge1/Coldplate/pull/366))
+- Keep the OCTO connected while the USB bus is busy, and wait for flow after a reconnect ([#443](https://github.com/sknowledge1/Coldplate/pull/443), [#482](https://github.com/sknowledge1/Coldplate/pull/482))
+- Check speed alarms along the whole fan chain ([#461](https://github.com/sknowledge1/Coldplate/pull/461))
+- Leave time for sensor packets while data logs and exports are written ([#241](https://github.com/sknowledge1/Coldplate/pull/241), [#243](https://github.com/sknowledge1/Coldplate/pull/243))
+- Report why a hotkey or output action failed, and keep old device hotkeys from firing ([#360](https://github.com/sknowledge1/Coldplate/pull/360), [#363](https://github.com/sknowledge1/Coldplate/pull/363), [#364](https://github.com/sknowledge1/Coldplate/pull/364), [#368](https://github.com/sknowledge1/Coldplate/pull/368))
+
 ## [0.6.1] - 2026-12-14
 
 _Later releases carry their version in their file names, and an AppImage before 0.6.1 finds them only after this update._
@@ -219,6 +260,7 @@ _Settings move to `Coldplate` in the documents folder at the first start, and a 
 
 _First release._
 
+[0.7.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.7.0
 [0.6.1]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.6.1
 [0.6.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.6.0
 [0.5.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.5.0

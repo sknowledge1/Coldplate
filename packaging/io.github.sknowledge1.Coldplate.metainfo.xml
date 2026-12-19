@@ -48,6 +48,13 @@
       test. It is on by default at first start and weekly. Turn it off in
       Settings → Privacy or run coldplatectl telemetry off before first start.
     </p>
+    <p xml:lang="de">
+      Anonyme Telemetrie hilft uns zu entscheiden, welche Geräte und
+      Linux-Systeme wir testen. Sie ist beim ersten Start und danach
+      wöchentlich eingeschaltet. Schalten Sie sie unter Einstellungen →
+      Datenschutz ab oder führen Sie vor dem ersten Start coldplatectl
+      telemetry off aus.
+    </p>
     <p>
       Coldplate is independent. It is not made, endorsed or supported by Aqua
       Computer GmbH &amp; Co. KG. Aqua Computer and OCTO are their trademarks.
@@ -115,6 +122,14 @@
     <lang percentage="100">de</lang>
   </languages>
   <releases>
+    <release version="0.7.0" date="2026-12-19" type="development">
+      <description>
+        <p>The window now edits, backs up and restores the high flow NEXT, D5 NEXT and farbwerk 360, and changes aquaero fans with undo. More devices show readings and an overview page. Before a restore, a preview shows what each device keeps.</p>
+        <p xml:lang="de">Das Fenster bearbeitet, sichert und stellt jetzt high flow NEXT, D5 NEXT und farbwerk 360 wieder her und ändert aquaero-Lüfter so, dass sich jede Änderung rückgängig machen lässt. Weitere Geräte zeigen Messwerte und eine Übersichtsseite. Vor einer Wiederherstellung zeigt eine Vorschau, was jedes Gerät behält.</p>
+        <p>Command-line changes go through the service, which reserves each device it uses. Release files carry their version in their names. The service sends an anonymous weekly report unless you switch it off in Settings.</p>
+        <p xml:lang="de">Änderungen über die Befehlszeile laufen über den Dienst, der jedes Gerät reserviert, das er nutzt. Die Dateinamen der Veröffentlichungen enthalten ihre Version. Der Dienst sendet wöchentlich einen anonymen Bericht, solange Sie ihn in den Einstellungen nicht abschalten.</p>
+      </description>
+    </release>
     <release version="0.6.1" date="2026-12-14" type="development">
       <description>
         <p>The AppImage finds later versions, whose file names carry their version number. Install this version to keep receiving updates.</p>

@@ -13,7 +13,7 @@ REPO = "https://github.com/sknowledge1/Coldplate"
 
 INTRO = (
     "Independent Linux fan and pump control for compatible Aqua Computer hardware. "
-    "A beta, tested with the OCTO, firmware 1021."
+    "A beta, partly tested on a real OCTO, QUADRO and aquaero 5 or 6."
 )
 
 
