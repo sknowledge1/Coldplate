@@ -2666,6 +2666,10 @@ msgstr ""
 msgid "Choose an existing controller to move it or change its effect. Coldplate assumes each controller lights 15 LEDs. Ranges can overlap."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/aquaero/backup.rs
+msgid "Choose an intact Coldplate aquaero preset file."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/aquastream_xt/backup.rs
 msgid "Choose an intact Coldplate fan power file for the aquastream XT."
 msgstr ""
@@ -10304,9 +10308,21 @@ msgstr ""
 msgid "Preset"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/aquaero/backup.rs
+msgid "Preset saved to {0}."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/aquaero.rs
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Preset {0}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero/backup.rs
+msgid "Preset {0} already matches the file at {1}."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero/backup.rs
+msgid "Preset {0} must still control fan {1} alone in the same mode."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
@@ -10409,8 +10425,16 @@ msgstr ""
 msgid "Preview Last Service Copy"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Preview Preset File…"
+msgstr ""
+
 #: crates/coldplate-ui/src/files.rs
 msgid "Preview QUADRO Settings"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
+msgid "Preview aquaero Preset"
 msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
@@ -11021,6 +11045,7 @@ msgstr ""
 msgid "Read the QUADRO settings again before applying a change."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/aquaero/backup.rs
 #: crates/coldplate-ui/src/demo.rs
 #: crates/coldplate-ui/src/demo/aquaero_move.rs
 msgid "Read the aquaero settings again."
@@ -11872,6 +11897,10 @@ msgstr ""
 msgid "Save Lighting"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Save Preset to File…"
+msgstr ""
+
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "Save Pump Settings"
 msgstr ""
@@ -11886,6 +11915,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Save and Send"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
+msgid "Save aquaero Preset"
 msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
@@ -12133,8 +12166,16 @@ msgstr ""
 msgid "Select every local fan and aquabus slot that follows this controller. At least one aquabus slot must follow it."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/aquaero/backup.rs
+msgid "Select preset {0} and open the file again."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
 msgid "Select the same D5 NEXT and open the backup again."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero/backup.rs
+msgid "Select the same aquaero preset and open the file again."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquastream_xt/backup.rs
@@ -16351,6 +16392,10 @@ msgstr ""
 msgid "This preset controls only this fan and the new power is safe for it"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/aquaero/backup.rs
+msgid "This preset is no longer available for a single local fan."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "This profile changes a fan with a speed alarm."
 msgstr ""
@@ -17442,8 +17487,13 @@ msgstr ""
 #: crates/coldplate-ipc/src/farbwerk/backup.rs
 #: crates/coldplate-ipc/src/highflow/backup.rs
 #: crates/coldplate-ipc/src/quadro.rs
+#: crates/coldplate-ui/src/controller/aquaero/backup.rs
 #: crates/coldplate-ui/src/controller/aquastream_xt/backup.rs
 msgid "Use a demo backup in the demo and a device backup on hardware."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero/backup.rs
+msgid "Use a preset from this aquaero with the same firmware."
 msgstr ""
 
 #. coldplatectl ampinel --serial NUMBER status is a command.
@@ -18290,6 +18340,10 @@ msgstr ""
 #. {0} lists fan slots, such as "5, 6, 7".
 #: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "aquabus {0}"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
+msgid "aquaero fan preset"
 msgstr ""
 
 #. printed by coldplatectl; {0} is a device file such as /dev/hidraw3

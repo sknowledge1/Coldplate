@@ -568,6 +568,18 @@ component ControllerEditor inherits VerticalLayout {
             clicked => { root.entry-problem = App.review-aquaero-controller(root.number, root.draft); }
         }
     }
+    if !root.target && !root.shared && root.number > 0: HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Button {
+            text: @tr("Save Preset to File…");
+            clicked => { App.save-setup-file(); }
+        }
+        Button {
+            text: @tr("Preview Preset File…");
+            clicked => { App.open-setup-file(); }
+        }
+    }
     if root.entry-problem != "": Label {
         text: root.entry-problem;
         color: Theme.warning;
@@ -648,10 +660,7 @@ export component StoredControllers inherits VerticalLayout {
             if App.aquaero-setup.review-source != "": ChangeReview { device: root.device; }
         }
         if root.editing && App.aquaero-setup.preset-choices.length > 0: VerticalLayout {
-            property <int> selected;
-            property <int> read-query: App.aquaero-setup.read-query;
-            changed read-query => { self.selected = 0; }
-            if App.aquaero-setup.review-preset == 0: ControllerEditor { selected <=> parent.selected; }
+            if App.aquaero-setup.review-preset == 0: ControllerEditor { selected <=> App.aquaero-preset-index; }
             if App.aquaero-setup.review-preset != 0: ChangeReview { device: root.device; }
         }
         if root.group != 0 && root.rows.length > 0: VerticalLayout {
