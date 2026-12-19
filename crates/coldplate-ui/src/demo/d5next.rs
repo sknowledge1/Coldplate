@@ -3,6 +3,8 @@ use coldplate_proto::checksum::seal_report;
 
 use super::Device;
 
+const MIN_VIRTUAL_FLOW_RPM: u16 = 3000;
+
 pub(super) fn demo_pump() -> coldplate_proto::d5next::Status {
     use coldplate_proto::d5next::{ChannelStatus, Status};
     Status {
@@ -11,7 +13,7 @@ pub(super) fn demo_pump() -> coldplate_proto::d5next::Status {
         supply_12v_centivolts: 1208,
         supply_5v_centivolts: 504,
         coolant_centidegrees: Some(2820),
-        flow_decilitres_per_hour: Some(1245),
+        flow_decilitres_per_hour: None,
         software_sensors: [
             Some(4100),
             Some(3800),
@@ -186,6 +188,7 @@ impl Device {
                 }
             }
         }
+        pump.flow_decilitres_per_hour = (pump.pump.rpm >= MIN_VIRTUAL_FLOW_RPM).then_some(1245);
         pump
     }
 }
