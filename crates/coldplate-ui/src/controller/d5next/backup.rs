@@ -17,6 +17,7 @@ fn page(view: DeviceView) -> Option<Page> {
         DeviceView::Sensors => Some(Page::Sensors),
         DeviceView::Fans => Some(Page::Fan),
         DeviceView::Pump => Some(Page::Pump),
+        DeviceView::Alarms => Some(Page::Alarms),
         DeviceView::Rgbpx => Some(Page::Rgbpx),
         _ => None,
     }
@@ -119,17 +120,20 @@ impl Controller {
         {
             setup.backup.name = file.name.as_str().into();
             setup.backup.note = tr("Only editable fields can change. The pump keeps its temperature sources, timing and flags.").into();
-            let can_pump = window.global::<App>().get_can_edit_d5_pump();
             let pages = [
                 (DeviceView::Sensors, tr("Sensors")),
                 (DeviceView::Pump, tr("Pump")),
                 (DeviceView::Fans, tr("Fan")),
+                (DeviceView::Alarms, tr("Alarms")),
                 (DeviceView::Rgbpx, "RGBpx".into()),
             ]
             .map(|(view, label)| {
                 let count = match page(view) {
-                    Some(Page::Pump) if !can_pump => Err(tr(
+                    Some(Page::Pump) if !app.get_can_edit_d5_pump() => Err(tr(
                         "Update the Coldplate service to restore the pump settings.",
+                    )),
+                    Some(Page::Alarms) if !app.get_can_limit_d5() => Err(tr(
+                        "Update the Coldplate service to change the coolant alarm limit.",
                     )),
                     Some(area) => file
                         .data
@@ -156,8 +160,10 @@ impl Controller {
         ) else {
             return;
         };
+        let app = window.global::<App>();
         if file.data.device != target
-            || (area == Page::Pump && !window.global::<App>().get_can_edit_d5_pump())
+            || (area == Page::Pump && !app.get_can_edit_d5_pump())
+            || (area == Page::Alarms && !app.get_can_limit_d5())
         {
             return;
         }
@@ -165,11 +171,15 @@ impl Controller {
             return;
         };
         self.d5.view = Some(view);
-        window.global::<App>().set_other_view(view);
+        app.set_other_view(view);
         match area {
             Page::Sensors => {
                 self.draft_d5(change.settings.coolant_correction_centidegrees().into());
                 self.review_d5(true);
+            }
+            Page::Alarms => {
+                self.draft_d5_limit(change.settings.alarm_coolant_limit_centidegrees().into());
+                self.review_d5_limit(true);
             }
             Page::Fan => {
                 self.d5.draft = Some(change.settings);

@@ -856,6 +856,7 @@ msgstr ""
 msgid "Alarm word at 0x8B: {0}. What its bits mean is not confirmed."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
 #: crates/coldplate-ui/src/pages/model.rs
 #: crates/coldplate-ui/ui/app.slint
@@ -11610,11 +11611,15 @@ msgid "Restore controller {0} with its earlier settings"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
+msgid "Restore the coolant offset under Sensors, controllers under Pump and Fan, the coolant limit under Alarms and the lighting under RGBpx. Alarm switches stay as set."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
 msgid "Restore the coolant offset under Sensors, the fan controller under Fan and the lighting under RGBpx. Pump control and alarms stay as read."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Restore the coolant offset under Sensors, the pump controller under Pump, the fan controller under Fan and the lighting under RGBpx. Alarms stay as read."
+msgid "Restore the coolant offset under Sensors, the fan controller under Fan, the coolant limit under Alarms and the lighting under RGBpx. Pump control and alarm switches stay as set."
 msgstr ""
 
 #: crates/coldplatectl/src/quadro/backup.rs
@@ -17365,6 +17370,7 @@ msgstr ""
 msgid "Update the Coldplate service to change the aquabus address."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Update the Coldplate service to change the coolant alarm limit."
 msgstr ""
