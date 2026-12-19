@@ -300,6 +300,413 @@ class CampaignTests(unittest.TestCase):
         self.seed([sample("one", paths=["different"])])
         self.assertEqual(self.dispatch(0)["one"]["attempts"], 1)
 
+    def build(self, *keys, **fields):
+        return [sample(key, **{"resource": "build", "paths": ["demo.rs"], **fields}) for key in keys]
+
+    def test_overlapping_tasks_of_one_area_share_one_seat_and_build_slot(self):
+        self.seed([*self.build("d1", "d2", "d3", "d4", "d5"), *self.build("other", stream="integration"),
+                   sample("lone", resource="build")])
+        self.c.control("redirect", self.now, "full-speed")
+        assigned = self.dispatch(2)
+        self.assertEqual(set(assigned), {"d1", "d2", "d3", "d4", "lone"})
+        jobs = read(self.c.statefile)["jobs"]
+        self.assertEqual(jobs["d1"]["bundle"], ["d1", "d2", "d3", "d4"])
+        for key in ("d2", "d3", "d4"):
+            self.assertEqual(jobs[key]["bundle"], jobs["d1"]["bundle"])
+            self.assertEqual((jobs[key]["owner"], jobs[key]["branch"]), (jobs["d1"]["owner"], jobs["d1"]["branch"]))
+        self.assertNotIn("bundle", jobs["lone"])
+        self.assertEqual(len(read(self.c.queuefile)["claims"]), 5)
+        self.assertEqual(self.dispatch(2), {})
+
+    def test_a_bundle_admits_only_approved_ready_work(self):
+        self.seed([*self.build("d1", "d2", "d3", "d4", "d5"), sample("pre"), sample("desk", paths=["demo.rs"])])
+        entries = scope(self.tasks)
+        entries["d2"]["identity"] = "stale"
+        del entries["d5"]
+        persist(self.c.folder / "scope.json", entries)
+        rows = list(self.tasks.values())
+        rows[2]["blockers"] = ["hardware"]
+        rows[3]["requires"] = ["pre"]
+        persist(self.root / "backlog.json", {"tasks": rows})
+        entries["d4"] = scope(work.index(rows))["d4"]
+        persist(self.c.folder / "scope.json", entries)
+        self.assertEqual(set(self.dispatch(1)), {"d1", "pre"})
+        self.assertNotIn("bundle", read(self.c.statefile)["jobs"]["d1"])
+
+    def test_join_before_publication_only(self):
+        rows = self.build("d1", "d2", "d3", "d4", "d5")
+        for row in rows[1:]:
+            row["blockers"] = ["hardware"]
+        self.seed([*rows, *self.build("other", stream="integration"), sample("lone", resource="build")])
+        token = self.cycle()
+        self.assertEqual(set(self.dispatch(1)), {"d1"})
+        for row in rows:
+            row["blockers"] = []
+        persist(self.root / "backlog.json", {"tasks": [*rows, *self.build("other", stream="integration"),
+                                                      sample("lone", resource="build")]})
+        for key in ("other", "lone", "d1"):
+            with self.assertRaises(ValueError):
+                self.command("join", token, key, lead="d1")
+        job = self.command("join", token, "d2", lead="d1")
+        self.assertEqual(job["owner"], read(self.c.statefile)["jobs"]["d1"]["owner"])
+        self.command("join", token, "d3", lead="d2")
+        self.command("join", token, "d4", lead="d1")
+        with self.assertRaisesRegex(ValueError, "full"):
+            self.command("join", token, "d5", lead="d1")
+        self.command("checkpoint", token, "d3", note="Shared step")
+        state = read(self.c.statefile)
+        self.assertEqual({state["jobs"][k]["note"] for k in ("d1", "d2", "d3", "d4")}, {"Shared step"})
+        self.assertEqual(state["jobs"]["d4"]["bundle"], ["d1", "d2", "d3", "d4"])
+        self.command("block", token, "d4", note="Needs a device")
+        state = read(self.c.statefile)
+        self.assertEqual(state["jobs"]["d1"]["bundle"], ["d1", "d2", "d3"])
+        for key in ("d1", "d2", "d3"):
+            state["jobs"][key].update(phase="published", pr=42)
+        persist(self.c.statefile, state)
+        with self.assertRaisesRegex(ValueError, "published"):
+            self.command("join", token, "d5", lead="d1")
+
+    def test_one_member_leaves_and_failures_count_for_each(self):
+        self.seed(self.build("d1", "d2", "d3"))
+        token = self.cycle()
+        self.dispatch(1)
+        self.command("block", token, "d2", note="Outside this change")
+        state = read(self.c.statefile)
+        self.assertEqual(state["jobs"]["d2"]["phase"], "blocked")
+        self.assertNotIn("bundle", state["jobs"]["d2"])
+        self.assertEqual(state["jobs"]["d1"]["bundle"], ["d1", "d3"])
+        self.assertEqual(set(read(self.c.queuefile)["claims"]), {"d1", "d3"})
+        state["jobs"]["d3"]["attempts"] = 1
+        persist(self.c.statefile, state)
+        self.command("fail", token, "d1", note="Review found a fault")
+        state = read(self.c.statefile)
+        self.assertEqual((state["jobs"]["d1"]["attempts"], state["jobs"]["d3"]["attempts"]), (1, 2))
+        self.assertEqual((state["jobs"]["d1"]["phase"], state["jobs"]["d3"]["phase"]), ("assigned", "blocked"))
+        self.assertEqual(state["jobs"]["d1"]["bundle"], ["d1"])
+        self.assertNotIn("bundle", state["jobs"]["d3"])
+        self.assertEqual(set(read(self.c.queuefile)["claims"]), {"d1"})
+
+    def test_a_chain_on_one_file_ships_in_dependency_order(self):
+        rows = [*self.build("d1"), *self.build("d3", requires=["d2"]), *self.build("d2", requires=["d1"]),
+                *self.build("d4", requires=["pre"]),
+                sample("pre", resource="build", paths=["other.rs"], blockers=["hardware"])]
+        self.seed(rows)
+        token = self.cycle()
+        self.assertEqual(set(self.dispatch(1)), {"d1", "d2", "d3"})
+        self.assertEqual(read(self.c.statefile)["jobs"]["d1"]["bundle"], ["d1", "d2", "d3"])
+        queue = read(self.c.queuefile)
+        self.assertNotIn("d2", queue["blocked"])
+        self.assertIn("d4", queue["blocked"])
+        self.command("checkpoint", token, "d3", note="All three")
+        self.assertEqual(self.dispatch(1), {})
+        self.assertEqual(set(read(self.c.queuefile)["claims"]), {"d1", "d2", "d3"})
+
+    def test_join_admits_a_task_waiting_only_on_the_assignment(self):
+        rows = [*self.build("d1"), *self.build("d2", requires=["d1"], blockers=["hardware"]),
+                *self.build("d3", requires=["pre"]),
+                sample("pre", resource="build", paths=["other.rs"], blockers=["hardware"])]
+        self.seed(rows)
+        token = self.cycle()
+        self.assertEqual(set(self.dispatch(1)), {"d1"})
+        rows[1]["blockers"] = []
+        persist(self.root / "backlog.json", {"tasks": rows})
+        with self.assertRaisesRegex(ValueError, "outside"):
+            self.command("join", token, "d3", lead="d1")
+        self.command("join", token, "d2", lead="d1")
+        self.assertEqual(read(self.c.statefile)["jobs"]["d2"]["bundle"], ["d1", "d2"])
+
+    def test_join_refuses_paths_held_by_another_assignment(self):
+        rows = [*self.build("d1"), *self.build("d2", paths=["demo.rs", "shared.rs"], blockers=["hardware"]),
+                sample("desk", paths=["shared.rs"])]
+        self.seed(rows)
+        token = self.cycle()
+        self.assertEqual(set(self.dispatch(1)), {"d1", "desk"})
+        rows[1]["blockers"] = []
+        persist(self.root / "backlog.json", {"tasks": rows})
+        with self.assertRaisesRegex(ValueError, "another assignment"):
+            self.command("join", token, "d2", lead="d1")
+
+    def test_releasing_a_prerequisite_releases_what_needs_it(self):
+        self.seed([*self.build("d1"), *self.build("d2", requires=["d1"]), *self.build("d3", requires=["d2"]),
+                   *self.build("d4")])
+        token = self.cycle()
+        self.dispatch(1)
+        self.command("block", token, "d2", note="Needs a device")
+        state = read(self.c.statefile)
+        self.assertEqual(state["jobs"]["d2"]["phase"], "blocked")
+        self.assertNotIn("d3", state["jobs"])
+        self.assertNotIn("bundle", state["waiting"]["d3"])
+        self.assertEqual(state["jobs"]["d1"]["bundle"], ["d1", "d4"])
+        self.assertEqual(set(read(self.c.queuefile)["claims"]), {"d1", "d4"})
+        state["jobs"]["d1"]["attempts"] = 1
+        persist(self.c.statefile, state)
+        self.command("fail", token, "d4", note="Review found a fault")
+        state = read(self.c.statefile)
+        self.assertEqual((state["jobs"]["d1"]["phase"], state["jobs"]["d4"]["phase"]), ("blocked", "assigned"))
+        self.assertEqual((state["jobs"]["d1"]["attempts"], state["jobs"]["d4"]["attempts"]), (2, 1))
+        self.assertEqual(state["jobs"]["d4"]["bundle"], ["d4"])
+        self.assertEqual(set(read(self.c.queuefile)["claims"]), {"d4"})
+
+    def test_failure_at_the_limit_releases_dependents_after_counting(self):
+        self.seed([*self.build("d1"), *self.build("d2", requires=["d1"])])
+        token = self.cycle()
+        self.dispatch(1)
+        state = read(self.c.statefile)
+        state["jobs"]["d1"]["attempts"] = 1
+        persist(self.c.statefile, state)
+        self.command("fail", token, "d2", note="Review found a fault")
+        state = read(self.c.statefile)
+        self.assertEqual(state["jobs"]["d1"]["phase"], "blocked")
+        self.assertEqual(state["waiting"]["d2"]["attempts"], 1)
+        self.assertFalse(read(self.c.queuefile)["claims"])
+        self.assertEqual(self.dispatch(1), {})
+
+    def test_a_suspended_member_takes_the_review_of_the_rest(self):
+        self.seed(self.build("d1", "d2"))
+        self.dispatch(1)
+        state = read(self.c.statefile)
+        for key in ("d1", "d2"):
+            state["jobs"][key].update(phase="reviewed", pr=42, path="/checkout", review={"verdict": "pass"},
+                                      receipt={"number": 42})
+        persist(self.c.statefile, state)
+        entries = read(self.c.folder / "scope.json")
+        entries["d1"]["priority"], entries["d2"]["priority"] = 5, 0
+        persist(self.c.folder / "scope.json", entries)
+        self.c.control("redirect", self.now, "stabilisation")
+        self.dispatch(1)
+        token = self.cycle()
+        state = read(self.c.statefile)
+        for job in (state["waiting"]["d1"], state["jobs"]["d2"]):
+            self.assertEqual((job["phase"], job["pr"]), ("published", 42))
+            self.assertFalse({"review", "receipt"} & set(job))
+        self.assertNotIn("bundle", state["waiting"]["d1"])
+        self.assertEqual(state["jobs"]["d2"]["bundle"], ["d2"])
+        for action, fields in (("merged", {"sha": "0" * 40}), ("handoff", {})):
+            with self.assertRaisesRegex(ValueError, "review"):
+                with patch("campaign.json.load", return_value={}):
+                    self.command(action, token, "d2", **fields)
+
+    def test_a_bound_waiting_task_keeps_its_own_branch(self):
+        rows = self.build("d1", "d2")
+        self.seed(rows)
+        entries = read(self.c.folder / "scope.json")
+        own = dict(phase="working", owner="worker-bbbbbbbbbb", branch="roadmap/d2-bbbbbbbbbb", path="/checkout",
+                   attempts=0, note="Saved", scope=entries["d2"]["identity"], title="d2", resource="build")
+        state = read(self.c.statefile)
+        state["waiting"] = {"d2": own}
+        persist(self.c.statefile, state)
+        self.assertEqual(set(self.dispatch(1)), {"d1"})
+        state = read(self.c.statefile)
+        self.assertNotIn("bundle", state["jobs"]["d1"])
+        self.assertEqual(state["waiting"]["d2"], own)
+        token = self.cycle()
+        with self.assertRaisesRegex(ValueError, "ready"):
+            self.command("join", token, "d2", lead="d1")
+        state = read(self.c.statefile)
+        del state["waiting"]["d2"]["path"]
+        persist(self.c.statefile, state)
+        self.command("join", token, "d2", lead="d1")
+        self.assertEqual(read(self.c.statefile)["jobs"]["d2"]["bundle"], ["d1", "d2"])
+
+    def restore(self, **fields):
+        self.seed(self.build("d1", "d2"))
+        lead = {"phase": "working", "owner": "worker-aaaaaaaaaa", "branch": "roadmap/d1-aaaaaaaaaa",
+                "path": "/checkout", "attempts": 0, "note": "Saved", "title": "d1", "resource": "build",
+                "scope": read(self.c.folder / "scope.json")["d1"]["identity"], **fields}
+        state = read(self.c.statefile)
+        state["waiting"] = {"d1": lead}
+        persist(self.c.statefile, state)
+        return lead
+
+    def test_a_published_lead_takes_no_new_member(self):
+        for phase in ("working", "published", "reviewed"):
+            with self.subTest(phase=phase):
+                self.setUp()
+                lead = self.restore(phase=phase, pr=42)
+                self.assertEqual(set(self.dispatch(1)), {"d1"})
+                state = read(self.c.statefile)
+                self.assertEqual({k: state["jobs"]["d1"][k] for k in lead}, lead)
+                self.assertNotIn("d2", state["jobs"])
+                with self.assertRaisesRegex(ValueError, "published"):
+                    self.command("join", self.cycle(), "d2", lead="d1")
+
+    def test_a_restored_lead_with_its_own_checkout_takes_members(self):
+        lead = self.restore()
+        self.assertEqual(set(self.dispatch(1)), {"d1", "d2"})
+        jobs = read(self.c.statefile)["jobs"]
+        self.assertEqual({k: jobs["d1"][k] for k in lead}, lead)
+        self.assertEqual({k: jobs["d2"][k] for k in ("owner", "branch", "path", "phase")},
+                         {k: lead[k] for k in ("owner", "branch", "path", "phase")})
+        self.assertEqual(jobs["d1"]["bundle"], ["d1", "d2"])
+
+    def suspend_all(self, mode="autonomous", **fields):
+        state = read(self.c.statefile)
+        for job in state["jobs"].values():
+            job.update({"phase": "working", "path": "/checkout", **fields})
+        persist(self.c.statefile, state)
+        self.c.control("redirect", self.now, "hardware-lab")
+        self.c.control("redirect", self.now, mode)
+        return {k: {f: v for f, v in job.items() if f != "updated"} for k, job in state["jobs"].items()}
+
+    def unchanged(self, before):
+        jobs = read(self.c.statefile)["jobs"]
+        self.assertEqual({k: {f: v for f, v in jobs[k].items() if f != "updated"} for k in before}, before)
+        claims = read(self.c.queuefile)["claims"]
+        self.assertEqual({k: claims[k]["owner"] for k in before}, {k: job["owner"] for k, job in before.items()})
+
+    def test_a_suspended_bundle_comes_back_whole(self):
+        rows = [*self.build("d1"), *self.build("d2", requires=["d1"]), *self.build("d9", blockers=["hardware"])]
+        self.seed(rows)
+        self.dispatch(1)
+        before = self.suspend_all()
+        state = read(self.c.statefile)
+        self.assertEqual(state["waiting"]["d2"]["bundle"], ["d1", "d2"])
+        rows[2]["blockers"] = []
+        persist(self.root / "backlog.json", {"tasks": rows})
+        stranger = dict(phase="working", owner="worker-ffffffffff", branch="roadmap/d9-ffffffffff", path="/other",
+                        attempts=0, note="Saved", scope=read(self.c.folder / "scope.json")["d9"]["identity"],
+                        title="d9", resource="build")
+        state["waiting"]["d9"] = stranger
+        persist(self.c.statefile, state)
+        self.assertEqual(set(self.dispatch(1)), {"d1", "d2"})
+        self.unchanged(before)
+        self.assertEqual(read(self.c.statefile)["waiting"], {"d9": stranger})
+
+    def test_a_reviewed_bundle_keeps_its_review_as_a_reviewed_task_does(self):
+        self.seed([*self.build("d1", "d2"), sample("lone", resource="build", paths=["lone.rs"])])
+        self.c.control("redirect", self.now, "full-speed")
+        self.assertEqual(set(self.dispatch(2)), {"d1", "d2", "lone"})
+        before = self.suspend_all("full-speed", phase="reviewed", pr=42, review={"verdict": "pass"},
+                                  receipt={"number": 42})
+        self.assertEqual(set(self.dispatch(2)), {"d1", "d2", "lone"})
+        self.unchanged(before)
+
+    def test_a_member_missing_at_the_restore_has_left(self):
+        rows = [sample("d1", resource="build", paths=["a.rs", "b.rs"]), *self.build("d2", paths=["a.rs"]),
+                *self.build("d4", paths=["a.rs"], requires=["d1"]), *self.build("d3", paths=["b.rs"])]
+        self.seed(rows)
+        self.assertEqual(set(self.dispatch(1)), {"d1", "d2", "d3", "d4"})
+        owner = read(self.c.statefile)["jobs"]["d1"]["owner"]
+        self.suspend_all("full-speed", phase="reviewed", pr=42, review={"verdict": "pass"}, receipt={"number": 42},
+                         attempts=1)
+        for row in (rows[0], rows[3]):
+            row["blockers"] = ["hardware"]
+        persist(self.root / "backlog.json", {"tasks": rows})
+        self.assertEqual(set(self.dispatch(2)), {"d2"})
+        state = read(self.c.statefile)
+        job = state["jobs"]["d2"]
+        self.assertEqual((job["owner"], job["phase"], job["pr"], job["bundle"]), (owner, "published", 42, ["d2"]))
+        self.assertFalse({"review", "receipt"} & set(job))
+        self.assertEqual([e["detail"] for e in state["events"] if e["event"] == "left"], ["d1", "d3", "d4"])
+        self.assertFalse(any("bundle" in state["waiting"][k] for k in ("d1", "d3", "d4")))
+        rows[3]["blockers"] = []
+        persist(self.root / "backlog.json", {"tasks": rows})
+        job = self.dispatch(2)["d3"]
+        self.assertNotEqual(job["owner"], owner)
+        self.assertEqual((job["phase"], job["attempts"]), ("assigned", 1))
+        self.assertFalse({"path", "pr", "bundle"} & set(job))
+
+    def test_the_restored_bundle_does_not_depend_on_rank(self):
+        self.seed(self.build("d1", "d2"))
+        self.dispatch(1)
+        before = self.suspend_all()
+        entries = read(self.c.folder / "scope.json")
+        entries["d2"]["first"] = True
+        persist(self.c.folder / "scope.json", entries)
+        self.dispatch(1)
+        self.unchanged(before)
+
+    def test_an_interrupted_restore_recovers_whole(self):
+        self.seed(self.build("d1", "d2"))
+        self.dispatch(1)
+        before = self.suspend_all()
+        with self.c.locked():
+            self.c.load()
+            self.c.dispatch(self.now, 1)
+            with patch.object(self.c, "recover", side_effect=OSError("interrupted")), self.assertRaises(OSError):
+                self.c.commit()
+        self.assertTrue(self.c.journal.exists())
+        with Campaign(self.root).locked():
+            pass
+        self.unchanged(before)
+        self.assertFalse(read(self.c.statefile)["waiting"])
+
+    def prioritise(self, **ranks):
+        entries = read(self.c.folder / "scope.json")
+        for key, rank in ranks.items():
+            entries[key]["priority"] = rank
+        persist(self.c.folder / "scope.json", entries)
+
+    def test_a_leaver_never_takes_the_branch_of_a_waiting_bundle(self):
+        self.seed(self.build("d1", "d2", "d3"))
+        self.dispatch(1)
+        state = read(self.c.statefile)
+        for job in state["jobs"].values():
+            job.update(phase="working", path="/checkout")
+        persist(self.c.statefile, state)
+        owner = state["jobs"]["d1"]["owner"]
+        self.prioritise(d1=0, d2=0, d3=5)
+        self.c.control("redirect", self.now, "stabilisation")
+        self.c.control("redirect", self.now, "hardware-lab")
+        waiting = read(self.c.statefile)["waiting"]
+        self.assertEqual((waiting["d1"]["bundle"], "bundle" in waiting["d3"]), (["d1", "d2"], False))
+        self.prioritise(d1=5, d2=5, d3=0)
+        self.c.control("redirect", self.now, "stabilisation")
+        job = self.dispatch(1)["d3"]
+        self.assertNotEqual(job["owner"], owner)
+        self.assertFalse({"path", "bundle"} & set(job))
+
+    def test_a_leaver_never_takes_the_branch_of_an_archived_job(self):
+        self.seed(self.build("d1", "d3"))
+        identity = read(self.c.folder / "scope.json")["d3"]["identity"]
+        state = read(self.c.statefile)
+        state["archive"] = [dict(task="d1", phase="working", owner="worker-aaaaaaaaaa", path="/checkout")]
+        state["waiting"] = {"d3": dict(phase="working", owner="worker-aaaaaaaaaa", branch="roadmap/d1-aaaaaaaaaa",
+                                       path="/checkout", attempts=1, note="Saved", scope=identity, title="d3",
+                                       resource="build")}
+        persist(self.c.statefile, state)
+        self.seed([*self.build("d1", blockers=["hardware"]), *self.build("d3")])
+        job = self.dispatch(1)["d3"]
+        self.assertNotEqual(job["owner"], "worker-aaaaaaaaaa")
+        self.assertEqual(job["attempts"], 1)
+        self.assertNotIn("path", job)
+
+    def test_a_changed_member_rejoins_as_a_new_member(self):
+        rows = self.build("d1", "d2")
+        self.seed(rows)
+        self.dispatch(1)
+        self.c.control("redirect", self.now, "hardware-lab")
+        rows[1].update(title="d2 new", next_action="new action")
+        self.seed(rows)
+        self.c.control("redirect", self.now, "autonomous")
+        jobs = self.dispatch(1)
+        state = read(self.c.statefile)
+        self.assertEqual((jobs["d2"]["title"], jobs["d2"]["note"]), ("d2 new", "new action"))
+        self.assertEqual((jobs["d2"]["owner"], jobs["d2"]["bundle"]), (jobs["d1"]["owner"], ["d1", "d2"]))
+        self.assertEqual([(e["task"], e["detail"]) for e in state["events"] if e["event"] == "left"], [("d1", "d2")])
+        self.assertEqual([(j["task"], j["title"]) for j in state["archive"]], [("d2", "d2")])
+
+    def test_state_without_bundles_keeps_its_assignments(self):
+        self.seed([sample("one", resource="build"), sample("two", value=60), sample("three")])
+        entries = read(self.c.folder / "scope.json")
+        queue = read(self.c.queuefile)
+        queue["claims"]["one"] = {"task": self.tasks["one"], "owner": "worker-aaaaaaaaaa"}
+        persist(self.c.queuefile, queue)
+        old = dict(status="running", epoch=1, mode="autonomous", lease=None, events=[], jobs={
+            "one": dict(phase="working", owner="worker-aaaaaaaaaa", branch="roadmap/one-aaaaaaaaaa", attempts=0,
+                        note="Saved", scope=entries["one"]["identity"], title="one", resource="build", updated=1),
+            "done": dict(phase="merged", owner="worker-cccccccccc", branch="roadmap/done-cccccccccc", attempts=0,
+                         pr=7, merged="0" * 40, updated=1)},
+            waiting={"two": dict(phase="assigned", owner="worker-bbbbbbbbbb", branch="roadmap/two-bbbbbbbbbb",
+                                 attempts=1, note="Resume", scope=entries["two"]["identity"])})
+        persist(self.c.statefile, old)
+        self.assertEqual(list(self.dispatch(1)), ["two"])
+        state = read(self.c.statefile)
+        self.assertEqual(state["jobs"]["two"]["owner"], "worker-bbbbbbbbbb")
+        self.assertEqual(state["jobs"]["one"], old["jobs"]["one"])
+        self.assertNotIn("archive", state)
+        self.assertFalse(any("bundle" in job for job in state["jobs"].values()))
+
     def test_no_dispatch_before_activation(self):
         with self.assertRaises(ValueError):
             run(self.c, Namespace(action="begin"))

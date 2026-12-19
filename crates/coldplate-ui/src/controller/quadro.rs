@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use coldplate_engine::readings::Source;
 use coldplate_ipc::i18n::{tr, trf, trn};
 use coldplate_ipc::quadro::{
-    AquabusReview, EffectCopy, Target, changes, changes_animation, made_curve, preview,
+    AquabusReview, EffectCopy, Restore, Target, changes, changes_animation, made_curve, preview,
 };
 use coldplate_ipc::{Request, hex};
 use coldplate_proto::quadro::{
@@ -848,6 +848,7 @@ impl Controller {
             ));
         }
         let same = restored.settings == edit.before;
+        let kept = kept_note(&restored);
         edit.after = restored.settings;
         self.show_setup(&app);
         let mut notice = if same {
@@ -855,15 +856,16 @@ impl Controller {
         } else {
             tr("Review the proposed changes below.")
         };
-        if restored.skipped != 0 {
+        if restored.unknown != 0 {
             notice.push(' ');
             notice.push_str(&trn(
                 "The device keeps {n} differing byte that Coldplate does not recognise.",
                 "The device keeps {n} differing bytes that Coldplate does not recognise.",
-                restored.skipped,
+                restored.unknown,
                 &[],
             ));
         }
+        notice.push_str(&kept);
         app.set_setup_file(notice.into());
         Ok(())
     }
@@ -1029,6 +1031,25 @@ impl Controller {
         };
         self.send(request, awaiting);
     }
+}
+
+fn kept_note(restored: &Restore) -> String {
+    let mut lines = Vec::new();
+    if let Some((device, backup)) = restored.address {
+        // i18n: {0} is the aquabus address of the QUADRO, {1} the address in the backup
+        lines.push(trf(
+            "Aquabus address  ·  QUADRO {0}  ·  Backup {1}  ·  Change it under Aquabus.",
+            &[&device, &backup],
+        ));
+    }
+    for (led, device, backup) in &restored.lighting {
+        lines.push(lighting::kept_line(*led, device, backup));
+    }
+    if lines.is_empty() {
+        return String::new();
+    }
+    lines.insert(0, tr("The QUADRO keeps these values."));
+    lines.iter().map(|line| format!("\n{line}")).collect()
 }
 
 fn sensors(settings: &Settings) -> SensorSetup {

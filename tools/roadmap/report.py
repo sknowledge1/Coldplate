@@ -176,13 +176,18 @@ def render(root: Path, state: dict, now: datetime):
     html.append('</div><div class="columns">')
     section("What changed", changes(stats, yesterday.get("outcomes"), tasks))
     jobs = []
+    seen = set()
     for key, job in sorted(state.get("jobs", {}).items(), key=lambda x: x[1].get("updated", 0), reverse=True):
         if job["phase"] in ("merged", "observed") and job.get("updated"):
             if datetime.fromtimestamp(job["updated"], now.tzinfo).date() < date:
                 continue
+        if key in seen:
+            continue
+        group = job.get("bundle", [key])
+        seen.update(group)
+        title = " + ".join(tasks.get(k, {}).get("title", k) for k in [key, *(k for k in group if k != key)])
         ref = f"PR #{job['pr']}" if job.get("pr") else job.get("branch")
-        jobs.append(" · ".join(str(v) for v in (job["phase"], tasks.get(key, {}).get("title", key),
-                                               job.get("owner"), ref, job.get("note")) if v))
+        jobs.append(" · ".join(str(v) for v in (job["phase"], title, job.get("owner"), ref, job.get("note")) if v))
     section("Campaign work", jobs or ["No open jobs or completions today."])
     html.append('</div><div class="columns">')
 

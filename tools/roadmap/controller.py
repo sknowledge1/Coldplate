@@ -6,9 +6,16 @@ from pathlib import Path
 
 import assurance
 import nightly
-from allocation import FINISHED, LIMITS, POLICY, approved, in_mode, select, work
+from allocation import FINISHED, LIMITS, POLICY, approved, bundles, in_mode, ranked, related, resumable, unmet, work
 from storage import Store, directory, git, persist, read, require
 from regenerate import derived
+
+
+def unreview(job):
+    if job["phase"] in ("published", "reviewed"):
+        job.pop("review", None)
+        job.pop("receipt", None)
+        job["phase"] = "published"
 
 
 def check_note(value):
@@ -102,17 +109,21 @@ class Campaign(Store):
             if job["phase"] not in FINISHED:
                 self.claim(key)
         require(not nightly.pending(self.folder, now), "overnight verification queued")
-        ranked = work.schedule(self.tasks, self.queue, slots)
+        graph = work.schedule(self.tasks, self.queue, slots)
         self.queue["capacity"] = slots
-        keys = select(self.tasks, ranked, self.approvals, self.state, slots)
         assignments = {}
-        for key in keys:
+        for key, *members in bundles(self.tasks, graph, self.approvals, self.state, slots):
             task = self.tasks[key]
             owner = "worker-" + secrets.token_hex(5)
             branch = f"roadmap/{key}-{owner[7:]}"
-            job = self.state.setdefault("waiting", {}).pop(key, None)
+            waiting = self.state.setdefault("waiting", {})
+            kept = resumable(self.state, self.approvals, key)
+            former = waiting[key].get("bundle") if kept else None
+            back = [key, *(m for m in members if m in (former or ()) and resumable(self.state, self.approvals, m)
+                           and waiting[m]["owner"] == waiting[key]["owner"])]
+            job = waiting.pop(key, None)
             attempts = job.get("attempts", 0) if job else 0
-            if job and job["scope"] != self.approvals[key]["identity"]:
+            if job and not kept:
                 self.state.setdefault("archive", []).append(dict(job, task=key))
                 job = None
             if job is None:
@@ -127,17 +138,100 @@ class Campaign(Store):
             self.state["jobs"][key] = job
             self.queue["claims"][key] = {"task": task, "owner": owner}
             self.log(now, "assigned", key, owner)
-            assignments[key] = dict(job, resource=task.get("resource", "build"), paths=task["paths"], acceptance=task["acceptance"],
-                                    stream=task["stream"], priority=self.approvals[key]["priority"])
+            for member in back[1:]:
+                self.state["jobs"][member] = dict(waiting.pop(member), scope=self.approvals[member]["identity"])
+                self.queue["claims"][member] = {"task": self.tasks[member], "owner": owner}
+            for member in back if former else ():
+                self.state["jobs"][member].pop("activity", None)
+                self.state["jobs"][member]["bundle"] = list(back)
+            for member in [k for k in former or () if k not in back]:
+                waiting.get(member, {}).pop("bundle", None)
+                for other in back:
+                    unreview(self.state["jobs"][other])
+                self.log(now, "left", key, member)
+            for member in members:
+                if member not in back:
+                    self.enlist(member, key)
+                self.log(now, "assigned", member, owner)
+            for member in (key, *members):
+                task = self.tasks[member]
+                assignments[member] = dict(self.state["jobs"][member], resource=task.get("resource", "build"),
+                                           paths=task["paths"], acceptance=task["acceptance"], stream=task["stream"],
+                                           priority=self.approvals[member]["priority"])
         return assignments
+
+    def members(self, key):
+        return self.state["jobs"][key].get("bundle", [key])
+
+    def enlist(self, key, lead):
+        task = self.tasks[key]
+        first = self.state["jobs"][lead]
+        old = self.state.setdefault("waiting", {}).pop(key, None)
+        if old:
+            self.state.setdefault("archive", []).append(dict(old, task=key))
+        group = [*self.members(lead), key]
+        job = {k: first[k] for k in ("phase", "owner", "branch", "path", "base", "head") if k in first}
+        job.update(attempts=old.get("attempts", 0) if old else 0, note=task.get("next_action") or task["title"],
+                   scope=self.approvals[key]["identity"], title=task["title"], resource=task.get("resource", "build"))
+        self.state["jobs"][key] = job
+        for member in group:
+            self.state["jobs"][member]["bundle"] = list(group)
+        self.queue["claims"][key] = {"task": task, "owner": job["owner"]}
+        return job
+
+    def leave(self, key, now):
+        rest = [k for k in self.state["jobs"][key].get("bundle", [key]) if k != key]
+        if not rest:
+            return
+        del self.state["jobs"][key]["bundle"]
+        for other in (key, *rest):
+            unreview(self.state["jobs"][other])
+        gone = {key}
+        for other in rest:
+            if other in self.tasks and gone & set(unmet(self.tasks, other, ())):
+                gone.add(other)
+        keep = [k for k in rest if k not in gone]
+        for other in rest:
+            job = self.state["jobs"][other]
+            if other in gone:
+                job.pop("bundle")
+            else:
+                job["bundle"] = list(keep)
+            if other in gone and job["phase"] not in FINISHED:
+                if self.queue["claims"].get(other, {}).get("owner") == job["owner"]:
+                    del self.queue["claims"][other]
+                self.log(now, "suspended", other, "needs " + key)
+                self.state.setdefault("waiting", {})[other] = self.state["jobs"].pop(other)
+
+    def join(self, key, lead, now):
+        group = self.members(lead)
+        first = self.state["jobs"][lead]
+        for member in group:
+            self.claim(member)
+        require(first["phase"] in ("assigned", "working") and "pr" not in first, "the assignment is already published")
+        limits = LIMITS | POLICY["modes"][self.state["mode"]]
+        require(len(group) < limits["bundle"], "the bundle is full")
+        graph = work.schedule(self.tasks, self.queue, self.queue.get("capacity", 0))
+        require(key in ranked(self.tasks, graph, self.approvals, self.state, chained=True)
+                and not {"pr", "path"} & set(self.state.get("waiting", {}).get(key, {})),
+                "not a ready, approved task in this mode")
+        require(not unmet(self.tasks, key, group), "a prerequisite outside this assignment is not done")
+        task = self.tasks[key]
+        require(any(related(self.tasks[member], task) for member in group), "needs the same area and overlapping paths")
+        others = [c["task"] for c in self.queue["claims"].values() if c["owner"] != first["owner"]]
+        others += [t for t in self.tasks.values() if t["status"] == "active"]
+        require(not any(work.overlap(t["paths"], task["paths"]) for t in others),
+                "paths reserved by another assignment")
+        job = self.enlist(key, lead)
+        self.log(now, "joined", key, lead)
+        return job
 
     def claim(self, key):
         job = self.state["jobs"][key]
         task = self.tasks[key]
         require(approved(task, self.approvals.get(key)) and job["scope"] == self.approvals[key]["identity"],
                 "task left the approved scope")
-        require(not task["blockers"] and all(self.tasks[d]["status"] == "done" for d in task["requires"]),
-                "prerequisites changed")
+        require(not task["blockers"] and not unmet(self.tasks, key, self.members(key)), "prerequisites changed")
         require(self.queue["claims"].get(key) == {"task": task, "owner": job["owner"]},
                 "claim has changed, reconcile before continuing")
         return job
@@ -154,26 +248,36 @@ class Campaign(Store):
     def park(self, now, mode):
         limits = LIMITS | POLICY["modes"][mode]
         remaining, builds = limits["workers"], limits["builds"]
+        seated, suspended = set(), []
         for key, job in list(self.state["jobs"].items()):
-            if job["phase"] in FINISHED:
+            if job["phase"] in FINISHED or key not in self.state["jobs"]:
                 continue
             task = self.tasks.get(key)
             entry = self.approvals.get(key)
             claim = self.queue["claims"].get(key)
             valid = (task and approved(task, entry) and claim == {"owner": job["owner"], "task": task}
-                     and not task["blockers"] and all(self.tasks[d]["status"] == "done" for d in task["requires"]))
+                     and not task["blockers"] and not unmet(self.tasks, key, job.get("bundle", [key])))
             build = task and task.get("resource", "build") == "build"
-            if valid and remaining and (builds or not build) and in_mode(task, entry["priority"], POLICY["modes"][mode]):
-                remaining -= 1
-                builds -= int(build)
+            seat = job["owner"] in seated or remaining and (builds or not build)
+            if valid and seat and in_mode(task, entry["priority"], POLICY["modes"][mode]):
+                if job["owner"] not in seated:
+                    remaining -= 1
+                    builds -= int(build)
+                seated.add(job["owner"])
                 continue
             if claim and claim["owner"] == job["owner"]:
                 del self.queue["claims"][key]
             self.log(now, "suspended" if valid else "stale", key, mode)
             if valid:
-                self.state.setdefault("waiting", {})[key] = self.state["jobs"].pop(key)
+                suspended.append(key)
             else:
+                self.leave(key, now)
                 job.update(phase="blocked", note="Review changed scope, prerequisites or reservation")
+        for key in suspended:
+            if key in self.state["jobs"]:
+                if not set(self.members(key)) <= set(suspended):
+                    self.leave(key, now)
+                self.state.setdefault("waiting", {})[key] = self.state["jobs"].pop(key)
 
     def reopen(self, key, now, reason, likely=None):
         job = self.state["jobs"][key]
@@ -195,6 +299,9 @@ class Campaign(Store):
 
     def preflight(self, key):
         job = self.claim(key)
+        group = self.members(key)
+        for member in group:
+            self.claim(member)
         task = self.tasks[key]
         require(task.get("resource", "build") == "build" and job.get("path"), "need a build reservation")
         path = Path(job["path"])
@@ -203,12 +310,22 @@ class Campaign(Store):
         head = assurance.revision(path, base, job["branch"])
         names = git(path, "diff", "--no-renames", "--name-only", "-z", base, head).split("\0")
         sources = [name for name in names if name and not derived(name)]
-        paths = [p.partition("#")[0] for p in task["paths"]]
+        paths = [p.partition("#")[0] for member in group for p in self.tasks[member]["paths"]]
         require(sources and all(any(name == p or Path(p) in Path(name).parents for p in paths)
                                 for name in sources), "review paths and reserve all source edits")
         return dict(head=head, base=base, branch=job["branch"])
 
     def change(self, key, action, now, **fields):
+        group = [key] if action == "block" else self.members(key)
+        for member in group:
+            self.step(member, action, now, **fields)
+        for member in group:
+            job = self.state["jobs"].get(member)
+            if job and job["phase"] == "blocked" and "bundle" in job:
+                self.leave(member, now)
+        return self.state["jobs"].get(key) or self.state["waiting"][key]
+
+    def step(self, key, action, now, **fields):
         job = self.claim(key)
         phase = job["phase"]
         require(phase not in FINISHED, "task already closed")
@@ -227,8 +344,8 @@ class Campaign(Store):
             revision = self.preflight(key)
             number = fields["pr"]
             require(type(number) is int and number > 0 and job.get("pr", number) == number, "wrong PR")
-            require(all(k == key or other.get("pr") != number for k, other in self.state["jobs"].items()),
-                    "PR already assigned")
+            require(all(other.get("owner") == job["owner"] or other.get("pr") != number
+                        for other in self.state["jobs"].values()), "PR already assigned")
             job.pop("review", None)
             job.update(phase="published", pr=number, **revision)
         elif action == "review":
@@ -260,7 +377,6 @@ class Campaign(Store):
         if job["phase"] in FINISHED:
             del self.queue["claims"][key]
         self.log(now, action, key, note or "")
-        return job
 
     def handoff(self, key, pr):
         job = self.claim(key)

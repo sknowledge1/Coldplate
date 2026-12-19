@@ -109,6 +109,33 @@ class Dashboard(unittest.TestCase):
         report.refresh(self.root)
         self.assertIn("Campaign paused", (self.folder / "index.html").read_text())
 
+    def test_a_bundle_is_one_assignment_with_each_title(self):
+        self.now = datetime(2026, 1, 7, 12, tzinfo=timezone.utc)
+        self.state["lease"] = dict(token="token", until=self.now.timestamp() + 300)
+        for group, phase in ((["task-1", "task-2", "task-3"], "working"), (["task-4", "task-5"], "merged")):
+            for key in group:
+                self.state["jobs"][key] = dict(phase=phase, owner="worker-" + group[0], branch="roadmap/" + group[0],
+                                               bundle=group, pr=9 if phase == "merged" else None,
+                                               updated=self.now.timestamp() - 60)
+        html = self.render()
+        working = html.split('class="current">')[1].split('class="stale"')[0]
+        self.assertEqual(working.count('class="active"'), 1)
+        self.assertEqual(re.findall(r"Task \d", working), ["Task 1", "Task 2", "Task 3"])
+        done = html.split('class="completed">')[1].split("</section>")[0]
+        self.assertEqual(done.count("PR #9"), 1)
+        self.assertEqual(re.findall(r"Task \d", done), ["Task 4", "Task 5"])
+        daily = (self.folder / "daily/2026-01-07.md").read_text()
+        self.assertIn("- working · Task 1 + Task 2 + Task 3 · worker-task-1", daily)
+        self.assertIn("- merged · Task 4 + Task 5 · worker-task-4 · PR \\#9", daily)
+
+
+    def test_up_next_shows_a_bundle_once(self):
+        for n in (1, 2, 3):
+            self.tasks[f"task-{n}"].update(resource="build", paths=["demo.rs"])
+        self.queue["capacity"] = 1
+        html = self.render().split('class="next">')[1].split("</section>")[0]
+        self.assertEqual(re.findall(r"<h3>(Task \d)</h3>", html), ["Task 0", "Task 1", "Task 4"])
+        self.assertEqual(re.findall(r"<li>(Task \d)</li>", html), ["Task 2", "Task 3"])
 
 if __name__ == "__main__":
     unittest.main()

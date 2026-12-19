@@ -1269,6 +1269,11 @@ msgstr ""
 msgid "Aquabus address"
 msgstr ""
 
+#. {0} is the aquabus address of the QUADRO, {1} the address in the backup
+#: crates/coldplate-ui/src/controller/quadro.rs
+msgid "Aquabus address  ·  QUADRO {0}  ·  Backup {1}  ·  Change it under Aquabus."
+msgstr ""
+
 #: crates/coldplate-ipc/src/quadro/windows.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Aquabus address: {0} → {1}"
@@ -7276,6 +7281,16 @@ msgstr ""
 msgid "LED controller {0}"
 msgstr ""
 
+#. {0} is an LED controller number, {1} the effect on the QUADRO, {2} the effect in the backup
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "LED controller {0}  ·  QUADRO {1}  ·  Backup {2}  ·  Change it under RGBpx."
+msgstr ""
+
+#. {0} is an LED controller number, {1} the effect it shows on the QUADRO and in the backup
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "LED controller {0}  ·  {1}  ·  The effect settings differ. Change them under RGBpx."
+msgstr ""
+
 #: crates/coldplate-ipc/src/quadro/effects.rs
 msgid "LED controller {0} already holds this effect."
 msgstr ""
@@ -9596,6 +9611,10 @@ msgstr ""
 msgid "Other programs find the file at {0}."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/farbwerk/backup.rs
+msgid "Other settings differ. Outside the controller shown below, unused LED controllers and unknown fields stay unchanged."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Other settings in this slot prevent duplication and removal."
 msgstr ""
@@ -10800,6 +10819,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 msgid "Put back controller {0} from the backup"
+msgstr ""
+
+#. {0} is an LED controller number, {1} an RGBpx output, {2} the first LED it lights
+#: crates/coldplate-ui/src/controller/farbwerk/backup.rs
+msgid "Put back controller {0} on RGBpx {1}, starting at LED {2}."
 msgstr ""
 
 #. coldplatectl restore. {0} is a controller number, {1} its LEDs. Keep rgbpx.led unchanged.
@@ -14096,6 +14120,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/quadro.rs
 msgid "The QUADRO has yet to report a running firmware version."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro.rs
+msgid "The QUADRO keeps these values."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/names.rs
