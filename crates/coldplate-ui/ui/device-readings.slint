@@ -74,6 +74,6 @@ export component PumpChannelPanel inherits Panel {
             label: root.estimated-current ? @tr("Estimated current") : @tr("Current");
             value: root.channel.current;
         }
-        if root.channel.power != "": Reading { label: @tr("Power"); value: root.channel.power; }
+        if root.channel.power != "": Reading { label: @tr("reading" => "Power"); value: root.channel.power; }
     }
 }
