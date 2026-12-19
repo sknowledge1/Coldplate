@@ -12807,6 +12807,10 @@ msgstr ""
 msgid "Software sensor {0}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/source.rs
+msgid "Software sensor {0} (numbering unconfirmed) has no reading. Coldplate does not send software readings to the D5 NEXT."
+msgstr ""
+
 #. printed by coldplatectl aquaero status; a software sensor holds a value the computer sends; {0} is its number, {1} a temperature such as 50.00
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Software sensor {0}: {1} °C"
@@ -13572,7 +13576,6 @@ msgid "Temperature sensors"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next-pump.slint
-#: crates/coldplate-ui/ui/d5next.slint
 msgid "Temperature source (unconfirmed) remains {0}. Check its reading and fallback power."
 msgstr ""
 
@@ -14386,6 +14389,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/d5next.rs
 msgid "The coolant has reached the D5 NEXT alarm limit. Check cooling before making changes."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/d5next/source.rs
+msgid "The coolant temperature is missing."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
@@ -18169,6 +18176,14 @@ msgstr ""
 #. {0} is the name of a pump output, {1} and {2} powers in percent, {3} the number of a device profile
 #: crates/coldplate-ipc/src/lib.rs
 msgid "With them {0} can run at {1} %, below the {2} % that profile {3} keeps it at."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/d5next/source.rs
+msgid "With these settings, expect the fan to use its fallback power of {0}."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/d5next/source.rs
+msgid "With these settings, expect the pump to use its fallback power of {0}."
 msgstr ""
 
 #. Coldplate's own comparison of a LEAKSHIELD's pressure with the minimum and maximum it reports
