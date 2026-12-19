@@ -162,15 +162,11 @@ impl Device {
                     {
                         limits.maximum_centipercent
                     }
-                    (Mode::TargetTemperature, Channel::Pump) => {
-                        let Some(lowest) = settings.lowest_output(channel) else {
-                            continue;
-                        };
-                        let sample = pump.pump.power_centipercent;
-                        if sample == 0 || sample >= lowest.centipercent {
-                            continue;
-                        }
-                        lowest.centipercent
+                    (Mode::TargetTemperature, Channel::Pump)
+                        if pump.pump.power_centipercent != 0
+                            && pump.pump.power_centipercent < limits.minimum_centipercent =>
+                    {
+                        limits.minimum_centipercent.min(limits.maximum_centipercent)
                     }
                     _ => continue,
                 };
