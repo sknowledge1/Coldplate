@@ -3,7 +3,7 @@ use std::path::Path;
 use coldplate_proto::d5next::{Channel, Settings};
 use serde::{Deserialize, Serialize};
 
-use super::{FIRST_RUNNING, Lighting, Snapshot, control_changes};
+use super::{FIRST_RUNNING, Lighting, LimitSource, Snapshot, control_changes};
 use crate::i18n::{tr, trf};
 use crate::{folders, hex};
 
@@ -36,6 +36,7 @@ pub enum Page {
     Sensors,
     Fan,
     Pump,
+    Alarms,
     Rgbpx,
 }
 
@@ -119,6 +120,13 @@ impl Backup {
                 }
                 (state.calibrated(offset)?, 1)
             }
+            Page::Alarms => {
+                let limit = self.settings.alarm_coolant_limit_centidegrees();
+                if current.alarm_coolant_limit_centidegrees() == limit {
+                    return Ok(None);
+                }
+                (state.alarm_limit(limit, LimitSource::New)?, 1)
+            }
             Page::Fan | Page::Pump => {
                 let channel = if page == Page::Fan {
                     Channel::Fan
@@ -177,6 +185,7 @@ mod tests {
         let status = Status {
             firmware: target.firmware,
             coolant_centidegrees: Some(2800),
+            alarm_word: Some(0),
             ..Default::default()
         };
         let mut bytes = [0; SETTINGS_REPORT_LEN];
@@ -185,6 +194,8 @@ mod tests {
         bytes[0x42..0x44].copy_from_slice(&6000_u16.to_be_bytes());
         bytes[0x3b..0x3d].copy_from_slice(&10000_u16.to_be_bytes());
         bytes[0x297] = 1;
+        bytes[0x320..0x322].copy_from_slice(&0xc004_u16.to_be_bytes());
+        bytes[0x324..0x326].copy_from_slice(&4500_i16.to_be_bytes());
         bytes[0xef] = 0x81;
         seal_report(&mut bytes);
         let current = Settings::from_report(&bytes).unwrap();
@@ -195,18 +206,8 @@ mod tests {
         saved[0x39..0x3b].copy_from_slice(&2500_u16.to_be_bytes());
         saved[0xed] = 126;
         saved[0xef] = 2;
-        for i in [
-            0x2f,
-            0x38,
-            0x45,
-            0x96,
-            0x9a,
-            0x297 + 1,
-            0x320,
-            0x324,
-            0x325,
-            0x326,
-        ] {
+        saved[0x324..0x326].copy_from_slice(&4000_i16.to_be_bytes());
+        for i in [0x2f, 0x38, 0x45, 0x96, 0x9a, 0x297 + 1, 0x320, 0x321, 0x326] {
             saved[i] ^= 1;
         }
         seal_report(&mut saved);
@@ -227,6 +228,7 @@ mod tests {
             (Page::Sensors, &[0x2d, 0x2e][..], &file),
             (Page::Fan, &[0x42, 0x43], &file),
             (Page::Pump, &[0x39, 0x3a, 0x96], &pump),
+            (Page::Alarms, &[0x324, 0x325], &file),
             (Page::Rgbpx, &[0xed, 0xef], &file),
         ] {
             let change = file.preview(&state, page).unwrap().unwrap();
@@ -255,5 +257,38 @@ mod tests {
                 current
             );
         }
+    }
+
+    #[test]
+    fn a_backup_limit_needs_the_same_margin_and_range_as_a_new_limit() {
+        let target = Target {
+            serial: "00000-00006".into(),
+            firmware: 1019,
+            demo: false,
+        };
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        bytes[0x324..0x326].copy_from_slice(&4500_i16.to_be_bytes());
+        seal_report(&mut bytes);
+        let current = Settings::from_report(&bytes).unwrap();
+        let mut state = Snapshot::new(&Status::default(), &current);
+        state.firmware = target.firmware;
+        state.coolant = Some(3800);
+        state.alarms = Some(0);
+        state.previous_alarm_limit = Some(6000);
+        state.original_alarm_limit = Some(6000);
+        let saved = |limit| {
+            let settings = current.restoring_alarm_limit(limit).unwrap();
+            target.open(&target.backup(&settings).unwrap()).unwrap()
+        };
+        assert!(saved(6000).preview(&state, Page::Alarms).is_err());
+        assert!(saved(3900).preview(&state, Page::Alarms).is_err());
+        let file = saved(4000);
+        let change = file.preview(&state, Page::Alarms).unwrap().unwrap();
+        assert_eq!(change.count, 1);
+        state.alarms = Some(0x200);
+        assert!(file.preview(&state, Page::Alarms).is_err());
+        state.alarms = None;
+        assert!(file.preview(&state, Page::Alarms).is_err());
     }
 }

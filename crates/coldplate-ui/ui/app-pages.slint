@@ -1570,8 +1570,9 @@ export component OtherDevicePage inherits Rectangle {
             if root.device.farbwerk: Label {
                 text: @tr("Choose Sensors to adjust temperature offsets or RGBpx to change the lighting. For the command line, use coldplatectl farbwerk360 --serial NUMBER.");
             }
-            if root.device.d5next && App.service-connected: Label {
-                text: App.can-edit-d5-pump ? @tr("Restore the coolant offset under Sensors, the pump controller under Pump, the fan controller under Fan and the lighting under RGBpx. Alarms stay as read.")
+            if root.device.d5next && App.service-connected && App.can-light-d5: Label {
+                text: App.can-edit-d5-pump ? @tr("Restore the coolant offset under Sensors, controllers under Pump and Fan, the coolant limit under Alarms and the lighting under RGBpx. Alarm switches stay as set.")
+                    : App.can-limit-d5 ? @tr("Restore the coolant offset under Sensors, the fan controller under Fan, the coolant limit under Alarms and the lighting under RGBpx. Pump control and alarm switches stay as set.")
                     : @tr("Restore the coolant offset under Sensors, the fan controller under Fan and the lighting under RGBpx. Pump control and alarms stay as read.");
             }
             if !root.device.quadro && !root.device.highflow && !root.device.farbwerk && !(root.device.d5next && App.service-connected) && !(root.device.leakshield && App.service-connected && App.leak-readings.ready) && !(root.device.aquaero && root.device.serial != "" && App.service-connected && App.can-follow-aquaero): Label {
