@@ -1,13 +1,13 @@
 use std::path::Path;
 
-use coldplate_ipc::farbwerk::backup::{self, Backup, Page, Target};
+use coldplate_ipc::farbwerk::backup::{self, Backup, Page, ReturnPreview, Target};
 use coldplate_ipc::farbwerk::{Edit, put_back_edit};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::farbwerk360::Settings;
 use slint::{ComponentHandle, Model, ModelRc};
 
 use super::{Controller, available, editor};
-use crate::{App, BackupSetup, DeviceView};
+use crate::{App, BackupPage, BackupSetup, DeviceView};
 
 pub(super) struct Preview {
     pub(super) data: Backup,
@@ -42,16 +42,18 @@ pub(super) fn put_back(
         .ok_or_else(|| tr("Read the farbwerk 360 again and open the backup again."))
 }
 
-fn rgbpx(file: &Backup, current: &Settings, returns: bool) -> Result<Option<usize>, String> {
+fn preview_return(
+    file: &Backup,
+    current: &Settings,
+    returns: bool,
+) -> Result<Option<ReturnPreview>, String> {
     if !file.puts_back(current) {
-        return file
-            .settings(current, Page::Rgbpx)
-            .map(|after| after.map(|s| current.differences(&s).len()));
+        return Ok(None);
     }
     if !returns {
         return Err(update_for_put_back());
     }
-    file.put_back(current, 0).map(|_| Some(1))
+    file.preview_put_back(current).map(Some)
 }
 
 pub(super) fn show(
@@ -63,24 +65,44 @@ pub(super) fn show(
     setup.ready = true;
     let Some(file) = preview else { return };
     setup.name = file.name.as_str().into();
-    if file.data.keeps_other_values(current) {
+    let ordinary = |view, label, area| {
+        let count = file
+            .data
+            .settings(current, area)
+            .map(|after| after.map(|s| current.differences(&s).len()));
+        crate::files::backup_page(view, label, count)
+    };
+    let preview = preview_return(&file.data, current, returns);
+    if let Ok(Some(change)) = &preview {
+        if change.keeps_other_values {
+            setup.note = tr("Other settings differ. Outside the controller shown below, unused LED controllers and unknown fields stay unchanged.").into();
+        }
+    } else if file.data.keeps_other_values(current) {
         setup.note = tr("Some other settings differ. The device keeps its unknown fields and unused LED controllers.").into();
     }
+    let lighting = match preview {
+        Ok(Some(ReturnPreview { route, .. })) => BackupPage {
+            view: DeviceView::Rgbpx,
+            label: "RGBpx".into(),
+            // i18n: {0} is an LED controller number, {1} an RGBpx output, {2} the first LED it lights
+            summary: trf(
+                "Put back controller {0} on RGBpx {1}, starting at LED {2}.",
+                &[
+                    &route.controller.number(),
+                    &(route.strip + 1),
+                    &(route.first_led + 1),
+                ],
+            )
+            .into(),
+            available: true,
+        },
+        Ok(None) => ordinary(DeviceView::Rgbpx, "RGBpx".into(), Page::Rgbpx),
+        Err(error) => crate::files::backup_page(DeviceView::Rgbpx, "RGBpx".into(), Err(error)),
+    };
     let pages = [
-        (DeviceView::Sensors, tr("Sensors")),
-        (DeviceView::Rgbpx, "RGBpx".into()),
-    ]
-    .map(|(view, label)| {
-        let count = match page(view) {
-            Some(Page::Rgbpx) => rgbpx(&file.data, current, returns),
-            Some(area) => file
-                .data
-                .settings(current, area)
-                .map(|after| after.map(|s| current.differences(&s).len())),
-            None => Ok(None),
-        };
-        crate::files::backup_page(view, label, count)
-    });
+        ordinary(DeviceView::Sensors, tr("Sensors"), Page::Sensors),
+        lighting,
+    ];
     setup.pages = ModelRc::from(pages.as_slice());
 }
 
