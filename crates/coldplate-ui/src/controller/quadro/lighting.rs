@@ -197,6 +197,27 @@ fn effect_name(record: &LedRecord) -> String {
     }
 }
 
+pub(super) fn kept_line(led: LedController, device: &LedRecord, backup: &LedRecord) -> String {
+    let name = |record: &LedRecord| match record.effect {
+        0 => tr("Unused"),
+        _ => effect_name(record),
+    };
+    let (device, backup) = (name(device), name(backup));
+    if device == backup {
+        // i18n: {0} is an LED controller number, {1} the effect it shows on the QUADRO and in the backup
+        trf(
+            "LED controller {0}  ·  {1}  ·  The effect settings differ. Change them under RGBpx.",
+            &[&led.number(), &device],
+        )
+    } else {
+        // i18n: {0} is an LED controller number, {1} the effect on the QUADRO, {2} the effect in the backup
+        trf(
+            "LED controller {0}  ·  QUADRO {1}  ·  Backup {2}  ·  Change it under RGBpx.",
+            &[&led.number(), &device, &backup],
+        )
+    }
+}
+
 fn copy_rows(app: &App, edit: &Edit, led: LedController) -> Vec<PropRow> {
     if !app.get_can_copy_quadro_effects() {
         return vec![note_row(&tr(

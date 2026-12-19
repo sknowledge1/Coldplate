@@ -8,6 +8,10 @@ pub(super) fn base(led: LedController) -> usize {
     0x18d + LED_RECORD_LEN * led.index()
 }
 
+fn led_record(led: LedController) -> std::ops::Range<usize> {
+    base(led)..base(led) + LED_RECORD_LEN
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LedField {
     FirstLed,
@@ -351,8 +355,7 @@ impl SingleColour {
 
 impl Settings {
     pub fn led(&self, led: LedController) -> LedRecord {
-        let start = base(led);
-        LedRecord::parse(&self.as_report()[start..start + LED_RECORD_LEN])
+        LedRecord::parse(&self.as_report()[led_record(led)])
             .unwrap_or_else(|| LedRecord::removed(0))
     }
 
@@ -393,17 +396,34 @@ impl Settings {
         })
     }
 
+    fn shared_lighting(&self, other: &Self, led: LedController) -> Option<Lighting> {
+        let a = self.led(led);
+        let b = other.led(led);
+        let first = Lighting::of(&a)?;
+        (Some(first) == Lighting::of(&b)
+            && (!first.animated() || (a.flags == b.flags && a.speed == b.speed)))
+            .then_some(first)
+    }
+
+    pub fn kept_lighting(&self, other: &Self) -> impl Iterator<Item = LedController> {
+        LedController::all().filter(move |&led| {
+            self.as_report()[led_record(led)] != other.as_report()[led_record(led)]
+                && self.shared_lighting(other, led).is_none()
+        })
+    }
+
+    pub fn unexplained_outside_lighting(&self, other: &Self) -> usize {
+        let kept: Vec<_> = self.kept_lighting(other).collect();
+        self.unexplained_differences(other)
+            .into_iter()
+            .filter(|&offset| !kept.iter().any(|&led| led_record(led).contains(&offset)))
+            .count()
+    }
+
     pub(super) fn shared_settings(&self, other: &Self) -> impl Iterator<Item = Setting> {
         let mut shared = [None; LedController::COUNT];
         for led in LedController::all() {
-            let a = self.led(led);
-            let b = other.led(led);
-            if let Some(first) = Lighting::of(&a)
-                && Some(first) == Lighting::of(&b)
-                && (!first.animated() || (a.flags == b.flags && a.speed == b.speed))
-            {
-                shared[led.index()] = Some(first);
-            }
+            shared[led.index()] = self.shared_lighting(other, led);
         }
         Setting::all()
             .into_iter()
@@ -411,5 +431,63 @@ impl Settings {
                 Setting::Led(led, field) => shared[led.index()].is_some_and(|l| l.supports(field)),
                 _ => true,
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Template};
+    use super::*;
+    use crate::checksum::seal_report;
+
+    fn led(number: usize) -> LedController {
+        LedController::from_number(number).unwrap()
+    }
+
+    fn lit() -> Settings {
+        let mut report = vec![0u8; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[1..3].copy_from_slice(&[0x00, 0x03]);
+        seal_report(&mut report);
+        Settings::from_report(&report)
+            .unwrap()
+            .with_led(led(1), &Template::Scanner.record())
+            .with_led(led(2), &Template::Single.record())
+            .with_led(led(3), &Template::ColourSequence.record())
+            .with_led(led(4), &SingleColour::empty_slot())
+    }
+
+    #[test]
+    fn a_backup_from_before_an_effect_change_names_each_controller_the_device_keeps() {
+        let device = lit();
+        assert_eq!(device.kept_lighting(&device).count(), 0);
+        let mut faster = Template::Scanner.record();
+        faster.speed.at_to = 255;
+        assert_eq!(Lighting::of(&faster), Some(Lighting::Scanner));
+        let mut steady = Template::ColourSequence.record();
+        (steady.flags, steady.speed.at_to) = (0, 255);
+        assert_eq!(Lighting::of(&steady), Some(Lighting::ColourSequence));
+        let mut unknown = Template::Single.record();
+        unknown.effect = 0x30;
+        let backup = device
+            .with_led(led(1), &faster)
+            .with_led(led(2), &unknown)
+            .with_led(led(3), &steady)
+            .with_led(led(4), &Template::Blinking.record());
+        assert!(device.kept_lighting(&backup).eq([1, 2, 3, 4].map(led)));
+        assert!(device.unexplained_differences(&backup).len() > 4);
+        assert_eq!(device.unexplained_outside_lighting(&backup), 0);
+        let mut recoloured = Template::Single.record();
+        recoloured.colours[0].hue = 7;
+        let restorable = device.with_led(led(2), &recoloured);
+        assert_eq!(device.kept_lighting(&restorable).count(), 0);
+        assert_eq!(device.unexplained_outside_lighting(&restorable), 0);
+        let mut hidden = recoloured;
+        hidden.colours[1].hue = 7;
+        let stray = device.with_led(led(2), &hidden);
+        assert_eq!(device.kept_lighting(&stray).count(), 0);
+        let stray_bytes = device.unexplained_differences(&stray).len();
+        assert!(stray_bytes > 0);
+        assert_eq!(device.unexplained_outside_lighting(&stray), stray_bytes);
     }
 }
