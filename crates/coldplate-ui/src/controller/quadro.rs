@@ -608,13 +608,25 @@ impl Controller {
                     Ok(review) => {
                         app.set_low_setup(review.low);
                         outputs.extend(review.outputs.iter().map(|f| f.index() as i32));
-                        let fans: Vec<_> = review
-                            .outputs
-                            .iter()
-                            .map(|f| f.number().to_string())
-                            .collect();
-                        if !fans.is_empty() {
-                            lines.insert(0, trf("Affected outputs: {0}", &[&fans.join(", ")]));
+                        let numbers = |fans: &[Fan]| {
+                            fans.iter()
+                                .map(|f| f.number().to_string())
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        };
+                        if !review.source_risks.is_empty() {
+                            lines.insert(0, trn(
+                                "With the new source, output {0} could stop or run below 20 %.",
+                                "With the new source, outputs {0} could stop or run below 20 %.",
+                                review.source_risks.len(),
+                                &[&numbers(&review.source_risks)],
+                            ));
+                        }
+                        if !review.outputs.is_empty() {
+                            lines.insert(
+                                0,
+                                trf("Affected outputs: {0}", &[&numbers(&review.outputs)]),
+                            );
                         }
                     }
                     Err(problem) => app.set_setup_error(problem.into()),
