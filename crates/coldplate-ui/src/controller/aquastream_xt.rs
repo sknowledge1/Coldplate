@@ -1,4 +1,7 @@
+mod backup;
+
 use coldplate_ipc::aquastream_xt::Edit;
+use coldplate_ipc::i18n::tr;
 use coldplate_ipc::{Request, hex};
 use coldplate_proto::aquastream_xt::{Section, Settings, fan_power_byte, fan_power_percent};
 use slint::{ComponentHandle, SharedString};
@@ -10,6 +13,7 @@ use crate::{App, DeviceReading, DeviceView, OtherDevice, XtSetup};
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Change {
     Power(u8),
+    File { percent: u8, firmware: u16 },
     Undo,
     Original,
 }
@@ -25,6 +29,8 @@ pub(super) struct State {
     review: Option<Change>,
     saving: bool,
     saved: bool,
+    pending_file: Option<backup::FanPower>,
+    file_saved: String,
 }
 
 fn power(byte: u8) -> String {
@@ -62,11 +68,16 @@ impl Controller {
     }
 
     pub(super) fn read_xt(&mut self) {
+        self.read_xt_for(None);
+    }
+
+    fn read_xt_for(&mut self, file: Option<backup::FanPower>) {
         let (Some(window), Some(serial)) = (self.window.upgrade(), self.xt.serial.clone()) else {
             return;
         };
         self.xt.read = None;
         self.forget_xt_change();
+        self.xt.pending_file = file;
         self.xt.query = self.xt.query.wrapping_add(1);
         let query = self.xt.query;
         window.global::<App>().set_xt_setup(XtSetup {
@@ -84,6 +95,8 @@ impl Controller {
     }
 
     fn forget_xt_change(&mut self) {
+        self.xt.pending_file = None;
+        self.xt.file_saved.clear();
         self.xt.undo = None;
         self.xt.original = None;
         self.xt.draft = None;
@@ -103,6 +116,7 @@ impl Controller {
             .read
             .as_ref()
             .map(|(s, _)| fan_power_percent(s.fan_power_byte()));
+        self.xt.file_saved.clear();
         self.xt.review = match kind {
             1 => self.xt.draft.or(current).map(Change::Power),
             2 if self.xt.undo.is_some() => Some(Change::Undo),
@@ -117,9 +131,23 @@ impl Controller {
         let (Some(serial), Some(change)) = (self.xt.serial.clone(), self.xt.review) else {
             return;
         };
+        if self.xt.saving {
+            return;
+        }
+        if let Change::File { firmware, .. } = change
+            && (!self.xt_file_selected() || self.xt_firmware() != Ok(firmware))
+        {
+            self.review_xt_fan(0);
+            self.problem(&tr(
+                "Read the aquastream XT settings again and reopen the fan power file.",
+            ));
+            return;
+        }
         let read = self.xt.query;
         let edit = match change {
-            Change::Power(percent) => Edit::FanPower { read, percent },
+            Change::Power(percent) | Change::File { percent, .. } => {
+                Edit::FanPower { read, percent }
+            }
             Change::Undo => Edit::Undo { read },
             Change::Original => Edit::Original { read },
         };
@@ -155,11 +183,18 @@ impl Controller {
         match settings {
             Ok(settings) => {
                 let time = chrono::Local::now().format("%H:%M:%S").to_string();
+                let file = self.xt.pending_file.take();
                 self.xt.read = Some((settings, time));
                 self.forget_xt_change();
                 self.xt.undo = undo;
                 self.xt.original = original;
                 self.xt.saved = saving;
+                if let Some(file) = file {
+                    match self.xt_file_change(file) {
+                        Ok(change) => self.xt.review = Some(change),
+                        Err(message) => self.problem(&message),
+                    }
+                }
                 self.show_xt();
             }
             Err(message) => self.xt_failure(query, message),
@@ -202,7 +237,9 @@ impl Controller {
         let byte = settings.fan_power_byte();
         let draft = self.xt.draft.unwrap_or_else(|| fan_power_percent(byte));
         let after = match self.xt.review {
-            Some(Change::Power(percent)) => fan_power_byte(percent).ok(),
+            Some(Change::Power(percent) | Change::File { percent, .. }) => {
+                fan_power_byte(percent).ok()
+            }
             Some(Change::Undo) => self.xt.undo,
             Some(Change::Original) => self.xt.original,
             None => None,
@@ -218,6 +255,9 @@ impl Controller {
             hold_minimum: settings.fan_hold_minimum(),
             power: i32::from(fan_power_percent(byte)),
             power_text: power(byte).into(),
+            serial: self.xt.serial.as_deref().unwrap_or_default().into(),
+            file_saved: self.xt.file_saved.as_str().into(),
+            from_file: matches!(self.xt.review, Some(Change::File { .. })),
             draft: i32::from(draft),
             review: after.is_some(),
             undoing: self.xt.review == Some(Change::Undo),

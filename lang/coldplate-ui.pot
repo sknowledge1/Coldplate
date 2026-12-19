@@ -1235,6 +1235,10 @@ msgstr ""
 msgid "Apply the Override"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquastream-xt.slint
+msgid "Apply the file to aquastream XT {0}? Only the manual fan power changes, from {1} to {2}. Coldplate keeps the current settings first."
+msgstr ""
+
 #: crates/coldplate-ui/src/logchart.rs
 msgctxt "month, shortened"
 msgid "Apr"
@@ -2662,6 +2666,10 @@ msgstr ""
 msgid "Choose an existing controller to move it or change its effect. Coldplate assumes each controller lights 15 LEDs. Ranges can overlap."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/aquastream_xt/backup.rs
+msgid "Choose an intact Coldplate fan power file for the aquastream XT."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "Choose another source for software sensor {0} or change the controller. Outputs and fallback power in brackets: {1}. {2}"
 msgstr ""
@@ -2949,6 +2957,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/names.rs
 msgid "Coldplate cannot restore this name exactly. Leave it unchanged."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquastream_xt/backup.rs
+msgid "Coldplate cannot restore {0} exactly with a whole percentage. Choose a power set in Coldplate."
 msgstr ""
 
 #: crates/coldplate-ui/ui/poweradjust3.slint
@@ -5459,6 +5471,10 @@ msgstr ""
 #: crates/coldplate-engine/src/d5next.rs
 #: crates/coldplatectl/src/aquastream.rs
 msgid "Fan power"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquastream-xt.slint
+msgid "Fan power saved to {}. Keep the file private. It contains the pump’s serial number."
 msgstr ""
 
 #. coldplatectl, before it writes to a device; {0} is a list of programs such as "fan2go (pid 812)"
@@ -10239,6 +10255,10 @@ msgstr ""
 msgid "Power of all fans"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquastream-xt.slint
+msgid "Power on aquastream XT {0} · {1}"
+msgstr ""
+
 #. {0} is the number of a power output on an aquaero
 #: crates/coldplate-engine/src/readings.rs
 msgid "Power output {0}"
@@ -10381,12 +10401,20 @@ msgstr ""
 msgid "Preview D5 NEXT Backup"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquastream-xt.slint
+msgid "Preview Fan Power From File"
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Preview Last Service Copy"
 msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
 msgid "Preview QUADRO Settings"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
+msgid "Preview aquastream XT Fan Power"
 msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
@@ -10996,6 +11024,14 @@ msgstr ""
 #: crates/coldplate-ui/src/demo.rs
 #: crates/coldplate-ui/src/demo/aquaero_move.rs
 msgid "Read the aquaero settings again."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquastream_xt.rs
+msgid "Read the aquastream XT settings again and reopen the fan power file."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquastream_xt/backup.rs
+msgid "Read the aquastream XT settings again."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/backup.rs
@@ -11824,6 +11860,10 @@ msgstr ""
 msgid "Save Device Settings Into This Profile"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquastream-xt.slint
+msgid "Save Fan Power to File"
+msgstr ""
+
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Save Fan Settings"
 msgstr ""
@@ -11846,6 +11886,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Save and Send"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
+msgid "Save aquastream XT Fan Power"
 msgstr ""
 
 #: crates/coldplate-ui/ui/log-pages.slint
@@ -12091,6 +12135,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
 msgid "Select the same D5 NEXT and open the backup again."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquastream_xt/backup.rs
+msgid "Select the same aquastream XT and open the fan power file again."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/backup.rs
@@ -14438,6 +14486,10 @@ msgstr ""
 msgid "The fan controller's source {0} ({1}, unconfirmed) reads missing. The fan is expected to run at its fallback power of {2}."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/aquastream_xt/backup.rs
+msgid "The fan mode or hold minimum bit differs from the fan power file."
+msgstr ""
+
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "The fan must still use the reviewed preset, PID controller or curve, and no aquabus slot may follow either controller."
 msgstr ""
@@ -14553,6 +14605,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "The firmware or profile has changed. Sending is paused. Switch back or turn off the saved sources before starting again."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquastream_xt/backup.rs
+msgid "The firmware or settings report length differs from the fan power file."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/profiles.rs
@@ -16146,6 +16202,10 @@ msgstr ""
 msgid "This display setting has an unknown value. Coldplate will leave it unchanged."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/aquastream_xt/backup.rs
+msgid "This fan power file belongs to another aquastream XT."
+msgstr ""
+
 #. what is wrong with a file chosen for import, a sentence of its own
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "This file holds no output action."
@@ -17382,6 +17442,7 @@ msgstr ""
 #: crates/coldplate-ipc/src/farbwerk/backup.rs
 #: crates/coldplate-ipc/src/highflow/backup.rs
 #: crates/coldplate-ipc/src/quadro.rs
+#: crates/coldplate-ui/src/controller/aquastream_xt/backup.rs
 msgid "Use a demo backup in the demo and a device backup on hardware."
 msgstr ""
 
@@ -17623,6 +17684,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/d5next.rs
 msgid "Wait for a coolant temperature before changing the D5 NEXT settings."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquastream_xt/backup.rs
+msgid "Wait for a firmware reading from the aquastream XT and try again."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/recovery.rs
@@ -18244,6 +18309,10 @@ msgstr ""
 #. printed by coldplatectl; {0} is a device node such as /dev/hidraw3
 #: crates/coldplatectl/src/aquastream.rs
 msgid "aquastream ULTIMATE on {0}"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
+msgid "aquastream XT fan power"
 msgstr ""
 
 #. printed by coldplatectl; {0} is a device node such as /dev/hidraw3

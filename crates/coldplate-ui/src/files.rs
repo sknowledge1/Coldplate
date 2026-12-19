@@ -30,6 +30,7 @@ pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) {
                         c.flow_backup()
                             .map(|(id, bytes)| (Session::Meter(id), bytes))
                     })
+                    .or_else(|| c.xt_backup().map(|(id, bytes)| (Session::Xt(id), bytes)))
                     .or_else(|| {
                         c.setup_backup()
                             .map(|(id, bytes)| (Session::Quadro(id), bytes))
@@ -48,6 +49,7 @@ pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) {
                     .map(Session::D5)
                     .or_else(|| c.farbwerk_file_session().map(Session::Farbwerk))
                     .or_else(|| c.flow_file_session().map(Session::Meter))
+                    .or_else(|| c.xt_file_session().map(Session::Xt))
                     .or_else(|| c.setup_file_session().map(Session::Quadro))
             }) {
                 let _ = slint::spawn_local(open_setup(controller.clone(), session));
@@ -581,6 +583,7 @@ enum Session {
     Farbwerk(u32),
     Quadro(u32),
     Meter(u32),
+    Xt(u32),
 }
 
 impl Session {
@@ -589,6 +592,7 @@ impl Session {
             Self::Quadro(_) => tr("QUADRO settings"),
             Self::D5(_) => tr("D5 NEXT settings"),
             Self::Farbwerk(_) => tr("farbwerk 360 settings"),
+            Self::Xt(_) => tr("aquastream XT fan power"),
             Self::Meter(_) => tr("high flow NEXT settings and names"),
         };
         rfd::AsyncFileDialog::new().add_filter(filter, &["json"])
@@ -608,6 +612,7 @@ async fn save_setup(
         Session::Quadro(_) => (tr("Save QUADRO Settings"), "quadro"),
         Session::D5(_) => (tr("Save D5 NEXT Backup"), "d5next"),
         Session::Farbwerk(_) => (tr("Save farbwerk 360 Backup"), "farbwerk360"),
+        Session::Xt(_) => (tr("Save aquastream XT Fan Power"), "aquastream-xt-fan"),
         Session::Meter(_) => (tr("Save high flow NEXT Backup"), "highflow"),
     };
     let chosen = session
@@ -630,6 +635,7 @@ async fn save_setup(
                     Session::Farbwerk(id) => {
                         controller.farbwerk_backup_saved(id, &file.file_name())
                     }
+                    Session::Xt(id) => controller.xt_backup_saved(id, &file.file_name()),
                     Session::Meter(id) => controller.flow_backup_saved(id, &file.file_name()),
                 }
             }
@@ -653,6 +659,7 @@ async fn open_setup(controller: Weak<RefCell<Controller>>, session: Session) {
             Session::Quadro(_) => tr("Preview QUADRO Settings"),
             Session::D5(_) => tr("Preview D5 NEXT Backup"),
             Session::Farbwerk(_) => tr("Preview farbwerk 360 Backup"),
+            Session::Xt(_) => tr("Preview aquastream XT Fan Power"),
             Session::Meter(_) => tr("Preview high flow NEXT Backup"),
         })
         .pick_file()
@@ -663,6 +670,7 @@ async fn open_setup(controller: Weak<RefCell<Controller>>, session: Session) {
             Session::Quadro(id) => controller.offer_setup_file(id, file.path()),
             Session::D5(id) => controller.offer_d5_file(id, file.path()),
             Session::Farbwerk(id) => controller.offer_farbwerk_file(id, file.path()),
+            Session::Xt(id) => controller.offer_xt_file(id, file.path()),
             Session::Meter(id) => controller.offer_flow_file(id, file.path()),
         };
         if let Err(error) = preview {
