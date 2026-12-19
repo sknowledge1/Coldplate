@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use coldplate_proto::highflow::{Names, Setting, Settings, Status};
+use coldplate_proto::highflow::{Difference, Names, Setting, Settings, Status};
 use serde::{Deserialize, Serialize};
 
 use super::{Section, apply, changes, names, section};
@@ -110,6 +110,13 @@ fn restorable_section(setting: Setting) -> Option<Section> {
     })
 }
 
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Retained {
+    pub settings: Vec<Difference>,
+    pub names: bool,
+    pub unknown: bool,
+}
+
 impl Backup {
     pub fn settings(&self, current: &Settings, page: Section) -> Result<Option<Settings>, String> {
         let edits: Vec<_> = current
@@ -141,14 +148,21 @@ impl Backup {
         names::renamed(current, &edits).map(Some)
     }
 
-    pub fn keeps_other_values(&self, settings: &Settings, names: &Names) -> bool {
-        settings
-            .differences(&self.settings)
-            .iter()
-            .any(|d| restorable_section(d.setting).is_none())
-            || !settings.unexplained_differences(&self.settings).is_empty()
-            || self
+    pub fn retained(&self, settings: &Settings, names: &Names) -> Retained {
+        Retained {
+            settings: settings
+                .differences(&self.settings)
+                .into_iter()
+                .filter(|d| restorable_section(d.setting).is_none())
+                .collect(),
+            names: self
                 .names(names)
-                .is_ok_and(|proposed| proposed.as_ref().unwrap_or(names) != &self.names)
+                .is_ok_and(|proposed| proposed.as_ref().unwrap_or(names) != &self.names),
+            unknown: !settings.unexplained_differences(&self.settings).is_empty(),
+        }
+    }
+
+    pub fn keeps_other_values(&self, settings: &Settings, names: &Names) -> bool {
+        self.retained(settings, names) != Retained::default()
     }
 }

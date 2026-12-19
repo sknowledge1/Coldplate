@@ -369,6 +369,17 @@ mod tests {
             .open(&target.backup(&address, &names).unwrap())
             .unwrap();
         assert!(protected.keeps_other_values(&before, &names));
+        assert_eq!(
+            protected.retained(&before, &names),
+            backup::Retained {
+                settings: vec![coldplate_proto::highflow::Difference {
+                    setting: Setting::AquabusAddress,
+                    from: 58,
+                    to: 60,
+                }],
+                ..Default::default()
+            }
+        );
         assert!(!protected.keeps_other_values(&address, &names));
         assert_eq!(protected.settings(&before, Section::Aquabus).unwrap(), None);
         let mut usb = before.clone();
@@ -377,6 +388,13 @@ mod tests {
             usb.set(setting, value).unwrap();
             let protected = target.open(&target.backup(&usb, &names).unwrap()).unwrap();
             assert!(protected.keeps_other_values(&current, &names));
+            assert_eq!(
+                protected.retained(&current, &names),
+                backup::Retained {
+                    settings: current.differences(&usb),
+                    ..Default::default()
+                }
+            );
             assert!(!protected.keeps_other_values(&usb, &names));
             assert_eq!(
                 protected.settings(&current, Section::UsbCurrent).unwrap(),
@@ -390,6 +408,16 @@ mod tests {
         let data = target.backup(&saved, &saved_names).unwrap();
         let file = target.open(&data).unwrap();
         assert!(file.keeps_other_values(&before, &names));
+        let mut system = usb.clone();
+        system.set(Setting::AquabusAddress, 60).unwrap();
+        assert_eq!(
+            file.retained(&before, &names),
+            backup::Retained {
+                settings: before.differences(&system),
+                names: true,
+                unknown: true,
+            }
+        );
         let standby = file.settings(&before, Section::Standby).unwrap().unwrap();
         let mut expected = before.as_report().to_vec();
         expected[0x28d] = 0xf7;
@@ -428,7 +456,28 @@ mod tests {
         );
         let mut renamed = names.clone();
         renamed.set(NameSlot::Flow, "Return").unwrap();
+        let editable = target
+            .open(&target.backup(&display, &renamed).unwrap())
+            .unwrap();
+        assert!(!editable.keeps_other_values(&before, &names));
         assert_eq!(file.names(&names).unwrap(), Some(renamed));
+        let names_only = target
+            .open(&target.backup(&before, &saved_names).unwrap())
+            .unwrap();
+        assert_eq!(
+            names_only.retained(&before, &names),
+            backup::Retained {
+                names: true,
+                ..Default::default()
+            }
+        );
+        assert_eq!(
+            file.retained(&system, &saved_names),
+            backup::Retained {
+                unknown: true,
+                ..Default::default()
+            }
+        );
         for other in [
             backup::Target {
                 demo: false,
