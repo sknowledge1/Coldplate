@@ -183,6 +183,15 @@ fn degrees(source: u16, v: i16, fahrenheit: bool) -> String {
     }
 }
 
+fn proposed_degrees(source: u16, value: i16, fahrenheit: bool) -> String {
+    let display = degrees(source, value, fahrenheit);
+    if uses_fahrenheit(source, fahrenheit) {
+        format!("{display} ({})", celsius(value))
+    } else {
+        display
+    }
+}
+
 fn control_info(control: Control, fahrenheit: bool) -> (String, String, String) {
     let blank = || "—".to_owned();
     match control {
@@ -2186,10 +2195,7 @@ impl Controller {
                         }
                         review_position = f32::from(value - low) / f32::from(high.max(value) - low);
                         review_power = f32::from(point.power) / 10000.0;
-                        let mut proposed = degrees(curve.source, value, fahrenheit);
-                        if fahrenheit {
-                            proposed = format!("{proposed} ({})", celsius(value));
-                        }
+                        let proposed = proposed_degrees(curve.source, value, fahrenheit);
                         (percent(point.power), proposed)
                     }
                 };
@@ -2226,10 +2232,7 @@ impl Controller {
                 review_source = input;
                 review_note = note(source);
                 let (_, _, before) = control_info(fan.control, fahrenheit);
-                let mut after = degrees(source, change.hundredths, fahrenheit);
-                if fahrenheit {
-                    after = format!("{after} ({})", celsius(change.hundredths));
-                }
+                let after = proposed_degrees(source, change.hundredths, fahrenheit);
                 let title = trf(
                     "PID {0} · {1} → {2} · Fan {3} · {4}",
                     &[
@@ -2254,10 +2257,7 @@ impl Controller {
                 review_source = input;
                 review_note = note(source);
                 review_fans.extend(shared_fans(change.outputs));
-                let mut after = degrees(source, change.hundredths, fahrenheit);
-                if fahrenheit {
-                    after = format!("{after} ({})", celsius(change.hundredths));
-                }
+                let after = proposed_degrees(source, change.hundredths, fahrenheit);
                 let title = trf(
                     "Shared PID {0} Target · {1} → {2}",
                     &[&change.pid, &degrees(source, before, fahrenheit), &after],
