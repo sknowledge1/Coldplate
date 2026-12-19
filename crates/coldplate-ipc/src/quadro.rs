@@ -242,6 +242,7 @@ pub struct Preview {
     pub settings: Settings,
     pub low: bool,
     pub outputs: Vec<Fan>,
+    pub source_risks: Vec<Fan>,
 }
 
 pub fn changes(before: &Settings, after: &Settings) -> Vec<SettingChange> {
@@ -346,6 +347,7 @@ pub fn preview(before: &Settings, changes: &[SettingChange]) -> Result<Preview, 
         check_led(&settings, led)?;
     }
     let mut outputs = Vec::new();
+    let mut source_risks = Vec::new();
     for fan in Fan::all() {
         let mut controller = fan;
         let mut visited = [false; Fan::COUNT];
@@ -401,21 +403,28 @@ pub fn preview(before: &Settings, changes: &[SettingChange]) -> Result<Preview, 
                 previous = Some(temperature);
             }
         }
-        if switched || calibrated {
+        let source = Setting::Source(controller);
+        let source_changed = matches!(mode, 1 | 2) && before.get(source) != settings.get(source);
+        if switched || calibrated || source_changed {
             let risky = |setting| pump_risk(setting, settings.get(setting)).is_some();
-            low |= risky(Setting::MinimumPower(fan))
+            let retained = risky(Setting::MinimumPower(fan))
                 || risky(Setting::HoldMinimumPower(fan))
                 || risky(Setting::MaximumPower(fan))
                 || risky(Setting::FallbackPower(fan))
                 || (mode == 0 && risky(Setting::PowerPreset(controller)))
                 || (mode == 2
                     && CurvePoint::all().any(|p| risky(Setting::CurvePower(controller, p))));
+            low |= retained && (switched || calibrated);
+            if retained && source_changed {
+                source_risks.push(fan);
+            }
         }
     }
     Ok(Preview {
         settings,
         low,
         outputs,
+        source_risks,
     })
 }
 
@@ -1347,6 +1356,41 @@ mod tests {
         );
         assert!(checked(&linked, &[low], false).is_err());
         assert!(checked(&linked, &[change("fan1.mode", 4)], true).is_err());
+    }
+
+    #[test]
+    fn changing_the_source_shows_retained_risks_without_requiring_force() {
+        let fan = Fan::from_number(1).unwrap();
+        let follower = Fan::from_number(2).unwrap();
+        let mut before = settings();
+        for output in [fan, follower] {
+            before.set(Setting::MinimumPower(output), 2000).unwrap();
+            before.set(Setting::HoldMinimumPower(output), 1).unwrap();
+            before.set(Setting::FallbackPower(output), 2000).unwrap();
+        }
+        before.set(Setting::Mode(fan), 2).unwrap();
+        before.set(Setting::Mode(follower), 3).unwrap();
+        before.set(Setting::PowerPreset(fan), 1500).unwrap();
+        for (key, value) in made_curve(fan, 2500, 4000, 2000, 10000, 0).unwrap() {
+            before.set(key, value).unwrap();
+        }
+        let source = [change("fan1.source", 2)];
+        let risks = |before: &Settings| {
+            let review = preview(before, &source).unwrap();
+            assert_eq!(review.outputs, [fan, follower]);
+            assert_eq!(checked(before, &source, false).unwrap(), review.settings);
+            review.source_risks
+        };
+        assert!(risks(&before).is_empty());
+        let point = Setting::CurvePower(fan, CurvePoint::from_number(1).unwrap());
+        before.set(point, 1999).unwrap();
+        assert_eq!(risks(&before), [fan, follower]);
+        before.set(Setting::Mode(fan), 1).unwrap();
+        assert!(risks(&before).is_empty());
+        before.set(Setting::FallbackPower(follower), 1999).unwrap();
+        assert_eq!(risks(&before), [follower]);
+        before.set(Setting::Mode(fan), 0).unwrap();
+        assert!(risks(&before).is_empty());
     }
 
     #[test]

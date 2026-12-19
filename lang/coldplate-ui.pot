@@ -18179,6 +18179,12 @@ msgstr[1] ""
 msgid "With none chosen, Coldplate sends this controller no sound."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro.rs
+msgid "With the new source, output {0} could stop or run below 20 %."
+msgid_plural "With the new source, outputs {0} could stop or run below 20 %."
+msgstr[0] ""
+msgstr[1] ""
+
 #. {0} is the name of a pump output, {1} and {2} powers in percent, {3} the number of a device profile
 #: crates/coldplate-ipc/src/lib.rs
 msgid "With them {0} can run at {1} %, below the {2} % that profile {3} keeps it at."
