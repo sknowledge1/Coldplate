@@ -7,6 +7,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+import builds
 from allocation import POLICY, scope, work
 from controller import Campaign
 from nightly import pending
@@ -38,6 +39,8 @@ def parse():
                 command.add_argument(field, type=int if field == "pr" else str)
         if name == "check":
             command.add_argument("task", nargs="?")
+    prune = sub.add_parser("prune", help="list the build output of closed assignments")
+    prune.add_argument("--apply", action="store_true", help="remove it")
     return cli.parse_args()
 
 
@@ -56,9 +59,14 @@ def activation(campaign):
         require((main / file).is_file(), f"missing {file}")
 
 
+def released(campaign, result, now):
+    removed = builds.release(campaign.root, campaign.state, now)
+    return dict(result, builds=removed) if removed else result
+
+
 def run(campaign, args):
     result = execute(campaign, args)
-    if args.action not in ("status", "report", "propose"):
+    if args.action not in ("status", "report", "propose", "prune"):
         from report import refresh
         refresh(campaign.root)
     return result
@@ -70,6 +78,8 @@ def execute(campaign, args):
         activation(campaign)
     if action in CONTROLS:
         return campaign.control(action, int(time.time()), getattr(args, "mode", None))
+    if action == "prune" and not args.apply:
+        return builds.report(campaign.root, read(campaign.statefile), int(time.time()), False)
     slots = work.capacity() if action == "dispatch" else 0
     response = json.load(sys.stdin) if action == "handoff" else None
     with campaign.locked():
@@ -87,8 +97,10 @@ def execute(campaign, args):
                         nightly=pending(campaign.folder, now), pending=campaign.inspect(), suspended=list(state.get("waiting", {})))
         if action == "propose":
             return scope(work.index(read(campaign.root / "backlog.json")["tasks"]))
+        if action == "prune":
+            return builds.report(campaign.root, state, now, True)
         if action == "begin":
-            return campaign.begin(now)
+            return released(campaign, campaign.begin(now), now)
         campaign.check(args.token, now)
         if action == "end":
             state["lease"] = None
@@ -114,6 +126,8 @@ def execute(campaign, args):
         if action == "check":
             result["until"] = state["lease"]["until"]
         campaign.commit()
+        if action in ("merged", "fail", "block"):
+            result = released(campaign, result, now)
         return result
 
 

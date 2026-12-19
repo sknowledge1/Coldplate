@@ -79,6 +79,33 @@ Review evidence independently. The coordinator compares identities and
 revisions. The operator must establish the reviewer's identity and
 the freshness of host data.
 
+## Build output
+
+A closed assignment keeps its checkout, branch and records. Its Cargo
+output goes: `target/` and `fuzz/target/` in the bound checkout under
+`internal_use/worktrees`. Open and suspended work is never touched.
+
+`begin`, `merged`, `fail` and `block` remove it. A merged checkout waits
+an hour, so `tools/dev --save-deps` can still read it. A blocked or
+replaced one waits a day, because `reopen` resumes there.
+
+```sh
+python3 -B "$control" prune
+python3 -B "$control" prune --apply
+```
+
+`prune` lists what would go and its size on disk, and changes nothing.
+Reflinked files count in full. `--apply` removes it.
+
+A checkout in doubt keeps its output: another branch, a link, tracked
+files, a held build lock or a process inside. The reason is printed and
+appended to `builds.log` beside `state.json`. Create `NO_CLEANUP` beside
+`STOP` to keep all build output. Delete it to resume.
+
+On a `roadmap/` branch and overnight, `tools/dev` builds without
+incremental compilation. Debug information stays as the shared
+dependencies have it.
+
 ## Reporting and overnight checks
 
 Work updates refresh the offline dashboard and daily Markdown summary.

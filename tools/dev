@@ -21,6 +21,8 @@ separately (GNU time). Use --save-deps after a trusted debug build on a
 reflink filesystem. Fresh worktrees reuse those dependencies automatically.
 Set COLDPLATE_CARGO_SEED=0 to skip. COLDPLATE_CARGO_LEAN=1 omits debug
 info in development builds and tests. It leaves release builds alone.
+On a roadmap/ branch, Cargo builds without incremental compilation.
+Set CARGO_INCREMENTAL=1 to keep it there.
 
   COLDPLATE_CARGO_LEAN=1 tools/dev cargo test --workspace --exclude coldplate-ui
   tools/dev cargo test --workspace --exclude coldplate-ui
@@ -83,6 +85,10 @@ if [[ "$1" == --save-deps ]] || needs_cargo_slot "$@"; then
     fi
     if [[ ${COLDPLATE_CARGO_LEAN:-0} == 1 ]]; then
         export CARGO_PROFILE_DEV_DEBUG=${CARGO_PROFILE_DEV_DEBUG:-0}
+    fi
+    if [[ -z ${CARGO_INCREMENTAL:-} ]] && branch=$(git -C "$root" symbolic-ref --quiet --short HEAD 2>/dev/null) &&
+       [[ $branch == roadmap/* ]]; then
+        export CARGO_INCREMENTAL=0
     fi
     if [[ -n "$locks" ]]; then
         if [[ ! -e "$root/target" && -f "$cache/lock" && ${COLDPLATE_CARGO_SEED:-1} == 1 && -z ${CARGO_TARGET_DIR:-} &&
