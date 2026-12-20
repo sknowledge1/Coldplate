@@ -447,6 +447,11 @@ msgid_plural "A virtual sensor needs a name of at most {n} characters."
 msgstr[0] ""
 msgstr[1] ""
 
+#. under Flow 2 on an aquaero's Sensors page while it reads zero; "input" is the aquaero's second flow sensor input
+#: crates/coldplate-ui/src/controller/settings/other_readings.rs
+msgid "A zero can also mean that this input is switched off. Check the input setting on the aquaero and whether coolant is actually flowing."
+msgstr ""
+
 #. {0} is the device file of an AMPINEL power monitor
 #: crates/coldplatectl/src/ampinel.rs
 msgid "AMPINEL on {0}"
@@ -462,6 +467,7 @@ msgid "About This Installation"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgctxt "alarm"
 msgid "Above"
 msgstr ""
 
@@ -1559,8 +1565,12 @@ msgid "Before this change the limit was {0}. If the pump shows {1} after Read Ag
 msgstr ""
 
 #. where the statistics of a value element are written
-#: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/pages.rs
+msgid "Below"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgctxt "alarm"
 msgid "Below"
 msgstr ""
 
@@ -10244,9 +10254,11 @@ msgstr ""
 
 #. a kind of block: A to the power of B
 #: crates/coldplate-ipc/src/graph/kind.rs
-#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Power"
+msgstr ""
+
 #: crates/coldplate-ui/ui/aquaero.slint
-#: crates/coldplate-ui/ui/device-readings.slint
+msgctxt "fan"
 msgid "Power"
 msgstr ""
 
@@ -10259,6 +10271,12 @@ msgstr ""
 #. a value of the hardware monitor: the only power in watts a piece of hardware reports
 #: crates/coldplate-engine/src/host.rs
 msgctxt "hardware monitor"
+msgid "Power"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+#: crates/coldplate-ui/ui/device-readings.slint
+msgctxt "reading"
 msgid "Power"
 msgstr ""
 
@@ -16916,7 +16934,11 @@ msgstr ""
 
 #. a kind of block: it gives 1 for a second when its input rises
 #: crates/coldplate-ipc/src/graph/kind.rs
+msgid "Trigger"
+msgstr ""
+
 #: crates/coldplate-ui/ui/workflow-alarms.slint
+msgctxt "alarm"
 msgid "Trigger"
 msgstr ""
 

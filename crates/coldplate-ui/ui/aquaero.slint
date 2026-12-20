@@ -229,7 +229,7 @@ component ChangeReview inherits VerticalLayout {
         Row {
             heading: true;
             name: root.move ? @tr("Controller") : @tr("Preset");
-            values: root.move ? [@tr("Setting"), @tr("Fans Before"), @tr("Fans After")] : [@tr("Power"), @tr("Fans Before"), @tr("Fans After")];
+            values: root.move ? [@tr("Setting"), @tr("Fans Before"), @tr("Fans After")] : [@tr("fan" => "Power"), @tr("Fans Before"), @tr("Fans After")];
         }
         for group in App.aquaero-setup.review-groups: Row {
             name: group.name;
@@ -670,7 +670,7 @@ export component StoredControllers inherits VerticalLayout {
                 values: root.targeting ? [@tr("Temperature Source"), @tr("Target"), root.outputs, @tr("Editing")]
                     : root.group == 1 ? [@tr("Temperature Source"), @tr("Target"), root.outputs]
                     : root.group == 2 ? [@tr("Temperature Source"), root.outputs]
-                    : root.editing ? [@tr("Power"), root.outputs, @tr("Editing")]
+                    : root.editing ? [@tr("fan" => "Power"), root.outputs, @tr("Editing")]
                     : root.group == 3 ? [@tr("Output"), root.outputs]
                     : root.group == 5 ? [@tr("Controller"), @tr("Temperature Source"), @tr("Setting")]
                     : [@tr("State"), @tr("Fallback"), @tr("Timeout")];

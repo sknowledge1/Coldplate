@@ -93,7 +93,7 @@ Enabling both can start competing services. Copy the unit into
 | Package | Unit settings |
 |---|---|
 | Native | Keep `coldplated` on the service's `PATH`. |
-| AppImage | Set `ExecStart=/path/to/Coldplate-x86_64.AppImage coldplated run`. |
+| AppImage | Set `ExecStart=/path/to/Coldplate-0.7.0-x86_64.AppImage coldplated run`. |
 | Flatpak | Set `ExecStart=flatpak run --command=coldplated io.github.sknowledge1.Coldplate run` and `Type=simple`. Remove `WatchdogSec`. The sandbox blocks notifications, so hangs cannot trigger restarts. |
 
 ### Choosing an OCTO
@@ -250,7 +250,7 @@ For **Restore Previous**, check that current settings still match the last save.
 ## The command line
 
 Use `coldplatectl --help` and each command's `--help` for fields and
-options. For AppImage use `./Coldplate-x86_64.AppImage coldplatectl`.
+options. For AppImage use `./Coldplate-0.7.0-x86_64.AppImage coldplatectl`.
 For Flatpak use
 `flatpak run --command=coldplatectl io.github.sknowledge1.Coldplate`.
 

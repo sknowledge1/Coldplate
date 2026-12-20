@@ -11,8 +11,8 @@
 ![Status: beta](https://img.shields.io/badge/status-beta-orange)
 ![Tested on: OCTO](https://img.shields.io/badge/tested%20on-OCTO-success)
 
-[![Download the AppImage](https://img.shields.io/badge/Download-AppImage-2ea44f?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.6.1/Coldplate-x86_64.AppImage)
-[![Download the Flatpak](https://img.shields.io/badge/Download-Flatpak-4a90d9?style=for-the-badge&logo=flatpak&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.6.1/Coldplate.flatpak)
+[![Download the AppImage](https://img.shields.io/badge/Download-AppImage-2ea44f?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.7.0/Coldplate-0.7.0-x86_64.AppImage)
+[![Download the Flatpak](https://img.shields.io/badge/Download-Flatpak-4a90d9?style=for-the-badge&logo=flatpak&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.7.0/Coldplate-0.7.0.flatpak)
 
 [Install](#install) ·
 [Privacy](docs/telemetry.md#how-to-turn-it-off) ·
@@ -80,7 +80,7 @@ or in **Settings → Privacy**.
 | aquaero 5 and 6 | Monitor several controllers at once. Each has its own overview and settings. See aquabus pump readings by slot. The window can edit one controller. The others are read-only. Check the four local outputs and their limits, modes and shared controllers. View curves, PID targets, two-point sources, presets and software sensor fallbacks. See which controllers drive local fans and aquabus slots 5 to 12, and which software sensors they read. Review and undo a DC or PWM change. Adjust a preset, PID target or curve point for one to four local fans. Review the affected fans before changing power or temperature. These changes still need hardware tests. The direct speed command changed no output on firmware 2104. |
 | LEAKSHIELD | An overview page for each device. Corrected pressure, raw readings, limits, reservoir fill and rates of change over USB. Send live pump speed and flow |
 | aquastream ULTIMATE | A page for each pump. Read temperatures, flow, pressure, speeds, electrical readings and raw fan torque and output over USB. No settings yet. |
-| aquastream XT | A page for each pump. Check current and maximum pump speed, fan speed and output, voltages, estimated pump current and three temperatures over USB. Some readings depend on the edition. No settings yet. |
+| aquastream XT | A page for each pump. Check current and maximum pump speed, fan speed and output, voltages, estimated pump current and three temperatures over USB. Some readings depend on the edition. Change manual fan power in the window. Other settings are read-only. |
 | poweradjust 3 | A page for each controller. Read fan speed, voltage, current, flow and both temperatures over USB. No settings yet. |
 | high flow USB and mps flow | Flow, two temperatures and an overview. Direct USB needs an explicit meter name and serial number. For devices named only MPS, use the Linux readings. No calibration yet. |
 | farbwerk | Live sensors in the window when the Linux driver supplies them |
@@ -95,19 +95,19 @@ for each device: [TESTED.md](TESTED.md). Not built yet:
 
 ## Install
 
-Download the 0.6.1 beta above or from the
+Download the 0.7.0 beta above or from the
 [Releases page](https://github.com/sknowledge1/Coldplate/releases).
 
 ```sh
-chmod +x Coldplate-x86_64.AppImage && ./Coldplate-x86_64.AppImage
+chmod +x Coldplate-0.7.0-x86_64.AppImage && ./Coldplate-0.7.0-x86_64.AppImage
 # or
-flatpak install --user Coldplate.flatpak
+flatpak install --user Coldplate-0.7.0.flatpak
 ```
 
 Allow access to the device once (asks for your password):
 
 ```sh
-./Coldplate-x86_64.AppImage --install-udev-rule
+./Coldplate-0.7.0-x86_64.AppImage --install-udev-rule
 ```
 
 <details>
