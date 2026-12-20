@@ -115,7 +115,7 @@ are changed where they differ.
 | software sensor | der Softwaresensor | a sensor of the device fed by the service with a value from the computer |
 | flow | der Durchfluss | „Durchfluss in“, „Impulse pro Liter“ |
 | pressure (coolant) | der Druck | LEAKSHIELD: „Druck“, „Solldruck“ |
-| reservoir | der Ausgleichsbehälter | „Füllmenge des Ausgleichsbehälters“ |
+| reservoir | der Ausgleichsbehälter | „Füllmenge des Ausgleichsbehälters“; on overview tiles „Füllmenge Behälter“, „Volumen Behälter“ |
 | temperature | die Temperatur | |
 | target temperature | die Solltemperatur | the value a target controller holds |
 | startup temperature | die Starttemperatur | where a curve begins; “Start” on the curve: „Start“ |
@@ -468,5 +468,9 @@ Shortened because a picture of the page showed the text cut off:
 | project page; star (on GitHub); bug reports | die Projektseite; der Stern; Fehlerberichte |  |
 | desktop's title bar; page heading; Minimise, Maximise, Restore | Titelleiste der Arbeitsumgebung; die Seitenüberschrift; Minimieren, Maximieren, Wiederherstellen |  |
 | OCTO, QUADRO, D5 NEXT, LEAKSHIELD, aquaero (gender) | das OCTO, der QUADRO, die D5 NEXT, der LEAKSHIELD, der aquaero | a device name in a place ({0}) takes no article: „{0} meldet …“, „der Statusreport von {0}“ |
+| high flow NEXT, farbwerk 360, aquastream XT and ULTIMATE, AMPINEL, poweradjust 3 (gender) | der high flow NEXT, das farbwerk 360, die aquastream, der AMPINEL, der poweradjust 3 | the high flow NEXT is also „der Durchflusssensor“, never „Durchflussmesser“ |
+| Device Details; Live Readings; Restore Previous | Gerätedetails; Aktuelle Messwerte; Vorherigen Stand wiederherstellen | page names and the button, also when quoted |
+| aquabus slot (of an aquaero); PID controller (of an aquaero) | der aquabus-Platz; der PID-Regler | „Sollwertregler“ stays for the OCTO's controller with a target value |
+| device collector | der Gerätesammler | also the standalone one |
 | changelog; fix; settings layout | das Änderungsprotokoll; die Fehlerbehebung; der Aufbau der Einstellungen |  |
 | standby (of the high flow NEXT); factory value; a sensor's rate (pulses per litre) | der Bereitschaftsbetrieb; der Werkswert; die Impulszahl |  |

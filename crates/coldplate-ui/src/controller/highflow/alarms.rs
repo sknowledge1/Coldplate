@@ -1,5 +1,5 @@
 use coldplate_ipc::highflow::alarm_name;
-use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::i18n::{tr, trc, trf};
 use coldplate_proto::highflow::{Alarm, Kind, Risk, Setting, Settings, SignalOutput};
 use slint::ModelRc;
 
@@ -117,9 +117,9 @@ pub(super) fn show(setup: &mut FlowSetup, draft: &Draft) {
                 ),
                 limit: field(settings, limit),
                 trigger: if alarm.fires_below() {
-                    tr("Below")
+                    trc("alarm", "Below")
                 } else {
-                    tr("Above")
+                    trc("alarm", "Above")
                 }
                 .into(),
                 unit: limit.unit().into(),

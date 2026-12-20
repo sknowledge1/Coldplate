@@ -15,7 +15,7 @@ starting the service or opening Coldplate.
 
 | Package | Command |
 |---|---|
-| AppImage | `./Coldplate-x86_64.AppImage coldplatectl telemetry off` |
+| AppImage | `./Coldplate-0.7.0-x86_64.AppImage coldplatectl telemetry off` |
 | Flatpak | `flatpak run --command=coldplatectl io.github.sknowledge1.Coldplate telemetry off` |
 | Native | `coldplatectl telemetry off` |
 
