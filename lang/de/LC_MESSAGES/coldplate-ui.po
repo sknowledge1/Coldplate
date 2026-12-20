@@ -1574,7 +1574,7 @@ msgstr "Bevor der Dienst das OCTO {0} freigibt, setzt er alle seine Übersteueru
 #. {0} is the coolant alarm limit before an unconfirmed change, {1} the limit sent; both temperatures with their unit
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Before this change the limit was {0}. If the pump shows {1} after Read Again, choose Use Previous to return to {0}."
-msgstr "Vor dieser Änderung lag der Grenzwert bei {0}. Zeigt die Pumpe nach „Erneut lesen“ {1}, wählen Sie „Vorherigen verwenden“, um zu {0} zurückzukehren."
+msgstr "Vor dieser Änderung lag der Grenzwert bei {0}. Zeigt die Pumpe nach „Erneut lesen“ {1}, wählen Sie „Vorherigen Wert verwenden“, um zu {0} zurückzukehren."
 
 #. where the statistics of a value element are written
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -12293,7 +12293,7 @@ msgstr "Wählen Sie PID {0} und öffnen Sie die Datei erneut."
 
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Select a controller to change its effect. Choose Unused to remove the effect."
-msgstr "Wählen Sie eine LED-Steuerung, um ihren Effekt zu ändern. Wählen Sie „Unbenutzt“, um den Effekt zu entfernen."
+msgstr "Wählen Sie eine LED-Steuerung, um ihren Effekt zu ändern. Wählen Sie „Ungenutzt“, um den Effekt zu entfernen."
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Select a fan to edit it. Review changes before saving."
@@ -15615,7 +15615,7 @@ msgstr "Der Dienst hat ein Speichern gemeldet, aber seine Antwort weicht von der
 
 #: crates/coldplatectl/src/farbwerk360.rs
 msgid "The service says it saved the change, but its reply differs from the review. Read the farbwerk 360 settings again. To undo, check Restore Previous in the window or preview a restore from the kept copy."
-msgstr "Der Dienst meldet, die Änderung gespeichert zu haben, aber seine Antwort weicht von der Prüfung ab. Lesen Sie die Einstellungen des farbwerk 360 erneut ein. Zum Rückgängigmachen setzen Sie im Fenster ein Häkchen bei „Vorherigen Stand wiederherstellen“ oder lassen sich eine Wiederherstellung aus der aufbewahrten Kopie in der Vorschau zeigen."
+msgstr "Der Dienst meldet, die Änderung gespeichert zu haben, aber seine Antwort weicht von der Prüfung ab. Lesen Sie die Einstellungen des farbwerk 360 erneut ein. Zum Rückgängigmachen wählen Sie im Fenster „Vorherigen Stand wiederherstellen“ oder lassen sich eine Wiederherstellung aus der aufbewahrten Kopie in der Vorschau zeigen."
 
 #. {} is a command to type
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -16800,7 +16800,7 @@ msgstr "Ganz nach vorn"
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "To copy an effect here, select its controller and choose Duplicate to Controller {0}."
-msgstr "Um einen Effekt hierher zu kopieren, wählen Sie seine Steuerung und dann „Auf Steuerung {0} duplizieren“."
+msgstr "Um einen Effekt hierher zu kopieren, wählen Sie seine Steuerung und dann „Als LED-Steuerung {0} duplizieren“."
 
 #: crates/coldplate-engine/src/aquaero/settings.rs
 msgid "To edit this aquaero, choose it under Device Details."

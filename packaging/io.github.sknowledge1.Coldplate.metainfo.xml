@@ -35,13 +35,15 @@
       zu installieren, oder zeigt die Befehle dafür.
     </p>
     <p>
-      Other Aqua Computer devices have no settings pages yet. Some of them can
-      be set from the command line, which is not yet shown to work on them.
+      The window also edits settings on the QUADRO, aquaero, D5 NEXT, high flow
+      NEXT, farbwerk 360 and aquastream XT, and shows readings from more Aqua
+      Computer devices. Many of these writes still need a hardware test.
     </p>
     <p xml:lang="de">
-      Andere Geräte von Aqua Computer haben noch keine Einstellungsseiten.
-      Einige lassen sich über die Befehlszeile einstellen; dass das an ihnen
-      funktioniert, ist noch nicht gezeigt.
+      Das Fenster bearbeitet auch Einstellungen von QUADRO, aquaero, D5 NEXT,
+      high flow NEXT, farbwerk 360 und aquastream XT und zeigt Messwerte
+      weiterer Geräte von Aqua Computer. Viele dieser Schreibzugriffe brauchen
+      noch einen Test an echter Hardware.
     </p>
     <p>
       Anonymous telemetry helps us choose which devices and Linux setups to
@@ -50,7 +52,7 @@
     </p>
     <p xml:lang="de">
       Anonyme Telemetrie hilft uns zu entscheiden, welche Geräte und
-      Linux-Systeme wir testen. Sie ist beim ersten Start und danach
+      Linux-Systeme wir testen. Sie ist standardmäßig beim ersten Start und danach
       wöchentlich eingeschaltet. Schalten Sie sie unter Einstellungen →
       Datenschutz ab oder führen Sie vor dem ersten Start coldplatectl
       telemetry off aus.
