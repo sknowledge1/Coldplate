@@ -122,7 +122,7 @@
     <lang percentage="100">de</lang>
   </languages>
   <releases>
-    <release version="0.7.0" date="2026-12-19" type="development">
+    <release version="0.7.0" date="2026-12-20" type="development">
       <description>
         <p>The window now edits, backs up and restores the high flow NEXT, D5 NEXT and farbwerk 360, and changes aquaero fans with undo. More devices show readings and an overview page. Before a restore, a preview shows what each device keeps.</p>
         <p xml:lang="de">Das Fenster bearbeitet, sichert und stellt jetzt high flow NEXT, D5 NEXT und farbwerk 360 wieder her und ändert aquaero-Lüfter so, dass sich jede Änderung rückgängig machen lässt. Weitere Geräte zeigen Messwerte und eine Übersichtsseite. Vor einer Wiederherstellung zeigt eine Vorschau, was jedes Gerät behält.</p>

@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.7.0] - 2026-12-19
+## [0.7.0] - 2026-12-20
 
 _Release files now carry their version in their names, and the service sends anonymous weekly telemetry unless switched off._
 
@@ -35,7 +35,7 @@ _Release files now carry their version in their names, and the service sends ano
 
 ### Fixed
 
-- Keep OCTO edits with the controller and connection they were made for, across restarts ([#346](https://github.com/sknowledge1/Coldplate/pull/346), [#347](https://github.com/sknowledge1/Coldplate/pull/347), [#348](https://github.com/sknowledge1/Coldplate/pull/348), [#366](https://github.com/sknowledge1/Coldplate/pull/366))
+- Keep OCTO edits with their controller, and the open device page, across restarts ([#346](https://github.com/sknowledge1/Coldplate/pull/346), [#347](https://github.com/sknowledge1/Coldplate/pull/347), [#348](https://github.com/sknowledge1/Coldplate/pull/348), [#366](https://github.com/sknowledge1/Coldplate/pull/366), [#520](https://github.com/sknowledge1/Coldplate/pull/520))
 - Keep the OCTO connected while the USB bus is busy, and wait for flow after a reconnect ([#443](https://github.com/sknowledge1/Coldplate/pull/443), [#482](https://github.com/sknowledge1/Coldplate/pull/482))
 - Check speed alarms along the whole fan chain ([#461](https://github.com/sknowledge1/Coldplate/pull/461))
 - Leave time for sensor packets while data logs and exports are written ([#241](https://github.com/sknowledge1/Coldplate/pull/241), [#243](https://github.com/sknowledge1/Coldplate/pull/243))
