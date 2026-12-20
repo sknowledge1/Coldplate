@@ -164,14 +164,25 @@ def main():
         return
     if len(sys.argv) == 4 and sys.argv[1] in ("--save-deps", "--seed"):
         root, cache = map(Path, sys.argv[2:])
+        kind = cargo_cache.flavour(root)
         if sys.argv[1] == "--save-deps":
-            print(f"tools/dev: saved {cargo_cache.publish(root, cache)} dependencies", file=sys.stderr)
+            try:
+                print(f"tools/dev: saved {cargo_cache.publish(root, cache, kind)} dependencies", file=sys.stderr)
+            except ValueError as error:
+                sys.exit(f"tools/dev: {error}")
         else:
             try:
-                if cargo_cache.seed(root, cache):
+                if cargo_cache.seed(root, cache, kind):
                     print("tools/dev: reused compiled dependencies", file=sys.stderr)
             except (OSError, subprocess.CalledProcessError) as error:
                 print(f"tools/dev: skipping dependency cache: {error}", file=sys.stderr)
+        return
+    if len(sys.argv) == 4 and sys.argv[1] == "--note":
+        root = Path(sys.argv[2])
+        try:
+            cargo_cache.note(root, cargo_cache.flavour(root), sys.argv[3] == "first")
+        except OSError as error:
+            print(f"tools/dev: debug setting not recorded: {error}", file=sys.stderr)
         return
     if len(sys.argv) < 3:
         sys.exit("usage: cargo-slots.py DIRECTORY COMMAND [ARG ...] | --self-test")

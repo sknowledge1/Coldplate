@@ -125,7 +125,8 @@ for limits, timing and smaller builds.
 
 After a trusted debug build, `tools/dev --save-deps` shares registry
 dependencies by reflink. New worktrees need shared slots and matching
-lockfile and toolchain. Set `COLDPLATE_CARGO_SEED=0` to skip reuse.
+lockfile, toolchain and debug setting. Set `COLDPLATE_CARGO_SEED=0` to
+skip reuse.
 
 ```sh
 tools/check-changed.py --full

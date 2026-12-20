@@ -21,8 +21,11 @@ separately (GNU time). Use --save-deps after a trusted debug build on a
 reflink filesystem. Fresh worktrees reuse those dependencies automatically.
 Set COLDPLATE_CARGO_SEED=0 to skip. COLDPLATE_CARGO_LEAN=1 omits debug
 info in development builds and tests. It leaves release builds alone.
-On a roadmap/ branch, Cargo builds without incremental compilation.
-Set CARGO_INCREMENTAL=1 to keep it there.
+On a roadmap/ branch, Cargo builds without incremental compilation and
+keeps line tables as the only debug info. Set CARGO_INCREMENTAL=1 or
+CARGO_PROFILE_DEV_DEBUG=2 to switch either back. Dependencies are saved
+and reused per debug setting. A checkout built with more than one
+setting cannot save them.
 
   COLDPLATE_CARGO_LEAN=1 tools/dev cargo test --workspace --exclude coldplate-ui
   tools/dev cargo test --workspace --exclude coldplate-ui
@@ -67,6 +70,21 @@ needs_cargo_slot() {
     return 1
 }
 
+cargo_command() {
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            cargo)
+                shift
+                if [[ ${1:-} == +* ]]; then shift; fi
+                echo "${1:-}"
+                return
+                ;;
+            env|*=*|timeout|--*|[0-9]*) shift ;;
+            *) return ;;
+        esac
+    done
+}
+
 take_cargo_slot=()
 if [[ "$1" == --save-deps ]] || needs_cargo_slot "$@"; then
     locks=${COLDPLATE_CARGO_LOCKS:-}
@@ -86,16 +104,31 @@ if [[ "$1" == --save-deps ]] || needs_cargo_slot "$@"; then
     if [[ ${COLDPLATE_CARGO_LEAN:-0} == 1 ]]; then
         export CARGO_PROFILE_DEV_DEBUG=${CARGO_PROFILE_DEV_DEBUG:-0}
     fi
-    if [[ -z ${CARGO_INCREMENTAL:-} ]] && branch=$(git -C "$root" symbolic-ref --quiet --short HEAD 2>/dev/null) &&
-       [[ $branch == roadmap/* ]]; then
-        export CARGO_INCREMENTAL=0
+    if branch=$(git -C "$root" symbolic-ref --quiet --short HEAD 2>/dev/null) && [[ $branch == roadmap/* ]]; then
+        export CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-0}
+        export CARGO_PROFILE_DEV_DEBUG=${CARGO_PROFILE_DEV_DEBUG:-line-tables-only}
+    fi
+    build=${CARGO_BUILD_BUILD_DIR:-}
+    if [[ -z "$build" && " $* " != *" --target-dir"* ]]; then
+        build=${CARGO_TARGET_DIR:-${CARGO_BUILD_TARGET_DIR:-target}}
+    fi
+    if [[ -n "$build" && "$build" != /* ]]; then build=$root/$build; fi
+    command=$(cargo_command "$@")
+    first=later
+    if [[ $command =~ ^(build|test|clippy|check|run)$ && " $* " != *" --release "* &&
+          " $* " != *" --profile"* ]]; then
+        first=first
+    fi
+    if [[ -n "$locks" && ! -e "$root/target" && ( -f "$cache/lock" || -n ${CARGO_PROFILE_DEV_DEBUG:-} ) &&
+          ${COLDPLATE_CARGO_SEED:-1} == 1 && -z ${CARGO_TARGET_DIR:-} &&
+          "$1" == cargo && ${2:-} =~ ^(build|test|clippy|check|run)$ && " $* " != *" --release "* &&
+          " $* " != *" --target-dir"* && " $* " != *" --profile"* ]]; then
+        "${slots[@]}" --seed "$root" "$cache"
+    elif [[ "${build%/}" == "$root/target" && $command != metadata && " $* " != *" --release "* &&
+            ( -n ${CARGO_PROFILE_DEV_DEBUG:-} || -e "$root/target/debug/.coldplate-debug" ) ]]; then
+        "${slots[@]}" --note "$root" "$first" || true
     fi
     if [[ -n "$locks" ]]; then
-        if [[ ! -e "$root/target" && -f "$cache/lock" && ${COLDPLATE_CARGO_SEED:-1} == 1 && -z ${CARGO_TARGET_DIR:-} &&
-              "$1" == cargo && ${2:-} =~ ^(build|test|clippy|check|run)$ && " $* " != *" --release "* &&
-              " $* " != *" --target-dir"* && " $* " != *" --profile"* ]]; then
-            "${slots[@]}" --seed "$root" "$cache"
-        fi
         take_cargo_slot=("${slots[@]}" "$locks")
     fi
 fi
