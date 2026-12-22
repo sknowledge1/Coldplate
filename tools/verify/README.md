@@ -125,3 +125,48 @@ Use `peer` for the second simulated device.
 QUADRO also supports separate `["faults"]` and `["patterns"]` runs.
 The runner checks both original reports and prints the result path.
 Use `--fresh` to repeat a matching scenario.
+
+## Drive one window
+
+Run from a linked checkout with the local isolated desktop harness.
+The driver uses a private display, home and bus. It has no access to USB.
+It prints a fresh private results folder. Keep the pictures and logs there.
+
+```sh
+tools/dev cargo build --locked --offline -p coldplate-ui -p coldplate-engine
+python3 -B tools/verify/demo.py --curve --theme dark --language de
+python3 -B tools/verify/demo.py --round-trip
+```
+
+The curve walk selects Sensor 2 on OCTO fan 8, cancels the picker, checks
+the selection, chooses Water Temperature and reopens it. Each decision
+has a picture and a list of controls under `window/`. Try both themes and
+both languages. A demo run cannot approve a picture or prove a device write.
+
+The round trip opens the real service on two simulated farbwerk 360s.
+It changes the second controller's brightness, restarts, restores the
+previous value and restarts again. Read the three sets of pictures under
+`save/`, `undo/` and `verify/`. The service trace in `sim/timeline.jsonl`
+shows which controller received each write. Both reports must match the
+original bytes at the end. This tests service recovery in simulation.
+Actual LED output and persistence across power loss need hardware.
+
+For interactive use, run `python3 -B tools/verify/demo.py --page fans --fan 8`
+and enter one line at a time. Use `--service` alone to explore the simulated
+lighting controllers. Input ends on `quit`, end of file or a ten-minute timeout.
+
+```text
+list Curve
+click radio button|Curve controller
+wait combo box|Controller source
+click combo box|Controller source
+shot choices
+key Escape
+quit
+```
+
+Labels must match exactly. Add the role before `|` to disambiguate.
+A failed lookup leaves the last controls and a recording in the run folder.
+For live edits, build with `COLDPLATE_CARGO_LIVE=1 tools/dev cargo build -p coldplate-ui`
+and add `--live` to the interactive demo. Live sessions produce no completion
+record. Use the normal build for verification.
