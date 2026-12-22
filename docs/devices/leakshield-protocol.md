@@ -13,12 +13,14 @@ USB `0c70:f014`. All hardware evidence **reported**, untested by Coldplate.
 
 Of two HID interfaces, Coldplate and the kernel use protocol 0.
 The other acts as a keyboard. Feed uses USB bulk OUT endpoint 2.
-Its interface is unknown. Coldplate sends nothing without that endpoint
-in the descriptors.
+[One unit](https://github.com/sknowledge1/Coldplate/issues/68#issuecomment-7933367564) reported bulk IN and OUT
+on interface 0. The collector recorded no endpoint numbers.
+Coldplate sends nothing without bulk OUT endpoint 2 in the descriptors.
 
 ## Status report `0x01`
 
 Interrupt IN, 820 bytes per lnleakshield (kernel minimum 315).
+The same unit advertised 837 bytes on interface 1. Its firmware remains open.
 Offsets include ID at zero. Words are two bytes, big-endian.
 
 | Offset | Field | Linux |

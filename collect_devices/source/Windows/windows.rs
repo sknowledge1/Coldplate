@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use coldplate_proto::devices::USB_VENDOR_ID;
+use coldplate_proto::{aquaero, devices::USB_VENDOR_ID};
 use hidapi::{HidApi, HidDevice};
 
 use crate::{
@@ -43,8 +43,14 @@ pub(super) fn discover() -> Vec<Target> {
             && len < data.len()
         {
             interface = Interface::describe(number, &data[..len]);
-            if interface.status_size(pid).is_some() {
-                *reader = Some(Windows(h));
+            if let Some(status) = interface.status_size(pid) {
+                let padded_status = (pid == aquaero::USB_PRODUCT_ID
+                    && interface.descriptor.get("input_0c") == Some(&1038))
+                .then_some(status);
+                *reader = Some(Windows {
+                    hid: h,
+                    padded_status,
+                });
             }
         }
         device.interfaces.push(interface);
@@ -62,19 +68,29 @@ pub(super) fn discover() -> Vec<Target> {
         .collect()
 }
 
-struct Windows(HidDevice);
+struct Windows {
+    hid: HidDevice,
+    padded_status: Option<usize>,
+}
 
 impl Reader for Windows {
     fn input(&mut self) -> Result<Option<Vec<u8>>, ()> {
         let mut data = vec![0u8; 4096];
-        let size = self.0.read_timeout(&mut data, 150).map_err(|_| ())?;
+        let size = self.hid.read_timeout(&mut data, 150).map_err(|_| ())?;
         data.truncate(size);
+        if let Some(status) = self.padded_status
+            && size == 1038
+            && data[0] == 1
+            && data[status..].iter().all(|&byte| byte == 0)
+        {
+            data.truncate(status);
+        }
         Ok((size > 0).then_some(data))
     }
     fn feature(&self, id: u8, len: usize) -> Result<Vec<u8>, ()> {
         let mut data = vec![0u8; len];
         data[0] = id;
-        let size = self.0.get_feature_report(&mut data).map_err(|_| ())?;
+        let size = self.hid.get_feature_report(&mut data).map_err(|_| ())?;
         if size > len {
             return Err(());
         }

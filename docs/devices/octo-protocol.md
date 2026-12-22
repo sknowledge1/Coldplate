@@ -56,6 +56,9 @@ CRC in those last two bytes, high byte first.
 ## Status report `0x01`
 
 Interrupt IN, 327 bytes. Mean interval 1.010 s over 300 reports.
+[A Linux report on 1020](https://github.com/sknowledge1/Coldplate/issues/68#issuecomment-7952510434)
+confirms the length. The owner also reports correct custom sensors and curves.
+Collector 0.5.1 stopped at the firmware check, before reading settings.
 Coldplate requires ID `0x01` and at least 327 bytes. The service
 requires firmware ≥1000. The serial must match USB. Both serial and
 firmware must match the bulk reply. A conflicting running status closes

@@ -1,7 +1,7 @@
 # high flow NEXT USB protocol
 
 Meter `0c70:f012`, no fans or selectable profiles.
-All hardware evidence **reported**, untested by Coldplate.
+Hardware readings are **reported**. Coldplate has no hardware write test.
 Unless named otherwise, facts come from [aqdctl](https://github.com/detrophy/aqdctl) `7283d18`,
 one meter on firmware 1017. aqdctl read the device and checked writes
 against recordings and reports. It never wrote to the meter.
@@ -39,6 +39,10 @@ against the USB serial number and running firmware.
 Without `--serial`, a single meter can be read even if it lacks a USB serial number.
 
 Coldplate accepts ≥117 bytes through alarms. Missing readings use `0x7FFF`.
+Two Linux reports on firmware 1017 show [33 l/h](https://github.com/sknowledge1/Coldplate/issues/68#issuecomment-7933367564)
+and [179 l/h](https://github.com/sknowledge1/Coldplate/issues/68#issuecomment-7952510434).
+Flow and internal temperature matched Linux in all 24 samples.
+Both meters lacked an external reading. Both flow words agreed.
 aqdctl compared eleven consecutive reports with the kernel’s
 `aquacomputer_d5next` driver. Temperatures use signed 0.01 °C,
 flow 0.1 l/h and conductivity 0.1 µS/cm throughout.
