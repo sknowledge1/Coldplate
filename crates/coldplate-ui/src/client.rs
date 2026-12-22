@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use coldplate_ipc::{Event, MOST_EVENT_LINE, Request, read_message, write_message};
+use coldplate_ipc::{Event, MOST_EVENT_LINE, Request, read_message, service_start, write_message};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Incoming {
@@ -63,6 +63,7 @@ impl Backend for Client {
 
 const RETRY_INTERVAL: Duration = Duration::from_millis(700);
 const START_PATIENCE: Duration = Duration::from_secs(15);
+const SETTLED: Duration = Duration::from_secs(60);
 
 pub fn start(deliver: Deliver) -> Client {
     connect(deliver, None)
@@ -131,7 +132,9 @@ fn run(
                     }
                 }
                 socket += 1;
+                let served = Instant::now();
                 serve(stream, socket, queue, deliver, wish);
+                launched &= served.elapsed() < SETTLED;
                 deliver(Incoming::Disconnected);
             }
             Err(_) if serial.is_some() => {
@@ -151,12 +154,24 @@ fn run(
                     launched,
                 );
                 if let Some(safe_mode) = start {
-                    launched = true;
-                    helper = launch_service(safe_mode);
-                    awaited = Some(Instant::now() + START_PATIENCE);
+                    let launch = launch_service(safe_mode);
+                    launched = !matches!(launch, Launch::Stopping);
+                    if launched {
+                        awaited = Some(Instant::now() + START_PATIENCE);
+                    } else {
+                        awaited.get_or_insert_with(|| Instant::now() + START_PATIENCE);
+                        if safe_mode {
+                            swap(wish, Wish::Running, Wish::Start { safe_mode });
+                        }
+                    }
+                    if let Launch::Helper(child) = launch {
+                        helper = Some(child);
+                    }
                 }
                 if awaited.is_some_and(|until| Instant::now() >= until) {
                     awaited = None;
+                    launched = true;
+                    swap(wish, Wish::Start { safe_mode: true }, Wish::Running);
                     deliver(Incoming::NotStarted);
                 }
                 if let Some(child) = &mut helper
@@ -200,6 +215,13 @@ fn to_start(wish: &mut Wish, launched: bool) -> Option<bool> {
         }
         Wish::Running if !launched => Some(false),
         Wish::Running | Wish::Stopped => None,
+    }
+}
+
+fn swap(wish: &Mutex<Wish>, from: Wish, to: Wish) {
+    let mut wish = wish.lock().unwrap_or_else(PoisonError::into_inner);
+    if *wish == from {
+        *wish = to;
     }
 }
 
@@ -258,18 +280,25 @@ fn serve(
     let _ = reader.join();
 }
 
-pub fn launch_service(safe_mode: bool) -> Option<Child> {
+pub enum Launch {
+    Helper(Child),
+    Done,
+    Stopping,
+}
+
+pub fn launch_service(safe_mode: bool) -> Launch {
+    match service_start::by_systemd(safe_mode) {
+        service_start::Start::Asked | service_start::Start::Running => return Launch::Done,
+        service_start::Start::Stopping => return Launch::Stopping,
+        service_start::Start::Unavailable => {}
+    }
     let sandboxed = std::env::var_os("FLATPAK_ID").is_some();
     let mut command = if sandboxed {
         let mut command = Command::new("flatpak-spawn");
         command.args(["coldplated", "run"]);
         command
     } else {
-        let beside = std::env::current_exe()
-            .ok()
-            .and_then(|exe| Some(exe.parent()?.join("coldplated")))
-            .filter(|path| path.exists());
-        let mut command = Command::new(beside.unwrap_or_else(|| "coldplated".into()));
+        let mut command = Command::new(service_start::beside());
         command.arg("run");
         command
     };
@@ -282,16 +311,16 @@ pub fn launch_service(safe_mode: bool) -> Option<Child> {
         .stderr(Stdio::null())
         .process_group(0);
     match command.spawn() {
-        Ok(child) if sandboxed => Some(child),
+        Ok(child) if sandboxed => Launch::Helper(child),
         Ok(mut child) => {
             thread::spawn(move || {
                 let _ = child.wait();
             });
-            None
+            Launch::Done
         }
         Err(error) => {
             eprintln!("coldplate: cannot start the Coldplate service: {error}");
-            None
+            Launch::Done
         }
     }
 }

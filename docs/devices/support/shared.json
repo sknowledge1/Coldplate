@@ -33,6 +33,10 @@
       "result": "In simulation the service waited 10 s at startup for a missing rule value. Keeping the active profile worked. Virtual sensors held the last reading before a fallback or gap. A missing input reappeared by name in the open rule and block editors"
     },
     {
+      "part": "Service restart",
+      "result": "In a container with its own systemd user manager and no device, a killed native service was back after 7 s, once started by the login command and once by the window. A stopped one restarted after 94 s. The fifth crash in a row left it off until the next start. Quit left it off, also with the window open. The window and a program in the service's unit kept running. Without systemd the window started it directly. The AppImage, a login, a logout and a real desktop still need a check."
+    },
+    {
       "part": "Global profiles",
       "result": "In simulation the window and CLI showed the first choice pending, no active profile after removal and a device profile waiting for an OCTO. The waiting load ran once on reconnect. A newer choice replaced a waiting one. Older clients and services still worked without the new notices."
     },

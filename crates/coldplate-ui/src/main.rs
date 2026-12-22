@@ -717,16 +717,21 @@ pub fn start_again() -> std::io::Error {
     }
 }
 
-fn run_service() -> std::io::Error {
+fn run_service() {
+    use std::io::IsTerminal as _;
     use std::os::unix::process::CommandExt as _;
 
-    let beside = std::env::current_exe()
-        .ok()
-        .and_then(|exe| Some(exe.parent()?.join("coldplated")))
-        .filter(|path| path.exists());
-    std::process::Command::new(beside.unwrap_or_else(|| "coldplated".into()))
+    if !std::io::stdin().is_terminal()
+        && coldplate_ipc::service_start::by_systemd(false)
+            != coldplate_ipc::service_start::Start::Unavailable
+    {
+        return;
+    }
+    let error = std::process::Command::new(coldplate_ipc::service_start::beside())
         .arg("run")
-        .exec()
+        .exec();
+    eprintln!("coldplate: cannot start the service: {error}");
+    std::process::exit(1);
 }
 
 fn parse_instance(serial: &str) -> Result<String, String> {
@@ -784,20 +789,20 @@ fn main() -> Result<(), slint::PlatformError> {
             controller::login_choices()
         };
         if service && !window {
-            eprintln!("coldplate: cannot start the service: {}", run_service());
-            std::process::exit(1);
+            run_service();
+            return Ok(());
         }
         if !window {
             return Ok(());
         }
-        if let Some(mut helper) = client::launch_service(false) {
+        if let client::Launch::Helper(mut helper) = client::launch_service(false) {
             std::thread::spawn(move || helper.wait());
         }
         std::thread::sleep(Duration::from_secs(delay.into()));
     }
     if cli.service {
-        eprintln!("coldplate: cannot start the service: {}", run_service());
-        std::process::exit(1);
+        run_service();
+        return Ok(());
     }
     let errand = match (cli.switch_profile, cli.hotkey.clone()) {
         (Some(profile), _) => Some(coldplate_ipc::Request::SwitchGlobalProfile {
