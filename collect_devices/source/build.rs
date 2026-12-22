@@ -25,6 +25,7 @@ fn main() -> std::io::Result<()> {
     }
 
     let mut config = slint_build::CompilerConfiguration::new()
+        .with_edition((1, 18))
         .with_default_translation_context(slint_build::DefaultTranslationContext::None)
         .with_style("fluent".into());
     if translated {

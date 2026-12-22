@@ -28,6 +28,7 @@ fn main() {
         return;
     }
     let config = slint_build::CompilerConfiguration::new()
+        .with_edition((1, 18))
         .with_bundled_translations(LANG)
         .with_default_translation_context(slint_build::DefaultTranslationContext::None);
     slint_build::compile_with_config("../coldplate-ui/ui/app.slint", config)

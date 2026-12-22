@@ -7,7 +7,7 @@ with its own copyright lines above it. This file is written by
 
 ## Crates by licence
 
-- MIT License (MIT): 387
+- MIT License (MIT): 388
 - Unicode License v3 (Unicode-3.0): 26
 - Apache License 2.0 (Apache-2.0): 20
 - GNU General Public License v3.0 only (GPL-3.0-only): 12
@@ -16,7 +16,6 @@ with its own copyright lines above it. This file is written by
 - ISC License (ISC): 6
 - zlib License (Zlib): 3
 - BSD 2-Clause "Simplified" License (BSD-2-Clause): 1
-- Creative Commons Zero v1.0 Universal (CC0-1.0): 1
 - Community Data License Agreement Permissive 2.0 (CDLA-Permissive-2.0): 1
 - The Unlicense (Unlicense): 1
 
@@ -27,7 +26,7 @@ Used by, under each copyright line:
 - No copyright line given
   - ab_glyph 0.2.32, https://github.com/alexheretic/ab-glyph
   - ab_glyph_rasterizer 0.1.10, https://github.com/alexheretic/ab-glyph
-  - accesskit_winit 0.33.2, https://github.com/AccessKit/accesskit
+  - accesskit_winit 0.34.3, https://github.com/AccessKit/accesskit
   - codespan-reporting 0.13.1, https://github.com/brendanzab/codespan
   - dpi 0.1.2, https://github.com/rust-windowing/winit
   - dunce 1.0.5, https://gitlab.com/kornelski/dunce
@@ -688,136 +687,6 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## Creative Commons Zero v1.0 Universal
-
-Used by:
-
-- hexf-parse 0.2.1, https://github.com/lifthrasiir/hexf
-
-```text
-Creative Commons Legal Code
-
-CC0 1.0 Universal
-
-    CREATIVE COMMONS CORPORATION IS NOT A LAW FIRM AND DOES NOT PROVIDE
-    LEGAL SERVICES. DISTRIBUTION OF THIS DOCUMENT DOES NOT CREATE AN
-    ATTORNEY-CLIENT RELATIONSHIP. CREATIVE COMMONS PROVIDES THIS
-    INFORMATION ON AN "AS-IS" BASIS. CREATIVE COMMONS MAKES NO WARRANTIES
-    REGARDING THE USE OF THIS DOCUMENT OR THE INFORMATION OR WORKS
-    PROVIDED HEREUNDER, AND DISCLAIMS LIABILITY FOR DAMAGES RESULTING FROM
-    THE USE OF THIS DOCUMENT OR THE INFORMATION OR WORKS PROVIDED
-    HEREUNDER.
-
-Statement of Purpose
-
-The laws of most jurisdictions throughout the world automatically confer
-exclusive Copyright and Related Rights (defined below) upon the creator
-and subsequent owner(s) (each and all, an "owner") of an original work of
-authorship and/or a database (each, a "Work").
-
-Certain owners wish to permanently relinquish those rights to a Work for
-the purpose of contributing to a commons of creative, cultural and
-scientific works ("Commons") that the public can reliably and without fear
-of later claims of infringement build upon, modify, incorporate in other
-works, reuse and redistribute as freely as possible in any form whatsoever
-and for any purposes, including without limitation commercial purposes.
-These owners may contribute to the Commons to promote the ideal of a free
-culture and the further production of creative, cultural and scientific
-works, or to gain reputation or greater distribution for their Work in
-part through the use and efforts of others.
-
-For these and/or other purposes and motivations, and without any
-expectation of additional consideration or compensation, the person
-associating CC0 with a Work (the "Affirmer"), to the extent that he or she
-is an owner of Copyright and Related Rights in the Work, voluntarily
-elects to apply CC0 to the Work and publicly distribute the Work under its
-terms, with knowledge of his or her Copyright and Related Rights in the
-Work and the meaning and intended legal effect of CC0 on those rights.
-
-1. Copyright and Related Rights. A Work made available under CC0 may be
-protected by copyright and related or neighboring rights ("Copyright and
-Related Rights"). Copyright and Related Rights include, but are not
-limited to, the following:
-
-  i. the right to reproduce, adapt, distribute, perform, display,
-     communicate, and translate a Work;
- ii. moral rights retained by the original author(s) and/or performer(s);
-iii. publicity and privacy rights pertaining to a person's image or
-     likeness depicted in a Work;
- iv. rights protecting against unfair competition in regards to a Work,
-     subject to the limitations in paragraph 4(a), below;
-  v. rights protecting the extraction, dissemination, use and reuse of data
-     in a Work;
- vi. database rights (such as those arising under Directive 96/9/EC of the
-     European Parliament and of the Council of 11 March 1996 on the legal
-     protection of databases, and under any national implementation
-     thereof, including any amended or successor version of such
-     directive); and
-vii. other similar, equivalent or corresponding rights throughout the
-     world based on applicable law or treaty, and any national
-     implementations thereof.
-
-2. Waiver. To the greatest extent permitted by, but not in contravention
-of, applicable law, Affirmer hereby overtly, fully, permanently,
-irrevocably and unconditionally waives, abandons, and surrenders all of
-Affirmer's Copyright and Related Rights and associated claims and causes
-of action, whether now known or unknown (including existing as well as
-future claims and causes of action), in the Work (i) in all territories
-worldwide, (ii) for the maximum duration provided by applicable law or
-treaty (including future time extensions), (iii) in any current or future
-medium and for any number of copies, and (iv) for any purpose whatsoever,
-including without limitation commercial, advertising or promotional
-purposes (the "Waiver"). Affirmer makes the Waiver for the benefit of each
-member of the public at large and to the detriment of Affirmer's heirs and
-successors, fully intending that such Waiver shall not be subject to
-revocation, rescission, cancellation, termination, or any other legal or
-equitable action to disrupt the quiet enjoyment of the Work by the public
-as contemplated by Affirmer's express Statement of Purpose.
-
-3. Public License Fallback. Should any part of the Waiver for any reason
-be judged legally invalid or ineffective under applicable law, then the
-Waiver shall be preserved to the maximum extent permitted taking into
-account Affirmer's express Statement of Purpose. In addition, to the
-extent the Waiver is so judged Affirmer hereby grants to each affected
-person a royalty-free, non transferable, non sublicensable, non exclusive,
-irrevocable and unconditional license to exercise Affirmer's Copyright and
-Related Rights in the Work (i) in all territories worldwide, (ii) for the
-maximum duration provided by applicable law or treaty (including future
-time extensions), (iii) in any current or future medium and for any number
-of copies, and (iv) for any purpose whatsoever, including without
-limitation commercial, advertising or promotional purposes (the
-"License"). The License shall be deemed effective as of the date CC0 was
-applied by Affirmer to the Work. Should any part of the License for any
-reason be judged legally invalid or ineffective under applicable law, such
-partial invalidity or ineffectiveness shall not invalidate the remainder
-of the License, and in such case Affirmer hereby affirms that he or she
-will not (i) exercise any of his or her remaining Copyright and Related
-Rights in the Work or (ii) assert any associated claims and causes of
-action with respect to the Work, in either case contrary to Affirmer's
-express Statement of Purpose.
-
-4. Limitations and Disclaimers.
-
- a. No trademark or patent rights held by Affirmer are waived, abandoned,
-    surrendered, licensed or otherwise affected by this document.
- b. Affirmer offers the Work as-is and makes no representations or
-    warranties of any kind concerning the Work, express, implied,
-    statutory or otherwise, including without limitation warranties of
-    title, merchantability, fitness for a particular purpose, non
-    infringement, or the absence of latent or other defects, accuracy, or
-    the present or absence of errors, whether or not discoverable, all to
-    the greatest extent permissible under applicable law.
- c. Affirmer disclaims responsibility for clearing rights of other persons
-    that may apply to the Work or any use thereof, including without
-    limitation any person's Copyright and Related Rights in the Work.
-    Further, Affirmer disclaims responsibility for obtaining any necessary
-    consents, permissions or other rights required for any use of the
-    Work.
- d. Affirmer understands and acknowledges that Creative Commons is not a
-    party to this document and has no duty or obligation with respect to
-    this CC0 or use of the Work.
-```
-
 ## Community Data License Agreement Permissive 2.0
 
 Used by:
@@ -892,18 +761,18 @@ insights.
 
 Used by:
 
-- i-slint-backend-selector 1.18.1, https://github.com/slint-ui/slint
-- i-slint-backend-winit 1.18.1, https://github.com/slint-ui/slint
-- i-slint-common 1.18.1, https://github.com/slint-ui/slint
-- i-slint-compiler 1.18.1, https://github.com/slint-ui/slint
-- i-slint-core 1.18.1, https://github.com/slint-ui/slint
-- i-slint-core-macros 1.18.1, https://github.com/slint-ui/slint
-- i-slint-renderer-anyrender 1.18.1, https://github.com/slint-ui/slint
-- i-slint-renderer-femtovg 1.18.1, https://github.com/slint-ui/slint
-- i-slint-renderer-software 1.18.1, https://github.com/slint-ui/slint
-- slint 1.18.1, https://github.com/slint-ui/slint
-- slint-build 1.18.1, https://github.com/slint-ui/slint
-- slint-macros 1.18.1, https://github.com/slint-ui/slint
+- i-slint-backend-selector 1.19.1, https://github.com/slint-ui/slint
+- i-slint-backend-winit 1.19.1, https://github.com/slint-ui/slint
+- i-slint-common 1.19.1, https://github.com/slint-ui/slint
+- i-slint-compiler 1.19.1, https://github.com/slint-ui/slint
+- i-slint-core 1.19.1, https://github.com/slint-ui/slint
+- i-slint-core-macros 1.19.1, https://github.com/slint-ui/slint
+- i-slint-renderer-anyrender 1.19.1, https://github.com/slint-ui/slint
+- i-slint-renderer-femtovg 1.19.1, https://github.com/slint-ui/slint
+- i-slint-renderer-software 1.19.1, https://github.com/slint-ui/slint
+- slint 1.19.1, https://github.com/slint-ui/slint
+- slint-build 1.19.1, https://github.com/slint-ui/slint
+- slint-macros 1.19.1, https://github.com/slint-ui/slint
 
 ```text
 GNU GENERAL PUBLIC LICENSE
@@ -1440,14 +1309,14 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 Used by, under each copyright line:
 
 - No copyright line given
-  - accesskit 0.24.1, https://github.com/AccessKit/accesskit
-  - accesskit_atspi_common 0.19.1, https://github.com/AccessKit/accesskit
-  - accesskit_consumer 0.38.0, https://github.com/AccessKit/accesskit
-  - accesskit_unix 0.22.1, https://github.com/AccessKit/accesskit
+  - accesskit 0.25.2, https://github.com/AccessKit/accesskit
+  - accesskit_atspi_common 0.21.2, https://github.com/AccessKit/accesskit
+  - accesskit_consumer 0.39.3, https://github.com/AccessKit/accesskit
+  - accesskit_unix 0.24.2, https://github.com/AccessKit/accesskit
   - adler2 2.0.1, https://github.com/oyvindln/adler2
   - allocator-api2 0.2.21, https://github.com/zakarumych/allocator-api2
-  - anyrender 0.13.0, https://github.com/dioxuslabs/anyrender
-  - anyrender_vello 0.14.0, https://github.com/dioxuslabs/anyrender
+  - anyrender 0.14.0, https://github.com/dioxuslabs/anyrender
+  - anyrender_vello 0.15.0, https://github.com/dioxuslabs/anyrender
   - async-channel 2.5.0, https://github.com/smol-rs/async-channel
   - async-executor 1.14.1, https://github.com/smol-rs/async-executor
   - async-io 2.6.0, https://github.com/smol-rs/async-io
@@ -1477,8 +1346,6 @@ Used by, under each copyright line:
   - futures-lite 2.6.1, https://github.com/smol-rs/futures-lite
   - glow 0.17.0, https://github.com/grovesNL/glow
   - glow 0.18.0, https://github.com/grovesNL/glow
-  - gpu-descriptor 0.3.2, https://github.com/zakarumych/gpu-descriptor
-  - gpu-descriptor-types 0.2.0, https://github.com/zakarumych/gpu-descriptor
   - half 2.7.1, https://github.com/VoidStarKat/half-rs
   - image 0.25.10, https://github.com/image-rs/image
   - image-webp 0.2.4, https://github.com/image-rs/image-webp
@@ -1498,7 +1365,7 @@ Used by, under each copyright line:
   - num_enum_derive 0.7.6, https://github.com/illicitonion/num_enum
   - once_cell 1.21.4, https://github.com/matklad/once_cell
   - ordered-stream 0.2.0, https://github.com/danieldg/ordered-stream
-  - os_pipe 1.2.3, https://github.com/oconnor663/os_pipe.rs
+  - os_pipe 1.2.4, https://github.com/oconnor663/os_pipe.rs
   - parking 2.2.1, https://github.com/smol-rs/parking
   - pastey 0.2.3, https://github.com/as1100k/pastey
   - pin-project 1.1.13, https://github.com/taiki-e/pin-project
@@ -1532,7 +1399,7 @@ Used by, under each copyright line:
   - svg_fmt 0.4.5, https://github.com/nical/rust_debug
   - syn 2.0.119, https://github.com/dtolnay/syn
   - syn 3.0.10, https://github.com/dtolnay/syn
-  - taffy 0.10.1, https://github.com/DioxusLabs/taffy
+  - taffy 0.15.1, https://github.com/DioxusLabs/taffy
   - text-size 1.1.1, https://github.com/rust-analyzer/text-size
   - thiserror 1.0.69, https://github.com/dtolnay/thiserror
   - thiserror 2.0.21, https://github.com/dtolnay/thiserror
@@ -1541,9 +1408,9 @@ Used by, under each copyright line:
   - tinyvec 1.13.3, https://github.com/Lokathor/tinyvec
   - unicode-ident 1.0.27, https://github.com/dtolnay/unicode-ident
   - utf8-zero 0.8.1, https://github.com/algesten/utf8-zero
-  - vtable 0.5.0, https://github.com/slint-ui/slint
-  - vtable-macro 0.5.0, https://github.com/slint-ui/slint
-  - wgpu_context 0.9.0, https://github.com/dioxuslabs/anyrender
+  - vtable 0.5.1, https://github.com/slint-ui/slint
+  - vtable-macro 0.5.1, https://github.com/slint-ui/slint
+  - wgpu_context 0.10.0, https://github.com/dioxuslabs/anyrender
   - winnow 1.0.5, https://github.com/winnow-rs/winnow
   - x11-dl 2.21.0, https://github.com/AltF02/x11-rs.git
   - zbus-lockstep 0.5.2, https://github.com/luukvanderduim/zbus-lockstep
@@ -1591,7 +1458,7 @@ Used by, under each copyright line:
 - Copyright (c) 2025 Alice Maz, Marshall Pierce
   - base64 0.23.1, https://github.com/marshallpierce/rust-base64
 - Copyright (c) 2026 The Rust Project Developers
-  - bit-set 0.9.1, https://github.com/contain-rs/bit-set
+  - bit-set 0.10.0, https://github.com/contain-rs/bit-set
 - Copyright (c) 2023 The Rust Project Developers
   - bit-vec 0.9.1, https://github.com/contain-rs/bit-vec
 - Copyright (c) 2014 The Rust Project Developers
@@ -1676,7 +1543,7 @@ Used by, under each copyright line:
   - peniko 0.6.1, https://github.com/linebender/peniko
   - polycool 0.4.0, https://github.com/linebender/kurbo
 - Copyright 2021 Developers of the femtovg project
-  - femtovg 0.27.0, https://github.com/femtovg/femtovg
+  - femtovg 0.28.0, https://github.com/femtovg/femtovg
 - Copyright (c) 2016-2021 Diggory Blake, and other contributors.
   - field-offset 0.3.6, https://github.com/Diggsey/rust-field-offset
 - Copyright 2026 the filtra Authors
@@ -1699,7 +1566,7 @@ Used by, under each copyright line:
 - Copyright (c) 2020 Yevhenii Reizner
   - fontdb 0.24.0, https://github.com/RazrFalcon/fontdb
 - Copyright 2024 the Parley Authors
-  - fontique 0.11.1, https://github.com/linebender/parley
+  - fontique 0.12.0, https://github.com/linebender/parley
 - Copyright (c) 2013-2016 The rust-url developers
   - form_urlencoded 1.2.3, https://github.com/servo/rust-url
 - Copyright (c) 2016 Alex Crichton; Copyright (c) 2017 The Tokio Authors
@@ -1773,13 +1640,14 @@ Used by, under each copyright line:
   - miniz_oxide 0.8.9, https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide
   - miniz_oxide 0.9.1, https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide
 - Copyright (c) 2025 The gfx-rs developers
-  - naga 29.0.4, https://github.com/gfx-rs/wgpu
-  - wgpu 29.0.4, https://github.com/gfx-rs/wgpu
-  - wgpu-core 29.0.4, https://github.com/gfx-rs/wgpu
-  - wgpu-core-deps-windows-linux-android 29.0.4, https://github.com/gfx-rs/wgpu
-  - wgpu-hal 29.0.4, https://github.com/gfx-rs/wgpu
-  - wgpu-naga-bridge 29.0.4, https://github.com/gfx-rs/wgpu
-  - wgpu-types 29.0.4, https://github.com/gfx-rs/wgpu
+  - naga 30.0.2, https://github.com/gfx-rs/wgpu
+  - naga-types 30.0.2, https://github.com/gfx-rs/wgpu
+  - wgpu 30.0.2, https://github.com/gfx-rs/wgpu
+  - wgpu-core 30.0.2, https://github.com/gfx-rs/wgpu
+  - wgpu-core-deps-windows-linux-android 30.0.2, https://github.com/gfx-rs/wgpu
+  - wgpu-hal 30.0.2, https://github.com/gfx-rs/wgpu
+  - wgpu-naga-bridge 30.0.2, https://github.com/gfx-rs/wgpu
+  - wgpu-types 30.0.2, https://github.com/gfx-rs/wgpu
 - Copyright (c) 2014, Kang Seonghoon.
   - natord 1.0.9, https://github.com/lifthrasiir/rust-natord
 - Copyright (c) 2014-2019 Geoffroy Couprie
@@ -1788,13 +1656,17 @@ Used by, under each copyright line:
   - ordered-float 5.5.1, https://github.com/reem/rust-ordered-float
 - Copyright 2020 the Parley Authors
   - parlance 0.1.1, https://github.com/linebender/parley
-  - parley 0.11.1, https://github.com/linebender/parley
-  - parley_data 0.11.1, https://github.com/linebender/parley
+  - parley 0.12.0, https://github.com/linebender/parley
+  - parley_data 0.12.0, https://github.com/linebender/parley
+- Copyright 2020 the Parley Authors; Copyright (c) 2026 Christian Hansen <chansen@cpan.org>
+  - parley_emoji 0.12.0, https://github.com/linebender/parley
+- Copyright 2025 the Parley Authors
+  - parley_engine 0.12.0, https://github.com/linebender/parley
 - Copyright (c) 2014-2022 Steven Fackler, Yuki Okushi
-  - phf 0.13.1, https://github.com/rust-phf/rust-phf
-  - phf_generator 0.13.1, https://github.com/rust-phf/rust-phf
-  - phf_macros 0.13.1, https://github.com/rust-phf/rust-phf
-  - phf_shared 0.13.1, https://github.com/rust-phf/rust-phf
+  - phf 0.14.0, https://github.com/rust-phf/rust-phf
+  - phf_generator 0.14.0, https://github.com/rust-phf/rust-phf
+  - phf_macros 0.14.0, https://github.com/rust-phf/rust-phf
+  - phf_shared 0.14.0, https://github.com/rust-phf/rust-phf
 - Copyright (c) 2019 Yevhenii Reizner
   - pico-args 0.5.0, https://github.com/RazrFalcon/pico-args
 - Copyright (c) 2018 The pin-utils authors
@@ -1818,9 +1690,9 @@ Used by, under each copyright line:
 - Copyright (c) 2022 Eyal Kalderon
   - renderdoc-sys 1.1.0, https://github.com/ebkalderon/renderdoc-rs
 - Copyright 2017 the Resvg Authors
-  - resvg 0.48.1, https://github.com/linebender/resvg
+  - resvg 0.49.0, https://github.com/linebender/resvg
   - resvg 0.51.0, https://github.com/linebender/resvg
-  - usvg 0.48.1, https://github.com/linebender/resvg
+  - usvg 0.49.0, https://github.com/linebender/resvg
   - usvg 0.51.0, https://github.com/linebender/resvg
 - Copyright (c) 2020 Bilal Elmoussaoui
   - rfd 0.18.0, https://github.com/PolyMeilex/rfd
@@ -1905,9 +1777,9 @@ Used by, under each copyright line:
 - Copyright (c) 2014 The Rust Project Developers; Copyright (c) 2018 Ashley Mannix, Christopher Armstrong, Dylan DPC, Hunar Roop Kahlon
   - uuid 1.29.2, https://github.com/uuid-rs/uuid
 - Copyright 2020 the Vello Authors
-  - vello 0.10.0, https://github.com/linebender/vello
-  - vello_encoding 0.10.0, https://github.com/linebender/vello
-  - vello_shaders 0.10.0, https://github.com/linebender/vello
+  - vello 0.11.0, https://github.com/linebender/vello
+  - vello_encoding 0.11.0, https://github.com/linebender/vello
+  - vello_shaders 0.11.0, https://github.com/linebender/vello
 - Copyright (c) 2017-2018 Sergio Benitez
   - version_check 0.9.5, https://github.com/SergioBenitez/version_check
 - Copyright (c) 2015 Elinor Berger

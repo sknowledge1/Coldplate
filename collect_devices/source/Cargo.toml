@@ -3,7 +3,7 @@ name = "coldplate-collect"
 description = "Read-only device reports for Coldplate"
 version = "0.5.2"
 edition = "2024"
-rust-version = "1.92"
+rust-version = "1.95"
 license = "GPL-3.0-or-later"
 publish = false
 
@@ -44,10 +44,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 base64 = "0.23"
 roxmltree = "0.21"
-arboard = { version = "3.7", default-features = false, optional = true }
+arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"], optional = true }
 png = { version = "0.18", optional = true }
 rfd = { version = "0.18", optional = true }
-slint = { version = "=1.18.1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "accessibility"], optional = true }
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "accessibility"], optional = true }
 webbrowser = { version = "1.2", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -58,7 +58,7 @@ hidapi = { version = "2.6.7", default-features = false, features = ["windows-nat
 windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
 
 [build-dependencies]
-slint-build = { version = "=1.18.1", optional = true }
+slint-build = { version = "=1.19.1", optional = true }
 
 [profile.release]
 lto = "thin"
