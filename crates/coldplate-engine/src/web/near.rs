@@ -27,8 +27,7 @@ fn listed() -> Vec<Listed> {
             return found;
         }
         let mut at = first;
-        while !at.is_null() {
-            let entry = &*at;
+        while let Some(entry) = at.as_ref() {
             at = entry.ifa_next;
             if entry.ifa_addr.is_null()
                 || entry.ifa_netmask.is_null()
