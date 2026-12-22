@@ -13,7 +13,7 @@ use coldplate_proto::octo::{
 use slint::VecModel;
 
 use super::super::props::{
-    button_row, heading_row, note_row, number_row, picker_row, refusing, sync_props,
+    button_row, heading_row, note_row, number_row, picker_row, refusing, splice_props,
 };
 use super::super::rgbpx::{
     colours_are_random, effect_changes, effect_description, effect_edits, effect_name, effect_rows,
@@ -316,7 +316,7 @@ impl Editor {
                         .filter(|row| row.kind == 4)
                         .map(|row| row.colour),
                 );
-                sync_props(&self.controls, rows);
+                splice_props(&self.controls, rows);
                 setup.fields = self.controls.clone().into();
             }
             lights.push(QuadroLight {

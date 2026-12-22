@@ -112,7 +112,6 @@ export component ColourEditor inherits Rectangle {
     property <float> value;
     property <float> opaque: root.colour.to-hsv().alpha > 0 ? root.colour.to-hsv().alpha : 1;
     property <color> kept: hsv(root.hue, root.saturation, root.value, root.opaque);
-    property <string> waiting;
 
     function take(colour: color) {
         let parts = colour.to-hsv();
@@ -131,22 +130,11 @@ export component ColourEditor inherits Rectangle {
     }
     function send(colour: color) {
         root.edits = Math.mod(root.edits + 1, 1000);
-        if pace.running {
-            root.waiting = Numbers.hex(colour);
-        } else if colour != root.colour {
-            pace.running = true;
+        if colour != root.colour {
             root.edited(Numbers.hex(colour));
         }
     }
-    function send-waiting() {
-        let text = root.waiting;
-        root.waiting = "";
-        if text != "" {
-            root.edited(text);
-        }
-    }
     function choose(index: int, by-key: bool) {
-        root.waiting = "";
         root.edits = Math.mod(root.edits + 1, 1000);
         root.chosen(index, by-key);
     }
@@ -164,21 +152,7 @@ export component ColourEditor inherits Rectangle {
         root.take(root.colour);
     }
     changed colour => {
-        if root.waiting == "" {
-            root.follow(root.colour);
-        }
-    }
-
-    pace := Timer {
-        interval: 200ms;
-        running: false;
-        triggered => {
-            if root.waiting == "" {
-                self.running = false;
-            } else {
-                root.send-waiting();
-            }
-        }
+        root.follow(root.colour);
     }
 
     Share {
@@ -249,8 +223,6 @@ export component ColourEditor inherits Rectangle {
                 if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                     wheel.pressed-at = wheel.absolute-position;
                     wheel.pick();
-                } else if event.kind == PointerEventKind.up {
-                    root.send-waiting();
                 }
             }
             moved => {
