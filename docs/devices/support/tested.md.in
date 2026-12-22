@@ -5,8 +5,8 @@ does, and whether it was tried on real hardware.
 
 | Answer | Feature parity | Tested on real hardware |
 |---|---|---|
-| **Yes** | Coldplate does with the device what the Windows software does. | Everything Coldplate does with it worked on a real device. |
-| **In progress** | Coldplate reads or sets part of it. | Part of it was tried on a real device. |
+| **Yes** | Coldplate does with the device what the Windows software does, on pages that look and work the same. | Everything Coldplate does with it worked on a real device. |
+| **In progress** | Coldplate reads or sets part of it, or its pages still differ. | Part of it was tried on a real device. |
 | **No** | Coldplate shows at most what the Linux kernel reads. | Nothing was tried on a real device yet. |
 
 Parity leaves out what Coldplate skips on purpose. What it skips, and
