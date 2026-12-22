@@ -1,5 +1,6 @@
 use std::ffi::CStr;
 use std::fs;
+use std::mem::MaybeUninit;
 use std::net::{IpAddr, Ipv4Addr};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,15 +20,17 @@ struct Listed {
 
 fn listed() -> Vec<Listed> {
     let mut found = Vec::new();
-    let mut first: *mut libc::ifaddrs = std::ptr::null_mut();
+    let mut first = MaybeUninit::<*mut libc::ifaddrs>::uninit();
     // SAFETY: getifaddrs fills `first` with a list that stays valid until freeifaddrs; each node,
     // name and address is read only while it does, and a sockaddr of family AF_INET is a sockaddr_in.
     unsafe {
-        if libc::getifaddrs(&raw mut first) != 0 {
+        if libc::getifaddrs(first.as_mut_ptr()) != 0 {
             return found;
         }
+        let first = first.assume_init();
         let mut at = first;
-        while let Some(entry) = at.as_ref() {
+        while !at.is_null() {
+            let entry = &*at;
             at = entry.ifa_next;
             if entry.ifa_addr.is_null()
                 || entry.ifa_netmask.is_null()
