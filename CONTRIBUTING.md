@@ -229,9 +229,20 @@ started by hand from the Actions tab.
 
 ## Looks, words and keys
 
-Coldplate follows the [KDE Human Interface
-Guidelines](https://develop.kde.org/hig/); where KDE and GNOME disagree,
-KDE wins.
+A user should consider Coldplate's window and the Windows software
+identical. They need not match pixel for pixel.
+
+| What | Follow |
+|---|---|
+| Pages and their layout, sections and their order, kinds of control, the steps of a task, when a change applies and what shows meanwhile | The Windows software |
+| Typeface, colours, capitalisation, keys and whatever the Windows software has no counterpart for | The [KDE Human Interface Guidelines](https://develop.kde.org/hig/). Where KDE and GNOME disagree, KDE wins. |
+| Pictures, icons and texts | Your own or [licensed ones](#when-you-take-code-pictures-or-texts), but [nothing from Aqua Computer](#nothing-from-aqua-computer) |
+
+Differ from the Windows software only to protect a pump or an alarm, to
+work on Linux or to add what it lacks. Some features are
+[left out on purpose](#before-you-open-a-pull-request).
+[Compare each page](docs/interface-review.md) and name every difference
+in the pull request.
 
 | Topic | Rule |
 |---|---|
