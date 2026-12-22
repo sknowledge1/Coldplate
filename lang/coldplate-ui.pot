@@ -7311,9 +7311,19 @@ msgstr ""
 msgid "LED controller {0}  ·  QUADRO {1}  ·  Backup {2}  ·  Change it under RGBpx."
 msgstr ""
 
+#. {0} is a controller number, {1} the device effect and {2} the backup effect
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "LED controller {0}  ·  QUADRO {1}  ·  Backup {2}  ·  Coldplate cannot restore this effect."
+msgstr ""
+
 #. {0} is an LED controller number, {1} the effect it shows on the QUADRO and in the backup
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "LED controller {0}  ·  {1}  ·  The effect settings differ. Change them under RGBpx."
+msgstr ""
+
+#. {0} is an LED controller number and {1} the effect shared by both records
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "LED controller {0}  ·  {1}  ·  The effect settings differ. Coldplate cannot restore this effect."
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro/effects.rs
@@ -16274,6 +16284,11 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/backup.rs
 msgid "This backup belongs to another high flow NEXT. Select that meter and try again."
+msgstr ""
+
+#. {0} is the profile in the backup and {1} the active profile reported by the QUADRO
+#: crates/coldplate-ui/src/controller/quadro.rs
+msgid "This backup is for profile {0}. Profile {1} is active. Coldplate cannot switch QUADRO profiles. Read the settings again when profile {0} is active."
 msgstr ""
 
 #. {} is the serial number of the device a backup file was made from

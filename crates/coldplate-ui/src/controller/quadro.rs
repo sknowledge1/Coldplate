@@ -840,7 +840,18 @@ impl Controller {
         let (Some(edit), Some(target)) = (&mut self.quadro.edit, &self.quadro.target) else {
             return Ok(());
         };
-        let restored = target.restore(bytes, &edit.before)?;
+        let restored = target.restore(bytes, &edit.before).map_err(|error| {
+            match (target.backup_profile(bytes), target.profile) {
+                (Some(saved), Some(active)) if saved != active => {
+                    // i18n: {0} is the profile in the backup and {1} the active profile reported by the QUADRO
+                    trf(
+                        "This backup is for profile {0}. Profile {1} is active. Coldplate cannot switch QUADRO profiles. Read the settings again when profile {0} is active.",
+                        &[&saved, &active],
+                    )
+                }
+                _ => error,
+            }
+        })?;
         if !app.get_can_edit_quadro_effects() && changes_animation(&edit.before, &restored.settings)
         {
             return Err(tr(

@@ -187,6 +187,16 @@ impl Target {
         .map_err(|e| e.to_string())
     }
 
+    pub fn backup_profile(&self, bytes: &[u8]) -> Option<u8> {
+        let backup: Backup = serde_json::from_slice(bytes).ok()?;
+        (backup.format == FORMAT
+            && !self.serial.is_empty()
+            && self.demo == backup.device.demo
+            && self.serial == backup.device.serial
+            && self.firmware == backup.device.firmware)
+            .then_some(backup.device.profile)?
+    }
+
     fn saved_settings(&self, bytes: &[u8]) -> Result<Settings, String> {
         let invalid = || tr("Choose a Coldplate QUADRO settings backup with a valid checksum.");
         let backup: Backup = serde_json::from_slice(bytes).map_err(|_| invalid())?;
@@ -1274,6 +1284,10 @@ mod tests {
         let mut other = device.clone();
         other.profile = Some(2);
         assert!(other.previous_address(&bytes, &after).is_none());
+        assert_eq!(other.backup_profile(&bytes), Some(1));
+        assert!(other.restore(&bytes, &after).is_err());
+        other.serial = "peer".into();
+        assert_eq!(other.backup_profile(&bytes), None);
         let mut different = after.as_report().to_vec();
         different[512] ^= 1;
         seal_report(&mut different);
