@@ -11,8 +11,15 @@ Runs a command in the coldplate-dev container, from the repository root.
 tools/setup-dev-container.sh makes the container.
 With internal_use/locks in the main checkout, Cargo slots follow available
 RAM and idle CPUs. COLDPLATE_CARGO_LOCKS can name another directory.
-COLDPLATE_CARGO_RESERVE_GIB sets spare RAM (8), COLDPLATE_CARGO_BUILD_GIB
-sets RAM per build (6) and COLDPLATE_CARGO_MAX_SLOTS caps concurrent builds.
+A build of the window counts as 8 GiB and any other as 4, less what running
+compilers already use. COLDPLATE_CARGO_BUILD_GIB replaces that figure,
+COLDPLATE_CARGO_RESERVE_GIB sets spare RAM (6) and COLDPLATE_CARGO_MAX_SLOTS
+caps concurrent builds.
+
+COLDPLATE_CARGO_LIVE=1 builds the window with Slint's live preview, in
+target/live. It needs far less RAM and time, and a running window shows
+saved .slint files at once. Use it for daily checks, never for a release.
+A merge still needs the normal build.
 
 COLDPLATE_CARGO_LOW_PRIORITY_AFTER allows one low priority build after
 the given seconds without idle CPUs, if memory permits (0 disables it).
@@ -27,6 +34,8 @@ CARGO_PROFILE_DEV_DEBUG=2 to switch either back. Dependencies are saved
 and reused per debug setting. A checkout built with more than one
 setting cannot save them.
 
+  COLDPLATE_CARGO_LIVE=1 tools/dev cargo clippy -p coldplate-ui
+  COLDPLATE_CARGO_LIVE=1 tools/dev cargo run -p coldplate-ui -- --demo
   COLDPLATE_CARGO_LEAN=1 tools/dev cargo test --workspace --exclude coldplate-ui
   tools/dev cargo test --workspace --exclude coldplate-ui
   tools/dev cargo build --release
@@ -85,6 +94,23 @@ cargo_command() {
     done
 }
 
+live=0
+if [[ ${COLDPLATE_CARGO_LIVE:-0} == 1 && $(cargo_command "$@") =~ ^(build|check|clippy|run|test)$ ]] &&
+    python3 -B "$root/tools/cargo-slots.py" --window "$@"; then
+    if [[ -n ${CARGO_TARGET_DIR:-} || " $* " =~ \ (--release|-r|--profile|--target-dir)[\ =] ]]; then
+        echo "tools/dev: live preview has its own target folder and no release build. Unset COLDPLATE_CARGO_LIVE" >&2
+        exit 2
+    fi
+    live=1
+    words=()
+    while [[ $1 != cargo ]]; do words+=("$1"); shift; done
+    words+=("$1"); shift
+    if [[ $1 == +* ]]; then words+=("$1"); shift; fi
+    words+=("$1" --features slint/live-preview); shift
+    set -- "${words[@]}" "$@"
+fi
+export COLDPLATE_CARGO_LIVE=$live
+
 take_cargo_slot=()
 if [[ "$1" == --save-deps ]] || needs_cargo_slot "$@"; then
     locks=${COLDPLATE_CARGO_LOCKS:-}
@@ -119,7 +145,11 @@ if [[ "$1" == --save-deps ]] || needs_cargo_slot "$@"; then
           " $* " != *" --profile"* ]]; then
         first=first
     fi
-    if [[ -n "$locks" && ! -e "$root/target" && ( -f "$cache/lock" || -n ${CARGO_PROFILE_DEV_DEBUG:-} ) &&
+    if [[ $live == 1 ]]; then
+        if [[ -n "$locks" && ! -e "$root/target/live/debug" && ${COLDPLATE_CARGO_SEED:-1} == 1 ]]; then
+            "${slots[@]}" --seed-live "$root" "$cache"
+        fi
+    elif [[ -n "$locks" && ! -e "$root/target/debug" && ( -f "$cache/lock" || -n ${CARGO_PROFILE_DEV_DEBUG:-} ) &&
           ${COLDPLATE_CARGO_SEED:-1} == 1 && -z ${CARGO_TARGET_DIR:-} &&
           "$1" == cargo && ${2:-} =~ ^(build|test|clippy|check|run)$ && " $* " != *" --release "* &&
           " $* " != *" --target-dir"* && " $* " != *" --profile"* ]]; then
@@ -131,6 +161,10 @@ if [[ "$1" == --save-deps ]] || needs_cargo_slot "$@"; then
     if [[ -n "$locks" ]]; then
         take_cargo_slot=("${slots[@]}" "$locks")
     fi
+fi
+
+if [[ $live == 1 ]]; then
+    export SLINT_LIVE_PREVIEW=1 CARGO_TARGET_DIR=$root/target/live
 fi
 
 exec "${take_cargo_slot[@]}" distrobox enter coldplate-dev -- bash -c \

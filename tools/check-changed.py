@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import importlib.util
+import os
 import subprocess
 import sys
 import tomllib
@@ -311,6 +312,7 @@ def main():
         parser.error("--full does not take a comparison ref")
     if arguments.self_test:
         return self_test()
+    os.environ.pop("COLDPLATE_CARGO_LIVE", None)
 
     try:
         files = [] if arguments.full else changed_files(arguments.ref)

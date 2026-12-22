@@ -6,7 +6,7 @@ fn main() -> std::io::Result<()> {
 
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let lang = out.join("lang");
-    println!("cargo::rerun-if-changed=../../lang");
+    println!("cargo::rerun-if-changed=../../lang/LINGUAS");
     if lang.try_exists()? {
         fs::remove_dir_all(&lang)?;
     }
@@ -16,6 +16,7 @@ fn main() -> std::io::Result<()> {
         let entry = entry?;
         let source = entry.path().join("LC_MESSAGES/coldplate-ui.po");
         if source.is_file() {
+            println!("cargo::rerun-if-changed={}", source.display());
             let dest = lang.join(entry.file_name()).join("LC_MESSAGES");
             fs::create_dir_all(&dest)?;
             fs::copy(source, dest.join("coldplate-collect.po"))?;
@@ -24,6 +25,7 @@ fn main() -> std::io::Result<()> {
     }
 
     let mut config = slint_build::CompilerConfiguration::new()
+        .with_edition((1, 18))
         .with_default_translation_context(slint_build::DefaultTranslationContext::None)
         .with_style("fluent".into());
     if translated {

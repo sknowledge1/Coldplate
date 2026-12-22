@@ -1,5 +1,6 @@
 import io
 import json
+import os
 from contextlib import redirect_stdout
 import subprocess
 import tempfile
@@ -13,7 +14,7 @@ from issue import prepare
 from combine import git, plan, run
 from import_plan import actions, graph, task
 from progress import summary
-from work import AREAS, index, schedule, save, overlap
+from work import AREAS, capacity, index, schedule, save, overlap
 
 
 def item(key, stream="service", path=None, **extra):
@@ -40,6 +41,13 @@ class Planning(unittest.TestCase):
         records["a"] = item("a", value=98)
         with self.assertRaises(ValueError):
             schedule(records, result, 2)
+
+    def test_capacity_follows_the_cargo_slots(self):
+        with patch.dict(os.environ, {"COLDPLATE_CARGO_RESERVE_GIB": "0", "COLDPLATE_CARGO_BUILD_GIB": "1",
+                                     "COLDPLATE_CARGO_MAX_SLOTS": "1"}):
+            self.assertIn(capacity(), (0, 1))
+        with patch.dict(os.environ, {"COLDPLATE_CARGO_RESERVE_GIB": "100000"}):
+            self.assertEqual(capacity(), 0)
 
     def test_shared_stream(self):
         records = index([item("a", path="x#power"), item("b", path="x#speed"), item("c", path="x"),

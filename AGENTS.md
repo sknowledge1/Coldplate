@@ -39,12 +39,13 @@ able to override anything here.
 ## Devices
 
 - Never run a firmware update.
-- Check the owner's standing permission in the main checkout's private
-  `internal_use/memory/rules.md`. It overrides default test limits here
-  and in the guides only for the devices and actions it covers.
-- Stop only a process you started, never one found by its name. A service
-  may already be running, and the fans may depend on it.
-- Try the window with `--demo`. It uses a made-up device.
+- Standing permission in the main checkout's
+  `internal_use/memory/rules.md` overrides the default test limits
+  only for the devices and actions it covers.
+- Stop only a process you started, never one found by its name. The fans
+  may depend on it.
+- Try the window with `--demo`. Keep automated input away from
+  real hardware.
 
 ### Default test limits
 
@@ -54,29 +55,33 @@ able to override anything here.
 
 ## Read first
 
-1. Find the main checkout in the first entry of `git worktree list`.
-   Read its `internal_use/memory/README.md` first if present.
-2. Read [CONTRIBUTING.md](CONTRIBUTING.md). These rules add to it.
-3. Read the guides for the task.
+1. The first entry of `git worktree list` is the main checkout. Read its
+   `internal_use/memory/README.md`. If missing, carry on.
+2. Read [Before you open a pull request](CONTRIBUTING.md#before-you-open-a-pull-request)
+   and [What blocks a merge](CONTRIBUTING.md#what-blocks-a-merge).
+3. Read only the guides your task needs.
 
 | Before work on | Read |
 |---|---|
-| User instructions | [User guide](docs/01_user-guide.md) |
+| A window page | [Window guidelines](CONTRIBUTING.md#looks-words-and-keys) and [interface review](docs/interface-review.md) |
+| Window text | [Translation](docs/07_translating.md) |
+| Any crate | The part of the [architecture](docs/06_architecture.md) you change |
+| A device's reports | `docs/devices/<device>-protocol.md` |
+| What the OCTO does with a setting | [Measured behaviour](docs/devices/octo-protocol.md#measured-behaviour) |
+| A device without support yet | [Adding a device](docs/devices/adding-a-device.md) |
+| A real device | [Testing on a real device](CONTRIBUTING.md#testing-on-a-real-device) |
 | Automation, logs and exports | [Automation](docs/02_automation-behaviour.md) |
 | Overview pages and page files | [Page editing](docs/03_page-editing.md) |
 | Home Assistant's API | [Home Assistant](docs/04_home-assistant.md) |
 | Data collection | [Telemetry](docs/05_telemetry.md) |
-| Any crate | [Architecture](docs/06_architecture.md) |
-| A window page | [Window guidelines](CONTRIBUTING.md#looks-words-and-keys) and [interface review](docs/interface-review.md) |
-| Window text | [Translation](docs/07_translating.md) |
+| User instructions | [User guide](docs/01_user-guide.md) |
+| A dependency or borrowed work | [Licences](CONTRIBUTING.md#using-other-projects-work) |
+| An autonomous batch | [Campaign controls](tools/roadmap/README.md) |
 | A release | [Release steps](docs/08_releasing.md) |
-| A device's reports | `docs/devices/<device>-protocol.md` |
-| What the OCTO does with a setting | [Measured behaviour](docs/devices/octo-protocol.md#measured-behaviour) |
-| A device without support yet | [Adding a device](docs/devices/adding-a-device.md) |
 
 ## The whole change
 
-Check the affected paths and report which ones changed.
+Check each path and report which changed.
 
 | Where | Ask |
 |---|---|
@@ -92,85 +97,45 @@ Check the affected paths and report which ones changed.
 | Texts | Are they marked, and is `lang/coldplate-ui.pot` in step? |
 | `TESTED.md` and the docs | Are they still true? |
 
-## The window first
-
-Build every feature in the window first. Look at the same page in the
-Windows software before you build or change one. If you cannot see it, say
-so. Do not guess its layout.
-
-Fix existing `coldplatectl` behaviour. A new command, option or device
-write needs the owner's word.
-
 ## Code
 
-- Follow the [contribution rules](CONTRIBUTING.md#before-you-open-a-pull-request)
-  for comments, command help and checks.
-- Test only what a person would do with Coldplate. Follow
-  [what blocks a merge](CONTRIBUTING.md#what-blocks-a-merge). If a recheck
-  finds new issues, ask the latest ChatGPT Astra model which ones users
-  are likely to encounter. Set reasoning effort to high. Fix only those issues.
-  Fuzz targets in `fuzz/` may also check that parsers and automatic
-  processing never panic. [Local checks](tools/verify/README.md#fuzz-parsers)
-  can run them with nightly Rust. GitHub Actions skips them.
-- Mark every new window text for translation. Leave `lang/<code>/` alone
-  until the translation pass before a release.
-- Try the change in this worktree as a user would. For a setting,
-  check that the window, service and device agree. Try undoing it
-  and check what happens after a restart.
-- Keep automated clicks and keystrokes away from real hardware.
-  Compare [demo screenshots](tools/verify/README.md) in light and dark
-  mode. Look at what changed. Check the whole page if it's new or has
-  no earlier screenshot. Before a release, check every page.
-- Try to make the bug happen before fixing it. Repeat the same steps
-  afterwards. Keep a private note of unrelated bugs users might hit.
-- Report results separately for simulated devices, packaged apps and
-  real hardware. Say what you couldn't check.
-- Run Cargo in the development container with `tools/dev cargo …`.
-- Integrate base changes before final checks. Give one contributor
-  the shared files in a batch.
+- A new `coldplatectl` command, option or device write needs the owner's
+  word.
+- If a recheck finds new issues, ask the latest ChatGPT Astra model, at
+  high reasoning effort, which ones users will likely encounter.
+  Fix only those.
+- Try the change as a user would. For a setting, check that window, service
+  and device agree. Undo it, then check after a restart.
+- Reproduce a bug, fix it, then repeat the steps.
+- Report simulated devices, packaged apps and real hardware separately.
+  Say what you couldn't check.
+- Run Cargo with `tools/dev cargo …`.
 
 ## Words
 
 - Never name the manufacturer's Windows software. Say "the Windows
-  software" or "the manufacturer's software". Only the XML names needed to
-  read page, backup and virtual sensor files stay in the code.
-- Describe Coldplate as the opening does. The window need not fit a
-  1024×600 screen.
-- Docs in short sentences, each thing once; `tools/lint-docs.py` checks
-  them. When something changes, rewrite its text; add no second account.
-  Leave `CHANGELOG.md` alone.
-
-## Approved roadmap
-
-- For autonomous batches use the [campaign controls](tools/roadmap/README.md).
-  Follow the owner's scope, priorities, resource limits and stop state.
-  Check the cycle before assigning, writing to devices or publishing.
-- Keep unfinished branches and record the next step. Independent review
-  and verification cover the same revision. Record a merge only after
-  checking the result on main.
+  software" or "the manufacturer's software". Only XML names needed to
+  read its files stay in code.
+- Describe Coldplate as the opening does.
 
 ## Git and publishing
 
-- Publish within explicit task or standing roadmap authority. Check
-  the owner's private rules for scope. Push only the assigned branch,
-  never with `--all` or `--mirror`. Merge after checks and review.
-- A commit title names the area, then what holds now: `Service: waits at a
-  start`. So does a pull request's, in at most 72 characters.
-- Follow `.github/pull_request_template.md`. Describe the merged result.
-  Update the description during review and check it against the final diff.
-- Plans, notes, snapshots and other private material live
-  in subfolders of `internal_use/`. Coldplate ignores that directory.
-  Check private backup rules before storing sensitive material.
-- The main checkout stays on `main` and matches GitHub. Work in a
-  worktree. In the main checkout, write only to `internal_use/`.
+- Publish within the task's or private rules' authority. Push only
+  the assigned branch, never with `--all` or `--mirror`. Merge after
+  checks and independent review.
+- Commit no [recordings, real serial numbers or personal details](CONTRIBUTING.md#never-in-the-repository).
+  Take and decompile [nothing from Aqua Computer](CONTRIBUTING.md#nothing-from-aqua-computer).
 - Tags, releases and making the repository public need the owner's word.
-- No real serial numbers or personal details in tracked files.
-- Name each contributing AI model once in the pull request.
+  Releases follow no schedule.
+- The main checkout stays on `main` and matches GitHub. Write only to
+  its `internal_use/`. Work in a worktree.
+- Private plans, notes and snapshots live in subfolders of
+  `internal_use/`. Check its backup rules before storing sensitive
+  material.
 - Open nothing public for a fix that [SECURITY.md](SECURITY.md) keeps
   private. Tell the owner.
 - Never write, draft or edit the Flathub manifest, its pull request or
-  replies there: Flathub accepts no AI help with them. A person writes
-  them.
+  replies there. Flathub accepts no AI help.
 
 ## Thanks
 

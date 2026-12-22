@@ -64,7 +64,8 @@ Use an AI assistant for all languages before release.
 ## Adding a language
 
 Run `tools/extract-texts.py --new fr Français` with the locale code and
-native name. Check `Language`, `X-Language-Name` and `Plural-Forms`.
+native name. It also adds the code to `lang/LINGUAS`, which tells a build
+that a language was added. Check `Language`, `X-Language-Name` and `Plural-Forms`.
 Unknown plural rules default to English. Add a glossary like the
 [German one](../lang/de/glossary.md), complete the pass and rebuild.
 

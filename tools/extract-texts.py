@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LANG = ROOT / "lang"
 DOMAIN = "coldplate-ui"
 TEMPLATE = LANG / f"{DOMAIN}.pot"
+LANGUAGES = LANG / "LINGUAS"
 
 PLAIN = {"tr", "trf", "tr_static", "tr_later"}
 COUNTED = "trn"
@@ -622,6 +623,10 @@ def catalogue_files():
     return sorted(LANG.glob(f"*/LC_MESSAGES/{DOMAIN}.po"))
 
 
+def language_list():
+    return "".join(f"{path.parent.parent.name}\n" for path in catalogue_files())
+
+
 def translated(found, catalogue):
     done = 0
     for key, source in found.items():
@@ -720,7 +725,8 @@ def new_language(code, name):
     ]
     path.parent.mkdir(parents=True)
     path.write_text(render(collect(), catalogue, False), "utf-8")
-    print(f"wrote {path.relative_to(ROOT)}")
+    LANGUAGES.write_text(language_list(), "utf-8")
+    print(f"wrote {path.relative_to(ROOT)} and {LANGUAGES.relative_to(ROOT)}")
     print(
         f"Plural-Forms in its header is {forms!r}; "
         "put the rule of this language there if it differs."
@@ -898,14 +904,16 @@ def main():
             "tr_static, trc_static and tr_later with the text written out as its first argument in "
             "crates/*/src/**/*.rs. Also reads Slint and Rust files in collect_devices/source. "
             "Tests are left out. The web page's script is read for tr, trf and trc "
-            "with a text in double quotes. Writes the template; with --sync also the catalogues, where a "
+            "with a text in double quotes. Writes the template and lang/LINGUAS, the list of languages; "
+            "with --sync also the catalogues, where a "
             "reworded text keeps its old translation as a guess. docs/07_translating.md has the rest."
         ),
     )
     parser.add_argument(
         "--check",
         action="store_true",
-        help="change nothing; exit with 1 if the template, or with --sync a catalogue, is out of date",
+        help="change nothing; exit with 1 if the template, lang/LINGUAS, or with --sync a catalogue, "
+        "is out of date",
     )
     parser.add_argument(
         "--sync",
@@ -954,7 +962,10 @@ def main():
             new_language(*arguments.new)
             return 0
         found = collect()
-        wanted = {TEMPLATE: render(found, template_catalogue(), True)}
+        wanted = {
+            TEMPLATE: render(found, template_catalogue(), True),
+            LANGUAGES: language_list(),
+        }
         report = []
         missing = []
         problems = []
