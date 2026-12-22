@@ -251,6 +251,15 @@ class Screens(Files):
             with self.assertRaisesRegex(OSError, "write failed"):
                 visual.review(self.base, self.new, self.out, ["page"], backend="cpu")
 
+    def test_busy_gpu_is_shared(self):
+        for row, allowed in (("8192, 94", True), ("1024, 40", False), ("8192, 96", False)):
+            with patch.object(acceleration.subprocess, "check_output", return_value="Some GPU, " + row):
+                if allowed:
+                    self.assertEqual(acceleration.admission(), b"Some GPU")
+                else:
+                    with self.assertRaises(RuntimeError):
+                        acceleration.admission()
+
     def test_gpu_failure_falls_back(self):
         import visual
         session = acceleration.Session("auto")
@@ -263,7 +272,7 @@ class Screens(Files):
         self.assertIsNone(session.card)
         self.assertEqual((diff.gpu_frames, diff.cpu_frames), (0, 1))
 
-    @unittest.skipUnless(os.getenv("COLDPLATE_TEST_GPU") == "1", "Requires an idle GPU")
+    @unittest.skipUnless(os.getenv("COLDPLATE_TEST_GPU") == "1", "Requires a GPU")
     def test_real_tiles(self):
         import visual
         from PIL import Image
@@ -349,7 +358,7 @@ class Restores(Files):
             with patch.object(vram, "LIMIT", 4), self.assertRaises(ValueError):
                 vram.Snapshot(session, self.source)
 
-    @unittest.skipUnless(os.getenv("COLDPLATE_TEST_GPU") == "1", "Requires an idle GPU")
+    @unittest.skipUnless(os.getenv("COLDPLATE_TEST_GPU") == "1", "Requires a GPU")
     def test_real_restore_after_source_removed(self):
         data = self.source.read_bytes()
         with acceleration.Session("gpu") as session, patch.object(vram, "CHUNK", 4):
