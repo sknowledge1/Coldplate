@@ -3,7 +3,7 @@ use std::rc::Rc;
 use coldplate_ipc::i18n::{tr, tr_static, trc, trf};
 use coldplate_ipc::rgbpx::{
     Control::{Colour as Fixed, Colours, Limits, Slider, Switch},
-    SPEED, controls,
+    SPEED, controls, random_replaces_colours,
 };
 use coldplate_ipc::{Edge, FanOverride, Request, ScreenArea, SoundSource, Unit};
 use coldplate_proto::octo::{
@@ -14,7 +14,7 @@ use coldplate_proto::octo::{
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use super::props::{
-    button_row, colour_row, heading_row, note_row, number_row, picker_row, refusing, slider_row,
+    button_row, colour_row, heading_row, note_row, number_row, picker_row, scale_row, slider_row,
     switch_row, text_row, value_row,
 };
 use super::{Awaiting, Controller, sync, sync_props};
@@ -269,8 +269,10 @@ fn sound_parts(
 }
 
 pub(super) fn effect_rows(record: &LedRecord, effect: Effect, rows: &mut Vec<PropRow>) {
+    let random = random_replaces_colours(effect) && record.flag(0x08);
     for control in controls(effect) {
         match control {
+            Fixed(1 | 2, _) | Colours if random => {}
             Slider(parameter, text, low, high) => rows.push(slider_row(
                 &format!("p{parameter}"),
                 &label(text),
@@ -284,13 +286,20 @@ pub(super) fn effect_rows(record: &LedRecord, effect: Effect, rows: &mut Vec<Pro
                     record.flag(mask),
                 ));
             }
-            Fixed(index, text) => {
-                rows.push(colour_row(
+            Fixed(index, text) => rows.push(PropRow {
+                on: matches!(
+                    effect,
+                    Effect::RotatingRainbow
+                        | Effect::SingleColour
+                        | Effect::Breathing
+                        | Effect::ColourShift
+                ),
+                ..colour_row(
                     &format!("colour{index}"),
                     &label(text),
                     shown_colour(record.colours[index]),
-                ));
-            }
+                )
+            }),
             Colours => {
                 let Some((list, count)) = record.listed_colours() else {
                     continue;
@@ -1373,14 +1382,7 @@ impl Controller {
                 Some((drafted, scale)) if drafted == strip => scale,
                 _ => over.output_scale,
             };
-            rows.push(refusing(number_row(
-                "scale",
-                &tr("Output scale"),
-                scale,
-                1000,
-                3,
-                (0.0, 10.0),
-            )));
+            rows.push(scale_row(scale));
             rows.push(button_row("apply", &tr("Apply the Override")));
         }
         rows.push(button_row("reset", &tr("Reset the Override")));

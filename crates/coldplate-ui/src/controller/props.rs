@@ -3,6 +3,7 @@ use std::rc::Rc;
 use slint::{Model, ModelRc, SharedString, VecModel};
 
 use crate::PropRow;
+use crate::i18n::tr;
 use crate::pages::icons;
 use crate::pages::palette::Colour;
 
@@ -52,6 +53,20 @@ pub fn refusing(row: PropRow) -> PropRow {
     PropRow {
         refuse: true,
         ..row
+    }
+}
+
+pub fn scale_row(scale: f64) -> PropRow {
+    PropRow {
+        step: 100,
+        ..refusing(number_row(
+            "scale",
+            &tr("Output scale"),
+            scale,
+            1000,
+            3,
+            (0.0, 10.0),
+        ))
     }
 }
 

@@ -1,6 +1,7 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
 import { Button, FocusRing, KeyFocus, ListKeys, NumberField, SelectableText, Slider, TextField, Toggle } from "widgets.slint";
+import { ColourEditor, Swatches } from "colour-editor.slint";
 import { PropRow, Pages } from "state.slint";
 
 export component Chips inherits Rectangle {
@@ -266,50 +267,6 @@ export component Picker inherits Rectangle {
     }
 }
 
-component Swatches inherits Rectangle {
-    in property <int> count;
-    in property <int> across;
-    in property <length> pitch;
-    in-out property <int> cursor;
-    callback chosen(index: int);
-    callback escape();
-
-    forward-focus: keys;
-
-    keys := FocusScope {
-        focus-on-click: false;
-        key-pressed(event) => {
-            if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
-                return reject;
-            }
-            if event.text == Key.Escape {
-                root.escape();
-                return accept;
-            }
-            if event.text == " " || event.text == Key.Return {
-                if root.cursor >= 0 && root.cursor < root.count {
-                    root.chosen(root.cursor);
-                }
-                return accept;
-            }
-            let by = event.text == Key.LeftArrow ? -1 : event.text == Key.RightArrow ? 1 : event.text == Key.UpArrow ? -root.across : event.text == Key.DownArrow ? root.across : 0;
-            if by == 0 {
-                return reject;
-            }
-            root.cursor = Math.clamp(Math.max(0, root.cursor) + by, 0, root.count - 1);
-            accept
-        }
-    }
-
-    if keys.has-focus && root.cursor >= 0: FocusRing {
-        x: Math.mod(root.cursor, root.across) * root.pitch;
-        y: Math.floor(root.cursor / root.across) * root.pitch;
-        width: root.pitch - 2px;
-        height: root.pitch - 2px;
-        gap: 0px;
-    }
-}
-
 export component PropLine inherits Rectangle {
     in property <PropRow> setting;
     in property <length> label-width: 130px;
@@ -321,8 +278,10 @@ export component PropLine inherits Rectangle {
     property <length> at: root.label-width + 4px;
     property <int> icons-across: Math.max(1, Math.floor((root.width - root.at) / 30px));
     property <int> swatch-cursor: -1;
+    property <bool> colour-open: setting.kind == 4 && (root.open-colour == setting.key) != setting.on;
+    property <bool> colour-wide: root.width - root.at >= 516px;
     property <bool> labelled: setting.kind != 0 && setting.kind != 6 && setting.kind != 7;
-    height: setting.kind == 7 ? note.preferred-height + 6px : setting.kind == 10 ? 92px : setting.kind == 4 && root.open-colour == setting.key ? 26px + 8 * 19px : setting.kind == 11 && root.open-colour == setting.key ? 30px + Math.ceil(setting.choices.length / root.icons-across) * 30px : Math.max(26px, label-text.height + 2px);
+    height: setting.kind == 7 ? note.preferred-height + 6px : setting.kind == 10 ? 92px : root.colour-open ? (root.colour-wide ? 226px : 226px + 8 * 19px) : setting.kind == 11 && root.open-colour == setting.key ? 30px + Math.ceil(setting.choices.length / root.icons-across) * 30px : Math.max(26px, label-text.height + 2px);
 
     if setting.kind == 0 && setting.on: Rectangle {
         x: 0px;
@@ -367,6 +326,7 @@ export component PropLine inherits Rectangle {
         value: setting.number;
         scale: Math.max(1, setting.scale);
         decimals: setting.decimals;
+        step: setting.step > 0 ? setting.step : self.scale;
         minimum: setting.minimum;
         maximum: setting.maximum;
         refuse-outside: setting.refuse;
@@ -413,7 +373,7 @@ export component PropLine inherits Rectangle {
             // i18n: a screen reader's name for the button that opens the colours to choose from; {} is the setting
             accessible-label: @tr("Choose a Colour for {}", setting.label);
             accessible-expandable: true;
-            accessible-expanded: root.open-colour == setting.key;
+            accessible-expanded: root.colour-open;
             accessible-enabled: root.enabled;
             accessible-action-default => {
                 root.open-colour = root.open-colour == setting.key ? "" : setting.key;
@@ -456,54 +416,30 @@ export component PropLine inherits Rectangle {
             }
         }
 
-        if root.open-colour == setting.key: Rectangle {
-            x: 0px;
-            y: 28px;
-            width: 10 * 19px;
-            height: 8 * 19px;
-            accessible-role: list;
-            accessible-label: setting.label;
-            accessible-delegate-focus: Math.max(0, root.swatch-cursor);
-            for entry[index] in Pages.palette: Rectangle {
-                x: Math.mod(index, 10) * 19px;
-                y: Math.floor(index / 10) * 19px;
-                width: 17px;
-                height: 17px;
-                border-width: 1px;
-                border-color: pick.has-hover ? Theme.bright : Theme.control;
-                background: entry.colour;
-                accessible-role: list-item;
-                accessible-label: entry.text;
-                accessible-action-default => {
-                    root.set(setting.key, entry.text);
-                    root.open-colour = "";
-                }
-                pick := TouchArea {
-                    clicked => {
-                        root.set(setting.key, entry.text);
-                        root.open-colour = "";
-                    }
+        if root.colour-open: ColourEditor {
+            x: root.colour-wide ? 0px : -root.at;
+            y: 30px;
+            width: root.colour-wide ? 516px : root.width;
+            height: self.needed;
+            colour: setting.colour;
+            enabled: root.enabled;
+            wide: root.colour-wide;
+            scope: root.scope;
+            cursor <=> root.swatch-cursor;
+            take-focus: swatch-keys.has-focus;
+            edited(text) => {
+                root.set(setting.key, text);
+            }
+            chosen(index, by-key) => {
+                root.set(setting.key, Pages.palette[index].text);
+                root.open-colour = "";
+                if by-key {
+                    swatch-keys.show-focus();
                 }
             }
-            palette-keys := Swatches {
-                count: Pages.palette.length;
-                across: 10;
-                pitch: 19px;
-                cursor <=> root.swatch-cursor;
-                init => {
-                    if swatch-keys.has-focus {
-                        self.focus();
-                    }
-                }
-                chosen(index) => {
-                    root.set(setting.key, Pages.palette[index].text);
-                    root.open-colour = "";
-                    swatch-keys.show-focus();
-                }
-                escape => {
-                    root.open-colour = "";
-                    swatch-keys.show-focus();
-                }
+            escape => {
+                root.open-colour = "";
+                swatch-keys.show-focus();
             }
         }
     }
