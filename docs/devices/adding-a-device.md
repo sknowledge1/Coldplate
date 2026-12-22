@@ -54,7 +54,9 @@ Compare with a capture.
    of a crate that calls it; `tools/lint-writes.py` checks this. Stay
    read-only until limits are known or working code demonstrates the write.
 5. Register [value IDs](../../crates/coldplate-ipc/src/values.rs) for
-   pages, logs and automation. Cover the window and `--demo`. Check existing CLI behaviour.
+   pages, logs and automation. Build its pages
+   [like the Windows software's](../../CONTRIBUTING.md#looks-words-and-keys).
+   Cover `--demo` too. Check existing CLI behaviour.
    Set `full` in the definition once the pages work. Update [README](../../README.md)
    and [tested coverage](support) separately.
 
