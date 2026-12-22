@@ -73,8 +73,6 @@ pub struct UiSettings {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub known_device: String,
     pub check_updates: bool,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub screenshot_folder: String,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub login_service: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -113,7 +111,6 @@ impl Default for UiSettings {
             log_window: true,
             known_device: String::new(),
             check_updates: true,
-            screenshot_folder: String::new(),
             login_service: false,
             login_window: false,
             login_by: String::new(),

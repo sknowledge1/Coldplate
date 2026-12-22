@@ -104,20 +104,23 @@ fn deadline(path: &Path) -> io::Result<u64> {
 }
 
 impl Due {
-    pub fn claim() -> io::Result<Option<Self>> {
+    pub fn claim(directory: &Path) -> io::Result<Option<Self>> {
         let storage = Storage::open()?;
         if !storage.enabled()? {
             return Ok(None);
         }
-        fs::create_dir_all(&storage.directory)?;
-        let lock = File::open(&storage.directory)?;
+        fs::create_dir_all(directory)?;
+        let lock = File::open(directory)?;
         lock.try_lock().map_err(io::Error::from)?;
         let name = folders::own_mark().map_or_else(|| "next".into(), |mark| format!("next-{mark}"));
-        let next = storage.directory.join(name);
+        let next = directory.join(&name);
         let current = deadline(&next)?;
         let mut latest = current;
         for folder in storage.earlier.iter().chain([&storage.directory]) {
             latest = latest.max(deadline(&folder.join("next"))?);
+            if folder != directory && name != "next" {
+                latest = latest.max(deadline(&folder.join(&name))?);
+            }
         }
         let time = now()?;
         if latest > time {

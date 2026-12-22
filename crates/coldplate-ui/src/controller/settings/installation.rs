@@ -12,18 +12,13 @@ impl Controller {
     pub fn set_installation(&mut self, installation: &Installation) {
         self.events_folder.clone_from(&installation.events);
         self.exports_folder.clone_from(&installation.exports);
-        self.own_screenshots
-            .clone_from(&installation.own_screenshots);
+        self.screenshot_folder.clone_from(&installation.screenshots);
         self.login_folder.clone_from(&installation.login);
         let folder = |text: &str| Some(PathBuf::from(text)).filter(|path| path.is_absolute());
         self.config_folder = folder(&installation.config);
         self.data_folder = folder(&installation.data);
-        self.screenshot_folder = Some(PathBuf::from(&self.play.ui.screenshot_folder))
-            .filter(|folder| crate::screenshot::sandboxed() && folder.is_absolute())
-            .or_else(|| installation.screenshots.clone());
         if let Some(window) = self.window.upgrade() {
             let play = window.global::<Play>();
-            play.set_screenshot_folder_choosable(crate::screenshot::sandboxed());
             play.set_renderer(installation.renderer.as_str().into());
             play.set_config_folder(installation.config.as_str().into());
             play.set_data_folder(installation.data.as_str().into());

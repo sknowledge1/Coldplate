@@ -8,14 +8,6 @@ pub fn sandboxed() -> bool {
     std::env::var_os("FLATPAK_ID").is_some()
 }
 
-pub fn folder() -> Option<PathBuf> {
-    Some(pictures()?.join("Coldplate"))
-}
-
-pub fn pictures() -> Option<PathBuf> {
-    coldplate_ipc::folders::user_folder("XDG_PICTURES_DIR", "Pictures")
-}
-
 pub fn shown(path: &Path) -> PathBuf {
     coldplate_engine::portal::outside(path)
 }

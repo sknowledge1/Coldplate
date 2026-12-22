@@ -342,13 +342,12 @@ thread_local! {
 fn start_updates(
     window: &AppWindow,
     controller: &Rc<RefCell<Controller>>,
-    noted: bool,
+    folders: Option<&Folders>,
 ) -> Rc<update::Updater> {
     let automatic = controller.borrow().checks_updates();
     let updates = window.global::<Updates>();
     updates.set_automatic(automatic);
-    let config = controller::own_folder().filter(|_| noted);
-    let updater = Rc::new(update::start(automatic, config, |status| {
+    let updater = Rc::new(update::start(automatic, folders, |status| {
         let _ = slint::invoke_from_event_loop(move || {
             WINDOW.with(|slot| {
                 if let Some(window) = slot.borrow().as_ref().and_then(slint::Weak::upgrade) {
@@ -1061,8 +1060,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 events: Some(own.events),
                 exports: Some(own.exports),
                 login: Some(own.root.join("autostart")),
-                screenshots: Some(own.screenshots.clone()),
-                own_screenshots: Some(own.screenshots),
+                screenshots: Some(own.screenshots),
             }
         } else {
             controller::Installation {
@@ -1072,12 +1070,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 events: of(|folders| &folders.events),
                 exports: of(|folders| &folders.exports),
                 login: controller::login_folder(),
-                screenshots: if sandboxed {
-                    of(|folders| &folders.screenshots)
-                } else {
-                    screenshot::folder()
-                },
-                own_screenshots: of(|folders| &folders.screenshots),
+                screenshots: of(|folders| &folders.screenshots),
             }
         };
         controller.borrow_mut().set_installation(&installation);
@@ -1416,8 +1409,10 @@ fn main() -> Result<(), slint::PlatformError> {
     if attended && sandboxed {
         taskbar::follow(window.window(), controller.borrow().icon_finish());
     }
-    let _updater =
-        attended.then(|| start_updates(&window, &controller, !demo && !start.in_the_way));
+    let _updater = attended.then(|| {
+        let folders = start.folders.as_ref().filter(|_| !start.in_the_way);
+        start_updates(&window, &controller, folders)
+    });
     let remembers = attended && !demo;
     let star = slint::Timer::default();
     if remembers {

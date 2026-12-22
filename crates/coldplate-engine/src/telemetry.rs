@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::env;
 use std::fs;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
@@ -18,13 +19,13 @@ use zbus::zvariant::OwnedValue;
 pub const THREAD: &str = "telemetry";
 const UNKNOWN: &str = "unknown";
 
-pub fn start(stop: Arc<AtomicBool>) {
+pub fn start(stop: Arc<AtomicBool>, schedule: PathBuf) {
     if HOST.is_empty() {
         return;
     }
     let _ = thread::Builder::new().name(THREAD.into()).spawn(move || {
         while !stop.load(Ordering::Relaxed) {
-            if let Ok(Some(due)) = Due::claim() {
+            if let Ok(Some(due)) = Due::claim(&schedule) {
                 send(due, &stop);
             }
             thread::sleep(Duration::from_secs(300));
