@@ -94,11 +94,6 @@ export component Picker inherits Rectangle {
     }
 
     height: 24px;
-    border-radius: 3px;
-    border-width: 1px;
-    border-color: touch.has-hover ? Theme.text-dim : Theme.field-border;
-    background: Theme.field;
-    opacity: root.enabled ? 1 : 0.45;
     forward-focus: keys;
     accessible-role: combobox;
     accessible-label: root.label;
@@ -117,57 +112,65 @@ export component Picker inherits Rectangle {
         }
     }
 
-    chosen-text := Text {
-        x: 8px;
-        width: root.chosen-detail == "" ? parent.width - 28px : Math.min(self.preferred-width, (parent.width - 28px) * 0.7);
-        text: root.choice >= 0 && root.choice < root.choices.length ? root.choices[root.choice] : "";
-        font-size: 12px;
-        color: Theme.text;
-        vertical-alignment: center;
-        overflow: elide;
-        accessible-role: none;
-    }
+    Rectangle {
+        border-radius: 3px;
+        border-width: 1px;
+        border-color: touch.has-hover ? Theme.text-dim : Theme.field-border;
+        background: Theme.field;
+        opacity: root.enabled ? 1 : 0.45;
 
-    if root.chosen-detail != "": Text {
-        x: chosen-text.x + chosen-text.width + 8px;
-        width: Math.max(0px, parent.width - 20px - self.x);
-        text: root.chosen-detail;
-        font-size: 11px;
-        color: Theme.text-dim;
-        vertical-alignment: center;
-        overflow: elide;
-        accessible-role: none;
-    }
-
-    Icon {
-        x: parent.width - 19px;
-        y: 5px;
-        width: 14px;
-        height: 14px;
-        icon: Icons.chevron-down;
-        colour: Theme.text-dim;
-    }
-
-    touch := TouchArea {
-        enabled: root.enabled;
-        clicked => {
-            root.open-list();
+        chosen-text := Text {
+            x: 8px;
+            width: root.chosen-detail == "" ? parent.width - 28px : Math.min(self.preferred-width, (parent.width - 28px) * 0.7);
+            text: root.choice >= 0 && root.choice < root.choices.length ? root.choices[root.choice] : "";
+            font-size: 12px;
+            color: Theme.text;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
         }
-    }
 
-    keys := KeyFocus {
-        enabled: root.enabled;
-        arrows: true;
-        list-order: true;
-        ends: true;
-        activate => {
-            root.open-list();
+        if root.chosen-detail != "": Text {
+            x: chosen-text.x + chosen-text.width + 8px;
+            width: Math.max(0px, parent.width - 20px - self.x);
+            text: root.chosen-detail;
+            font-size: 11px;
+            color: Theme.text-dim;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
         }
-        step(by) => {
-            root.pick(root.choice < 0 ? 0 : root.choice + by);
+
+        Icon {
+            x: parent.width - 19px;
+            y: 5px;
+            width: 14px;
+            height: 14px;
+            icon: Icons.chevron-down;
+            colour: Theme.text-dim;
         }
-        end(last) => {
-            root.pick(last ? root.choices.length - 1 : 0);
+
+        touch := TouchArea {
+            enabled: root.enabled;
+            clicked => {
+                root.open-list();
+            }
+        }
+
+        keys := KeyFocus {
+            enabled: root.enabled;
+            arrows: true;
+            list-order: true;
+            ends: true;
+            activate => {
+                root.open-list();
+            }
+            step(by) => {
+                root.pick(root.choice < 0 ? 0 : root.choice + by);
+            }
+            end(last) => {
+                root.pick(last ? root.choices.length - 1 : 0);
+            }
         }
     }
 

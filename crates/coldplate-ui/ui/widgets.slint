@@ -1116,11 +1116,6 @@ export component NumberField inherits Rectangle {
 
     width: 60px;
     height: 25px;
-    border-radius: 3px;
-    border-width: input.has-focus ? 2px : 1px;
-    border-color: input.has-focus ? (root.on-card ? Card.accent-line : Theme.focus) : (root.on-card ? Card.field-border : Theme.field-border);
-    background: root.on-card ? Card.field : Theme.field;
-    opacity: root.enabled ? 1 : 0.45;
     forward-focus: input;
     accessible-role: spinbox;
     accessible-label: root.label;
@@ -1159,99 +1154,107 @@ export component NumberField inherits Rectangle {
         input.text = root.shown(root.value);
     }
 
-    input := TextInput {
-        x: 6px;
-        width: parent.width - 24px;
-        height: parent.height;
-        font-size: 12px;
-        color: root.on-card ? Card.text : Theme.text;
-        vertical-alignment: center;
-        single-line: true;
-        enabled: root.enabled;
-        input-type: decimal;
-        selection-background-color: root.on-card ? Card.selection : Theme.selection;
-        selection-foreground-color: root.on-card ? Card.selection-text : Theme.selection-text;
-        accessible-role: none;
-        edited => {
-            root.typing = true;
-            root.drafted = root.scope;
-        }
-        key-pressed(event) => {
-            if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
-                return reject;
+    Rectangle {
+        border-radius: 3px;
+        border-width: input.has-focus ? 2px : 1px;
+        border-color: input.has-focus ? (root.on-card ? Card.accent-line : Theme.focus) : (root.on-card ? Card.field-border : Theme.field-border);
+        background: root.on-card ? Card.field : Theme.field;
+        opacity: root.enabled ? 1 : 0.45;
+
+        input := TextInput {
+            x: 6px;
+            width: parent.width - 24px;
+            height: parent.height;
+            font-size: 12px;
+            color: root.on-card ? Card.text : Theme.text;
+            vertical-alignment: center;
+            single-line: true;
+            enabled: root.enabled;
+            input-type: decimal;
+            selection-background-color: root.on-card ? Card.selection : Theme.selection;
+            selection-foreground-color: root.on-card ? Card.selection-text : Theme.selection-text;
+            accessible-role: none;
+            edited => {
+                root.typing = true;
+                root.drafted = root.scope;
             }
-            if event.text == Key.UpArrow {
-                root.stepped(root.value + root.step);
-                return accept;
+            key-pressed(event) => {
+                if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
+                    return reject;
+                }
+                if event.text == Key.UpArrow {
+                    root.stepped(root.value + root.step);
+                    return accept;
+                }
+                if event.text == Key.DownArrow {
+                    root.stepped(root.value - root.step);
+                    return accept;
+                }
+                if event.text == Key.PageUp {
+                    root.stepped(root.value + 10 * root.step);
+                    return accept;
+                }
+                if event.text == Key.PageDown {
+                    root.stepped(root.value - 10 * root.step);
+                    return accept;
+                }
+                if event.text == Key.Escape && self.text != root.shown(root.value) {
+                    root.typing = false;
+                    self.text = root.shown(root.value);
+                    return accept;
+                }
+                reject
             }
-            if event.text == Key.DownArrow {
-                root.stepped(root.value - root.step);
-                return accept;
-            }
-            if event.text == Key.PageUp {
-                root.stepped(root.value + 10 * root.step);
-                return accept;
-            }
-            if event.text == Key.PageDown {
-                root.stepped(root.value - 10 * root.step);
-                return accept;
-            }
-            if event.text == Key.Escape && self.text != root.shown(root.value) {
-                root.typing = false;
-                self.text = root.shown(root.value);
-                return accept;
-            }
-            reject
-        }
-        accepted => {
-            root.commit();
-            self.clear-focus();
-        }
-        changed has-focus => {
-            if !self.has-focus {
+            accepted => {
                 root.commit();
+                self.clear-focus();
+            }
+            changed has-focus => {
+                if !self.has-focus {
+                    root.commit();
+                }
             }
         }
-    }
 
-    Rectangle {
-        x: parent.width - 18px;
-        y: 1px;
-        width: 17px;
-        height: (parent.height - 2px) / 2;
-        Path {
-            width: 10px;
-            height: 6px;
-            commands: "M0 7 L5 0 L10 7 Z";
-            fill: up.has-hover ? (root.on-card ? Card.bright : Theme.bright) : (root.on-card ? Card.text-dim : Theme.text-dim);
-            stroke-width: 0px;
-        }
+        Rectangle {
+            x: parent.width - 18px;
+            y: 1px;
+            width: 17px;
+            height: (parent.height - 2px) / 2;
+            Path {
+                width: 10px;
+                height: 6px;
+                commands: "M0 7 L5 0 L10 7 Z";
+                fill: up.has-hover ? (root.on-card ? Card.bright : Theme.bright) : (root.on-card ? Card.text-dim : Theme.text-dim);
+                stroke-width: 0px;
+            }
 
-        up := TouchArea {
-            enabled: root.enabled;
-            clicked => {
-                root.stepped(root.value + root.step);
+            up := TouchArea {
+                enabled: root.enabled;
+                clicked => {
+                    root.stepped(root.value + root.step);
+                }
             }
         }
-    }
 
-    Rectangle {
-        x: parent.width - 18px;
-        y: parent.height / 2;
-        width: 17px;
-        height: (parent.height - 2px) / 2;
-        Path {
-            width: 10px;
-            height: 6px;
-            commands: "M0 0 L10 0 L5 7 Z";
-            fill: down.has-hover ? (root.on-card ? Card.bright : Theme.bright) : (root.on-card ? Card.text-dim : Theme.text-dim);
-            stroke-width: 0px;
-        }
+        Rectangle {
+            x: parent.width - 18px;
+            y: parent.height / 2;
+            width: 17px;
+            height: (parent.height - 2px) / 2;
+            Path {
+                width: 10px;
+                height: 6px;
+                commands: "M0 0 L10 0 L5 7 Z";
+                fill: down.has-hover ? (root.on-card ? Card.bright : Theme.bright) : (root.on-card ? Card.text-dim : Theme.text-dim);
+                stroke-width: 0px;
+            }
 
-        down := TouchArea {
-            enabled: root.enabled;
-            clicked => {
-                root.stepped(root.value - root.step);
+            down := TouchArea {
+                enabled: root.enabled;
+                clicked => {
+                    root.stepped(root.value - root.step);
+                }
             }
         }
     }
@@ -1358,7 +1361,6 @@ export component Toggle inherits Rectangle {
 
     height: 20px;
     width: 50px + label.preferred-width;
-    opacity: root.enabled ? 1 : 0.45;
     accessible-role: switch;
     accessible-label: root.text;
     accessible-enabled: root.enabled;
@@ -1371,47 +1373,51 @@ export component Toggle inherits Rectangle {
     }
 
     Rectangle {
-        x: 0px;
-        width: 40px;
-        height: 20px;
-        border-radius: 10px;
-        background: root.on ? Theme.accent : touch.has-hover ? Theme.control-hover : Theme.control;
+        opacity: root.enabled ? 1 : 0.45;
+
         Rectangle {
-            x: root.on ? 22px : 2px;
-            y: 2px;
-            width: 16px;
-            height: 16px;
-            border-radius: 8px;
-            background: Theme.knob;
-            animate x {
-                duration: Theme.still ? 0ms : 90ms;
-                easing: ease-out;
+            x: 0px;
+            width: 40px;
+            height: 20px;
+            border-radius: 10px;
+            background: root.on ? Theme.accent : touch.has-hover ? Theme.control-hover : Theme.control;
+            Rectangle {
+                x: root.on ? 22px : 2px;
+                y: 2px;
+                width: 16px;
+                height: 16px;
+                border-radius: 8px;
+                background: Theme.knob;
+                animate x {
+                    duration: Theme.still ? 0ms : 90ms;
+                    easing: ease-out;
+                }
+            }
+
+            KeyFocus {
+                enabled: root.enabled;
+                ring-radius: 10px;
+                activate => {
+                    root.toggled(!root.on);
+                }
             }
         }
 
-        KeyFocus {
+        label := Text {
+            x: 50px;
+            height: parent.height;
+            text: root.text;
+            font-size: 12px;
+            color: Theme.text;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+
+        touch := TouchArea {
             enabled: root.enabled;
-            ring-radius: 10px;
-            activate => {
+            clicked => {
                 root.toggled(!root.on);
             }
-        }
-    }
-
-    label := Text {
-        x: 50px;
-        height: parent.height;
-        text: root.text;
-        font-size: 12px;
-        color: Theme.text;
-        vertical-alignment: center;
-        accessible-role: none;
-    }
-
-    touch := TouchArea {
-        enabled: root.enabled;
-        clicked => {
-            root.toggled(!root.on);
         }
     }
 }
@@ -1511,7 +1517,6 @@ export component Slider inherits Rectangle {
     }
 
     height: 20px;
-    opacity: root.enabled ? 1 : 0.45;
     accessible-role: slider;
     accessible-label: root.label;
     accessible-enabled: root.enabled;
@@ -1531,69 +1536,73 @@ export component Slider inherits Rectangle {
     }
 
     Rectangle {
-        y: 9px;
-        height: 2px;
-        background: root.on-card ? Card.track : Theme.track;
-    }
+        opacity: root.enabled ? 1 : 0.45;
 
-    Rectangle {
-        y: 8px;
-        x: 0px;
-        width: root.travel * root.fraction;
-        height: 4px;
-        background: root.on-card ? Card.accent : Theme.accent;
-    }
+        Rectangle {
+            y: 9px;
+            height: 2px;
+            background: root.on-card ? Card.track : Theme.track;
+        }
 
-    Rectangle {
-        x: root.travel * root.fraction;
-        y: 2px;
-        width: 11px;
-        height: 16px;
-        border-radius: 2px;
-        background: touch.pressed || touch.has-hover ? (root.on-card ? Card.handle-hover : Theme.handle-hover) : root.on-card ? Card.accent-line : Theme.accent-line;
-    }
+        Rectangle {
+            y: 8px;
+            x: 0px;
+            width: root.travel * root.fraction;
+            height: 4px;
+            background: root.on-card ? Card.accent : Theme.accent;
+        }
 
-    touch := TouchArea {
-        enabled: root.enabled;
-        pointer-event(event) => {
-            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
-                if root.small-step <= 0 {
-                    root.pick(self.mouse-x);
-                } else if self.mouse-x >= root.handle-x - 2px && self.mouse-x <= root.handle-x + 13px {
-                    root.dragging = true;
-                    root.drag-from = root.value;
-                    root.drag-x = self.mouse-x;
-                } else {
+        Rectangle {
+            x: root.travel * root.fraction;
+            y: 2px;
+            width: 11px;
+            height: 16px;
+            border-radius: 2px;
+            background: touch.pressed || touch.has-hover ? (root.on-card ? Card.handle-hover : Theme.handle-hover) : root.on-card ? Card.accent-line : Theme.accent-line;
+        }
+
+        touch := TouchArea {
+            enabled: root.enabled;
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                    if root.small-step <= 0 {
+                        root.pick(self.mouse-x);
+                    } else if self.mouse-x >= root.handle-x - 2px && self.mouse-x <= root.handle-x + 13px {
+                        root.dragging = true;
+                        root.drag-from = root.value;
+                        root.drag-x = self.mouse-x;
+                    } else {
+                        root.dragging = false;
+                        root.edited(Math.clamp(root.value + (self.mouse-x < root.handle-x ? -root.small-step : root.small-step), root.minimum, root.maximum));
+                    }
+                }
+                if event.kind == PointerEventKind.up {
                     root.dragging = false;
-                    root.edited(Math.clamp(root.value + (self.mouse-x < root.handle-x ? -root.small-step : root.small-step), root.minimum, root.maximum));
                 }
             }
-            if event.kind == PointerEventKind.up {
-                root.dragging = false;
+            moved => {
+                if self.pressed && root.small-step <= 0 {
+                    root.pick(self.mouse-x);
+                } else if self.pressed && root.dragging {
+                    root.edited(Math.clamp(root.drag-from + Math.round((self.mouse-x - root.drag-x) / root.travel * (root.maximum - root.minimum) / root.small-step) * root.small-step, root.minimum, root.maximum));
+                }
             }
         }
-        moved => {
-            if self.pressed && root.small-step <= 0 {
-                root.pick(self.mouse-x);
-            } else if self.pressed && root.dragging {
-                root.edited(Math.clamp(root.drag-from + Math.round((self.mouse-x - root.drag-x) / root.travel * (root.maximum - root.minimum) / root.small-step) * root.small-step, root.minimum, root.maximum));
-            }
-        }
-    }
 
-    KeyFocus {
-        enabled: root.enabled;
-        arrows: true;
-        ends: true;
-        on-card: root.on-card;
-        step(by) => {
-            root.stepped(by);
-        }
-        page(by) => {
-            root.stepped(by * (root.small-step > root.step ? Math.round(root.small-step / root.step) : 10));
-        }
-        end(last) => {
-            root.edited(last ? root.maximum : root.minimum);
+        KeyFocus {
+            enabled: root.enabled;
+            arrows: true;
+            ends: true;
+            on-card: root.on-card;
+            step(by) => {
+                root.stepped(by);
+            }
+            page(by) => {
+                root.stepped(by * (root.small-step > root.step ? Math.round(root.small-step / root.step) : 10));
+            }
+            end(last) => {
+                root.edited(last ? root.maximum : root.minimum);
+            }
         }
     }
 }
