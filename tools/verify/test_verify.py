@@ -88,15 +88,21 @@ class Checks(Files):
         folder.mkdir(parents=True)
         (folder / "crash").write_bytes(b"trigger")
         calls = []
+        options = []
 
         def run(command, **kwargs):
             calls.append(command)
+            options.append(kwargs["env"].get("ASAN_OPTIONS"))
             return subprocess.CompletedProcess(command, 0)
 
-        with patch.object(proof, "key", return_value="stable"), patch.object(subprocess, "run", side_effect=run):
+        clean = {k: v for k, v in os.environ.items() if k != "ASAN_OPTIONS"}
+        with patch.dict(os.environ, clean, clear=True), patch.object(proof, "key", return_value="stable"), patch.object(subprocess, "run", side_effect=run):
             for _ in range(2):
                 self.assertEqual(fuzz.campaign("request", 15, self.root, "machine", False), 0)
-        self.assertEqual([cmd[-1] for cmd in calls], ["-runs=1", "-max_total_time=15", "-runs=1"])
+            self.assertEqual(fuzz.campaign("request", 15, self.root, "machine", True, True), 0)
+        self.assertEqual([cmd[-1] for cmd in calls],
+                         ["-runs=1", "-max_total_time=15", "-runs=1", "-runs=1", "-max_total_time=15"])
+        self.assertEqual(options, ["quarantine_size_mb=32"] * 3 + [None] * 2)
 
 
 @unittest.skipUnless(importlib.util.find_spec("PIL"), "Install Pillow to check snapshots")

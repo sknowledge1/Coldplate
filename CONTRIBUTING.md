@@ -120,6 +120,10 @@ Run the release fuzz tier before publishing a release.
 Use `--list` to preview either selection. The translation template alone needs the text check.
 A changed catalogue still brings the crates that use it.
 
+While working on the window, `COLDPLATE_CARGO_LIVE=1 tools/dev cargo …`
+checks, lints or runs it in seconds with little RAM. It shows saved
+`.slint` files at once. The checks before a pull request use the normal build.
+
 With `internal_use/locks/` in the main checkout, `tools/dev cargo` shares
 slots by free RAM and idle CPUs. Use no outer lock. See `tools/dev --help`
 for limits, timing and smaller builds.

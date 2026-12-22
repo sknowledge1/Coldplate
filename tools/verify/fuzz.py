@@ -32,7 +32,7 @@ def affected(files):
     return selected | critical, critical
 
 
-def campaign(target, seconds, directory, machine, fresh):
+def campaign(target, seconds, directory, machine, fresh, thorough=False):
     base = directory / "fuzz" / target
     corpus = base / "corpus"
     failures = base / "failures"
@@ -40,6 +40,8 @@ def campaign(target, seconds, directory, machine, fresh):
         folder.mkdir(parents=True, exist_ok=True)
     command = ["tools/dev", "cargo", "+nightly", "fuzz", "run", target]
     env = dict(os.environ, COLDPLATE_CARGO_TIMING="1")
+    if not thorough:
+        env["ASAN_OPTIONS"] = ":".join(filter(None, ["quarantine_size_mb=32", env.get("ASAN_OPTIONS")]))
     with (base / "run.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         old = ROOT / "fuzz/artifacts" / target
@@ -54,7 +56,7 @@ def campaign(target, seconds, directory, machine, fresh):
 
         def identity():
             extra = [*cases, *seeds.glob("*"), ROOT / "fuzz/Cargo.lock", Path(__file__)]
-            return proof.key(run, {}, {}, machine, extra)
+            return proof.key([*run, env.get("ASAN_OPTIONS", "")], {}, {}, machine, extra)
 
         def execute():
             return subprocess.run(run, cwd=ROOT, env=env).returncode
@@ -94,7 +96,7 @@ def main():
         parser.error("supply a private --storage directory")
     machine = proof.environment(nightly=True)
     with ThreadPoolExecutor(max_workers=min(args.jobs, len(plan))) as workers:
-        results = list(workers.map(lambda task: campaign(*task, store, machine, args.fresh or long_run), plan))
+        results = list(workers.map(lambda task: campaign(*task, store, machine, args.fresh or long_run, long_run), plan))
     return int(any(results))
 
 

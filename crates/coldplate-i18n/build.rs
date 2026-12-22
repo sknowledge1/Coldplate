@@ -9,7 +9,7 @@ fn main() {
         .join("../../lang")
         .canonicalize()
         .expect("the repository has a lang folder");
-    println!("cargo::rerun-if-changed={}", lang.display());
+    println!("cargo::rerun-if-changed={}", lang.join("LINGUAS").display());
 
     let mut catalogues: Vec<(String, PathBuf)> = fs::read_dir(&lang)
         .expect("the lang folder can be read")
@@ -24,6 +24,7 @@ fn main() {
 
     let mut list = String::from("&[\n");
     for (code, file) in catalogues {
+        println!("cargo::rerun-if-changed={}", file.display());
         list.push_str(&format!("    ({code:?}, include_str!({file:?})),\n"));
     }
     list.push_str("]\n");
