@@ -1,0 +1,33 @@
+import runpy
+import unittest
+from pathlib import Path
+
+lint = runpy.run_path(str(Path(__file__).with_name("lint-pr.py")))
+comparison = """- Workflow: OCTO fan settings
+- Reference: Maintainer comparison requested
+- Behaviour: The source picker opens on the right.
+- Remaining differences: KDE colours
+- Verification: Demo, both themes
+- Missing evidence: The reference screen is unavailable."""
+
+
+def problems(answer):
+    sections = [line for line in lint["TEMPLATE"].read_text().splitlines() if line.startswith("## ")]
+    body = "\n".join(section + "\n" + (answer if section == "## Interface parity" else "Checked.") for section in sections)
+    return list(lint["warnings"](body))
+
+
+class PullRequest(unittest.TestCase):
+    def test_documentation_and_an_unavailable_reference(self):
+        self.assertEqual(problems("No window change."), [])
+        self.assertEqual(problems(comparison), [])
+
+    def test_an_unanswered_comparison(self):
+        for answer in ("", "<!-- No window change. -->", "Done", "~~~\n" + comparison + "\n~~~",
+                       comparison.replace("KDE colours", "TBD"), comparison + "\nNo window change."):
+            with self.subTest(answer=answer):
+                self.assertTrue(problems(answer))
+
+
+if __name__ == "__main__":
+    unittest.main()

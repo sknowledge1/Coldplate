@@ -11,6 +11,18 @@
 <!-- Explain any non-obvious choice. Which alternative did you rule out, and why? -->
 <!-- Link prerequisites in merge order and any work left for another issue or pull request. -->
 
+## Interface parity
+
+<!-- If the window is unaffected, replace this list with "No window change." -->
+<!-- See docs/interface-review.md. Describe the reference in your own words. -->
+
+- Workflow:
+- Reference:
+- Behaviour:
+- Remaining differences:
+- Verification:
+- Missing evidence:
+
 ## Risks and compatibility
 
 <!-- What could regress? Flag breaks in settings, backups, scripts or command output. -->
