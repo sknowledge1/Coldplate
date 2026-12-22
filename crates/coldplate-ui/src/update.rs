@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use coldplate_ipc::folders::Folders;
 use coldplate_ipc::i18n::{tr, trf};
 use minisign_verify::{PublicKey, Signature};
 use semver::Version;
@@ -152,7 +153,7 @@ fn kind() -> Option<Kind> {
 
 pub fn start(
     automatic: bool,
-    config: Option<PathBuf>,
+    folders: Option<&Folders>,
     report: impl Fn(Status) + Send + 'static,
 ) -> Updater {
     let (orders, received) = mpsc::channel();
@@ -168,15 +169,18 @@ pub fn start(
     let Some(kind) = kind() else {
         return updater;
     };
+    let replaces_itself = matches!(kind, Kind::AppImage(_));
     let worker = Worker {
-        replaces_itself: matches!(kind, Kind::AppImage(_)),
+        replaces_itself,
         kind,
         own: Version::parse(env!("CARGO_PKG_VERSION")).unwrap_or_else(|_| Version::new(0, 0, 0)),
         status,
         report: Box::new(report),
         found: None,
         ready: None,
-        marker: config.map(|folder| folder.join(MARKER)),
+        marker: folders
+            .filter(|_| replaces_itself)
+            .map(|folders| folders.state.with_file_name(MARKER)),
         api: agent(Duration::from_secs(30)),
         files: agent(Duration::from_secs(30 * 60)),
     };

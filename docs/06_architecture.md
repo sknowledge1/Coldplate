@@ -540,6 +540,8 @@ updates separate totals in one batch.
 [Folder selection](../crates/coldplate-ipc/src/folders.rs) defaults to
 `Coldplate` under the user's Documents folder. An explicit `COLDPLATE_FOLDER`
 overrides it. Missing access to an established folder blocks startup.
+Each installation keeps `folder.toml` in its local Coldplate config folder.
+That record lets it spot a missing Documents folder.
 Flatpak without initial Documents access uses private storage.
 The Flatpak asks the Background portal for login startup. The portal
 writes the entry in the host's `~/.config/autostart`. The desktop does not
@@ -552,10 +554,17 @@ read the sandbox's own config folder.
 | `profiles/`, `baselines/` | Per-device profiles and first reports per firmware |
 | `found/`, `before-write/` | Unexpected settings, direct write backups and device-specific undo records |
 | `logs/`, `events/` | Data and event logs. Review before sharing. The service log can include the last three serial digits. |
+| `state/telemetry/` | Next report time for this computer |
+| `state/update-installed.json` | AppImage update to check on restart |
+| `cache/` | Built-in sounds and notification icons |
+| `screenshot/` | PNG files saved with the camera button |
 | `kept/`, `settings/newer-settings/` | Displaced settings and copies from newer versions |
 
-[Package selection](../crates/coldplate-ipc/src/package.rs) uses
-`~/.var/app/io.github.sknowledge1.Coldplate/config/coldplate/package.toml`.
+[Package selection](../crates/coldplate-ipc/src/package.rs) and the telemetry
+opt-out must work even when Flatpak cannot reach Documents.
+Both packages can read `~/.var/app/io.github.sknowledge1.Coldplate/config/coldplate/`.
+It holds `package.toml` for the choice between installations and
+`telemetry/off` when reporting is off.
 The other installation stops its service and refuses writes.
 A service started for that installation sends READY=1 before it exits.
 Under systemd, an earlier exit counts as a failure and would restart it.

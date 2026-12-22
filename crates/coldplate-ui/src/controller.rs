@@ -34,7 +34,7 @@ use std::rc::Rc;
 
 use coldplate_engine::events::{Category, EventLog};
 use coldplate_engine::{curve, fans, guard};
-use coldplate_ipc::folders::{Folders, Place};
+use coldplate_ipc::folders::Folders;
 use coldplate_ipc::i18n::{tr, tr_later, tr_static, trc, trf, trn};
 use coldplate_ipc::values::{self, NO_VALUE, ValueInfo};
 pub use coldplate_ipc::values::{host_text, measured_text};
@@ -80,13 +80,6 @@ pub fn config_folder() -> Option<PathBuf> {
     Some(Folders::current()?.settings)
 }
 
-pub fn own_folder() -> Option<PathBuf> {
-    match Folders::place() {
-        Place::Named => config_folder(),
-        Place::Shared | Place::Own => Some(Folders::own()?.settings),
-    }
-}
-
 #[derive(Debug, Clone, Default)]
 pub struct Installation {
     pub renderer: String,
@@ -96,7 +89,6 @@ pub struct Installation {
     pub exports: Option<PathBuf>,
     pub login: Option<PathBuf>,
     pub screenshots: Option<PathBuf>,
-    pub own_screenshots: Option<PathBuf>,
 }
 
 enum Awaiting {
@@ -233,7 +225,6 @@ pub struct Controller {
     conversions: HashMap<String, (f64, f64)>,
     events_folder: Option<PathBuf>,
     exports_folder: Option<PathBuf>,
-    own_screenshots: Option<PathBuf>,
     event_log_shown: Option<Category>,
     login_folder: Option<PathBuf>,
     login_portal: Option<Box<dyn Fn(bool)>>,
@@ -418,7 +409,6 @@ impl Controller {
             conversions: HashMap::new(),
             events_folder: None,
             exports_folder: None,
-            own_screenshots: None,
             event_log_shown: None,
             login_folder: None,
             login_portal: None,

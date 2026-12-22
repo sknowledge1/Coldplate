@@ -120,12 +120,6 @@ pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) {
     });
 
     let play = window.global::<Play>();
-    play.on_choose_screenshot_folder({
-        let controller = Rc::downgrade(controller);
-        move || {
-            let _ = slint::spawn_local(choose_screenshot_folder(controller.clone()));
-        }
-    });
     play.on_export_item({
         let controller = Rc::downgrade(controller);
         move |kind| {
@@ -498,17 +492,6 @@ async fn save_chart_picture(
             &controller,
             &trf("Cannot write {0}: {1}", &[&file.file_name(), &error]),
         );
-    }
-}
-
-async fn choose_screenshot_folder(controller: Weak<RefCell<Controller>>) {
-    // i18n: the title of a folder dialog: where the camera button saves its pictures
-    let mut dialog = rfd::AsyncFileDialog::new().set_title(tr("Screenshot Folder"));
-    if let Some(folder) = crate::screenshot::pictures() {
-        dialog = dialog.set_directory(folder);
-    }
-    if let (Some(folder), Some(controller)) = (dialog.pick_folder().await, controller.upgrade()) {
-        controller.borrow_mut().set_screenshot_folder(folder.path());
     }
 }
 

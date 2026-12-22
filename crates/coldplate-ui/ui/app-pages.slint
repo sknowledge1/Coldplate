@@ -261,17 +261,7 @@ export component SettingsPage inherits Rectangle {
             }
 
             Rectangle {
-                property <length> choose-width: choose-measure.preferred-width + 28px;
-                property <bool> choose-fits: open-screenshot-folder.x + open-screenshot-folder.width + 8px + self.choose-width <= self.width;
-                property <length> choose-x: self.choose-fits ? open-screenshot-folder.x + open-screenshot-folder.width + 8px : 0px;
-                property <length> choose-y: self.choose-fits ? open-screenshot-folder.y : open-screenshot-folder.y + 31px;
-                height: (Play.screenshot-folder-choosable ? self.choose-y : open-screenshot-folder.y) + 23px;
-
-                choose-measure := Text {
-                    visible: false;
-                    text: @tr("Choose the Screenshot Folder…");
-                    font-size: 11px;
-                }
+                height: open-screenshot-folder.y + 23px;
 
                 open-settings-folder := Button {
                     x: 0px;
@@ -299,15 +289,6 @@ export component SettingsPage inherits Rectangle {
                     text: @tr("Open the Screenshot Folder");
                     clicked => {
                         Play.set-app-setting("open-screenshot-folder", "");
-                    }
-                }
-
-                if Play.screenshot-folder-choosable: choose-screenshot-folder := Button {
-                    x: parent.choose-x;
-                    y: parent.choose-y;
-                    text: @tr("Choose the Screenshot Folder…");
-                    clicked => {
-                        Play.choose-screenshot-folder();
                     }
                 }
             }
