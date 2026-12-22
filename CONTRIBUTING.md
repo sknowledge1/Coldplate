@@ -165,6 +165,9 @@ tools/check-changed.py --full
   why and what holds after merging. Cover risks, recovery and changed
   writes. Give repeatable steps, hardware results and gaps. Credit each
   contributing AI model or tool once. Skip routine CI output.
+- **[Review the interface](docs/interface-review.md).** Describe each changed
+  workflow and any missing comparison. A maintainer can check a reference
+  you cannot access. Everyone follows the same review process.
 - **Screenshots are optional.** Use `--demo` and keep them out of commits.
 - **Update the description** during review and check it against the
   final diff before merging. Check for missing answers with
