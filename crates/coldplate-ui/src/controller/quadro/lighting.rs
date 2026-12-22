@@ -202,7 +202,33 @@ pub(super) fn kept_line(led: LedController, device: &LedRecord, backup: &LedReco
         0 => tr("Unused"),
         _ => effect_name(record),
     };
+    let empty = SingleColour::empty_slot();
+    let editable = (device == &empty || Lighting::of(device).is_some())
+        && (backup == &empty
+            || Template::from_code(backup.effect)
+                .and_then(|template| template.placed(backup.first_led, backup.led_count))
+                .is_some_and(|placed| {
+                    Lighting::of(backup).is_some()
+                        && Lighting::of(backup) == Lighting::of(&placed)
+                        && backup.flags == placed.flags
+                        && backup.speed == placed.speed
+                }));
     let (device, backup) = (name(device), name(backup));
+    if !editable {
+        return if device == backup {
+            // i18n: {0} is an LED controller number and {1} the effect shared by both records
+            trf(
+                "LED controller {0}  ·  {1}  ·  The effect settings differ. Coldplate cannot restore this effect.",
+                &[&led.number(), &device],
+            )
+        } else {
+            // i18n: {0} is a controller number, {1} the device effect and {2} the backup effect
+            trf(
+                "LED controller {0}  ·  QUADRO {1}  ·  Backup {2}  ·  Coldplate cannot restore this effect.",
+                &[&led.number(), &device, &backup],
+            )
+        };
+    }
     if device == backup {
         // i18n: {0} is an LED controller number, {1} the effect it shows on the QUADRO and in the backup
         trf(

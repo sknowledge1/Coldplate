@@ -243,7 +243,10 @@ component EffectEditor inherits Panel {
         text: @tr("Apply or discard the proposed change before editing a controller.");
     }
     if root.setup.current.name == "" && !root.setup.locked: Label {
-        text: @tr("Only brightness is available until a controller is assigned to an output in the Windows software.");
+        text: App.can-return-farbwerk
+            ? @tr("Use Restore Previous to undo the last removal, or Preview Backup… in Device Details to put a controller back from a backup. Create new controllers in the Windows software.")
+            : @tr("Only brightness is available until a controller is assigned to an output in the Windows software.");
+        wrap: word-wrap;
     }
     if root.setup.current.colours.length > 0: Swatches { colours: root.setup.current.colours; }
     if root.setup.slot-controller > 0: SlotActions { setup: root.setup; }

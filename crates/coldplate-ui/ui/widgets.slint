@@ -113,6 +113,7 @@ export component ListKeys inherits FocusScope {
     in property <int> selected: -1;
     in property <bool> follow;
     in property <bool> escapes;
+    in property <int> columns: 1;
     in property <length> row-height: 22px;
     in property <length> view-height;
     in-out property <length> viewport-y;
@@ -131,7 +132,7 @@ export component ListKeys inherits FocusScope {
             return;
         }
         root.cursor = Math.clamp(to, 0, root.count - 1);
-        let top = root.cursor * root.row-height;
+        let top = Math.floor(root.cursor / root.columns) * root.row-height;
         if top + root.viewport-y < 0 {
             root.viewport-y = -top;
         } else if top + root.row-height + root.viewport-y > root.view-height {
@@ -162,21 +163,21 @@ export component ListKeys inherits FocusScope {
         }
         self.by-keys = true;
         if event.text == Key.UpArrow {
-            root.move(root.cursor - 1);
+            root.move(root.cursor - root.columns);
         } else if event.text == Key.DownArrow {
-            root.move(root.cursor + 1);
+            root.move(root.cursor + root.columns);
         } else if event.text == Key.PageUp {
-            root.move(root.cursor - Math.max(1, Math.floor(root.view-height / root.row-height) - 1));
+            root.move(root.cursor - Math.max(1, Math.floor(root.view-height / root.row-height) - 1) * root.columns);
         } else if event.text == Key.PageDown {
-            root.move(root.cursor + Math.max(1, Math.floor(root.view-height / root.row-height) - 1));
+            root.move(root.cursor + Math.max(1, Math.floor(root.view-height / root.row-height) - 1) * root.columns);
         } else if event.text == Key.Home {
             root.move(0);
         } else if event.text == Key.End {
             root.move(root.count - 1);
         } else if event.text == Key.LeftArrow {
-            root.side(-1);
+            if root.columns > 1 { root.move(root.cursor - 1); } else { root.side(-1); }
         } else if event.text == Key.RightArrow {
-            root.side(1);
+            if root.columns > 1 { root.move(root.cursor + 1); } else { root.side(1); }
         } else if (event.text == " " || event.text == Key.Return) && root.cursor >= 0 && root.cursor < root.count {
             root.chosen(root.cursor);
         } else {
@@ -287,6 +288,8 @@ export component SelectableText inherits TouchArea {
 }
 
 export component Panel inherits Rectangle {
+    in property <bool> foldable;
+    property <bool> folded;
     in property <string> title;
     background: Theme.panel;
     border-radius: Theme.radius;
@@ -309,12 +312,27 @@ export component Panel inherits Rectangle {
                 vertical-alignment: center;
                 accessible-role: none;
             }
+            if root.foldable: IconButton {
+                x: parent.width - 31px;
+                y: 6px;
+                width: 18px;
+                height: 18px;
+                icon: Icons.list;
+                label: root.title;
+                accessible-expandable: true;
+                accessible-expanded: !root.folded;
+                clicked => { root.folded = !root.folded; }
+            }
         }
 
-        VerticalLayout {
-            padding: 15px;
-            spacing: 10px;
-            @children
+        Rectangle {
+            visible: !root.folded;
+            height: root.folded ? 0px : body.preferred-height;
+            body := VerticalLayout {
+                padding: 15px;
+                spacing: 10px;
+                @children
+            }
         }
     }
 }
@@ -352,6 +370,7 @@ component MoveArrows inherits HorizontalLayout {
 }
 
 export component NavHeader inherits Rectangle {
+    in property <bool> pending;
     in property <string> text;
     in property <string> subtitle;
     in property <bool> selected;
@@ -373,7 +392,7 @@ export component NavHeader inherits Rectangle {
     background: root.selected ? Theme.nav-selected : touch.has-hover ? Theme.nav-header-hover : Theme.nav-header;
     accessible-role: list-item;
     accessible-label: root.text;
-    accessible-description: root.subtitle;
+    accessible-description: root.pending ? @tr("Changes not saved") + " " + root.subtitle : root.subtitle;
     accessible-item-selectable: root.clickable && !root.expandable;
     accessible-item-selected: root.selected;
     accessible-expandable: root.expandable;
@@ -403,7 +422,7 @@ export component NavHeader inherits Rectangle {
     Text {
         x: 5px;
         y: root.subtitle == "" ? 13px : 6px;
-        width: parent.width - (root.sorting ? 60px : root.expandable || root.has-add ? 34px : 10px);
+        width: parent.width - (root.sorting ? 60px : root.expandable || root.has-add ? 34px : 10px) - (root.pending ? 24px : 0px);
         overflow: elide;
         text: root.text;
         font-size: 15px;
@@ -420,6 +439,15 @@ export component NavHeader inherits Rectangle {
         color: Theme.text-dim;
         overflow: elide;
         accessible-role: none;
+    }
+
+    if root.pending: Icon {
+        x: parent.width - (root.sorting ? 80px : 54px);
+        y: 6px;
+        width: 18px;
+        height: 18px;
+        icon: "M3 2H17L22 7V22H3Z M7 3V9H16V3Z M7 13V20H18V13Z";
+        colour: Theme.accent;
     }
 
     if root.expandable && !root.sorting && !root.has-add: Icon {
@@ -1232,6 +1260,7 @@ export component NumberField inherits Rectangle {
 export component TextField inherits Rectangle {
     in property <string> value;
     in property <bool> enabled: true;
+    in property <bool> select-on-focus;
     in property <bool> live;
     in property <int> max-length: 0;
     in property <string> label;
@@ -1310,6 +1339,9 @@ export component TextField inherits Rectangle {
             root.accepted();
         }
         changed has-focus => {
+            if self.has-focus && root.select-on-focus {
+                self.select-all();
+            }
             if !self.has-focus {
                 root.commit();
                 root.left();

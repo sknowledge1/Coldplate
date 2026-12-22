@@ -150,7 +150,9 @@ Choose **Help → Create Device Report** to [review all devices](../collect_devi
   even onto a pump.
   With `coldplatectl set`, changing mode alone leaves the limits intact.
   Check the whole chain.
-- Under **Controller override**, check all offsets and scales. On a
+- Under **Controller override**, choose the gear to check offsets and
+  scales. Choose **Apply the Override** after editing or resetting them.
+  Close the dialog to discard the edits. The sliders link inputs. On a
   power preset the input offset also changes the output. Reset offsets
   to 0 and scales to 1 to remove their effect.
 - On **Sensors**, assign a computer temperature to a software sensor.
