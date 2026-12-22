@@ -119,8 +119,8 @@ def check(path):
 
 
 def tracked():
-    listed = subprocess.run(["git", "ls-files", "*.md"], cwd=ROOT, capture_output=True, text=True, check=True)
-    return [ROOT / name for name in listed.stdout.split() if Path(name).name not in SKIPPED]
+    listed = subprocess.run(["git", "ls-files", "-z", "*.md"], cwd=ROOT, capture_output=True, text=True, check=True)
+    return [ROOT / name for name in listed.stdout.split("\0") if name and Path(name).name not in SKIPPED]
 
 
 def main():
