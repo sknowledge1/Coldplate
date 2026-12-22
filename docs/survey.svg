@@ -1,0 +1,255 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1562" viewBox="0 0 720 1562">
+<title>Share of Coldplate reports</title>
+<style>
+text{font-family:system-ui,sans-serif;fill:#172b40;font-variant-numeric:tabular-nums}
+.panel{fill:#f4f8fc}.track{fill:#e0e9f2}.cap{font-size:16px}
+@media(prefers-color-scheme:dark){
+  text{fill:#e6edf3}.panel{fill:#161f2a}.track{fill:#303c49}
+}
+</style>
+<g font-size="19">
+<rect y="0" width="720" height="260" rx="14" class="panel"/>
+<text x="20" y="36" font-weight="700" font-size="23">Linux distributions</text>
+<g class="cap" text-anchor="end" transform="translate(0 36)">
+<text x="608">Reports</text><text x="700">Share</text>
+</g>
+<g transform="translate(0 82)">
+<text x="20" font-size="19">CachyOS</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="72.67" height="13" rx="5" fill="#3887df"/>
+<g text-anchor="end">
+<text x="608">2</text><text x="700" font-weight="600">33.3%</text>
+</g>
+</g>
+<g transform="translate(0 120)">
+<text x="20" font-size="19">Archcraft</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="36.33" height="13" rx="5" fill="#3887df"/>
+<g text-anchor="end">
+<text x="608">1</text><text x="700" font-weight="600">16.7%</text>
+</g>
+</g>
+<g transform="translate(0 158)">
+<text x="20" font-size="19">Bazzite 45</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="36.33" height="13" rx="5" fill="#3887df"/>
+<g text-anchor="end">
+<text x="608">1</text><text x="700" font-weight="600">16.7%</text>
+</g>
+</g>
+<g transform="translate(0 196)">
+<text x="20" font-size="19">Debian 13</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="36.33" height="13" rx="5" fill="#3887df"/>
+<g text-anchor="end">
+<text x="608">1</text><text x="700" font-weight="600">16.7%</text>
+</g>
+</g>
+<g transform="translate(0 234)">
+<text x="20" font-size="19">Fedora 45</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="36.33" height="13" rx="5" fill="#3887df"/>
+<g text-anchor="end">
+<text x="608">1</text><text x="700" font-weight="600">16.7%</text>
+</g>
+</g>
+<rect y="274" width="720" height="146" rx="14" class="panel"/>
+<text x="20" y="310" font-weight="700" font-size="23">Desktop environments</text>
+<g class="cap" text-anchor="end" transform="translate(0 310)">
+<text x="608">Reports</text><text x="700">Share</text>
+</g>
+<g transform="translate(0 356)">
+<text x="20" font-size="19">KDE Plasma</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="181.67" height="13" rx="5" fill="#3887df"/>
+<g text-anchor="end">
+<text x="608">5</text><text x="700" font-weight="600">83.3%</text>
+</g>
+</g>
+<g transform="translate(0 394)">
+<text x="20" font-size="19">Unknown</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="36.33" height="13" rx="5" fill="#3887df"/>
+<g text-anchor="end">
+<text x="608">1</text><text x="700" font-weight="600">16.7%</text>
+</g>
+</g>
+<rect y="434" width="720" height="260" rx="14" class="panel"/>
+<text x="20" y="470" font-weight="700" font-size="23">Linux kernels</text>
+<g class="cap" text-anchor="end" transform="translate(0 470)">
+<text x="608">Reports</text><text x="700">Share</text>
+</g>
+<g transform="translate(0 516)">
+<text x="20" font-size="19">7.3.9</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="72.67" height="13" rx="5" fill="#3887df"/>
+<g text-anchor="end">
+<text x="608">2</text><text x="700" font-weight="600">33.3%</text>
+</g>
+</g>
+<g transform="translate(0 554)">
+<text x="20" font-size="19">6.18.65</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="36.33" height="13" rx="5" fill="#3887df"/>
+<g text-anchor="end">
+<text x="608">1</text><text x="700" font-weight="600">16.7%</text>
+</g>
+</g>
+<g transform="translate(0 592)">
+<text x="20" font-size="19">7.3.4</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="36.33" height="13" rx="5" fill="#3887df"/>
+<g text-anchor="end">
+<text x="608">1</text><text x="700" font-weight="600">16.7%</text>
+</g>
+</g>
+<g transform="translate(0 630)">
+<text x="20" font-size="19">7.3.7</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="36.33" height="13" rx="5" fill="#3887df"/>
+<g text-anchor="end">
+<text x="608">1</text><text x="700" font-weight="600">16.7%</text>
+</g>
+</g>
+<g transform="translate(0 668)">
+<text x="20" font-size="19">7.3.8</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="36.33" height="13" rx="5" fill="#3887df"/>
+<g text-anchor="end">
+<text x="608">1</text><text x="700" font-weight="600">16.7%</text>
+</g>
+</g>
+<rect y="708" width="720" height="146" rx="14" class="panel"/>
+<text x="20" y="744" font-weight="700" font-size="23">Display sessions</text>
+<g class="cap" text-anchor="end" transform="translate(0 744)">
+<text x="608">Reports</text><text x="700">Share</text>
+</g>
+<g transform="translate(0 790)">
+<text x="20" font-size="19">Wayland</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="181.67" height="13" rx="5" fill="#3887df"/>
+<g text-anchor="end">
+<text x="608">5</text><text x="700" font-weight="600">83.3%</text>
+</g>
+</g>
+<g transform="translate(0 828)">
+<text x="20" font-size="19">Unknown</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="36.33" height="13" rx="5" fill="#3887df"/>
+<g text-anchor="end">
+<text x="608">1</text><text x="700" font-weight="600">16.7%</text>
+</g>
+</g>
+<rect y="868" width="720" height="184" rx="14" class="panel"/>
+<text x="20" y="904" font-weight="700" font-size="23">Packages</text>
+<g class="cap" text-anchor="end" transform="translate(0 904)">
+<text x="608">Reports</text><text x="700">Share</text>
+</g>
+<g transform="translate(0 950)">
+<text x="20" font-size="19">AppImage</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="145.33" height="13" rx="5" fill="#3887df"/>
+<g text-anchor="end">
+<text x="608">4</text><text x="700" font-weight="600">66.7%</text>
+</g>
+</g>
+<g transform="translate(0 988)">
+<text x="20" font-size="19">Flatpak</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="36.33" height="13" rx="5" fill="#3887df"/>
+<g text-anchor="end">
+<text x="608">1</text><text x="700" font-weight="600">16.7%</text>
+</g>
+</g>
+<g transform="translate(0 1026)">
+<text x="20" font-size="19">Other</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="36.33" height="13" rx="5" fill="#3887df"/>
+<g text-anchor="end">
+<text x="608">1</text><text x="700" font-weight="600">16.7%</text>
+</g>
+</g>
+<rect y="1066" width="720" height="146" rx="14" class="panel"/>
+<text x="20" y="1102" font-weight="700" font-size="23">Coldplate versions</text>
+<g class="cap" text-anchor="end" transform="translate(0 1102)">
+<text x="608">Reports</text><text x="700">Share</text>
+</g>
+<g transform="translate(0 1148)">
+<text x="20" font-size="19">0.7.0</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="181.67" height="13" rx="5" fill="#3887df"/>
+<g text-anchor="end">
+<text x="608">5</text><text x="700" font-weight="600">83.3%</text>
+</g>
+</g>
+<g transform="translate(0 1186)">
+<text x="20" font-size="19">0.6.0</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="36.33" height="13" rx="5" fill="#3887df"/>
+<g text-anchor="end">
+<text x="608">1</text><text x="700" font-weight="600">16.7%</text>
+</g>
+</g>
+<rect y="1226" width="720" height="336" rx="14" class="panel"/>
+<text x="20" y="1262" font-weight="700" font-size="23">USB hardware</text>
+<g class="cap" text-anchor="end" transform="translate(0 1262)">
+<text x="608">Reports</text><text x="700">Share</text>
+</g>
+<g transform="translate(0 1308)">
+<text x="20" font-size="19">aquaero</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="72.67" height="13" rx="5" fill="#0b9c8c"/>
+<g text-anchor="end">
+<text x="608">2</text><text x="700" font-weight="600">33.3%</text>
+</g>
+</g>
+<g transform="translate(0 1346)">
+<text x="20" font-size="19">high flow NEXT</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="72.67" height="13" rx="5" fill="#0b9c8c"/>
+<g text-anchor="end">
+<text x="608">2</text><text x="700" font-weight="600">33.3%</text>
+</g>
+</g>
+<g transform="translate(0 1384)">
+<text x="20" font-size="19">OCTO</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="72.67" height="13" rx="5" fill="#0b9c8c"/>
+<g text-anchor="end">
+<text x="608">2</text><text x="700" font-weight="600">33.3%</text>
+</g>
+</g>
+<g transform="translate(0 1422)">
+<text x="20" font-size="19">QUADRO</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="72.67" height="13" rx="5" fill="#0b9c8c"/>
+<g text-anchor="end">
+<text x="608">2</text><text x="700" font-weight="600">33.3%</text>
+</g>
+</g>
+<g transform="translate(0 1460)">
+<text x="20" font-size="19">D5 NEXT</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="36.33" height="13" rx="5" fill="#0b9c8c"/>
+<g text-anchor="end">
+<text x="608">1</text><text x="700" font-weight="600">16.7%</text>
+</g>
+</g>
+<g transform="translate(0 1498)">
+<text x="20" font-size="19">LEAKSHIELD</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="36.33" height="13" rx="5" fill="#0b9c8c"/>
+<g text-anchor="end">
+<text x="608">1</text><text x="700" font-weight="600">16.7%</text>
+</g>
+</g>
+<g transform="translate(0 1536)">
+<text x="20" font-size="19">VISION</text>
+<rect x="300" y="-14" width="218" height="13" rx="5" class="track"/>
+<rect x="300" y="-14" width="36.33" height="13" rx="5" fill="#0b9c8c"/>
+<g text-anchor="end">
+<text x="608">1</text><text x="700" font-weight="600">16.7%</text>
+</g>
+</g>
+</g>
+</svg>
