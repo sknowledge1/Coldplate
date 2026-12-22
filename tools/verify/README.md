@@ -37,7 +37,10 @@ The three longest tiers always run fresh. Use `--fresh` for shorter runs.
 
 ## Review the window
 
-Captures need Pillow, the local desktop harness, Xvfb, xdotool, AT-SPI
+For a single demo picture, `--demo --snapshot FILE` waits up to 15 seconds
+for the simulated service and device list. A timeout fails the command.
+
+Captures with the comparison tool need Pillow, the local desktop harness, Xvfb, xdotool, AT-SPI
 and a fresh directory.
 
 ```sh
