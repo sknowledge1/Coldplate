@@ -152,6 +152,7 @@ component ProfilePanel inherits Rectangle {
                             width: 330px;
                             label: @tr("Name");
                             value: root.draft;
+                            select-on-focus: true;
                             live: true;
                             edited(text) => { root.draft = text; }
                             accepted => { name-ok.clicked(); }
@@ -160,7 +161,9 @@ component ProfilePanel inherits Rectangle {
                             text: @tr("Rename");
                             clicked => {
                                 rename-dialog.close();
-                                root.rename(root.draft);
+                                if root.draft != root.profile.name && (root.profile.named || root.draft != "") {
+                                    root.rename(root.draft);
+                                }
                             }
                         }
                     }
@@ -203,7 +206,7 @@ component ProfilePanel inherits Rectangle {
                 expandable: true;
                 expanded: rename-dialog.is-open;
                 clicked => {
-                    root.draft = root.profile.named ? root.profile.name : "";
+                    root.draft = root.profile.name;
                     rename-dialog.show();
                 }
             }

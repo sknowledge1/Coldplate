@@ -1260,6 +1260,7 @@ export component NumberField inherits Rectangle {
 export component TextField inherits Rectangle {
     in property <string> value;
     in property <bool> enabled: true;
+    in property <bool> select-on-focus;
     in property <bool> live;
     in property <int> max-length: 0;
     in property <string> label;
@@ -1338,6 +1339,9 @@ export component TextField inherits Rectangle {
             root.accepted();
         }
         changed has-focus => {
+            if self.has-focus && root.select-on-focus {
+                self.select-all();
+            }
             if !self.has-focus {
                 root.commit();
                 root.left();
