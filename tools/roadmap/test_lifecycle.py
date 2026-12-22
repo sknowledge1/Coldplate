@@ -105,6 +105,34 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(read(c.statefile)["jobs"]["input"]["merged"], merged)
 
     @patch("controller.shutil.disk_usage", return_value=SimpleNamespace(free=1 << 39))
+    def test_private_work_closes_without_a_pull_request(self, usage):
+        repo, _, c = self.setup_repository()
+        tree = repo.parent / "worker"
+        closing = dict(reviewer="reviewer", note="Private harness works")
+        with c.locked():
+            c.begin(12)
+            c.load()
+            job = c.dispatch(13, 1)["input"]
+            self.git(repo, "worktree", "add", "-qb", job["branch"], str(tree), "main")
+            c.change("input", "bind", 14, path=str(tree))
+            (c.root / "submissions").mkdir()
+            persist(c.root / "submissions/input.json", dict(task="input", title="input", owner=job["owner"],
+                                                            source="internal_use/tests", observation="Harness runs"))
+            (tree / "input").write_text("after")
+            with self.assertRaisesRegex(ValueError, "checkout's changes"):
+                c.change("input", "observe", 15, **closing)
+            self.git(tree, "commit", "-qam", "unpublished")
+            with self.assertRaisesRegex(ValueError, "checkout's changes"):
+                c.change("input", "observe", 16, **closing)
+            self.git(tree, "reset", "-q", "--hard", "main")
+            c.state["jobs"]["input"]["pr"] = 42
+            with self.assertRaisesRegex(ValueError, "published"):
+                c.change("input", "observe", 17, **closing)
+            del c.state["jobs"]["input"]["pr"]
+            self.assertEqual(c.change("input", "observe", 18, **closing)["phase"], "observed")
+            self.assertNotIn("input", c.queue["claims"])
+
+    @patch("controller.shutil.disk_usage", return_value=SimpleNamespace(free=1 << 39))
     def test_a_bundle_merges_every_member_in_one_squash(self, usage):
         rows = [sample("input", resource="build", paths=["input"]),
                 sample("second", resource="build", paths=["input", "second"], requires=["input"])]
