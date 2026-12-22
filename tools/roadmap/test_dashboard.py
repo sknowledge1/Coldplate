@@ -91,7 +91,8 @@ class Dashboard(unittest.TestCase):
         self.assertIn("Benefit 1", page)
         self.assertNotIn("private-token", page)
         self.assertNotIn("<img", page)
-        code, = re.findall(r"<script>(.*?)</script>", page, re.DOTALL)
+        _, script = page.split("<script>")
+        code, _ = script.split("</script>")
         self.assertIn("sha256-" + base64.b64encode(hashlib.sha256(code.encode()).digest()).decode(), page)
         self.state["lease"]["until"] = self.now.timestamp() - 1
         self.assertIn("Waiting for recovery", self.render())
