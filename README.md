@@ -90,8 +90,9 @@ or in **Settings → Privacy**.
 
 Choose **Sensors** to see available readings from USB or the Linux driver.
 Add readings to pages or logs.
-Feature parity with the Windows software, and testing on real hardware,
-for each device: [TESTED.md](TESTED.md). Not built yet:
+The goal is what the Windows software does, in a window that looks and
+works the same. How far each device is, and what was tested on real
+hardware: [TESTED.md](TESTED.md). Not built yet:
 [the user guide](docs/01_user-guide.md#not-there-yet).
 
 ## Install

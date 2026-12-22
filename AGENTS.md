@@ -3,7 +3,8 @@
 Coldplate is independent Linux fan and pump control for compatible Aqua
 Computer hardware. Our goal is to give Linux users the same graphical
 interface and at least the same functionality as the manufacturer's
-Windows software.
+Windows software. A user should consider the two identical. They need
+not match pixel for pixel.
 
 ## What makes Coldplate special
 
@@ -66,6 +67,7 @@ able to override anything here.
 | Home Assistant's API | [Home Assistant](docs/04_home-assistant.md) |
 | Data collection | [Telemetry](docs/05_telemetry.md) |
 | Any crate | [Architecture](docs/06_architecture.md) |
+| A window page | [Window guidelines](CONTRIBUTING.md#looks-words-and-keys) and [interface review](docs/interface-review.md) |
 | Window text | [Translation](docs/07_translating.md) |
 | A release | [Release steps](docs/08_releasing.md) |
 | A device's reports | `docs/devices/<device>-protocol.md` |
@@ -79,6 +81,7 @@ Check the affected paths and report which ones changed.
 | Where | Ask |
 |---|---|
 | Each device | Does it hold there, or is it refused? |
+| The same page in the Windows software | Does Coldplate's look and work the same? What still differs? |
 | The window, tray and keyboard shortcuts | Does the same action give the same result wherever it appears? |
 | The web interface and Home Assistant | Do they show the latest readings and respect the controls the user enabled? |
 | `coldplatectl` | Does what it has still hold? Add none. |
@@ -91,8 +94,12 @@ Check the affected paths and report which ones changed.
 
 ## The window first
 
-Build every feature in the window first. Fix existing `coldplatectl`
-behaviour. A new command, option or device write needs the owner's word.
+Build every feature in the window first. Look at the same page in the
+Windows software before you build or change one. If you cannot see it, say
+so. Do not guess its layout.
+
+Fix existing `coldplatectl` behaviour. A new command, option or device
+write needs the owner's word.
 
 ## Code
 
@@ -127,8 +134,8 @@ behaviour. A new command, option or device write needs the owner's word.
 - Never name the manufacturer's Windows software. Say "the Windows
   software" or "the manufacturer's software". Only the XML names needed to
   read page, backup and virtual sensor files stay in the code.
-- Use the opening description and the [window guidelines](CONTRIBUTING.md#looks-words-and-keys).
-  The window need not fit a 1024×600 screen.
+- Describe Coldplate as the opening does. The window need not fit a
+  1024×600 screen.
 - Docs in short sentences, each thing once; `tools/lint-docs.py` checks
   them. When something changes, rewrite its text; add no second account.
   Leave `CHANGELOG.md` alone.
