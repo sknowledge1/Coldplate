@@ -4,15 +4,14 @@ const KEPT = "coldplate-password";
 const PAGES = ["sensors", "fans", "profiles", "global"];
 const HISTORY = 600;
 const QUIET_FOR = 40000;
+const STALE_FOR = 3000;
+const AWAY_FOR = 10000;
+const START = JSON.parse(document.getElementById("start").textContent);
 const CURRENT_TOP = 2000;
 
 const S = {
-  texts: {},
-  contexts: {},
-  language: "",
-  icons: {},
   password: "",
-  session: null,
+  session: { name: START.session, count: 0 },
   topics: {},
   history: [],
   page: "fans",
@@ -31,6 +30,9 @@ const S = {
   online: false,
   lives: [],
   listening: 0,
+  heard: 0,
+  stop: null,
+  retry: null,
 };
 
 function $(id) {
@@ -46,15 +48,15 @@ function fill(text, values) {
 }
 
 function tr(text) {
-  return S.texts[text] || text;
+  return START.texts[text] || text;
 }
 
 function trf(text, ...values) {
-  return fill(S.texts[text] || text, values);
+  return fill(START.texts[text] || text, values);
 }
 
 function trc(context, text) {
-  return S.contexts[context + "\u0004" + text] || text;
+  return START.contexts[context + "\u0004" + text] || text;
 }
 
 function h(tag, attributes, ...children) {
@@ -99,7 +101,7 @@ function svg(tag, attributes, ...children) {
 }
 
 function icon(name, path) {
-  const data = path || S.icons[name];
+  const data = path || START.icons[name];
   if (!data) {
     return null;
   }
@@ -1342,7 +1344,7 @@ function when(seconds) {
   }
   const time = new Date(seconds * 1000);
   try {
-    return time.toLocaleString(S.language.replace("_", "-") || undefined, { dateStyle: "medium", timeStyle: "short" });
+    return time.toLocaleString(START.language.replace("_", "-") || undefined, { dateStyle: "medium", timeStyle: "short" });
   } catch (error) {
     return time.toLocaleString();
   }
@@ -1610,8 +1612,8 @@ function take(topic, data) {
     refresh();
     return;
   }
-  if (topic === "hello" && data && S.language && data.language !== S.language) {
-    loadTexts().then(render);
+  if (topic === "hello" && data && (data.language !== START.language || data.page !== START.version)) {
+    location.reload();
     return;
   }
   render();
@@ -1644,22 +1646,62 @@ function online(on) {
   }
 }
 
-async function listen() {
+function pause(time) {
+  return new Promise((done) => {
+    const timer = setTimeout(done, time);
+    S.retry = () => {
+      clearTimeout(timer);
+      done();
+    };
+  });
+}
+
+function hurry() {
+  if (document.hidden || !S.password) {
+    return;
+  }
+  if (S.retry) {
+    S.retry();
+  } else if (S.stop && performance.now() - S.heard > STALE_FOR) {
+    S.stop.abort();
+  }
+}
+
+function leave() {
+  setTimeout(() => {
+    if (document.hidden && S.stop) {
+      S.stop.abort();
+    }
+  }, AWAY_FOR);
+}
+
+async function listen(typed) {
   const turn = (S.listening += 1);
-  const wait = (time) => new Promise((done) => setTimeout(done, time));
+  let wait = 250;
   while (turn === S.listening) {
     const stop = new AbortController();
+    S.stop = stop;
+    S.heard = performance.now();
     let quiet = setTimeout(() => stop.abort(), QUIET_FOR);
     try {
       const response = await call("GET", "/events", "", stop.signal);
+      if (turn !== S.listening) {
+        clearTimeout(quiet);
+        stop.abort();
+        return;
+      }
       if (response.status === 401) {
         clearTimeout(quiet);
-        signOut(tr("The password is no longer right."));
+        signOut(typed ? tr("That is not the password.") : tr("The password is no longer right."));
         return;
       }
       if (!response.ok || !response.body) {
         throw new Error(String(response.status));
       }
+      typed = false;
+      wait = 250;
+      keep();
+      showApp();
       online(true);
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
@@ -1671,6 +1713,7 @@ async function listen() {
         }
         clearTimeout(quiet);
         quiet = setTimeout(() => stop.abort(), QUIET_FOR);
+        S.heard = performance.now();
         buffer += decoder.decode(value, { stream: true });
         let end = buffer.indexOf("\n\n");
         while (end >= 0) {
@@ -1680,6 +1723,11 @@ async function listen() {
         }
       }
     } catch (error) {
+      if (typed) {
+        clearTimeout(quiet);
+        signOut(tr("No connection to the Coldplate service."));
+        return;
+      }
       online(false);
     }
     clearTimeout(quiet);
@@ -1688,21 +1736,15 @@ async function listen() {
       return;
     }
     online(false);
-    await wait(2000);
-  }
-}
-
-async function loadTexts() {
-  try {
-    const [texts, icons] = await Promise.all([fetch("/texts", { cache: "no-store" }), fetch("/icons")]);
-    const found = await texts.json();
-    S.texts = found.texts || {};
-    S.contexts = found.contexts || {};
-    S.language = found.language || "";
-    S.icons = await icons.json();
-    document.documentElement.lang = S.language.replace("_", "-") || "en";
-  } catch (error) {
-    S.texts = {};
+    S.stop = null;
+    while (document.hidden && turn === S.listening) {
+      await pause(60000);
+    }
+    if (performance.now() - S.heard < STALE_FOR) {
+      await pause(wait);
+      wait = Math.min(wait * 2, 2000);
+    }
+    S.retry = null;
   }
 }
 
@@ -1735,32 +1777,32 @@ function signOut(problem) {
   showGate(problem);
 }
 
-async function enter(password) {
-  S.password = password;
-  let response = null;
+function keep() {
   try {
-    response = await call("GET", "/check", "");
+    localStorage.setItem(KEPT, S.password);
   } catch (error) {
-    showGate(tr("No connection to the Coldplate service."));
     return;
   }
-  if (!response.ok) {
-    signOut(tr("That is not the password."));
-    return;
-  }
-  try {
-    localStorage.setItem(KEPT, password);
-  } catch (error) {
-    S.password = password;
-  }
-  $("gate").hidden = true;
-  $("app").hidden = false;
-  render();
-  listen();
 }
 
-async function begin() {
-  await loadTexts();
+function showApp() {
+  if ($("app").hidden) {
+    $("gate").hidden = true;
+    $("app").hidden = false;
+    render();
+  }
+}
+
+function enter(password, typed) {
+  S.password = password;
+  if (!typed) {
+    showApp();
+  }
+  listen(typed);
+}
+
+function begin() {
+  document.documentElement.lang = START.language.replace("_", "-") || "en";
   let password = carried();
   try {
     password = password || localStorage.getItem(KEPT) || "";
@@ -1773,7 +1815,7 @@ async function begin() {
     event.preventDefault();
     const typed = tidy($("gate-password").value);
     if (typed) {
-      enter(typed);
+      enter(typed, true);
     }
   });
   $("main").addEventListener("focusout", () => {
@@ -1795,10 +1837,15 @@ async function begin() {
   });
   window.addEventListener("resize", refresh);
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) {
+    if (document.hidden) {
+      leave();
+    } else {
       refresh();
+      hurry();
     }
   });
+  window.addEventListener("online", hurry);
+  window.addEventListener("pageshow", hurry);
   if (password) {
     enter(password);
   } else {

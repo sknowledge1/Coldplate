@@ -61,22 +61,33 @@ pub struct Seen {
     pub(super) notice: Option<ChangedNotice>,
     pub(super) subtractions: BTreeMap<String, [String; 2]>,
     pub(super) has_read: BTreeSet<String>,
-    history: VecDeque<Value>,
+    history: VecDeque<Moment>,
+}
+
+#[derive(Clone, Copy)]
+struct Moment {
+    time: u64,
+    speeds: [u16; Fan::COUNT],
+    currents: [u16; Fan::COUNT],
+}
+
+impl Moment {
+    fn new(time: u64, status: &Status) -> Self {
+        Self {
+            time,
+            speeds: status.fans.map(|fan| fan.rpm),
+            currents: status.fans.map(|fan| fan.current_milliamps),
+        }
+    }
+
+    fn view(&self) -> Value {
+        json!([self.time, self.speeds, self.currents])
+    }
 }
 
 fn status_of(sample: &Sample) -> Option<Status> {
     let report = hex::decode(sample.report.as_ref()?)?;
     Status::parse(&report).ok()
-}
-
-fn moment(time: u64, status: &Status) -> Value {
-    let speeds: Vec<u16> = status.fans.iter().map(|fan| fan.rpm).collect();
-    let currents: Vec<u16> = status
-        .fans
-        .iter()
-        .map(|fan| fan.current_milliamps)
-        .collect();
-    json!([time, speeds, currents])
 }
 
 impl Seen {
@@ -233,7 +244,7 @@ impl Seen {
         self.status = status_of(sample);
         self.host_values.clone_from(&sample.host);
         if let Some(status) = &self.status {
-            self.history.push_back(moment(sample.time, status));
+            self.history.push_back(Moment::new(sample.time, status));
             while self.history.len() > HISTORY_LEN {
                 self.history.pop_front();
             }
@@ -241,13 +252,15 @@ impl Seen {
     }
 
     pub fn history(&self) -> Value {
-        json!({ "samples": self.history })
+        let samples: Vec<Value> = self.history.iter().map(Moment::view).collect();
+        json!({ "samples": samples })
     }
 
     pub fn topic(&self, topic: &str) -> Value {
         match topic {
             "hello" => json!({
                 "version": self.version,
+                "page": *super::VERSION,
                 "language": coldplate_ipc::i18n::language(),
             }),
             "service" => json!({ "maintenance": self.maintenance }),
@@ -678,7 +691,7 @@ impl Seen {
             "sensors": sensors,
             "sources": sources,
             "host": host,
-            "moment": moment(self.time, status),
+            "moment": Moment::new(self.time, status).view(),
         })
     }
 }
