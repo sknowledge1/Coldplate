@@ -224,6 +224,96 @@ export component RgbpxPage inherits Rectangle {
             content := VerticalLayout {
                 padding: 15px;
                 spacing: 12px;
+                if Octo.led-strips: VerticalLayout {
+                    spacing: 12px;
+                    Label {
+                        height: 20px;
+                        font-weight: 600;
+                        text: @tr("LED Controllers");
+                    }
+
+                    for room[strip] in Octo.strip-has-room: VerticalLayout {
+                        spacing: 6px;
+                        HorizontalLayout {
+                            spacing: 10px;
+                            height: 23px;
+                            Label {
+                                width: 80px;
+                                text: strip < Octo.strip-rows.length ? Octo.strip-rows[strip].name : "";
+                            }
+
+                            add-button := Button {
+                                text: @tr("Add a Controller");
+                                enabled: room;
+                                clicked => {
+                                    Octo.add-led(strip);
+                                }
+                            }
+
+                            Rectangle { }
+                        }
+
+                        Timeline {
+                            strip: strip;
+                            lanes: Octo.strip-lanes[strip];
+                        }
+                    }
+                }
+
+                if Octo.led-strips && Octo.led-selected >= 0: HorizontalLayout {
+                    spacing: 10px;
+                    height: 23px;
+                    alignment: start;
+                    remove-button := Button {
+                        text: @tr("Remove the Controller");
+                        clicked => {
+                            Octo.remove-led(Octo.led-selected);
+                        }
+                    }
+
+                    Button {
+                        text: @tr("Duplicate the Controller");
+                        enabled: Octo.led-selected >= 0 && Octo.strip-has-room[Octo.led-selected >= 6 ? 1 : 0];
+                        clicked => {
+                            Octo.duplicate-led(Octo.led-selected);
+                        }
+                    }
+                }
+
+                if Octo.led-strips && Octo.led-selected >= 0: led-list := PropList {
+                    scope: Octo.led-selected;
+                    height: self.needed;
+                    settings: Octo.led-settings;
+                    label-width: 200px;
+                    set(key, value) => {
+                        Octo.set-led-setting(key, value);
+                    }
+                }
+
+                if Octo.led-strips && Octo.screen-area.length == 4: HorizontalLayout {
+                    alignment: start;
+                    spacing: 10px;
+                    height: 90px;
+                    Label {
+                        width: 217px;
+                        text: @tr("Selected area");
+                    }
+                    Rectangle {
+                        width: 160px;
+                        background: Theme.panel;
+                        border-width: 1px;
+                        border-color: Theme.field-border;
+                        border-radius: 3px;
+                        Rectangle {
+                            x: Octo.screen-area[0] * parent.width / 1000;
+                            y: Octo.screen-area[1] * parent.height / 1000;
+                            width: Math.max(1px, Octo.screen-area[2] * parent.width / 1000);
+                            height: Math.max(1px, Octo.screen-area[3] * parent.height / 1000);
+                            background: Theme.accent;
+                        }
+                    }
+                }
+
                 HorizontalLayout {
                     alignment: start;
                     spacing: 10px;
@@ -332,93 +422,6 @@ export component RgbpxPage inherits Rectangle {
 
                         ValueTree {
                             mode: 8;
-                        }
-                    }
-                }
-
-                Label {
-                    height: 20px;
-                    font-weight: 600;
-                    text: @tr("LED Controllers");
-                }
-
-                for room[strip] in Octo.strip-has-room: VerticalLayout {
-                    spacing: 6px;
-                    HorizontalLayout {
-                        spacing: 10px;
-                        height: 23px;
-                        Label {
-                            width: 80px;
-                            text: strip < Octo.strip-rows.length ? Octo.strip-rows[strip].name : "";
-                        }
-
-                        add-button := Button {
-                            text: @tr("Add a Controller");
-                            enabled: room;
-                            clicked => {
-                                Octo.add-led(strip);
-                            }
-                        }
-
-                        Rectangle { }
-                    }
-
-                    Timeline {
-                        strip: strip;
-                        lanes: Octo.strip-lanes[strip];
-                    }
-                }
-
-                if Octo.led-selected >= 0: HorizontalLayout {
-                    spacing: 10px;
-                    height: 23px;
-                    alignment: start;
-                    remove-button := Button {
-                        text: @tr("Remove the Controller");
-                        clicked => {
-                            Octo.remove-led(Octo.led-selected);
-                        }
-                    }
-
-                    Button {
-                        text: @tr("Duplicate the Controller");
-                        enabled: Octo.led-selected >= 0 && Octo.strip-has-room[Octo.led-selected >= 6 ? 1 : 0];
-                        clicked => {
-                            Octo.duplicate-led(Octo.led-selected);
-                        }
-                    }
-                }
-
-                if Octo.led-selected >= 0: led-list := PropList {
-                    scope: Octo.led-selected;
-                    height: self.needed;
-                    settings: Octo.led-settings;
-                    label-width: 200px;
-                    set(key, value) => {
-                        Octo.set-led-setting(key, value);
-                    }
-                }
-
-                if Octo.screen-area.length == 4: HorizontalLayout {
-                    alignment: start;
-                    spacing: 10px;
-                    height: 90px;
-                    Label {
-                        width: 217px;
-                        text: @tr("Selected area");
-                    }
-                    Rectangle {
-                        width: 160px;
-                        background: Theme.panel;
-                        border-width: 1px;
-                        border-color: Theme.field-border;
-                        border-radius: 3px;
-                        Rectangle {
-                            x: Octo.screen-area[0] * parent.width / 1000;
-                            y: Octo.screen-area[1] * parent.height / 1000;
-                            width: Math.max(1px, Octo.screen-area[2] * parent.width / 1000);
-                            height: Math.max(1px, Octo.screen-area[3] * parent.height / 1000);
-                            background: Theme.accent;
                         }
                     }
                 }

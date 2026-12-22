@@ -4,9 +4,7 @@ use coldplate_ipc::{FanOverride, Request};
 use coldplate_proto::octo::NameSlot;
 use slint::ComponentHandle;
 
-use super::props::{
-    button_row, heading_row, note_row, number_row, picker_row, refusing, switch_row, value_row,
-};
+use super::props::{button_row, note_row, number_row, picker_row, refusing, switch_row, value_row};
 use super::{Awaiting, Controller, sync_props};
 use crate::Octo;
 
@@ -83,7 +81,7 @@ impl Controller {
                 ),
                 // i18n: {0} identifies a fan output, {1} is a button such as “Take the Output Scale Away”
                 None => trf(
-                    "Choose Fans → {0} → Controller override → Set Up… → {1}.",
+                    "Choose Fans → {0} → Controller override → Set Up… → {1} → Apply the Override.",
                     &[&fan, &tr(TAKE_AWAY[link.part])],
                 ),
             };
@@ -119,20 +117,30 @@ impl Controller {
             sync_props(&self.override_settings, Vec::new());
             return;
         };
-        let mut rows = vec![
-            note_row(&tr(
-                "The device works with (controller(source + input offset) + output offset) \u{d7} output scale. \
-                 A fan that uses the settings of another takes no override of its own.",
-            )),
-            picker_row(
-                "source",
-                // i18n: where the offsets and the scale of a fan's override come from
-                &tr("Source"),
-                // i18n: where an override's values come from: typed in here, or taken from a value
-                &[tr_static("Input"), tr_static("Data source")],
-                usize::from(over.linked),
-            ),
-        ];
+        let mut rows = Vec::new();
+        if self.linking_override {
+            rows.push(note_row(&tr(
+                "Makes an input value in the automation for each part switched on here and links it. \
+                 The inputs can then be set from overview pages and the tray.",
+            )));
+            for (index, part) in PARTS.iter().enumerate() {
+                rows.push(switch_row(
+                    &format!("make-{index}"),
+                    &tr(part),
+                    self.override_links[index],
+                ));
+            }
+            sync_props(&self.override_settings, rows);
+            return;
+        }
+        rows.push(picker_row(
+            "source",
+            // i18n: where the offsets and the scale of a fan's override come from
+            &tr("Source"),
+            // i18n: where an override's values come from: typed in here, or taken from a value
+            &[tr_static("Input"), tr_static("Data source")],
+            usize::from(over.linked),
+        ));
         if over.linked {
             let sources = [&over.input_source, &over.output_source, &over.scale_source];
             let keys = ["input", "output", "scale"];
@@ -150,19 +158,6 @@ impl Controller {
                     rows.push(button_row(&format!("{key}-clear"), &tr(take_away)));
                 }
             }
-            rows.push(heading_row(&tr("Make Input Values and Link Them")));
-            rows.push(note_row(&tr(
-                "Makes an input value in the automation for each part switched on here and links it. \
-                 The inputs can then be set from overview pages and the tray.",
-            )));
-            for (index, part) in PARTS.iter().enumerate() {
-                rows.push(switch_row(
-                    &format!("make-{index}"),
-                    &tr(part),
-                    self.override_links[index],
-                ));
-            }
-            rows.push(button_row("make", &tr("Make Input Values and Link Them")));
         } else {
             rows.push(refusing(number_row(
                 "input",
@@ -188,14 +183,23 @@ impl Controller {
                 3,
                 (0.0, 10.0),
             )));
-            rows.push(button_row("apply", &tr("Apply the Override")));
         }
-        rows.push(button_row("reset", &tr("Reset the Override")));
+        rows.push(note_row(&tr(
+                "The device works with (controller(source + input offset) + output offset) \u{d7} output scale. \
+                 A fan that uses the settings of another takes no override of its own.",
+            )));
         sync_props(&self.override_settings, rows);
     }
 
     pub(super) fn set_override_setting(&mut self, key: &str, text: &str) {
-        let Some((fan, mut over)) = self.selected_override() else {
+        if key == "open" {
+            self.linking_override = text == "1";
+            self.override_links = [false, true, false];
+            self.override_draft = None;
+            self.refresh_override_settings();
+            return;
+        }
+        let Some((fan, mut over)) = self.drafted_override() else {
             return;
         };
         let number = text.trim().parse::<f64>().ok();
@@ -220,14 +224,11 @@ impl Controller {
             self.refresh_override_settings();
             return;
         }
-        let draft = self.drafted_override();
-        self.override_draft = None;
         match key {
             "apply" => {
-                let Some((_, draft)) = draft else {
-                    return;
-                };
-                over = draft;
+                self.override_draft = None;
+                self.send_override(fan, over);
+                return;
             }
             "source" => over.linked = text == "1",
             "input-clear" => over.input_source.clear(),
@@ -276,7 +277,8 @@ impl Controller {
                 return;
             }
         }
-        self.send_override(fan, over);
+        self.override_draft = Some((fan, over));
+        self.refresh_override_settings();
     }
 
     fn send_override(&mut self, fan: usize, over: FanOverride) {
@@ -330,7 +332,7 @@ impl Controller {
             window.global::<Octo>().set_picking_override(false);
         }
         self.refresh_rows();
-        let (Some(part), Some((fan, mut over))) = (part, self.selected_override()) else {
+        let (Some(part), Some((fan, mut over))) = (part, self.drafted_override()) else {
             return;
         };
         if !self.override_can_follow(part, id) {
@@ -342,6 +344,7 @@ impl Controller {
             &mut over.output_source,
             &mut over.scale_source,
         ][part] = id.to_string();
-        self.send_override(fan, over);
+        self.override_draft = Some((fan, over));
+        self.refresh_override_settings();
     }
 }

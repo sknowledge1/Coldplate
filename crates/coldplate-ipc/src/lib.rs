@@ -984,6 +984,8 @@ impl Unit {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sample {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub octo_save_pending: bool,
     pub time: u64,
     pub report: Option<String>,
     pub host: Vec<Option<i64>>,

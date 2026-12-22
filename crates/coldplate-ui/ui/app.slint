@@ -497,6 +497,7 @@ export component AppWindow inherits Window {
                                     spacing: 5px;
                                     NavHeader {
                                         text: App.device-name;
+                                        pending: Octo.connected && (Octo.save-pending || Octo.save-held);
                                         subtitle: App.separate-octo && Octo.connected ? Octo.serial : App.device-description;
                                         expandable: true;
                                         expanded: root.device-open;

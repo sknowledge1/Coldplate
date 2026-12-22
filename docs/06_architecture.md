@@ -239,7 +239,9 @@ versions take no reservation.
   its baseline for the current firmware. It sends changed names, except
   the second flow name, as one reviewed rename through the service.
 - [Save](../crates/coldplate-engine/src/session/saves.rs) 3.8 seconds after
-  the last settings edit, sooner on sleep or stop. Wait while a restart or
+  the last settings edit, sooner on sleep or stop. A disk beside the OCTO
+  marks a pending or held save. The service reports pending saves with
+  live readings. Older services report held saves only. Wait while a restart or
   other settings are still being confirmed. Read both reports first.
   If the clock refuses a read or the save, wait another 3.8 seconds.
   At sleep, log the refusal and leave the save due for when the computer

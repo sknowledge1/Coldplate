@@ -238,6 +238,7 @@ pub struct Controller {
     zoom_once: Option<u32>,
     overrides: Vec<FanOverride>,
     confirmed_overrides: Vec<FanOverride>,
+    linking_override: bool,
     override_links: [bool; 3],
     override_pick: Option<usize>,
     override_draft: Option<(usize, FanOverride)>,
@@ -422,6 +423,7 @@ impl Controller {
             zoom_once: None,
             overrides: Vec::new(),
             confirmed_overrides: Vec::new(),
+            linking_override: false,
             override_links: [false, true, false],
             override_pick: None,
             override_draft: None,
@@ -1272,6 +1274,7 @@ impl Controller {
                 .set_edit_session(self.octo_view as i32);
             window.global::<Octo>().set_device_description("".into());
             window.global::<Octo>().set_save_held(false);
+            window.global::<Octo>().set_save_pending(false);
             window.global::<Octo>().set_picking_override(false);
             window
                 .global::<crate::App>()
@@ -1440,6 +1443,11 @@ impl Controller {
                 self.refresh_other_readings();
             }
             Event::Sample(sample) => {
+                if let Some(window) = self.window.upgrade() {
+                    window
+                        .global::<Octo>()
+                        .set_save_pending(sample.octo_save_pending);
+                }
                 self.history.push_back(moment(sample));
                 self.flow_reading = self.latest().map(|status| status.flow_decilitres_per_hour);
                 self.check_device_pages();

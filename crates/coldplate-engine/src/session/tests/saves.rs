@@ -7,6 +7,27 @@ mod renew;
 mod interruption;
 
 #[test]
+fn the_window_sees_the_pending_save_until_the_octo_is_saved() {
+    let mut f = fixture();
+    let pending = |f: &mut Fixture, time| {
+        sample_report(f, time, &status_report())
+            .into_iter()
+            .find_map(|event| match event {
+                Event::Sample(sample) => Some(sample.octo_save_pending),
+                _ => None,
+            })
+            .unwrap()
+    };
+    assert!(!pending(&mut f, 1));
+    f.session
+        .handle(set("fan8.power", 500), Some(&mut f.port), f.start);
+    assert!(pending(&mut f, 2));
+    f.session.save_now(&mut f.port).unwrap();
+    assert!(!pending(&mut f, 3));
+    assert_eq!(f.port.log, ["write settings", "save"]);
+}
+
+#[test]
 fn a_setting_change_is_written_and_saved_once_things_are_quiet() {
     let mut f = fixture();
     f.session
