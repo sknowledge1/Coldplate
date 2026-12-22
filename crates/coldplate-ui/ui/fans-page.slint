@@ -4,7 +4,7 @@ import { Editors } from "controller-editors.slint";
 import { SpeedScaleRow } from "speed-scale.slint";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
-import { Expander, Panel, FanTile, ValueBar, ModeTile, NumberField, TextField, Toggle, Slider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
+import { DialogKeys, IconButton, Expander, Panel, FanTile, ValueBar, ModeTile, NumberField, TextField, Toggle, Slider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
 import { Octo, FanConfig, FanLive } from "state.slint";
 import { Picker, PropList } from "props.slint";
 import { ValueTree } from "value-tree.slint";
@@ -180,10 +180,16 @@ export component FansPage inherits Rectangle {
     property <bool> manual-open;
     property <bool> automatic-open;
     property <bool> user-defined;
-    property <bool> override-open;
+    property <bool> linking;
+    function edit-override(links: bool) {
+        root.linking = links;
+        Octo.stop-picking-override();
+        Octo.set-override-setting("open", links ? "1" : "0");
+        override-dialog.show();
+    }
     changed index => {
         root.user-defined = false;
-        root.override-open = false;
+        if override-dialog.is-open { override-dialog.close(); }
         root.automatic-open = false;
         root.simulation-open = false;
         Octo.picking-override = false;
@@ -245,6 +251,7 @@ export component FansPage inherits Rectangle {
         }
 
         Panel {
+            foldable: true;
             title: @tr("Status");
             HorizontalLayout {
                 height: 150px;
@@ -452,6 +459,7 @@ export component FansPage inherits Rectangle {
         }
 
         Panel {
+            foldable: true;
             // i18n: how a fan output is driven
             title: @tr("Mode");
             HorizontalLayout {
@@ -730,6 +738,10 @@ export component FansPage inherits Rectangle {
                     }
 
                     curve-source := SourcePicker {
+                        panel-width: Math.min(380px, root.width);
+                        panel-height: root.height;
+                        panel-right: root.absolute-position.x + root.width;
+                        panel-top: root.absolute-position.y;
                         fan: root.index;
                         name: root.fan.source-name;
                         value: Octo.fans-live[root.index].source-value;
@@ -1209,14 +1221,19 @@ export component FansPage inherits Rectangle {
 
                 Rectangle { }
 
-                override-button := Button {
-                    // i18n: one button: "Set Up…" opens the settings of the controller override, "Close" hides them again
-                    text: root.override-open ? @tr("Close") : @tr("Set Up\u{2026}");
-                    clicked => {
-                        root.override-open = !root.override-open;
-                        Octo.picking-override = false;
-                        Octo.stop-picking-override();
-                    }
+                IconButton {
+                    width: 23px;
+                    height: 23px;
+                    icon: "M2 5H8V3H12V5H22V7H12V9H8V7H2Z M2 11H14V9H18V11H22V13H18V15H14V13H2Z M2 17H5V15H9V17H22V19H9V21H5V19H2Z";
+                    label: @tr("Make Input Values and Link Them");
+                    clicked => { root.edit-override(true); }
+                }
+                override-button := IconButton {
+                    width: 23px;
+                    height: 23px;
+                    icon: Icons.gear;
+                    label: @tr("Set Up…");
+                    clicked => { root.edit-override(false); }
                 }
             }
             if root.fan.mode < 3: HorizontalLayout {
@@ -1259,44 +1276,10 @@ export component FansPage inherits Rectangle {
                     text: "\{(root.live.controller / 100).to-fixed(1)} %";
                 }
             }
-            if root.fan.mode < 3 && root.override-open && !Octo.picking-override: override-list := PropList {
-                scope: root.index;
-                height: self.needed;
-                settings: Octo.override-settings;
-                label-width: 200px;
-                set(key, value) => {
-                    Octo.set-override-setting(key, value);
-                }
-            }
-            if root.fan.mode < 3 && root.override-open && Octo.picking-override: VerticalLayout {
-                height: 330px;
-                spacing: 6px;
-                HorizontalLayout {
-                    height: 25px;
-                    spacing: 15px;
-                    Label {
-                        text: @tr("Choose the value this part of the override follows");
-                    }
-
-                    keep-button := Button {
-                        // i18n: a button: choose nothing, keep the value that is followed now
-                        text: @tr("Keep It");
-                        clicked => {
-                            Octo.picking-override = false;
-                            Octo.stop-picking-override();
-                        }
-                    }
-
-                    Rectangle { }
-                }
-
-                ValueTree {
-                    mode: 8;
-                }
-            }
         }
 
         Panel {
+            foldable: true;
             title: @tr("Fan Setup");
             HorizontalLayout {
                 alignment: start;
@@ -1542,6 +1525,101 @@ export component FansPage inherits Rectangle {
                     step: 100;
                     edited(value) => {
                         Octo.set-fan(root.index, "fallback-power", value);
+                    }
+                }
+            }
+        }
+    }
+
+    override-dialog := PopupWindow {
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        width: Math.min(root.width - 12px, 620px);
+        height: Math.min(root.height - 12px, editor.preferred-height + 48px);
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.popup;
+            border-color: Theme.field-border;
+            border-width: 1px;
+            border-radius: Theme.radius;
+            DialogKeys {
+                cancel => { override-dialog.close(); }
+                HorizontalLayout {
+                    y: 8px;
+                    height: 24px;
+                    padding-left: 15px;
+                    padding-right: 15px;
+                    Label {
+                        text: root.linking ? @tr("Make Input Values and Link Them") : @tr("Controller override");
+                        font-size: 15px;
+                    }
+                    Rectangle { }
+                    IconButton {
+                        width: 20px;
+                        height: 20px;
+                        icon: Icons.close;
+                        label: @tr("Cancel");
+                        clicked => { override-dialog.close(); }
+                    }
+                }
+                Flickable {
+                    y: 40px;
+                    height: parent.height - 48px;
+                    content-height: editor.preferred-height;
+                    editor := VerticalLayout {
+                        width: parent.width;
+                        padding: 12px;
+                        spacing: 8px;
+                        if !Octo.picking-override: override-list := PropList {
+                            scope: root.index;
+                            height: self.needed;
+                            settings: Octo.override-settings;
+                            label-width: 200px;
+                            set(key, value) => {
+                                Octo.set-override-setting(key, value);
+                            }
+                        }
+                        if !Octo.picking-override: HorizontalLayout {
+                            spacing: 8px;
+                            Rectangle { }
+                            if !root.linking: Button {
+                                text: @tr("Reset the Override");
+                                clicked => { Octo.set-override-setting("reset", ""); }
+                            }
+                            Button {
+                                text: root.linking ? @tr("Make Input Values and Link Them") : @tr("Apply the Override");
+                                clicked => {
+                                    Octo.set-override-setting(root.linking ? "make" : "apply", "");
+                                    override-dialog.close();
+                                }
+                            }
+                        }
+                        if Octo.picking-override: VerticalLayout {
+                            height: 330px;
+                            spacing: 6px;
+                            HorizontalLayout {
+                                height: 25px;
+                                spacing: 15px;
+                                Label {
+                                    text: @tr("Choose the value this part of the override follows");
+                                }
+
+                                keep-button := Button {
+                                    // i18n: a button: choose nothing, keep the value that is followed now
+                                    text: @tr("Keep It");
+                                    clicked => {
+                                        Octo.picking-override = false;
+                                        Octo.stop-picking-override();
+                                    }
+                                }
+
+                                Rectangle { }
+                            }
+
+                            ValueTree {
+                                mode: 8;
+                            }
+                        }
                     }
                 }
             }

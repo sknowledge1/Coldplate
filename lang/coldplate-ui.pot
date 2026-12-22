@@ -1238,8 +1238,8 @@ msgstr ""
 msgid "Apply or discard the proposed change before editing a controller."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ui/ui/fans-page.slint
 msgid "Apply the Override"
 msgstr ""
 
@@ -1868,7 +1868,9 @@ msgstr ""
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/aquaero-follow.slint
 #: crates/coldplate-ui/ui/aquastream-xt.slint
+#: crates/coldplate-ui/ui/controller-source.slint
 #: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 #: crates/coldplate-ui/ui/system-page.slint
 #: crates/coldplate-ui/ui/workflow-actions.slint
@@ -2176,6 +2178,10 @@ msgstr ""
 msgid "Change {}"
 msgstr ""
 
+#: crates/coldplate-ui/ui/widgets.slint
+msgid "Changes not saved"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 msgid "Changes stay in effect until the value is changed again."
 msgstr ""
@@ -2454,7 +2460,7 @@ msgstr ""
 
 #. {0} identifies a fan output, {1} is a button such as “Take the Output Scale Away”
 #: crates/coldplate-ui/src/controller/overrides.rs
-msgid "Choose Fans → {0} → Controller override → Set Up… → {1}."
+msgid "Choose Fans → {0} → Controller override → Set Up… → {1} → Apply the Override."
 msgstr ""
 
 #. a button: goes on to choose the file the settings are exported to
@@ -2470,7 +2476,7 @@ msgstr ""
 msgid "Choose a Coldplate D5 NEXT backup with a valid settings checksum."
 msgstr ""
 
-#: crates/coldplate-ipc/src/quadro.rs
+#: crates/coldplate-ipc/src/quadro/backup.rs
 msgid "Choose a Coldplate QUADRO settings backup with a valid checksum."
 msgstr ""
 
@@ -2808,7 +2814,6 @@ msgstr ""
 
 #. a screen reader's name for the × that closes a note
 #. a screen reader's name for the button at the top right that closes the window
-#. one button: "Set Up…" opens the settings of the controller override, "Close" hides them again
 #. one button: "Set Up…" opens the settings of a strip's brightness override, "Close" hides them again
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -7946,7 +7951,7 @@ msgstr ""
 msgid "Maintenance mode switched on: the automation is left alone."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/overrides.rs
+#: crates/coldplate-ui/ui/fans-page.slint
 msgid "Make Input Values and Link Them"
 msgstr ""
 
@@ -8362,7 +8367,6 @@ msgid "NVIDIA GPU {0}"
 msgstr ""
 
 #. a kind of element to put on an overview page: the name of the value
-#. label of the field in which a profile of the device is given a name
 #. the name of an LED controller
 #. a kind of page element: the name of the value it is bound to
 #: crates/coldplate-engine/src/web/page.js
@@ -11495,7 +11499,6 @@ msgstr ""
 msgid "Removed filter {0}"
 msgstr ""
 
-#. a button: gives the profile the name typed beside it
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/workflow-profiles.slint
 msgid "Rename"
@@ -11603,8 +11606,8 @@ msgid "Reset confirmed. The meter has started counting again."
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ui/ui/fans-page.slint
 msgid "Reset the Override"
 msgstr ""
 
@@ -12496,7 +12499,6 @@ msgstr ""
 msgid "Service Administration"
 msgstr ""
 
-#. one button: "Set Up…" opens the settings of the controller override, "Close" hides them again
 #. one button: "Set Up…" opens the settings of a strip's brightness override, "Close" hides them again
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/rgbpx-page.slint
@@ -14245,7 +14247,7 @@ msgstr ""
 msgid "The accounts are not set up sensibly."
 msgstr ""
 
-#: crates/coldplate-ipc/src/quadro.rs
+#: crates/coldplate-ipc/src/quadro/backup.rs
 msgid "The active profile does not match this QUADRO backup. Check the active profile and read the settings again."
 msgstr ""
 
@@ -14400,7 +14402,7 @@ msgstr ""
 msgid "The backup is for firmware {0}. This D5 NEXT reports firmware {1}."
 msgstr ""
 
-#: crates/coldplate-ipc/src/quadro.rs
+#: crates/coldplate-ipc/src/quadro/backup.rs
 #: crates/coldplate-ipc/src/quadro/windows.rs
 msgid "The backup is for firmware {0}. This QUADRO reports firmware {1}."
 msgstr ""
@@ -16273,7 +16275,7 @@ msgstr ""
 msgid "This backup belongs to another D5 NEXT. Select that pump and try again."
 msgstr ""
 
-#: crates/coldplate-ipc/src/quadro.rs
+#: crates/coldplate-ipc/src/quadro/backup.rs
 #: crates/coldplate-ipc/src/quadro/windows.rs
 msgid "This backup belongs to another QUADRO. Select that controller and try again."
 msgstr ""
@@ -17669,7 +17671,7 @@ msgstr ""
 #: crates/coldplate-ipc/src/d5next/backup.rs
 #: crates/coldplate-ipc/src/farbwerk/backup.rs
 #: crates/coldplate-ipc/src/highflow/backup.rs
-#: crates/coldplate-ipc/src/quadro.rs
+#: crates/coldplate-ipc/src/quadro/backup.rs
 #: crates/coldplate-ui/src/controller/aquaero/backup.rs
 #: crates/coldplate-ui/src/controller/aquastream_xt/backup.rs
 msgid "Use a demo backup in the demo and a device backup on hardware."

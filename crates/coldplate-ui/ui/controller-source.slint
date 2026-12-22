@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { KeyFocus, ListKeys } from "widgets.slint";
+import { IconButton, KeyFocus, ListKeys } from "widgets.slint";
 
 export component SensorPicker inherits Rectangle {
     in property <string> label;
@@ -8,6 +8,11 @@ export component SensorPicker inherits Rectangle {
     in property <string> value;
     in property <bool> empty;
     in property <bool> compact;
+    in property <length> panel-width;
+    in property <length> panel-height;
+    in property <length> panel-right;
+    in property <length> panel-top;
+    property <bool> tiles: root.panel-width > 0px;
     in property <int> count;
     pure callback name-at(int) -> string;
     pure callback value-at(int) -> string;
@@ -88,10 +93,10 @@ export component SensorPicker inherits Rectangle {
     }
 
     popup := PopupWindow {
-        x: 0px;
-        y: root.height + (root.compact ? 2px : 3px);
-        width: root.compact ? root.width : 340px;
-        height: Math.min(root.compact ? 450px : 424px, root.count * 26px + 2px);
+        x: root.tiles ? root.panel-right - root.absolute-position.x - root.panel-width : 0px;
+        y: root.tiles ? root.panel-top - root.absolute-position.y : root.height + (root.compact ? 2px : 3px);
+        width: root.tiles ? root.panel-width : root.compact ? root.width : 340px;
+        height: root.tiles ? root.panel-height : Math.min(root.compact ? 450px : 424px, root.count * 26px + 2px);
         forward-focus: source-keys;
 
         Rectangle {
@@ -101,19 +106,47 @@ export component SensorPicker inherits Rectangle {
             accessible-role: list;
             accessible-label: root.label;
             accessible-delegate-focus: Math.max(0, root.cursor);
+            if root.tiles: Rectangle {
+                y: 0px;
+                height: 48px;
+                background: Theme.panel-header;
+                IconButton {
+                    x: 14px;
+                    y: 14px;
+                    width: 20px;
+                    height: 20px;
+                    icon: Icons.close;
+                    label: @tr("Cancel");
+                    clicked => { popup.close(); }
+                }
+                Text {
+                    x: 48px;
+                    width: parent.width - 56px;
+                    height: parent.height;
+                    text: root.label;
+                    font-size: 16px;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                }
+            }
             source-flick := Flickable {
-                x: 1px;
-                y: 1px;
-                width: parent.width - 2px;
-                height: parent.height - 2px;
-                content-height: root.count * 26px;
+                x: root.tiles ? 12px : 1px;
+                y: root.tiles ? 60px : 1px;
+                width: parent.width - 2 * self.x;
+                height: parent.height - self.y - 1px;
+                content-height: root.tiles ? Math.ceil(root.count / 2) * 58px : root.count * 26px;
                 for index in root.count: choice := Rectangle {
                     property <bool> lit: choice-touch.has-hover || index == root.cursor;
                     property <string> name: root.name-at(index);
                     property <string> value: root.value-at(index);
-                    y: index * 26px;
-                    height: 26px;
-                    background: self.lit ? Theme.selection : transparent;
+                    x: root.tiles ? Math.mod(index, 2) * source-flick.width / 2 : 0px;
+                    y: root.tiles ? Math.floor(index / 2) * 58px : index * 26px;
+                    width: root.tiles ? source-flick.width / 2 - 8px : source-flick.width;
+                    height: root.tiles ? 46px : 26px;
+                    border-radius: root.tiles ? 8px : 0px;
+                    border-width: root.tiles ? 1px : 0px;
+                    border-color: root.selected-at(index) ? Theme.accent : Theme.field-border;
+                    background: self.lit ? Theme.selection : root.tiles ? Theme.field : transparent;
                     accessible-role: list-item;
                     accessible-label: self.value == "" ? self.name : self.name + ", " + self.value;
                     accessible-item-selectable: true;
@@ -124,8 +157,10 @@ export component SensorPicker inherits Rectangle {
                     }
                     Text {
                         x: 10px;
-                        width: parent.width - 20px - reading.preferred-width;
-                        height: parent.height;
+                        y: 0px;
+                        overflow: elide;
+                        width: parent.width - 20px - (root.tiles ? 0px : reading.preferred-width);
+                        height: root.tiles ? 24px : parent.height;
                         text: choice.name;
                         font-size: 12px;
                         color: choice.lit ? Theme.selection-text : Theme.text;
@@ -134,12 +169,14 @@ export component SensorPicker inherits Rectangle {
                         accessible-role: none;
                     }
                     reading := Text {
-                        width: parent.width - 10px;
-                        height: parent.height;
+                        x: root.tiles ? 10px : 0px;
+                        y: root.tiles ? 22px : 0px;
+                        width: parent.width - self.x - 10px;
+                        height: parent.height - self.y;
                         text: choice.value;
                         font-size: 12px;
                         color: choice.lit ? Theme.selection-text : Theme.text;
-                        horizontal-alignment: right;
+                        horizontal-alignment: root.tiles ? left : right;
                         vertical-alignment: center;
                         accessible-role: none;
                     }
@@ -152,7 +189,8 @@ export component SensorPicker inherits Rectangle {
                 count: root.count;
                 cursor <=> root.cursor;
                 escapes: true;
-                row-height: 26px;
+                columns: root.tiles ? 2 : 1;
+                row-height: root.tiles ? 58px : 26px;
                 view-height: source-flick.height;
                 viewport-y <=> source-flick.content-y;
                 chosen(index) => {

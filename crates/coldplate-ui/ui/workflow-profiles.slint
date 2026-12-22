@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Button, KeyFocus, Notice, PageScroll, SelectableText, TextField } from "widgets.slint";
+import { Button, DialogKeys, KeyFocus, Notice, PageScroll, SelectableText, TextField } from "widgets.slint";
 import { Icon, Icons } from "icons.slint";
 import { ProfileInfo } from "state.slint";
 
@@ -105,7 +105,8 @@ component ProfilePanel inherits Rectangle {
     callback save();
     in property <ProfileInfo> profile;
     property <bool> folded;
-    property <bool> renaming;
+    in property <length> centre-x;
+    in property <length> centre-y;
     property <string> draft;
 
     background: Theme.panel;
@@ -113,6 +114,66 @@ component ProfilePanel inherits Rectangle {
     height: column.preferred-height;
     accessible-role: groupbox;
     accessible-label: root.profile.name;
+
+    rename-dialog := PopupWindow {
+        x: root.centre-x - root.absolute-position.x - self.width / 2;
+        y: root.centre-y - root.absolute-position.y - self.height / 2;
+        width: 480px;
+        height: rename-box.preferred-height;
+        close-policy: close-on-click-outside;
+        forward-focus: name-field;
+        Rectangle {
+            background: Theme.popup;
+            border-color: Theme.field-border;
+            border-width: 1px;
+            border-radius: Theme.radius;
+            DialogKeys {
+                cancel => { rename-dialog.close(); }
+                rename-box := VerticalLayout {
+                    padding: 15px;
+                    spacing: 10px;
+                    HorizontalLayout {
+                        height: 24px;
+                        SelectableText {
+                            text: @tr("Name");
+                            font-size: 15px;
+                            vertical-alignment: center;
+                        }
+                        Rectangle { }
+                        HeaderButton {
+                            icon: Icons.close;
+                            label: @tr("Cancel");
+                            clicked => { rename-dialog.close(); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        name-field := TextField {
+                            width: 330px;
+                            label: @tr("Name");
+                            value: root.draft;
+                            live: true;
+                            edited(text) => { root.draft = text; }
+                            accepted => { name-ok.clicked(); }
+                        }
+                        name-ok := Button {
+                            text: @tr("Rename");
+                            clicked => {
+                                rename-dialog.close();
+                                root.rename(root.draft);
+                            }
+                        }
+                    }
+                    SelectableText {
+                        text: @tr("Without a name the profile is called by its number.");
+                        font-size: 12px;
+                        color: Theme.text-dim;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
 
     column := VerticalLayout {
         Rectangle {
@@ -140,11 +201,10 @@ component ProfilePanel inherits Rectangle {
                 // i18n: a screen reader's name for the gear button in a profile's heading, which shows the field for its name
                 label: @tr("Rename the Profile");
                 expandable: true;
-                expanded: root.renaming;
+                expanded: rename-dialog.is-open;
                 clicked => {
                     root.draft = root.profile.named ? root.profile.name : "";
-                    root.renaming = !root.renaming;
-                    root.folded = false;
+                    rename-dialog.show();
                 }
             }
 
@@ -165,55 +225,6 @@ component ProfilePanel inherits Rectangle {
         if !root.folded: VerticalLayout {
             padding: 15px;
             spacing: 10px;
-
-            if root.renaming: HorizontalLayout {
-                alignment: start;
-                spacing: 8px;
-                height: 25px;
-                SelectableText {
-                    width: 150px;
-                    // i18n: label of the field in which a profile of the device is given a name
-                    text: @tr("Name");
-                    font-size: 12px;
-                    color: Theme.text;
-                    vertical-alignment: center;
-                }
-
-                name-field := TextField {
-                    width: 300px;
-                    label: @tr("Name");
-                    value: root.draft;
-                    live: true;
-                    edited(text) => {
-                        root.draft = text;
-                    }
-                    accepted => {
-                        name-ok.clicked();
-                    }
-                }
-
-                name-ok := Button {
-                    // i18n: a button: gives the profile the name typed beside it
-                    text: @tr("Rename");
-                    clicked => {
-                        root.renaming = false;
-                        root.rename(root.draft);
-                    }
-                }
-
-                Button {
-                    text: @tr("Cancel");
-                    clicked => {
-                        root.renaming = false;
-                    }
-                }
-            }
-
-            if root.renaming: SelectableText {
-                text: @tr("Without a name the profile is called by its number.");
-                font-size: 12px;
-                color: Theme.text-dim;
-            }
 
             HorizontalLayout {
                 alignment: start;
@@ -301,6 +312,8 @@ export component ProfileEditor inherits Rectangle {
         for profile[index] in root.profiles: profile-panel := ProfilePanel {
             save => { root.save(index + 1); }
             rename(name) => { root.rename(index + 1, name); }
+            centre-x: root.absolute-position.x + root.width / 2;
+            centre-y: root.absolute-position.y + root.height / 2;
             profile: profile;
         }
     }

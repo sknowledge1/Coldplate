@@ -19,6 +19,7 @@ export component SystemPage inherits Rectangle {
 
     PageScroll {
         Panel {
+            foldable: true;
             title: @tr("Device Information");
             HorizontalLayout {
                 alignment: start;
@@ -144,6 +145,7 @@ export component SystemPage inherits Rectangle {
         }
 
         Panel {
+            foldable: true;
             title: @tr("Channel Names");
             Label {
                 color: Theme.text-dim;
@@ -200,6 +202,7 @@ export component SystemPage inherits Rectangle {
         }
 
         Panel {
+            foldable: true;
             title: @tr("Firmware Update");
             Label {
                 color: Theme.text-dim;
