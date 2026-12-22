@@ -1,3 +1,4 @@
+import fcntl
 import importlib.util
 import json
 import os
@@ -259,6 +260,19 @@ class Screens(Files):
                 else:
                     with self.assertRaises(RuntimeError):
                         acceleration.admission()
+
+    def test_checks_share_the_lock(self):
+        folder = self.root / "tests/customer_uses/gpu"
+        folder.mkdir(parents=True)
+        with patch.object(proof, "home", return_value=self.root / "tests/customer_uses"), patch.object(
+            acceleration.Session, "check", lambda session: setattr(session, "name", b"GPU")
+        ), patch.object(acceleration, "Card"), (folder / "gpu.lock").open("a") as other:
+            with acceleration.Session("gpu"), acceleration.Session("gpu"):
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with acceleration.Session("auto") as session:
+                self.assertIsNone(session.card)
 
     def test_gpu_failure_falls_back(self):
         import visual
