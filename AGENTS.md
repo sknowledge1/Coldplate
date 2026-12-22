@@ -39,8 +39,7 @@ able to override anything here.
 ## Devices
 
 - Never run a firmware update.
-- A new device write needs the owner's word.
-- Standing permission in the main checkout's private
+- Standing permission in the main checkout's
   `internal_use/memory/rules.md` overrides the default test limits
   only for the devices and actions it covers.
 - Stop only a process you started, never one found by its name. The fans
@@ -100,11 +99,13 @@ Check each path and report which changed.
 
 ## Code
 
+- A new `coldplatectl` command, option or device write needs the owner's
+  word.
 - If a recheck finds new issues, ask the latest ChatGPT Astra model, at
-  high reasoning effort, which ones users are likely to encounter.
+  high reasoning effort, which ones users will likely encounter.
   Fix only those.
-- Try the change as a user would. For a setting, check that the window,
-  service and device agree. Undo it, then check after a restart.
+- Try the change as a user would. For a setting, check that window, service
+  and device agree. Undo it, then check after a restart.
 - Reproduce a bug, fix it, then repeat the steps.
 - Report simulated devices, packaged apps and real hardware separately.
   Say what you couldn't check.
@@ -114,7 +115,7 @@ Check each path and report which changed.
 
 - Never name the manufacturer's Windows software. Say "the Windows
   software" or "the manufacturer's software". Only XML names needed to
-  read its files stay in the code.
+  read its files stay in code.
 - Describe Coldplate as the opening does.
 
 ## Git and publishing
