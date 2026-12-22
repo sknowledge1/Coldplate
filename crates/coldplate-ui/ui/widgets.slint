@@ -1026,6 +1026,7 @@ export struct TypedNumber { taken: bool, raw: int }
 export global Numbers {
     pure callback typed(text: string, scale: int, decimals: int, minimum: int, maximum: int, refuse: bool) -> TypedNumber;
     pure callback brightness-byte(percent: float) -> int;
+    pure callback hex(colour: color) -> string;
 }
 
 export global Units {

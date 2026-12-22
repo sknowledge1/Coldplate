@@ -2,6 +2,7 @@ import fcntl
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -9,10 +10,38 @@ from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
 import acceleration
+import demo
 import fuzz
 import lab
 import proof
 import vram
+
+
+class Demo(unittest.TestCase):
+    def test_repeat_a_window_edit(self):
+        win = Mock()
+        demo.drive(win, ["click combo box|Source (1)", "key Escape", "shot after", "quit", "click again"])
+        label = win.wait.call_args.args[0]
+        self.assertTrue(re.fullmatch(label, "Source (1)"))
+        self.assertFalse(re.fullmatch(label, "Source 1"))
+        where = win.wait.call_args.kwargs["where"]
+        self.assertFalse(where(Mock(role="label")))
+        self.assertTrue(where(Mock(role="combo box")))
+        win.click_node.assert_called_once_with(win.wait.return_value)
+        win.key.assert_called_once_with("Escape")
+        win.dump.assert_called_once_with("after")
+
+    def test_keep_shots_inside_the_run(self):
+        win = Mock()
+        with self.assertRaises(ValueError):
+            demo.drive(win, ["shot ../run"])
+        win.dump.assert_not_called()
+
+    def test_cancel_must_preserve_the_selection(self):
+        win = Mock()
+        win.wait.return_value.states = []
+        with self.assertRaisesRegex(AssertionError, "Sensor 2"):
+            demo.curve(win, "en")
 
 
 class Files(unittest.TestCase):

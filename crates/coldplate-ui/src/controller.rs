@@ -293,6 +293,11 @@ impl Controller {
             .on_brightness_byte(|percent| {
                 coldplate_proto::octo::brightness_byte(f64::from(percent))
             });
+        window.global::<crate::Numbers>().on_hex(|colour| {
+            crate::pages::palette::Colour(colour.as_argb_encoded())
+                .to_string()
+                .into()
+        });
         window.global::<crate::Numbers>().on_typed(
             |text, scale, decimals, minimum, maximum, refuse| {
                 let typed = coldplate_engine::typed::typed_number(
@@ -2130,6 +2135,15 @@ impl Controller {
                 let pump =
                     |other| guard::known_or_pump(&self.pump_marks, self.names.as_ref(), other);
                 let changes = fans::follow_changes(settings, fan, value, pump);
+                self.change_settings(&changes);
+            }
+            Ok(Setting::StartBoost(fan)) => {
+                let Some(settings) = &self.shown else {
+                    return;
+                };
+                let pump =
+                    |other| guard::known_or_pump(&self.pump_marks, self.names.as_ref(), other);
+                let changes = fans::boost_changes(settings, fan, value, pump);
                 self.change_settings(&changes);
             }
             Ok(Setting::CurveTemperature(fan, point)) => {
