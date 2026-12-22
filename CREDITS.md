@@ -12,7 +12,8 @@ three projects that work out the same hardware on Linux. Thank you to
 their authors for sharing their work under free licences:
 
 - [aqdctl](https://github.com/detrophy/aqdctl) by detrophy: careful notes
-  and recordings of the OCTO and the high flow NEXT.
+  and recordings of the OCTO and the high flow NEXT, with the OCTO's flow
+  scale on firmware 1020.
 - [open-aqua](https://github.com/lamba92/open-aqua) by Lamberto Basti and
   its testers: layouts for the QUADRO, the D5 NEXT and the farbwerk 360's
   readings.

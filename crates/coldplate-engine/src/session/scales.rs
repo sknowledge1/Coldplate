@@ -4,9 +4,10 @@ use std::time::Instant;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::state::SpeedHistory;
 use coldplate_ipc::{Event, SpeedScale, SpeedScaleAction};
-use coldplate_proto::octo::{Fan, Status};
+use coldplate_proto::octo::{FLOW_IN_HUNDREDTHS_FIRMWARE, Fan, Status};
 
-use super::{Outcome, Session};
+use super::{Outcome, PageValues, Session, uses_of};
+use crate::effects::{Note, Shown};
 use crate::readings::SpeedInput;
 
 const WEEK: u32 = 7 * 24 * 60 * 60;
@@ -50,6 +51,49 @@ fn observe(history: &mut SpeedHistory, run: &mut [u32; HOLD], rpm: u32) -> bool 
 }
 
 impl Session {
+    pub(super) fn note_flow_scale(
+        &mut self,
+        serial: &str,
+        firmware: u16,
+        kept: Option<u16>,
+        now: Instant,
+    ) {
+        if firmware != FLOW_IN_HUNDREDTHS_FIRMWARE
+            || !self
+                .state
+                .stored
+                .flow_scale_noted
+                .insert(serial.to_string())
+        {
+            return;
+        }
+        self.state.touch(now);
+        if kept != Some(firmware) {
+            return;
+        }
+        let pages: Vec<&PageValues> = self.page_values.values().flatten().collect();
+        let places = uses_of(&self.config, &pages, "octo/flow");
+        if places.is_empty() {
+            return;
+        }
+        // i18n: a line of the event log and a notification; {0} is a firmware version number, {1} lists places that use the value, such as a software sensor, a log, an export or the automation
+        let text = trf(
+            "On firmware {0}, Coldplate used to show the OCTO's flow ten times too high. It now shows a tenth of the earlier value. Check limits you chose for it. Used by: {1}",
+            &[&firmware, &places.join(", ")],
+        );
+        self.events
+            .note_as(coldplate_ipc::Category::Warning.name(), &text);
+        self.doer.notify(&Note {
+            source: "service",
+            // i18n: the title of a notification
+            title: &tr("The OCTO's flow reading was corrected"),
+            text: &text,
+            category: coldplate_ipc::Category::Warning,
+            marked: false,
+            shown: Shown::Stays,
+        });
+    }
+
     pub fn speed_inputs(&mut self, inputs: Vec<SpeedInput>) {
         self.scales.inputs = inputs;
     }

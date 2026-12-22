@@ -172,3 +172,29 @@ fn after_one_odd_status_report_no_alarm_or_state_request_reaches_the_device() {
     assert!(f.port.log.is_empty(), "{:?}", f.port.log);
     assert!(f.port.looked.is_empty(), "{:?}", f.port.looked);
 }
+
+#[test]
+fn a_corrected_flow_scale_is_announced_once_where_the_flow_is_used() {
+    let mut f = fixture();
+    let report = with_firmware(1020);
+    let seen = crate::state::DeviceSeen {
+        starts: 1,
+        firmware: 1020,
+        ..Default::default()
+    };
+    let devices = &mut f.session.state.stored.devices;
+    devices.insert("12345-00042".into(), seen);
+    f.session.config.logs = vec![coldplate_ipc::LogSet {
+        name: "Loop".into(),
+        values: vec!["octo/flow".into()],
+        ..Default::default()
+    }];
+    f.done.borrow_mut().clear();
+    for time in 1..4 {
+        sample_report(&mut f, time, &later(&report, time as u32, None));
+    }
+    let told = f.done.borrow();
+    let told: Vec<_> = told.iter().filter(|line| line.contains("flow")).collect();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("Loop"));
+}
