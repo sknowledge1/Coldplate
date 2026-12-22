@@ -131,6 +131,7 @@ pub fn start(
     problem: Option<ProblemKind>,
     controllers: Controllers,
 ) -> Demo {
+    let live = live && std::env::var("COLDPLATE_STATIC_DEMO").as_deref() != Ok("1");
     let (requests, queue) = mpsc::channel();
     let asks = requests.clone();
     let web = Web::new(Arc::new(move |asking| {
