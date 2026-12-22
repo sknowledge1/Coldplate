@@ -12,7 +12,7 @@ from evidence import collect, submit
 from ledger import record, measurements
 from issue import prepare
 from combine import git, plan, run
-from import_plan import graph, task
+from import_plan import actions, graph, task
 from progress import summary
 from work import AREAS, capacity, index, schedule, save, overlap
 
@@ -22,6 +22,13 @@ def item(key, stream="service", path=None, **extra):
 
 
 class Planning(unittest.TestCase):
+    def test_a_reworded_plan_item_can_keep_its_id(self):
+        plan = "### 1. Service\n- [ ] Save fans [notes](x.md)\n"
+        old, = actions(plan, [])
+        new, = actions(plan.replace("Save fans [notes](x.md)", "Save every fan [guide](y.md) {#" + old["id"] + "}"), [])
+        self.assertEqual((new["id"], new["title"]), (old["id"], "Save every fan"))
+        self.assertNotIn("{#", new["knowledge"])
+
     def test_ownership_and_capacity(self):
         self.assertEqual(len(AREAS), 12)
         records = index([item("a", path="x", value=99), item("b", "window", "x/y"),

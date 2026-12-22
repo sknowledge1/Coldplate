@@ -5,7 +5,7 @@ from argparse import Namespace
 from pathlib import Path
 from unittest.mock import patch
 
-from allocation import LIMITS, POLICY, scope, work
+from allocation import LIMITS, POLICY, identity, scope, work
 from campaign import run
 from controller import Campaign
 from storage import persist, read
@@ -112,7 +112,7 @@ class CampaignTests(unittest.TestCase):
         entries["two"]["priority"] = 0
         for key in ("four", "three", "one"):
             entries[key]["first"] = True
-        entries["one"]["identity"] = "stale"
+        del entries["one"]
         persist(self.c.folder / "scope.json", entries)
         self.assertEqual(list(self.dispatch()), ["four", "two"])
 
@@ -167,7 +167,7 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(len(POLICY["priorities"]), 9)
         self.seed([sample(k) for k in ("one", "two", "three", "four", "five")])
         approved = scope(self.tasks)
-        approved["one"]["identity"] = "stale"
+        del approved["one"]
         approved["two"]["priority"] = 6
         approved["three"]["priority"] = 0
         del approved["five"]
@@ -176,6 +176,13 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(list(self.dispatch()), ["three"])
         self.c.control("redirect", self.now, "full-speed")
         self.assertEqual(list(self.dispatch()), ["four", "two"])
+
+    def test_rewording_a_task_keeps_its_approval(self):
+        entries = {"one": {"identity": "from an older version", "priority": 2}}
+        persist(self.c.folder / "scope.json", entries)
+        rows = [sample("one", title="Clearer words", acceptance=["new link"], paths=["moved"]), sample("two")]
+        persist(self.root / "backlog.json", {"tasks": rows})
+        self.assertEqual(list(self.dispatch()), ["one"])
 
     def test_boundaries(self):
         self.seed([sample(f"item-{i}") for i in range(12)])
@@ -321,8 +328,7 @@ class CampaignTests(unittest.TestCase):
     def test_a_bundle_admits_only_approved_ready_work(self):
         self.seed([*self.build("d1", "d2", "d3", "d4", "d5"), sample("pre"), sample("desk", paths=["demo.rs"])])
         entries = scope(self.tasks)
-        entries["d2"]["identity"] = "stale"
-        del entries["d5"]
+        del entries["d2"], entries["d5"]
         persist(self.c.folder / "scope.json", entries)
         rows = list(self.tasks.values())
         rows[2]["blockers"] = ["hardware"]
@@ -489,9 +495,8 @@ class CampaignTests(unittest.TestCase):
     def test_a_bound_waiting_task_keeps_its_own_branch(self):
         rows = self.build("d1", "d2")
         self.seed(rows)
-        entries = read(self.c.folder / "scope.json")
         own = dict(phase="working", owner="worker-bbbbbbbbbb", branch="roadmap/d2-bbbbbbbbbb", path="/checkout",
-                   attempts=0, note="Saved", scope=entries["d2"]["identity"], title="d2", resource="build")
+                   attempts=0, note="Saved", scope=identity(self.tasks["d2"]), title="d2", resource="build")
         state = read(self.c.statefile)
         state["waiting"] = {"d2": own}
         persist(self.c.statefile, state)
@@ -512,7 +517,7 @@ class CampaignTests(unittest.TestCase):
         self.seed(self.build("d1", "d2"))
         lead = {"phase": "working", "owner": "worker-aaaaaaaaaa", "branch": "roadmap/d1-aaaaaaaaaa",
                 "path": "/checkout", "attempts": 0, "note": "Saved", "title": "d1", "resource": "build",
-                "scope": read(self.c.folder / "scope.json")["d1"]["identity"], **fields}
+                "scope": identity(self.tasks["d1"]), **fields}
         state = read(self.c.statefile)
         state["waiting"] = {"d1": lead}
         persist(self.c.statefile, state)
@@ -564,7 +569,7 @@ class CampaignTests(unittest.TestCase):
         rows[2]["blockers"] = []
         persist(self.root / "backlog.json", {"tasks": rows})
         stranger = dict(phase="working", owner="worker-ffffffffff", branch="roadmap/d9-ffffffffff", path="/other",
-                        attempts=0, note="Saved", scope=read(self.c.folder / "scope.json")["d9"]["identity"],
+                        attempts=0, note="Saved", scope=identity(self.tasks["d9"]),
                         title="d9", resource="build")
         state["waiting"]["d9"] = stranger
         persist(self.c.statefile, state)
@@ -658,11 +663,10 @@ class CampaignTests(unittest.TestCase):
 
     def test_a_leaver_never_takes_the_branch_of_an_archived_job(self):
         self.seed(self.build("d1", "d3"))
-        identity = read(self.c.folder / "scope.json")["d3"]["identity"]
         state = read(self.c.statefile)
         state["archive"] = [dict(task="d1", phase="working", owner="worker-aaaaaaaaaa", path="/checkout")]
         state["waiting"] = {"d3": dict(phase="working", owner="worker-aaaaaaaaaa", branch="roadmap/d1-aaaaaaaaaa",
-                                       path="/checkout", attempts=1, note="Saved", scope=identity, title="d3",
+                                       path="/checkout", attempts=1, note="Saved", scope=identity(self.tasks["d3"]), title="d3",
                                        resource="build")}
         persist(self.c.statefile, state)
         self.seed([*self.build("d1", blockers=["hardware"]), *self.build("d3")])
@@ -688,17 +692,16 @@ class CampaignTests(unittest.TestCase):
 
     def test_state_without_bundles_keeps_its_assignments(self):
         self.seed([sample("one", resource="build"), sample("two", value=60), sample("three")])
-        entries = read(self.c.folder / "scope.json")
         queue = read(self.c.queuefile)
         queue["claims"]["one"] = {"task": self.tasks["one"], "owner": "worker-aaaaaaaaaa"}
         persist(self.c.queuefile, queue)
         old = dict(status="running", epoch=1, mode="autonomous", lease=None, events=[], jobs={
             "one": dict(phase="working", owner="worker-aaaaaaaaaa", branch="roadmap/one-aaaaaaaaaa", attempts=0,
-                        note="Saved", scope=entries["one"]["identity"], title="one", resource="build", updated=1),
+                        note="Saved", scope=identity(self.tasks["one"]), title="one", resource="build", updated=1),
             "done": dict(phase="merged", owner="worker-cccccccccc", branch="roadmap/done-cccccccccc", attempts=0,
                          pr=7, merged="0" * 40, updated=1)},
             waiting={"two": dict(phase="assigned", owner="worker-bbbbbbbbbb", branch="roadmap/two-bbbbbbbbbb",
-                                 attempts=1, note="Resume", scope=entries["two"]["identity"])})
+                                 attempts=1, note="Resume", scope=identity(self.tasks["two"]))})
         persist(self.c.statefile, old)
         self.assertEqual(list(self.dispatch(1)), ["two"])
         state = read(self.c.statefile)

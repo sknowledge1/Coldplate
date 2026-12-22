@@ -6,7 +6,7 @@ from pathlib import Path
 
 import assurance
 import nightly
-from allocation import FINISHED, LIMITS, POLICY, approved, bundles, in_mode, ranked, related, resumable, unmet, work
+from allocation import FINISHED, LIMITS, POLICY, approved, bundles, identity, in_mode, ranked, related, resumable, unmet, work
 from storage import Store, directory, git, persist, read, require
 from regenerate import derived
 
@@ -117,9 +117,9 @@ class Campaign(Store):
             owner = "worker-" + secrets.token_hex(5)
             branch = f"roadmap/{key}-{owner[7:]}"
             waiting = self.state.setdefault("waiting", {})
-            kept = resumable(self.state, self.approvals, key)
+            kept = resumable(self.state, self.tasks, key)
             former = waiting[key].get("bundle") if kept else None
-            back = [key, *(m for m in members if m in (former or ()) and resumable(self.state, self.approvals, m)
+            back = [key, *(m for m in members if m in (former or ()) and resumable(self.state, self.tasks, m)
                            and waiting[m]["owner"] == waiting[key]["owner"])]
             job = waiting.pop(key, None)
             attempts = job.get("attempts", 0) if job else 0
@@ -132,14 +132,14 @@ class Campaign(Store):
             else:
                 owner = job["owner"]
             job.pop("activity", None)
-            job["scope"] = self.approvals[key]["identity"]
+            job["scope"] = identity(task)
             job["title"] = task["title"]
             job["resource"] = task.get("resource", "build")
             self.state["jobs"][key] = job
             self.queue["claims"][key] = {"task": task, "owner": owner}
             self.log(now, "assigned", key, owner)
             for member in back[1:]:
-                self.state["jobs"][member] = dict(waiting.pop(member), scope=self.approvals[member]["identity"])
+                self.state["jobs"][member] = waiting.pop(member)
                 self.queue["claims"][member] = {"task": self.tasks[member], "owner": owner}
             for member in back if former else ():
                 self.state["jobs"][member].pop("activity", None)
@@ -172,7 +172,7 @@ class Campaign(Store):
         group = [*self.members(lead), key]
         job = {k: first[k] for k in ("phase", "owner", "branch", "path", "base", "head") if k in first}
         job.update(attempts=old.get("attempts", 0) if old else 0, note=task.get("next_action") or task["title"],
-                   scope=self.approvals[key]["identity"], title=task["title"], resource=task.get("resource", "build"))
+                   scope=identity(task), title=task["title"], resource=task.get("resource", "build"))
         self.state["jobs"][key] = job
         for member in group:
             self.state["jobs"][member]["bundle"] = list(group)
@@ -229,8 +229,7 @@ class Campaign(Store):
     def claim(self, key):
         job = self.state["jobs"][key]
         task = self.tasks[key]
-        require(approved(task, self.approvals.get(key)) and job["scope"] == self.approvals[key]["identity"],
-                "task left the approved scope")
+        require(approved(task, self.approvals.get(key)), "task left the approved scope")
         require(not task["blockers"] and not unmet(self.tasks, key, self.members(key)), "prerequisites changed")
         require(self.queue["claims"].get(key) == {"task": task, "owner": job["owner"]},
                 "claim has changed, reconcile before continuing")
@@ -358,7 +357,11 @@ class Campaign(Store):
             assurance.merged(job, fields["sha"])
             job.update(phase="merged", merged=fields["sha"])
         elif action == "observe":
-            require(phase == "assigned", "only an unbound assignment can close on an observation")
+            require(phase in ("assigned", "working") and "pr" not in job, "published work closes with its merge")
+            if job.get("path"):
+                info = assurance.inspect_checkout(job)
+                require(info["branch"] == job["branch"] and info["dirty"] is False and info["ahead"] == 0,
+                        "publish or discard the checkout's changes on its own branch first")
             reviewer = check_note(fields["reviewer"])
             require(reviewer.casefold() != job["owner"].casefold(), "independent review missing")
             row = read(self.root / "submissions" / (key + ".json"))

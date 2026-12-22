@@ -62,12 +62,13 @@ def actions(plan, checks):
         if phase is None or not (match := re.match(r"- \[([ xX])\] (.+)", line)):
             continue
         require(phase < len(PHASES), f"unknown phase {phase}")
-        title = match[2].split(" [")[0].strip()
-        key = hashlib.sha256(title.encode()).hexdigest()[:12]
+        text, name = re.fullmatch(r"(.+?)(?: \{#([a-z0-9._-]+)\})?", match[2].rstrip()).groups()
+        title = text.split(" [")[0].strip()
+        key = name or f"phase-{phase}-{hashlib.sha256(title.encode()).hexdigest()[:12]}"
         done = match[1] != " "
-        yield task(f"phase-{phase}-{key}", title, PHASES[phase], [f"phase/{phase}"],
+        yield task(key, title, PHASES[phase], [f"phase/{phase}"],
                    status="done" if done else "open", implementation="complete" if done else "planned",
-                   knowledge=line[6:], missing=[] if done else [title],
+                   knowledge=text, missing=[] if done else [title],
                    acceptance=[title, *checks], value=70, kind="plan", blockers=[] if done else ["scope"])
 
 

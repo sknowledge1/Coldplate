@@ -29,8 +29,10 @@ terminates its own process group. Keep unrelated processes running.
 Disable the schedules too when retiring the campaign.
 
 Start paused. Review the JSON printed by `propose` against the approved
-plan before saving it as `scope.json`. Each entry binds a priority to
-the task, acceptance criteria, next action, paths and dependencies.
+plan before saving it as `scope.json`. An entry approves a task ID and its
+priority. Rewording a task keeps the approval. Ask the owner before
+widening what an approved task does. Saved work resumes only for the
+task it was made for.
 Record full merged hashes under `coordinator`, `scheduler` and
 `verification` in `activation.json`. Start only after verifying all three.
 
@@ -83,7 +85,7 @@ checks all their reserved paths.
 | review | Independent reviewer ID and evidence after local verification |
 | handoff | Read fresh PR JSON including checks and threads on stdin. Use the returned merge arguments immediately |
 | merged | Verify the full squash hash on fetched main |
-| observe | Independent reviewer ID and evidence after a private submission |
+| observe | Independent reviewer ID and evidence after a private submission. Closes work without a PR once its checkout has nothing left to publish |
 | fail | Record a reason. Two failures block the task |
 | block | Record a dependency or scope problem and release this task's reservation |
 | join | A member of an unpublished build assignment. Adds the task as a member |
