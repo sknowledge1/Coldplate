@@ -553,6 +553,26 @@ fn snapshot_size(text: &str) -> Result<SnapshotSize, String> {
     }
 }
 
+fn snapshot_when_ready(
+    weak: slint::Weak<AppWindow>,
+    deadline: Instant,
+    capture: impl FnOnce(bool) + 'static,
+) {
+    use slint::Model;
+
+    let ready = weak.upgrade().is_some_and(|window| {
+        let app = window.global::<App>();
+        app.get_service_connected() && app.get_other_devices().row_count() > 0
+    });
+    if ready || Instant::now() >= deadline {
+        capture(ready);
+    } else {
+        slint::Timer::single_shot(Duration::from_millis(100), move || {
+            snapshot_when_ready(weak, deadline, capture);
+        });
+    }
+}
+
 fn save_snapshot(window: &AppWindow, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let picture = window.window().take_snapshot()?;
     let mut encoder = png::Encoder::new(
@@ -1240,25 +1260,41 @@ fn main() -> Result<(), slint::PlatformError> {
         let outcome = Rc::new(RefCell::new(Err("the window closed first".to_owned())));
         let weak = window.as_weak();
         let told = Rc::clone(&outcome);
-        slint::Timer::single_shot(SNAPSHOT_DELAY, move || {
-            let reading = weak
-                .upgrade()
-                .is_some_and(|window| window.global::<App>().get_aquaero_setup().reading);
-            let capture = move || {
-                *told.borrow_mut() = match weak.upgrade() {
-                    Some(window) => {
-                        save_snapshot(&window, &path).map_err(|error| error.to_string())
-                    }
-                    None => Err("the window is gone".to_owned()),
-                };
+        let capture = move |ready: bool| {
+            if !ready {
+                *told.borrow_mut() = Err("the demo did not finish loading".to_owned());
                 let _ = slint::quit_event_loop();
-            };
-            if reading {
-                slint::Timer::single_shot(SNAPSHOT_DELAY, capture);
-            } else {
-                capture();
+                return;
             }
-        });
+            slint::Timer::single_shot(SNAPSHOT_DELAY, move || {
+                let reading = weak
+                    .upgrade()
+                    .is_some_and(|window| window.global::<App>().get_aquaero_setup().reading);
+                let save = move || {
+                    *told.borrow_mut() = match weak.upgrade() {
+                        Some(window) => {
+                            save_snapshot(&window, &path).map_err(|error| error.to_string())
+                        }
+                        None => Err("the window is gone".to_owned()),
+                    };
+                    let _ = slint::quit_event_loop();
+                };
+                if reading {
+                    slint::Timer::single_shot(SNAPSHOT_DELAY, save);
+                } else {
+                    save();
+                }
+            });
+        };
+        if demo {
+            snapshot_when_ready(
+                window.as_weak(),
+                Instant::now() + Duration::from_secs(15),
+                capture,
+            );
+        } else {
+            capture(true);
+        }
         outcome
     });
 

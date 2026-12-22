@@ -32,7 +32,7 @@ def parse():
         command = sub.add_parser(name)
         command.add_argument("token")
         if name == "reopen":
-            command.add_argument("--likely", metavar="REASON", help="why Fable 5.2 says a user is likely to see it")
+            command.add_argument("--likely", metavar="REASON", help="why the recheck in AGENTS.md found a user likely to see it")
         if name in TRANSITIONS:
             command.add_argument("task")
             for field in TRANSITIONS[name]:
