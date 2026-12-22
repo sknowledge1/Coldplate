@@ -23,7 +23,10 @@ Put `--serial NUMBER` after `coldplatectl d5next` and before the subcommand.
 ## Status report `0x01`
 
 Interrupt IN about once per second. Firmware 1019 gives 158 bytes
-(driver notes, LibreHardwareMonitor, liquidctl). The service requires
+(driver notes, LibreHardwareMonitor, liquidctl).
+[Two pumps](https://github.com/sknowledge1/Coldplate/issues/68#issuecomment-7933367564) advertised 162 bytes
+on interface 1. Their firmware and the extra four bytes remain open.
+The service requires
 a unique matching USB serial and ≥118 bytes (open-aqua and kernel minimum,
 through pump speed). Sensors falls back to Linux if reports stop.
 

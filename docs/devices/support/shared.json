@@ -2,7 +2,7 @@
   "checks": [
     {
       "part": "[Device collector](collect_devices/README.md)",
-      "result": "Help and Device Details kept demo mode. `coldplatectl collect`, the Linux AppImage and the Windows EXE under Wine gave matching demo readings. The AppImage read an aquaero and a QUADRO. On Windows 11, 0.5.0 listed devices twice and read nothing. The fix needs a native check."
+      "result": "Help and Device Details kept demo mode. `coldplatectl collect`, the Linux AppImage and the Windows EXE under Wine gave matching demo readings. The AppImage read an aquaero and a QUADRO. On Windows 11, 0.5.0 listed devices twice and read nothing. In Linux and Windows 11 guests, 0.5.2 read a simulated aquaero, QUADRO, OCTO 1020, two D5 NEXT pumps, LEAKSHIELD and high flow NEXT. Each appeared once. VISION gave inventory only."
     },
     {
       "part": "Direct writes beside the service",

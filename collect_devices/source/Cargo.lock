@@ -804,7 +804,7 @@ dependencies = [
 
 [[package]]
 name = "coldplate-collect"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "arboard",
  "base64",
@@ -826,7 +826,7 @@ dependencies = [
 
 [[package]]
 name = "coldplate-device"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "coldplate-i18n",
  "coldplate-proto",
@@ -835,11 +835,11 @@ dependencies = [
 
 [[package]]
 name = "coldplate-i18n"
-version = "0.6.0"
+version = "0.7.0"
 
 [[package]]
 name = "coldplate-proto"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "coldplate-i18n",
 ]
