@@ -1,7 +1,7 @@
 {
   "vision": [
     "Configure a complete cooling system on Linux without needing Windows.",
-    "Reach feature parity within the approved product scope.",
+    "Match the features and the interface of the Windows software within the approved product scope.",
     "Migrate existing settings and keep older hardware useful.",
     "Run multiple controllers reliably for long periods."
   ],
@@ -10,7 +10,7 @@
     "Broken existing functionality",
     "Incomplete customer workflows",
     "Architecture that unblocks multiple devices",
-    "Feature parity on supported products",
+    "Features and interface of the Windows software on supported products",
     "Remaining devices",
     "Usability and visual consistency",
     "Performance and resource use",

@@ -1,7 +1,9 @@
 import argparse
 import hashlib
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -43,12 +45,33 @@ def structure(rows):
             for role, name, *box in rows]
 
 
-def snapshot(binary, path, args, session, atspi, language="en"):
+def capture_clock():
+    library = os.environ.get("COLDPLATE_FAKETIME_LIB")
+    if library:
+        path = Path(library).resolve()
+    else:
+        tool = shutil.which("faketime")
+        prefix = Path(tool).resolve().parents[1] if tool else Path("/usr")
+        paths = (prefix / lib / "faketime/libfaketime.so.1" for lib in ("lib", "lib64", "lib/x86_64-linux-gnu"))
+        path = next((p for p in paths if p.is_file()), None)
+    if not path or not path.is_file():
+        print("No libfaketime. Check dates, read times and sensor values manually.", file=sys.stderr)
+        return {}
+    return dict(LD_PRELOAD=str(path), FAKETIME="2026-01-02 12:34:56", FAKETIME_DONT_FAKE_MONOTONIC="1",
+                FAKETIME_DISABLE_SHM="1", TZ="UTC")
+
+
+def snapshot(binary, path, args, session, atspi, language="en", clock=None):
     with tempfile.TemporaryDirectory() as home, session(home, size="1400x920", atspi=True) as desk:
         env = desk.env()
         env.pop("NO_AT_BRIDGE", None)
         env.update(HOME=home, XDG_CONFIG_HOME=home, XDG_CACHE_HOME=home, XDG_DATA_HOME=home,
-                   COLDPLATE_FOLDER=home, SLINT_BACKEND="winit-software", LANG="C.UTF-8")
+                   COLDPLATE_FOLDER=home, COLDPLATE_STATIC_DEMO="1", SLINT_BACKEND="winit-software", LANG="C.UTF-8")
+        if clock:
+            preload = env.get("LD_PRELOAD")
+            env.update(clock)
+            if preload:
+                env["LD_PRELOAD"] += ":" + preload
         command = [str(binary.resolve()), "--demo", "--language", language, *args]
         proc = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL)
         try:
@@ -72,10 +95,6 @@ def snapshot(binary, path, args, session, atspi, language="en"):
                     candidate = None
                     continue
                 if candidate is None or structure(rows) != structure(candidate):
-                    frame = ImageGrab.grab(xdisplay=desk.display)
-                    if max(ImageStat.Stat(frame.crop((345, 60, 1390, 910))).stddev) < 4:
-                        candidate = None
-                        continue
                     candidate = rows
                     matches = 1
                     continue
@@ -84,8 +103,12 @@ def snapshot(binary, path, args, session, atspi, language="en"):
                     continue
                 if time.monotonic() >= deadline:
                     break
+                frame = ImageGrab.grab(xdisplay=desk.display)
+                if max(ImageStat.Stat(frame.crop((345, 60, 1390, 910))).stddev) < 4:
+                    candidate = None
+                    continue
                 frame.save(path)
-                path.with_suffix(".json").write_text(json.dumps(candidate))
+                path.with_suffix(".json").write_text(json.dumps(rows))
                 print("Captured", path.stem, flush=True)
                 return
             raise RuntimeError(f"demo did not finish loading {path.name}")
@@ -106,6 +129,7 @@ def capture(binary, output, pages, jobs=1, language="en"):
     from lib import atspi
     from lib.xdrive import XSession
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
+    clock = None
     with ThreadPoolExecutor(max_workers=jobs) as workers:
         pending = []
         for page in pages:
@@ -113,12 +137,20 @@ def capture(binary, output, pages, jobs=1, language="en"):
             if not match:
                 raise ValueError(page)
             extra = ["--other", match[1]] if match[1] else []
+            timed = page == "profiles" or match[1] in ("2", "3", "8")
+            if timed and clock is None:
+                clock = capture_clock()
             for theme in THEMES:
                 path = output / f"{page}-{theme}.png"
                 args = ["--page", match[2], *extra, "--design", theme]
-                pending.append(workers.submit(snapshot, binary, path, args, XSession, atspi, language))
+                times = clock if timed else None
+                pending.append(workers.submit(snapshot, binary, path, args, XSession, atspi, language, times))
         for task in pending:
             task.result()
+    for page in pages:
+        light, dark = (controls(load(output / f"{page}-{theme}.json")) for theme in THEMES)
+        if light != dark:
+            raise RuntimeError(f"controls differ between themes on {page} ({language})")
     duplicates = repeated(output, pages)
     if duplicates:
         raise RuntimeError(f"duplicate captures {duplicates}")
@@ -282,6 +314,8 @@ def compare(before, after, marked, old=None, new=None, expected=(), diff=None):
             left, right = controls(old), controls(new)
             for key in sorted(left.keys() - right.keys()):
                 issues.append(f"missing control {key}")
+            for key in sorted(right.keys() - left.keys()):
+                issues.append(f"added control {key}")
             for key in sorted(left.keys() & right.keys()):
                 if left[key] != right[key]:
                     issues.append(f"alignment or size changed {key}")
