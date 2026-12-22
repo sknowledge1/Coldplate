@@ -140,6 +140,12 @@ Match the serial, firmware and profile before applying a change.
 Check cooling and every affected output afterwards. If a save is
 uncertain, check the device and choose **Read Again** before retrying.
 
+**Help → Report a Bug** opens the project's bug form in the web browser with
+your version and desktop filled in. Nothing is sent until you submit it.
+After a crash, the event log of the next start shows the service's last
+message. It leaves out your home folder and long numbers. Check it before
+sharing.
+
 Choose **Help → Create Device Report** to [review all devices](../collect_devices/README.md).
 
 ### OCTO

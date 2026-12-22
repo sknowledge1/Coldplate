@@ -3477,17 +3477,17 @@ msgid "Coldplate's service did not answer."
 msgstr ""
 
 #. the title of a notification
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/recovery.rs
 msgid "Coldplate's service ended unexpectedly"
 msgstr ""
 
 #. a line of the event log and a notification
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/recovery.rs
 msgid "Coldplate's service ended unexpectedly. Fans that follow computer values may have run at their fallback power meanwhile."
 msgstr ""
 
 #. a line of the event log
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/recovery.rs
 msgid "Coldplate's service was not stopped before the computer last went off."
 msgstr ""
 
@@ -8895,9 +8895,9 @@ msgstr ""
 msgid "No value comes from this source."
 msgstr ""
 
-#. shown on the Help page when "Open Project Page" found no web browser; the address follows below
+#. shown on the Help page when "Open Project Page" or "Report a Bug" found no web browser; the address follows below
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "No web browser could be opened. The project page is at this address:"
+msgid "No web browser could be opened. The page is at this address:"
 msgstr ""
 
 #. the sound source of an LED controller: none, so the device gets no sound for it
@@ -11495,6 +11495,11 @@ msgstr ""
 #. a screen reader's name for the gear button in a profile's heading, which shows the field for its name
 #: crates/coldplate-ui/ui/workflow-profiles.slint
 msgid "Rename the Profile"
+msgstr ""
+
+#. opens the form for bug reports on GitHub in the web browser
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Report a Bug"
 msgstr ""
 
 #: collect_devices/source/gui.rs
@@ -14396,6 +14401,10 @@ msgstr ""
 msgid "The brightness of the strip is multiplied by the output scale while the service runs. The device forgets it when it loses power."
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "The bug form opens with your version and desktop filled in. You add the rest and send it. If the service crashed, add its last message from the event log."
+msgstr ""
+
 #. coldplatectl, when a device no longer holds what was just written, after the wait before its save; nothing was saved
 #: crates/coldplatectl/src/saving.rs
 msgid "The change may still be active, but it was not saved. Read the device again before another change."
@@ -15640,6 +15649,11 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/selection.rs
 msgid "The service will use the OCTO chosen for this computer."
+msgstr ""
+
+#. a line of the event log; {0} is the program's own message about a crash, in English
+#: crates/coldplate-engine/src/session/recovery.rs
+msgid "The service's last message: {0}"
 msgstr ""
 
 #: crates/coldplate-engine/src/session/apply.rs

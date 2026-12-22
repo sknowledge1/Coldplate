@@ -1804,12 +1804,22 @@ export component HelpPage inherits Rectangle {
                         App.open-project-page();
                     }
                 }
+                Button {
+                    // i18n: opens the form for bug reports on GitHub in the web browser
+                    text: @tr("Report a Bug");
+                    clicked => { App.report-bug(); }
+                }
+            }
+
+            Label {
+                color: Theme.text-dim;
+                text: @tr("The bug form opens with your version and desktop filled in. You add the rest and send it. If the service crashed, add its last message from the event log.");
             }
 
             if App.unopened-page != "": Label {
                 color: Theme.text-dim;
-                // i18n: shown on the Help page when "Open Project Page" found no web browser; the address follows below
-                text: @tr("No web browser could be opened. The project page is at this address:");
+                // i18n: shown on the Help page when "Open Project Page" or "Report a Bug" found no web browser; the address follows below
+                text: @tr("No web browser could be opened. The page is at this address:");
             }
 
             if App.unopened-page != "": HorizontalLayout {

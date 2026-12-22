@@ -599,42 +599,6 @@ impl Session {
         session
     }
 
-    fn note_unexpected_end(&mut self) {
-        let Some(boot) = crate::state::boot_id() else {
-            return;
-        };
-        match self.state.stored.running_boot.as_deref() {
-            Some(last) if last == boot => {
-                // i18n: a line of the event log and a notification
-                let text = tr(
-                    "Coldplate's service ended unexpectedly. Fans that follow computer values may have run at their fallback power meanwhile.",
-                );
-                self.events
-                    .note_as(coldplate_ipc::Category::Warning.name(), &text);
-                self.doer.notify(&Note {
-                    source: "service",
-                    // i18n: the title of a notification
-                    title: &tr("Coldplate's service ended unexpectedly"),
-                    text: &text,
-                    category: coldplate_ipc::Category::Warning,
-                    marked: false,
-                    shown: Shown::Stays,
-                });
-            }
-            Some(_) => {
-                let text =
-                    // i18n: a line of the event log
-                    tr("Coldplate's service was not stopped before the computer last went off.");
-                self.events
-                    .note_as(coldplate_ipc::Category::Warning.name(), &text);
-            }
-            None => {}
-        }
-        self.state.stored.running_boot = Some(boot);
-        self.state.touch(Instant::now());
-        self.keep_state();
-    }
-
     fn corrected_in_hardware(&self) -> Vec<(HostSensorInfo, HostSensorInfo)> {
         let ids: Vec<&str> = self
             .hardware
