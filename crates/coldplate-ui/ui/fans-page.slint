@@ -28,6 +28,7 @@ component SourcePicker inherits SensorPicker {
     in property <int> fan;
     in property <int> current: -1;
     label: @tr("Controller source");
+    vacant: root.current == 65535;
     // i18n: read out for a fan's controller source that is shown with a red frame
     accessible-description: root.empty ? @tr("No value comes from this source.") : "";
     count: Octo.sources.length;
@@ -1532,18 +1533,32 @@ export component FansPage inherits Rectangle {
     }
 
     override-dialog := PopupWindow {
-        x: (root.width - self.width) / 2;
-        y: (root.height - self.height) / 2;
-        width: Math.min(root.width - 12px, 620px);
-        height: Math.min(root.height - 12px, editor.preferred-height + 48px);
+        x: -root.absolute-position.x;
+        y: -root.absolute-position.y;
+        width: root.absolute-position.x + root.width;
+        height: root.absolute-position.y + root.height;
         close-policy: close-on-click-outside;
         Rectangle {
+            background: Theme.shadow;
+            TouchArea { clicked => { override-dialog.close(); } }
+        }
+        Rectangle {
+            width: Math.min(root.width - 12px, 720px);
+            height: Math.min(root.height - 12px, editor.preferred-height + 48px);
+            TouchArea { }
             background: Theme.popup;
             border-color: Theme.field-border;
             border-width: 1px;
             border-radius: Theme.radius;
             DialogKeys {
                 cancel => { override-dialog.close(); }
+                Rectangle {
+                    y: 0px;
+                    height: 38px;
+                    background: Theme.panel-header;
+                    border-top-left-radius: Theme.radius;
+                    border-top-right-radius: Theme.radius;
+                }
                 HorizontalLayout {
                     y: 8px;
                     height: 24px;
@@ -1570,6 +1585,10 @@ export component FansPage inherits Rectangle {
                         width: parent.width;
                         padding: 12px;
                         spacing: 8px;
+                        if root.linking && !Octo.picking-override: Label {
+                            text: root.fan.name;
+                            height: 20px;
+                        }
                         if !Octo.picking-override: override-list := PropList {
                             scope: root.index;
                             height: self.needed;

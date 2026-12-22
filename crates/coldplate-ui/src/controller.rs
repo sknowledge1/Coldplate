@@ -43,8 +43,8 @@ use coldplate_ipc::{
     Request, SensorScaling, SettingChange, SpeedScale, SpeedScaleAction, Unit, hex, is_pump,
 };
 use coldplate_proto::octo::{
-    Coolant, CurvePoint, Fan, FanMode, FanStatus, FlowSensorChoice, FlowSensorType, MAX_NAME_LEN,
-    NameSlot, Names, Setting, Settings, SoftwareSensor, Status, TemperatureSensor,
+    Coolant, CurvePoint, Effect, Fan, FanMode, FanStatus, FlowSensorChoice, FlowSensorType,
+    MAX_NAME_LEN, NameSlot, Names, Setting, Settings, SoftwareSensor, Status, TemperatureSensor,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -459,6 +459,14 @@ impl Controller {
         }));
 
         controller.borrow().rgbpx.attach(&octo);
+        octo.on_effect_description(|index| {
+            Effect::ALL
+                .get(index as usize)
+                .map_or_else(SharedString::default, |effect| {
+                    rgbpx::effect_description(*effect).into()
+                })
+        });
+        octo.on_effect_preview(effect_preview);
         let c = &controller;
         connect!(c, octo, on_set, |this, name, value| this
             .set_by_name(&name, value));
@@ -3196,6 +3204,36 @@ fn device_problem_text(reason: &str, kind: ProblemKind) -> String {
         // i18n: {0} is the reason as the service or the system gives it
         trf("No OCTO can be used right now: {0}.", &[&reason])
     }
+}
+
+fn effect_preview(index: i32) -> ModelRc<slint::Color> {
+    use coldplate_proto::octo::{HUE_STEPS, Hsv};
+    let Some(&effect) = Effect::ALL.get(index as usize) else {
+        return ModelRc::default();
+    };
+    let palette = effect.defaults(0, 0, 24).colours;
+    let pixels = std::array::from_fn::<_, 24, _>(|i| {
+        let hsv = match effect {
+            Effect::RotatingRainbow | Effect::SwipingRainbow => Hsv {
+                hue: (i * HUE_STEPS as usize / 24) as u16,
+                ..Hsv::RED
+            },
+            Effect::ColourChange | Effect::ColourSequence => palette[i / 8 % 2],
+            Effect::Sequence | Effect::Scanner | Effect::Laser | Effect::Wave => {
+                palette[usize::from((9..16).contains(&i))]
+            }
+            Effect::Flame => palette[i % 3],
+            Effect::Rain | Effect::Snowfall | Effect::Stardust => palette[usize::from(i % 7 == 2)],
+            Effect::ColourSwitch => palette[i / 4],
+            Effect::BarGraph | Effect::SoundBars => palette[if i < 16 { 2 + i / 4 } else { 0 }],
+            Effect::SoundFlash | Effect::SoundSlider | Effect::SoundShift => palette[1 + i / 12],
+            Effect::ColourGradient => palette[2 + i / 6],
+            _ => palette[0],
+        };
+        let (red, green, blue) = hsv.to_rgb();
+        slint::Color::from_rgb_u8(red, green, blue)
+    });
+    ModelRc::from(pixels.as_slice())
 }
 
 fn fan_at(index: i32) -> Option<Fan> {

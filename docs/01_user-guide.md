@@ -165,8 +165,12 @@ Choose **Help → Create Device Report** to [review all devices](../collect_devi
   alarms and signal output. Names stay separate. Edits update the
   active profile while the device holds it. Check for lower power
   before copying fan settings between profiles. The speed alarm switch
-  stays separate.
-- On **RGBpx**, **Share Screen** starts all AMBIENTpx controllers.
+  stays separate. Use the gear beside a profile to rename it.
+  Clear the name to show its number again.
+- On **RGBpx**, choose a controller bar, then the gear.
+  Choose an effect and check the preview. **Apply** changes the
+  controller. The back arrow discards the choice.
+  **Share Screen** starts all AMBIENTpx controllers.
   Wayland needs PipeWire and the screen sharing portal for one monitor.
   X11 shares the whole desktop. Closing the window keeps sharing.
   Use **Stop Sharing the Screen** or `coldplatectl screen stop`.

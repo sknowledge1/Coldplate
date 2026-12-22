@@ -114,6 +114,8 @@ export global Octo {
     in property <bool> screen-sharing;
     in property <[int]> screen-area;
     in property <[PropRow]> led-settings;
+    pure callback effect-description(int) -> string;
+    pure callback effect-preview(int) -> [color];
     callback select-led(controller: int);
     callback add-led(strip: int);
     callback remove-led(controller: int);
