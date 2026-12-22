@@ -7625,6 +7625,11 @@ msgstr ""
 msgid "Line width"
 msgstr ""
 
+#. a line of the event log; {0} lists output numbers such as "2, 5", {1} says what went wrong
+#: crates/coldplate-engine/src/session/overrides.rs
+msgid "Linked overrides may still lower outputs {0}. Releasing them failed: {1}"
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Linux can suspend USB while the computer is running."
 msgstr ""
@@ -11342,6 +11347,11 @@ msgstr ""
 #. for how many seconds a comparison still counts after it stopped holding
 #: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Release delay in s"
+msgstr ""
+
+#. a line of the event log; {0} lists output numbers such as "2, 5"
+#: crates/coldplate-engine/src/session/overrides.rs
+msgid "Released linked overrides that lowered outputs: {0}"
 msgstr ""
 
 #. button: reads every series of the chart again

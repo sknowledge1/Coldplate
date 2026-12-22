@@ -32,7 +32,7 @@
     },
     {
       "part": "Controller override",
-      "result": "On an unused OCTO output a 20 % offset gave 20 % at scale 1 and 0 % at scale 0. The baseline was restored. Profile changes, holding temperatures and wakes for Home Assistant were checked on stand-ins only"
+      "result": "On an unused OCTO output a 20 % offset gave 20 % at scale 1 and 0 % at scale 0. The baseline was restored. Profile changes, holding temperatures and wakes for Home Assistant were checked on stand-ins only, as was the release of linked parts that lower a fan at a normal stop"
     }
   ]
 }

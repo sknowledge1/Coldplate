@@ -464,3 +464,76 @@ fn a_refused_read_preserves_held_overrides_except_for_missing_links() {
     assert_eq!(resumed[1].input_offset, 1500);
     assert_eq!(resumed[FIRST_STRIP_CHANNEL + 1], Override::NONE);
 }
+
+#[test]
+fn a_stop_releases_only_linked_parts_that_lower_a_fan() {
+    let stopped = |firmware: u16, unseen: bool, fails: bool| {
+        let mut f = fixture();
+        let mut config = vec![FanOverride::default(); OVERRIDE_CHANNELS];
+        for channel in [0, 1, FIRST_STRIP_CHANNEL] {
+            config[channel] = FanOverride {
+                linked: true,
+                input_source: "host/input/level".into(),
+                output_source: "host/input/level".into(),
+                scale_source: "host/input/level".into(),
+                ..FanOverride::default()
+            };
+        }
+        config[2].output_scale = 0.4;
+        let mut held = [Override::NONE; OVERRIDE_CHANNELS];
+        held[0] = Override {
+            input_offset: -500,
+            output_offset: -2000,
+            output_scale: 300,
+        };
+        held[1] = Override {
+            input_offset: 0,
+            output_offset: 1000,
+            output_scale: 1500,
+        };
+        held[2].output_scale = 400;
+        held[FIRST_STRIP_CHANNEL].output_scale = 300;
+        f.session.config.play.overrides = config;
+        let shown = if unseen {
+            [Override::NONE; OVERRIDE_CHANNELS]
+        } else {
+            held
+        };
+        f.session.reading.0 = Some(Status::parse(&status_holding(&shown)).unwrap());
+        f.session.overrides_unseen = unseen.then_some(held);
+        f.session.device.as_mut().unwrap().info.firmware = firmware;
+        f.port.fail_overrides = fails;
+        f.session.finish(Some(&mut f.port));
+        let mut released = held;
+        released[0].output_offset = 0;
+        released[0].output_scale = 1000;
+        (f.port.overrides, released)
+    };
+    for unseen in [false, true] {
+        let (sent, released) = stopped(1017, unseen, false);
+        assert_eq!(sent, [released]);
+        assert!(stopped(1016, unseen, false).0.is_empty());
+        assert!(stopped(1017, unseen, true).0.is_empty());
+    }
+}
+
+#[test]
+fn a_stop_sends_no_override_when_nothing_lowers_a_fan() {
+    let mut f = fixture();
+    f.session.config.play.overrides = vec![
+        FanOverride {
+            linked: true,
+            scale_source: "host/input/level".into(),
+            ..FanOverride::default()
+        };
+        OVERRIDE_CHANNELS
+    ];
+    sample_report(
+        &mut f,
+        1,
+        &status_holding(&[Override::NONE; OVERRIDE_CHANNELS]),
+    );
+    f.port.overrides.clear();
+    f.session.finish(Some(&mut f.port));
+    assert!(f.port.overrides.is_empty());
+}
