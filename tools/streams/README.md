@@ -49,8 +49,9 @@ The scheduler ranks open tasks by value from 100 down to 1, then by
 how many tasks they unblock. It checks dependencies, paths, idle CPUs
 and available memory. A whole path reserves its descendants. Append
 `#field-name` to reserve a distinct function or setting in separate
-worktrees. Agree on names first. The integrator still reviews shared files.
-Use `--slots` to cap all assignments. Research and docs use
+worktrees. Agree on names first. One contributor edits the shared files,
+and the integrator reviews them. Use `--slots` to cap all assignments.
+Research and docs use
 `"resource": "desk"` and `--desk` slots, two by default. They can
 proceed while builds wait. Use `"resource": "build"` for implementation.
 The next run reports newly unblocked tasks.
