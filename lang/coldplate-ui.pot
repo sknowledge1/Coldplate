@@ -17634,6 +17634,10 @@ msgstr ""
 msgid "Use Previous ({})"
 msgstr ""
 
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "Use Restore Previous to undo the last removal, or Preview Backup… in Device Details to put a controller back from a backup. Create new controllers in the Windows software."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Use Sensors for calibration, Alarms for limits and actions, Display for pages and units, Standby for triggers and actions, Aquabus for the address, USB Current for the LED current limit, RGBpx for lighting and Names for channel labels."
 msgstr ""
