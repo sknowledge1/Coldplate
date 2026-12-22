@@ -7,7 +7,7 @@ import time
 import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import nightly
 from controller import Campaign
@@ -59,11 +59,30 @@ class Nightly(unittest.TestCase):
                 self.assertIn("both", plan["workflows"])
                 self.assertIn("faults", plan["workflows"])
                 self.assertIn("--base", plan["visual"])
+                self.assertIn("--with-german", plan["visual"])
+                self.assertTrue(plan["visual"][-1].endswith("/visual/review"))
             tools.return_value = None
             with self.assertRaisesRegex(ValueError, "bwrap"):
                 nightly.run(self.root, self.day, False)
             child.assert_not_called()
             self.assertFalse(self.receipt.exists())
+
+    def test_visual_review_uses_the_checked_revision_and_run_directory(self):
+        output = self.receipt.with_suffix("")
+        folder = output / "visual"
+        (folder / "review").mkdir(parents=True)
+        frames = {"fans-dark": {"issues": ["unexpected pixels or colours"]}}
+        nightly.persist(folder / "review/review.json", frames)
+        head = "a" * 40
+        shots = Mock()
+        shots.inspect_visual.side_effect = lambda base, run, rows, sha: nightly.persist(
+            run / "inspection.json", dict(head=sha, frames=rows, reviewed={}))
+        with patch.dict(sys.modules, shots=shots):
+            nightly.record_visual(self.root, output, head)
+        shots.inspect_visual.assert_called_once_with(self.root / "tests/verification/visual/approved",
+                                                     folder, frames, head)
+        self.assertEqual(nightly.read(output / "result.json")["source"]["head"], head)
+        self.assertEqual(nightly.read(folder / "inspection.json")["head"], head)
 
     def test_refuse_overlapping_and_suspended_runs(self):
         self.control(status="paused")

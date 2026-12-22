@@ -37,17 +37,17 @@ The three longest tiers always run fresh. Use `--fresh` for shorter runs.
 
 ## Review the window
 
-Use Pillow to read approved and candidate folders.
-The optional capture step needs the local desktop harness, Xvfb, xdotool and AT-SPI.
-Use a fresh directory for captures.
+Captures need Pillow, the local desktop harness, Xvfb, xdotool, AT-SPI
+and a fresh directory.
 
 ```sh
 python3 -B tools/verify/visual.py "$candidate" --capture target/debug/coldplate --jobs 2
 python3 -B tools/verify/visual.py "$candidate" --base "$approved" --output "$review"
 ```
 
-Use `--page 3-fans` for QUADRO fans in both themes.
-Each PNG has a page and theme name such as `3-fans-dark.png`.
+Use `--page 3-fans` for QUADRO fans in both themes, including `3-fans-dark.png`.
+Add `--with-german` for German views under `de/`. Inspect those alongside
+English comparisons. Scroll to check controls below the first view.
 The matching JSON holds accessible roles, names and rectangles.
 Three reads must agree on roles, rectangles and control names within 60 seconds.
 Live readings can change.

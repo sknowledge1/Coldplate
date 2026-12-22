@@ -1,6 +1,6 @@
 # D5 NEXT
 
-[Back to the user guide](../../user-guide.md#other-devices)
+[Back to the user guide](../../01_user-guide.md#other-devices)
 
 | Device | Before applying a change |
 |---|---|

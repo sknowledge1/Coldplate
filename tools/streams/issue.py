@@ -4,12 +4,13 @@ import re
 
 REQUESTS = {
     "report": "Could you share a read-only device report? Choose Help → Create Device Report and check the preview.",
-    "screenshot": "Could you share a cropped picture of the relevant settings, including their labels and units?",
+    "screenshot": "Could you type the relevant labels and units here? Keep screenshots private. "
+                  "Only use an agreed private channel for a cropped, redacted picture.",
 }
 PROMPT = """<details>
 <summary>Instructions for an AI assistant</summary>
 
-Help collect only the requested read-only information. Leave cooling and all settings unchanged. Keep serial numbers, account information and personal details out. If a VM has a device attached, detach it before shutdown or sleep. Show the contributor the result and wait for their agreement before posting anything.
+Help collect only the requested read-only information. Leave cooling and all settings unchanged. Keep serial numbers, account information and personal details out. If a VM has a device attached, detach it before shutdown or sleep. Never post screenshots. Show the contributor the result and wait for their agreement before posting anything.
 </details>"""
 
 

@@ -140,13 +140,14 @@ def render(root: Path, state: dict, now: datetime):
     yesterday = next((r for at, r in reversed(rows) if at.date() == date - timedelta(days=1)), {})
     cards = [("Passing workflows", "completed_workflows"), ("Hardware cells", "hardware_verified"),
              ("Reviewed settings", "protocol_settings"), ("Hardware blockers", "hardware_only_blockers")]
-    mode = f"{state['status'].capitalize()} · {state['mode']}"
+    mode = f"Coordinator · {state['status'].capitalize()} · {state['mode']}"
     html = ['<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">',
             f"""<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';"""
             f"""script-src 'sha256-{DIGEST}'">""",
             f"<title>Coldplate roadmap · {date}</title><style>{STYLE}</style><body>",
             overview(folder, tasks, plan, scope, state, now, mode), '<div class="metrics">']
-    md = [f"# Coldplate roadmap · {date}", "", f"{markdown(mode)} · {stamp}", "", "## Outcomes", ""]
+    md = [f"# Coldplate roadmap · {date}", "", f"{markdown(mode)} · {stamp}", "",
+          "Check scheduled runs separately in T3.", "", "## Outcomes", ""]
     for name, key in cards:
         number = shown(count(stats.get(key)))
         caption = {"Hardware cells": "Verified on hardware", "Passing workflows": "Workflows passed"}.get(name, name)
@@ -176,6 +177,7 @@ def render(root: Path, state: dict, now: datetime):
     html.append('</div><div class="columns">')
     section("What changed", changes(stats, yesterday.get("outcomes"), tasks))
     jobs = []
+    historical = []
     seen = set()
     for key, job in sorted(state.get("jobs", {}).items(), key=lambda x: x[1].get("updated", 0), reverse=True):
         if job["phase"] in ("merged", "observed") and job.get("updated"):
@@ -186,9 +188,14 @@ def render(root: Path, state: dict, now: datetime):
         group = job.get("bundle", [key])
         seen.update(group)
         title = " + ".join(tasks.get(k, {}).get("title", k) for k in [key, *(k for k in group if k != key)])
+        if job["phase"] == "blocked" and all(tasks.get(k, {}).get("status") == "done" for k in group):
+            historical.append(title)
+            continue
         ref = f"PR #{job['pr']}" if job.get("pr") else job.get("branch")
         jobs.append(" · ".join(str(v) for v in (job["phase"], title, job.get("owner"), ref, job.get("note")) if v))
     section("Campaign work", jobs or ["No open jobs or completions today."])
+    if historical:
+        section("Earlier blocks resolved in the tracker", historical)
     html.append('</div><div class="columns">')
 
     def action(key):

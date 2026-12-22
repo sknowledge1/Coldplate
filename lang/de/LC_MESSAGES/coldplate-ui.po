@@ -1,7 +1,7 @@
 # Coldplate auf Deutsch.
 #
 # Translations go into the msgstr lines. tools/extract-texts.py keeps the
-# texts in step with the program; see docs/translating.md.
+# texts in step with the program; see docs/07_translating.md.
 #
 msgid ""
 msgstr ""

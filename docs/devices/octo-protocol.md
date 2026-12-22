@@ -588,7 +588,7 @@ curve starting at 5% with 3% minimum. Cause **open**.
 Coldplate watches start count, uptime and CRC per serial. It reopens
 after restart, reads settings and names again and resumes pending saves
 only if both still match. Check pump power before accepting a changed
-profile. See [service recovery](../architecture.md).
+profile. See [service recovery](../06_architecture.md).
 
 ## Settings kept on the computer
 

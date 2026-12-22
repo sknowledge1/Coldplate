@@ -74,6 +74,18 @@ class DailyReport(unittest.TestCase):
         self.assertIn("width:100.00%", self.page.read_text())
         self.assertNotIn("outdated", self.daily.read_text())
 
+    def test_completed_investigation_keeps_the_old_block_out_of_active_work(self):
+        self.save("backlog.json", {"tasks": [{"id": "save", "title": "Demo save timing", "status": "done"}]})
+        self.state.update(status="running", jobs={"save": {"phase": "blocked", "note": "Await decision"},
+                                                  "meter": {"phase": "blocked", "note": "Measure output"}})
+        report.render(self.root, self.state, self.now)
+        for path in (self.page, self.daily):
+            active, history = path.read_text().split("Earlier blocks resolved in the tracker")
+            self.assertIn("Measure output", active)
+            self.assertNotIn("Await decision", active)
+            self.assertIn("Demo save timing", history)
+            self.assertIn("Check scheduled runs separately", active)
+
     def test_suggestions_follow_campaign_assignments(self):
         tasks = work.index([sample(k) for k in ("observed", "blocked", "merged", "claimed", "next")])
         self.save("backlog.json", {"tasks": list(tasks.values())})

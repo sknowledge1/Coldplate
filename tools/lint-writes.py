@@ -532,7 +532,7 @@ def shared(one, other):
     return count
 
 
-ENTRY = '    {{ path = "{}", reason = "a device write: only where marked with #[expect] (docs/architecture.md)" }},'
+ENTRY = '    {{ path = "{}", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" }},'
 MACRO = """macro_rules! refused {
     ($write:expr) => {
         #[expect(

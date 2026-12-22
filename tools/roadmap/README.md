@@ -131,7 +131,9 @@ Use `report` to rebuild them. Open `index.html` in a browser. It reloads
 every 30 seconds unless you are reading the details or selecting text.
 It shows the latest step, five recent completions and the likely next
 assignments. A bundle appears once with its member titles. Research and
-merges are separate outcomes.
+merges are separate outcomes. Completed tracker rows with old blocked
+jobs appear separately. The coordinator mode says what work is allowed.
+Check the scheduler for enabled tasks and next runs.
 
 The queue separates raw graph rows, eligible tasks and those that fit
 recorded capacity and file reservations. Dispatch rechecks live limits.
@@ -143,6 +145,8 @@ cycle, run `--run`, then resume development. The suite runs until it
 finishes or stops on a fault, resource constraint or operator request.
 Use a dedicated clean detached checkout
 at `internal_use/worktrees/roadmap-nightly` matching fetched main.
-Review both themes before installing the approved demo frames under
-`internal_use/tests/verification/visual/approved`. Never replace them
-automatically. Retain failing inputs for replay.
+Inspect [demo captures](../verify/README.md#review-the-window) in both
+languages and themes. The dated folder holds the revision in `result.json`
+and the review inputs under `visual/`. Only pixel differences qualify for
+a recorded acceptance. Investigate all other failures separately.
+Never replace approved frames automatically. Retain failing inputs for replay.
