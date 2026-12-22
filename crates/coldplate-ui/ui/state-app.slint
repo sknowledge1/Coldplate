@@ -15,6 +15,7 @@ export global App {
     in-out property <[OtherDevice]> other-devices;
     in-out property <int> other-selected;
     in-out property <DeviceView> other-view;
+    in-out property <int> other-missing;
     in-out property <int> other-fan;
     in property <[FanSetup]> fan-setups;
     in property <[FanInput]> fan-inputs;
@@ -226,6 +227,7 @@ export global App {
     callback minimise-window();
     callback close-window();
     callback create-report();
+    callback ask-for-page();
     callback open-project-page();
     in property <string> unopened-page;
     in property <bool> star-ask;

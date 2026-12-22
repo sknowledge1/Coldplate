@@ -6,6 +6,7 @@ pub use catalogue::aquaduct_ii_iii::USB_PRODUCT_ID as AQUADUCT_II_III;
 pub use catalogue::aquaduct_iv_v::USB_PRODUCT_ID as AQUADUCT_IV_V;
 pub use catalogue::aquaero_4::USB_PRODUCT_ID as AQUAERO_4;
 pub use catalogue::tubemeter::USB_PRODUCT_ID as TUBEMETER;
+pub use catalogue::vision::USB_PRODUCT_ID as VISION;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Support {

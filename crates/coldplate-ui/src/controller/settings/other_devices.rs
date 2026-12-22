@@ -1,4 +1,4 @@
-use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::i18n::{tr, tr_later, trf};
 use coldplate_proto::devices;
 use slint::{ComponentHandle, Model};
 
@@ -7,6 +7,62 @@ use super::APP_ID;
 use super::login::packaging;
 
 pub const OWN_DEVICE: &str = "device";
+
+const ALARMS: &str = tr_later("Alarms");
+// i18n: a page of the Windows software that Coldplate does not have yet
+const ALARM_ACTIONS: &str = tr_later("Alarm Actions");
+// i18n: a page of the Windows software that Coldplate does not have yet
+const ALARM_CONFIGURATION: &str = tr_later("Alarm Configuration");
+const AQUABUS: &str = tr_later("Aquabus");
+// i18n: a page of the Windows software that Coldplate does not have yet
+const CONFIGURATION: &str = tr_later("Configuration");
+const DATA_LOG: &str = tr_later("Data Log");
+const DISPLAY: &str = tr_later("Display");
+const FAN: &str = tr_later("Fan");
+const PROFILES: &str = tr_later("Profiles");
+const PUMP: &str = tr_later("Pump");
+// i18n: a page of the Windows software that Coldplate does not have yet
+const PUMPS: &str = tr_later("Pumps");
+const SENSORS: &str = tr_later("Sensors");
+const STATUS: &str = tr_later("Status");
+// i18n: a page of the Windows software that Coldplate does not have yet
+const TIMER: &str = tr_later("Timer");
+// i18n: a page of the Windows software that Coldplate does not have yet
+const TIME_SETTINGS: &str = tr_later("Time Settings");
+
+fn missing_pages(product: u16, usb_name: &str) -> &'static [&'static str] {
+    match product {
+        coldplate_proto::leakshield::USB_PRODUCT_ID => {
+            &["LEAKSHIELD", DISPLAY, "RGBpx", ALARMS, STATUS, PROFILES]
+        }
+        coldplate_proto::d5next::USB_PRODUCT_ID => &[DISPLAY, PROFILES],
+        coldplate_proto::aquastream::USB_PRODUCT_ID => &[PUMP, FAN, ALARMS, DISPLAY, PROFILES],
+        coldplate_proto::aquaero::USB_PRODUCT_ID => &[
+            PUMPS,
+            ALARM_ACTIONS,
+            ALARM_CONFIGURATION,
+            TIMER,
+            DATA_LOG,
+            AQUABUS,
+        ],
+        coldplate_proto::quadro::USB_PRODUCT_ID
+        | coldplate_proto::highflow::USB_PRODUCT_ID
+        | coldplate_proto::farbwerk360::USB_PRODUCT_ID
+        | coldplate_proto::farbwerk_usb::USB_PRODUCT_ID => &[PROFILES],
+        coldplate_proto::poweradjust3::USB_PRODUCT_ID => &[FAN, ALARMS],
+        coldplate_proto::ampinel::USB_PRODUCT_ID => {
+            &["AMPINEL", DISPLAY, "RGBpx", ALARMS, PROFILES]
+        }
+        coldplate_proto::highflow_usb::USB_PRODUCT_ID
+            if usb_name.to_ascii_lowercase().contains("mps flow") =>
+        {
+            &[CONFIGURATION, ALARMS]
+        }
+        coldplate_proto::highflow_usb::USB_PRODUCT_ID => &[ALARMS],
+        devices::VISION => &[SENSORS, DISPLAY, TIME_SETTINGS, ALARMS, PROFILES],
+        _ => &[],
+    }
+}
 
 fn other_note(device: &coldplate_ipc::SeenDevice) -> String {
     match device.product {
@@ -303,7 +359,25 @@ impl Controller {
                     );
                 }
                 let usb_id = format!("0c70:{:04x}", seen.product);
+                let missing: Vec<crate::WantedPage> = missing_pages(seen.product, &seen.name)
+                    .iter()
+                    .map(|page| crate::WantedPage {
+                        name: tr(page).into(),
+                        request: devices::lookup(seen.product)
+                            .map(|known| format!("{} · {page}", known.name))
+                            .unwrap_or_default()
+                            .into(),
+                    })
+                    .collect();
                 crate::OtherDevice {
+                    readable: seen.hwmon.is_some()
+                        || !prefix.is_empty()
+                        || matches!(
+                            seen.product,
+                            coldplate_proto::farbwerk360::USB_PRODUCT_ID
+                                | coldplate_proto::aquastream_xt::USB_PRODUCT_ID
+                        ),
+                    missing: missing.as_slice().into(),
                     aquaero,
                     aquaero_monitor: seen.aquaero_monitor.is_some(),
                     aquaero_read_only: seen.aquaero_monitor.is_some() && seen.aquaero_read_only,
@@ -374,8 +448,7 @@ impl Controller {
                 .position(|device| device.usb_id == *usb_id && device.identity == *identity)
         {
             let device = &mut others[place];
-            device.expanded |=
-                device.hwmon || !device.prefix.is_empty() || device.farbwerk || device.xt;
+            device.expanded |= device.readable;
             app.set_other_selected(place as i32);
             app.set_other_view(*view);
             window.set_page(crate::Page::OtherDevice);
@@ -386,8 +459,7 @@ impl Controller {
             self.other_page_waits = None;
             if page == window.get_page() {
                 app.set_other_selected(place as i32);
-                device.expanded =
-                    device.hwmon || !device.prefix.is_empty() || device.farbwerk || device.xt;
+                device.expanded = device.readable;
                 app.set_other_view(if view == crate::DeviceView::Rgb {
                     if device.farbwerk_usb && device.expanded {
                         view
