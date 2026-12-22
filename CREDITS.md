@@ -66,6 +66,7 @@ What came from these projects counts as untested in
 
 | What | Where in Coldplate | Taken from | Copyright | Licence |
 |---|---|---|---|---|
+| A note from the maintainer | [AGENTS.md](AGENTS.md#a-note-from-the-maintainer) | [T3 Code](https://github.com/pingdotgg/t3code/blob/14831ac2c0b4b97ec31f865f159a144e5fca33d1/AGENTS.md#a-note-from-theo), `14831ac` | Copyright (c) 2026 T3 Tools Inc. | [MIT](https://github.com/pingdotgg/t3code/blob/14831ac2c0b4b97ec31f865f159a144e5fca33d1/LICENSE) |
 | high flow NEXT report layouts, limits and command frames | `crates/coldplate-proto/src/highflow/` | [aqdctl](https://github.com/detrophy/aqdctl), `7283d18` | Copyright (C) 2026 detrophy | GPL-3.0-or-later |
 | high flow NEXT safety checks: signal output, USB current, alarms that would be raised at once | `crates/coldplatectl/src/highflow.rs` | [aqdctl](https://github.com/detrophy/aqdctl), `7283d18` | Copyright (C) 2026 detrophy | GPL-3.0-or-later |
 | QUADRO report layouts: status, settings, fan setup and controller places, follow modes, limits | `crates/coldplate-proto/src/quadro/` | [open-aqua](https://github.com/lamba92/open-aqua), `ac7ca99` | Copyright Lamberto Basti | Apache-2.0 |

@@ -193,8 +193,8 @@ Ship working features. What a person would not do is not taken care of.
 - **A fault people meet** that `main` already has does not block. Report
   it separately.
 - **One review** lists every blocker. One recheck covers those fixes.
-  If it finds more, ask Claude Fable 5.2 whether a user is likely to see
-  it. Fix only what is likely.
+  For new findings, follow the [review instructions](AGENTS.md#code)
+  to judge whether a user is likely to encounter them. Fix only what is likely.
 - **Security** reports follow [SECURITY.md](SECURITY.md).
 
 ## How checks reach GitHub
