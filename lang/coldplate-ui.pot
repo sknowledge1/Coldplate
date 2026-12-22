@@ -1,7 +1,7 @@
 # The texts Coldplate shows, to be translated.
 #
 # Written by tools/extract-texts.py; changes made here are lost. A language
-# has its own file, lang/<code>/LC_MESSAGES/coldplate-ui.po. See docs/translating.md.
+# has its own file, lang/<code>/LC_MESSAGES/coldplate-ui.po. See docs/07_translating.md.
 #
 msgid ""
 msgstr ""

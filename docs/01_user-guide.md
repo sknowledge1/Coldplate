@@ -80,7 +80,7 @@ Without a tray, use **Service → Stop**. Enable login startup under
 |---|---|
 | Service stops | Device curves continue. OCTO software readings expire 15 s after the last valid value. Fans then use fallback power. New readings are needed after power-up. Overrides can stay at their last values. Logs and actions stop. |
 | Crash or hang | Check cooling and reopen the window. Only the systemd unit restarts failures automatically. It treats a 90 s hang as failure and gives up after five failures in five minutes. Check the event log at restart. |
-| Sleep or normal stop | The service requests pending saves. On wake it checks the OCTO again. [Alert delays](automation-behaviour.md#after-a-service-start-or-waking) apply on wake and startup. |
+| Sleep or normal stop | The service requests pending saves. On wake it checks the OCTO again. [Alert delays](02_automation-behaviour.md#after-a-service-start-or-waking) apply on wake and startup. |
 | Start in Safe Mode | Hardware monitoring, automation and audio and video analysis stay off across starts. Re-enable each separately after checking fallback power. Ending safe mode alone leaves them off. |
 
 ### The systemd unit
@@ -129,7 +129,7 @@ outputs use fallback power. Zero stops a pump.
 
 ## The window
 
-See [automation](automation-behaviour.md) for profiles, alerts, logs
+See [automation](02_automation-behaviour.md) for profiles, alerts, logs
 and exports. **Testing a data source is live.** It can trigger shutdown.
 
 **No reading** or a dash means a value is missing. Zero can be a real
@@ -157,7 +157,7 @@ Choose **Help → Create Device Report** to [review all devices](../collect_devi
   If the OCTO cannot save the name, the source stays unchanged.
   Check the name and any pending save before choosing the source again.
   Select that sensor on Fans. To map another unit, use a
-  [virtual sensor](automation-behaviour.md#choosing-a-fallback-value)
+  [virtual sensor](02_automation-behaviour.md#choosing-a-fallback-value)
   with a Table and a °C output.
 - **Profiles** holds four sets of device settings, including calibration,
   alarms and signal output. Names stay separate. Edits update the
@@ -171,7 +171,7 @@ Choose **Help → Create Device Report** to [review all devices](../collect_devi
   Sleep and disconnect also stop it.
 
 See the [OCTO reference](devices/octo-protocol.md) and
-[overview pages](page-editing.md#the-devices-starting-page).
+[overview pages](03_page-editing.md#the-devices-starting-page).
 
 ### Fan and pump speed scales
 
@@ -271,7 +271,7 @@ On farbwerk 360, the unit’s own kept copy can also undo one duplication,
 removal or put-back without the flag. Leave it in its original folder.
 
 Direct writes normally keep 20 copies per kind under `before-write` in
-[Coldplate's folder](architecture.md#where-things-are-kept).
+[Coldplate's folder](06_architecture.md#where-things-are-kept).
 In the OCTO's `octo-…` folder, look for `-requested.bin` after manual
 edits or `-automatic.bin` after automatic changes and global profile
 switches. Each group keeps 20 settings and 20 names copies.
@@ -363,7 +363,7 @@ firewall permanently. Check host rules after disabling both services.
 
 ## Home Assistant
 
-[Pair Home Assistant](home-assistant.md#switching-it-on) independently
+[Pair Home Assistant](04_home-assistant.md#switching-it-on) independently
 of the web page. Both start off and share the port. Anyone with the key
 has the same permissions. Rotate it before granting more access if
 someone else has a copy. Turn off the main switch to stop access and
@@ -383,7 +383,7 @@ remote services. The sandbox also allows shutdown through login1.
 
 Login startup uses the desktop portal. If refused, the switch turns
 back off. Check old Coldplate entries under `~/.config/autostart` if
-startup persists. Choose [export folders](automation-behaviour.md#automatic-exports)
+startup persists. Choose [export folders](02_automation-behaviour.md#automatic-exports)
 through the file dialog.
 
 ## The AppImage and the Flatpak together
@@ -406,8 +406,8 @@ passwords and the Home Assistant key in clear text.
 
 ## Updates
 
-[Telemetry](telemetry.md#how-to-turn-it-off) starts enabled. You can
-[opt out before upgrading](telemetry.md#before-upgrading-from-061-or-earlier)
+[Telemetry](05_telemetry.md#how-to-turn-it-off) starts enabled. You can
+[opt out before upgrading](05_telemetry.md#before-upgrading-from-061-or-earlier)
 or in **Settings → Privacy**. Update checks are separate.
 
 The AppImage checks GitHub after 15 s and every four hours, including

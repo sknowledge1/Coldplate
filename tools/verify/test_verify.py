@@ -123,6 +123,8 @@ class Screens(Files):
         self.assertFalse(visual.ready(rows, "D5 NEXT"))
         rows.append(["label", "Waiting for the Coldplate service.", 2, 1, 2, 4])
         self.assertFalse(visual.ready(rows))
+        rows[-1][1] = "Die Einstellungen des QUADRO werden gelesen …"
+        self.assertFalse(visual.ready(rows, "QUADRO"))
         self.image.save(self.new / "page-light.png")
         self.assertEqual(len(visual.review(self.base, self.new, self.out, ["page"], backend="cpu")), 2)
         with self.assertRaises(ValueError):

@@ -5,17 +5,17 @@ or use `internal_use/release/minisign.key` in the main checkout.
 The updater checks signatures against
 [the public key](../packaging/release-key.pub) and verifies the signed version.
 
-1. Finish [the translation pass](translating.md#the-translation-pass).
-2. Check the [telemetry notice](telemetry.md) against the fields,
+1. Finish [the translation pass](07_translating.md#the-translation-pass).
+2. Check the [telemetry notice](05_telemetry.md) against the fields,
    [receiver](../tools/telemetry/worker.js) and its logging settings.
    An empty host disables sending in both packages.
 3. Set `version` in `Cargo.toml`. Run `tools/dev cargo update --workspace --offline`
    and `tools/third-party-notices.sh`. Check `fuzz/Cargo.lock` too.
 4. Update `CHANGELOG.md`, the release in `packaging/*.metainfo.xml`
    and the README download links and installation version. Update the
-   file names in `README.md`, [telemetry.md](telemetry.md) and the
-   [user guide](user-guide.md).
-5. Build from a clean checkout of that commit on `main`.
+   file names in `README.md`, [05_telemetry.md](05_telemetry.md) and the
+   [user guide](01_user-guide.md).
+5. Build in a clean linked worktree at the release commit on `main`.
    Start with an empty `dist/`. Leftover packages could be signed by mistake.
 
 ```sh

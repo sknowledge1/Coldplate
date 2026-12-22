@@ -2,7 +2,7 @@
 
 The service runs automation once a second, even with the window closed.
 Before linking cooling to a computer value, check what happens
-[without the service](user-guide.md#the-service).
+[without the service](01_user-guide.md#the-service).
 
 With a systemd watchdog, the service reports progress as it works through
 slow device requests. If the same pass takes two minutes, those reports
@@ -218,7 +218,7 @@ While the service chooses its first profile, Global Profiles and
 | Compare | Ranges include both ends in either order. A break resets the entry delay. Release is immediate unless delayed. Hysteresis extends a match except for equality and inequality. Release delay and hysteresis are unmeasured. |
 | Time | Include the start and exclude the end. Equal times cover the day. Only the current weekday counts. Monday 22:00–06:00 covers Monday morning and evening, excluding Tuesday morning. |
 | Interval | Count from when the service loaded the list of profiles. Saving global profiles, even unchanged, restarts the rounds. A match ends at the round boundary. Zero length or a start outside the round never matches. |
-| Programs | Match one, all or none by name, ignoring case. Checks run every 3 s. A stalled check leaves the last list in force. Check [Flatpak access](user-guide.md#the-flatpak). |
+| Programs | Match one, all or none by name, ignoring case. Checks run every 3 s. A stalled check leaves the last list in force. Check [Flatpak access](01_user-guide.md#the-flatpak). |
 
 ### Waiting for an OCTO
 

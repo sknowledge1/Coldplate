@@ -198,18 +198,18 @@ differing settings bytes. Never apply XML or use it for undo.
 
 ## Saving
 
-See [selection and service use](../user-guide.md#the-command-line).
+See [selection and service use](../01_user-guide.md#the-command-line).
 
 | Stage | Checks |
 |---|---|
-| Review | Warn writes untested. [Service](../architecture.md) checks both serials, firmware, power-up count, available profile and unchanged reviewed report. |
+| Review | Warn writes untested. [Service](../06_architecture.md) checks both serials, firmware, power-up count, available profile and unchanged reviewed report. |
 | Window, `set`, `restore --apply` | Reject loops, reversed limits, targets or curves without sources and non-increasing curve temperatures on affected outputs. Edited LED ranges must fit. |
 | Pump risk | Any output could drive a pump. Minimum, maximum, fallback, preset or curve below 20%, or disabling hold minimum, needs `--force`. Check activated settings on mode changes and active users of calibrated inputs. Window asks for every affected output including followers. Apply to changed restore values too. |
 | Add, change, duplicate or remove | Service protocol 46. Change one slot alone. A duplicate adds the original range and raw HSV to an empty slot. A current service also adds a [template](#templates), changes a recognised effect on the same LEDs and removes a unique one. Check the [70-byte layouts](#rgbpx) on both sides. Retain names and slot order. Undo uses the exact inverse, or the service's kept report when it differs only in that slot. Both need the same device, firmware and profile. |
 | Automatic curve | The Windows software generates curves from start and end points ([manual §10.3](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/QUADRO_english.pdf)). **Automatic Setup** and `quadro curve` write all 16 points and startup with the [OCTO generator](octo-protocol.md#automatic-curves). Reject rounded endpoints over 110 °C. Matching values and restart behaviour on QUADRO are unverified. |
 | Copy an effect | Service protocol 49. Copy a recognised switch or animation into an empty slot. Only the first LED and count may differ from the source. Older services remove only an effect with a matching record. Hardware copies remain untested. |
 | JSON restore | Check device, firmware, profile, demo flag and checksum. Only known fields, preserve address. RGBpx needs matching layouts. Check source units, limits and threshold count on switches. Match flags, curves and colour count on animated effects. |
-| Raw restore | Preserve address unless `--file-address`. Same move limits, all other non-checksum bytes identical for moves. List both values for each unknown difference. Apply requires `--unknown-bytes` unless [dump matches](../user-guide.md#the-command-line). |
+| Raw restore | Preserve address unless `--file-address`. Same move limits, all other non-checksum bytes identical for moves. List both values for each unknown difference. Apply requires `--unknown-bytes` unless [dump matches](../01_user-guide.md#the-command-line). |
 | Either restore | Reject out-of-range pulses, corrections and offsets unless already present. |
 | Write | Window, `set` and `name` preserve unedited bytes except checksum. Compare every byte on read-back. |
 | Save | After 3.8 s send feature `02 00 00 00 02 00 00 00 00 34 C6`, the form open-aqua and aquacontrol send, unless `restore --no-save`. Always save names. The service and `restore` compare the device, profile and written report before and after. Persistence remains unproven. After preset changes `set` watches 4 s and warns on unchanged fan power. |

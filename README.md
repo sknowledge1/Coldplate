@@ -15,7 +15,8 @@
 [![Download the Flatpak](https://img.shields.io/badge/Download-Flatpak-4a90d9?style=for-the-badge&logo=flatpak&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.7.0/Coldplate-0.7.0.flatpak)
 
 [Install](#install) ·
-[Privacy](docs/telemetry.md#how-to-turn-it-off) ·
+[User guide](docs/01_user-guide.md) ·
+[Privacy](docs/05_telemetry.md#how-to-turn-it-off) ·
 [Devices](#supported-devices) ·
 [How it works](#how-it-works) ·
 [Device collector](collect_devices/README.md) ·
@@ -52,10 +53,10 @@
   reads values and alarms in your network. You can let it choose profiles,
   set inputs and send readings such as room temperature.
 - 💡 **RGBpx lighting**, data logs, tray icon, light and dark designs,
-  English, German ([corrections welcome](docs/translating.md#correcting-a-translation)).
+  English, German ([corrections welcome](docs/07_translating.md#correcting-a-translation)).
 
-By default, Coldplate sends [anonymous telemetry](docs/telemetry.md)
-on first start and weekly. [Opt out before launch](docs/telemetry.md#how-to-turn-it-off)
+By default, Coldplate sends [anonymous telemetry](docs/05_telemetry.md)
+on first start and weekly. [Opt out before launch](docs/05_telemetry.md#how-to-turn-it-off)
 or in **Settings → Privacy**.
 
 > [!WARNING]
@@ -91,7 +92,7 @@ Choose **Sensors** to see available readings from USB or the Linux driver.
 Add readings to pages or logs.
 Feature parity with the Windows software, and testing on real hardware,
 for each device: [TESTED.md](TESTED.md). Not built yet:
-[the user guide](docs/user-guide.md#not-there-yet).
+[the user guide](docs/01_user-guide.md#not-there-yet).
 
 ## Install
 
@@ -125,10 +126,10 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 </details>
 
 Then open Coldplate from the application menu. Select your device on the
-left. OCTO and QUADRO have [starting pages](docs/page-editing.md#the-devices-starting-page).
+left. OCTO and QUADRO have [starting pages](docs/03_page-editing.md#the-devices-starting-page).
 
 **Updates:** the AppImage updates itself after a click; the Flatpak only
-says a new version is out. See [Updates](docs/user-guide.md#updates).
+says a new version is out. See [Updates](docs/01_user-guide.md#updates).
 
 ## How it works
 
@@ -153,7 +154,7 @@ service. The collector reads USB directly.
 
 Native Rust, drawn on the GPU with [Slint](https://slint.dev). Nothing is
 drawn while nothing changes (frame times:
-[architecture](docs/architecture.md#the-window-shows-changes-before-they-are-confirmed)).
+[architecture](docs/06_architecture.md#the-window-shows-changes-before-they-are-confirmed)).
 
 ## Help out
 

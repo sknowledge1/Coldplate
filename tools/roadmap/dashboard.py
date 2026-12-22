@@ -126,7 +126,7 @@ def current(state, tasks, now, overnight):
     if not active:
         if live:
             return panel("Choosing the next task", "Checking priorities, available resources and dependencies.")
-        return panel("Between tasks", "No task is in progress. The next run will check the queue.")
+        return panel("Between tasks", "No task is in progress. Check scheduled runs separately in T3.")
     result = []
     seen = set()
     for key, job in active:

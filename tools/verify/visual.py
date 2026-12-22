@@ -33,7 +33,9 @@ def ready(rows, device=None):
         return False
     return any(row[1].startswith("LEAKSHIELD") for row in rows) and not any(
         row[1].startswith(("Waiting for the Coldplate service", "Reading the QUADRO settings",
-                           "Reading the aquaero settings")) for row in rows)
+                           "Reading the aquaero settings", "Warten auf den Coldplate-Dienst",
+                           "Die Einstellungen des QUADRO werden gelesen",
+                           "Die Einstellungen des aquaero werden gelesen")) for row in rows)
 
 
 def structure(rows):
@@ -41,13 +43,13 @@ def structure(rows):
             for role, name, *box in rows]
 
 
-def snapshot(binary, path, args, session, atspi):
+def snapshot(binary, path, args, session, atspi, language="en"):
     with tempfile.TemporaryDirectory() as home, session(home, size="1400x920", atspi=True) as desk:
         env = desk.env()
         env.pop("NO_AT_BRIDGE", None)
         env.update(HOME=home, XDG_CONFIG_HOME=home, XDG_CACHE_HOME=home, XDG_DATA_HOME=home,
                    COLDPLATE_FOLDER=home, SLINT_BACKEND="winit-software", LANG="C.UTF-8")
-        command = [str(binary.resolve()), "--demo", "--language", "en", *args]
+        command = [str(binary.resolve()), "--demo", "--language", language, *args]
         proc = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL)
         try:
             window = desk.window_id(proc.pid)
@@ -96,7 +98,7 @@ def snapshot(binary, path, args, session, atspi):
                 proc.wait()
 
 
-def capture(binary, output, pages, jobs=1):
+def capture(binary, output, pages, jobs=1, language="en"):
     private = proof.home()
     if private is None or not (private.parent / "customer_uses/lib/xdrive.py").exists():
         raise RuntimeError("capture requires the local isolated desktop harness")
@@ -114,7 +116,7 @@ def capture(binary, output, pages, jobs=1):
             for theme in THEMES:
                 path = output / f"{page}-{theme}.png"
                 args = ["--page", match[2], *extra, "--design", theme]
-                pending.append(workers.submit(snapshot, binary, path, args, XSession, atspi))
+                pending.append(workers.submit(snapshot, binary, path, args, XSession, atspi, language))
         for task in pending:
             task.result()
     duplicates = repeated(output, pages)
@@ -393,6 +395,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Capture demo pages or compare both themes with approved snapshots.")
     parser.add_argument("candidate", type=Path)
     parser.add_argument("--capture", type=Path, metavar="BINARY")
+    parser.add_argument("--with-german", action="store_true", help="Also capture German views under candidate/de")
     parser.add_argument("--base", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--page", action="append")
@@ -404,8 +407,12 @@ if __name__ == "__main__":
     pages = PAGES if args.release else args.page or PAGES
     if args.jobs < 1 or any(not re.fullmatch(r"(?:\d+-)?[a-z][a-z0-9-]*", p) for p in pages):
         parser.error("invalid job count or page")
+    if args.with_german and not args.capture:
+        parser.error("--with-german requires --capture")
     if args.capture:
         capture(args.capture, args.candidate, pages, args.jobs)
+        if args.with_german:
+            capture(args.capture, args.candidate / "de", pages, args.jobs, "de")
     if args.base and args.output:
         try:
             pending = review(args.base, args.candidate, args.output, pages, args.release, args.backend)

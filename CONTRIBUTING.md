@@ -31,7 +31,8 @@ Device missing? See the <a href="collect_devices/README.md">collector's page</a>
 A description also helps. Name the model, connections and missing feature.
 Leave your cooling and settings alone.
 Keep serial numbers, personal details, diagnostic output, backups,
-recordings and screenshots private.
+recordings and screenshots private. In public, type the labels and units.
+Share a cropped, redacted picture only through an agreed private channel.
 
 - [Request a missing reading or control](https://github.com/sknowledge1/Coldplate/issues/new?template=device-support.yml).
   If you shared a report, link your comment.
@@ -173,7 +174,7 @@ tools/check-changed.py --full
 - **Docs** need short sentences, accurate facts and working local links.
   Word budgets are advisory. Check facts against the implementation.
 - **The changelog:** leave `CHANGELOG.md` alone. It is written at release
-  time ([docs/releasing.md](docs/releasing.md)). Its form is
+  time ([docs/08_releasing.md](docs/08_releasing.md)). Its form is
   [Common Changelog](https://common-changelog.org): one short imperative
   line per change, with its pull request or commit.
   `python3 tools/lint-changelog.py` checks it.
@@ -221,7 +222,7 @@ started by hand from the Actions tab.
 |---|---|
 | CodeQL | Looks for security problems once a day, in the workflows, Python and Rust. GitHub's default setup must stay off in the settings. |
 | Clean build | Runs Clippy and the tests on `main` once a week, on a fresh machine without a cache. |
-| Reproduce | [Builds a release's AppImage again](docs/releasing.md#how-the-packages-are-built) when the release is published. |
+| Reproduce | [Builds a release's AppImage again](docs/08_releasing.md#how-the-packages-are-built) when the release is published. |
 
 ## Looks, words and keys
 
@@ -235,7 +236,7 @@ KDE wins.
 | Typeface | Noto Sans only, Plasma's own, at the desktop's font size. Sizes in the `.slint` files are for 12 px text; the window is scaled to the desktop's text size and the zoom. |
 | Colours | The theme's tokens in `ui/theme.slint`, never a colour of your own. With "Follow the system", they come from the Plasma colour scheme. |
 | Keys | KDE's standard shortcuts. New ones go into `src/shortcuts.rs`, where Settings can change them. A numpad key is matched by what it types. Its key without modifiers ignores NumLock, so 0 would be Insert. |
-| Every control | Reached with Tab, used with the keyboard. See [screen reader limitations](docs/user-guide.md#accessibility). Selectable text is no Tab stop: `SelectableText` enables its read-only `TextInput` only under the pointer or while focused. |
+| Every control | Reached with Tab, used with the keyboard. See [screen reader limitations](docs/01_user-guide.md#accessibility). Selectable text is no Tab stop: `SelectableText` enables its read-only `TextInput` only under the pointer or while focused. |
 
 Against KDE's guidelines on purpose:
 

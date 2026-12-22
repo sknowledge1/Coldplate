@@ -57,14 +57,32 @@ def plan(private, tree, day, output):
     py = [sys.executable, "-B"]
     family = ("quadro", "d5next", "highflow", "aquaero")[day.toordinal() % 4]
     target = ("request", "reports", "setting_text", "backup", "page")[day.toordinal() % 5]
+    visual_run = output / "visual"
     return {
         "workflows": [*py, str(suite), "--worktree", str(tree), "--tier", "review", "--theme", "both",
                       "--case", "pair", "--case", "recovery", "--case", "faults", "--case", family],
         "visual": ["xvfb-run", "-a", "-s", "-screen 0 1600x1000x24 -nolisten tcp",
-                   *py, str(visual), str(output / "candidate"),
-                   "--capture", "target/debug/coldplate", "--base", str(approved), "--output", str(output / "review")],
+                   *py, str(visual), str(visual_run / "candidate"),
+                   "--capture", "target/debug/coldplate", "--with-german",
+                   "--base", str(approved), "--output", str(visual_run / "review")],
         "fuzz": [*py, str(fuzz), "parser", "--fresh", "--jobs", "1", "--target", target],
     }
+
+
+def record_visual(private, output, head):
+    folder = output / "visual"
+    frames = read(folder / "review/review.json")
+    sys.path.insert(0, str(private / "tests/customer_uses"))
+    try:
+        from shots import inspect_visual
+    finally:
+        sys.path.pop(0)
+    if any(row["issues"] == ["unexpected pixels or colours"] for row in frames.values()):
+        inspect_visual(private / "tests/verification/visual/approved", folder, frames, head)
+        require(read(folder / "inspection.json")["head"] == head, "wrong visual revision")
+    else:
+        persist(folder / "inspection.json", dict(head=head, frames={}, reviewed={}))
+    persist(output / "result.json", dict(source=dict(head=head)))
 
 
 def authority(folder):
@@ -186,6 +204,9 @@ def run(private, day, enabled):
                 report["steps"][name] = step
                 save()
                 code = execute(command, tree, log, guard)
+                if name == "visual" and (output / "visual/review/review.json").is_file():
+                    require(checkout(private) == (tree, head), "nightly revision changed")
+                    record_visual(private, output, head)
                 step.update(code=code, status="passed" if code == 0 else "blocked" if code == 2 else "failed")
                 if code and name == "workflows":
                     break
@@ -193,7 +214,7 @@ def run(private, day, enabled):
             guard()
             statuses = {step["status"] for step in report["steps"].values()}
             report["status"] = "failed" if "failed" in statuses else "blocked" if "blocked" in statuses else "passed"
-        except (OSError, KeyError, ValueError, KeyboardInterrupt) as error:
+        except (OSError, KeyError, ValueError, ImportError, KeyboardInterrupt) as error:
             status = "timeout" if isinstance(error, TimeoutError) else "blocked"
             report.update(status=status, reason=str(error) or "nightly interrupted")
             for step in report["steps"].values():

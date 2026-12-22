@@ -88,7 +88,7 @@ A recorded +1.00 °C internal change appeared after 0.83 s,
 3 s before save.
 
 Restore lists both values for each unknown byte difference.
-Applying needs `--unknown-bytes` unless [the dump matches](../user-guide.md#the-command-line).
+Applying needs `--unknown-bytes` unless [the dump matches](../01_user-guide.md#the-command-line).
 All force rules apply to changed restore values.
 
 ### Saving
@@ -144,7 +144,7 @@ Read fields below are bytes except the page mask and chart words.
 | Effects | HighFlowNext read back 24 codes (`0x01..0x18` excluding `0x06`, plus `0x21`). Gradient `0x21` speed, reverse flags and limits recorded. Other parameters assumed from OCTO. |
 | HighFlowNext sources | Reports show 0 flow, 1 internal, 4 quality, `0x1C` sound (OCTO `0x25`). Code gives 2 external, 3 conductivity, 5 power, 6..13 software 1..8. |
 
-Coldplate writes [sources](../user-guide.md) 0..5 or `0xFFFF` none.
+Coldplate writes [sources](../01_user-guide.md) 0..5 or `0xFFFF` none.
 The window preserves other sources and sound and screen effects.
 
 ### System
@@ -168,7 +168,7 @@ The window preserves other sources and sound and screen effects.
 | `0x2A6` | Signal byte, six read modes below |
 
 An existing condition triggers immediately on enabling.
-This happened without an external sensor. The [window](../user-guide.md#the-window) and JSON
+This happened without an external sensor. The [window](../01_user-guide.md#the-window) and JSON
 restore refuse missing or unsafe readings. So does `set`. Only raw
 restore accepts them with `--force`. Check both flow words because selection is unknown.
 

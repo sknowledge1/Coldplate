@@ -164,7 +164,8 @@ clock's gates are separate and wait.
 Reading in `coldplatectl` takes neither lock. The OCTO listener takes
 none either. Its port reserves before it reads settings.
 `override` and `feed` take the OCTO's write lock and reservation before
-claiming bulk. A QUADRO feed keeps its monitor's handle.
+claiming bulk. The service's QUADRO feed keeps its monitor's handle.
+CLI feeds and timed overrides require a [bench build](devices/adding-a-device.md#bench-commands).
 The service's AMPINEL and farbwerk USB input readers share the
 reservation too. Direct reads and feature status workers take none.
 The LEAKSHIELD feed in `coldplatectl` takes no reservation. Its interface
@@ -333,7 +334,7 @@ when a write appears. Status can lag behind a write.
 
 Before sleep the service holds a logind delay lock until it sends an
 owed save. On wake check the whole profile, including RGBpx.
-[Automation](automation-behaviour.md) has separate wake delays.
+[Automation](02_automation-behaviour.md) has separate wake delays.
 
 ### Alarm and state recovery
 
@@ -431,7 +432,7 @@ CSV rows have one field per column. Empty means unavailable and `-` means
 deleted. Reads wait for earlier writes and consume whole lines.
 At most two historical exports run concurrently on different paths.
 Automatic exports skip a destination busy with a historical export.
-See [export rules](automation-behaviour.md#automatic-exports).
+See [export rules](02_automation-behaviour.md#automatic-exports).
 
 ## The desktop is asked, not assumed
 
@@ -447,7 +448,7 @@ Opening the window from the tray waits up to 20 ms for the activation
 token. The desktop may hand it over a moment after the click. The window
 starts a missing service once. Closing the window leaves it running.
 Safe mode persists disabled modules until individually restored.
-See [desktop pages](page-editing.md).
+See [desktop pages](03_page-editing.md).
 
 [Screen sharing](../crates/coldplate-engine/src/capture.rs) needs an explicit
 start. Profiles and imports cannot start it. Wayland asks through the portal.
@@ -519,7 +520,7 @@ The web page accepts loopback, private and link-local IPv4.
 To find its LAN address, the service connects a UDP socket towards
 192.0.2.1 and reads the local address. The connect sends nothing.
 It only asks the kernel which address leaves the machine.
-The [Home Assistant API](home-assistant.md) has separate keys, sessions
+The [Home Assistant API](04_home-assistant.md) has separate keys, sessions
 and network checks. Neither encrypts traffic.
 
 The web password stays in the URL fragment. Requests use HMAC-SHA256
@@ -527,7 +528,7 @@ over session, count, method, path and body. Accept each count once
 within the last 64. Page changes follow the same service checks as
 window requests.
 
-Only the service schedules [telemetry](telemetry.md). An unreadable
+Only the service schedules [telemetry](05_telemetry.md). An unreadable
 choice prevents collection. [The scheduler](../crates/coldplate-ipc/src/telemetry.rs)
 locks the directory and reserves the retry time before collection.
 [Delivery](../crates/coldplate-engine/src/telemetry.rs) rechecks opt-out

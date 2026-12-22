@@ -26,7 +26,7 @@ through the last software sensor.
 |---|---|
 | `0x03` | Serial, two words |
 | `0x0D` | Firmware per kernel. [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) `9e2d677`, `Farbwerk360.cs`, reads bytes 21–22, giving 9 where `0x0D` gives 1022. |
-| `0x32 + 2n`, `0x3A + 2n` | Four physical and sixteen software temperatures at 0.01 °C. Signed assumed per open-aqua and OCTO. Disconnected `0x7FFF`. Coldplate also drops `0x8000` as for [Linux](../architecture.md#what-the-computer-measures). |
+| `0x32 + 2n`, `0x3A + 2n` | Four physical and sixteen software temperatures at 0.01 °C. Signed assumed per open-aqua and OCTO. Disconnected `0x7FFF`. Coldplate also drops `0x8000` as for [Linux](../06_architecture.md#what-the-computer-measures). |
 | 73 decimal onward | LibreHardwareMonitor colours overlap software sensors 8–16. Coldplate follows kernel and open-aqua pending hardware evidence. |
 
 ## Settings report `0x03`
@@ -134,4 +134,4 @@ The CLI rejects unseen codes 06, 0D, 12, 14–17 (sound), 18 and 21.
 | Brightness | OCTO rounding, 50% → 127. Rounding by the Windows software unknown. | Round percent ×255/100, 50% → 128 |
 | Choose effect | `coldplatectl farbwerk360 set` edits placed records only. Specify parameters and colours too. | Replaces record with defaults. Controllers follow creation order and renumber after removal. |
 | Copy | Require both placed. Copy effect, visible switches and parameters, used colours and intensities onto destination. Preserve placement, sources, curves, remaining flags and colours. Skip wave parameter 4 and colour sequence parameter 2 (menu selection can set defaults). Verify named edits reproduce report and reverse byte-for-byte. | |
-| Restore | JSON preserves unknown bytes and unused controllers. Raw preview lists each changed offset once in °C and unknown byte pairs in hex. An exact reversal of one duplicate, removal or put-back from this unit’s kept CLI copy needs no flag. Other unknown changes require a [matching dump or `--unknown-bytes`](../user-guide.md#the-command-line). | |
+| Restore | JSON preserves unknown bytes and unused controllers. Raw preview lists each changed offset once in °C and unknown byte pairs in hex. An exact reversal of one duplicate, removal or put-back from this unit’s kept CLI copy needs no flag. Other unknown changes require a [matching dump or `--unknown-bytes`](../01_user-guide.md#the-command-line). | |

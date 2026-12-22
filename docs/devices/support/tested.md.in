@@ -10,7 +10,7 @@ does, and whether it was tried on real hardware.
 | **No** | Coldplate shows at most what the Linux kernel reads. | Nothing was tried on a real device yet. |
 
 Parity leaves out what Coldplate skips on purpose. What it skips, and
-what is not built yet: [the user guide](docs/user-guide.md#not-there-yet).
+what is not built yet: [the user guide](docs/01_user-guide.md#not-there-yet).
 
 | Device | Feature parity | Tested on real hardware |
 |---|---|---|

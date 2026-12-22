@@ -605,7 +605,7 @@ def template_catalogue():
         "# The texts Coldplate shows, to be translated.",
         "#",
         "# Written by tools/extract-texts.py; changes made here are lost. A language",
-        f"# has its own file, lang/<code>/LC_MESSAGES/{DOMAIN}.po. See docs/translating.md.",
+        f"# has its own file, lang/<code>/LC_MESSAGES/{DOMAIN}.po. See docs/07_translating.md.",
         "#",
     ]
     catalogue.header = [
@@ -705,7 +705,7 @@ def new_language(code, name):
         f"# Coldplate in {name}.",
         "#",
         "# Translations go into the msgstr lines. Corrections are welcome; see",
-        "# docs/translating.md.",
+        "# docs/07_translating.md.",
         "#",
     ]
     forms = PLURAL_FORMS.get(code.split("_")[0].split("@")[0], TWO_FORMS)
@@ -899,7 +899,7 @@ def main():
             "crates/*/src/**/*.rs. Also reads Slint and Rust files in collect_devices/source. "
             "Tests are left out. The web page's script is read for tr, trf and trc "
             "with a text in double quotes. Writes the template; with --sync also the catalogues, where a "
-            "reworded text keeps its old translation as a guess. docs/translating.md has the rest."
+            "reworded text keeps its old translation as a guess. docs/07_translating.md has the rest."
         ),
     )
     parser.add_argument(

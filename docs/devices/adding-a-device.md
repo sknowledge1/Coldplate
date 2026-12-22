@@ -1,6 +1,6 @@
 # Adding a device
 
-Read [the architecture](../architecture.md). Start with the
+Read [the architecture](../06_architecture.md). Start with the
 [owner reports](https://github.com/sknowledge1/Coldplate/issues/68) from
 the [Windows and Linux collector](../../collect_devices/README.md).
 The existing udev rule covers the vendor. Check whether Linux already
@@ -54,7 +54,7 @@ Compare with a capture.
    of a crate that calls it; `tools/lint-writes.py` checks this. Stay
    read-only until limits are known or working code demonstrates the write.
 5. Register [value IDs](../../crates/coldplate-ipc/src/values.rs) for
-   pages, logs and automation. Cover the window, CLI and `--demo`.
+   pages, logs and automation. Cover the window and `--demo`. Check existing CLI behaviour.
    Set `full` in the definition once the pages work. Update [README](../../README.md)
    and [tested coverage](support) separately.
 
@@ -69,9 +69,11 @@ Follow the [hardware rules](../../CONTRIBUTING.md#testing-on-a-real-device).
 Save a baseline, change one setting on an unused output, read back each
 write and restore the exact original bytes.
 
-Commands that send made-up values are left out of packages. A bench
-build adds `feed`, the timed `override`, `leakshield feed` and
-`homeassistant feed`: `tools/dev cargo build -p coldplatectl --features bench`.
+### Bench commands
+
+Packages omit `feed`, timed `override`, `quadro feed`, `leakshield feed`
+and `homeassistant feed`. To test them, build with
+`tools/dev cargo build -p coldplatectl --features bench`.
 
 ## Devices without support yet
 
@@ -79,6 +81,6 @@ build adds `feed`, the timed `override`, `leakshield feed` and
 |---|---|---|
 | VISION (`f00c`) | input report `0x01`; five temperatures from `0x34`, 0.01 °C; byte order unclear | visioncli (no licence, facts only) |
 | aquaero 4 (`f0b0`) | one interface; 552-byte status on interrupt endpoint `0x81`; 376-byte output report, byte 0 selects RAM (103) or a profile (107) | aerotools (GPL-3.0), descriptors from a real device |
-| aquaduct mark II and III (`f0b8`), IV and V (`f002`) | Keep any specific model name from USB. The original 360 XT can present an aquaero 4 controller. | [Family IDs](https://forums.aida64.com/topic/2458-new-lcd-device-support-aquaero/) and [360 XT listing](https://forum.aquacomputer.de/berwachung-und-steuerung/p1262127-aquaduct-360xt-unter-ubuntu-linux/) |
+| aquaduct mark II and III (`f0b8`), IV and V (`f002`) | Preserve the specific USB model name when available. | [Family IDs](https://forums.aida64.com/topic/2458-new-lcd-device-support-aquaero/) and [identification](../../crates/coldplate-proto/src/devices.rs) |
 | tubemeter (`f0b1`) | HID, product name `tubemeter 1.10` | [USB listing](https://forums.aida64.com/topic/3984-problem-with-lcd-smartie-aidadll-not-working-anymore-crystalfontz-cfa634/) |
-| multiswitch | Match an explicit name only on an otherwise unknown product ID. The demo uses a made-up ID. | [Manufacturer support, post 4](https://forum.aquacomputer.de/berwachung-und-steuerung/p1253438-multiswitch-macht-nix/) |
+| multiswitch | Match an explicit name only on an otherwise unknown product ID. The demo uses a made-up ID. | [Identification](../../crates/coldplate-proto/src/devices.rs) and [demo](../../crates/coldplate-ui/src/demo.rs) |

@@ -71,8 +71,8 @@
   <url type="homepage">https://github.com/sknowledge1/Coldplate</url>
   <url type="bugtracker">https://github.com/sknowledge1/Coldplate/issues</url>
   <url type="vcs-browser">https://github.com/sknowledge1/Coldplate</url>
-  <url type="help">https://github.com/sknowledge1/Coldplate/blob/main/docs/user-guide.md</url>
-  <url type="translate">https://github.com/sknowledge1/Coldplate/blob/main/docs/translating.md</url>
+  <url type="help">https://github.com/sknowledge1/Coldplate/blob/main/docs/01_user-guide.md</url>
+  <url type="translate">https://github.com/sknowledge1/Coldplate/blob/main/docs/07_translating.md</url>
   <url type="contribute">https://github.com/sknowledge1/Coldplate/blob/main/CONTRIBUTING.md</url>
   <categories>
     <category>System</category>
