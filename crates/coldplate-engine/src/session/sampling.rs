@@ -738,6 +738,10 @@ impl Session {
         events: &mut Vec<Event>,
     ) {
         let sample = Sample {
+            octo_save_pending: self
+                .device
+                .as_ref()
+                .is_some_and(|device| device.save_at.is_some()),
             time,
             report: report.map(hex::encode),
             host,

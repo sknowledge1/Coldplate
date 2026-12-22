@@ -144,6 +144,7 @@ export global Octo {
     in-out property <bool> import-asking;
     callback confirm-import(risks-shown: bool);
     in property <bool> save-held;
+    in property <bool> save-pending;
     callback retry-save();
     callback browse-names(step: int);
     callback close-names();

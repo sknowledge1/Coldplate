@@ -779,6 +779,7 @@ pub(crate) mod octo_stream {
             Event::PumpMarks { marks },
             Event::History {
                 samples: vec![coldplate_ipc::Sample {
+                    octo_save_pending: false,
                     time: 1,
                     report: Some(hex::encode(&status)),
                     host: Vec::new(),
