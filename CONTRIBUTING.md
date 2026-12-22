@@ -120,6 +120,10 @@ uncertain coverage, run `tools/check-changed.py --full`.
 Use `--list` to preview the selection. `tools/dev --help` explains shared
 build slots and saved dependencies. Use no lock of your own around them.
 
+While working on the window, `COLDPLATE_CARGO_LIVE=1 tools/dev cargo …`
+checks, lints or runs it in seconds with little RAM. It shows saved
+`.slint` files at once. The checks before a pull request use the normal build.
+
 - **One problem** per pull request. Related features for one device area
   can share a pull request. Keep unrelated cleanup separate.
 - **Agree on large changes** in an issue or the approved roadmap.

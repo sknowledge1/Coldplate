@@ -105,11 +105,11 @@ def publish(root, cache, kind=None):
     return len(paths)
 
 
-def seed(root, cache, kind=None):
+def seed(root, cache, kind=None, live=False):
     kind = kind or FULL
-    target = root / "target"
+    debug = root / ("target/live/debug" if live else "target/debug")
     shared = (cache / "lock").exists()
-    if kind == UNKNOWN or target.exists() or (kind == FULL and not shared):
+    if kind == UNKNOWN or debug.exists() or (kind == FULL and not shared):
         return False
     with ExitStack() as stack:
         found = False
@@ -121,16 +121,17 @@ def seed(root, cache, kind=None):
         if kind == FULL and not found:
             return False
         with TemporaryDirectory(dir=root) as temporary:
-            stage = Path(temporary) / "target"
+            stage = Path(temporary) / "debug"
             if found:
-                copy([current / "build"], stage / "debug")
+                copy([current / "build"], stage)
             else:
-                (stage / "debug").mkdir(parents=True)
+                stage.mkdir()
             if kind != FULL:
-                (stage / "debug" / MARK).write_text(kind)
-            if target.exists():
+                (stage / MARK).write_text(kind)
+            debug.parent.mkdir(parents=True, exist_ok=True)
+            if debug.exists():
                 return False
-            stage.rename(target)
+            stage.rename(debug)
     return found
 
 
@@ -145,7 +146,8 @@ def wrapper_test(temporary):
     programs = temporary / "bin"
     programs.mkdir()
     (programs / "distrobox").write_text(
-        '#!/bin/sh\nprintf "%s %s" "${CARGO_PROFILE_DEV_DEBUG-unset}" "${CARGO_INCREMENTAL-unset}"\n'
+        '#!/bin/sh\nif [ -n "$SHOW" ]; then shift 8; echo "$SLINT_LIVE_PREVIEW|$CARGO_TARGET_DIR|$*"; else\n'
+        'printf "%s %s" "${CARGO_PROFILE_DEV_DEBUG-unset}" "${CARGO_INCREMENTAL-unset}"; fi\n'
     )
     (programs / "distrobox").chmod(0o755)
     clean = {k: v for k, v in os.environ.items()
@@ -178,6 +180,25 @@ def wrapper_test(temporary):
             raise SystemExit(f"wrong debug setting on {branch} with {extra}: {got!r}, {flavour(root, environ)}")
     if flavour(root, dict(clean, **{DEBUG: "everything"})) != UNKNOWN:
         raise SystemExit("accepted an unknown debug setting")
+
+    def live(line, **extra):
+        return subprocess.run([str(root / "tools/dev"), *line.split()], capture_output=True, text=True,
+                              env=dict(clean, SHOW="1", COLDPLATE_CARGO_LIVE="1", **extra))
+
+    for line, expected in [
+        ("cargo clippy --locked -p coldplate-ui -- -D warnings",
+         f"1|{root}/target/live|cargo clippy --features slint/live-preview --locked -p coldplate-ui -- -D warnings"),
+        ("env A=1 cargo +1.95 run -p coldplate-ui -- --demo",
+         f"1|{root}/target/live|env A=1 cargo +1.95 run --features slint/live-preview -p coldplate-ui -- --demo"),
+        ("cargo test -p coldplate-engine", "||cargo test -p coldplate-engine"),
+        ("cargo fmt --check", "||cargo fmt --check"),
+    ]:
+        if live(line).stdout.strip() != expected:
+            raise SystemExit(f"wrong live preview command for {line}: {live(line)}")
+    for line, extra in [("cargo build --release", {}), ("cargo build -r", {}), ("cargo build --profile bench", {}),
+                        ("cargo build --target-dir elsewhere", {}), ("cargo build", {"CARGO_TARGET_DIR": "elsewhere"})]:
+        if live(line, **extra).returncode != 2:
+            raise SystemExit(f"accepted live preview for {line} with {extra}")
 
     def build(branch, *command, built=True, keep=False, **extra):
         git("checkout", "--quiet", "-B", branch)
@@ -261,6 +282,11 @@ def self_test():
             shutil.rmtree(other / "target")
             if not seed(other, cache, FULL) or seed(other, cache, FULL):
                 raise SystemExit("failed to seed a new tree exactly once")
+            if not seed(other, cache, FULL, live=True) or seed(other, cache, FULL, live=True):
+                raise SystemExit("failed to seed the live preview folder exactly once")
+            shutil.rmtree(other / "target/debug")
+            if not (other / "target/live/debug/build/dep").is_dir() or not seed(other, cache, FULL):
+                raise SystemExit("a live preview build kept a tree from reusing dependencies")
             built = other / "target/debug/build"
             if list(built.iterdir()) != [built / "dep"] or (built / "dep/artifact").read_text() != "dep":
                 raise SystemExit("wrong dependencies in seed")

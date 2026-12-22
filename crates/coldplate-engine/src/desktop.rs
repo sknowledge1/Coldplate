@@ -245,6 +245,9 @@ pub fn open_window(token: Option<&str>) {
         if let Some(token) = token {
             command.arg(format!("--env=XDG_ACTIVATION_TOKEN={token}"));
         }
+        if option_env!("COLDPLATE_GITHUB_BUNDLE").is_some() {
+            command.arg("--latest-version");
+        }
         command.arg("/app/bin/coldplate");
         command
     } else {

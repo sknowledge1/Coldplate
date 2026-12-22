@@ -33,6 +33,8 @@ Use `--target request` to select one target. Repeat the option for more.
 Use `--jobs 2` to bound concurrency. Cargo slots still apply.
 Use `--storage` with a private directory outside the checkout for a standalone clone.
 Each run replays saved failures first. Corpora persist across branches.
+Short tiers keep 32 MB of freed memory under watch to save RAM. The three
+longest keep the sanitizer's default.
 The three longest tiers always run fresh. Use `--fresh` for shorter runs.
 
 ## Review the window
@@ -89,7 +91,8 @@ Each copy preserves permissions and modification time after SHA-256 verification
 ## Choose a processor
 
 Both tools take `--backend auto`, `gpu` or `cpu`.
-GPU mode requires OpenCL, `nvidia-smi` and one idle NVIDIA GPU with 4 GiB free.
+GPU mode requires OpenCL, `nvidia-smi` and one NVIDIA GPU below 95 °C with 4 GiB free.
+Several checks can share it.
 Auto falls back to Pillow or the unchanged source.
 Set `COLDPLATE_GPU=0` to disable acceleration.
 

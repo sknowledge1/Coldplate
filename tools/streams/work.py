@@ -32,10 +32,11 @@ def capacity():
     time.sleep(0.25)
     idle = slots.idle_cpus(before, slots.cpu_times(cpus))
     available, _ = slots.memory()
-    return slots.capacity(available, idle, len(cpus),
-                          slots.setting("COLDPLATE_CARGO_RESERVE_GIB", 8, 0) * slots.KIB_PER_GIB,
-                          slots.setting("COLDPLATE_CARGO_BUILD_GIB", 6, 1) * slots.KIB_PER_GIB,
-                          slots.setting("COLDPLATE_CARGO_MAX_SLOTS", len(cpus), 1))
+    reserve = slots.setting("COLDPLATE_CARGO_RESERVE_GIB", slots.RESERVE_GIB, 0) * slots.KIB_PER_GIB
+    cost = slots.setting("COLDPLATE_CARGO_BUILD_GIB", slots.WINDOW_GIB, 1) * slots.KIB_PER_GIB
+    cores = min(len(cpus), 2)
+    return max(0, min((available - reserve) // cost, int((idle + 0.25 * cores) / cores),
+                      slots.setting("COLDPLATE_CARGO_MAX_SLOTS", len(cpus), 1)))
 
 
 def index(tasks):

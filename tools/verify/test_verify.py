@@ -1,3 +1,4 @@
+import fcntl
 import importlib.util
 import json
 import os
@@ -87,15 +88,21 @@ class Checks(Files):
         folder.mkdir(parents=True)
         (folder / "crash").write_bytes(b"trigger")
         calls = []
+        options = []
 
         def run(command, **kwargs):
             calls.append(command)
+            options.append(kwargs["env"].get("ASAN_OPTIONS"))
             return subprocess.CompletedProcess(command, 0)
 
-        with patch.object(proof, "key", return_value="stable"), patch.object(subprocess, "run", side_effect=run):
+        clean = {k: v for k, v in os.environ.items() if k != "ASAN_OPTIONS"}
+        with patch.dict(os.environ, clean, clear=True), patch.object(proof, "key", return_value="stable"), patch.object(subprocess, "run", side_effect=run):
             for _ in range(2):
                 self.assertEqual(fuzz.campaign("request", 15, self.root, "machine", False), 0)
-        self.assertEqual([cmd[-1] for cmd in calls], ["-runs=1", "-max_total_time=15", "-runs=1"])
+            self.assertEqual(fuzz.campaign("request", 15, self.root, "machine", True, True), 0)
+        self.assertEqual([cmd[-1] for cmd in calls],
+                         ["-runs=1", "-max_total_time=15", "-runs=1", "-runs=1", "-max_total_time=15"])
+        self.assertEqual(options, ["quarantine_size_mb=32"] * 3 + [None] * 2)
 
 
 @unittest.skipUnless(importlib.util.find_spec("PIL"), "Install Pillow to check snapshots")
@@ -251,6 +258,28 @@ class Screens(Files):
             with self.assertRaisesRegex(OSError, "write failed"):
                 visual.review(self.base, self.new, self.out, ["page"], backend="cpu")
 
+    def test_busy_gpu_is_shared(self):
+        for row, allowed in (("8192, 94", True), ("1024, 40", False), ("8192, 96", False)):
+            with patch.object(acceleration.subprocess, "check_output", return_value="Some GPU, " + row):
+                if allowed:
+                    self.assertEqual(acceleration.admission(), b"Some GPU")
+                else:
+                    with self.assertRaises(RuntimeError):
+                        acceleration.admission()
+
+    def test_checks_share_the_lock(self):
+        folder = self.root / "tests/customer_uses/gpu"
+        folder.mkdir(parents=True)
+        with patch.object(proof, "home", return_value=self.root / "tests/customer_uses"), patch.object(
+            acceleration.Session, "check", lambda session: setattr(session, "name", b"GPU")
+        ), patch.object(acceleration, "Card"), (folder / "gpu.lock").open("a") as other:
+            with acceleration.Session("gpu"), acceleration.Session("gpu"):
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with acceleration.Session("auto") as session:
+                self.assertIsNone(session.card)
+
     def test_gpu_failure_falls_back(self):
         import visual
         session = acceleration.Session("auto")
@@ -263,7 +292,7 @@ class Screens(Files):
         self.assertIsNone(session.card)
         self.assertEqual((diff.gpu_frames, diff.cpu_frames), (0, 1))
 
-    @unittest.skipUnless(os.getenv("COLDPLATE_TEST_GPU") == "1", "Requires an idle GPU")
+    @unittest.skipUnless(os.getenv("COLDPLATE_TEST_GPU") == "1", "Requires a GPU")
     def test_real_tiles(self):
         import visual
         from PIL import Image
@@ -349,7 +378,7 @@ class Restores(Files):
             with patch.object(vram, "LIMIT", 4), self.assertRaises(ValueError):
                 vram.Snapshot(session, self.source)
 
-    @unittest.skipUnless(os.getenv("COLDPLATE_TEST_GPU") == "1", "Requires an idle GPU")
+    @unittest.skipUnless(os.getenv("COLDPLATE_TEST_GPU") == "1", "Requires a GPU")
     def test_real_restore_after_source_removed(self):
         data = self.source.read_bytes()
         with acceleration.Session("gpu") as session, patch.object(vram, "CHUNK", 4):

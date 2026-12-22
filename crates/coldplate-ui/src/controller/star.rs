@@ -5,7 +5,7 @@ use coldplate_ipc::ProblemKind;
 use slint::{ComponentHandle, Model};
 
 use super::Controller;
-use crate::{App, AppWindow, Choice, Data, Octo, Page, Pages, Play, Updates};
+use crate::{App, AppWindow, Choice, Data, Octo, Page, Pages, Play};
 
 const DAYS: u32 = 5;
 const OPEN_FOR: Duration = Duration::from_secs(10 * 60);
@@ -80,13 +80,11 @@ impl Controller {
         let octo = window.global::<Octo>();
         let pages = window.global::<Pages>();
         let play = window.global::<Play>();
-        let updates = window.global::<Updates>();
         let on_page = matches!(
             window.get_page(),
             Page::Overview | Page::QuickView | Page::OtherDevice | Page::Blank
         );
         let dialog = window.global::<Choice>().get_shown()
-            || updates.get_asking()
             || octo.get_import_asking()
             || octo.get_picking_override()
             || !octo.get_alarm_question().is_empty()
@@ -94,7 +92,6 @@ impl Controller {
         let note = !app.get_notice().is_empty()
             || !pages.get_notice().is_empty()
             || !play.get_notice().is_empty()
-            || !updates.get_toast().is_empty()
             || !app.get_tray_note().is_empty();
         let busy = !self.awaiting.is_empty() || !self.pending.is_empty();
         on_page && !pages.get_editing() && !dialog && !note && !self.star_trouble(window) && !busy

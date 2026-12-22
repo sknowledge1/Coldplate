@@ -20,17 +20,15 @@ def admission():
     row = subprocess.check_output(
         [
             "nvidia-smi",
-            "--query-gpu=name,utilization.gpu,memory.free,temperature.gpu,power.draw",
+            "--query-gpu=name,memory.free,temperature.gpu",
             "--format=csv,noheader,nounits",
         ],
         text=True,
         timeout=4,
     ).strip()
-    name, load, free, temp, watts = row.split(", ")
-    if not (
-        0 <= float(load) <= 10 and float(free) >= 4096 and 0 < float(temp) < 70 and 0 <= float(watts) < 120
-    ):
-        raise RuntimeError("GPU busy or warm")
+    name, free, temp = row.split(", ")
+    if not (float(free) >= 4096 and 0 < float(temp) < 95):
+        raise RuntimeError("GPU low on memory or hot")
     return name.encode()
 
 
@@ -68,7 +66,7 @@ def device(bind, expected):
             if name.value == expected:
                 matches.append(item)
     if len(matches) != 1:
-        raise RuntimeError("No unique OpenCL match for the idle GPU")
+        raise RuntimeError("No unique OpenCL match for the GPU")
     return P(matches[0])
 
 
@@ -188,7 +186,7 @@ class Session:
             directory = self.home / "customer_uses/gpu" if self.home else None
             if directory and directory.is_dir():
                 gate = self.stack.enter_context((directory / "gpu.lock").open("a"))
-                fcntl.flock(gate, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(gate, fcntl.LOCK_SH | fcntl.LOCK_NB)
             self.card = Card(self.stack, self.name)
         except UNAVAILABLE as error:
             self.disable(error)
