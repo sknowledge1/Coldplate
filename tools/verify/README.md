@@ -48,12 +48,18 @@ python3 -B tools/verify/visual.py "$candidate" --base "$approved" --output "$rev
 Use `--page 3-fans` for QUADRO fans in both themes, including `3-fans-dark.png`.
 Add `--with-german` for German views under `de/`. Inspect those alongside
 English comparisons. Scroll to check controls below the first view.
-The matching JSON holds accessible roles, names and rectangles.
-Three reads must agree on roles, rectangles and control names within 60 seconds.
-Live readings can change.
+The tool takes the picture and the matching list of controls after three
+reads agree on roles, rectangles and control names within 60 seconds.
+The controls must match across themes. Investigate added and missing controls
+even when the picture is unchanged. An older list may be incomplete.
+
+Only the capture sets `COLDPLATE_STATIC_DEMO=1`. This keeps the demo's
+initial readings in place. Run `--demo` separately to check live changes.
+If installed, libfaketime fixes profile dates, aquaero and aquastream XT
+read times and QUADRO's time-dependent readings. Without it, check these
+by hand. Set `COLDPLATE_FAKETIME_LIB` to its shared library if needed.
 The tool marks changed regions and writes `review.json`.
 A nonzero exit needs investigation. Compare equivalent displays and renderers.
-Inspect live readings and animations when their pixels change.
 Review new pages and every release manually. Use `--release` for the full set.
 
 An approved `.expect.json` beside a picture can name `scroll_to` targets

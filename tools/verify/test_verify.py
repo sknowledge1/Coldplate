@@ -141,12 +141,18 @@ class Screens(Files):
             [Mock(key=row, role=row[0], visible_in=Mock(return_value=row[0] != "error")) for row in rows]
             for rows in trees
         ]
+        def draw(xdisplay):
+            frame.putpixel((475, 654), (atspi.read_tree.call_count, 0, 0))
+            return frame
+
         with (patch.object(visual.subprocess, "Popen") as run,
-              patch.object(visual.ImageGrab, "grab", return_value=frame),
+              patch.object(visual.ImageGrab, "grab", side_effect=draw),
               patch.object(visual, "time") as clock):
             run.return_value.poll.return_value = None
             clock.monotonic.side_effect = range(100)
             visual.snapshot(Path("coldplate"), path, [], MagicMock(), atspi)
+        with Image.open(path) as picture:
+            self.assertEqual(picture.getpixel((475, 654))[0], len(trees))
         return visual.load(path.with_suffix(".json"))
 
     def test_sensors_settle_before_capture(self):
@@ -156,7 +162,7 @@ class Screens(Files):
         self.assertEqual(self.capture_sensors([sidebar, sidebar, partial, sensors, sensors, sensors]), sensors)
         self.assertEqual(self.capture_sensors([sidebar] * 3), sidebar)
         readings = [[*sensors, ["label", value, 581, 413, 69, 28]] for value in ("33.7", "33.8", "33.9")]
-        self.assertEqual(self.capture_sensors(readings), readings[0])
+        self.assertEqual(self.capture_sensors(readings), readings[-1])
 
     def test_unsettled_window_fails(self):
         sidebar = [["frame", "Coldplate", 0, 0, 1400, 920], ["list item", "LEAKSHIELD", 39, 20, 55, 22]]
@@ -174,6 +180,17 @@ class Screens(Files):
         self.assertEqual(visual.review(self.base, self.new, self.out, ["page"], backend="cpu"), ["page-dark"])
         self.assertTrue((self.out / "page-dark.png").exists())
         self.assertEqual(len(visual.review(self.base, self.new, self.out, ["page"], True, "cpu")), 2)
+
+    def test_incomplete_reference_with_unchanged_pixels(self):
+        import visual
+        controls = [["button", "Read Again", 5, 5, 22, 20], ["combo box", "Data source", 40, 5, 45, 20]]
+        path = self.base / "page-light.png"
+        path.with_suffix(".json").write_text(json.dumps(controls[:1]))
+        (self.new / "page-light.json").write_text(json.dumps(controls))
+        self.assertEqual(visual.review(self.base, self.new, self.out, ["page"], backend="cpu"), ["page-light"])
+        result = visual.load(self.out / "review.json")["page-light"]
+        self.assertEqual(result["regions"], [])
+        self.assertEqual(result["issues"], ["added control ('combo box', 'Data source', 1)"])
 
     def test_controls(self):
         import visual
