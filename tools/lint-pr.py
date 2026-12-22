@@ -25,6 +25,28 @@ def visible_lines(text):
             yield raw
 
 
+INTERFACE = "Interface parity"
+FIELDS = ("Workflow", "Reference", "Behaviour", "Remaining differences", "Verification", "Missing evidence")
+PLACEHOLDERS = {"", "todo", "tbd", "...", "…", "-", "?"}
+
+
+def interface(lines):
+    section = False
+    found = {}
+    for raw in lines:
+        line = raw.strip()
+        if raw.startswith("## "):
+            section = raw[3:].strip() == INTERFACE
+        elif section:
+            if line.casefold().rstrip(".") == "no window change":
+                found["unaffected"] = True
+            elif line.startswith("- "):
+                label, _, value = line[2:].partition(":")
+                if label in FIELDS and value.strip().casefold() not in PLACEHOLDERS:
+                    found[label] = value.strip()
+    return found
+
+
 def warnings(body):
     template = TEMPLATE.read_text(encoding="utf-8").splitlines()
     headings = [line[3:] for line in template if line.startswith("## ")]
@@ -33,11 +55,19 @@ def warnings(body):
     section = None
     unfinished = footer = routine = False
     lines = list(visible_lines(body))
+    fields = interface(lines)
+    if "unaffected" in fields:
+        if len(fields) > 1:
+            yield "Choose either No window change or a workflow comparison."
+    else:
+        gaps = [label for label in FIELDS if label not in fields]
+        if gaps:
+            yield "Complete Interface parity or write No window change. Missing " + ", ".join(gaps) + "."
     for index, raw in enumerate(lines):
         line = raw.strip()
         if line.startswith("## "):
             section = line[3:].strip()
-        elif line in prompts:
+        elif line in prompts and section != INTERFACE:
             if index + 1 == len(lines) or not lines[index + 1][0].isspace():
                 unfinished = True
         elif FOOTER.match(line):
