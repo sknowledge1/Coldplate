@@ -286,13 +286,8 @@ export global Updates {
     in property <bool> action-enabled;
     in property <string> pill;
     in property <bool> has-page;
-    in property <string> toast;
-    in property <string> question;
-    in-out property <bool> asking;
     callback act();
-    callback install();
     callback open-page();
-    callback dismiss-toast();
     callback set-automatic(on: bool);
 }
 

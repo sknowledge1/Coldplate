@@ -357,25 +357,11 @@ fn start_updates(
         });
     }));
     update::show(window, &updater.status());
-    let weak = window.as_weak();
     updates.on_act({
         let updater = Rc::downgrade(&updater);
         move || {
-            let (Some(updater), Some(window)) = (updater.upgrade(), weak.upgrade()) else {
-                return;
-            };
-            match updater.act() {
-                update::Acted::Ask => window.global::<Updates>().set_asking(true),
-                update::Acted::Open(page) => update::open(&page),
-                update::Acted::Nothing => {}
-            }
-        }
-    });
-    updates.on_install({
-        let updater = Rc::downgrade(&updater);
-        move || {
             if let Some(updater) = updater.upgrade() {
-                updater.install();
+                updater.act();
             }
         }
     });
@@ -384,14 +370,6 @@ fn start_updates(
         move || {
             if let Some(updater) = updater.upgrade() {
                 update::open(&updater.status().page);
-            }
-        }
-    });
-    updates.on_dismiss_toast({
-        let weak = window.as_weak();
-        move || {
-            if let Some(window) = weak.upgrade() {
-                window.global::<Updates>().set_toast("".into());
             }
         }
     });
@@ -1409,7 +1387,7 @@ fn main() -> Result<(), slint::PlatformError> {
     if attended && sandboxed {
         taskbar::follow(window.window(), controller.borrow().icon_finish());
     }
-    let _updater = attended.then(|| {
+    let _updater = (attended && !demo && separate.is_none()).then(|| {
         let folders = start.folders.as_ref().filter(|_| !start.in_the_way);
         start_updates(&window, &controller, folders)
     });

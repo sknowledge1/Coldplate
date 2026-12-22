@@ -412,15 +412,20 @@ passwords and the Home Assistant key in clear text.
 [opt out before upgrading](05_telemetry.md#before-upgrading-from-061-or-earlier)
 or in **Settings → Privacy**. Update checks are separate.
 
-The AppImage checks GitHub after 15 s and every four hours, including
-betas. Under **Settings → Updates**, choose **Download**, then
-**Restart and Install**. Coldplate verifies the signed checksums,
-replaces the AppImage and restarts the service. AppImageUpdate skips
-that signature check and writes a new file.
+The main window checks GitHub at startup and every four hours, including
+betas. The AppImage and the GitHub Flatpak installed with `--user`
+download and install updates automatically. Coldplate verifies the
+release signature, version and checksum first. The running window and
+service keep working. The next launch uses the new version, even after
+logout or a reboot. If a download is interrupted, Coldplate tries again
+the next time you open the window.
 
-Reinstall the release Flatpak when notified. Repository Flatpaks update
-through the software centre. Disable automatic checks in Settings or
-use `COLDPLATE_DISABLE_AUTO_UPDATE=1` to disable all checks.
+Turn off **Download and install updates automatically** under
+**Settings → Updates** to check and install by hand.
+`COLDPLATE_DISABLE_AUTO_UPDATE=1` disables all built-in checks.
+If the Flatpak cannot update itself, install the bundle from the release
+page. Repository Flatpaks update through the software centre.
+AppImageUpdate skips Coldplate’s signature check and writes a new file.
 
 Older versions keep only settings they understand. Check `newer-settings`
 for the saved copy. The newer version offers restoration once and keeps
