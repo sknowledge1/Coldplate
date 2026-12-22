@@ -360,7 +360,8 @@ class Campaign(Store):
             require(phase in ("assigned", "working") and "pr" not in job, "published work closes with its merge")
             if job.get("path"):
                 info = assurance.inspect_checkout(job)
-                require(info["dirty"] is False and info["ahead"] == 0, "publish or discard the checkout's changes first")
+                require(info["branch"] == job["branch"] and info["dirty"] is False and info["ahead"] == 0,
+                        "publish or discard the checkout's changes on its own branch first")
             reviewer = check_note(fields["reviewer"])
             require(reviewer.casefold() != job["owner"].casefold(), "independent review missing")
             row = read(self.root / "submissions" / (key + ".json"))

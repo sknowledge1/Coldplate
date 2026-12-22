@@ -124,6 +124,10 @@ class Lifecycle(unittest.TestCase):
             self.git(tree, "commit", "-qam", "unpublished")
             with self.assertRaisesRegex(ValueError, "checkout's changes"):
                 c.change("input", "observe", 16, **closing)
+            self.git(tree, "switch", "-q", "--detach", "main")
+            with self.assertRaisesRegex(ValueError, "its own branch"):
+                c.change("input", "observe", 16, **closing)
+            self.git(tree, "switch", "-q", job["branch"])
             self.git(tree, "reset", "-q", "--hard", "main")
             c.state["jobs"]["input"]["pr"] = 42
             with self.assertRaisesRegex(ValueError, "published"):
