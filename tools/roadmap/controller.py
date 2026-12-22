@@ -286,7 +286,7 @@ class Campaign(Store):
         require(key not in self.queue["claims"], "task already claimed")
         attempts = job.get("attempts", 0)
         if attempts >= LIMITS["attempts"]:
-            require(likely, "two attempts failed, ask Fable 5.2 whether a user is likely to see this")
+            require(likely, "two attempts failed, follow the recheck in AGENTS.md to judge whether a user is likely to see this")
             self.log(now, "likely", key, check_note(likely))
             attempts = LIMITS["attempts"] - 1
         self.state.setdefault("archive", []).append(dict(job, task=key))

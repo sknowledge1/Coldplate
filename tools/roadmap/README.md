@@ -87,7 +87,7 @@ checks all their reserved paths.
 | fail | Record a reason. Two failures block the task |
 | block | Record a dependency or scope problem and release this task's reservation |
 | join | A member of an unpublished build assignment. Adds the task as a member |
-| reopen | Explain why. Failed attempts still count. After two, add `--likely` with the reason Fable 5.2 gave that a user would see it. That allows one more attempt. Dispatch must admit the work again |
+| reopen | Explain why. Failed attempts still count. After two, add `--likely` with the reason from the [recheck](../../AGENTS.md#code) that a user would see it. That allows one more attempt. Dispatch must admit the work again |
 
 Never infer a hardware result from a passing simulation.
 Review evidence independently. The coordinator compares identities and
