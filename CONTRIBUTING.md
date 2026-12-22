@@ -197,11 +197,13 @@ One exception saves a round when two changes are ready together. Change B
 may be verified and reviewed on top of a reviewed change A before A
 merges. B keeps both results if:
 
-- A's squash is all that reached `main`, and the real merge has the same
-  files and diff.
-- Tools, build environment, binaries, title and description are unchanged.
+- They merge without a conflict, A's squash is all that reached `main`,
+  and the real merge has the same files and diff.
+- The checking tools, build environment, tested binaries, title and
+  description are unchanged.
 - The evidence is less than 24 hours old.
-- A leaves the lockfile, toolchain and build container alone.
+- A leaves `Cargo.lock`, `rust-toolchain.toml`, `tools/dev`, `.cargo/`
+  and the AppImage container file alone.
 
 Otherwise verify and review B again.
 

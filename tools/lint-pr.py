@@ -31,9 +31,20 @@ FIELDS = ("Workflow", "Reference", "Behaviour", "Remaining differences", "Verifi
 PLACEHOLDERS = {"", "todo", "tbd", "...", "…", "-", "?"}
 
 
+def is_small(lines):
+    """Only its own line above the first section counts. An indented line is code."""
+    for raw in lines:
+        if raw.startswith("## "):
+            return False
+        if raw.rstrip().casefold() == "small change.":
+            return True
+    return False
+
+
 def interface(lines):
+    lines = list(lines)
     section = False
-    found = {}
+    found = {"unaffected": True} if is_small(lines) else {}
     for raw in lines:
         line = raw.strip()
         if raw.startswith("## "):
@@ -56,11 +67,10 @@ def warnings(body):
     section = None
     unfinished = footer = routine = False
     lines = list(visible_lines(body))
-    small = any(line.strip().casefold() == "small change." for line in lines)
-    fields = interface(lines)
-    if small:
+    if is_small(lines):
         headings = [name for name in headings if name in SMALL]
-    elif "unaffected" in fields:
+    fields = interface(lines)
+    if "unaffected" in fields:
         if len(fields) > 1:
             yield "Choose either No window change or a workflow comparison."
     else:
