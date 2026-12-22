@@ -1,5 +1,7 @@
 <!-- One problem per pull request. The title names the area and the result in at most 72 characters. -->
 <!-- Update this description during review. Check it against the final diff before merging. -->
+<!-- Small change? Up to 30 changed lines that leave the window, device writes and compatibility alone. -->
+<!-- Then write "Small change." here and keep only Why, What this changes and How it was checked. -->
 
 ## Why
 
@@ -42,7 +44,7 @@
 
 ## How it was checked
 
-<!-- Give observations and measurements. Omit routine CI results. Put long output in <details>. -->
+<!-- Give observations and measurements. Omit routine check results. Put long output in <details>. -->
 <!-- If no device is involved, replace the list with a sentence giving results and any checks skipped. -->
 
 - On the demo device (`--demo`):

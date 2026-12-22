@@ -154,7 +154,8 @@ checks, lints or runs it in seconds with little RAM. It shows saved
 - **Follow the [template](.github/pull_request_template.md)** and update
   the description during review. Credit each contributing AI model or
   tool once. Check it against the final diff and with
-  `python3 tools/lint-pr.py < description.md`.
+  `python3 tools/lint-pr.py < description.md`. A small change needs only
+  three sections. The template says when.
 - **[Review the interface](docs/interface-review.md)** when the window
   changes. A maintainer can check a reference you cannot access.
   Everyone follows the same review process.
@@ -191,6 +192,20 @@ against the current base and records an independent review. The local
 publisher sends the **Check** result to GitHub for that revision.
 A missing result holds the merge. Review and verification cover the same
 revision. A change to the base or head requires a fresh comparison.
+
+One exception saves a round when two changes are ready together. Change B
+may be verified and reviewed on top of a reviewed change A before A
+merges. B keeps both results if:
+
+- They merge without a conflict, A's squash is all that reached `main`,
+  and the real merge has the same files and diff.
+- The checking tools, build environment, tested binaries, title and
+  description are unchanged.
+- The evidence is less than 24 hours old.
+- A leaves `Cargo.lock`, `rust-toolchain.toml`, `tools/dev`, `.cargo/`
+  and the AppImage container file alone.
+
+Otherwise verify and review B again.
 
 Rust changes also need a workspace build with the minimum version in
 `Cargo.toml` and the dependency policy check. Test the bench commands

@@ -22,6 +22,22 @@ class PullRequest(unittest.TestCase):
         self.assertEqual(problems("No window change."), [])
         self.assertEqual(problems(comparison), [])
 
+    def test_a_small_change_needs_three_sections(self):
+        body = "Small change.\n\n## Why\nA typo.\n\n## What this changes\nThe label.\n\n## How it was checked\nRead it."
+        self.assertEqual(list(lint["warnings"](body)), [])
+        self.assertTrue(list(lint["warnings"](body.replace("Small change.", ""))))
+        self.assertTrue(list(lint["warnings"](body.replace("Read it.", ""))))
+        self.assertEqual(lint["interface"](lint["visible_lines"](body)), {"unaffected": True})
+        self.assertTrue(list(lint["warnings"](body + "\n\n## Interface parity\n" + comparison)))
+
+    def test_the_small_change_line_counts_only_above_the_first_section(self):
+        sections = "\n\n## Why\nA typo.\n\n## What this changes\nThe label.\n\n## How it was checked\nRead it."
+        for body in ("<!-- Small change. -->" + sections, "<!--\nSmall change.\n-->" + sections,
+                     "```\nSmall change.\n```" + sections, "    Small change." + sections,
+                     "\tSmall change." + sections, sections + "\n\nSmall change."):
+            with self.subTest(body=body):
+                self.assertTrue(list(lint["warnings"](body)))
+
     def test_an_unanswered_comparison(self):
         for answer in ("", "<!-- No window change. -->", "Done", "~~~\n" + comparison + "\n~~~",
                        comparison.replace("KDE colours", "TBD"), comparison + "\nNo window change."):

@@ -7,6 +7,7 @@ from pathlib import Path
 
 TEMPLATE = Path(__file__).resolve().parents[1] / ".github/pull_request_template.md"
 OPTIONAL = "Anything else a reviewer should know"
+SMALL = ("Why", "What this changes", "How it was checked")
 FOOTER = re.compile(r"^🤖\s*Generated (with|by)\b", re.I)
 
 
@@ -30,9 +31,19 @@ FIELDS = ("Workflow", "Reference", "Behaviour", "Remaining differences", "Verifi
 PLACEHOLDERS = {"", "todo", "tbd", "...", "…", "-", "?"}
 
 
+def is_small(lines):
+    for raw in lines:
+        if raw.startswith("## "):
+            return False
+        if raw.rstrip().casefold() == "small change.":
+            return True
+    return False
+
+
 def interface(lines):
+    lines = list(lines)
     section = False
-    found = {}
+    found = {"unaffected": True} if is_small(lines) else {}
     for raw in lines:
         line = raw.strip()
         if raw.startswith("## "):
@@ -55,6 +66,8 @@ def warnings(body):
     section = None
     unfinished = footer = routine = False
     lines = list(visible_lines(body))
+    if is_small(lines):
+        headings = [name for name in headings if name in SMALL]
     fields = interface(lines)
     if "unaffected" in fields:
         if len(fields) > 1:
@@ -85,7 +98,7 @@ def warnings(body):
     if unfinished and "How it was checked" in answers:
         yield "Complete the checks list or replace it with a summary if no device was involved."
     if routine:
-        yield "Skip routine fmt, Clippy and test results already shown in CI."
+        yield "Skip routine fmt, Clippy and test results."
     if footer:
         yield "Name each contributing AI model once and remove the generated footer."
 
