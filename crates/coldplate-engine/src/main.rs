@@ -442,6 +442,7 @@ fn run(
         }
     }
 
+    let schedule = folders.state.with_file_name("telemetry");
     let finish = chosen_finish(&config_path);
     let mut session = Session::new(
         config,
@@ -488,7 +489,7 @@ fn run(
         let _ = sender.send(server::Command::Desktop(asked, Instant::now()));
     });
     let desktop = Desktop::start(&ask, finish);
-    telemetry::start(Arc::clone(&stop));
+    telemetry::start(Arc::clone(&stop), schedule);
     Service::new(session, sensors, stop)
         .with_instances(!safe_mode)
         .with_hotkeys(keys)

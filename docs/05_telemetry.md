@@ -62,9 +62,10 @@ Totals count reports, so we cannot tell how many people sent them.
 
 ## When another report is due
 
-AppImage and Flatpak share your choice and schedule across profile changes
-and settings moves. The computer mark that distinguishes schedules stays
-local. A custom `COLDPLATE_FOLDER` has its own choice and schedule.
+AppImage and Flatpak share your choice even without access to Documents.
+The next report time for this computer is in `state/telemetry/` under
+[Coldplate’s folder](06_architecture.md#where-things-are-kept).
+A custom `COLDPLATE_FOLDER` has its own choice and schedule.
 
 After a missed week, the service sends once at next start. It waits at
 least six hours after a failed delivery and a week after a format rejection.

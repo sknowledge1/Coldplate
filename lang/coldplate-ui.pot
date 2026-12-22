@@ -2754,10 +2754,6 @@ msgstr ""
 msgid "Choose the OCTO this computer controls below."
 msgstr ""
 
-#: crates/coldplate-ui/ui/app-pages.slint
-msgid "Choose the Screenshot Folder…"
-msgstr ""
-
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Choose the value the condition looks at"
 msgstr ""
@@ -12221,11 +12217,6 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
 msgid "Screenshot"
-msgstr ""
-
-#. the title of a folder dialog: where the camera button saves its pictures
-#: crates/coldplate-ui/src/files.rs
-msgid "Screenshot Folder"
 msgstr ""
 
 #. label; the path of a folder follows in the next column

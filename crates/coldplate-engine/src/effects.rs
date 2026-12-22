@@ -545,13 +545,8 @@ impl System {
     }
 
     fn cache(part: &str) -> Option<PathBuf> {
-        Some(
-            std::env::var_os("XDG_CACHE_HOME")
-                .map(PathBuf::from)
-                .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".cache")))?
-                .join("coldplate")
-                .join(part),
-        )
+        let folders = coldplate_ipc::folders::Folders::current()?;
+        Some(folders.root.join("cache").join(part))
     }
 
     fn sound_file(name: &str) -> Option<PathBuf> {
