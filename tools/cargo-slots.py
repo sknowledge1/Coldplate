@@ -13,6 +13,7 @@ KIB_PER_GIB = 1024 * 1024
 WINDOW = {"coldplate-ui", "coldplate-views"}
 WINDOW_GIB = 8
 OTHER_GIB = 4
+RESERVE_GIB = 6
 SMALL = {"about", "deny", "fetch", "fuzz", "metadata", "tree", "update"}
 COMPILERS = {"rustc", "clippy-driver"}
 
@@ -146,7 +147,7 @@ def take_cargo_slot(directory, window):
     if not directory.is_dir():
         raise ValueError(f"missing Cargo lock directory: {directory}")
     cpus = {f"cpu{cpu}" for cpu in os.sched_getaffinity(0)}
-    reserve = setting("COLDPLATE_CARGO_RESERVE_GIB", 6, 0) * KIB_PER_GIB
+    reserve = setting("COLDPLATE_CARGO_RESERVE_GIB", RESERVE_GIB, 0) * KIB_PER_GIB
     cost = setting("COLDPLATE_CARGO_BUILD_GIB", WINDOW_GIB if window else OTHER_GIB, 1) * KIB_PER_GIB
     maximum = setting("COLDPLATE_CARGO_MAX_SLOTS", len(cpus), 1)
     fallback = setting("COLDPLATE_CARGO_LOW_PRIORITY_AFTER", 0, 0)
