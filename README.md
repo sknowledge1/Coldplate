@@ -129,8 +129,8 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 Then open Coldplate from the application menu. Select your device on the
 left. OCTO and QUADRO have [starting pages](docs/03_page-editing.md#the-devices-starting-page).
 
-**Updates:** the AppImage updates itself after a click; the Flatpak only
-says a new version is out. See [Updates](docs/01_user-guide.md#updates).
+The AppImage and per-user GitHub Flatpak [update automatically](docs/01_user-guide.md#updates).
+The next launch uses the new version.
 
 ## How it works
 

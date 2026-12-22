@@ -2994,6 +2994,11 @@ msgstr ""
 msgid "Coldplate cannot restore {0} exactly with a whole percentage. Choose a power set in Coldplate."
 msgstr ""
 
+#. {0} is a folder, {1} what the system said went wrong
+#: crates/coldplate-ui/src/update.rs
+msgid "Coldplate cannot save the update in {0}: {1}"
+msgstr ""
+
 #: crates/coldplate-ui/ui/poweradjust3.slint
 msgid "Coldplate cannot tell the Standard and Ultra editions apart."
 msgstr ""
@@ -3042,11 +3047,6 @@ msgstr ""
 msgid "Coldplate cannot verify the USB serial number of this {0}."
 msgstr ""
 
-#. {0} is a folder, {1} what the system said went wrong
-#: crates/coldplate-ui/src/update.rs
-msgid "Coldplate cannot write into the folder the AppImage is in, {0}: {1}"
-msgstr ""
-
 #: crates/coldplate-device/src/aquaero.rs
 msgid "Coldplate cannot write these aquaero settings."
 msgstr ""
@@ -3057,6 +3057,10 @@ msgstr ""
 
 #: crates/coldplate-device/src/aquastream_xt.rs
 msgid "Coldplate changes only the manual fan power of an aquastream XT. Nothing was written."
+msgstr ""
+
+#: crates/coldplate-ui/src/update.rs
+msgid "Coldplate checks GitHub at startup and every four hours. Updates take effect the next time you start Coldplate."
 msgstr ""
 
 #: crates/coldplate-ui/ui/system-page.slint
@@ -3281,10 +3285,6 @@ msgid "Coldplate listens to what this computer plays, through the sound server, 
 msgstr ""
 
 #: crates/coldplate-ui/src/update.rs
-msgid "Coldplate looks for a new version on GitHub a little after it starts and then every four hours."
-msgstr ""
-
-#: crates/coldplate-ui/src/update.rs
 msgid "Coldplate looks for a new version only when you ask."
 msgstr ""
 
@@ -3447,11 +3447,6 @@ msgstr ""
 msgid "Coldplate {0} is available. Install Coldplate-{0}.flatpak from its release page."
 msgstr ""
 
-#. {0} is a version number
-#: crates/coldplate-ui/src/update.rs
-msgid "Coldplate {0} is downloaded. Restart Coldplate to install it."
-msgstr ""
-
 #. {0} is a version number, {1} what the system said went wrong
 #: crates/coldplate-ui/src/update.rs
 msgid "Coldplate {0} is installed, but it could not be started: {1}. Close Coldplate and start it again."
@@ -3459,7 +3454,7 @@ msgstr ""
 
 #. {0} is a version number
 #: crates/coldplate-ui/src/update.rs
-msgid "Coldplate {0} is ready. Restart Coldplate to install it, now or whenever suits you."
+msgid "Coldplate {0} is installed. It will start next time you open Coldplate."
 msgstr ""
 
 #. {0} is a version number
@@ -4131,6 +4126,10 @@ msgstr ""
 msgid "Could not send the settings to the OCTO. Check the USB connection before trying again. ({0})"
 msgstr ""
 
+#: crates/coldplate-ui/src/update/bundle.rs
+msgid "Could not update the Flatpak. Install the bundle from the release page."
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Counter"
 msgstr ""
@@ -4664,14 +4663,13 @@ msgstr ""
 msgid "Down One Layer"
 msgstr ""
 
-#. a button: download the new version of Coldplate
-#: crates/coldplate-ui/src/update.rs
-msgid "Download"
-msgstr ""
-
 #. a sensor of the computer: how fast a network connection receives
 #: crates/coldplate-engine/src/host.rs
 msgid "Download Speed"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Download and install updates automatically"
 msgstr ""
 
 #. {0} is a version number, {1} how much of it is downloaded, in per cent
@@ -6990,9 +6988,12 @@ msgstr ""
 msgid "Input: {}"
 msgstr ""
 
-#. {0} is a version number
 #: crates/coldplate-ui/src/update.rs
-msgid "Install Coldplate {0} and restart? The window closes and opens again, and the Coldplate service restarts with it."
+msgid "Install Update"
+msgstr ""
+
+#: crates/coldplate-ui/src/update.rs
+msgid "Installing the update…"
 msgstr ""
 
 #: crates/coldplate-ipc/src/rgbpx.rs
@@ -7461,11 +7462,6 @@ msgstr ""
 msgid "Lasting memory"
 msgstr ""
 
-#. a button: do not install the update now
-#: crates/coldplate-ui/ui/app.slint
-msgid "Later"
-msgstr ""
-
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Latest data"
 msgstr ""
@@ -7817,10 +7813,6 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Longest interval"
-msgstr ""
-
-#: crates/coldplate-ui/ui/app-pages.slint
-msgid "Look for new versions automatically"
 msgstr ""
 
 #: crates/coldplate-ui/src/update.rs
@@ -11634,18 +11626,8 @@ msgstr ""
 msgid "Restart"
 msgstr ""
 
-#. a button: install the downloaded update and restart Coldplate
-#: crates/coldplate-ui/ui/app.slint
+#: crates/coldplate-ui/src/update.rs
 msgid "Restart Now"
-msgstr ""
-
-#: crates/coldplate-ui/src/update.rs
-#: crates/coldplate-ui/ui/app.slint
-msgid "Restart and Install"
-msgstr ""
-
-#: crates/coldplate-ui/src/update.rs
-msgid "Restart to Update"
 msgstr ""
 
 #: crates/coldplate-ui/src/update.rs
@@ -17303,11 +17285,6 @@ msgstr ""
 msgid "Up One Layer"
 msgstr ""
 
-#. the heading of a note that a new version of Coldplate is downloaded
-#: crates/coldplate-ui/ui/app.slint
-msgid "Update Downloaded"
-msgstr ""
-
 #: crates/coldplate-ui/src/controller/name_copies.rs
 msgid "Update and restart the Coldplate service before restoring names."
 msgstr ""
@@ -18179,9 +18156,7 @@ msgstr ""
 msgid "What to do"
 msgstr ""
 
-#. a button that opens the release notes of a new version
 #: crates/coldplate-ui/ui/app-pages.slint
-#: crates/coldplate-ui/ui/app.slint
 msgid "What's New"
 msgstr ""
 

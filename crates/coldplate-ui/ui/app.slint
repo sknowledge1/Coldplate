@@ -1109,67 +1109,7 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                if Updates.toast != "": update-toast := Rectangle {
-                    x: parent.width - self.width - 12px;
-                    y: App.notice != "" && App.notice-kind != 2 ? 70px : 4px;
-                    width: Math.min(parent.width - 24px, 420px);
-                    height: toast-column.preferred-height + 16px;
-                    border-radius: 4px;
-                    background: Theme.notice;
-                    toast-column := VerticalLayout {
-                        x: 12px;
-                        y: 8px;
-                        width: parent.width - 24px;
-                        height: parent.height - 16px;
-                        spacing: 6px;
-                        HorizontalLayout {
-                            SelectableText {
-                                // i18n: the heading of a note that a new version of Coldplate is downloaded
-                                text: @tr("Update Downloaded");
-                                font-size: 13px;
-                                font-weight: 600;
-                                color: Theme.notice-text;
-                            }
-
-                            CloseButton {
-                                width: 20px;
-                                colour: Theme.notice-text;
-                                clicked => {
-                                    Updates.dismiss-toast();
-                                }
-                            }
-                        }
-
-                        SelectableText {
-                            text: Updates.toast;
-                            font-size: 12px;
-                            color: Theme.notice-text;
-                            wrap: word-wrap;
-                        }
-
-                        HorizontalLayout {
-                            alignment: start;
-                            spacing: 8px;
-                            toast-install := Button {
-                                text: @tr("Restart and Install");
-                                clicked => {
-                                    Updates.dismiss-toast();
-                                    Updates.asking = true;
-                                }
-                            }
-
-                            if Updates.has-page: toast-page := Button {
-                                // i18n: a button that opens the release notes of a new version
-                                text: @tr("What's New");
-                                clicked => {
-                                    Updates.open-page();
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if App.tray-note != "" && Updates.toast == "": tray-toast := Rectangle {
+                if App.tray-note != "": tray-toast := Rectangle {
                     x: parent.width - self.width - 12px;
                     y: App.notice != "" && App.notice-kind != 2 ? 70px : 4px;
                     width: Math.min(parent.width - 24px, 420px);
@@ -1208,7 +1148,7 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                if App.star-ask && Updates.toast == "" && App.tray-note == "" && Data.question == "": star-toast := Rectangle {
+                if App.star-ask && App.tray-note == "" && Data.question == "": star-toast := Rectangle {
                     x: parent.width - self.width - 12px;
                     y: App.notice != "" && App.notice-kind != 2 ? 70px : 4px;
                     width: Math.min(parent.width - 24px, 420px);
@@ -1454,59 +1394,6 @@ export component AppWindow inherits Window {
                                         : @tr("Change Anyway");
                                     clicked => {
                                         Octo.confirm-alarm-change();
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if Updates.asking: DialogKeys {
-                    cancel => {
-                        Updates.asking = false;
-                    }
-                    Rectangle {
-                        background: #00000080;
-                    }
-
-                    TouchArea { }
-                    Rectangle {
-                        width: Math.min(parent.width - 40px, 460px);
-                        height: ask-layout.preferred-height;
-                        border-radius: Theme.radius;
-                        background: Theme.panel;
-                        accessible-role: groupbox;
-                        accessible-label: Updates.question;
-                        ask-layout := VerticalLayout {
-                            padding: 18px;
-                            spacing: 14px;
-                            SelectableText {
-                                text: Updates.question;
-                                font-size: 13px;
-                                color: Theme.text;
-                                wrap: word-wrap;
-                            }
-
-                            HorizontalLayout {
-                                alignment: end;
-                                spacing: 8px;
-                                ask-later := Button {
-                                    // i18n: a button: do not install the update now
-                                    text: @tr("Later");
-                                    init => {
-                                        self.show-focus();
-                                    }
-                                    clicked => {
-                                        Updates.asking = false;
-                                    }
-                                }
-
-                                ask-restart := Button {
-                                    // i18n: a button: install the downloaded update and restart Coldplate
-                                    text: @tr("Restart Now");
-                                    clicked => {
-                                        Updates.asking = false;
-                                        Updates.install();
                                     }
                                 }
                             }
