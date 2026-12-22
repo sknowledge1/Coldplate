@@ -158,7 +158,6 @@ export component SensorPicker inherits Rectangle {
                     Text {
                         x: 10px;
                         y: 0px;
-                        overflow: elide;
                         width: parent.width - 20px - (root.tiles ? 0px : reading.preferred-width);
                         height: root.tiles ? 24px : parent.height;
                         text: choice.name;
