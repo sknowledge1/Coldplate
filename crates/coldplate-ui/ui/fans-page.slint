@@ -1603,10 +1603,12 @@ export component FansPage inherits Rectangle {
                             Rectangle { }
                             if !root.linking: Button {
                                 text: @tr("Reset the Override");
+                                takes-focus: true;
                                 clicked => { Octo.set-override-setting("reset", ""); }
                             }
                             Button {
                                 text: root.linking ? @tr("Make Input Values and Link Them") : @tr("Apply the Override");
+                                takes-focus: true;
                                 clicked => {
                                     Octo.set-override-setting(root.linking ? "make" : "apply", "");
                                     override-dialog.close();
