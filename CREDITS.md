@@ -57,7 +57,7 @@ What came from these projects counts as untested in
 | [lnleakshield](https://github.com/looncraz/lnleakshield) | none given | LEAKSHIELD report length, raw pressures and correction, pressure and volume change |
 | [aquacomputer_leakshield-update](https://github.com/alexth4ef9/aquacomputer_leakshield-update) | MIT | LEAKSHIELD pump and flow sent every 10 s |
 | [visioncli](https://github.com/doctorbigtime/visioncli) | none given | VISION USB ID |
-| [openstreamcontrol](https://github.com/catpawsniffer/openstreamcontrol) | GPL-3.0 | aquastream XT settings report and pump limits |
+| [openstreamcontrol](https://github.com/catpawsniffer/openstreamcontrol) | GPL-3.0 | aquastream XT settings report, its 51-byte length and pump limits |
 | [streamdeck-aquacomputer](https://github.com/Avarios/streamdeck-aquacomputer) | Apache-2.0 | An unconnected QUADRO output shows about 148 rpm |
 | [rgb-studio](https://github.com/xdzleo/rgb-studio) | MIT | high flow NEXT busy about 300 ms after a write |
 | [fan2go](https://github.com/markusressel/fan2go) | AGPL-3.0 | The HID number in hwmon names changes across reboot and replug (issue 273) |
