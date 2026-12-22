@@ -21,7 +21,8 @@ python3 -B "$tools/work.py" "$dir/backlog.json"
 The matrix export needs row-major JSON `values`, including both product
 tables and their headings. Keep empty cells in place. The tracker links
 sheet rows to family tables. The importer joins their evidence and
-numbered phase checklists. It never edits the sources.
+numbered phase checklists. It never edits the sources. Before rewording a
+checklist item, end its line with its current ID as `{#phase-1-…}`.
 
 Start reviews with `{}`. Key each review by task ID. Give a `reason`
 and the fields to replace. For example,

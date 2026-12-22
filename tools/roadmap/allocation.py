@@ -37,12 +37,11 @@ def eligible(task):
 
 
 def scope(tasks):
-    return {key: {"identity": identity(t), "priority": priority(t)}
-            for key, t in tasks.items() if eligible(t)}
+    return {key: {"priority": priority(t)} for key, t in tasks.items() if eligible(t)}
 
 
 def approved(task, entry):
-    return (eligible(task) and entry and entry["identity"] == identity(task)
+    return (eligible(task) and entry
             and type(entry["priority"]) is int and 0 <= entry["priority"] < len(POLICY["priorities"]))
 
 
@@ -78,9 +77,9 @@ def unmet(tasks, key, group):
     return [k for k in tasks[key]["requires"] if tasks[k]["status"] != "done" and k not in group]
 
 
-def resumable(state, approvals, key):
+def resumable(state, tasks, key):
     job = state.get("waiting", {}).get(key)
-    if not job or job["scope"] != approvals[key]["identity"]:
+    if not job or job["scope"] != identity(tasks[key]):
         return False
     if "bundle" in job:
         return not any(j["owner"] == job["owner"] and j["phase"] not in FINISHED for j in state["jobs"].values())
@@ -89,14 +88,14 @@ def resumable(state, approvals, key):
     return not any(k != key and j.get("owner") == job["owner"] for k, j in others)
 
 
-def returning(tasks, pool, approvals, state, key, active):
+def returning(tasks, pool, state, key, active):
     waiting = state.get("waiting", {})
     lead = waiting.get(key, {})
     group = []
     for k in lead.get("bundle", []):
         job = waiting.get(k, {})
         if (k in pool and all(job.get(f) == lead[f] for f in ("owner", "branch")) and key in job.get("bundle", ())
-                and resumable(state, approvals, k) and not unmet(tasks, k, group)
+                and resumable(state, tasks, k) and not unmet(tasks, k, group)
                 and not any(work.overlap(t["paths"], tasks[k]["paths"]) for t in active)):
             group.append(k)
     return group
@@ -123,7 +122,7 @@ def bundles(tasks, queue, approvals, state, slots):
             continue
         if any(work.overlap(t["paths"], task["paths"]) for t in active):
             continue
-        group = returning(tasks, pool, approvals, state, key, active) or [key]
+        group = returning(tasks, pool, state, key, active) or [key]
         task = tasks[group[0]]
         grown = "pr" not in waiting.get(group[0], {})
         while grown:

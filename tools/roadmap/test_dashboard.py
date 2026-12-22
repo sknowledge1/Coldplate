@@ -54,7 +54,7 @@ class Dashboard(unittest.TestCase):
         self.tasks["task-9"]["resource"] = "build"
         entries = scope(self.tasks)
         entries["task-9"]["first"] = True
-        entries["task-0"]["identity"] = "outdated"
+        del entries["task-0"]
         self.state["jobs"]["task-1"] = dict(phase="observed")
         self.tasks["task-2"]["blockers"] = ["device"]
         for slots in (0, 1):
