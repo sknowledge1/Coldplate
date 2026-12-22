@@ -22,6 +22,12 @@ class PullRequest(unittest.TestCase):
         self.assertEqual(problems("No window change."), [])
         self.assertEqual(problems(comparison), [])
 
+    def test_a_small_change_needs_three_sections(self):
+        body = "Small change.\n\n## Why\nA typo.\n\n## What this changes\nThe label.\n\n## How it was checked\nRead it."
+        self.assertEqual(list(lint["warnings"](body)), [])
+        self.assertTrue(list(lint["warnings"](body.replace("Small change.", ""))))
+        self.assertTrue(list(lint["warnings"](body.replace("Read it.", ""))))
+
     def test_an_unanswered_comparison(self):
         for answer in ("", "<!-- No window change. -->", "Done", "~~~\n" + comparison + "\n~~~",
                        comparison.replace("KDE colours", "TBD"), comparison + "\nNo window change."):
