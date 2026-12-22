@@ -91,7 +91,8 @@ Each copy preserves permissions and modification time after SHA-256 verification
 ## Choose a processor
 
 Both tools take `--backend auto`, `gpu` or `cpu`.
-GPU mode requires OpenCL, `nvidia-smi` and one idle NVIDIA GPU with 4 GiB free.
+GPU mode requires OpenCL, `nvidia-smi` and one NVIDIA GPU below 95 °C with 4 GiB free.
+Several checks can share it.
 Auto falls back to Pillow or the unchanged source.
 Set `COLDPLATE_GPU=0` to disable acceleration.
 

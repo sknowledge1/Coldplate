@@ -436,7 +436,7 @@ if __name__ == "__main__":
     parser.add_argument("--release", action="store_true")
     parser.add_argument("--jobs", type=int, default=1)
     parser.add_argument("--backend", choices=("auto", "cpu", "gpu"), default="auto",
-                        help="Compare pixels on an idle GPU or on the CPU. Defaults to auto")
+                        help="Compare pixels on the GPU or on the CPU. Defaults to auto")
     args = parser.parse_args()
     pages = PAGES if args.release else args.page or PAGES
     if args.jobs < 1 or any(not re.fullmatch(r"(?:\d+-)?[a-z][a-z0-9-]*", p) for p in pages):
