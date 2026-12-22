@@ -32,7 +32,6 @@ PLACEHOLDERS = {"", "todo", "tbd", "...", "…", "-", "?"}
 
 
 def is_small(lines):
-    """Only its own line above the first section counts. An indented line is code."""
     for raw in lines:
         if raw.startswith("## "):
             return False
