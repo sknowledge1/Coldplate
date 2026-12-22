@@ -15,7 +15,7 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use super::props::{
     button_row, colour_row, heading_row, note_row, number_row, picker_row, scale_row, slider_row,
-    switch_row, text_row, value_row,
+    splice_props, switch_row, text_row, value_row,
 };
 use super::{Awaiting, Controller, sync, sync_props};
 use crate::pages::palette::Colour;
@@ -268,8 +268,16 @@ fn sound_parts(
     }
 }
 
-pub(super) fn effect_rows(record: &LedRecord, effect: Effect, rows: &mut Vec<PropRow>) {
-    let random = random_replaces_colours(effect) && record.flag(0x08);
+pub(super) fn colours_are_random(record: &LedRecord, effect: Effect) -> bool {
+    random_replaces_colours(effect) && record.flag(0x08)
+}
+
+pub(super) fn effect_rows(
+    record: &LedRecord,
+    effect: Effect,
+    random: bool,
+    rows: &mut Vec<PropRow>,
+) {
     for control in controls(effect) {
         match control {
             Fixed(1 | 2, _) | Colours if random => {}
@@ -794,7 +802,8 @@ impl Controller {
             sync_props(&self.rgbpx.settings, rows);
             return;
         };
-        effect_rows(&record, effect, &mut rows);
+        let random = colours_are_random(&record, effect);
+        effect_rows(&record, effect, random, &mut rows);
         if effect.follows_screen() {
             self.screen_rows(controller, &mut rows);
         }
@@ -803,7 +812,7 @@ impl Controller {
         } else if !effect.follows_screen() {
             self.source_rows(&record, effect, &mut rows);
         }
-        sync_props(&self.rgbpx.settings, rows);
+        splice_props(&self.rgbpx.settings, rows);
     }
 
     fn screen_area(&self, controller: LedController) -> ScreenArea {

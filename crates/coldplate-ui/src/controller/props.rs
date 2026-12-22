@@ -243,3 +243,28 @@ pub fn sync_props(model: &VecModel<PropRow>, rows: Vec<PropRow>) {
         }
     }
 }
+
+pub fn splice_props(model: &VecModel<PropRow>, rows: Vec<PropRow>) {
+    let alike = |place: usize, row: &PropRow| {
+        model
+            .row_data(place)
+            .is_some_and(|old| old.key == row.key && old.kind == row.kind)
+    };
+    let (old, new) = (model.row_count(), rows.len());
+    if old != new {
+        let most = old.min(new);
+        let head = (0..most)
+            .take_while(|&place| alike(place, &rows[place]))
+            .count();
+        let tail = (1..=most - head)
+            .take_while(|&back| alike(old - back, &rows[new - back]))
+            .count();
+        for place in (head..old - tail).rev() {
+            model.remove(place);
+        }
+        for (place, row) in rows.iter().enumerate().take(new - tail).skip(head) {
+            model.insert(place, row.clone());
+        }
+    }
+    sync_props(model, rows);
+}

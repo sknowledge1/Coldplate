@@ -277,11 +277,17 @@ export component PropLine inherits Rectangle {
 
     property <length> at: root.label-width + 4px;
     property <int> icons-across: Math.max(1, Math.floor((root.width - root.at) / 30px));
-    property <int> swatch-cursor: -1;
-    property <bool> colour-open: setting.kind == 4 && (root.open-colour == setting.key) != setting.on;
+    property <int> swatch-cursor;
+    property <int> colour-edits;
+    property <string> colour-key: setting.on ? "-" + setting.key : setting.key;
+    property <bool> colour-open: setting.kind == 4 && (root.open-colour == root.colour-key) != setting.on;
     property <bool> colour-wide: root.width - root.at >= 516px;
     property <bool> labelled: setting.kind != 0 && setting.kind != 6 && setting.kind != 7;
     height: setting.kind == 7 ? note.preferred-height + 6px : setting.kind == 10 ? 92px : root.colour-open ? (root.colour-wide ? 226px : 226px + 8 * 19px) : setting.kind == 11 && root.open-colour == setting.key ? 30px + Math.ceil(setting.choices.length / root.icons-across) * 30px : Math.max(26px, label-text.height + 2px);
+
+    function toggle-colour() {
+        root.open-colour = root.open-colour == root.colour-key ? "" : root.colour-key;
+    }
 
     if setting.kind == 0 && setting.on: Rectangle {
         x: 0px;
@@ -376,7 +382,7 @@ export component PropLine inherits Rectangle {
             accessible-expanded: root.colour-open;
             accessible-enabled: root.enabled;
             accessible-action-default => {
-                root.open-colour = root.open-colour == setting.key ? "" : setting.key;
+                root.toggle-colour();
             }
             Rectangle {
                 x: 1px;
@@ -389,7 +395,7 @@ export component PropLine inherits Rectangle {
             swatch-touch := TouchArea {
                 enabled: root.enabled;
                 clicked => {
-                    root.open-colour = root.open-colour == setting.key ? "" : setting.key;
+                    root.toggle-colour();
                 }
             }
 
@@ -398,13 +404,13 @@ export component PropLine inherits Rectangle {
                 ring-radius: 0px;
                 activate => {
                     root.swatch-cursor = 0;
-                    root.open-colour = root.open-colour == setting.key ? "" : setting.key;
+                    root.toggle-colour();
                 }
             }
         }
 
         prop-colour := TextField {
-            scope: root.scope;
+            scope: root.scope * 1000 + root.colour-edits;
             x: 34px;
             y: 0px;
             width: 90px;
@@ -424,7 +430,8 @@ export component PropLine inherits Rectangle {
             colour: setting.colour;
             enabled: root.enabled;
             wide: root.colour-wide;
-            scope: root.scope;
+            scope: root.scope * 1000 + root.colour-edits;
+            edits <=> root.colour-edits;
             cursor <=> root.swatch-cursor;
             take-focus: swatch-keys.has-focus;
             edited(text) => {
@@ -432,13 +439,15 @@ export component PropLine inherits Rectangle {
             }
             chosen(index, by-key) => {
                 root.set(setting.key, Pages.palette[index].text);
-                root.open-colour = "";
-                if by-key {
-                    swatch-keys.show-focus();
+                if !setting.on {
+                    root.toggle-colour();
+                    if by-key {
+                        swatch-keys.show-focus();
+                    }
                 }
             }
             escape => {
-                root.open-colour = "";
+                root.toggle-colour();
                 swatch-keys.show-focus();
             }
         }

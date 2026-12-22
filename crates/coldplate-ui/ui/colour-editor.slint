@@ -99,6 +99,7 @@ export component ColourEditor inherits Rectangle {
     in property <bool> enabled;
     in property <bool> wide;
     in property <int> scope;
+    in-out property <int> edits;
     in-out property <int> cursor;
     in property <bool> take-focus;
     out property <length> needed: root.wide ? 196px : 196px + 8 * 19px;
@@ -110,6 +111,8 @@ export component ColourEditor inherits Rectangle {
     property <float> saturation;
     property <float> value;
     property <float> opaque: root.colour.to-hsv().alpha > 0 ? root.colour.to-hsv().alpha : 1;
+    property <color> kept: hsv(root.hue, root.saturation, root.value, root.opaque);
+    property <string> waiting;
 
     function take(colour: color) {
         let parts = colour.to-hsv();
@@ -122,15 +125,30 @@ export component ColourEditor inherits Rectangle {
         }
     }
     function follow(colour: color) {
-        let kept = hsv(root.hue, root.saturation, root.value);
-        if Math.abs(colour.red - kept.red) > 3 || Math.abs(colour.green - kept.green) > 3 || Math.abs(colour.blue - kept.blue) > 3 {
+        if Math.abs(colour.red - root.kept.red) > 3 || Math.abs(colour.green - root.kept.green) > 3 || Math.abs(colour.blue - root.kept.blue) > 3 {
             root.take(colour);
         }
     }
     function send(colour: color) {
-        if colour != root.colour {
+        root.edits = Math.mod(root.edits + 1, 1000);
+        if pace.running {
+            root.waiting = Numbers.hex(colour);
+        } else if colour != root.colour {
+            pace.running = true;
             root.edited(Numbers.hex(colour));
         }
+    }
+    function send-waiting() {
+        let text = root.waiting;
+        root.waiting = "";
+        if text != "" {
+            root.edited(text);
+        }
+    }
+    function choose(index: int, by-key: bool) {
+        root.waiting = "";
+        root.edits = Math.mod(root.edits + 1, 1000);
+        root.chosen(index, by-key);
     }
     function mix(red: float, green: float, blue: float) {
         let mixed = rgba(Math.round(red * 255), Math.round(green * 255), Math.round(blue * 255), root.opaque);
@@ -139,14 +157,28 @@ export component ColourEditor inherits Rectangle {
     }
     function brighten(value: float) {
         root.value = value;
-        root.send(hsv(root.hue, root.saturation, root.value, root.opaque));
+        root.send(root.kept);
     }
 
     init => {
         root.take(root.colour);
     }
     changed colour => {
-        root.follow(root.colour);
+        if root.waiting == "" {
+            root.follow(root.colour);
+        }
+    }
+
+    pace := Timer {
+        interval: 200ms;
+        running: false;
+        triggered => {
+            if root.waiting == "" {
+                self.running = false;
+            } else {
+                root.send-waiting();
+            }
+        }
     }
 
     Share {
@@ -155,7 +187,7 @@ export component ColourEditor inherits Rectangle {
         share: root.colour.red / 255;
         enabled: root.enabled;
         scope: root.scope;
-        edited(share) => { root.mix(share, root.colour.green / 255, root.colour.blue / 255); }
+        edited(share) => { root.mix(share, root.kept.green / 255, root.kept.blue / 255); }
     }
     Share {
         y: 46px;
@@ -163,7 +195,7 @@ export component ColourEditor inherits Rectangle {
         share: root.colour.green / 255;
         enabled: root.enabled;
         scope: root.scope;
-        edited(share) => { root.mix(root.colour.red / 255, share, root.colour.blue / 255); }
+        edited(share) => { root.mix(root.kept.red / 255, share, root.kept.blue / 255); }
     }
     Share {
         y: 78px;
@@ -171,7 +203,7 @@ export component ColourEditor inherits Rectangle {
         share: root.colour.blue / 255;
         enabled: root.enabled;
         scope: root.scope;
-        edited(share) => { root.mix(root.colour.red / 255, root.colour.green / 255, share); }
+        edited(share) => { root.mix(root.kept.red / 255, root.kept.green / 255, share); }
     }
 
     wheel := Rectangle {
@@ -182,8 +214,11 @@ export component ColourEditor inherits Rectangle {
         opacity: root.enabled ? 1 : 0.45;
         accessible-role: image;
         accessible-label: @tr("Colour Wheel");
+        property <Point> pressed-at;
 
-        function pick(x: length, y: length) {
+        function pick() {
+            let x = wheel-touch.mouse-x + self.absolute-position.x - self.pressed-at.x;
+            let y = wheel-touch.mouse-y + self.absolute-position.y - self.pressed-at.y;
             let across = (x - self.width / 2) / (self.width / 2);
             let down = (y - self.height / 2) / (self.height / 2);
             root.hue = Math.mod(720 - Math.atan2(across, -down) / 1deg, 360);
@@ -212,12 +247,15 @@ export component ColourEditor inherits Rectangle {
             enabled: root.enabled;
             pointer-event(event) => {
                 if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
-                    wheel.pick(self.mouse-x, self.mouse-y);
+                    wheel.pressed-at = wheel.absolute-position;
+                    wheel.pick();
+                } else if event.kind == PointerEventKind.up {
+                    root.send-waiting();
                 }
             }
             moved => {
                 if self.pressed {
-                    wheel.pick(self.mouse-x, self.mouse-y);
+                    wheel.pick();
                 }
             }
         }
@@ -264,12 +302,12 @@ export component ColourEditor inherits Rectangle {
             accessible-label: entry.text;
             accessible-enabled: root.enabled;
             accessible-action-default => {
-                root.chosen(index, false);
+                root.choose(index, false);
             }
             pick := TouchArea {
                 enabled: root.enabled;
                 clicked => {
-                    root.chosen(index, false);
+                    root.choose(index, false);
                 }
             }
         }
@@ -284,7 +322,7 @@ export component ColourEditor inherits Rectangle {
                 }
             }
             chosen(index) => {
-                root.chosen(index, true);
+                root.choose(index, true);
             }
             escape => {
                 root.escape();

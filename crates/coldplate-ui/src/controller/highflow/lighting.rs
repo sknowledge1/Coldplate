@@ -16,8 +16,8 @@ use super::super::props::{
     button_row, heading_row, note_row, number_row, picker_row, refusing, sync_props,
 };
 use super::super::rgbpx::{
-    effect_changes, effect_description, effect_edits, effect_name, effect_rows, follow_rows,
-    row_value,
+    colours_are_random, effect_changes, effect_description, effect_edits, effect_name, effect_rows,
+    follow_rows, row_value,
 };
 use crate::{FlowSetup, PropRow, QuadroLight};
 
@@ -54,6 +54,18 @@ fn source(names: Option<&Names>, raw: i32) -> String {
 }
 
 fn controls(led: LedController, record: &LedRecord, names: Option<&Names>) -> Vec<PropRow> {
+    let random = record
+        .known_effect()
+        .is_some_and(|effect| colours_are_random(record, effect));
+    stored(led, record, names, random)
+}
+
+fn stored(
+    led: LedController,
+    record: &LedRecord,
+    names: Option<&Names>,
+    random: bool,
+) -> Vec<PropRow> {
     let unused = tr("Unused");
     let labels: Vec<_> = effects()
         .map(|effect| match effect {
@@ -82,7 +94,7 @@ fn controls(led: LedController, record: &LedRecord, names: Option<&Names>) -> Ve
             (1.0, f64::from(strip_leds(led))),
         )));
     }
-    effect_rows(record, effect, &mut rows);
+    effect_rows(record, effect, random, &mut rows);
     rows.push(heading_row(&tr("Data Source")));
     let labels: Vec<_> = LED_SOURCES
         .iter()
@@ -177,8 +189,8 @@ pub(super) fn summary(before: &Settings, after: &Settings, names: Option<&Names>
         if a == b {
             continue;
         }
-        let old = controls(led, &a, None);
-        let new = controls(led, &b, None);
+        let old = stored(led, &a, None, false);
+        let new = stored(led, &b, None, false);
         let mut details = effect_changes(&old, &new, |key| {
             a.effect == b.effect || matches!(key, "effect" | "first" | "count" | "source")
         });
