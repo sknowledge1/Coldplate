@@ -89,7 +89,7 @@ decompiling or disassembling their software.
 
 - Recordings, dumps or screenshots of your device. Describe what you
   measured, and keep the raw files yourself.
-- Real serial numbers. Tests use made-up ones.
+- Real serial numbers or personal details. Tests use made-up ones.
 
 ## Testing on a real device
 
@@ -115,23 +115,10 @@ python3 -B tools/verify/fuzz.py pr
 
 See [local verification](tools/verify/README.md) for fresh checks,
 fuzz budgets, demo snapshots and paired simulations.
-For packages, releases or uncertain coverage, run the full suite.
-Run the release fuzz tier before publishing a release.
-Use `--list` to preview either selection. The translation template alone needs the text check.
-A changed catalogue still brings the crates that use it.
-
-With `internal_use/locks/` in the main checkout, `tools/dev cargo` shares
-slots by free RAM and idle CPUs. Use no outer lock. See `tools/dev --help`
-for limits, timing and smaller builds.
-
-After a trusted debug build, `tools/dev --save-deps` shares registry
-dependencies by reflink. New worktrees need shared slots and matching
-lockfile, toolchain and debug setting. Set `COLDPLATE_CARGO_SEED=0` to
-skip reuse.
-
-```sh
-tools/check-changed.py --full
-```
+Integrate base changes before final checks. For packages, releases or
+uncertain coverage, run `tools/check-changed.py --full`.
+Use `--list` to preview the selection. `tools/dev --help` explains shared
+build slots and saved dependencies. Use no lock of your own around them.
 
 - **One problem** per pull request. Related features for one device area
   can share a pull request. Keep unrelated cleanup separate.
@@ -154,33 +141,25 @@ tools/check-changed.py --full
   `tools/lint-size.py --write` and explain the exception in the PR.
   Generated device files are exempt.
 - **Trying the window:** `target/release/coldplate --demo` uses a made-up
-  device; `--snapshot file.png --page fans --zoom 150 --design light`
-  saves a page as a picture and exits. Without `--demo` the window uses
-  the real device. An active Flatpak service can leave two services running.
-  Try `--demo --page fans --fan 3 --demo-water ramp` for a repeated rise
-  and fall, or replace `ramp` with `spike`, `missing` or `constant`.
-- **Titles** name the area and what holds now in at most 72 characters.
-  Split a list into separate pull requests.
-- **Follow the [template](.github/pull_request_template.md).** Explain
-  why and what holds after merging. Cover risks, recovery and changed
-  writes. Give repeatable steps, hardware results and gaps. Credit each
-  contributing AI model or tool once. Skip routine CI output.
-- **[Review the interface](docs/interface-review.md).** Describe each changed
-  workflow and any missing comparison. A maintainer can check a reference
-  you cannot access. Everyone follows the same review process.
-- **Screenshots are optional.** Use `--demo` and keep them out of commits.
-- **Update the description** during review and check it against the
-  final diff before merging. Check for missing answers with
+  device. Without `--demo` the window uses the real one, and an active
+  Flatpak service can leave two services running. Add
+  `--page fans --fan 3 --demo-water ramp` for a repeated rise and fall,
+  or replace `ramp` with `spike`, `missing` or `constant`.
+- **Titles** of commits and pull requests name the area, then what holds
+  now: `Service: waits at a start`. Use at most 72 characters.
+- **Follow the [template](.github/pull_request_template.md)** and update
+  the description during review. Credit each contributing AI model or
+  tool once. Check it against the final diff and with
   `python3 tools/lint-pr.py < description.md`.
-- **Flathub:** a person writes its manifest, its pull request and the
-  replies there. Flathub accepts no AI help with them.
+- **[Review the interface](docs/interface-review.md)** when the window
+  changes. A maintainer can check a reference you cannot access.
+  Everyone follows the same review process.
+- **Screenshots are optional.** Use `--demo` and keep them out of commits.
 - **Docs** need short sentences, accurate facts and working local links.
+  State each thing once. When something changes, rewrite its text.
   Word budgets are advisory. Check facts against the implementation.
-- **The changelog:** leave `CHANGELOG.md` alone. It is written at release
-  time ([docs/08_releasing.md](docs/08_releasing.md)). Its form is
-  [Common Changelog](https://common-changelog.org): one short imperative
-  line per change, with its pull request or commit.
-  `python3 tools/lint-changelog.py` checks it.
+- **Leave `CHANGELOG.md` alone.** It is written at
+  [release time](docs/08_releasing.md).
 
 ## What blocks a merge
 
@@ -189,7 +168,7 @@ Ship working features. What a person would not do is not taken care of.
 - **Test what people do:** ordinary tasks, in an order someone would
   use. A restart, sleep or an unplugged cable counts. Leave out
   split-second timing, several rare faults together and anything only a
-  script could cause.
+  script could cause. Fuzz targets may also check that parsers never panic.
 - **A finding blocks** only if a person would meet it in ordinary use.
   It must also be worse than `main`, or able to stop cooling or lose
   settings. Run the same steps on `main` to compare.
@@ -197,8 +176,8 @@ Ship working features. What a person would not do is not taken care of.
 - **A fault people meet** that `main` already has does not block. Report
   it separately.
 - **One review** lists every blocker. One recheck covers those fixes.
-  For new findings, follow the [review instructions](AGENTS.md#code)
-  to judge whether a user is likely to encounter them. Fix only what is likely.
+  Of any new findings, fix only what a user is
+  [likely to encounter](AGENTS.md#code).
 - **Security** reports follow [SECURITY.md](SECURITY.md).
 
 ## How checks reach GitHub
@@ -206,20 +185,17 @@ Ship working features. What a person would not do is not taken care of.
 Verification runs locally. A maintainer checks the proposed merge
 against the current base and records an independent review. The local
 publisher sends the **Check** result to GitHub for that revision.
-A missing result holds the merge. A change to the base or head
-requires a fresh comparison.
+A missing result holds the merge. Review and verification cover the same
+revision. A change to the base or head requires a fresh comparison.
 
-The local checks include the affected steps above. Rust changes also
-need a workspace build with the minimum version in `Cargo.toml` and
-the dependency policy check. Test the bench commands separately.
-Check package metadata and shell scripts when their inputs change.
-Review dependencies locally each week. Once a month, Dependabot opens
-one pull request for the crates and one for the GitHub actions. Each
-needs the same local checks as any other change.
+Rust changes also need a workspace build with the minimum version in
+`Cargo.toml` and the dependency policy check. Test the bench commands
+separately. Check package metadata and shell scripts when their inputs
+change. Review dependencies weekly. Dependabot opens one pull request
+for the crates and one for the GitHub actions each month.
 
-GitHub Actions runs three workflows in the background. None runs on a
-pull request or a push, so no merge waits for them. Each can also be
-started by hand from the Actions tab.
+GitHub Actions runs three workflows in the background. No merge waits
+for them. Each can also be started by hand from the Actions tab.
 
 | Workflow | What it does |
 |---|---|
@@ -258,6 +234,7 @@ Against KDE's guidelines on purpose:
   closed.
 - The window has its own Light and Dark choice besides "Follow the system".
 - The typeface stays Noto Sans whatever font the desktop uses.
+- The window need not fit a 1024×600 screen.
 - Hidden title bar: its own buttons ignore Plasma's decoration theme and button
   order.
 
