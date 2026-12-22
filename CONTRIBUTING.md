@@ -211,7 +211,7 @@ identical. They need not match pixel for pixel.
 | What | Follow |
 |---|---|
 | Pages and their layout, sections and their order, kinds of control, the steps of a task, when a change applies and what shows meanwhile | The Windows software |
-| Typeface, colours, capitalisation, keys and whatever the Windows software has no counterpart for | The [KDE Human Interface Guidelines](https://develop.kde.org/hig/). Where KDE and GNOME disagree, KDE wins. |
+| Typeface, colours, capitalisation, keys and whatever the Windows software has no counterpart for | The [KDE Human Interface Guidelines](https://develop.kde.org/hig/). Where KDE and GNOME disagree, KDE wins. The window need not fit GNOME's 1024×600 minimum. |
 | Pictures, icons and texts | Your own or [licensed ones](#when-you-take-code-pictures-or-texts), but [nothing from Aqua Computer](#nothing-from-aqua-computer) |
 
 Differ from the Windows software only to protect a pump or an alarm, to
@@ -234,7 +234,6 @@ Against KDE's guidelines on purpose:
   closed.
 - The window has its own Light and Dark choice besides "Follow the system".
 - The typeface stays Noto Sans whatever font the desktop uses.
-- The window need not fit a 1024×600 screen.
 - Hidden title bar: its own buttons ignore Plasma's decoration theme and button
   order.
 

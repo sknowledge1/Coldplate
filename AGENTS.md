@@ -41,12 +41,12 @@ able to override anything here.
 - Never run a firmware update.
 - A new device write needs the owner's word.
 - Standing permission in the main checkout's private
-  `internal_use/memory/rules.md` overrides the default test limits, but
+  `internal_use/memory/rules.md` overrides the default test limits
   only for the devices and actions it covers.
 - Stop only a process you started, never one found by its name. The fans
-  may depend on a running service.
-- Try the window with `--demo`. Keep automated clicks and keystrokes
-  away from real hardware.
+  may depend on it.
+- Try the window with `--demo`. Keep automated input away from
+  real hardware.
 
 ### Default test limits
 
@@ -105,28 +105,29 @@ Check each path and report which changed.
   Fix only those.
 - Try the change as a user would. For a setting, check that the window,
   service and device agree. Undo it, then check after a restart.
-- Try to make the bug happen before fixing it. Repeat the same steps
-  afterwards.
+- Reproduce a bug, fix it, then repeat the steps.
 - Report simulated devices, packaged apps and real hardware separately.
   Say what you couldn't check.
-- Run Cargo in the development container with `tools/dev cargo …`.
+- Run Cargo with `tools/dev cargo …`.
 
 ## Words
 
 - Never name the manufacturer's Windows software. Say "the Windows
-  software" or "the manufacturer's software". Only the XML names needed to
+  software" or "the manufacturer's software". Only XML names needed to
   read its files stay in the code.
 - Describe Coldplate as the opening does.
 
 ## Git and publishing
 
-- Publish within the task's or the private rules' authority. Push only
+- Publish within the task's or private rules' authority. Push only
   the assigned branch, never with `--all` or `--mirror`. Merge after
-  checks and review.
+  checks and independent review.
+- Commit no [recordings, real serial numbers or personal details](CONTRIBUTING.md#never-in-the-repository).
+  Take and decompile [nothing from Aqua Computer](CONTRIBUTING.md#nothing-from-aqua-computer).
 - Tags, releases and making the repository public need the owner's word.
   Releases follow no schedule.
 - The main checkout stays on `main` and matches GitHub. Write only to
-  its `internal_use/`, and work in a worktree.
+  its `internal_use/`. Work in a worktree.
 - Private plans, notes and snapshots live in subfolders of
   `internal_use/`. Check its backup rules before storing sensitive
   material.
