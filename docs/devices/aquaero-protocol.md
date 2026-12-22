@@ -39,6 +39,10 @@ With several units, `coldplatectl aquaero` reads (`status`, `get`,
 Unsolicited input. Coldplate requires structure 1200 and exactly 871 or
 903 bytes. It ignores bytes 871–902.
 
+With a simulated 2104 unit, Windows 11 padded the 903-byte input to
+the size of report `0x0C`. The collector removes only zero padding
+after the advertised status length when `0x0C` is 1038 bytes.
+
 | Firmware | Layout and evidence |
 |---|---|
 | 2007–2099 | 871 bytes per pyquaero, seen #13 |

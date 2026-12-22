@@ -46,9 +46,11 @@ impl Interface {
             | (quadro::USB_PRODUCT_ID, Some(1), 188 | 220)
             | (aquaero::USB_PRODUCT_ID, Some(aquaero::USB_INTERFACE), 871 | 903)
             | (d5next::USB_PRODUCT_ID, _, 118 | 158)
+            | (d5next::USB_PRODUCT_ID, Some(1), 162)
             | (highflow::USB_PRODUCT_ID, _, highflow::STATUS_REPORT_LEN)
             | (farbwerk360::USB_PRODUCT_ID, _, farbwerk360::STATUS_REPORT_LEN)
-            | (leakshield::USB_PRODUCT_ID, _, 820) => Some(size),
+            | (leakshield::USB_PRODUCT_ID, _, 820)
+            | (leakshield::USB_PRODUCT_ID, Some(1), 837) => Some(size),
             _ => None,
         }
     }
@@ -79,7 +81,7 @@ pub fn decode(device: &mut Device, bytes: &[u8]) -> Option<Values> {
     match device.product_id {
         octo::USB_PRODUCT_ID => {
             let s = octo::Status::parse(bytes).ok()?;
-            check(s.firmware, s.firmware == 1021)?;
+            check(s.firmware, versions::OCTO.knows(s.firmware))?;
             v.insert("hardware", vec![Some(s.hardware.into())]);
             v.insert("flow_dl_h", vec![Some(s.flow_decilitres_per_hour.into())]);
             v.insert(
@@ -172,9 +174,7 @@ pub fn decode(device: &mut Device, bytes: &[u8]) -> Option<Values> {
         }
         leakshield::USB_PRODUCT_ID => {
             let s = leakshield::Status::parse(bytes).ok()?;
-            if s.firmware < versions::FIRST_RUNNING {
-                return None;
-            }
+            check(s.firmware, s.firmware >= versions::FIRST_RUNNING)?;
             v.insert(
                 "pressure_decimbar",
                 vec![Some(s.pressure_decimillibar.into())],

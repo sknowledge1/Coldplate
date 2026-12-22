@@ -285,3 +285,78 @@ fn examples() -> Vec<Target> {
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Reports(Vec<u8>, Option<usize>);
+
+    impl Reader for Reports {
+        fn input(&mut self) -> Result<Option<Vec<u8>>, ()> {
+            Ok(Some(self.0.clone()))
+        }
+
+        fn feature(&self, id: u8, len: usize) -> Result<Vec<u8>, ()> {
+            assert_eq!((id, Some(len)), (3, self.1));
+            let mut data = vec![0; len];
+            data[0] = id;
+            data[2] = if len == 809 { 1 } else { 2 };
+            coldplate_proto::checksum::seal_report(&mut data);
+            Ok(data)
+        }
+    }
+
+    fn report(pid: u16, len: usize, fw: u16, settings: Option<usize>) -> Device {
+        let mut device = Device::new(pid);
+        let mut descriptor = BTreeMap::from([("input_01".into(), len)]);
+        if let Some((_, size)) = layout::request(pid) {
+            descriptor.insert("feature_03".into(), size);
+        }
+        device.interfaces.push(Interface {
+            number: Some(1),
+            kind: "vendor",
+            descriptor,
+            ..Default::default()
+        });
+        let mut status = vec![0; len];
+        status[0] = 1;
+        status[13..15].copy_from_slice(&fw.to_be_bytes());
+        device.result = sample(
+            &mut device,
+            Box::new(move || Ok(Box::new(Reports(status, settings)))),
+            Instant::now(),
+            10,
+            true,
+            &AtomicBool::new(false),
+        );
+        device
+    }
+
+    #[test]
+    fn octo_1020_includes_controller_settings() {
+        let device = report(0xf011, 327, 1020, Some(1631));
+        assert_eq!(device.result, "readings_and_settings");
+        assert_eq!(device.settings["modes"].len(), 8);
+    }
+
+    #[test]
+    fn longer_pump_and_pressure_reports_include_readings() {
+        let pump = report(0xf00e, 162, 1019, Some(809));
+        assert_eq!(pump.result, "readings_and_settings");
+        assert_eq!(pump.samples[0].readings["rpm"].len(), 2);
+        let shield = report(0xf014, 837, 1018, None);
+        assert_eq!(shield.result, "readings");
+        assert!(shield.samples[0].readings.contains_key("pressure_decimbar"));
+    }
+
+    #[test]
+    fn unfamiliar_firmware_is_reported_without_requesting_settings() {
+        for (pid, len) in [(0xf011, 327), (0xf00e, 162)] {
+            let device = report(pid, len, 1100, None);
+            assert_eq!(device.result, "unknown_firmware");
+            assert_eq!(device.firmware, Some(1100));
+            assert!(device.samples.is_empty());
+        }
+    }
+}
