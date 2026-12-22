@@ -217,7 +217,7 @@ component Timeline inherits Rectangle {
 component Preview inherits HorizontalLayout {
     in property <int> effect;
     spacing: 2px;
-    for pixel in Octo.effect-preview(root.effect): Rectangle {
+    for pixel in Octo.effect-preview(Octo.led-selected, root.effect): Rectangle {
         height: self.width;
         background: pixel;
         border-radius: 2px;
@@ -233,6 +233,7 @@ export component RgbpxPage inherits Rectangle {
     property <string> open-colour;
     property <int> effect;
     property <string> draft;
+    property <string> name-error;
     function expand(strip: int) {
         root.strip = strip;
         Octo.select-led(-1);
@@ -288,13 +289,26 @@ export component RgbpxPage inherits Rectangle {
                             text: @tr("Name");
                             horizontal-stretch: 0;
                         }
-                        TextField {
+                        name-field := TextField {
                             horizontal-stretch: 1;
                             label: @tr("Name");
                             value: root.draft;
                             max-length: Octo.led-settings[1].maximum;
                             live: true;
-                            edited(value) => { root.draft = value; }
+                            edited(value) => {
+                                root.draft = value;
+                                root.name-error = "";
+                            }
+                        }
+                    }
+                    if root.name-error != "": HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        padding-bottom: 8px;
+                        Label {
+                            text: root.name-error;
+                            color: Theme.not-met;
+                            wrap: word-wrap;
                         }
                     }
                     HorizontalLayout {
@@ -365,11 +379,20 @@ export component RgbpxPage inherits Rectangle {
                         confirm := Button {
                             text: @tr("Apply");
                             clicked => {
+                                if !root.known { return; }
+                                let rename = root.draft != Octo.led-settings[1].text;
+                                if rename {
+                                    root.name-error = Octo.led-name-error(root.controller, root.draft);
+                                    if root.name-error != "" {
+                                        name-field.focus();
+                                        return;
+                                    }
+                                }
                                 picker.close();
-                                if root.known && root.effect != Octo.led-settings[2].choice {
+                                if root.effect != Octo.led-settings[2].choice {
                                     Octo.set-led-setting("effect", root.effect);
                                 }
-                                if root.known && root.draft != Octo.led-settings[1].text {
+                                if rename {
                                     Octo.set-led-setting("name", root.draft);
                                 }
                             }
@@ -469,6 +492,7 @@ export component RgbpxPage inherits Rectangle {
                         clicked => {
                             root.effect = Octo.led-settings[2].choice;
                             root.draft = Octo.led-settings[1].text;
+                            root.name-error = "";
                             picker.show();
                         }
                     }

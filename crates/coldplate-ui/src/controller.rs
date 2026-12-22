@@ -44,7 +44,8 @@ use coldplate_ipc::{
 };
 use coldplate_proto::octo::{
     Coolant, CurvePoint, Effect, Fan, FanMode, FanStatus, FlowSensorChoice, FlowSensorType,
-    MAX_NAME_LEN, NameSlot, Names, Setting, Settings, SoftwareSensor, Status, TemperatureSensor,
+    LedController, LedRecord, MAX_NAME_LEN, NameError, NameSlot, Names, Setting, Settings,
+    SoftwareSensor, Status, TemperatureSensor,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -466,7 +467,25 @@ impl Controller {
                     rgbpx::effect_description(*effect).into()
                 })
         });
-        octo.on_effect_preview(effect_preview);
+        let preview = Rc::downgrade(&controller);
+        octo.on_effect_preview(move |led, index| {
+            let record = LedController::new(led as usize)
+                .and_then(|led| preview.upgrade()?.try_borrow().ok()?.rgbpx_record(led));
+            record.map_or_else(ModelRc::default, |record| effect_preview(index, &record))
+        });
+        let editor = Rc::downgrade(&controller);
+        octo.on_led_name_error(move |led, name| {
+            let names = editor
+                .upgrade()
+                .and_then(|c| c.try_borrow().ok()?.names.clone());
+            let (Some(mut names), Some(led)) = (names, LedController::new(led as usize)) else {
+                return tr("No OCTO is connected.").into();
+            };
+            match names.set(NameSlot::LedController(led), name.trim()) {
+                Ok(()) => SharedString::default(),
+                Err(error) => name_error(error).into(),
+            }
+        });
         let c = &controller;
         connect!(c, octo, on_set, |this, name, value| this
             .set_by_name(&name, value));
@@ -2167,13 +2186,7 @@ impl Controller {
             return;
         }
         if let Err(error) = names.set(slot, name) {
-            // i18n: {0} is what is wrong with the name, {n} a number of characters
-            self.problem(&trn(
-                "{0}. A name on the device holds up to {n} plain character without accents.",
-                "{0}. A name on the device holds up to {n} plain characters without accents.",
-                MAX_NAME_LEN,
-                &[&error],
-            ));
+            self.problem(&name_error(error));
             return;
         }
         self.names_in_flight += 1;
@@ -3206,12 +3219,28 @@ fn device_problem_text(reason: &str, kind: ProblemKind) -> String {
     }
 }
 
-fn effect_preview(index: i32) -> ModelRc<slint::Color> {
+fn name_error(error: NameError) -> String {
+    // i18n: {0} is what is wrong with the name, {n} a number of characters
+    trn(
+        "{0}. A name on the device holds up to {n} plain character without accents.",
+        "{0}. A name on the device holds up to {n} plain characters without accents.",
+        MAX_NAME_LEN,
+        &[&error],
+    )
+}
+
+fn effect_preview(index: i32, record: &LedRecord) -> ModelRc<slint::Color> {
     use coldplate_proto::octo::{HUE_STEPS, Hsv};
     let Some(&effect) = Effect::ALL.get(index as usize) else {
         return ModelRc::default();
     };
-    let palette = effect.defaults(0, 0, 24).colours;
+    let palette = if record.known_effect() == Some(effect) {
+        record.colours
+    } else {
+        effect
+            .defaults(record.strip, record.first_led, record.led_count)
+            .colours
+    };
     let pixels = std::array::from_fn::<_, 24, _>(|i| {
         let hsv = match effect {
             Effect::RotatingRainbow | Effect::SwipingRainbow => Hsv {
