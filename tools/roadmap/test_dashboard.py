@@ -99,6 +99,20 @@ class Dashboard(unittest.TestCase):
         (self.folder / "STOP").touch()
         self.assertIn("Campaign stopped", self.render())
 
+    def test_a_live_worker_shows_as_working_between_cycles(self):
+        for n in (1, 2):
+            self.state["jobs"][f"task-{n}"] = dict(phase="working", owner=f"worker-{n}", activity=f"Step {n}")
+        until = int(self.now.timestamp()) + 300
+        self.state["workers"] = {"worker-1": dict(token="private-token", until=until)}
+        for lease in (None, dict(token="lost", until=until - 400)):
+            self.state["lease"] = lease
+            page = self.render()
+            self.assertIn("Step 1", page)
+            self.assertNotIn("Step 2", page)
+            self.assertIn(f'data-until="{until}"', page)
+            self.assertIn("Saved for later", page)
+            self.assertNotIn("private-token", page)
+
     def test_overnight_handoff_and_automatic_refresh(self):
         self.save("campaign/handoff.json", dict(status="waiting", title="Next owner request", benefit="Safer saves",
                                                 after="PR #10"))

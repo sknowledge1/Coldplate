@@ -122,6 +122,12 @@ class Nightly(unittest.TestCase):
             self.trial("pass")
         self.assertFalse(request.exists())
 
+    def test_a_live_worker_queues_the_run_until_it_expires(self):
+        job = dict(phase="working", owner="worker-a")
+        for until, status in ((time.time() + 500, "queued"), (time.time() - 1, "passed")):
+            self.control(jobs={"task": job}, workers={"worker-a": dict(token="t", until=until)})
+            self.assertEqual(self.trial("pass")["status"], status)
+
     def test_queue_honours_stop_and_redirect(self):
         self.control(lease={"until": time.time() + 500})
         self.trial("pass")
