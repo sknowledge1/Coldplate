@@ -311,6 +311,10 @@ export component ProfileEditor inherits Rectangle {
                     }
                 }
 
+                Notice {
+                    text: @tr("In Automation → Global Profiles, select a global profile. Add the “Load device profile” action for this OCTO and the profile number you want.");
+                }
+
                 if !root.profile-modified: SelectableText {
                     // i18n: below the buttons that choose one of the device's four profiles
                     text: @tr("Changes to the device's settings are also stored in the active profile.");
@@ -320,6 +324,7 @@ export component ProfileEditor inherits Rectangle {
                 }
 
                 if root.profile-modified: Notice {
+                    warning: true;
                     // i18n: {} is the number of a profile, 1 to 4
                     text: @tr("The device's settings differ from what is stored as profile {}, so changes are not stored in it. Switching to another profile discards the difference unless it is saved into a profile first.", root.active-profile);
                 }

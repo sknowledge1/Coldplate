@@ -6924,6 +6924,10 @@ msgstr ""
 msgid "In"
 msgstr ""
 
+#: crates/coldplate-ui/ui/workflow-profiles.slint
+msgid "In Automation → Global Profiles, select a global profile. Add the “Load device profile” action for this OCTO and the profile number you want."
+msgstr ""
+
 #. {0} is the name the user gave the input value
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "In blocks, on overview pages and in logs this is the value \"{0}\" under Input Values."
