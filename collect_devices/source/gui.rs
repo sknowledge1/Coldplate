@@ -111,8 +111,12 @@ impl Session {
         let mut output = Report::new(self.report.example);
         output.elapsed_ms = self.report.elapsed_ms;
         output.event_ms = self.report.event_ms;
+        output.wanted.clone_from(&self.report.wanted);
         output.backup.clone_from(&self.report.backup);
         let mut summary = Vec::new();
+        if let Some(page) = &output.wanted {
+            summary.push(trf("Page you ask for: {0}", &[page]));
+        }
         for (i, d) in self.report.devices.iter().enumerate() {
             if !self.include[i] {
                 continue;
@@ -242,6 +246,8 @@ pub fn window(
     sensors.extend(FlowSensorType::ALL.map(|s| SharedString::from(s.name())));
     ui.set_sensors(sensors.as_slice().into());
     let mut report = Report::new(options.demo);
+    ui.set_wanted(options.wanted.as_deref().unwrap_or_default().into());
+    report.wanted = options.wanted;
     if let Some(path) = options.backup {
         report.backup = backup::read(&path).ok();
         if report.backup.is_none() {

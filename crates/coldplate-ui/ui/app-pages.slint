@@ -1276,6 +1276,34 @@ component OutputRow inherits HorizontalLayout {
     }
 }
 
+export component MissingPage inherits Rectangle {
+    property <OtherDevice> device: App.other-devices[App.other-selected];
+    clip: true;
+
+    PageScroll {
+        Panel {
+            title: root.device.missing[App.other-missing].name;
+            Label {
+                // i18n: {} is a device; this stands on a page only the Windows software has
+                text: @tr("The Windows software has this page for the {}. Coldplate does not have it yet.", root.device.name);
+            }
+
+            Label {
+                color: Theme.text-dim;
+                text: @tr("Asking opens a read-only report of your devices and names this page in it. You check the report, then post it yourself as a public comment on GitHub. Nothing is changed or sent automatically.");
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: @tr("Ask for This Page");
+                    clicked => { App.ask-for-page(); }
+                }
+            }
+        }
+    }
+}
+
 export component OtherDevicePage inherits Rectangle {
     property <OtherDevice> device: App.other-devices[App.other-selected];
     property <bool> scaled: root.device.quadro && App.other-fans.length > 0 && App.other-fans[0].speed-scale.key != "";

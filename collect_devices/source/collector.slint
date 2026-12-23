@@ -44,6 +44,7 @@ export component Collector inherits Window {
     preferred-width: 670px;
     preferred-height: 630px;
     in property <bool> demo;
+    in property <string> wanted;
     in-out property <int> step;
     in property <bool> busy;
     in property <float> progress;
@@ -125,6 +126,10 @@ export component Collector inherits Window {
         if !root.busy && root.step == 0: ScrollView {
             VerticalLayout {
                 spacing: 14px;
+                if root.wanted != "": Label {
+                    text: @tr("Page you ask for: {}", root.wanted);
+                    strong: true;
+                }
                 Card {
                     Label { text: @tr("We’ll read your connected Aqua Computer devices for about {} seconds.", root.longer ? 120 : root.seconds); }
                     Label { text: @tr("The report includes models, firmware, sensor readings and selected settings. You choose which devices to include."); muted: true; }
