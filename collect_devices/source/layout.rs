@@ -1,9 +1,11 @@
+#[cfg(not(windows))]
 use coldplate_proto::hid_descriptor::{ReportKind, applications, report_len};
 use coldplate_proto::{aquaero, d5next, farbwerk360, highflow, leakshield, octo, quadro, versions};
 
 use crate::{Device, Interface, Values};
 
 impl Interface {
+    #[cfg(not(windows))]
     pub fn describe(number: Option<u8>, descriptor: &[u8]) -> Self {
         let (apps, incomplete) = applications(descriptor);
         let kind = if incomplete.is_some() || apps.is_empty() {

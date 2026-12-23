@@ -30,6 +30,9 @@ mod platform;
 #[cfg(windows)]
 #[path = "Windows/windows.rs"]
 mod platform;
+#[cfg(any(windows, test))]
+#[path = "Windows/rebuild.rs"]
+mod rebuild;
 #[expect(
     dead_code,
     reason = "the tests fill in reactions and pages; a copy has neither"

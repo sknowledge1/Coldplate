@@ -7,7 +7,7 @@ with its own copyright lines above it. This file is written by
 
 ## Crates by licence
 
-- MIT License (MIT): 338
+- MIT License (MIT): 337
 - Unicode License v3 (Unicode-3.0): 26
 - Apache License 2.0 (Apache-2.0): 11
 - GNU General Public License v3.0 only (GPL-3.0-only): 10
@@ -898,8 +898,6 @@ Used by, under each copyright line:
   - unicode-xid 0.2.6, https://github.com/unicode-rs/unicode-xid
 - Copyright (c) 2013-2014 The Rust Project Developers.; Copyright (c) 2015-2020 The rust-hex Developers
   - hex 0.4.3, https://github.com/KokaKiwi/rust-hex
-- Copyright 2017 The hidapi-rs Developers
-  - hidapi 2.6.7, https://github.com/ruabmbua/hidapi-rs
 - Copyright (c) 2018 Reizner Evgeniy
   - htmlparser 0.2.1, https://github.com/jdrouet/htmlparser.git
   - simplecss 0.2.2, https://github.com/linebender/simplecss
