@@ -3,10 +3,11 @@ use coldplate_ipc::values::{self, Source};
 use coldplate_ipc::{Event, FanOverride, InputControl, InputValue, Unit};
 use coldplate_proto::octo::{
     FIRST_STRIP_CHANNEL, Fan, NameSlot, Names, OVERRIDE_CHANNELS, Override, STRIP_COUNT, Settings,
+    Status,
 };
 use coldplate_proto::versions::OCTO_OVERRIDE_FROM;
 
-use super::{Config, Outcome, Session};
+use super::{Config, Outcome, Port, Session};
 
 impl Session {
     pub(super) fn check_poweradjust(
@@ -99,6 +100,66 @@ impl Session {
             };
         }
         overrides
+    }
+
+    pub(super) fn let_go_at_stop(&mut self, port: &mut dyn Port) {
+        self.let_go_of_sound(port);
+        self.let_go_of_overrides(port);
+    }
+
+    fn let_go_of_overrides(&mut self, port: &mut dyn Port) {
+        let known = self
+            .device
+            .as_ref()
+            .is_some_and(|device| device.info.firmware >= OCTO_OVERRIDE_FROM);
+        let shown = self.reading.0.as_ref().map(Status::overrides);
+        let Some(held) = self.overrides_unseen.or(shown) else {
+            return;
+        };
+        if !known || self.listening.firmware.pending() {
+            return;
+        }
+        let mut released = held;
+        for (fan, link) in released[..FIRST_STRIP_CHANNEL]
+            .iter_mut()
+            .zip(&self.config.play.overrides)
+            .filter(|(_, link)| link.linked)
+        {
+            if !link.output_source.is_empty() {
+                fan.output_offset = fan.output_offset.max(Override::NONE.output_offset);
+            }
+            if !link.scale_source.is_empty() {
+                fan.output_scale = fan.output_scale.max(Override::NONE.output_scale);
+            }
+        }
+        if released == held {
+            return;
+        }
+        let outputs: Vec<String> = (1..)
+            .zip(released.iter().zip(&held))
+            .filter(|(_, (released, held))| released != held)
+            .map(|(number, _): (usize, _)| number.to_string())
+            .collect();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "linked parts that lowered a fan go back to neutral at a stop, because nothing updates them any more"
+        )]
+        let sent = port.send_overrides(&released);
+        match sent {
+            // i18n: a line of the event log; {0} lists output numbers such as "2, 5"
+            Ok(()) => self.events.note(&trf(
+                "Sent a release of linked overrides that lowered outputs: {0}",
+                &[&outputs.join(", ")],
+            )),
+            Err(error) => self.events.note_as(
+                coldplate_ipc::Category::Warning.name(),
+                // i18n: a line of the event log; {0} lists output numbers such as "2, 5", {1} says what went wrong
+                &trf(
+                    "Linked overrides may still lower outputs {0}. Releasing them failed: {1}",
+                    &[&outputs.join(", "), &error],
+                ),
+            ),
+        }
     }
 
     pub(super) fn overrides_event(&self) -> Event {

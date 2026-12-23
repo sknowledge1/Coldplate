@@ -548,7 +548,9 @@ takes differences in K or °C, or °F × 5/9 (9 °F gives 5 K).
 Scale uses a fraction for percentages (20.8% gives 0.208), otherwise
 the number itself. Coldplate clamps linked values and substitutes neutral
 immediately for missing parts. Generated inputs restart at startup values.
-Stopping the service leaves overrides in force until replaced.
+A normal stop sends one packet that raises linked output offsets below 0
+to 0 and linked scales below 1 to 1 on fan channels. It is not confirmed.
+Everything else, and all overrides after a crash, stay until replaced.
 All restarts showed neutral values, but power loss during an active
 override remains untested.
 

@@ -71,7 +71,8 @@ These examples are untested on fans and pumps.
   and 0 for room. Send the difference through a software sensor in °C.
   A difference of 5 labelled °F becomes −15 °C. With a wired water
   sensor and a negative room offset instead, the last override can
-  persist after the service stops.
+  persist after the service stops. Only linked output offsets and scales
+  that lower a fan are released, and only at a normal stop.
 - **Cold start.** A curve on a wired sensor runs without the service.
   A 0 % point can stop the controller. Keep the pump minimum and
   **Never go below the minimum** in force. Check fallback separately.
