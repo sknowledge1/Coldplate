@@ -864,6 +864,7 @@ msgid "Alarm: {0}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
 #: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/src/pages/model.rs
@@ -1491,6 +1492,7 @@ msgid "Bar graph"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/d5next.rs
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/ui/d5next-lighting.slint
 msgid "Base colour"
 msgstr ""
@@ -1937,6 +1939,7 @@ msgstr ""
 msgid "Cannot save the overview pages: {0}"
 msgstr ""
 
+#: crates/coldplate-engine/src/d5next/profiles.rs
 #: crates/coldplate-engine/src/session/profiles.rs
 #: crates/coldplate-engine/src/session/requests.rs
 #: crates/coldplate-engine/src/session/writes.rs
@@ -2083,6 +2086,10 @@ msgstr ""
 #. a screen reader's name for the button "Change…" beside a chosen value; {} is the setting
 #: crates/coldplate-ui/ui/props.slint
 msgid "Change {}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
+msgid "Changed"
 msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk.slint
@@ -2530,6 +2537,11 @@ msgstr ""
 #. shown when the window starts without a page to open; the navigation is at the left
 #: crates/coldplate-ui/ui/app.slint
 msgid "Choose a page on the left."
+msgstr ""
+
+#. {0} is a number of characters
+#: crates/coldplate-engine/src/d5next/profiles.rs
+msgid "Choose a profile name of at most {0} characters."
 msgstr ""
 
 #: crates/coldplate-ipc/src/leakshield.rs
@@ -4086,10 +4098,16 @@ msgstr ""
 msgid "Current pressure"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-profiles.slint
+msgid "Current settings that are not saved in a profile will be lost."
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 msgid "Curve"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/d5next-pump.slint
@@ -4233,6 +4251,7 @@ msgstr ""
 #. where an override's values come from: typed in here, or taken from a value
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/graph/kind.rs
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/src/controller/play.rs
@@ -4476,6 +4495,7 @@ msgid "Dismiss"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
@@ -4749,6 +4769,7 @@ msgstr ""
 msgid "Edits follow the aquaero with serial number {0}. To edit this one, choose it on its System page."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
@@ -5194,6 +5215,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/devices.rs
 #: crates/coldplate-engine/src/web/devices/pump.rs
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/src/pages/model.rs
@@ -5736,6 +5758,7 @@ msgstr ""
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-proto/src/d5next.rs
 #: crates/coldplate-ui/src/controller/d5next/display.rs
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
 #: crates/coldplate-ui/src/controller/name_copies.rs
@@ -6030,6 +6053,7 @@ msgid "Full power until it turns"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "Full power until it turns (unconfirmed)"
 msgstr ""
@@ -6476,6 +6500,7 @@ msgstr ""
 msgid "Hysteresis, K"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-profiles.slint
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "I checked that this loop is safe at the lowest output above."
 msgstr ""
@@ -7452,6 +7477,7 @@ msgstr ""
 msgid "Light slides along with the sound of the computer."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Lighting"
@@ -8325,6 +8351,7 @@ msgid "Never go below the minimum"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "Never go below the minimum (unconfirmed)"
 msgstr ""
@@ -9067,6 +9094,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/d5next/display.rs
 #: crates/coldplate-ui/src/controller/d5next/page.rs
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/highflow.rs
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
@@ -9095,6 +9123,7 @@ msgstr ""
 #. what is added to the reading of a temperature sensor to correct it
 #. what is added to the value that feeds a software sensor
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
@@ -9119,6 +9148,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/d5next/display.rs
 #: crates/coldplate-ui/src/controller/d5next/page.rs
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/highflow.rs
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
@@ -9264,6 +9294,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/apply.rs
 msgid "Only the names changed."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next-profiles.slint
+msgid "Only the profile number changes."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/apply.rs
@@ -10114,6 +10148,7 @@ msgid "Power output {0}: {1}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/d5next/control.rs
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/d5next-pump.slint
@@ -10338,12 +10373,13 @@ msgid "Profile Settings"
 msgstr ""
 
 #. the name a global profile has until it is given one
-#. the name a new global profile starts with
 #. {0} is the number of a profile, 1 to 4
+#. the name a new global profile starts with
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ipc/src/play.rs
 #: crates/coldplate-ui/src/controller.rs
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Profile {0}"
 msgstr ""
@@ -10390,6 +10426,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
+#: crates/coldplate-ui/ui/d5next-profiles.slint
 msgid "Profiles"
 msgstr ""
 
@@ -10448,6 +10485,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/devices.rs
 #: crates/coldplate-engine/src/web/devices/pump.rs
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
@@ -11699,6 +11737,7 @@ msgid "Save to Device"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 msgid "Saved"
 msgstr ""
 
@@ -11991,6 +12030,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/farbwerk/backup.rs
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
 #: crates/coldplate-ui/src/controller/settings/other_devices.rs
@@ -12114,6 +12154,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
 msgid "Settings"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
+msgid "Settings Coldplate does not know"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
@@ -13006,6 +13050,11 @@ msgstr ""
 msgid "Switch them on in the service settings, or end maintenance mode."
 msgstr ""
 
+#. {} is the name of a profile
+#: crates/coldplate-ui/ui/d5next-profiles.slint
+msgid "Switch to {}"
+msgstr ""
+
 #: crates/coldplate-ui/ui/log-pages.slint
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Switched off"
@@ -13111,6 +13160,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
 #: crates/coldplate-ui/src/controller/d5next/control.rs
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/controller-output.slint
@@ -13369,6 +13419,10 @@ msgstr ""
 msgid "The D5 NEXT already has this offset."
 msgstr ""
 
+#: crates/coldplate-ipc/src/d5next/profile.rs
+msgid "The D5 NEXT already uses this profile."
+msgstr ""
+
 #: crates/coldplate-engine/src/d5next.rs
 msgid "The D5 NEXT changed or disconnected. Read its settings again."
 msgstr ""
@@ -13403,6 +13457,7 @@ msgid "The D5 NEXT fan setting “{0}” is outside the known range."
 msgstr ""
 
 #: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplate-engine/src/d5next/profiles.rs
 msgid "The D5 NEXT has no hidraw device file."
 msgstr ""
 
@@ -14763,6 +14818,10 @@ msgstr ""
 msgid "The pulse rate cannot identify the meter. Connect the high flow 2 temperature lead to a separate temperature input. The high flow LT measures flow only."
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-profiles.slint
+msgid "The pump and the fan can slow down or stop. Check the pump speed and cooling after saving."
+msgstr ""
+
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "The pump can slow down or stop. Check the pump speed and cooling after saving."
 msgstr ""
@@ -15675,6 +15734,11 @@ msgstr ""
 msgid "This D5 NEXT is busy. Wait for it to finish and read it again."
 msgstr ""
 
+#: crates/coldplate-ipc/src/d5next/profile.rs
+#: crates/coldplate-ui/ui/d5next-profiles.slint
+msgid "This D5 NEXT reports no profile, so Coldplate cannot switch it."
+msgstr ""
+
 #. the heading of a notice at the start
 #: crates/coldplate-ui/src/choice.rs
 msgid "This Flatpak May Not Reach the Settings Folder"
@@ -16010,6 +16074,7 @@ msgstr ""
 msgid "This is the power from before the last change."
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-profiles.slint
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "This is untested on real hardware. Check any aquaero on aquabus, and stop other programs that change this pump."
 msgstr ""
@@ -16130,6 +16195,14 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "This profile changes an alarm or could set one off."
+msgstr ""
+
+#: crates/coldplate-ipc/src/d5next/profile.rs
+msgid "This profile could trigger the D5 NEXT coolant alarm. Check its coolant alarm limit and offset."
+msgstr ""
+
+#: crates/coldplate-ipc/src/d5next/profile.rs
+msgid "This profile holds no settings. Save the device settings into it first."
 msgstr ""
 
 #. the heading of a question before a device profile is switched; the reasons follow
@@ -16451,6 +16524,7 @@ msgid "Top left, outside"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -16726,6 +16800,7 @@ msgstr ""
 #. {0} is a power in percent, {1} names the setting that allows it, such as "fallback power"
 #: crates/coldplate-ipc/src/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/d5next.rs
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "Unknown"
@@ -18402,6 +18477,7 @@ msgstr ""
 
 #. when a profile of the device was last saved: not yet
 #: crates/coldplate-ui/src/controller.rs
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 msgid "never"
 msgstr ""
 
@@ -19632,6 +19708,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 msgid "{0} rpm"
 msgstr ""
 
@@ -19913,6 +19990,7 @@ msgstr ""
 #. in the tray's menu: {0} names a control of an input value, {1} is the value now
 #. a value of the computer on its own: {0} is what it measures (a processor, a
 #. drive, "Time"), {1} the value's name
+#. {0} is a page of a device, such as Pump, {1} a setting on that page
 #. a heading: {0} is a kind of control, such as "Slider", {1} the name the user gave the control
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-engine/src/session/actions.rs
@@ -19923,6 +20001,7 @@ msgstr ""
 #: crates/coldplate-ipc/src/values.rs
 #: crates/coldplate-ui/src/controller.rs
 #: crates/coldplate-ui/src/controller/d5next/display.rs
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
@@ -20045,6 +20124,13 @@ msgstr[1] ""
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "{n} value"
 msgid_plural "{n} values"
+msgstr[0] ""
+msgstr[1] ""
+
+#. how many temperatures and powers of a fan curve change
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
+msgid "{n} value changes"
+msgid_plural "{n} values change"
 msgstr[0] ""
 msgstr[1] ""
 

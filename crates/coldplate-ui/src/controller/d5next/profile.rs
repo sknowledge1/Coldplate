@@ -1,0 +1,324 @@
+use coldplate_ipc::Request;
+use coldplate_ipc::d5next::{Lighting, ProfileEdit, ProfileKeep, Snapshot};
+use coldplate_ipc::i18n::{tr, trf, trn};
+use coldplate_proto::d5next::{Channel, FanField, Mode, Settings};
+use coldplate_proto::octo::Hsv;
+use slint::ComponentHandle;
+
+use super::super::{Awaiting, Controller, rgbpx, time_text};
+use super::page::Group;
+use super::{control, output};
+use crate::{App, D5PageChange, D5Setup, DeviceView, ProfileInfo};
+
+fn row(page: &str, change: D5PageChange) -> D5PageChange {
+    D5PageChange {
+        // i18n: {0} is a page of a device, such as Pump, {1} a setting on that page
+        label: trf("{0}: {1}", &[&page, &change.label]).into(),
+        ..change
+    }
+}
+
+fn text(label: String, before: String, after: String) -> D5PageChange {
+    D5PageChange {
+        label: label.into(),
+        before: before.into(),
+        after: after.into(),
+        ..Default::default()
+    }
+}
+
+fn percent(raw: i32) -> String {
+    format!("{}.{:02} %", raw / 100, raw % 100)
+}
+
+fn mode_name(raw: i32) -> String {
+    match raw {
+        0 => tr("Power preset"),
+        1 => tr("Target temperature"),
+        2 => tr("Curve controller"),
+        3 => tr("Flow"),
+        _ => tr("Unknown"),
+    }
+}
+
+fn control_rows(channel: Channel, before: &Settings, after: &Settings) -> Vec<D5PageChange> {
+    let mut rows = Vec::new();
+    let mut points = 0;
+    for field in FanField::all(channel) {
+        let (from, to) = (field.get_on(channel, before), field.get_on(channel, after));
+        if from == to {
+            continue;
+        }
+        let label = match field {
+            FanField::Temperature(_) | FanField::Output(_) => {
+                points += 1;
+                continue;
+            }
+            _ => control::label(field),
+        };
+        let shown = |raw| match field {
+            FanField::Mode => mode_name(raw),
+            _ => percent(raw),
+        };
+        rows.push(D5PageChange {
+            from,
+            to,
+            temperature: field.temperature(),
+            flow: field == FanField::Flow,
+            ..text(label, shown(from), shown(to))
+        });
+    }
+    if points > 0 {
+        rows.push(text(
+            tr("Curve"),
+            tr("Saved"),
+            // i18n: how many temperatures and powers of a fan curve change
+            trn("{n} value changes", "{n} values change", points, &[]),
+        ));
+    }
+    let (was, is) = (output(before, channel).fan, output(after, channel).fan);
+    if was.source != is.source {
+        rows.push(text(
+            tr("Data source"),
+            was.source_name.into(),
+            is.source_name.into(),
+        ));
+    }
+    let shown = |on: bool| if on { tr("On") } else { tr("Off") };
+    for (label, from, to) in [
+        (
+            tr("Never go below the minimum (unconfirmed)"),
+            was.hold_min,
+            is.hold_min,
+        ),
+        (
+            tr("Full power until it turns (unconfirmed)"),
+            was.start_boost,
+            is.start_boost,
+        ),
+    ] {
+        if from != to {
+            rows.push(text(label, shown(from), shown(to)));
+        }
+    }
+    if was.chart_max != is.chart_max {
+        rows.push(text(
+            tr("Top of the speed scale"),
+            trf("{0} rpm", &[&was.chart_max]),
+            trf("{0} rpm", &[&is.chart_max]),
+        ));
+    }
+    rows
+}
+
+fn colour_name(colour: Hsv) -> String {
+    let (red, green, blue) = colour.to_rgb();
+    format!("#{red:02X}{green:02X}{blue:02X}")
+}
+
+fn lighting_rows(before: &Settings, after: &Settings) -> Vec<D5PageChange> {
+    let (was, is) = (Lighting::from(before), Lighting::from(after));
+    let shown = |on: bool| if on { tr("On") } else { tr("Off") };
+    let mut rows = Vec::new();
+    if was.enabled != is.enabled {
+        rows.push(text(tr("Lighting"), shown(was.enabled), shown(is.enabled)));
+    }
+    if was.effect != is.effect {
+        rows.push(text(
+            tr("Effect"),
+            rgbpx::code_name(was.effect),
+            rgbpx::code_name(is.effect),
+        ));
+    }
+    if was.colour() != is.colour() {
+        rows.push(text(
+            tr("Base colour"),
+            colour_name(was.colour()),
+            colour_name(is.colour()),
+        ));
+    }
+    rows
+}
+
+fn changes(before: &Settings, after: &Settings) -> Vec<D5PageChange> {
+    let offset = |settings: &Settings| {
+        format!(
+            "{:.2} K",
+            f32::from(settings.coolant_correction_centidegrees()) / 100.0
+        )
+    };
+    let mut sensors = Vec::new();
+    if before.coolant_correction_centidegrees() != after.coolant_correction_centidegrees() {
+        sensors.push(text(tr("Offset"), offset(before), offset(after)));
+    }
+    let mut rows: Vec<_> = [
+        (tr("Pump"), control_rows(Channel::Pump, before, after)),
+        (tr("Fan"), control_rows(Channel::Fan, before, after)),
+        ("RGBpx".to_owned(), lighting_rows(before, after)),
+        (tr("Sensors"), sensors),
+        (tr("Alarms"), Group::Alarms.differences(before, after)),
+        (tr("Display"), Group::Display.differences(before, after)),
+    ]
+    .into_iter()
+    .flat_map(|(page, rows)| rows.into_iter().map(move |change| row(&page, change)))
+    .collect();
+    if !before.unexplained_differences(after).is_empty() {
+        rows.push(text(
+            tr("Settings Coldplate does not know"),
+            tr("Saved"),
+            tr("Changed"),
+        ));
+    }
+    rows
+}
+
+fn name(snapshot: &Snapshot, profile: u8) -> String {
+    match snapshot
+        .profiles
+        .get(usize::from(profile).wrapping_sub(1))
+        .map(|kept| kept.name.as_str())
+    {
+        // i18n: {0} is the number of a profile, 1 to 4
+        None | Some("") => trf("Profile {0}", &[&profile]),
+        Some(name) => name.to_owned(),
+    }
+}
+
+pub(super) fn open(setup: &mut D5Setup, snapshot: &Snapshot, settings: &Settings) {
+    let listed: Vec<_> = (1..)
+        .zip(&snapshot.profiles)
+        .map(|(number, kept)| ProfileInfo {
+            saved: match (kept.saved_at, &kept.settings) {
+                (Some(time), Some(_)) => time_text(time),
+                // i18n: when a profile of the device was last saved: not yet
+                _ => tr("never"),
+            }
+            .into(),
+            name: name(snapshot, number).into(),
+            named: !kept.name.is_empty(),
+        })
+        .collect();
+    setup.profiles = listed.as_slice().into();
+    setup.profile = settings.profile().unwrap_or_default().into();
+    setup.profile_modified = snapshot.differs_from_profile();
+}
+
+impl Controller {
+    fn d5_profiles(&self) -> Option<(crate::AppWindow, D5Setup)> {
+        let window = self.window.upgrade()?;
+        let app = window.global::<App>();
+        let setup = app.get_d5_setup();
+        (app.get_service_connected()
+            && app.get_can_keep_d5_profiles()
+            && !setup.reading
+            && self.d5.view == Some(DeviceView::Profiles)
+            && app.get_other_view() == DeviceView::Profiles)
+            .then_some((window, setup))
+    }
+
+    pub(in crate::controller) fn choose_d5_profile(&mut self, number: i32) {
+        let (Some((window, mut setup)), Some(snapshot)) = (self.d5_profiles(), &self.d5.snapshot)
+        else {
+            return;
+        };
+        let (Some(before), Ok(profile)) = (snapshot.current(), u8::try_from(number)) else {
+            return;
+        };
+        if profile != 0 && Some(profile) == before.profile() && !setup.profile_modified {
+            return;
+        }
+        let next = if profile == 0 {
+            Ok(before.clone())
+        } else {
+            snapshot.switched(profile)
+        };
+        setup.saved = false;
+        setup.review = profile != 0 && next.is_ok();
+        setup.warning = next
+            .as_ref()
+            .err()
+            .map(String::as_str)
+            .unwrap_or_default()
+            .into();
+        let after = next.unwrap_or_else(|_| before.clone());
+        setup.profile_chosen = if setup.review { number } else { 0 };
+        setup.profile_name = name(snapshot, profile).into();
+        setup.page_changes = changes(&before, &after).as_slice().into();
+        setup.pump_changes = control::differences(Channel::Pump, &before, &after)
+            .as_slice()
+            .into();
+        setup.pump = output(&after, Channel::Pump);
+        setup.fan = output(&after, Channel::Fan);
+        setup.fan_unsure = after.control(Channel::Fan).mode != Mode::PowerPreset;
+        control::show_lowest(&mut setup, &before, &after);
+        self.d5.draft = Some(after);
+        window.global::<App>().set_d5_setup(setup);
+        self.refresh_other_readings();
+    }
+
+    pub(in crate::controller) fn switch_d5_profile(&mut self, confirm_pump: bool) {
+        let (Some((window, setup)), Some(serial)) = (self.d5_profiles(), self.d5.serial.clone())
+        else {
+            return;
+        };
+        let Ok(profile) = u8::try_from(setup.profile_chosen) else {
+            return;
+        };
+        if !setup.review || profile == 0 {
+            return;
+        }
+        let edit = ProfileEdit {
+            read: self.d5.query,
+            profile,
+            confirm_pump,
+        };
+        let query = self.d5.query.wrapping_add(1);
+        self.d5.query = query;
+        window.global::<App>().set_d5_setup(D5Setup {
+            reading: true,
+            saving: true,
+            ..setup
+        });
+        self.send(
+            Request::SwitchD5NextProfile {
+                serial,
+                query,
+                edit,
+            },
+            Awaiting::D5Settings(query),
+        );
+    }
+
+    pub(in crate::controller) fn keep_d5_profile(&mut self, number: i32, name: Option<String>) {
+        let (Some((window, setup)), Some(serial), Ok(profile)) = (
+            self.d5_profiles(),
+            self.d5.serial.clone(),
+            u8::try_from(number),
+        ) else {
+            return;
+        };
+        if setup.review || self.d5.snapshot.is_none() {
+            return;
+        }
+        let edit = ProfileKeep {
+            read: self.d5.query,
+            profile,
+            name,
+        };
+        let query = self.d5.query.wrapping_add(1);
+        self.d5.query = query;
+        window.global::<App>().set_d5_setup(D5Setup {
+            reading: true,
+            saved: false,
+            ..setup
+        });
+        self.send(
+            Request::KeepD5NextProfile {
+                serial,
+                query,
+                edit,
+            },
+            Awaiting::D5Settings(query),
+        );
+    }
+}

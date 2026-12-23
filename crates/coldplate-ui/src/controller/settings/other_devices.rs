@@ -509,6 +509,7 @@ impl Controller {
                             | crate::DeviceView::Fans
                             | crate::DeviceView::Alarms
                             | crate::DeviceView::Display
+                            | crate::DeviceView::Profiles
                     ))
                     || (device.xt
                         && matches!(
@@ -534,6 +535,7 @@ impl Controller {
                 } else if matches!(
                     view,
                     crate::DeviceView::Display
+                        | crate::DeviceView::Profiles
                         | crate::DeviceView::Alarms
                         | crate::DeviceView::Standby
                         | crate::DeviceView::Aquabus

@@ -1,4 +1,4 @@
-use coldplate_ipc::d5next::Edit;
+use coldplate_ipc::d5next::{Edit, Profile, ProfileKeep};
 use coldplate_ipc::i18n::tr;
 use coldplate_ipc::{Event, Request};
 use coldplate_proto::checksum::seal_report;
@@ -50,7 +50,7 @@ pub(super) fn demo_pump() -> coldplate_proto::d5next::Status {
 
 pub(super) fn demo_pump_settings() -> coldplate_ipc::d5next::Snapshot {
     use coldplate_proto::d5next::{
-        CURVE_POINTS, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Settings,
+        CURVE_POINTS, PROFILE_COUNT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Settings,
     };
     let mut bytes = [0; SETTINGS_REPORT_LEN];
     bytes[0] = SETTINGS_REPORT_ID;
@@ -63,6 +63,7 @@ pub(super) fn demo_pump_settings() -> coldplate_ipc::d5next::Snapshot {
     bytes[0x41] = 2;
     let mut put = |at: usize, value: u16| bytes[at..at + 2].copy_from_slice(&value.to_be_bytes());
     put(0x2d, (-25_i16) as u16);
+    put(0x326, 0x0100);
     put(0x320, 0x8004);
     put(0x322, 450);
     put(0xeb, 1000);
@@ -93,16 +94,37 @@ pub(super) fn demo_pump_settings() -> coldplate_ipc::d5next::Snapshot {
     }
     seal_report(&mut bytes);
     let settings = Settings::from_report(&bytes).expect("sealed demo report");
-    coldplate_ipc::d5next::Snapshot::new(&demo_pump(), &settings)
+    let mut quiet = bytes;
+    quiet[0x97..0x99].copy_from_slice(&4500_u16.to_be_bytes());
+    quiet[0x42..0x44].copy_from_slice(&3000_u16.to_be_bytes());
+    quiet[0xed] = 60;
+    seal_report(&mut quiet);
+    let quiet = Settings::from_report(&quiet).expect("sealed demo report");
+    let mut snapshot = coldplate_ipc::d5next::Snapshot::new(&demo_pump(), &settings);
+    snapshot.profiles = (1..=PROFILE_COUNT)
+        .map(|number| {
+            let kept = if number == 2 { &quiet } else { &settings };
+            Profile {
+                name: if number == 2 { "Quiet" } else { "" }.to_owned(),
+                saved_at: Some(1_766_000_000),
+                settings: kept
+                    .with_profile(number)
+                    .map(|kept| coldplate_ipc::hex::encode(kept.as_report())),
+            }
+        })
+        .collect();
+    snapshot
 }
 
 pub(super) struct Asked {
     serial: String,
     query: u32,
     edit: Option<Edit>,
+    keep: Option<ProfileKeep>,
 }
 
 pub(super) fn asked(request: Request) -> Result<Asked, Box<Request>> {
+    let mut keep = None;
     let (serial, query, edit) = match request {
         Request::ReadD5NextSettings { serial, query } => (serial, query, None),
         Request::CalibrateD5Next {
@@ -140,12 +162,26 @@ pub(super) fn asked(request: Request) -> Result<Asked, Box<Request>> {
             query,
             edit,
         } => (serial, query, Some(Edit::Pump(edit))),
+        Request::SwitchD5NextProfile {
+            serial,
+            query,
+            edit,
+        } => (serial, query, Some(Edit::Profile(edit))),
+        Request::KeepD5NextProfile {
+            serial,
+            query,
+            edit,
+        } => {
+            keep = Some(edit);
+            (serial, query, None)
+        }
         other => return Err(Box::new(other)),
     };
     Ok(Asked {
         serial,
         query,
         edit,
+        keep,
     })
 }
 
@@ -155,6 +191,7 @@ impl Device {
             serial,
             query,
             edit,
+            keep,
         } = asked;
         let live = self.live_pump();
         self.pump.follow(&live);
@@ -162,6 +199,8 @@ impl Device {
             Err(tr("No matching D5 NEXT is connected."))
         } else if let Some(edit) = edit {
             self.change_pump(edit)
+        } else if let Some(keep) = keep {
+            self.keep_pump_profile(keep)
         } else {
             Ok(self.pump.clone())
         };
@@ -177,6 +216,37 @@ impl Device {
         ]
     }
 
+    fn keep_pump_profile(
+        &mut self,
+        keep: ProfileKeep,
+    ) -> Result<coldplate_ipc::d5next::Snapshot, String> {
+        let kept = usize::from(keep.profile)
+            .checked_sub(1)
+            .filter(|_| self.pump_read == Some(keep.read))
+            .and_then(|index| self.pump.profiles.get_mut(index))
+            .ok_or_else(|| tr("Read the D5 NEXT settings again."))?;
+        match keep.name {
+            Some(name) => kept.name = name.trim().to_owned(),
+            None => self.store_pump(keep.profile),
+        }
+        Ok(self.pump.clone())
+    }
+
+    fn store_pump(&mut self, number: u8) {
+        let settings = self
+            .pump
+            .current()
+            .and_then(|current| current.with_profile(number))
+            .map(|kept| coldplate_ipc::hex::encode(kept.as_report()));
+        if let Some(kept) = usize::from(number)
+            .checked_sub(1)
+            .and_then(|index| self.pump.profiles.get_mut(index))
+        {
+            kept.settings = settings;
+            kept.saved_at = u64::try_from(chrono::Local::now().timestamp()).ok();
+        }
+    }
+
     fn change_pump(&mut self, edit: Edit) -> Result<coldplate_ipc::d5next::Snapshot, String> {
         use coldplate_ipc::d5next::{
             Lighting, alarm_changes, display_changes, fan_changes, pump_changes,
@@ -185,6 +255,7 @@ impl Device {
             return Err(tr("Read the D5 NEXT settings again."));
         }
         let next = edit.apply(&self.pump)?;
+        let followed = !self.pump.differs_from_profile();
         let before = self
             .pump
             .current()
@@ -224,6 +295,18 @@ impl Device {
                     self.pump.original_fan = fan_changes(&next, &original);
                 }
             }
+            Edit::Profile(_) => {
+                let offset = next.coolant_correction_centidegrees()
+                    - before.coolant_correction_centidegrees();
+                self.pump.coolant = self.pump.coolant.map(|c| c + offset);
+                let fresh = coldplate_ipc::d5next::Snapshot::new(&demo_pump(), &next);
+                self.pump = coldplate_ipc::d5next::Snapshot {
+                    coolant: self.pump.coolant,
+                    original: self.pump.original,
+                    profiles: std::mem::take(&mut self.pump.profiles),
+                    ..fresh
+                };
+            }
             Edit::Pump(_) => {
                 self.pump.previous_pump = pump_changes(&next, &before);
                 if let Some(original) = demo_pump_settings().current() {
@@ -232,6 +315,9 @@ impl Device {
             }
         }
         self.pump.settings = coldplate_ipc::hex::encode(next.as_report());
+        if let Some(number) = next.profile().filter(|_| followed) {
+            self.store_pump(number);
+        }
         let live = self.live_pump();
         self.pump.follow(&live);
         Ok(self.pump.clone())

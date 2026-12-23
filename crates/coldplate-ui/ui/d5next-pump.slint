@@ -8,7 +8,7 @@ import { PowerLimits } from "controller-controls.slint";
 import { Curve } from "controller-curve.slint";
 import { Note } from "device-readings.slint";
 
-component LowestOutput inherits VerticalLayout {
+export component LowestOutput inherits VerticalLayout {
     in property <bool> review;
     property <D5Setup> setup: App.d5-setup;
     property <bool> changed: root.setup.pump-changes.length > 0;

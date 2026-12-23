@@ -7,6 +7,7 @@ mod alarms;
 mod display;
 mod fan;
 mod lighting;
+mod profile;
 mod pump;
 pub use alarms::{AlarmField, FLOW_LIMIT_HIGHEST, SWITCHABLE_ALARMS};
 pub use display::{
@@ -15,6 +16,7 @@ pub use display::{
 };
 pub use fan::FanField;
 pub use lighting::LIGHT_EFFECTS;
+pub use profile::PROFILE_COUNT;
 pub use pump::{Lowest, LowestOutput};
 
 use std::fmt;
@@ -536,6 +538,7 @@ impl Settings {
             (COOLANT_CORRECTION_OFFSET, 2),
             (ALARM_COOLANT_LIMIT_OFFSET, 2),
             alarms::FLOW_LIMIT_SPAN,
+            (profile::PROFILE_OFFSET, 1),
             (Channel::Pump.control_offset() + CONTROL_FLOW, 2),
         ];
         for channel in Channel::ALL {
@@ -648,6 +651,7 @@ mod tests {
         kept[0x320] ^= 0xc0;
         kept[0x321] ^= 0x0f;
         kept[0x323] ^= 0x01;
+        kept[0x326] ^= 0x01;
         seal_report(&mut kept);
         let kept = Settings::from_report(&kept).unwrap();
         assert!(pump.unexplained_differences(&restored).is_empty());
@@ -662,7 +666,6 @@ mod tests {
             (0x298, 0x01),
             (0x320, 0x01),
             (0x321, 0x10),
-            (0x326, 0x01),
         ] {
             let mut other = kept.as_report().to_vec();
             other[offset] ^= bit;

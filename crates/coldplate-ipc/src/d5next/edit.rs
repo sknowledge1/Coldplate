@@ -2,7 +2,7 @@ use coldplate_proto::d5next::{AlarmField, Settings};
 use coldplate_proto::octo::Hsv;
 use serde::{Deserialize, Serialize};
 
-use super::Snapshot;
+use super::{ProfileEdit, Snapshot};
 use crate::i18n::tr;
 use crate::{Request, SettingChange};
 
@@ -145,6 +145,7 @@ pub enum Edit {
     Display(PageEdit),
     Fan(FanEdit),
     Pump(PumpEdit),
+    Profile(ProfileEdit),
 }
 
 impl Edit {
@@ -155,6 +156,7 @@ impl Edit {
             Self::Lighting(edit) => edit.read,
             Self::Fan(edit) => edit.read,
             Self::Pump(edit) => edit.read,
+            Self::Profile(edit) => edit.read,
         }
     }
 
@@ -190,6 +192,11 @@ impl Edit {
                 query,
                 edit,
             },
+            Self::Profile(edit) => Request::SwitchD5NextProfile {
+                serial,
+                query,
+                edit,
+            },
         }
     }
 
@@ -202,7 +209,8 @@ impl Edit {
             Self::Fan(edit) if edit.confirm_fan => snapshot.fan(&edit.changes),
             Self::Fan(_) => Err(tr("Confirm that the D5 NEXT connector drives only a fan.")),
             Self::Pump(edit) if edit.confirm_pump => snapshot.pump(&edit.changes),
-            Self::Pump(_) => Err(tr(
+            Self::Profile(edit) if edit.confirm_pump => snapshot.switched(edit.profile),
+            Self::Pump(_) | Self::Profile(_) => Err(tr(
                 "Confirm the pump change and the lowest output it allows.",
             )),
         }

@@ -1,0 +1,182 @@
+use coldplate_proto::d5next::{AlarmField, Settings};
+use serde::{Deserialize, Serialize};
+
+use super::Snapshot;
+use crate::hex;
+use crate::i18n::tr;
+
+pub const PROFILE_NAME_LEN: usize = 60;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Profile {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProfileEdit {
+    pub read: u32,
+    pub profile: u8,
+    pub confirm_pump: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProfileKeep {
+    pub read: u32,
+    pub profile: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+impl Snapshot {
+    pub fn stored(&self, profile: u8) -> Option<Settings> {
+        let kept = self.profiles.get(usize::from(profile).checked_sub(1)?)?;
+        Settings::from_report(&hex::decode(kept.settings.as_ref()?)?)
+            .ok()?
+            .with_profile(profile)
+    }
+
+    pub fn differs_from_profile(&self) -> bool {
+        self.current().is_some_and(|current| {
+            current
+                .profile()
+                .is_some_and(|number| self.stored(number) != Some(current))
+        })
+    }
+
+    pub fn switched(&self, profile: u8) -> Result<Settings, String> {
+        let before = self.running()?;
+        if before.profile().is_none() {
+            return Err(tr(
+                "This D5 NEXT reports no profile, so Coldplate cannot switch it.",
+            ));
+        }
+        let after = self.stored(profile).ok_or_else(|| {
+            tr("This profile holds no settings. Save the device settings into it first.")
+        })?;
+        if before == after {
+            return Err(tr("The D5 NEXT already uses this profile."));
+        }
+        let coolant = i32::from(self.check_coolant(&before)?)
+            + i32::from(after.coolant_correction_centidegrees())
+            - i32::from(before.coolant_correction_centidegrees());
+        if after.alarm_on(AlarmField::Coolant)
+            && coolant >= i32::from(after.alarm_coolant_limit_centidegrees())
+        {
+            return Err(tr(
+                "This profile could trigger the D5 NEXT coolant alarm. Check its coolant alarm limit and offset.",
+            ));
+        }
+        let mut shifted = self.clone();
+        shifted.coolant = i16::try_from(coolant).ok();
+        shifted.check_alarms(&before, &after)?;
+        Ok(after)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use coldplate_proto::checksum::seal_report;
+    use coldplate_proto::d5next::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Status};
+
+    use super::super::Edit;
+    use super::*;
+
+    fn report(edit: impl FnOnce(&mut [u8])) -> Settings {
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        bytes[0x3b..0x3d].copy_from_slice(&10000_u16.to_be_bytes());
+        bytes[0x97..0x99].copy_from_slice(&6000_u16.to_be_bytes());
+        bytes[0x320..0x322].copy_from_slice(&4_u16.to_be_bytes());
+        bytes[0x324..0x326].copy_from_slice(&4500_i16.to_be_bytes());
+        bytes[0x326] = 1;
+        edit(&mut bytes);
+        seal_report(&mut bytes);
+        Settings::from_report(&bytes).unwrap()
+    }
+
+    fn state(kept: &[&Settings]) -> Snapshot {
+        let status = Status {
+            firmware: 1027,
+            coolant_centidegrees: Some(3000),
+            alarm_word: Some(0),
+            ..Default::default()
+        };
+        let mut state = Snapshot::new(&status, &report(|_| ()));
+        state.profiles = kept
+            .iter()
+            .map(|settings| Profile {
+                settings: Some(hex::encode(settings.as_report())),
+                ..Default::default()
+            })
+            .collect();
+        state
+    }
+
+    #[test]
+    fn a_switch_writes_the_whole_stored_profile_with_its_own_number() {
+        let slow = report(|bytes| {
+            bytes[0x97..0x99].copy_from_slice(&4000_u16.to_be_bytes());
+            bytes[0x200] = 7;
+        });
+        let state = state(&[&report(|_| ()), &slow]);
+        let edit = |confirm_pump| {
+            Edit::Profile(ProfileEdit {
+                read: 1,
+                profile: 2,
+                confirm_pump,
+            })
+        };
+        assert!(edit(false).apply(&state).is_err());
+        let after = edit(true).apply(&state).unwrap();
+        assert_eq!(Some(&after), slow.with_profile(2).as_ref());
+        assert_eq!(after.profile(), Some(2));
+        assert!(state.switched(1).is_err());
+        assert!(state.switched(3).is_err());
+        assert!(state.switched(0).is_err());
+        assert!(!state.differs_from_profile());
+    }
+
+    #[test]
+    fn changed_settings_differ_from_their_profile_and_can_be_put_back() {
+        let stored = report(|bytes| bytes[0x97..0x99].copy_from_slice(&5000_u16.to_be_bytes()));
+        let state = state(&[&stored]);
+        assert!(state.differs_from_profile());
+        assert_eq!(state.switched(1), Ok(stored));
+    }
+
+    #[test]
+    fn a_switch_is_refused_when_it_could_set_off_the_coolant_alarm() {
+        let set = |offset: i16, limit: i16| {
+            report(|bytes| {
+                bytes[0x2d..0x2f].copy_from_slice(&offset.to_be_bytes());
+                bytes[0x324..0x326].copy_from_slice(&limit.to_be_bytes());
+            })
+        };
+        let base = report(|_| ());
+        for (offset, limit, allowed) in [
+            (0, 3300, true),
+            (0, 3100, false),
+            (1000, 4500, true),
+            (1500, 4500, false),
+        ] {
+            let state = state(&[&base, &set(offset, limit)]);
+            assert_eq!(state.switched(2).is_ok(), allowed, "{offset} {limit}");
+        }
+        let mut alarmed = state(&[&base, &set(0, 4000)]);
+        alarmed.alarms = Some(1 << 8);
+        assert!(alarmed.switched(2).is_err());
+    }
+
+    #[test]
+    fn a_pump_that_reports_no_profile_is_never_switched() {
+        let mut state = state(&[&report(|_| ()), &report(|bytes| bytes[0x97] = 0x10)]);
+        state.settings = hex::encode(report(|bytes| bytes[0x326] = 0).as_report());
+        assert!(state.switched(2).is_err());
+        assert!(!state.differs_from_profile());
+    }
+}
