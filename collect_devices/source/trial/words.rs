@@ -153,14 +153,16 @@ pub(crate) fn left_out(f: &Facts) -> Vec<String> {
         lines.push(tr(
             "The device did not bring the fan to 100 % by itself, so nothing went below 60 %.",
         ));
-    } else if tested && !f.low() {
-        lines.push(if f.product == D5_NEXT {
-            tr("The device shows no water temperature, so nothing goes below 60 %.")
-        } else if f.sensors().is_none() {
-            tr("Two free software sensors are needed, so nothing goes below 60 %.")
-        } else {
-            tr("No output is a fan, so nothing goes below 60 %.")
-        });
+    } else if tested && f.product == D5_NEXT && f.hot().is_none() {
+        lines.push(tr(
+            "The device shows no water temperature, so nothing goes below 60 %.",
+        ));
+    } else if tested && f.product != D5_NEXT && f.sensors().is_none() {
+        lines.push(tr(
+            "Two free software sensors are needed, so nothing goes below 60 %.",
+        ));
+    } else if tested && f.product != D5_NEXT && f.singles().is_empty() {
+        lines.push(tr("No output is a fan, so nothing goes below 60 %."));
     }
     if f.overridden() {
         lines.push(tr(

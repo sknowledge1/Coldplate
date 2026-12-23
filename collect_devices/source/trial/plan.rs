@@ -11,6 +11,7 @@ use super::{
     HIGH_FLOW, HOLD, LEAKSHIELD, MAXIMUM, MINIMUM, MODE, OCTO, PRESET, QUADRO, REST, STARTUP,
     TARGET, VISION, WARMTHS, put, word,
 };
+use crate::record::TEST_NAMES;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Act {
@@ -180,17 +181,18 @@ impl Facts {
     }
 
     fn expiry(&self) -> Option<Test> {
-        let n = self.fan()?;
-        let at = self.follow_sensor(n, REST)?;
+        let level = |n| Some((n, self.proof(n)?));
+        let (n, level) = self.singles().into_iter().find_map(level)?;
+        let at = self.follow_sensor(n, level)?;
         let lanes = |fans| Act::Lanes { fans, pumps: FULL };
         Some(test(
             "expiry",
             vec![
                 go(lanes(FULL), 1),
                 prove(Act::Settings(vec![at]), 6, n, FULL),
-                prove(lanes(REST), 6, n, REST),
+                prove(lanes(REST), 6, n, level),
                 prove(Act::Starve, 22, n, FULL),
-                prove(lanes(REST), 6, n, REST),
+                prove(lanes(REST), 6, n, level),
                 go(lanes(FULL), 2),
             ],
         ))
@@ -208,7 +210,7 @@ impl Facts {
     }
 
     fn store(&self) -> Option<Test> {
-        let n = self.fan()?;
+        let n = *self.singles().first()?;
         let rest = self.lanes()[n].rest;
         let mut moves: Vec<_> = [REST, 7_500, 9_000]
             .map(|level| set(vec![self.preset(n, level.max(rest))], 4))
@@ -296,11 +298,16 @@ impl Facts {
     }
 
     pub fn low(&self) -> bool {
-        let water = self.product == D5_NEXT;
+        let lanes = self.lanes();
+        let proven = |n: usize| self.proof(n).is_some();
         self.net == Some(true)
             && self.source(false).is_some()
-            && (!water || self.hot().is_some())
-            && (water || self.fan().is_some())
+            && if self.product == D5_NEXT {
+                self.hot().is_some()
+                    && (0..lanes.len()).any(|n| lanes[n].role != Role::Still && proven(n))
+            } else {
+                self.singles().into_iter().any(proven)
+            }
     }
 
     fn caught(&self, net: Vec<Patch>) -> Vec<Move> {
@@ -448,14 +455,10 @@ impl Facts {
         let mut moves = Vec::new();
         let lanes = self.lanes();
         for n in self.fan().into_iter().chain([1]) {
-            let level = if lanes[n].rest == FULL {
-                9_000
-            } else {
-                lanes[n].rest
-            };
-            if self.pump(n) && level < lanes[n].rest {
+            let tested = lanes[n].role != Role::Still;
+            let Some(level) = self.proof(n).filter(|_| tested) else {
                 continue;
-            }
+            };
             moves.push(prove(
                 Act::Settings(vec![self.follow_water(n, level, hot)?]),
                 8,
@@ -523,12 +526,7 @@ impl Facts {
         let empty = |n: &usize| self.names[3 + 24 * n..][..24].iter().all(|&b| b == 0);
         let mut free: Vec<usize> = slots.clone().filter(empty).collect();
         free.extend(slots.rev().filter(|n| !empty(n)));
-        let texts: [&[u8]; 3] = [
-            b"abcdefghijklmnopqrstuvw",
-            b"abcdefghijklmnopqrstuvwx",
-            b"Pr\xfcfung",
-        ];
-        let patches = texts.iter().zip(free).map(|(text, slot)| {
+        let patches = TEST_NAMES.iter().zip(free).map(|(text, slot)| {
             let mut bytes = text.to_vec();
             bytes.resize(24, 0);
             (3 + 24 * slot, bytes)

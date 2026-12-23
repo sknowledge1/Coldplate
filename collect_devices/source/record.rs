@@ -38,6 +38,12 @@ pub(crate) enum Write {
     Bulk(Vec<u8>),
 }
 
+pub(crate) const TEST_NAMES: [&[u8]; 3] = [
+    b"abcdefghijklmnopqrstuvw",
+    b"abcdefghijklmnopqrstuvwx",
+    b"Pr\xfcfung",
+];
+
 #[derive(Clone, Debug)]
 pub(crate) struct Step {
     pub test: &'static str,

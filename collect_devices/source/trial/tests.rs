@@ -19,6 +19,7 @@ use super::{
 };
 use crate::record::{Answer, Time as _, Write};
 
+mod answers;
 mod start;
 mod words;
 

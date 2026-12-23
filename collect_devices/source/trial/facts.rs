@@ -189,7 +189,15 @@ impl Facts {
                     return still(Why::Aquabus);
                 }
                 if silent && self.called(n) != Called::Fan {
-                    return still(Why::NoSpeed);
+                    let floor = if self.called(n) == Called::Empty {
+                        REST
+                    } else {
+                        rest
+                    };
+                    return Lane {
+                        floor,
+                        ..still(Why::NoSpeed)
+                    };
                 }
                 let (floor, why) = if self.speed_alarm(n) {
                     (rest, Some(Why::SpeedAlarm))
@@ -334,14 +342,25 @@ impl Facts {
         Some((at, self.control(n, 2, 0, &points)))
     }
 
+    pub fn singles(&self) -> Vec<usize> {
+        let lanes = self.lanes();
+        let (mut all, rest): (Vec<_>, Vec<_>) = (0..lanes.len())
+            .filter(|&n| lanes[n].role == Role::Fan)
+            .partition(|&n| self.turn(n).is_some_and(|t| t.rpm > 0));
+        all.extend(self.spare());
+        all.extend(rest);
+        all
+    }
+
     pub fn fan(&self) -> Option<usize> {
         let lanes = self.lanes();
-        let fans = |n: &usize| lanes[*n].role == Role::Fan;
-        let all = || (0..lanes.len()).filter(fans);
-        all()
-            .find(|&n| self.turn(n).is_some_and(|t| t.rpm > 0))
-            .or_else(|| self.spare())
-            .or_else(|| all().next())
+        let fan = |&n: &usize| lanes[n].role == Role::Fan;
+        self.singles().into_iter().find(fan)
+    }
+
+    pub fn proof(&self, n: usize) -> Option<u16> {
+        let level = self.lanes()[n].floor.max(REST);
+        (level <= 9_000).then_some(level)
     }
 
     pub fn spare(&self) -> Option<usize> {

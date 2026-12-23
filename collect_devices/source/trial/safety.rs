@@ -10,9 +10,9 @@ use coldplate_proto::{leakshield, octo};
 use super::facts::{Facts, Role};
 use super::readings::{Reading, serious};
 use super::{
-    AQUAERO, AQUASTREAM_XT, BOOST, D5_NEXT, FALLBACK, FARBWERK_360, FLAGS, FULL, HIGH_FLOW, HOLD,
-    HOT, LEAKSHIELD, MAXIMUM, MINIMUM, MISSING, MODE, OCTO, POINTS, POWERS, PRESET, QUADRO, REST,
-    SETUP, SOURCE, WARMTHS, forms, word,
+    AQUAERO, AQUASTREAM_XT, BOOST, Called, D5_NEXT, FALLBACK, FARBWERK_360, FLAGS, FULL, HIGH_FLOW,
+    HOLD, HOT, LEAKSHIELD, MAXIMUM, MINIMUM, MISSING, MODE, OCTO, POINTS, POWERS, PRESET, QUADRO,
+    REST, SETUP, SOURCE, WARMTHS, forms, word,
 };
 use crate::record::Write;
 
@@ -393,7 +393,11 @@ impl Order<'_> {
                 need(word(setup, MAXIMUM) >= REST, "a maximum below the limit")?;
                 continue;
             }
-            need(lane.role != Role::Still, "this output keeps its power")?;
+            let spare = f.called(n) == Called::Empty && control[MODE] == 2;
+            need(
+                lane.role != Role::Still || spare,
+                "this output keeps its power",
+            )?;
             need(word(setup, FALLBACK) == FULL, "the fallback must be 100 %")?;
             need(word(setup, MAXIMUM) == FULL, "the maximum must be 100 %")?;
             let source = Some(word(control, SOURCE));
