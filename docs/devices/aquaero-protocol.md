@@ -172,11 +172,19 @@ ID n uses block n. [Issue #144](#compared-with-the-manufacturers-software-issue-
 
 Kernel and #144 show feature `0x0B` (2707 bytes) then
 `06 00 02 00 00 00 00`. **Save and persistence remain unconfirmed.**
+Whether a change made without this step survives a power cut is unknown.
+
+[open-aqua PR 28](https://github.com/lamba92/open-aqua/pull/28) (`d787af86d9`)
+reports one hardware test of preset base `0x55C`, IDs from `0x5C` and the
+assignment word in the fan block. Outputs showed 79.0% and 100.0% live.
+The original report was restored byte for byte. It sent step 2 as a feature
+report without an error. Model, firmware and persistence are not given.
+Coldplate leaves step 2 out, so this does not prove its own sequence.
 
 | Source | Evidence |
 |---|---|
 | [#144 capture](https://github.com/sknowledge1/Coldplate/issues/144#issuecomment-7479332010) | The Windows software reportedly read and rewrote settings at startup changing only timestamp. Six preset 3 changes altered only preset and timestamp. Status reflected each before step 2 about 4.1 s later. |
-| [Interface 2](#interfaces) | Descriptors list `0x06` only as output. The Windows software used SET_REPORT `wValue 0x0206` for step 2 and clock. Kernel and hwmon send step 2 as feature, acceptance unknown. Coldplate does not send step 2. |
+| [Interface 2](#interfaces) | Descriptors list `0x06` only as output. The Windows software used SET_REPORT `wValue 0x0206` for step 2 and clock. Kernel and hwmon send step 2 as feature. open-aqua PR 28 saw no error, effect unknown. Coldplate does not send step 2. |
 | Linux hidraw | An output report goes via interrupt OUT if present, otherwise SET_REPORT (`hidraw.c`, `usbhid`). No interrupt OUT in #144. |
 
 ## Report `0x06` commands
