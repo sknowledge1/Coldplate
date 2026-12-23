@@ -102,7 +102,7 @@ These number editors override the defaults. Limits and increments use raw values
 
 | Key | Limits | Increment | Display places |
 |---|---|---:|---:|
-| `fan{}.power` | 0…10000 | 100 | 0 |
+| `fan{}.power` | 0…10000 | 10 | 1 |
 | `fan{}.factor-p` | 0…30000 | 10 | 0 |
 | `fan{}.factor-i` | 0…30000 | 10 | 0 |
 | `fan{}.factor-d` | 0…30000 | 100 | 0 |
