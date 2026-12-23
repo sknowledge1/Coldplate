@@ -15094,10 +15094,6 @@ msgstr ""
 msgid "The meter reports both {0} and {1} l/h. Only one is below the flow alarm limit of {2} l/h. Coldplate cannot tell which reading the alarm uses."
 msgstr ""
 
-#: crates/coldplate-ui/ui/highflow.slint
-msgid "The meter reports flow twice. Coldplate cannot tell which reading includes flow corrections."
-msgstr ""
-
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 msgid "The meter sends a fan speed signal of 1000 rpm per 100 l/h."
 msgstr ""
