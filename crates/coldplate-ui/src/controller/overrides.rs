@@ -22,7 +22,8 @@ const TAKE_AWAY: [&str; 3] = [
 ];
 
 impl Controller {
-    pub(super) fn overrides_arrived(&mut self, overrides: Vec<FanOverride>) {
+    pub(super) fn overrides_arrived(&mut self, overrides: Vec<FanOverride>, trim: f64) {
+        self.trim = trim;
         self.confirmed_overrides.clone_from(&overrides);
         self.overrides = overrides;
         self.refresh_static();
@@ -134,6 +135,13 @@ impl Controller {
             }
             sync_props(&self.override_settings, rows);
             return;
+        }
+        if self.trim != 0.0 {
+            // i18n: {0} is a number of percent with its sign, such as -20. "Back to 0" is a button on the web page
+            rows.push(note_row(&trf(
+                "The web page changes the output of all fans by {0} %. Choose Back to 0 there, or turn off the web page.",
+                &[&format!("{:+}", self.trim)],
+            )));
         }
         rows.push(picker_row(
             "source",

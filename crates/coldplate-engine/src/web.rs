@@ -1,4 +1,5 @@
 mod api;
+mod devices;
 mod discovery;
 mod near;
 mod view;
@@ -47,6 +48,7 @@ const IDLE: Duration = Duration::from_secs(20);
 const WRITE_WAIT: Duration = Duration::from_secs(10);
 const KEEP_ALIVE: Duration = Duration::from_secs(15);
 const ANSWER_WAIT: Duration = Duration::from_secs(10);
+const DEVICE_WAIT: Duration = Duration::from_secs(120);
 #[cfg(not(test))]
 const WRONG_PASSWORD_WAIT: Duration = Duration::from_millis(300);
 #[cfg(test)]
@@ -60,6 +62,9 @@ pub struct PageAsk {
     pub action: Ask,
     pub pump_edit: Option<String>,
     pub alarm_edit: Option<String>,
+    pub device: Option<String>,
+    #[serde(default)]
+    pub confirm: Vec<String>,
 }
 
 impl From<Ask> for PageAsk {
@@ -68,6 +73,8 @@ impl From<Ask> for PageAsk {
             action,
             pump_edit: None,
             alarm_edit: None,
+            device: None,
+            confirm: Vec::new(),
         }
     }
 }
@@ -163,6 +170,7 @@ pub fn answer(asked: &Asked) -> String {
         "question": asked.question,
         "switches": asked.switches,
         "unmark": asked.unmark,
+        "undo": asked.undo,
     })
     .to_string()
 }
@@ -434,6 +442,7 @@ impl Board {
         if !page {
             shown.viewers.clear();
             shown.sessions.clear();
+            shown.seen.devices.forget_waiting();
         }
         shown.page = page;
         shown.api.sweep(now);
@@ -455,6 +464,7 @@ impl Board {
         shown.password = password.to_string();
         shown.viewers.clear();
         shown.sessions.clear();
+        shown.seen.devices.forget_waiting();
     }
 
     fn open(&self) -> io::Result<String> {
@@ -514,11 +524,19 @@ impl Board {
         Allowed::Yes
     }
 
+    fn devices<T>(&self, change: impl FnOnce(&mut devices::Devices) -> T) -> T {
+        let mut shown = self.lock();
+        let answer = change(&mut shown.seen.devices);
+        shown.renew(&["devices"]);
+        answer
+    }
+
     fn join(&self, viewer: SyncSender<Arc<str>>) -> String {
         let mut shown = self.lock();
         if !shown.live {
             return String::new();
         }
+        shown.seen.devices.joined(Instant::now());
         let Shown { seen, frames, .. } = &mut *shown;
         let mut first = String::new();
         for topic in TOPICS {
@@ -832,12 +850,16 @@ impl Server {
                 return respond_json(stream, "400 Bad Request", &refusal(&error.to_string()));
             }
         };
+        let wait = match ask.device {
+            Some(_) => DEVICE_WAIT,
+            None => ANSWER_WAIT,
+        };
         let (reply, answered) = mpsc::channel();
         let answer = (self.hand)(Asking {
             ask: WebRequest::Page(ask, queued),
             reply,
         })
-        .then(|| answered.recv_timeout(ANSWER_WAIT).ok())
+        .then(|| answered.recv_timeout(wait).ok())
         .flatten();
         match answer {
             Some(answer) => respond_json(stream, "200 OK", &answer),
@@ -920,6 +942,39 @@ pub struct Web {
 }
 
 impl Web {
+    pub fn for_a_device(&self, asking: Asking) -> Option<Asking> {
+        let Asking { ask, reply } = asking;
+        match ask {
+            WebRequest::Page(ask, queued) if ask.device.is_some() => {
+                let id = ask.device.clone().unwrap_or_default();
+                self.board
+                    .devices(|devices| devices.ask(&id, ask, reply, queued));
+                None
+            }
+            ask => Some(Asking { ask, reply }),
+        }
+    }
+
+    pub fn next_request(&self, now: Instant) -> Option<coldplate_ipc::Request> {
+        self.serving.as_ref()?;
+        let mut shown = self.board.lock();
+        let viewed = !shown.viewers.is_empty();
+        let request = shown.seen.devices.next(now, viewed)?;
+        shown.renew(&["devices"]);
+        Some(request)
+    }
+
+    pub fn answered(&self, events: &[Event], now: Instant) -> Vec<Event> {
+        self.board.devices(|devices| devices.answered(events, now))
+    }
+
+    pub fn overheard(&self, events: &[Event]) {
+        let told = |event: &Event| matches!(event, Event::Done | Event::Failed { .. });
+        if self.serving.is_some() && !events.iter().all(told) {
+            self.tell(events);
+        }
+    }
+
     pub fn answer_request(
         &self,
         session: &mut crate::session::Session,
