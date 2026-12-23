@@ -92,6 +92,7 @@ impl Place {
 pub(crate) enum What {
     Status,
     Feature,
+    Test,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -390,6 +391,7 @@ impl Mask {
         self.halves.iter().any(|half| match what {
             What::Feature => (0..reports.len()).any(|n| (1..longest).any(|at| has(n, at, half))),
             What::Status => (1..shortest).any(|at| (0..reports.len()).all(|n| has(n, at, half))),
+            What::Test => false,
         })
     }
 }

@@ -1,41 +1,42 @@
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 use coldplate_proto::checksum::report_checksum_is_valid;
 use serde_json::{Value, json};
 
-use super::{About, Packed, Publish, VERSION};
+use super::{About, Packed, Publish, VERSION, feature_name, reactions};
 use crate::ask::Answers;
 use crate::families::{self, Counter};
 use crate::mask::Mask;
 use crate::record::{Kind, Recording};
 
-fn hex(bytes: &[u8]) -> String {
+pub(super) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn bytes(hex: &str) -> Option<Vec<u8>> {
+pub(super) fn bytes(hex: &str) -> Option<Vec<u8>> {
     (0..hex.len())
         .step_by(2)
         .map(|at| u8::from_str_radix(hex.get(at..at + 2)?, 16).ok())
         .collect()
 }
 
-fn runs(old: &[u8], new: &[u8]) -> Value {
-    let mut found = Vec::new();
-    let mut at = 0;
-    while at < new.len() {
-        if old[at] == new[at] {
-            at += 1;
-            continue;
+pub(super) fn spans(old: &[u8], new: &[u8]) -> Vec<Range<usize>> {
+    let mut found: Vec<Range<usize>> = Vec::new();
+    for (at, _) in old.iter().zip(new).enumerate().filter(|(_, (a, b))| a != b) {
+        match found.last_mut() {
+            Some(span) if span.end == at => span.end += 1,
+            _ => found.push(at..at + 1),
         }
-        let mut end = at + 1;
-        while end < new.len() && (old[end] != new[end] || old.get(end + 1) != new.get(end + 1)) {
-            end += 1;
-        }
-        found.push(json!([at, hex(&new[at..end])]));
-        at = end;
     }
-    Value::Array(found)
+    found
+}
+
+pub(super) fn runs(old: &[u8], new: &[u8]) -> Value {
+    spans(old, new)
+        .into_iter()
+        .map(|span| json!([span.start, hex(&new[span])]))
+        .collect()
 }
 
 pub(super) fn status_lines(lines: &[(u64, u8, Vec<u8>)], status: u8) -> String {
@@ -58,6 +59,19 @@ pub(super) fn status_lines(lines: &[(u64, u8, Vec<u8>)], status: u8) -> String {
 
 pub(super) type Line = (u64, Option<u8>, Vec<u8>);
 
+pub(super) fn status_report(last: Option<&Vec<u8>>, what: &Value) -> Option<Vec<u8>> {
+    if let Value::String(whole) = what {
+        return bytes(whole);
+    }
+    let mut report = last?.clone();
+    for run in what.as_array()? {
+        let at = usize::try_from(run[0].as_u64()?).ok()?;
+        let new = bytes(run[1].as_str()?)?;
+        report.get_mut(at..at + new.len())?.copy_from_slice(&new);
+    }
+    Some(report)
+}
+
 pub(super) fn read_status(text: &str) -> Option<Vec<Line>> {
     let mut last: BTreeMap<Option<u8>, Vec<u8>> = BTreeMap::new();
     text.lines()
@@ -67,18 +81,7 @@ pub(super) fn read_status(text: &str) -> Option<Vec<Line>> {
                 Some(id) => Some(u8::try_from(id.as_u64()?).ok()?),
                 None => None,
             };
-            let report = match &line[1] {
-                Value::String(whole) => bytes(whole)?,
-                runs => {
-                    let mut report = last.get(&id)?.clone();
-                    for run in runs.as_array()? {
-                        let at = usize::try_from(run[0].as_u64()?).ok()?;
-                        let new = bytes(run[1].as_str()?)?;
-                        report.get_mut(at..at + new.len())?.copy_from_slice(&new);
-                    }
-                    report
-                }
-            };
+            let report = status_report(last.get(&id), &line[1])?;
             last.insert(id, report.clone());
             Some((line[0].as_u64()?, id, report))
         })
@@ -155,9 +158,7 @@ pub(super) fn device_json(
 ) -> String {
     let family = families::of(recording);
     let (status_kind, status) = family.status.unwrap_or((Kind::Input, 1));
-    let present = |id: Option<u8>| {
-        id.filter(|id| packed.files.contains_key(&format!("feature-{id:02x}.bin")))
-    };
+    let present = |id: Option<u8>| id.filter(|&id| packed.files.contains_key(&feature_name(id)));
     let (settings, names) = (
         present(family.settings),
         present(family.names.map(|n| n.report)),
@@ -176,7 +177,7 @@ pub(super) fn device_json(
     let sealed = settings.or(names).is_some_and(|id| {
         recording
             .files
-            .get(&format!("feature-{id:02x}.bin"))
+            .get(&feature_name(id))
             .is_some_and(|report| report_checksum_is_valid(report))
     });
     let reports: BTreeMap<String, Vec<Value>> = recording
@@ -333,6 +334,21 @@ pub(super) fn readme(
     } else {
         String::new()
     };
+    let reactions = if about.tests > 0 {
+        format!(
+            "| `{}` | Tests: {}, writes: {}. Each write with the answer, what a read gave back and the status reports that followed |\n",
+            reactions::FILE,
+            about.tests,
+            packed.reactions.len(),
+        )
+    } else {
+        String::new()
+    };
+    let writes = if about.tests > 0 {
+        "The owner agreed to tests that write. How the device reacts to any other write is **open**."
+    } else {
+        "The collector only read. How the device reacts to writes is **open**."
+    };
     format!(
         "# {name}, {firmware}
 
@@ -346,11 +362,11 @@ The serial number is replaced. Names are replaced by `Name1`, `Name2` and so on.
 | `usb-descriptors.bin`, `hid-report-descriptor-*.bin`, `string*.bin`, `bos.bin`, `msos20.bin` | What the device told the USB host |
 | `feature-*.bin` | Its settings, names and other reports, as read |
 | `status.jsonl` | {statuses} reports in {seconds} seconds: the first whole, then the bytes that changed |
-{pages}
+{reactions}{pages}
 Replaced or blanked: {changed}.
 Not in this folder: {missing}.
 
-The collector only read. How the device reacts to writes is **open**.
+{writes}
 ",
         name = recording.product_name,
         seen = if options.example {

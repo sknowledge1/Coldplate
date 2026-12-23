@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
-use super::today;
 use super::write::status_lines;
+use super::{reactions, today};
 use crate::families;
 use crate::record::{Package, Recording};
 
@@ -95,6 +95,10 @@ pub(crate) fn keep(recordings: &[Recording]) -> io::Result<PathBuf> {
             &own.join("status.jsonl"),
             status_lines(&lines, status).as_bytes(),
         )?;
+        if !recording.reactions.is_empty() {
+            let text = reactions::lines(&recording.reactions, &recording.files, &today());
+            write_new(&own.join(reactions::FILE), text.as_bytes())?;
+        }
         if let Some(pages) = &recording.pages {
             let lines: String = pages.iter().map(|line| format!("{line}\n")).collect();
             write_new(&own.join("pages.jsonl"), lines.as_bytes())?;

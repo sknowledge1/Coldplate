@@ -131,12 +131,12 @@ fn a_change_that_nothing_explains_stops_the_packing() {
             ))
         })
         .collect();
-    assert_eq!(rebuild(&files, recording), Ok(()));
+    assert_eq!(rebuild(&files, &files, recording), Ok(()));
     let mut other = files.clone();
     let settings = other.get_mut("feature-03.bin").unwrap();
     settings[7] ^= 1;
     coldplate_proto::checksum::seal_report(settings);
-    assert!(rebuild(&other, recording).is_err());
+    assert!(rebuild(&other, &other, recording).is_err());
     let mut short = files.clone();
     let text = String::from_utf8(short["status.jsonl"].clone()).unwrap();
     let mut kept = String::new();
@@ -144,10 +144,10 @@ fn a_change_that_nothing_explains_stops_the_packing() {
         writeln!(kept, "{line}").unwrap();
     }
     short.insert("status.jsonl".into(), kept.into());
-    assert!(rebuild(&short, recording).is_err());
+    assert!(rebuild(&short, &short, recording).is_err());
     let mut gone = files;
     gone.remove("feature-08.bin");
-    assert!(rebuild(&gone, recording).is_err());
+    assert!(rebuild(&gone, &gone, recording).is_err());
 }
 
 #[test]

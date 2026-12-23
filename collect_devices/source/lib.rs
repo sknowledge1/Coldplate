@@ -47,8 +47,8 @@ mod platform;
 #[path = "Windows/rebuild.rs"]
 mod rebuild;
 #[cfg_attr(
-    not(all(test, target_os = "linux")),
-    expect(dead_code, reason = "the tests fill in reactions; a copy has none")
+    windows,
+    expect(dead_code, reason = "only Linux tests devices by writing")
 )]
 mod record;
 #[cfg(target_os = "linux")]

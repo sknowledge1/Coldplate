@@ -20017,6 +20017,10 @@ msgstr ""
 msgid "the sound server has no source named “{0}”"
 msgstr ""
 
+#: collect_devices/source/folder/reactions.rs
+msgid "the tests"
+msgstr ""
+
 #: collect_devices/source/copy.rs
 msgid "the time ran out"
 msgstr ""
@@ -20084,6 +20088,10 @@ msgstr ""
 #: crates/coldplate-proto/src/octo/names.rs
 #: crates/coldplate-proto/src/quadro/names.rs
 msgid "there is nothing called {0} to name"
+msgstr ""
+
+#: collect_devices/source/folder.rs
+msgid "they need a report that is not in the folder"
 msgstr ""
 
 #. why the OCTO cannot be used, after "No OCTO can be used right now:"; {0} is a folder
@@ -20204,6 +20212,13 @@ msgstr ""
 #: crates/coldplatectl/src/highflow.rs
 msgid "water quality"
 msgstr ""
+
+#. {n} is how many tests the copy of a device holds
+#: collect_devices/source/folder.rs
+msgid "what it did in {n} test"
+msgid_plural "what it did in {n} tests"
+msgstr[0] ""
+msgstr[1] ""
 
 #. stands below "Log data" and carries it on
 #: crates/coldplate-ui/src/controller/data.rs
