@@ -15,7 +15,7 @@ use super::safety::{Flow, Heat, Order, PUMP_STOP, RESTORING, Stop, Watch, judge,
 use super::{
     AQUASTREAM_XT, CELSIUS, Called, D5_NEXT, FULL, HIGH_FLOW, MISSING, OCTO, QUADRO, forms,
 };
-use crate::record::{Answer, Fault, Link, Step, Time, Write};
+use crate::record::{Answer, Fault, Link, Recording, Step, Time, Write};
 
 #[path = "ends.rs"]
 mod ends;
@@ -73,6 +73,19 @@ pub(crate) struct Outcome {
     pub ended: Option<String>,
     pub restored: Result<(), String>,
     pub facts: Facts,
+}
+
+impl Outcome {
+    pub fn add_to(self, recording: &mut Recording) {
+        let end = recording.reactions.last().map_or(0, |step| {
+            step.at + step.status.last().map_or(step.took, |last| last.0)
+        });
+        let steps = self.steps.into_iter().map(|step| Step {
+            at: step.at + end,
+            ..step
+        });
+        recording.reactions.extend(steps);
+    }
 }
 
 #[derive(Clone, Debug)]

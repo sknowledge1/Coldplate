@@ -61,14 +61,14 @@ const MODELS: [Model; 2] = [
     },
 ];
 
-fn string(text: &str) -> Vec<u8> {
+pub(crate) fn string(text: &str) -> Vec<u8> {
     let mut data = vec![0, 3];
     data.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
     data[0] = data.len() as u8;
     data
 }
 
-fn descriptors(product: u16, hid: usize) -> Vec<u8> {
+pub(crate) fn descriptors(product: u16, hid: usize) -> Vec<u8> {
     let [low, high] = product.to_le_bytes();
     let [size, more] = (hid as u16).to_le_bytes();
     let mut found = vec![

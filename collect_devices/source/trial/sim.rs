@@ -351,7 +351,11 @@ impl Device {
                 Load::Weak => (800 + share * 2 / 5) as u16,
                 Load::Nothing => 0,
             };
-            spin.pushed = if power == FULL { spin.pushed + 1 } else { 0 };
+            spin.pushed = if power == FULL {
+                spin.pushed.saturating_add(1)
+            } else {
+                0
+            };
             self.spins[n] = spin;
             self.least[n] = self.least[n].min(power);
         }
@@ -370,9 +374,12 @@ impl Device {
         };
         let mut r = vec![0; len];
         r[0] = 1;
-        put(&mut r, 3, self.serial.0);
-        put(&mut r, 5, self.serial.1);
-        put(&mut r, 0x0D, self.firmware);
+        if self.product != AQUASTREAM_XT {
+            let at = if self.product == AQUAERO { 7 } else { 3 };
+            put(&mut r, at, self.serial.0);
+            put(&mut r, at + 2, self.serial.1);
+            put(&mut r, 0x0D, self.firmware);
+        }
         put(&mut r, 0x1A, self.starts as u16);
         let warm = self.warm as u16;
         let pumps: u32 = self
