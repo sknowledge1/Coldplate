@@ -233,17 +233,18 @@ impl Usb {
             .and_then(|()| (&file).take(65_536).read_to_end(&mut descriptors))
             .map_err(|e| e.to_string())?;
         let mut parts = parts(&descriptors);
-        let kept = |p: &Part| spot.product == LEAKSHIELD && p.class == HID && p.protocol != 0;
+        let kept = |p: &Part| match spot.product {
+            LEAKSHIELD => p.class == HID && p.protocol != 0,
+            AQUAERO => p.number != 2,
+            _ => false,
+        };
         parts.retain(|p| !kept(p));
         let status = parts
             .iter()
             .find(|p| {
                 p.class == HID
-                    && if spot.product == AQUAERO {
-                        p.number == 2
-                    } else {
-                        p.protocol == 0 && (p.listen.is_some() || spot.product == AQUASTREAM_XT)
-                    }
+                    && (spot.product == AQUAERO
+                        || p.protocol == 0 && (p.listen.is_some() || spot.product == AQUASTREAM_XT))
             })
             .copied()
             .ok_or_else(|| tr("The device has no interface for readings."))?;
@@ -892,7 +893,8 @@ mod tests {
             };
             bytes.extend([7, 5, endpoint, kind, 64, 0, 1]);
         }
-        let path = std::env::temp_dir().join(format!("coldplate-parts-{}", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("coldplate-parts-{}-{product}", std::process::id()));
         fs::write(&path, bytes).unwrap();
         let file = File::open(&path).unwrap();
         fs::remove_file(path).unwrap();
@@ -919,5 +921,12 @@ mod tests {
             assert!(usb.parts[0].bulk);
         }
         assert!(interfaces(LEAKSHIELD, &[(0, 255, 0), (1, HID, 1)]).is_err());
+    }
+
+    #[test]
+    fn an_aquaero_keeps_its_keyboard_and_system_control() {
+        let usb = interfaces(AQUAERO, &[(0, HID, 1), (1, HID, 0), (2, HID, 0)]).unwrap();
+        let taken: Vec<_> = usb.parts.iter().map(|p| p.number).collect();
+        assert_eq!((taken, usb.status.number), (vec![2], 2));
     }
 }
