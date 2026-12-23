@@ -4,7 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use coldplate_i18n::{tr, tr_later, trf, trn};
 use serde_json::Value;
 
-use crate::ask::Answers;
+use crate::ask::{self, Answers};
 use crate::families::{self, Family, NAME, name_slots};
 use crate::mask::{Mask, Masked, Place, Serial, What, Why, Words};
 use crate::record::{Kind, Missing, Package, Recording};
@@ -470,15 +470,19 @@ pub(crate) fn public(
     if included.is_empty() {
         return Err(tr("No device is left to copy."));
     }
-    let setup = setup(&included, answers, &mask, options);
-    let text = serde_json::to_string_pretty(&setup).map_err(|error| error.to_string())? + "\n";
-    if let Some(word) = options.words.stops(text.as_bytes()) {
+    let mut typed = included
+        .iter()
+        .filter_map(|(recording, _)| answers.devices.get(&recording.place))
+        .flat_map(ask::Device::typed);
+    if let Some(word) = typed.find_map(|text| options.words.stops(text.as_bytes())) {
         // i18n: {0} is a name or mail address the person typed
         return Err(trf(
             "One of your answers holds “{0}”. Take it out, then try again.",
             &[&word],
         ));
     }
+    let setup = setup(&included, answers, &mask, options);
+    let text = serde_json::to_string_pretty(&setup).map_err(|error| error.to_string())? + "\n";
     let folders: Vec<&str> = included
         .iter()
         .map(|(_, about)| about.folder.as_str())

@@ -100,6 +100,19 @@ pub(crate) struct Device {
 }
 
 impl Device {
+    pub fn typed(&self) -> impl Iterator<Item = &str> {
+        [
+            &self.display,
+            &self.light,
+            &self.sensors,
+            &self.strips,
+            &self.signal,
+        ]
+        .into_iter()
+        .map(String::as_str)
+        .filter(|text| !text.is_empty())
+    }
+
     pub fn said(&self) -> Vec<(&'static str, String)> {
         let flow = [
             self.flow
@@ -137,17 +150,9 @@ const COOLANTS: [&str; 4] = [
 
 impl Answers {
     pub fn typed(&self) -> bool {
-        self.devices.values().any(|device| {
-            [
-                &device.display,
-                &device.light,
-                &device.sensors,
-                &device.strips,
-                &device.signal,
-            ]
-            .iter()
-            .any(|text| !text.is_empty())
-        })
+        self.devices
+            .values()
+            .any(|device| device.typed().next().is_some())
     }
 
     pub fn forget_typed(&mut self) {

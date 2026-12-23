@@ -310,6 +310,22 @@ fn a_private_word_in_an_answer_or_report_stops_the_packing() {
 }
 
 #[test]
+fn only_typed_answers_are_searched_for_private_words() {
+    let recordings = demo::recordings();
+    let asked = questions(&recordings);
+    let mut answers = Answers::default();
+    answers.expect(&asked);
+    let mut options = options();
+    options.words.user = std::env::consts::OS.into();
+    options.words.computer = "octo".into();
+    assert!(public(&recordings, &answers, &options).is_ok());
+    let light = asked.iter().find(|q| q.help.contains("pulsing")).unwrap();
+    answers.give(light, &Reply::Text("as on my Octo".into()));
+    let refused = public(&recordings, &answers, &options).unwrap_err();
+    assert!(refused.contains("Octo"), "{refused}");
+}
+
+#[test]
 fn saving_never_touches_an_existing_folder() {
     let parent = std::env::temp_dir().join(format!("coldplate-copy-test-{}", std::process::id()));
     let package = Package {
