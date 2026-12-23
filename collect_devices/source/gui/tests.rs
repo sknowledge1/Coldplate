@@ -106,6 +106,22 @@ impl Testing {
         state.set_time(self.tests.time().unwrap_or_default().into());
     }
 
+    fn agree_pump(&mut self, ui: &Collector, index: usize, n: usize, agreed: bool) {
+        let row = ui.global::<TestsState>().get_devices().row_data(index);
+        let offer = self.tests.offers.get_mut(index);
+        let (Some(pump), Some(pumps)) = (
+            offer.and_then(|offer| offer.pumps.get_mut(n)),
+            row.map(|row| row.pumps),
+        ) else {
+            return;
+        };
+        pump.agreed = agreed;
+        if let Some(mut row) = pumps.row_data(n) {
+            row.agreed = agreed;
+            pumps.set_row_data(n, row);
+        }
+    }
+
     fn start(&mut self, ui: &Collector) {
         if self.busy() {
             return;
@@ -278,14 +294,11 @@ pub(super) fn wire(ui: &Collector, session: &Rc<RefCell<Session>>) {
             testing.agree(&ui, index as usize, agreed);
         }
     });
-    let shared = session.clone();
+    let (weak, shared) = (ui.as_weak(), session.clone());
     state.on_agree_pump(move |index, n, agreed| {
-        let offers = &mut shared.borrow_mut().testing.tests.offers;
-        let pump = offers
-            .get_mut(index as usize)
-            .and_then(|offer| offer.pumps.get_mut(n as usize));
-        if let Some(pump) = pump {
-            pump.agreed = agreed;
+        if let Some(ui) = weak.upgrade() {
+            let testing = &mut shared.borrow_mut().testing;
+            testing.agree_pump(&ui, index as usize, n as usize, agreed);
         }
     });
     let (weak, shared) = (ui.as_weak(), session.clone());
@@ -330,6 +343,8 @@ mod window {
 
     use super::super::Ask;
     use super::*;
+    use crate::ask::{Reply, Topic, questions};
+    use crate::{Report, demo};
 
     struct Offscreen;
 
@@ -344,6 +359,32 @@ mod window {
         let ui = Collector::new().unwrap();
         ui.set_demo(true);
         ui
+    }
+
+    #[test]
+    fn the_yes_to_a_pump_test_stays_in_the_list_the_page_shows() {
+        let ui = collector();
+        let mut session = Session::new(Report::new(true));
+        session.copies = demo::recordings();
+        session.asked = questions(&session.copies);
+        let replies = session.asked.iter().map(|question| match question.topic {
+            Topic::Output(7) => Reply::Choice(2),
+            _ => Reply::Choice(1),
+        });
+        session.replies = replies.collect();
+        session.offer_tests(&ui);
+        let session = Rc::new(RefCell::new(session));
+        wire(&ui, &session);
+        let state = ui.global::<TestsState>();
+        let shown = || state.get_devices().row_data(1).unwrap();
+        state.invoke_agree(1, true);
+        for agreed in [true, false, true] {
+            state.invoke_agree_pump(1, 0, agreed);
+            assert_eq!(shown().pumps.row_data(0).unwrap().agreed, agreed);
+            let offers = &session.borrow().testing.tests.offers;
+            assert_eq!(offers[1].pumps[0].agreed, agreed);
+        }
+        assert!(shown().agreed);
     }
 
     fn show(ui: &Collector) {
