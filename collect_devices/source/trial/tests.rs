@@ -20,6 +20,7 @@ use super::{
 use crate::record::{Answer, Time as _, Write};
 
 mod answers;
+mod copies;
 mod later;
 mod start;
 mod stops;
@@ -943,13 +944,15 @@ fn a_leakshield_gets_only_the_true_pump_speed_and_flow() {
     let report = go(&world, &folder, &Table::default());
     let steps = &report.units[1].steps;
     assert_eq!(report.stopped, None);
-    assert_eq!(steps.len(), 1);
-    let Write::Bulk(packet) = &steps[0].write else {
-        panic!("{:?}", steps[0].write);
-    };
-    assert_eq!(packet.len(), 51);
-    assert_eq!(steps[0].answer, Answer::Ok);
-    assert!((3_200..=4_800).contains(&word(packet, 1)));
+    assert_eq!(steps.len(), 2);
+    for step in steps {
+        let Write::Bulk(packet) = &step.write else {
+            panic!("{:?}", step.write);
+        };
+        assert_eq!(packet.len(), 51);
+        assert_eq!(step.answer, Answer::Ok);
+        assert!((3_200..=4_800).contains(&word(packet, 1)));
+    }
 }
 
 #[test]

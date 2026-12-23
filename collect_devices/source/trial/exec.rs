@@ -575,7 +575,13 @@ impl Runner<'_> {
                 self.repeat(i, test, Repeat::Sensor(*slot, *value))?;
             }
             Act::Truth => self.repeat(i, test, Repeat::Truth)?,
-            Act::Starve | Act::Quiet => self.cells[i].repeat = None,
+            Act::Starve | Act::Quiet => {
+                self.gap(i)?;
+                if let Some(last) = self.packet(i) {
+                    self.send(i, test, last, &[], None)?;
+                }
+                self.cells[i].repeat = None;
+            }
         }
         let hold = match (one.expect, self.quick) {
             (None, Some(quick)) => one.hold.min(quick),
