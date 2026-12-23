@@ -137,7 +137,6 @@ struct Models {
     curve_powers: Rc<VecModel<i32>>,
     sources: Rc<VecModel<SourceChoice>>,
     sensors: Rc<VecModel<SensorInfo>>,
-    host: Rc<VecModel<HostSensor>>,
     host_offered: Rc<VecModel<HostSensor>>,
     other_readings: Rc<VecModel<crate::DeviceReading>>,
     other_fans: Rc<VecModel<crate::FanReadings>>,
@@ -322,7 +321,6 @@ impl Controller {
             curve_powers: Rc::default(),
             sources: Rc::default(),
             sensors: Rc::default(),
-            host: Rc::default(),
             host_offered: Rc::default(),
             other_readings: Rc::default(),
             other_fans: Rc::default(),
@@ -341,7 +339,6 @@ impl Controller {
         octo.set_curve_powers(ModelRc::from(models.curve_powers.clone()));
         octo.set_sources(ModelRc::from(models.sources.clone()));
         octo.set_sensors(ModelRc::from(models.sensors.clone()));
-        octo.set_host_sensors(ModelRc::from(models.host.clone()));
         octo.set_host_sources(ModelRc::from(models.host_offered.clone()));
         window
             .global::<App>()
@@ -2848,10 +2845,11 @@ impl Controller {
 
         self.refresh_audio_levels();
         let host_values = self.history.back().map(|moment| moment.host.as_slice());
-        let host: Vec<HostSensor> = self
+        let offered: Vec<HostSensor> = self
             .host_sensors
             .iter()
             .enumerate()
+            .filter(|(_, sensor)| values::offered_to_software_sensors(sensor))
             .map(|(index, sensor)| {
                 let value = host_values.and_then(|values| values.get(index).copied().flatten());
                 let measured = !["virtual/", "input/", "state/"]
@@ -2875,13 +2873,6 @@ impl Controller {
                 }
             })
             .collect();
-        let offered: Vec<HostSensor> = host
-            .iter()
-            .zip(&self.host_sensors)
-            .filter(|(_, sensor)| values::offered_to_software_sensors(sensor))
-            .map(|(row, _)| row.clone())
-            .collect();
-        sync(&self.models.host, host);
         sync(&self.models.host_offered, offered);
 
         if let (Some(status), Some(settings)) = (self.latest(), &self.shown) {

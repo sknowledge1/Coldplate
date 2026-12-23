@@ -4,7 +4,7 @@ use coldplate_ipc::Request;
 use coldplate_ipc::i18n::{self, tr};
 use slint::ComponentHandle;
 
-use super::props::{heading_row, note_row, picker_row};
+use super::props::picker_row;
 use super::settings::UiSettings;
 use super::{Awaiting, Controller};
 use crate::{AppWindow, PropRow};
@@ -50,14 +50,7 @@ impl Controller {
             .iter()
             .position(|language| language.code == self.play.ui.language)
             .map_or(0, |place| place + 1);
-        vec![
-            heading_row(&tr("Language")),
-            picker_row("language", &tr("Language"), &names, chosen),
-            note_row(&tr(
-                "The language applies at once, here and in what the service writes. A text that has no \
-                 translation yet is shown in English.",
-            )),
-        ]
+        vec![picker_row("language", &tr("Language"), &names, chosen)]
     }
 
     pub(super) fn choose_language(&mut self, place: &str) {

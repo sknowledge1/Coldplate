@@ -990,7 +990,6 @@ export component ModeTile inherits Rectangle {
         height: 18px;
         text: root.text;
         font-size: 12px;
-        font-weight: root.selected ? 600 : 400;
         color: root.selected ? Theme.text : Theme.mode-dim;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -1049,7 +1048,6 @@ export component Expander inherits Rectangle {
         Text {
             text: root.text;
             font-size: 12px;
-            font-weight: root.open ? 600 : 400;
             color: Theme.text;
             vertical-alignment: center;
             accessible-role: none;

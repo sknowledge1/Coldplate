@@ -286,8 +286,8 @@ export component FansPage inherits Rectangle {
                     power-bar := ValueBar {
                         label-width: parent.label-width;
                         bar-width: parent.bar-width;
-                        // i18n: the electrical power a fan output draws; 25 W is the most one output of the OCTO allows
-                        label: @tr("Power (limit 25 W)");
+                        // i18n: the electrical power a fan output draws
+                        label: @tr("Power consumption");
                         value: "\{(root.live.watts / 100).to-fixed(1)} W";
                         fraction: root.live.watts / 2500;
                         maximum: "25";
@@ -471,7 +471,7 @@ export component FansPage inherits Rectangle {
                 chosen(mode) => { Octo.set-fan(root.index, "mode", mode); }
             }
 
-            Separator { }
+            if root.fan.mode < 3: Separator { }
 
             if root.fan.mode == 0: HorizontalLayout {
                 spacing: 15px;
@@ -541,7 +541,7 @@ export component FansPage inherits Rectangle {
                 if root.fan.source == 4: Notice {
                     warning: true;
                     // i18n: beside a fan's controller source when it is the flow sensor; 10 l/h as 1 °C: a flow of 10 l/h compares as a temperature of 1 °C
-                    text: @tr("Not confirmed on a device: Coldplate assumes the flow is read as a temperature, 10 l/h as 1 °C. Coldplate offers the flow as a source only while a fan uses it.");
+                    text: @tr("Not tested on a device: 10 l/h should count as 1 °C.");
                 }
 
                 HorizontalLayout {
@@ -660,7 +660,7 @@ export component FansPage inherits Rectangle {
             if root.fan.mode == 1 && root.fan.p > 3650: overflow-warning := Notice {
                 warning: true;
                 // i18n: {0} is a temperature difference in kelvin; above it the device's own arithmetic overflows
-                text: @tr("When the source is more than {0} K away from the target, the device's calculation overflows: the fan can then drop to 0 %.", (Math.floor(134217727 / root.fan.p / 10) / 10).to-fixed(1));
+                text: @tr("The fan can drop to 0 % when the source is more than {0} K away from the target.", (Math.floor(134217727 / root.fan.p / 10) / 10).to-fixed(1));
             }
             if root.fan.mode == 2: VerticalLayout {
                 spacing: 12px;
@@ -696,7 +696,7 @@ export component FansPage inherits Rectangle {
                 if root.fan.source == 4: Notice {
                     warning: true;
                     // i18n: beside a fan's controller source when it is the flow sensor; 10 l/h as 1 °C: a flow of 10 l/h compares as a temperature of 1 °C
-                    text: @tr("Not confirmed on a device: Coldplate assumes the flow is read as a temperature, 10 l/h as 1 °C. Coldplate offers the flow as a source only while a fan uses it.");
+                    text: @tr("Not tested on a device: 10 l/h should count as 1 °C.");
                 }
 
                 Rectangle {
@@ -1011,12 +1011,6 @@ export component FansPage inherits Rectangle {
                                     }
                                 }
                             }
-
-                            Label {
-                                text: @tr("0 is a straight line. Above 0 the curve rises late and steeply, below 0 early.");
-                                color: Theme.text-dim;
-                                wrap: word-wrap;
-                            }
                         }
                         if root.manual-open: HorizontalLayout {
                             alignment: start;
@@ -1030,6 +1024,8 @@ export component FansPage inherits Rectangle {
                                     icon: Icons.chevron-left;
                                     // i18n: a screen reader's name for the button "<" that shows the curve point before
                                     accessible-label: @tr("Previous Point");
+                                    // i18n: {0} is the number of the curve point shown, {1} how many there are
+                                    accessible-description: @tr("Point {0} of {1}", root.point-index + 1, Octo.curve-temperatures.length);
                                     enabled: root.point-index > 0;
                                     clicked => {
                                         Octo.curve-selected = Math.max(root.point-index - 1, 0);
@@ -1086,6 +1082,8 @@ export component FansPage inherits Rectangle {
                                         icon: Icons.chevron-right;
                                         // i18n: a screen reader's name for the button ">" that shows the next curve point
                                         accessible-label: @tr("Next Point");
+                                        // i18n: {0} is the number of the curve point shown, {1} how many there are
+                                        accessible-description: @tr("Point {0} of {1}", root.point-index + 1, Octo.curve-temperatures.length);
                                         enabled: root.point-index < Octo.curve-temperatures.length - 1;
                                         clicked => {
                                             Octo.curve-selected = Math.min(root.point-index + 1, Octo.curve-temperatures.length - 1);
@@ -1118,20 +1116,9 @@ export component FansPage inherits Rectangle {
                                     Label { text: Units.temperature-unit; }
                                 }
                             }
-                            Label {
-                                min-width: 90px;
-                                horizontal-alignment: center;
-                                // i18n: {0} is the number of the curve point shown, {1} how many there are
-                                text: @tr("Point {0} of {1}", root.point-index + 1, Octo.curve-temperatures.length);
-                            }
                         }
                     }
                 }
-            }
-            if root.fan.mode >= 3: Label {
-                height: 25px;
-                // i18n: {} is the name of a fan
-                text: @tr("This output does what {} does: it follows that fan's controller.", Octo.fans[root.fan.mode - 3].name);
             }
 
             if root.fan.mode < 3: Separator { }
@@ -1377,23 +1364,17 @@ export component FansPage inherits Rectangle {
 
             if root.fan.can-stop: stop-notice := Notice {
                 warning: true;
-                text: root.fan.mode == 2 && !root.fan.hold-min
-                    // i18n: on the page of a fan output in curve mode; "Never go below the minimum" is the name of the switch below
-                    ? @tr("This output can get 0 %: Coldplate counts a curve as giving 0 % after the device starts, until its source reaches the startup temperature. At 0 % some fans and pumps stop and others run at full power.\nTo avoid 0 %, set a minimum, switch on \"Never go below the minimum\" and give the fallback power more than 0 %.")
-                    : root.controlled
+                text: root.controlled
                     // i18n: on the page of a fan output in target temperature or curve mode; "Never go below the minimum" is the name of the switch below
-                    ? @tr("This output can get 0 %. At 0 % some fans and pumps stop and others run at full power.\nTo avoid 0 %, set a minimum, switch on \"Never go below the minimum\" and give the fallback power more than 0 %.")
+                    ? @tr("This output can drop to 0 %, where some fans and pumps stop and others run at full power.\nTo prevent this, set a minimum, switch on \"Never go below the minimum\" and keep the fallback power above 0 %.")
                     // i18n: on the page of a fan output with a power preset of 0 %, or one that follows a fan that can get 0 %
-                    : @tr("This output can get 0 %. At 0 % some fans and pumps stop and others run at full power.");
+                    : @tr("This output can drop to 0 %, where some fans and pumps stop and others run at full power.");
             }
 
             if root.controlled && !root.fan.can-stop && root.fan.min-power < 2000: low-notice := Notice {
                 warning: root.fan.pump;
-                text: root.fan.pump
-                    // i18n: on the page of a fan output marked as a pump whose minimum is below {0}, the power below which Coldplate shows this note, in whole percent
-                    ? @tr("This minimum is below {0} %. At low powers it depends on the fan or pump what happens: some stop, others run at full power. A power is a PWM duty, not a pump speed.", 20)
-                    // i18n: on the page of a fan output whose minimum is below {0}, the power below which Coldplate shows this note, in whole percent
-                    : @tr("This minimum is below {0} %. At low powers it depends on the fan or pump what happens: some stop, others run at full power.", 20);
+                // i18n: on the page of a fan output whose minimum is below {0}, the power below which Coldplate shows this note, in whole percent
+                text: @tr("This minimum is below {0} %, where some fans and pumps stop and others run at full power.", 20);
             }
 
             if root.controlled: HorizontalLayout {
@@ -1408,12 +1389,7 @@ export component FansPage inherits Rectangle {
             }
 
             if root.controlled: Label {
-                text: @tr("What the output is given while its source has no value:\na sensor that has failed, or a software sensor that is not being fed.");
-            }
-
-            if root.controlled && root.fan.source >= 5 && root.fan.source <= 20: computer-source-notice := Notice {
-                // i18n: on the page of a fan output whose controller reads a software sensor; {0} is the fallback power in percent, to one decimal place
-                text: @tr("This source comes from the computer. After the computer starts or wakes, until Coldplate's service feeds it, and from 15 seconds after the service stops, this output gets its fallback power: {0} %.", (root.fan.fallback / 100).to-fixed(1));
+                text: @tr("Output power while the source has no value: a sensor has failed, or Coldplate's service is not sending a software sensor.");
             }
 
             if root.controlled: HorizontalLayout {

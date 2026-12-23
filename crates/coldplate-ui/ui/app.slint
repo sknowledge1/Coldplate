@@ -1094,7 +1094,9 @@ export component AppWindow inherits Window {
                 if root.page == Page.settings: SettingsPage {
                     version: root.version;
                 }
-                if root.page == Page.service: ServicePage { }
+                if root.page == Page.service: ServicePage {
+                    quick-view => { root.page = Page.quick-view; }
+                }
                 if root.page == Page.remote: RemotePage { }
                 if root.page == Page.audio-video: AudioVideoPage { }
                 if root.page == Page.accounts: AccountsPage { }
@@ -1107,6 +1109,10 @@ export component AppWindow inherits Window {
                 }
                 if root.page == Page.help: HelpPage {
                     version: root.version;
+                    event-log => {
+                        Play.show-event-log(1);
+                        root.page = Page.settings;
+                    }
                 }
 
                 if App.notice != "": screenshot-notice := Rectangle {

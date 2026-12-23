@@ -10,24 +10,16 @@ pub(super) fn tray_note() -> String {
             .split(':')
             .any(|part| part.eq_ignore_ascii_case("gnome"))
     });
-    if gnome && std::env::var_os("FLATPAK_ID").is_some() {
+    if gnome {
         tr(
-            "GNOME shows no tray icons. Coldplate keeps controlling the fans and is listed under Background \
-             Apps in the quick settings, where it can also be stopped. For a tray icon, install the extension \
-             \"AppIndicator and KStatusNotifierItem Support\" from extensions.gnome.org or your distribution's \
-             packages, then log out and in again.",
-        )
-    } else if gnome {
-        tr(
-            "GNOME shows no tray icons. Coldplate keeps controlling the fans in the background. The Service \
-             page shows whether the service runs, and its Stop button ends it. For a tray icon, install the \
-             extension \"AppIndicator and KStatusNotifierItem Support\" from extensions.gnome.org or your \
-             distribution's packages, then log out and in again.",
+            "GNOME shows no tray icons. Coldplate keeps running when you close the window. Stop it on the \
+             Service page. For a tray icon, install the extension \"AppIndicator and KStatusNotifierItem \
+             Support\", then log in again.",
         )
     } else {
         tr(
-            "This desktop shows no tray icons. Coldplate keeps controlling the fans in the background; open it \
-             from the application menu.",
+            "This desktop shows no tray icons. Coldplate keeps running when you close the window. Stop it on \
+             the Service page.",
         )
     }
 }

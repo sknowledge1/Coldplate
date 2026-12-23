@@ -110,10 +110,7 @@ fn from_store() -> bool {
 
 pub fn off_reason() -> Option<String> {
     if from_store() {
-        return Some(tr(
-            "New versions of Coldplate come through the software centre it was installed from, \
-             together with your other applications.",
-        ));
+        return Some(tr("Updates come through the software centre."));
     }
     if std::env::var_os(SWITCH_OFF).is_some() {
         // i18n: {0} is the name of an environment variable
@@ -123,10 +120,7 @@ pub fn off_reason() -> Option<String> {
         ));
     }
     if kind().is_none() {
-        return Some(tr(
-            "Coldplate looks for new versions only as an AppImage or a Flatpak. Update this installation \
-             the way it was installed.",
-        ));
+        return Some(tr("Update Coldplate the way you installed it."));
     }
     None
 }
@@ -676,11 +670,9 @@ pub fn show(window: &crate::AppWindow, status: &Status) {
         Phase::Off => (off_reason().unwrap_or_default(), String::new(), false),
         Phase::Idle => (
             if updates.get_automatic() {
-                tr(
-                    "Coldplate checks GitHub at startup and every four hours. Updates take effect the next time you start Coldplate.",
-                )
+                tr("Updates take effect the next time you start Coldplate.")
             } else {
-                tr("Coldplate looks for a new version only when you ask.")
+                String::new()
             },
             tr("Check for Updates"),
             true,

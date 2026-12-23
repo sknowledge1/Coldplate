@@ -5,7 +5,7 @@ use coldplate_ipc::i18n::{tr, trf};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 use super::props::{
-    button_row, heading_row, note_row, number_row, picker_row, switch_row, text_row,
+    button_row, heading_row, note_row, number_row, picker_row, switch_row, text_row, with_help,
 };
 use super::{Controller, sync, sync_props};
 use crate::{LevelRow, Play, PropRow};
@@ -48,18 +48,19 @@ impl Controller {
         let mut rows = vec![
             switch_row("audio-enabled", &tr("Analyze audio data"), audio.enabled),
             note_row(&tr(
-                "Coldplate listens to what this computer plays, through the sound server, and takes it apart \
-                 into 24 bands from 18 Hz to 4.7 kHz. Nothing of the sound is kept. Each filter below, each \
-                 band and the level of each channel is a value that can be shown, logged and used in the \
-                 automation.",
+                "Listens to what this computer plays. Nothing is recorded.",
             )),
-            text_row(
-                "audio-device",
-                &tr("Sound source (empty: what the default output plays)"),
-                &audio.device,
-            ),
         ];
-        for (index, filter) in audio.filters.iter().enumerate() {
+        let filters = if audio.enabled {
+            rows.push(with_help(
+                text_row("audio-device", &tr("Sound source"), &audio.device),
+                &tr("Leave empty for the default output."),
+            ));
+            audio.filters.as_slice()
+        } else {
+            &[]
+        };
+        for (index, filter) in filters.iter().enumerate() {
             let key = |what: &str| format!("audio{index}-{what}");
             // i18n: {0} is the name of a filter of the audio analysis
             rows.push(heading_row(&trf("Filter: {0}", &[&filter.name])));
@@ -88,7 +89,10 @@ impl Controller {
             ));
             rows.push(button_row(&key("remove"), &tr("Remove This Filter")));
         }
-        rows.push(button_row("audio-add", &tr("Add a Filter")));
+        if audio.enabled {
+            rows.push(heading_row(""));
+            rows.push(button_row("audio-add", &tr("Add a Filter")));
+        }
         sync_props(&self.audio.settings, rows);
         if let Some(window) = self.window.upgrade() {
             window.global::<Play>().set_audio_on(audio.enabled);

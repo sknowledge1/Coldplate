@@ -5,7 +5,9 @@ use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Request, telemetry};
 use slint::ComponentHandle;
 
-use super::super::props::{button_row, heading_row, note_row, number_row, picker_row, switch_row};
+use super::super::props::{
+    buttons_row, heading_row, note_row, number_row, picker_row, switch_row, with_help,
+};
 use super::super::{Awaiting, Controller, sync_props};
 use super::desktop::tray_note;
 use super::login::{MOST_START_DELAY, app_autostart_entry, set_login_file};
@@ -15,8 +17,27 @@ use crate::icon::{self, Finish};
 impl Controller {
     pub(in crate::controller) fn refresh_app_settings(&mut self) {
         let ui = &self.play.ui;
-        let mut rows = self.language_rows();
+        // i18n: a heading in the settings, above the language, the design, the icon and the zoom
+        let mut rows = vec![heading_row(&tr("Appearance"))];
+        rows.extend(self.language_rows());
         rows.extend(self.design_rows());
+        rows.push(with_help(
+            picker_row(
+                "icon",
+                &tr("Icon"),
+                &Finish::ALL.map(Finish::name),
+                Finish::ALL
+                    .iter()
+                    .position(|finish| *finish == ui.icon)
+                    .unwrap_or(0),
+            ),
+            &if std::env::var_os("FLATPAK_ID").is_some() {
+                tr("The task bar and application menu keep the copper icon.")
+            } else {
+                tr("An open window keeps its old icon.")
+            },
+        ));
+        rows.extend(self.zoom_rows());
         let sending = self.demo_telemetry.map_or_else(telemetry::enabled, Ok);
         rows.extend([
             heading_row(&tr("Privacy")),
@@ -26,9 +47,8 @@ impl Controller {
                 sending.as_ref().copied().unwrap_or(false),
             ),
             note_row(&tr(
-                "To help choose what to test, Coldplate sends Aqua Computer models, system and app versions, \
-                 package and session type to Cloudflare on first start and weekly. \
-                 No serial numbers or readings are sent.",
+                "Sends Aqua Computer models, system and app versions, package and session type to Cloudflare \
+                 on first start and weekly. No serial numbers or readings.",
             )),
         ]);
         if sending.is_err() {
@@ -36,9 +56,7 @@ impl Controller {
                 "Coldplate cannot read the telemetry setting. Sending is off.",
             )));
         } else if self.demo_telemetry.is_some() {
-            rows.push(note_row(&tr(
-                "The demo sends nothing. This choice lasts until you close it.",
-            )));
+            rows.push(note_row(&tr("The demo sends nothing.")));
         } else if telemetry::HOST.is_empty() {
             rows.push(note_row(&tr(
                 "This build has no telemetry server. It keeps your choice for later.",
@@ -46,11 +64,14 @@ impl Controller {
         }
         rows.extend([
             heading_row(&tr("Units")),
-            picker_row(
-                "temperature",
-                &tr("Temperatures in"),
-                &["°C", "°F"],
-                usize::from(ui.temperature == TemperatureUnit::Fahrenheit),
+            with_help(
+                picker_row(
+                    "temperature",
+                    &tr("Temperatures in"),
+                    &["°C", "°F"],
+                    usize::from(ui.temperature == TemperatureUnit::Fahrenheit),
+                ),
+                &tr("Offsets and hysteresis stay in kelvin. Exports keep the measured unit."),
             ),
             picker_row(
                 "flow",
@@ -63,90 +84,41 @@ impl Controller {
                     FlowUnit::GallonPerMinute => 3,
                 },
             ),
-            note_row(&tr(
-                "Units apply wherever values are shown and typed: overview pages, the quick view, \
-                 the data log and the pages that set up the device. Offsets and hysteresis stay in \
-                 kelvin; exports write each value in the unit it is measured in.",
-            )),
             heading_row(&tr("Application Start-Up")),
-            switch_row(
-                "autostart-app",
-                &tr("Open the window when I log in"),
-                self.starts_at_login(true),
+            with_help(
+                switch_row(
+                    "autostart-app",
+                    &tr("Open the window when I log in"),
+                    self.starts_at_login(true),
+                ),
+                &tr(
+                    "Fan control does not need the window. To start only the service, use \"Start the \
+                     service when I log in\" on the Service page.",
+                ),
             ),
-            number_row(
+        ]);
+        if self.starts_at_login(true) {
+            rows.push(number_row(
                 "start-delay",
                 // i18n: how long Coldplate's window waits after the user logged in before it opens
-                &tr("Wait after logging in (seconds)"),
+                &tr("Seconds to wait after logging in"),
                 f64::from(ui.start_delay),
                 1,
                 0,
                 (0.0, f64::from(MOST_START_DELAY)),
-            ),
-            note_row(&if self.tray_missing {
-                tr(
-                    "The wait holds for the window only. For fan control without the window, switch on \"Start \
-                     the service when I log in\" on the Service page: the service starts at once and then waits \
-                     its own start delay, set there.",
-                )
-            } else {
-                tr(
-                    "The wait holds for the window only. For fan control and the tray icon without the window, \
-                     switch on \"Start the service when I log in\" on the Service page: the service starts at \
-                     once and then waits its own start delay, set there.",
-                )
-            }),
-            note_row(&if self.tray_missing {
-                tray_note()
-            } else {
-                tr(
-                    "The icon in the system tray belongs to the service and stays while it runs, with the window \
-                     closed too. Its menu opens the window, switches global profiles, sets the input values marked \
-                     for it and quits Coldplate. Closing the window leaves the service running.",
-                )
-            }),
-            heading_row(&tr("Icon")),
-            picker_row(
-                "icon",
-                // i18n: what the icon is made to look like: copper, black or white
-                &tr("Finish"),
-                &Finish::ALL.map(Finish::name),
-                Finish::ALL
-                    .iter()
-                    .position(|finish| *finish == ui.icon)
-                    .unwrap_or(0),
-            ),
-            note_row(&if std::env::var_os("FLATPAK_ID").is_some() {
-                tr(
-                    "The icon in the tray changes at once, and so does the open window's own icon where the \
-                     desktop shows it, as in the window switcher of KDE Plasma. The task bar of KDE Plasma and \
-                     the application menu keep the copper icon.",
-                )
-            } else {
-                tr(
-                    "The icon in the tray changes at once. The task bar and the application menu show the icon the \
-                     desktop finds for Coldplate: for black or white, a copy is put into your own icon folder and \
-                     the desktop is told to look again. A window that is open keeps the icon it was opened with.",
-                )
-            }),
-        ]);
-        rows.extend(self.zoom_rows());
+            ));
+        }
+        if self.tray_missing {
+            rows.push(note_row(&tray_note()));
+        }
         rows.extend(self.shortcut_rows());
         rows.extend([
-            heading_row(&tr("Overview Pages")),
-            button_row(
-                "make-page",
-                &tr("Add an OCTO Overview Page"),
+            // i18n: a heading in the settings, above the buttons for the menu at the left
+            heading_row(&tr("Navigation")),
+            buttons_row(
+                "navigation",
+                &[&tr("Edit Menu Order"), &tr("Add an OCTO Overview Page")],
             ),
-            note_row(&tr(
-                "An OCTO Coldplate has seen before can be unplugged. For a QUADRO, choose Add Overview Page on its System page.",
-            )),
-            heading_row(&tr("Menu Order")),
-            note_row(&tr(
-                "Puts the overview pages and the devices in the navigation in another order. The \
-                 sections themselves keep their places.",
-            )),
-            button_row("edit-menu", &tr("Edit Menu Order")),
         ]);
         sync_props(&self.play.app_settings, rows);
     }
@@ -258,7 +230,7 @@ impl Controller {
                 self.play.ui.start_delay = seconds.clamp(0.0, f64::from(MOST_START_DELAY)) as u32;
                 self.rewrite_login_files();
             }
-            "make-page" => {
+            "navigation" if text == "1" => {
                 self.add_starter_page();
                 return;
             }
@@ -293,7 +265,7 @@ impl Controller {
                 self.open_folder_of("screenshots");
                 return;
             }
-            "edit-menu" => {
+            "navigation" => {
                 if let Some(window) = self.window.upgrade() {
                     window.set_nav_open(true);
                     window.set_page(crate::Page::Sorting);

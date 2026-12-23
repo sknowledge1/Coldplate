@@ -25,14 +25,36 @@ component Fact inherits HorizontalLayout {
     }
 }
 
+component FolderRow inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> path;
+    in property <string> key;
+    Label {
+        width: 190px;
+        text: root.name;
+    }
+
+    Label {
+        horizontal-stretch: 1;
+        text: root.path;
+        wrap: word-wrap;
+    }
+
+    Button {
+        // i18n: a button beside the path of a folder; opens it in the file manager
+        text: @tr("folder" => "Open");
+        // i18n: a screen reader's name for the button beside a folder; {} is the name of the folder
+        accessible-label: @tr("Open the folder {}", root.name);
+        clicked => { Play.set-app-setting(root.key, ""); }
+    }
+}
+
 export component SettingsPage inherits Rectangle {
     in property <string> version;
     clip: true;
     init => {
         Play.refresh-settings-page();
     }
-
-    property <length> inner-width: root.width - 2 * Theme.page-margin - 30px;
 
     PageScroll {
         Panel {
@@ -142,7 +164,7 @@ export component SettingsPage inherits Rectangle {
                 }
             }
 
-            Label {
+            if Updates.detail != "": Label {
                 color: Theme.text-dim;
                 text: Updates.detail;
             }
@@ -181,81 +203,42 @@ export component SettingsPage inherits Rectangle {
             }
 
             Fact {
-                // i18n: what draws the window; the name of the renderer follows
-                name: @tr("renderer" => "Drawing");
+                // i18n: label; the name of the software that draws the window follows
+                name: @tr("Renderer");
                 value: Play.renderer;
             }
 
-            Fact {
+            if Play.config-folder != "": FolderRow {
                 // i18n: label; the path of a folder follows in the next column
-                name: @tr("Settings are kept in");
-                value: Play.config-folder;
+                name: @tr("Settings");
+                path: Play.config-folder;
+                key: "open-settings-folder";
             }
 
-            Fact {
+            if Play.data-folder != "": FolderRow {
                 // i18n: label; the path of a folder follows in the next column
-                name: @tr("Log and profiles are kept in");
-                value: Play.data-folder;
+                name: @tr("Logs and profiles");
+                path: Play.data-folder;
+                key: "open-log-folder";
+            }
+
+            if Play.kept-folder != "": FolderRow {
+                // i18n: label; the path of a folder follows in the next column
+                name: @tr("Earlier settings");
+                path: Play.kept-folder;
+                key: "open-kept-folder";
+            }
+
+            if Play.screenshot-folder != "": FolderRow {
+                // i18n: label; the path of a folder follows in the next column
+                name: @tr("Screenshots");
+                path: Play.screenshot-folder;
+                key: "open-screenshot-folder";
             }
 
             if Play.folder-note != "": Label {
                 text: Play.folder-note;
                 color: Theme.text-dim;
-            }
-
-            if Play.kept-folder != "": Fact {
-                // i18n: label; the path of a folder follows in the next column
-                name: @tr("Earlier settings are kept in");
-                value: Play.kept-folder;
-            }
-
-            if Play.kept-folder != "": HorizontalLayout {
-                alignment: start;
-                Button {
-                    text: @tr("Open the Folder of Earlier Settings");
-                    clicked => {
-                        Play.set-app-setting("open-kept-folder", "");
-                    }
-                }
-            }
-
-            Fact {
-                // i18n: label; the path of a folder follows in the next column
-                name: @tr("Screenshots are saved in");
-                value: Play.screenshot-folder;
-            }
-
-            Rectangle {
-                height: open-screenshot-folder.y + 23px;
-
-                open-settings-folder := Button {
-                    x: 0px;
-                    y: 0px;
-                    text: @tr("Open the Settings Folder");
-                    clicked => {
-                        Play.set-app-setting("open-settings-folder", "");
-                    }
-                }
-
-                open-log-folder := Button {
-                    property <bool> fits: open-settings-folder.width + 8px + self.width <= parent.width;
-                    x: self.fits ? open-settings-folder.width + 8px : 0px;
-                    y: self.fits ? 0px : 31px;
-                    text: @tr("Open the Log Folder");
-                    clicked => {
-                        Play.set-app-setting("open-log-folder", "");
-                    }
-                }
-
-                open-screenshot-folder := Button {
-                    property <bool> fits: open-log-folder.x + open-log-folder.width + 8px + self.width <= parent.width;
-                    x: self.fits ? open-log-folder.x + open-log-folder.width + 8px : 0px;
-                    y: self.fits ? open-log-folder.y : open-log-folder.y + 31px;
-                    text: @tr("Open the Screenshot Folder");
-                    clicked => {
-                        Play.set-app-setting("open-screenshot-folder", "");
-                    }
-                }
             }
         }
     }
@@ -298,7 +281,7 @@ component Banner inherits Rectangle {
             wrap: word-wrap;
         }
 
-        SelectableText {
+        if root.text != "": SelectableText {
             text: root.text;
             font-size: 12px;
             color: Theme.on-warning;
@@ -312,16 +295,12 @@ component Banner inherits Rectangle {
 export component ServicePage inherits Rectangle {
     clip: true;
     in-out property <bool> asking-safe;
+    callback quick-view();
 
     PageScroll {
-        if !App.service-connected: Banner {
-            title: @tr("No connection to the Coldplate service.");
-            text: @tr("Make sure that the service is running.");
-        }
-
         if App.service-connected && App.safe-mode: Banner {
             title: @tr("The service is running in safe mode.");
-            text: @tr("The hardware monitor, the automation and the audio and video analysis were switched off to find what keeps the service from running. Switch them on again one by one on this page, and end safe mode when the problem is solved. Ending it switches nothing on.");
+            text: @tr("Hardware monitoring, automation and audio analysis are switched off. Switch them on one by one below to find the cause. Exiting safe mode leaves them off.");
             HorizontalLayout {
                 alignment: start;
                 exit-safe-mode := Button {
@@ -336,7 +315,7 @@ export component ServicePage inherits Rectangle {
         Panel {
             title: @tr("Service");
             Label {
-                text: @tr("The Coldplate service feeds software sensors, writes the data logs, and runs virtual sensors, output actions and global profiles. Fans keep following their curves on the device itself; only values that come from this computer need the service.");
+                text: @tr("Without the service, fans keep their curves on the device. Fans that use a software sensor run at fallback power. Logs and automation stop.");
                 color: Theme.text-dim;
             }
 
@@ -363,7 +342,7 @@ export component ServicePage inherits Rectangle {
 
             if App.service-connected && App.separate-octo: Label {
                 wrap: word-wrap;
-                text: @tr("This window controls only this OCTO. Closing it leaves the service running. Stop it here to prevent it from starting again with Coldplate.");
+                text: @tr("This window controls only this OCTO. Stop also keeps it from starting again with Coldplate.");
             }
             if App.service-connected && Octo.running-separately != "": Label {
                 wrap: word-wrap;
@@ -373,14 +352,14 @@ export component ServicePage inherits Rectangle {
                 color: Theme.text-dim;
                 text: Octo.must-choose
                     // i18n: a note on the Service page; --octo is a command line option, kept as it is
-                    ? @tr("This OCTO has not been chosen for the computer's settings. Start without --octo and choose it on the Service page.")
-                    : @tr("The start command fixes the OCTO for this run. To choose another, start the service without --octo.");
+                    ? @tr("To choose this OCTO, start the service without --octo.")
+                    : @tr("To choose another OCTO, start the service without --octo.");
             }
 
             if App.service-connected && !Octo.chosen-by-start && Octo.must-choose: Notice {
                 warning: true;
                 text: Octo.octo-offers.length > 0
-                    ? @tr("Choose which OCTO this computer should control. The service will wait for your choice.")
+                    ? @tr("Choose the OCTO this computer controls.")
                     : @tr("Connect an OCTO and choose it here to let the service control it.");
             }
 
@@ -389,19 +368,14 @@ export component ServicePage inherits Rectangle {
                 text: Octo.reset-result;
             }
 
-            if App.service-connected && !Octo.chosen-by-start && !Octo.must-choose && Octo.octo-offers.length > 0: Label {
+            if App.service-connected && !Octo.chosen-by-start && !Octo.must-choose && Octo.octo-offers.length > 0 && Octo.awaited-serial != "": Label {
                 color: Theme.text-dim;
-                text: Octo.awaited-serial != ""
-                    ? @tr("If that OCTO was replaced, choose the new one below.")
-                    : Octo.connected
-                    // i18n: a note on the Service page while the service has one OCTO open and another is connected
-                    ? @tr("Another OCTO is connected. To control it instead, choose it below.")
-                    : @tr("Choose the OCTO this computer controls below.");
+                text: @tr("If that OCTO was replaced, choose the new one below.");
             }
 
             if Octo.can-open-separately && Octo.octo-offers.length > 0: Label {
                 wrap: word-wrap;
-                text: @tr("Open a separate window to use both OCTOs. Each keeps its own profiles, overrides and sensor feeds. Stop the second OCTO on its Service page.");
+                text: @tr("Open Separately controls both OCTOs, each in its own window with its own settings.");
             }
             for serial in Octo.octo-offers: HorizontalLayout {
                 alignment: start;
@@ -508,7 +482,7 @@ export component ServicePage inherits Rectangle {
 
             Label {
                 color: Theme.text-dim;
-                text: @tr("In maintenance mode all automation rests, as if each of its parts below were switched off. That is the way out when something in it was set up badly, for example an action that shuts the computer down again and again. No output actions are performed for 60 seconds after maintenance mode is ended.");
+                text: @tr("Pauses all automation. A fan that uses a virtual sensor goes to its fallback. After you quit, output actions wait another 60 seconds.");
             }
 
             LockedProps {
@@ -534,7 +508,7 @@ export component ServicePage inherits Rectangle {
 
             if Play.maintenance: Label {
                 color: Theme.text-dim;
-                text: @tr("While maintenance mode is on, these switches keep what they are set to and cannot be changed.");
+                text: @tr("Locked while maintenance mode is on.");
             }
         }
 
@@ -549,43 +523,11 @@ export component ServicePage inherits Rectangle {
                 }
             }
 
-            Label {
-                color: Theme.text-dim;
-                text: @tr("What this computer measures by itself. Every line can be shown, logged, and given to the OCTO as a software sensor.");
-            }
-
-            for sensor in Octo.host-sensors: Rectangle {
-                height: 20px;
-                Text {
-                    x: 0px;
-                    width: 340px;
-                    height: parent.height;
-                    text: sensor.name;
-                    font-size: 12px;
-                    color: Theme.text;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
-
-                SelectableText {
-                    x: 350px;
-                    width: 100px;
-                    height: parent.height;
-                    text: sensor.value;
-                    font-size: 12px;
-                    color: Theme.text;
-                    horizontal-alignment: right;
-                    vertical-alignment: center;
-                }
-
-                SelectableText {
-                    x: 480px;
-                    width: self.preferred-width;
-                    height: parent.height;
-                    text: sensor.id;
-                    font-size: 11px;
-                    color: Theme.text-disabled;
-                    vertical-alignment: center;
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: @tr("Open Quick View");
+                    clicked => { root.quick-view(); }
                 }
             }
         }
@@ -622,16 +564,7 @@ export component ServicePage inherits Rectangle {
                 }
 
                 Label {
-                    text: @tr("These parts are switched off to find what keeps the service from running:");
-                }
-
-                Label {
-                    text: "•  " + @tr("Audio and Video Analysis") + "\n•  " + @tr("Hardware Monitoring") + "\n•  " + @tr("Automation");
-                }
-
-                Label {
-                    color: Theme.text-dim;
-                    text: @tr("When the service runs again, switch them on one by one on this page to narrow down the cause. They stay off until then, also after the service starts again.");
+                    text: @tr("Hardware monitoring, automation and audio analysis will be switched off. Fans that use their values go to their fallback. Switch them on one by one on this page to find the cause. They stay off after a restart too.");
                 }
 
                 HorizontalLayout {
@@ -714,12 +647,6 @@ export component ServicePage inherits Rectangle {
                     color: Theme.text-dim;
                     // i18n: {0} is the serial number of the OCTO the service used until now; it is not connected
                     text: @tr("Overrides already sent to OCTO {0} stay until something replaces them or that OCTO restarts. If you choose it again here, the service puts back the overrides set up in Coldplate.", Octo.choosing-instead-of);
-                }
-
-                Label {
-                    color: Theme.text-dim;
-                    // i18n: in the question before the service uses another OCTO
-                    text: @tr("To switch back, return here and choose the other OCTO.");
                 }
 
                 HorizontalLayout {
@@ -809,14 +736,27 @@ export component RemotePage inherits Rectangle {
     PageScroll {
         if !App.service-connected: Banner {
             title: @tr("No connection to the Coldplate service.");
-            text: @tr("Make sure that the service is running.");
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: @tr("Start the Service");
+                    enabled: !App.service-starting;
+                    clicked => { App.start-service(false); }
+                }
+            }
+        }
+
+        if App.service-connected && (Play.web-on || Play.home-assistant-on): Notice {
+            text: Play.home-assistant-on
+                ? @tr("Not encrypted: others in this network can read the values. Use it only in a network you trust. Keep the pairing string private.")
+                : @tr("Not encrypted: others in this network can read the values. Use it only in a network you trust.");
         }
 
         if App.service-connected: Panel {
             title: @tr("Web Page");
             Label {
                 color: Theme.text-dim;
-                text: @tr("Shows the sensors, fans, profiles and global profiles in a browser, on a phone or another computer in the same network, and lets them be changed there. Nothing has to be installed.");
+                text: @tr("Anyone with the password can see sensors and change fans and profiles from a browser in this network.");
             }
 
             PropList {
@@ -860,7 +800,7 @@ export component RemotePage inherits Rectangle {
                     spacing: 8px;
                     Label {
                         width: Math.max(200px, root.width - 2 * Theme.page-margin - 240px);
-                        text: @tr("Scan the code with a phone in the same network. It opens the page and carries the password.");
+                        text: @tr("Scan with a phone in this network. The code contains the password.");
                     }
 
                     Fact {
@@ -875,26 +815,22 @@ export component RemotePage inherits Rectangle {
                     }
 
                     HorizontalLayout {
-                        alignment: start;
+                        width: Math.max(200px, root.width - 2 * Theme.page-margin - 240px);
+                        spacing: 8px;
                         new-web-password := Button {
                             text: @tr("New Password");
                             clicked => {
                                 Play.new-web-password();
                             }
                         }
-                    }
 
-                    Label {
-                        width: Math.max(200px, root.width - 2 * Theme.page-margin - 240px);
-                        color: Theme.text-dim;
-                        text: @tr("A new password ends the access of every phone and computer that has the old one.");
+                        Label {
+                            horizontal-stretch: 1;
+                            color: Theme.text-dim;
+                            text: @tr("Signs out every device that uses the old one.");
+                        }
                     }
                 }
-            }
-
-            if Play.web-on: Label {
-                color: Theme.text-dim;
-                text: @tr("The password is never sent over the network: every request is signed with it. The page itself is not encrypted, so others in this network can read the values it shows. Use it only in a network you trust.");
             }
 
             if Play.web-on && (Play.web-firewall != "" || Play.web-firewall-note != ""): FirewallLines { }
@@ -902,11 +838,6 @@ export component RemotePage inherits Rectangle {
 
         if App.service-connected && Play.home-assistant-offered: Panel {
             title: @tr("Home Assistant");
-            Label {
-                color: Theme.text-dim;
-                text: @tr("Use the Coldplate integration to read sensors, fans and profiles. You choose which values and profiles Home Assistant can change.");
-            }
-
             PropList {
                 height: self.needed;
                 settings: Play.home-assistant-settings;
@@ -926,20 +857,20 @@ export component RemotePage inherits Rectangle {
                 text: @tr("This computer has a public address. Coldplate does not listen on it. Keep the port private and do not forward it on the router.");
             }
 
-            if Play.home-assistant-on && Play.home-assistant-addresses == "" && Play.home-assistant-problem == "": Label {
+            if Play.home-assistant-on && !Play.web-on && Play.home-assistant-addresses == "" && Play.home-assistant-problem == "": Label {
                 text: @tr("This computer has no address in a home or office network right now.");
             }
 
             if Play.home-assistant-on: VerticalLayout {
                 alignment: start;
                 spacing: 8px;
-                if Play.home-assistant-addresses != "": Fact {
+                if Play.home-assistant-shown && Play.home-assistant-addresses != "": Fact {
                     // i18n: label; this computer's addresses in its own networks follow, which Home Assistant can reach it at
                     name: @tr("Address of this computer");
                     value: Play.home-assistant-addresses;
                 }
 
-                Fact {
+                if Play.home-assistant-shown: Fact {
                     // i18n: label; the number of the network port Home Assistant reaches Coldplate at follows
                     name: @tr("Port");
                     value: Play.home-assistant-port;
@@ -981,27 +912,11 @@ export component RemotePage inherits Rectangle {
                     }
                 }
 
-                Label {
-                    color: Theme.text-dim;
-                    text: @tr("The pairing string carries the address, the port and the key. Paste it in Home Assistant when it adds Coldplate. Shown, it hides again after a minute.");
-                }
-
-                if Play.home-assistant-made != "": Fact {
-                    // i18n: label; the date and time the key for Home Assistant was made follows
-                    name: @tr("Key made");
-                    value: Play.home-assistant-made;
-                }
-
                 Fact {
                     // i18n: label; when Home Assistant last asked and from which address follows
-                    name: @tr("Last heard");
+                    name: @tr("Last contact");
                     value: Play.home-assistant-heard;
                 }
-            }
-
-            if Play.home-assistant-on: Label {
-                color: Theme.text-dim;
-                text: @tr("The key is never sent over the network: every request, answer and update is signed with it. They are not encrypted, so others in this network can read the values and names. Pair from this network, as the pairing string carries the key in the clear.");
             }
 
             if Play.home-assistant-on && !Play.web-on && (Play.web-firewall != "" || Play.web-firewall-note != ""): FirewallLines { }
@@ -1057,7 +972,7 @@ export component RemotePage inherits Rectangle {
                 }
 
                 Label {
-                    text: @tr("Home Assistant can no longer read Coldplate with the old key. Copy the new pairing string afterwards and paste it in Home Assistant to connect it again.");
+                    text: @tr("Home Assistant loses access until you paste the new pairing string there.");
                 }
 
                 HorizontalLayout {
@@ -1178,7 +1093,7 @@ export component AudioVideoPage inherits Rectangle {
             title: @tr("Video");
             Label {
                 color: Theme.text-dim;
-                text: @tr("Taking apart what the screen shows is not there yet.");
+                text: @tr("Video analysis is not available yet.");
             }
         }
     }
@@ -1192,7 +1107,7 @@ export component AccountsPage inherits Rectangle {
             title: @tr("E-Mail and MQTT Accounts");
             Label {
                 color: Theme.text-dim;
-                text: @tr("Output actions send e-mails and MQTT messages through the accounts set up here. The service saves passwords in a file only you can read and never shows them again. You need no Coldplate account.");
+                text: @tr("Output actions use these accounts. Passwords are saved in a file only you can read.");
             }
 
             PropList {
@@ -1215,7 +1130,7 @@ export component SortingPage inherits Rectangle {
         Panel {
             title: @tr("Menu Order");
             Label {
-                text: @tr("Move the overview pages and the devices with the arrows beside them in the navigation. Pages move among the pages, devices among the devices; the sections keep their places. The order is kept at once.");
+                text: @tr("Move overview pages and devices with the arrows in the navigation.");
             }
 
             HorizontalLayout {
@@ -1234,6 +1149,7 @@ export component SortingPage inherits Rectangle {
 
 export component HelpPage inherits Rectangle {
     in property <string> version;
+    callback event-log();
     clip: true;
 
     PageScroll {
@@ -1242,12 +1158,6 @@ export component HelpPage inherits Rectangle {
             title: @tr("About Coldplate {}", root.version);
             Label {
                 text: @tr("Coldplate is independent Linux fan and pump control for compatible Aqua Computer hardware. It is not made, endorsed or supported by Aqua Computer GmbH & Co. KG.");
-            }
-
-            Label {
-                color: Theme.text-dim;
-                // i18n: stars are GitHub's way to bookmark and recommend a project
-                text: @tr("Coldplate is developed openly on GitHub. Questions, bug reports and stars are welcome there.");
             }
 
             HorizontalLayout {
@@ -1269,11 +1179,15 @@ export component HelpPage inherits Rectangle {
                     text: @tr("Report a Bug");
                     clicked => { App.report-bug(); }
                 }
+                Button {
+                    text: @tr("Open Event Log");
+                    clicked => { root.event-log(); }
+                }
             }
 
             Label {
                 color: Theme.text-dim;
-                text: @tr("The bug form opens with your version and desktop filled in. You add the rest and send it. If the service crashed, add its last message from the event log.");
+                text: @tr("If the service crashed, add its last message from the event log.");
             }
 
             if App.unopened-page != "": Label {
@@ -1328,18 +1242,6 @@ export component HelpPage inherits Rectangle {
 
             Label {
                 text: @tr("The interface is drawn with Slint and set in the Noto Sans typeface (SIL Open Font License 1.1).");
-            }
-        }
-
-        Panel {
-            title: @tr("If Something Is Wrong");
-            Label {
-                // i18n: {} is a command to type
-                text: @tr("The service says what it does on its standard error; under systemd, read it with: {}", "journalctl --user -u 'coldplated*'");
-            }
-
-            Label {
-                text: @tr("Settings are kept on the device in its own format, so the device works with other software as before.");
             }
         }
     }
