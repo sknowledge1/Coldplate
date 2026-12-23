@@ -1,6 +1,6 @@
 use coldplate_proto::octo::{SAVE_REPORT, override_packet};
 
-use super::super::plan::Test;
+use super::super::plan::{Test, least};
 use super::*;
 
 const fn turns(current: u16, rpm: u16) -> Turn {
@@ -118,7 +118,8 @@ fn no_owner_gets_a_plan_that_the_safety_check_refuses() {
             let others = [(FAN, Called::Fan), (NOTHING, Called::Empty)][rest];
             f.called = vec![others.1; count];
             (f.called[0], f.called[1]) = (ANSWERS[a], ANSWERS[b]);
-            (f.found, f.net) = (Vec::new(), None);
+            (f.found, f.net, f.least) = (Vec::new(), None, (0, 0));
+            f.least = least(&f);
             assert_eq!(refused(&f, &plan(&f)), None, "{f:?}");
             for (c, d) in (0..9).map(|n| (n % 3, n / 3)) {
                 f.found = vec![Some(others.0); count];

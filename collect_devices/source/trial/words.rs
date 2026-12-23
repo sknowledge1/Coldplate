@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use coldplate_i18n::{tr, trf, trn};
 
 use super::facts::{Facts, Role, Why};
-use super::plan::{Test, minutes, plan};
+use super::plan::{least, minutes, plan};
 use super::{
     AQUAERO, AQUASTREAM_XT, D5_NEXT, FARBWERK_360, HIGH_FLOW, LEAKSHIELD, OCTO, QUADRO, VISION,
     word,
@@ -27,11 +27,22 @@ pub(crate) fn time(f: &Facts) -> String {
     )
 }
 
-fn low(tests: &[Test]) -> bool {
-    tests.iter().any(|t| t.name == "boost")
+fn powers(f: &Facts) -> String {
+    let (fans, pumps) = least(f);
+    if fans == pumps {
+        return trf(
+            "Fans and pumps run in steps, holds and jumps between {0} and 100 %.",
+            &[&(fans / 100)],
+        );
+    }
+    // i18n: {0} is the lowest power of the fans in percent, {1} that of the pumps
+    trf(
+        "Fans run in steps, holds and jumps between {0} and 100 %. Pumps run between {1} and 100 %.",
+        &[&(fans / 100), &(pumps / 100)],
+    )
 }
 
-fn change(f: &Facts, name: &str, low: bool) -> Option<String> {
+fn change(f: &Facts, name: &str) -> Option<String> {
     let water = f.product == D5_NEXT;
     Some(match (name, f.product) {
         ("drives", _) => tr("Each output runs at 100 % for ten seconds, one after the other."),
@@ -42,10 +53,7 @@ fn change(f: &Facts, name: &str, low: bool) -> Option<String> {
         ("steps", AQUASTREAM_XT) => {
             tr("The fan runs in steps between 60 and 100 %. The pump keeps its speed.")
         }
-        ("steps", _) if low => tr(
-            "Fans run in steps, holds and jumps between 0 and 100 %. Pumps stay between 20 and 100 %.",
-        ),
-        ("steps", _) => tr("Fans and pumps run in steps, holds and jumps between 60 and 100 %."),
+        ("steps", _) => powers(f),
         ("boost", _) => tr("The fans start from a standstill with the start boost."),
         ("control", _) if water => tr("The fan and the pump follow the water temperature."),
         ("control", _) => tr("One fan follows a curve, a target temperature and another fan."),
@@ -79,8 +87,7 @@ pub(crate) fn changes(f: &Facts) -> Vec<String> {
     let mut f = f.clone();
     f.net = f.net.or(Some(true));
     let tests = plan(&f);
-    let low = low(&tests);
-    let texts = tests.iter().filter_map(|t| change(&f, t.name, low));
+    let texts = tests.iter().filter_map(|t| change(&f, t.name));
     let mut seen = BTreeSet::new();
     texts.filter(|t| seen.insert(t.clone())).collect()
 }

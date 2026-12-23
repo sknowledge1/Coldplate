@@ -5710,7 +5710,7 @@ msgid "Fans Before"
 msgstr ""
 
 #: collect_devices/source/trial/words.rs
-msgid "Fans and pumps run in steps, holds and jumps between 60 and 100 %."
+msgid "Fans and pumps run in steps, holds and jumps between {0} and 100 %."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/asks.rs
@@ -5722,8 +5722,9 @@ msgstr ""
 msgid "Fans get loud now and then. Coldplate and other programs cannot use a device while it is tested."
 msgstr ""
 
+#. {0} is the lowest power of the fans in percent, {1} that of the pumps
 #: collect_devices/source/trial/words.rs
-msgid "Fans run in steps, holds and jumps between 0 and 100 %. Pumps stay between 20 and 100 %."
+msgid "Fans run in steps, holds and jumps between {0} and 100 %. Pumps run between {1} and 100 %."
 msgstr ""
 
 #. a speed a controller reacts at, one step above normal

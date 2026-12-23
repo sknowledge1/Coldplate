@@ -17,7 +17,7 @@ use crate::signals::Signals;
 use crate::trial::exec::{self, Desk, Outcome, Progress, PumpTest, Report, Task, Unit};
 use crate::trial::facts::Facts;
 use crate::trial::keep::{Choice, Keep, Kept, Login, Restored, unfinished};
-use crate::trial::plan::{Act, Test, minutes, plan, pump_stop, seconds};
+use crate::trial::plan::{Act, Test, least, minutes, plan, pump_stop, seconds};
 use crate::trial::readings::reading;
 use crate::trial::safety::{Heat, RESTORING, Stop, together};
 use crate::trial::{Called, forms, save_by_feature, words};
@@ -209,6 +209,9 @@ impl Tests {
         };
         let mut all: Vec<_> = copies.iter().map(|copy| facts(copy, answers)).collect();
         together(&mut all.iter_mut().collect::<Vec<_>>());
+        for facts in &mut all {
+            facts.least = least(facts);
+        }
         let offers = copies.iter().zip(all).map(|(copy, facts)| {
             let settled = keep
                 .as_ref()
@@ -542,6 +545,7 @@ fn unit(offer: &Offer, agreed: bool, spots: &[Spot], keep: &Keep) -> Result<Unit
         called: offer.facts.called.clone(),
         aquabus: offer.facts.aquabus,
         alarms_off: offer.facts.alarms_off,
+        least: offer.facts.least,
         save_by_feature: offer.save_by_feature,
     })
 }

@@ -59,6 +59,7 @@ pub(crate) struct Facts {
     pub flow_alarm: bool,
     pub warm_alarm: bool,
     pub truth: bool,
+    pub least: (u16, u16),
     pub found: Vec<Option<Turn>>,
     pub net: Option<bool>,
 }
@@ -226,10 +227,11 @@ impl Facts {
                 } else {
                     (if pump { PUMP_FLOOR } else { 0 }, None)
                 };
+                let (fans, pumps) = self.least;
                 Lane {
                     role: if pump { Role::Pump } else { Role::Fan },
                     rest,
-                    floor,
+                    floor: floor.max(if pump { pumps } else { fans }),
                     why,
                 }
             })
