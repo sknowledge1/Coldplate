@@ -233,7 +233,7 @@ def read_slashes(source, rust):
     return reader.result()
 
 
-JS_TOKEN = re.compile(r"//|/\*|<!--|-->|[\"'`/{}]")
+JS_TOKEN = re.compile(r"//|/\*|<!--|--|[\"'`/{}]")
 JS_WORDS = {
     "return", "typeof", "case", "do", "else", "in", "of", "new", "delete", "void", "throw", "instanceof",
     "yield", "await",
@@ -274,10 +274,10 @@ def read_js(source):
     while found := JS_TOKEN.search(source, at):
         start = found.start()
         token = found.group()
-        if token == "//" or token == "<!--" or (token == "-->" and reader.own(start)):
+        if token == "//" or token == "<!--" or (token == "--" and source.startswith(">", start + 2) and reader.own(start)):
             at = reader.line_comment(start)
-        elif token == "-->":
-            at = start + 3
+        elif token == "--":
+            at = start + 2
         elif token == "/*":
             at = reader.block(start)
         elif token in "\"'":
