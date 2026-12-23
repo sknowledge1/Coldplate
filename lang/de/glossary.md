@@ -469,7 +469,7 @@ Shortened because a picture of the page showed the text cut off:
 | desktop's title bar; page heading; Minimise, Maximise, Restore | Titelleiste der Arbeitsumgebung; die Seitenüberschrift; Minimieren, Maximieren, Wiederherstellen |  |
 | OCTO, QUADRO, D5 NEXT, LEAKSHIELD, aquaero (gender) | das OCTO, der QUADRO, die D5 NEXT, der LEAKSHIELD, der aquaero | a device name in a place ({0}) takes no article: „{0} meldet …“, „der Statusreport von {0}“ |
 | high flow NEXT, farbwerk 360, aquastream XT and ULTIMATE, AMPINEL, poweradjust 3 (gender) | der high flow NEXT, das farbwerk 360, die aquastream, der AMPINEL, der poweradjust 3 | the high flow NEXT is also „der Durchflusssensor“, never „Durchflussmesser“ |
-| Device Details; Live Readings; Restore Previous | Gerätedetails; Aktuelle Messwerte; Vorherigen Stand wiederherstellen | page names and the button, also when quoted |
+| Device Information; Live Readings; Restore Previous | Geräteinformationen; Aktuelle Messwerte; Vorherigen Stand wiederherstellen | page names and the button, also when quoted |
 | aquabus slot (of an aquaero); PID controller (of an aquaero) | der aquabus-Platz; der PID-Regler | „Sollwertregler“ stays for the OCTO's controller with a target value |
 | device collector | der Gerätesammler | also the standalone one |
 | changelog; fix; settings layout | das Änderungsprotokoll; die Fehlerbehebung; der Aufbau der Einstellungen |  |

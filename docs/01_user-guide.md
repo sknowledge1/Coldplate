@@ -204,9 +204,9 @@ See the [OCTO reference](devices/octo-protocol.md) and
 ### Fan and pump speed scales
 
 On **Fans** for OCTO or QUADRO, or in **Quick View** for other speeds,
-choose Automatic or Manual. Automatic adds 5 % to the peak sustained
+choose whether the scale is automatic. Automatic adds 5 % to the peak sustained
 for ten readings and rounds up. Use **Reset Peak** after replacement.
-Manual uses the saved maximum. These choices survive restarts and
+Otherwise the maximum you enter applies. These choices survive restarts and
 profile changes and leave device settings alone.
 
 ### Other devices
