@@ -284,13 +284,15 @@ impl Controller {
         let app = window.global::<App>();
         let mut setup = app.get_d5_setup();
         let prefix = Source::d5next(serial).prefix;
-        let coolant = self
-            .reading_raw(&format!("host/{prefix}coolant"))
-            .map(|value| (value * 100.0).round() as i16);
+        let live = |key| self.reading_raw(&format!("host/{prefix}{key}"));
+        if setup.reading || live("firmware").is_none() {
+            return;
+        }
+        let coolant = live("coolant").map(|value| (value * 100.0).round() as i16);
         let Some(snapshot) = &mut self.d5.snapshot else {
             return;
         };
-        if setup.reading || snapshot.coolant == coolant {
+        if snapshot.coolant == coolant {
             return;
         }
         snapshot.coolant = coolant;
