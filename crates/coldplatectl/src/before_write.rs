@@ -53,7 +53,7 @@ pub(crate) fn open_refused(node: &Path, error: &io::Error, monitoring: Monitorin
 pub(crate) fn fallback() -> String {
     // i18n: the end of an error printed by coldplatectl; a curve's fallback is its power without a reading
     tr(
-        "A curve that reads one goes to its fallback when that reading's hold time runs out. A fallback of 0 stops a pump",
+        "A curve that reads one goes to its fallback when that reading's hold time runs out. At a fallback of 0 % some pumps stop and others run at full power",
     )
 }
 
