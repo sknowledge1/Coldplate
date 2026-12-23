@@ -79,7 +79,7 @@ impl OverrideReset {
             .map(|unfed| {
                 // i18n: {0} is an output number
                 trf(
-                    "Output {0} drives a pump or gives its settings to one. After the switch it gets no more software sensor values from this computer, and about 15 s later that pump stops: its fallback is 0 %.",
+                    "Output {0} drives a pump or gives its settings to one. After the switch it gets no more software sensor values from this computer, and about 15 s later that pump gets its fallback of 0 %. At 0 % some pumps stop and others run at full power.",
                     &[&unfed.output],
                 )
             })
