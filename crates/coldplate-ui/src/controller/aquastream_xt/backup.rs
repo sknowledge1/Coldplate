@@ -113,7 +113,7 @@ impl Controller {
 
     pub fn xt_file_session(&self) -> Option<u32> {
         (self.xt_file_selected()
-            && self.xt.read.as_ref()?.0.fan_manual()
+            && self.xt.read.as_ref()?.fan_manual()
             && !self.xt.saving
             && self.xt.review.is_none())
         .then_some(self.xt.query)
@@ -121,7 +121,7 @@ impl Controller {
 
     pub fn xt_backup(&self) -> Option<(u32, Result<Vec<u8>, String>)> {
         let session = self.xt_file_session()?;
-        let settings = &self.xt.read.as_ref()?.0;
+        let settings = self.xt.read.as_ref()?;
         let serial = self.xt.serial.clone()?;
         let demo = self.window.upgrade()?.global::<App>().get_demo();
         let file = self.xt_firmware().and_then(|firmware| {
@@ -158,7 +158,7 @@ impl Controller {
     }
 
     pub(super) fn xt_file_change(&self, fan: FanPower) -> Result<Change, String> {
-        let Some((settings, _)) = &self.xt.read else {
+        let Some(settings) = &self.xt.read else {
             return Err(tr("Read the aquastream XT settings again."));
         };
         if self
@@ -179,9 +179,7 @@ impl Controller {
             ));
         }
         if !settings.fan_manual() || settings.fan_mode_bits() != fan.mode {
-            return Err(tr(
-                "The fan mode or hold minimum bit differs from the fan power file.",
-            ));
+            return Err(tr("The fan mode differs from the fan power file."));
         }
         settings
             .with_fan_power(fan.power)

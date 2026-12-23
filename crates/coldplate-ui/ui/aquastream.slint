@@ -1,53 +1,53 @@
 import { App, AquastreamReadings } from "state.slint";
 import { Theme } from "theme.slint";
-import { Panel } from "widgets.slint";
-import { Note, PumpChannelPanel, Reading } from "device-readings.slint";
+import { HelpButton, Panel, ValueBar } from "widgets.slint";
+import { Note, PumpChannelPanel } from "device-readings.slint";
 
 export component AquastreamReadingsPage inherits VerticalLayout {
+    in property <bool> narrow;
     property <AquastreamReadings> data: App.aquastream-readings;
+    property <length> names: 210px;
     spacing: Theme.panel-gap;
 
     Panel {
         title: @tr("Sensors");
-        HorizontalLayout {
-            spacing: 12px;
-            Reading { label: @tr("Coolant temperature"); value: root.data.coolant; prominent: true; }
-            Reading { label: @tr("External temperature"); value: root.data.external; prominent: true; }
-        }
-        if root.data.xt: Reading {
-            label: @tr("Fan controller temperature");
-            value: root.data.controller;
-            prominent: true;
-        }
-        if !root.data.xt: HorizontalLayout {
-            spacing: 12px;
-            Reading { label: @tr("Flow"); value: root.data.flow; prominent: true; }
-            Reading { label: @tr("Pressure"); value: root.data.pressure; prominent: true; }
-        }
-    }
-    HorizontalLayout {
-        spacing: Theme.panel-gap;
-        PumpChannelPanel { title: @tr("Pump"); channel: root.data.pump; estimated-current: root.data.xt; }
-        PumpChannelPanel { title: @tr("Fan"); channel: root.data.fan; }
-    }
-    Panel {
-        title: @tr("USB Readings");
-        HorizontalLayout {
-            spacing: 12px;
-            Reading { label: @tr("Firmware version"); value: root.data.firmware; }
-            if root.data.fan-torque-raw != "": Reading {
-                label: @tr("Fan torque (raw)");
-                value: root.data.fan-torque-raw;
+        VerticalLayout {
+            ValueBar { label-width: root.names; label: @tr("Coolant temperature"); value: root.data.coolant; }
+            ValueBar { label-width: root.names; label: @tr("External temperature"); value: root.data.external; }
+            if root.data.xt: ValueBar { label-width: root.names; label: @tr("Fan controller temperature"); value: root.data.controller; }
+            if !root.data.xt: HorizontalLayout {
+                alignment: start;
+                flow := ValueBar { width: root.names + 90px; label-width: root.names; label: @tr("Flow"); value: root.data.flow; }
+                VerticalLayout {
+                    alignment: center;
+                    HelpButton {
+                        label: flow.label;
+                        text: @tr("Coldplate cannot tell whether the flow is measured or calculated.");
+                    }
+                }
             }
-            if root.data.fan-output-raw != "": Reading {
-                label: @tr("Fan output (raw)");
-                value: root.data.fan-output-raw;
-            }
+            if !root.data.xt: ValueBar { label-width: root.names; label: @tr("Pressure"); value: root.data.pressure; }
         }
         if root.data.xt: Note {
-            text: @tr("Fan and temperature readings depend on the edition of the pump. Coldplate cannot identify the edition.");
+            color: Theme.text-dim;
+            text: @tr("Fan and temperature readings depend on the edition of the pump.");
         }
-        if !root.data.xt: Note { text: @tr("Coldplate cannot tell whether the flow is measured or calculated."); }
-        Note { text: root.data.location; color: Theme.text-dim; }
+    }
+    GridLayout {
+        spacing: Theme.panel-gap;
+        PumpChannelPanel {
+            row: 0;
+            col: 0;
+            title: @tr("Pump");
+            channel: root.data.pump;
+            speed-fraction: root.data.pump-fraction;
+            estimated-current: root.data.xt;
+        }
+        PumpChannelPanel {
+            row: root.narrow ? 1 : 0;
+            col: root.narrow ? 0 : 1;
+            title: @tr("Fan");
+            channel: root.data.fan;
+        }
     }
 }

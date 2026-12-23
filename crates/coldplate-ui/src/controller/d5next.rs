@@ -39,10 +39,15 @@ fn lights(settings: &Settings) -> D5Lighting {
             || rgbpx::code_name(led.effect).into(),
             |i| choices[i].clone(),
         ),
-        colour: props::colour_row(
-            "colour",
-            &tr("Base colour"),
-            rgbpx::shown_colour(led.colour()),
+        colour: props::with_help(
+            props::colour_row(
+                "colour",
+                &tr("Base colour"),
+                rgbpx::shown_colour(led.colour()),
+            ),
+            &tr(
+                "Picking a colour also sets the brightness for all LEDs. Some effects ignore the base colour.",
+            ),
         ),
         hue: led.hue.into(),
         saturation: led.saturation.into(),
@@ -637,7 +642,6 @@ impl Controller {
             has_limit_previous: snapshot.previous_alarm_limit.is_some(),
             limit_original: snapshot.original_alarm_limit.unwrap_or_default().into(),
             has_limit_original: snapshot.original_alarm_limit.is_some(),
-            mask: format!("{mask:#06x}").into(),
             bits: bits.as_slice().into(),
             pump: output(&settings, Channel::Pump),
             fan: output(&settings, Channel::Fan),

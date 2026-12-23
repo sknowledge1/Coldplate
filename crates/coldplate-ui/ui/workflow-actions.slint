@@ -104,9 +104,11 @@ export component DeviceStatus inherits HorizontalLayout {
     in property <string> text;
     in property <bool> problem;
     in property <bool> previous;
+    in property <bool> original;
     in property <bool> can-read;
     in property <int> session;
     callback restore();
+    callback restore-original();
     callback read-again();
     padding-left: 15px;
     padding-right: 15px;
@@ -125,6 +127,14 @@ export component DeviceStatus inherits HorizontalLayout {
             text: @tr("Restore Previous");
             action-key: "\{root.session}";
             clicked => { root.restore(); }
+        }
+    }
+    if root.original: VerticalLayout {
+        alignment: center;
+        Button {
+            text: @tr("Restore Original");
+            action-key: "\{root.session}";
+            clicked => { root.restore-original(); }
         }
     }
     if root.can-read: VerticalLayout {

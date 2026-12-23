@@ -1,10 +1,10 @@
 mod backup;
 
 use coldplate_ipc::aquastream_xt::Edit;
-use coldplate_ipc::i18n::tr;
+use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Request, hex};
 use coldplate_proto::aquastream_xt::{Section, Settings, fan_power_byte, fan_power_percent};
-use slint::{ComponentHandle, SharedString};
+use slint::ComponentHandle;
 
 use super::settings::TemperatureUnit;
 use super::{Awaiting, Controller};
@@ -21,8 +21,9 @@ enum Change {
 #[derive(Default)]
 pub(super) struct State {
     serial: Option<String>,
+    view: Option<DeviceView>,
     query: u32,
-    read: Option<(Settings, String)>,
+    read: Option<Settings>,
     undo: Option<u8>,
     original: Option<u8>,
     draft: Option<u8>,
@@ -34,7 +35,12 @@ pub(super) struct State {
 }
 
 fn power(byte: u8) -> String {
-    format!("{} % ({byte:#04x})", fan_power_percent(byte))
+    let percent = fan_power_percent(byte);
+    if fan_power_byte(percent) == Ok(byte) {
+        format!("{percent} %")
+    } else {
+        format!("{:.1} %", f64::from(byte) * 100.0 / 255.0)
+    }
 }
 
 impl Controller {
@@ -60,10 +66,18 @@ impl Controller {
             self.clear_xt();
             return;
         };
+        let view = Some(app.get_other_view());
         if self.xt.serial.as_deref() != Some(device.serial.as_str()) {
             self.clear_xt();
             self.xt.serial = Some(device.serial.to_string());
+            self.xt.view = view;
             self.read_xt();
+        } else if self.xt.view != view {
+            self.xt.view = view;
+            let setup = app.get_xt_setup();
+            if !setup.reading && !setup.saving && !setup.review && setup.draft == setup.power {
+                self.read_xt();
+            }
         }
     }
 
@@ -115,7 +129,7 @@ impl Controller {
             .xt
             .read
             .as_ref()
-            .map(|(s, _)| fan_power_percent(s.fan_power_byte()));
+            .map(|s| fan_power_percent(s.fan_power_byte()));
         self.xt.file_saved.clear();
         self.xt.review = match kind {
             1 => self.xt.draft.or(current).map(Change::Power),
@@ -182,9 +196,8 @@ impl Controller {
         });
         match settings {
             Ok(settings) => {
-                let time = chrono::Local::now().format("%H:%M:%S").to_string();
                 let file = self.xt.pending_file.take();
-                self.xt.read = Some((settings, time));
+                self.xt.read = Some(settings);
                 self.forget_xt_change();
                 self.xt.undo = undo;
                 self.xt.original = original;
@@ -216,7 +229,7 @@ impl Controller {
     }
 
     pub(super) fn show_xt(&mut self) {
-        let (Some(window), Some((settings, time))) = (self.window.upgrade(), &self.xt.read) else {
+        let (Some(window), Some(settings)) = (self.window.upgrade(), &self.xt.read) else {
             return;
         };
         let fahrenheit = self.play.ui.temperature == TemperatureUnit::Fahrenheit;
@@ -233,7 +246,12 @@ impl Controller {
                 .collect();
             slint::ModelRc::from(rows.as_slice())
         };
-        let raw: Vec<_> = settings.report().chunks(16).map(hex::encode).collect();
+        // i18n: {0} is a byte of unknown meaning such as 0x04
+        let mut raw = vec![trf(
+            "Pump mode (unverified): {0}",
+            &[&format!("{:#04x}", settings.pump_mode_bits())],
+        )];
+        raw.extend(settings.report().chunks(16).map(hex::encode));
         let byte = settings.fan_power_byte();
         let draft = self.xt.draft.unwrap_or_else(|| fan_power_percent(byte));
         let after = match self.xt.review {
@@ -245,8 +263,8 @@ impl Controller {
             None => None,
         };
         window.global::<App>().set_xt_setup(XtSetup {
-            read_at: SharedString::from(time.as_str()),
             pump: section(Section::Pump),
+            mode: section(Section::FanMode),
             fan: section(Section::Fan),
             alarms: section(Section::Alarms),
             system: section(Section::System),
@@ -266,9 +284,7 @@ impl Controller {
             saving: self.xt.saving,
             saved: self.xt.saved,
             has_undo: self.xt.undo.is_some(),
-            undo_text: self.xt.undo.map(power).unwrap_or_default().into(),
             has_original: self.xt.original.is_some(),
-            original_text: self.xt.original.map(power).unwrap_or_default().into(),
             ..Default::default()
         });
     }

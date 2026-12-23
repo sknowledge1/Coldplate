@@ -1,45 +1,61 @@
-import { App, DeviceReading, DeviceView, XtSetup } from "state.slint";
+import { App, DeviceReading, DeviceView, PumpChannel, XtSetup } from "state.slint";
 import { Theme } from "theme.slint";
-import { Button, NumberField, Panel } from "widgets.slint";
-import { Note, Reading } from "device-readings.slint";
+import { Button, Notice, NumberField, Panel, Slider, ValueBar } from "widgets.slint";
+import { ConfirmationActions, DeviceStatus } from "workflow-actions.slint";
+import { ChangeRow } from "controller-output.slint";
+import { ChannelStatus } from "fan-parts.slint";
+import { Note } from "device-readings.slint";
 
-component SettingRow inherits HorizontalLayout {
-    in property <string> name;
-    in property <string> value;
-    alignment: start;
-    spacing: 12px;
-    Note {
-        width: 290px;
-        text: root.name;
-    }
-    Note {
-        text: root.value;
-        font-weight: 600;
+component Rows inherits VerticalLayout {
+    in property <[DeviceReading]> rows;
+    for row in root.rows: ValueBar {
+        label-width: 290px;
+        label: row.name;
+        value: row.value;
     }
 }
 
-component XtFanPower inherits Panel {
+component XtReview inherits Panel {
     property <XtSetup> setup: App.xt-setup;
-    title: @tr("Manual Fan Power");
+    title: @tr("Confirm Changes");
+    Note { text: @tr("This changes the aquastream XT with the serial number {}.", root.setup.serial); }
+    ChangeRow {
+        label: @tr("Manual power");
+        before: root.setup.power-text;
+        after: root.setup.after-text;
+    }
+    if root.setup.from-file || root.setup.undoing || root.setup.restoring: Note {
+        text: root.setup.from-file ? @tr("The new power comes from the file.")
+            : root.setup.undoing ? @tr("This is the power from before the last change.")
+            : @tr("This is the power from before Coldplate first changed this pump.");
+    }
+    Notice {
+        warning: true;
+        text: @tr("The fan output could run slower. Check what it drives first.");
+    }
+    if root.setup.hold-minimum: Note {
+        text: @tr("Never go below the minimum: on. Its effect in manual mode is not confirmed.");
+    }
+    if !App.demo: Note {
+        text: @tr("This is untested on real hardware. Stop other programs that change this pump.");
+    }
+    if !root.setup.saving: ConfirmationActions {
+        allowed: true;
+        back => { App.review-xt-fan(0); }
+        confirm => { App.save-xt-fan(); }
+    }
+}
 
-    if App.aquastream-readings.ready: HorizontalLayout {
+component XtFanMode inherits Panel {
+    property <XtSetup> setup: App.xt-setup;
+    title: @tr("Mode");
+    Rows { rows: root.setup.mode; }
+    if root.setup.manual: HorizontalLayout {
         spacing: 12px;
-        Reading { label: @tr("Reported output"); value: App.aquastream-readings.fan.output; }
-        Reading { label: @tr("Reported speed"); value: App.aquastream-readings.fan.speed; }
-        Reading { label: @tr("Reported voltage"); value: App.aquastream-readings.fan.voltage; }
-    }
-    if !App.aquastream-readings.ready: Note {
-        text: @tr("The service has no readings for this device.");
-    }
-    if !root.setup.manual: Note {
-        text: @tr("The saved fan mode is not manual, so Coldplate offers no change here. Coldplate does not switch the fan mode.");
-    }
-    if root.setup.manual && !root.setup.review && !root.setup.saving: HorizontalLayout {
-        spacing: 8px;
-        Note { text: @tr("New manual power"); }
+        Note { width: 284px; text: @tr("Manual power"); font-size: 14px; }
         NumberField {
-            width: 94px;
-            label: @tr("New manual power");
+            width: 82px;
+            label: @tr("Manual power");
             unit: "%";
             value: root.setup.draft;
             minimum: 0;
@@ -47,28 +63,19 @@ component XtFanPower inherits Panel {
             refuse-outside: true;
             edited(value) => { App.draft-xt-fan(value); }
         }
-        Note { text: @tr("0 to 100 %"); color: Theme.text-dim; }
-        Rectangle { horizontal-stretch: 1; }
-        if root.setup.has-original: Button {
-            text: @tr("Review Original ({})", root.setup.original-text);
-            clicked => { App.review-xt-fan(3); }
-        }
-        if root.setup.has-undo: Button {
-            text: @tr("Review Undo ({})", root.setup.undo-text);
-            clicked => { App.review-xt-fan(2); }
-        }
-        Button {
-            text: @tr("Review Change");
-            enabled: root.setup.draft != root.setup.power;
-            clicked => { App.review-xt-fan(1); }
+        Note { text: "%"; }
+        Slider {
+            label: @tr("Manual power");
+            value: root.setup.draft;
+            value-text: "\{self.value} %";
+            minimum: 0;
+            maximum: 100;
+            edited(value) => { App.draft-xt-fan(value); }
         }
     }
-    if root.setup.manual && !root.setup.review && !root.setup.saving: HorizontalLayout {
+    if root.setup.manual: HorizontalLayout {
+        alignment: start;
         spacing: 8px;
-        Note {
-            horizontal-stretch: 1;
-            text: @tr("Power on aquastream XT {0} · {1}", root.setup.serial, root.setup.power-text);
-        }
         Button {
             text: @tr("Save Fan Power to File");
             clicked => { App.save-setup-file(); }
@@ -78,97 +85,85 @@ component XtFanPower inherits Panel {
             clicked => { App.open-setup-file(); }
         }
     }
-    if root.setup.file-saved != "": Note {
-        text: @tr("Fan power saved to {}. Keep the file private. It contains the pump’s serial number.", root.setup.file-saved);
+    if root.setup.manual && !App.demo: Notice {
+        warning: true;
+        text: @tr("Changing the fan power is untested on real hardware. Check the fan after every change.");
     }
-    if root.setup.saving: Note {
-        text: @tr("Keeping the settings, writing the fan power and reading it back…");
-    }
-    if root.setup.saved: Note {
-        text: @tr("Saved and read back. Check the fan. Review Undo goes back to the power before.");
-    }
-    if root.setup.review && !root.setup.saving: Note {
-        text: root.setup.from-file ? @tr("Apply the file to aquastream XT {0}? Only the manual fan power changes, from {1} to {2}. Coldplate keeps the current settings first.", root.setup.serial, root.setup.power-text, root.setup.after-text)
-            : root.setup.undoing ? @tr("Go back to the manual power before the last change, from {0} to {1}? Coldplate writes back the settings it kept.", root.setup.power-text, root.setup.after-text)
-            : root.setup.restoring ? @tr("Go back to the manual power from before Coldplate first wrote, from {0} to {1}? Coldplate writes back the settings it kept then.", root.setup.power-text, root.setup.after-text)
-            : @tr("Change the fan's manual power from {0} to {1}? Only this byte changes. Coldplate keeps the current settings first.", root.setup.power-text, root.setup.after-text);
-    }
-    if root.setup.review && !root.setup.saving: Note {
-        color: Theme.warning;
-        text: @tr("The fan output could then run slower. Check what it drives first. Pump speed, pump mode, fan mode and all limits stay unchanged.");
-    }
-    if root.setup.review && !root.setup.saving: Note {
-        text: root.setup.hold-minimum ? @tr("Hold minimum bit: on (0x04). What it does in manual mode is not confirmed.")
-            : @tr("Hold minimum bit: off. What it does in manual mode is not confirmed.");
-    }
-    if root.setup.review && !root.setup.saving: HorizontalLayout {
-        spacing: 8px;
-        Rectangle { horizontal-stretch: 1; }
-        Button {
-            text: @tr("Cancel");
-            clicked => { App.review-xt-fan(0); }
-        }
-        Button {
-            text: @tr("Save to Pump");
-            clicked => { App.save-xt-fan(); }
-        }
-    }
-    Note {
+    if !root.setup.manual: Note {
         color: Theme.text-dim;
-        text: @tr("Writing to an aquastream XT has not yet been tested on real hardware. Coldplate keeps a copy before writing. Stop other programs that change this pump first.");
+        text: @tr("Coldplate can change the fan power only in manual mode.");
     }
 }
 
 export component XtSettings inherits VerticalLayout {
     in property <DeviceView> view;
-    property <[DeviceReading]> rows: root.view == DeviceView.pump ? App.xt-setup.pump
-        : root.view == DeviceView.fans ? App.xt-setup.fan
-        : root.view == DeviceView.alarms ? App.xt-setup.alarms
-        : App.xt-setup.system;
+    property <XtSetup> setup: App.xt-setup;
+    property <bool> pump: root.view == DeviceView.pump;
+    property <bool> fan: root.view == DeviceView.fans;
+    property <bool> alarms: root.view == DeviceView.alarms;
+    property <bool> system: !root.pump && !root.fan && !root.alarms;
+    property <bool> known: root.setup.serial != "";
+    property <bool> resting: root.fan && root.known && root.setup.manual && !root.setup.review && root.setup.draft == root.setup.power;
+    property <string> state: !App.can-read-xt ? @tr("Update the Coldplate service to read the aquastream XT settings.")
+        : root.setup.reading ? @tr("Reading the aquastream XT settings…")
+        : root.setup.problem != "" ? root.setup.problem
+        : root.setup.saving ? @tr("Saving the fan power…")
+        : root.fan && root.setup.saved ? @tr("Fan power saved. Check the fan.")
+        : root.fan && root.setup.file-saved != "" ? @tr("Fan power saved to {}. The file contains the pump’s serial number, so keep it private.", root.setup.file-saved)
+        : "";
+    property <PumpChannel> live: root.pump ? App.aquastream-readings.pump : App.aquastream-readings.fan;
     spacing: Theme.panel-gap;
 
-    Panel {
-        title: root.view == DeviceView.pump ? @tr("Saved Pump Settings")
-            : root.view == DeviceView.fans ? @tr("Saved Fan Settings")
-            : root.view == DeviceView.alarms ? @tr("Saved Alarm Settings")
-            : @tr("Saved System Settings");
+    if root.state != "" || (root.resting && (root.setup.has-undo || root.setup.has-original)): DeviceStatus {
+        text: root.state;
+        problem: root.setup.problem != "";
+        previous: root.resting && root.setup.has-undo;
+        original: root.resting && root.setup.has-original;
+        can-read: App.can-read-xt && root.setup.problem != "" && !root.setup.reading;
+        restore => { App.review-xt-fan(2); }
+        restore-original => { App.review-xt-fan(3); }
+        read-again => { App.read-xt(); }
+    }
+    if (root.pump || root.fan) && App.aquastream-readings.ready: Panel {
+        title: @tr("Status");
+        ChannelStatus {
+            channel: root.live;
+            speed-fraction: root.pump ? App.aquastream-readings.pump-fraction : 0;
+            speed-top: root.live.max-speed;
+            estimated-current: root.pump;
+        }
+    }
+    if root.fan && root.known && root.setup.review: XtReview { }
+    if root.fan && root.known && !root.setup.review: XtFanMode { }
+    if root.known && !root.system: Panel {
+        title: root.pump ? @tr("Pump Setup") : root.fan ? @tr("Fan Setup") : @tr("Alarm Reporting and Limits");
+        Rows { rows: root.pump ? root.setup.pump : root.fan ? root.setup.fan : root.setup.alarms; }
+        Note {
+            color: Theme.text-dim;
+            text: root.pump ? @tr("Coldplate cannot change the pump settings.")
+                : root.fan ? @tr("The fan output needs an Advanced or Ultra edition, its controller an Ultra.")
+                : @tr("Coldplate cannot change these settings. The alarm names are unconfirmed.");
+        }
+    }
+    if root.known && root.system: Panel {
+        title: @tr("Device Settings");
+        Rows { rows: root.setup.system; }
+        Note {
+            text: @tr("Coldplate never changes the address or the connector. By the manual, a wrong connector choice can destroy the controller.");
+        }
         HorizontalLayout {
-            spacing: 8px;
-            Note {
-                horizontal-stretch: 1;
-                text: !App.can-read-xt ? @tr("Update the Coldplate service to read the aquastream XT settings.")
-                    : App.xt-setup.reading ? @tr("Reading the aquastream XT settings…")
-                    : App.xt-setup.problem != "" ? App.xt-setup.problem
-                    : App.xt-setup.read-at == "" ? @tr("Coldplate has not read the settings yet.")
-                    : @tr("Read at {}. Read again after changing settings in other software.", App.xt-setup.read-at);
-            }
-            if App.can-read-xt: Button {
+            alignment: start;
+            Button {
                 text: @tr("Read Again");
-                enabled: !App.xt-setup.reading;
+                enabled: !root.setup.reading;
                 clicked => { App.read-xt(); }
             }
         }
-        for row in root.rows: SettingRow {
-            name: row.name;
-            value: row.value;
-        }
-        if root.rows.length > 0: Note {
-            color: Theme.text-dim;
-            text: root.view == DeviceView.pump ? @tr("Coldplate shows the pump mode only as a raw byte. Sources disagree on what its bits mean. Pump settings stay read-only.")
-                : root.view == DeviceView.fans ? @tr("The fan output needs an Advanced or Ultra edition, its controller an Ultra. Coldplate cannot tell the edition.")
-                : root.view == DeviceView.alarms ? @tr("Names follow another project’s layout. Coldplate has not checked them on a pump.")
-                : @tr("Coldplate never changes the address or the connector. By the manual, a wrong connector choice can destroy the controller.");
-        }
     }
-
-    if root.view == DeviceView.fans && App.xt-setup.read-at != "": XtFanPower { }
-
-    if root.view == DeviceView.details && App.xt-setup.raw != "": Panel {
+    if root.known && root.system: Panel {
         title: @tr("Raw Settings Report");
-        Note { text: App.xt-setup.raw; }
-        Note {
-            color: Theme.text-dim;
-            text: @tr("Bytes without a row above are unknown. Coldplate writes back only the manual fan power, on the Fan page.");
-        }
+        foldable: true;
+        folded: true;
+        Note { text: root.setup.raw; }
     }
 }

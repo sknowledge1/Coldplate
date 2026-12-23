@@ -213,8 +213,6 @@ impl Controller {
                 ..data.channel("fan")
             },
             firmware: data.value("firmware"),
-            output: data.value("output"),
-            location: data.location(),
         })
     }
 
@@ -229,8 +227,14 @@ impl Controller {
         };
         data.raw("firmware")?;
         let mut pump = data.channel("pump");
+        let mut pump_fraction = 0.0;
         let fan = if xt {
-            pump.max_speed = data.value("pump/max-speed");
+            if let (Some(speed), Some(top)) = (data.raw("pump/speed"), data.raw("pump/max-speed"))
+                && top > 0.0
+            {
+                pump.max_speed = format!("{top:.0}").into();
+                pump_fraction = (speed / top) as f32;
+            }
             pump.power = SharedString::default();
             PumpChannel {
                 power: SharedString::default(),
@@ -240,24 +244,18 @@ impl Controller {
         } else {
             data.channel("fan")
         };
-        let fan_raw = |key| match data.raw(key) {
-            Some(value) if !xt => format!("{value:.0}").into(),
-            _ => SharedString::default(),
-        };
         Some(AquastreamReadings {
             ready: true,
             xt,
             controller: data.value("controller"),
             pump,
             fan,
-            fan_torque_raw: fan_raw("fan/torque-raw"),
-            fan_output_raw: fan_raw("fan/output-raw"),
+            pump_fraction,
             coolant: data.value("coolant"),
             external: data.value("external"),
             flow: data.value("flow"),
             pressure: data.value("pressure"),
             firmware: data.value("firmware"),
-            location: data.location(),
         })
     }
 
@@ -268,8 +266,15 @@ impl Controller {
         };
         data.raw("firmware")?;
         let software: Vec<_> = (1..=SOFTWARE_SENSOR_COUNT)
-            .map(|i| data.value(&format!("soft{i}")))
+            .map(|i| (i, format!("soft{i}")))
+            .filter(|(_, key)| data.raw(key).is_some())
+            .map(|(i, key)| crate::DeviceReading {
+                name: trf("Software sensor {0}", &[&i]).into(),
+                value: data.value(&key),
+                ..Default::default()
+            })
             .collect();
+        let rpm = |key| data.raw(key).map_or(-1.0, |speed| speed as f32);
         let alarms = data.raw("alarms").map(|word| word as u32);
         let inputs = Inputs {
             coolant: data.raw("coolant").is_some(),
@@ -282,6 +287,8 @@ impl Controller {
             ready: true,
             pump: data.channel_with_output("pump"),
             fan: data.channel_with_output("fan"),
+            pump_rpm: rpm("pump/speed"),
+            fan_rpm: rpm("fan/speed"),
             coolant: data.value("coolant"),
             flow: data.value("flow"),
             software: software.as_slice().into(),
@@ -289,15 +296,12 @@ impl Controller {
             supply5: data.value("supply5"),
             firmware: data.value("firmware"),
             starts: data.value("starts"),
-            alarms: alarms
-                .map_or_else(|| tr("No reading"), |word| format!("{word:#010x}"))
-                .into(),
+            alarm_read: alarms.is_some(),
             possible: alarms
                 .filter(|&word| word != 0)
                 .map(alarm_flags)
                 .unwrap_or_default()
                 .into(),
-            location: data.location(),
         })
     }
 }
