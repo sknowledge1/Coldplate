@@ -15235,7 +15235,7 @@ msgid "The service sent settings this version does not understand."
 msgstr ""
 
 #. a line of the event log
-#: crates/coldplate-engine/src/server.rs
+#: crates/coldplate-engine/src/session/recovery.rs
 msgid "The service started"
 msgstr ""
 

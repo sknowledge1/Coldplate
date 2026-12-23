@@ -200,6 +200,7 @@ pub struct Session {
     active_profile: u8,
     pending_profiles: HashSet<String>,
     start_profile: Option<u8>,
+    resumed: bool,
     state: State,
     events: EventLog,
     outputs: EventLog,
@@ -483,8 +484,25 @@ impl Session {
                 events.note(&trf("Cannot save {0}: {1}", &[&path.display(), &error]));
             }
         }
-        let input_values = Self::starting_inputs(&config.play.inputs, &state);
-        let start_profile = Self::startup_profile(&config, &state);
+        let mut input_values = Self::starting_inputs(&config.play.inputs, &state);
+        let mut start_profile = Self::startup_profile(&config, &state);
+        let mut active_profile = 0;
+        let carried = Self::carried_over(&state);
+        if let Some(carried) = carried {
+            for (value, input) in input_values.iter_mut().zip(&config.play.inputs) {
+                if let Some(kept) = carried.inputs.get(&input.id) {
+                    *value = input.fitted(*kept);
+                }
+            }
+            if let Some(profile) = carried
+                .profile
+                .filter(|profile| *profile == 0 || config.play.profiles.has(*profile))
+            {
+                active_profile = profile;
+                start_profile = None;
+            }
+        }
+        let resumed = carried.is_some();
         let log_dir = folders.logs.clone();
         if let Ok(entries) = fs::read_dir(&log_dir) {
             let old: Vec<PathBuf> = entries
@@ -545,9 +563,10 @@ impl Session {
             prune_at: 0,
             automatic: exports::Automatic::default(),
             input_values,
-            active_profile: 0,
+            active_profile,
             pending_profiles: HashSet::new(),
             start_profile,
+            resumed,
             state,
             events,
             outputs,
@@ -822,7 +841,11 @@ impl Session {
     }
 
     pub fn start_delay(&self) -> u32 {
-        self.config.service.start_delay
+        if self.resumed {
+            0
+        } else {
+            self.config.service.start_delay
+        }
     }
 
     pub fn offer(&mut self, host: &mut Vec<crate::host::HostSensor>) {

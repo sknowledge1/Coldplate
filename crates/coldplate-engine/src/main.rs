@@ -566,9 +566,9 @@ fn run(
         .with_desktop(desktop)
         .with_notify(notify)
         .with_web(web)
-        .at_once(std::env::var_os(update::SWITCHED).is_some())
-        .with_release(move || {
-            if !clients.in_use()
+        .with_release(move |can_hand_over| {
+            if can_hand_over
+                && !clients.in_use()
                 && let Some(version) = due.lock().unwrap_or_else(PoisonError::into_inner).take()
             {
                 switched.set(true);

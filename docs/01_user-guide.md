@@ -542,12 +542,17 @@ download starts again at a later check.
 The window uses the new version the next time you open it. The service
 restarts to use it within seconds once every Coldplate window is closed,
 also after an update you installed by hand. Until then both keep working.
+It also waits while it feeds a LEAKSHIELD or shares the screen, and while
+the **Quieter** and **Cooler** bar is away from 0. A global profile that
+waits for its OCTO holds it back too. Restarting the computer uses the new version too.
 
 | During that restart | What to expect |
 |---|---|
 | Fans and pumps | Device curves continue. Sensor values from the computer pause for about a second. Linked overrides go back to neutral as at any [normal stop](#the-service). |
-| Logs and automation | They miss that moment. Alerts wait as after any start. The web page forgets its **Undo** steps. |
-| A Flatpak service that does not start | The old one returns after about six seconds and keeps running until the computer restarts. |
+| Logs and automation | They miss that moment. Alerts wait as after any start. Output actions whose condition is still met run again. |
+| Global profile and input values | They stay. The profile's actions do not run again. |
+| Web page | It forgets its **Undo** steps and which curve a fan set by hand had before. |
+| A Flatpak service that does not start | The old one returns after up to 15 seconds and keeps running until the computer restarts. |
 | An AppImage service that does not start | The old file is gone. systemd tries the new one again. Without systemd, open Coldplate. |
 | Safe mode | The service waits until you restart it. |
 

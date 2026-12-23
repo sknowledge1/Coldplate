@@ -1,9 +1,10 @@
 use std::ffi::OsStr;
+use std::io::Read as _;
 use std::os::unix::fs::MetadataExt as _;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 use std::{env, fs, io, thread};
 
@@ -11,9 +12,9 @@ use semver::Version;
 
 use super::Kind;
 
-pub const SWITCHED: &str = "COLDPLATE_SWITCHED";
 const FLATPAK_UPDATED: &str = "/app/.updated";
-const PATIENCE: Duration = Duration::from_secs(6);
+const PATIENCE: Duration = Duration::from_secs(8);
+const GOODBYE: Duration = Duration::from_secs(1);
 
 pub(super) struct Started(Option<(u64, u64)>);
 
@@ -72,7 +73,7 @@ pub fn switch(socket: &Path) -> io::Result<()> {
         Some(Kind::AppImage(image)) => {
             let mut command = Command::new(image);
             command.arg("coldplated").args(env::args_os().skip(1));
-            outside(&mut command).env(SWITCHED, "1");
+            outside(&mut command);
             // SAFETY: the call takes no pointers and only marks open descriptors to close at exec.
             unsafe { libc::close_range(3, libc::c_uint::MAX, libc::CLOSE_RANGE_CLOEXEC as i32) };
             Err(command.exec())
@@ -85,8 +86,7 @@ pub fn switch(socket: &Path) -> io::Result<()> {
 fn hand_over(socket: &Path) -> io::Result<()> {
     let mut command = Command::new("flatpak-spawn");
     command
-        .args(["--latest-version", "--env=COLDPLATE_SWITCHED=1"])
-        .arg("coldplated")
+        .args(["--latest-version", "coldplated"])
         .args(env::args_os().skip(1))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -97,7 +97,10 @@ fn hand_over(socket: &Path) -> io::Result<()> {
     let mut answers = false;
     while !answers && Instant::now() < until && helper.try_wait()?.is_none() {
         thread::sleep(Duration::from_millis(100));
-        answers = UnixStream::connect(socket).is_ok();
+        answers = answering(socket, until).is_ok();
+    }
+    if !answers {
+        end(&mut helper);
     }
     let _ = helper.kill();
     let _ = helper.wait();
@@ -110,6 +113,28 @@ fn hand_over(socket: &Path) -> io::Result<()> {
     Err(io::Error::other(
         "the updated service did not start; this one goes on",
     ))
+}
+
+fn answering(socket: &Path, until: Instant) -> io::Result<()> {
+    let left = until
+        .saturating_duration_since(Instant::now())
+        .max(Duration::from_millis(1));
+    let mut stream = UnixStream::connect(socket)?;
+    stream.set_read_timeout(Some(left))?;
+    coldplate_ipc::write_message(&stream, &coldplate_ipc::Request::Subscribe)?;
+    stream.read_exact(&mut [0])
+}
+
+fn end(helper: &mut Child) {
+    if !matches!(helper.try_wait(), Ok(None)) {
+        return;
+    }
+    // SAFETY: the call takes no pointers, and the running child still owns its number.
+    unsafe { libc::kill(helper.id().cast_signed(), libc::SIGINT) };
+    let until = Instant::now() + GOODBYE;
+    while matches!(helper.try_wait(), Ok(None)) && Instant::now() < until {
+        thread::sleep(Duration::from_millis(50));
+    }
 }
 
 pub(super) fn version_of(program: &OsStr, words: &[&str]) -> Option<Version> {

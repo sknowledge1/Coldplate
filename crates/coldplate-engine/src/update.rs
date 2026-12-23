@@ -22,7 +22,7 @@ mod bundle;
 mod switch;
 
 use switch::Started;
-pub use switch::{SWITCHED, switch};
+pub use switch::switch;
 
 const RELEASES: &str = "https://api.github.com/repos/sknowledge1/Coldplate/releases?per_page=20";
 const RELEASE_KEY: &str = include_str!("../../../packaging/release-key.pub");

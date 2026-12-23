@@ -5,6 +5,8 @@ use coldplate_ipc::Event;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::state::Recovery;
 
+use crate::state::Carried;
+
 use super::alarms::{alarm_switches, switched_alarms};
 use super::{Config, EventLog, Note, Outcome, Port, SHUTDOWN_STREAK, Session, Shown, State};
 
@@ -49,6 +51,45 @@ impl Session {
         self.state.stored.running_boot = Some(boot);
         self.state.touch(Instant::now());
         self.keep_state();
+    }
+
+    pub(super) fn carried_over(state: &State) -> Option<&Carried> {
+        let carried = state.stored.carried.as_ref()?;
+        (crate::state::boot_id()? == carried.boot).then_some(carried)
+    }
+
+    pub fn can_hand_over(&self) -> bool {
+        !self.state.blocked()
+            && self.pending_profiles.is_empty()
+            && self.web.trim.1 == 0.0
+            && !self.screen.sharing
+    }
+
+    pub fn carry_over(&mut self) {
+        self.state.stored.carried = crate::state::boot_id().map(|boot| Carried {
+            boot,
+            profile: self.start_profile.is_none().then_some(self.active_profile),
+            inputs: self
+                .config
+                .play
+                .inputs
+                .iter()
+                .map(|input| input.id.clone())
+                .zip(self.input_values.iter().copied())
+                .collect(),
+        });
+    }
+
+    pub fn started(&mut self) {
+        // i18n: a line of the event log
+        self.note(&tr("The service started"));
+        self.forget_carried();
+    }
+
+    fn forget_carried(&mut self) {
+        if self.state.stored.carried.take().is_some() {
+            self.state.touch(Instant::now());
+        }
     }
 
     pub(super) fn startup_profile(config: &Config, state: &State) -> Option<u8> {
@@ -222,6 +263,7 @@ impl Session {
         self.start_profile = Self::startup_profile(&self.config, &self.state);
         self.active_profile = 0;
         self.pending_profiles.clear();
+        self.forget_carried();
         self.restart_pending = None;
         self.fresh = true;
         if let Some(device) = &self.device

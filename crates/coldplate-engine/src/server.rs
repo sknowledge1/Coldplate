@@ -846,8 +846,8 @@ pub struct Service {
     farbwerk: crate::farbwerk::Watch,
     work_begun: bool,
     discover: Box<dyn Fn(coldplate_ipc::Monitor) -> Vec<HostSensor>>,
-    released: Box<dyn FnMut() -> Option<Release>>,
-    at_once: bool,
+    released: Box<dyn FnMut(bool) -> Option<Release>>,
+    handover: Arc<instances::Handover>,
     next_choice_check: Instant,
     desktop: Option<Desktop>,
     next_desktop: Instant,
@@ -1027,8 +1027,8 @@ impl Service {
             farbwerk: crate::farbwerk::Watch::default(),
             work_begun: false,
             discover: Box::new(crate::host::discover_all),
-            released: Box::new(|| None),
-            at_once: false,
+            released: Box::new(|_| None),
+            handover: Arc::default(),
             next_choice_check: now,
             desktop: None,
             next_desktop: now,
@@ -1052,14 +1052,8 @@ impl Service {
     }
 
     #[must_use]
-    pub fn with_release(mut self, released: impl FnMut() -> Option<Release> + 'static) -> Self {
+    pub fn with_release(mut self, released: impl FnMut(bool) -> Option<Release> + 'static) -> Self {
         self.released = Box::new(released);
-        self
-    }
-
-    #[must_use]
-    pub fn at_once(mut self, at_once: bool) -> Self {
-        self.at_once = at_once;
         self
     }
 
@@ -1092,13 +1086,17 @@ impl Service {
     pub fn run(mut self, commands: Inbox, earlier: Vec<Command>) {
         let notify = std::mem::replace(&mut self.notify, Notify::none());
         notify.serving(|begin| self.serve(&commands, earlier, begin));
-        self.instances.stop();
+        let handing_over = self.handover.begun.load(Ordering::Acquire);
+        self.instances.stop(handing_over);
         self.aquaero.finish();
         self.quadros.finish();
         self.highflow.finish();
         self.farbwerk.finish();
         self.pump_settings.finish();
         self.xt_settings.finish(&mut self.xt_pumps);
+        if handing_over {
+            self.session.carry_over();
+        }
         let port = self.port.as_mut().map(|port| port as &mut dyn Port);
         let exported = self.session.finish(port);
         self.storage_updates();
@@ -1108,13 +1106,8 @@ impl Service {
     }
 
     fn serve(&mut self, commands: &Inbox, earlier: Vec<Command>, begin: &dyn Fn(Instant)) -> bool {
-        // i18n: a line of the event log
-        self.session.note(&tr("The service started"));
-        let delay = if self.at_once {
-            0
-        } else {
-            self.session.start_delay()
-        };
+        self.session.started();
+        let delay = self.session.start_delay();
         self.work_from = Instant::now() + Duration::from_secs(u64::from(delay));
         if delay > 0 {
             // i18n: why no device is used yet
@@ -1135,6 +1128,8 @@ impl Service {
             self.session.begin_pass();
             let now = Instant::now();
             begin(now);
+            let can_hand_over = self.can_hand_over();
+            self.handover.ready.store(can_hand_over, Ordering::Release);
             if let Ok(command) = commands.urgent.try_recv() {
                 self.handle(command);
                 continue;
@@ -1151,9 +1146,12 @@ impl Service {
             }
             if now >= self.next_choice_check {
                 self.next_choice_check = now + CHOICE_INTERVAL;
-                if let Some(release) = (self.released)() {
+                if let Some(release) = (self.released)(can_hand_over) {
                     eprintln!("{}", release.why);
                     self.session.note(&release.why);
+                    self.handover
+                        .begun
+                        .store(release.comes_back, Ordering::Release);
                     return !release.comes_back;
                 }
             }
@@ -1203,6 +1201,10 @@ impl Service {
             }
         }
         true
+    }
+
+    fn can_hand_over(&self) -> bool {
+        self.session.can_hand_over() && !self.shields.feeding() && self.instances.can_hand_over()
     }
 
     fn storage_updates(&mut self) {
