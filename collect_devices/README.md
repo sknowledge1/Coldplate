@@ -23,9 +23,9 @@ takes the collector.
 2. **[Tests](#tests).** On Linux, the collector can try how your devices
    react. It shows the changes and the minutes, then asks for each device.
    Without a yes, that device is only read.
-3. **[Check](#what-becomes-public).** You see the files, what was replaced
-   and what stays on your computer.
-4. **[Send](#sending).** One last yes opens a pull request in
+3. **[Check](#what-becomes-public).** You see what the copy holds, every name
+   that was replaced and what was left out.
+4. **[Send](#sending).** You see each file. One last yes opens a pull request in
    [virtual_devices](https://github.com/sknowledge1/virtual_devices) from
    your GitHub login. You can also just save the copy.
 
