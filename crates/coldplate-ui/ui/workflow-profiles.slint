@@ -69,6 +69,7 @@ component HeaderButton inherits Rectangle {
     width: 24px;
     height: 24px;
     border-radius: 3px;
+    forward-focus: action;
     background: touch.has-hover ? Theme.tile-hover : transparent;
     accessible-role: button;
     accessible-label: root.label;
@@ -93,7 +94,7 @@ component HeaderButton inherits Rectangle {
         }
     }
 
-    KeyFocus {
+    action := KeyFocus {
         activate => {
             root.clicked();
         }
@@ -105,8 +106,8 @@ component ProfilePanel inherits Rectangle {
     callback save();
     in property <ProfileInfo> profile;
     property <bool> folded;
-    in property <length> centre-x;
-    in property <length> centre-y;
+    in property <length> page-width;
+    in property <length> page-height;
     property <string> draft;
 
     background: Theme.panel;
@@ -116,62 +117,74 @@ component ProfilePanel inherits Rectangle {
     accessible-label: root.profile.name;
 
     rename-dialog := PopupWindow {
-        x: root.centre-x - root.absolute-position.x - self.width / 2;
-        y: root.centre-y - root.absolute-position.y - self.height / 2;
-        width: 480px;
-        height: rename-box.preferred-height;
+        x: -root.absolute-position.x;
+        y: -root.absolute-position.y;
+        width: root.page-width;
+        height: root.page-height;
         close-policy: close-on-click-outside;
         forward-focus: name-field;
         Rectangle {
-            background: Theme.popup;
-            border-color: Theme.field-border;
-            border-width: 1px;
-            border-radius: Theme.radius;
+            background: Theme.shadow;
+            TouchArea {
+                clicked => { rename-dialog.close(); }
+            }
             DialogKeys {
                 cancel => { rename-dialog.close(); }
-                rename-box := VerticalLayout {
-                    padding: 15px;
-                    spacing: 10px;
-                    HorizontalLayout {
-                        height: 24px;
-                        SelectableText {
-                            text: @tr("Name");
-                            font-size: 15px;
-                            vertical-alignment: center;
+                Rectangle {
+                    width: 480px;
+                    height: rename-box.preferred-height;
+                    background: Theme.popup;
+                    border-radius: Theme.radius;
+                    TouchArea { }
+                    rename-box := VerticalLayout {
+                        Rectangle {
+                            height: 38px;
+                            background: Theme.panel-header;
+                            border-top-left-radius: Theme.radius;
+                            border-top-right-radius: Theme.radius;
+                            SelectableText {
+                                x: 15px;
+                                width: parent.width - 60px;
+                                text: @tr("Name");
+                                font-size: 16px;
+                                vertical-alignment: center;
+                            }
+                            HeaderButton {
+                                x: parent.width - 39px;
+                                icon: Icons.close;
+                                label: @tr("Cancel");
+                                clicked => { rename-dialog.close(); }
+                            }
                         }
-                        Rectangle { }
-                        HeaderButton {
-                            icon: Icons.close;
-                            label: @tr("Cancel");
-                            clicked => { rename-dialog.close(); }
-                        }
-                    }
-                    HorizontalLayout {
-                        spacing: 10px;
-                        name-field := TextField {
-                            width: 330px;
-                            label: @tr("Name");
-                            value: root.draft;
-                            select-on-focus: true;
-                            live: true;
-                            edited(text) => { root.draft = text; }
-                            accepted => { name-ok.clicked(); }
-                        }
-                        name-ok := Button {
-                            text: @tr("Rename");
-                            clicked => {
-                                rename-dialog.close();
-                                if root.draft != root.profile.name && (root.profile.named || root.draft != "") {
-                                    root.rename(root.draft);
+                        HorizontalLayout {
+                            padding: 15px;
+                            spacing: 15px;
+                            name-field := TextField {
+                                width: 411px;
+                                label: @tr("Name");
+                                value: root.draft;
+                                select-on-focus: true;
+                                live: true;
+                                edited(text) => { root.draft = text; }
+                                accepted => { name-ok.clicked(); }
+                            }
+                            name-ok := HeaderButton {
+                                icon: "M12 1 A11 11 0 1 1 12 23 A11 11 0 1 1 12 1 Z M5 12 L10 17 L19 8 L17 6 L10 13 L7 10 Z";
+                                label: @tr("Rename");
+                                clicked => {
+                                    rename-dialog.close();
+                                    if root.draft != root.profile.name && (root.profile.named || root.draft != "") {
+                                        root.rename(root.draft);
+                                    }
                                 }
                             }
                         }
-                    }
-                    SelectableText {
-                        text: @tr("Without a name the profile is called by its number.");
-                        font-size: 12px;
-                        color: Theme.text-dim;
-                        wrap: word-wrap;
+                        if root.draft == "": SelectableText {
+                            text: @tr("Without a name the profile is called by its number.");
+                            font-size: 12px;
+                            color: Theme.text-dim;
+                            wrap: word-wrap;
+                        }
                     }
                 }
             }
@@ -206,6 +219,7 @@ component ProfilePanel inherits Rectangle {
                 expandable: true;
                 expanded: rename-dialog.is-open;
                 clicked => {
+                    rename-button.focus();
                     root.draft = root.profile.name;
                     rename-dialog.show();
                 }
@@ -315,8 +329,8 @@ export component ProfileEditor inherits Rectangle {
         for profile[index] in root.profiles: profile-panel := ProfilePanel {
             save => { root.save(index + 1); }
             rename(name) => { root.rename(index + 1, name); }
-            centre-x: root.absolute-position.x + root.width / 2;
-            centre-y: root.absolute-position.y + root.height / 2;
+            page-width: root.absolute-position.x + root.width;
+            page-height: root.absolute-position.y + root.height;
             profile: profile;
         }
     }
