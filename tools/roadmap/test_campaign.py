@@ -473,6 +473,16 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(len(read(self.c.queuefile)["claims"]), 5)
         self.assertEqual(self.dispatch(2), {})
 
+    def test_a_second_build_starts_when_free_memory_holds_one_more(self):
+        self.seed([sample(key, resource="build") for key in ("one", "three", "two")])
+        self.assertEqual(list(self.dispatch(1)), ["one"])
+        self.assertEqual(self.dispatch(1), {})
+        self.c.control("redirect", self.now, "full-speed")
+        self.assertEqual(self.dispatch(0), {})
+        self.assertEqual(len(self.dispatch(1)), 1)
+        self.assertEqual(self.dispatch(2), {})
+        self.assertEqual(len(read(self.c.queuefile)["claims"]), 2)
+
     def test_a_bundle_admits_only_approved_ready_work(self):
         self.seed([*self.build("d1", "d2", "d3", "d4", "d5"), sample("pre"), sample("desk", paths=["demo.rs"])])
         entries = scope(self.tasks)

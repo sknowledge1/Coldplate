@@ -108,7 +108,7 @@ def bundles(tasks, queue, approvals, state, slots):
     held = [*{v["owner"]: v["task"] for v in claims}.values(), *running]
     active = [*(v["task"] for v in claims), *running]
     seats = limits["workers"] - len(held)
-    builds = min(slots, limits["builds"]) - sum(t.get("resource", "build") == "build" for t in held)
+    builds = min(slots, limits["builds"] - sum(t.get("resource", "build") == "build" for t in held))
     order = ranked(tasks, queue, approvals, state)
     pool = ranked(tasks, queue, approvals, state, chained=True)
     waiting = state.get("waiting", {})
