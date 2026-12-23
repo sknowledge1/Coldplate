@@ -23,8 +23,10 @@ takes the collector.
 2. **[Tests](#tests).** On Linux, the collector can try how your devices
    react. It shows the changes and the minutes, then asks for each device.
    Without a yes, that device is only read.
-3. **[Check](#what-becomes-public).** You see what the copy holds, every name
-   that was replaced and what was left out.
+3. **[Check](#what-becomes-public).** You see what the copy holds, your typed
+   answers, every name that was replaced and what was left out. If
+   virtual_devices already has recordings of your model and firmware, say
+   whether one is of the same device. The copy then only adds what is new.
 4. **[Send](#sending).** You see each file. One last yes opens a pull request in
    [virtual_devices](https://github.com/sknowledge1/virtual_devices) from
    your GitHub login. You can also just save the copy.
@@ -100,9 +102,16 @@ The full recording holds your serial numbers and names. Do not share it. It
 stays in `~/.local/state/coldplate-collect/` on Linux and
 `%LOCALAPPDATA%\coldplate-collect\` on Windows. During the tests, the way back
 to your settings is there too. Delete the folder only after a finished run.
+Its folder `packages` holds the copies you have not sent. Delete one there if
+you do not want to send it.
 
 ## Sending
 
+- For a copy, the collector asks GitHub at the start which recordings
+  virtual_devices has. That request says nothing about your devices.
+- If you say that one of them is of the same device, the collector may
+  download that one folder to compare it with yours. Without that answer, it
+  loads no recording.
 - GitHub opens in your browser and asks for a short code. The collector never
   asks for your password. Enter only a code your own collector shows you.
 - GitHub’s sign-in gives write access to all your public repositories. There
@@ -110,7 +119,8 @@ to your settings is there too. Delete the folder only after a finished run.
   not store it. You can
   [remove it](https://github.com/settings/connections/applications/Ov23li5QGweVRWtEisM4)
   afterwards.
-- You see the account, the destination and the files before the last yes.
+- You see the account, the destination, the files and your typed answers
+  before the last yes.
 - The pull request is public and shows your GitHub user name. So is the fork,
   your account's own copy of virtual_devices. What was public once can stay
   readable after you delete it.
