@@ -954,6 +954,8 @@ export component Button inherits Rectangle {
     in property <string> icon;
     in property <bool> enabled: true;
     in property <bool> takes-focus;
+    out property <bool> hovered: touch.has-hover;
+    out property <bool> keyboard: keys.keyboard;
     callback clicked;
 
     height: 23px;
