@@ -10,7 +10,7 @@
     },
     {
       "part": "high flow NEXT USB readings",
-      "result": "Two simulated meters reported different flow values. One also had Linux readings. We checked signed temperatures, a missing external sensor, power, both supplies and the separate Linux and USB IDs. Which flow includes corrections still needs a hardware check."
+      "result": "Two simulated meters reported different flow values. One also had Linux readings. We checked signed temperatures, a missing external sensor, power, both supplies and the separate Linux and USB IDs. Another project's recording shows which flow includes corrections. We have not checked it on a meter."
     },
     {
       "part": "high flow NEXT calibration",
