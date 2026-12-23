@@ -21,7 +21,7 @@ A dash means the definition has no entry. It grants no write access.
 | AMPINEL | `f015` | — | — | 1 · 544 | — | — | — |
 | aquaero 4 | `f0b0` | — | — | — | — | — | — |
 | tubemeter | `f0b1` | — | — | — | — | — | — |
-| aquastream XT | `f0b6` | — | 1017 | 4 · 66 | 6 · 52/66 | — | feature-02-05 |
+| aquastream XT | `f0b6` | — | 1017 | 4 · 66 | 6 · 51/52/66 | — | feature-02-05 |
 | aquaduct mark II / III | `f0b8` | — | — | — | — | — | — |
 | poweradjust 3 | `f0bd` | — | 1010 | 3 · 49/50 | — | — | — |
 

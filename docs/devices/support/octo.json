@@ -11,6 +11,10 @@
       "result": "A spare fan ran at several presets and on a curve fed by software sensor 16. We checked boost, speed, current and the no-speed flag. The original settings and names were restored byte for byte."
     },
     {
+      "part": "OCTO flow",
+      "result": "On firmware 1020 a recorded reading becomes 191.2 l/h, and a stand-in checked the notice after an update. No flow meter was connected to a real OCTO, so the scale on 1021 and the unit of the flow alarm limit on 1020 still need a hardware check."
+    },
+    {
       "part": "OCTO window",
       "result": "On a simulated OCTO the window changed and restored a name, fan power, a temperature offset, flow correction, brightness and a profile. A refused write left the previous value in place. A bad checksum on read-back left the new value unsaved. In the demo the colour wheel, shares and brightness changed LED colours, random colours hid the list and start boost reached the followers."
     },
