@@ -492,8 +492,15 @@ See [tested coverage](../TESTED.md) for hardware evidence.
 in the standalone downloads, `coldplate --collect` and `coldplatectl collect`.
 The window launches a separate collector with its language, design and demo setting.
 A page only the Windows software has also passes its name for the report.
-The collector reads USB directly without starting the service.
-In demo mode it uses made-up devices and disables sharing.
+The collector reads USB directly without starting the service. Its requests
+share the 200 ms spacing with other programs.
+
+On Linux, a run can also make a copy of the devices. One
+[table](../collect_devices/source/families.rs) says what each model's reports hold.
+Fixed [rules](../collect_devices/source/mask.rs) replace serial numbers and names.
+The [writer](../collect_devices/source/folder.rs) then rebuilds every report from
+its files. It stops if an unexpected byte differs.
+In demo mode the collector uses made-up devices and disables sharing.
 
 ### Shared device controls
 

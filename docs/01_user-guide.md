@@ -197,6 +197,7 @@ message, if it left one. It leaves out your home folder and long numbers. Check 
 sharing.
 
 Choose **Help → Create Device Report** to [review all devices](../collect_devices/README.md).
+It can also save [a copy of your devices](../collect_devices/README.md#a-copy-of-your-devices) for tests.
 
 ### OCTO
 
