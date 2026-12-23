@@ -76,13 +76,13 @@ pub(crate) struct Outcome {
 }
 
 impl Outcome {
-    pub fn add_to(self, recording: &mut Recording) {
+    pub fn add_to(&self, recording: &mut Recording) {
         let end = recording.reactions.last().map_or(0, |step| {
             step.at + step.status.last().map_or(step.took, |last| last.0)
         });
-        let steps = self.steps.into_iter().map(|step| Step {
+        let steps = self.steps.iter().map(|step| Step {
             at: step.at + end,
-            ..step
+            ..step.clone()
         });
         recording.reactions.extend(steps);
     }

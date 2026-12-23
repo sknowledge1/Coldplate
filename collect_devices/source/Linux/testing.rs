@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use coldplate_device::hidraw;
 use coldplate_i18n::{tr, trf, trn};
@@ -195,7 +195,6 @@ fn login() -> Result<Login, String> {
 pub(crate) struct Tests {
     pub offers: Vec<Offer>,
     demo: bool,
-    began: Option<Instant>,
     stopped: Option<Stop>,
     danger: Option<String>,
 }
@@ -308,11 +307,7 @@ impl Tests {
     }
 
     pub fn ended(&mut self, copies: &mut [Recording], ended: Ended) -> Result<(), String> {
-        let Ended {
-            began,
-            pumps,
-            report,
-        } = ended;
+        let Ended { pumps, report } = ended;
         let mut asked: Vec<(&mut Offer, Outcome)> = Vec::new();
         for offer in &mut self.offers {
             let chosen = if pumps {
@@ -331,24 +326,13 @@ impl Tests {
         }
         self.stopped = report.stopped;
         self.danger = report.danger;
-        let since = self.began.filter(|_| pumps).unwrap_or(began);
-        self.began = Some(since);
-        let since = began.duration_since(since).as_millis() as u64;
         for (offer, outcome) in asked {
             let changes = outcome.steps.len();
             if let Some(copy) = copies.iter_mut().find(|copy| copy.key == offer.key) {
                 if !pumps {
                     copy.reactions.clear();
                 }
-                let since = copy
-                    .reactions
-                    .last()
-                    .map_or(since, |last| since.max(last.at + last.took));
-                copy.reactions
-                    .extend(outcome.steps.into_iter().map(|step| Step {
-                        at: step.at + since,
-                        ..step
-                    }));
+                outcome.add_to(copy);
             }
             let before = offer.done.take().filter(|_| pumps);
             let mut notes = before.as_ref().map_or_else(Vec::new, |d| d.notes.clone());
@@ -435,7 +419,6 @@ impl Tests {
 }
 
 pub(crate) struct Ended {
-    began: Instant,
     pumps: bool,
     report: Report,
 }
@@ -583,13 +566,8 @@ fn test(
     }
     let pumps = !zero.is_empty();
     let task = Task { zero, quick: None };
-    let began = Instant::now();
     let report = exec::run(units, &task, &keep, &login, screen, &Clock::default());
-    Ok(News::Ended(Ended {
-        began,
-        pumps,
-        report,
-    }))
+    Ok(News::Ended(Ended { pumps, report }))
 }
 
 fn pretend(
@@ -598,7 +576,6 @@ fn pretend(
     tell: &mpsc::Sender<News>,
     stop: &AtomicBool,
 ) -> News {
-    let began = Instant::now();
     let mut facts: Vec<Facts> = chosen.iter().map(|(o, _)| o.facts.clone()).collect();
     facts.iter_mut().for_each(turning);
     let mut tests: Vec<(usize, Test)> = Vec::new();
@@ -671,7 +648,6 @@ fn pretend(
         facts,
     });
     News::Ended(Ended {
-        began,
         pumps: !zero.is_empty(),
         report: Report {
             units: units.collect(),
