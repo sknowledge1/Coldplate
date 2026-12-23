@@ -127,7 +127,7 @@ export component ListKeys inherits FocusScope {
     enabled: root.count > 0;
     focus-on-click: false;
 
-    function move(to: int) {
+    public function move(to: int) {
         if root.count == 0 {
             return;
         }

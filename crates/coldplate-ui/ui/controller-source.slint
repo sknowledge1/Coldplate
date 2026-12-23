@@ -7,6 +7,7 @@ export component SensorPicker inherits Rectangle {
     in property <string> name;
     in property <string> value;
     in property <bool> empty;
+    in property <bool> vacant;
     in property <bool> compact;
     in property <length> panel-width;
     in property <length> panel-height;
@@ -21,7 +22,7 @@ export component SensorPicker inherits Rectangle {
     property <int> cursor: -1;
 
     height: root.compact ? 25px : 33px;
-    width: root.compact ? 420px : row.preferred-width + 20px;
+    width: root.compact ? 420px : root.vacant ? 116px : row.preferred-width + 20px;
     border-radius: root.compact ? 3px : 8px;
     border-width: root.empty ? 2px : 1px;
     border-color: root.empty ? Theme.alarm-now : touch.has-hover ? Theme.text-dim : Theme.field-border;
@@ -59,13 +60,13 @@ export component SensorPicker inherits Rectangle {
         padding-left: 10px;
         padding-right: 6px;
         spacing: 14px;
-        if root.empty: Icon {
+        if root.empty && !root.vacant: Icon {
             width: 18px;
             icon: Icons.warning-outline;
             colour: Theme.alarm-now;
         }
         Text {
-            text: root.name;
+            text: root.vacant ? "" : root.name;
             font-size: 14px;
             color: Theme.text;
             vertical-alignment: center;
@@ -93,13 +94,19 @@ export component SensorPicker inherits Rectangle {
     }
 
     popup := PopupWindow {
-        x: root.tiles ? root.panel-right - root.absolute-position.x - root.panel-width : 0px;
+        x: root.tiles ? -root.absolute-position.x : 0px;
         y: root.tiles ? root.panel-top - root.absolute-position.y : root.height + (root.compact ? 2px : 3px);
-        width: root.tiles ? root.panel-width : root.compact ? root.width : 340px;
+        width: root.tiles ? root.panel-right : root.compact ? root.width : 340px;
         height: root.tiles ? root.panel-height : Math.min(root.compact ? 450px : 424px, root.count * 26px + 2px);
         forward-focus: source-keys;
 
+        if root.tiles: Rectangle {
+            background: Theme.shadow;
+            TouchArea { clicked => { popup.close(); } }
+        }
         Rectangle {
+            width: root.tiles ? root.panel-width : parent.width;
+            x: parent.width - self.width;
             background: Theme.popup;
             border-width: 1px;
             border-color: Theme.field-border;
@@ -115,7 +122,7 @@ export component SensorPicker inherits Rectangle {
                     y: 14px;
                     width: 20px;
                     height: 20px;
-                    icon: Icons.close;
+                    icon: Icons.chevron-right;
                     label: @tr("Cancel");
                     clicked => { popup.close(); }
                 }
@@ -136,6 +143,9 @@ export component SensorPicker inherits Rectangle {
                 height: parent.height - self.y - 1px;
                 content-height: root.tiles ? Math.ceil(root.count / 2) * 58px : root.count * 26px;
                 for index in root.count: choice := Rectangle {
+                    init => {
+                        if root.tiles && root.selected-at(index) { source-keys.move(index); }
+                    }
                     property <bool> lit: choice-touch.has-hover || index == root.cursor;
                     property <string> name: root.name-at(index);
                     property <string> value: root.value-at(index);
