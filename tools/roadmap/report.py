@@ -227,5 +227,11 @@ def render(root: Path, state: dict, now: datetime):
                 f"Research records findings. Merged changes have reached the main branch.</footer>"
                 f"<script>{SCRIPT}</script></body></html>")
     md.extend(["", note, ""])
+    cleanup = folder / "nightly" / str(date) / "cleanup.md"
+    if cleanup.is_file() and not cleanup.is_symlink():
+        try:
+            md.append(cleanup.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError):
+            md.append(f"Could not read the cleanup report for {date}.\n")
     write(folder / "daily" / f"{date}.md", "\n".join(md))
     write(folder / "index.html", "\n".join(html))
