@@ -51,6 +51,8 @@ mod rebuild;
     expect(dead_code, reason = "only Linux tests devices by writing")
 )]
 mod record;
+#[expect(dead_code, reason = "the window and the terminal follow")]
+mod send;
 #[cfg(target_os = "linux")]
 #[expect(
     unsafe_code,
