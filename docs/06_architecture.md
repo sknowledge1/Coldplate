@@ -489,6 +489,7 @@ See [tested coverage](../TESTED.md) for hardware evidence.
 [Device reports](../collect_devices/README.md) use the same [library](../collect_devices/source)
 in the standalone downloads, `coldplate --collect` and `coldplatectl collect`.
 The window launches a separate collector with its language, design and demo setting.
+A page only the Windows software has also passes its name for the report.
 The collector reads USB directly without starting the service.
 In demo mode it uses made-up devices and disables sharing.
 

@@ -224,6 +224,9 @@ the feed. Values can remain for about five minutes. Restart by hand.
 
 ### Not there yet
 
+Dimmed pages below a device exist only in the Windows software so far.
+Open one and choose **Ask for This Page**. The device report then names it.
+
 | Device | Limits |
 |---|---|
 | OCTO | Only the OCTO imports backups from the Windows software. The Windows software cannot read Coldplate's exports. |
