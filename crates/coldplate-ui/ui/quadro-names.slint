@@ -36,7 +36,11 @@ export component ChannelEditor inherits Panel {
     }
     Label {
         color: Theme.text-dim;
-        text: @tr("Leave a name empty to use the default label.");
+        text: @tr("Use up to 23 plain characters without accents. Leave a name empty to use the default label.");
+    }
+    if root.meter && root.group == 1: Label {
+        color: Theme.text-dim;
+        text: @tr("A name alone gives a software sensor no reading.");
     }
     VerticalLayout {
         for row[index] in root.rows: VerticalLayout {

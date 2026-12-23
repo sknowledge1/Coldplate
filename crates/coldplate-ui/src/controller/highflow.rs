@@ -291,9 +291,7 @@ impl Controller {
         if self.highflow.serial.as_ref() == Some(&serial) {
             if self.highflow.section != Some(area) {
                 self.highflow.section = Some(area);
-                if self.highflow.draft.take().is_some() {
-                    self.request_flow(app, serial);
-                }
+                self.restore_flow(false);
             }
             return;
         }

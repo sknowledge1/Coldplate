@@ -3,6 +3,8 @@ use coldplate_proto::devices;
 use slint::{ComponentHandle, Model};
 
 use super::super::{Controller, RestartNote};
+use super::APP_ID;
+use super::login::packaging;
 
 pub const OWN_DEVICE: &str = "device";
 
@@ -309,12 +311,24 @@ impl Controller {
                         coldplate_engine::readings::Source::aquaero_usb(&seen.serial, &name).name;
                 }
                 let mut prefix = String::new();
+                let mut folder = String::new();
                 if let Some(source) = source {
                     if seen.product == coldplate_proto::quadro::USB_PRODUCT_ID && copies > 1 {
                         name.clone_from(&source.name);
                     }
                     prefix = format!("host/{}", source.prefix);
+                    folder = if aquaero
+                        && self
+                            .aquaero_readings(&seen.serial, &prefix)
+                            .iter()
+                            .any(|(_, info)| info.id.starts_with("host/aquaero/"))
+                    {
+                        coldplate_engine::aquaero::folder_name()
+                    } else {
+                        source.folder
+                    };
                 } else if let Some(sensors) = &seen.hwmon {
+                    folder = tr("Mainboard");
                     if !sensors.chip.is_empty() {
                         prefix = format!("host/{}/", sensors.chip);
                     }
@@ -420,6 +434,7 @@ impl Controller {
                     several: copies > 1,
                     note: other_note(seen, &self.seen).into(),
                     prefix: prefix.into(),
+                    folder: folder.into(),
                     reading: seen.reading_problem().into(),
                 }
             })
@@ -545,6 +560,13 @@ impl Controller {
             slint::VecModel::from(others),
         )));
         self.refresh_other_readings();
+        app.set_probe_command(
+            match packaging() {
+                (true, _) => format!("flatpak run --command=coldplatectl {APP_ID} probe"),
+                _ => "coldplatectl probe".to_string(),
+            }
+            .into(),
+        );
         self.refresh_device_order();
     }
 

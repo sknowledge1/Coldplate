@@ -216,11 +216,9 @@ impl Controller {
         let mut pump = data.channel("pump");
         let mut pump_fraction = 0.0;
         let fan = if xt {
-            if let (Some(speed), Some(top)) = (data.raw("pump/speed"), data.raw("pump/max-speed"))
-                && top > 0.0
-            {
+            if let Some(top) = data.raw("pump/max-speed").filter(|top| *top > 0.0) {
                 pump.max_speed = format!("{top:.0}").into();
-                pump_fraction = (speed / top) as f32;
+                pump_fraction = (data.raw("pump/speed").unwrap_or_default() / top) as f32;
             }
             pump.power = SharedString::default();
             PumpChannel {

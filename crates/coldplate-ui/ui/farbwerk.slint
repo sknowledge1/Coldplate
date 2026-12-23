@@ -95,7 +95,7 @@ component Placement inherits VerticalLayout {
         }
     }
 
-    Label { text: root.span; }
+    Label { text: @tr("{}. Drag the bar to move the controller.", root.span); }
     tracks := Rectangle {
         height: 4 * root.pitch;
         accessible-role: slider;
@@ -239,6 +239,7 @@ component EffectEditor inherits Panel {
     if root.setup.copy-sources.length > 1: CopyEffect {
         session: root.setup.session;
         sources: root.setup.copy-sources;
+        hint: @tr("The output and first LED stay the same.");
         preview(session, key, source) => { App.copy-farbwerk-effect(session, source); }
     }
     Rectangle { vertical-stretch: 1; }

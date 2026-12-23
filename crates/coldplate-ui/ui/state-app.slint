@@ -184,6 +184,7 @@ export global App {
     in property <D5Readings> d5-readings;
     in property <AquastreamReadings> aquastream-readings;
     in property <bool> can-read-xt;
+    in property <string> probe-command: "coldplatectl probe";
     in property <XtSetup> xt-setup;
     callback read-xt();
     callback draft-xt-fan(int);
@@ -218,6 +219,7 @@ export global App {
     in property <string> other-firmware;
     in property <string> other-firmware-note;
     in property <string> other-profile;
+    in property <string> other-folders;
     in property <string> other-supply;
     in property <bool> service-connected;
     in property <bool> service-stopped;

@@ -41,7 +41,6 @@ pub(super) struct State {
     pub(super) devices_current: bool,
     selected: Option<Unit>,
     query: u32,
-    view: Option<DeviceView>,
     snapshot: Option<Snapshot>,
     review: Option<Edit>,
     pending_file: Option<backup::Settings>,
@@ -1304,9 +1303,7 @@ impl Controller {
                     read_only,
                 })
             });
-        let view = Some(app.get_other_view());
-        let turned = std::mem::replace(&mut self.aquaero.view, view) != view;
-        if current != self.aquaero.selected || (turned && current.is_some()) {
+        if current != self.aquaero.selected {
             self.clear_aquaero();
             self.aquaero.selected = current;
             self.read_aquaero();

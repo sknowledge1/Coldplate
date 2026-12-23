@@ -11,9 +11,9 @@ export component AmpinelReadingsPage inherits VerticalLayout {
         title: @tr("Power and Temperature");
         VerticalLayout {
             ReadingRow { label: @tr("Total power"); value: root.data.power; }
+            ReadingRow { label: @tr("Hotspot temperature"); value: root.data.hotspot; }
             ReadingRow { label: @tr("Total current"); value: root.data.current; }
             ReadingRow { label: @tr("Input voltage"); value: root.data.voltage; }
-            ReadingRow { label: @tr("Hotspot temperature"); value: root.data.hotspot; }
         }
     }
 

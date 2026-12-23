@@ -28,12 +28,14 @@ export component Reading inherits VerticalLayout {
 
 export component ReadingGrid inherits VerticalLayout {
     in property <[DeviceReading]> readings;
+    in property <int> columns: 4;
     spacing: 12px;
-    for row in Math.ceil(root.readings.length / 4): HorizontalLayout {
+    for row in Math.ceil(root.readings.length / root.columns): HorizontalLayout {
         spacing: 12px;
-        for column in 4: Reading {
-            label: root.readings[row * 4 + column].name;
-            value: root.readings[row * 4 + column].value;
+        for column in root.columns: Reading {
+            property <DeviceReading> reading: root.readings[row * root.columns + column];
+            label: self.reading.name;
+            value: self.reading.missing ? @tr("No reading") : self.reading.value;
         }
     }
 }
@@ -74,6 +76,7 @@ export component PumpChannelPanel inherits Panel {
     in property <PumpChannel> channel;
     in property <float> speed-fraction;
     in property <bool> estimated-current;
+    in property <string> top-speed;
     horizontal-stretch: 1;
     preferred-width: 1px;
     ChannelStatus {
@@ -81,5 +84,6 @@ export component PumpChannelPanel inherits Panel {
         speed-fraction: root.speed-fraction;
         speed-top: root.channel.max-speed;
         estimated-current: root.estimated-current;
+        top-speed: root.top-speed;
     }
 }

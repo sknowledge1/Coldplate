@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Button, NumberField, SelectableText, Toggle } from "widgets.slint";
+import { Button, NumberField, SelectableText, Toggle, Units } from "widgets.slint";
 import { MeterAlarm } from "state.slint";
 
 component Label inherits SelectableText {
@@ -105,6 +105,8 @@ export component AlarmLimit inherits HorizontalLayout {
     in property <int> minimum;
     in property <int> maximum;
     in property <length> field-width: 60px;
+    in property <int> step: root.scale;
+    in property <bool> show-range;
     in property <bool> step-enabled: true;
     callback edited(int);
     spacing: root.show-label ? 20px : 5px;
@@ -118,13 +120,16 @@ export component AlarmLimit inherits HorizontalLayout {
         scope: root.scope;
         value: root.value;
         scale: root.scale;
+        step: root.step;
         decimals: root.decimals;
         minimum: root.minimum;
         maximum: root.maximum;
         refuse-outside: true;
         edited(value) => { root.edited(value); }
     }
-    Label { text: root.unit; }
+    Label {
+        text: root.show-range ? Units.range(root.unit, root.minimum / root.scale, root.maximum / root.scale) : root.unit;
+    }
 }
 
 export component AlarmTable inherits VerticalLayout {

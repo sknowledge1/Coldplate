@@ -362,6 +362,10 @@ msgstr ""
 msgid "A minus B."
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-names.slint
+msgid "A name alone gives a software sensor no reading."
+msgstr ""
+
 #. a line of the event log
 #: crates/coldplate-engine/src/session/remote.rs
 msgid "A new Home Assistant key was made. Home Assistant has to be paired again."
@@ -414,6 +418,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/values.rs
 msgid "A raw output or torque reading cannot feed a software sensor."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "A reading equal to the fallback does not prove that updates stopped."
 msgstr ""
 
 #. "Log chart" is the element the editor of an overview page offers for it
@@ -606,6 +614,10 @@ msgstr ""
 msgid "Add Single Colour"
 msgstr ""
 
+#: crates/coldplate-ui/ui/device-page.slint
+msgid "Add USB Overview Page"
+msgstr ""
+
 #. a screen reader's name for the round + above the blocks, which shows the kinds of blocks to add
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Add a Block"
@@ -747,6 +759,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Affected outputs: {0}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "After a change on the aquaero itself, read the settings again."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-sensors.slint
@@ -1587,9 +1603,17 @@ msgstr ""
 msgid "Both channels"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Both controllers keep their settings. Coldplate cannot predict the fan’s output after the move."
+msgstr ""
+
 #. {0} is a folder
 #: crates/coldplate-ui/src/choice.rs
 msgid "Both keep their settings, profiles and logs in {0}."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Both presets keep their power. A later change to a preset affects every fan assigned to it."
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro/windows.rs
@@ -1714,7 +1738,7 @@ msgid "Brought back the settings as a newer Coldplate left them. The ones used s
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
-msgid "Built-in"
+msgid "Built-in ({} LEDs)"
 msgstr ""
 
 #. a kind of control an input value is set with
@@ -2107,6 +2131,10 @@ msgstr ""
 msgid "Changes applied. Check the readings on each connected controller."
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Changes applied. Check the strip."
+msgstr ""
+
 #. on the web page, below the controller of an aquaero output; {0} are the names of other outputs
 #: crates/coldplate-engine/src/web/page.js
 msgid "Changes here also apply to: {0}"
@@ -2325,10 +2353,6 @@ msgstr ""
 msgid "Check the range, thresholds and colours before duplicating this effect."
 msgstr ""
 
-#: crates/coldplate-ui/ui/highflow.slint
-msgid "Check the signal output before changing alarms."
-msgstr ""
-
 #: crates/coldplate-ipc/src/highflow/lighting.rs
 msgid "Check the source range for LED controller {0}. The first value must be lower than the second."
 msgstr ""
@@ -2371,6 +2395,10 @@ msgstr ""
 #. a button: goes on to choose the file the settings are exported to
 #: crates/coldplate-ui/ui/workflow-backups.slint
 msgid "Choose File…"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Choose Unused to remove an effect."
 msgstr ""
 
 #: crates/coldplate-ipc/src/d5next/backup.rs
@@ -3263,6 +3291,11 @@ msgstr ""
 
 #: crates/coldplate-proto/src/d5next.rs
 msgid "Coldplate restores a stored coolant alarm limit only from 5.00 to 100.00 °C."
+msgstr ""
+
+#. {} lists software sensors by name
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Coldplate sends a value to {}."
 msgstr ""
 
 #. printed by coldplatectl status; {0} says why Coldplate sends the device nothing
@@ -5082,7 +5115,7 @@ msgid "External Temperature"
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
-msgid "External strip"
+msgid "External strip ({} LEDs)"
 msgstr ""
 
 #: crates/coldplate-engine/src/aquastream.rs
@@ -7033,7 +7066,7 @@ msgid "Keep at least one page on the meter’s display."
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
-msgid "Keep at least one page or chart on."
+msgid "Keep at least one page or chart on. The meter shows them in this order, charts last."
 msgstr ""
 
 #. a button: go on with the settings as they are
@@ -7318,10 +7351,6 @@ msgstr ""
 msgid "Leave It Off"
 msgstr ""
 
-#: crates/coldplate-ui/ui/quadro-names.slint
-msgid "Leave a name empty to use the default label."
-msgstr ""
-
 #: crates/coldplate-ui/src/controller/audio.rs
 msgid "Leave empty for the default output."
 msgstr ""
@@ -7487,6 +7516,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/device-page.slint
 msgid "Linux gives Coldplate no access to this device. The user guide explains what to check."
+msgstr ""
+
+#: crates/coldplate-ui/ui/device-page.slint
+msgid "Linux gives Coldplate no access to this device. To check why, run {}. Keep the output private."
 msgstr ""
 
 #: crates/coldplate-ui/ui/device-page.slint
@@ -7755,6 +7788,7 @@ msgid "Main loop"
 msgstr ""
 
 #: crates/coldplate-engine/src/host.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/src/demo.rs
 msgid "Mainboard"
 msgstr ""
@@ -7844,6 +7878,7 @@ msgstr ""
 msgid "Manual Setup"
 msgstr ""
 
+#: crates/coldplate-proto/src/aquastream_xt/settings.rs
 #: crates/coldplate-ui/ui/aquastream-xt.slint
 msgid "Manual power"
 msgstr ""
@@ -7925,6 +7960,7 @@ msgid "Maximum pump speed"
 msgstr ""
 
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
+#: crates/coldplate-ui/ui/fan-parts.slint
 msgid "Maximum speed"
 msgstr ""
 
@@ -8513,6 +8549,10 @@ msgstr ""
 msgid "No key was made yet."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/standby.rs
+msgid "No known standby trigger is selected."
+msgstr ""
+
 #. printed by coldplatectl aquaero controllers under a software sensor
 #: crates/coldplatectl/src/aquaero.rs
 msgid "No known virtual sensor or controller reads this sensor"
@@ -8597,7 +8637,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/leakshield.rs
 #: crates/coldplate-ui/src/controller/pump.rs
 #: crates/coldplate-ui/ui/device-page.slint
-#: crates/coldplate-ui/ui/highflow.slint
+#: crates/coldplate-ui/ui/device-readings.slint
 msgid "No reading"
 msgstr ""
 
@@ -9609,6 +9649,10 @@ msgstr ""
 msgid "Output power while the source has no value: a sensor has failed, or Coldplate's service is not sending a software sensor."
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-pump.slint
+msgid "Output power: {} %"
+msgstr ""
+
 #: crates/coldplate-engine/src/session/overrides.rs
 #: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/src/controller/props.rs
@@ -9860,6 +9904,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Pauses all automation. A fan that uses a virtual sensor goes to its fallback. After you quit, output actions wait another 60 seconds."
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Pausing volume counting keeps the existing totals."
 msgstr ""
 
 #. a kind of block: the highest value of the last seconds
@@ -10897,6 +10945,11 @@ msgstr ""
 msgid "Readings included. We couldn’t check the settings."
 msgstr ""
 
+#. beside the folders in the list of values that hold this device's readings
+#: crates/coldplate-ui/ui/device-page.slint
+msgid "Readings listed under"
+msgstr ""
+
 #: crates/coldplate-ui/ui/leakshield.slint
 msgid "Readings to send"
 msgstr ""
@@ -11190,6 +11243,7 @@ msgstr ""
 #. what a press of a button does to a value: it becomes what it starts with
 #: crates/coldplate-ipc/src/play.rs
 #: crates/coldplate-ui/ui/quadro-names.slint
+#: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Reset"
 msgstr ""
 
@@ -11264,12 +11318,24 @@ msgstr ""
 msgid "Restore Names and Save"
 msgstr ""
 
+#. {} is the value the button brings back, such as "0.50 K"
 #: crates/coldplate-ui/ui/workflow-actions.slint
 msgid "Restore Original"
 msgstr ""
 
+#. {} is the value the button brings back, such as "0.50 K"
+#: crates/coldplate-ui/ui/workflow-actions.slint
+msgid "Restore Original ({})"
+msgstr ""
+
+#. {} is the value the button brings back, such as "0.50 K"
 #: crates/coldplate-ui/ui/workflow-actions.slint
 msgid "Restore Previous"
+msgstr ""
+
+#. {} is the value the button brings back, such as "0.50 K"
+#: crates/coldplate-ui/ui/workflow-actions.slint
+msgid "Restore Previous ({})"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
@@ -11638,8 +11704,19 @@ msgstr ""
 msgid "Saved chart"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Saved offset"
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Saved source: {}"
+msgstr ""
+
+#. beside a changed setting; {} is the value the device still has
+#: crates/coldplate-ui/ui/aquastream-xt.slint
+#: crates/coldplate-ui/ui/highflow.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Saved: {}"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next-lighting.slint
@@ -12657,6 +12734,11 @@ msgstr ""
 msgid "Startup temperature"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-pump.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Startup temperature: {}"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Startup value"
 msgstr ""
@@ -13003,6 +13085,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/fan-parts.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Target temperature"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next-pump.slint
+msgid "Target temperature: {}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
@@ -13892,6 +13978,10 @@ msgstr ""
 msgid "The controller comes back with every setting the backup holds for it, including hidden ones."
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "The controller keeps its name and LEDs."
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "The controller's 0 to 100 % is spread over the range between the minimum and the maximum power."
@@ -14151,8 +14241,11 @@ msgid "The file cannot be written: {0}. A folder that is not there is not made; 
 msgstr ""
 
 #: crates/coldplate-ui/ui/device-backups.slint
-#: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "The file contains the serial number and works only with this device and firmware."
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "The file contains the serial number and works only with this device and firmware. Restoring it keeps the names and the aquabus address. A Windows XML backup can only be compared."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -14428,6 +14521,10 @@ msgstr ""
 msgid "The meter can enter standby without an aquabus connection."
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "The meter checks these limits even when Coldplate is closed. Check the signal output before changing alarms."
+msgstr ""
+
 #: crates/coldplate-ipc/src/highflow.rs
 msgid "The meter has an unknown aquabus address. Coldplate will leave it unchanged."
 msgstr ""
@@ -14556,6 +14653,10 @@ msgstr ""
 #: crates/coldplate-engine/src/session/requests.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "The output actions are switched off."
+msgstr ""
+
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "The output and first LED stay the same."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -15471,6 +15572,10 @@ msgstr ""
 msgid "These settings belong to another OCTO."
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "These settings change only the meter’s screen. Coldplate keeps its own units."
+msgstr ""
+
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "These settings let the pump run lower than it can now."
 msgstr ""
@@ -15717,6 +15822,7 @@ msgstr ""
 
 #. the folder of the values that are measured in the computer itself
 #: crates/coldplate-ipc/src/values.rs
+#: crates/coldplate-ui/src/controller/settings/other_readings.rs
 msgid "This computer"
 msgstr ""
 
@@ -17007,6 +17113,10 @@ msgstr ""
 msgid "Use a target from this aquaero with the same firmware."
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-names.slint
+msgid "Use up to 23 plain characters without accents. Leave a name empty to use the default label."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "Use up to 64 different value IDs, a low and high limit and an age from 1 to 600 seconds."
 msgstr ""
@@ -17462,6 +17572,10 @@ msgstr ""
 msgid ""
 "What the output is given while its source has no value:\n"
 "a sensor that has failed, or a software sensor that is not being fed."
+msgstr ""
+
+#: crates/coldplate-ui/ui/poweradjust3.slint
+msgid "What this output controls is not confirmed."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -19167,6 +19281,11 @@ msgstr ""
 msgid "{0} (read-only)"
 msgstr ""
 
+#. behind an input field; {0} is the unit, {1} the smallest and {2} the largest value it takes, such as "% (0.01 to 100.00)"
+#: crates/coldplate-ui/ui/widgets.slint
+msgid "{0} ({1} to {2})"
+msgstr ""
+
 #. a time of day before noon by the clock of twelve hours: {0} is the hour and the minutes ("3:04")
 #: crates/coldplate-ui/src/controller.rs
 msgid "{0} AM"
@@ -19891,6 +20010,10 @@ msgstr[1] ""
 #: crates/coldplate-ui/ui/log-pages.slint
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "{}, switched off"
+msgstr ""
+
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "{}. Drag the bar to move the controller."
 msgstr ""
 
 #. the average value over the time looked back; ø is the sign for it

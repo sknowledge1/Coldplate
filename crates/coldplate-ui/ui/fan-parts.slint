@@ -63,6 +63,7 @@ export component ChannelStatus inherits VerticalLayout {
     in property <float> speed-fraction;
     in property <string> speed-top;
     in property <bool> estimated-current;
+    in property <string> top-speed;
     in property <length> bar-width: 150px;
     out property <length> needed-width: root.label-width + root.bar-width + 130px;
     property <length> label-width: Math.max(130px, output.label-needs, speed.label-needs, power.label-needs, voltage.label-needs, current.label-needs) + 8px;
@@ -84,6 +85,14 @@ export component ChannelStatus inherits VerticalLayout {
         value: root.channel.speed;
         fraction: root.speed-fraction;
         maximum: root.speed-top;
+    }
+    ValueBar {
+        visible: root.top-speed != "";
+        height: self.visible ? 26px : 0px;
+        label-width: root.label-width;
+        bar-width: root.bar-width;
+        label: @tr("Maximum speed");
+        value: root.top-speed;
     }
     power := ValueBar {
         visible: root.channel.power != "";

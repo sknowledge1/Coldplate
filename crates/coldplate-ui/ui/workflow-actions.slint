@@ -107,6 +107,8 @@ export component DeviceStatus inherits HorizontalLayout {
     in property <bool> problem;
     in property <bool> previous;
     in property <bool> original;
+    in property <string> previous-value;
+    in property <string> original-value;
     in property <bool> can-read;
     in property <int> session;
     callback restore();
@@ -126,7 +128,8 @@ export component DeviceStatus inherits HorizontalLayout {
     if root.previous: VerticalLayout {
         alignment: center;
         Button {
-            text: @tr("Restore Previous");
+            // i18n: {} is the value the button brings back, such as "0.50 K"
+            text: root.previous-value == "" ? @tr("Restore Previous") : @tr("Restore Previous ({})", root.previous-value);
             action-key: "\{root.session}";
             clicked => { root.restore(); }
         }
@@ -134,7 +137,8 @@ export component DeviceStatus inherits HorizontalLayout {
     if root.original: VerticalLayout {
         alignment: center;
         Button {
-            text: @tr("Restore Original");
+            // i18n: {} is the value the button brings back, such as "0.50 K"
+            text: root.original-value == "" ? @tr("Restore Original") : @tr("Restore Original ({})", root.original-value);
             action-key: "\{root.session}";
             clicked => { root.restore-original(); }
         }

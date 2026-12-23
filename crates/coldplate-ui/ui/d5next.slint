@@ -73,6 +73,8 @@ export component CoolantPanel inherits Panel {
             : root.setup.reading ? @tr("Reading the D5 NEXT settings…")
             : root.setup.problem != "" ? root.setup.problem
             : root.setup.saved ? @tr("Offset saved. Check cooling.") : "";
+        previous-value: root.offset(root.setup.previous);
+        original-value: root.offset(root.setup.original);
         previous: root.ready && !root.setup.reading && !root.setup.review && !root.changed && root.setup.has-previous && root.setup.previous != root.setup.offset;
         original: root.ready && !root.setup.reading && !root.setup.review && !root.changed && root.setup.has-original && root.setup.original != root.setup.offset;
         can-read: App.can-calibrate-d5 && root.setup.problem != "" && !root.setup.reading;
@@ -112,7 +114,7 @@ export component CoolantPanel inherits Panel {
             refuse-outside: true;
             edited(value) => { App.draft-d5(value); }
         }
-        Note { text: "K"; }
+        Note { text: Units.range("K", "−15", "15"); }
         Button {
             text: @tr("Reset to Zero");
             enabled: root.setup.draft != 0;
@@ -127,6 +129,11 @@ export component CoolantPanel inherits Panel {
         label-width: root.names;
         label: @tr("Temperature after saving");
         value: root.shown(root.setup.coolant - root.setup.offset + root.setup.draft);
+    }
+    if root.ready && !root.setup.review && root.changed: ValueBar {
+        label-width: root.names;
+        label: @tr("Saved offset");
+        value: root.offset(root.setup.offset);
     }
     if root.ready && !root.setup.has-alarms: Notice { warning: true; text: @tr("The pump did not report its alarm state."); }
     if root.ready && root.setup.firmware-note != "": FirmwareNotice { }
@@ -289,6 +296,8 @@ component PumpAlarms inherits VerticalLayout {
                 label: @tr("Upper limit");
                 unit: Units.temperature-unit;
                 field-width: 80px;
+                step: 50;
+                show-range: true;
                 step-enabled: root.setup.limit-draft >= 500 && root.setup.limit-draft <= 5000;
                 enabled: root.ready && !root.setup.limit-review;
                 value: Units.temperature(root.setup.limit-draft);
@@ -361,6 +370,9 @@ export component PumpSettingsPage inherits VerticalLayout {
         : root.lighting ? @tr("Settings saved.") : @tr("Settings saved. Check cooling.");
     spacing: Theme.panel-gap;
 
+    pure function shown(value: int) -> string {
+        return "\{(Units.temperature(value) / 100).to-fixed(2)} \{Units.temperature-unit}";
+    }
     function restore(which: string) {
         if root.pump { App.edit-d5-pump(which, 0); }
         else if root.fan { App.edit-d5-fan(which, 0); }
@@ -373,6 +385,8 @@ export component PumpSettingsPage inherits VerticalLayout {
         problem: root.setup.problem != "" || root.refused != "" || root.warning != "";
         previous: root.previous;
         original: root.original;
+        previous-value: root.alarms ? root.shown(root.setup.limit-previous) : "";
+        original-value: root.alarms ? root.shown(root.setup.limit-original) : "";
         can-read: root.reread;
         session: root.setup.session;
         restore => { root.restore("previous"); }
@@ -383,8 +397,7 @@ export component PumpSettingsPage inherits VerticalLayout {
         warning: true;
         // i18n: {0} is the coolant alarm limit before an unconfirmed change, {1} the limit sent; both temperatures with their unit
         text: @tr("Before this change the limit was {0}. If the pump shows {1} after Read Again, choose Restore Previous to return to {0}.",
-            "\{(Units.temperature(root.setup.limit) / 100).to-fixed(2)} \{Units.temperature-unit}",
-            "\{(Units.temperature(root.setup.limit-draft) / 100).to-fixed(2)} \{Units.temperature-unit}");
+            root.shown(root.setup.limit), root.shown(root.setup.limit-draft));
     }
     if root.known && root.setup.firmware-note != "": FirmwareNotice { }
     if root.pump || root.fan: PumpOutput {

@@ -81,6 +81,43 @@ impl Controller {
         app.set_other_firmware_note(note.unwrap_or_default().into());
         app.set_other_profile(text(whole("profile")));
         app.set_other_supply(supply.unwrap_or_default().into());
+        let usb = origin
+            .as_ref()
+            .filter(|_| read("firmware").is_some())
+            .map(|(source, _)| source.folder.as_str());
+        let listed = device
+            .map(|d| d.folder.as_str())
+            .filter(|folder| !folder.is_empty());
+        let folders: Vec<_> = usb
+            .filter(|_| device.is_some_and(|d| d.hwmon))
+            .into_iter()
+            .chain(listed)
+            .map(|folder| format!("{} › {folder}", tr("This computer")))
+            .collect();
+        app.set_other_folders(folders.join("\n").into());
+    }
+
+    fn silent_fan(&self, device: &crate::OtherDevice, number: usize) -> crate::FanReadings {
+        // i18n: a row on a controller's page; {0} is the number of the fan
+        let label = trf("Fan {0}", &[&number]);
+        let none = slint::SharedString::from("—");
+        crate::FanReadings {
+            number: number as i32,
+            name: self.channel_label(&format!("fan{number}"), &label).into(),
+            link: self
+                .aquabus_fan_link(device, number)
+                .unwrap_or_default()
+                .into(),
+            speed: none.clone(),
+            speed_fraction: -1.0,
+            controller: none.clone(),
+            output: none.clone(),
+            output_fraction: -1.0,
+            voltage: none.clone(),
+            current: none.clone(),
+            power: none,
+            ..Default::default()
+        }
     }
 
     pub(in crate::controller) fn refresh_other_readings(&mut self) {
@@ -216,6 +253,11 @@ impl Controller {
             if device.quadro {
                 self.show_quadro_sources(&device.prefix);
             }
+            if device.aquaero && (device.aquaero_read_only || !device.aquaero_monitor) {
+                for number in 1..=live.len() {
+                    fans.insert(number, self.silent_fan(device, number));
+                }
+            }
             let mut last_group = "";
             let readings = if device.aquaero {
                 self.aquaero_readings(&device.serial, &device.prefix)
@@ -243,19 +285,9 @@ impl Controller {
                     .and_then(|rest| rest.split_once('/'))
                     && let Ok(number) = fan.parse::<usize>()
                 {
-                    let row = fans.entry(number).or_insert_with(|| {
-                        // i18n: a row on a controller's page; {0} is the number of the fan
-                        let label = trf("Fan {0}", &[&number]);
-                        crate::FanReadings {
-                            number: number as i32,
-                            name: self.channel_label(&format!("fan{number}"), &label).into(),
-                            link: self
-                                .aquabus_fan_link(device, number)
-                                .unwrap_or_default()
-                                .into(),
-                            ..Default::default()
-                        }
-                    });
+                    let row = fans
+                        .entry(number)
+                        .or_insert_with(|| self.silent_fan(device, number));
                     match part {
                         "speed" => {
                             if device.aquaero && (1..=live.len()).contains(&number) {

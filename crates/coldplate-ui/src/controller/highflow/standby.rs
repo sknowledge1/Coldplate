@@ -104,6 +104,8 @@ pub(super) fn show(setup: &mut FlowSetup, draft: &Draft) {
                 "In standby the meter stops checking alarms, even if the computer is running.",
             ));
         }
+    } else {
+        notes.push(tr("No known standby trigger is selected."));
     }
     setup.standby_warning = notes.join("\n").into();
     if setup.confirmation != FlowConfirmation::None {

@@ -253,36 +253,41 @@ impl Settings {
                 },
             ),
         ];
+        rows.extend([
+            row(
+                Section::FanMode,
+                tr("Controller source (unverified)"),
+                // i18n: an input of the pump, by its number
+                trf("Input {0}", &[&self.fan_source_raw()]),
+            ),
+            row(
+                Section::FanMode,
+                tr("Target temperature"),
+                degrees(self.fan_target_centidegrees()),
+            ),
+            row(
+                Section::FanMode,
+                tr("Controller temperature range"),
+                // i18n: a range of two temperatures, such as 24.00 °C to 41.00 °C
+                trf("{0} to {1}", &[&degrees(low), &degrees(high)]),
+            ),
+            row(
+                Section::FanMode,
+                tr("Controller P, I and D"),
+                format!("{p}, {i}, {d}"),
+            ),
+            row(
+                Section::FanMode,
+                tr("Controller hysteresis (unit unknown)"),
+                self.fan_hysteresis_raw().to_string(),
+            ),
+        ]);
         if !self.fan_manual() {
-            rows.extend([
-                row(
-                    Section::FanMode,
-                    tr("Controller source (unverified)"),
-                    // i18n: an input of the pump, by its number
-                    trf("Input {0}", &[&self.fan_source_raw()]),
-                ),
-                row(
-                    Section::FanMode,
-                    tr("Target temperature"),
-                    degrees(self.fan_target_centidegrees()),
-                ),
-                row(
-                    Section::FanMode,
-                    tr("Controller temperature range"),
-                    // i18n: a range of two temperatures, such as 24.00 °C to 41.00 °C
-                    trf("{0} to {1}", &[&degrees(low), &degrees(high)]),
-                ),
-                row(
-                    Section::FanMode,
-                    tr("Controller P, I and D"),
-                    format!("{p}, {i}, {d}"),
-                ),
-                row(
-                    Section::FanMode,
-                    tr("Controller hysteresis (unit unknown)"),
-                    self.fan_hysteresis_raw().to_string(),
-                ),
-            ]);
+            rows.push(row(
+                Section::FanMode,
+                tr("Manual power"),
+                power(self.fan_power_byte()),
+            ));
         }
         rows
     }
