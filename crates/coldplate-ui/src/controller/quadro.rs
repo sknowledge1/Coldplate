@@ -51,7 +51,6 @@ pub(super) struct Read {
     draft: Option<coldplate_ipc::quadro::Feed>,
     lights: lighting::Lights,
     aquabus: aquabus::Links,
-    pub(super) plot: (f32, f32),
 }
 
 impl Read {
@@ -322,9 +321,7 @@ impl Controller {
         let query = self.quadro.query;
         app.set_setup_session(query as i32);
         app.set_reading_setup(true);
-        if app.get_can_name_quadro()
-            && !matches!(view, Some(DeviceView::Details | DeviceView::Aquabus))
-        {
+        if app.get_can_name_quadro() && view != Some(DeviceView::Details) {
             self.send(
                 Request::ReadQuadroNames {
                     serial: device.serial.to_string(),
@@ -349,34 +346,20 @@ impl Controller {
         }
     }
 
-    pub(super) fn show_quadro_history(&self) {
-        let (width, height) = self.quadro.plot;
-        let (Some(window), Some(target)) = (self.window.upgrade(), &self.quadro.target) else {
-            return;
-        };
-        if self.quadro.view != Some(DeviceView::Fans) || width < 2.0 || height < 2.0 {
-            return;
+    pub(super) fn quadro_channel(&self, app: &App) -> Option<(String, i32, f32)> {
+        let target = self.quadro.target.as_ref()?;
+        if self.quadro.view != Some(DeviceView::Fans) {
+            return None;
         }
-        let app = window.global::<App>();
         let fan = app.get_other_fan();
+        let readings = app.get_other_fans().row_data(fan as usize)?;
         let prefix = Source::quadro(&target.serial).prefix;
-        let Some(readings) = app.get_other_fans().row_data(fan as usize) else {
-            return;
-        };
-        let line = |part: &str, maximum: f32| {
-            let read = self.readings(&format!("host/{prefix}fan{}/{part}", fan + 1));
-            chart::history(read, maximum, width, height, super::VISIBLE_SAMPLES)
-        };
-        let speed = line("speed", readings.speed_scale.top.max(1) as f32);
-        let current = line("current", super::CURRENT_TOP / 1000.0);
-        app.set_quadro_history(ChartData {
-            area: speed.area.into(),
-            line: speed.line.into(),
-            line2: current.line.into(),
-            width,
-            height,
-            pan_max: speed.pan_max,
-        });
+        let top = readings.speed_scale.top;
+        Some((
+            format!("{prefix}fan{}", fan + 1),
+            top,
+            super::CURRENT_TOP / 1000.0,
+        ))
     }
 
     pub(super) fn read_quadro(&mut self) {
@@ -538,10 +521,8 @@ impl Controller {
     fn previous_setup(&self, app: &App) -> Option<Settings> {
         let target = self.quadro.target.as_ref()?;
         let current = &self.quadro.edit.as_ref()?.before;
-        let address = self.quadro.view == Some(DeviceView::Aquabus);
-        if address && !app.get_can_edit_quadro_aquabus() {
-            return None;
-        }
+        let address =
+            self.quadro.view == Some(DeviceView::Details) && app.get_can_edit_quadro_aquabus();
         let lighting = self.quadro.view == Some(DeviceView::Rgbpx);
         let slots = lighting && app.get_can_change_quadro_slot();
         if (address || slots)
@@ -550,10 +531,11 @@ impl Controller {
             && let Ok(bytes) =
                 coldplate_ipc::quadro::read_file(&target.last_copy(&folder.join("before-write")))
         {
-            if address {
-                return target.previous_address(&bytes, current);
+            if address && let Some(saved) = target.previous_address(&bytes, current) {
+                return Some(saved);
             }
-            if let Some(saved) = target.previous_slot(&bytes, current)
+            if slots
+                && let Some(saved) = target.previous_slot(&bytes, current)
                 && lighting::slot_changes(app, current, &saved, self.kept_quadro()).is_some()
             {
                 return Some(saved);
@@ -583,7 +565,7 @@ impl Controller {
             return None;
         }
         let changed = previous.before.aquabus_address() != current.aquabus_address();
-        (address == changed).then(|| previous.before.clone())
+        (address || !changed).then(|| previous.before.clone())
     }
 
     fn show_setup(&self, app: &App) {
@@ -601,20 +583,20 @@ impl Controller {
         app.set_saved_setup(false);
         app.set_setup_error("".into());
         app.set_low_setup(false);
-        if self.quadro.view == Some(DeviceView::Aquabus) {
-            let from = edit.before.aquabus_address();
-            let to = edit.after.aquabus_address();
-            app.set_quadro_address(FlowAddress {
-                session: self.quadro.query as i32,
-                from: i32::from(from),
-                to: i32::from(to),
-            });
-            let change = (from != to).then(|| QuadroChange {
+        let from = edit.before.aquabus_address();
+        let to = edit.after.aquabus_address();
+        app.set_quadro_address(FlowAddress {
+            session: self.quadro.query as i32,
+            from: i32::from(from),
+            to: i32::from(to),
+        });
+        if from != to {
+            let change = QuadroChange {
                 label: tr("Aquabus address").into(),
                 before: from.to_string().into(),
                 after: to.to_string().into(),
-            });
-            show_review(app, &[], change.as_slice());
+            };
+            show_review(app, &[], &[change]);
             return;
         }
         if let Some(led) = lighting::changed_slot(edit) {
@@ -971,10 +953,13 @@ impl Controller {
             return;
         };
         let app = window.global::<App>();
-        if !app.get_can_edit_quadro_aquabus() || self.quadro.view != Some(DeviceView::Aquabus) {
+        let from = edit.before.aquabus_address();
+        if !app.get_can_edit_quadro_aquabus()
+            || self.quadro.view != Some(DeviceView::Details)
+            || (edit.before != edit.after && edit.after.aquabus_address() == from)
+        {
             return;
         }
-        let from = edit.before.aquabus_address();
         if from == to {
             edit.after = edit.before.clone();
         } else if let Ok(after) = (AquabusReview { from, to }).apply(&edit.before) {
@@ -1016,9 +1001,6 @@ impl Controller {
 
     pub(super) fn apply_setup(&mut self, allow_low: bool, address: Option<FlowAddress>) {
         let Some(view) = self.quadro.view else { return };
-        if (view == DeviceView::Aquabus) != address.is_some() {
-            return;
-        }
         if view == DeviceView::Names {
             return self.apply_names();
         }
@@ -1029,6 +1011,9 @@ impl Controller {
         ) else {
             return;
         };
+        if (edit.before.aquabus_address() != edit.after.aquabus_address()) != address.is_some() {
+            return;
+        }
         let app = window.global::<App>();
         let (changes, aquabus_review) = if let Some(address) = address {
             let review = AquabusReview {
@@ -1130,7 +1115,7 @@ fn kept_note(restored: &Restore) -> String {
     if let Some((device, backup)) = restored.address {
         // i18n: {0} is the aquabus address of the QUADRO, {1} the address in the backup
         lines.push(trf(
-            "Aquabus address {0}, in the backup {1}. Change it under Aquabus.",
+            "Aquabus address {0}, in the backup {1}. Change it under Aquabus Address.",
             &[&device, &backup],
         ));
     }

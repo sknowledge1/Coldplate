@@ -2,6 +2,7 @@ mod backup;
 mod control;
 mod source;
 
+use coldplate_engine::readings::Source;
 use coldplate_ipc::Request;
 use coldplate_ipc::d5next::{
     AlarmLimit, Calibration, Edit, FanEdit, Lighting, LightingEdit, LimitSource, PumpEdit, Snapshot,
@@ -159,6 +160,18 @@ impl Controller {
         }
     }
 
+    pub(super) fn d5_channel(&self, app: &App) -> Option<(String, i32, f32)> {
+        let prefix = Source::d5next(self.d5.serial.as_ref()?).prefix;
+        let setup = app.get_d5_setup();
+        let (part, output) = match self.d5.view? {
+            DeviceView::Pump => ("pump", setup.pump),
+            DeviceView::Fans => ("fan", setup.fan),
+            _ => return None,
+        };
+        let top = output.fan.chart_max;
+        Some((format!("{prefix}{part}"), top, super::CURRENT_TOP))
+    }
+
     pub(super) fn follow_d5(&mut self, app: &App, selected: Option<&OtherDevice>) {
         let Some(device) = selected.filter(|d| {
             d.d5next
@@ -187,7 +200,7 @@ impl Controller {
             }
             self.d5.serial = Some(device.serial.to_string());
             self.d5.view = Some(view);
-            if view != DeviceView::Sensors {
+            if view != DeviceView::Sensors || app.get_can_calibrate_d5() {
                 self.read_d5();
             }
         }
@@ -230,7 +243,7 @@ impl Controller {
         }
     }
 
-    pub(super) fn close_d5(&mut self) {
+    fn close_d5(&mut self) {
         if let Some(window) = self.window.upgrade() {
             self.d5.snapshot = None;
             self.d5.limit_source = LimitSource::New;
@@ -259,6 +272,39 @@ impl Controller {
         } else {
             snapshot.calibrated(offset).err().unwrap_or_default().into()
         };
+        app.set_d5_setup(setup);
+    }
+
+    pub(super) fn follow_d5_coolant(&mut self) {
+        let (Some(window), Some(serial), Some(DeviceView::Sensors)) =
+            (self.window.upgrade(), &self.d5.serial, self.d5.view)
+        else {
+            return;
+        };
+        let app = window.global::<App>();
+        let mut setup = app.get_d5_setup();
+        let prefix = Source::d5next(serial).prefix;
+        let live = |key| self.reading_raw(&format!("host/{prefix}{key}"));
+        if setup.reading || live("firmware").is_none() {
+            return;
+        }
+        let coolant = live("coolant").map(|value| (value * 100.0).round() as i16);
+        let Some(snapshot) = &mut self.d5.snapshot else {
+            return;
+        };
+        if snapshot.coolant == coolant {
+            return;
+        }
+        snapshot.coolant = coolant;
+        setup.coolant = coolant.unwrap_or_default().into();
+        setup.has_coolant = coolant.is_some();
+        if setup.draft != setup.offset {
+            setup.warning = i16::try_from(setup.draft)
+                .ok()
+                .and_then(|offset| snapshot.calibrated(offset).err())
+                .unwrap_or_default()
+                .into();
+        }
         app.set_d5_setup(setup);
     }
 
@@ -646,10 +692,10 @@ impl Controller {
             draft: settings.coolant_correction_centidegrees().into(),
             previous: snapshot.previous.unwrap_or_default().into(),
             has_previous: snapshot.previous.is_some(),
-            original: snapshot.original.unwrap_or_default().into(),
-            has_original: snapshot.original.is_some(),
             coolant: snapshot.coolant.unwrap_or_default().into(),
             has_coolant: snapshot.coolant.is_some(),
+            original: snapshot.original.unwrap_or_default().into(),
+            has_original: snapshot.original.is_some(),
             has_alarms: snapshot.alarms.is_some(),
             firmware_note: coldplate_proto::versions::D5_NEXT
                 .note(snapshot.firmware)

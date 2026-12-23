@@ -1,9 +1,9 @@
 import { ConfirmationActions, DeviceStatus, ReviewWorkflow } from "workflow-actions.slint";
-import { Curve } from "controller-curve.slint";
+import { AutoCurve, Curve } from "controller-curve.slint";
 import { ControllerInput, PowerSlider } from "controller-controls.slint";
 import { SensorPicker } from "controller-source.slint";
 import { Editors, InputSpec } from "controller-editors.slint";
-import { ChannelStatus, FanHistory, ModeTiles } from "fan-parts.slint";
+import { ChannelHistory, ModeTiles } from "fan-parts.slint";
 import { RangeSlider } from "fans-page.slint";
 import { App, DeviceView, FanConfig, FanInput, FanReadings, FanSetup, FlowAddress, FollowChoice, QuadroChange } from "state.slint";
 import { ChannelEditor } from "quadro-names.slint";
@@ -90,38 +90,19 @@ component FanStatus inherits Panel {
     property <FanReadings> live: App.other-fans[App.other-fan];
     foldable: true;
     title: @tr("Status");
-    Rectangle {
-        height: 150px;
-        HorizontalLayout {
-            x: 0px;
-            width: parent.width;
-            height: parent.height;
-            spacing: 20px;
-            bars := ChannelStatus {
-                width: self.needed-width;
-                padding-top: 4px;
-                bar-width: Math.clamp(root.width - 480px - 138px, 80px, 150px);
-                channel: {
-                    output: root.live.output,
-                    fraction: root.live.output-fraction,
-                    speed: root.live.speed,
-                    power: root.live.power,
-                    voltage: root.live.voltage,
-                    current: root.live.current,
-                };
-                speed-fraction: root.live.speed-fraction;
-                speed-top: root.live.speed-scale.top;
-            }
-            FanHistory {
-                top: root.live.speed-scale.top;
-                history: App.quadro-history;
-                ticks: App.quadro-history-ticks;
-                pan: App.quadro-history.pan-max;
-                // i18n: a screen reader's name for the chart of a fan's last minutes; {0} is its speed, {1} its current, both with their units
-                label: @tr("Rotation speed and current over time, now {0} and {1}", root.live.speed, root.live.current);
-                resized(width, height) => { App.quadro-history-resized(width, height); }
-            }
-        }
+    ChannelHistory {
+        channel: {
+            output: root.live.output,
+            fraction: root.live.output-fraction,
+            speed: root.live.speed,
+            power: root.live.power,
+            voltage: root.live.voltage,
+            current: root.live.current,
+        };
+        speed-fraction: root.live.speed-fraction;
+        top: root.live.speed-scale.top;
+        // i18n: a screen reader's name for the chart of a fan's last minutes; {0} is its speed, {1} its current, both with their units
+        label: @tr("Rotation speed and current over time, now {0} and {1}", root.live.speed, root.live.current);
     }
 }
 
@@ -181,7 +162,7 @@ component InputStatus inherits VerticalLayout {
 }
 
 component Confirmation inherits VerticalLayout {
-    property <bool> aquabus: App.other-view == DeviceView.aquabus;
+    property <bool> aquabus: App.quadro-address.from != App.quadro-address.to;
     property <FlowAddress> review;
     property <bool> check-outputs: !root.aquabus && App.other-view != DeviceView.names && !App.only-lighting;
     callback back();
@@ -290,137 +271,6 @@ component SourceRow inherits VerticalLayout {
     }
 }
 
-component AutoCurve inherits VerticalLayout {
-    in property <FanSetup> setup;
-    property <int> fan: App.other-fan;
-    property <int> session: App.setup-session;
-    property <int> from: 2500;
-    property <int> to: 4000;
-    property <int> low: 2000;
-    property <int> high: 10000;
-    property <int> shape;
-    init => { root.read-curve(); }
-    function read-curve() {
-        let last = root.setup.temperatures.length - 1;
-        root.from = Math.clamp(root.setup.temperatures[0], -2000, 10900);
-        root.to = Math.clamp(root.setup.temperatures[last], root.from + 100, 11000);
-        root.low = Math.clamp(root.setup.powers[0], 0, 10000);
-        root.high = Math.clamp(root.setup.powers[last], 0, 10000);
-        root.shape = 0;
-    }
-    function make() {
-        App.make-quadro-curve(root.fan, root.from, root.to, root.low, root.high, root.shape);
-    }
-    spacing: 8px;
-    Label {
-        text: @tr("Each change here replaces all 16 points and the startup temperature.");
-        color: Theme.text-dim;
-    }
-    HorizontalLayout {
-        alignment: start;
-        spacing: 10px;
-        Label { text: @tr("Curve shape"); }
-        Slider {
-            width: 300px;
-            label: @tr("Curve shape");
-            value: root.shape;
-            minimum: -30;
-            maximum: 30;
-            edited(value) => {
-                root.shape = value;
-                root.make();
-            }
-        }
-        Label {
-            width: 26px;
-            text: root.shape;
-            horizontal-alignment: right;
-        }
-    }
-    Label {
-        text: @tr("0 is a straight line. Above 0 the curve rises late and steeply, below 0 early.");
-        color: Theme.text-dim;
-    }
-    HorizontalLayout {
-        alignment: start;
-        spacing: 10px;
-        Label { text: @tr("Minimum temperature"); }
-        NumberField {
-            width: 82px;
-            decimals: 2;
-            scope: root.session * 4 + root.fan;
-            label: @tr("Minimum temperature");
-            unit: Units.temperature-unit;
-            refuse-outside: true;
-            value: Units.temperature(root.from);
-            scale: 100;
-            step: 100;
-            minimum: Units.temperature(-2000);
-            maximum: Units.temperature(root.to - 100);
-            edited(value) => {
-                root.from = Math.clamp(Units.celsius(value), -2000, root.to - 100);
-                root.make();
-            }
-        }
-        Label { text: Units.temperature-unit; }
-        Label { text: @tr("Maximum temperature"); }
-        NumberField {
-            width: 82px;
-            decimals: 2;
-            scope: root.session * 4 + root.fan;
-            label: @tr("Maximum temperature");
-            unit: Units.temperature-unit;
-            refuse-outside: true;
-            value: Units.temperature(root.to);
-            scale: 100;
-            step: 100;
-            minimum: Units.temperature(root.from + 100);
-            maximum: Units.temperature(11000);
-            edited(value) => {
-                root.to = Math.clamp(Units.celsius(value), root.from + 100, 11000);
-                root.make();
-            }
-        }
-        Label { text: Units.temperature-unit; }
-    }
-    HorizontalLayout {
-        alignment: start;
-        spacing: 10px;
-        Label { text: @tr("Minimum power in %"); }
-        NumberField {
-            width: 82px;
-            decimals: 2;
-            scope: root.session * 4 + root.fan;
-            label: @tr("Minimum power in %");
-            unit: "%";
-            refuse-outside: true;
-            value: root.low;
-            scale: 100;
-            maximum: 10000;
-            edited(value) => {
-                root.low = value;
-                root.make();
-            }
-        }
-        Label { text: @tr("Maximum power in %"); }
-        NumberField {
-            width: 82px;
-            decimals: 2;
-            scope: root.session * 4 + root.fan;
-            label: @tr("Maximum power in %");
-            unit: "%";
-            refuse-outside: true;
-            value: root.high;
-            scale: 100;
-            maximum: 10000;
-            edited(value) => {
-                root.high = value;
-                root.make();
-            }
-        }
-    }
-}
-
 component CurveSetup inherits VerticalLayout {
     in property <FanSetup> setup;
     property <int> point;
@@ -478,7 +328,11 @@ component CurveSetup inherits VerticalLayout {
                     color: Theme.text-dim;
                 }
             }
-            if root.automatic: AutoCurve { setup: root.setup; }
+            if root.automatic: AutoCurve {
+                setup: root.setup;
+                scope: root.session * 4 + root.fan;
+                make(from, to, low, high, shape) => { App.make-quadro-curve(root.fan, from, to, low, high, shape); }
+            }
             if root.manual: HorizontalLayout {
                 alignment: start;
                 spacing: 5px;
@@ -806,6 +660,7 @@ component Setup inherits Panel {
 component Address inherits Panel {
     in property <bool> editing;
     property <bool> known: App.quadro-address.from == 28 || App.quadro-address.from == 29;
+    property <bool> blocked: App.setup-review != "" && App.quadro-address.from == App.quadro-address.to;
     title: @tr("Aquabus Address");
     if !root.known: Label {
         color: Theme.warning;
@@ -816,7 +671,7 @@ component Address inherits Panel {
         if App.can-edit-quadro-aquabus: Picker {
             width: 140px;
             label: @tr("Address");
-            enabled: root.editing;
+            enabled: root.editing && !root.blocked;
             choices: ["28", "29"];
             choice: App.quadro-address.to - 28;
             chosen(index) => { App.edit-quadro-address(index + 28); }
@@ -826,6 +681,11 @@ component Address inherits Panel {
             color: Theme.text-dim;
         }
         if !App.can-edit-quadro-aquabus: Label { text: App.quadro-address.from; }
+    }
+    if root.blocked && App.can-edit-quadro-aquabus: Label { text: @tr("Save or discard the other changes first."); }
+    if !App.can-edit-quadro-aquabus: Label {
+        color: Theme.warning;
+        text: @tr("Update the Coldplate service to change the aquabus address.");
     }
     Label {
         color: Theme.warning;
@@ -847,7 +707,6 @@ component Address inherits Panel {
 
 export component QuadroSetup inherits ReviewWorkflow {
     in property <length> room;
-    property <bool> aquabus: App.other-view == DeviceView.aquabus;
     property <bool> fans: App.other-view == DeviceView.fans;
     property <bool> sensors: App.other-view == DeviceView.sensors;
     property <bool> names: App.other-view == DeviceView.names;
@@ -868,7 +727,6 @@ export component QuadroSetup inherits ReviewWorkflow {
     property <string> hurdle: !App.can-read-setup ? @tr("Update the Coldplate service to read QUADRO settings.") :
         App.setup-problem != "" ? App.setup-problem :
         root.waiting || App.saving-setup ? "" :
-        root.aquabus && !App.can-edit-quadro-aquabus ? @tr("Update the Coldplate service to change the aquabus address.") :
         root.lighting && !App.can-light-quadro ? @tr("Update the Coldplate service to change QUADRO lighting.") :
         !App.can-edit-setup ? @tr("Update the Coldplate service to edit settings.") : "";
     property <bool> previous: App.can-restore-setup && App.setup-comparison == "" && !root.dirty && !App.saving-setup;
@@ -890,7 +748,7 @@ export component QuadroSetup inherits ReviewWorkflow {
     if root.hurdle != "" || App.saving-setup || App.saved-setup || root.previous: DeviceStatus {
         text: App.saving-setup ? @tr("Checking the QUADRO, writing and saving…") :
             root.hurdle != "" ? root.hurdle :
-            App.saved-setup && root.aquabus ? @tr("Changes applied. Check the cooling controls and live outputs.") :
+            App.saved-setup && root.details ? @tr("Changes applied. Check the cooling controls and live outputs.") :
             App.saved-setup && root.names ? @tr("Changes applied.") :
             App.saved-setup && root.lighting ? @tr("Changes applied. Check the strip.") :
             App.saved-setup ? @tr("Changes applied. Check the fan outputs.") :
@@ -932,12 +790,12 @@ export component QuadroSetup inherits ReviewWorkflow {
         editing: root.editing;
         rename => { root.rename(0); }
     }
-    if root.aquabus && root.ready && !root.reviewing: Address { editing: root.editing; }
     if root.names && root.editing && App.channel-names.length > 0: ChannelEditor { group <=> root.name-group; }
     if root.lighting && root.ready && !root.reviewing && App.light-rows.length > 0: Lighting {
         room: root.room;
         editing: root.editing && App.can-light-quadro;
     }
+    if root.details && root.ready && !root.reviewing && App.setup-comparison == "": Address { editing: root.editing; }
     if root.details && root.ready && !root.reviewing && App.setup-comparison == "": Backups { dirty: root.dirty; }
     if root.details && App.setup-comparison != "": Panel {
         title: @tr("Windows Backup Comparison");

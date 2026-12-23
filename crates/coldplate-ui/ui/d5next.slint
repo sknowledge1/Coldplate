@@ -82,21 +82,6 @@ export component CoolantPanel inherits Panel {
         restore-original => { App.draft-d5(root.setup.original); }
         read-again => { App.read-d5(); }
     }
-    if App.can-calibrate-d5 && !root.ready && !root.setup.reading && root.setup.problem == "": HorizontalLayout {
-        alignment: start;
-        spacing: 10px;
-        Button {
-            text: @tr("Calibrate Temperature…");
-            clicked => { App.read-d5(); }
-        }
-        VerticalLayout {
-            alignment: center;
-            HelpButton {
-                label: @tr("Calibrate Temperature…");
-                text: @tr("Correct the coolant temperature using a reference thermometer.");
-            }
-        }
-    }
     if root.ready && !root.setup.review: HorizontalLayout {
         alignment: start;
         spacing: 8px;
@@ -120,9 +105,12 @@ export component CoolantPanel inherits Panel {
             enabled: root.setup.draft != 0;
             clicked => { App.draft-d5(0); }
         }
-        Button {
-            text: @tr("Close");
-            clicked => { App.close-d5(); }
+        VerticalLayout {
+            alignment: center;
+            HelpButton {
+                label: @tr("Offset");
+                text: @tr("Correct the coolant temperature using a reference thermometer.");
+            }
         }
     }
     if root.ready && !root.setup.review && root.changed && root.setup.has-coolant: ValueBar {
@@ -170,6 +158,7 @@ component OffsetReview inherits Panel {
         warning: true;
         text: @tr("This can slow the pump or fan and change when alarms sound. Check cooling after saving.");
     }
+    if root.setup.warning != "": Notice { warning: true; text: root.setup.warning; }
     if !App.demo: Note {
         text: @tr("This is untested on real hardware. Check every controller that uses this temperature, also on an aquaero, and stop other programs that change this pump.");
     }
@@ -288,7 +277,7 @@ component PumpAlarms inherits VerticalLayout {
             name: @tr("Coolant temperature");
             value: App.d5-readings.coolant;
             Toggle {
-                text: @tr("Watch this limit");
+                text: @tr("Alarm on");
                 enabled: false;
                 on: root.setup.bits[2];
             }

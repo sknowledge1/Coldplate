@@ -110,9 +110,9 @@ export global App {
     in property <string> setup-device;
     in property <string> quadro-firmware-note;
     in property <[SourceChoice]> quadro-sources;
-    in property <ChartData> quadro-history;
-    in property <[AxisTick]> quadro-history-ticks;
-    callback quadro-history-resized(width: length, height: length);
+    in property <ChartData> channel-history;
+    in property <[AxisTick]> channel-history-ticks;
+    callback channel-history-resized(width: length, height: length);
     in property <int> setup-session;
     callback read-setup();
     callback add-device-page(string, string, string);
@@ -167,7 +167,6 @@ export global App {
     callback draft-d5(int);
     callback review-d5(bool);
     callback save-d5();
-    callback close-d5();
     in property <bool> can-limit-d5;
     callback draft-d5-limit(int);
     callback recall-d5-limit(bool);
@@ -175,6 +174,7 @@ export global App {
     callback save-d5-limit();
     in property <bool> can-edit-d5-fan;
     callback edit-d5-fan(string, int);
+    callback make-d5-curve(pump: bool, from: int, to: int, low: int, high: int, shape: int);
     callback save-d5-fan(bool);
     in property <bool> can-edit-d5-pump;
     callback edit-d5-pump(string, int);

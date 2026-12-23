@@ -1,7 +1,8 @@
 use coldplate_ipc::SettingChange;
+use coldplate_ipc::curve;
 use coldplate_ipc::d5next::{Snapshot, fan_changes, lowest_cause, pump_changes};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_proto::d5next::{Channel, FanField, Settings};
+use coldplate_proto::d5next::{Channel, FanField, Mode, Settings};
 use slint::{ComponentHandle, SharedString};
 
 use super::super::Controller;
@@ -82,7 +83,47 @@ impl Controller {
         self.edit_d5_control(Channel::Pump, field, value);
     }
 
+    pub(in crate::controller) fn make_d5_curve(
+        &mut self,
+        pump: bool,
+        (from, to): (i32, i32),
+        (low, high): (i32, i32),
+        shape: i32,
+    ) {
+        let channel = if pump { Channel::Pump } else { Channel::Fan };
+        self.change_d5_control(channel, "make", |draft| {
+            if draft.control(channel).mode != Mode::Curve {
+                return Ok(());
+            }
+            let (points, startup) = curve::made(from, to, low, high, shape)?;
+            let mut after = draft.clone();
+            for field in FanField::all() {
+                let value = match field {
+                    FanField::Temperature(p) => points[p.number() - 1].0,
+                    FanField::Output(p) => points[p.number() - 1].1,
+                    FanField::Startup => startup,
+                    _ => continue,
+                };
+                after.set_control(channel, field, value)?;
+            }
+            *draft = after;
+            Ok(())
+        });
+    }
+
     fn edit_d5_control(&mut self, channel: Channel, field: &str, value: i32) {
+        self.change_d5_control(channel, field, |draft| {
+            let key = FanField::named_on(channel, field)?;
+            draft.set_control(channel, key, value)
+        });
+    }
+
+    fn change_d5_control(
+        &mut self,
+        channel: Channel,
+        field: &str,
+        change: impl FnOnce(&mut Settings) -> Result<(), String>,
+    ) {
         let (Some(window), Some(snapshot), Some(draft)) =
             (self.window.upgrade(), &self.d5.snapshot, &mut self.d5.draft)
         else {
@@ -131,8 +172,7 @@ impl Controller {
                 apply(channel, snapshot, undo).map(|after| *draft = after)
             }
             "review" | "back" => Ok(()),
-            _ => FanField::named_on(channel, field)
-                .and_then(|key| draft.set_control(channel, key, value)),
+            _ => change(draft),
         };
         let pending = changes(channel, &before, draft);
         setup.warning = update

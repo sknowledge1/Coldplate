@@ -41,7 +41,7 @@ msgid "--rpm {0} is below {1}. Nothing was sent. If the pump really runs this sl
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/controller-curve.slint
 msgid "0 is a straight line. Above 0 the curve rises late and steeply, below 0 early."
 msgstr ""
 
@@ -1232,7 +1232,7 @@ msgstr ""
 
 #. {0} is the aquabus address of the QUADRO, {1} the address in the backup
 #: crates/coldplate-ui/src/controller/quadro.rs
-msgid "Aquabus address {0}, in the backup {1}. Change it under Aquabus."
+msgid "Aquabus address {0}, in the backup {1}. Change it under Aquabus Address."
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro/windows.rs
@@ -1367,6 +1367,7 @@ msgid "Automatic"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Automatic Setup"
@@ -1773,10 +1774,6 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "CSV Log File"
-msgstr ""
-
-#: crates/coldplate-ui/ui/d5next.slint
-msgid "Calibrate Temperature…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
@@ -2466,7 +2463,7 @@ msgstr ""
 msgid "Choose a curve point with an output above 0 %."
 msgstr ""
 
-#: crates/coldplate-ipc/src/quadro.rs
+#: crates/coldplate-ipc/src/curve.rs
 msgid "Choose a curve shape from −30 to 30."
 msgstr ""
 
@@ -2622,11 +2619,11 @@ msgstr ""
 msgid "Choose another source for software sensor {0} or change the controller. Outputs and fallback power in brackets: {1}. {2}"
 msgstr ""
 
-#: crates/coldplate-ipc/src/quadro.rs
+#: crates/coldplate-ipc/src/curve.rs
 msgid "Choose curve powers from 0 to 100 %."
 msgstr ""
 
-#: crates/coldplate-ipc/src/quadro.rs
+#: crates/coldplate-ipc/src/curve.rs
 msgid "Choose curve temperatures from −20 to 110 °C."
 msgstr ""
 
@@ -2717,7 +2714,6 @@ msgstr ""
 #. one button: "Set Up…" opens the settings of a strip's brightness override, "Close" hides them again
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app.slint
-#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/overview-page.slint
 #: crates/coldplate-ui/ui/play-pages.slint
@@ -4096,8 +4092,8 @@ msgid "Curve point"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/fans-page.slint
-#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Curve shape"
 msgstr ""
 
@@ -4674,7 +4670,7 @@ msgstr ""
 msgid "Each aquabus slot on this controller needs mode byte 0x00 or 0x02 and a minimum power below its maximum, which can be at most 100 %."
 msgstr ""
 
-#: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/controller-curve.slint
 msgid "Each change here replaces all 16 points and the startup temperature."
 msgstr ""
 
@@ -7779,7 +7775,7 @@ msgstr ""
 msgid "Make the Curve"
 msgstr ""
 
-#: crates/coldplate-ipc/src/quadro.rs
+#: crates/coldplate-ipc/src/curve.rs
 msgid "Make the highest curve temperature at least 1 K above the lowest."
 msgstr ""
 
@@ -7871,8 +7867,8 @@ msgstr ""
 msgid "Maximum power"
 msgstr ""
 
+#: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/fans-page.slint
-#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Maximum power in %"
 msgstr ""
 
@@ -7893,8 +7889,8 @@ msgid "Maximum speed"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/fans-page.slint
-#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Maximum temperature"
 msgstr ""
 
@@ -8011,6 +8007,7 @@ msgstr ""
 msgid "Minimum power"
 msgstr ""
 
+#: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Minimum power in %"
@@ -8030,8 +8027,8 @@ msgid "Minimum speed"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/fans-page.slint
-#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Minimum temperature"
 msgstr ""
 
@@ -11399,6 +11396,7 @@ msgid "Rotation speed"
 msgstr ""
 
 #. a screen reader's name for the chart of a fan's last minutes; {0} is its speed, {1} its current, both with their units
+#: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Rotation speed and current over time, now {0} and {1}"
 msgstr ""
@@ -11422,7 +11420,7 @@ msgstr ""
 msgid "Rounded corners"
 msgstr ""
 
-#: crates/coldplate-ipc/src/quadro.rs
+#: crates/coldplate-ipc/src/curve.rs
 msgid "Rounding the step puts the last curve point above 110 °C. Lower the maximum temperature."
 msgstr ""
 
@@ -11561,6 +11559,10 @@ msgstr ""
 #. {} is the name of the software sensor whose changes are not saved yet
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Save or discard the changes to {} first."
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Save or discard the other changes first."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
@@ -17358,7 +17360,6 @@ msgid "Warning: {}"
 msgstr ""
 
 #: crates/coldplate-ui/ui/alarms-page.slint
-#: crates/coldplate-ui/ui/d5next.slint
 msgid "Watch this limit"
 msgstr ""
 

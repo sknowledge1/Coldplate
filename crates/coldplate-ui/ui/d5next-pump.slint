@@ -2,7 +2,7 @@ import { App, D5FanChange, D5Setup, FanConfig, FanSetup, PumpChannel } from "sta
 import { Theme } from "theme.slint";
 import { Notice, Panel, Toggle, Units, ValueBar } from "widgets.slint";
 import { ConfirmationActions } from "workflow-actions.slint";
-import { ChannelStatus } from "fan-parts.slint";
+import { ChannelHistory } from "fan-parts.slint";
 import { ChangeRow, OutputMode, SavedOutput } from "controller-output.slint";
 import { PowerLimits } from "controller-controls.slint";
 import { Curve } from "controller-curve.slint";
@@ -180,15 +180,16 @@ export component PumpOutput inherits VerticalLayout {
     property <PumpChannel> live: root.pump ? App.d5-readings.pump : App.d5-readings.fan;
     property <float> rpm: root.pump ? App.d5-readings.pump-rpm : App.d5-readings.fan-rpm;
     property <string> missing: root.pump ? App.d5-readings.pump-source : App.d5-readings.fan-source;
-    property <int> top: root.rpm < 0 ? 0 : root.output.fan.chart-max;
+    property <int> top: root.output.fan.chart-max;
     spacing: Theme.panel-gap;
 
     if App.d5-readings.ready: Panel {
         title: @tr("Status");
-        ChannelStatus {
+        ChannelHistory {
             channel: root.live;
-            speed-fraction: root.top > 0 ? root.rpm / root.top : 0;
-            speed-top: root.top > 0 ? "\{root.top}" : "";
+            speed-fraction: root.top > 0 && root.rpm >= 0 ? root.rpm / root.top : 0;
+            top: root.top;
+            label: @tr("Rotation speed and current over time, now {0} and {1}", root.live.speed, root.live.current);
         }
     }
     if root.setup.firmware > 0 && root.setup.review: ControlReview {
@@ -199,6 +200,8 @@ export component PumpOutput inherits VerticalLayout {
         session: root.setup.session * 20;
         setup: root.output;
         source-warning: root.missing;
+        pending: (root.pump ? root.setup.pump-changes : root.setup.fan-changes).length > 0;
+        make-curve(from, to, low, high, shape) => { App.make-d5-curve(root.pump, from, to, low, high, shape); }
         edited(field, value) => {
             if root.pump { App.edit-d5-pump(field, value); } else { App.edit-d5-fan(field, value); }
         }

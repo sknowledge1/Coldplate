@@ -483,27 +483,7 @@ pub fn made_curve(
     high: i32,
     shape: i32,
 ) -> Result<Vec<(Setting, i32)>, String> {
-    let temperatures = curve::LOWEST..=curve::HIGHEST;
-    if !temperatures.contains(&from) || !temperatures.contains(&to) {
-        return Err(tr("Choose curve temperatures from −20 to 110 °C."));
-    }
-    if to - from < 100 {
-        return Err(tr(
-            "Make the highest curve temperature at least 1 K above the lowest.",
-        ));
-    }
-    if !(0..=10_000).contains(&low) || !(0..=10_000).contains(&high) {
-        return Err(tr("Choose curve powers from 0 to 100 %."));
-    }
-    if !curve::SHAPES.contains(&shape) {
-        return Err(tr("Choose a curve shape from −30 to 30."));
-    }
-    let (points, startup) = curve::automatic(from, to, low, high, shape);
-    if points[curve::POINTS - 1].0 > curve::HIGHEST {
-        return Err(tr(
-            "Rounding the step puts the last curve point above 110 °C. Lower the maximum temperature.",
-        ));
-    }
+    let (points, startup) = curve::made(from, to, low, high, shape)?;
     let mut made: Vec<_> = CurvePoint::all()
         .zip(points)
         .flat_map(|(point, (temperature, power))| {
