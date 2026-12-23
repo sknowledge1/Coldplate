@@ -183,6 +183,39 @@ fn stopped_follower() -> (Fixture, Settings) {
 }
 
 #[test]
+fn a_web_start_boost_reaches_the_followers_but_no_pump() {
+    use crate::web::PageAsk;
+
+    let mut f = fixture();
+    let [pump, follower, leader] = [1, 2, 3].map(|n| Fan::from_number(n).unwrap());
+    for fan in [pump, follower] {
+        f.port
+            .settings
+            .set_mode(fan, FanMode::Follows(leader))
+            .unwrap();
+    }
+    f.port.names.set(NameSlot::Fan(pump), "Pump").unwrap();
+    connect_again(&mut f);
+    sample_report(&mut f, 1, &status_report());
+    let boost = |pump_edit| PageAsk {
+        action: Ask::Fan {
+            fan: 3,
+            key: "start-boost".into(),
+            value: 1,
+        },
+        pump_edit,
+        alarm_edit: None,
+    };
+    let question = f
+        .session
+        .asked(boost(None), Some(&mut f.port), f.start)
+        .pump_edit;
+    f.session.asked(boost(question), Some(&mut f.port), f.start);
+    let boosted = [pump, follower, leader].map(|fan| f.port.settings.get(Setting::StartBoost(fan)));
+    assert_eq!(boosted, [0, 1, 1]);
+}
+
+#[test]
 fn a_web_edit_of_a_pump_leader_reviews_the_pump_and_the_signal_separately() {
     use crate::web::{Web, WebRequest};
     use serde_json::{Value, json};

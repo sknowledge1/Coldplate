@@ -122,6 +122,7 @@ pub(super) struct PlayState {
     pub(super) sensors: Vec<VirtualSensor>,
     pub(super) actions: Vec<OutputAction>,
     pub(super) profiles: GlobalProfiles,
+    pub(super) profiles_pause: slint::Timer,
     pub(super) active_profile: u8,
     pub(super) profile_status: Option<GlobalProfileStatus>,
     pub(super) hotkeys: Vec<Hotkey>,
@@ -293,6 +294,7 @@ impl PlayState {
             sensors: Vec::new(),
             actions: Vec::new(),
             profiles: GlobalProfiles::default(),
+            profiles_pause: slint::Timer::default(),
             active_profile: 0,
             profile_status: None,
             hotkeys: Vec::new(),
@@ -495,7 +497,9 @@ impl Controller {
     ) {
         if self.play.profile_status.is_none() || self.play.confirmed.profiles != profiles {
             self.play.confirmed.profiles.clone_from(&profiles);
-            self.play.profiles = profiles;
+            if !self.play.profiles_pause.running() {
+                self.play.profiles = profiles;
+            }
             self.refresh_home_assistant();
         }
         self.play.active_profile = active;

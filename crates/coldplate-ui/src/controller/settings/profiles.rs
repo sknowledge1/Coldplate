@@ -376,7 +376,24 @@ impl Controller {
         sync_props(&self.play.rule_settings, rules);
     }
 
+    fn send_profiles_soon(&mut self) {
+        let window = self.window.clone();
+        self.play.profiles_pause.start(
+            slint::TimerMode::SingleShot,
+            std::time::Duration::from_millis(200),
+            move || {
+                if let Some(window) = window.upgrade() {
+                    window
+                        .global::<Play>()
+                        .invoke_set_profile_setting("save".into(), "".into());
+                }
+            },
+        );
+        self.refresh_profiles_page();
+    }
+
     pub(super) fn send_profiles(&mut self) {
+        self.play.profiles_pause.stop();
         let profiles = self.play.profiles.clone();
         self.send(Request::SetGlobalProfiles { profiles }, Awaiting::Play);
         self.refresh_profiles_page();
@@ -402,6 +419,7 @@ impl Controller {
         let profiles = &mut self.play.profiles;
         let count = profiles.profiles.len();
         match key {
+            "save" => {}
             "tray" => profiles.tray = text == "1",
             "restore" => profiles.restore = text == "1",
             "default" => {
@@ -428,6 +446,9 @@ impl Controller {
             "remove" => {
                 if selected < GlobalProfiles::COUNT {
                     return;
+                }
+                if self.play.profiles_pause.running() {
+                    self.send_profiles();
                 }
                 if let Some(window) = self.window.upgrade() {
                     window
@@ -469,6 +490,8 @@ impl Controller {
                                 | u32::from(colour.green()) << 8
                                 | u32::from(colour.blue()),
                         );
+                        self.send_profiles_soon();
+                        return;
                     }
                     _ => {
                         if !change_deeds(&mut profile.actions, key, choice, &offered) {

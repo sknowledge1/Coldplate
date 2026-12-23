@@ -4,7 +4,9 @@ use coldplate_ipc::{FanOverride, Request};
 use coldplate_proto::octo::NameSlot;
 use slint::ComponentHandle;
 
-use super::props::{button_row, note_row, number_row, picker_row, refusing, switch_row, value_row};
+use super::props::{
+    button_row, note_row, number_row, picker_row, refusing, scale_row, switch_row, value_row,
+};
 use super::{Awaiting, Controller, sync_props};
 use crate::Octo;
 
@@ -175,14 +177,7 @@ impl Controller {
                 1,
                 (-100.0, 100.0),
             )));
-            rows.push(refusing(number_row(
-                "scale",
-                &tr("Output scale"),
-                over.output_scale,
-                1000,
-                3,
-                (0.0, 10.0),
-            )));
+            rows.push(scale_row(over.output_scale));
         }
         rows.push(note_row(&tr(
                 "The device works with (controller(source + input offset) + output offset) \u{d7} output scale. \
