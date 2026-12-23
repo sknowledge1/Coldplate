@@ -271,7 +271,6 @@ component SourceRow inherits VerticalLayout {
         SensorPicker {
             label: @tr("Controller source");
             name: root.place >= 0 ? App.quadro-sources[root.place].name
-                // i18n: a fan's controller source that Coldplate does not know; {0} is its number
                 : root.fan.source == 65535 ? @tr("No source") : @tr("Source {0}", root.fan.source);
             value: root.place < 0 ? "" : App.quadro-sources[root.place].value;
             empty: !App.fan-inputs[App.other-fan].present;

@@ -127,7 +127,7 @@ fn value(setting: Setting, raw: i32, fahrenheit: bool, settings: &Settings) -> S
             2 => tr("Curve controller"),
             // i18n: an output's mode: it does what fan {0} does
             3..=6 => trf("Follow fan {0}", &[&(raw - 2)]),
-            _ => raw.to_string(),
+            _ => tr("Unknown mode {}").replace("{}", &raw.to_string()),
         },
         Setting::Source(_) | Setting::Led(_, LedField::Source) => source(raw),
         Setting::LedBrightness => format!("{:.1} %", f64::from(raw) * 100. / 255.),

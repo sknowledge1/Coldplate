@@ -218,6 +218,7 @@ component VolumeCounter inherits Panel {
             alignment: center;
             Button {
                 text: @tr("Reset Counter…");
+                takes-focus: true;
                 enabled: !App.flow-volume.empty && !App.flow-setup.saving && App.flow-setup.changes == "";
                 clicked => { App.review-volume(true); }
             }
