@@ -9,17 +9,19 @@ use serde::Serialize;
 
 mod backup;
 mod collect;
+#[expect(dead_code, reason = "the parts that use this table follow")]
+mod families;
 #[cfg(feature = "desktop")]
 mod gui;
 mod layout;
-#[expect(dead_code, reason = "the parts that use these types follow")]
-mod record;
 #[cfg(target_os = "linux")]
 #[path = "Linux/linux.rs"]
 mod platform;
 #[cfg(windows)]
 #[path = "Windows/windows.rs"]
 mod platform;
+#[expect(dead_code, reason = "the parts that use these types follow")]
+mod record;
 #[cfg(feature = "desktop")]
 pub use gui::window;
 
