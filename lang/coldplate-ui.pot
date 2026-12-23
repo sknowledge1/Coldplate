@@ -7690,6 +7690,11 @@ msgstr ""
 msgid "Line width"
 msgstr ""
 
+#. a line of the event log; {0} lists output numbers such as "2, 5", {1} says what went wrong
+#: crates/coldplate-engine/src/session/overrides.rs
+msgid "Linked overrides may still lower outputs {0}. Releasing them failed: {1}"
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Linux can suspend USB while the computer is running."
 msgstr ""
@@ -12508,6 +12513,11 @@ msgstr ""
 #. the line in an e-mail of an output action above the values that go with it
 #: crates/coldplate-engine/src/session/actions.rs
 msgid "Sensors:"
+msgstr ""
+
+#. a line of the event log; {0} lists output numbers such as "2, 5"
+#: crates/coldplate-engine/src/session/overrides.rs
+msgid "Sent a release of linked overrides that lowered outputs: {0}"
 msgstr ""
 
 #. the server took the test of an account
