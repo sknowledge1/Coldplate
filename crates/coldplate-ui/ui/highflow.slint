@@ -6,6 +6,7 @@ import { ChannelEditor } from "quadro-names.slint";
 import { Theme } from "theme.slint";
 import { App, DeviceView, FlowAddress, FlowConfirmation, FlowSetup, FlowUsb, HighFlowReadings, PropRow } from "state.slint";
 import { Button, NumberField, Panel, SelectableText, Toggle } from "widgets.slint";
+import { DisplayPages, MeterPage } from "display-pages.slint";
 import { Picker, PropList } from "props.slint";
 import { Reading, ReadingGrid } from "device-readings.slint";
 
@@ -49,73 +50,6 @@ export component MeterBackups inherits DeviceBackups {
     read-again => { App.read-flow(); }
     close-backup => { App.close-flow-backup(); }
     preview(view) => { App.preview-flow-page(view); }
-}
-
-component MeterPage inherits HorizontalLayout {
-    in property <PropRow> page;
-    in property <bool> enabled;
-    alignment: start;
-    Toggle {
-        text: root.page.label;
-        enabled: root.enabled;
-        on: root.page.on;
-        toggled(on) => { App.edit-flow(root.page.key, on ? "1" : "0"); }
-    }
-}
-
-component ChartChoice inherits HorizontalLayout {
-    in property <PropRow> field;
-    in property <bool> enabled;
-    if root.field.choices.length == 0: Label { text: root.field.label; }
-    if root.field.choices.length > 0: Picker {
-        label: root.field.label;
-        enabled: root.enabled;
-        choices: root.field.choices;
-        choice: root.field.choice;
-        chosen(index) => { App.edit-flow(root.field.key, "\{index}"); }
-    }
-}
-
-component MeterPages inherits VerticalLayout {
-    in property <bool> enabled;
-    spacing: Theme.panel-gap;
-    Panel {
-        title: @tr("Display Pages");
-        Label {
-            text: @tr("Keep at least one page or chart on. The meter shows them in this order, charts last.");
-            color: Theme.text-dim;
-        }
-        HorizontalLayout {
-            spacing: 16px;
-            for column in [0, 6]: VerticalLayout {
-                spacing: 8px;
-                for row in [0, 1, 2, 3, 4, 5]: MeterPage {
-                    page: App.flow-setup.pages[column + row];
-                    enabled: root.enabled;
-                }
-            }
-        }
-    }
-    Panel {
-        title: @tr("Charts");
-        VerticalLayout {
-            spacing: 8px;
-            HorizontalLayout {
-                alignment: start;
-                spacing: 16px;
-                Label { width: 140px; text: @tr("Show on meter"); font-weight: 600; }
-                Label { width: 230px; text: @tr("Source"); font-weight: 600; }
-                Label { width: 120px; text: @tr("Time per point"); font-weight: 600; }
-            }
-            for chart in App.flow-setup.charts: HorizontalLayout {
-                alignment: start;
-                spacing: 16px;
-                MeterPage { width: 140px; page: chart.page; enabled: root.enabled; }
-                ChartChoice { width: 230px; field: chart.source; enabled: root.enabled; }
-                ChartChoice { width: 120px; field: chart.interval; enabled: root.enabled; }
-            }
-        }
-    }
 }
 
 component UsbWarning inherits Label {
@@ -383,6 +317,7 @@ export component HighFlowSetup inherits ReviewWorkflow {
             for index in [0, 1, 2]: MeterPage {
                 page: root.setup.fields[index];
                 enabled: root.editable;
+                edit(key, value) => { App.edit-flow(key, value); }
             }
             Label {
                 text: @tr("Linux can suspend USB while the computer is running. Coldplate cannot tell whether the meter is in standby.");
@@ -407,6 +342,7 @@ export component HighFlowSetup inherits ReviewWorkflow {
         for index in [3, 4, 5, 6]: MeterPage {
             page: root.setup.fields[index];
             enabled: root.editable;
+            edit(key, value) => { App.edit-flow(key, value); }
         }
         Label {
             text: @tr("Pausing volume counting keeps the existing totals.");
@@ -466,8 +402,13 @@ export component HighFlowSetup inherits ReviewWorkflow {
             color: Theme.warning;
         }
     }
-    if root.display && root.setup.pages.length > 0: MeterPages {
+    if root.display && root.setup.pages.length > 0: DisplayPages {
+        pages: root.setup.pages;
+        charts: root.setup.charts;
+        note: @tr("Keep at least one page or chart on. The meter shows them in this order, charts last.");
+        chart-label: @tr("Show on meter");
         enabled: root.editable;
+        edit(key, value) => { App.edit-flow(key, value); }
     }
     if !root.display && !root.alarms && root.setup.points.length > 0: Panel {
         title: @tr("Flow Calibration");

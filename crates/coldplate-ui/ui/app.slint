@@ -660,7 +660,7 @@ export component AppWindow inherits Window {
                                             selected: other.selected && App.other-view == DeviceView.alarms;
                                             clicked => { root.show-device(device-place, DeviceView.alarms); }
                                         }
-                                        if other.device.highflow: NavItem {
+                                        if other.device.highflow || other.device.d5next: NavItem {
                                             text: @tr("Display");
                                             icon: Icons.monitor;
                                             selected: other.selected && App.other-view == DeviceView.display;

@@ -1,9 +1,9 @@
 use std::path::Path;
 
-use coldplate_proto::d5next::{ALARM_SWITCHES, Channel, Mode, Settings, Source};
+use coldplate_proto::d5next::{Channel, Mode, Settings, Source};
 use serde::{Deserialize, Serialize};
 
-use super::{FIRST_RUNNING, Lighting, LimitSource, Snapshot, control_changes};
+use super::{FIRST_RUNNING, Lighting, Snapshot, alarm_changes, control_changes, display_changes};
 use crate::i18n::{tr, trf};
 use crate::{folders, hex};
 
@@ -37,6 +37,7 @@ pub enum Page {
     Fan,
     Pump,
     Alarms,
+    Display,
     Rgbpx,
 }
 
@@ -50,7 +51,6 @@ pub enum Kept {
     HoldMinimum,
     StartBoost,
     ChartMaximum(Channel),
-    AlarmSwitch(u16),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -167,11 +167,23 @@ impl Backup {
                 (state.calibrated(offset)?, 1)
             }
             Page::Alarms => {
-                let limit = self.settings.alarm_coolant_limit_centidegrees();
-                if current.alarm_coolant_limit_centidegrees() == limit {
+                let changes = alarm_changes(&current, &self.settings);
+                if changes.is_empty() {
                     return Ok(None);
                 }
-                (state.alarm_limit(limit, LimitSource::New)?, 1)
+                let new = Snapshot {
+                    previous_alarms: Vec::new(),
+                    original_alarms: Vec::new(),
+                    ..state.clone()
+                };
+                (new.alarms(&changes)?, changes.len())
+            }
+            Page::Display => {
+                let changes = display_changes(&current, &self.settings);
+                if changes.is_empty() {
+                    return Ok(None);
+                }
+                (state.display(&changes)?, changes.len())
             }
             Page::Fan | Page::Pump => {
                 let channel = if page == Page::Fan {
@@ -181,7 +193,9 @@ impl Backup {
                 };
                 let saved = self.settings.control(channel);
                 let source = current.control(channel).source;
-                if saved.mode != Mode::PowerPreset && saved.source != source {
+                if matches!(saved.mode, Mode::TargetTemperature | Mode::Curve)
+                    && saved.source != source
+                {
                     return Err(other_source(channel, source, saved.source));
                 }
                 let changes =
@@ -237,11 +251,6 @@ impl Backup {
                 backup: saved_fan.chart_maximum_rpm,
             },
         ];
-        values.extend(ALARM_SWITCHES.map(|bit| KeptValue {
-            kept: Kept::AlarmSwitch(bit),
-            device: (current.alarm_enable() >> bit) & 1,
-            backup: (saved.alarm_enable() >> bit) & 1,
-        }));
         values.retain(|value| value.device != value.backup);
         Retained {
             values,
@@ -253,6 +262,7 @@ impl Backup {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::SettingChange;
     use crate::d5next::{Edit, PumpEdit, pump_changes};
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::d5next::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Status};
@@ -279,6 +289,8 @@ mod tests {
         bytes[0x320..0x322].copy_from_slice(&0xc004_u16.to_be_bytes());
         bytes[0x324..0x326].copy_from_slice(&4500_i16.to_be_bytes());
         bytes[0xef] = 0x81;
+        bytes[0x09] = 10;
+        bytes[0x0d] = 1;
         seal_report(&mut bytes);
         let current = Settings::from_report(&bytes).unwrap();
         let state = Snapshot::new(&status, &current);
@@ -287,9 +299,12 @@ mod tests {
         saved[0x42..0x44].copy_from_slice(&5000_u16.to_be_bytes());
         saved[0x39..0x3b].copy_from_slice(&2500_u16.to_be_bytes());
         saved[0xed] = 126;
+        saved[0x09] = 20;
+        saved[0x0a] = 0x80;
+        saved[0x0b] = 0x01;
         saved[0xef] = 2;
         saved[0x324..0x326].copy_from_slice(&4000_i16.to_be_bytes());
-        for i in [0x2f, 0x38, 0x45, 0x96, 0x9a, 0x297 + 1, 0x320, 0x321, 0x326] {
+        for i in [0x2f, 0x38, 0x45, 0x96, 0x9a, 0x297 + 1, 0x320, 0x326] {
             saved[i] ^= 1;
         }
         seal_report(&mut saved);
@@ -311,6 +326,7 @@ mod tests {
             (Page::Fan, &[0x42, 0x43], &file),
             (Page::Pump, &[0x39, 0x3a, 0x96], &pump),
             (Page::Alarms, &[0x324, 0x325], &file),
+            (Page::Display, &[0x09, 0x0a], &file),
             (Page::Rgbpx, &[0xed, 0xef], &file),
         ] {
             let change = file.preview(&state, page).unwrap().unwrap();
@@ -385,8 +401,6 @@ mod tests {
             value(Kept::HoldMinimum, 0, 1),
             value(Kept::StartBoost, 1, 0),
             value(Kept::ChartMaximum(Channel::Fan), 3000, 5000),
-            value(Kept::AlarmSwitch(2), 0, 1),
-            value(Kept::AlarmSwitch(15), 1, 0),
         ];
         assert_eq!(
             file.retained(&changed),
@@ -396,11 +410,13 @@ mod tests {
             }
         );
         let state = Snapshot::new(&status, &changed);
+        let alarms = file.preview(&state, Page::Alarms).unwrap().unwrap();
+        assert_eq!((alarms.count, alarms.settings.alarm_enable()), (2, 0x0004));
         for page in [
             Page::Sensors,
             Page::Fan,
             Page::Pump,
-            Page::Alarms,
+            Page::Display,
             Page::Rgbpx,
         ] {
             assert!(file.preview(&state, page).unwrap().is_none());
@@ -469,8 +485,12 @@ mod tests {
         state.firmware = target.firmware;
         state.coolant = Some(3800);
         state.alarms = Some(0);
-        state.previous_alarm_limit = Some(6000);
-        state.original_alarm_limit = Some(6000);
+        let known = vec![SettingChange {
+            name: "coolant-limit".to_owned(),
+            value: 6000,
+        }];
+        state.previous_alarms = known.clone();
+        state.original_alarms = known;
         let saved = |limit| {
             let settings = current.restoring_alarm_limit(limit).unwrap();
             target.open(&target.backup(&settings).unwrap()).unwrap()

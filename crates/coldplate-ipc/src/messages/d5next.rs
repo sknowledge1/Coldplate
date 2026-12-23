@@ -1,5 +1,5 @@
+pub const D5_NEXT_PAGES_SINCE: u32 = 64;
 pub const D5_NEXT_PUMP_SINCE: u32 = 57;
-pub const D5_NEXT_ALARM_LIMIT_SINCE: u32 = 50;
 pub const D5_NEXT_LIGHTING_SINCE: u32 = 29;
 pub const D5_NEXT_FAN_SINCE: u32 = 28;
 pub const D5_NEXT_CALIBRATION_SINCE: u32 = 27;
@@ -26,6 +26,16 @@ enum Request {
         query: u32,
         edit: d5next::Calibration,
     },
+    SetD5NextAlarms {
+        serial: String,
+        query: u32,
+        edit: d5next::PageEdit,
+    },
+    SetD5NextDisplay {
+        serial: String,
+        query: u32,
+        edit: d5next::PageEdit,
+    },
     SetD5NextAlarmLimit {
         serial: String,
         query: u32,
@@ -43,6 +53,6 @@ enum Event {
         query: u32,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         no_write: bool,
-        result: Result<d5next::Snapshot, String>,
+        result: Result<Box<d5next::Snapshot>, String>,
     },
 }

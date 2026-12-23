@@ -10,12 +10,13 @@ pub enum FanField {
     Fallback,
     Target,
     Startup,
+    Flow,
     Temperature(Point),
     Output(Point),
 }
 
 impl FanField {
-    pub fn all() -> impl Iterator<Item = Self> {
+    pub fn all(channel: Channel) -> impl Iterator<Item = Self> {
         [
             Self::Mode,
             Self::Power,
@@ -26,6 +27,7 @@ impl FanField {
             Self::Startup,
         ]
         .into_iter()
+        .chain(channel.has_flow().then_some(Self::Flow))
         .chain(Point::all().flat_map(|p| [Self::Temperature(p), Self::Output(p)]))
     }
 
@@ -38,6 +40,7 @@ impl FanField {
             Self::Fallback => "fallback-power",
             Self::Target => "target-temperature",
             Self::Startup => "startup-temperature",
+            Self::Flow => "flow",
             Self::Temperature(p) => return format!("curve{}.temperature", p.number()),
             Self::Output(p) => return format!("curve{}.power", p.number()),
         }
@@ -49,7 +52,7 @@ impl FanField {
     }
 
     pub fn named_on(channel: Channel, name: &str) -> Result<Self, String> {
-        Self::all()
+        Self::all(channel)
             .find(|field| field.name() == name)
             .ok_or_else(|| match channel {
                 Channel::Fan => trf("Unknown D5 NEXT fan setting “{0}”.", &[&name]),
@@ -67,10 +70,17 @@ impl FanField {
                 "power-preset" => 0,
                 "target-temperature" => 1,
                 "curve" => 2,
+                "flow" if channel.has_flow() => 3,
+                _ if channel.has_flow() => {
+                    return Err(tr(
+                        "Choose power-preset, target-temperature, curve or flow.",
+                    ));
+                }
                 _ => return Err(tr("Choose power-preset, target-temperature or curve.")),
             }
         } else {
-            parse_decimal(value, 2).map_err(|e| e.to_string())?
+            let decimals = if self == Self::Flow { 1 } else { 2 };
+            parse_decimal(value, decimals).map_err(|e| e.to_string())?
         };
         self.check(channel, raw)?;
         Ok(raw)
@@ -87,6 +97,7 @@ impl FanField {
             Self::Power => control + CONTROL_POWER,
             Self::Target => control + CONTROL_TARGET,
             Self::Startup => control + CONTROL_CURVE_START,
+            Self::Flow => control + CONTROL_FLOW,
             Self::Temperature(p) => control + CONTROL_CURVE_TEMPERATURES + 2 * p.index(),
             Self::Output(p) => control + CONTROL_CURVE_POWERS + 2 * p.index(),
         }
@@ -98,7 +109,9 @@ impl FanField {
 
     fn check(self, channel: Channel, value: i32) -> Result<(), String> {
         let range = if self == Self::Mode {
-            0..=2
+            0..=if channel.has_flow() { 3 } else { 2 }
+        } else if self == Self::Flow {
+            FLOW_TARGETS
         } else if self.temperature() {
             -5000..=15000
         } else {
@@ -179,6 +192,9 @@ impl Settings {
         let mode = get(Mode);
         if mode == 0 {
             return check(Power);
+        }
+        if mode == 3 {
+            return check(Flow);
         }
         if self.control(channel).source.0 > SOFTWARE_SENSOR_COUNT as u16 {
             return Err(match channel {

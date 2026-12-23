@@ -807,8 +807,22 @@ const MODES = [
   ["follow", () => tr("Follow")],
 ];
 
-function modeName(mode) {
-  return MODES[Math.min(mode, 3)][1]();
+const FLOW = ["gauge", () => tr("Flow")];
+
+function runsByFlow(fan) {
+  return typeof fan.flow === "number";
+}
+
+function modeLook(mode, fan) {
+  return mode === 3 && runsByFlow(fan) ? FLOW : MODES[Math.min(mode, 3)];
+}
+
+function modeName(mode, fan) {
+  return modeLook(mode, fan)[1]();
+}
+
+function follows(at) {
+  return modeOf(at) >= 3 && !runsByFlow(at.fan);
 }
 
 function signed(value) {
@@ -1111,7 +1125,7 @@ function setFan(at, ask, field, value, text) {
 function goBack(at) {
   const back = backOf(at);
   forget(at.key);
-  return change(on(at.unit, { do: "fan", fan: at.index + 1, key: "mode", value: back }), at.fan.name + ": " + modeName(back), { [at.key + "/mode"]: back, [at.key + "/back"]: null });
+  return change(on(at.unit, { do: "fan", fan: at.index + 1, key: "mode", value: back }), at.fan.name + ": " + modeName(back, at.fan), { [at.key + "/mode"]: back, [at.key + "/back"]: null });
 }
 
 function fanRow(at, chosen) {
@@ -1127,11 +1141,11 @@ function fanRow(at, chosen) {
   const why = alarm ? trf("Alarm: {0}", fan.name) : now.still ? tr("No speed signal") : starved ? tr("No value") : "";
   const spec = { key, value: power, low: 0, high: 100, send: (percent) => setPower(at, percent) };
   const open = (event) => openFan(at, event);
-  const name = [unit.title + " " + fan.name, mode === null ? "" : modeName(mode)].filter(Boolean).join(", ");
+  const name = [unit.title + " " + fan.name, mode === null ? "" : modeName(mode, fan)].filter(Boolean).join(", ");
   const reached = [power === null ? "" : power + " %", why].filter(Boolean).join(", ");
   const returns = back !== null && mode === 0 && !(alarm && now.rpm === 0);
   // i18n: a button on the row of a fan that got a fixed power by hand; {0} is the way it was controlled before, such as Curve
-  const home = returns ? trf("Back to {0}", modeName(back)) : "";
+  const home = returns ? trf("Back to {0}", modeName(back, fan)) : "";
   return h(
     "div",
     { class: `row${chosen ? " sel" : ""}${pulls ? " pulls" : ""}`, key, onpointerdown: pulls ? (event) => pull(event, spec) : null, onclick: open },
@@ -1144,7 +1158,7 @@ function fanRow(at, chosen) {
       },
       power === null ? null : h("i", { class: "fl", key: "fl", style: `width:${power}%` }),
       pulls ? h("i", { class: "gr", key: "gr", style: `left:${clamp(power, 0.8, 99.2)}%` }) : null,
-      h("span", { class: "i" }, icon(mode === null ? "lock" : MODES[Math.min(mode, 3)][0])),
+      h("span", { class: "i" }, icon(mode === null ? "lock" : modeLook(mode, fan)[0])),
       h("span", { class: "n" }, fan.name),
       returns ? h("span", { class: "back room", key: "r" }, home) : h("span", { class: why ? "r bad" : "r", key: "r", title: why }, why ? icon("warning") : null, words),
       h("span", { class: "p" }, power === null ? "" : power + " %"),
@@ -1479,13 +1493,13 @@ function chooseMode(at, next) {
     refresh();
   } else if (back !== null && next === Math.min(back, 3)) {
     goBack(at);
-  } else if (next === 3 || (unit.id && unit.sources && fan.source_read === null && next)) {
+  } else if ((next === 3 && !runsByFlow(fan)) || (unit.id && unit.sources && fan.source_read === null && next)) {
     S.choosing = { key, mode: next };
     refresh();
   } else if (next === 0 && powerOf(at) !== null) {
     setPower(at, powerOf(at), true);
   } else {
-    setFan(at, "mode", "mode", next, modeName(next));
+    setFan(at, "mode", "mode", next, modeName(next, fan));
   }
 }
 
@@ -1494,7 +1508,7 @@ function circles(at, leader) {
     if (!next || next.index === at.index) {
       return true;
     }
-    if (modeOf(next) < 3) {
+    if (!follows(next)) {
       return false;
     }
     next = fansOf(at.unit)[modeOf(next) - 3];
@@ -1504,7 +1518,7 @@ function circles(at, leader) {
 
 function leaderOf(at) {
   let leader = at;
-  for (let turns = 0; turns < 9 && modeOf(leader) >= 3; turns += 1) {
+  for (let turns = 0; turns < 9 && follows(leader); turns += 1) {
     leader = fansOf(at.unit)[modeOf(leader) - 3];
   }
   return leader;
@@ -1541,7 +1555,7 @@ function sourcePart(at) {
     if (next === null) {
       setFan(at, "source", "source", raw, offered.find((source) => source.raw === raw).name);
     } else {
-      change(on(unit, { do: "source", fan: at.index + 1, mode: next, source: raw }), fan.name + ": " + modeName(next), { [key + "/mode"]: next, [key + "/source"]: raw, [key + "/back"]: null });
+      change(on(unit, { do: "source", fan: at.index + 1, mode: next, source: raw }), fan.name + ": " + modeName(next, fan), { [key + "/mode"]: next, [key + "/source"]: raw, [key + "/back"]: null });
     }
   };
   return h(
@@ -1685,7 +1699,7 @@ function rangePart(at) {
 
 function overridePart(at) {
   const topic = octoHas("overrides");
-  if (at.unit.id || !topic || !topic.allowed || modeOf(at) >= 3) {
+  if (at.unit.id || !topic || !topic.allowed || follows(at)) {
     return null;
   }
   const { fan, index, key } = at;
@@ -1797,7 +1811,7 @@ function fanPart(at, height) {
       h(
         "div",
         { class: "seg modes", role: "group", "aria-label": tr("Mode"), key: "modes" },
-        MODES.slice(0, fan.modes).map(([look, name], next) =>
+        MODES.slice(0, fan.modes).map((_, next) => modeLook(next, fan)).map(([look, name], next) =>
           h("button", { type: "button", key: next, class: shown === next ? "on" : "", "aria-pressed": String(shown === next), onclick: () => chooseMode(at, next) }, icon(look), name()),
         ),
       ),
@@ -1813,6 +1827,27 @@ function fanPart(at, height) {
     parts.push(unit.ready === false ? null : note(tr("Coldplate can only read this output.")));
   } else if (choosing === 1 || choosing === 2) {
     parts.push(sourcePart(at));
+  } else if (shown === 3 && runsByFlow(fan)) {
+    parts.push(
+      now.source ? null : note(tr("The pump reports no flow. In this mode it may then stay at its minimum power.")),
+      h(
+        "div",
+        { class: "lns", key: "flow" },
+        numberLine({
+          key: key + "/flow",
+          label: tr("Target flow"),
+          value: fan.flow,
+          scale: 10,
+          decimals: 1,
+          unit: "l/h",
+          step: 50,
+          low: 500,
+          high: 3000,
+          send: (raw) => setFan(at, "flow", "flow", raw, tr("Target flow") + " " + (raw / 10).toFixed(1) + " l/h"),
+        }),
+        fact(tr("Flow"), now.source),
+      ),
+    );
   } else if (shown === 3) {
     parts.push(followPart(at));
   } else if (shown === 2) {

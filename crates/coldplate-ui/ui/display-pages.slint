@@ -1,0 +1,102 @@
+import { Theme } from "theme.slint";
+import { MeterChart, PropRow } from "state.slint";
+import { Panel, SelectableText, Toggle } from "widgets.slint";
+import { Picker } from "props.slint";
+
+component Label inherits SelectableText {
+    font-size: 12px;
+    wrap: word-wrap;
+    vertical-alignment: center;
+}
+
+export component MeterPage inherits HorizontalLayout {
+    in property <PropRow> page;
+    in property <bool> enabled;
+    callback edit(key: string, value: string);
+    alignment: start;
+    Toggle {
+        text: root.page.label;
+        enabled: root.enabled;
+        on: root.page.on;
+        toggled(on) => { root.edit(root.page.key, on ? "1" : "0"); }
+    }
+}
+
+component ChartChoice inherits HorizontalLayout {
+    in property <PropRow> field;
+    in property <bool> enabled;
+    callback edit(key: string, value: string);
+    if root.field.choices.length == 0: Label { text: root.field.label; }
+    if root.field.choices.length > 0: Picker {
+        label: root.field.label;
+        enabled: root.enabled;
+        choices: root.field.choices;
+        choice: root.field.choice;
+        chosen(index) => { root.edit(root.field.key, "\{index}"); }
+    }
+}
+
+export component DisplayPages inherits VerticalLayout {
+    in property <[PropRow]> pages;
+    in property <[MeterChart]> charts;
+    in property <int> rows: 6;
+    in property <string> note;
+    in property <string> chart-label;
+    in property <bool> enabled;
+    callback edit(key: string, value: string);
+    spacing: Theme.panel-gap;
+    Panel {
+        title: @tr("Display Pages");
+        Label {
+            text: root.note;
+            color: Theme.text-dim;
+        }
+        HorizontalLayout {
+            spacing: 16px;
+            for column in Math.ceil(root.pages.length / root.rows): VerticalLayout {
+                alignment: start;
+                spacing: 8px;
+                for row in Math.min(root.rows, root.pages.length - column * root.rows): MeterPage {
+                    page: root.pages[column * root.rows + row];
+                    enabled: root.enabled;
+                    edit(key, value) => { root.edit(key, value); }
+                }
+            }
+        }
+    }
+    Panel {
+        title: @tr("Charts");
+        VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                alignment: start;
+                spacing: 16px;
+                Label { width: 140px; text: root.chart-label; font-weight: 600; }
+                Label { width: 230px; text: @tr("Source"); font-weight: 600; }
+                Label { width: 120px; text: @tr("Time per point"); font-weight: 600; }
+            }
+            for chart in root.charts: HorizontalLayout {
+                alignment: start;
+                spacing: 16px;
+                MeterPage {
+                    width: 140px;
+                    page: chart.page;
+                    enabled: root.enabled;
+                    edit(key, value) => { root.edit(key, value); }
+                }
+                ChartChoice {
+                    width: 230px;
+                    field: chart.source;
+                    enabled: root.enabled;
+                    edit(key, value) => { root.edit(key, value); }
+                }
+                ChartChoice {
+                    width: 120px;
+                    field: chart.interval;
+                    enabled: root.enabled;
+                    edit(key, value) => { root.edit(key, value); }
+                }
+            }
+        }
+    }
+}

@@ -11,7 +11,7 @@ use super::{Check, Edit, Modes, not_here};
 use crate::session::Ask;
 
 #[derive(Default)]
-pub struct D5Next(pub Option<Snapshot>);
+pub struct D5Next(pub Option<Box<Snapshot>>);
 
 fn channel_of(fan: u8) -> Result<Channel, String> {
     match fan {
@@ -64,7 +64,7 @@ fn only_raises(before: &Settings, changed: &SettingChange) -> bool {
         | FanField::Fallback
         | FanField::Output(_) => changed.value >= was,
         FanField::Target | FanField::Startup | FanField::Temperature(_) => changed.value <= was,
-        FanField::Mode => changed.value == was,
+        FanField::Mode | FanField::Flow => changed.value == was,
     }
 }
 
@@ -91,7 +91,7 @@ impl D5Next {
     }
 
     fn settings(&self) -> Result<Settings, String> {
-        let current = self.0.as_ref().and_then(Snapshot::current);
+        let current = self.0.as_ref().and_then(|snapshot| snapshot.current());
         current.ok_or_else(|| tr("Read the D5 NEXT settings again."))
     }
 
@@ -255,7 +255,8 @@ impl D5Next {
         };
         let fan = |channel: Channel, name: String, read: &str| {
             let get = |field: FanField| field.get_on(channel, &settings);
-            let source = settings.control(channel).source.0;
+            let control = settings.control(channel);
+            let source = control.source.0;
             let can_stop = settings
                 .lowest_output(channel)
                 .is_some_and(|low| low.can_stop || low.centipercent == 0);
@@ -271,12 +272,14 @@ impl D5Next {
                     _ => tr("No source"),
                 },
                 "source_read": match source {
+                    _ if control.mode == Mode::Flow => Some("flow".to_owned()),
                     0 => Some("coolant".to_owned()),
                     number @ 1..=8 => Some(format!("soft{number}")),
                     _ => None,
                 },
                 "source_unfed": false,
                 "target": get(FanField::Target),
+                "flow": control.flow_decilitres,
                 "startup": get(FanField::Startup),
                 "pump": channel == Channel::Pump,
                 "can_stop": can_stop,
@@ -285,7 +288,7 @@ impl D5Next {
                 "fallback": get(FanField::Fallback),
                 "chart_max": if channel == Channel::Pump { 5000 } else { 2000 },
                 "curve": curve_of(&settings, channel),
-                "modes": 3,
+                "modes": if channel.has_flow() { 4 } else { 3 },
             })
         };
         json!({

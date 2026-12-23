@@ -30,7 +30,7 @@ impl Settings {
         let mut found = Vec::new();
         match control.mode {
             Mode::PowerPreset => found.push((control.power_centipercent, Lowest::Preset)),
-            Mode::TargetTemperature => {}
+            Mode::TargetTemperature | Mode::Flow => {}
             Mode::Curve => found.extend(
                 Point::all().map(|p| (control.curve[p.index()].centipercent, Lowest::Point(p))),
             ),
@@ -60,7 +60,8 @@ mod tests {
         report[0x39..0x3f].fill(0);
         report[0x96..0x99].fill(0);
         report[0x9b..0x9d].fill(0);
-        report[0xa9..0xeb].fill(0);
+        report[0xa9..0xed].fill(0);
+        report[0xeb..0xed].copy_from_slice(&1000_u16.to_be_bytes());
         seal_report(&mut report);
         report
     }
@@ -78,6 +79,7 @@ mod tests {
             (Fallback, 0x3d, 8000),
             (Target, 0x9b, 3160),
             (Startup, 0xa9, -50),
+            (Flow, 0xeb, 3000),
         ];
         for p in Point::all() {
             cases.push((Temperature(p), 0xab + 2 * p.index(), -250));
@@ -95,7 +97,8 @@ mod tests {
             seal_report(&mut expected);
             assert_eq!(changed.as_report(), expected, "{}", field.name());
             assert_eq!(field.get_on(Channel::Pump, &changed), value);
-            changed.set_control(Channel::Pump, field, 0).unwrap();
+            let stored = field.get_on(Channel::Pump, &original);
+            changed.set_control(Channel::Pump, field, stored).unwrap();
             assert_eq!(changed, original);
         }
     }
@@ -105,8 +108,10 @@ mod tests {
         use FanField::*;
         let original = Settings::from_report(&pump_report()).unwrap();
         for (field, value) in [
-            (Mode, 3),
+            (Mode, 4),
             (Mode, -1),
+            (Flow, 499),
+            (Flow, 3001),
             (Power, 10001),
             (Minimum, -1),
             (Fallback, 10001),
@@ -122,6 +127,10 @@ mod tests {
         assert!(FanField::named_on(Channel::Pump, "curve17.power").is_err());
         assert!(Power.parse_on(Channel::Pump, "100.01").is_err());
         assert_eq!(Power.parse_on(Channel::Pump, "0"), Ok(0));
+        assert_eq!(Mode.parse_on(Channel::Pump, "flow"), Ok(3));
+        assert!(Mode.parse_on(Channel::Fan, "flow").is_err());
+        assert_eq!(Flow.parse_on(Channel::Pump, "120.5"), Ok(1205));
+        assert!(FanField::named_on(Channel::Fan, "flow").is_err());
         let mut broken = original;
         broken.report[0x39..0x3b].copy_from_slice(&10001_u16.to_be_bytes());
         seal_report(&mut broken.report);
@@ -198,6 +207,10 @@ mod tests {
             (1200, Lowest::Fallback)
         );
         assert!(target.can_stop);
+        settings.report[0x99..0x9b].fill(0xff);
+        settings.set_control(Channel::Pump, Mode, 3).unwrap();
+        assert_eq!(settings.check_control(Channel::Pump), Ok(()));
+        assert_eq!(pump(&settings), target);
         settings.report[0x96] = 7;
         assert_eq!(settings.lowest_output(Channel::Pump), None);
     }

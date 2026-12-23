@@ -167,11 +167,9 @@ export global App {
     callback draft-d5(int);
     callback review-d5(bool);
     callback save-d5();
-    in property <bool> can-limit-d5;
-    callback draft-d5-limit(int);
-    callback recall-d5-limit(bool);
-    callback review-d5-limit(bool);
-    callback save-d5-limit();
+    in property <bool> can-edit-d5-pages;
+    callback edit-d5-page(string, string);
+    callback save-d5-page();
     in property <bool> can-edit-d5-fan;
     callback edit-d5-fan(string, int);
     callback make-d5-curve(pump: bool, from: int, to: int, low: int, high: int, shape: int);

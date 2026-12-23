@@ -508,6 +508,7 @@ impl Controller {
                             | crate::DeviceView::Rgbpx
                             | crate::DeviceView::Fans
                             | crate::DeviceView::Alarms
+                            | crate::DeviceView::Display
                     ))
                     || (device.xt
                         && matches!(

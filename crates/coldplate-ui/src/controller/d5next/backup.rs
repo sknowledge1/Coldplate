@@ -19,22 +19,9 @@ fn page(view: DeviceView) -> Option<Page> {
         DeviceView::Fans => Some(Page::Fan),
         DeviceView::Pump => Some(Page::Pump),
         DeviceView::Alarms => Some(Page::Alarms),
+        DeviceView::Display => Some(Page::Display),
         DeviceView::Rgbpx => Some(Page::Rgbpx),
         _ => None,
-    }
-}
-
-fn alarm_switch(bit: u16) -> String {
-    match bit {
-        0 => tr("Flow"),
-        // i18n: a pump has two alarm switches that both seem to mean the flow
-        1 => tr("Flow, second switch"),
-        2 => tr("Coolant temperature"),
-        3 => tr("Fan speed"),
-        14 => tr("Blink LEDs"),
-        15 => tr("Buzzer"),
-        // i18n: a switch in the alarm settings whose meaning is not known; {0} is its number
-        _ => trf("Unknown switch {0}", &[&bit]),
     }
 }
 
@@ -51,7 +38,6 @@ fn kept_note(retained: Retained) -> String {
             Kept::StartBoost => (tr("Fan"), tr("Full power until it turns (unconfirmed)")),
             Kept::ChartMaximum(Channel::Pump) => (tr("Pump"), tr("Top of the speed scale")),
             Kept::ChartMaximum(Channel::Fan) => (tr("Fan"), tr("Top of the speed scale")),
-            Kept::AlarmSwitch(bit) => (tr("Alarms"), alarm_switch(bit)),
         };
         let shown = |raw: u16| match value.kept {
             Kept::ChartMaximum(_) => trf("{0} rpm", &[&raw]),
@@ -182,6 +168,7 @@ impl Controller {
                 (DeviceView::Pump, tr("Pump")),
                 (DeviceView::Fans, tr("Fan")),
                 (DeviceView::Alarms, tr("Alarms")),
+                (DeviceView::Display, tr("Display")),
                 (DeviceView::Rgbpx, "RGBpx".into()),
             ]
             .map(|(view, label)| {
@@ -189,8 +176,8 @@ impl Controller {
                     Some(Page::Pump) if !app.get_can_edit_d5_pump() => Err(tr(
                         "Update the Coldplate service to restore the pump settings.",
                     )),
-                    Some(Page::Alarms) if !app.get_can_limit_d5() => Err(tr(
-                        "Update the Coldplate service to change the coolant alarm limit.",
+                    Some(Page::Alarms | Page::Display) if !app.get_can_edit_d5_pages() => Err(tr(
+                        "Update the Coldplate service to change these D5 NEXT settings.",
                     )),
                     Some(area) => file
                         .data
@@ -220,7 +207,7 @@ impl Controller {
         let app = window.global::<App>();
         if file.data.device != target
             || (area == Page::Pump && !app.get_can_edit_d5_pump())
-            || (area == Page::Alarms && !app.get_can_limit_d5())
+            || (matches!(area, Page::Alarms | Page::Display) && !app.get_can_edit_d5_pages())
         {
             return;
         }
@@ -234,9 +221,9 @@ impl Controller {
                 self.draft_d5(change.settings.coolant_correction_centidegrees().into());
                 self.review_d5(true);
             }
-            Page::Alarms => {
-                self.draft_d5_limit(change.settings.alarm_coolant_limit_centidegrees().into());
-                self.review_d5_limit(true);
+            Page::Alarms | Page::Display => {
+                self.d5.draft = Some(change.settings);
+                self.edit_d5_page("review", "");
             }
             Page::Fan => {
                 self.d5.draft = Some(change.settings);

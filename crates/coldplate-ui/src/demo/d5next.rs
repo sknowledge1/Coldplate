@@ -1,9 +1,15 @@
+use coldplate_ipc::d5next::Edit;
 use coldplate_ipc::i18n::tr;
+use coldplate_ipc::{Event, Request};
 use coldplate_proto::checksum::seal_report;
 
-use super::Device;
+use super::{Device, LINUX_DEVICES};
 
-const MIN_VIRTUAL_FLOW_RPM: u16 = 3000;
+const LOWEST_VIRTUAL_FLOW: u16 = 800;
+
+fn demo_flow(rpm: u16) -> u16 {
+    (u32::from(rpm) * 4 / 15) as u16
+}
 
 pub(super) fn demo_pump() -> coldplate_proto::d5next::Status {
     use coldplate_proto::d5next::{ChannelStatus, Status};
@@ -52,10 +58,18 @@ pub(super) fn demo_pump_settings() -> coldplate_ipc::d5next::Snapshot {
     bytes[0x297] = 2;
     bytes[0x2c2..=0x2c4].copy_from_slice(&[0x03, 0x43, 0xd0]);
     bytes[0x2f] = 3;
+    bytes[0x09..0x0e].copy_from_slice(&[10, 0xc0, 0, 0x7f, 0xff]);
+    bytes[0x12..0x14].fill(2);
     bytes[0x41] = 2;
     let mut put = |at: usize, value: u16| bytes[at..at + 2].copy_from_slice(&value.to_be_bytes());
     put(0x2d, (-25_i16) as u16);
     put(0x320, 0x8004);
+    put(0x322, 450);
+    put(0xeb, 1000);
+    for (at, source) in [(0x19, 0), (0x1d, 1), (0x21, 6), (0x25, 12)] {
+        put(at, source);
+        put(at + 2, 10);
+    }
     put(0x324, 4500);
     put(0x30, 2000);
     put(0x44, 4);
@@ -82,12 +96,89 @@ pub(super) fn demo_pump_settings() -> coldplate_ipc::d5next::Snapshot {
     coldplate_ipc::d5next::Snapshot::new(&demo_pump(), &settings)
 }
 
+pub(super) struct Asked {
+    serial: String,
+    query: u32,
+    edit: Option<Edit>,
+}
+
+pub(super) fn asked(request: Request) -> Result<Asked, Box<Request>> {
+    let (serial, query, edit) = match request {
+        Request::ReadD5NextSettings { serial, query } => (serial, query, None),
+        Request::CalibrateD5Next {
+            serial,
+            query,
+            edit,
+        } => (serial, query, Some(Edit::Calibration(edit))),
+        Request::SetD5NextAlarmLimit {
+            serial,
+            query,
+            edit,
+        } => (serial, query, Some(Edit::Alarms(edit.into()))),
+        Request::SetD5NextAlarms {
+            serial,
+            query,
+            edit,
+        } => (serial, query, Some(Edit::Alarms(edit))),
+        Request::SetD5NextDisplay {
+            serial,
+            query,
+            edit,
+        } => (serial, query, Some(Edit::Display(edit))),
+        Request::SetD5NextLighting {
+            serial,
+            query,
+            edit,
+        } => (serial, query, Some(Edit::Lighting(edit))),
+        Request::SetD5NextFan {
+            serial,
+            query,
+            edit,
+        } => (serial, query, Some(Edit::Fan(edit))),
+        Request::SetD5NextPump {
+            serial,
+            query,
+            edit,
+        } => (serial, query, Some(Edit::Pump(edit))),
+        other => return Err(Box::new(other)),
+    };
+    Ok(Asked {
+        serial,
+        query,
+        edit,
+    })
+}
+
 impl Device {
-    pub(super) fn change_pump(
-        &mut self,
-        edit: coldplate_ipc::d5next::Edit,
-    ) -> Result<coldplate_ipc::d5next::Snapshot, String> {
-        use coldplate_ipc::d5next::{Edit, Lighting, fan_changes, pump_changes};
+    pub(super) fn answer_pump(&mut self, asked: Asked) -> Vec<Event> {
+        let Asked {
+            serial,
+            query,
+            edit,
+        } = asked;
+        let result = if serial != LINUX_DEVICES[1].1 {
+            Err(tr("No matching D5 NEXT is connected."))
+        } else if let Some(edit) = edit {
+            self.change_pump(edit)
+        } else {
+            Ok(self.pump.clone())
+        };
+        self.pump_read = result.is_ok().then_some(query);
+        vec![
+            Event::Done,
+            Event::D5NextSettings {
+                serial,
+                query,
+                no_write: result.is_err(),
+                result: result.map(Box::new),
+            },
+        ]
+    }
+
+    fn change_pump(&mut self, edit: Edit) -> Result<coldplate_ipc::d5next::Snapshot, String> {
+        use coldplate_ipc::d5next::{
+            Lighting, alarm_changes, display_changes, fan_changes, pump_changes,
+        };
         if self.pump_read != Some(edit.read()) {
             return Err(tr("Read the D5 NEXT settings again."));
         }
@@ -100,9 +191,6 @@ impl Device {
             self.pump
                 .original
                 .get_or_insert(original.coolant_correction_centidegrees());
-            self.pump
-                .original_alarm_limit
-                .get_or_insert(original.alarm_coolant_limit_centidegrees());
         }
         match edit {
             Edit::Calibration(edit) => {
@@ -110,8 +198,17 @@ impl Device {
                 self.pump.previous = Some(offset);
                 self.pump.coolant = self.pump.coolant.map(|c| c + edit.offset - offset);
             }
-            Edit::AlarmLimit(_) => {
-                self.pump.previous_alarm_limit = Some(before.alarm_coolant_limit_centidegrees());
+            Edit::Alarms(_) => {
+                self.pump.previous_alarms = alarm_changes(&next, &before);
+                if let Some(original) = demo_pump_settings().current() {
+                    self.pump.original_alarms = alarm_changes(&next, &original);
+                }
+            }
+            Edit::Display(_) => {
+                self.pump.previous_display = display_changes(&next, &before);
+                if let Some(original) = demo_pump_settings().current() {
+                    self.pump.original_display = display_changes(&next, &original);
+                }
             }
             Edit::Lighting(_) => {
                 self.pump.previous_lighting = Lighting::recovery(&next, &before);
@@ -173,6 +270,17 @@ impl Device {
                         let power = crate::firmware::on_curve(&points, f32::from(temperature));
                         (power.round() as u16).min(limits.maximum_centipercent)
                     }
+                    (Mode::Flow, Channel::Pump) => {
+                        let target = control.flow_decilitres.unwrap_or_default();
+                        let wanted = if target < LOWEST_VIRTUAL_FLOW {
+                            0
+                        } else {
+                            (u32::from(target) * 15 / 4 * 100 / 47 + 5) as u16
+                        };
+                        wanted
+                            .max(limits.minimum_centipercent)
+                            .min(limits.maximum_centipercent)
+                    }
                     (Mode::TargetTemperature, Channel::Pump)
                         if limits.maximum_centipercent < pump.pump.power_centipercent =>
                     {
@@ -202,7 +310,8 @@ impl Device {
                 }
             }
         }
-        pump.flow_decilitres_per_hour = (pump.pump.rpm >= MIN_VIRTUAL_FLOW_RPM).then_some(1245);
+        pump.flow_decilitres_per_hour =
+            Some(demo_flow(pump.pump.rpm)).filter(|flow| *flow >= LOWEST_VIRTUAL_FLOW);
         pump
     }
 }
