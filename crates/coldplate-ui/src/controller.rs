@@ -874,13 +874,9 @@ impl Controller {
         connect!(c, app, on_draft_d5, |this, value| this.draft_d5(value));
         connect!(c, app, on_review_d5, |this, review| this.review_d5(review));
         connect!(c, app, on_save_d5, |this| this.save_d5());
-        connect!(c, app, on_draft_d5_limit, |this, value| this
-            .draft_d5_limit(value));
-        connect!(c, app, on_recall_d5_limit, |this, original| this
-            .recall_d5_limit(original));
-        connect!(c, app, on_review_d5_limit, |this, review| this
-            .review_d5_limit(review));
-        connect!(c, app, on_save_d5_limit, |this| this.save_d5_limit());
+        connect!(c, app, on_edit_d5_page, |this, field, value| this
+            .edit_d5_page(&field, &value));
+        connect!(c, app, on_save_d5_page, |this| this.save_d5_control(None));
         connect!(c, app, on_edit_d5_fan, |this, field, value| this
             .edit_d5_fan(&field, value));
         connect!(c, app, on_save_d5_fan, |this, confirmed| this
@@ -1232,6 +1228,7 @@ impl Controller {
             window.global::<App>().set_aquaero_followed("".into());
             window.global::<App>().set_can_read_d5(false);
             window.global::<App>().set_can_calibrate_d5(false);
+            window.global::<App>().set_can_edit_d5_pages(false);
             window.global::<App>().set_can_limit_d5(false);
             window.global::<App>().set_can_edit_d5_fan(false);
             window.global::<App>().set_can_edit_d5_pump(false);
@@ -1419,8 +1416,8 @@ impl Controller {
                 serial,
                 query,
                 result,
-                no_write,
-            } => self.d5_answer(&serial, query, result, no_write),
+                ..
+            } => self.d5_answer(&serial, query, result),
             Event::AquastreamXtSettings {
                 serial,
                 query,
@@ -1614,6 +1611,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_calibrate_d5(protocol >= coldplate_ipc::D5_NEXT_CALIBRATION_SINCE);
+                    window
+                        .global::<App>()
+                        .set_can_edit_d5_pages(protocol >= coldplate_ipc::D5_NEXT_PAGES_SINCE);
                     window
                         .global::<App>()
                         .set_can_limit_d5(protocol >= coldplate_ipc::D5_NEXT_ALARM_LIMIT_SINCE);
@@ -2052,7 +2052,7 @@ impl Controller {
             }
             Some(Awaiting::D5Settings(query)) => {
                 if let Some(message) = failure {
-                    self.d5_failure(query, message, true);
+                    self.d5_failure(query, message);
                 }
             }
             Some(Awaiting::XtSettings(query)) => {

@@ -70,6 +70,24 @@ impl Service {
                 *query,
                 Some(coldplate_ipc::d5next::Edit::Calibration(*edit)),
             )),
+            Request::SetD5NextAlarms {
+                serial,
+                query,
+                edit,
+            } => Some(pump(
+                serial,
+                *query,
+                Some(coldplate_ipc::d5next::Edit::Alarms(edit.clone())),
+            )),
+            Request::SetD5NextDisplay {
+                serial,
+                query,
+                edit,
+            } => Some(pump(
+                serial,
+                *query,
+                Some(coldplate_ipc::d5next::Edit::Display(edit.clone())),
+            )),
             Request::SetD5NextAlarmLimit {
                 serial,
                 query,
@@ -77,7 +95,7 @@ impl Service {
             } => Some(pump(
                 serial,
                 *query,
-                Some(coldplate_ipc::d5next::Edit::AlarmLimit(*edit)),
+                Some(coldplate_ipc::d5next::Edit::Alarms((*edit).into())),
             )),
             Request::SetD5NextFan {
                 serial,

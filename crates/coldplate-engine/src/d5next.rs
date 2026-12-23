@@ -8,11 +8,14 @@ use std::time::{Duration, Instant};
 
 use coldplate_device::d5next::D5Next;
 use coldplate_device::hidraw::{self, Found};
-use coldplate_ipc::d5next::{Edit, Lighting, Snapshot, fan_changes, pump_changes};
+use coldplate_ipc::d5next::{
+    Edit, Lighting, Snapshot, alarm_changes, display_changes, fan_changes, pump_changes,
+};
 use coldplate_ipc::i18n::{tr, tr_later, trf};
 use coldplate_ipc::{Event, HostSensorInfo, Unit};
 use coldplate_proto::d5next::{
-    Channel, FanField, SOFTWARE_SENSOR_COUNT, STATUS_REPORT_ID, Settings, Status, USB_PRODUCT_ID,
+    AlarmField, Channel, DisplayField, FanField, SOFTWARE_SENSOR_COUNT, STATUS_REPORT_ID, Settings,
+    Status, USB_PRODUCT_ID,
 };
 
 use crate::readings::{Slot, Source, SpeedInput};
@@ -296,7 +299,7 @@ impl SettingsWorker {
                 serial,
                 query,
                 no_write: matches!(result, Err(Failure::Refused(_))),
-                result: result.map_err(|error| match error {
+                result: result.map(Box::new).map_err(|error| match error {
                     Failure::Refused(message) | Failure::Unconfirmed(message) => message,
                 }),
             },
@@ -325,9 +328,9 @@ fn uncertain() -> String {
     )
 }
 
-fn uncertain_limit() -> String {
+fn uncertain_alarms() -> String {
     tr(
-        "The D5 NEXT alarm limit change is unconfirmed. The new limit may be active and may persist after a restart. Check cooling and read the pump again before making another change.",
+        "The D5 NEXT alarm change is unconfirmed. The new settings may be active and may persist after a restart. Check cooling and read the pump again before making another change.",
     )
 }
 
@@ -369,16 +372,18 @@ fn read(
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Group {
     Calibration,
-    AlarmLimit,
+    Alarms,
+    Display,
     Fan,
     Pump,
     Lighting,
 }
 
 impl Group {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::Calibration,
-        Self::AlarmLimit,
+        Self::Alarms,
+        Self::Display,
         Self::Fan,
         Self::Pump,
         Self::Lighting,
@@ -401,9 +406,13 @@ impl Group {
                 reviewed.previous_lighting == current.previous_lighting
                     && reviewed.original_lighting == current.original_lighting
             }
-            Self::AlarmLimit => {
-                reviewed.previous_alarm_limit == current.previous_alarm_limit
-                    && reviewed.original_alarm_limit == current.original_alarm_limit
+            Self::Alarms => {
+                reviewed.previous_alarms == current.previous_alarms
+                    && reviewed.original_alarms == current.original_alarms
+            }
+            Self::Display => {
+                reviewed.previous_display == current.previous_display
+                    && reviewed.original_display == current.original_display
             }
         }
     }
@@ -411,7 +420,8 @@ impl Group {
     fn stem(self) -> &'static str {
         match self {
             Self::Calibration => "last",
-            Self::AlarmLimit => "alarm",
+            Self::Alarms => "alarm",
+            Self::Display => "display",
             Self::Fan => "fan",
             Self::Pump => "pump",
             Self::Lighting => "lighting",
@@ -426,10 +436,20 @@ impl Group {
                     *to = to.with_offset(offset).ok()?;
                 }
             }
-            Self::AlarmLimit => {
-                let limit = from.alarm_coolant_limit_centidegrees();
-                if to.alarm_coolant_limit_centidegrees() != limit {
-                    *to = to.restoring_alarm_limit(limit).ok()?;
+            Self::Alarms => {
+                for field in AlarmField::ALL {
+                    let value = field.get(from);
+                    if field.get(to) != value {
+                        *to = to.restoring_alarm(field, value).ok()?;
+                    }
+                }
+            }
+            Self::Display => {
+                for field in DisplayField::all() {
+                    let value = field.get(from);
+                    if field.get(to) != value {
+                        *to = to.with_display(field, value).ok()?;
+                    }
                 }
             }
             Self::Fan | Self::Pump => {
@@ -438,7 +458,7 @@ impl Group {
                 } else {
                     Channel::Pump
                 };
-                for field in FanField::all() {
+                for field in FanField::all(channel) {
                     let value = field.get_on(channel, from);
                     if field.get_on(channel, to) != value {
                         to.set_control(channel, field, value).ok()?;
@@ -487,8 +507,15 @@ fn recall(dir: &Path, current: &Settings, snapshot: &mut Snapshot) {
             })
     };
     snapshot.previous = undo(Group::Calibration).map(|old| old.coolant_correction_centidegrees());
-    snapshot.previous_alarm_limit =
-        undo(Group::AlarmLimit).map(|old| old.alarm_coolant_limit_centidegrees());
+    if let Some(old) = undo(Group::Alarms) {
+        let limit = old.alarm_coolant_limit_centidegrees();
+        snapshot.previous_alarm_limit =
+            (current.alarm_coolant_limit_centidegrees() != limit).then_some(limit);
+        snapshot.previous_alarms = alarm_changes(current, &old);
+    }
+    if let Some(old) = undo(Group::Display) {
+        snapshot.previous_display = display_changes(current, &old);
+    }
     if let Some(old) = undo(Group::Fan) {
         snapshot.previous_fan = fan_changes(current, &old);
     }
@@ -503,8 +530,18 @@ fn recall(dir: &Path, current: &Settings, snapshot: &mut Snapshot) {
         .and_then(|bytes| Settings::from_report(&bytes).ok())
     {
         snapshot.original = Some(old.coolant_correction_centidegrees());
-        let limit = old.alarm_coolant_limit_centidegrees();
-        snapshot.original_alarm_limit = current.restoring_alarm_limit(limit).ok().map(|_| limit);
+        let limit = AlarmField::CoolantLimit;
+        snapshot.original_alarm_limit = current
+            .restoring_alarm(limit, limit.get(&old))
+            .is_ok()
+            .then(|| old.alarm_coolant_limit_centidegrees());
+        let restores = |group: Group| group.copy(&old, &mut current.clone()).is_some();
+        if restores(Group::Alarms) {
+            snapshot.original_alarms = alarm_changes(current, &old);
+        }
+        if restores(Group::Display) {
+            snapshot.original_display = display_changes(current, &old);
+        }
         snapshot.original_fan = fan_changes(current, &old);
         snapshot.original_pump = pump_changes(current, &old);
         snapshot.original_lighting = Lighting::recovery(current, &old);
@@ -679,8 +716,7 @@ fn confirm_edit(
         return Err(changed());
     }
     let (latest, received) = refresh()?;
-    known.coolant = latest.coolant_centidegrees;
-    known.alarms = latest.alarm_word;
+    known.follow(&latest);
     if edit.apply(&known)? != *expected {
         return Err(changed());
     }
@@ -711,8 +747,7 @@ fn run(
                 return Err(changed());
             }
             let mut checked = review.clone();
-            checked.coolant = live.coolant_centidegrees;
-            checked.alarms = live.alarm_word;
+            checked.follow(live);
             edit.apply(&checked)?;
         }
         Ok(())
@@ -723,13 +758,14 @@ fn run(
     let (status, current) = if let Some((review, edit)) = &write {
         let group = match edit {
             Edit::Calibration(_) => Group::Calibration,
-            Edit::AlarmLimit(_) => Group::AlarmLimit,
+            Edit::Alarms(_) => Group::Alarms,
+            Edit::Display(_) => Group::Display,
             Edit::Fan(_) => Group::Fan,
             Edit::Pump(_) => Group::Pump,
             Edit::Lighting(_) => Group::Lighting,
         };
-        let unsure: fn() -> String = if group == Group::AlarmLimit {
-            uncertain_limit
+        let unsure: fn() -> String = if group == Group::Alarms {
+            uncertain_alarms
         } else {
             uncertain
         };
@@ -762,8 +798,6 @@ fn run(
             .map_err(|_| changed())?
         {
             expected.original = Some(before.coolant_correction_centidegrees());
-            let limit = before.alarm_coolant_limit_centidegrees();
-            expected.original_alarm_limit = before.restoring_alarm_limit(limit).ok().map(|_| limit);
         }
         let pair = keep(folder, &name, group, &pending, &before, &after).map_err(|e| {
             trf(
@@ -784,6 +818,7 @@ fn run(
                 Ok(())
             };
             let (live, actual, _) = read(&mut device, &found, &awake, before_write)?;
+            let raised = live.alarm_word.unwrap_or_default();
             let known = reviewed_snapshot(&live, &actual, &expected)?;
             let checked = confirm_edit(edit, known, &after, || {
                 let (latest, settings, received) = read(&mut device, &found, &awake, before_write)?;
@@ -795,15 +830,8 @@ fn run(
                     return Err(changed());
                 }
                 let state = Snapshot::new(live, &after);
-                if group == Group::AlarmLimit {
-                    let coolant = state.check_alarm_state(&after)?;
-                    if before_save {
-                        Snapshot::check_alarm_margin(
-                            coolant,
-                            before.alarm_coolant_limit_centidegrees(),
-                            after.alarm_coolant_limit_centidegrees(),
-                        )?;
-                    }
+                if group == Group::Alarms {
+                    state.check_written_alarms(&before, &after, raised, before_save)?;
                 } else {
                     state.check_coolant(&after)?;
                 }

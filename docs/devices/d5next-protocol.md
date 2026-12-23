@@ -10,6 +10,7 @@ Coldplate has no hardware test. A wrong write can stop coolant flow.
 | Kernel `aquacomputer_d5next` and [out-of-tree driver](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon) `9ae7fd5`, `re-docs/PROTOCOLS.md` | Coolant offset and range, fan power, curves, status length and supplies. Flow in `264d57c`. [PR 76](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/76) `8522b60` reports alarms. Its author tested only `0x324`. |
 | [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) `9e2d677` (`D5Next.cs`), [liquidctl](https://github.com/liquidctl/liquidctl) `292dc56` (`aquacomputer.py`) | Status length, voltages, flow |
 | [daisyloop](https://github.com/AAPPHH/daisyloop) `b7c4072849`, `snapshot/d5-control.md` | Writes confirmed the targets `0x46` (fan) and `0x9B` (pump). The pump ran at 4786–4821 rpm at 100%, 2570 rpm at 19.8% and near 1835 rpm at about 15%. 0% was not measured |
+| [Recording](https://github.com/sknowledge1/virtual_devices/pull/15) `83679d2`, `fixtures/d5next-1027` | An owner used every page of the Windows software. It read a real D5 NEXT on firmware 1027, but its writes went to a copy. It shows which bytes a setting changes, and nothing about how the pump reacts |
 | [aquapx](https://github.com/hirparak/aquapx) `5810f1e`, `re/PROTOCOL.md` and [driver](https://github.com/hirparak/aquapx/blob/5810f1e/internal/aqua/d5next.go) | Lighting and effects |
 
 Coldplate follows open-aqua’s code fix `94bb613` (issue #1).
@@ -51,21 +52,27 @@ Shared HID feature, 809 bytes.
 
 | Base | Fields |
 |---|---|
+| `0x06`, `0x07` | Display units. Temperature 0 °C, 1 °F. Flow 0 litres, 4 imperial gallons, 2 US gallons (recording) |
+| `0x09`, `0x0A` | Seconds per page 3..29, 30 changes pages by hand. Four bytes of pages: bits 0..14 device information, pump speed/flow, pump power, pump speed/coolant, fan power/speed, fan voltage/power, fan speed/coolant, pump/fan speed, pump/fan power, pump/fan output, coolant/flow, charts 1..4. Bit 30 fan summary, 31 pump summary (recording) |
+| `0x12`, `0x13`, `0x18` | Brightness 0 high, 1 medium, 2 low. Idle brightness, also 3 off. Flags 0 rotate, 1 touch, 3 auto invert off, 4 keys off (recording). Flag 2 invert **assumed** from the high flow NEXT, greyed out in the recording |
+| `0x19 + 4n` | Charts n=0..3. Source 0..15: coolant, flow, fan output, voltage, current, power, speed and controller, the same six for the pump, 12 V, 5 V. Then the interval in 0.1 s: 1 (named 0.5 s), 10, 50, 100, 300, 600, 3000, 6000 (recording) |
+| `0x29` | Pulses per litre of a flow sensor, zero for the virtual one (recording) |
 | `0x2D` | Coolant offset −1500..1500 (kernel `temp1_offset` ±15,000 m°C) |
 | `0x2F` fan, `0x38` pump | Setup, 9 bytes. Fan flags +0 byte, bit 0 hold minimum, 1 start boost. Driver notes mark pump flags unused. Driver hides both channels’ flag files ([OCTO bit discrepancy](octo-protocol.md#where-other-projects-disagree)). +1/+3/+5 minimum/maximum/fallback power, +7 graph maximum rpm. |
 | `0x41` fan, `0x96` pump | Controllers, 85 bytes each, below |
 | `0xED`, `0xEE` | Brightness byte, flags word (bit 1 of `0xEF` disables LEDs) |
 | `0xF0 + 70n` | OCTO records. Eight **assumed** from alarm boundary. aquapx wrote record 6 (`0x294`), effect +3, hue +46 (1536 steps/turn), saturation +48. |
-| `0x320` | `alarm.enable`, unconfirmed PR 76 bits 0/1 flow, 2 coolant, 3 fan speed, 14 flash LEDs, 15 buzzer |
-| `0x322/324/326` | Unknown word, signed `alarm.coolant-limit` (PR 76), unknown byte (closed PR 2 suggests profile ID) |
+| `0xEB` | Target flow of the pump, 0.1 l/h, 50..300 l/h (recording) |
+| `0x320` | `alarm.enable`, bits 0 flow, 1 pump at 100% on a flow alarm, 2 coolant, 3 fan speed, 14 red flashing, 15 buzzer (recording and PR 76) |
+| `0x322/324/326` | `alarm.flow-limit`, 0.1 l/h, 0..300 l/h (recording), signed `alarm.coolant-limit` (PR 76, recording), profile 1..4 (recording) |
 
 Controller offsets include the mode byte (+1 here equals OCTO +0).
 
 | Offset | Field |
 |---|---|
-| +0, +1 | Mode byte (0 preset, 1 target, 2 curve), preset power |
+| +0, +1 | Mode byte (0 preset, 1 target, 2 curve, 3 flow on the pump only), preset power. A pump on firmware 1019 in mode 3 without a flow reading stayed at its minimum power, not the fallback ([captures](https://gitlab.com/CalcProgrammer1/OpenRGB/-/issues/2111)) |
 | +3, +5 | Source, target temperature. Coolant 0, as driver `9ae7fd5` writes. **Assumed** software 1..8 per open-aqua without a flow slot. A missing source reading gives fallback power (driver docs, measured on OCTO only). The window's **Pump** and **Fan** pages name it. |
-| +7 | 12 bytes PID and timing, subdivision unknown |
+| +7 | PID factors, reset time and hysteresis, laid out as on the [OCTO](octo-protocol.md) (recording) |
 | +0x13, +0x15+2i, +0x35+2i | Startup temperature, point temperature and power (i=0..15) |
 
 ### Checksum
@@ -79,9 +86,10 @@ Only these fields and the checksum change.
 | Edit | Writable bytes and limits |
 |---|---|
 | Calibration | `0x2D..2E`, ±15 °C |
-| Alarm limit | `0x324..325`. Coldplate allows new limits of 5..50 °C. The [D5 NEXT manual](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/D5_NEXT_english.pdf) §21.1 rates coolant at 0..50 °C. Firmware limits are unknown. Previous and original values restore 5..100 °C from this serial's and firmware's undo files only. A stored limit outside 5..100 °C blocks changes. Always require a clear alarm word and coolant below the active limit. Before writing and before saving, require at least 2 °C below the proposed limit. Raising above 50 °C needs coolant at most 48 °C. `0x320` stays. |
+| Alarms | `0x320` bits 0..3, 14 and 15, `0x322..323` flow limit 0..300 l/h, `0x324..325` coolant limit. A flow or fan alarm needs a reading that would not raise it at once. A raised flow, coolant or fan alarm does not block its switch. For the coolant limit, Coldplate allows new limits of 5..50 °C. The [D5 NEXT manual](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/D5_NEXT_english.pdf) §21.1 rates coolant at 0..50 °C. Firmware limits are unknown. Previous and original values restore 5..100 °C from this serial's and firmware's undo files only. A stored limit outside 5..100 °C blocks changes. A new coolant limit needs a clear alarm word and coolant below the active limit. Before writing and before saving, require at least 2 °C below the proposed limit. Raising above 50 °C needs coolant at most 48 °C. |
+| Display | The display fields above. A field with an unknown value stays. Every page can be off, as in the recording. |
 | Fan | `0x30..35` limits and fallback, `0x41..43` mode and preset (powers 0..100%), `0x46..47` target, `0x54..95` startup and curve. Check active mode before and after, increasing active curve temperatures and QUADRO limits −50..150 °C. |
-| Pump | `0x39..3E` minimum, maximum and fallback, `0x96..98` mode and preset, `0xA9..EA` startup and curve, `0x9B..9C` target. Driver `9ae7fd5` writes all but target and startup, which follow the fan's layout. Same ranges and checks as Fan; no pump floor is known. The manual's §10.3 spans percent over about 2000 to 4800 rpm. Needs the window's pump confirmation. The review names the lowest output from preset, curve points, minimum, fallback and maximum. It never raises a preset to the minimum, but caps it at the maximum in case presets are clipped. Target and curve modes may stop the pump: no hold minimum is known. Source, flags `0x38` and chart maximum stay. |
+| Pump | `0xEB..EC` target flow, `0x39..3E` minimum, maximum and fallback, `0x96..98` mode and preset, `0xA9..EA` startup and curve, `0x9B..9C` target. Driver `9ae7fd5` writes all but target and startup, which follow the fan's layout. Same ranges and checks as Fan; no pump floor is known. The manual's §10.3 spans percent over about 2000 to 4800 rpm. Needs the window's pump confirmation. The review names the lowest output from preset, curve points, minimum, fallback and maximum. It never raises a preset to the minimum, but caps it at the maximum in case presets are clipped. Target, curve and flow modes may stop the pump: no hold minimum is known. Source, flags `0x38` and chart maximum stay. |
 | Lighting | `0xED` brightness 0..255, `0xEF` bit 1, `0x297` effects 1–5, 7–12, 14, 15, 19, `0x2C2..2C4` hue 0..1535 and saturation 0..255. Unknown hue or effect locks both colour and effect only. |
 
 Page restore takes only listed fields from Coldplate backups.

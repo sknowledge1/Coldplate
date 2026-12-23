@@ -44,7 +44,7 @@ fn d5next(changes: &[(&str, i32)]) -> D5Next {
         let settings = snapshot.pump(&changes).unwrap();
         snapshot = Snapshot::new(&status, &settings);
     }
-    D5Next(Some(snapshot))
+    D5Next(Some(Box::new(snapshot)))
 }
 
 fn set(fan: u8, key: &str, value: i32) -> Ask {
