@@ -99,6 +99,7 @@ fn run(
     };
     let mut socket = 0;
     let mut launched = false;
+    let mut watched = false;
     let mut helper: Option<Child> = None;
     let mut awaited: Option<Instant> = None;
     loop {
@@ -134,7 +135,7 @@ fn run(
                 socket += 1;
                 let served = Instant::now();
                 serve(stream, socket, queue, deliver, wish);
-                launched &= served.elapsed() < SETTLED;
+                launched &= watched || served.elapsed() < SETTLED;
                 deliver(Incoming::Disconnected);
             }
             Err(_) if serial.is_some() => {
@@ -156,6 +157,7 @@ fn run(
                 if let Some(safe_mode) = start {
                     let launch = launch_service(safe_mode);
                     launched = !matches!(launch, Launch::Stopping);
+                    watched = matches!(launch, Launch::Watched);
                     if launched {
                         awaited = Some(Instant::now() + START_PATIENCE);
                     } else {
@@ -282,13 +284,14 @@ fn serve(
 
 pub enum Launch {
     Helper(Child),
-    Done,
+    Direct,
+    Watched,
     Stopping,
 }
 
 pub fn launch_service(safe_mode: bool) -> Launch {
     match service_start::by_systemd(safe_mode) {
-        service_start::Start::Asked | service_start::Start::Running => return Launch::Done,
+        service_start::Start::Asked | service_start::Start::Running => return Launch::Watched,
         service_start::Start::Stopping => return Launch::Stopping,
         service_start::Start::Unavailable => {}
     }
@@ -316,11 +319,11 @@ pub fn launch_service(safe_mode: bool) -> Launch {
             thread::spawn(move || {
                 let _ = child.wait();
             });
-            Launch::Done
+            Launch::Direct
         }
         Err(error) => {
             eprintln!("coldplate: cannot start the Coldplate service: {error}");
-            Launch::Done
+            Launch::Direct
         }
     }
 }

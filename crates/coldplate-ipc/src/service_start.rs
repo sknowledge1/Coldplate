@@ -1,4 +1,4 @@
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -6,9 +6,9 @@ use std::process::{Command, Stdio};
 use crate::package;
 
 const UNIT: &str = "coldplated-app.service";
-const PACKAGED_UNIT: &str = "coldplated.service";
+const UNITS: [&str; 2] = ["coldplated-app*.service", "coldplated.service"];
 const PACKAGED: &str = include_str!("../../../packaging/systemd/coldplated.service");
-const PASSED_ON: [&str; 21] = [
+const PASSED_ON: [&str; 25] = [
     "COLDPLATE_FOLDER",
     "XDG_CONFIG_HOME",
     "XDG_DATA_HOME",
@@ -20,6 +20,10 @@ const PASSED_ON: [&str; 21] = [
     "XDG_SESSION_DESKTOP",
     "XDG_SESSION_TYPE",
     "DESKTOP_SESSION",
+    "KDE_SESSION_VERSION",
+    "SWAYSOCK",
+    "I3SOCK",
+    "HYPRLAND_INSTANCE_SIGNATURE",
     "DISPLAY",
     "WAYLAND_DISPLAY",
     "XAUTHORITY",
@@ -44,6 +48,7 @@ pub enum Start {
 enum Unit {
     Off,
     Stopping,
+    Starting,
     Running,
 }
 
@@ -62,26 +67,39 @@ pub fn by_systemd(safe_mode: bool) -> Start {
     match unit() {
         Some(Unit::Off) => {}
         Some(Unit::Stopping) => return Start::Stopping,
-        Some(Unit::Running) => return Start::Running,
+        Some(Unit::Starting) if safe_mode => {
+            quiet("systemctl", ["--user", "stop"].into_iter().chain(UNITS));
+        }
+        Some(Unit::Starting | Unit::Running) => return Start::Running,
         None => return Start::Unavailable,
     }
-    let asked = Command::new("systemd-run")
-        .args(arguments(&program, safe_mode, |name| {
-            std::env::var_os(name)
-        }))
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success());
-    if asked {
+    let run = |name: &str| {
+        quiet(
+            "systemd-run",
+            arguments(name, &program, safe_mode, |name| std::env::var_os(name)),
+        )
+    };
+    if run(UNIT) {
         return Start::Asked;
     }
     match unit() {
         Some(Unit::Stopping) => Start::Stopping,
-        Some(Unit::Running) => Start::Running,
+        Some(Unit::Starting | Unit::Running) => Start::Running,
+        Some(Unit::Off) if run(&format!("coldplated-app-{}.service", std::process::id())) => {
+            Start::Asked
+        }
         Some(Unit::Off) | None => Start::Unavailable,
     }
+}
+
+fn quiet(program: &str, words: impl IntoIterator<Item = impl AsRef<OsStr>>) -> bool {
+    Command::new(program)
+        .args(words)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
 }
 
 fn program() -> Option<Vec<OsString>> {
@@ -89,12 +107,16 @@ fn program() -> Option<Vec<OsString>> {
         Some(package::Kind::Flatpak) => None,
         Some(package::Kind::AppImage) => {
             let image = PathBuf::from(std::env::var_os("APPIMAGE")?);
-            image
-                .is_file()
+            (image.is_file() && mounted(Path::new(&std::env::var_os("APPDIR")?)))
                 .then(|| vec![image.into(), "coldplated".into()])
         }
         None => Some(vec![beside().into()]),
     }
+}
+
+fn mounted(folder: &Path) -> bool {
+    let device = |path: &Path| std::fs::metadata(path).map(|found| found.dev()).ok();
+    device(folder) != folder.parent().and_then(device)
 }
 
 fn login_session() -> bool {
@@ -109,7 +131,7 @@ fn login_session() -> bool {
 fn unit() -> Option<Unit> {
     let shown = Command::new("systemctl")
         .args(["--user", "show", "--property=ActiveState", "--value"])
-        .args([UNIT, PACKAGED_UNIT])
+        .args(UNITS)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
@@ -124,6 +146,7 @@ fn unit_in(states: &str) -> Unit {
         match state {
             "inactive" | "failed" => {}
             "deactivating" => found = Unit::Stopping,
+            "activating" => return Unit::Starting,
             _ => return Unit::Running,
         }
     }
@@ -131,6 +154,7 @@ fn unit_in(states: &str) -> Unit {
 }
 
 fn arguments(
+    unit: &str,
     program: &[OsString],
     safe_mode: bool,
     read: impl Fn(&str) -> Option<OsString>,
@@ -145,7 +169,7 @@ fn arguments(
     ]
     .map(OsString::from)
     .to_vec();
-    words.push(format!("--unit={UNIT}").into());
+    words.push(format!("--unit={unit}").into());
     words.extend(
         PACKAGED
             .lines()
@@ -153,6 +177,7 @@ fn arguments(
             .filter(|line| {
                 line.split_once('=').is_some_and(|(key, _)| {
                     !matches!(key, "Description" | "Documentation" | "ExecStart")
+                        && !(safe_mode && key == "Restart")
                 })
             })
             .map(|line| format!("--property={line}").into()),
@@ -179,10 +204,18 @@ mod tests {
 
     #[test]
     fn the_unit_restarts_failures_like_the_packaged_one() {
-        let words = arguments(&["/opt/coldplated".into()], true, |name| {
-            (name == "COLDPLATE_FOLDER").then(|| "/home/a b".into())
-        });
-        let words: Vec<_> = words.iter().map(|word| word.to_string_lossy()).collect();
+        let words = |safe_mode| -> Vec<String> {
+            arguments(UNIT, &["/opt/coldplated".into()], safe_mode, |name| {
+                (name == "COLDPLATE_FOLDER").then(|| "/home/a b".into())
+            })
+            .into_iter()
+            .map(|word| word.into_string().unwrap())
+            .collect()
+        };
+        let safe = words(true);
+        assert!(safe.ends_with(&["run".into(), "--safe-mode".into()]));
+        assert!(!safe.iter().any(|word| word.contains("Restart=")));
+        let words = words(false);
         for wanted in [
             "--unit=coldplated-app.service",
             "--property=Type=notify",
@@ -196,14 +229,14 @@ mod tests {
         }
         assert!(!words.iter().any(|word| word.contains("ExecStart")));
         let end = words.iter().position(|word| word == "--").unwrap();
-        assert_eq!(words[end + 1..], ["/opt/coldplated", "run", "--safe-mode"]);
+        assert_eq!(words[end + 1..], ["/opt/coldplated", "run"]);
     }
 
     #[test]
-    fn a_unit_waiting_for_its_restart_counts_as_running() {
+    fn a_unit_waiting_for_its_restart_is_told_from_a_running_one() {
         assert_eq!(unit_in("inactive\n\nfailed\n"), Unit::Off);
         assert_eq!(unit_in("deactivating\n\ninactive\n"), Unit::Stopping);
-        assert_eq!(unit_in("activating\n\ninactive\n"), Unit::Running);
+        assert_eq!(unit_in("activating\n\ninactive\n"), Unit::Starting);
         assert_eq!(unit_in("deactivating\n\nactive\n"), Unit::Running);
     }
 }

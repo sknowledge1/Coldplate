@@ -721,11 +721,18 @@ fn run_service() {
     use std::io::IsTerminal as _;
     use std::os::unix::process::CommandExt as _;
 
-    if !std::io::stdin().is_terminal()
-        && coldplate_ipc::service_start::by_systemd(false)
-            != coldplate_ipc::service_start::Start::Unavailable
-    {
-        return;
+    use coldplate_ipc::service_start::{Start, by_systemd};
+
+    if !std::io::stdin().is_terminal() {
+        let mut start = by_systemd(false);
+        let until = std::time::Instant::now() + FOLDER_PATIENCE;
+        while start == Start::Stopping && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            start = by_systemd(false);
+        }
+        if start != Start::Unavailable {
+            return;
+        }
     }
     let error = std::process::Command::new(coldplate_ipc::service_start::beside())
         .arg("run")
