@@ -77,7 +77,8 @@ fn page_kind(page: &str) -> crate::PageKind {
     }
 }
 
-fn other_note(device: &coldplate_ipc::SeenDevice, controllers: bool) -> String {
+fn other_note(device: &coldplate_ipc::SeenDevice, seen: &[coldplate_ipc::SeenDevice]) -> String {
+    let beside = |products: &[u16]| seen.iter().any(|other| products.contains(&other.product));
     match device.product {
         coldplate_proto::highflow_usb::USB_PRODUCT_ID => {
             if !coldplate_proto::highflow_usb::is_flow_meter(&device.name) {
@@ -95,19 +96,25 @@ fn other_note(device: &coldplate_ipc::SeenDevice, controllers: bool) -> String {
         coldplate_proto::ampinel::USB_PRODUCT_ID => {
             tr("Coldplate cannot read alarms or change protection settings.")
         }
-        coldplate_proto::aquaero::USB_PRODUCT_ID if controllers => {
+        coldplate_proto::aquaero::USB_PRODUCT_ID
+            if beside(&[
+                coldplate_proto::octo::USB_PRODUCT_ID,
+                coldplate_proto::quadro::USB_PRODUCT_ID,
+                coldplate_proto::d5next::USB_PRODUCT_ID,
+            ]) =>
+        {
             // i18n: on an aquaero's page; aquabus is the name of a connection between devices
             tr(
-                "An OCTO, QUADRO or D5 NEXT connected to an aquaero by aquabus is controlled by the aquaero. What is written to it over USB then has no effect on its outputs.",
+                "If aquabus connects your OCTO, QUADRO or D5 NEXT to this aquaero, the aquaero controls its outputs. Changes made over USB have no effect on them.",
             )
         }
         devices::AQUADUCT_II_III | devices::AQUADUCT_IV_V => tr(
             "These two generations share a USB ID. Check the label on the unit for the exact model.",
         ),
-        devices::AQUAERO_4 => {
+        devices::AQUAERO_4 if beside(&[coldplate_proto::quadro::USB_PRODUCT_ID]) => {
             // i18n: on an aquaero's page; aquabus is the name of a connection between devices
             tr(
-                "A QUADRO connected to an aquaero by aquabus stores what is written to it over USB, but does not act on it.",
+                "If aquabus connects your QUADRO to this aquaero, the aquaero controls its outputs. Changes made over USB have no effect on them.",
             )
         }
         devices::TUBEMETER => tr("Coldplate cannot yet read the coolant level."),
@@ -263,14 +270,6 @@ impl Controller {
         };
         let app = window.global::<crate::App>();
         app.set_device_name(self.device_name().into());
-        let controllers = self.seen.iter().any(|seen| {
-            seen.supported
-                || matches!(
-                    seen.product,
-                    coldplate_proto::quadro::USB_PRODUCT_ID
-                        | coldplate_proto::d5next::USB_PRODUCT_ID
-                )
-        });
         let previous = app.get_other_devices();
         let selected = previous.row_data(app.get_other_selected() as usize);
         let mut others: Vec<crate::OtherDevice> = self
@@ -419,7 +418,7 @@ impl Controller {
                     kernel_driver: seen.kernel_driver,
                     unreachable: seen.unreachable,
                     several: copies > 1,
-                    note: other_note(seen, controllers).into(),
+                    note: other_note(seen, &self.seen).into(),
                     prefix: prefix.into(),
                     reading: seen.reading_problem().into(),
                 }

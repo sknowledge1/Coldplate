@@ -351,13 +351,13 @@ export struct FanReadings {
     name: string,
     link: string,
     speed: string,
-    speed-level: float,
     controller: string,
     output: string,
-    output-level: float,
     voltage: string,
     current: string,
     power: string,
+    output-fraction: float,
+    speed-fraction: float,
 }
 
 export enum DeviceView { details, sensors, pump, fans, controllers, names, rgbpx, rgb, display, alarms, standby, aquabus, usb-current, missing }

@@ -146,25 +146,3 @@ export component DeviceStatus inherits HorizontalLayout {
         }
     }
 }
-
-export component RecoveryRow inherits HorizontalLayout {
-    in property <bool> previous;
-    in property <bool> can-read;
-    in property <bool> reading;
-    in property <int> session;
-    callback restore();
-    callback read-again();
-    spacing: 10px;
-    @children
-    if root.previous: Button {
-        text: @tr("Restore Previous");
-        action-key: "\{root.session}";
-        clicked => { root.restore(); }
-    }
-    if root.can-read: Button {
-        text: @tr("Read Again");
-        enabled: !root.reading;
-        action-key: "\{root.session}";
-        clicked => { root.read-again(); }
-    }
-}

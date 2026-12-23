@@ -263,13 +263,18 @@ impl Controller {
                                 live[number - 1] = reading.is_some();
                             }
                             row.speed = value;
-                            row.speed_level = reading.unwrap_or_default() as f32;
                             row.speed_scale = self.speed_display(&info.id, info.scale as i32);
+                            row.speed_fraction = self
+                                .reading_raw(&info.id)
+                                .filter(|_| row.speed_scale.top > 0)
+                                .map_or(-1.0, |rpm| (rpm / f64::from(row.speed_scale.top)) as f32);
                         }
                         "controller" => row.controller = value,
                         "output" => {
                             row.output = value;
-                            row.output_level = reading.map_or(-1.0, |v| v as f32 / 100.0);
+                            row.output_fraction = self
+                                .reading_raw(&info.id)
+                                .map_or(-1.0, |percent| (percent / 100.0) as f32);
                         }
                         "voltage" => row.voltage = value,
                         "current" => row.current = value,
@@ -324,7 +329,7 @@ impl Controller {
                 .map(|(i, &present)| {
                     let text = match fans.get(&(i + 1)).filter(|_| present) {
                         Some(fan) => trf(
-                            "Live readings · {0} · {1} · {2} · {3} · {4}",
+                            "Now {0}, {1}, {2}, {3}, {4}",
                             &[
                                 &fan.speed,
                                 &fan.output,

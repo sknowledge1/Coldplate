@@ -1,7 +1,7 @@
-use coldplate_ipc::aquaero::{Control, ControllerChange, Snapshot, control_id, source_name};
+use coldplate_ipc::aquaero::{Control, ControllerChange, Snapshot, control_id};
 use coldplate_ipc::i18n::{tr, trf};
 
-use super::{control_info, degrees, mode_name, percent, row, shared_fans};
+use super::{control_info, degrees, percent, row, shared_fans, source_label};
 use crate::AquaeroRow;
 
 fn joined(parts: impl IntoIterator<Item = String>) -> String {
@@ -9,7 +9,7 @@ fn joined(parts: impl IntoIterator<Item = String>) -> String {
         .into_iter()
         .filter(|part| part != "—")
         .collect::<Vec<_>>()
-        .join(" · ")
+        .join(", ")
 }
 
 pub(super) fn label(control: Control, fahrenheit: bool) -> String {
@@ -21,16 +21,9 @@ pub(super) fn name(control: Control) -> String {
     control_info(control, false).0
 }
 
-pub(super) fn destinations(
-    snapshot: &Snapshot,
-    output: u8,
-    fahrenheit: bool,
-) -> Vec<(u16, String)> {
-    snapshot
-        .controller_destinations(output)
-        .into_iter()
-        .map(|(id, control)| (id, label(control, fahrenheit)))
-        .collect()
+pub(super) fn choice(control: Control, fahrenheit: bool) -> (String, String) {
+    let (name, source, setting) = control_info(control, fahrenheit);
+    (name, joined([source, setting]))
 }
 
 pub(super) fn undo(snapshot: &Snapshot) -> Option<ControllerChange> {
@@ -51,7 +44,7 @@ pub(super) fn change(snapshot: &Snapshot, output: u8, to: u16) -> Option<Control
 }
 
 pub(super) struct Review {
-    pub(super) title: String,
+    pub(super) change: [String; 3],
     pub(super) groups: Vec<AquaeroRow>,
     pub(super) details: Vec<String>,
     pub(super) note: String,
@@ -63,7 +56,7 @@ pub(super) fn review(
     fahrenheit: bool,
 ) -> Option<Review> {
     let index = usize::from(change.output).checked_sub(1)?;
-    let fan = snapshot.outputs.get(index)?;
+    snapshot.outputs.get(index)?;
     let (from, to) = (
         snapshot.control_for(change.from)?,
         snapshot.control_for(change.to)?,
@@ -96,8 +89,8 @@ pub(super) fn review(
             .source_reading(source)
             .map_or_else(|| tr("No reading"), |v| degrees(source, v, fahrenheit));
         details.push(trf(
-            "{0} at last read · {1}",
-            &[&source_name(source), &reading],
+            "{0} at last read: {1}",
+            &[&source_label(source), &reading],
         ));
         note = snapshot
             .source_note(source, |v| degrees(source, v, fahrenheit))
@@ -120,7 +113,7 @@ pub(super) fn review(
             })
             .collect();
         // i18n: {0} lists the curve's 16 points, each a temperature → output such as 20 °C → 30 %
-        details.push(trf("Points · {0}", &[&points.join(", ")]));
+        details.push(trf("Points: {0}", &[&points.join(", ")]));
     }
     let warning = match snapshot.destination_source(change.from) {
         Err(_) => trf(
@@ -129,7 +122,7 @@ pub(super) fn review(
         ),
         Ok(Some(source)) if snapshot.check_input(source).is_err() => trf(
             "Undo needs a fresh reading from {0}.",
-            &[&source_name(source)],
+            &[&source_label(source)],
         ),
         _ => String::new(),
     };
@@ -141,11 +134,7 @@ pub(super) fn review(
         };
     }
     Some(Review {
-        // i18n: {0} is the fan's number, {1} its mode, {2} and {3} the old and new controllers
-        title: trf(
-            "Fan {0} · {1}    {2} → {3}",
-            &[&change.output, &mode_name(fan.mode), &name(from), &name(to)],
-        ),
+        change: [trf("Fan {0}", &[&change.output]), name(from), name(to)],
         groups: vec![group(from, change.from, true), group(to, change.to, false)],
         details,
         note,

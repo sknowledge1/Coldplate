@@ -102,13 +102,13 @@ component FanStatus inherits Panel {
                 bar-width: Math.clamp(root.width - 480px - 138px, 80px, 150px);
                 channel: {
                     output: root.live.output,
-                    fraction: root.live.output-level,
+                    fraction: root.live.output-fraction,
                     speed: root.live.speed,
                     power: root.live.power,
                     voltage: root.live.voltage,
                     current: root.live.current,
                 };
-                speed-fraction: root.live.speed-level / Math.max(1, root.live.speed-scale.top);
+                speed-fraction: root.live.speed-fraction;
                 speed-top: root.live.speed-scale.top;
             }
             FanHistory {

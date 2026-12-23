@@ -2,7 +2,6 @@ import { PendingBar, Review } from "workflow-actions.slint";
 import { Theme } from "theme.slint";
 import { Panel, Button, PageScroll, SelectableText, Units } from "widgets.slint";
 import { DeviceView } from "state.slint";
-import { Reading } from "device-readings.slint";
 import { FarbwerkUsbSensors, InputModeNote, RgbOutputs } from "farbwerk-usb.slint";
 import { FarbwerkBackups, FarbwerkSettings } from "farbwerk.slint";
 import { CoolantCalibration, PumpBackups, PumpReadingsPage, PumpSettingsPage } from "d5next.slint";
@@ -12,11 +11,11 @@ import { FlowMeterReadingsPage } from "highflow-usb.slint";
 import { AmpinelReadingsPage } from "ampinel.slint";
 import { PoweradjustReadingsPage } from "poweradjust3.slint";
 import { LeakReadingsPage } from "leakshield.slint";
-import { StoredControllers, OutputMode } from "aquaero.slint";
+import { AquaeroDraft, AquaeroPages } from "aquaero.slint";
 import { AquaeroFollow } from "aquaero-follow.slint";
 import { QuadroSetup } from "quadro-fans.slint";
 import { HighFlowSetup, MeterBackups } from "highflow.slint";
-import { App, OtherDevice, FanReadings } from "state.slint";
+import { App, OtherDevice } from "state.slint";
 
 component Label inherits SelectableText {
     font-size: 12px;
@@ -67,53 +66,6 @@ component FactPair inherits HorizontalLayout {
     }
 }
 
-component FanRow inherits HorizontalLayout {
-    in property <FanReadings> readings;
-    in property <bool> heading;
-    min-height: 22px;
-    VerticalLayout {
-        width: 16%;
-        alignment: center;
-        Label {
-            text: root.readings.name;
-            font-weight: 600;
-        }
-        if root.readings.link != "": Label {
-            text: root.readings.link;
-            color: Theme.text-dim;
-        }
-    }
-    for value in [root.readings.speed, root.readings.output, root.readings.voltage, root.readings.current, root.readings.power]: Label {
-        width: 16.8%;
-        text: value;
-        color: root.heading ? Theme.text-dim : Theme.text;
-        horizontal-alignment: right;
-    }
-}
-
-component OutputRow inherits HorizontalLayout {
-    in property <bool> heading;
-    in property <string> name;
-    in property <[string]> values;
-    min-height: 24px;
-    property <bool> limits: root.values.length == 6;
-    Label {
-        width: root.limits ? 9% : 25%;
-        text: root.name;
-        font-weight: root.heading ? 400 : 600;
-        color: root.heading ? Theme.text-dim : Theme.text;
-    }
-    for value[i] in root.values: HorizontalLayout {
-        width: !root.limits ? 25% : i == 0 ? 17% : i == 1 || i == 2 ? 19% : i == 3 ? 11% : i == 4 ? 16% : 9%;
-        padding-left: 6px;
-        Label {
-            text: value;
-            horizontal-alignment: right;
-            color: root.heading ? Theme.text-dim : Theme.text;
-        }
-    }
-}
-
 export component MissingPage inherits Rectangle {
     clip: true;
 
@@ -156,11 +108,9 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> xt-views: root.device.xt && App.service-connected && (App.other-view == DeviceView.pump || App.other-view == DeviceView.fans || App.other-view == DeviceView.alarms);
     property <bool> shield: root.device.leakshield && App.other-view == DeviceView.sensors && App.service-connected && App.leak-readings.ready;
     property <bool> controllers: root.device.aquaero && App.other-view == DeviceView.controllers;
-    property <bool> live-only: root.device.aquaero-monitor && !root.device.aquaero-read-only;
-    property <bool> settings: root.device.aquaero && !root.live-only && App.service-connected && root.device.reading == "";
-    property <bool> old-service: !App.can-read-aquaero || (root.controllers && App.aquaero-setup.read-at != "" && App.aquaero-setup.curves.length == 0);
-    property <bool> aux: root.device.aquaero && App.aquaero-aux.length == 6;
-    property <bool> showing: App.service-connected && root.readable && root.device.reading == "" && (root.controllers || (App.other-view == DeviceView.fans ? App.other-fans.length > 0 || root.aux : App.other-readings.length > 0));
+    property <bool> aquaero-pages: root.device.aquaero && App.service-connected && root.readable && root.device.reading == ""
+        && (root.controllers || App.other-view == DeviceView.fans);
+    property <bool> showing: App.service-connected && root.readable && root.device.reading == "" && (root.aquaero-pages || (App.other-view == DeviceView.fans ? App.other-fans.length > 0 : App.other-readings.length > 0));
     property <string> silence: !App.service-connected ? @tr("Waiting for the Coldplate service.")
         : root.device.reading != "" ? root.device.reading
         : root.device.hwmon && !App.monitor-boards ? @tr("To see these readings, turn on “Mainboard and other sensor chips” on the Service page.")
@@ -187,7 +137,8 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> d5-limit: root.d5-resting && App.other-view == DeviceView.alarms && App.d5-setup.limit-draft != App.d5-setup.limit;
     property <bool> xt-fan: root.device.xt && App.other-view == DeviceView.fans && App.xt-setup.manual && !App.xt-setup.review && !App.xt-setup.saving && App.xt-setup.draft != App.xt-setup.power;
     property <bool> narrow: root.width < 900px + 2 * Theme.page-margin;
-    property <bool> unsaved: App.service-connected && !Review.open && (root.pending != "" || root.d5-pump || root.d5-fan || root.d5-light || root.d5-offset || root.d5-limit || root.xt-fan);
+    property <bool> aquaero-draft: root.aquaero-pages && AquaeroDraft.changed && App.aquaero-setup.review-title == "";
+    property <bool> unsaved: App.service-connected && !Review.open && (root.aquaero-draft || root.pending != "" || root.d5-pump || root.d5-fan || root.d5-light || root.d5-offset || root.d5-limit || root.xt-fan);
     clip: true;
     init => {
         App.other-device-shown();
@@ -201,119 +152,9 @@ export component OtherDevicePage inherits Rectangle {
             Label { text: root.silence; }
         }
 
-        if App.other-view == DeviceView.fans && !root.device.quadro && !root.pump-settings && !root.xt-views && root.showing && App.other-fans.length > 0: Panel {
-            title: @tr("Live Readings");
-            VerticalLayout {
-                spacing: 4px;
-                FanRow {
-                    heading: true;
-                    readings: {
-                        number: 0,
-                        speed-scale: { key: "", automatic: false, peak: 0, top: 0 },
-                        name: "",
-                        link: "",
-                        speed: @tr("Speed"),
-                        output: @tr("Output"),
-                        voltage: @tr("Voltage"),
-                        current: @tr("Current"),
-                        power: @tr("reading" => "Power"),
-                    };
-                }
-                for fan in App.other-fans: FanRow {
-                    readings: fan;
-                }
-            }
-        }
-
-        if App.other-view == DeviceView.fans && root.showing && root.aux: outputs := Panel {
-            title: @tr("Raw Output Readings");
-            property <int> columns: root.width < 820px ? 3 : 6;
-            for row in 6 / outputs.columns: HorizontalLayout {
-                spacing: 12px;
-                for column in outputs.columns: Reading {
-                    property <int> index: row * outputs.columns + column;
-                    label: App.aquaero-aux[self.index].name;
-                    value: App.aquaero-aux[self.index].missing ? @tr("No reading") : App.aquaero-aux[self.index].value;
-                }
-            }
-            Label {
-                color: Theme.text-dim;
-                text: @tr("These values come directly from the USB report. Channel order, units and relay states are unconfirmed.");
-            }
-        }
-
-        if root.live-only && (App.other-view == DeviceView.fans || root.controllers) && App.service-connected: Panel {
-            title: @tr("Monitoring Only");
-            Label {
-                text: App.can-follow-aquaero ? @tr("Coldplate shows live readings for this aquaero. Settings are available only for the aquaero chosen under System.")
-                    : @tr("Coldplate shows live readings for this aquaero. Settings are available only for the aquaero with the lowest USB serial number among those with a status interface.");
-            }
-        }
-
-        if root.settings && (App.other-view == DeviceView.fans || root.controllers): Panel {
-            title: root.controllers ? @tr("Controller Settings") : @tr("Local Output Settings");
-            HorizontalLayout {
-                spacing: 8px;
-                Label {
-                    horizontal-stretch: 1;
-                    text: root.old-service ? @tr("Update the Coldplate service to read the aquaero settings.")
-                        : App.aquaero-setup.writing ? @tr("Changing the aquaero settings and checking the result…")
-                        : App.aquaero-setup.reading ? @tr("Reading the aquaero settings…")
-                        : App.aquaero-setup.problem != "" ? App.aquaero-setup.problem
-                        : App.aquaero-setup.read-at == "" ? @tr("Coldplate has no current status report from this aquaero.")
-                        : @tr("Read at {}. Read again after changing settings or switching profiles.", App.aquaero-setup.read-at);
-                }
-                if !root.old-service && root.device.hardware != "": Button {
-                    text: @tr("Read Again");
-                    enabled: !App.aquaero-setup.reading && !App.aquaero-setup.writing;
-                    clicked => { App.read-aquaero(); }
-                }
-            }
-            if root.device.aquaero-read-only: Label {
-                text: App.can-follow-aquaero ? @tr("Read only. You can change settings on the aquaero chosen under System.")
-                    : @tr("Read only. You can change settings on the aquaero with the lowest USB serial number among those with a status interface.");
-            }
-            if App.aquaero-setup.firmware-note != "": Label { text: App.aquaero-setup.firmware-note; }
-            if App.aquaero-setup.change-result != "": Label {
-                text: App.aquaero-setup.change-result;
-            }
-            if root.controllers: StoredControllers { device: root.device; }
-            if !root.controllers && App.aquaero-setup.outputs.length > 0: VerticalLayout {
-                spacing: 4px;
-                OutputRow {
-                    heading: true;
-                    name: @tr("Output");
-                    values: [@tr("Mode"), @tr("Power Limits"), @tr("Speed Limits"), @tr("Hold Minimum"), @tr("Start Boost"), @tr("Fuse")];
-                }
-                for output in App.aquaero-setup.outputs: OutputRow {
-                    name: output.name;
-                    values: output.values;
-                }
-                if !root.device.aquaero-read-only: OutputMode {
-                    device: root.device;
-                    narrow: root.width < 720px + 2 * Theme.page-margin;
-                }
-            }
-        }
-
-        if root.settings && App.other-view == DeviceView.fans && App.aquaero-setup.controllers.length > 0: Panel {
-            title: @tr("Controllers");
-            VerticalLayout {
-                spacing: 4px;
-                OutputRow {
-                    heading: true;
-                    name: @tr("Local Outputs");
-                    values: [@tr("Controller"), @tr("Temperature Source"), @tr("Setting")];
-                }
-                for group in App.aquaero-setup.controllers: OutputRow {
-                    name: group.name;
-                    values: group.values;
-                }
-            }
-            Label {
-                color: Theme.text-dim;
-                text: @tr("Outputs in the same row share a controller. Each output has its own limits, so its live value can differ from the controller setting.");
-            }
+        if root.aquaero-pages: AquaeroPages {
+            device: root.device;
+            controllers: root.controllers;
         }
 
         if root.pump: PumpReadingsPage { serial: root.device.serial; narrow: root.narrow; }
@@ -374,7 +215,7 @@ export component OtherDevicePage inherits Rectangle {
 
             if root.device.aquaero: Label {
                 color: Theme.text-dim;
-                text: @tr("The aquaero can show a fallback temperature when a software sensor stops updating. It calculates virtual sensors from other readings. An aquabus slot does not identify the connected device.");
+                text: @tr("A software sensor can show its fallback when updates stop.");
             }
             if root.device.ampinel: Label {
                 text: @tr("Channel positions on the connector are unknown.");
@@ -520,7 +361,7 @@ export component OtherDevicePage inherits Rectangle {
 
     if root.unsaved: PendingBar {
         y: parent.height - self.height;
-        problem: root.device.quadro ? (App.quadro-feed.dirty && App.quadro-feed.source > 0 && App.quadro-feed.paused ? @tr("Sending is paused.") : App.setup-error) : root.device.farbwerk ? App.farbwerk.problem
+        problem: root.aquaero-draft ? "" : root.device.quadro ? (App.quadro-feed.dirty && App.quadro-feed.source > 0 && App.quadro-feed.paused ? @tr("Sending is paused.") : App.setup-error) : root.device.farbwerk ? App.farbwerk.problem
             : root.device.highflow ? App.flow-setup.problem : root.d5-limit ? App.d5-setup.limit-warning : root.device.d5next ? App.d5-setup.warning : "";
         action-key: root.device.quadro ? "\{App.setup-session}:\{App.feed-session}" : root.device.farbwerk ? "\{App.farbwerk.session}"
             : root.device.highflow ? "\{App.flow-setup.session}" : "\{App.d5-setup.session}";

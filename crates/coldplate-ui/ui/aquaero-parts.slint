@@ -1,0 +1,227 @@
+import { App, AquaeroController, AquaeroCurve, ChartData } from "state.slint";
+import { AreaChart, KeyFocus, SelectableText } from "widgets.slint";
+import { Theme } from "theme.slint";
+
+export component Label inherits SelectableText {
+    font-size: 12px;
+    vertical-alignment: center;
+    wrap: word-wrap;
+}
+
+export component Warning inherits Label {
+    color: Theme.warning;
+}
+
+export component Line inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <length> label-width: 190px;
+    min-height: 26px;
+    spacing: 8px;
+    Label {
+        width: root.label-width;
+        text: root.label;
+    }
+    if root.value != "": Label {
+        horizontal-stretch: 1;
+        text: root.value;
+    }
+    @children
+}
+
+export component Cells inherits HorizontalLayout {
+    in property <bool> heading;
+    in property <bool> selected;
+    in property <string> name;
+    in property <[string]> values;
+    in property <[float]> shares;
+    min-height: 26px;
+    Label {
+        horizontal-stretch: root.shares[0];
+        min-width: 0px;
+        preferred-width: 0px;
+        text: root.name;
+        font-weight: root.selected ? 600 : 400;
+        color: root.heading ? Theme.text-dim : Theme.text;
+    }
+    for value[i] in root.values: HorizontalLayout {
+        horizontal-stretch: root.shares[i + 1];
+        min-width: 0px;
+        preferred-width: 0px;
+        padding-left: 6px;
+        Label {
+            text: value;
+            font-weight: root.selected ? 600 : 400;
+            horizontal-alignment: right;
+            color: root.heading ? Theme.text-dim : Theme.text;
+        }
+    }
+}
+
+export component ControllerRow inherits Rectangle {
+    in property <AquaeroController> controller;
+    in property <[float]> shares;
+    in property <bool> selected;
+    callback choose();
+    height: Math.max(26px, cells.preferred-height);
+    accessible-role: radio-button;
+    accessible-label: root.controller.name;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.choose(); }
+    Rectangle {
+        x: -8px;
+        width: parent.width + 16px;
+        border-radius: 3px;
+        background: root.selected ? Theme.tile : touch.has-hover ? Theme.row-hover : transparent;
+    }
+    cells := Cells {
+        name: root.controller.name;
+        values: root.controller.values;
+        shares: root.shares;
+        selected: root.selected;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.choose(); }
+    }
+    KeyFocus {
+        activate => { root.choose(); }
+    }
+}
+
+export component CurveCard inherits Rectangle {
+    in property <string> name;
+    in property <AquaeroCurve> curve;
+    in property <bool> selected;
+    callback choose();
+    horizontal-stretch: 1;
+    min-width: 0px;
+    preferred-width: 0px;
+    border-radius: 5px;
+    border-width: root.selected ? 2px : 1px;
+    border-color: root.selected ? Theme.selection-line : Theme.field-border;
+    background: touch.has-hover ? Theme.tile-hover : Theme.tile;
+    accessible-role: radio-button;
+    accessible-label: root.name;
+    accessible-description: root.curve.source;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.choose(); }
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 4px;
+        Text {
+            text: root.name;
+            font-size: 14px;
+            font-weight: 600;
+            color: root.selected ? Theme.accent-line : Theme.text;
+        }
+        Text {
+            text: root.curve.source;
+            wrap: word-wrap;
+            font-size: 12px;
+            color: Theme.text;
+        }
+    }
+    touch := TouchArea {
+        clicked => { root.choose(); }
+    }
+    KeyFocus {
+        activate => { root.choose(); }
+    }
+}
+
+export component CurveChart inherits Rectangle {
+    in property <AquaeroCurve> curve;
+    in property <int> selected-point;
+    in property <bool> editable;
+    in property <bool> reviewing;
+    callback choose(point: int);
+    height: 222px;
+    plot := Rectangle {
+        x: 50px;
+        y: 10px;
+        width: parent.width - 100px;
+        height: parent.height - 40px;
+        background: Theme.field;
+        for power in [0, 25, 50, 75, 100]: Rectangle {
+            height: 1px;
+            y: (1 - power / 100) * parent.height;
+            background: Theme.grid;
+            Text {
+                x: -50px;
+                y: -10px;
+                height: 20px;
+                width: 42px;
+                color: Theme.text-dim;
+                text: "\{power} %";
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+        }
+        AreaChart {
+            property <ChartData> data: App.setup-chart(root.curve.points, plot.width / 1px, plot.height / 1px);
+            label: @tr("Stored controller output by source temperature");
+            area: self.data.area;
+            line: self.data.line;
+            made-width: self.data.width;
+            made-height: self.data.height;
+        }
+        for point[i] in root.curve.points: Rectangle {
+            x: point.x * parent.width - self.width / 2;
+            y: point.y * parent.height - self.height / 2;
+            width: 20px;
+            height: 20px;
+            Rectangle {
+                property <bool> active: root.selected-point == i + 1;
+                width: self.active || touch.has-hover ? 14px : 8px;
+                height: self.width;
+                border-radius: self.width / 2;
+                border-width: self.active ? 3px : 0px;
+                border-color: Theme.text;
+                background: self.active ? Theme.field : Theme.accent-line;
+            }
+            touch := TouchArea {
+                property <length> left: i == 0 || Math.abs(point.y - root.curve.points[i - 1].y) * plot.height >= 10px
+                    ? 10px : Math.min(10px, (point.x - root.curve.points[i - 1].x) * plot.width / 2);
+                property <length> right: i == 15 || Math.abs(root.curve.points[i + 1].y - point.y) * plot.height >= 10px
+                    ? 10px : Math.min(10px, (root.curve.points[i + 1].x - point.x) * plot.width / 2);
+                x: 10px - self.left;
+                width: self.left + self.right;
+                enabled: !root.reviewing && root.editable;
+                mouse-cursor: self.enabled ? pointer : default;
+                clicked => { root.choose(i + 1); }
+            }
+        }
+        if root.reviewing: Rectangle {
+            x: (App.aquaero-setup.review-temperature ? App.aquaero-setup.review-position
+                : root.curve.points[root.selected-point - 1].x) * parent.width - self.width / 2;
+            y: (1 - App.aquaero-setup.review-power) * parent.height - self.height / 2;
+            width: 8px;
+            height: 8px;
+            background: Theme.warning;
+            border-width: 1px;
+            border-color: Theme.text;
+            accessible-role: image;
+            accessible-label: App.aquaero-setup.review-temperature ? @tr("Proposed temperature") : @tr("Proposed output");
+        }
+        Text {
+            x: parent.width - self.width / 2;
+            y: parent.height + 8px;
+            text: root.curve.axis-end;
+            color: Theme.text-dim;
+        }
+        for index in [0, 5, 10, 15]: Text {
+            property <length> at: root.curve.points[index].x * parent.width;
+            visible: index == 0 || (self.at > 90px && parent.width - self.at > 90px
+                && (index == 15 || ((root.curve.points[15].x - root.curve.points[index].x) * parent.width > 90px
+                    && (root.curve.points[10].x - root.curve.points[5].x) * parent.width > 90px)));
+            x: self.at - self.width / 2;
+            y: parent.height + 8px;
+            text: root.curve.rows[index].values[0];
+            color: Theme.text-dim;
+        }
+    }
+}

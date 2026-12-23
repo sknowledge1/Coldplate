@@ -85,17 +85,17 @@ pub(super) fn review_slots(
         }
         let slot = (OUTPUT_COUNT + index + 1) as i32;
         slots.push(slot);
-        let Some(fan) = fans.map(|fans| fans[index]) else {
-            continue;
-        };
-        let power = trf(
-            "{0} to {1}",
-            &[&percent(fan.min_power), &percent(fan.max_power)],
-        );
-        // i18n: {0} is an aquabus fan slot from 5 to 12, {1} its raw mode byte such as 0x02
-        let text = trf(
-            "Aquabus slot {0} · Mode byte {1}    Power limits · {2}",
-            &[&slot, &format!("{:#04x}", fan.mode), &power],
+        let text = fans.map(|fans| fans[index]).map_or_else(
+            // i18n: {0} is an aquabus fan slot from 5 to 12
+            || trf("Aquabus slot {0}", &[&slot]),
+            |fan| {
+                let (low, high) = (percent(fan.min_power), percent(fan.max_power));
+                // i18n: {0} is an aquabus fan slot from 5 to 12
+                trf(
+                    "Aquabus slot {0}, power limits {1} to {2}",
+                    &[&slot, &low, &high],
+                )
+            },
         );
         details.push(text.into());
     }
