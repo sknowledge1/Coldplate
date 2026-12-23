@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::os::unix::process::CommandExt as _;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -6,6 +7,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use coldplate_ipc::Finish;
+use coldplate_ipc::folders::NAMED;
 use zbus::blocking::Connection;
 use zbus::blocking::connection::Builder;
 use zbus::fdo::RequestNameFlags;
@@ -239,6 +241,31 @@ fn window_program() -> PathBuf {
         .unwrap_or_else(|| "coldplate".into())
 }
 
+fn window_command(token: Option<&str>) -> Command {
+    let own = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
+    if own("WAYLAND_DISPLAY").or_else(|| own("DISPLAY")).is_some() {
+        let mut command = Command::new(window_program());
+        command.env_remove("DESKTOP_STARTUP_ID");
+        match token {
+            Some(token) => command.env("XDG_ACTIVATION_TOKEN", token),
+            None => command.env_remove("XDG_ACTIVATION_TOKEN"),
+        };
+        return command;
+    }
+    let mut command = Command::new("systemd-run");
+    command.args(["--user", "--collect", "--quiet"]);
+    if let Some(token) = token {
+        command.arg(format!("--setenv=XDG_ACTIVATION_TOKEN={token}"));
+    }
+    if let Some(folder) = own(NAMED) {
+        let mut word = OsString::from(format!("--setenv={NAMED}="));
+        word.push(folder);
+        command.arg(word);
+    }
+    command.arg("--").arg(window_program());
+    command
+}
+
 pub fn open_window(token: Option<&str>) {
     let mut command = if std::env::var_os("FLATPAK_ID").is_some() {
         let mut command = Command::new("flatpak-spawn");
@@ -251,13 +278,8 @@ pub fn open_window(token: Option<&str>) {
         command.arg("/app/bin/coldplate");
         command
     } else {
-        let mut command = Command::new(window_program());
-        crate::notify::not_inherited(&mut command)
-            .env_remove("XDG_ACTIVATION_TOKEN")
-            .env_remove("DESKTOP_STARTUP_ID");
-        if let Some(token) = token {
-            command.env("XDG_ACTIVATION_TOKEN", token);
-        }
+        let mut command = window_command(token);
+        crate::notify::not_inherited(&mut command);
         command
     };
     command

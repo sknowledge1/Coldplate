@@ -24,6 +24,7 @@ use coldplate_ipc::folders::{self, Folders, Held, Machine, Place};
 use coldplate_ipc::taking;
 use coldplate_ipc::{Finish, i18n, package};
 
+mod supervise;
 mod telemetry;
 
 #[derive(Parser)]
@@ -79,8 +80,12 @@ fn main() -> ExitCode {
             safe_mode,
             octo,
         } => {
-            package::leave_mount();
-            run(config, socket, safe_mode, octo)
+            if supervise::wanted(safe_mode) {
+                supervise::run().map_err(Into::into)
+            } else {
+                package::leave_mount();
+                run(config, socket, safe_mode, octo)
+            }
         }
         Command::Sensors => sensors(),
     };
