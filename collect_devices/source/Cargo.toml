@@ -1,6 +1,6 @@
 [package]
 name = "coldplate-collect"
-description = "Copies and reports of Aqua Computer devices for Coldplate"
+description = "Virtual copies of your devices for Coldplate"
 version = "0.6.0"
 edition = "2024"
 rust-version = "1.95"

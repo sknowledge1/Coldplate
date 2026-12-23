@@ -8247,6 +8247,10 @@ msgstr ""
 msgid "Make the highest curve temperature at least 1 K above the lowest."
 msgstr ""
 
+#: crates/coldplate-ui/ui/device-page.slint
+msgid "Makes a virtual copy of your devices for tests. Asks before it changes or sends anything."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Makes an input value from 0 to 2 in the automation, starting at 1, and links the output scale to it. It can then be set from overview pages and the tray."
 msgstr ""
@@ -9886,10 +9890,6 @@ msgstr ""
 #. {0} is a web address, {1} a number of minutes. The code follows below
 #: collect_devices/source/send.rs
 msgid "Open {0} and enter this code within {1} minutes:"
-msgstr ""
-
-#: crates/coldplate-ui/ui/device-page.slint
-msgid "Opens a read-only report. Nothing is sent. Check it before you post it publicly."
 msgstr ""
 
 #: crates/coldplate-ui/ui/device-page.slint
@@ -21160,9 +21160,9 @@ msgstr[1] ""
 msgid "{0}. Coldplate does not control the OCTO's fans or pump: check that they run."
 msgstr ""
 
-#. {0} is the reason, {1} is the link to the device report instructions
+#. {0} is the reason, {1} is the link to the page about the device collector
 #: crates/coldplatectl/src/aquaero.rs
-msgid "{0}. Nothing was written. To share a device report, use the collector at {1}"
+msgid "{0}. Nothing was written. To share a copy of your devices, use the collector at {1}"
 msgstr ""
 
 #. a line of the event log; {0} says which Coldplate holds the device

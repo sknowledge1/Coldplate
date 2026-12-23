@@ -178,9 +178,9 @@ fn open(access: Access<'_>) -> Result<Reports, Box<dyn Error>> {
 }
 
 fn refused(error: impl std::fmt::Display) -> Box<dyn Error> {
-    // i18n: {0} is the reason, {1} is the link to the device report instructions
+    // i18n: {0} is the reason, {1} is the link to the page about the device collector
     trf(
-        "{0}. Nothing was written. To share a device report, use the collector at {1}",
+        "{0}. Nothing was written. To share a copy of your devices, use the collector at {1}",
         &[
             &error,
             &"https://github.com/sknowledge1/Coldplate/issues/68",

@@ -558,8 +558,8 @@ pub(crate) fn probe(seconds: u64, with_serial: bool) -> CommandResult {
             "The reports below include serial numbers. Keep this output private."
         } else {
             "Keep these diagnostics private. Serial numbers are masked where recognised, but \
-             raw reports may still contain identifiers. For a public report, use the collector \
-             at https://github.com/sknowledge1/Coldplate/issues/68"
+             raw reports may still contain identifiers. To share a copy of your devices, use the \
+             collector at https://github.com/sknowledge1/Coldplate/issues/68"
         }
     );
     report.push_str(&kernel_driver());
