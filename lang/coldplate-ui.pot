@@ -5917,7 +5917,6 @@ msgstr ""
 
 #: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/d5next.rs
-#: crates/coldplate-engine/src/highflow_next.rs
 #: crates/coldplate-engine/src/highflow_usb.rs
 #: crates/coldplate-engine/src/poweradjust3.rs
 #: crates/coldplate-ipc/src/highflow/alarms.rs
@@ -5949,6 +5948,14 @@ msgstr ""
 msgid "Flow Sensor"
 msgstr ""
 
+#: crates/coldplate-engine/src/highflow_next.rs
+msgid "Flow after corrections"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/standby.rs
+msgid "Flow after corrections · {0}"
+msgstr ""
+
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
 msgid "Flow alarm limit (raw, unverified)"
 msgstr ""
@@ -5959,6 +5966,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 msgid "Flow and volume"
+msgstr ""
+
+#: crates/coldplate-engine/src/highflow_next.rs
+msgid "Flow before corrections"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
@@ -12293,14 +12304,6 @@ msgstr ""
 msgid "Second colour mode"
 msgstr ""
 
-#: crates/coldplate-engine/src/highflow_next.rs
-msgid "Second flow reading"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/highflow/standby.rs
-msgid "Second flow reading · {0}"
-msgstr ""
-
 #. printed by coldplatectl highflow status, under the flow, only when the report's second flow value differs from it; {0} is a flow such as 120.5. 0x53 stays as it is
 #: crates/coldplatectl/src/highflow.rs
 msgid "Second flow value (0x53): {0} l/h"
@@ -15099,10 +15102,6 @@ msgstr ""
 
 #: crates/coldplate-proto/src/highflow/settings.rs
 msgid "The meter reports both {0} and {1} l/h. Only one is below the flow alarm limit of {2} l/h. Coldplate cannot tell which reading the alarm uses."
-msgstr ""
-
-#: crates/coldplate-ui/ui/highflow.slint
-msgid "The meter reports flow twice. Coldplate cannot tell which reading includes flow corrections."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
