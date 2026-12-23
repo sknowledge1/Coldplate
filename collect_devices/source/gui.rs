@@ -1,4 +1,10 @@
-use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::mpsc, time::Duration};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+    mpsc,
+};
+use std::thread::JoinHandle;
+use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
 
 use coldplate_i18n::{tr, trf};
 use coldplate_proto::octo::FlowSensorType;
@@ -9,9 +15,27 @@ use crate::ask::{Answers, Form, Question, Reply, Said, questions};
 use crate::collect::{Plan, Run};
 use crate::folder::{Publish, blanks, holds, keep, public, save};
 use crate::record::{Package, Recording};
-use crate::{Device, ISSUE, Options, Report, backup, platform};
+use crate::{Device, ISSUE, Options, Report, backup, demo, platform};
 
 slint::include_modules!();
+
+enum News {
+    Page(String),
+    Done(Vec<Recording>, Result<(), String>),
+}
+
+struct Reading {
+    stop: Arc<AtomicBool>,
+    news: mpsc::Receiver<News>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        let _ = self.thread.take().map(JoinHandle::join);
+    }
+}
 
 struct Session {
     report: Report,
@@ -24,6 +48,7 @@ struct Session {
     skipped: bool,
     copies: Vec<Recording>,
     package: Option<Package>,
+    reading: Option<Reading>,
 }
 
 fn place(index: usize) -> u8 {
@@ -274,6 +299,8 @@ impl Session {
             flow.map_or_else(SharedString::new, |i| label(&self.report.devices[i]).into()),
         );
         ui.set_entries(entries.as_slice().into());
+        let read = self.copies.iter().filter(|copy| copy.pages.is_some());
+        ui.set_pages_read(self.labels(read).into());
         ui.set_selected(self.include.contains(&true) || self.report.backup.is_some());
         ui.set_backup(self.report.backup.is_some());
     }
@@ -357,7 +384,66 @@ impl Session {
         }
     }
 
+    fn read_pages(&mut self, demo: bool) {
+        let Some(read) = platform::PAGES.map(|read| if demo { demo::pages } else { read }) else {
+            return;
+        };
+        let kept = |copy: &&Recording| self.include[usize::from(copy.place) - 1];
+        let mut copies: Vec<Recording> = self.copies.iter().filter(kept).cloned().collect();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = stop.clone();
+        let (tell, news) = mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            let page = |text| {
+                let _ = tell.send(News::Page(text));
+            };
+            let done = read(&mut copies, &stopped, &mut { page });
+            let _ = tell.send(News::Done(copies, done));
+        });
+        self.reading = Some(Reading {
+            stop,
+            news,
+            thread: Some(thread),
+        });
+    }
+
+    fn labels<'a>(&self, copies: impl Iterator<Item = &'a Recording>) -> String {
+        let device = |copy: &Recording| &self.report.devices[usize::from(copy.place) - 1];
+        let labels: Vec<_> = copies.map(|copy| label(device(copy))).collect();
+        labels.join(", ")
+    }
+
+    fn pages(&mut self, ui: &Collector) {
+        while let Some(news) = self.reading.as_ref().and_then(|r| r.news.try_recv().ok()) {
+            let (copies, done) = match news {
+                News::Page(text) => {
+                    ui.set_activity(text.into());
+                    continue;
+                }
+                News::Done(copies, done) => (copies, done),
+            };
+            let without = copies.iter().filter(|copy| copy.pages.is_none());
+            let without = self.labels(without);
+            let message = match done {
+                Ok(()) if without.is_empty() => String::new(),
+                Ok(()) => trf("The Windows software shows no pages of {0}.", &[&without]),
+                Err(problem) => problem,
+            };
+            for copy in copies {
+                if let Some(old) = self.copies.iter_mut().find(|c| c.place == copy.place) {
+                    *old = copy;
+                }
+            }
+            self.reading = None;
+            ui.set_reading_pages(false);
+            ui.set_busy(false);
+            ui.set_message(message.into());
+            self.refresh(ui);
+        }
+    }
+
     fn poll(&mut self, ui: &Collector) {
+        self.pages(ui);
         if let Some(outcome) = self.allowing.as_ref().and_then(|wait| wait.try_recv().ok()) {
             self.allowing = None;
             ui.set_allowing(false);
@@ -452,6 +538,7 @@ pub fn window(
     ui.set_seconds(options.seconds.unwrap_or(10) as i32);
     ui.set_can_copy(platform::COPIES);
     ui.set_copy(platform::COPIES && options.wanted.is_none());
+    ui.set_can_read_pages(platform::PAGES.is_some());
     if !options.demo {
         match access::check() {
             Access::Open => {}
@@ -484,6 +571,7 @@ pub fn window(
         skipped: false,
         copies: vec![],
         package: None,
+        reading: None,
     }));
     let timer = slint::Timer::default();
     let weak = ui.as_weak();
@@ -544,7 +632,9 @@ pub fn window(
             return;
         };
         let mut s = shared.borrow_mut();
-        if s.run.take().is_some() || s.allowing.take().is_some() {
+        if let Some(reading) = &s.reading {
+            reading.stop.store(true, Ordering::Relaxed);
+        } else if s.run.take().is_some() || s.allowing.take().is_some() {
             ui.set_busy(false);
             ui.set_allowing(false);
             ui.set_asking(false);
@@ -645,6 +735,22 @@ pub fn window(
         if let Some(ui) = weak.upgrade() {
             shared.borrow_mut().pack(&ui);
         }
+    });
+    let weak = ui.as_weak();
+    let shared = state.clone();
+    ui.on_read_pages(move || {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        let mut session = shared.borrow_mut();
+        if session.reading.is_some() || session.run.is_some() {
+            return;
+        }
+        ui.set_message("".into());
+        ui.set_activity("".into());
+        ui.set_reading_pages(true);
+        ui.set_busy(true);
+        session.read_pages(ui.get_demo());
     });
     let weak = ui.as_weak();
     let shared = state.clone();

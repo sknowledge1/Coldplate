@@ -13,7 +13,7 @@ use coldplate_proto::devices::USB_VENDOR_ID;
 
 use crate::{
     Device, Interface,
-    collect::{Reader, Target},
+    collect::{ReadPages, Reader, Target},
     record::Fault,
 };
 
@@ -21,6 +21,7 @@ use crate::{
 mod usb;
 
 pub(super) const COPIES: bool = true;
+pub(super) const PAGES: Option<ReadPages> = None;
 const USB: &str = "/sys/bus/usb/devices";
 
 pub(super) fn discover() -> Vec<Target> {

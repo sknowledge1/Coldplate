@@ -38,6 +38,12 @@ pub(super) struct Target {
     pub copy: Option<Box<dyn FnOnce() -> Source + Send>>,
 }
 
+pub(super) type ReadPages = fn(
+    recordings: &mut [Recording],
+    stop: &AtomicBool,
+    tell: &mut (dyn FnMut(String) + Send),
+) -> Result<(), String>;
+
 #[derive(Clone, Default)]
 pub(super) struct Plan {
     pub demo: bool,

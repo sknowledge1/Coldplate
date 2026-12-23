@@ -93,6 +93,9 @@ export component Collector inherits Window {
     in property <bool> access-missing;
     in property <string> access-help;
     in property <bool> allowing;
+    in property <bool> can-read-pages;
+    in property <bool> reading-pages;
+    in property <string> pages-read;
     in-out property <[Ask]> asks;
     in-out property <bool> asking;
     in property <[string]> holds;
@@ -116,6 +119,7 @@ export component Collector inherits Window {
     callback answered(bool);
     callback repack();
     callback save-copy();
+    callback read-pages();
     public function scheme(dark: bool) {
         Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light;
     }
@@ -151,7 +155,7 @@ export component Collector inherits Window {
         }
         if root.demo: Label { text: @tr("Demo · Made-up devices. Sharing is off."); muted: true; }
         Label {
-            text: root.allowing ? @tr("Waiting for the Password…") : root.busy ? @tr("Reading Your Devices…") :
+            text: root.allowing ? @tr("Waiting for the Password…") : root.reading-pages ? @tr("Reading the Pages…") : root.busy ? @tr("Reading Your Devices…") :
                 root.asking ? @tr("A Few Questions") : root.step == 0 ? @tr("Help Coldplate Support Your Device") :
                 root.step == 1 ? @tr("Check Your Devices") : root.holds.length > 0 ? @tr("Your Copy and Report Are Ready") : @tr("Your Report Is Ready");
             font-size: 23px;
@@ -159,10 +163,13 @@ export component Collector inherits Window {
         }
         if root.busy: VerticalLayout {
             spacing: 14px;
-            ProgressIndicator { progress: root.progress; }
+            ProgressIndicator { progress: root.progress; indeterminate: root.reading-pages; }
             Label { text: root.activity; strong: true; }
-            if !root.asking: Label { text: @tr("You can keep using your computer. Leave your settings as they are."); }
-            if (root.longer || root.copied) && !root.allowing && !root.asking: Button {
+            if !root.asking: Label {
+                text: root.reading-pages ? @tr("Leave the mouse and keyboard alone until this window comes back.") :
+                    @tr("You can keep using your computer. Leave your settings as they are.");
+            }
+            if (root.longer || root.copied) && !root.allowing && !root.asking && !root.reading-pages: Button {
                 text: root.marked ? @tr("Event Marked") : @tr("Mark an Event Now");
                 enabled: !root.marked;
                 clicked => { root.mark(); }
@@ -285,6 +292,18 @@ export component Collector inherits Window {
                         }
                     }
                     Label { text: item.detail; muted: true; }
+                }
+                if root.can-read-pages && root.copied && root.selected: Card {
+                    HorizontalLayout {
+                        Label { text: @tr("Pages of the Windows software"); strong: true; }
+                        Rectangle {}
+                        Button {
+                            text: root.pages-read == "" ? @tr("Read the Pages") : @tr("Read Them Again");
+                            clicked => { root.read-pages(); }
+                        }
+                    }
+                    Label { text: @tr("They show us how your device should look in Coldplate. Open the Windows software first. Its window comes to the front and goes through the pages by itself, about a minute for each device. No setting is changed."); muted: true; }
+                    if root.pages-read != "": Label { text: @tr("In your copy: {}", root.pages-read); }
                 }
                 if root.pair: Card {
                     CheckBox {

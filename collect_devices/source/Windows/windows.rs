@@ -4,17 +4,20 @@ use std::time::Duration;
 
 use coldplate_i18n::tr_later;
 
-use crate::collect::{Reader, Target};
+use crate::collect::{ReadPages, Reader, Target};
 use crate::copy::Source;
+use crate::families;
 use crate::rebuild::{configuration, descriptor_set, lengths, platform, report_descriptor};
 use crate::record::{Fault, Kind, Missing, Recording};
 use crate::{Device, Interface};
 
+mod pages;
 mod usb;
 
 use usb::{Collection, Hid, Hub, Unit, connected};
 
 pub(super) const COPIES: bool = true;
+pub(super) const PAGES: Option<ReadPages> = Some(pages::read);
 const APART: Duration = Duration::from_millis(500);
 const LISTEN: Duration = Duration::from_millis(150);
 const VENDOR_PAGE: u16 = 0xff00;
@@ -209,7 +212,20 @@ fn reports(collection: &Collection) -> Vec<(Kind, u8, u16)> {
         .collect()
 }
 
+fn vendor(key: &str) -> Option<Vendor> {
+    let unit = connected().into_iter().find(|unit| unit.key == key)?;
+    Hid::open(best(&unit)?).map(Vendor)
+}
+
 struct Vendor(Hid);
+
+impl Vendor {
+    fn report(&self, id: u8) -> Result<Vec<u8>, Fault> {
+        let answer = self.0.feature(id);
+        sleep(APART);
+        answer
+    }
+}
 
 impl Reader for Vendor {
     fn input(&mut self) -> Result<Option<Vec<u8>>, ()> {
@@ -219,4 +235,22 @@ impl Reader for Vendor {
     fn feature(&self, id: u8, _: usize) -> Result<Vec<u8>, Fault> {
         self.0.feature(id)
     }
+}
+
+fn compared(recording: &Recording) -> Vec<u8> {
+    let family = families::of(recording);
+    let listed = recording.reports.get(&recording.interface);
+    let reports = listed
+        .into_iter()
+        .flatten()
+        .map(|report| (report.0, report.1));
+    reports
+        .filter(|&(kind, id)| {
+            kind == Kind::Feature
+                && family.reads(id)
+                && family.status != Some((kind, id))
+                && !family.withheld.iter().any(|w| (w.kind, w.id) == (kind, id))
+        })
+        .map(|(_, id)| id)
+        .collect()
 }
