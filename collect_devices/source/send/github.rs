@@ -328,12 +328,31 @@ impl Taken {
                 return Err(Problem::Path(path.clone()));
             }
             let (folder, name) = path.rsplit_once('/').unwrap_or_default();
-            let joins = folder == "setups" || matches!(name, "reactions.jsonl" | "pages.jsonl");
-            if self.paths.contains(path) || (!joins && self.paths.contains(folder)) {
+            let later = matches!(name, "reactions.jsonl" | "pages.jsonl");
+            let joins = folder == "setups" || later;
+            let there = self.paths.contains(folder);
+            if self.paths.contains(path) || (!joins && there) {
                 return Err(Problem::Taken(path.clone()));
+            }
+            let device = format!("{folder}/device.json");
+            if later && !there && !package.files.iter().any(|(path, _)| *path == device) {
+                return Err(Problem::Path(path.clone()));
             }
         }
         Ok(())
+    }
+
+    fn setup(&self, text: &str) -> String {
+        let setup: Value = serde_json::from_str(text).unwrap_or_default();
+        let devices = setup["devices"].as_array().into_iter().flatten();
+        let folders: Vec<_> = devices.filter_map(|one| one["folder"].as_str()).collect();
+        let together = folders.join("+");
+        let (mut name, mut number) = (together.clone(), 1);
+        while self.setups.contains(&name) {
+            number += 1;
+            name = format!("{together}-{number}");
+        }
+        format!("setups/{name}.json")
     }
 
     pub fn renumber(&self, package: &Package) -> Package {
@@ -366,23 +385,30 @@ impl Taken {
                 .collect()
         };
         let unit = |folder: &str| format!("\"unit\": {}", folder.split('-').nth(2).unwrap_or("1"));
+        let mut body = swap(&package.body);
         let files = package.files.iter().map(|(path, content)| {
             let text = String::from_utf8_lossy(content);
+            if path.starts_with("setups/") {
+                let text = swap(&text);
+                let new = self.setup(&text);
+                body = body.replace(&swap(path), &new);
+                return (new, text.into());
+            }
             let renamed = path
                 .strip_suffix("/device.json")
                 .and_then(|folder| names.get_key_value(folder.strip_prefix("fixtures/")?));
             let content = match renamed {
                 Some((old, new)) => text.replace(&unit(old), &unit(new)).into(),
-                None if path.starts_with("setups/") => swap(&text).into(),
                 None => content.clone(),
             };
             (swap(path), content)
         });
+        let files = files.collect();
         Package {
             title: package.title.clone(),
-            body: swap(&package.body),
+            body,
             branch: package.branch.clone(),
-            files: files.collect(),
+            files,
             changes: package.changes.iter().map(|text| swap(text)).collect(),
         }
     }

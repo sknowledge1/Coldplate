@@ -35,11 +35,16 @@ fn package() -> Package {
             ),
             (
                 "setups/octo-1020-2+highflow-1017-2.json".into(),
-                b"{\"folder\": \"octo-1020-2\"}\n".to_vec(),
+                setup(&["octo-1020-2", "highflow-1017-2"]),
             ),
         ],
         changes: vec!["octo-1020-2: a made-up number stands in.".into()],
     }
+}
+
+fn setup(folders: &[&str]) -> Vec<u8> {
+    let devices: Vec<_> = folders.iter().map(|f| json!({"folder": f})).collect();
+    format!("{}\n", json!({"devices": devices})).into()
 }
 
 fn end(sending: &Sending) -> Stage {
@@ -360,7 +365,7 @@ fn a_folder_taken_in_the_meantime_gets_the_next_number() {
     );
     assert_eq!(
         content(&new, "setups/octo-1020-4+highflow-1017-2.json"),
-        "{\"folder\": \"octo-1020-4\"}\n"
+        String::from_utf8(setup(&["octo-1020-4", "highflow-1017-2"])).unwrap()
     );
     assert_eq!(new.body, "Made up.\n\n- `fixtures/octo-1020-4`");
     assert_eq!(new.changes, ["octo-1020-4: a made-up number stands in."]);
@@ -373,6 +378,68 @@ fn a_folder_taken_in_the_meantime_gets_the_next_number() {
     assert!(!done(&github.send(&package())).1);
     let world = github.world();
     assert_eq!(world.trees.values().next().unwrap(), &new.files);
+}
+
+#[test]
+fn an_addition_saved_for_another_day_keeps_its_folder() {
+    let github = Pretend::new();
+    let addition = Package {
+        title: "Devices: recordings of OCTO 1020, high flow NEXT 1017".into(),
+        body: "- `fixtures/octo-1020`\n\n`setups/octo-1020+highflow-1017.json` starts".into(),
+        branch: "devices/octo-1020-highflow-1017".into(),
+        files: vec![
+            ("fixtures/highflow-1017/device.json".into(), vec![b'{']),
+            ("fixtures/highflow-1017/pages.jsonl".into(), vec![b'{']),
+            ("fixtures/octo-1020/reactions.jsonl".into(), vec![b'{']),
+            (
+                "setups/octo-1020+highflow-1017.json".into(),
+                setup(&["octo-1020", "highflow-1017"]),
+            ),
+        ],
+        changes: vec![],
+    };
+    let packages = folder("another-day");
+    Saved::save(&packages, &addition).unwrap();
+    github.world().paths.extend([
+        "fixtures/highflow-1017",
+        "fixtures/highflow-1017/device.json",
+        "fixtures/octo-1020-2",
+        "fixtures/octo-1020-2/device.json",
+        "setups/octo-1020+highflow-1017-2.json",
+    ]);
+    let saved = Saved::waiting(&packages).remove(0);
+    let sending = Sending::start(&saved.package, Some(&saved.folder), false);
+    assert!(!done(&sending).1);
+    fs::remove_dir_all(packages).unwrap();
+    let world = github.world();
+    let sent = world.trees.values().next().unwrap();
+    let paths: Vec<_> = sent.iter().map(|(path, _)| path.as_str()).collect();
+    assert_eq!(
+        paths,
+        [
+            "fixtures/highflow-1017-2/device.json",
+            "fixtures/highflow-1017-2/pages.jsonl",
+            "fixtures/octo-1020/reactions.jsonl",
+            "setups/octo-1020+highflow-1017-2-2.json",
+        ]
+    );
+    assert_eq!(sent[3].1, setup(&["octo-1020", "highflow-1017-2"]));
+    assert_eq!(
+        world.pulls[0]["body"],
+        "- `fixtures/octo-1020`\n\n`setups/octo-1020+highflow-1017-2-2.json` starts"
+    );
+    drop(world);
+
+    let github = Pretend::new();
+    github.world().paths.clear();
+    let gone = Package {
+        files: addition.files[2..].to_vec(),
+        ..addition
+    };
+    assert_eq!(
+        failed(&github.send(&gone)),
+        Problem::Path("fixtures/octo-1020/reactions.jsonl".into())
+    );
 }
 
 #[test]
