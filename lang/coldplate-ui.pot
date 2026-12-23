@@ -15751,7 +15751,7 @@ msgstr ""
 msgid "The sine of A; A is an angle in radians."
 msgstr ""
 
-#. shown while the source of this output's controller, or of the fan it follows, has no value; {0} is the fallback power in whole percent
+#. shown while the source of this output's controller, or of the fan it follows, has no value; {0} is the fallback power in percent, to one decimal place
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "The source has no value: this output gets its fallback power, {0} %."
 msgstr ""
@@ -16604,7 +16604,7 @@ msgstr ""
 msgid "This sound effect has no such input."
 msgstr ""
 
-#. on the page of a fan output whose controller reads a software sensor; {0} is the fallback power in whole percent
+#. on the page of a fan output whose controller reads a software sensor; {0} is the fallback power in percent, to one decimal place
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "This source comes from the computer. After the computer starts or wakes, until Coldplate's service feeds it, and from 15 seconds after the service stops, this output gets its fallback power: {0} %."
 msgstr ""

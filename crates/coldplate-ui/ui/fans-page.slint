@@ -436,8 +436,8 @@ export component FansPage inherits Rectangle {
 
         if root.live.on-fallback: fallback-notice := Notice {
             warning: true;
-            // i18n: shown while the source of this output's controller, or of the fan it follows, has no value; {0} is the fallback power in whole percent
-            text: @tr("The source has no value: this output gets its fallback power, {0} %.", Math.round(root.live.fallback-power / 100));
+            // i18n: shown while the source of this output's controller, or of the fan it follows, has no value; {0} is the fallback power in percent, to one decimal place
+            text: @tr("The source has no value: this output gets its fallback power, {0} %.", (root.live.fallback-power / 100).to-fixed(1));
         }
 
         if root.live.waiting: waiting-notice := Notice {
@@ -1490,8 +1490,8 @@ export component FansPage inherits Rectangle {
             }
 
             if root.controlled && root.fan.source >= 5 && root.fan.source <= 20: computer-source-notice := Notice {
-                // i18n: on the page of a fan output whose controller reads a software sensor; {0} is the fallback power in whole percent
-                text: @tr("This source comes from the computer. After the computer starts or wakes, until Coldplate's service feeds it, and from 15 seconds after the service stops, this output gets its fallback power: {0} %.", Math.round(root.fan.fallback / 100));
+                // i18n: on the page of a fan output whose controller reads a software sensor; {0} is the fallback power in percent, to one decimal place
+                text: @tr("This source comes from the computer. After the computer starts or wakes, until Coldplate's service feeds it, and from 15 seconds after the service stops, this output gets its fallback power: {0} %.", (root.fan.fallback / 100).to-fixed(1));
             }
 
             if root.controlled: HorizontalLayout {
@@ -1508,6 +1508,8 @@ export component FansPage inherits Rectangle {
                     refuse-outside: true;
                     value: root.fan.fallback;
                     scale: 100;
+                    decimals: 1;
+                    step: 10;
                     maximum: 10000;
                     edited(value) => {
                         Octo.set-fan(root.index, "fallback-power", value);
@@ -1520,10 +1522,10 @@ export component FansPage inherits Rectangle {
 
                 Slider {
                     label: @tr("Fallback power in %");
-                    value-text: "\{Math.round(root.fan.fallback / 100)} %";
+                    value-text: "\{(root.fan.fallback / 100).to-fixed(1)} %";
                     value: root.fan.fallback;
                     maximum: 10000;
-                    step: 100;
+                    step: 10;
                     edited(value) => {
                         Octo.set-fan(root.index, "fallback-power", value);
                     }
