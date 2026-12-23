@@ -319,7 +319,7 @@ impl Sharing {
     }
 }
 
-fn open(ui: &Collector, session: &mut Session) {
+pub(super) fn open(ui: &Collector, session: &mut Session) {
     let Some(package) = &session.package else {
         return;
     };
@@ -328,14 +328,17 @@ fn open(ui: &Collector, session: &mut Session) {
     let mut saved = Saved::unsaved(package);
     if !ui.get_demo() {
         match send::save(package) {
-            Ok(new) => saved = new,
+            Ok(new) => {
+                sharing.replace(&new);
+                saved = new;
+            }
             Err(error) => message = trf("Could not save the copy: {0}", &[&error]),
         }
         if sharing.kept.is_none() {
             sharing.kept = folder::keep(&session.copies).ok();
         }
     }
-    sharing.replace(&saved);
+    sharing.from_start = false;
     sharing.offer(ui, saved, &message);
 }
 

@@ -76,7 +76,6 @@ component Files inherits Card {
         spacing: 2px;
         for file in SendState.files: Label { text: file; muted: true; font-size: 13px; }
     }
-    if SendState.typed.length > 0: Typed {}
 }
 
 component Step inherits Card {
@@ -124,6 +123,7 @@ export component SendPage inherits VerticalLayout {
             padding-right: 14px;
             spacing: 12px;
             Label { text: @tr("Nothing has been sent. Your copy becomes a public pull request in the project that holds our virtual devices."); }
+            if SendState.typed.length > 0: Card { Typed {} }
             if SendState.access != "": Access {}
             if SendState.can-send: Card {
                 Label { text: @tr("With Your GitHub Account"); strong: true; }
@@ -181,6 +181,7 @@ export component SendPage inherits VerticalLayout {
             padding-right: 14px;
             spacing: 12px;
             Label { text: SendState.text; strong: true; }
+            if SendState.typed.length > 0: Card { Typed {} }
             Files {}
             Rectangle {}
         }

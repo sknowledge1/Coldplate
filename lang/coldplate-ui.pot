@@ -16855,7 +16855,7 @@ msgstr ""
 
 #: collect_devices/source/collector.slint
 #: collect_devices/source/terminal/testing.rs
-msgid "This copy is saved. You can also send it the next time you open the collector."
+msgid "This copy is saved. You can also send it another day."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint

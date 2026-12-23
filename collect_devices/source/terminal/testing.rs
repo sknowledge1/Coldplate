@@ -153,9 +153,7 @@ impl<I: BufRead, O: Write> Talk<I, O> {
                             self.list(&title, &lines)?;
                         }
                         if saved {
-                            self.say(&tr(
-                                "This copy is saved. You can also send it the next time you open the collector.",
-                            ))?;
+                            self.say(&tr("This copy is saved. You can also send it another day."))?;
                         }
                         return Ok(!Signals::ends());
                     }

@@ -325,7 +325,7 @@ pub(super) fn wire(ui: &Collector, session: &Rc<RefCell<Session>>) {
 #[cfg(test)]
 mod saved {
     use super::super::SendState;
-    use super::super::send::tests::offscreen;
+    use super::super::send::{open, tests::offscreen};
     use super::*;
     use crate::ask::{Reply, questions};
     use crate::record::Package;
@@ -373,13 +373,25 @@ mod saved {
 
         session.include[0] = false;
         let light = session.asked.iter().position(|one| one.optional());
-        session.replies[light.unwrap()] = Reply::Text("mail kim@example.com".into());
+        let light = light.unwrap();
+        session.replies[light] = Reply::Text("mail kim@example.com".into());
         session.refresh(&ui);
         assert!(!holds(&saved(), "fixtures/quadro-1034/"));
         session.include[0] = true;
         session.preview(&ui, false);
         assert!(!ui.get_problem().is_empty() && session.package.is_none());
-        assert!(holds(&saved(), "fixtures/quadro-1034/"));
+        let last = saved();
+        assert!(holds(&last, "fixtures/quadro-1034/"));
+
+        session.replies[light] = Reply::Text("all blue".into());
+        ui.set_step(3);
+        session.pack(&ui);
+        let taken = send::branch(session.package.as_ref().unwrap()).replace('/', "-");
+        std::fs::write(parent.join(taken), "").unwrap();
+        session.sharing.kept = Some(parent.clone());
+        open(&ui, &mut session);
+        assert!(ui.get_message().starts_with("Could not save the copy: "));
+        assert_eq!(saved()[0].files, last[0].files);
         std::fs::remove_dir_all(parent).unwrap();
     }
 }

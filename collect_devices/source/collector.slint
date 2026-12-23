@@ -368,7 +368,7 @@ export component Collector inherits Window {
         if root.step < 0: TestsPage {}
         if root.step > 2: SendPage {}
         if SendState.stored && !root.busy && !root.asking && root.step != 0 && root.step < 3 && (root.step > 0 || TestsState.view != TestsView.running): Label {
-            text: @tr("This copy is saved. You can also send it the next time you open the collector.");
+            text: @tr("This copy is saved. You can also send it another day.");
             muted: true;
         }
         if root.message != "": Copyable { text: root.message; font-weight: 600; }
