@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use ureq::RequestBuilder;
 use ureq::config::RedirectAuthHeaders;
 use ureq::http::{HeaderMap, HeaderValue, header};
+use ureq::tls::{RootCerts, TlsConfig};
 use zeroize::Zeroizing;
 
 use super::{Doing, Problem, branch};
@@ -180,6 +181,11 @@ impl Web {
                 .timeout_connect(Some(Duration::from_secs(15)))
                 .timeout_recv_response(Some(Duration::from_secs(60)))
                 .user_agent(AGENT)
+                .tls_config(
+                    TlsConfig::builder()
+                        .root_certs(RootCerts::PlatformVerifier)
+                        .build(),
+                )
                 .build()
                 .into(),
             web: web.into(),

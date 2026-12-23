@@ -59,7 +59,7 @@ impl Problem {
                 "The proxy of this network didn’t let us reach GitHub. Check the proxy settings or use another network, then try again.",
             ),
             Self::Certificate => tr(
-                "The connection to GitHub isn’t secure. A virus scanner or a company network may be reading it. Try again on another network.",
+                "The collector can’t trust the connection to GitHub. A virus scanner or a company network may be reading it. Pause the scanner’s check of secure connections, or upload the files in your browser.",
             ),
             Self::Declined => {
                 tr("The sign-in was declined. Try again, or upload the files in your browser.")

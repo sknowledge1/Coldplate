@@ -44,7 +44,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 base64 = "0.23"
 roxmltree = "0.21"
-ureq = { version = "3.6", default-features = false, features = ["rustls"] }
+ureq = { version = "3.6", default-features = false, features = ["rustls", "platform-verifier", "socks-proxy", "win-system-proxy"] }
 zeroize = "1"
 png = { version = "0.18", optional = true }
 rfd = { version = "0.18", optional = true }
