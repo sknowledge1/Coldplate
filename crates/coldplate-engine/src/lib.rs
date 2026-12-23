@@ -8,6 +8,7 @@ pub mod aquastream_xt;
 pub mod audio;
 mod capture;
 pub mod config;
+pub mod crash;
 pub mod d5next;
 pub mod datalog;
 pub mod desktop;

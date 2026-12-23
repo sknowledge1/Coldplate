@@ -9,6 +9,48 @@ use super::alarms::{alarm_switches, switched_alarms};
 use super::{Config, EventLog, Note, Outcome, Port, SHUTDOWN_STREAK, Session, Shown, State};
 
 impl Session {
+    pub(super) fn note_unexpected_end(&mut self) {
+        let crash = crate::crash::take(&self.folders.state);
+        let Some(boot) = crate::state::boot_id() else {
+            return;
+        };
+        match self.state.stored.running_boot.as_deref() {
+            Some(last) if last == boot => {
+                // i18n: a line of the event log and a notification
+                let text = tr(
+                    "Coldplate's service ended unexpectedly. Fans that follow computer values may have run at their fallback power meanwhile.",
+                );
+                self.events
+                    .note_as(coldplate_ipc::Category::Warning.name(), &text);
+                self.doer.notify(&Note {
+                    source: "service",
+                    // i18n: the title of a notification
+                    title: &tr("Coldplate's service ended unexpectedly"),
+                    text: &text,
+                    category: coldplate_ipc::Category::Warning,
+                    marked: false,
+                    shown: Shown::Stays,
+                });
+            }
+            Some(_) => {
+                let text =
+                    // i18n: a line of the event log
+                    tr("Coldplate's service was not stopped before the computer last went off.");
+                self.events
+                    .note_as(coldplate_ipc::Category::Warning.name(), &text);
+            }
+            None => {}
+        }
+        if let Some(crash) = crash.filter(|_| self.state.stored.running_boot.is_some()) {
+            // i18n: a line of the event log; {0} is the program's own message about a crash, in English
+            let line = trf("The service's last message: {0}", &[&crash]);
+            self.events.note(&line);
+        }
+        self.state.stored.running_boot = Some(boot);
+        self.state.touch(Instant::now());
+        self.keep_state();
+    }
+
     pub(super) fn startup_profile(config: &Config, state: &State) -> Option<u8> {
         let profiles = &config.play.profiles;
         (!profiles.automatic && !state.holds_settings()).then(|| {

@@ -553,7 +553,7 @@ read the sandbox's own config folder.
 | Location | Contents |
 |---|---|
 | `settings/` | `engine.toml`, `automation.json`, private `accounts.json`, pages, charts, UI and machine mark |
-| `state/` | Service lock, window state and `state.json` with inputs, profile, recovery questions and shutdown guards |
+| `state/` | Service lock, window state, `crash.txt` with the last crash message and `state.json` with inputs, profile, recovery questions and shutdown guards |
 | `profiles/`, `baselines/` | Per-device profiles and first reports per firmware |
 | `found/`, `before-write/` | Unexpected settings, direct write backups and device-specific undo records |
 | `logs/`, `events/` | Data and event logs. Review before sharing. The service log can include the last three serial digits. |
@@ -575,8 +575,9 @@ Under systemd, an earlier exit counts as a failure and would restart it.
 and native service as the transient user unit `coldplated-app`. The unit
 takes its settings from the packaged one. `KillMode=process` leaves an open window and
 programs started by actions running. While either unit runs, stops or waits for a
-restart, the window starts nothing. It tries again once a stop is over. A safe-mode start gets no automatic restart, which would apply safe mode again. A program left in an ended unit keeps its name, so the next unit adds a number. A socket or runtime folder of its own, a
-container, the Flatpak and a computer without systemd get a direct start.
+restart, the window starts nothing. Only a safe-mode start replaces a unit that waits for its restart. The window tries again once a stop is over. A safe-mode start gets no automatic restart, which would apply safe mode again. A program left in an ended unit keeps its name, so the next unit adds a number. A socket or
+runtime folder of its own and a computer without systemd get a direct start.
+So do a container, the Flatpak and an AppImage run without its mount.
 A second service waits for the folder lock. A foreign machine mark
 requires confirmation. A competing Coldplate device lock puts the OCTO
 session on standby and suspends automation and exports.

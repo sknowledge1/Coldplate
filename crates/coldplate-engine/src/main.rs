@@ -12,6 +12,7 @@ use std::time::Instant;
 
 use clap::{Parser, Subcommand};
 use coldplate_engine::config::Config;
+use coldplate_engine::crash;
 use coldplate_engine::desktop::{Ask, Desktop};
 use coldplate_engine::effects::{Doer as _, Note, Shown, System};
 use coldplate_engine::host;
@@ -67,6 +68,7 @@ fn main() -> ExitCode {
             thread.name(),
             Some(EXPORT_THREAD | LOG_READ_THREAD | telemetry::THREAD)
         ) {
+            crash::write(panic, thread.name().unwrap_or("unnamed"));
             std::process::abort();
         }
     }));
@@ -349,6 +351,7 @@ fn run(
         held = again;
     }
     let _held = held;
+    crash::keep_beside(&folders.state);
     match taking::bring_back(&folders) {
         Ok(Some(kept)) => notes.push(taking::told_back(&kept)),
         Ok(None) => {}
