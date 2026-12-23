@@ -336,7 +336,7 @@ export component PumpSettingsPage inherits VerticalLayout {
     property <bool> outdated;
     changed refusal => { if root.refusal != "" { root.outdated = true; } }
     changed reading => { root.outdated = false; }
-    property <bool> resting: root.known && root.can-edit && !root.setup.reading && !root.setup.review && !root.setup.limit-review;
+    property <bool> resting: root.known && root.can-edit && root.refused == "" && !root.setup.reading && !root.setup.review && !root.setup.limit-review;
     property <bool> previous: root.resting && (root.pump ? root.setup.pump-previous && root.setup.pump-changes.length == 0
         : root.fan ? root.setup.fan-previous && root.setup.fan-changes.length == 0
         : root.lighting ? root.setup.lights-previous && !root.setup.lights-changed

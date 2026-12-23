@@ -251,7 +251,8 @@ component SourceRow inherits VerticalLayout {
         }
         SensorPicker {
             label: @tr("Controller source");
-            name: root.place < 0 ? @tr("No source") : App.quadro-sources[root.place].name;
+            name: root.place >= 0 ? App.quadro-sources[root.place].name
+                : root.fan.source == 65535 ? @tr("No source") : @tr("Source {0}", root.fan.source);
             value: root.place < 0 ? "" : App.quadro-sources[root.place].value;
             empty: !App.fan-inputs[App.other-fan].present;
             // i18n: read out for a fan's controller source that is shown with a red frame
@@ -259,7 +260,7 @@ component SourceRow inherits VerticalLayout {
             count: App.quadro-sources.length + 1;
             name-at(index) => { return index == App.quadro-sources.length ? @tr("No source") : App.quadro-sources[index].name; }
             value-at(index) => { return index == App.quadro-sources.length ? "" : App.quadro-sources[index].value; }
-            selected-at(index) => { return index == (root.place < 0 ? App.quadro-sources.length : root.place); }
+            selected-at(index) => { return index == App.quadro-sources.length ? root.fan.source == 65535 : index == root.place; }
             chosen(index) => {
                 App.edit-setup(App.other-fan, "source", index == App.quadro-sources.length ? 65535 : index);
             }
@@ -427,7 +428,8 @@ component Mode inherits Panel {
     if !root.editing: Label {
         font-weight: 600;
         text: root.fan.mode == 0 ? @tr("Power preset") : root.fan.mode == 1 ? @tr("Target temperature")
-            : root.fan.mode == 2 ? @tr("Curve controller") : @tr("Follow");
+            : root.fan.mode == 2 ? @tr("Curve controller")
+            : root.fan.mode <= 6 ? @tr("Follow") : @tr("Unknown mode {}", root.fan.mode);
     }
 
     if root.fan.mode == 0 && root.editing: HorizontalLayout {
@@ -468,7 +470,10 @@ component Mode inherits Panel {
         Field { label: @tr("Hysteresis"); spec: Editors.quadro-hysteresis; value: root.fan.hysteresis; }
     }
     if root.fan.mode == 2 && root.editing: CurveSetup { setup: root.setup; }
-    if root.fan.mode >= 3: Label {
+    if root.editing && root.fan.mode > 6: Label {
+        text: @tr("Unknown mode {}", root.fan.mode);
+    }
+    if root.fan.mode >= 3 && root.fan.mode <= 6: Label {
         // i18n: {} is the name of a fan
         text: @tr("This output does what {} does: it follows that fan's controller.", App.other-fans[root.fan.mode - 3].name);
     }
