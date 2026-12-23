@@ -53,7 +53,8 @@ when the computer goes silent.
 - Your settings are saved on disk before the first change. At the end, the
   collector compares every byte.
 - First, one fan has to return to 100 % by itself. If it does not, nothing
-  on that device runs below 60 %.
+  on that device runs below 60 %. The same holds for a QUADRO unless you say
+  that its alarms are off, because Coldplate cannot read them.
 - Coldplate and other programs cannot see a device during its test. Leave
   the computer on and idle. It stays awake.
 
@@ -139,7 +140,7 @@ Older versions may suggest sharing `coldplatectl probe` output. Keep it private.
 
 ## The text report
 
-Untick **Also make a copy of my devices** for a short report instead. It
+Untick the copy on the first page for a short report instead. It
 takes ten seconds, changes nothing and is never sent by itself. You can paste
 it into [issue #68](https://github.com/sknowledge1/Coldplate/issues/68).
 **Ask for This Page** on a dimmed page opens it with that page's name in it.

@@ -11,7 +11,7 @@ in Coldplate, choose it and skip to step 2. With the Flatpak, use the download.
 1. **Download the collector** for [Windows](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/coldplate-collect.exe)
    or [Linux](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/Coldplate-Collect.AppImage).
    On Linux, allow it to run in file properties. Open outside Flatpak.
-2. **Choose Create Report** and answer a few questions. It reads your
+2. **Start the run** and answer a few questions. It reads your
    devices for two minutes. On Linux it can then
    [test them](collect_devices/README.md#tests). Tests change settings and
    put them back. Each device needs your yes.
