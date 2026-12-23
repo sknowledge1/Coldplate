@@ -356,6 +356,8 @@ export struct FanReadings {
     voltage: string,
     current: string,
     power: string,
+    output-fraction: float,
+    speed-fraction: float,
 }
 
 export enum DeviceView { details, sensors, pump, fans, controllers, names, rgbpx, rgb, display, alarms, standby, aquabus, usb-current, missing }

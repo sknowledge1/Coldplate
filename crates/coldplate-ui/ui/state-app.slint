@@ -129,8 +129,8 @@ export global App {
     in property <string> aquaero-live-input;
     in-out property <int> aquaero-group;
     callback read-aquaero();
-    in-out property <int> aquaero-preset-index;
-    in-out property <int> aquaero-target-index;
+    in-out property <int> aquaero-preset;
+    in-out property <int> aquaero-target;
     in property <bool> can-edit-aquaero;
     in property <bool> can-edit-aquaero-assignment;
     in property <bool> can-edit-aquaero-shared-assignment;
@@ -151,6 +151,7 @@ export global App {
     callback apply-aquaero(fan-only: bool, slots-checked: bool);
     in property <bool> can-follow-aquaero;
     in property <string> aquaero-followed;
+    in property <bool> several-aquaeros;
     callback follow-aquaero(serial: string);
     in property <bool> can-read-d5;
     in property <D5Setup> d5-setup;

@@ -64,7 +64,8 @@ fn missing_pages(product: u16, usb_name: &str) -> &'static [&'static str] {
     }
 }
 
-fn other_note(device: &coldplate_ipc::SeenDevice) -> String {
+fn other_note(device: &coldplate_ipc::SeenDevice, seen: &[coldplate_ipc::SeenDevice]) -> String {
+    let beside = |products: &[u16]| seen.iter().any(|other| products.contains(&other.product));
     match device.product {
         coldplate_proto::farbwerk_usb::USB_PRODUCT_ID => {
             // i18n: coldplatectl farbwerk --serial NUMBER status is a command.
@@ -116,10 +117,16 @@ fn other_note(device: &coldplate_ipc::SeenDevice) -> String {
                 "The two temperatures are measured on the electronics. Open Sensors to send live pump speed and flow. Use coldplatectl leakshield --serial NUMBER status for a reading.",
             )
         }
-        coldplate_proto::aquaero::USB_PRODUCT_ID => {
+        coldplate_proto::aquaero::USB_PRODUCT_ID
+            if beside(&[
+                coldplate_proto::octo::USB_PRODUCT_ID,
+                coldplate_proto::quadro::USB_PRODUCT_ID,
+                coldplate_proto::d5next::USB_PRODUCT_ID,
+            ]) =>
+        {
             // i18n: on an aquaero's page; aquabus is the name of a connection between devices
             tr(
-                "An OCTO, QUADRO or D5 NEXT connected to an aquaero by aquabus is controlled by the aquaero. What is written to it over USB then has no effect on its outputs.",
+                "If aquabus connects your OCTO, QUADRO or D5 NEXT to this aquaero, the aquaero controls its outputs. Changes made over USB have no effect on them.",
             )
         }
         coldplate_proto::quadro::USB_PRODUCT_ID => {
@@ -131,10 +138,10 @@ fn other_note(device: &coldplate_ipc::SeenDevice) -> String {
         devices::AQUADUCT_II_III | devices::AQUADUCT_IV_V => tr(
             "These two generations share a USB ID. Check the label on the unit for the exact model.",
         ),
-        devices::AQUAERO_4 => {
+        devices::AQUAERO_4 if beside(&[coldplate_proto::quadro::USB_PRODUCT_ID]) => {
             // i18n: on an aquaero's page; aquabus is the name of a connection between devices
             tr(
-                "A QUADRO connected to an aquaero by aquabus stores what is written to it over USB, but does not act on it.",
+                "If aquabus connects your QUADRO to this aquaero, the aquaero controls its outputs. Changes made over USB have no effect on them.",
             )
         }
         devices::TUBEMETER => tr("Coldplate cannot yet read the coolant level."),
@@ -290,6 +297,13 @@ impl Controller {
         };
         let app = window.global::<crate::App>();
         app.set_device_name(self.device_name().into());
+        app.set_several_aquaeros(
+            self.seen
+                .iter()
+                .filter(|seen| seen.product == coldplate_proto::aquaero::USB_PRODUCT_ID)
+                .count()
+                > 1,
+        );
         let previous = app.get_other_devices();
         let selected = previous.row_data(app.get_other_selected() as usize);
         let mut others: Vec<crate::OtherDevice> = self
@@ -412,7 +426,7 @@ impl Controller {
                     serial: seen.serial.as_str().into(),
                     kernel_driver: seen.kernel_driver,
                     unreachable: seen.unreachable,
-                    note: other_note(seen).into(),
+                    note: other_note(seen, &self.seen).into(),
                     prefix: prefix.into(),
                     location: location.into(),
                     reading: seen.reading_problem().into(),
