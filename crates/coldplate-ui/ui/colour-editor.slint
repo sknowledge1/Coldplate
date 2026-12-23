@@ -94,7 +94,59 @@ component Share inherits Rectangle {
     }
 }
 
+component RangeRing inherits Rectangle {
+    in property <float> hue;
+    in property <int> range;
+    in property <brush> spectrum;
+    property <angle> start: -root.hue * 1deg;
+    property <angle> sweep: 345deg * root.range / 100;
+    property <angle> end: root.start + root.sweep;
+    width: 246px;
+    height: 246px;
+
+    Path {
+        width: root.width;
+        height: root.height;
+        fit: preserve;
+        stroke: root.spectrum;
+        stroke-width: 16px;
+        MoveTo {
+            x: 123 + 115 * Math.sin(root.start);
+            y: 123 - 115 * Math.cos(root.start);
+        }
+        ArcTo {
+            radius-x: 115;
+            radius-y: 115;
+            x: 123 + 115 * Math.sin(root.end);
+            y: 123 - 115 * Math.cos(root.end);
+            large-arc: root.sweep > 180deg;
+            sweep: true;
+        }
+    }
+    Path {
+        width: root.width;
+        height: root.height;
+        fit: preserve;
+        fill: hsv(Math.mod(720 - root.end / 1deg, 360), 1, 1);
+        MoveTo {
+            x: 123 + 107 * Math.sin(root.end) - Math.cos(root.end);
+            y: 123 - 107 * Math.cos(root.end) - Math.sin(root.end);
+        }
+        LineTo {
+            x: 123 + 123 * Math.sin(root.end) - Math.cos(root.end);
+            y: 123 - 123 * Math.cos(root.end) - Math.sin(root.end);
+        }
+        LineTo {
+            x: 123 + 115 * Math.sin(root.end) + 9 * Math.cos(root.end);
+            y: 123 - 115 * Math.cos(root.end) + 9 * Math.sin(root.end);
+        }
+        Close { }
+    }
+}
+
 export component ColourEditor inherits Rectangle {
+    in property <int> rainbow-range: -1;
+    property <bool> rainbow: root.rainbow-range >= 0;
     in property <color> colour;
     in property <bool> enabled;
     in property <bool> wide;
@@ -102,11 +154,12 @@ export component ColourEditor inherits Rectangle {
     in-out property <int> edits;
     in-out property <int> cursor;
     in property <bool> take-focus;
-    out property <length> needed: root.wide ? 196px : 196px + 8 * 19px;
+    out property <length> needed: root.rainbow ? 316px : root.wide ? 196px : 196px + 8 * 19px;
     callback edited(text: string);
     callback chosen(index: int, by-key: bool);
     callback escape();
 
+    property <brush> spectrum: @conic-gradient(#ff0000 0deg, #ff00ff 60deg, #0000ff 120deg, #00ffff 180deg, #00ff00 240deg, #ffff00 300deg, #ff0000 360deg);
     property <float> hue;
     property <float> saturation;
     property <float> value;
@@ -134,7 +187,20 @@ export component ColourEditor inherits Rectangle {
             root.edited(Numbers.hex(colour));
         }
     }
+    pure function preset(index: int) -> color {
+        if index < 2 {
+            return index == 0 ? #000000 : #ffffff;
+        }
+        let degrees = Math.floor(index / 2) * 15;
+        return hsv(Math.mod(index, 2) == 0 ? 360 - degrees : degrees - 15, 1, 1);
+    }
     function choose(index: int, by-key: bool) {
+        if root.rainbow {
+            let colour = root.preset(index);
+            root.take(colour);
+            root.send(colour);
+            return;
+        }
         root.edits = Math.mod(root.edits + 1, 1000);
         root.chosen(index, by-key);
     }
@@ -155,8 +221,29 @@ export component ColourEditor inherits Rectangle {
         root.follow(root.colour);
     }
 
+    if root.rainbow: HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        width: 450px;
+        height: 13px;
+        spacing: 2px;
+        for pixel in 30: Rectangle {
+            border-radius: 2px;
+            border-width: 1px;
+            border-color: Theme.control;
+            property <float> offset: root.rainbow-range == 100 ? (pixel + 3) * 12 : pixel * 3.6 * root.rainbow-range / 30;
+            background: hsv(Math.mod(root.hue + 720 - self.offset, 360), root.saturation, root.value);
+        }
+    }
+    if root.rainbow-range > 0: RangeRing {
+        x: 160px;
+        y: 34px;
+        hue: root.hue;
+        range: root.rainbow-range;
+        spectrum: root.spectrum;
+    }
     Share {
-        y: 14px;
+        y: root.rainbow ? 34px : 14px;
         label: @tr("Red");
         share: root.colour.red / 255;
         enabled: root.enabled;
@@ -164,7 +251,7 @@ export component ColourEditor inherits Rectangle {
         edited(share) => { root.mix(share, root.kept.green / 255, root.kept.blue / 255); }
     }
     Share {
-        y: 46px;
+        y: root.rainbow ? 69px : 46px;
         label: @tr("Green");
         share: root.colour.green / 255;
         enabled: root.enabled;
@@ -172,7 +259,7 @@ export component ColourEditor inherits Rectangle {
         edited(share) => { root.mix(root.kept.red / 255, share, root.kept.blue / 255); }
     }
     Share {
-        y: 78px;
+        y: root.rainbow ? 104px : 78px;
         label: @tr("Blue");
         share: root.colour.blue / 255;
         enabled: root.enabled;
@@ -181,10 +268,10 @@ export component ColourEditor inherits Rectangle {
     }
 
     wheel := Rectangle {
-        x: 160px;
-        y: 0px;
-        width: 152px;
-        height: 152px;
+        x: root.rainbow ? 183px : 160px;
+        y: root.rainbow ? 57px : 0px;
+        width: root.rainbow ? 200px : 152px;
+        height: self.width;
         opacity: root.enabled ? 1 : 0.45;
         accessible-role: image;
         accessible-label: @tr("Colour Wheel");
@@ -202,7 +289,7 @@ export component ColourEditor inherits Rectangle {
 
         Rectangle {
             border-radius: self.width / 2;
-            background: @conic-gradient(#ff0000 0deg, #ff00ff 60deg, #0000ff 120deg, #00ffff 180deg, #00ff00 240deg, #ffff00 300deg, #ff0000 360deg);
+            background: root.spectrum;
         }
         Rectangle {
             border-radius: self.width / 2;
@@ -234,7 +321,7 @@ export component ColourEditor inherits Rectangle {
     }
 
     Share {
-        y: 162px;
+        y: root.rainbow ? 284px : 162px;
         label: @tr("Brightness");
         share: root.value;
         enabled: root.enabled;
@@ -242,9 +329,10 @@ export component ColourEditor inherits Rectangle {
         edited(share) => { root.brighten(share); }
     }
     Slider {
-        x: 160px;
-        y: 164px;
-        width: 152px;
+        x: root.rainbow ? 155px : 160px;
+        y: root.rainbow ? 286px : 164px;
+        width: root.rainbow ? 256px : 152px;
+        gradient-end: root.rainbow ? hsv(root.hue, root.saturation, 1) : transparent;
         label: @tr("Brightness");
         value-text: "\{Math.round(root.value * 100)} %";
         maximum: 255;
@@ -253,25 +341,36 @@ export component ColourEditor inherits Rectangle {
         edited(value) => { root.brighten(value / 255); }
     }
 
-    Rectangle {
-        x: root.wide ? 326px : 0px;
-        y: root.wide ? 0px : 196px;
-        width: 10 * 19px;
-        height: 8 * 19px;
+    palette := Rectangle {
+        property <int> columns: root.rainbow ? 2 : 10;
+        property <int> count: root.rainbow ? 26 : Pages.palette.length;
+        property <length> pitch: root.rainbow ? 17px : 19px;
+        x: root.rainbow ? 416px : root.wide ? 326px : 0px;
+        y: root.rainbow ? 70px : root.wide ? 0px : 196px;
+        width: self.columns * self.pitch;
+        height: root.rainbow ? 13 * self.pitch : 8 * self.pitch;
+        if root.rainbow: Rectangle {
+            y: -36px;
+            width: 33px;
+            height: 33px;
+            background: root.colour;
+            border-width: 1px;
+            border-color: Theme.control;
+        }
         accessible-role: list;
         // i18n: a screen reader's name for the ready-made colours to choose from
         accessible-label: @tr("Colours");
         accessible-delegate-focus: Math.max(0, root.cursor);
-        for entry[index] in Pages.palette: Rectangle {
-            x: Math.mod(index, 10) * 19px;
-            y: Math.floor(index / 10) * 19px;
-            width: 17px;
-            height: 17px;
+        for index in palette.count: Rectangle {
+            x: Math.mod(index, palette.columns) * palette.pitch;
+            y: Math.floor(index / palette.columns) * palette.pitch;
+            width: palette.pitch - (root.rainbow ? 0px : 2px);
+            height: self.width;
             border-width: 1px;
             border-color: pick.has-hover ? Theme.bright : Theme.control;
-            background: entry.colour;
+            background: root.rainbow ? root.preset(index) : Pages.palette[index].colour;
             accessible-role: list-item;
-            accessible-label: entry.text;
+            accessible-label: root.rainbow ? Numbers.hex(root.preset(index)) : Pages.palette[index].text;
             accessible-enabled: root.enabled;
             accessible-action-default => {
                 root.choose(index, false);
@@ -284,9 +383,9 @@ export component ColourEditor inherits Rectangle {
             }
         }
         if root.enabled: Swatches {
-            count: Pages.palette.length;
-            across: 10;
-            pitch: 19px;
+            count: palette.count;
+            across: palette.columns;
+            pitch: palette.pitch;
             cursor <=> root.cursor;
             init => {
                 if root.take-focus {

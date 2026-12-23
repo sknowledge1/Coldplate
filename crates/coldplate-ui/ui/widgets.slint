@@ -1496,6 +1496,8 @@ export component Radio inherits Rectangle {
 
 export component Slider inherits Rectangle {
     in property <int> value;
+    in property <color> gradient-end: transparent;
+    property <bool> gradient: root.gradient-end != transparent;
     in property <int> minimum: 0;
     in property <int> maximum: 100;
     in property <int> step: 1;
@@ -1542,13 +1544,34 @@ export component Slider inherits Rectangle {
     Rectangle {
         opacity: root.enabled ? 1 : 0.45;
 
+        if root.gradient: Rectangle {
+            x: 5.5px;
+            y: 2px;
+            width: root.travel;
+            height: 16px;
+            border-width: 1px;
+            border-color: Theme.text;
+            background: @linear-gradient(90deg, #000000, root.gradient-end);
+        }
+        if root.gradient: Path {
+            x: root.handle-x;
+            y: 11px;
+            width: 11px;
+            height: 10px;
+            commands: "M0 10 L5.5 0 L11 10 Z";
+            fill: Theme.panel;
+            stroke: Theme.text;
+            stroke-width: 1px;
+        }
         Rectangle {
+            visible: !root.gradient;
             y: 9px;
             height: 2px;
             background: root.on-card ? Card.track : Theme.track;
         }
 
         Rectangle {
+            visible: !root.gradient;
             y: 8px;
             x: 0px;
             width: root.travel * root.fraction;
@@ -1557,6 +1580,7 @@ export component Slider inherits Rectangle {
         }
 
         Rectangle {
+            visible: !root.gradient;
             x: root.travel * root.fraction;
             y: 2px;
             width: 11px;
