@@ -233,7 +233,8 @@ impl Session {
                 Ok(()) => {
                     state.set_results(told(self.testing.tests.told()));
                     let pumps = self.testing.tests.pump_tests();
-                    if self.testing.closing && self.testing.tests.back() {
+                    let back = self.testing.tests.back() && state.get_warning().is_empty();
+                    if self.testing.closing && back {
                         let _ = ui.hide();
                     } else if pumps.is_empty() {
                         self.check(ui);
