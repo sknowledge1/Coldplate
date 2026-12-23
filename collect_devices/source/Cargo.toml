@@ -34,7 +34,7 @@ required-features = ["desktop"]
 
 [features]
 default = ["desktop"]
-desktop = ["dep:arboard", "dep:png", "dep:rfd", "dep:slint", "dep:slint-build", "dep:webbrowser"]
+desktop = ["dep:png", "dep:rfd", "dep:slint", "dep:slint-build", "dep:webbrowser"]
 
 [dependencies]
 coldplate-i18n = { path = "../../crates/coldplate-i18n" }
@@ -44,7 +44,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 base64 = "0.23"
 roxmltree = "0.21"
-arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"], optional = true }
 png = { version = "0.18", optional = true }
 rfd = { version = "0.18", optional = true }
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "accessibility"], optional = true }

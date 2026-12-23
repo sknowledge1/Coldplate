@@ -1,3 +1,4 @@
+use coldplate_ipc::aquastream_xt::Edit as XtEdit;
 use coldplate_ipc::d5next::Snapshot;
 use coldplate_proto::aquastream_xt;
 use coldplate_proto::d5next::{self, Channel};
@@ -70,6 +71,63 @@ fn a_change_that_could_slow_the_d5_next_pump_asks_every_time_and_a_raise_does_no
 }
 
 #[test]
+fn a_held_pump_or_fan_of_the_d5_next_remembers_its_controller() {
+    let serial = "33333-33333";
+    let product = d5next::USB_PRODUCT_ID;
+    let mut devices = Devices::default();
+    devices.seen(&[seen(serial, product, "D5 NEXT")]);
+    let now = Instant::now();
+    let mut held = d5next(&FOLLOWS_COOLANT).0.unwrap();
+    let mut confirm = Vec::new();
+    let answer = loop {
+        let (reply, answered) = channel();
+        let mut ask = PageAsk::from(Ask::Hold {
+            fan: 1,
+            power: 7000,
+            stay: false,
+        });
+        ask.confirm.clone_from(&confirm);
+        let id = devices.units[0].id.clone();
+        devices.ask(&id, ask, reply, now);
+        while let Some(request) = devices.next(now, true) {
+            let query = match request {
+                Request::ReadD5NextSettings { query, .. } => query,
+                other => {
+                    held = d5next(&[("power", 7000)]).0.unwrap();
+                    let text = serde_json::to_value(&other).unwrap().to_string();
+                    let query = text.split("\"query\":").nth(1).unwrap();
+                    query
+                        .split(|c: char| !c.is_ascii_digit())
+                        .next()
+                        .unwrap()
+                        .parse()
+                        .unwrap()
+                }
+            };
+            let read = Event::D5NextSettings {
+                serial: serial.into(),
+                query,
+                no_write: false,
+                result: Ok(held.clone()),
+            };
+            devices.answered(&[Event::Done, read], now);
+        }
+        let answer: Value = serde_json::from_str(&answered.try_recv().unwrap()).unwrap();
+        let Some(tokens) = answer["confirm"].as_array() else {
+            break answer;
+        };
+        let tokens = tokens
+            .iter()
+            .map(|token| token.as_str().unwrap().to_owned());
+        confirm.extend(tokens);
+    };
+    assert_eq!(answer["ok"], true, "{answer}");
+    let fans = devices.view(&[], None, true)["devices"][0]["fans"].clone();
+    assert_eq!((&fans[0]["mode"], &fans[0]["back"]), (&json!(0), &json!(1)));
+    assert_eq!(fans[1]["back"], Value::Null);
+}
+
+#[test]
 fn a_lower_coolant_offset_asks_only_while_the_pump_follows_the_coolant() {
     let offset = |value| Ask::Set {
         name: "sensor1.offset".into(),
@@ -109,7 +167,7 @@ fn a_curve_outside_the_range_of_the_d5_next_is_refused() {
 
 #[test]
 fn the_aquastream_xt_goes_back_only_from_the_power_the_page_wrote() {
-    let held = |percent: u8, undo: bool| {
+    let held = |percent: u8, undo: Option<u8>| {
         let mut report = [0; 52];
         report[0] = aquastream_xt::SETTINGS_REPORT_ID;
         report[0x1B] = aquastream_xt::fan_power_byte(percent).unwrap();
@@ -119,9 +177,105 @@ fn the_aquastream_xt_goes_back_only_from_the_power_the_page_wrote() {
         )))
     };
     for percent in 0..=100 {
-        let xt = held(percent, true);
-        assert!(xt.can_go_back(&Edit::FanPower(percent)), "{percent}");
-        assert!(!xt.can_go_back(&Edit::FanPower((percent + 1) % 101)));
-        assert!(!held(percent, false).can_go_back(&Edit::FanPower(percent)));
+        let xt = held(percent, Some(7));
+        assert!(xt.can_go_back(&Edit::FanPower(percent), 7), "{percent}");
+        assert!(!xt.can_go_back(&Edit::FanPower((percent + 1) % 101), 7));
+        for undo in [None, Some(8)] {
+            assert!(!held(percent, undo).can_go_back(&Edit::FanPower(percent), 7));
+        }
     }
+}
+
+struct AquastreamXt {
+    devices: Devices,
+    percent: u8,
+    before: Option<u8>,
+}
+
+impl AquastreamXt {
+    const SERIAL: &str = "44444-44444";
+
+    fn told(&self, query: u32) -> Event {
+        let byte = |percent| aquastream_xt::fan_power_byte(percent).unwrap();
+        let mut report = [0; 52];
+        report[0] = aquastream_xt::SETTINGS_REPORT_ID;
+        report[0x1A] = 1;
+        report[0x1B] = byte(self.percent);
+        Event::AquastreamXtSettings {
+            serial: Self::SERIAL.into(),
+            query,
+            undo: self.before.map(byte),
+            original: None,
+            report: Ok(coldplate_ipc::hex::encode(&report)),
+        }
+    }
+
+    fn write(&mut self, edit: XtEdit) {
+        let now = self.percent;
+        (self.percent, self.before) = match edit {
+            XtEdit::FanPower { percent, .. } => (percent, Some(now)),
+            _ => (self.before.unwrap(), None),
+        };
+    }
+
+    fn ask(&mut self, ask: &Ask) -> Value {
+        let now = Instant::now();
+        let mut confirm: Vec<String> = Vec::new();
+        loop {
+            let (reply, answered) = channel();
+            let mut asked = PageAsk::from(ask.clone());
+            asked.confirm.clone_from(&confirm);
+            let id = self.devices.units[0].id.clone();
+            self.devices.ask(&id, asked, reply, now);
+            while let Some(request) = self.devices.next(now, true) {
+                let Request::AquastreamXtSettings { query, edit, .. } = request else {
+                    panic!("{request:?}");
+                };
+                if let Some(edit) = edit {
+                    self.write(edit);
+                }
+                let told = self.told(query);
+                self.devices.answered(&[Event::Done, told], now);
+            }
+            let answer: Value = serde_json::from_str(&answered.try_recv().unwrap()).unwrap();
+            let Some(tokens) = answer["confirm"].as_array() else {
+                return answer;
+            };
+            let tokens = tokens.iter().map(|token| token.as_str().unwrap());
+            confirm.extend(tokens.map(ToOwned::to_owned));
+        }
+    }
+
+    fn power(&mut self, power: i32) -> Ask {
+        let answer = self.ask(&set(1, "power", power));
+        let id = answer["undo"].as_u64().unwrap();
+        Ask::Undo { id }
+    }
+}
+
+#[test]
+fn undo_never_gives_the_aquastream_xt_another_power_than_the_one_before_the_change() {
+    let mut devices = Devices::default();
+    let product = aquastream_xt::USB_PRODUCT_ID;
+    devices.seen(&[seen(AquastreamXt::SERIAL, product, "aquastream XT")]);
+    let mut pump = AquastreamXt {
+        devices,
+        percent: 50,
+        before: None,
+    };
+    let first = pump.power(6000);
+    let second = pump.power(7000);
+    pump.write(XtEdit::FanPower {
+        read: 0,
+        percent: 60,
+    });
+    let told = pump.told(99);
+    assert!(pump.devices.overheard(&told));
+    for change in [second, first] {
+        assert_eq!(pump.ask(&change)["ok"], false);
+        assert_eq!(pump.percent, 60);
+    }
+    let change = pump.power(8000);
+    assert_eq!(pump.ask(&change)["ok"], true);
+    assert_eq!(pump.percent, 60);
 }

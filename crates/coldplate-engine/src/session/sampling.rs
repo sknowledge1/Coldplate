@@ -216,6 +216,7 @@ impl Session {
         }
         self.save_state_when_due(time, stored_changed, now);
         self.keep_in_history(time, report, host, running, &mut events);
+        self.tell_holds(&mut events);
         Ok(events)
     }
 
@@ -536,9 +537,10 @@ impl Session {
                     }
                     fallback
                 } else {
-                    self.overrides_now(&read)
+                    self.overrides_now(Some(status), &read)
                 }
             };
+            self.web.rewritten = Default::default();
             if self.overrides_unseen == Some(held) {
                 self.overrides_unseen = None;
             }

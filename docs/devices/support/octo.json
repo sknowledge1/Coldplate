@@ -12,11 +12,11 @@
     },
     {
       "part": "OCTO flow",
-      "result": "On firmware 1020 a recorded reading becomes 191.2 l/h, and a stand-in checked the notice after an update. No flow meter was connected to a real OCTO, so the scale on 1021 and the unit of the flow alarm limit on 1020 still need a hardware check."
+      "result": "On firmware 1020 a recorded reading becomes 191.2 l/h, and a stand-in checked the notice after an update. The Windows software showed raw 1200 from a simulated OCTO as 120.0 l/h on 1019, 1020 and 1021. That agrees with Coldplate on 1019 and 1021, but not on 1020. No flow meter was connected to a real OCTO, so the scales and the unit of the flow alarm limit on 1020 still need a hardware check."
     },
     {
       "part": "OCTO window",
-      "result": "On a simulated OCTO the window changed and restored a name, fan power, a temperature offset, flow correction, brightness and a profile. A refused write left the previous value in place. A bad checksum on read-back left the new value unsaved. In the demo the colour wheel, shares and brightness changed LED colours, random colours hid the list and start boost reached the followers."
+      "result": "On a simulated OCTO the window changed and restored a name, fan power, a temperature offset, flow correction, brightness and a profile. A refused write left the previous value in place. A bad checksum on read-back left the new value unsaved. In the demo the colour wheel, shares and brightness changed LED colours, random colours hid the list and start boost reached the followers. The Rotating rainbow preview kept the recorded step, direction and speed and stood still without focus. Physical LEDs were not compared."
     },
     {
       "part": "OCTO selection",
@@ -36,7 +36,7 @@
     },
     {
       "part": "Controller override",
-      "result": "On an unused OCTO output a 20 % offset gave 20 % at scale 1 and 0 % at scale 0. The baseline was restored. Profile changes, holding temperatures and wakes for Home Assistant were checked on stand-ins only, as was the release of linked parts that lower a fan at a normal stop"
+      "result": "On an unused OCTO output a 20 % offset gave 20 % at scale 1 and 0 % at scale 0. Offsets of 80 % and 40 % gave 100 % at scale 1 and 30 % at scale 0.3. The baseline was restored. At a normal stop, linked parts that held the output at 25 % were released and it went to 80 %. Profile changes, holding temperatures and wakes for Home Assistant were checked on stand-ins only"
     }
   ]
 }

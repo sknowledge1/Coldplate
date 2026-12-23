@@ -266,6 +266,7 @@ component VolumeCounter inherits Panel {
 }
 
 export component HighFlowSetup inherits ReviewWorkflow {
+    in property <length> room;
     property <FlowSetup> setup: App.flow-setup;
     changes: root.setup.changes;
     review-session: root.setup.session;
@@ -443,6 +444,7 @@ export component HighFlowSetup inherits ReviewWorkflow {
         group <=> root.name-group;
     }
     if root.lighting && root.setup.lights.length > 0 && !root.reviewing: LightingEditor {
+        room: root.room;
         editing: root.editable;
         lights: root.setup.lights;
         index: root.setup.light-index;

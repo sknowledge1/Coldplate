@@ -10,8 +10,8 @@ import bench
 import browser
 import serve
 
-VIEWS = {"home": "#/home", "curve": "#/fans/1", "follow": "#/fans/3", "preset": "#/fans/5", "target": "#/fans/6", "pump": "#/fans/7", "readings": "#/readings", "profiles": "#/profiles"}
-OTHERS = {"home": "#/home", "first": "#/fans/1", "second": "#/fans/2", "third": "#/fans/3", "readings": "#/readings", "profiles": "#/profiles"}
+VIEWS = {"fans": "#/fans", "curve": "#/fans/octo/1", "follow": "#/fans/octo/3", "preset": "#/fans/octo/5", "target": "#/fans/octo/6", "pump": "#/fans/octo/7", "sensors": "#/sensors", "sensor": "#/sensors/octo/sensor1", "profiles": "#/profiles", "global": "#/global"}
+OTHERS = {"fans": "#/fans", "sensors": "#/sensors", "global": "#/global"}
 WIDER = """((width) => [...document.querySelectorAll("body *")].filter((e) => {
     const b = e.getBoundingClientRect();
     const cut = (p) => p !== document.body && (getComputedStyle(p).overflowX !== "visible" || p.parentElement && cut(p.parentElement));
@@ -21,8 +21,8 @@ WIDER = """((width) => [...document.querySelectorAll("body *")].filter((e) => {
 
 def take(chrome, live, folder, size, theme, views, name):
     page = chrome.page(size, theme)
-    page.open(f"http://127.0.0.1:{live.port}/#{live.password}")
-    page.until("S.online && S.told.live && S.entered")
+    page.open(f"http://127.0.0.1:{live.port}/#{live.code}")
+    page.until("S.online && S.topics.live && S.topics.devices")
     found = []
     for view, address in views.items():
         page.js(f"location.hash = {address!r}")

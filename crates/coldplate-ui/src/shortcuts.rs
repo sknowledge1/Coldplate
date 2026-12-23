@@ -174,6 +174,7 @@ pub enum Heard {
     Action(Action),
     Captured(Option<Binding>),
     Zoom(i32),
+    Focus(bool),
 }
 
 type Observer = Box<dyn Fn(&WindowEvent)>;
@@ -334,6 +335,10 @@ pub fn install(window: &slint::Window, heard: impl Fn(Heard) + 'static) {
             }
         }
         match event {
+            WindowEvent::Focused(on) => {
+                heard(Heard::Focus(*on));
+                EventResult::Propagate
+            }
             WindowEvent::ModifiersChanged(now) => {
                 modifiers.set(now.state());
                 EventResult::Propagate

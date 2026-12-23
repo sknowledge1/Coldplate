@@ -35,14 +35,8 @@ Keep probe output, recordings, backups and logs private.
 Keep `70-coldplate.rules` ahead of `73-seat-late.rules`. It grants the
 active desktop user access to the vendor's hidraw and USB nodes.
 
-If the service runs after logout, grant group access from the source
-tree. Run these commands as the service user. Then log in again.
-
-```sh
-sudo groupadd coldplate
-sudo usermod -aG coldplate "$USER"
-sudo packaging/udev/install-udev-rule.sh --group coldplate
-```
+A service that starts [before login](#before-login) or runs after logout
+also needs group access.
 
 | Controller | Which device is in use |
 |---|---|
@@ -86,9 +80,12 @@ Without a tray, use **Service → Stop**. Enable login startup under
 ### The systemd unit
 
 The login switch and the window already start the AppImage and native
-service as the systemd unit `coldplated-app`. For your own settings, switch
-off login start and use the [user unit](../packaging/systemd/coldplated.service).
-Enabling both can start competing services. Copy the unit into
+service as the systemd unit `coldplated-app`. Use the
+[user unit](../packaging/systemd/coldplated.service) for your own settings,
+[before login](#before-login) or in [Gaming Mode](#steams-gaming-mode).
+
+Two services would compete. First switch off login start and choose
+**Quit Coldplate** in the tray. Copy the unit into
 `~/.config/systemd/user/`, adjust it for the package, then run
 `systemctl --user enable --now coldplated`.
 
@@ -97,6 +94,51 @@ Enabling both can start competing services. Copy the unit into
 | Native | Keep `coldplated` on the service's `PATH`. |
 | AppImage | Set `ExecStart=/path/to/Coldplate-0.7.0-x86_64.AppImage coldplated run`. |
 | Flatpak | Set `ExecStart=flatpak run --command=coldplated io.github.sknowledge1.Coldplate run` and `Type=simple`. Remove `WatchdogSec` and `Restart`: the Flatpak restarts its service itself. Stop it with **Quit Coldplate** in the tray or **Stop** in the window. `systemctl stop` does not reach it. |
+
+This unit starts before the desktop, so hotkeys may not reach it. Bind the
+keys by hand, as the **Hotkeys** page shows. With the Flatpak, open Coldplate
+from the application menu. **Open Coldplate** in the tray does nothing there.
+
+### Before login
+
+Allow access to the device and set up the [unit](#the-systemd-unit).
+At the login screen only a group can reach the device:
+
+```sh
+sudo groupadd --system coldplate
+sudo usermod -aG coldplate "$USER"
+sudo tee /etc/udev/rules.d/71-coldplate-group.rules >/dev/null <<'EOF'
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0c70", GROUP="coldplate", MODE="0660"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0c70", GROUP="coldplate", MODE="0660"
+EOF
+loginctl enable-linger
+```
+
+Restart the computer. The event log shows when the service reached the
+device. The service also keeps running after logout.
+
+Your home folder must be readable before you log in. A disk unlocked while
+the computer starts is fine.
+
+To undo it, run this line and restart. With the Flatpak, choose
+**Quit Coldplate** first.
+
+```sh
+systemctl --user disable --now coldplated; loginctl disable-linger; sudo rm /etc/udev/rules.d/71-coldplate-group.rules
+```
+
+Then switch login start on again if you want it. Leave out
+`loginctl disable-linger` if another program needs it, such as a container.
+
+### Steam's Gaming Mode
+
+Gaming Mode on Bazzite and SteamOS ignores the login switch. In Desktop
+Mode, set up the [unit](#the-systemd-unit) instead. The service then runs in
+both modes. Gaming Mode signs you in, so it needs no group. It has no tray.
+After a SteamOS update, choose **Allow Access** again.
+
+To undo it, run `systemctl --user disable --now coldplated`. With the
+Flatpak, choose **Quit Coldplate** first. Then switch login start on again.
 
 ### Choosing an OCTO
 
@@ -182,7 +224,10 @@ Choose **Help → Create Device Report** to [review all devices](../collect_devi
   controller. The back arrow discards the choice.
 - On **RGBpx**, choose a colour with the wheel, the colour shares in
   percent, a hex value or a swatch. The other colour settings open the
-  same editor. **Random colour** hides the colours it replaces.
+  same editor. **Random colour** hides the colours it replaces. The row
+  of LEDs above previews the effect. Rotating rainbow moves while the
+  window has focus, unless the desktop turns animations off. The other
+  effects show a still sample.
 - On **RGBpx**, **Share Screen** starts all AMBIENTpx controllers.
   Wayland needs PipeWire and the screen sharing portal for one monitor.
   X11 shares the whole desktop. Closing the window keeps sharing.
@@ -377,19 +422,29 @@ The browser remembers the password. **New Password** revokes old access.
 Turn off the same switch to stop serving the page.
 Remote changes can affect pumps.
 
+The page lists the fans of all connected devices together. **Sensors**,
+**Fans**, **Profiles** and **Global Profiles** are at the bottom.
+On a wide screen they are at the side.
+
 | To | Do this |
 |---|---|
-| Choose a device | Tap its button at the top. Each button shows a live value. This browser remembers the choice. |
-| Change a fan | Drag its copper handle. The change is saved when you let go. |
-| Change a fan that follows a curve or a target | Drag its bar, then tap **Hold at** to keep that power. For an aquaero, tap the fan and choose a preset from the list **Controller** instead. |
-| Choose what controls a fan | Tap the fan, then **Preset**, **Target**, **Curve** or **Follow**. If the fan of a QUADRO has no source yet, tap one of the sensors shown. For an aquaero, choose from the list **Controller**. |
-| See why a fan runs as it does | Tap the fan. The page shows the temperature, the curve, the output and the speed. |
-| Move all fans of the OCTO at once | Drag **Quieter** or **Cooler**. It adds up to 50 % to the outputs, or takes it away, on top of each fan's own offset. A fan's output scale factor applies to it too. It ends when you choose **Back to 0**, turn the web page off or stop the service. It leaves out outputs marked or named as pumps and what they follow. It starts no fan that is set to 0 %. It needs OCTO firmware with manual overrides. |
-| Change a curve | Tap a fan in curve mode and drag its large point. **Bend Curve** takes the points beside it along. **Move Point** moves one. On a touch screen, tap another point before you drag it. On an aquaero, points move one at a time, up and down only. |
-| Switch the profile | Tap it at the bottom of the page. |
-| Take a change back | Tap **Undo**. It takes back the last change, such as a fan, a curve, the name of a fan or sensor, or **Quieter** and **Cooler**. It stays grey after a change it cannot take back. These include switching, saving or renaming a profile, a pump mark, and the source and scaling of a software sensor. |
-| Show another temperature large | Tap its name above the number. |
-| Keep a reading on the first page | Open **Readings**, open a group or search, and tap the star beside the reading. This browser remembers it. |
+| Change a fan's power | Drag its bar, or tap the bar and set **Power**. The change is saved when you let go. |
+| Give a fan its curve, target or leader back | Tap **Back to Curve**, **Back to Target** or **Back to Follow** on its bar. The page offers it after you drag such a fan, until the fan leaves the preset. |
+| Choose what controls a fan | Tap the fan, then **Preset**, **Target**, **Curve** or **Follow**. **Preset** keeps the present power for good. |
+| See why a fan runs as it does | Tap the fan. The page shows its curve, temperature, power and speed. |
+| Change a curve | Tap a fan in curve mode and drag the large point. The points beside it come along. To move one point, tap it first. On an aquaero, points move one at a time, up and down only. |
+| Move all fans of the OCTO at once | Drag the bar between **Quieter** and **Cooler**. It adds up to 50 % to the outputs, or takes it away. **Back to 0** ends it. |
+| Switch the profile | Open **Profiles** and tap it. |
+| Switch the global profile | Open **Global Profiles** and tap it. |
+| Take a change back | Tap **Undo**. Tap it again for the change before. The page remembers its last 20 changes until you reload it or the service restarts. A change that has no way back, such as a new data source, also ends the list. |
+| See a reading over time | Open **Sensors** and tap it. |
+
+**Quieter** and **Cooler** work on top of each fan's own offset.
+They leave out fans set to 0 %, fans you drag while the offset is on,
+and pumps with what follows them. **Quieter** lowers no fan below its
+minimum power or 10 %. If a temperature falls very fast, a fan can stop
+for a second or two. The offset ends when you turn the web
+page off or stop the service. It needs OCTO firmware with manual overrides.
 
 The page shows every device Coldplate reads, also without an OCTO.
 It changes these settings:
@@ -404,11 +459,13 @@ It changes these settings:
 | Others | Readings only |
 
 The page asks before the first change to a device other than the OCTO,
-because these writes have not been tested on real hardware. It asks again
-when a pump could slow down. Until you reload the page it remembers your
-answers about fans. Charts of these devices begin when the page opens.
+because these writes have not been tested on real hardware. It asks every
+time you change a pump so that it could slow down, on the OCTO too. As in
+the window, it does not ask when a profile or an input value slows a
+pump. Until you reload the page it remembers your answers about fans.
+Charts of these devices begin when the page opens.
 If several OCTOs are connected, the page controls the one that is open
-and names the others under **Readings**.
+and names the others under **Sensors**.
 Use the window for lighting, alarms, backups and the remaining settings.
 
 **HTTP is unencrypted.** Requests are signed, but others can read

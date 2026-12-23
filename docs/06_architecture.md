@@ -447,7 +447,9 @@ save must keep any name or id that would run a direct device action
 pointing to the same hotkey as before.
 
 Opening the window from the tray waits up to 20 ms for the activation
-token. The desktop may hand it over a moment after the click. The window
+token. The desktop may hand it over a moment after the click. A service that
+started before the desktop has no display. It lets the user manager start the
+window with the desktop's variables. The Flatpak cannot. The window
 starts a missing service once. Closing the window leaves it running.
 Safe mode persists disabled modules until individually restored.
 See [desktop pages](03_page-editing.md).
@@ -551,6 +553,9 @@ Windows that show the device then read it again, unless a change is under
 review or being saved. A choice not yet reviewed can be lost.
 The offset of **Quieter** and **Cooler** is never stored. It ends when the
 page is switched off, and a normal stop sends the overrides without it.
+The service keeps the last 20 page changes of each device for **Undo**.
+It also remembers what controlled a fan before the page held it. Both
+stay in memory only.
 
 Only the service schedules [telemetry](05_telemetry.md). An unreadable
 choice prevents collection. [The scheduler](../crates/coldplate-ipc/src/telemetry.rs)

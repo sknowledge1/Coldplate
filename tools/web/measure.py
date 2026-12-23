@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bench
 import browser
 
-READY = """(() => { const e = document.querySelector("[data-live], .tile-value");
+READY = """(() => { const e = document.querySelector("[data-fan] .p");
     return e && /\\d/.test(e.textContent) ? performance.now() : 0; })()"""
 
 
@@ -34,7 +34,7 @@ def exchange(port, request, turns=25):
 def load(chrome, demo, size, warm):
     page = chrome.page(size)
     page.slow(latency=20, cpu=4, down=5_000_000)
-    url = f"http://127.0.0.1:{demo.port}/#{demo.password}"
+    url = f"http://127.0.0.1:{demo.port}/#{demo.code}"
     page.open(url)
     first = page.until(READY)
     result = {"cold ms": round(first), "requests": len(page.requests)}
@@ -58,7 +58,7 @@ def processor(pid):
 def stream(demo, seconds):
     with browser.Browser(demo.chrome) as chrome:
         page = chrome.page("phone")
-        page.open(f"http://127.0.0.1:{demo.port}/#{demo.password}")
+        page.open(f"http://127.0.0.1:{demo.port}/#{demo.code}")
         page.until(READY)
         size = {"bytes": 0}
         kept = page.browser.events[page.session]

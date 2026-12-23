@@ -347,6 +347,7 @@ impl Session {
     }
 
     fn transfer(&mut self, port: &mut dyn Port, wanted: Candidate, now: Instant) -> Outcome {
+        self.raise_before_write(&wanted.settings, port);
         let Some(device) = self.device.as_mut() else {
             return Outcome::failed(stale());
         };
