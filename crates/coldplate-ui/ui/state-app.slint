@@ -120,6 +120,7 @@ export global App {
     callback edit-setup(fan: int, field: string, value: int);
     callback make-quadro-curve(fan: int, from: int, to: int, low: int, high: int, shape: int);
     callback calibrate-setup(input: int, value: int);
+    callback set-setup-flow-sensor(sensor: int, coolant: int, fittings: int);
     callback save-setup-file();
     callback open-setup-file();
     callback open-setup-copy();
@@ -167,11 +168,10 @@ export global App {
     callback draft-d5(int);
     callback review-d5(bool);
     callback save-d5();
+    in property <bool> can-edit-d5-pages;
     in property <bool> can-limit-d5;
-    callback draft-d5-limit(int);
-    callback recall-d5-limit(bool);
-    callback review-d5-limit(bool);
-    callback save-d5-limit();
+    callback edit-d5-page(string, string);
+    callback save-d5-page();
     in property <bool> can-edit-d5-fan;
     callback edit-d5-fan(string, int);
     callback make-d5-curve(pump: bool, from: int, to: int, low: int, high: int, shape: int);

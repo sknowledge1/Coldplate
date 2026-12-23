@@ -41,7 +41,6 @@ fn missing_pages(product: u16) -> &'static [&'static str] {
         coldplate_proto::leakshield::USB_PRODUCT_ID => {
             &["LEAKSHIELD", DISPLAY, "RGBpx", ALARMS, STATUS, PROFILES]
         }
-        coldplate_proto::d5next::USB_PRODUCT_ID => &[DISPLAY, PROFILES],
         coldplate_proto::aquastream::USB_PRODUCT_ID => &[PUMP, FAN, ALARMS, DISPLAY, PROFILES],
         coldplate_proto::aquaero::USB_PRODUCT_ID => &[
             PUMPS,
@@ -54,6 +53,7 @@ fn missing_pages(product: u16) -> &'static [&'static str] {
             AQUABUS,
         ],
         coldplate_proto::quadro::USB_PRODUCT_ID
+        | coldplate_proto::d5next::USB_PRODUCT_ID
         | coldplate_proto::highflow::USB_PRODUCT_ID
         | coldplate_proto::farbwerk360::USB_PRODUCT_ID
         | coldplate_proto::farbwerk_usb::USB_PRODUCT_ID => &[PROFILES],
@@ -508,6 +508,7 @@ impl Controller {
                             | crate::DeviceView::Rgbpx
                             | crate::DeviceView::Fans
                             | crate::DeviceView::Alarms
+                            | crate::DeviceView::Display
                     ))
                     || (device.xt
                         && matches!(

@@ -874,13 +874,9 @@ impl Controller {
         connect!(c, app, on_draft_d5, |this, value| this.draft_d5(value));
         connect!(c, app, on_review_d5, |this, review| this.review_d5(review));
         connect!(c, app, on_save_d5, |this| this.save_d5());
-        connect!(c, app, on_draft_d5_limit, |this, value| this
-            .draft_d5_limit(value));
-        connect!(c, app, on_recall_d5_limit, |this, original| this
-            .recall_d5_limit(original));
-        connect!(c, app, on_review_d5_limit, |this, review| this
-            .review_d5_limit(review));
-        connect!(c, app, on_save_d5_limit, |this| this.save_d5_limit());
+        connect!(c, app, on_edit_d5_page, |this, field, value| this
+            .edit_d5_page(&field, &value));
+        connect!(c, app, on_save_d5_page, |this| this.save_d5_control(None));
         connect!(c, app, on_edit_d5_fan, |this, field, value| this
             .edit_d5_fan(&field, value));
         connect!(c, app, on_save_d5_fan, |this, confirmed| this
@@ -977,6 +973,12 @@ impl Controller {
         );
         connect!(c, app, on_calibrate_setup, |this, input, value| this
             .calibrate_setup(input, value));
+        connect!(
+            c,
+            app,
+            on_set_setup_flow_sensor,
+            |this, sensor, coolant, fittings| this.set_setup_flow_sensor(sensor, coolant, fittings)
+        );
         connect!(c, app, on_edit_quadro_address, |this, address| this
             .edit_quadro_address(address));
         connect!(c, app, on_apply_quadro_address, |this, review| this
@@ -1226,6 +1228,7 @@ impl Controller {
             window.global::<App>().set_aquaero_followed("".into());
             window.global::<App>().set_can_read_d5(false);
             window.global::<App>().set_can_calibrate_d5(false);
+            window.global::<App>().set_can_edit_d5_pages(false);
             window.global::<App>().set_can_limit_d5(false);
             window.global::<App>().set_can_edit_d5_fan(false);
             window.global::<App>().set_can_edit_d5_pump(false);
@@ -1413,8 +1416,8 @@ impl Controller {
                 serial,
                 query,
                 result,
-                no_write,
-            } => self.d5_answer(&serial, query, result, no_write),
+                ..
+            } => self.d5_answer(&serial, query, result),
             Event::AquastreamXtSettings {
                 serial,
                 query,
@@ -1608,6 +1611,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_calibrate_d5(protocol >= coldplate_ipc::D5_NEXT_CALIBRATION_SINCE);
+                    window
+                        .global::<App>()
+                        .set_can_edit_d5_pages(protocol >= coldplate_ipc::D5_NEXT_PAGES_SINCE);
                     window
                         .global::<App>()
                         .set_can_limit_d5(protocol >= coldplate_ipc::D5_NEXT_ALARM_LIMIT_SINCE);
@@ -2046,7 +2052,7 @@ impl Controller {
             }
             Some(Awaiting::D5Settings(query)) => {
                 if let Some(message) = failure {
-                    self.d5_failure(query, message, true);
+                    self.d5_failure(query, message);
                 }
             }
             Some(Awaiting::XtSettings(query)) => {
@@ -2293,52 +2299,18 @@ impl Controller {
     fn set_flow_sensor(&mut self, sensor: i32, coolant: i32, fittings: i32) {
         let flow_before = (self.flow_small_fittings, self.flow_other);
         self.flow_small_fittings = fittings == 1;
-        let sensor = usize::try_from(sensor)
-            .ok()
-            .and_then(|index| FlowSensorType::ALL.get(index).copied());
-        let Some(sensor) = sensor else {
+        let Some(pulses) = flow_pulses(sensor, coolant, fittings) else {
             self.flow_other = true;
             self.refresh_static();
             return;
         };
         self.flow_other = false;
-        let coolant = usize::try_from(coolant)
-            .ok()
-            .and_then(|index| Coolant::ALL.get(index).copied())
-            .unwrap_or(Coolant::Water);
-        let choice = FlowSensorChoice {
-            sensor,
-            coolant,
-            small_fittings: self.flow_small_fittings,
-        };
         self.edit_settings(
-            &[(Setting::FlowPulsesPerLitre, i32::from(choice.pulses()))],
+            &[(Setting::FlowPulsesPerLitre, pulses)],
             Some(flow_before),
             None,
         );
         self.refresh_static();
-    }
-
-    fn flow_choice(&self, pulses: i32) -> (i32, i32, i32) {
-        let found = u16::try_from(pulses)
-            .ok()
-            .and_then(|pulses| FlowSensorChoice::from_pulses(pulses, self.flow_small_fittings))
-            .filter(|_| !self.flow_other);
-        let fittings = i32::from(self.flow_small_fittings);
-        match found {
-            Some(choice) => (
-                FlowSensorType::ALL
-                    .iter()
-                    .position(|sensor| *sensor == choice.sensor)
-                    .unwrap_or_default() as i32,
-                Coolant::ALL
-                    .iter()
-                    .position(|coolant| *coolant == choice.coolant)
-                    .unwrap_or_default() as i32,
-                i32::from(choice.small_fittings),
-            ),
-            None => (FlowSensorType::ALL.len() as i32, 1, fittings),
-        }
     }
 
     fn put_profile_back(&mut self) {
@@ -2750,23 +2722,16 @@ impl Controller {
             .collect();
 
         octo.set_flow_pulses(settings.get(Setting::FlowPulsesPerLitre));
-        let (flow_sensor, flow_coolant, flow_fittings) =
-            self.flow_choice(settings.get(Setting::FlowPulsesPerLitre));
-        octo.set_flow_sensor(flow_sensor);
-        octo.set_flow_coolant(flow_coolant);
-        octo.set_flow_fittings(flow_fittings);
-        octo.set_flow_minds_fittings(
-            usize::try_from(flow_sensor)
-                .ok()
-                .and_then(|index| FlowSensorType::ALL.get(index))
-                .is_some_and(|sensor| sensor.minds_fittings()),
+        let flow = flow_choice(
+            settings.get(Setting::FlowPulsesPerLitre),
+            self.flow_small_fittings,
+            self.flow_other,
         );
-        let flow_names: Vec<SharedString> = FlowSensorType::ALL
-            .iter()
-            .map(|sensor| SharedString::from(sensor.name()))
-            // i18n: the last choice of flow sensors: one whose pulses per litre are typed in
-            .chain([SharedString::from(trc("flow sensor", "Other"))])
-            .collect();
+        octo.set_flow_sensor(flow.sensor);
+        octo.set_flow_coolant(flow.coolant);
+        octo.set_flow_fittings(flow.fittings);
+        octo.set_flow_minds_fittings(flow.minds_fittings);
+        let flow_names = flow_sensor_names();
         if !octo
             .get_flow_sensor_names()
             .iter()
@@ -3182,6 +3147,58 @@ impl Controller {
             name => name.to_string(),
         }
     }
+}
+
+struct FlowChoice {
+    sensor: i32,
+    coolant: i32,
+    fittings: i32,
+    minds_fittings: bool,
+}
+
+fn flow_sensor_names() -> Vec<SharedString> {
+    FlowSensorType::ALL
+        .iter()
+        .map(|sensor| SharedString::from(sensor.name()))
+        // i18n: the last choice of flow sensors: one whose pulses per litre are typed in
+        .chain([SharedString::from(trc("flow sensor", "Other"))])
+        .collect()
+}
+
+fn flow_choice(pulses: i32, small_fittings: bool, other: bool) -> FlowChoice {
+    let found = u16::try_from(pulses)
+        .ok()
+        .and_then(|pulses| FlowSensorChoice::from_pulses(pulses, small_fittings))
+        .filter(|_| !other);
+    let position = |found: Option<usize>| found.unwrap_or_default() as i32;
+    match found {
+        Some(choice) => FlowChoice {
+            sensor: position(FlowSensorType::ALL.iter().position(|s| *s == choice.sensor)),
+            coolant: position(Coolant::ALL.iter().position(|c| *c == choice.coolant)),
+            fittings: i32::from(choice.small_fittings),
+            minds_fittings: choice.sensor.minds_fittings(),
+        },
+        None => FlowChoice {
+            sensor: FlowSensorType::ALL.len() as i32,
+            coolant: 1,
+            fittings: i32::from(small_fittings),
+            minds_fittings: false,
+        },
+    }
+}
+
+fn flow_pulses(sensor: i32, coolant: i32, fittings: i32) -> Option<i32> {
+    let sensor = *FlowSensorType::ALL.get(usize::try_from(sensor).ok()?)?;
+    let coolant = usize::try_from(coolant)
+        .ok()
+        .and_then(|index| Coolant::ALL.get(index).copied())
+        .unwrap_or(Coolant::Water);
+    let choice = FlowSensorChoice {
+        sensor,
+        coolant,
+        small_fittings: fittings == 1,
+    };
+    Some(i32::from(choice.pulses()))
 }
 
 fn version_numbers(version: &str) -> Vec<u32> {

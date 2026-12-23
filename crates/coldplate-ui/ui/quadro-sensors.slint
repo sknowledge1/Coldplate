@@ -1,6 +1,6 @@
 import { BackupActions } from "device-backups.slint";
 import { ConfirmationActions, DeviceStatus } from "workflow-actions.slint";
-import { SensorTile } from "sensors-page.slint";
+import { FlowSensorPickers, SensorTile } from "sensors-page.slint";
 import { App, SensorSetup, SourceChoice, QuadroFeed } from "state.slint";
 import { Button, HelpButton, Panel, SelectableText, NumberField, Slider, Toggle } from "widgets.slint";
 import { Picker } from "props.slint";
@@ -132,36 +132,27 @@ component Flow inherits VerticalLayout {
     in property <bool> enabled;
     property <SensorSetup> setup: App.sensor-setup;
     spacing: 12px;
-    Row {
-        label: @tr("Sensor and coolant");
-        Picker {
-            width: 330px;
-            enabled: root.enabled;
-            label: @tr("Sensor and coolant");
-            choices: root.setup.choices;
-            choice: root.setup.selected;
-            chosen(index) => { App.calibrate-setup(4, root.setup.rates[index]); }
-        }
-        VerticalLayout {
-            alignment: center;
-            HelpButton {
-                label: @tr("Sensor and coolant");
-                text: @tr("The pulse rate cannot identify the meter. Connect the high flow 2 temperature lead to a separate temperature input. The high flow LT measures flow only.");
-            }
-        }
-    }
-    Row {
-        label: @tr("Impulses per liter");
-        NumberField {
-            width: 82px;
-            scope: App.setup-session;
-            enabled: root.enabled;
+    FlowSensorPickers {
+        enabled: root.enabled;
+        names: root.setup.flow-sensors;
+        sensor: root.setup.flow-sensor;
+        coolant: root.setup.coolant;
+        fittings: root.setup.fittings;
+        minds-fittings: root.setup.minds-fittings;
+        chosen(sensor, coolant, fittings) => { App.set-setup-flow-sensor(sensor, coolant, fittings); }
+        Row {
             label: @tr("Impulses per liter");
-            value: root.setup.pulses;
-            minimum: 10;
-            maximum: 1000;
-            refuse-outside: true;
-            edited(value) => { App.calibrate-setup(4, value); }
+            NumberField {
+                width: 82px;
+                scope: App.setup-session;
+                enabled: root.enabled;
+                label: @tr("Impulses per liter");
+                value: root.setup.pulses;
+                minimum: 10;
+                maximum: 1000;
+                refuse-outside: true;
+                edited(value) => { App.calibrate-setup(4, value); }
+            }
         }
     }
     HorizontalLayout {
