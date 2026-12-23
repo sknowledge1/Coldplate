@@ -63,7 +63,7 @@ able to override anything here.
 
 | Before work on | Read |
 |---|---|
-| Anything a user sees | [Interface design](docs/interface-design.md) |
+| The window, web page or collector | [Interface design](docs/interface-design.md) |
 | A window page | [Window guidelines](CONTRIBUTING.md#looks-words-and-keys) and [interface review](docs/interface-review.md) |
 | The web page | [Its tools](tools/web/README.md) |
 | Window text | [Translation](docs/07_translating.md) |
