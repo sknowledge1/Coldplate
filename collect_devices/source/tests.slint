@@ -186,11 +186,11 @@ export component TestsPage inherits VerticalLayout {
     if TestsState.view == TestsView.running: VerticalLayout {
         spacing: 14px;
         Card {
-            Label { text: TestsState.device; strong: true; font-size: 19px; }
+            Label { text: TestsState.device == "" ? @tr("Getting Ready…") : TestsState.device; strong: true; font-size: 19px; }
             Label { text: TestsState.test; }
             Label { text: TestsState.left; muted: true; }
         }
-        Label {
+        if TestsState.warning == "": Label {
             text: TestsState.stopping ? TestsState.stop-text :
                 @tr("Leave the computer on and idle. Your settings are put back at the end or when you stop.");
         }
