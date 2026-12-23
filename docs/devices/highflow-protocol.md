@@ -50,7 +50,7 @@ flow 0.1 l/h and conductivity 0.1 µS/cm throughout.
 | Offset | Field | Linux |
 |---|---|---|
 | `0x03/0D` | Serial halves `AAAAA-BBBBB`, firmware 1017 | |
-| `0x51/53` | FlowWithoutUserCompensation (PR 36 calls it raw) and Flow per #8. Equal with zero corrections in aqdctl and uncalibrated PR 34. Which includes corrections remains open. `coldplatectl highflow status` shows second only when different. | `fan1_input` first |
+| `0x51/53` | Flow before and after the owner's corrections (FlowWithoutUserCompensation and Flow per #8). In [aqdctl's later recording](https://github.com/detrophy/aqdctl/commit/028dda052a) on 1017, `0x53` matched `0x51` plus the correction interpolated from `0x031` within 0.1 l/h in all 42 reports after a calibration write. Outside the first and last point **open**. `coldplatectl highflow status` shows `0x53` only when different. | `fan1_input` first |
 | `0x55/57` | Internal/external temperatures including offsets. Absent external sensor gives `0x7FFF`. | `temp1_input`, `temp2_input` (no data when absent) |
 | `0x59` | Quality in 0.01%. Fraction = (zero point − conductivity)/(zero point − full point). Predicted 85.48%, reported 85.49%. | `fan2_input` 10000 at 100% (#33) |
 | `0x5B` | Dissipated power, signed W. Decoded zero without external sensor, matching display. | `power1_input` unsigned. Negative values would appear huge. Missing sensor produced 4294967235 (−61, no data). |
@@ -129,7 +129,7 @@ Read fields below are bytes except the page mask and chart words.
 |---|---|
 | `0x02B/02D` | Internal/external offsets, aqdctl ±15 °C. Internal +1.00 recorded, −0.50 read `FF CE`. External −0.80 → −1.30 read. |
 | `0x02F/030` | Coolant byte 0 DP Ultra, 1 distilled water. Connector byte 0 wider than 7 mm, 1 narrower. Read, others open. |
-| `0x031 + 2i` | Ten signed corrections ±5000. Recorded both endpoints (±50) in the Windows software. aqdctl and HighFlowNext code suggest 0.01%, HighFlowNext specification alone says 0.1%. Unresolved. |
+| `0x031 + 2i` | Ten signed corrections ±5000. Recorded both endpoints (±50) in the Windows software. aqdctl and HighFlowNext code suggest 0.01%, HighFlowNext specification alone says 0.1%. aqdctl's later recording fits 0.01%. |
 | `0x045 + 2i` | Recorded factory points 20/30/50/70/100/125/150/200/250/300 l/h. The Windows software offers 0..750 l/h (range unrecorded). Require increasing points as seen, assuming interpolation. Other counts open. |
 | `0x290` | Signed conductivity offset ±50.0 µS/cm, HighFlowNext reports 12.3 |
 | `0x292/294` | Conductivity for 100% (12.8 → 13.3) and 0% (50.0 → 50.5), read. Full point must stay lower. |

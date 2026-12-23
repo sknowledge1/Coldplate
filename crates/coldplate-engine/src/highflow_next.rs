@@ -37,13 +37,13 @@ fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 10]
     [
         (
             "flow",
-            tr_later("Flow"),
+            tr_later("Flow before corrections"),
             Unit::LitrePerHour,
             s.flow_decilitres_per_hour.map(tenths),
         ),
         (
             "flow2",
-            tr_later("Second flow reading"),
+            tr_later("Flow after corrections"),
             Unit::LitrePerHour,
             s.second_flow_decilitres_per_hour.map(tenths),
         ),
