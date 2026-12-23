@@ -1620,6 +1620,17 @@ export component Radio inherits Rectangle {
     }
 }
 
+export component Graduations inherits Rectangle {
+    in property <int> divisions;
+    for tick in (root.divisions > 0 ? root.divisions + 1 : 0): Rectangle {
+        x: 5px + (root.width - 11px) * tick / Math.max(root.divisions, 1);
+        y: 18px;
+        width: 1px;
+        height: 3px;
+        background: Theme.accent-line;
+    }
+}
+
 export component Slider inherits Rectangle {
     in property <int> value;
     in property <color> gradient-end: transparent;
@@ -1631,6 +1642,7 @@ export component Slider inherits Rectangle {
     in property <bool> on-card;
     in property <int> small-step: 0;
     in property <int> divisions;
+    in property <bool> from-value;
     in property <string> label;
     in property <string> value-text: root.value;
     callback edited(value: int);
@@ -1646,7 +1658,9 @@ export component Slider inherits Rectangle {
         root.edited(Math.clamp(root.minimum + Math.round((x - 5.5px) / root.travel * (root.maximum - root.minimum) / root.step) * root.step, root.minimum, root.maximum));
     }
     function stepped(steps: int) {
-        root.edited(Math.clamp(root.minimum + (Math.round((root.value - root.minimum) / root.step) + steps) * root.step, root.minimum, root.maximum));
+        let next = root.from-value ? root.value + steps * root.step
+            : root.minimum + (Math.round((root.value - root.minimum) / root.step) + steps) * root.step;
+        root.edited(Math.clamp(next, root.minimum, root.maximum));
     }
 
     height: 20px;
@@ -1671,12 +1685,8 @@ export component Slider inherits Rectangle {
     Rectangle {
         opacity: root.enabled ? 1 : 0.45;
 
-        for tick in (root.divisions > 0 ? root.divisions + 1 : 0): Rectangle {
-            x: 5px + root.travel * tick / Math.max(root.divisions, 1);
-            y: 18px;
-            width: 1px;
-            height: 3px;
-            background: Theme.accent-line;
+        Graduations {
+            divisions: root.divisions;
         }
 
         if root.gradient: Rectangle {
@@ -1766,6 +1776,24 @@ export component Slider inherits Rectangle {
             end(last) => {
                 root.edited(last ? root.maximum : root.minimum);
             }
+        }
+    }
+}
+
+export component UnitSlider inherits Slider {
+    in property <int> scale: 100;
+    in property <int> decimals: 2;
+    in property <string> unit;
+
+    accessible-value: (root.value / root.scale).to-fixed(root.decimals);
+    accessible-description: root.unit;
+    accessible-value-minimum: root.minimum / root.scale;
+    accessible-value-maximum: root.maximum / root.scale;
+    accessible-value-step: root.step / root.scale;
+    accessible-action-set-value(text) => {
+        let typed = Numbers.typed(text, root.scale, root.decimals, root.minimum, root.maximum, true);
+        if root.enabled && typed.taken {
+            root.edited(typed.raw);
         }
     }
 }
