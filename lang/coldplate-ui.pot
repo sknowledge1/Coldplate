@@ -9384,6 +9384,11 @@ msgstr ""
 msgid "On during alarm"
 msgstr ""
 
+#. a line of the event log and a notification; {0} is a firmware version number, {1} lists places that use the value, such as a software sensor, a log, an export or the automation
+#: crates/coldplate-engine/src/session/scales.rs
+msgid "On firmware {0}, Coldplate used to show the OCTO's flow ten times too high. It now shows a tenth of the earlier value. Check limits you chose for it. Used by: {1}"
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "On the meter: more than 500 mA allowed, limit {} mA"
 msgstr ""
@@ -14166,6 +14171,11 @@ msgstr ""
 #. a line of the event log; {0} and {1} are firmware version numbers
 #: crates/coldplate-engine/src/session/connection.rs
 msgid "The OCTO's firmware changed from {0} to {1}."
+msgstr ""
+
+#. the title of a notification
+#: crates/coldplate-engine/src/session/scales.rs
+msgid "The OCTO's flow reading was corrected"
 msgstr ""
 
 #. a line of the event log; the System page is a page of the window
