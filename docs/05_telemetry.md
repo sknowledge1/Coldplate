@@ -47,7 +47,7 @@ Both packages check this file before collection.
   Missing fields read `unknown` and unrecognised names read `other`.
 
 Reports exclude serial numbers, computer and user names, installation IDs,
-paths, readings, settings, logs and device support reports.
+paths, readings, settings, logs and anything from the device collector.
 
 ## Where it goes
 
