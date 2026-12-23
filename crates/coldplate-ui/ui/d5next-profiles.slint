@@ -55,7 +55,7 @@ component ProfileReview inherits Panel {
         toggled(on) => { root.confirmed = on; }
     }
     if root.setup.fan-changed: Toggle {
-        text: @tr("Only a fan is connected here. There is no pump or flow sensor on this output.");
+        text: @tr("Only a fan is connected to the fan output. There is no pump or flow sensor on it.");
         enabled: !root.setup.saving;
         on: root.fan-confirmed;
         toggled(on) => { root.fan-confirmed = on; }

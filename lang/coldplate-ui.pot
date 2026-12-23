@@ -9224,9 +9224,12 @@ msgstr ""
 msgid "One of them runs"
 msgstr ""
 
-#: crates/coldplate-ui/ui/d5next-profiles.slint
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "Only a fan is connected here. There is no pump or flow sensor on this output."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next-profiles.slint
+msgid "Only a fan is connected to the fan output. There is no pump or flow sensor on it."
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
