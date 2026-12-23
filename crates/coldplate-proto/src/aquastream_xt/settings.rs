@@ -22,8 +22,13 @@ impl fmt::Display for SettingsError {
                 ],
             )),
             Self::WrongLength(found) => f.write_str(&trf(
-                "expected an aquastream XT settings report of {0} or {1} bytes, found {2}. Coldplate shows only the lengths it knows.",
-                &[&SETTINGS_REPORT_LENS[0], &SETTINGS_REPORT_LENS[1], found],
+                "expected an aquastream XT settings report of {0}, {1} or {2} bytes, found {3}. Coldplate shows only the lengths it knows.",
+                &[
+                    &SETTINGS_REPORT_LENS[0],
+                    &SETTINGS_REPORT_LENS[1],
+                    &SETTINGS_REPORT_LENS[2],
+                    found,
+                ],
             )),
         }
     }
@@ -349,11 +354,13 @@ mod tests {
     }
 
     #[test]
-    fn only_the_two_known_lengths_with_the_settings_id_are_accepted() {
+    fn only_the_known_lengths_with_the_settings_id_are_accepted() {
         let mut long = CAPTURE.to_vec();
         long.resize(66, 0);
         assert_eq!(Settings::parse(&long).unwrap().report().len(), 66);
-        for len in [51, 53, 65, 67] {
+        let short = Settings::parse(&CAPTURE[..51]).unwrap();
+        assert_eq!(short.pump_max_rpm(), Some(6000));
+        for len in [50, 53, 65, 67] {
             let mut report = CAPTURE.to_vec();
             report.resize(len, 0);
             assert_eq!(

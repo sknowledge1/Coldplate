@@ -33,6 +33,8 @@ pub struct Stored {
     pub read: BTreeMap<String, BTreeSet<String>>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub speed_scales: BTreeMap<String, SpeedHistory>,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub flow_scale_noted: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

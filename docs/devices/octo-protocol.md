@@ -79,7 +79,7 @@ Three consecutive failures release the device.
 | `0x65 + n` | 1 | Software unit. Sensor 16 at `0x74` echoed 3, 5 and 8, cleared on expiry. Others **assumed** by stride |
 | `0x75` | 2 | Supply, 0.01 V. Matched fans at 12.17 V |
 | `0x77`, `0x79` | 2 each | Total fan current (mA) and power (0.01 W). Matched sums in 87% and 86% of reports respectively, otherwise off by 1..4 counts |
-| `0x7B` | 2 | **Assumed** flow, only remaining word before fans. Always zero with no meter. Open-aqua and Linux (`fan9_input`, dL/h) report 0.1 l/h. PR 95 gives no numbers |
+| `0x7B` | 2 | Flow, the only remaining word before the fans. Always zero with no meter. On 1020 in 0.01 l/h: [aqdctl's recordings](https://github.com/detrophy/aqdctl/commit/d94cba2c998696ce7662ca813efaf10358689a32) read 19117–19119 for 191 l/h. Other firmware **assumed** 0.1 l/h, as open-aqua and Linux read it. PR 95 gives no numbers. Not measured on 1021. Linux (`fan9_input`) shows ten times too much on 1020. Whether the flow alarm limit changed scale too is **open** |
 | `0x7D + 13n` | 13 | Eight fans. Words at +0/2/4/6/8/10 give output (0.01%), voltage (0.01 V), current (mA), power (0.01 W), speed (rpm), torque (0.01 N·cm) |
 | Fan +12 | 1 | `0x04` boosting, `0x08` powered without speed. Both seen together as `0x0C` |
 | `0xE5 + 8n` | 8 | Eight fan controllers. First three words echo [overrides](#overrides-selector-0x0c). Last is controller demand including override, before power limits, 0.01% |

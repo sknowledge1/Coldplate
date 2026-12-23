@@ -167,7 +167,7 @@ pub mod aquastream_xt {
     pub const STATUS_REPORT_ID: u8 = 4;
     pub const STATUS_REPORT_LEN: usize = 66;
     pub const SETTINGS_REPORT_ID: u8 = 6;
-    pub const SETTINGS_REPORT_LENS: [usize; 2] = [52, 66];
+    pub const SETTINGS_REPORT_LENS: [usize; 3] = [51, 52, 66];
     pub const SAVE_KIND: crate::hid_descriptor::ReportKind = crate::hid_descriptor::ReportKind::Feature;
     pub const SECONDARY_REPORT: [u8; 4] = [2, 5, 0, 0];
 }
