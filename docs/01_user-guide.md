@@ -391,7 +391,7 @@ On a wide screen they are at the side.
 | Move all fans of the OCTO at once | Drag the bar between **Quieter** and **Cooler**. It adds up to 50 % to the outputs, or takes it away. **Back to 0** ends it. |
 | Switch the profile | Open **Profiles** and tap it. |
 | Switch the global profile | Open **Global Profiles** and tap it. |
-| Take a change back | Tap **Undo**. Tap it again for the change before. Coldplate remembers the last 20 changes of each device until the service restarts. |
+| Take a change back | Tap **Undo**. Tap it again for the change before. The page remembers its last 20 changes until you reload it or the service restarts. |
 | See a reading over time | Open **Sensors** and tap it. |
 
 **Quieter** and **Cooler** work on top of each fan's own offset.
