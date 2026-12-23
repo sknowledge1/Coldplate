@@ -119,8 +119,7 @@ export component OtherDevicePage inherits Rectangle {
         : root.device.hwmon ? @tr("No readings yet. Check the USB connection and wait a few seconds.")
         : @tr("The service has no readings for this device.");
     property <bool> anonymous: !root.device.readable || root.device.serial == "";
-    property <bool> follow: root.device.aquaero && root.device.serial != "" && App.service-connected && App.can-follow-aquaero
-        && (root.device.several || (App.aquaero-followed != "" && App.aquaero-followed != root.device.serial));
+    property <bool> follow: root.device.aquaero && root.device.serial != "" && App.service-connected && App.can-follow-aquaero;
     property <bool> usb-page: root.usb-overview || (root.device.quadro && root.showing) || (root.device.aquaero && App.can-add-aquaero-page)
         || (root.device.d5next && App.d5-readings.ready) || (root.device.aquastream && App.aquastream-readings.ready)
         || (root.device.farbwerk-usb && App.farbwerk-usb-readings.ready) || (root.device.flow-meter && App.flow-meter-readings.ready)
@@ -275,15 +274,27 @@ export component OtherDevicePage inherits Rectangle {
                 color: Theme.warning;
                 text: App.other-firmware-note;
             }
-            if root.anonymous: FactPair {
+            FactPair {
                 value-width: information.value-width;
                 name: @tr("Kind of device");
                 // i18n: a device that measures the power drawn by a graphics card
                 value: root.device.ampinel && root.device.kind == "" ? @tr("power monitor")
                     // i18n: said of the kind of a device
                     : root.device.kind == "" ? @tr("not known yet") : root.device.kind;
-                second-name: information.origin;
-                second-value: root.device.usb-port;
+                second-name: root.anonymous ? information.origin : "";
+                second-value: root.anonymous ? root.device.usb-port : "";
+            }
+            if App.other-folders != "": HorizontalLayout {
+                min-height: 20px;
+                Label {
+                    width: 150px;
+                    // i18n: beside the folders in the list of values that hold this device's readings
+                    text: @tr("Readings listed under");
+                }
+                Label {
+                    horizontal-stretch: 1;
+                    text: App.other-folders;
+                }
             }
             if root.anonymous && root.device.usb-family != "" && root.device.usb-family != root.device.name: FactPair {
                 value-width: information.value-width;
@@ -297,7 +308,8 @@ export component OtherDevicePage inherits Rectangle {
                 text: @tr("Linux reads this device’s sensors. Add them from This computer in the list of values.");
             }
             if !root.device.readable && !root.device.kernel-driver && !(root.device.ampinel && root.device.kind == ""): Label {
-                text: root.device.unreachable ? @tr("Linux gives Coldplate no access to this device. The user guide explains what to check.")
+                text: root.device.unreachable && root.device.usb-family == "" ? @tr("Linux gives Coldplate no access to this device. To check why, run {}. Keep the output private.", App.probe-command)
+                    : root.device.unreachable ? @tr("Linux gives Coldplate no access to this device. The user guide explains what to check.")
                     : @tr("Coldplate cannot read this device yet.");
             }
             if root.device.readable && (!App.service-connected || root.device.reading != "" || (root.device.quadro && !root.showing)): Label {
@@ -335,7 +347,8 @@ export component OtherDevicePage inherits Rectangle {
                     clicked => { App.add-linux-page(root.device.identity, root.device.prefix); }
                 }
                 Button {
-                    text: @tr("Add Overview Page");
+                    text: root.usb-overview && App.can-add-linux-page ? @tr("Add USB Overview Page")
+                        : !root.usb-page && App.can-add-linux-page ? @tr("Add Linux Overview Page") : @tr("Add Overview Page");
                     enabled: (root.usb-page || App.can-add-linux-page) && !App.saving-setup && App.setup-review == "";
                     clicked => {
                         if root.usb-page {

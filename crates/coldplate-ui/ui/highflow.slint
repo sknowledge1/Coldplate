@@ -5,8 +5,9 @@ import { LightingEditor } from "workflow-lighting.slint";
 import { ChannelEditor } from "quadro-names.slint";
 import { Theme } from "theme.slint";
 import { App, DeviceView, FlowAddress, FlowConfirmation, FlowSetup, FlowUsb, HighFlowReadings, PropRow } from "state.slint";
-import { Button, NumberField, Panel, SelectableText, Toggle, ValueBar } from "widgets.slint";
+import { Button, NumberField, Panel, SelectableText, Toggle } from "widgets.slint";
 import { Picker, PropList } from "props.slint";
+import { Reading, ReadingGrid } from "device-readings.slint";
 
 component Label inherits SelectableText {
     font-size: 12px;
@@ -14,19 +15,20 @@ component Label inherits SelectableText {
     vertical-alignment: center;
 }
 
-component LiveRow inherits ValueBar {
-    label-width: 290px;
+component Saved inherits Label {
+    in property <string> value;
+    // i18n: beside a changed setting; {} is the value the device still has
+    text: @tr("Saved: {}", root.value);
+    color: Theme.text-dim;
 }
 
 component HighFlowLive inherits Panel {
     property <HighFlowReadings> data: App.high-flow-readings;
     title: @tr("Live Readings");
-    VerticalLayout {
-        for reading in [root.data.flow, root.data.second, root.data.internal, root.data.external, root.data.quality,
-            root.data.conductivity, root.data.power, root.data.supply, root.data.usb-supply]: LiveRow {
-            label: reading.name;
-            value: reading.missing ? @tr("No reading") : reading.value;
-        }
+    ReadingGrid {
+        columns: 3;
+        readings: [root.data.flow, root.data.second, root.data.internal, root.data.external, root.data.quality,
+            root.data.conductivity, root.data.power, root.data.supply, root.data.usb-supply];
     }
     if root.data.external.missing: Label {
         text: @tr("Dissipated power needs an external temperature sensor.");
@@ -80,7 +82,7 @@ component MeterPages inherits VerticalLayout {
     Panel {
         title: @tr("Display Pages");
         Label {
-            text: @tr("Keep at least one page or chart on.");
+            text: @tr("Keep at least one page or chart on. The meter shows them in this order, charts last.");
             color: Theme.text-dim;
         }
         HorizontalLayout {
@@ -207,17 +209,18 @@ component VolumeCounter inherits Panel {
             clicked => { App.read-volume(); }
         }
     }
-    if root.ready: VerticalLayout {
-        LiveRow { label: @tr("Volume (l)"); value: App.flow-volume.litres; }
-        LiveRow { label: @tr("Impulses"); value: App.flow-volume.impulses; }
-        LiveRow { label: @tr("Since last reset"); value: App.flow-volume.elapsed; }
-    }
-    if root.ready && !App.flow-volume.reviewing: HorizontalLayout {
-        alignment: start;
-        Button {
-            text: @tr("Reset Counter…");
-            enabled: !App.flow-volume.empty && !App.flow-setup.saving && App.flow-setup.changes == "";
-            clicked => { App.review-volume(true); }
+    if root.ready: HorizontalLayout {
+        spacing: 12px;
+        Reading { label: @tr("Volume (l)"); value: App.flow-volume.litres; }
+        Reading { label: @tr("Impulses"); value: App.flow-volume.impulses; }
+        Reading { label: @tr("Since last reset"); value: App.flow-volume.elapsed; }
+        if !App.flow-volume.reviewing: VerticalLayout {
+            alignment: center;
+            Button {
+                text: @tr("Reset Counter…");
+                enabled: !App.flow-volume.empty && !App.flow-setup.saving && App.flow-setup.changes == "";
+                clicked => { App.review-volume(true); }
+            }
         }
     }
     if App.flow-volume.confirmed && !App.flow-volume.reviewing: Label {
@@ -271,6 +274,8 @@ export component HighFlowSetup inherits ReviewWorkflow {
         (root.standby && !App.can-edit-flow-standby) || (root.usb && !App.can-edit-flow-usb) ||
         (root.aquabus && !App.can-edit-flow-aquabus) || (root.alarms && !App.can-edit-flow-alarms);
     property <bool> failed: !root.dirty && root.setup.problem != "";
+    property <bool> rereadable: App.can-calibrate-flow && !root.dirty && !root.setup.saving && !root.setup.reading
+        && !App.flow-volume.reviewing && !App.flow-volume.resetting;
     property <bool> restorable: root.setup.previous && !root.dirty && root.editable;
     property <string> status: root.setup.saving ? @tr("Saving…") :
         root.setup.reading ? @tr("Reading the high flow NEXT settings…") :
@@ -286,11 +291,11 @@ export component HighFlowSetup inherits ReviewWorkflow {
         text: root.setup.firmware-note;
         problem: true;
     }
-    if root.status != "" || root.restorable: DeviceStatus {
+    if root.status != "" || root.restorable || root.rereadable: DeviceStatus {
         text: root.status;
         problem: root.failed;
         previous: root.restorable;
-        can-read: root.failed && !App.flow-volume.reviewing && !App.flow-volume.resetting;
+        can-read: root.rereadable;
         session: root.setup.session;
         restore => { App.restore-flow(true); }
         read-again => { App.read-flow(); }
@@ -326,6 +331,7 @@ export component HighFlowSetup inherits ReviewWorkflow {
                         choice: (root.setup.usb.to-limit - 500) / 100;
                         chosen(index) => { App.edit-flow("system.usb-current", "\{500 + index * 100}"); }
                     }
+                    if root.setup.usb.from-limit != root.setup.usb.to-limit: Saved { value: "\{root.setup.usb.from-limit} mA"; }
                 }
             }
             if !root.reviewing: UsbWarning { }
@@ -348,6 +354,7 @@ export component HighFlowSetup inherits ReviewWorkflow {
                     choice: root.setup.address.to - 58;
                     chosen(index) => { App.edit-flow("system.aquabus-address", "\{index + 58}"); }
                 }
+                if root.setup.address.from != root.setup.address.to: Saved { value: root.setup.address.from; }
             }
             if !root.reviewing: AddressWarning { }
             if !root.reviewing && root.setup.standby-warning != "": Label {
@@ -367,18 +374,7 @@ export component HighFlowSetup inherits ReviewWorkflow {
                 text: @tr("A flag may refer to an earlier alarm.");
                 color: Theme.text-dim;
             }
-            HorizontalLayout {
-                spacing: 10px;
-                Label {
-                    horizontal-stretch: 1;
-                    text: @tr("Check the signal output before changing alarms.");
-                }
-                Button {
-                    text: @tr("Read Again");
-                    enabled: !root.dirty;
-                    clicked => { App.read-flow(); }
-                }
-            }
+            Label { text: @tr("The meter checks these limits even when Coldplate is closed. Check the signal output before changing alarms."); }
         }
         if root.standby && root.setup.fields.length == 7: VerticalLayout {
             spacing: 10px;
@@ -399,12 +395,20 @@ export component HighFlowSetup inherits ReviewWorkflow {
             settings: root.setup.fields;
             set(key, raw) => { App.edit-flow(key, raw); }
         }
+        if root.display: Label {
+            text: @tr("These settings change only the meter’s screen. Coldplate keeps its own units.");
+            color: Theme.text-dim;
+        }
     }
     if root.standby && root.setup.fields.length == 7: Panel {
         title: @tr("During Standby");
         for index in [3, 4, 5, 6]: MeterPage {
             page: root.setup.fields[index];
             enabled: root.editable;
+        }
+        Label {
+            text: @tr("Pausing volume counting keeps the existing totals.");
+            color: Theme.text-dim;
         }
         if !root.reviewing && root.setup.standby-warning != "": Label {
             text: root.setup.standby-warning;
@@ -429,10 +433,12 @@ export component HighFlowSetup inherits ReviewWorkflow {
         strip-capacity: 90;
         built-in-start: 6;
         built-in-capacity: 10;
-        external-label: @tr("External strip");
-        built-in-label: @tr("Built-in");
+        external-label: @tr("External strip ({} LEDs)", 90);
+        built-in-label: @tr("Built-in ({} LEDs)", 10);
         fields: root.setup.fields;
         overlaps: root.setup.light-overlaps;
+        hint: @tr("Choose Unused to remove an effect.");
+        copy-hint: @tr("The controller keeps its name and LEDs.");
         copy-key: root.setup.copy-key;
         copy-sources: root.setup.copy-sources;
         select(i) => { App.edit-flow("select", "\{i}"); }

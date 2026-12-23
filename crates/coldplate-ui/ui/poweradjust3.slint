@@ -2,6 +2,7 @@ import { App, PoweradjustReadings } from "state.slint";
 import { Theme } from "theme.slint";
 import { Panel, ValueBar } from "widgets.slint";
 import { ChannelStatus } from "fan-parts.slint";
+import { Note } from "device-readings.slint";
 
 export component PoweradjustReadingsPage inherits VerticalLayout {
     property <PoweradjustReadings> data: App.poweradjust-readings;
@@ -21,6 +22,10 @@ export component PoweradjustReadingsPage inherits VerticalLayout {
         VerticalLayout {
             ChannelStatus { channel: root.data.fan; }
             ValueBar { label-width: 140px; label: @tr("Output (unverified)"); value: root.data.output; }
+            Note {
+                color: Theme.text-dim;
+                text: @tr("What this output controls is not confirmed.");
+            }
         }
     }
 }

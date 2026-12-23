@@ -121,6 +121,11 @@ component Offset inherits HorizontalLayout {
         step: 10;
         edited(value) => { App.calibrate-setup(root.index, value); }
     }
+    Button {
+        text: @tr("Reset");
+        enabled: root.enabled && root.value != 0;
+        clicked => { App.calibrate-setup(root.index, 0); }
+    }
 }
 
 component Flow inherits VerticalLayout {
@@ -245,7 +250,7 @@ component SoftwareSensor inherits VerticalLayout {
                 text: @tr("The Coldplate service sends this temperature to the QUADRO, also while this window is closed.");
             }
         }
-        if root.feed.source > 0 && !root.can-start: Button {
+        if root.feed.source > 0: Button {
             text: @tr("Turn Off");
             enabled: root.enabled;
             clicked => { App.edit-quadro-feed("source", 0); }
@@ -333,6 +338,15 @@ export component FeedReview inherits Panel {
         label: @tr("Value sent");
         Label { text: root.feed.preview; }
     }
+    if root.feed.source > 0 && root.feed.preview == "—": Label {
+        text: @tr("The input is missing or outside the range. The QUADRO will have no value for this sensor.");
+        color: Theme.warning;
+    }
+    if root.feed.source > 0 && root.feed.sensor > 8: Label {
+        text: @tr("Only software sensors 1–8 are confirmed to work with fan curves.");
+        color: Theme.warning;
+    }
+    if root.feed.problem != "": Label { text: root.feed.problem; color: Theme.warning; }
     if root.feed.outputs != "": Label { text: root.feed.outputs; }
     Label {
         text: App.demo ? @tr("Only this simulated controller will change.") :
@@ -368,7 +382,6 @@ export component Sensors inherits VerticalLayout {
     in-out property <int> selected;
     callback rename(group: int);
     property <SourceChoice> sensor: App.quadro-sources[root.selected];
-    property <bool> calibrating: root.editable && !App.quadro-feed.dirty;
     spacing: Theme.panel-gap;
 
     tiles := Rectangle {
@@ -396,6 +409,11 @@ export component Sensors inherits VerticalLayout {
         // i18n: {} lists software sensors by name
         text: @tr("The firmware or profile has changed, so sending is paused. Switch back, or turn off the source of {}.", App.quadro-feed.fed);
         problem: true;
+    }
+
+    if App.can-feed-quadro && !App.quadro-feed.paused && App.quadro-feed.fed != "": DeviceStatus {
+        // i18n: {} lists software sensors by name
+        text: @tr("Coldplate sends a value to {}.", App.quadro-feed.fed);
     }
 
     Rectangle {
@@ -427,18 +445,15 @@ export component Sensors inherits VerticalLayout {
                 if root.editable && App.can-name-quadro: Button {
                     // i18n: a button beside a fan's or sensor's name: opens the page where names are changed
                     text: @tr("Rename…");
-                    enabled: root.calibrating && App.setup-review == "";
+                    enabled: App.setup-review == "";
                     clicked => { root.rename(root.selected < 5 ? 1 : 2); }
                 }
             }
             if root.ready && root.selected < 4: Offset {
                 index: root.selected;
-                enabled: root.calibrating;
+                enabled: root.editable;
             }
-            if root.ready && root.selected == 4: Flow { enabled: root.calibrating; }
-            if root.selected < 5 && App.quadro-feed.dirty: Label {
-                text: @tr("Save or discard the changes to {} first.", App.quadro-sources[App.quadro-feed.sensor + 4].name);
-            }
+            if root.ready && root.selected == 4: Flow { enabled: root.editable; }
             if root.selected >= 5 && App.can-feed-quadro && App.quadro-feed.sensor > 0: SoftwareSensor {
                 number: root.selected - 4;
                 enabled: App.setup-review == "" && !App.saving-setup;
@@ -469,6 +484,6 @@ export component Backups inherits Panel {
     if !App.saving-setup && App.setup-file != "": Label { text: App.setup-file; }
     Label {
         color: Theme.text-dim;
-        text: @tr("The file contains the serial number and works only with this device and firmware.");
+        text: @tr("The file contains the serial number and works only with this device and firmware. Restoring it keeps the names and the aquabus address. A Windows XML backup can only be compared.");
     }
 }

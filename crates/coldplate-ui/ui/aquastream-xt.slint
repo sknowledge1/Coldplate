@@ -73,6 +73,10 @@ component XtFanMode inherits Panel {
             edited(value) => { App.draft-xt-fan(value); }
         }
     }
+    if root.setup.manual && root.setup.draft != root.setup.power: Note {
+        color: Theme.text-dim;
+        text: @tr("Saved: {}", root.setup.power-text);
+    }
     if root.setup.manual: HorizontalLayout {
         alignment: start;
         spacing: 8px;
@@ -104,7 +108,7 @@ export component XtSettings inherits VerticalLayout {
     property <bool> alarms: root.view == DeviceView.alarms;
     property <bool> system: !root.pump && !root.fan && !root.alarms;
     property <bool> known: root.setup.serial != "";
-    property <bool> resting: root.fan && root.known && root.setup.manual && !root.setup.review && root.setup.draft == root.setup.power;
+    property <bool> resting: root.fan && root.known && root.setup.manual && !root.setup.review && !root.setup.saving;
     property <string> state: !App.can-read-xt ? @tr("Update the Coldplate service to read the aquastream XT settings.")
         : root.setup.reading ? @tr("Reading the aquastream XT settings…")
         : root.setup.problem != "" ? root.setup.problem

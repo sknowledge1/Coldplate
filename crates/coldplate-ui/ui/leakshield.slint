@@ -24,7 +24,7 @@ component FeedPanel inherits Panel {
                 text: @tr("The LEAKSHIELD uses these readings to judge pressure. Sending them leaves pump speed unchanged. If a chosen reading disappears, sending stops.");
             }
         }
-        if root.feed.running: Note {
+        if root.feed.review || root.feed.running: Note {
             text: @tr("The service sends readings every 10 seconds, even with the window closed.");
         }
         if App.leak-pumps.length == 1 && App.leak-flows.length == 1: Notice {

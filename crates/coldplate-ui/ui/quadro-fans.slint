@@ -175,6 +175,10 @@ component Confirmation inherits VerticalLayout {
         color: Theme.warning;
         text: @tr("A new address can interrupt cooling control by an aquaero. Check the wiring and the other bus addresses first.");
     }
+    if root.aquabus && App.quadro-aquabus-link != "": Label {
+        color: Theme.warning;
+        text: App.quadro-aquabus-link;
+    }
     if root.aquabus: Toggle {
         text: @tr("I have checked the bus addresses and all cooling controls that depend on this QUADRO");
         on: root.review == App.quadro-address;
@@ -315,6 +319,10 @@ component CurveSetup inherits VerticalLayout {
                         root.manual = !root.manual;
                         root.automatic = false;
                     }
+                }
+                if !root.manual: Label {
+                    text: @tr("Startup temperature: {}", "\{(Units.temperature(root.setup.fan.startup) / 100).to-fixed(2)} \{Units.temperature-unit}");
+                    color: Theme.text-dim;
                 }
             }
             if root.automatic: AutoCurve {
@@ -652,6 +660,10 @@ component Address inherits Panel {
             choice: App.quadro-address.to - 28;
             chosen(index) => { App.edit-quadro-address(index + 28); }
         }
+        if App.quadro-address.from != App.quadro-address.to: Label {
+            text: @tr("Saved: {}", App.quadro-address.from);
+            color: Theme.text-dim;
+        }
         if !App.can-edit-quadro-aquabus: Label { text: App.quadro-address.from; }
     }
     if !App.can-edit-quadro-aquabus: Label {
@@ -720,6 +732,7 @@ export component QuadroSetup inherits ReviewWorkflow {
             root.hurdle != "" ? root.hurdle :
             App.saved-setup && root.details ? @tr("Changes applied. Check the cooling controls and live outputs.") :
             App.saved-setup && root.names ? @tr("Changes applied.") :
+            App.saved-setup && root.lighting ? @tr("Changes applied. Check the strip.") :
             App.saved-setup ? @tr("Changes applied. Check the fan outputs.") :
             @tr("You can undo the last change.");
         problem: root.hurdle != "";
@@ -791,6 +804,7 @@ export component QuadroSetup inherits ReviewWorkflow {
     if root.reviewing && !root.feeding && !App.saving-setup: Panel {
         title: @tr("Confirm Changes");
         Label { text: App.setup-device; font-weight: 600; }
+        if root.details && App.setup-file != "": Label { text: App.setup-file; }
         if App.setup-changes.length > 0: Changes { rows: App.setup-changes; }
         VerticalLayout {
             if App.setup-notes != "": Label { text: App.setup-notes; }

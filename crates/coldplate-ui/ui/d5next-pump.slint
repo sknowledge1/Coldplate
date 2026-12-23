@@ -52,6 +52,12 @@ export component DeviceNamed inherits Note {
     text: @tr("This changes the D5 NEXT with the serial number {}.", root.serial);
 }
 
+component LimitsNote inherits Note {
+    in property <FanConfig> fan;
+    text: @tr("Minimum {0} %, maximum {1} %, fallback {2} %", (root.fan.min-power / 100).to-fixed(2),
+        (root.fan.max-power / 100).to-fixed(2), (root.fan.fallback / 100).to-fixed(2));
+}
+
 component ControlReview inherits Panel {
     in property <string> serial;
     in property <bool> pump;
@@ -60,9 +66,12 @@ component ControlReview inherits Panel {
     property <string> missing: root.pump ? App.d5-readings.pump-source : App.d5-readings.fan-source;
     property <bool> confirmed;
 
+    pure function temperature(value: int) -> string {
+        return "\{(Units.temperature(value) / 100).to-fixed(2)} \{Units.temperature-unit}";
+    }
     pure function display(value: int, change: D5FanChange) -> string {
         if change.mode { return value == 0 ? @tr("Power preset") : value == 1 ? @tr("Target temperature") : @tr("Curve controller"); }
-        if change.temperature { return "\{(Units.temperature(value) / 100).to-fixed(2)} \{Units.temperature-unit}"; }
+        if change.temperature { return root.temperature(value); }
         return "\{(value / 100).to-fixed(2)} %";
     }
 
@@ -77,6 +86,12 @@ component ControlReview inherits Panel {
             after: root.display(change.after, change);
         }
     }
+    Note {
+        text: root.output.fan.mode == 0 ? @tr("Output power: {} %", (root.output.fan.power / 100).to-fixed(2))
+            : root.output.fan.mode == 1 ? @tr("Target temperature: {}", root.temperature(root.output.fan.target))
+            : @tr("Startup temperature: {}", root.temperature(root.output.fan.startup));
+    }
+    LimitsNote { fan: root.output.fan; }
     if root.output.fan.mode == 2: Curve { setup: root.output; }
     if root.output.fan.mode != 0 && root.missing == "": Note {
         text: @tr("Controller source (unconfirmed): {}. Check its reading and the fallback power.", root.output.fan.source-name);
@@ -139,10 +154,7 @@ component OutputSetup inherits Panel {
             }
         }
     }
-    if !root.editable: Note {
-        text: @tr("Minimum {0} %, maximum {1} %, fallback {2} %", (root.fan.min-power / 100).to-fixed(2),
-            (root.fan.max-power / 100).to-fixed(2), (root.fan.fallback / 100).to-fixed(2));
-    }
+    if !root.editable: LimitsNote { fan: root.fan; }
     if !root.pump: HorizontalLayout {
         alignment: start;
         Toggle {

@@ -1171,6 +1171,10 @@ export global Units {
         }
         return Math.round((shown - 3200) / 1.8);
     }
+    public pure function range(unit: string, low: string, high: string) -> string {
+        // i18n: behind an input field; {0} is the unit, {1} the smallest and {2} the largest value it takes, such as "% (0.01 to 100.00)"
+        return @tr("{0} ({1} to {2})", unit, low, high);
+    }
     public pure function flow-shown(tenths: int) -> int {
         if root.flow == 1 {
             return Math.round(tenths * 1000 / 600);

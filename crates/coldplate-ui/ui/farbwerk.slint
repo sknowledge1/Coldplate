@@ -2,7 +2,7 @@ import { ConfirmationActions, DeviceStatus, ReviewWorkflow } from "workflow-acti
 import { DeviceBackups } from "device-backups.slint";
 import { Theme } from "theme.slint";
 import { App, FarbwerkPosition, FarbwerkSetup } from "state.slint";
-import { ReadingRow } from "device-readings.slint";
+import { ReadingGrid, ReadingRow } from "device-readings.slint";
 import { Button, FocusRing, Panel, SelectableText } from "widgets.slint";
 import { PropList } from "props.slint";
 import { Brightness, CopyEffect, Slot, Swatches } from "workflow-lighting.slint";
@@ -95,7 +95,7 @@ component Placement inherits VerticalLayout {
         }
     }
 
-    Label { text: root.span; }
+    Label { text: @tr("{}. Drag the bar to move the controller.", root.span); }
     tracks := Rectangle {
         height: 4 * root.pitch;
         accessible-role: slider;
@@ -239,6 +239,7 @@ component EffectEditor inherits Panel {
     if root.setup.copy-sources.length > 1: CopyEffect {
         session: root.setup.session;
         sources: root.setup.copy-sources;
+        hint: @tr("The output and first LED stay the same.");
         preview(session, key, source) => { App.copy-farbwerk-effect(session, source); }
     }
     Rectangle { vertical-stretch: 1; }
@@ -305,12 +306,7 @@ export component FarbwerkSettings inherits ReviewWorkflow {
     }
     if root.sensors && App.farbwerk360-readings.software.length > 0: Panel {
         title: @tr("Software Sensors");
-        VerticalLayout {
-            for sensor in App.farbwerk360-readings.software: ReadingRow {
-                label: sensor.name;
-                value: sensor.value;
-            }
-        }
+        ReadingGrid { readings: App.farbwerk360-readings.software; }
         Label { text: @tr("These readings are unconfirmed. Check them before using them in automation."); }
     }
 

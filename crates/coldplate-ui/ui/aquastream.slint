@@ -42,6 +42,7 @@ export component AquastreamReadingsPage inherits VerticalLayout {
             channel: root.data.pump;
             speed-fraction: root.data.pump-fraction;
             estimated-current: root.data.xt;
+            top-speed: root.data.pump.max-speed == "" ? "" : "\{root.data.pump.max-speed} rpm";
         }
         PumpChannelPanel {
             row: root.narrow ? 1 : 0;
