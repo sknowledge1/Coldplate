@@ -739,10 +739,7 @@ impl Doer for System {
                         .status()
                         .is_ok_and(|status| status.success());
                     if !sent {
-                        eprintln!(
-                            "cannot show a notification: {}: {}",
-                            fallback[5], fallback[6]
-                        );
+                        eprintln!("cannot show a notification: gdbus and notify-send failed");
                     }
                 }
             }
