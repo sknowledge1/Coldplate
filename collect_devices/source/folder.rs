@@ -428,7 +428,7 @@ fn left_out(folder: &str, missing: &Missing) -> String {
     )
 }
 
-fn changes(recording: &Recording, folder: &str, packed: &Packed, options: &Publish) -> Vec<String> {
+fn changes(recording: &Recording, folder: &str, packed: &Packed, unexplained: bool) -> Vec<String> {
     let has = |why: Why| packed.changed.iter().filter(|c| c.4 == why).count();
     let mut found = Vec::new();
     if has(Why::Serial) > 0 || packed.files.keys().any(|name| name.starts_with("string")) {
@@ -470,7 +470,7 @@ fn changes(recording: &Recording, folder: &str, packed: &Packed, options: &Publi
             &[&folder],
         ));
     }
-    if options.unexplained {
+    if unexplained {
         found.push(trf(
             "{0}: bytes nobody can explain yet are included as read.",
             &[&folder],
@@ -513,7 +513,7 @@ pub(crate) fn public(
             all.filter_map(|(path, data)| Some((own(path)?, data.clone())))
                 .collect()
         });
-        let packed = pack(recording, &mask, options.unexplained, published.as_ref());
+        let mut packed = pack(recording, &mask, options.unexplained, published.as_ref());
         let model = model(recording, family);
         let firmware = firmware(recording);
         let (unit, folder) = known.map_or_else(
@@ -561,33 +561,32 @@ pub(crate) fn public(
         check::rebuild(&files, own, recording)?;
         let mut blanks = packed.missing.iter().any(|m| m.why == UNEXPLAINED)
             || packed.changed.iter().any(|c| c.4 == Why::Unexplained);
+        let mut unexplained = options.unexplained;
         if known.is_some() {
             let there = |name: &str| {
                 let path = format!("fixtures/{}/{name}", about.folder);
                 options.existing.contains(&path)
             };
             files.retain(|name, _| ADDED_LATER.contains(&name.as_str()) && !there(name));
-            let left = packed.missing.iter().find(|m| m.what == LEFT_OUT);
-            let left = left.filter(|_| !there(reactions::FILE));
+            let left = |m: &Missing| m.what == LEFT_OUT && !there(reactions::FILE);
+            packed.missing.retain(left);
             if !files.contains_key(reactions::FILE) {
                 about.tests = 0;
+                packed.blanked = 0;
+                unexplained = false;
             }
             about.adds = !files.is_empty();
-            blanks &= about.tests > 0 || left.is_some();
-            if let Some(missing) = left {
-                package.changes.push(left_out(&about.folder, missing));
-            } else if !about.adds {
-                // i18n: {0} is the name of a folder
-                package.changes.push(trf(
-                    "{0}: nothing to add. The folder already has everything this run recorded.",
-                    &[&about.folder],
-                ));
-            }
-        } else {
-            package
-                .changes
-                .extend(changes(recording, &about.folder, &packed, options));
+            blanks &= about.tests > 0 || !packed.missing.is_empty();
         }
+        package.changes.extend(match packed.missing.first() {
+            _ if about.adds => changes(recording, &about.folder, &packed, unexplained),
+            Some(missing) => vec![left_out(&about.folder, missing)],
+            // i18n: {0} is the name of a folder
+            None => vec![trf(
+                "{0}: nothing to add. The folder already has everything this run recorded.",
+                &[&about.folder],
+            )],
+        });
         package.blanks |= blanks;
         package.files.extend(
             files

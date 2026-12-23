@@ -267,12 +267,13 @@ fn a_second_unit_gets_the_next_number_and_a_left_out_device_stays_masked() {
 
 #[test]
 fn a_unit_with_a_folder_gets_no_second_copy() {
-    let options = Publish {
+    let mut options = Publish {
         existing: vec!["fixtures/octo-1021/device.json".into()],
         same_unit: [(2, "octo-1021".to_owned())].into(),
         ..options()
     };
-    let package = public(&demo::recordings(), &Answers::default(), &options).unwrap();
+    let mut recordings = demo::recordings();
+    let package = public(&recordings, &Answers::default(), &options).unwrap();
     assert!(
         !package
             .files
@@ -282,6 +283,16 @@ fn a_unit_with_a_folder_gets_no_second_copy() {
     let setup: Value =
         serde_json::from_slice(file(&package, "setups/quadro-1034+octo-1021.json")).unwrap();
     assert_eq!(setup["devices"][1]["folder"], "octo-1021");
+
+    recordings[1].pages = Some(vec![json!({"page": "Fans"})]);
+    options.unexplained = true;
+    let package = public(&recordings, &Answers::default(), &options).unwrap();
+    let octo = package
+        .changes
+        .iter()
+        .filter(|c| c.starts_with("octo-1021: "));
+    let octo = octo.cloned().collect::<Vec<_>>().join("\n");
+    assert!(octo.contains("3 names are replaced") && !octo.contains("bytes"));
 }
 
 #[test]
