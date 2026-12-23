@@ -118,7 +118,11 @@ fuzz budgets, demo snapshots and paired simulations.
 Integrate base changes before final checks. For packages, releases or
 uncertain coverage, run `tools/check-changed.py --full`.
 Use `--list` to preview the selection. `tools/dev --help` explains shared
-build slots and saved dependencies. Use no lock of your own around them.
+build slots and saved dependencies. Waiting builds start in order of
+arrival. One passes another if that delays nobody. It may also pass if no
+build runs and the other lacks memory, or while the other has reached its
+own limit of builds. A `cargo build`, `check` or `clippy` with nothing to
+compile needs no slot. Use no lock of your own around them.
 
 While working on the window, `COLDPLATE_CARGO_LIVE=1 tools/dev cargo …`
 checks, lints or runs it in seconds with little RAM. It shows saved
