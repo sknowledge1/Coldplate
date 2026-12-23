@@ -607,6 +607,11 @@ msgstr ""
 msgid "Account"
 msgstr ""
 
+#. {0} is a GitHub account, {1} a web address
+#: collect_devices/source/send.rs
+msgid "Account: {0}. The files go to {1} in a public pull request."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app.slint
 msgid "Accounts"
 msgstr ""
@@ -2473,6 +2478,10 @@ msgstr ""
 msgid "Check the farbwerk 360 settings before trying again."
 msgstr ""
 
+#: collect_devices/source/send.rs
+msgid "Check the files, then choose “Create pull request”."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Check the pump wiring and make sure the pump is running. Pump marks stay with each OCTO. Fan settings from another OCTO could slow a pump on this one."
 msgstr ""
@@ -2833,6 +2842,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/deeds.rs
 msgid "Choose what to do"
+msgstr ""
+
+#: collect_devices/source/send.rs
+msgid "Choose “Create fork”. This makes your own copy of the project."
 msgstr ""
 
 #: crates/coldplate-ui/src/pages/model.rs
@@ -4207,6 +4220,10 @@ msgstr ""
 msgid "Created with"
 msgstr ""
 
+#: collect_devices/source/send.rs
+msgid "Creating the pull request."
+msgstr ""
+
 #. a key held with another key, as a keyboard names it
 #. the Ctrl key, as written on keyboards in this language
 #: crates/coldplate-ui/src/controller/settings/hotkeys.rs
@@ -4747,6 +4764,12 @@ msgstr ""
 #: crates/coldplate-ui/src/update.rs
 msgid "Downloading…"
 msgstr ""
+
+#: collect_devices/source/send.rs
+msgid "Drag the folder {0} from the file manager onto this page. Wait until every file is listed, then choose “Commit changes”."
+msgid_plural "Drag the folders {0} from the file manager onto this page together. Wait until every file is listed, then choose “Commit changes”."
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-ui/src/controller/design.rs
 msgid "Drag the page heading to move the window. Double-click it to maximise. On Wayland, right-click it for the window menu."
@@ -6290,13 +6313,73 @@ msgstr ""
 msgid "Getting Ready…"
 msgstr ""
 
+#: collect_devices/source/send.rs
+msgid "GitHub accepts no more requests for now. Try again in {n} minute."
+msgid_plural "GitHub accepts no more requests for now. Try again in {n} minutes."
+msgstr[0] ""
+msgstr[1] ""
+
 #. {0} is an HTTP status number, such as 404
 #: crates/coldplate-ui/src/update.rs
 msgid "GitHub answered with status {0}."
 msgstr ""
 
+#. {0} is an HTTP status number, {1} what GitHub answered, in English
+#: collect_devices/source/send.rs
+msgid "GitHub answered with status {0}: {1}. Try again, or upload the files in your browser."
+msgstr ""
+
+#: collect_devices/source/send.rs
+msgid "GitHub asked us to wait {n} second."
+msgid_plural "GitHub asked us to wait {n} seconds."
+msgstr[0] ""
+msgstr[1] ""
+
+#: collect_devices/source/send.rs
+msgid "GitHub didn’t give access to your public repositories. Try again and allow it, or upload the files in your browser."
+msgstr ""
+
+#. {0} is what GitHub answered, in English
+#: collect_devices/source/send.rs
+msgid "GitHub didn’t let this account copy the project. Accounts managed by a company often can’t. Use a personal account, or save the files and pass them on. GitHub’s answer: {0}"
+msgstr ""
+
+#: collect_devices/source/send.rs
+msgid "GitHub ended the sign-in. Try again to sign in once more."
+msgstr ""
+
+#. {0} is an HTTP status number, such as 502
+#: collect_devices/source/send.rs
+msgid "GitHub has a problem right now (status {0}). Try again later."
+msgstr ""
+
+#: collect_devices/source/send.rs
+msgid "GitHub hasn’t confirmed your email address yet. Confirm it in your GitHub settings, then try again."
+msgstr ""
+
+#: collect_devices/source/send.rs
+msgid "GitHub is copying the project to your account. This can take a few minutes."
+msgstr ""
+
+#: collect_devices/source/send.rs
+msgid "GitHub is still copying the project to your account. Try again in a few minutes."
+msgstr ""
+
+#: collect_devices/source/send.rs
+msgid "GitHub no longer accepts this version of the collector. Download the latest one, or upload the files in your browser."
+msgstr ""
+
 #: crates/coldplate-ui/src/update.rs
 msgid "GitHub turns away too many questions in a row right now; try again in an hour."
+msgstr ""
+
+#: collect_devices/source/send.rs
+msgid "GitHub will ask you to give the collector write access to all your public repositories. There is no smaller choice for this kind of sign-in. The collector uses the access once and keeps no password or key. The files go through a public copy of the project that GitHub makes in your account."
+msgstr ""
+
+#. {0} and {1} are numbers of files
+#: collect_devices/source/send.rs
+msgid "GitHub’s page takes {0} files at a time, and there are {1}. Sign in with GitHub instead."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/profiles.rs
@@ -7962,6 +8045,10 @@ msgstr ""
 msgid "Longest interval"
 msgstr ""
 
+#: collect_devices/source/send.rs
+msgid "Look again?"
+msgstr ""
+
 #: crates/coldplate-ui/src/update.rs
 msgid "Looking for a new version…"
 msgstr ""
@@ -9203,6 +9290,10 @@ msgstr ""
 msgid "Nothing was logged in this stretch."
 msgstr ""
 
+#: collect_devices/source/send.rs
+msgid "Nothing was sent."
+msgstr ""
+
 #: crates/coldplatectl/src/quadro/write.rs
 msgid "Nothing written. Read the device again."
 msgstr ""
@@ -9728,6 +9819,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages/edit.rs
 msgid "Open this page at start"
+msgstr ""
+
+#. {0} is a web address, {1} a number of minutes. The code follows below
+#: collect_devices/source/send.rs
+msgid "Open {0} and enter this code within {1} minutes:"
 msgstr ""
 
 #: crates/coldplate-ui/ui/device-page.slint
@@ -10556,6 +10652,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Presets"
+msgstr ""
+
+#: collect_devices/source/send.rs
+msgid "Press Enter when you are done."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/keys.rs
@@ -12321,6 +12421,10 @@ msgstr ""
 msgid "Send output when the input is greater than zero."
 msgstr ""
 
+#: collect_devices/source/send.rs
+msgid "Send them now?"
+msgstr ""
+
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Send to Back"
 msgstr ""
@@ -12450,6 +12554,10 @@ msgstr ""
 #. the server took the test of an account
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Sent."
+msgstr ""
+
+#: collect_devices/source/send.rs
+msgid "Sent. Thank you. Your pull request:"
 msgstr ""
 
 #. printed by coldplatectl after sending values; {0} is a pump speed such as "2400 rpm", {1} a flow such as "150.5 l/h", each or both "no value"
@@ -12751,6 +12859,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/play.rs
 msgid "Shut down or suspend"
+msgstr ""
+
+#: collect_devices/source/send.rs
+msgid "Sign in to GitHub and turn on “Keep my email addresses private”. Otherwise your email address can become public."
 msgstr ""
 
 #: crates/coldplate-ui/ui/alarms-page.slint
@@ -13304,6 +13416,10 @@ msgstr ""
 #. in place of the speed of a fan that stands still while its alarm is raised
 #: crates/coldplate-engine/src/web/page.js
 msgid "Stopped"
+msgstr ""
+
+#: collect_devices/source/send.rs
+msgid "Stopped. No pull request was created."
 msgstr ""
 
 #. {0} lists readings that depend on monitoring
@@ -14486,6 +14602,14 @@ msgstr ""
 msgid "The chart has no series yet. Choose a value under Data Sources and add it to the chart."
 msgstr ""
 
+#: collect_devices/source/send.rs
+msgid "The code has expired. Try again to get a new one."
+msgstr ""
+
+#: collect_devices/source/send.rs
+msgid "The collector can’t trust the connection to GitHub. A virus scanner or a company network may be reading it. Pause the scanner’s check of secure connections, or upload the files in your browser."
+msgstr ""
+
 #: collect_devices/source/Linux/claim.rs
 msgid "The collector does not find its own file."
 msgstr ""
@@ -14907,6 +15031,11 @@ msgstr ""
 
 #: crates/coldplate-engine/src/storage.rs
 msgid "The file writer stopped. Check the files before trying again."
+msgstr ""
+
+#. {0} is the path of a folder
+#: collect_devices/source/send.rs
+msgid "The files are in {0}."
 msgstr ""
 
 #: crates/coldplatectl/src/quadro/write.rs
@@ -15368,6 +15497,15 @@ msgstr ""
 
 #: collect_devices/source/trial/safety.rs
 msgid "The processor or graphics card reached 85 °C."
+msgstr ""
+
+#. {0} is the path of a file
+#: collect_devices/source/send.rs
+msgid "The project already has {0}, so these files can’t be sent. Run the collector again to make new ones."
+msgstr ""
+
+#: collect_devices/source/send.rs
+msgid "The proxy of this network didn’t let us reach GitHub. Check the proxy settings or use another network, then try again."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-sensors.slint
@@ -15887,6 +16025,10 @@ msgstr ""
 #. a line of the event log; {0} is a folder, {1} says what went wrong
 #: crates/coldplate-ipc/src/taking.rs
 msgid "The settings, profiles and logs in {0} are used. What is left of them where they were before cannot be removed: {1}. Each start tries again."
+msgstr ""
+
+#: collect_devices/source/send.rs
+msgid "The sign-in was declined. Try again, or upload the files in your browser."
 msgstr ""
 
 #. why forgetting an alarm is asked about first
@@ -17250,6 +17392,7 @@ msgstr ""
 msgid "Try It…"
 msgstr ""
 
+#: collect_devices/source/send.rs
 #: collect_devices/source/terminal/testing.rs
 msgid "Try again?"
 msgstr ""
@@ -17839,6 +17982,11 @@ msgstr ""
 msgid "Upload Speed"
 msgstr ""
 
+#. {0} of {1} files are uploaded
+#: collect_devices/source/send.rs
+msgid "Uploading files: {0} of {1}"
+msgstr ""
+
 #: crates/coldplate-ui/ui/alarms-page.slint
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Upper limit"
@@ -18336,12 +18484,24 @@ msgstr ""
 msgid "We couldn’t finish reading this device. You can keep the partial report."
 msgstr ""
 
+#: collect_devices/source/send.rs
+msgid "We couldn’t reach GitHub. Check the internet connection, then try again."
+msgstr ""
+
 #: collect_devices/source/gui.rs
 msgid "We couldn’t see a device. Check the USB connection or tell us which controller it connects to."
 msgstr ""
 
 #: collect_devices/source/gui.rs
 msgid "We don’t recognise this layout. The basic details still help."
+msgstr ""
+
+#: collect_devices/source/send.rs
+msgid "We found no copy of the project under this name. Check the name, or create the copy first."
+msgstr ""
+
+#: collect_devices/source/send.rs
+msgid "We found no pull request yet."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -18612,8 +18772,17 @@ msgstr ""
 msgid "Yes"
 msgstr ""
 
+#: collect_devices/source/send.rs
+msgid "You already sent these files:"
+msgstr ""
+
 #: collect_devices/source/collector.slint
 msgid "You can keep using your computer. Leave your settings as they are."
+msgstr ""
+
+#. {0} is a web address
+#: collect_devices/source/send.rs
+msgid "You can remove the collector’s access to your account here: {0}"
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -18626,6 +18795,10 @@ msgstr ""
 
 #: collect_devices/source/collector.slint
 msgid "Your Copy and Report Are Ready"
+msgstr ""
+
+#: collect_devices/source/send.rs
+msgid "Your GitHub user name:"
 msgstr ""
 
 #: collect_devices/source/collector.slint
@@ -20231,6 +20404,11 @@ msgstr ""
 msgid "writing it went wrong"
 msgstr ""
 
+#. The word a person types to agree in a terminal
+#: collect_devices/source/send.rs
+msgid "yes"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "{0}  {1}"
 msgstr ""
@@ -20340,6 +20518,11 @@ msgstr ""
 msgid "{0} PM"
 msgstr ""
 
+#. {0} is a question, {1} the word for yes
+#: collect_devices/source/send.rs
+msgid "{0} Type {1} to agree:"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 msgid "{0} alarm"
 msgstr ""
@@ -20428,6 +20611,11 @@ msgstr ""
 
 #: collect_devices/source/trial/words.rs
 msgid "{0} does not run slower, because its speed alarm is on."
+msgstr ""
+
+#. {0} is the path of a file
+#: collect_devices/source/send.rs
+msgid "{0} doesn’t belong in the project. Go back and prepare the files again."
 msgstr ""
 
 #. error printed by coldplatectl record; {0} is a file name
