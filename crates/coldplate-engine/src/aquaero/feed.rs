@@ -43,6 +43,7 @@ pub(super) struct Feeder<S = AquaeroFeed> {
     sending: Option<JoinHandle<Result<S, String>>>,
     sent: VecDeque<SoftwareValues>,
     unconfirmed: Option<Instant>,
+    lacking: Option<Instant>,
     retry: Option<Instant>,
     failure: Option<String>,
     problem: String,
@@ -55,6 +56,7 @@ impl<S> Default for Feeder<S> {
             sending: None,
             sent: VecDeque::new(),
             unconfirmed: None,
+            lacking: None,
             retry: None,
             failure: None,
             problem: String::new(),
@@ -105,6 +107,7 @@ impl<S: Sender> Feeder<S> {
             let sending = self.sending.take().filter(|job| !job.is_finished());
             *self = Self {
                 sending,
+                lacking: self.lacking,
                 problem: std::mem::take(&mut self.problem),
                 ..Self::default()
             };
@@ -145,22 +148,27 @@ impl<S: Sender> Feeder<S> {
         }
     }
 
-    pub(super) fn told(&mut self, serial: &str, now: Instant) -> bool {
+    pub(super) fn told(&mut self, serial: &str, gap: String, now: Instant) -> bool {
+        let waited = |since| now.saturating_duration_since(since) >= PATIENCE;
+        if gap.is_empty() {
+            self.lacking = None;
+        } else {
+            self.lacking.get_or_insert(now);
+        }
         let name = || Source::aquaero_usb(serial, "aquaero").name;
         let problem = if let Some(failure) = &self.failure {
             trf(
                 "Cannot send software sensors to {0}. Check USB access and close other programs using the interface. {1}",
                 &[&name(), failure],
             )
-        } else if self
-            .unconfirmed
-            .is_some_and(|since| now.saturating_duration_since(since) >= PATIENCE)
-        {
+        } else if self.unconfirmed.is_some_and(waited) {
             // i18n: {0} is the name of an aquaero
             trf(
                 "{0} does not show the values sent to its software sensors. Its outputs may follow the fallback.",
                 &[&name()],
             )
+        } else if self.lacking.is_some_and(waited) {
+            gap
         } else {
             String::new()
         };
@@ -201,7 +209,10 @@ impl Watch {
                 self.settings.writing(serial),
                 now,
             );
-            if reader.feeder.told(serial, now) {
+            if reader
+                .feeder
+                .told(serial, session.aquaero_feed_gap(serial), now)
+            {
                 if !reader.feeder.problem.is_empty() {
                     session.note(&reader.feeder.problem);
                 }
@@ -269,6 +280,7 @@ mod tests {
     struct Bench {
         feeder: Feeder<StandIn>,
         found: Found,
+        gap: &'static str,
         now: Instant,
     }
 
@@ -277,6 +289,7 @@ mod tests {
             Self {
                 feeder: Feeder::default(),
                 found: unit(serial, "1-1"),
+                gap: "",
                 now: Instant::now(),
             }
         }
@@ -298,7 +311,9 @@ mod tests {
                 std::thread::yield_now();
             }
             let before = self.feeder.problem.clone();
-            let told = self.feeder.told(&self.found.serial, self.now);
+            let told = self
+                .feeder
+                .told(&self.found.serial, self.gap.into(), self.now);
             assert_eq!(told, before != self.feeder.problem);
             self.now += Duration::from_secs(1);
             self.feeder.problem.clone()
@@ -349,6 +364,21 @@ mod tests {
         assert!(log("12345-paused").is_empty());
         bench.step(shown, Some(values(1)), false);
         assert_eq!(log("12345-paused").len(), 2);
+    }
+
+    #[test]
+    fn a_source_without_a_value_is_reported_once_it_stays_away() {
+        let mut bench = Bench::new("12345-lacking");
+        let shown = Some(values(5000));
+        bench.gap = "No value";
+        for _ in 0..5 {
+            assert_eq!(bench.step(shown, None, false), "");
+        }
+        assert_eq!(bench.step(shown, None, false), "No value");
+        bench.gap = "";
+        assert_eq!(bench.step(shown, None, false), "");
+        bench.gap = "No value";
+        assert_eq!(bench.step(shown, None, false), "");
     }
 
     #[test]

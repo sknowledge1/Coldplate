@@ -2029,12 +2029,7 @@ impl Service {
                             self.quadros.feed_problem(&found.serial)
                         }
                         coldplate_proto::aquaero::USB_PRODUCT_ID => {
-                            let problem = self.aquaero.feed_problem(&found.serial);
-                            if problem.is_empty() {
-                                self.session.aquaero_feed_gap(&found.serial)
-                            } else {
-                                problem
-                            }
+                            self.aquaero.feed_problem(&found.serial)
                         }
                         _ => String::new(),
                     },

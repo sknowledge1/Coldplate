@@ -178,6 +178,11 @@ export global App {
     in property <bool> can-limit-d5;
     callback edit-d5-page(string, string);
     callback save-d5-page();
+    in property <bool> can-keep-d5-profiles;
+    callback choose-d5-profile(int);
+    callback switch-d5-profile(bool, bool);
+    callback rename-d5-profile(int, string);
+    callback store-d5-profile(int);
     in property <bool> can-edit-d5-fan;
     callback edit-d5-fan(string, int);
     callback make-d5-curve(pump: bool, from: int, to: int, low: int, high: int, shape: int);

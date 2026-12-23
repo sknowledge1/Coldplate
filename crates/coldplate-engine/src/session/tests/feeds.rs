@@ -498,7 +498,7 @@ fn aquaero_values_follow_the_saved_unit_after_a_restart_and_leave_out_missing_on
     for lost in [None, Some(i64::MAX)] {
         assert_eq!(sample(&mut f.session, lost), Some(Default::default()));
         let gap = f.session.aquaero_feed_gap("12345-00001");
-        assert!(gap.ends_with("1, 6"), "{gap}");
+        assert!(gap.contains("sensors 1, 6."), "{gap}");
     }
     f.session.config.service.monitor.aquaero = false;
     assert_eq!(sample(&mut f.session, Some(5303)), None);
@@ -572,7 +572,7 @@ fn a_plain_number_reaches_the_aquaero_unchanged_and_a_loop_is_refused() {
         .unwrap();
     assert_eq!(f.session.aquaero_values("12345-00001").unwrap()[5], None);
     let gap = f.session.aquaero_feed_gap("12345-00001");
-    assert!(gap.ends_with('6'), "{gap}");
+    assert!(gap.contains("sensors 6."), "{gap}");
 }
 
 #[test]

@@ -1,0 +1,92 @@
+import { App, D5PageChange, D5Setup } from "state.slint";
+import { ChangeRow } from "controller-output.slint";
+import { DeviceNamed, LowestOutput } from "d5next-pump.slint";
+import { Note } from "device-readings.slint";
+import { Notice, Panel, Toggle, Units } from "widgets.slint";
+import { ConfirmationActions } from "workflow-actions.slint";
+import { ProfileList } from "workflow-profiles.slint";
+
+export component PageChanges inherits VerticalLayout {
+    in property <[D5PageChange]> changes;
+
+    pure function shown(change: D5PageChange, raw: int, text: string) -> string {
+        return change.temperature ? "\{(Units.temperature(raw) / 100).to-fixed(2)} \{Units.temperature-unit}"
+            : change.flow ? "\{(Units.flow-shown(raw) / Units.flow-scale).to-fixed(Units.flow-decimals)} \{Units.flow-unit}"
+            : text;
+    }
+
+    spacing: 6px;
+    for change in root.changes: ChangeRow {
+        label: change.label;
+        before: root.shown(change, change.from, change.before);
+        after: root.shown(change, change.to, change.after);
+    }
+}
+
+component ProfileReview inherits Panel {
+    in property <string> serial;
+    property <D5Setup> setup: App.d5-setup;
+    property <bool> confirmed;
+    property <bool> fan-confirmed;
+
+    // i18n: {} is the name of a profile
+    title: @tr("Switch to {}", root.setup.profile-name);
+    DeviceNamed { serial: root.serial; }
+    LowestOutput { review: true; }
+    if root.setup.page-changes.length == 0: Note { text: @tr("Only the profile number changes."); }
+    PageChanges { changes: root.setup.page-changes; }
+    if root.setup.pump.fan.mode != 0 && App.d5-readings.pump-source != "": Notice { warning: true; text: App.d5-readings.pump-source; }
+    if root.setup.fan-unsure && App.d5-readings.fan-source != "": Notice { warning: true; text: App.d5-readings.fan-source; }
+    if root.setup.profile-modified: Notice {
+        warning: true;
+        text: @tr("Current settings that are not saved in a profile will be lost.");
+    }
+    Notice {
+        warning: true;
+        text: @tr("The pump and the fan can slow down or stop. Check the pump speed and cooling after saving.");
+    }
+    if !App.demo: Note {
+        text: @tr("This is untested on real hardware. Check any aquaero on aquabus, and stop other programs that change this pump.");
+    }
+    Toggle {
+        text: @tr("I checked that this loop is safe at the lowest output above.");
+        enabled: !root.setup.saving;
+        on: root.confirmed;
+        toggled(on) => { root.confirmed = on; }
+    }
+    if root.setup.fan-changed: Toggle {
+        text: @tr("Only a fan is connected to the fan output. There is no pump or flow sensor on it.");
+        enabled: !root.setup.saving;
+        on: root.fan-confirmed;
+        toggled(on) => { root.fan-confirmed = on; }
+    }
+    if !root.setup.saving: ConfirmationActions {
+        action-key: "\{root.setup.session}";
+        allowed: root.confirmed && (root.fan-confirmed || !root.setup.fan-changed);
+        back => { App.choose-d5-profile(0); }
+        confirm => { App.switch-d5-profile(root.confirmed, root.fan-confirmed); }
+    }
+}
+
+export component PumpProfiles inherits VerticalLayout {
+    in property <string> serial;
+    in property <length> page-width;
+    in property <length> page-height;
+    property <D5Setup> setup: App.d5-setup;
+
+    if root.setup.review: ProfileReview { serial: root.serial; }
+    if !root.setup.review && root.setup.profiles.length == 0: Panel {
+        title: @tr("Profiles");
+        Note { text: @tr("This D5 NEXT reports no profile, so Coldplate cannot switch it."); }
+    }
+    if !root.setup.review && root.setup.profiles.length > 0: ProfileList {
+        profiles: root.setup.profiles;
+        active-profile: root.setup.profile;
+        profile-modified: root.setup.profile-modified;
+        page-width: root.page-width;
+        page-height: root.page-height;
+        choose(number) => { App.choose-d5-profile(number); }
+        rename(number, name) => { App.rename-d5-profile(number, name); }
+        save(number) => { App.store-d5-profile(number); }
+    }
+}

@@ -41,7 +41,7 @@ export component MissingFeeds inherits Panel {
     }
     if root.reviewing: Label {
         color: Theme.warning;
-        text: @tr("After reconnecting, fans using this sensor may run at fallback power. A pump could slow down or stop.");
+        text: @tr("After reconnecting, outputs using this sensor may follow their fallback settings. A pump could slow down or stop.");
     }
     if root.reviewing: Toggle {
         text: @tr("I have checked every affected output");

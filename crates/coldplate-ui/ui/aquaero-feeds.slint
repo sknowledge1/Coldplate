@@ -5,6 +5,10 @@ import { Theme } from "theme.slint";
 import { FeedFields } from "feed-fields.slint";
 import { AquaeroDraft, Label, Line, Warning } from "aquaero-parts.slint";
 
+component FallbackWarning inherits Warning {
+    text: @tr("If it loses a reading, this virtual sensor keeps sending a value based on a fallback. Choose “No value” in each of its data sources to let the aquaero use its own fallback.");
+}
+
 component FeedReview inherits VerticalLayout {
     in property <OtherDevice> device;
     in property <AquaeroController> sensor;
@@ -64,9 +68,7 @@ component FeedReview inherits VerticalLayout {
     if root.starting && root.feed.preview == "—": Warning {
         text: @tr("The input is missing or outside the range. No value will be sent for this sensor.");
     }
-    if root.starting && root.feed.uses-fallback: Warning {
-        text: @tr("If it loses a reading, this virtual sensor keeps sending a value based on a fallback. Choose “No value” in each of its data sources to let the aquaero use its own fallback.");
-    }
+    if root.starting && root.feed.uses-fallback: FallbackWarning { }
     if root.feed.problem != "": Warning { text: root.feed.problem; }
     Label {
         text: App.demo ? @tr("Only this simulated controller will change.") :
@@ -130,6 +132,7 @@ export component AquaeroFeed inherits VerticalLayout {
         missing: @tr("The input is missing or outside the range. No value will be sent for this sensor.");
         edit(field, value) => { App.edit-aquaero-feed(field, value); }
     }
+    if !root.reviewing && root.feed.source > 0 && root.feed.uses-fallback: FallbackWarning { }
     if root.reviewing: FeedReview {
         device: root.device;
         sensor: root.sensor;

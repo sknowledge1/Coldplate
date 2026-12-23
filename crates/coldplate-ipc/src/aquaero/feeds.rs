@@ -51,7 +51,7 @@ impl Feeds {
         !self.serial.is_empty() && valid_slots(&self.slots, SOFTWARE_SENSOR_COUNT, Self::allowed)
     }
 
-    pub fn gap(&self, sent: impl Fn(&Feed) -> bool) -> String {
+    pub fn gap(&self, name: &str, sent: impl Fn(&Feed) -> bool) -> String {
         let missing: Vec<_> = self
             .slots
             .iter()
@@ -61,10 +61,10 @@ impl Feeds {
         if missing.is_empty() {
             String::new()
         } else {
-            // i18n: {0} lists the numbers of software sensors, such as "1, 6"
+            // i18n: {0} is the name of an aquaero, {1} lists the numbers of software sensors, such as "1, 6"
             trf(
-                "The saved source has no usable value. Software sensors affected: {0}",
-                &[&missing.join(", ")],
+                "No value is sent to {0} for software sensors {1}. The source is missing, out of range, switched off or not allowed for an aquaero.",
+                &[&name, &missing.join(", ")],
             )
         }
     }

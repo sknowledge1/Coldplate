@@ -1,3 +1,4 @@
+use coldplate_engine::readings::Source;
 use coldplate_ipc::aquaero::Feeds;
 use coldplate_ipc::graph::{Kind, Missing};
 use coldplate_ipc::i18n::tr;
@@ -43,7 +44,8 @@ impl Controller {
         if !sending.is_empty() {
             return sending.to_owned();
         }
-        set.gap(|slot| self.feed_sample(slot).1.is_some())
+        let name = Source::aquaero_usb(&set.serial, "aquaero").name;
+        set.gap(&name, |slot| self.feed_sample(slot).1.is_some())
     }
 
     fn uses_fallback(&self, id: &str) -> bool {

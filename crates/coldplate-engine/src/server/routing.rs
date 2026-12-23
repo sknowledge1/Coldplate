@@ -1,4 +1,7 @@
+use coldplate_ipc::d5next::Edit;
+
 use super::*;
+use crate::d5next::{Folders, Work};
 
 impl Service {
     pub(super) fn route_device(&mut self, client: u64, request: &Request) -> bool {
@@ -19,7 +22,7 @@ impl Service {
             }
             return false;
         }
-        let mut pump = |serial: &str, query, edit| {
+        let mut pump = |serial: &str, query, work| {
             let Some((connected, stream)) = self.hub.link(client) else {
                 return Ok(());
             };
@@ -27,8 +30,11 @@ impl Service {
                 client,
                 serial.to_owned(),
                 query,
-                edit,
-                self.session.before_write(),
+                work,
+                Folders {
+                    undo: self.session.before_write(),
+                    profiles: self.session.profiles_folder(),
+                },
                 crate::d5next::Connection::new(connected, stream)?,
             )
         };
@@ -62,25 +68,17 @@ impl Service {
                     Err(aquaero::State::Off.text())
                 })
             }
-            Request::ReadD5NextSettings { serial, query } => Some(pump(serial, *query, None)),
+            Request::ReadD5NextSettings { serial, query } => Some(pump(serial, *query, Work::Read)),
             Request::CalibrateD5Next {
                 serial,
                 query,
                 edit,
-            } => Some(pump(
-                serial,
-                *query,
-                Some(coldplate_ipc::d5next::Edit::Calibration(*edit)),
-            )),
+            } => Some(pump(serial, *query, Work::Edit(Edit::Calibration(*edit)))),
             Request::SetD5NextAlarms {
                 serial,
                 query,
                 edit,
-            } => Some(pump(
-                serial,
-                *query,
-                Some(coldplate_ipc::d5next::Edit::Alarms(edit.clone())),
-            )),
+            } => Some(pump(serial, *query, Work::Edit(Edit::Alarms(edit.clone())))),
             Request::SetD5NextDisplay {
                 serial,
                 query,
@@ -88,8 +86,18 @@ impl Service {
             } => Some(pump(
                 serial,
                 *query,
-                Some(coldplate_ipc::d5next::Edit::Display(edit.clone())),
+                Work::Edit(Edit::Display(edit.clone())),
             )),
+            Request::SwitchD5NextProfile {
+                serial,
+                query,
+                edit,
+            } => Some(pump(serial, *query, Work::Edit(Edit::Profile(*edit)))),
+            Request::KeepD5NextProfile {
+                serial,
+                query,
+                edit,
+            } => Some(pump(serial, *query, Work::Keep(edit.clone()))),
             Request::SetD5NextAlarmLimit {
                 serial,
                 query,
@@ -97,35 +105,23 @@ impl Service {
             } => Some(pump(
                 serial,
                 *query,
-                Some(coldplate_ipc::d5next::Edit::Alarms((*edit).into())),
+                Work::Edit(Edit::Alarms((*edit).into())),
             )),
             Request::SetD5NextFan {
                 serial,
                 query,
                 edit,
-            } => Some(pump(
-                serial,
-                *query,
-                Some(coldplate_ipc::d5next::Edit::Fan(edit.clone())),
-            )),
+            } => Some(pump(serial, *query, Work::Edit(Edit::Fan(edit.clone())))),
             Request::SetD5NextPump {
                 serial,
                 query,
                 edit,
-            } => Some(pump(
-                serial,
-                *query,
-                Some(coldplate_ipc::d5next::Edit::Pump(edit.clone())),
-            )),
+            } => Some(pump(serial, *query, Work::Edit(Edit::Pump(edit.clone())))),
             Request::SetD5NextLighting {
                 serial,
                 query,
                 edit,
-            } => Some(pump(
-                serial,
-                *query,
-                Some(coldplate_ipc::d5next::Edit::Lighting(*edit)),
-            )),
+            } => Some(pump(serial, *query, Work::Edit(Edit::Lighting(*edit)))),
             Request::Farbwerk360Settings {
                 serial,
                 query,

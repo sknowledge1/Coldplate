@@ -92,7 +92,7 @@ export component MissingPage inherits Rectangle {
 export component OtherDevicePage inherits Rectangle {
     property <OtherDevice> device: App.other-devices[App.other-selected];
     property <bool> readable: root.device.hwmon || root.device.prefix != "";
-    property <bool> pump-settings: root.device.d5next && App.service-connected && (App.other-view == DeviceView.pump || App.other-view == DeviceView.fans || App.other-view == DeviceView.alarms || App.other-view == DeviceView.display || App.other-view == DeviceView.rgbpx);
+    property <bool> pump-settings: root.device.d5next && App.service-connected && (App.other-view == DeviceView.pump || App.other-view == DeviceView.fans || App.other-view == DeviceView.alarms || App.other-view == DeviceView.display || App.other-view == DeviceView.profiles || App.other-view == DeviceView.rgbpx);
     property <bool> pump: root.device.d5next && App.other-view == DeviceView.sensors && App.service-connected && App.d5-readings.ready;
     property <bool> meter-ready: root.device.highflow && App.service-connected && App.high-flow-readings.ready;
     property <bool> controller-ready: root.device.farbwerk && App.service-connected && App.farbwerk360-readings.ready;
@@ -164,7 +164,11 @@ export component OtherDevicePage inherits Rectangle {
 
         if root.pump: PumpReadingsPage { serial: root.device.serial; narrow: root.narrow; }
         if !root.pump && root.device.d5next && App.service-connected && App.other-view == DeviceView.sensors: CoolantCalibration { serial: root.device.serial; }
-        if root.pump-settings: PumpSettingsPage { serial: root.device.serial; }
+        if root.pump-settings: PumpSettingsPage {
+            serial: root.device.serial;
+            page-width: root.absolute-position.x + root.width;
+            page-height: root.absolute-position.y + root.height;
+        }
         if root.shield: LeakReadingsPage { }
         if root.aquastream: AquastreamReadingsPage { narrow: root.narrow; }
         if root.xt-views: XtSettings { view: App.other-view; }

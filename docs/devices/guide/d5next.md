@@ -11,6 +11,17 @@ a flow reading. Without a sensor the pump shows no flow below 80 l/h.
 One pump without a reading stayed at its minimum power in this mode, so
 set a minimum that is safe for your loop.
 
+**Profiles** holds four sets of the pump's settings. Coldplate keeps them
+on this computer, for this pump and its firmware. All four start as a copy
+of the settings Coldplate first reads. Choosing a profile writes all of
+its settings. The review lists what changes and the lowest pump output.
+A saved change also updates the active profile while the pump holds it.
+If something else changed the pump, the page says so. Choose the active
+profile to put it back, or **Save Device Settings Into This Profile** to
+keep what the pump holds. **Restore Previous** belongs to the profile it
+was made in and shows only while that one is active. To undo a switch,
+choose the earlier profile.
+
 To restore the alarms, open **System → Preview Backup** and choose
 **Preview Changes** on the **Alarms** row. A coolant limit from the file
 counts as a new limit, even if it matches a previous one.

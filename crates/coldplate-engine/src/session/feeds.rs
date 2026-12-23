@@ -210,7 +210,8 @@ impl Session {
         let (Some(set), Some(values)) = (set, self.aquaero_values(serial)) else {
             return String::new();
         };
-        set.gap(|slot| {
+        let name = Source::aquaero_usb(serial, "aquaero").name;
+        set.gap(&name, |slot| {
             usize::from(slot.sensor)
                 .checked_sub(1)
                 .and_then(|n| *values.get(n)?)

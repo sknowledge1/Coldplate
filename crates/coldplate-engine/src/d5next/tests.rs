@@ -1,4 +1,6 @@
+use super::profiles::stored;
 use super::*;
+use coldplate_ipc::hex;
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::d5next::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
 
@@ -147,9 +149,9 @@ fn a_new_recovery_choice_invalidates_only_its_own_output_review() {
     reviewed.previous_fan = reviewed.original_fan.clone();
     reviewed.previous_pump = reviewed.original_pump.clone();
     let known = reviewed.original_fan.clone();
-    for group in Group::ALL {
+    for group in Group::PAGES {
         assert!(group.same_choices(&reviewed, &reviewed));
-        for channel in Group::ALL {
+        for channel in Group::PAGES {
             for previous in [false, true] {
                 let mut changed = reviewed.clone();
                 match (channel, previous) {
@@ -169,6 +171,7 @@ fn a_new_recovery_choice_invalidates_only_its_own_output_review() {
                     (Group::Alarms, true) => changed.previous_alarms = known.clone(),
                     (Group::Display, false) => changed.original_display = known.clone(),
                     (Group::Display, true) => changed.previous_display = known.clone(),
+                    (Group::Profile, _) => unreachable!(),
                 }
                 assert_eq!(group.same_choices(&reviewed, &changed), group != channel);
             }
@@ -638,4 +641,63 @@ fn a_closed_window_blocks_transfer_even_with_unread_commands() {
     assert!(fresh.active());
     connected.store(false, Ordering::Release);
     assert!(!fresh.active());
+}
+
+#[test]
+fn profiles_start_as_copies_and_an_undo_never_crosses_a_switch() {
+    let root = tempfile::tempdir().unwrap();
+    let store = ProfileStore::new(root.path(), "pump");
+    let mut bytes = [0; SETTINGS_REPORT_LEN];
+    bytes[0] = SETTINGS_REPORT_ID;
+    seal_report(&mut bytes);
+    let numberless = Settings::from_report(&bytes).unwrap();
+    fill_profiles(&store, &numberless).unwrap();
+    assert!(stored(&store).iter().all(|kept| kept.settings.is_none()));
+    bytes[0x326] = 2;
+    seal_report(&mut bytes);
+    let current = Settings::from_report(&bytes).unwrap();
+    fill_profiles(&store, &current).unwrap();
+    let louder = current.with_offset(100).unwrap();
+    save_profile(&store, 3, &louder).unwrap();
+    store.rename(3, " Summer ").unwrap();
+    fill_profiles(&store, &current).unwrap();
+    let kept = stored(&store);
+    assert_eq!(kept.len(), 4);
+    assert_eq!(kept[2].name, "Summer");
+    for (number, kept) in (1..).zip(&kept) {
+        let source = if number == 3 { &louder } else { &current };
+        let expected = source.with_profile(number).unwrap();
+        assert_eq!(
+            kept.settings,
+            Some(hex::encode(expected.as_report())),
+            "{number}"
+        );
+        assert!(kept.saved_at.is_some());
+    }
+
+    let switched = louder.with_profile(3).unwrap();
+    let dir = root.path().join("undo");
+    fs::create_dir(&dir).unwrap();
+    let pair = [current.as_report(), louder.as_report()].concat();
+    fs::write(dir.join("last.bin"), &pair).unwrap();
+    let offered = |settings: &Settings| {
+        let status = Status {
+            firmware: 1027,
+            ..Default::default()
+        };
+        described(&status, settings, &dir, &store).previous
+    };
+    assert_eq!(offered(&louder), Some(0));
+    assert_eq!(offered(&switched), None);
+    let whole = [current.as_report(), switched.as_report()].concat();
+    assert_eq!(
+        previous(&whole, &switched, Group::Profile),
+        Some(current.clone())
+    );
+    assert_eq!(previous(&whole, &louder, Group::Profile), None);
+    let mut review = described(&Status::default(), &current, &dir, &store);
+    let latest = review.clone();
+    assert!(Group::Profile.same_choices(&review, &latest));
+    review.profiles[1].name = "Other".into();
+    assert!(!Group::Profile.same_choices(&review, &latest));
 }
