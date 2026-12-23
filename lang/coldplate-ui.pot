@@ -3564,7 +3564,7 @@ msgstr ""
 msgid "Confirm that only this fan uses either preset and the new power is safe for it."
 msgstr ""
 
-#: crates/coldplate-ipc/src/d5next.rs
+#: crates/coldplate-ipc/src/d5next/edit.rs
 msgid "Confirm that the D5 NEXT connector drives only a fan."
 msgstr ""
 
@@ -3592,7 +3592,7 @@ msgstr ""
 msgid "Confirm that this preset controls only this fan and the power is safe for it."
 msgstr ""
 
-#: crates/coldplate-ipc/src/d5next.rs
+#: crates/coldplate-ipc/src/d5next/edit.rs
 msgid "Confirm the pump change and the lowest output it allows."
 msgstr ""
 
@@ -8546,7 +8546,7 @@ msgstr ""
 msgid "No local outputs"
 msgstr ""
 
-#: crates/coldplate-ui/src/demo.rs
+#: crates/coldplate-ui/src/demo/d5next.rs
 msgid "No matching D5 NEXT is connected."
 msgstr ""
 

@@ -587,7 +587,7 @@ mod tests {
         assert!(edit(false).apply(&state).is_err());
         assert!(matches!(
             edit(true).request("x".into(), 2),
-            Request::SetD5NextPump { query: 2, .. }
+            crate::Request::SetD5NextPump { query: 2, .. }
         ));
         for changes in [
             vec![],
