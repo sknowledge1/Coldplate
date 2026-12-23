@@ -50,7 +50,7 @@
     },
     {
       "part": "Start before login",
-      "result": "In a Fedora 45 Plasma virtual machine with a simulated OCTO, we followed the guide with the native build. At the login screen the service ran and the OCTO was connected. After login, and again after a logout and login, one service ran and **Open Coldplate** in the tray opened the window. The desktop user kept access without the group. The undo line left nothing running at the login screen. The desktop accepted no hotkeys from this service. `coldplate --hotkey` worked. Not tried: the AppImage, the Flatpak, a real OCTO and Gaming Mode. That Gaming Mode ignores the login switch was read in the Bazzite and SteamOS packages."
+      "result": "In a Fedora 45 Plasma virtual machine with a simulated OCTO, we followed the guide with the native build. At the login screen the service ran and the OCTO was connected. After login, and again after a logout and login, one service ran and **Open Coldplate** in the tray opened the window. The desktop user kept access without the group. The undo line left nothing running at the login screen. The desktop accepted no hotkeys from this service. `coldplate --hotkey` worked. The AppImage and Flatpak, built together with the change that restarts the Flatpak's service, also ran at the login screen with the OCTO connected. **Open Coldplate** in the tray opened the AppImage's window. It did nothing for the Flatpak, which opened from the application menu. The undo line left nothing running for either. Not tried: a real OCTO and Gaming Mode. That Gaming Mode ignores the login switch was read in the Bazzite and SteamOS packages."
     },
     {
       "part": "Hotkeys",

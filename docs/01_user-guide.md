@@ -127,6 +127,8 @@ To undo it, run this line and restart. With the Flatpak, choose
 systemctl --user disable --now coldplated; loginctl disable-linger; sudo rm /etc/udev/rules.d/71-coldplate-group.rules
 ```
 
+Then switch login start on again if you want it.
+
 ### Steam's Gaming Mode
 
 Gaming Mode on Bazzite and SteamOS ignores the login switch. In Desktop
