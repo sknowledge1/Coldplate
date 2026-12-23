@@ -552,7 +552,7 @@ read the sandbox's own config folder.
 | Location | Contents |
 |---|---|
 | `settings/` | `engine.toml`, `automation.json`, private `accounts.json`, pages, charts, UI and machine mark |
-| `state/` | Service lock, window state and `state.json` with inputs, profile, recovery questions and shutdown guards |
+| `state/` | Service lock, window state, `crash.txt` with the last crash message and `state.json` with inputs, profile, recovery questions and shutdown guards |
 | `profiles/`, `baselines/` | Per-device profiles and first reports per firmware |
 | `found/`, `before-write/` | Unexpected settings, direct write backups and device-specific undo records |
 | `logs/`, `events/` | Data and event logs. Review before sharing. The service log can include the last three serial digits. |

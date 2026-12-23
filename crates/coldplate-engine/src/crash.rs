@@ -37,6 +37,8 @@ pub fn take(state: &Path) -> Option<String> {
     let _ = fs::remove_file(&file);
     let text = String::from_utf8_lossy(&bytes[..bytes.len().min(MOST)]);
     let home = std::env::var("HOME").unwrap_or_default();
+    let real = fs::canonicalize(&home).unwrap_or_default();
+    let text = without_private(&text, &real.to_string_lossy());
     Some(without_private(&text, &home)).filter(|text| !text.is_empty())
 }
 
