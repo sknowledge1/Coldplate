@@ -17,6 +17,7 @@ export global SendState {
     in property <SendView> view;
     in property <[string]> waiting;
     in property <[string]> files;
+    in property <[string]> typed;
     in property <string> rights;
     in property <string> text;
     in property <string> code;
@@ -55,6 +56,12 @@ export global SendState {
     callback close();
 }
 
+export component Typed inherits VerticalLayout {
+    spacing: 4px;
+    Label { text: @tr("Your answers become public as you typed them:"); strong: true; }
+    for line in SendState.typed: Label { text: line; }
+}
+
 component Files inherits Card {
     HorizontalLayout {
         Label { text: @tr("Files"); strong: true; }
@@ -68,6 +75,7 @@ component Files inherits Card {
         spacing: 2px;
         for file in SendState.files: Label { text: file; muted: true; font-size: 13px; }
     }
+    if SendState.typed.length > 0: Typed {}
 }
 
 component Step inherits Card {

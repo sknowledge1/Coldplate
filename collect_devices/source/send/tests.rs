@@ -142,6 +142,7 @@ fn a_package_becomes_one_pull_request() {
         account,
         destination,
         files,
+        ..
     }) = &check
     else {
         panic!("{check:?}");

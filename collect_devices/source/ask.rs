@@ -151,6 +151,8 @@ pub(crate) struct Answers {
     pub aquabus: BTreeMap<(u8, u8), Said>,
 }
 
+pub(crate) const TYPED: [&str; 5] = ["display", "light", "sensors", "strips", "signal"];
+
 const COOLANTS: [&str; 4] = [
     "DP Ultra, fittings over 7 mm",
     "DP Ultra, fittings up to 7 mm",

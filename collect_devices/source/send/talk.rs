@@ -88,9 +88,16 @@ pub(crate) fn terminal(
                 account,
                 destination,
                 files,
+                typed,
             } => {
                 for (path, size) in &files {
                     writeln!(out, "  {path} · {size} B")?;
+                }
+                if !typed.is_empty() {
+                    writeln!(out, "{}", folder::as_typed())?;
+                }
+                for line in &typed {
+                    writeln!(out, "  {line}")?;
                 }
                 writeln!(out, "{}", who_and_where(&account, &destination))?;
                 if !ask(input, out, &tr("Send them now?"))? {

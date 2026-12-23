@@ -8,7 +8,7 @@ use crate::access::{self, Access};
 use crate::ask::{Answers, Form, Question, Reply, Topic, questions};
 use crate::collect::{Finished, Plan, Run};
 use crate::copy;
-use crate::folder::{Publish, holds, keep, nothing_new, public};
+use crate::folder::{Publish, as_typed, holds, keep, nothing_new, public, typed};
 use crate::record::{Package, Recording};
 use crate::send::{self, Saved, Sending};
 use crate::{Options, Report};
@@ -147,6 +147,9 @@ impl<I: BufRead, O: Write> Talk<I, O> {
         for question in needed.into_iter().chain(optional) {
             if question.optional() && last.is_none_or(|last| !last.optional()) {
                 self.say("")?;
+                self.say(&tr(
+                    "If you send the copy, your answers become public as you type them.",
+                ))?;
                 let more = tr(
                     "Answer some more questions about displays, lights, sensors and cables? \
                      Leave a line empty to skip it.",
@@ -236,7 +239,7 @@ impl<I: BufRead, O: Write> Talk<I, O> {
                     continue;
                 }
             };
-            self.list(&tr("Your copy holds:"), &holds(&package))?;
+            self.contents(&package)?;
             self.list(&tr("Replaced or left out:"), &package.changes)?;
             self.say("")?;
             if options.unexplained || !package.blanks {
@@ -251,6 +254,11 @@ impl<I: BufRead, O: Write> Talk<I, O> {
             }
             options.unexplained = true;
         }
+    }
+
+    fn contents(&mut self, package: &Package) -> io::Result<()> {
+        self.list(&tr("Your copy holds:"), &holds(package))?;
+        self.list(&as_typed(), &typed(package))
     }
 
     fn share(&mut self, mut saved: Saved, demo: bool) -> io::Result<()> {
@@ -328,7 +336,9 @@ impl<I: BufRead, O: Write> Talk<I, O> {
         self.choices(&choices, "\n  ")?;
         let chosen = self.choose("  >", choices.len())?;
         if chosen > 0 {
-            self.share(saved.swap_remove(chosen - 1), false)?;
+            let saved = saved.swap_remove(chosen - 1);
+            self.contents(&saved.package)?;
+            self.share(saved, false)?;
         }
         Ok(chosen > 0)
     }
@@ -529,6 +539,23 @@ mod tests {
         assert!(said.contains("Your pull request: https://example.com/pull/1"));
         assert!(copy_in(&parent).join("fixtures/octo-1021-2").is_dir());
         std::fs::remove_dir_all(&parent).unwrap();
+    }
+
+    #[test]
+    fn typed_answers_are_public_and_shown_before_the_yes() {
+        let text = "all blue in Kim’s flat";
+        let answers = format!("y\n{text}\n{}{NO_TESTS}\nn\n1\nyes\n", "\n".repeat(11));
+        let start = format!("y\n{}{ALARMS}", "\n".repeat(12));
+        let (said, _) = talk(&format!("{start}{answers}"), Options::new(true));
+        let at = |text: &str| said.find(text).unwrap_or_else(|| panic!("{text}\n{said}"));
+        let told = at("If you send the copy, your answers become public as you type them.");
+        assert!(told < at("Which colours do its lights show"), "{said}");
+        let heading = "Your answers become public as you typed them:";
+        let shown = format!("quadro-1034: {text}");
+        let check = said.find(&format!("{heading}\n  - {shown}\n")).unwrap();
+        assert!(at("Your answers to the questions") < check);
+        let last = said.rfind(&format!("{heading}\n  {shown}\n")).unwrap();
+        assert!(check < last && last < at("Send them now?"), "{said}");
     }
 
     #[test]

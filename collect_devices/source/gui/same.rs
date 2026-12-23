@@ -129,6 +129,7 @@ mod tests {
 
     use super::super::send::tests::offscreen;
     use super::*;
+    use crate::ask::Reply;
     use crate::record::Recording;
     use crate::send::tests::server::Pretend;
     use crate::{Report, demo};
@@ -196,6 +197,24 @@ mod tests {
         state.invoke_answer(0, 1);
         assert!(shown(&ui.get_holds()).starts_with("octo-1021-2: "));
         assert_eq!(ui.get_problem(), "");
+    }
+
+    #[test]
+    fn the_check_page_shows_the_typed_answers_themselves() {
+        let copies = demo::recordings();
+        let (ui, session) = checked(copies.clone(), &[]);
+        let typed = || shown(&ui.global::<super::super::SendState>().get_typed());
+        assert_eq!(typed(), "");
+        let mut change = session.borrow_mut();
+        change.asked = crate::ask::questions(&copies);
+        let light = change.asked.iter().position(|q| q.help.contains("pulsing"));
+        change.replies = vec![Reply::Choice(0); change.asked.len()];
+        change.replies[light.unwrap()] = Reply::Text("blue in Kim’s flat".into());
+        change.pack(&ui);
+        assert_eq!(typed(), "quadro-1034: blue in Kim’s flat\n");
+        change.skipped = true;
+        change.pack(&ui);
+        assert_eq!(typed(), "");
     }
 
     #[test]

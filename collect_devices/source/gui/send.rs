@@ -40,16 +40,19 @@ fn show(ui: &Collector, view: SendView, message: &str) {
     ui.set_message(message.into());
 }
 
-fn list_files(ui: &Collector, files: impl Iterator<Item = (String, usize)>) {
+fn list_files(ui: &Collector, files: impl Iterator<Item = (String, usize)>, typed: &[String]) {
     let files: Vec<_> = files
         .map(|(path, size)| format!("{path} · {size} B"))
         .collect();
-    ui.global::<SendState>().set_files(lines(&files));
+    let state = ui.global::<SendState>();
+    state.set_files(lines(&files));
+    state.set_typed(lines(typed));
 }
 
 fn list_package(ui: &Collector, package: &Package) {
     let sizes = package.files.iter();
-    list_files(ui, sizes.map(|(path, data)| (path.clone(), data.len())));
+    let sizes = sizes.map(|(path, data)| (path.clone(), data.len()));
+    list_files(ui, sizes, &folder::typed(package));
 }
 
 fn steps(ui: &Collector, pages: [Page; 2]) {
@@ -133,9 +136,10 @@ impl Sharing {
                 account,
                 destination,
                 files,
+                typed,
             } => {
                 state.set_text(send::who_and_where(&account, &destination).into());
-                list_files(ui, files.into_iter());
+                list_files(ui, files.into_iter(), &typed);
                 show(ui, SendView::Confirm, "");
             }
             Stage::Working(doing) => work(ui, doing.text()),
@@ -417,7 +421,7 @@ pub(super) mod tests {
 
     use super::super::SameState;
     use super::*;
-    use crate::ask::Answers;
+    use crate::ask::{Answers, Form, Reply, questions};
     use crate::folder::{Publish, public};
     use crate::send::tests::server::Pretend;
     use crate::{Report, demo};
@@ -477,9 +481,16 @@ pub(super) mod tests {
 
         let github = Pretend::new();
         let copies = demo::recordings();
-        let package = public(&copies, &Answers::default(), &Publish::today()).unwrap();
+        let asked = questions(&copies);
+        let light = asked.iter().find(|question| question.form == Form::Text);
+        let mut answers = Answers::default();
+        answers.give(light.unwrap(), &Reply::Text("blue in Kim’s flat".into()));
+        let package = public(&copies, &answers, &Publish::today()).unwrap();
+        let typed = || state.get_typed().iter().collect::<Vec<_>>();
         let saved = Saved::unsaved(&package);
         session.borrow_mut().sharing.offer(&ui, saved, "");
+        assert_eq!(typed(), ["quadro-1034: blue in Kim’s flat"]);
+        state.set_typed(<_>::default());
         assert_eq!((ui.get_step(), state.get_access().as_str()), (3, ""));
         assert!(github.world().seen.is_empty());
 
@@ -489,6 +500,7 @@ pub(super) mod tests {
         until(SendView::Confirm);
         assert!(state.get_text().starts_with("Account: helper."));
         assert_eq!(state.get_files().row_count(), package.files.len());
+        assert_eq!(typed(), ["quadro-1034: blue in Kim’s flat"]);
         state.invoke_stop();
         until(SendView::Offer);
         assert!(ui.get_message().starts_with("Stopped."));

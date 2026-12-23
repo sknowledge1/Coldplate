@@ -685,7 +685,7 @@ pub(crate) fn holds(package: &Package) -> Vec<String> {
             folders.entry(folder).or_default().insert(name, data);
         }
     }
-    folders
+    let mut found: Vec<String> = folders
         .into_iter()
         .map(|(folder, files)| {
             let about = files.get("device.json");
@@ -728,6 +728,33 @@ pub(crate) fn holds(package: &Package) -> Vec<String> {
                 ));
             }
             format!("{folder}: {}", parts.join(", "))
+        })
+        .collect();
+    if setup_in(package).is_some() {
+        found.push(tr("Your answers to the questions"));
+    }
+    found
+}
+
+fn setup_in(package: &Package) -> Option<Value> {
+    let mut files = package.files.iter();
+    let (_, text) = files.find(|(path, _)| path.starts_with("setups/"))?;
+    serde_json::from_slice(text).ok()
+}
+
+pub(crate) fn as_typed() -> String {
+    tr("Your answers become public as you typed them:")
+}
+
+pub(crate) fn typed(package: &Package) -> Vec<String> {
+    let setup = setup_in(package).unwrap_or_default();
+    let devices = setup["devices"].as_array().into_iter().flatten();
+    devices
+        .flat_map(|device| {
+            let folder = device["folder"].as_str().unwrap_or_default();
+            let texts = ask::TYPED.iter();
+            let texts = texts.filter_map(|key| device["said"][*key].as_str());
+            texts.map(move |text| format!("{folder}: {text}"))
         })
         .collect()
 }

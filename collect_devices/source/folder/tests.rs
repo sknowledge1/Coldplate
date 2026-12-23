@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use super::check::rebuild;
 use super::write::read_status;
 use super::*;
-use crate::ask::{Reply, Said, questions};
+use crate::ask::{Form, Reply, Said, questions};
 use crate::demo;
 
 fn options() -> Publish {
@@ -109,7 +109,38 @@ fn a_copy_holds_neither_serial_numbers_nor_names() {
         "blue, serial 10000-00001"
     );
     assert!(setup.get("aquabus").is_none());
-    assert_eq!(holds(&package).len(), 2);
+    assert_eq!(holds(&package).len(), 3);
+    assert_eq!(typed(&package), ["quadro-1034: blue, serial 10000-00001"]);
+}
+
+#[test]
+fn every_typed_answer_is_shown_as_it_goes_out() {
+    let mut recordings = demo::recordings();
+    let mut meter = recordings[1].clone();
+    (meter.place, meter.product) = (3, 0xf012);
+    meter.product_name = "high flow NEXT".into();
+    recordings.push(meter);
+    let mut answers = Answers::default();
+    let mut said = Vec::new();
+    for (n, question) in questions(&recordings).iter().enumerate() {
+        if question.form == Form::Text {
+            let folder = ["quadro-1034", "octo-1021", "highflow-1021"];
+            let text = format!("text {n} in Kim’s flat");
+            answers.give(question, &Reply::Text(text.clone()));
+            said.push(format!(
+                "{}: {text}",
+                folder[usize::from(question.place) - 1]
+            ));
+        } else {
+            answers.give(question, &Reply::Choice(1));
+        }
+    }
+    let package = public(&recordings, &answers, &options()).unwrap();
+    let mut shown = typed(&package);
+    shown.sort();
+    said.sort();
+    assert_eq!(shown, said);
+    assert_eq!(said.len(), 13);
 }
 
 #[test]

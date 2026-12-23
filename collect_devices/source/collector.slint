@@ -2,7 +2,7 @@ import { Button, CheckBox, ComboBox, LineEdit, Palette, ProgressIndicator, Scrol
 import { Theme } from "../../crates/coldplate-ui/ui/theme.slint";
 import { Card, Copyable, Label } from "parts.slint";
 import { SameAsk, SameState, SameUnit } from "same.slint";
-import { SendButtons, SendPage, SendState, SendView, Waiting } from "send.slint";
+import { SendButtons, SendPage, SendState, SendView, Typed, Waiting } from "send.slint";
 import { Danger, Earlier, Results, TestsButtons, TestsPage, TestsState, TestsView } from "tests.slint";
 
 export { SameAsk, SameState, SendState, SendView, TestsState, TestsView }
@@ -152,11 +152,11 @@ export component Collector inherits Window {
             }
             if !root.asking: Rectangle {}
         }
+        if root.asking: Label { text: @tr("Leave a question as it is if you are not sure. If you send the copy, your answers become public as you type them."); }
         if root.asking: ScrollView {
             VerticalLayout {
                 padding-right: 14px;
                 spacing: 12px;
-                Label { text: @tr("Leave a question as it is if you are not sure. Nothing is sent."); muted: true; }
                 for item[index] in root.asks: VerticalLayout {
                     spacing: 8px;
                     if item.first-optional: HorizontalLayout {
@@ -345,6 +345,7 @@ export component Collector inherits Window {
                     if root.copied: Card {
                         if root.holds.length > 0: Label { text: @tr("Your copy holds:"); strong: true; }
                         for line in root.holds: Label { text: line; }
+                        if SendState.typed.length > 0: Typed {}
                         if root.changes.length > 0: Label { text: @tr("Replaced or left out:"); strong: true; }
                         for line in root.changes: Label { text: line; muted: true; }
                         if root.blanks || root.unexplained: CheckBox {

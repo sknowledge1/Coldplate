@@ -14,7 +14,7 @@ use crate::access::{self, Access};
 use crate::ask::{Answers, Form, Question, Reply, Said, questions};
 use crate::collect::{Plan, Run};
 use crate::copy::playable;
-use crate::folder::{Publish, holds, nothing_new, public};
+use crate::folder::{Publish, holds, nothing_new, public, typed};
 use crate::record::{Package, Recording};
 use crate::{Device, ISSUE, Options, Report, backup, demo, platform};
 
@@ -228,7 +228,9 @@ impl Session {
 
     fn pack(&mut self, ui: &Collector) {
         self.package = None;
+        let state = ui.global::<SendState>();
         ui.set_holds(ModelRc::default());
+        state.set_typed(ModelRc::default());
         ui.set_changes(ModelRc::default());
         ui.set_problem("".into());
         let left_out = self.include.iter().enumerate().filter(|(_, keep)| !**keep);
@@ -249,6 +251,7 @@ impl Session {
                     package.body.push_str(&format!("\nPage wanted: {page}\n"));
                 }
                 ui.set_holds(lines(&holds(&package)));
+                state.set_typed(lines(&typed(&package)));
                 ui.set_changes(lines(&package.changes));
                 if package.files.is_empty() {
                     ui.set_problem(nothing_new().into());

@@ -172,6 +172,7 @@ pub(crate) enum Stage {
         account: String,
         destination: String,
         files: Vec<(String, usize)>,
+        typed: Vec<String>,
     },
     Working(Doing),
     Done {
@@ -407,6 +408,7 @@ impl Worker {
                     .iter()
                     .map(|(path, content)| (path.clone(), content.len()))
                     .collect(),
+                typed: folder::typed(&package),
             });
             while !*agreed {
                 match self.orders.recv() {

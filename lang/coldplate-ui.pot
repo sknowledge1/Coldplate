@@ -6943,6 +6943,10 @@ msgstr ""
 msgid "If you keep this {0}, its settings, profiles and logs move to {1}, and Coldplate starts again with them. Both use that folder from then on; what the other one had is kept in {2}, unchanged, once it is used."
 msgstr ""
 
+#: collect_devices/source/terminal.rs
+msgid "If you send the copy, your answers become public as you type them."
+msgstr ""
+
 #: collect_devices/source/folder/same.rs
 msgid "If you sent one before, choose its folder. The collector then reads that folder from GitHub and adds only what is new."
 msgstr ""
@@ -7694,7 +7698,7 @@ msgid "Leave It Off"
 msgstr ""
 
 #: collect_devices/source/collector.slint
-msgid "Leave a question as it is if you are not sure. Nothing is sent."
+msgid "Leave a question as it is if you are not sure. If you send the copy, your answers become public as you type them."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/audio.rs
@@ -18980,6 +18984,15 @@ msgstr ""
 
 #: collect_devices/source/gui.rs
 msgid "Your answer about aquabus is included."
+msgstr ""
+
+#: collect_devices/source/folder.rs
+#: collect_devices/source/send.slint
+msgid "Your answers become public as you typed them:"
+msgstr ""
+
+#: collect_devices/source/folder.rs
+msgid "Your answers to the questions"
 msgstr ""
 
 #: collect_devices/source/collector.slint
