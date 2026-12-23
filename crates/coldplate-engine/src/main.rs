@@ -20,6 +20,7 @@ use coldplate_engine::hotkeys::Keys;
 use coldplate_engine::notify::Notify;
 use coldplate_engine::server::{self, Service, SocketFile, Waiting};
 use coldplate_engine::session::{EXPORT_THREAD, LOG_READ_THREAD, Session};
+use coldplate_engine::update;
 use coldplate_ipc::folders::{self, Folders, Held, Machine, Place};
 use coldplate_ipc::taking;
 use coldplate_ipc::{Finish, i18n, package};
@@ -67,7 +68,7 @@ fn main() -> ExitCode {
         let thread = std::thread::current();
         if !matches!(
             thread.name(),
-            Some(EXPORT_THREAD | LOG_READ_THREAD | telemetry::THREAD)
+            Some(EXPORT_THREAD | LOG_READ_THREAD | telemetry::THREAD | update::SERVICE_THREAD)
         ) {
             crash::write(panic, thread.name().unwrap_or("unnamed"));
             std::process::abort();
@@ -131,6 +132,24 @@ fn chosen_finish(config_path: &Path) -> Finish {
         .and_then(|text| serde_json::from_str::<Window>(&text).ok())
         .unwrap_or_default()
         .icon
+}
+
+fn updates_wanted(ui: &Path) -> bool {
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "kebab-case")]
+    struct Window {
+        #[serde(default = "on")]
+        check_updates: bool,
+    }
+    fn on() -> bool {
+        true
+    }
+    match std::fs::read_to_string(ui) {
+        Ok(text) => serde_json::from_str::<Window>(&text).is_ok_and(|window| window.check_updates),
+        Err(error) => {
+            error.kind() == io::ErrorKind::NotFound && ui.parent().is_some_and(Path::is_dir)
+        }
+    }
 }
 
 struct Waits<'a> {
@@ -452,6 +471,7 @@ fn run(
 
     let schedule = folders.state.with_file_name("telemetry");
     let finish = chosen_finish(&config_path);
+    let ui = config_path.with_file_name("ui.json");
     let mut session = Session::new(
         config,
         Some(config_path),
@@ -493,11 +513,23 @@ fn run(
         move |told| sender.send(server::Command::Sleep(told))
     });
     let web = sender.clone();
+    let updated = sender.clone();
     let ask: Ask = Arc::new(move |asked| {
         let _ = sender.send(server::Command::Desktop(asked, Instant::now()));
     });
     let desktop = Desktop::start(&ask, finish);
     telemetry::start(Arc::clone(&stop), schedule);
+    update::start_in_service(
+        Arc::clone(&stop),
+        move || updates_wanted(&ui),
+        move |version| {
+            // i18n: a line of the event log; {0} is a version number, "Quit Coldplate" is an entry of the tray icon's menu
+            let _ = updated.send(server::Command::Note(i18n::trf(
+                "Coldplate {0} is installed. This service switches to it after Quit Coldplate or a restart of the computer.",
+                &[&version],
+            )));
+        },
+    );
     Service::new(session, sensors, stop)
         .with_instances(!safe_mode)
         .with_hotkeys(keys)

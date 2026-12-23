@@ -93,6 +93,7 @@ pub enum Command {
     Sleep(Sleep),
     Desktop(Asked, Instant),
     Web(Asking),
+    Note(String),
 }
 
 #[derive(Clone)]
@@ -2238,7 +2239,9 @@ impl Service {
                     self.local_request(Request::PressHotkey { hotkey }, queued);
                 }
             }
-            Command::Hotkeys(Report::Note(text), _) => self.session.note(&text),
+            Command::Hotkeys(Report::Note(text), _) | Command::Note(text) => {
+                self.session.note(&text);
+            }
             Command::Sleep(Sleep::Going(lock)) => {
                 self.instances.sleep(lock.as_ref());
                 self.aquaero.invalidate();

@@ -532,13 +532,18 @@ passwords and the Home Assistant key in clear text.
 [opt out before upgrading](05_telemetry.md#before-upgrading-from-061-or-earlier)
 or in **Settings → Privacy**. Update checks are separate.
 
-The main window checks GitHub at startup and every four hours, including
-betas. The AppImage and the GitHub Flatpak installed with `--user`
-download and install updates automatically. Coldplate verifies the
-release signature, version and checksum first. The running window and
-service keep working. The next launch uses the new version, even after
-logout or a reboot. If a download is interrupted, Coldplate tries again
-the next time you open the window.
+The background service checks GitHub five minutes after it starts and
+every four hours, including betas. An open main window checks as often,
+starting when you open it. The AppImage and the GitHub Flatpak installed
+with `--user` download and install updates automatically. Coldplate
+verifies the release signature, version and checksum first. An interrupted
+download starts again at a later check.
+
+Installing never interrupts cooling. The running window and service keep
+working, and the event log names the version the service installed. The
+window uses it the next time you open it. The service switches to it when
+you restart the computer, or choose **Quit Coldplate** in the tray and open
+Coldplate again.
 
 Turn off **Download and install updates automatically** under
 **Settings → Updates** to check and install by hand.

@@ -564,6 +564,11 @@ locks the directory and reserves the retry time before collection.
 and refuses redirects. The [receiver](../tools/telemetry/worker.js)
 updates separate totals in one batch.
 
+The window and the service share one [updater](../crates/coldplate-engine/src/update.rs).
+Only one downloads at a time. The other then finds the version in place
+and skips the download. The service reads the window's update switch before
+each check and again before it installs. It never restarts itself.
+
 ## Where things are kept
 
 [Folder selection](../crates/coldplate-ipc/src/folders.rs) defaults to
