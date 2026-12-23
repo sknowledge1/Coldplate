@@ -48,6 +48,9 @@ fn change(f: &Facts, name: &str) -> Option<String> {
         }
         ("steps", _) => powers(f),
         ("boost", _) => tr("The fans start from a standstill with the start boost."),
+        ("control", _) if water && f.fan().is_none() => {
+            tr("The pump follows the water temperature.")
+        }
         ("control", _) if water => tr("The fan and the pump follow the water temperature."),
         ("control", _) => tr("One fan follows a curve, a target temperature and another fan."),
         ("override", _) => tr("One fan runs with overrides."),
@@ -154,6 +157,7 @@ pub(crate) fn left_out(f: &Facts) -> Vec<String> {
         ));
     }
     let tested = lanes.iter().any(|l| l.role != Role::Still);
+    let no_fan = tested && f.singles().is_empty();
     if tested && failed {
         lines.push(tr(
             "The device did not bring the fan to 100 % by itself, so nothing went below 60 %.",
@@ -162,12 +166,19 @@ pub(crate) fn left_out(f: &Facts) -> Vec<String> {
         lines.push(tr(
             "The device shows no water temperature, so nothing goes below 60 %.",
         ));
+    } else if no_fan && f.product != D5_NEXT {
+        lines.push(tr(
+            "Every output is treated like a pump, so nothing goes below 60 % and the tests that need a fan are left out.",
+        ));
     } else if tested && f.product != D5_NEXT && f.sensors().is_none() {
         lines.push(tr(
             "Two free software sensors are needed, so nothing goes below 60 %.",
         ));
-    } else if tested && f.product != D5_NEXT && f.singles().is_empty() {
-        lines.push(tr("No output is a fan, so nothing goes below 60 %."));
+    }
+    if no_fan && f.product == D5_NEXT {
+        lines.push(tr(
+            "The fan output is treated like a pump, so the tests that need a fan are left out.",
+        ));
     }
     if f.overridden() {
         lines.push(tr(

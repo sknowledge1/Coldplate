@@ -300,3 +300,38 @@ fn a_person_reads_what_changes_and_what_is_left_out() {
     assert!(changes(&unknown).is_empty());
     assert_eq!(left_out(&unknown).len(), 1);
 }
+
+#[test]
+fn an_answer_that_leaves_tests_out_is_named() {
+    let kinds = [Called::Fan, Called::Pump, Called::Empty, Called::Unsure];
+    for product in [OCTO, QUADRO, D5_NEXT] {
+        let device = Device::new(product, 1021);
+        let outs = board(product).unwrap().outs;
+        let asked = outs.iter().filter(|out| !out.pump).count();
+        let said = |called| {
+            let f = facts(&device, called);
+            let names: Vec<_> = plan(&Facts {
+                net: Some(true),
+                ..f.clone()
+            })
+            .iter()
+            .map(|t| t.name)
+            .collect();
+            (f, names)
+        };
+        let (_, all) = said(vec![Called::Fan; asked]);
+        for set in 1..16 {
+            let some: Vec<_> = (0..4).filter(|k| set & 1 << k != 0).collect();
+            let called = (0..asked).map(|n| kinds[some[n % some.len()]]);
+            let (f, names) = said(called.collect());
+            let left = left_out(&f);
+            let named = left.iter().any(|t| t.contains("the tests that need a fan"));
+            assert_eq!(names != all, named, "{:?} {left:?}", f.called);
+            assert_eq!(left.len(), usize::from(named), "{:?} {left:?}", f.called);
+            if product == D5_NEXT {
+                let both = "The fan and the pump follow the water temperature.";
+                assert_ne!(changes(&f).iter().any(|t| t == both), named);
+            }
+        }
+    }
+}

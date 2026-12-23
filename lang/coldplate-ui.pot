@@ -5136,6 +5136,10 @@ msgstr ""
 msgid "Every LED in one colour."
 msgstr ""
 
+#: collect_devices/source/trial/words.rs
+msgid "Every output is treated like a pump, so nothing goes below 60 % and the tests that need a fan are left out."
+msgstr ""
+
 #: collect_devices/source/Linux/testing.rs
 msgid "Every setting is back as it was before."
 msgstr ""
@@ -8986,10 +8990,6 @@ msgstr ""
 #. an answer to a request to copy a fan's settings into the other device profiles
 #: crates/coldplate-engine/src/session/profiles.rs
 msgid "No other device profile is stored to copy into."
-msgstr ""
-
-#: collect_devices/source/trial/words.rs
-msgid "No output is a fan, so nothing goes below 60 %."
 msgstr ""
 
 #: collect_devices/source/trial/words.rs
@@ -15032,6 +15032,10 @@ msgstr ""
 msgid "The fan output could then run slower. Check what it drives first."
 msgstr ""
 
+#: collect_devices/source/trial/words.rs
+msgid "The fan output is treated like a pump, so the tests that need a fan are left out."
+msgstr ""
+
 #: crates/coldplate-ui/ui/aquastream-xt.slint
 msgid "The fan output needs an Advanced or Ultra edition, its controller an Ultra."
 msgstr ""
@@ -15630,6 +15634,10 @@ msgstr ""
 
 #: collect_devices/source/trial/keep.rs
 msgid "The pump did not start again. Switch the computer off now. Your settings are put back after the next login."
+msgstr ""
+
+#: collect_devices/source/trial/words.rs
+msgid "The pump follows the water temperature."
 msgstr ""
 
 #. {0} identifies a pump output and {1} the fan it follows
