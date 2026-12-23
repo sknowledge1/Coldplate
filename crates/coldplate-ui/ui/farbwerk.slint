@@ -2,7 +2,7 @@ import { ConfirmationActions, DeviceStatus, ReviewWorkflow } from "workflow-acti
 import { DeviceBackups } from "device-backups.slint";
 import { Theme } from "theme.slint";
 import { App, FarbwerkPosition, FarbwerkSetup } from "state.slint";
-import { ReadingRow } from "device-readings.slint";
+import { ReadingGrid, ReadingRow } from "device-readings.slint";
 import { Button, FocusRing, Panel, SelectableText } from "widgets.slint";
 import { PropList } from "props.slint";
 import { Brightness, CopyEffect, Slot, Swatches } from "workflow-lighting.slint";
@@ -305,12 +305,7 @@ export component FarbwerkSettings inherits ReviewWorkflow {
     }
     if root.sensors && App.farbwerk360-readings.software.length > 0: Panel {
         title: @tr("Software Sensors");
-        VerticalLayout {
-            for sensor in App.farbwerk360-readings.software: ReadingRow {
-                label: sensor.name;
-                value: sensor.value;
-            }
-        }
+        ReadingGrid { readings: App.farbwerk360-readings.software; }
         Label { text: @tr("These readings are unconfirmed. Check them before using them in automation."); }
     }
 

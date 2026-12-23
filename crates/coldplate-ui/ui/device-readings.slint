@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { PumpChannel } from "state.slint";
+import { DeviceReading, PumpChannel } from "state.slint";
 import { ChannelStatus } from "fan-parts.slint";
 import { Panel, SelectableText, ValueBar } from "widgets.slint";
 
@@ -23,6 +23,18 @@ export component Reading inherits VerticalLayout {
         text: root.value;
         font-size: 14px;
         wrap: word-wrap;
+    }
+}
+
+export component ReadingGrid inherits VerticalLayout {
+    in property <[DeviceReading]> readings;
+    spacing: 12px;
+    for row in Math.ceil(root.readings.length / 4): HorizontalLayout {
+        spacing: 12px;
+        for column in 4: Reading {
+            label: root.readings[row * 4 + column].name;
+            value: root.readings[row * 4 + column].value;
+        }
     }
 }
 

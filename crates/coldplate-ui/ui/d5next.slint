@@ -7,7 +7,7 @@ import { ConfirmationActions, DeviceStatus } from "workflow-actions.slint";
 import { ChangeRow } from "controller-output.slint";
 import { PumpLighting } from "d5next-lighting.slint";
 import { DeviceNamed, PumpOutput } from "d5next-pump.slint";
-import { Note, PumpChannelPanel } from "device-readings.slint";
+import { Note, ReadingGrid, PumpChannelPanel } from "device-readings.slint";
 
 export component PumpBackups inherits DeviceBackups {
     property <D5Setup> setup: App.d5-setup;
@@ -84,13 +84,13 @@ export component CoolantPanel inherits Panel {
         alignment: start;
         spacing: 10px;
         Button {
-            text: @tr("Calibrate…");
+            text: @tr("Calibrate Temperature…");
             clicked => { App.read-d5(); }
         }
         VerticalLayout {
             alignment: center;
             HelpButton {
-                label: @tr("Calibrate…");
+                label: @tr("Calibrate Temperature…");
                 text: @tr("Correct the coolant temperature using a reference thermometer.");
             }
         }
@@ -199,13 +199,7 @@ export component PumpReadingsPage inherits VerticalLayout {
 
     if root.data.software.length > 0: Panel {
         title: @tr("Software Sensors");
-        VerticalLayout {
-            for sensor in root.data.software: ValueBar {
-                label-width: root.names;
-                label: sensor.name;
-                value: sensor.value;
-            }
-        }
+        ReadingGrid { readings: root.data.software; }
     }
 
     Panel {

@@ -1763,7 +1763,7 @@ msgid "CSV Log File"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
-msgid "Calibrate…"
+msgid "Calibrate Temperature…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
