@@ -413,6 +413,7 @@ fn shown_serial(family: &Family, files: &Files) -> Option<(usize, Vec<u8>)> {
 
 struct About {
     folder: String,
+    new: bool,
     unit: u16,
     model: String,
     firmware: u16,
@@ -533,6 +534,7 @@ pub(crate) fn public(
         taken.insert(folder.clone());
         let mut about = About {
             folder,
+            new: known.is_none(),
             unit,
             model,
             firmware,
@@ -640,11 +642,16 @@ pub(crate) fn public(
         .push((format!("setups/{name}.json"), text.into_bytes()));
     package.files.sort();
     included.retain(|(_, about)| about.adds);
-    let devices: Vec<String> = included
-        .iter()
-        .map(|(recording, about)| format!("{} {}", recording.product_name, about.firmware))
-        .collect();
-    package.title = format!("Devices: recordings of {}", devices.join(", "));
+    let devices = |new: bool| {
+        let same = included.iter().filter(|(_, about)| about.new == new);
+        let names = same.map(|(r, about)| format!("{} {}", r.product_name, about.firmware));
+        names.collect::<Vec<_>>().join(", ")
+    };
+    package.title = match (devices(true), devices(false)) {
+        (new, old) if old.is_empty() => format!("Devices: recordings of {new}"),
+        (new, old) if new.is_empty() => format!("Devices: additions to the recording of {old}"),
+        (new, old) => format!("Devices: recordings of {new}, additions to {old}"),
+    };
     package.branch = format!("devices/{}", folders(&included).join("-"));
     package.body = format!(
         "{}Read on {} with Coldplate's device collector {VERSION}. {}\n\n{}\n\n\

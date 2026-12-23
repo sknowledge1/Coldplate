@@ -627,6 +627,15 @@ mod tests {
             ]
         );
         assert!(said.contains("octo-1021: what it did in 1 test"), "{said}");
+        assert_eq!(
+            package.title,
+            "Devices: recordings of QUADRO 1034, additions to OCTO 1021"
+        );
+
+        let (package, _) = run(&copies[1..], "2\nn\n");
+        let title = "Devices: additions to the recording of OCTO 1021";
+        assert_eq!(package.title, title);
+        assert!(Saved::unsaved(&package).label().starts_with("OCTO 1021 "));
 
         copies[1].reactions.clear();
         let (package, _) = run(&copies, "2\nn\n");

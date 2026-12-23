@@ -727,9 +727,7 @@ impl Saved {
 
     pub fn label(&self) -> String {
         let title = &self.package.title;
-        let devices = title
-            .strip_prefix("Devices: recordings of ")
-            .unwrap_or(title);
+        let devices = title.split_once(" of ").map_or(&title[..], |(_, all)| all);
         let setup = self
             .package
             .files
