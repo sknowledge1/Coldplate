@@ -12,6 +12,8 @@ mod collect;
 #[cfg(feature = "desktop")]
 mod gui;
 mod layout;
+#[expect(dead_code, reason = "the parts that use these types follow")]
+mod record;
 #[cfg(target_os = "linux")]
 #[path = "Linux/linux.rs"]
 mod platform;
