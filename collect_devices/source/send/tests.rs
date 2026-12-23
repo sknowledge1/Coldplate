@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::io::Cursor;
 use std::net::TcpListener;
 use std::sync::Mutex;
@@ -13,6 +14,20 @@ use crate::record::{self, Recording, Step};
 use server::{BASE, DEVICE, FORK, Pretend, TOKEN, UP, stand_for_github, stand_in};
 
 pub(crate) mod server;
+
+thread_local! {
+    static PACKAGES: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+}
+
+pub(super) fn packages() -> Option<PathBuf> {
+    PACKAGES.with_borrow(Clone::clone)
+}
+
+pub(crate) fn save_in(name: &str) -> PathBuf {
+    let folder = folder(name);
+    PACKAGES.set(Some(folder.clone()));
+    folder
+}
 
 fn package() -> Package {
     Package {

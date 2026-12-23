@@ -194,7 +194,7 @@ fn login() -> Result<Login, String> {
 #[derive(Default)]
 pub(crate) struct Tests {
     pub offers: Vec<Offer>,
-    demo: bool,
+    pub demo: bool,
     stopped: Option<Stop>,
     danger: Option<String>,
 }
@@ -753,7 +753,7 @@ impl Earlier {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::ask::{Reply, Topic, questions};
     use crate::demo;
@@ -767,6 +767,15 @@ mod tests {
             answers.give(question, &Reply::Choice(choice));
         }
         answers
+    }
+
+    pub(crate) fn started(copies: &[Recording]) -> (Tests, Running) {
+        let answers = answered(copies, |_, _| 1);
+        let mut tests = Tests::offer(copies, &answers, true).unwrap();
+        tests.offers[1].agreed = true;
+        let running = tests.start(false);
+        tests.demo = false;
+        (tests, running)
     }
 
     fn finish(tests: &mut Tests, copies: &mut [Recording], running: &Running) {

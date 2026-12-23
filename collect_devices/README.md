@@ -30,7 +30,9 @@ takes the collector.
    your GitHub login. You can also just save the copy.
 
 Reading takes two minutes. The tests take from a minute to half an hour for
-each device. You can leave the computer alone meanwhile.
+each device. You can leave the computer alone meanwhile. A run with tests is
+saved as soon as they end. If you close the collector before you send it, the
+collector offers it again when you next open it.
 
 If Linux does not let the program read your devices, it can install
 [Coldplate’s USB rule](../README.md#install). Your system asks for the
@@ -90,8 +92,9 @@ results and your answers as you typed them. On Windows it can also hold
 | Readings, start counts and running times | As read |
 
 The collector also looks for your user name, computer name, home folder and
-mail addresses. If a report or an answer holds one, it saves no copy and
-says where. `device.json` lists every place that was replaced.
+mail addresses. If a report or an answer holds one, it makes no copy to send
+and says where. The copy saved after the tests then leaves out the answers you
+typed. `device.json` lists every place that was replaced.
 
 The full recording holds your serial numbers and names. Do not share it. It
 stays in `~/.local/state/coldplate-collect/` on Linux and

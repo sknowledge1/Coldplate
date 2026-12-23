@@ -14,7 +14,7 @@ use crate::access::{self, Access};
 use crate::ask::{Answers, Form, Question, Reply, Said, questions};
 use crate::collect::{Plan, Run};
 use crate::copy::playable;
-use crate::folder::{Publish, holds, nothing_new, public, typed};
+use crate::folder::{Publish, holds, nothing_new, public, typed, without_texts};
 use crate::record::{Package, Recording};
 use crate::{Device, ISSUE, Options, Report, backup, demo, platform};
 
@@ -245,7 +245,9 @@ impl Session {
             ui.set_message(send::ask_github().into());
             return;
         }
-        match public(&self.copies, &self.answers(), &options) {
+        let answers = self.answers();
+        let keep = self.tested() && ui.get_step() < 3;
+        match public(&self.copies, &answers, &options) {
             Ok(mut package) => {
                 if let Some(page) = &self.report.wanted {
                     package.body.push_str(&format!("\nPage wanted: {page}\n"));
@@ -257,12 +259,24 @@ impl Session {
                     ui.set_problem(nothing_new().into());
                     let nothing = crate::send::Saved::unsaved(&package);
                     self.sharing.replace(&nothing);
+                    state.set_stored(false);
+                } else if keep {
+                    self.sharing.store(ui, &package);
                 }
                 ui.set_blanks(options.unexplained || package.blanks);
                 self.package = Some(package);
             }
-            Err(problem) => ui.set_problem(problem.into()),
+            Err(problem) => {
+                ui.set_problem(problem.into());
+                if keep && let Ok(package) = without_texts(&self.copies, &answers, &options) {
+                    self.sharing.store(ui, &package);
+                }
+            }
         }
+    }
+
+    fn tested(&self) -> bool {
+        self.copies.iter().any(|copy| !copy.reactions.is_empty())
     }
 
     fn said(&self, output: &mut Report, answers: &Answers) {
@@ -367,6 +381,9 @@ impl Session {
         ui.set_pages_read(self.labels(read).into());
         ui.set_selected(self.include.contains(&true) || self.report.backup.is_some());
         ui.set_backup(self.report.backup.is_some());
+        if self.tested() && self.copied() && !ui.get_asking() {
+            self.pack(ui);
+        }
     }
 
     fn preview(&mut self, ui: &Collector, skip: bool) {

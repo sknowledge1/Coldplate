@@ -25,6 +25,7 @@ pub(crate) struct Talk<I, O> {
     pub input: I,
     pub output: O,
     pub ended: bool,
+    pub saved: Option<Saved>,
 }
 
 impl<I: BufRead, O: Write> Talk<I, O> {
@@ -295,15 +296,26 @@ impl<I: BufRead, O: Write> Talk<I, O> {
         }
     }
 
+    fn save(&mut self, package: &Package) -> io::Result<Saved> {
+        let new = send::save(package)?;
+        if let Some(old) = self.saved.replace(new.clone()) {
+            old.give_way_to(&new);
+        }
+        Ok(new)
+    }
+
     fn store(&mut self, package: &Package, copies: &[Recording], demo: bool) -> io::Result<()> {
+        let unsaved = Saved::unsaved(package);
         if package.files.is_empty() {
+            if let Some(old) = self.saved.take() {
+                old.give_way_to(&unsaved);
+            }
             return self.say(&nothing_new());
         }
-        let unsaved = Saved::unsaved(package);
         if demo {
             return self.share(unsaved, demo);
         }
-        let saved = match send::save(package) {
+        let saved = match self.save(package) {
             Ok(saved) => {
                 self.say(&trf(
                     "Saved in {0}. Nothing was sent.",
@@ -446,6 +458,8 @@ mod tests {
 
     use super::*;
     use crate::demo;
+    #[cfg(target_os = "linux")]
+    use crate::send::tests::save_in;
     use crate::send::tests::{server::Pretend, tested};
 
     const ALARMS: &str = if cfg!(target_os = "linux") { "2\n" } else { "" };
@@ -460,6 +474,7 @@ mod tests {
             input: said.as_bytes(),
             output: Vec::new(),
             ended: false,
+            saved: None,
         };
         let mut printed = Vec::new();
         let report = Report::new(options.demo);
@@ -566,6 +581,7 @@ mod tests {
             input: "n\n1\nno\n1\nyes\n".as_bytes(),
             output: Vec::new(),
             ended: false,
+            saved: None,
         };
         let existing = send::existing(false).recv().unwrap();
         let copies = demo::recordings();
@@ -605,6 +621,7 @@ mod tests {
                 input: said.as_bytes(),
                 output: Vec::new(),
                 ended: false,
+                saved: None,
             };
             let package = talk.pack(copies, Answers::default(), existing.clone(), false);
             let package = package.unwrap().unwrap();
@@ -659,6 +676,48 @@ mod tests {
         copies[0].place = 1;
         let (_, said) = run(&copies, "2\nn\n");
         assert_eq!(said.matches("Is one of them from this device?").count(), 1);
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_tested_run_is_saved_before_the_next_question() {
+        let parent = save_in("tested-run");
+        let mut copies = demo::recordings();
+        let asked = questions(&copies);
+        let light = asked.iter().find(|question| question.optional()).unwrap();
+        let (mut tests, running) = crate::testing::tests::started(&copies);
+        let running = std::cell::RefCell::new(Some(running));
+        let mut talk = Talk {
+            input: "".as_bytes(),
+            output: Vec::new(),
+            ended: false,
+            saved: None,
+        };
+        let mut answers = Answers::default();
+        answers.give(light, &Reply::Text("mail kim@example.com".into()));
+        let round = talk.round(&mut tests, &mut copies, &answers, |_, _| {
+            running.take().unwrap()
+        });
+        assert!(round.unwrap());
+        assert!(String::from_utf8_lossy(&talk.output).contains("This copy is saved."));
+        let saved = || {
+            let mut waiting = send::waiting();
+            assert_eq!(waiting.len(), 1);
+            waiting.remove(0).package
+        };
+        let early = saved();
+        let path = "fixtures/octo-1021/reactions.jsonl";
+        assert!(early.files.iter().any(|file| file.0 == path));
+        assert!(crate::folder::typed(&early).is_empty());
+
+        answers.give(light, &Reply::Text("all blue".into()));
+        let mut last = public(&copies, &answers, &Publish::today()).unwrap();
+        talk.save(&last).unwrap();
+        assert_eq!(saved().files, last.files);
+        last.files.clear();
+        talk.store(&last, &copies, false).unwrap();
+        assert!(send::waiting().is_empty());
+        std::fs::remove_dir_all(parent).unwrap();
     }
 
     #[test]

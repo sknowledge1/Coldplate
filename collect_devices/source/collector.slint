@@ -367,6 +367,10 @@ export component Collector inherits Window {
         }
         if root.step < 0: TestsPage {}
         if root.step > 2: SendPage {}
+        if SendState.stored && !root.busy && !root.asking && root.step != 0 && root.step < 3 && (root.step > 0 || TestsState.view != TestsView.running): Label {
+            text: @tr("This copy is saved. You can also send it the next time you open the collector.");
+            muted: true;
+        }
         if root.message != "": Copyable { text: root.message; font-weight: 600; }
         if root.step < 0: TestsButtons {
             questions: root.asks.length > 0;
@@ -376,7 +380,7 @@ export component Collector inherits Window {
         if root.step >= 0: HorizontalLayout {
             spacing: 8px;
             if root.step < 3: Button {
-                text: root.busy || (root.step == 0 && !root.asking) ? @tr("Cancel") : @tr("Discard");
+                text: root.busy || (root.step == 0 && !root.asking) ? @tr("Cancel") : SendState.stored ? @tr("Close") : @tr("Discard");
                 clicked => { root.cancel(); }
             }
             if !root.busy && root.step == 1 && (TestsState.offered || root.asks.length > 0): Button {

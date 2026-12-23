@@ -215,10 +215,12 @@ impl Session {
                     state.set_results(told(self.testing.tests.told()));
                     let pumps = self.testing.tests.pump_tests();
                     let back = self.testing.tests.back() && state.get_warning().is_empty();
+                    self.refresh(ui);
                     if self.testing.closing && back {
                         let _ = ui.hide();
                     } else if pumps.is_empty() {
-                        self.check(ui);
+                        ui.set_message("".into());
+                        ui.set_step(1);
                     } else {
                         let pumps = pumps.into_iter().map(|(name, text)| (name, vec![text]));
                         state.set_pump_tests(told(pumps.collect()));
@@ -318,4 +320,66 @@ pub(super) fn wire(ui: &Collector, session: &Rc<RefCell<Session>>) {
         testing.running.iter().for_each(Running::stop);
         CloseRequestResponse::KeepWindowShown
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::SendState;
+    use super::super::send::tests::offscreen;
+    use super::*;
+    use crate::ask::{Reply, questions};
+    use crate::record::Package;
+    use crate::send::{self, tests::save_in};
+    use crate::testing::tests::started;
+    use crate::{Report, demo};
+
+    #[test]
+    fn a_tested_run_is_saved_before_the_window_can_close() {
+        let parent = save_in("tested-window");
+        offscreen();
+        let ui = Collector::new().unwrap();
+        let mut session = Session::new(Report::new(true));
+        session.copies = demo::recordings();
+        session.include = vec![true; 2];
+        session.asked = questions(&session.copies);
+        session.replies = vec![Reply::Choice(0); session.asked.len()];
+        let (tests, running) = started(&session.copies);
+        session.testing.tests = tests;
+        session.testing.running = Some(running);
+        session.refresh(&ui);
+        let saved = || -> Vec<Package> {
+            let waiting = send::waiting().into_iter();
+            waiting.map(|saved| saved.package).collect()
+        };
+        let state = ui.global::<SendState>();
+        assert!(saved().is_empty() && !state.get_stored());
+        view(&ui, TestsView::Running);
+        for _ in 0..2000 {
+            session.poll(&ui);
+            if ui.get_step() == 1 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(ui.get_step() == 1 && state.get_stored());
+        let copy = &saved()[..];
+        let holds = |copy: &[Package], start: &str| {
+            assert_eq!(copy.len(), 1);
+            let mut paths = copy[0].files.iter().map(|file| &file.0);
+            paths.any(|path| path.starts_with(start))
+        };
+        assert!(holds(copy, "fixtures/octo-1021/reactions.jsonl"));
+        assert!(holds(copy, "fixtures/quadro-1034/"));
+
+        session.include[0] = false;
+        let light = session.asked.iter().position(|one| one.optional());
+        session.replies[light.unwrap()] = Reply::Text("mail kim@example.com".into());
+        session.refresh(&ui);
+        assert!(!holds(&saved(), "fixtures/quadro-1034/"));
+        session.include[0] = true;
+        session.preview(&ui, false);
+        assert!(!ui.get_problem().is_empty() && session.package.is_none());
+        assert!(holds(&saved(), "fixtures/quadro-1034/"));
+        std::fs::remove_dir_all(parent).unwrap();
+    }
 }

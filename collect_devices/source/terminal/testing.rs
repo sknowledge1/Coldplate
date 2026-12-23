@@ -5,6 +5,7 @@ use coldplate_i18n::{tr, trf};
 
 use super::{TICK, Talk};
 use crate::ask::Answers;
+use crate::folder::{Publish, public, without_texts};
 use crate::record::Recording;
 use crate::signals::{Signals, forget_typed};
 use crate::testing::{self, Earlier, News, Running, Tests};
@@ -99,7 +100,7 @@ impl<I: BufRead, O: Write> Talk<I, O> {
         self.say(&tr(
             "Leave the computer on and idle. Ctrl+C stops the tests and puts your settings back.",
         ))?;
-        if !self.round(&mut tests, copies, Tests::start)? {
+        if !self.round(&mut tests, copies, answers, Tests::start)? {
             return Ok(false);
         }
         let pumps = tests.pump_tests();
@@ -115,15 +116,23 @@ impl<I: BufRead, O: Write> Talk<I, O> {
             &tr("Are you at the computer? Start the pump test now?"),
             false,
         )? {
-            return self.round(&mut tests, copies, |tests, _| tests.start_pumps());
+            return self.round(&mut tests, copies, answers, |tests, _| tests.start_pumps());
         }
         Ok(true)
     }
 
-    fn round(
+    fn secure(&mut self, copies: &[Recording], answers: &Answers) -> bool {
+        let options = Publish::today();
+        public(copies, answers, &options)
+            .or_else(|_| without_texts(copies, answers, &options))
+            .is_ok_and(|package| self.save(&package).is_ok())
+    }
+
+    pub(super) fn round(
         &mut self,
         tests: &mut Tests,
         copies: &mut [Recording],
+        answers: &Answers,
         start: impl Fn(&Tests, bool) -> Running,
     ) -> io::Result<bool> {
         let mut anyway = false;
@@ -136,11 +145,17 @@ impl<I: BufRead, O: Write> Talk<I, O> {
                 }
                 News::Ended(ended) => match tests.ended(copies, ended) {
                     Ok(()) => {
+                        let saved = !tests.demo && self.secure(copies, answers);
                         if let Some(danger) = tests.danger() {
                             self.warn(danger)?;
                         }
                         for (title, lines) in tests.told() {
                             self.list(&title, &lines)?;
+                        }
+                        if saved {
+                            self.say(&tr(
+                                "This copy is saved. You can also send it the next time you open the collector.",
+                            ))?;
                         }
                         return Ok(!Signals::ends());
                     }

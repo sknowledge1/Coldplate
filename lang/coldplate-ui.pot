@@ -2884,7 +2884,9 @@ msgstr ""
 #. a screen reader's name for the × that closes a note
 #. a screen reader's name for the button at the top right that closes the window
 #. one button: "Set Up…" opens the settings of a strip's brightness override, "Close" hides them again
+#: collect_devices/source/collector.slint
 #: collect_devices/source/send.slint
+#: collect_devices/source/tests.slint
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/fans-page.slint
@@ -16849,6 +16851,11 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "This control is not available to Home Assistant."
+msgstr ""
+
+#: collect_devices/source/collector.slint
+#: collect_devices/source/terminal/testing.rs
+msgid "This copy is saved. You can also send it the next time you open the collector."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint

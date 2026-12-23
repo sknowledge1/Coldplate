@@ -684,6 +684,20 @@ pub(crate) fn public(
     Ok(package)
 }
 
+pub(crate) fn without_texts(
+    recordings: &[Recording],
+    answers: &Answers,
+    options: &Publish,
+) -> Result<Package, String> {
+    let mut answers = answers.clone();
+    answers.forget_typed();
+    let options = Publish {
+        unexplained: false,
+        ..options.clone()
+    };
+    public(recordings, &answers, &options)
+}
+
 pub(crate) fn holds(package: &Package) -> Vec<String> {
     let mut folders: BTreeMap<&str, BTreeMap<&str, &[u8]>> = BTreeMap::new();
     for (path, data) in &package.files {

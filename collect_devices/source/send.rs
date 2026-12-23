@@ -23,6 +23,8 @@ mod github;
 mod talk;
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+use tests::packages;
 
 pub(crate) use talk::{by_hand_in_terminal, save_as, terminal};
 
@@ -667,6 +669,7 @@ pub(crate) fn kept(folder: &Path) -> String {
     )
 }
 
+#[cfg(not(test))]
 fn packages() -> Option<PathBuf> {
     let state = if cfg!(windows) {
         std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
@@ -717,7 +720,6 @@ impl Saved {
         }
     }
 
-    #[cfg(feature = "desktop")]
     pub fn give_way_to(self, new: &Self) {
         let untouched = |note: Note| note.sent.is_none() && note.by_hand.is_none();
         if self.folder != new.folder && read_note(&self.folder).is_ok_and(untouched) {

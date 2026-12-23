@@ -269,6 +269,7 @@ pub fn print_report(options: Options) -> Result<(), Box<dyn std::error::Error>> 
             input: io::stdin().lock(),
             output: io::stderr(),
             ended: false,
+            saved: None,
         };
         return talk.run(options, report, io::stdout());
     }

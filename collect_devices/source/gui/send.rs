@@ -92,6 +92,19 @@ impl Sharing {
         self.from_start = false;
     }
 
+    pub fn store(&mut self, ui: &Collector, package: &Package) {
+        let saved = if ui.get_demo() {
+            None
+        } else {
+            send::save(package).ok()
+        };
+        ui.global::<SendState>().set_stored(saved.is_some());
+        if let Some(saved) = saved {
+            self.replace(&saved);
+            self.saved = Some(saved);
+        }
+    }
+
     fn offer(&mut self, ui: &Collector, saved: Saved, message: &str) {
         let state = ui.global::<SendState>();
         let kept = self.kept.as_deref().map(send::kept);
