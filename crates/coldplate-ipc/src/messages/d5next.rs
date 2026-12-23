@@ -1,3 +1,4 @@
+pub const D5_NEXT_PROFILES_SINCE: u32 = 65;
 pub const D5_NEXT_PAGES_SINCE: u32 = 64;
 pub const D5_NEXT_PUMP_SINCE: u32 = 57;
 pub const D5_NEXT_ALARM_LIMIT_SINCE: u32 = 50;
@@ -36,6 +37,16 @@ enum Request {
         serial: String,
         query: u32,
         edit: d5next::PageEdit,
+    },
+    SwitchD5NextProfile {
+        serial: String,
+        query: u32,
+        edit: d5next::ProfileEdit,
+    },
+    KeepD5NextProfile {
+        serial: String,
+        query: u32,
+        edit: d5next::ProfileKeep,
     },
     SetD5NextAlarmLimit {
         serial: String,

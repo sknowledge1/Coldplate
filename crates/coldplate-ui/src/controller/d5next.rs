@@ -2,6 +2,7 @@ mod backup;
 mod control;
 mod display;
 mod page;
+mod profile;
 mod source;
 
 use coldplate_engine::readings::Source;
@@ -189,6 +190,7 @@ impl Controller {
                             | DeviceView::Fans
                             | DeviceView::Alarms
                             | DeviceView::Display
+                            | DeviceView::Profiles
                             | DeviceView::Sensors
                             | DeviceView::Rgbpx
                     ))
@@ -592,6 +594,7 @@ impl Controller {
         if let Some(group) = group {
             group.open(&mut next, &snapshot, &settings);
         }
+        profile::open(&mut next, &snapshot, &settings);
         app.set_d5_setup(next);
         self.d5.snapshot = Some(snapshot);
         self.refresh_other_readings();

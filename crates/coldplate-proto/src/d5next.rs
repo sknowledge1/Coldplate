@@ -7,6 +7,7 @@ mod alarms;
 mod display;
 mod fan;
 mod lighting;
+mod profile;
 mod pump;
 pub use alarms::{AlarmField, FLOW_LIMIT_HIGHEST, SWITCHABLE_ALARMS};
 pub use display::{
@@ -15,6 +16,7 @@ pub use display::{
 };
 pub use fan::FanField;
 pub use lighting::LIGHT_EFFECTS;
+pub use profile::PROFILE_COUNT;
 pub use pump::{Lowest, LowestOutput};
 
 use std::fmt;
@@ -69,6 +71,7 @@ const CONTROL_MODE: usize = 0x00;
 const CONTROL_POWER: usize = 0x01;
 const CONTROL_SOURCE: usize = 0x03;
 const CONTROL_TARGET: usize = 0x05;
+const CONTROL_FACTORS: usize = 0x07;
 const CONTROL_CURVE_START: usize = 0x13;
 const CONTROL_CURVE_TEMPERATURES: usize = 0x15;
 const CONTROL_CURVE_POWERS: usize = 0x35;
@@ -123,6 +126,11 @@ impl Channel {
             Self::Pump => 0x96,
             Self::Fan => 0x41,
         }
+    }
+
+    pub fn factors(self) -> std::ops::Range<usize> {
+        let start = self.control_offset() + CONTROL_FACTORS;
+        start..start + 10
     }
 
     pub fn has_flags(self) -> bool {
@@ -389,6 +397,7 @@ pub struct Control {
     pub power_centipercent: u16,
     pub source: Source,
     pub target_centidegrees: i16,
+    pub factors: [u16; 5],
     pub curve_start_centidegrees: i16,
     pub curve: [CurvePoint; CURVE_POINTS],
     pub flow_decilitres: Option<u16>,
@@ -515,6 +524,7 @@ impl Settings {
             power_centipercent: u16_at(report, base + CONTROL_POWER),
             source: Source(u16_at(report, base + CONTROL_SOURCE)),
             target_centidegrees: i16_at(report, base + CONTROL_TARGET),
+            factors: std::array::from_fn(|i| u16_at(report, channel.factors().start + 2 * i)),
             curve_start_centidegrees: i16_at(report, base + CONTROL_CURVE_START),
             curve: std::array::from_fn(|i| CurvePoint {
                 centidegrees: i16_at(report, base + CONTROL_CURVE_TEMPERATURES + 2 * i),
@@ -524,6 +534,15 @@ impl Settings {
                 .has_flow()
                 .then(|| u16_at(report, base + CONTROL_FLOW)),
         }
+    }
+
+    pub fn drives_alike(&self, other: &Self, channel: Channel) -> bool {
+        [
+            (channel.setup_offset(), SETUP_LEN),
+            (channel.control_offset(), CONTROL_LEN),
+        ]
+        .into_iter()
+        .all(|(start, len)| self.report[start..start + len] == other.report[start..start + len])
     }
 
     pub fn measures_flow_without_a_sensor(&self) -> bool {
@@ -536,6 +555,7 @@ impl Settings {
             (COOLANT_CORRECTION_OFFSET, 2),
             (ALARM_COOLANT_LIMIT_OFFSET, 2),
             alarms::FLOW_LIMIT_SPAN,
+            (profile::PROFILE_OFFSET, 1),
             (Channel::Pump.control_offset() + CONTROL_FLOW, 2),
         ];
         for channel in Channel::ALL {
@@ -648,6 +668,7 @@ mod tests {
         kept[0x320] ^= 0xc0;
         kept[0x321] ^= 0x0f;
         kept[0x323] ^= 0x01;
+        kept[0x326] ^= 0x01;
         seal_report(&mut kept);
         let kept = Settings::from_report(&kept).unwrap();
         assert!(pump.unexplained_differences(&restored).is_empty());
@@ -662,7 +683,6 @@ mod tests {
             (0x298, 0x01),
             (0x320, 0x01),
             (0x321, 0x10),
-            (0x326, 0x01),
         ] {
             let mut other = kept.as_report().to_vec();
             other[offset] ^= bit;
