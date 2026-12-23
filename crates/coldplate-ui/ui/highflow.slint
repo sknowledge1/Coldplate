@@ -491,7 +491,7 @@ export component HighFlowSetup inherits ReviewWorkflow {
                     width: 154px;
                     label: @tr("Flow rate at point {} (l/h)", i + 1);
                     scope: root.setup.session;
-                    enabled: !root.reviewing;
+                    enabled: root.editable;
                     value: point.rate;
                     scale: 10;
                     decimals: 1;
@@ -504,7 +504,7 @@ export component HighFlowSetup inherits ReviewWorkflow {
                     width: 154px;
                     label: @tr("Correction at point {}", i + 1);
                     scope: root.setup.session;
-                    enabled: !root.reviewing;
+                    enabled: root.editable;
                     value: point.correction;
                     scale: 100;
                     decimals: 2;

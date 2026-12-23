@@ -80,7 +80,8 @@ fn source(index: i32) -> String {
         0..=3 => trf("Temperature input {0}", &[&(index + 1)]),
         4 => tr("Flow"),
         5..=20 => trf("Software sensor {0}", &[&(index - 4)]),
-        _ => tr("No source"),
+        0xffff => tr("No source"),
+        _ => trf("Source {0}", &[&index]),
     }
 }
 

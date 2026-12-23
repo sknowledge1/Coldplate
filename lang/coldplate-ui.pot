@@ -8566,6 +8566,7 @@ msgstr ""
 msgid "No sound"
 msgstr ""
 
+#. a fan's controller source that Coldplate does not know; {0} is its number
 #: crates/coldplate-engine/src/web/devices/pump.rs
 #: crates/coldplate-engine/src/web/devices/quadro.rs
 #: crates/coldplate-engine/src/web/view.rs
@@ -12412,10 +12413,13 @@ msgstr ""
 msgid "Source unavailable"
 msgstr ""
 
+#. a fan's controller source that Coldplate does not know; {0} is its number
 #. a source of a fan's controller that has no name: {0} is its number
 #: crates/coldplate-engine/src/web/devices/quadro.rs
 #: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ui/src/controller.rs
+#: crates/coldplate-ui/src/controller/quadro.rs
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Source {0}"
 msgstr ""
 
@@ -16591,6 +16595,7 @@ msgid "Unknown controller ({0})"
 msgstr ""
 
 #: crates/coldplate-ui/ui/controller-output.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Unknown mode {}"
 msgstr ""
 

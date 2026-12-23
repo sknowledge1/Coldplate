@@ -1,6 +1,6 @@
 import { App, DeviceReading, DeviceView, PumpChannel, XtSetup } from "state.slint";
 import { Theme } from "theme.slint";
-import { Button, Notice, NumberField, Panel, Slider, ValueBar } from "widgets.slint";
+import { Button, Notice, NumberField, Panel, Slider } from "widgets.slint";
 import { ConfirmationActions, DeviceStatus } from "workflow-actions.slint";
 import { ChangeRow } from "controller-output.slint";
 import { ChannelStatus } from "fan-parts.slint";
@@ -8,10 +8,21 @@ import { Note } from "device-readings.slint";
 
 component Rows inherits VerticalLayout {
     in property <[DeviceReading]> rows;
-    for row in root.rows: ValueBar {
-        label-width: 290px;
-        label: row.name;
-        value: row.value;
+    for row in root.rows: HorizontalLayout {
+        spacing: 6px;
+        padding-top: 3px;
+        padding-bottom: 3px;
+        min-height: 26px;
+        Note {
+            width: 290px;
+            text: row.name;
+            font-size: 14px;
+        }
+        Note {
+            horizontal-stretch: 1;
+            text: row.value;
+            font-size: 14px;
+        }
     }
 }
 
