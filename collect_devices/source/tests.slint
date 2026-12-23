@@ -196,17 +196,20 @@ export component TestsPage inherits VerticalLayout {
         }
         Rectangle {}
     }
-    if TestsState.view == TestsView.pump: VerticalLayout {
-        spacing: 14px;
-        if TestsState.results.length > 0: Label { text: TestsState.results[0].heading; }
-        for line in TestsState.results[0].lines: Label { text: line; }
-        for one in TestsState.pump-tests: Card {
-            Label { text: one.heading; strong: true; }
-            Lines { lines: one.lines; }
+    if TestsState.view == TestsView.pump: ScrollView {
+        VerticalLayout {
+            padding-right: 14px;
+            spacing: 14px;
+            if TestsState.results.length > 0: Label { text: TestsState.results[0].heading; }
+            for line in TestsState.results[0].lines: Label { text: line; }
+            for one in TestsState.pump-tests: Card {
+                Label { text: one.heading; strong: true; }
+                Lines { lines: one.lines; }
+            }
+            Rectangle {}
         }
-        Label { text: TestsState.watch; strong: true; }
-        Rectangle {}
     }
+    if TestsState.view == TestsView.pump: Label { text: TestsState.watch; strong: true; }
 }
 
 export component TestsButtons inherits HorizontalLayout {
