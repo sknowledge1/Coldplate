@@ -249,7 +249,7 @@ fn a_folder_of_the_same_unit_gets_only_its_reactions() {
     }
     options.published.clear();
     let package = public(&recordings, &Answers::default(), &options).unwrap();
-    assert_eq!(package.files.len(), 1);
+    assert!(package.files.is_empty());
     assert!(package.changes.concat().contains("the tests"));
 }
 

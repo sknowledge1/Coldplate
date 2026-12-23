@@ -72,6 +72,7 @@ pub(crate) struct World {
     pub scope: &'static str,
     pub fork_after: usize,
     pub paths: Vec<&'static str>,
+    pub files: Vec<(String, Vec<u8>)>,
     pub blobs: BTreeMap<String, Vec<u8>>,
     pub trees: BTreeMap<String, Vec<(String, Vec<u8>)>>,
     pub commits: BTreeMap<String, Value>,
@@ -144,6 +145,16 @@ impl World {
                 };
                 let tree: Vec<Value> = paths.iter().map(|p| json!({"path": p})).collect();
                 (200, json!({"tree": tree, "truncated": false}))
+            }
+            ("GET", _, _) if path.starts_with(&format!("{UP}/contents/")) => {
+                let name = &path[UP.len() + "/contents/".len()..];
+                let file = self.files.iter().find(|file| file.0 == name);
+                file.map_or(missing, |(_, data)| {
+                    let text = STANDARD.encode(data);
+                    let lines: Vec<_> = text.as_bytes().chunks(60).collect();
+                    let text = String::from_utf8(lines.join(&b'\n')).unwrap();
+                    (200, json!({"encoding": "base64", "content": text}))
+                })
             }
             ("GET", "/repos/sknowledge1/virtual_devices/pulls", _) => (200, json!(self.pulls)),
             ("GET", "/repos/sknowledge1/virtual_devices/forks", _) => (
@@ -368,6 +379,7 @@ impl Pretend {
                 "fixtures/octo-1020",
                 "fixtures/octo-1020/device.json",
             ],
+            files: vec![],
             blobs: BTreeMap::new(),
             trees: BTreeMap::new(),
             commits: BTreeMap::new(),

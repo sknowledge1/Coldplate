@@ -410,6 +410,7 @@ impl Taken {
             branch: package.branch.clone(),
             files,
             changes: package.changes.iter().map(|text| swap(text)).collect(),
+            blanks: package.blanks,
         }
     }
 }
@@ -684,6 +685,17 @@ impl<'a> Github<'a> {
 
     pub fn taken(&self, project: &Project, token: Option<&Token>) -> Result<Taken, Problem> {
         self.paths(project, &project.branch, token).map(Taken::new)
+    }
+
+    pub fn file(&self, path: &str) -> Result<Vec<u8>, Problem> {
+        #[derive(Deserialize)]
+        struct File {
+            content: String,
+        }
+        let file: File = self.read(format!("/repos/{PROJECT}/contents/{}", encode(path)), None)?;
+        STANDARD
+            .decode(file.content.replace('\n', ""))
+            .map_err(|_| Problem::Answer(200, path.into()))
     }
 
     fn request(

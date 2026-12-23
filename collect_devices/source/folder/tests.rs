@@ -285,6 +285,32 @@ fn a_unit_with_a_folder_gets_no_second_copy() {
 }
 
 #[test]
+fn only_recordings_of_the_same_model_and_firmware_are_asked_about() {
+    let mut recordings = demo::recordings();
+    recordings.remove(0);
+    let mut options = Publish {
+        existing: [
+            "fixtures/octo-1021/feature-03.bin",
+            "fixtures/octo-1021-2/device.json",
+            "fixtures/octo-1021-10/device.json",
+            "fixtures/octo-10210/device.json",
+            "fixtures/octo-1020/device.json",
+            "fixtures/quadro-1021/device.json",
+        ]
+        .map(Into::into)
+        .into(),
+        ..options()
+    };
+    let asked = known(&recordings, &options);
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].folders, ["octo-1021-2", "octo-1021-10"]);
+    assert_eq!([0, 1].map(|n| asked[0].folder(n)), [None, None]);
+    assert_eq!(asked[0].folder(2).unwrap(), "octo-1021-2");
+    options.leave_out.insert(2);
+    assert!(known(&recordings, &options).is_empty());
+}
+
+#[test]
 fn a_private_word_in_an_answer_or_report_stops_the_packing() {
     let recordings = demo::recordings();
     let asked = questions(&recordings);

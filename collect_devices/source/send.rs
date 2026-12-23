@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -474,6 +474,22 @@ pub(crate) fn existing(demo: bool) -> Receiver<Vec<String>> {
     found
 }
 
+pub(crate) type Contents = Result<BTreeMap<String, Vec<u8>>, Problem>;
+
+pub(crate) fn contents(paths: Vec<String>, demo: bool) -> Receiver<Contents> {
+    let (tell, found) = mpsc::channel();
+    let kit = Kit::new(demo);
+    thread::spawn(move || {
+        let stop = AtomicBool::new(false);
+        let github = kit.github(&stop, &|_| {});
+        let files = paths
+            .into_iter()
+            .map(|path| Ok((path.clone(), github.file(&path)?)));
+        let _ = tell.send(files.collect());
+    });
+    found
+}
+
 fn taken(kit: &Kit) -> Result<Taken, Problem> {
     let stop = AtomicBool::new(false);
     let github = kit.github(&stop, &|_| {});
@@ -766,6 +782,7 @@ impl Saved {
                 branch: note.branch,
                 files,
                 changes: note.changes,
+                ..Package::default()
             },
             sent: note.sent,
         })

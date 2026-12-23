@@ -67,7 +67,7 @@ fn work(ui: &Collector, text: String) {
     show(ui, SendView::Working, "");
 }
 
-fn ask_github() -> String {
+pub(super) fn ask_github() -> String {
     tr("Asking GitHub…")
 }
 
@@ -405,7 +405,7 @@ pub(super) fn wire(ui: &Collector, session: &Rc<RefCell<Session>>) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use serde_json::json;
     use slint::Model;
     use slint::platform::software_renderer::MinimalSoftwareWindow;
@@ -425,9 +425,13 @@ mod tests {
         }
     }
 
+    pub(in crate::gui) fn offscreen() {
+        set_platform(Box::new(Offscreen)).unwrap();
+    }
+
     #[test]
     fn the_window_leads_to_a_pull_request() {
-        set_platform(Box::new(Offscreen)).unwrap();
+        offscreen();
         let ui = Collector::new().unwrap();
         ui.set_demo(true);
         let session = Rc::new(RefCell::new(Session::new(Report::new(true))));

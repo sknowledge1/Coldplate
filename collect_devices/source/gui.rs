@@ -14,10 +14,11 @@ use crate::access::{self, Access};
 use crate::ask::{Answers, Form, Question, Reply, Said, questions};
 use crate::collect::{Plan, Run};
 use crate::copy::playable;
-use crate::folder::{Publish, blanks, holds, public};
+use crate::folder::{Publish, holds, nothing_new, public};
 use crate::record::{Package, Recording};
 use crate::{Device, ISSUE, Options, Report, backup, demo, platform};
 
+mod same;
 mod send;
 #[cfg(target_os = "linux")]
 mod tests;
@@ -56,6 +57,7 @@ struct Session {
     reading: Option<Reading>,
     found: Option<mpsc::Receiver<Vec<String>>>,
     existing: Vec<String>,
+    same: same::Same,
     sharing: send::Sharing,
     #[cfg(target_os = "linux")]
     testing: tests::Testing,
@@ -126,6 +128,7 @@ impl Session {
             reading: None,
             found: None,
             existing: vec![],
+            same: same::Same::default(),
             sharing: send::Sharing::default(),
             #[cfg(target_os = "linux")]
             testing: tests::Testing::default(),
@@ -144,6 +147,7 @@ impl Session {
             self.replies.clear();
             self.copies.clear();
             self.skipped = false;
+            self.same = same::Same::default();
             ui.set_asks(ModelRc::default());
             ui.set_asking(false);
         }
@@ -231,13 +235,17 @@ impl Session {
         if let Some(Ok(existing)) = self.found.as_ref().map(mpsc::Receiver::try_recv) {
             self.existing = existing;
         }
-        let options = Publish {
+        let mut options = Publish {
             existing: self.existing.clone(),
             unexplained: ui.get_unexplained(),
             example: ui.get_demo(),
             leave_out: left_out.map(|(i, _)| place(i)).collect(),
             ..Publish::today()
         };
+        if self.ask_same(ui, &mut options) {
+            ui.set_message(send::ask_github().into());
+            return;
+        }
         match public(&self.copies, &self.answers(), &options) {
             Ok(mut package) => {
                 if let Some(page) = &self.report.wanted {
@@ -245,7 +253,10 @@ impl Session {
                 }
                 ui.set_holds(lines(&holds(&package)));
                 ui.set_changes(lines(&package.changes));
-                ui.set_blanks(options.unexplained || blanks(&package));
+                if package.files.is_empty() {
+                    ui.set_problem(nothing_new().into());
+                }
+                ui.set_blanks(options.unexplained || package.blanks);
                 self.package = Some(package);
             }
             Err(problem) => ui.set_problem(problem.into()),
@@ -508,6 +519,7 @@ impl Session {
 
     fn poll(&mut self, ui: &Collector) {
         self.pages(ui);
+        self.poll_same(ui);
         #[cfg(target_os = "linux")]
         self.poll_tests(ui);
         self.sharing.poll(ui);
@@ -634,6 +646,7 @@ pub fn window(
     #[cfg(target_os = "linux")]
     tests::wire(&ui, &state);
     send::wire(&ui, &state);
+    same::wire(&ui, &state);
     let timer = slint::Timer::default();
     let weak = ui.as_weak();
     let shared = state.clone();

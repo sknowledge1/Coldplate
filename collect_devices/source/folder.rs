@@ -13,6 +13,7 @@ mod check;
 mod disk;
 mod pages;
 mod reactions;
+mod same;
 #[cfg(test)]
 mod tests;
 mod write;
@@ -21,6 +22,7 @@ pub(crate) use disk::{keep, save};
 #[cfg(any(windows, test))]
 pub(crate) use pages::is_reading;
 use reactions::{Hidden, LEFT_OUT};
+pub(crate) use same::{Known, known, needed, nothing_new};
 use write::{device_json, read_status, readme, setup, status_lines};
 
 type Files = BTreeMap<String, Vec<u8>>;
@@ -106,6 +108,18 @@ fn model(recording: &Recording, family: &Family) -> String {
     } else {
         key.into()
     }
+}
+
+fn firmware(recording: &Recording) -> u16 {
+    let family = families::of(recording);
+    let first = family.status.and_then(|(_, id)| {
+        let (_, report) = recording
+            .stream
+            .iter()
+            .find(|(_, r)| r.first() == Some(&id))?;
+        family.word(report, family.firmware?)
+    });
+    first.unwrap_or(0)
 }
 
 fn serials(recording: &Recording) -> Vec<Serial> {
@@ -393,6 +407,7 @@ struct About {
     model: String,
     firmware: u16,
     tests: usize,
+    adds: bool,
 }
 
 fn reason(why: &str) -> String {
@@ -500,14 +515,7 @@ pub(crate) fn public(
         });
         let packed = pack(recording, &mask, options.unexplained, published.as_ref());
         let model = model(recording, family);
-        let first = family.status.and_then(|(_, id)| {
-            let (_, report) = recording
-                .stream
-                .iter()
-                .find(|(_, r)| r.first() == Some(&id))?;
-            family.word(report, family.firmware?)
-        });
-        let firmware = first.unwrap_or(0);
+        let firmware = firmware(recording);
         let (unit, folder) = known.map_or_else(
             || unit(&model, firmware, &taken),
             |folder| (1, folder.clone()),
@@ -519,6 +527,7 @@ pub(crate) fn public(
             model,
             firmware,
             tests: reactions::tests(packed.reactions.iter().map(|step| step.test)),
+            adds: true,
         };
         let status = family.status.map_or(1, |(_, id)| id);
         let mut files = packed.files.clone();
@@ -550,23 +559,36 @@ pub(crate) fn public(
         );
         check::private(&files, own, recording, &mask, options)?;
         check::rebuild(&files, own, recording)?;
+        let mut blanks = packed.missing.iter().any(|m| m.why == UNEXPLAINED)
+            || packed.changed.iter().any(|c| c.4 == Why::Unexplained);
         if known.is_some() {
-            files.retain(|name, _| {
+            let there = |name: &str| {
                 let path = format!("fixtures/{}/{name}", about.folder);
-                ADDED_LATER.contains(&name.as_str()) && !options.existing.contains(&path)
-            });
+                options.existing.contains(&path)
+            };
+            files.retain(|name, _| ADDED_LATER.contains(&name.as_str()) && !there(name));
+            let left = packed.missing.iter().find(|m| m.what == LEFT_OUT);
+            let left = left.filter(|_| !there(reactions::FILE));
             if !files.contains_key(reactions::FILE) {
                 about.tests = 0;
             }
-            let missing = packed.missing.iter().filter(|m| m.what == LEFT_OUT);
-            package
-                .changes
-                .extend(missing.map(|m| left_out(&about.folder, m)));
+            about.adds = !files.is_empty();
+            blanks &= about.tests > 0 || left.is_some();
+            if let Some(missing) = left {
+                package.changes.push(left_out(&about.folder, missing));
+            } else if !about.adds {
+                // i18n: {0} is the name of a folder
+                package.changes.push(trf(
+                    "{0}: nothing to add. The folder already has everything this run recorded.",
+                    &[&about.folder],
+                ));
+            }
         } else {
             package
                 .changes
                 .extend(changes(recording, &about.folder, &packed, options));
         }
+        package.blanks |= blanks;
         package.files.extend(
             files
                 .into_iter()
@@ -576,6 +598,9 @@ pub(crate) fn public(
     }
     if included.is_empty() {
         return Err(tr("No device is left to copy."));
+    }
+    if !included.iter().any(|(_, about)| about.adds) {
+        return Ok(package);
     }
     let mut typed = included
         .iter()
@@ -590,11 +615,11 @@ pub(crate) fn public(
     }
     let setup = setup(&included, answers, &mask, options);
     let text = serde_json::to_string_pretty(&setup).map_err(|error| error.to_string())? + "\n";
-    let folders: Vec<&str> = included
-        .iter()
-        .map(|(_, about)| about.folder.as_str())
-        .collect();
-    let together = folders.join("+");
+    let folders = |included: &[(&Recording, About)]| -> Vec<String> {
+        let folders = included.iter().map(|(_, about)| about.folder.clone());
+        folders.collect()
+    };
+    let together = folders(&included).join("+");
     let mut name = together.clone();
     let mut number = 1;
     while options.existing.contains(&format!("setups/{name}.json")) {
@@ -605,12 +630,13 @@ pub(crate) fn public(
         .files
         .push((format!("setups/{name}.json"), text.into_bytes()));
     package.files.sort();
+    included.retain(|(_, about)| about.adds);
     let devices: Vec<String> = included
         .iter()
         .map(|(recording, about)| format!("{} {}", recording.product_name, about.firmware))
         .collect();
     package.title = format!("Devices: recordings of {}", devices.join(", "));
-    package.branch = format!("devices/{}", folders.join("-"));
+    package.branch = format!("devices/{}", folders(&included).join("-"));
     package.body = format!(
         "{}Read on {} with Coldplate's device collector {VERSION}. {}\n\n{}\n\n\
          Serial numbers and names are replaced. {}\n\n`setups/{name}.json` starts all devices together.\n",
@@ -640,21 +666,6 @@ pub(crate) fn public(
         },
     );
     Ok(package)
-}
-
-pub(crate) fn blanks(package: &Package) -> bool {
-    package
-        .files
-        .iter()
-        .filter(|(path, _)| path.ends_with("/device.json"))
-        .any(|(_, data)| {
-            let about: Value = serde_json::from_slice(data).unwrap_or_default();
-            ["changed", "missing"].iter().any(|key| {
-                about[key]
-                    .as_array()
-                    .is_some_and(|all| all.iter().any(|entry| entry["why"] == UNEXPLAINED))
-            })
-        })
 }
 
 pub(crate) fn holds(package: &Package) -> Vec<String> {

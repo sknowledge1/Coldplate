@@ -1,12 +1,14 @@
 use std::cell::Cell;
 
-use serde_json::json;
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
 use super::Problem;
 use super::github::{Call, Net, PROJECT, Reply, SCOPE, SIGN_IN};
 
 pub(super) const REQUEST: &str = "https://example.com/pull/1";
+const FOLDER: &str = "fixtures/octo-1021";
 const SHA: &str = "0000000000000000000000000000000000000000";
 
 #[derive(Default)]
@@ -45,7 +47,18 @@ impl Net for Demo {
             ("pulls", None) => (200, json!([])),
             ("pulls", Some(_)) => (201, json!({"html_url": REQUEST})),
             ("trees", _) => (201, json!({"sha": SHA})),
-            (_, None) if path.contains("/git/trees/") => (200, json!({"tree": []})),
+            (_, None) if path.contains("/git/trees/") => {
+                let files = crate::demo::published().files.into_iter();
+                let paths = files.map(|(path, _)| path).chain([FOLDER.into()]);
+                let tree: Vec<Value> = paths.map(|path| json!({"path": path})).collect();
+                (200, json!({"tree": tree}))
+            }
+            (_, None) if path.contains("/contents/") => {
+                let mut files = crate::demo::published().files.into_iter();
+                let file = files.find(|(name, _)| path.ends_with(&format!("/contents/{name}")));
+                let (_, data) = file.unwrap_or_default();
+                (200, json!({"content": STANDARD.encode(data)}))
+            }
             (_, None) if path.contains("/git/commits/") => (200, json!({"tree": {"sha": SHA}})),
             (_, None) if path.contains("/compare/") => {
                 (200, json!({"merge_base_commit": {"sha": SHA}}))

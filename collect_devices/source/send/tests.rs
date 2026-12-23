@@ -2,10 +2,12 @@ use std::io::Cursor;
 use std::net::TcpListener;
 use std::sync::Mutex;
 
+use coldplate_proto::checksum::seal_report;
 use serde_json::json;
 
 use super::github::SIGN_IN;
 use super::*;
+use crate::record::{self, Recording, Step};
 use server::{BASE, DEVICE, FORK, Pretend, TOKEN, UP, stand_for_github, stand_in};
 
 pub(crate) mod server;
@@ -39,12 +41,31 @@ fn package() -> Package {
             ),
         ],
         changes: vec!["octo-1020-2: a made-up number stands in.".into()],
+        ..Package::default()
     }
 }
 
 fn setup(folders: &[&str]) -> Vec<u8> {
     let devices: Vec<_> = folders.iter().map(|f| json!({"folder": f})).collect();
     format!("{}\n", json!({"devices": devices})).into()
+}
+
+pub(crate) fn tested() -> Vec<Recording> {
+    let mut copies = crate::demo::recordings();
+    let mut settings = copies[1].files["feature-03.bin"].clone();
+    settings[7] ^= 1;
+    seal_report(&mut settings);
+    let after = copies[1].stream[0].1.clone();
+    copies[1].reactions.push(Step {
+        test: "store",
+        at: 0,
+        write: record::Write::Feature(settings.clone()),
+        answer: record::Answer::Ok,
+        took: 9,
+        read: Some(settings),
+        status: vec![(310, after)],
+    });
+    copies
 }
 
 fn end(sending: &Sending) -> Stage {
@@ -396,7 +417,7 @@ fn an_addition_saved_for_another_day_keeps_its_folder() {
                 setup(&["octo-1020", "highflow-1017"]),
             ),
         ],
-        changes: vec![],
+        ..Package::default()
     };
     let packages = folder("another-day");
     Saved::save(&packages, &addition).unwrap();
@@ -788,7 +809,8 @@ fn the_demo_shows_the_whole_way() {
     assert_eq!(sent.as_deref(), Some("https://example.com/pull/1"));
     let text = String::from_utf8(out).unwrap();
     assert!(text.contains("DEMO-1234") && text.contains("Account: demo-account."));
-    assert!(existing(true).recv().unwrap().is_empty());
+    let known = existing(true).recv().unwrap();
+    assert!(known.contains(&"fixtures/octo-1021/device.json".into()));
     let packages = folder("demo");
     let mut saved = Saved::save(&packages, &package()).unwrap();
     let fork = find_fork("demo-account", &mut saved, true).unwrap();

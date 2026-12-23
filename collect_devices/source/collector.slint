@@ -1,10 +1,11 @@
 import { Button, CheckBox, ComboBox, LineEdit, Palette, ProgressIndicator, ScrollView, TextEdit } from "std-widgets.slint";
 import { Theme } from "../../crates/coldplate-ui/ui/theme.slint";
 import { Card, Copyable, Label } from "parts.slint";
+import { SameAsk, SameState, SameUnit } from "same.slint";
 import { SendButtons, SendPage, SendState, SendView, Waiting } from "send.slint";
 import { Danger, Earlier, Results, TestsButtons, TestsPage, TestsState, TestsView } from "tests.slint";
 
-export { SendState, SendView, TestsState, TestsView }
+export { SameAsk, SameState, SendState, SendView, TestsState, TestsView }
 
 export struct Entry {
     name: string,
@@ -220,6 +221,7 @@ export component Collector inherits Window {
                             @tr("Tests of how your devices react need Linux.");
                         muted: true;
                     }
+                    Label { text: @tr("For a copy, the program asks GitHub which recordings exist already and sends nothing about your devices."); muted: true; }
                 }
                 if root.access-missing: Card {
                     Label { text: @tr("Linux does not let this program read your devices yet."); strong: true; }
@@ -326,7 +328,8 @@ export component Collector inherits Window {
         }
         if !root.busy && root.step == 2: VerticalLayout {
             spacing: 12px;
-            Label { text: root.copied ? @tr("Nothing has been sent. The next page shows the files and how to send them.") : @tr("Nothing has been sent. Review your report before posting it in a public GitHub comment."); }
+            if root.copied && root.problem != "": Label { text: root.problem; strong: true; }
+            if !root.copied || root.problem == "": Label { text: root.copied ? @tr("Nothing has been sent. The next page shows the files and how to send them.") : @tr("Nothing has been sent. Review your report before posting it in a public GitHub comment."); }
             if !root.copied: HorizontalLayout {
                 alignment: start;
                 Button {
@@ -336,13 +339,14 @@ export component Collector inherits Window {
             }
             if !root.expanded: ScrollView {
                 VerticalLayout {
+                    padding-right: 14px;
                     spacing: 12px;
+                    if root.copied && SameState.asks.length > 0: SameUnit {}
                     if root.copied: Card {
                         if root.holds.length > 0: Label { text: @tr("Your copy holds:"); strong: true; }
                         for line in root.holds: Label { text: line; }
                         if root.changes.length > 0: Label { text: @tr("Replaced or left out:"); strong: true; }
                         for line in root.changes: Label { text: line; muted: true; }
-                        if root.problem != "": Label { text: root.problem; strong: true; }
                         if root.blanks || root.unexplained: CheckBox {
                             text: @tr("Also include bytes nobody can explain yet");
                             checked <=> root.unexplained;

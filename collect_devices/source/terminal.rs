@@ -8,11 +8,12 @@ use crate::access::{self, Access};
 use crate::ask::{Answers, Form, Question, Reply, Topic, questions};
 use crate::collect::{Finished, Plan, Run};
 use crate::copy;
-use crate::folder::{self, Publish, holds, keep, public};
+use crate::folder::{Publish, holds, keep, nothing_new, public};
 use crate::record::{Package, Recording};
 use crate::send::{self, Saved, Sending};
 use crate::{Options, Report};
 
+mod same;
 #[cfg(target_os = "linux")]
 mod testing;
 
@@ -90,6 +91,9 @@ impl<I: BufRead, O: Write> Talk<I, O> {
     }
 
     fn list(&mut self, title: &str, lines: &[String]) -> io::Result<()> {
+        if lines.is_empty() {
+            return Ok(());
+        }
         self.say("")?;
         self.say(title)?;
         for line in lines {
@@ -212,6 +216,7 @@ impl<I: BufRead, O: Write> Talk<I, O> {
             existing,
             ..Publish::today()
         };
+        self.same(copies, &mut options, demo)?;
         loop {
             let package = match public(copies, &answers, &options) {
                 Ok(package) => package,
@@ -234,7 +239,7 @@ impl<I: BufRead, O: Write> Talk<I, O> {
             self.list(&tr("Your copy holds:"), &holds(&package))?;
             self.list(&tr("Replaced or left out:"), &package.changes)?;
             self.say("")?;
-            if options.unexplained || !folder::blanks(&package) {
+            if options.unexplained || !package.blanks {
                 return Ok(Some(package));
             }
             let more = tr(
@@ -283,6 +288,9 @@ impl<I: BufRead, O: Write> Talk<I, O> {
     }
 
     fn store(&mut self, package: &Package, copies: &[Recording], demo: bool) -> io::Result<()> {
+        if package.files.is_empty() {
+            return self.say(&nothing_new());
+        }
         let unsaved = Saved::unsaved(package);
         if demo {
             return self.share(unsaved, demo);
@@ -358,6 +366,11 @@ impl<I: BufRead, O: Write> Talk<I, O> {
             }
             self.access()?;
         }
+        if report.backup.is_none() {
+            self.say(&tr(
+                "For a copy, the program asks GitHub which recordings exist already and sends nothing about your devices.",
+            ))?;
+        }
         let copy = report.backup.is_none()
             && self.agree(
                 &trf(
@@ -423,7 +436,7 @@ mod tests {
 
     use super::*;
     use crate::demo;
-    use crate::send::tests::server::Pretend;
+    use crate::send::tests::{server::Pretend, tested};
 
     const ALARMS: &str = if cfg!(target_os = "linux") { "2\n" } else { "" };
     const NO_TESTS: &str = if cfg!(target_os = "linux") {
@@ -465,11 +478,11 @@ mod tests {
 
     fn demo_folder(name: &str, answers: &str) -> (String, serde_json::Value) {
         let parent = picked(name);
-        let said = format!("{answers}n\n\n{}\n", parent.display());
+        let said = format!("{answers}\nn\n\n{}\n", parent.display());
         let (said, printed) = talk(&said, Options::new(true));
         assert!(printed.is_empty(), "{printed}");
         assert!(said.trim_end().ends_with("Nothing was sent."), "{said}");
-        let setup = copy_in(&parent).join("setups/quadro-1034+octo-1021.json");
+        let setup = copy_in(&parent).join("setups/quadro-1034+octo-1021-2.json");
         let setup = std::fs::read_to_string(setup).unwrap();
         std::fs::remove_dir_all(&parent).unwrap();
         (said, serde_json::from_str(&setup).unwrap())
@@ -505,7 +518,7 @@ mod tests {
 
     #[test]
     fn a_demo_run_can_be_sent_both_ways() {
-        let start = format!("y\n{}{ALARMS}n\n{NO_TESTS}n\n", "\n".repeat(12));
+        let start = format!("y\n{}{ALARMS}n\n{NO_TESTS}\nn\n", "\n".repeat(12));
         let (said, _) = talk(&format!("{start}1\nyes\n"), Options::new(true));
         assert!(said.contains("DEMO-1234"), "{said}");
         assert!(said.contains("Your pull request: https://example.com/pull/1"));
@@ -514,7 +527,7 @@ mod tests {
         let answers = format!("{start}2\n\n\nme\n{}\n\n\n", parent.display());
         let (said, _) = talk(&answers, Options::new(true));
         assert!(said.contains("Your pull request: https://example.com/pull/1"));
-        assert!(copy_in(&parent).join("fixtures/octo-1021").is_dir());
+        assert!(copy_in(&parent).join("fixtures/octo-1021-2").is_dir());
         std::fs::remove_dir_all(&parent).unwrap();
     }
 
@@ -546,6 +559,65 @@ mod tests {
             sent.iter()
                 .any(|(path, _)| path == "fixtures/octo-1021-2/device.json")
         );
+    }
+
+    #[test]
+    fn a_device_sent_before_adds_only_what_is_new() {
+        let github = Pretend::new();
+        github.world().paths.extend([
+            "fixtures/octo-1021",
+            "fixtures/octo-1021/device.json",
+            "fixtures/octo-1021/feature-03.bin",
+            "setups/quadro-1034+octo-1021.json",
+        ]);
+        github.world().files = demo::published().files;
+        let existing = send::existing(false).recv().unwrap();
+        let mut copies = tested();
+        let run = |copies: &[Recording], said: &str| {
+            let mut talk = Talk {
+                input: said.as_bytes(),
+                output: Vec::new(),
+                ended: false,
+            };
+            let package = talk.pack(copies, Answers::default(), existing.clone(), false);
+            let package = package.unwrap().unwrap();
+            if package.files.is_empty() {
+                talk.store(&package, copies, false).unwrap();
+            }
+            (package, String::from_utf8(talk.output).unwrap())
+        };
+        let (package, said) = run(&copies, "2\nn\n");
+        assert!(said.contains("1 = No\n  2 = octo-1021\n  Enter = Not sure"));
+        let octo = package.files.iter().map(|(path, _)| path.as_str());
+        let octo: Vec<_> = octo
+            .filter(|path| !path.contains("/quadro-1034/"))
+            .collect();
+        assert_eq!(
+            octo,
+            [
+                "fixtures/octo-1021/reactions.jsonl",
+                "setups/quadro-1034+octo-1021-2.json"
+            ]
+        );
+        assert!(said.contains("octo-1021: what it did in 1 test"), "{said}");
+
+        copies[1].reactions.clear();
+        let (package, _) = run(&copies, "2\nn\n");
+        assert_eq!(package.title, "Devices: recordings of QUADRO 1034");
+        assert_eq!(package.branch, "devices/quadro-1034");
+        assert!(!package.body.contains("- `fixtures/octo"));
+        let (_, setup) = package.files.last().unwrap();
+        assert!(String::from_utf8_lossy(setup).contains("\"folder\": \"octo-1021\""));
+
+        let (package, said) = run(&copies[1..], "2\n");
+        assert!(package.files.is_empty());
+        assert!(said.contains("octo-1021: nothing to add."), "{said}");
+        assert!(said.ends_with("There is nothing new to send.\n"), "{said}");
+
+        let (package, _) = run(&copies[1..], "1\nn\n");
+        assert!(package.title.ends_with("OCTO 1021") && package.files.len() > 9);
+        let paths = |start| package.files.iter().filter(move |f| f.0.starts_with(start));
+        assert_eq!(paths("fixtures/octo-1021/").count(), 0);
     }
 
     #[test]

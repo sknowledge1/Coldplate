@@ -1,0 +1,33 @@
+import { ComboBox } from "std-widgets.slint";
+import { Card, Label } from "parts.slint";
+
+export struct SameAsk {
+    device: string,
+    choices: [string],
+    chosen: int,
+}
+
+export global SameState {
+    in property <[SameAsk]> asks;
+    in property <string> text;
+    in property <string> help;
+    in property <bool> waits;
+    callback answer(int, int);
+}
+
+export component SameUnit inherits Card {
+    Label { text: SameState.text; strong: true; }
+    for item[index] in SameState.asks: HorizontalLayout {
+        spacing: 12px;
+        Label { text: item.device; horizontal-stretch: 1; }
+        ComboBox {
+            width: 250px;
+            model: item.choices;
+            current-index: item.chosen;
+            enabled: !SameState.waits;
+            accessible-label: item.device + " · " + SameState.text;
+            selected => { SameState.answer(index, self.current-index); }
+        }
+    }
+    Label { text: SameState.help; muted: true; }
+}

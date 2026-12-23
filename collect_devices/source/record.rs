@@ -100,4 +100,5 @@ pub(crate) struct Package {
     pub branch: String,
     pub files: Vec<(String, Vec<u8>)>,
     pub changes: Vec<String>,
+    pub blanks: bool,
 }

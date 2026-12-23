@@ -6154,6 +6154,11 @@ msgstr ""
 msgid "Font weight"
 msgstr ""
 
+#: collect_devices/source/collector.slint
+#: collect_devices/source/terminal.rs
+msgid "For a copy, the program asks GitHub which recordings exist already and sends nothing about your devices."
+msgstr ""
+
 #: collect_devices/source/ask.rs
 msgid "For example: all blue, slowly pulsing"
 msgstr ""
@@ -6936,6 +6941,10 @@ msgstr ""
 #. {0} is "AppImage" or "Flatpak", {1} and {2} are folders
 #: crates/coldplate-ui/src/choice.rs
 msgid "If you keep this {0}, its settings, profiles and logs move to {1}, and Coldplate starts again with them. Both use that folder from then on; what the other one had is kept in {2}, unchanged, once it is used."
+msgstr ""
+
+#: collect_devices/source/folder/same.rs
+msgid "If you sent one before, choose its folder. The collector then reads that folder from GitHub and adds only what is new."
 msgstr ""
 
 #. {0} is "AppImage" or "Flatpak", {1} a folder
@@ -8764,6 +8773,7 @@ msgid "Next Point"
 msgstr ""
 
 #: collect_devices/source/ask.rs
+#: collect_devices/source/folder/same.rs
 #: collect_devices/source/terminal.rs
 #: crates/coldplate-ui/src/controller/highflow.rs
 #: crates/coldplate-ui/ui/log-pages.slint
@@ -9217,6 +9227,7 @@ msgid "Not sent: {0}"
 msgstr ""
 
 #: collect_devices/source/ask.rs
+#: collect_devices/source/folder/same.rs
 msgid "Not sure"
 msgstr ""
 
@@ -15597,6 +15608,10 @@ msgstr ""
 msgid "The processor or graphics card reached 85 °C."
 msgstr ""
 
+#: collect_devices/source/folder/same.rs
+msgid "The project already has recordings of this model and firmware. Is one of them from this device?"
+msgstr ""
+
 #. {0} is the path of a file
 #: collect_devices/source/send.rs
 msgid "The project already has {0}, so these files can’t be sent. Run the collector again to make new ones."
@@ -16519,6 +16534,10 @@ msgstr ""
 
 #: collect_devices/source/send.slint
 msgid "There is nothing else to do. If we have a question, we ask it on that page."
+msgstr ""
+
+#: collect_devices/source/folder/same.rs
+msgid "There is nothing new to send."
 msgstr ""
 
 #. the heading of a question at the start
@@ -21234,6 +21253,11 @@ msgstr ""
 #. a line of coldplatectl pump-mark; {0} is a fan such as fan7 ("Pump")
 #: crates/coldplatectl/src/pump_marks.rs
 msgid "{0}: not a pump, without a mark."
+msgstr ""
+
+#. {0} is the name of a folder
+#: collect_devices/source/folder.rs
+msgid "{0}: nothing to add. The folder already has everything this run recorded."
 msgstr ""
 
 #. a data source of an LED controller: {0} is the name of a fan; its power in percent
