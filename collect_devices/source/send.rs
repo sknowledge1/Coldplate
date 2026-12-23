@@ -399,7 +399,7 @@ impl Worker {
 
 pub(crate) fn rights() -> String {
     tr(
-        "GitHub will ask you to give the collector write access to all your public repositories. GitHub offers no smaller choice for creating a pull request. The collector uses the access once and keeps no password or key.",
+        "GitHub will ask you to give the collector write access to all your public repositories. There is no smaller choice for this kind of sign-in. The collector uses the access once and keeps no password or key. The files go through a public copy of the project that GitHub makes in your account.",
     )
 }
 
@@ -703,6 +703,12 @@ pub(crate) fn terminal(
     open: &dyn Fn(&str) -> bool,
 ) -> io::Result<Option<String>> {
     writeln!(out, "{}", rights())?;
+    // i18n: {0} is a web address
+    let remove = trf(
+        "You can remove the collector’s access to your account here: {0}",
+        &[&access()],
+    );
+    let mut signed_in = false;
     while let Some(stage) = sending.wait() {
         match stage {
             Stage::Code {
@@ -723,6 +729,7 @@ pub(crate) fn terminal(
                 destination,
                 files,
             } => {
+                signed_in = true;
                 for (path, size) in &files {
                     writeln!(out, "  {path} · {size} B")?;
                 }
@@ -733,7 +740,7 @@ pub(crate) fn terminal(
                 );
                 writeln!(out, "{text}")?;
                 if !ask(input, out, &tr("Send them now?"))? {
-                    writeln!(out, "{}", tr("Nothing was sent."))?;
+                    writeln!(out, "{}\n{remove}", tr("Nothing was sent."))?;
                     return Ok(None);
                 }
                 sending.agree();
@@ -745,18 +752,15 @@ pub(crate) fn terminal(
                 } else {
                     tr("Sent. Thank you. Your pull request:")
                 };
-                writeln!(out, "{text} {address}")?;
-                // i18n: {0} is a web address
-                let access = trf(
-                    "You can remove the collector’s access to your account here: {0}",
-                    &[&access()],
-                );
-                writeln!(out, "{access}")?;
+                writeln!(out, "{text} {address}\n{remove}")?;
                 return Ok(Some(address));
             }
             Stage::Failed(problem) => {
                 writeln!(out, "{}", problem.text())?;
                 if !problem.again() || !ask(input, out, &tr("Try again?"))? {
+                    if signed_in {
+                        writeln!(out, "{remove}")?;
+                    }
                     return Ok(None);
                 }
                 sending.again();

@@ -588,7 +588,9 @@ fn a_terminal_leads_through_it() {
     assert_eq!(sent, None);
     assert!(text.contains("    WDJB-MJHT\n"));
     assert!(text.contains("Account: helper."));
-    assert!(text.ends_with("Nothing was sent.\n"));
+    assert!(text.contains("public copy of the project"));
+    assert!(text.contains("Nothing was sent.\n"));
+    assert!(text.trim_end().ends_with(&access()));
     assert!(github.world().written().is_empty());
 
     github.fail("/git/trees", 500, "", json!({}));
