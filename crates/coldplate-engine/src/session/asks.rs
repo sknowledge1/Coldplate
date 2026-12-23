@@ -6,7 +6,9 @@ use coldplate_ipc::pumps::{Marks, Toggle};
 use coldplate_ipc::{
     Deed, Event, FanOverride, Request, SettingChange, SpeedScaleAction, WebPage, is_pump,
 };
-use coldplate_proto::octo::{Fan, FanMode, NameSlot, Setting, alarms_raised_at_once};
+use coldplate_proto::octo::{
+    Fan, FanMode, NameSlot, Override, Setting, Settings, alarms_raised_at_once,
+};
 use serde::Deserialize;
 
 use super::{Outcome, Port, Session};
@@ -33,6 +35,10 @@ pub enum Ask {
         temperature: i32,
         power: i32,
     },
+    Curve {
+        fan: u8,
+        points: Vec<(i32, i32)>,
+    },
     MakeCurve {
         fan: u8,
         from: i32,
@@ -48,6 +54,19 @@ pub enum Ask {
     ControllerSpeed {
         fan: u8,
         speed: i32,
+    },
+    Controller {
+        fan: u8,
+        to: u16,
+    },
+    Source {
+        fan: u8,
+        mode: i32,
+        source: i32,
+    },
+    Hold {
+        fan: u8,
+        power: i32,
     },
     Set {
         name: String,
@@ -84,6 +103,17 @@ pub enum Ask {
     ResetOverride {
         fan: u8,
     },
+    Trim {
+        offset: f64,
+    },
+    Input {
+        id: String,
+        value: f64,
+    },
+    Press {
+        input: String,
+        control: String,
+    },
     SwitchProfile {
         profile: u8,
         #[serde(default)]
@@ -110,6 +140,26 @@ pub enum Ask {
     },
     KeepSettings,
     PutBack,
+    Undo {
+        id: u64,
+    },
+}
+
+#[derive(Default)]
+pub(super) struct WebState {
+    pub(super) shown: (Vec<String>, Option<String>),
+    told: Option<Event>,
+    undo: Undo,
+    trim: (String, f64),
+}
+
+#[derive(Default)]
+struct Undo {
+    id: u64,
+    trim: Option<f64>,
+    back: Vec<Request>,
+    held: Vec<Request>,
+    place: Option<(u64, i32)>,
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -121,6 +171,7 @@ pub struct Asked {
     pub unmark: Option<String>,
     pub pump_edit: Option<String>,
     pub alarm_edit: Option<String>,
+    pub undo: Option<u64>,
 }
 
 impl Asked {
@@ -171,17 +222,17 @@ impl Session {
 
     pub fn web_is(&mut self, addresses: Vec<String>, problem: Option<String>) -> Vec<Event> {
         let problem = problem.filter(|_| self.config.service.web.on);
-        if let Some(problem) = problem.as_ref().filter(|_| problem != self.web_shown.1) {
+        if let Some(problem) = problem.as_ref().filter(|_| problem != self.web.shown.1) {
             // i18n: a line of the event log; {0} says what went wrong
             let line = trf("The web page cannot be served: {0}", &[problem]);
             self.events.note(&line);
         }
-        self.web_shown = (addresses, problem);
+        self.web.shown = (addresses, problem);
         let event = self.web_event();
-        if self.web_told.as_ref() == Some(&event) {
+        if self.web.told.as_ref() == Some(&event) {
             return Vec::new();
         }
-        self.web_told = Some(event.clone());
+        self.web.told = Some(event.clone());
         vec![event]
     }
 
@@ -190,9 +241,9 @@ impl Session {
         Event::WebPage {
             on: web.on,
             port: web.port,
-            addresses: self.web_shown.0.clone(),
+            addresses: self.web.shown.0.clone(),
             password: self.config.accounts.web_password.clone(),
-            problem: self.web_shown.1.clone(),
+            problem: self.web.shown.1.clone(),
         }
     }
 
@@ -350,13 +401,21 @@ impl Session {
         Ok(Request::SetGlobalProfiles { profiles })
     }
 
-    fn request_for(&self, ask: Ask) -> Result<(Request, Option<usize>), Box<Asked>> {
-        let plain = |request: Request| Ok((request, None));
+    fn requests_for(&self, ask: Ask) -> Result<(Vec<Request>, Option<usize>), Box<Asked>> {
+        let plain = |request: Request| Ok((vec![request], None));
         let refused = |message: String| Err(Box::new(Asked::refused(message)));
         match ask {
             Ask::Fan { fan, key, value } => Self::fan_asked(fan)
                 .and_then(|fan| self.fan_changes(fan, &key, value))
+                .map(|(request, point)| (vec![request], point))
                 .or_else(refused),
+            Ask::Hold { fan, power } => match Self::fan_asked(fan) {
+                Ok(fan) => plain(changes_of(&[
+                    (Setting::PowerPreset(fan), self.preset_giving(fan, power)),
+                    (Setting::Mode(fan), 0),
+                ])),
+                Err(message) => refused(message),
+            },
             Ask::CurvePoint {
                 fan,
                 point,
@@ -378,10 +437,27 @@ impl Session {
                     power.clamp(0, 10_000),
                 );
                 let (moved, at) = curve::with_point_at(&now, index, wanted);
-                Ok((
-                    changes_of(&fans::curve_changes(fan, &now, &moved)),
-                    Some(at),
-                ))
+                let changes = changes_of(&fans::curve_changes(fan, &now, &moved));
+                Ok((vec![changes], Some(at)))
+            }
+            Ask::Curve { fan, points } => {
+                let fan = match Self::fan_asked(fan) {
+                    Ok(fan) => fan,
+                    Err(message) => return refused(message),
+                };
+                let Some(device) = &self.device else {
+                    return refused(tr("No OCTO is connected."));
+                };
+                let now = fans::curve_of(&device.settings, fan);
+                let rises = points.windows(2).all(|pair| pair[0].0 <= pair[1].0);
+                if points.len() != now.len() || !rises {
+                    return refused(tr("The curve ends below where it begins."));
+                }
+                let wanted: Vec<(i32, i32)> = points
+                    .iter()
+                    .map(|point| (point.0.clamp(-2_000, 11_000), point.1.clamp(0, 10_000)))
+                    .collect();
+                plain(changes_of(&fans::curve_changes(fan, &now, &wanted)))
             }
             Ask::MakeCurve {
                 fan,
@@ -391,10 +467,15 @@ impl Session {
                 high,
                 shape,
             } => match Self::fan_asked(fan) {
-                Ok(_) if to < from => refused(tr("The curve ends below where it begins.")),
-                Ok(fan) => plain(changes_of(&fans::made_curve(
-                    fan, from, to, low, high, shape,
-                ))),
+                Ok(fan) => {
+                    let limits = curve::LOWEST..=curve::HIGHEST;
+                    if !limits.contains(&from) || !limits.contains(&to) || to < from {
+                        return refused(tr("The curve ends below where it begins."));
+                    }
+                    let [low, high] = [low, high].map(|power| power.clamp(0, 10_000));
+                    let made = fans::made_curve(fan, from, to, low, high, shape);
+                    plain(changes_of(&made))
+                }
                 Err(message) => refused(message),
             },
             Ask::SpeedScale { key, action } => {
@@ -495,6 +576,8 @@ impl Session {
                 fan,
                 settings: FanOverride::default(),
             }),
+            Ask::Input { id, value } => plain(Request::SetInput { id, value }),
+            Ask::Press { input, control } => plain(Request::PressControl { input, control }),
             Ask::SwitchProfile { profile, alarm_now } => plain(Request::SwitchProfile {
                 profile,
                 alarm_now,
@@ -516,7 +599,7 @@ impl Session {
                 device_profile,
             } => self
                 .global_edit(profile, name, colour, device_profile)
-                .map(|request| (request, None))
+                .map(|request| (vec![request], None))
                 .or_else(refused),
             Ask::KeepSettings => plain(Request::KeepDeviceSettings { shown: None }),
             Ask::PutBack => match self.changed_notice() {
@@ -527,37 +610,220 @@ impl Session {
                 }),
                 None => refused(tr("The OCTO has the settings of its profile.")),
             },
+            Ask::Undo { id } if self.can_undo(id) => Ok((self.web.undo.back.clone(), None)),
+            // i18n: the answer to the button Undo on the web page after another change was made
+            Ask::Undo { .. } => refused(tr("This change can no longer be undone.")),
+            Ask::Trim { .. } => refused(tr("No OCTO is connected.")),
+            Ask::Source { .. } | Ask::Controller { .. } => {
+                refused(tr("The web page does not change this setting."))
+            }
         }
     }
 
-    pub fn asked(&mut self, ask: PageAsk, port: Option<&mut dyn Port>, now: Instant) -> Asked {
-        let (request, point) = match self.request_for(ask.action) {
+    pub(super) fn trim(&self) -> f64 {
+        let (serial, trim) = &self.web.trim;
+        match &self.device {
+            Some(device) if device.info.serial == *serial => *trim,
+            _ => 0.0,
+        }
+    }
+
+    fn preset_giving(&self, fan: Fan, power: i32) -> i32 {
+        let power = power.clamp(0, 10_000);
+        let held = self.reading.0.as_ref().map(|now| now.fans[fan.index()]);
+        let held = held.filter(|held| held.output_scale != 0 && power > 0);
+        let (Some(held), Some(device)) = (held, &self.device) else {
+            return power;
+        };
+        let trimmed = |settings: &Settings| {
+            let trims = fans::trimmed(settings, &device.names, &self.pump_mark_list());
+            if trims.contains(&fan) {
+                (self.trim() * 100.0) as i32
+            } else {
+                0
+            }
+        };
+        let mut next = device.settings.clone();
+        let _ = next.set(Setting::PowerPreset(fan), power);
+        let _ = next.set(Setting::Mode(fan), 0);
+        let more = trimmed(&next) - trimmed(&device.settings);
+        let offsets = i32::from(held.input_offset) + i32::from(held.output_offset) + more;
+        (power * 1000 / i32::from(held.output_scale) - offsets).clamp(100, 10_000)
+    }
+
+    pub(super) fn end_trim(&mut self) {
+        self.web.trim = Default::default();
+    }
+
+    fn set_trim(&mut self, offset: f64) -> Asked {
+        let Some(device) = &self.device else {
+            return Asked::refused(tr("No OCTO is connected."));
+        };
+        let serial = device.info.serial.clone();
+        if let Some(outcome) = self.overrides_refused() {
+            return Asked {
+                outcome,
+                ..Asked::default()
+            };
+        }
+        if Override::typed_offset(offset).is_none() {
+            return Asked::refused(tr("An output offset is up to 100 % either way."));
+        }
+        let before = self.trim();
+        self.web.trim = (serial, offset);
+        self.events.note(&if offset == 0.0 {
+            // i18n: a line of the event log
+            tr("The web page no longer changes the output of all fans.")
+        } else {
+            // i18n: a line of the event log; {0} is a number of percent with its sign, such as +10
+            trf(
+                "The web page changes the output of all fans by {0} %.",
+                &[&format!("{offset:+}")],
+            )
+        });
+        self.web.undo = Undo {
+            id: self.web.undo.id + 1,
+            trim: Some(before),
+            place: self.place(),
+            ..Undo::default()
+        };
+        Asked {
+            outcome: Outcome::done(vec![self.overrides_event()]),
+            undo: Some(self.web.undo.id),
+            ..Asked::default()
+        }
+    }
+
+    fn place(&self) -> Option<(u64, i32)> {
+        let settings = &self.device.as_ref()?.settings;
+        Some((self.octo_connection, settings.get(Setting::ActiveProfile)))
+    }
+
+    fn held_by(&self, requests: &[Request]) -> Vec<Request> {
+        requests
+            .iter()
+            .filter_map(|request| self.way_back(request))
+            .collect()
+    }
+
+    fn can_undo(&self, id: u64) -> bool {
+        let undo = &self.web.undo;
+        id == undo.id
+            && !undo.back.is_empty()
+            && undo.place == self.place()
+            && undo.held == self.held_by(&undo.back)
+    }
+
+    fn way_back(&self, request: &Request) -> Option<Request> {
+        let device = self.device.as_ref();
+        Some(match request {
+            Request::SetSettings { changes } => {
+                let settings = &device?.settings;
+                let before = |change: &SettingChange| {
+                    let setting: Setting = change.name.parse().ok()?;
+                    Some((setting, settings.get(setting)))
+                };
+                changes_of(&changes.iter().map(before).collect::<Option<Vec<_>>>()?)
+            }
+            Request::SetName { slot, name } => {
+                let named: NameSlot = slot.parse().ok()?;
+                let before = device?.names.get(named);
+                let marks_a_pump = is_pump(None, &before) != is_pump(None, name);
+                if matches!(named, NameSlot::Fan(_)) && marks_a_pump {
+                    return None;
+                }
+                Request::SetName {
+                    name: before,
+                    slot: slot.clone(),
+                }
+            }
+            Request::SetOverride { fan, .. } => Request::SetOverride {
+                fan: *fan,
+                settings: {
+                    let index = usize::from(*fan).checked_sub(1)?;
+                    let overrides = &self.config.play.overrides;
+                    overrides.get(index).cloned().unwrap_or_default()
+                },
+            },
+            Request::SetInput { id, .. } | Request::PressControl { input: id, .. } => {
+                let inputs = &self.config.play.inputs;
+                let index = inputs.iter().position(|input| input.id == *id)?;
+                Request::SetInput {
+                    id: id.clone(),
+                    value: self.input_values[index],
+                }
+            }
+            Request::SetGlobalProfiles { .. } => Request::SetGlobalProfiles {
+                profiles: self.config.play.profiles.clone(),
+            },
+            _ => return None,
+        })
+    }
+
+    pub fn asked(&mut self, ask: PageAsk, mut port: Option<&mut dyn Port>, now: Instant) -> Asked {
+        let undoing = matches!(ask.action, Ask::Undo { .. });
+        match ask.action {
+            Ask::Trim { offset } => return self.set_trim(offset),
+            Ask::Undo { id } if id == self.web.undo.id && self.web.undo.place == self.place() => {
+                if let Some(before) = self.web.undo.trim {
+                    let undone = self.set_trim(before);
+                    self.web.undo = Undo {
+                        id: self.web.undo.id,
+                        ..Undo::default()
+                    };
+                    return Asked {
+                        undo: None,
+                        ..undone
+                    };
+                }
+            }
+            _ => {}
+        }
+        let (requests, point) = match self.requests_for(ask.action) {
             Ok(found) => found,
             Err(asked) => return *asked,
         };
-        let request = match request {
-            Request::SetSettings { changes } => {
-                match self.web_edit(changes, ask.pump_edit, ask.alarm_edit) {
-                    Ok(edit) => edit,
-                    Err(asked) => return *asked,
-                }
-            }
-            other => other,
-        };
-        let mut outcome = self.handle(request, port, now);
+        let back = self.held_by(&requests);
+        let whole = back.len() == requests.len();
         let mut asked = Asked {
             point,
+            outcome: Outcome::done(Vec::new()),
             ..Asked::default()
         };
-        outcome.reply.retain(|event| match event {
-            Event::ProfileAlarms { profile, risks } => {
-                asked.question.clone_from(risks);
-                asked.switches = Some(*profile);
-                false
+        for request in requests {
+            let request = match request {
+                Request::SetSettings { changes } => {
+                    match self.web_edit(changes, ask.pump_edit.clone(), ask.alarm_edit.clone()) {
+                        Ok(edit) => edit,
+                        Err(asked) => return *asked,
+                    }
+                }
+                other => other,
+            };
+            let mut outcome = self.handle(request, super::lend(&mut port), now);
+            outcome.reply.retain(|event| match event {
+                Event::ProfileAlarms { profile, risks } => {
+                    asked.question.clone_from(risks);
+                    asked.switches = Some(*profile);
+                    false
+                }
+                _ => true,
+            });
+            asked.outcome.broadcast.append(&mut outcome.broadcast);
+            asked.outcome.reply = outcome.reply;
+            if !asked.outcome.reply.contains(&Event::Done) {
+                return asked;
             }
-            _ => true,
-        });
-        asked.outcome = outcome;
+        }
+        let back = if whole && !undoing { back } else { Vec::new() };
+        self.web.undo = Undo {
+            id: self.web.undo.id + 1,
+            trim: None,
+            held: self.held_by(&back),
+            place: self.place(),
+            back,
+        };
+        asked.undo = (!self.web.undo.back.is_empty()).then_some(self.web.undo.id);
         asked
     }
 }

@@ -12,12 +12,24 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 BINARIES = ("target/live/debug/coldplate", "target/debug/coldplate", "target/release/coldplate")
 LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+WITHOUT_OCTO = ("--demo-octo-replacement",)
+SETS = {
+    "octo": ((), ()),
+    "all": ((), None),
+    "quadros": ((*WITHOUT_OCTO, "--demo-quadros", "2"), ("QUADRO",)),
+    "aquaero": (WITHOUT_OCTO, ("aquaero",)),
+    "pumps": (WITHOUT_OCTO, ("D5 NEXT", "aquastream XT")),
+    "readings": (WITHOUT_OCTO, ("LEAKSHIELD",)),
+    "none": (WITHOUT_OCTO, ()),
+}
 
 
 def free_port():
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
+    while True:
+        port = 20000 + secrets.randbelow(10000)
+        with socket.socket() as probe:
+            if probe.connect_ex(("127.0.0.1", port)):
+                return port
 
 
 def binary(given=None):
@@ -49,6 +61,35 @@ def automation():
                 profile("Gaming", 0xD9962B, "fan", 3), profile("Full Power", 0xC8553D, "bars", 4)]}}
 
 
+FURNISHED = [
+    {"do": "switch-global", "profile": 2},
+    *({"do": "name", "slot": f"fan{number}", "name": name} for number, name in enumerate(
+        ("Radiator Top", "Radiator Front", "Radiator Rear", "Case Front", "Case Rear", "VRM", "Pump", "Spare"), 1)),
+    *({"do": "name", "slot": f"sensor{number}", "name": name} for number, name in enumerate(
+        ("Water Temperature", "Water Return", "Air Intake", "Case Air"), 1)),
+    *({"do": "fan", "fan": fan, "key": key, "value": value} for fan, key, value in (
+        (1, "mode", 2), (1, "source", 0), (2, "mode", 2), (2, "source", 0), (3, "mode", 3), (4, "mode", 0), (4, "power", 3500),
+        (5, "mode", 0), (5, "power", 3800), (6, "mode", 1), (6, "source", 0), (6, "target-temperature", 3500), (7, "mode", 0),
+        (7, "power", 6400), (8, "mode", 0), (8, "power", 0))),
+]
+
+
+def furnish(chrome, live):
+    page = chrome.page("phone")
+    page.open(f"http://127.0.0.1:{live.port}/#{live.password}")
+    page.until("typeof S === 'object' && S.online && S.topics.fans")
+    code = """(async (wishes) => { const refused = []; for (const wish of wishes) {
+        let answer = await (await call("POST", "/ask", JSON.stringify(wish))).json();
+        if (answer.pump_edit) answer = await (await call("POST", "/ask", JSON.stringify({...wish, pump_edit: answer.pump_edit}))).json();
+        if (!answer.ok) refused.push(JSON.stringify([wish, answer]));
+        if (wish.do === "switch-global") await new Promise((done) => setTimeout(done, 2500));
+    } return refused; })"""
+    refused = page.js(f"{code}({json.dumps(FURNISHED)})", wait=True)
+    page.close()
+    if refused:
+        raise SystemExit("the demo refused:\n" + "\n".join(refused))
+
+
 class Demo:
     def __init__(self, program=None, language="en", extra=()):
         self.program = binary(program)
@@ -71,7 +112,7 @@ class Demo:
             ["bwrap", "--unshare-all", "--share-net", "--die-with-parent", "--new-session", "--clearenv",
              "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--dir", "/tmp/.X11-unix", "--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc",
              "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/lib", "/lib", "--symlink", "usr/bin", "/bin",
-             "--ro-bind", str(seed), "/seed", "--ro-bind", str(self.program.parent), "/product",
+             "--ro-bind", str(seed), "/seed", "--ro-bind", str(self.program), "/product/coldplate",
              "--ro-bind", str(ROOT), str(ROOT), "--bind", str(home), inside,
              "--setenv", "HOME", inside, "--setenv", "PATH", "/usr/bin", "--setenv", "LANG", "C.UTF-8",
              "--setenv", "XDG_RUNTIME_DIR", inside + "/run", "--setenv", "SLINT_BACKEND", "winit-software",

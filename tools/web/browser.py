@@ -13,7 +13,9 @@ PROGRAMS = ("chromium", "chromium-browser", "google-chrome", "google-chrome-stab
 FLATPAKS = ("/var/lib/flatpak", str(Path.home() / ".local/share/flatpak"))
 SIZES = {
     "phone": (390, 844, 3, True),
+    "bars": (390, 664, 3, True),
     "small": (360, 640, 3, True),
+    "side": (844, 390, 3, True),
     "tablet": (820, 1180, 2, True),
     "laptop": (1440, 900, 1, False),
     "desk": (1920, 1080, 1, False),
@@ -174,9 +176,10 @@ class Page:
         self.call("Emulation.setCPUThrottlingRate", {"rate": cpu})
 
     def box(self, selector):
-        found = self.js(f"""(() => {{ const e = document.querySelector({json.dumps(selector)});
-            if (!e) return null; e.scrollIntoView({{block: "center", behavior: "instant"}});
-            const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; }})()""")
+        found = self.js(f"""(async () => {{ const e = document.querySelector({json.dumps(selector)});
+            if (!e) return null; const was = e.getBoundingClientRect().y; e.scrollIntoView({{block: "center", behavior: "instant"}});
+            if (e.getBoundingClientRect().y !== was) await new Promise((done) => setTimeout(done, 250));
+            const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; }})()""", wait=True)
         if not found:
             raise RuntimeError(f"nothing matches {selector}")
         return found
@@ -209,6 +212,7 @@ class Page:
         if hold:
             hold()
         send("touchEnd", *end)
+        time.sleep(0.35 if self.touch else 0)
 
     def key(self, key, code=None, text=""):
         for kind in ("keyDown", "keyUp"):

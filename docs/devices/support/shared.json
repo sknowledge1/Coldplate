@@ -61,6 +61,10 @@
       "result": "Home Assistant 2026.12.2 paired with `coldplate --demo`. It read values, chose a profile, set an input and sent room temperature. The room reading and the difference expired together"
     },
     {
+      "part": "Web page",
+      "result": "Chrome at phone and laptop sizes changed a simulated OCTO, two QUADROs, an aquaero, a D5 NEXT and an aquastream XT by touch and mouse. The demo confirmed each change, the question before it and **Undo**. The page said when the chosen device disappeared, then showed another. Its button came back on return. No hardware test."
+    },
+    {
       "part": "Local discovery",
       "result": "In an isolated network the demo answered mDNS beside a second listener. It stopped announcing when a public address appeared"
     }

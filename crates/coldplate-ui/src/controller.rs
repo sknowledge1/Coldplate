@@ -239,6 +239,7 @@ pub struct Controller {
     zoom_once: Option<u32>,
     overrides: Vec<FanOverride>,
     confirmed_overrides: Vec<FanOverride>,
+    trim: f64,
     linking_override: bool,
     override_links: [bool; 3],
     override_pick: Option<usize>,
@@ -434,6 +435,7 @@ impl Controller {
             zoom_once: None,
             overrides: Vec::new(),
             confirmed_overrides: Vec::new(),
+            trim: 0.0,
             linking_override: false,
             override_links: [false, true, false],
             override_pick: None,
@@ -1246,6 +1248,7 @@ impl Controller {
         self.octo_connection = None;
         self.got_device_event = false;
         self.confirmed_overrides.clear();
+        self.trim = 0.0;
         self.can_set_inputs = false;
         self.can_import = false;
         self.can_share_screen = false;
@@ -1376,6 +1379,12 @@ impl Controller {
                     self.refresh_elements();
                 }
                 self.refresh_octo_memory();
+            }
+            Event::ReadAgain { serial } => {
+                self.d5_changed(&serial);
+                self.xt_changed(&serial);
+                self.aquaero_changed(&serial);
+                self.quadro_changed(&serial);
             }
             Event::AquaeroSettings {
                 serial,
@@ -1714,7 +1723,7 @@ impl Controller {
             Event::Rules { met } => self.rules_arrived(met),
             Event::ShowPage { page, desktop } => self.show_page_asked(&page, desktop),
             Event::Hotkeys { hotkeys, bound } => self.hotkeys_arrived(hotkeys, bound),
-            Event::Overrides { overrides } => self.overrides_arrived(overrides),
+            Event::Overrides { overrides, trim } => self.overrides_arrived(overrides, trim),
             Event::Service {
                 settings,
                 shutdowns,

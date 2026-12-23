@@ -383,6 +383,28 @@ impl Controller {
         self.refresh_other_readings();
     }
 
+    pub(super) fn quadro_changed(&mut self, serial: &str) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let app = window.global::<App>();
+        let shown = &self.quadro;
+        if shown
+            .target
+            .as_ref()
+            .is_some_and(|unit| unit.serial == serial)
+            && !shown
+                .pending
+                .values()
+                .any(|(unit, _)| unit.serial == serial)
+            && shown.comparison.is_none()
+            && !app.get_reading_setup()
+            && app.get_setup_review().is_empty()
+        {
+            self.read_quadro();
+        }
+    }
+
     pub(super) fn quadro_failed(&mut self, query: u32, message: String) {
         if let Some((target, _)) = self.quadro.pending.remove(&query) {
             self.problem(&trf(

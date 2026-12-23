@@ -305,7 +305,9 @@ impl Session {
         let mut events = vec![self.service_event()];
         if web_changed {
             if !self.config.service.web.on {
-                self.web_shown = (Vec::new(), None);
+                self.web.shown = (Vec::new(), None);
+                self.end_trim();
+                events.push(self.overrides_event());
             }
             events.push(self.web_event());
         }

@@ -85,6 +85,14 @@ impl Controller {
         self.read_xt_for(None);
     }
 
+    pub(super) fn xt_changed(&mut self, serial: &str) {
+        let xt = &self.xt;
+        let edited = xt.draft.is_some() || xt.review.is_some() || xt.saving;
+        if xt.serial.as_deref() == Some(serial) && xt.read.is_some() && !edited {
+            self.read_xt();
+        }
+    }
+
     fn read_xt_for(&mut self, file: Option<backup::FanPower>) {
         let (Some(window), Some(serial)) = (self.window.upgrade(), self.xt.serial.clone()) else {
             return;
