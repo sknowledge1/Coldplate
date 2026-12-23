@@ -208,6 +208,7 @@ export component PumpOutput inherits VerticalLayout {
         setup: root.output;
         source-warning: root.missing;
         has-flow: root.pump && App.can-edit-d5-pages;
+        measured-flow: App.d5-readings.flow;
         pending: (root.pump ? root.setup.pump-changes : root.setup.fan-changes).length > 0;
         make-curve(from, to, low, high, shape) => { App.make-d5-curve(root.pump, from, to, low, high, shape); }
         edited(field, value) => {
@@ -218,6 +219,7 @@ export component PumpOutput inherits VerticalLayout {
         setup: root.output;
         source-warning: root.missing;
         has-flow: root.pump;
+        measured-flow: App.d5-readings.flow;
     }
     if root.setup.firmware > 0 && !root.setup.review: OutputSetup {
         pump: root.pump;

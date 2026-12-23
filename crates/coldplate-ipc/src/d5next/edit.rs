@@ -16,12 +16,43 @@ pub struct Calibration {
 pub struct AlarmLimit {
     pub read: u32,
     pub limit: i16,
+    #[serde(default)]
+    pub source: LimitSource,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LimitSource {
+    #[default]
+    New,
+    Previous,
+    Original,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PageEdit {
     pub read: u32,
     pub changes: Vec<SettingChange>,
+}
+
+impl PageEdit {
+    pub fn only_alarm_limit(&self, known: &Snapshot) -> Option<AlarmLimit> {
+        let [change] = self.changes.as_slice() else {
+            return None;
+        };
+        let limit = i16::try_from(change.value).ok()?;
+        (change.name == AlarmField::CoolantLimit.name()).then(|| AlarmLimit {
+            read: self.read,
+            limit,
+            source: if known.previous_alarm_limit == Some(limit) {
+                LimitSource::Previous
+            } else if known.original_alarm_limit == Some(limit) {
+                LimitSource::Original
+            } else {
+                LimitSource::New
+            },
+        })
+    }
 }
 
 impl From<AlarmLimit> for PageEdit {

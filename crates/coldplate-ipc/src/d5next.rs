@@ -163,6 +163,24 @@ impl Snapshot {
         self.alarms = live.alarm_word;
     }
 
+    pub fn use_alarm_limits_only(&mut self) {
+        let Some(current) = self.current() else {
+            return;
+        };
+        let undo = |limit: Option<i16>| {
+            limit
+                .filter(|limit| *limit != current.alarm_coolant_limit_centidegrees())
+                .map(|limit| SettingChange {
+                    name: AlarmField::CoolantLimit.name().to_owned(),
+                    value: limit.into(),
+                })
+                .into_iter()
+                .collect()
+        };
+        self.previous_alarms = undo(self.previous_alarm_limit);
+        self.original_alarms = undo(self.original_alarm_limit);
+    }
+
     pub fn retain_verified_controls(&mut self) {
         if self.control_sources_checked {
             return;
@@ -776,6 +794,7 @@ mod tests {
                 AlarmLimit {
                     read: 3,
                     limit: 4000,
+                    source: LimitSource::New,
                 }
                 .into()
             )
@@ -860,6 +879,39 @@ mod tests {
         assert!(raised.alarms(&[alarm("flow-limit", 500)]).is_err());
         raised.alarms = Some(0x110);
         assert!(raised.alarms(&[alarm("buzzer", 0)]).is_err());
+    }
+
+    #[test]
+    fn a_service_that_knows_only_the_coolant_limit_gets_and_restores_it() {
+        let mut state = alarm_state(0, 4500);
+        state.previous_alarm_limit = Some(6000);
+        state.original_alarm_limit = Some(4500);
+        state.use_alarm_limits_only();
+        assert_eq!(state.previous_alarms, [alarm("coolant-limit", 6000)]);
+        assert!(state.original_alarms.is_empty());
+        assert!(state.alarms(&state.previous_alarms).is_ok());
+        let page = |changes| PageEdit { read: 3, changes };
+        for (limit, source) in [
+            (6000, LimitSource::Previous),
+            (4500, LimitSource::Original),
+            (4000, LimitSource::New),
+        ] {
+            let edit = page(vec![alarm("coolant-limit", limit.into())]);
+            let old = AlarmLimit {
+                read: 3,
+                limit,
+                source,
+            };
+            assert_eq!(edit.only_alarm_limit(&state), Some(old));
+            assert_eq!(PageEdit::from(old), edit);
+        }
+        for changes in [
+            vec![],
+            vec![alarm("buzzer", 1)],
+            vec![alarm("coolant-limit", 4000), alarm("buzzer", 1)],
+        ] {
+            assert_eq!(page(changes).only_alarm_limit(&state), None);
+        }
     }
 
     #[test]

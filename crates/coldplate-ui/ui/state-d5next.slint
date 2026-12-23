@@ -32,7 +32,13 @@ export struct D5Alarms {
 }
 
 export struct D5Display {
-    fields: [PropRow],
+    brightness: [PropRow],
+    page-time: PropRow,
+    cycle: PropRow,
+    switches: [PropRow],
+    invert: string,
+    inverts-itself: bool,
+    units: [PropRow],
     pages: [PropRow],
     charts: [MeterChart],
 }

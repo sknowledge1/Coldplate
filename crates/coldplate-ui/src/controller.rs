@@ -1223,6 +1223,7 @@ impl Controller {
             window.global::<App>().set_can_read_d5(false);
             window.global::<App>().set_can_calibrate_d5(false);
             window.global::<App>().set_can_edit_d5_pages(false);
+            window.global::<App>().set_can_limit_d5(false);
             window.global::<App>().set_can_edit_d5_fan(false);
             window.global::<App>().set_can_edit_d5_pump(false);
             window.global::<App>().set_can_light_d5(false);
@@ -1607,6 +1608,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_edit_d5_pages(protocol >= coldplate_ipc::D5_NEXT_PAGES_SINCE);
+                    window
+                        .global::<App>()
+                        .set_can_limit_d5(protocol >= coldplate_ipc::D5_NEXT_ALARM_LIMIT_SINCE);
                     window
                         .global::<App>()
                         .set_can_edit_d5_fan(protocol >= coldplate_ipc::D5_NEXT_FAN_SINCE);

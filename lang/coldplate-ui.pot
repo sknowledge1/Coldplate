@@ -4485,6 +4485,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 #: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
+#: crates/coldplate-ui/ui/d5next-display.slint
 msgid "Display"
 msgstr ""
 
@@ -7976,6 +7977,10 @@ msgstr ""
 #: crates/coldplate-ui/src/logchart.rs
 msgctxt "month, shortened"
 msgid "May"
+msgstr ""
+
+#: crates/coldplate-ui/ui/controller-output.slint
+msgid "Measured flow"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/d5next/display.rs
@@ -16267,7 +16272,6 @@ msgstr ""
 msgid "Time per page"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/d5next/display.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 msgid "Time per page (s)"
 msgstr ""
@@ -16967,6 +16971,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Update the Coldplate service to change aquaero curve points."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Update the Coldplate service to change more than the coolant limit."
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
@@ -18667,6 +18675,11 @@ msgstr ""
 #. the state of the Coldplate service
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "running"
+msgstr ""
+
+#. seconds, after a number
+#: crates/coldplate-ui/ui/d5next-display.slint
+msgid "s"
 msgstr ""
 
 #. why the screen cannot be captured

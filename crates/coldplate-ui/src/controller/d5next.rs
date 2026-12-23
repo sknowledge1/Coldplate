@@ -439,7 +439,7 @@ impl Controller {
                 read,
                 lighting: Lighting::from(draft),
             }),
-            (view, None) if app.get_can_edit_d5_pages() => match Group::of(view) {
+            (view, None) => match Group::of(view).filter(|group| group.editable(&app)) {
                 Some(group) => group.edit(read, &before, draft),
                 None => return,
             },
@@ -449,13 +449,26 @@ impl Controller {
             return;
         }
         let query = self.d5.query.wrapping_add(1);
+        let request = match &edit {
+            Edit::Alarms(page) if !app.get_can_edit_d5_pages() => {
+                let Some(edit) = page.only_alarm_limit(snapshot) else {
+                    return;
+                };
+                Request::SetD5NextAlarmLimit {
+                    serial,
+                    query,
+                    edit,
+                }
+            }
+            _ => edit.request(serial, query),
+        };
         self.d5.query = query;
         app.set_d5_setup(D5Setup {
             reading: true,
             saving: true,
             ..setup
         });
-        self.send(edit.request(serial, query), Awaiting::D5Settings(query));
+        self.send(request, Awaiting::D5Settings(query));
     }
 
     pub(super) fn d5_failure(&mut self, query: u32, message: String) {
@@ -492,6 +505,9 @@ impl Controller {
             Ok(value) => value,
         };
         snapshot.retain_verified_controls();
+        if !app.get_can_edit_d5_pages() {
+            snapshot.use_alarm_limits_only();
+        }
         let Some(settings) = snapshot.current() else {
             return self.d5_failure(
                 query,
@@ -526,7 +542,7 @@ impl Controller {
         let group = self.d5.view.and_then(Group::of);
         self.d5.draft = (fan_page
             || pump_page
-            || (group.is_some() && app.get_can_edit_d5_pages())
+            || group.is_some_and(|group| group.editable(&app))
             || (self.d5.view == Some(DeviceView::Rgbpx) && app.get_can_light_d5()))
         .then(|| settings.clone());
         let lighting = if light_page {

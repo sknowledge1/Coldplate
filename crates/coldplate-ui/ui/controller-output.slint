@@ -31,6 +31,7 @@ export component OutputMode inherits Panel {
     in property <int> session;
     in property <string> source-warning;
     in property <bool> has-flow;
+    in property <string> measured-flow;
     in property <bool> pending;
     callback edited(string, int);
     callback make-curve(from: int, to: int, low: int, high: int, shape: int);
@@ -60,19 +61,23 @@ export component OutputMode inherits Panel {
     }
     if root.fan.mode == 1 || root.fan.mode == 2: ControllerSource { name: root.fan.source-name; }
     if root.source-warning != "": Notice { warning: true; text: root.source-warning; }
-    if root.has-flow && root.fan.mode == 3: AlarmLimit {
+    if root.has-flow && root.fan.mode == 3: HorizontalLayout {
         alignment: start;
-        label: @tr("Target flow");
-        unit: Units.flow-unit;
-        field-width: 82px;
-        show-range: true;
-        scope: root.session;
-        value: Units.flow-shown(root.fan.flow-target);
-        scale: Units.flow-scale;
-        decimals: Units.flow-decimals;
-        minimum: Units.flow-shown(500);
-        maximum: Units.flow-shown(3000);
-        edited(value) => { root.edited("flow", Units.flow-tenths(value)); }
+        spacing: 40px;
+        AlarmLimit {
+            label: @tr("Target flow");
+            unit: Units.flow-unit;
+            field-width: 82px;
+            show-range: true;
+            scope: root.session;
+            value: Units.flow-shown(root.fan.flow-target);
+            scale: Units.flow-scale;
+            decimals: Units.flow-decimals;
+            minimum: Units.flow-shown(500);
+            maximum: Units.flow-shown(3000);
+            edited(value) => { root.edited("flow", Units.flow-tenths(value)); }
+        }
+        if root.measured-flow != "": Note { text: "\{@tr("Measured flow")}: \{root.measured-flow}"; }
     }
     if root.fan.mode == 1: FanValue {
         session: root.session;
@@ -121,6 +126,7 @@ export component SavedOutput inherits Panel {
     in property <FanSetup> setup;
     in property <string> source-warning;
     in property <bool> has-flow;
+    in property <string> measured-flow;
     property <FanConfig> fan: root.setup.fan;
     property <length> names: 180px;
 
@@ -145,6 +151,11 @@ export component SavedOutput inherits Panel {
         label-width: root.names;
         label: @tr("Target flow");
         value: "\{(Units.flow-shown(root.fan.flow-target) / Units.flow-scale).to-fixed(Units.flow-decimals)} \{Units.flow-unit}";
+    }
+    if root.has-flow && root.fan.mode == 3 && root.measured-flow != "": ValueBar {
+        label-width: root.names;
+        label: @tr("Measured flow");
+        value: root.measured-flow;
     }
     if root.fan.mode == 1: ValueBar {
         label-width: root.names;

@@ -6,6 +6,7 @@ use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::d5next::{Channel, FanField, Mode, Settings};
 use slint::{ComponentHandle, Model};
 
+use super::page::Group;
 use super::{Controller, update_for_pages};
 use crate::{App, BackupSetup, DeviceView};
 
@@ -26,12 +27,22 @@ fn page(view: DeviceView) -> Option<Page> {
     }
 }
 
-fn needs_flow(snapshot: &Snapshot, after: &Settings) -> bool {
-    let flow = |settings: &Settings| FanField::Flow.get_on(Channel::Pump, settings);
-    let runs = |settings: &Settings| settings.control(Channel::Pump).mode == Mode::Flow;
-    snapshot
-        .current()
-        .is_none_or(|before| runs(&before) || runs(after) || flow(&before) != flow(after))
+fn needs_update(app: &App, snapshot: &Snapshot, area: Page, after: &Settings) -> bool {
+    let Some(before) = snapshot.current() else {
+        return true;
+    };
+    let group = match area {
+        Page::Alarms => Group::Alarms,
+        Page::Display => Group::Display,
+        Page::Pump => {
+            let flow = |settings: &Settings| FanField::Flow.get_on(Channel::Pump, settings);
+            let runs = |settings: &Settings| settings.control(Channel::Pump).mode == Mode::Flow;
+            return !app.get_can_edit_d5_pages()
+                && (runs(&before) || runs(after) || flow(&before) != flow(after));
+        }
+        _ => return false,
+    };
+    !group.editable(app) || group.needs_update(app, &before, after)
 }
 
 fn kept_note(retained: Retained) -> String {
@@ -185,17 +196,12 @@ impl Controller {
                     Some(Page::Pump) if !app.get_can_edit_d5_pump() => Err(tr(
                         "Update the Coldplate service to restore the pump settings.",
                     )),
-                    Some(Page::Alarms | Page::Display) if !app.get_can_edit_d5_pages() => {
-                        Err(update_for_pages())
-                    }
                     Some(area) => {
                         file.data
                             .preview(snapshot, area)
                             .and_then(|preview| match preview {
                                 Some(change)
-                                    if area == Page::Pump
-                                        && !app.get_can_edit_d5_pages()
-                                        && needs_flow(snapshot, &change.settings) =>
+                                    if needs_update(&app, snapshot, area, &change.settings) =>
                                 {
                                     Err(update_for_pages())
                                 }
@@ -224,19 +230,13 @@ impl Controller {
             return;
         };
         let app = window.global::<App>();
-        if file.data.device != target
-            || (area == Page::Pump && !app.get_can_edit_d5_pump())
-            || (matches!(area, Page::Alarms | Page::Display) && !app.get_can_edit_d5_pages())
-        {
+        if file.data.device != target || (area == Page::Pump && !app.get_can_edit_d5_pump()) {
             return;
         }
         let Ok(Some(change)) = file.data.preview(snapshot, area) else {
             return;
         };
-        if area == Page::Pump
-            && !app.get_can_edit_d5_pages()
-            && needs_flow(snapshot, &change.settings)
-        {
+        if needs_update(&app, snapshot, area, &change.settings) {
             return;
         }
         self.d5.view = Some(view);

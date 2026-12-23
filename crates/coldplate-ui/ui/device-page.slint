@@ -143,8 +143,12 @@ export component OtherDevicePage inherits Rectangle {
     init => {
         App.other-device-shown();
     }
+    property <bool> d5-review: root.pump-settings && App.d5-setup.review;
+    changed d5-review => {
+        if root.d5-review { scroller.show-from(0px); }
+    }
 
-    PageScroll {
+    scroller := PageScroll {
         y: 0px;
         height: parent.height - (root.unsaved ? root.bar : 0px);
         if App.other-view != DeviceView.details && !root.pump-settings && !root.xt-views && !root.usb-readings && !root.showing && ((App.other-view != DeviceView.display && App.other-view != DeviceView.standby && App.other-view != DeviceView.aquabus && App.other-view != DeviceView.usb-current && App.other-view != DeviceView.alarms && !((root.device.highflow || root.device.farbwerk) && App.other-view == DeviceView.rgbpx) && !(root.device.highflow && App.other-view == DeviceView.names)) || !App.service-connected): Panel {

@@ -5,7 +5,7 @@ use coldplate_proto::d5next::{AlarmField, DisplayField, Settings};
 use slint::ComponentHandle;
 
 use super::super::Controller;
-use super::display;
+use super::{display, update_for_pages};
 use crate::{App, D5Alarms, D5PageChange, D5Setup, DeviceView};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -57,6 +57,18 @@ impl Group {
             DeviceView::Display => Some(Self::Display),
             _ => None,
         }
+    }
+
+    pub(super) fn editable(self, app: &App) -> bool {
+        app.get_can_edit_d5_pages() || (self == Self::Alarms && app.get_can_limit_d5())
+    }
+
+    pub(super) fn needs_update(self, app: &App, before: &Settings, after: &Settings) -> bool {
+        !app.get_can_edit_d5_pages()
+            && self
+                .changes(before, after)
+                .iter()
+                .any(|change| change.name != AlarmField::CoolantLimit.name())
     }
 
     fn changes(self, before: &Settings, after: &Settings) -> Vec<SettingChange> {
@@ -174,7 +186,7 @@ impl Controller {
         let app = window.global::<App>();
         let mut setup = app.get_d5_setup();
         if setup.reading
-            || !app.get_can_edit_d5_pages()
+            || !group.editable(&app)
             || self.d5.view != Some(app.get_other_view())
             || (setup.review && field != "back")
         {
@@ -194,6 +206,9 @@ impl Controller {
         let checked = update.and_then(|next| {
             *draft = next;
             if *draft != before {
+                if group.needs_update(&app, &before, draft) {
+                    return Err(update_for_pages());
+                }
                 group.apply(snapshot, &group.changes(&before, draft))?;
             }
             Ok(())

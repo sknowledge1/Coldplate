@@ -5,7 +5,7 @@ use coldplate_proto::d5next::{
 };
 use slint::ModelRc;
 
-use super::super::props::{choice_row, note_row, number_row, refusing, switch_row};
+use super::super::props::{note_row, number_row, picker_row, refusing, switch_row};
 use crate::{D5Display, MeterChart, PropRow};
 
 const CYCLE: &str = "cycle";
@@ -126,7 +126,7 @@ fn row(settings: &Settings, field: DisplayField) -> PropRow {
     };
     let words: Vec<_> = codes.iter().map(|code| value(field, *code)).collect();
     let words: Vec<_> = words.iter().map(String::as_str).collect();
-    choice_row(&field.name(), &name, &words, index)
+    picker_row(&field.name(), &name, &words, index)
 }
 
 pub(super) fn change(draft: &Settings, key: &str, entered: &str) -> Result<Settings, String> {
@@ -155,47 +155,29 @@ pub(super) fn change(draft: &Settings, key: &str, entered: &str) -> Result<Setti
 }
 
 pub(super) fn rows(settings: &Settings) -> D5Display {
-    let mut fields = vec![
-        row(settings, DisplayField::Brightness),
-        row(settings, DisplayField::IdleBrightness),
-    ];
     let seconds = DisplayField::PageTime.get(settings);
-    if DisplayField::PageTime.accepts(seconds) {
-        let cycles = seconds != PAGE_TIME_OFF;
-        fields.push(switch_row(CYCLE, &tr("Change pages automatically"), cycles));
-        if cycles {
-            fields.push(refusing(number_row(
-                &DisplayField::PageTime.name(),
-                &tr("Time per page (s)"),
-                f64::from(seconds),
-                1,
-                0,
-                (f64::from(*PAGE_TIMES.start()), f64::from(*PAGE_TIMES.end())),
-            )));
-        }
+    let page_time = if DisplayField::PageTime.accepts(seconds) {
+        refusing(number_row(
+            &DisplayField::PageTime.name(),
+            &label(DisplayField::PageTime),
+            f64::from(seconds.min(*PAGE_TIMES.end())),
+            1,
+            0,
+            (f64::from(*PAGE_TIMES.start()), f64::from(*PAGE_TIMES.end())),
+        ))
     } else {
-        fields.push(note_row(&trf(
+        note_row(&trf(
             "{0}: {1}",
             &[
                 &label(DisplayField::PageTime),
                 &value(DisplayField::PageTime, seconds),
             ],
-        )));
-    }
-    fields.push(row(settings, DisplayField::Rotate));
-    if DisplayField::AutoInvert.get(settings) == 0 {
-        fields.push(row(settings, DisplayField::Invert));
-    }
-    fields.extend(
-        [
-            DisplayField::AutoInvert,
-            DisplayField::Keys,
-            DisplayField::Touch,
-            DisplayField::TemperatureUnit,
-            DisplayField::FlowUnit,
-        ]
-        .map(|field| row(settings, field)),
-    );
+        ))
+    };
+    let rows = |fields: &[DisplayField]| {
+        let rows: Vec<_> = fields.iter().map(|field| row(settings, *field)).collect();
+        ModelRc::from(rows.as_slice())
+    };
     let charts: Vec<_> = (1..=DISPLAY_CHARTS)
         .map(|chart| MeterChart {
             page: row(settings, chart_page(chart)),
@@ -207,7 +189,23 @@ pub(super) fn rows(settings: &Settings) -> D5Display {
         .map(|page| row(settings, DisplayField::Page(page)))
         .collect();
     D5Display {
-        fields: ModelRc::from(fields.as_slice()),
+        brightness: rows(&[DisplayField::Brightness, DisplayField::IdleBrightness]),
+        page_time,
+        cycle: switch_row(
+            CYCLE,
+            &tr("Change pages automatically"),
+            seconds != PAGE_TIME_OFF,
+        ),
+        switches: rows(&[
+            DisplayField::Rotate,
+            DisplayField::Invert,
+            DisplayField::AutoInvert,
+            DisplayField::Keys,
+            DisplayField::Touch,
+        ]),
+        invert: DisplayField::Invert.name().into(),
+        inverts_itself: DisplayField::AutoInvert.get(settings) != 0,
+        units: rows(&[DisplayField::TemperatureUnit, DisplayField::FlowUnit]),
         pages: ModelRc::from(pages.as_slice()),
         charts: ModelRc::from(charts.as_slice()),
     }

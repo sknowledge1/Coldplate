@@ -1,5 +1,6 @@
 pub const D5_NEXT_PAGES_SINCE: u32 = 64;
 pub const D5_NEXT_PUMP_SINCE: u32 = 57;
+pub const D5_NEXT_ALARM_LIMIT_SINCE: u32 = 50;
 pub const D5_NEXT_LIGHTING_SINCE: u32 = 29;
 pub const D5_NEXT_FAN_SINCE: u32 = 28;
 pub const D5_NEXT_CALIBRATION_SINCE: u32 = 27;

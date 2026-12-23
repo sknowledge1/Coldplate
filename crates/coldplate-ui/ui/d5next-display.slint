@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
-import { App, D5Setup, MeterChart, PropRow } from "state.slint";
-import { KeyFocus, Notice, Panel, SelectableText } from "widgets.slint";
+import { App, D5Display, D5Readings, D5Setup, PropRow } from "state.slint";
+import { KeyFocus, Notice, NumberField, Panel, PlotPath, SelectableText, Toggle } from "widgets.slint";
 import { Note } from "device-readings.slint";
 import { Picker, PropList } from "props.slint";
 
@@ -10,15 +10,61 @@ component Label inherits SelectableText {
     vertical-alignment: center;
 }
 
+component MiniChart inherits Rectangle {
+    in property <brush> colour: Theme.text;
+    PlotPath {
+        x: 8px;
+        y: 8px;
+        width: parent.width - 16px;
+        height: parent.height - 16px;
+        commands: "M 0 0 L 0 100 L 100 100";
+        stroke: root.colour;
+        stroke-width: 1px;
+    }
+    PlotPath {
+        x: 8px;
+        y: 16px;
+        width: parent.width - 16px;
+        height: parent.height - 24px;
+        commands: "M 0 100 L 0 60 L 22 60 L 40 40 L 55 5 L 74 12 L 100 28 L 100 100 Z";
+        fill: root.colour;
+        stroke-width: 0px;
+    }
+}
+
+component MiniLine inherits Text {
+    in property <bool> summary;
+    height: root.summary ? 11px : 22px;
+    font-size: root.summary ? 9px : 14px;
+    horizontal-alignment: right;
+    vertical-alignment: center;
+    overflow: elide;
+    accessible-role: none;
+}
+
 component PageTile inherits Rectangle {
     in property <PropRow> page;
+    in property <int> number;
     in property <bool> enabled;
     callback switched(on: bool);
+    property <D5Readings> live: App.d5-readings;
+    property <brush> ink: root.page.on ? Theme.text : Theme.mode-dim;
+    property <[string]> lines: root.number == 1 ? ["D5 NEXT", root.live.firmware]
+        : root.number == 2 ? [root.live.pump.speed, root.live.flow]
+        : root.number == 3 ? [root.live.pump.output, root.live.pump.power]
+        : root.number == 4 ? [root.live.pump.speed, root.live.coolant]
+        : root.number == 5 ? [root.live.fan.output, root.live.fan.speed]
+        : root.number == 6 ? [root.live.fan.voltage, root.live.fan.power]
+        : root.number == 7 ? [root.live.fan.speed, root.live.coolant]
+        : root.number == 8 ? [root.live.pump.speed, root.live.fan.speed]
+        : root.number == 9 ? [root.live.pump.power, root.live.fan.power]
+        : root.number == 10 ? [root.live.pump.output, root.live.fan.output]
+        : root.number == 11 ? [root.live.coolant, root.live.flow]
+        : root.number == 16 ? [root.live.fan.output, root.live.fan.voltage, root.live.fan.current, root.live.fan.power, root.live.fan.speed]
+        : root.number == 17 ? [root.live.pump.output, root.live.pump.current, root.live.pump.speed, root.live.pump.power, root.live.flow]
+        : [];
     width: 150px;
-    height: 64px;
-    border-radius: 8px;
-    border-width: root.page.on ? 2px : 1px;
-    border-color: root.page.on ? Theme.outline : touch.has-hover ? Theme.text-dim : Theme.mode-border;
+    height: 102px;
     opacity: root.enabled ? 1 : 0.45;
     accessible-role: switch;
     accessible-label: root.page.label;
@@ -30,15 +76,37 @@ component PageTile inherits Rectangle {
             root.switched(!root.page.on);
         }
     }
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: 66px;
+        border-radius: 8px;
+        border-width: root.page.on ? 2px : 1px;
+        border-color: root.page.on ? Theme.outline : touch.has-hover ? Theme.text-dim : Theme.mode-border;
+        clip: true;
+        if root.lines.length == 0: MiniChart { colour: root.ink; }
+        if root.lines.length > 0: VerticalLayout {
+            alignment: center;
+            padding-left: 12px;
+            padding-right: 12px;
+            for line in root.lines: MiniLine {
+                summary: root.lines.length > 2;
+                text: line;
+                color: root.ink;
+            }
+        }
+    }
     Text {
-        x: 8px;
-        width: parent.width - 16px;
-        height: parent.height;
+        x: 0px;
+        y: 68px;
+        width: parent.width;
+        height: 34px;
         text: root.page.label;
         font-size: 12px;
-        color: root.page.on ? Theme.text : Theme.mode-dim;
+        color: root.ink;
         horizontal-alignment: center;
-        vertical-alignment: center;
+        vertical-alignment: top;
         wrap: word-wrap;
         overflow: elide;
         accessible-role: none;
@@ -72,16 +140,78 @@ component ChartChoice inherits VerticalLayout {
 
 export component PumpDisplay inherits VerticalLayout {
     property <D5Setup> setup: App.d5-setup;
+    property <D5Display> display: root.setup.display;
+    property <length> names: 200px;
     property <bool> ready: !root.setup.reading && !root.setup.review && App.can-edit-d5-pages;
     spacing: Theme.panel-gap;
     Panel {
         title: @tr("Display Settings");
         PropList {
             height: self.needed;
-            label-width: 290px;
+            label-width: root.names;
             scope: root.setup.session;
             enabled: root.ready;
-            settings: root.setup.display.fields;
+            settings: root.display.brightness;
+            set(key, raw) => { App.edit-d5-page(key, raw); }
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 4px;
+            if root.display.page-time.key == "": Label { text: root.display.page-time.label; }
+            if root.display.page-time.key != "": Label { width: root.names; text: root.display.page-time.label; }
+            if root.display.page-time.key != "": NumberField {
+                width: 100px;
+                height: 24px;
+                label: root.display.page-time.label;
+                // i18n: seconds, after a number
+                unit: @tr("s");
+                enabled: root.ready && root.display.cycle.on;
+                scope: root.setup.session;
+                value: root.display.page-time.number;
+                minimum: root.display.page-time.minimum;
+                maximum: root.display.page-time.maximum;
+                refuse-outside: true;
+                edited(value) => { App.edit-d5-page(root.display.page-time.key, "\{value}"); }
+            }
+            // i18n: seconds, after a number
+            if root.display.page-time.key != "": Label { text: @tr("s"); }
+            if root.display.page-time.key != "": Rectangle { width: 12px; }
+            if root.display.page-time.key != "": VerticalLayout {
+                alignment: center;
+                Toggle {
+                    text: root.display.cycle.label;
+                    enabled: root.ready;
+                    on: root.display.cycle.on;
+                    toggled(on) => { App.edit-d5-page(root.display.cycle.key, on ? "1" : "0"); }
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 4px;
+            VerticalLayout {
+                alignment: start;
+                Label { width: root.names; height: 20px; text: @tr("Display"); }
+            }
+            VerticalLayout {
+                spacing: 6px;
+                for choice in root.display.switches: HorizontalLayout {
+                    alignment: start;
+                    Toggle {
+                        text: choice.label;
+                        enabled: root.ready && !(choice.key == root.display.invert && root.display.inverts-itself);
+                        on: choice.on;
+                        toggled(on) => { App.edit-d5-page(choice.key, on ? "1" : "0"); }
+                    }
+                }
+            }
+        }
+        PropList {
+            height: self.needed;
+            label-width: root.names;
+            scope: root.setup.session;
+            enabled: root.ready;
+            settings: root.display.units;
             set(key, raw) => { App.edit-d5-page(key, raw); }
         }
         Note {
@@ -97,13 +227,17 @@ export component PumpDisplay inherits VerticalLayout {
         title: @tr("Charts");
         HorizontalLayout {
             spacing: 16px;
-            for chart in root.setup.display.charts: VerticalLayout {
+            for chart in root.display.charts: VerticalLayout {
                 horizontal-stretch: 1;
                 min-width: 120px;
                 preferred-width: 120px;
                 alignment: start;
                 spacing: 8px;
                 Label { text: chart.page.label; font-weight: 600; }
+                HorizontalLayout {
+                    alignment: start;
+                    MiniChart { width: 130px; height: 56px; border-width: 1px; border-color: Theme.mode-border; border-radius: 8px; }
+                }
                 ChartChoice { name: @tr("Data source"); field: chart.source; enabled: root.ready; }
                 ChartChoice { name: @tr("Interval"); field: chart.interval; enabled: root.ready; }
             }
@@ -113,13 +247,14 @@ export component PumpDisplay inherits VerticalLayout {
         title: @tr("Display Pages");
         tiles := Rectangle {
             property <int> per-row: Math.max(1, Math.floor((self.width + 10px) / 160px));
-            property <int> count: root.setup.display.pages.length;
+            property <int> count: root.display.pages.length;
             min-width: 150px;
-            height: Math.ceil(self.count / self.per-row) * 74px - 10px;
-            for page[place] in root.setup.display.pages: PageTile {
+            height: Math.ceil(self.count / self.per-row) * 112px - 10px;
+            for page[place] in root.display.pages: PageTile {
                 x: Math.mod(place, tiles.per-row) * 160px;
-                y: Math.floor(place / tiles.per-row) * 74px;
+                y: Math.floor(place / tiles.per-row) * 112px;
                 page: page;
+                number: place + 1;
                 enabled: root.ready;
                 switched(on) => { App.edit-d5-page(page.key, on ? "1" : "0"); }
             }
