@@ -255,6 +255,8 @@ impl Session {
                 ui.set_changes(lines(&package.changes));
                 if package.files.is_empty() {
                     ui.set_problem(nothing_new().into());
+                    let nothing = crate::send::Saved::unsaved(&package);
+                    self.sharing.replace(&nothing);
                 }
                 ui.set_blanks(options.unexplained || package.blanks);
                 self.package = Some(package);

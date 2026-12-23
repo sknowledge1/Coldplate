@@ -82,6 +82,13 @@ impl Sharing {
         ui.global::<SendState>().set_waiting(lines(&labels));
     }
 
+    pub fn replace(&mut self, new: &Saved) {
+        if let Some(old) = self.saved.take().filter(|_| !self.from_start) {
+            old.give_way_to(new);
+        }
+        self.from_start = false;
+    }
+
     fn offer(&mut self, ui: &Collector, saved: Saved, message: &str) {
         let state = ui.global::<SendState>();
         let kept = self.kept.as_deref().map(send::kept);
@@ -311,10 +318,7 @@ fn open(ui: &Collector, session: &mut Session) {
             sharing.kept = folder::keep(&session.copies).ok();
         }
     }
-    if let Some(old) = sharing.saved.take().filter(|_| !sharing.from_start) {
-        old.give_way_to(&saved);
-    }
-    sharing.from_start = false;
+    sharing.replace(&saved);
     sharing.offer(ui, saved, &message);
 }
 
@@ -411,6 +415,7 @@ pub(super) mod tests {
     use slint::platform::software_renderer::MinimalSoftwareWindow;
     use slint::platform::{Platform, WindowAdapter, set_platform};
 
+    use super::super::SameState;
     use super::*;
     use crate::ask::Answers;
     use crate::folder::{Publish, public};
@@ -427,6 +432,27 @@ pub(super) mod tests {
 
     pub(in crate::gui) fn offscreen() {
         set_platform(Box::new(Offscreen)).unwrap();
+    }
+
+    #[test]
+    fn a_saved_copy_goes_when_nothing_is_left_to_send() {
+        offscreen();
+        let ui = Collector::new().unwrap();
+        let mut session = Session::new(Report::new(true));
+        session.copies = demo::recordings().split_off(1);
+        session.include = vec![false, true];
+        session.existing = vec!["fixtures/octo-1021/device.json".into()];
+        let package = public(&session.copies, &Answers::default(), &Publish::today()).unwrap();
+        let saved = crate::send::tests::saved("nothing-new", &package);
+        session.sharing.offer(&ui, saved.clone(), "");
+        let session = Rc::new(RefCell::new(session));
+        super::super::same::wire(&ui, &session);
+        session.borrow_mut().pack(&ui);
+        assert!(saved.folder.is_dir());
+        ui.global::<SameState>().invoke_answer(0, 2);
+        assert_eq!(ui.get_problem(), "There is nothing new to send.");
+        assert!(!saved.folder.exists());
+        std::fs::remove_dir(saved.folder.parent().unwrap()).unwrap();
     }
 
     #[test]

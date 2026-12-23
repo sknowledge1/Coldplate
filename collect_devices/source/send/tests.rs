@@ -99,6 +99,11 @@ fn folder(name: &str) -> PathBuf {
     folder
 }
 
+#[cfg(feature = "desktop")]
+pub(crate) fn saved(name: &str, package: &Package) -> Saved {
+    Saved::save(&folder(name), package).unwrap()
+}
+
 #[test]
 fn a_package_becomes_one_pull_request() {
     let github = Pretend::new();
