@@ -212,7 +212,10 @@ impl Session {
                     (None, loaded) => loaded.is_none(),
                 };
                 let known = self.config.play.profiles.has(before) && before != *profile;
-                (known && same && Self::matches_profile(device)).then_some(
+                let whole = [before, *profile]
+                    .iter()
+                    .all(|&global| self.only_loads(device, global));
+                (known && same && whole && Self::matches_profile(device)).then_some(
                     Request::SwitchGlobalProfile {
                         profile: before,
                         again: false,
@@ -221,6 +224,20 @@ impl Session {
             }
             other => self.as_now(other),
         }
+    }
+
+    fn only_loads(&self, device: &Device, global: u8) -> bool {
+        let index = usize::from(global).wrapping_sub(1);
+        let profile = self.config.play.profiles.profiles.get(index);
+        profile.is_some_and(|profile| {
+            profile.actions.iter().all(|deed| match deed {
+                Deed::DeviceProfile { serial, .. } => {
+                    serial.is_empty() || *serial == device.info.serial
+                }
+                Deed::ShowPage { .. } | Deed::DesktopPage { .. } => true,
+                Deed::Press { .. } | Deed::GlobalProfile { .. } => false,
+            })
+        })
     }
 
     fn loaded_by(&self, device: &Device, global: u8) -> Option<u8> {

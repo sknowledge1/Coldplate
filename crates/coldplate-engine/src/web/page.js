@@ -341,6 +341,13 @@ function pay() {
   }
 }
 
+function forget(key) {
+  if (owed.key === key) {
+    owed.act = null;
+    pay();
+  }
+}
+
 function later(key, act, delay) {
   if (owed.key !== key) {
     pay();
@@ -564,6 +571,7 @@ async function ask(body, words) {
 
 async function change(body, text, wants = {}, words) {
   for (const [key, value] of Object.entries(wants)) {
+    forget(key);
     want(key, value, { body });
   }
   refresh();
@@ -884,6 +892,7 @@ function parse(text) {
 }
 
 async function offer(key, value, act) {
+  forget(key);
   want(key, value);
   refresh();
   const answer = await act(value);
@@ -1099,6 +1108,7 @@ function setFan(at, ask, field, value, text) {
 
 function goBack(at) {
   const back = backOf(at);
+  forget(at.key);
   return change(on(at.unit, { do: "fan", fan: at.index + 1, key: "mode", value: back }), at.fan.name + ": " + modeName(back), { [at.key + "/mode"]: back, [at.key + "/back"]: null });
 }
 
@@ -1463,7 +1473,7 @@ function chooseMode(at, next) {
   pay();
   S.choosing = null;
   S.point = null;
-  if (next === mode) {
+  if (next === mode && (next || back === null)) {
     refresh();
   } else if (back !== null && next === Math.min(back, 3)) {
     goBack(at);
@@ -1500,7 +1510,7 @@ function leaderOf(at) {
 
 function followPart(at) {
   const leader = modeOf(at) - 3;
-  const offered = fansOf(at.unit).filter((other) => other.index === leader || (!other.fan.pump && !circles(at, other)));
+  const offered = fansOf(at.unit).filter((other) => other.index === leader || !circles(at, other));
   return picks(
     // i18n: the heading of a list of fans; the chosen one is followed
     tr("Fan to follow"),
@@ -1617,8 +1627,19 @@ function controllerPart(at) {
   };
   return [
     choiceLine({ key: key + "/speed", label: tr("Controller speed"), options: speeds.map((name, choice) => [choice, name]), value: own ? 5 : fan.speed_choice, send: pick }),
-    own ? factorsPart(at) : null,
+    own ? factorsPart(at) : overflowNote(fan),
   ];
+}
+
+function overflowNote(fan) {
+  return fan.p > 3650
+    ? note(
+        trf(
+          "When the source is more than {0} K away from the target, the device's calculation overflows: the fan can then drop to 0 %.",
+          (Math.floor(134217727 / fan.p / 10) / 10).toFixed(1),
+        ),
+      )
+    : null;
 }
 
 function factorsPart(at) {
@@ -1626,14 +1647,7 @@ function factorsPart(at) {
   const factor = (label, ask, name, more) => numberLine({ key: at.key + "/" + name, label, value: fan[name], step: 5, low: 0, high: 30000, send: (raw) => setFan(at, ask, name, raw, label), ...more });
   return [
     factor(tr("Factor P"), "factor-p", "p", { step: 50 }),
-    fan.p > 3650
-      ? note(
-          trf(
-            "When the source is more than {0} K away from the target, the device's calculation overflows: the fan can then drop to 0 %.",
-            (Math.floor(134217727 / fan.p / 10) / 10).toFixed(1),
-          ),
-        )
-      : null,
+    overflowNote(fan),
     factor(tr("Factor I"), "factor-i", "i"),
     factor(tr("Factor D"), "factor-d", "d"),
     factor(tr("D reset time"), "reset-time", "reset_time", { scale: 10, decimals: 1, step: 1, low: 1, high: 600, unit: "s" }),
@@ -1674,24 +1688,16 @@ function overridePart(at) {
   }
   const { fan, index, key } = at;
   const held = topic.overrides[index];
-  const pump = fansOf(at.unit).find((other) => other.fan.pump && leaderOf(other).index === index);
-  const slows = () => !pump || question(trf("This change affects pump output {0}. Check that the pump will keep running.", pump.index + 1), tr("Change Anyway"));
-  const send = async (label, more) => {
+  const send = (label, more) => {
     const now = S.topics.overrides.overrides[index];
-    const lower = Object.entries({ "input-offset": now.input_offset, "output-offset": now.output_offset, "output-scale": now.output_scale }).some(([name, value]) => more[name] < value);
-    if (lower && !(await slows())) {
-      return { ok: false };
-    }
     return change({ do: "override", fan: index + 1, "input-offset": now.input_offset, "output-offset": now.output_offset, "output-scale": now.output_scale, ...more }, fan.name + ": " + label);
   };
   const field = (label, ask, name, more) =>
     numberLine({ key: key + "/" + name, label, value: Math.round(held[name] * more.scale), low: -1000, high: 1000, send: (raw) => send(label, { [ask]: raw / more.scale }), ...more });
   const none = held.input_offset === 0 && held.output_offset === 0 && held.output_scale === 1;
-  const reset = async () => {
+  const reset = () => {
+    pay();
     S.focus = "[data-fold] .fold";
-    if ((held.input_offset > 0 || held.output_offset > 0 || held.output_scale > 1) && !(await slows())) {
-      return;
-    }
     change({ do: "reset-override", fan: index + 1 }, fan.name + ": " + tr("Reset the Override"));
   };
   return fold(key + "/override", tr("Controller override"), () =>
@@ -2261,6 +2267,7 @@ function inputsPart() {
                       type: "button",
                       key: control.id,
                       onclick: () => {
+                        forget(key);
                         S.wanted.delete(key);
                         change({ do: "press", input: input.id, control: control.id }, control.name);
                       },

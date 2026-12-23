@@ -15,6 +15,7 @@ use crate::web::PageAsk;
 use crate::{curve, fans};
 
 const MOST_PROFILE_NAME: usize = 40;
+const OVERRIDE: &str = "override";
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(
@@ -184,6 +185,14 @@ fn only_raises(before: &Settings, changes: &[SettingChange]) -> bool {
     })
 }
 
+fn pump_question(pump: usize) -> String {
+    // i18n: {0} is the number of an OCTO output marked as a pump
+    trf(
+        "This change affects pump output {0}. Check that the pump will keep running.",
+        &[&pump],
+    )
+}
+
 pub(super) fn changes_of(changes: &[(Setting, i32)]) -> Request {
     Request::SetSettings {
         changes: changes
@@ -339,12 +348,12 @@ impl Session {
             )));
         }
         if asks_for_pump && pump_edit.is_none() {
-            let question = review.pumps.iter().map(|number| {
-                // i18n: {0} is the number of an OCTO output marked as a pump
-                trf("This change affects pump output {0}. Check that the pump will keep running.", &[number])
-            }).collect();
             return Err(Box::new(Asked {
-                question,
+                question: review
+                    .pumps
+                    .iter()
+                    .map(|&pump| pump_question(pump))
+                    .collect(),
                 pump_edit: Some(pumps),
                 ..Asked::default()
             }));
@@ -614,6 +623,24 @@ impl Session {
         }
     }
 
+    fn slowed_pump(&self, request: &Request) -> Option<Fan> {
+        let (Request::SetOverride { fan, settings }, Some(device)) = (request, &self.device) else {
+            return None;
+        };
+        let fan = Fan::from_number(usize::from(*fan))?;
+        let overrides = &self.config.play.overrides;
+        let now = overrides.get(fan.index()).cloned().unwrap_or_default();
+        let lower = settings.input_offset < now.input_offset
+            || settings.output_offset < now.output_offset
+            || settings.output_scale < now.output_scale;
+        let marks = self.pump_mark_list();
+        let marks = Marks::new(&device.settings, &device.names, &marks);
+        let pumps = marks.pumps(None);
+        let own = pumps.contains(&fan).then_some(fan);
+        own.or_else(|| marks.leader_of(&pumps, fan))
+            .filter(|_| lower)
+    }
+
     pub(super) fn trim(&self) -> f64 {
         self.trimmed_device().map_or(0.0, |_| self.web.trim.1)
     }
@@ -732,6 +759,18 @@ impl Session {
             Ok(found) => found,
             Err(asked) => return (*asked, None),
         };
+        if ask.pump_edit.as_deref() != Some(OVERRIDE)
+            && let Some(pump) = requests
+                .iter()
+                .find_map(|request| self.slowed_pump(request))
+        {
+            let asked = Asked {
+                question: vec![pump_question(pump.number())],
+                pump_edit: Some(OVERRIDE.into()),
+                ..Asked::default()
+            };
+            return (asked, None);
+        }
         let back = requests
             .iter()
             .map(|request| self.way_back(request))

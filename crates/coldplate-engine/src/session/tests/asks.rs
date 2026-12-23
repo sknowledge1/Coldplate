@@ -509,6 +509,34 @@ fn one_trim_moves_every_fan_but_no_pump_and_nothing_a_pump_follows() {
 }
 
 #[test]
+fn an_override_that_slows_a_pump_asks_and_so_does_its_undo() {
+    let mut f = fixture();
+    set(&mut f, 1, "mode", 3 + 1);
+    set(&mut f, 2, "mode", 0);
+    ask(&mut f, mark(1, true));
+    let send = |f: &mut Fixture, action, pump_edit| {
+        let mut ask = crate::web::PageAsk::from(action);
+        ask.pump_edit = pump_edit;
+        f.session.asked(ask, Some(&mut f.port), f.start)
+    };
+    let offset = |output_offset| Ask::Override {
+        fan: 2,
+        input_offset: 0.0,
+        output_offset,
+        output_scale: 1.0,
+    };
+    let faster = send(&mut f, offset(10.0), None);
+    assert_eq!((faster.pump_edit, offsets(&f)[1]), (None, 10));
+    let id = faster.undo.unwrap();
+    for (slower, before, after) in [(Ask::Undo { id }, 10, 0), (offset(-10.0), 0, -10)] {
+        let asked = send(&mut f, slower.clone(), None);
+        assert_eq!((asked.question.len(), offsets(&f)[1]), (1, before));
+        send(&mut f, slower, asked.pump_edit);
+        assert_eq!(offsets(&f)[1], after);
+    }
+}
+
+#[test]
 fn a_trim_ends_for_a_fan_as_soon_as_a_pump_follows_it() {
     let mut f = fixture();
     set(&mut f, 1, "mode", 0);

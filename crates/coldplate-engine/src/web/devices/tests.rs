@@ -244,6 +244,25 @@ impl Quadros {
 }
 
 #[test]
+fn a_quadro_pump_asks_only_before_it_could_slow_down() {
+    use coldplate_proto::quadro::{NameSlot, Names};
+
+    let mut names = Names::from_report(&empty(NAMES_REPORT_ID, NAMES_REPORT_LEN)).unwrap();
+    let fan = Fan::from_number(1).unwrap();
+    names.set(NameSlot::Fan(fan), "Pump").unwrap();
+    let mut settings = settings();
+    settings.set(Setting::Mode(fan), 0).unwrap();
+    let held = quadro::Held {
+        settings: Some(settings),
+        names: Some(names),
+    };
+    for (ask, questions) in [(power(5000), 0), (hold(5000), 0), (power(3000), 1)] {
+        let edit = held.edit(&ask).unwrap();
+        assert_eq!(held.checks(&edit).unwrap().len(), questions);
+    }
+}
+
+#[test]
 fn a_quadro_fan_put_on_its_preset_for_good_offers_no_way_back() {
     let mut bench = Quadros::new();
     let (fan, power, stay) = (1, 5000, true);

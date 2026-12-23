@@ -372,6 +372,10 @@ fn neither_global_profile_loading_settings_can_be_undone_too() {
             assert_eq!(f.session.active_profile, 1);
         }
     }
+    let [input, control] = ["boost", "up"].map(String::from);
+    f.session.config.play.profiles.profiles[1].actions = vec![Deed::Press { input, control }];
+    assert_eq!(ask(&mut f, Ask::SwitchGlobal { profile: 2 }).undo, None);
+    assert_eq!(f.session.active_profile, 2);
 }
 
 #[test]

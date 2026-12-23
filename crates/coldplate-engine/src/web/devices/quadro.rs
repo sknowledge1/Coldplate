@@ -53,6 +53,16 @@ fn curve_changes(fan: Fan, now: &[(i32, i32)], wanted: &[(i32, i32)]) -> Vec<Set
     changes
 }
 
+fn only_raises(before: &Settings, changed: &SettingChange) -> bool {
+    match changed.name.parse() {
+        Ok(setting @ Setting::PowerPreset(fan)) => {
+            before.get(Setting::Mode(fan)) == 0 && changed.value >= before.get(setting)
+        }
+        Ok(setting @ Setting::Mode(_)) => changed.value == before.get(setting),
+        _ => false,
+    }
+}
+
 impl Held {
     pub fn take(&mut self, event: &Event) -> Result<(), String> {
         let unknown = |_| tr("Coldplate does not recognise these QUADRO settings.");
@@ -175,7 +185,9 @@ impl Held {
         let Edit::Settings(changes) = edit else {
             return Ok(Vec::new());
         };
-        let shown = preview(self.settings()?, changes)?;
+        let before = self.settings()?;
+        let shown = preview(before, changes)?;
+        let slower = !changes.iter().all(|change| only_raises(before, change));
         let mut checks = Vec::new();
         for fan in Fan::all() {
             let name = self.name(NameSlot::Fan(fan));
@@ -189,7 +201,7 @@ impl Held {
                     &[&name],
                 );
                 checks.push(Check::now(line));
-            } else if pump && affected {
+            } else if pump && affected && slower {
                 // i18n: a question on the web page; {0} is the name of an output
                 let line = trf(
                     "This change affects {0}. Check that the pump will keep running.",
