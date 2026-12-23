@@ -236,6 +236,88 @@ fn pictures_and_reports_nobody_can_explain_are_left_out() {
     );
 }
 
+fn pairs(report: &[u8], explained: &[bool], known: bool) -> Vec<usize> {
+    (3..report.len() - 3)
+        .filter(|&at| [at, at + 1].map(|n| explained[n]) == [known; 2])
+        .collect()
+}
+
+#[test]
+fn only_a_half_among_unexplained_bytes_keeps_a_report_back() {
+    let mut octo = crate::send::tests::tested().remove(1);
+    octo.stream.truncate(2);
+    let family = families::of(&octo);
+    let mut state = 1_u32;
+    let mut random = |below: usize| {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        state as usize % below
+    };
+    let name = "feature-03.bin";
+    let explained = family.explained(Kind::Feature, 3, &octo.files[name]);
+    let status = octo.stream[0].1.clone();
+    let shown = family.explained(Kind::Input, 1, &status);
+    let settings = octo.files.get_mut(name).unwrap();
+    let len = settings.len();
+    for at in (3..len - 2).filter(|&at| explained[at]) {
+        settings[at] = random(256) as u8;
+    }
+    let settings = settings.clone();
+    let [used, free] = [true, false].map(|known| pairs(&settings, &explained, known));
+    let quiet = pairs(&status, &shown, false);
+
+    for _ in 0..150 {
+        let serial = [0; 2].map(|_: u16| (1 + random(255) << 8 | 1 + random(255)) as u16);
+        octo.serial = format!("{:05}-{:05}", serial[0], serial[1]);
+        for (_, report) in &mut octo.stream {
+            report[3..5].copy_from_slice(&serial[0].to_be_bytes());
+            report[5..7].copy_from_slice(&serial[1].to_be_bytes());
+        }
+        let mask = Mask::new([(octo.place, Serial::parse(&octo.serial).unwrap())]);
+        let half = serial[random(2)];
+        let half = [half.to_be_bytes(), half.to_le_bytes()][random(2)];
+        let put = |octo: &mut Recording, at: usize| {
+            let mut report = settings.clone();
+            report[at..at + 2].copy_from_slice(&half);
+            coldplate_proto::checksum::seal_report(&mut report);
+            octo.files.insert(name.into(), report);
+        };
+
+        let at = used[random(used.len())];
+        put(&mut octo, at);
+        for unexplained in [false, true] {
+            let packed = pack(&octo, &mask, unexplained, None);
+            assert_eq!(packed.files[name][at..at + 2], half, "{} {at}", octo.serial);
+            assert_eq!((packed.reactions.len(), packed.lines.len()), (1, 2));
+            assert!(packed.missing.is_empty());
+        }
+
+        let at = free[random(free.len())];
+        put(&mut octo, at);
+        let packed = pack(&octo, &mask, false, None);
+        assert_eq!(packed.files[name][at..at + 2], [0; 2]);
+        assert_eq!(packed.reactions.len(), 1);
+        let packed = pack(&octo, &mask, true, None);
+        assert!(!packed.files.contains_key(name), "{} {at}", octo.serial);
+        assert_eq!(packed.missing[0].why, crate::mask::HALF);
+
+        let at = quiet[random(quiet.len())];
+        let mut steady = octo.clone();
+        let raw = steady.stream.iter_mut().map(|(_, report)| report);
+        let after = steady
+            .reactions
+            .iter_mut()
+            .flat_map(|step| &mut step.status);
+        for report in raw.chain(after.map(|(_, report)| report)) {
+            report[at..at + 2].copy_from_slice(&half);
+        }
+        assert!(pack(&steady, &mask, true, None).lines.is_empty());
+        let packed = pack(&steady, &mask, false, None);
+        assert!(packed.lines.iter().all(|line| line.2[at..at + 2] == [0; 2]));
+    }
+}
+
 #[test]
 fn a_second_unit_gets_the_next_number_and_a_left_out_device_stays_masked() {
     let taken = ["octo-1021".to_owned(), "octo-1021-2".to_owned()].into();

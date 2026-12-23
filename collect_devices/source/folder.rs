@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use coldplate_i18n::{tr, tr_later, trf, trn};
@@ -149,11 +150,12 @@ struct Report<'a> {
     raw: &'a [Vec<u8>],
 }
 
-fn places(
-    family: &Family,
-    report: &Report,
-    publish_unexplained: bool,
-) -> Result<Vec<Place>, String> {
+struct Places {
+    hidden: Vec<Place>,
+    unknown: Vec<Range<usize>>,
+}
+
+fn places(family: &Family, report: &Report, publish_unexplained: bool) -> Result<Places, String> {
     let &Report { kind, id, raw } = report;
     let status = family.status == Some((kind, id));
     let len = raw.iter().map(Vec::len).max().unwrap_or(0);
@@ -200,25 +202,30 @@ fn places(
             None => {}
         }
     }
-    if publish_unexplained {
-        return Ok(found);
-    }
-    if !useful {
+    if !useful && !publish_unexplained {
         return Err(UNEXPLAINED.into());
     }
     for place in &found {
         let end = (place.at + place.len).min(len);
         known[place.at.min(end)..end].fill(true);
     }
+    let mut unknown = Vec::new();
     let mut at = 0;
     while at < len {
         let size = known[at..].iter().take_while(|k| !**k).count();
         if size > 0 {
-            found.push(Place::new(Why::Unexplained, at, size));
+            unknown.push(at..at + size);
         }
         at += size + 1;
     }
-    Ok(found)
+    if !publish_unexplained {
+        let blank = |range: Range<usize>| Place::new(Why::Unexplained, range.start, range.len());
+        found.extend(unknown.drain(..).map(blank));
+    }
+    Ok(Places {
+        hidden: found,
+        unknown,
+    })
 }
 
 #[derive(Default)]
@@ -311,9 +318,10 @@ fn pack(
         };
         let masked = match withheld(Kind::Feature, id) {
             Some(why) => Err(why.to_owned()),
-            None => places(family, &report, publish_unexplained).and_then(|places| {
-                let masked = mask.reports(place, What::Feature, little, &places, raw)?;
-                Ok((places, masked))
+            None => places(family, &report, publish_unexplained).and_then(|found| {
+                let Places { hidden, unknown } = found;
+                let masked = mask.reports(place, What::Feature, little, &hidden, &unknown, raw)?;
+                Ok((hidden, masked))
             }),
         };
         match masked {
@@ -355,8 +363,10 @@ fn pack(
         };
         let masked = match withheld(kind, id) {
             Some(why) => Err(why.to_owned()),
-            None => places(family, &report, publish_unexplained)
-                .and_then(|places| Ok(mask.reports(place, What::Status, little, &places, &raw)?)),
+            None => places(family, &report, publish_unexplained).and_then(|found| {
+                let Places { hidden, unknown } = found;
+                Ok(mask.reports(place, What::Status, little, &hidden, &unknown, &raw)?)
+            }),
         };
         match masked {
             Ok(masked) => {

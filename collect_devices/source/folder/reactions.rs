@@ -50,7 +50,14 @@ pub(super) fn public(
         }
         let (what, one) = (What::Test, std::slice::from_ref(raw));
         let masked = mask
-            .reports(recording.place, what, family.little, &hidden.places, one)
+            .reports(
+                recording.place,
+                what,
+                family.little,
+                &hidden.places,
+                &[],
+                one,
+            )
             .ok()?;
         let mut report = masked.reports.into_iter().next()?;
         for place in hidden.places.iter().filter(|p| p.why == Why::Name) {
