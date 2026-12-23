@@ -349,6 +349,10 @@ impl<I: BufRead, O: Write> Talk<I, O> {
             expect(unused_mut, reason = "only Linux runs tests")
         )]
         let mut finished = finished.ok_or("The reading stopped.")?;
+        #[cfg(not(target_os = "linux"))]
+        if !finished.copies.is_empty() {
+            self.say(&tr("Tests of how your devices react need Linux."))?;
+        }
         #[cfg(target_os = "linux")]
         if !finished.copies.is_empty()
             && !self.tests(&mut finished.copies, &answers, options.demo)?

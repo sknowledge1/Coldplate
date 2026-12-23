@@ -17,6 +17,9 @@ use crate::folder::{Publish, blanks, holds, keep, public, save};
 use crate::record::{Package, Recording};
 use crate::{Device, ISSUE, Options, Report, backup, demo, platform};
 
+#[cfg(target_os = "linux")]
+mod tests;
+
 slint::include_modules!();
 
 enum News {
@@ -49,6 +52,8 @@ struct Session {
     copies: Vec<Recording>,
     package: Option<Package>,
     reading: Option<Reading>,
+    #[cfg(target_os = "linux")]
+    testing: tests::Testing,
 }
 
 fn place(index: usize) -> u8 {
@@ -442,8 +447,18 @@ impl Session {
         }
     }
 
+    fn after_questions(&mut self, ui: &Collector) {
+        #[cfg(target_os = "linux")]
+        if self.offer_tests(ui) {
+            return;
+        }
+        ui.set_step(1);
+    }
+
     fn poll(&mut self, ui: &Collector) {
         self.pages(ui);
+        #[cfg(target_os = "linux")]
+        self.poll_tests(ui);
         if let Some(outcome) = self.allowing.as_ref().and_then(|wait| wait.try_recv().ok()) {
             self.allowing = None;
             ui.set_allowing(false);
@@ -480,6 +495,7 @@ impl Session {
         };
         let mut devices = finished.devices;
         let elapsed = run.elapsed();
+        let again = retry.is_some();
         if let Some(i) = *retry {
             if let Some(mut d) = devices.pop() {
                 d.id = self.report.devices[i].id;
@@ -490,7 +506,8 @@ impl Session {
                 self.report.event_ms = None;
                 for copy in finished.copies {
                     if let Some(old) = self.copies.iter_mut().find(|c| c.place == copy.place) {
-                        *old = copy;
+                        let reactions = std::mem::take(&mut old.reactions);
+                        *old = Recording { reactions, ..copy };
                     }
                 }
             } else {
@@ -515,8 +532,8 @@ impl Session {
             return;
         }
         self.refresh(ui);
-        if !ui.get_asking() {
-            ui.set_step(1);
+        if !again && !ui.get_asking() {
+            self.after_questions(ui);
         }
     }
 }
@@ -573,7 +590,11 @@ pub fn window(
         copies: vec![],
         package: None,
         reading: None,
+        #[cfg(target_os = "linux")]
+        testing: tests::Testing::default(),
     }));
+    #[cfg(target_os = "linux")]
+    tests::wire(&ui, &state);
     let timer = slint::Timer::default();
     let weak = ui.as_weak();
     let shared = state.clone();
@@ -605,7 +626,7 @@ pub fn window(
         if ui.get_access_missing() {
             ui.set_access_missing(access::check() == Access::Missing);
         }
-        if ui.get_access_missing() && retry.is_none() {
+        if ui.get_access_missing() && index == -1 {
             ui.set_allowing(true);
             let (tell, wait) = mpsc::channel();
             session.allowing = Some(wait);
@@ -724,10 +745,11 @@ pub fn window(
         let Some(ui) = weak.upgrade() else {
             return;
         };
-        shared.borrow_mut().skipped = skip;
+        let mut s = shared.borrow_mut();
+        s.skipped = skip;
         ui.set_asking(false);
         if !ui.get_busy() {
-            ui.set_step(1);
+            s.after_questions(&ui);
         }
     });
     let weak = ui.as_weak();
@@ -843,7 +865,10 @@ pub fn window(
                 "Snapshots require demo mode.",
             )));
         }
-        if matches!(page.as_deref(), Some("questions" | "check" | "report")) {
+        if matches!(
+            page.as_deref(),
+            Some("questions" | "tests" | "check" | "report")
+        ) {
             ui.invoke_begin(-1);
         }
         let weak = ui.as_weak();
@@ -860,6 +885,10 @@ pub fn window(
                 }
                 if ui.get_asking() && page.as_deref() != Some("questions") {
                     ui.invoke_answered(false);
+                    return;
+                }
+                if ui.get_step() < 0 && page.as_deref() != Some("tests") {
+                    ui.global::<TestsState>().invoke_skip();
                     return;
                 }
                 if page.as_deref() == Some("report") && ui.get_step() == 1 {

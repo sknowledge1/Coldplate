@@ -625,6 +625,7 @@ fn pretend(
     let mut steps: Vec<Vec<Step>> = vec![Vec::new(); chosen.len()];
     let mut at = 0;
     let mut stopped = None;
+    let mut begun = Vec::new();
     let mut change = |i: usize, test: &'static str, at: u64, report: Vec<u8>| {
         steps[i].push(Step {
             test,
@@ -645,6 +646,7 @@ fn pretend(
             stopped = Some(Stop::Person);
             break;
         }
+        begun.push(*i);
         for one in &test.moves {
             if let Act::Settings(patches) = &one.act {
                 let report = facts[*i].patched(&facts[*i].frozen(), patches);
@@ -655,7 +657,7 @@ fn pretend(
     }
     show(tests.last().map_or(0, |(i, _)| *i), RESTORING, 0);
     for (i, facts) in facts.iter().enumerate() {
-        if tests.iter().any(|(unit, _)| *unit == i) {
+        if begun.contains(&i) {
             change(i, RESTORING, at, facts.settings.clone());
         }
     }
