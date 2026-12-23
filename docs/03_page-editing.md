@@ -41,8 +41,8 @@ and devices within their sections. Each move saves immediately.
 | QUADRO | First USB readings per controller | System |
 | aquaero 5 or 6 | First local reading per controller. Several pages can update together. | System on each reporting controller |
 | D5 NEXT, both aquastream models, poweradjust 3, AMPINEL, farbwerk USB, high flow USB, mps flow and LEAKSHIELD | First USB readings per device | System |
-| high flow NEXT and farbwerk 360 | Once per serial. Live Linux readings take priority, otherwise USB. Saved pages keep their source. | System → Add USB Overview Page or Add Linux Overview Page |
-| Generic MPS flow meter or meter without a serial | By hand only. Check Linux supplies flow and both temperature inputs. | System → Add Linux Overview Page |
+| high flow NEXT and farbwerk 360 | Once per serial. Live Linux readings take priority, otherwise USB. Saved pages keep their source. | System. Uses USB readings when there are any, otherwise Linux. |
+| Generic MPS flow meter or meter without a serial | By hand only. Check Linux supplies flow and both temperature inputs. | System |
 
 Match the short code under **This computer**. For an aquaero Fan card,
 choose a fan or aquabus pump speed from that controller’s coded folder.

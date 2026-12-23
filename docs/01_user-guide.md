@@ -223,7 +223,7 @@ profile changes and leave device settings alone.
 
 ### Sending to LEAKSHIELD
 
-Under **Sensors → Review Feed**, check the loop, serials and sources.
+Under **Sensors → Review Changes**, check the loop, serials and sources.
 Stop other senders. These values can affect pressure decisions.
 [Sending](devices/leakshield-protocol.md) is untested on hardware.
 The pump speed unit needs confirmation.

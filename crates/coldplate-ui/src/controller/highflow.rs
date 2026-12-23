@@ -240,22 +240,13 @@ impl Controller {
             "power1" | "power" => NameSlot::Power,
             _ => return label.to_string(),
         };
-        let Some(name) = self
+        let names = self
             .highflow
             .labels
             .as_ref()
             .filter(|(serial, _)| self.highflow.serial.as_ref() == Some(serial))
-            .and_then(|(_, names)| names::own(names, slot))
-        else {
-            return label.to_string();
-        };
-        match key {
-            // i18n: {0} is the user's name for a flow sensor; the reading is taken before the calibration
-            "flow" => trf("{0} (before corrections)", &[&name]),
-            // i18n: {0} is the user's name for a flow sensor; the reading includes the calibration
-            "flow2" => trf("{0} (after corrections)", &[&name]),
-            _ => name,
-        }
+            .map(|(_, names)| names);
+        names::named(names, slot, label)
     }
 
     pub(super) fn flow_firmware(&self) -> Option<u16> {
