@@ -17,7 +17,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::record::{Fault, Link, Time};
 use crate::trial::keep::{
-    Choice, GAP, How, Keep, Kept, Login, Program, RESTORE, Restored, restore, stem, unfinished,
+    Choice, GAP, How, Keep, Kept, Login, Program, RESTORE, Restored, restore, standing, stem,
+    unfinished,
 };
 use crate::trial::{AQUAERO, AQUASTREAM_XT, LEAKSHIELD};
 
@@ -686,7 +687,10 @@ fn guard(duty: &Duty) -> Result<(), String> {
                 held: true,
                 choice: None,
             };
-            failed = put_back(kept, &mut wire, &keep, how).err();
+            match put_back(kept, &mut wire, &keep, how) {
+                Ok(Restored::Standing) => note(&duty.state, &standing()),
+                end => failed = end.err(),
+            }
             wire.usb.clone()
         } else {
             Arc::new(usb)
@@ -707,12 +711,15 @@ fn guard(duty: &Duty) -> Result<(), String> {
 fn put_back(kept: &Kept, link: &mut dyn Link, keep: &Keep, how: How) -> Result<Restored, String> {
     let base = &kept.baseline;
     let clock = Clock::default();
+    if how.held {
+        clock.wait(GAP);
+    }
     if how.held && !base.safe.is_empty() && base.safe != base.settings {
         _ = link.set_feature(&base.safe);
         clock.wait(GAP);
     }
     let (end, _) = restore(kept, link, &clock, how)?;
-    if !matches!(end, Restored::Ask(_)) {
+    if !matches!(end, Restored::Ask(_) | Restored::Standing) {
         keep.settle(base.product, &base.serial)?;
     }
     Ok(end)

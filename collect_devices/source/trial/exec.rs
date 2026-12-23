@@ -8,7 +8,7 @@ use coldplate_proto::leakshield;
 use coldplate_proto::octo::{self, OVERRIDE_CHANNELS, Override, SAVE_REPORT};
 
 use super::facts::Facts;
-use super::keep::{GAP, Keep, Log, Login, What};
+use super::keep::{BACK, GAP, Keep, Log, Login, What, standing};
 use super::plan::{Act, Expect, Move, Test, expected, plan, pump_stop, seconds};
 use super::readings::{Reading, Turn, reading};
 use super::safety::{Flow, Heat, Order, PUMP_STOP, RESTORING, Stop, Watch, judge, may_start};
@@ -24,7 +24,6 @@ const SLICE: Duration = Duration::from_millis(50);
 const FIRST: Duration = Duration::from_secs(4);
 const EACH: Duration = Duration::from_secs(1);
 const TRUTH: Duration = Duration::from_secs(10);
-const BACK: Duration = Duration::from_secs(5);
 
 pub(crate) struct Unit {
     pub key: String,
@@ -706,6 +705,11 @@ impl Runner<'_> {
         Ok(())
     }
 
+    fn warn(&mut self) {
+        self.progress.warning = Some(standing());
+        self.desk.show(&self.progress);
+    }
+
     fn stop_pump(&mut self, i: usize, n: usize, test: &Test) -> Go {
         let mut slow = false;
         for one in &test.moves {
@@ -732,12 +736,9 @@ impl Runner<'_> {
             };
             self.step(i, PUMP_STOP, &short)?;
             if self.cells[i].now.outs.get(n).is_none_or(|t| t.rpm == 0) {
-                let text = tr(
-                    "The pump did not start again. Switch the computer off now. Your settings are being put back.",
-                );
-                self.danger = Some(text.clone());
-                self.progress.warning = Some(text);
-                self.desk.show(&self.progress);
+                self.warn();
+                self.stop = self.stop.or(Some(Stop::PumpStopped));
+                return Err(Halt::All);
             }
             self.pass(i, one.hold.saturating_sub(BACK), None)?;
         }

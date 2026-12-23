@@ -18,6 +18,7 @@ pub(super) enum Load {
     Fan,
     Pump,
     Stuck,
+    Weak,
     Nothing,
 }
 
@@ -34,6 +35,7 @@ struct Spin {
     power: u16,
     rpm: u16,
     runs: bool,
+    pushed: u8,
     sum: i64,
 }
 
@@ -344,8 +346,12 @@ impl Device {
                 Load::Pump => (800 + share * 2 / 5) as u16,
                 Load::Stuck if spin.rpm == 0 || power == 0 => 0,
                 Load::Stuck => (800 + share * 2 / 5) as u16,
+                Load::Weak if spin.rpm == 0 && spin.pushed < 3 => 0,
+                Load::Weak if share <= 2_000 => 0,
+                Load::Weak => (800 + share * 2 / 5) as u16,
                 Load::Nothing => 0,
             };
+            spin.pushed = if power == FULL { spin.pushed + 1 } else { 0 };
             self.spins[n] = spin;
             self.least[n] = self.least[n].min(power);
         }
@@ -373,7 +379,7 @@ impl Device {
             .loads
             .iter()
             .zip(&self.spins)
-            .filter(|(l, _)| matches!(l, Load::Pump | Load::Stuck))
+            .filter(|(l, _)| matches!(l, Load::Pump | Load::Stuck | Load::Weak))
             .map(|(_, s)| u32::from(s.rpm))
             .sum();
         let flow = (u32::from(self.flow) * pumps / 4_800) as u16;

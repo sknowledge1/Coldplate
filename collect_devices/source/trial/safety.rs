@@ -253,13 +253,15 @@ impl Flow {
             return None;
         }
         let now = flow.unwrap_or(0);
-        match self.settled.get(&self.level) {
+        let low = match self.settled.get(&self.level) {
+            Some(&before) => now * 2 < before,
             None if now > 0 => {
                 self.settled.insert(self.level.clone(), now);
+                false
             }
-            Some(&before) if now * 2 < before => self.low += 1,
-            _ => self.low = 0,
-        }
+            None => self.level.iter().any(|&power| power > 0),
+        };
+        self.low = if low { self.low + 1 } else { 0 };
         (self.low >= 3).then_some(Stop::FlowLow)
     }
 }

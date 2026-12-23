@@ -4,7 +4,7 @@ use coldplate_i18n::tr;
 use coldplate_proto::octo::{self, OVERRIDE_CHANNELS, Override};
 
 use super::super::LEAKSHIELD;
-use super::super::keep::{self, Baseline, How, Keep, Login, serial_in, stem};
+use super::super::keep::{self, Baseline, How, Keep, Login, Restored, serial_in, standing, stem};
 use super::super::plan::plan;
 use super::super::safety::{RESTORING, Stop, Watch, together};
 use super::{EACH, Go, Halt, Repeat, Runner, millis};
@@ -86,12 +86,20 @@ impl Runner<'_> {
             names: cell.facts.names.clone(),
             overrides: overrides.unwrap_or_default(),
             safe: cell.facts.safe(),
+            pumps: self.turning(i),
             save_by_feature: cell.unit.save_by_feature,
         };
         login.add(keep).map_err(unit)?;
         let log = keep.begin(&baseline).map_err(unit)?;
         self.cells[i].log = Some(log);
         self.freeze(i)
+    }
+
+    fn turning(&self, i: usize) -> Vec<usize> {
+        let cell = &self.cells[i];
+        let ours = cell.facts.board().is_some();
+        let pumps = cell.pumps().into_iter().filter(|_| ours);
+        pumps.map(|(n, _)| n).collect()
     }
 
     pub(super) fn freeze(&mut self, i: usize) -> Go {
@@ -136,20 +144,28 @@ impl Runner<'_> {
     }
 
     fn restore(&mut self, i: usize, keep: &Keep) -> Result<(), String> {
+        let pumps = self.turning(i);
         let cell = &mut self.cells[i];
-        let kept = keep
+        let mut kept = keep
             .find(cell.unit.product, &cell.unit.serial)
             .ok_or_else(|| tr("The way back is missing."))?;
+        kept.baseline.pumps = pumps;
         let since = millis(self.time.now().saturating_sub(self.began));
         let how = How {
             held: true,
             ..How::default()
         };
-        let (_, steps) = keep::restore(&kept, cell.unit.link.as_mut(), self.time, how)?;
+        let (end, steps) = keep::restore(&kept, cell.unit.link.as_mut(), self.time, how)?;
         cell.steps.extend(steps.into_iter().map(|mut step| {
             step.at += since;
             step
         }));
+        if end == Restored::Standing {
+            self.stop = self.stop.or(Some(Stop::PumpStopped));
+            self.danger = Some(standing());
+            self.warn();
+            return Err(standing());
+        }
         keep.settle(cell.unit.product, &cell.unit.serial)
     }
 

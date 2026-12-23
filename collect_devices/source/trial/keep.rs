@@ -19,6 +19,7 @@ pub(crate) const RESTORE: &str = "COLDPLATE_COLLECT_RESTORE";
 const UNIT: &str = "coldplate-collect-restore.service";
 const AUTOSTART: &str = "coldplate-collect-restore.desktop";
 const ROUNDS: usize = 3;
+pub(crate) const BACK: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Baseline {
@@ -30,6 +31,7 @@ pub(crate) struct Baseline {
     pub names: Vec<u8>,
     pub overrides: Vec<u8>,
     pub safe: Vec<u8>,
+    pub pumps: Vec<usize>,
     pub save_by_feature: bool,
 }
 
@@ -338,12 +340,19 @@ pub(crate) enum Restored {
     Nothing,
     Done,
     Ask(Vec<String>),
+    Standing,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct How {
     pub held: bool,
     pub choice: Option<Choice>,
+}
+
+pub(crate) fn standing() -> String {
+    tr(
+        "The pump did not start again. Switch the computer off now. Your settings are put back after the next login.",
+    )
 }
 
 type Group = (u8, usize);
@@ -531,6 +540,37 @@ impl Mail<'_> {
         }
         Ok(())
     }
+
+    fn pumps_turn(&mut self, kept: &Kept) -> Result<bool, String> {
+        let base = &kept.baseline;
+        while let Ok(Some(_)) = self.link.input(Duration::ZERO) {}
+        let mut pushed = None;
+        let mut turning = 0;
+        while turning < 3 {
+            let Some(status) = self.status(base.product, BACK) else {
+                break;
+            };
+            let outs = reading(base.product, &status).unwrap_or_default().outs;
+            if base
+                .pumps
+                .iter()
+                .all(|&n| outs.get(n).is_none_or(|t| t.rpm > 0))
+            {
+                turning += 1;
+                continue;
+            }
+            turning = 0;
+            match pushed {
+                None => {
+                    self.settings(kept, base.safe.clone())?;
+                    pushed = Some(self.time.now());
+                }
+                Some(since) if self.time.now().saturating_sub(since) >= BACK => return Ok(false),
+                Some(_) => {}
+            }
+        }
+        Ok(true)
+    }
 }
 
 pub(crate) fn serial_in(product: u16, status: &[u8]) -> Option<String> {
@@ -584,6 +624,9 @@ pub(crate) fn restore(
             ));
         }
         restarted = now.starts != base.starts;
+    }
+    if how.held && !base.pumps.is_empty() && !mail.pumps_turn(kept)? {
+        return Ok((Restored::Standing, mail.steps));
     }
     let overridden = |status: &[u8]| {
         octo::Status::parse(status).map_or_else(
