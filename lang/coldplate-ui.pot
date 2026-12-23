@@ -20927,7 +20927,7 @@ msgid "{0} s"
 msgstr ""
 
 #: collect_devices/source/trial/words.rs
-msgid "{0} showed no speed at 100 %. It may be a pump, so it gets no steps."
+msgid "{0} showed no speed at 100 %, so it gets no steps."
 msgstr ""
 
 #. a range of two temperatures, such as 24.00 °C to 41.00 °C

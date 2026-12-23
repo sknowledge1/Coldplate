@@ -335,3 +335,23 @@ fn an_answer_that_leaves_tests_out_is_named() {
         }
     }
 }
+
+#[test]
+fn an_output_without_a_speed_is_named_without_doubting_the_answer() {
+    for product in [OCTO, QUADRO, D5_NEXT] {
+        let mut f = facts(&Device::new(product, 1021), called(product));
+        f.net = Some(true);
+        f.found = f.start.outs.iter().copied().map(Some).collect();
+        f.found[0] = Some(Turn::default());
+        for (said, lines) in [(Called::Empty, 0), (Called::Pump, 1), (Called::Unsure, 1)] {
+            f.called[0] = said;
+            let left = left_out(&f);
+            let named = left.iter().filter(|t| t.contains("showed no speed"));
+            assert_eq!(named.count(), lines, "{left:?}");
+            assert!(
+                !left.iter().any(|t| t.contains("may be a pump")),
+                "{left:?}"
+            );
+        }
+    }
+}

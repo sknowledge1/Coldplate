@@ -5,8 +5,8 @@ use coldplate_i18n::{tr, trf, trn};
 use super::facts::{Facts, Role, Why};
 use super::plan::{least, minutes, plan};
 use super::{
-    AQUAERO, AQUASTREAM_XT, D5_NEXT, FARBWERK_360, HIGH_FLOW, LEAKSHIELD, OCTO, QUADRO, VISION,
-    word,
+    AQUAERO, AQUASTREAM_XT, Called, D5_NEXT, FARBWERK_360, HIGH_FLOW, LEAKSHIELD, OCTO, QUADRO,
+    VISION, word,
 };
 use crate::ask::output;
 
@@ -132,8 +132,9 @@ pub(crate) fn left_out(f: &Facts) -> Vec<String> {
     for (n, lane) in lanes.iter().enumerate() {
         let name = output(f.product, n);
         match lane.why {
+            Some(Why::NoSpeed) if f.called(n) == Called::Empty => {}
             Some(Why::NoSpeed) => lines.push(trf(
-                "{0} showed no speed at 100 %. It may be a pump, so it gets no steps.",
+                "{0} showed no speed at 100 %, so it gets no steps.",
                 &[&name],
             )),
             Some(Why::SpeedAlarm) => lines.push(trf(
