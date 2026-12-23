@@ -245,7 +245,8 @@ Differ from the Windows software only to protect a pump or an alarm, to
 work on Linux or to add what it lacks. Some features are
 [left out on purpose](#before-you-open-a-pull-request).
 [Compare each page](docs/interface-review.md) and name every difference
-in the pull request.
+in the pull request. The [design rules](docs/interface-design.md) cover
+texts and whatever the Windows software and KDE leave open.
 
 | Topic | Rule |
 |---|---|
