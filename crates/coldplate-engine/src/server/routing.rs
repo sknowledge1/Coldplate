@@ -18,7 +18,7 @@ impl Service {
             return false;
         }
         let mut pump = |serial: &str, query, edit| {
-            let Some(entry) = self.hub.clients.get(&client) else {
+            let Some((connected, stream)) = self.hub.link(client) else {
                 return Ok(());
             };
             self.pump_settings.start(
@@ -27,7 +27,7 @@ impl Service {
                 query,
                 edit,
                 self.session.before_write(),
-                crate::d5next::Connection::new(&entry.connected, &entry.stream)?,
+                crate::d5next::Connection::new(connected, stream)?,
             )
         };
         let settings = match request {
@@ -44,7 +44,7 @@ impl Service {
             | Request::SetAquaeroSharedPointTemperature { .. }
             | Request::SetAquaeroPointTemperature { .. }
             | Request::SetAquaeroPoint { .. } => {
-                let Some(entry) = self.hub.clients.get(&client) else {
+                let Some((connected, _)) = self.hub.link(client) else {
                     return true;
                 };
                 Some(if self.session.monitor().aquaero {
@@ -54,7 +54,7 @@ impl Service {
                         &self.aquaero_shown,
                         self.session.before_write(),
                         &self.stop,
-                        Arc::clone(&entry.connected),
+                        Arc::clone(connected),
                     )
                 } else {
                     Err(aquaero::State::Off.text())

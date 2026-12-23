@@ -1,4 +1,5 @@
-use coldplate_proto::octo::{CurvePoint, Fan, FanMode, Setting, Settings, Status};
+use coldplate_ipc::pumps::Marks;
+use coldplate_proto::octo::{CurvePoint, Fan, FanMode, Names, Setting, Settings, Status};
 
 use crate::curve;
 
@@ -73,6 +74,20 @@ pub fn boost_changes(
             other == fan || (settings.mode(other) == FanMode::Follows(fan) && !pump(other))
         })
         .map(|other| (Setting::StartBoost(other), on))
+        .collect()
+}
+
+pub fn trimmed(settings: &Settings, names: &Names, marks: &[Option<bool>]) -> Vec<Fan> {
+    let marks = Marks::new(settings, names, marks);
+    let pumps = marks.pumps(None);
+    Fan::all()
+        .filter(|&fan| {
+            let off = settings.mode(fan) == FanMode::PowerPreset
+                && settings.get(Setting::PowerPreset(fan)) == 0;
+            !off && !pumps.contains(&fan)
+                && marks.leader_of(&pumps, fan).is_none()
+                && settings.mode(fan).leader().is_none()
+        })
         .collect()
 }
 

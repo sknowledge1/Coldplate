@@ -153,6 +153,24 @@ impl Source {
         }
     }
 
+    pub(crate) fn of_device(product: u16, serial: &str) -> Option<Self> {
+        use coldplate_proto as proto;
+
+        Some(match product {
+            proto::d5next::USB_PRODUCT_ID => Self::d5next(serial),
+            proto::aquastream::USB_PRODUCT_ID => Self::aquastream(serial),
+            proto::aquastream_xt::USB_PRODUCT_ID => Self::aquastream_xt(serial),
+            proto::poweradjust3::USB_PRODUCT_ID => Self::poweradjust3(serial),
+            proto::highflow_usb::USB_PRODUCT_ID => Self::highflow_usb(serial),
+            proto::highflow::USB_PRODUCT_ID => Self::highflow_next(serial),
+            proto::leakshield::USB_PRODUCT_ID => Self::leakshield(serial),
+            proto::farbwerk360::USB_PRODUCT_ID => Self::farbwerk360(serial),
+            proto::farbwerk_usb::USB_PRODUCT_ID => Self::farbwerk_usb(serial),
+            proto::ampinel::USB_PRODUCT_ID => Self::ampinel(serial),
+            _ => return Self::of(product, serial),
+        })
+    }
+
     pub(crate) fn info(&self, slot: Slot) -> HostSensorInfo {
         HostSensorInfo {
             id: format!("{}{}", self.prefix, slot.key()),
