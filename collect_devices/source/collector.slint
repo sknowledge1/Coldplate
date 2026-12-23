@@ -153,7 +153,7 @@ export component Collector inherits Window {
         Label {
             text: root.allowing ? @tr("Waiting for the Password…") : root.busy ? @tr("Reading Your Devices…") :
                 root.asking ? @tr("A Few Questions") : root.step == 0 ? @tr("Help Coldplate Support Your Device") :
-                root.step == 1 ? @tr("Check Your Devices") : root.copied ? @tr("Your Copy and Report Are Ready") : @tr("Your Report Is Ready");
+                root.step == 1 ? @tr("Check Your Devices") : root.holds.length > 0 ? @tr("Your Copy and Report Are Ready") : @tr("Your Report Is Ready");
             font-size: 23px;
             strong: true;
         }
@@ -337,7 +337,7 @@ export component Collector inherits Window {
                 VerticalLayout {
                     spacing: 12px;
                     if root.copied: Card {
-                        Label { text: @tr("Your copy holds:"); strong: true; }
+                        if root.holds.length > 0: Label { text: @tr("Your copy holds:"); strong: true; }
                         for line in root.holds: Label { text: line; }
                         if root.changes.length > 0: Label { text: @tr("Replaced or left out:"); strong: true; }
                         for line in root.changes: Label { text: line; muted: true; }
@@ -364,8 +364,12 @@ export component Collector inherits Window {
         HorizontalLayout {
             spacing: 8px;
             Button {
-                text: root.busy || root.step == 0 ? @tr("Cancel") : @tr("Discard");
+                text: root.busy || (root.step == 0 && !root.asking) ? @tr("Cancel") : @tr("Discard");
                 clicked => { root.cancel(); }
+            }
+            if !root.busy && root.step == 1 && root.asks.length > 0: Button {
+                text: @tr("Back");
+                clicked => { root.step = 0; root.asking = true; root.message = ""; }
             }
             if !root.busy && root.step == 2: Button {
                 text: @tr("Back");

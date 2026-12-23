@@ -27,6 +27,7 @@ make the report alone.
 - **Questions.** Say what hangs on each output and whether aquabus cables
   connect your devices. An output left at **Not sure** counts as a pump.
   Questions about displays, lights, sensors and cables are optional.
+  **Back** on **Check Your Devices** opens them again.
 - **Check.** The last page lists what the copy holds, what was replaced and
   what was left out. Neutral values stand in for serial numbers and names.
   Bytes nobody can explain yet are zero unless you include them.
