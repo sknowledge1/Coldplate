@@ -26,6 +26,21 @@ def visible_lines(text):
             yield raw
 
 
+BLOCK = re.compile(r"\s*(?:[-*+]\s|\d+[.)]\s|[#>|<]|`{3}|~{3})")
+
+
+def wrapped(text):
+    text = re.sub(r"<!--.*?(?:-->|\Z)", "", text, flags=re.S)
+    text = re.sub(r"^\s*(`{3,}|~{3,}).*?^\s*\1[^\n]*$", "", text, flags=re.S | re.M)
+    lines = text.splitlines()
+    return any(
+        above.strip() and below.strip()
+        and not re.match(r"\s*[#|<]", above) and not BLOCK.match(below)
+        and not above.endswith(("  ", "\\"))
+        for above, below in zip(lines, lines[1:])
+    )
+
+
 INTERFACE = "Interface parity"
 FIELDS = ("Workflow", "Reference", "Behaviour", "Remaining differences", "Verification", "Missing evidence")
 PLACEHOLDERS = {"", "todo", "tbd", "...", "…", "-", "?"}
@@ -99,6 +114,8 @@ def warnings(body):
         yield "Complete the checks list or replace it with a summary if no device was involved."
     if routine:
         yield "Skip routine fmt, Clippy and test results."
+    if wrapped(body):
+        yield "Write each paragraph and list item on one line. GitHub shows every line break in a description."
     if footer:
         yield "Name each contributing AI model once and remove the generated footer."
 
