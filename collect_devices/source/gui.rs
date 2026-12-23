@@ -900,9 +900,14 @@ pub fn window(
                     ui.global::<TestsState>().invoke_skip();
                     return;
                 }
-                if page.as_deref() == Some("report") && ui.get_step() == 1 {
-                    ui.invoke_preview(false);
-                    return;
+                if page.as_deref() == Some("report") {
+                    match ui.get_step() {
+                        1 => return ui.invoke_preview(false),
+                        2 if ui.get_copied() => {
+                            return ui.global::<SendState>().invoke_open();
+                        }
+                        _ => {}
+                    }
                 }
                 let image = ui.window().take_snapshot().expect("a demo window");
                 let mut encoder = png::Encoder::new(
