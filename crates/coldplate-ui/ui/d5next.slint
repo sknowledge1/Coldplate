@@ -267,6 +267,22 @@ component PumpAlarms inherits VerticalLayout {
             warning: true;
             text: @tr("The D5 NEXT did not report its alarm state. Read the pump again before changing the limit.");
         }
+        if root.setup.firmware > 0: HorizontalLayout {
+            alignment: start;
+            spacing: 30px;
+            Toggle { text: @tr("Buzzer"); enabled: false; on: root.setup.bits[15]; }
+            Toggle { text: @tr("Blink LEDs"); enabled: false; on: root.setup.bits[14]; }
+        }
+        if root.setup.firmware > 0: AlarmRow {
+            name: @tr("Flow");
+            value: App.d5-readings.flow;
+            for number in 2: Toggle {
+                // i18n: a switch beside the flow reading on the alarm page. {} is its number, because its exact meaning is unknown
+                text: @tr("Flow alarm switch {}", number + 1);
+                enabled: false;
+                on: root.setup.bits[number];
+            }
+        }
         if root.setup.firmware > 0: AlarmRow {
             name: @tr("Coolant temperature");
             value: App.d5-readings.coolant;
@@ -290,15 +306,6 @@ component PumpAlarms inherits VerticalLayout {
             }
         }
         if root.setup.firmware > 0: AlarmRow {
-            name: @tr("Flow");
-            value: App.d5-readings.flow;
-            Toggle {
-                text: @tr("Alarm on");
-                enabled: false;
-                on: root.setup.bits[0] || root.setup.bits[1];
-            }
-        }
-        if root.setup.firmware > 0: AlarmRow {
             name: @tr("Fan speed");
             value: App.d5-readings.fan.speed;
             Toggle {
@@ -306,12 +313,6 @@ component PumpAlarms inherits VerticalLayout {
                 enabled: false;
                 on: root.setup.bits[3];
             }
-        }
-        if root.setup.firmware > 0: HorizontalLayout {
-            alignment: start;
-            spacing: 30px;
-            Toggle { text: @tr("Buzzer"); enabled: false; on: root.setup.bits[15]; }
-            Toggle { text: @tr("Blink LEDs"); enabled: false; on: root.setup.bits[14]; }
         }
         Note {
             color: Theme.text-dim;

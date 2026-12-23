@@ -98,7 +98,6 @@ impl Controller {
             .map(|n| data.value(&format!("temp{n}")))
             .collect();
         let software: Vec<_> = (1..=SOFTWARE_SENSOR_COUNT)
-            .filter(|n| data.raw(&format!("soft{n}")).is_some())
             .map(|n| crate::DeviceReading {
                 name: trf("Software sensor {0}", &[&n]).into(),
                 value: data.value(&format!("soft{n}")),
@@ -254,11 +253,9 @@ impl Controller {
         };
         data.raw("firmware")?;
         let software: Vec<_> = (1..=SOFTWARE_SENSOR_COUNT)
-            .map(|i| (i, format!("soft{i}")))
-            .filter(|(_, key)| data.raw(key).is_some())
-            .map(|(i, key)| crate::DeviceReading {
+            .map(|i| crate::DeviceReading {
                 name: trf("Software sensor {0}", &[&i]).into(),
-                value: data.value(&key),
+                value: data.value(&format!("soft{i}")),
                 ..Default::default()
             })
             .collect();

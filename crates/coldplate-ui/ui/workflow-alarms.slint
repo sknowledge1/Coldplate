@@ -44,9 +44,9 @@ export component AlarmRow inherits Rectangle {
     }
 
     SelectableText {
-        x: 240px;
+        x: 310px - self.width;
         y: 8px;
-        width: 70px;
+        width: Math.max(70px, self.preferred-width);
         height: self.preferred-height;
         text: root.value;
         font-size: 12px;

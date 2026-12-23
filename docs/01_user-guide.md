@@ -69,15 +69,15 @@ Opening the window starts `coldplated`. Closing it leaves the service,
 feeds and automation running. **Quit Coldplate** in the tray stops both.
 Without a tray, use **Service → Stop**. Enable login startup under
 **Service**. An OCTO can start with old settings after power loss.
-If the service ends before it can write its event log, read its messages
-with `journalctl --user -u 'coldplated*'`.
+If the service ends before it can write its event log and systemd started
+it, read its messages with `journalctl --user -u 'coldplated*'`.
 
 | Event | What to expect |
 |---|---|
 | Service stops | Device curves continue. OCTO software readings expire 15 s after the last valid value. Fans then use fallback power. New readings are needed after power-up. A normal stop sends linked output offsets below 0 and linked scales below 1 back to neutral on fan outputs. Other overrides stay, and after a crash all stay until the service is back. Logs and actions stop. |
 | Crash or hang | Check cooling. The service restarts within seconds after a crash and 90 s into a hang. After five failures in five minutes it stays off until you choose **Start**. The AppImage and native service need systemd for this. Without it, an open window starts a crashed service again. A crash within a minute of that start stays off. A service started in safe mode does not restart. Check the event log at restart. |
 | Sleep or normal stop | The service requests pending saves. On wake it checks the OCTO again. [Alert delays](02_automation-behaviour.md#after-a-service-start-or-waking) apply on wake and startup. |
-| Start in Safe Mode | Hardware monitoring, automation and audio and video analysis stay off across starts. Re-enable each separately after checking fallback power. Ending safe mode alone leaves them off. |
+| Start in Safe Mode | Hardware monitoring, automation and audio analysis stay off across starts. Re-enable each separately, audio under **Audio and Video**, after checking fallback power. Ending safe mode alone leaves them off. |
 
 ### The systemd unit
 

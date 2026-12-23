@@ -5736,6 +5736,11 @@ msgstr ""
 msgid "Flow after corrections: {0}"
 msgstr ""
 
+#. a switch beside the flow reading on the alarm page. {} is its number, because its exact meaning is unknown
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Flow alarm switch {}"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 msgid "Flow and coolant temperature"
 msgstr ""
@@ -6213,11 +6218,11 @@ msgid "Hardware Monitor"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Hardware monitoring, automation and audio analysis are switched off. Switch them on one by one below to find the cause. Exiting safe mode leaves them off."
+msgid "Hardware monitoring, automation and audio analysis are switched off. Switch them on one by one to find the cause. Audio analysis is under Audio and Video. Exiting safe mode leaves them off."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Hardware monitoring, automation and audio analysis will be switched off. Fans that use their values go to their fallback. Switch them on one by one on this page to find the cause. They stay off after a restart too."
+msgid "Hardware monitoring, automation and audio analysis will be switched off. Fans that use their values go to their fallback. Switch them on one by one to find the cause. Audio analysis is under Audio and Video. They stay off after a restart too."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
