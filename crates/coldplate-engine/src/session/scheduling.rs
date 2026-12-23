@@ -221,6 +221,7 @@ impl Session {
         let risks = alarms_raised_at_once(&device.settings, &next, self.reading.0.as_ref());
         self.remote_settings(Some(&next), None)?;
         self.look_before_switching(port, false, recovery)?;
+        self.raise_before_write(&next, port);
         let device = self
             .device
             .as_mut()

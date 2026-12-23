@@ -23,6 +23,10 @@ const RETRY: Duration = Duration::from_secs(30);
 const LOOK_AGAIN: Duration = Duration::from_secs(60);
 const STILL_WANTED: Duration = Duration::from_secs(60);
 const MOST_WAITING: usize = 8;
+const MOST_UNDO: usize = 20;
+const MOST_MODES: usize = 4;
+
+type Modes = [Option<i32>; MOST_MODES];
 
 #[derive(Debug, Clone, PartialEq)]
 enum Edit {
@@ -32,7 +36,7 @@ enum Edit {
     Offset(i16),
     Aquaero(aquaero::Change),
     FanPower(u8),
-    FanPowerBack,
+    FanPowerBack(u8),
 }
 
 struct Check {
@@ -178,8 +182,16 @@ impl Held {
 
     fn still(&self, undo: &Undo) -> bool {
         match (self, &undo.back) {
-            (Self::Xt(held), Edit::FanPowerBack) => held.can_go_back(&undo.wrote),
+            (Self::Xt(held), Edit::FanPowerBack(to)) => held.can_go_back(&undo.wrote, *to),
             (_, back) => self.back(back).as_ref() == Some(&undo.wrote),
+        }
+    }
+
+    fn modes(&self) -> Modes {
+        match self {
+            Self::Quadro(held) => held.modes(),
+            Self::D5Next(held) => held.modes(),
+            _ => Modes::default(),
         }
     }
 
@@ -206,6 +218,7 @@ struct Undo {
     id: u64,
     back: Edit,
     wrote: Edit,
+    modes: [Modes; 2],
 }
 
 struct Job {
@@ -241,7 +254,8 @@ struct Unit {
     read_at: Option<Instant>,
     work: Option<Work>,
     waiting: VecDeque<Job>,
-    undo: Option<Undo>,
+    undo: Vec<Undo>,
+    modes: Modes,
 }
 
 struct Counts {
@@ -269,7 +283,8 @@ impl Unit {
             read_at: None,
             work: None,
             waiting: VecDeque::new(),
-            undo: None,
+            undo: Vec::new(),
+            modes: Modes::default(),
         }
     }
 
@@ -289,7 +304,8 @@ impl Unit {
             self.look_again();
         }
         if changed {
-            self.undo = None;
+            self.undo.clear();
+            self.modes = Modes::default();
         }
         if profile.is_some() {
             self.profile = profile;
@@ -351,10 +367,8 @@ impl Unit {
 
     fn prepare(&self, job: &Job) -> Result<(Edit, u32), String> {
         let message = |message: String| refusal(&message);
-        let edit = match (&job.ask, &self.undo) {
-            (Ask::Undo { id }, Some(undo)) if undo.id == *id && self.held.still(undo) => {
-                undo.back.clone()
-            }
+        let edit = match (&job.ask, self.undo.last()) {
+            (Ask::Undo { id }, Some(undo)) if undo.id == *id => undo.back.clone(),
             (Ask::Undo { .. }, _) => {
                 return Err(refusal(&tr("This change can no longer be undone.")));
             }
@@ -382,7 +396,7 @@ impl Unit {
             let asked = json!({ "ok": false, "error": null, "question": lines, "confirm": tokens });
             return Err(asked.to_string());
         }
-        let part = Held::part_of(&job.ask, self.undo.as_ref().map(|undo| &undo.back));
+        let part = Held::part_of(&job.ask, self.undo.last().map(|undo| &undo.back));
         self.reviews[part]
             .map(|review| (edit, review))
             .ok_or_else(|| refusal(&tr("Coldplate's service did not answer.")))
@@ -421,7 +435,7 @@ impl Unit {
                 self.answer(refusal(&no_answer()));
                 continue;
             }
-            let back = self.undo.as_ref().map(|undo| &undo.back);
+            let back = self.undo.last().map(|undo| &undo.back);
             let part = Held::part_of(&job.ask, back).min(self.held.parts().saturating_sub(1));
             let unseen = self.reviews[part].is_none().then_some(part);
             if let Some(part) = unseen.or_else(|| self.held.missing()) {
@@ -429,6 +443,12 @@ impl Unit {
                 return Some(self.held.read(part, &self.serial, query));
             }
             let undoes = matches!(job.ask, Ask::Undo { .. });
+            if let (Ask::Undo { id }, Some(undo)) = (&job.ask, self.undo.last())
+                && undo.id == *id
+                && !self.held.still(undo)
+            {
+                self.undo.pop();
+            }
             match self.prepare(job) {
                 Err(answer) => self.answer(answer),
                 Ok((edit, review)) => {
@@ -463,6 +483,7 @@ impl Unit {
             return false;
         }
         let writes = work.writes.is_some();
+        let before = self.held.modes();
         if let Err(message) = self.held.take(event) {
             self.failed(&message, now);
             return writes;
@@ -475,19 +496,64 @@ impl Unit {
         self.trouble.clear();
         self.retry_at = None;
         self.read_at = Some(now);
+        let remembered = self.modes;
+        self.settle_modes();
         let Some((wrote, back)) = work.writes else {
             return false;
         };
-        counts.undo += 1;
-        let id = counts.undo;
-        self.undo = back.map(|back| Undo { id, back, wrote });
-        let undo = self.undo.as_ref().map(|undo| undo.id);
+        let ask = self.waiting.front().map(|job| &job.ask);
+        if let Some(Ask::Hold { fan, stay, .. }) = ask {
+            let index = usize::from(*fan).wrapping_sub(1);
+            if let Some(&Some(mode)) = before.get(index) {
+                let back = Some(mode).filter(|mode| *mode != 0).or(self.modes[index]);
+                self.modes[index] = back.filter(|_| !stay);
+            }
+        }
+        let mut undo = None;
+        if matches!(ask, Some(Ask::Undo { .. })) {
+            self.undone();
+        } else if let Some(back) = back {
+            counts.undo += 1;
+            undo = Some(counts.undo);
+            if self.undo.len() == MOST_UNDO {
+                self.undo.remove(0);
+            }
+            self.undo.push(Undo {
+                id: counts.undo,
+                back,
+                wrote,
+                modes: [remembered, self.modes],
+            });
+        }
         self.answer(json!({ "ok": true, "error": null, "undo": undo }).to_string());
         true
     }
 
+    fn undone(&mut self) {
+        let Some(undo) = self.undo.pop() else {
+            return;
+        };
+        if matches!(undo.back, Edit::FanPowerBack(_)) {
+            self.undo.clear();
+        }
+        let [before, after] = undo.modes;
+        for ((mode, before), after) in self.modes.iter_mut().zip(before).zip(after) {
+            if before != after {
+                *mode = before;
+            }
+        }
+        self.settle_modes();
+    }
+
+    fn settle_modes(&mut self) {
+        for (back, mode) in self.modes.iter_mut().zip(self.held.modes()) {
+            *back = back.filter(|_| mode == Some(0));
+        }
+    }
+
     fn overheard(&mut self, event: &Event) {
         if self.held.take(event).is_ok() {
+            self.settle_modes();
             self.reviews = [None; 2];
             self.trouble.clear();
             self.retry_at = None;
@@ -516,6 +582,9 @@ impl Unit {
         let others: Vec<Value> = others.collect();
         if let Some(fans) = view["fans"].as_array_mut() {
             fans.extend(others);
+            for (index, fan) in fans.iter_mut().enumerate() {
+                fan["back"] = json!(self.modes.get(index).copied().flatten());
+            }
         }
         view["id"] = json!(self.id);
         view["product"] = json!(self.product);

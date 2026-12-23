@@ -111,9 +111,7 @@ fn stored(
 }
 
 fn controller(names: Option<&Names>, led: LedController) -> String {
-    names
-        .and_then(|names| super::names::own(names, NameSlot::LedController(led)))
-        .unwrap_or_else(|| name(led))
+    super::names::named(names, NameSlot::LedController(led), &name(led))
 }
 
 fn range(led: LedController, record: &LedRecord) -> Option<(i32, i32)> {

@@ -1,9 +1,10 @@
 # Running a roadmap batch
 
 The [mandate](mandate.json) defines priorities, authority and resource
-ceilings. A private coordinator reads the [stream queue](../streams/README.md).
-A scheduled agent carries out the work. The scripts never start an agent,
-call GitHub or give permission to publish.
+ceilings. A private coordinator reads the [stream
+queue](../streams/README.md). A scheduled agent carries out the work.
+The scripts never start an agent or give permission to publish. Only
+`handoff` calls GitHub, to read how far a head is behind main.
 
 ## Controls
 

@@ -289,8 +289,8 @@ impl Controller {
             self.quadro.lights.attach(app);
         }
         let mut label = trf(
-            "QUADRO {0}, firmware {1}",
-            &[&target.serial, &target.firmware],
+            "{0}, firmware {1}",
+            &[&Source::quadro(&target.serial).name, &target.firmware],
         );
         if let Some(profile) = target.profile {
             label = trf("{0}, profile {1}", &[&label, &profile]);

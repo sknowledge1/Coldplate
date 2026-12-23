@@ -40,16 +40,19 @@ fn lights(settings: &Settings) -> D5Lighting {
             || rgbpx::code_name(led.effect).into(),
             |i| choices[i].clone(),
         ),
-        colour: props::with_help(
-            props::colour_row(
-                "colour",
-                &tr("Base colour"),
-                rgbpx::shown_colour(led.colour()),
-            ),
-            &tr(
-                "Picking a colour also sets the brightness for all LEDs. Some effects ignore the base colour.",
-            ),
-        ),
+        colour: crate::PropRow {
+            number: selected.map_or(0, |i| rgbpx::preview::ringed(LIGHT_EFFECTS[i])),
+            ..props::with_help(
+                props::colour_row(
+                    "colour",
+                    &tr("Base colour"),
+                    rgbpx::shown_colour(led.colour()),
+                ),
+                &tr(
+                    "Picking a colour also sets the brightness for all LEDs. Some effects ignore the base colour.",
+                ),
+            )
+        },
         hue: led.hue.into(),
         saturation: led.saturation.into(),
         known: settings.can_edit_led_effect(),

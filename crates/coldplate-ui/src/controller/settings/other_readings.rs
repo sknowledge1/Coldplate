@@ -48,7 +48,28 @@ fn origin(device: &crate::OtherDevice) -> Option<(Source, Known)> {
     })
 }
 
+fn source(device: &crate::OtherDevice) -> Option<Source> {
+    let serial = device.serial.as_str();
+    if serial.is_empty() {
+        None
+    } else if device.leakshield {
+        Some(Source::leakshield(serial))
+    } else if device.ampinel {
+        Some(Source::ampinel(serial))
+    } else {
+        origin(device).map(|(source, _)| source)
+    }
+}
+
 impl Controller {
+    fn listed_folder(&self, source: Source) -> Option<String> {
+        let prefix = format!("host/{}", source.prefix);
+        self.catalogue
+            .iter()
+            .any(|info| info.id.starts_with(&prefix))
+            .then_some(source.folder)
+    }
+
     fn show_facts(&self, app: &crate::App, device: Option<&crate::OtherDevice>) {
         let origin = device.and_then(origin);
         let read =
@@ -81,12 +102,11 @@ impl Controller {
         app.set_other_firmware_note(note.unwrap_or_default().into());
         app.set_other_profile(text(whole("profile")));
         app.set_other_supply(supply.unwrap_or_default().into());
-        let usb = origin
-            .as_ref()
-            .filter(|_| read("firmware").is_some())
-            .map(|(source, _)| source.folder.as_str());
+        let usb = device
+            .and_then(source)
+            .and_then(|source| self.listed_folder(source));
         let listed = device
-            .map(|d| d.folder.as_str())
+            .map(|d| d.folder.to_string())
             .filter(|folder| !folder.is_empty());
         let folders: Vec<_> = usb
             .filter(|_| device.is_some_and(|d| d.hwmon))

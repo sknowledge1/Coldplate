@@ -9,7 +9,8 @@ import { App, DeviceView, FanConfig, FanInput, FanReadings, FanSetup, FlowAddres
 import { ChannelEditor } from "quadro-names.slint";
 import { Lighting } from "quadro-lighting.slint";
 import { Backups, FeedReview, Sensors } from "quadro-sensors.slint";
-import { Button, Expander, FanTile, Panel, SelectableText, Units, NumberField, Toggle, Slider } from "widgets.slint";
+import { SpeedPeak } from "speed-scale.slint";
+import { Button, Expander, FanTile, HelpButton, Panel, SelectableText, Units, NumberField, Toggle, Slider } from "widgets.slint";
 import { Picker } from "props.slint";
 import { Icons } from "icons.slint";
 import { Theme } from "theme.slint";
@@ -171,6 +172,7 @@ component Confirmation inherits VerticalLayout {
         text: App.demo ? @tr("Only this simulated controller will change.") :
             @tr("Writing to a QUADRO is untested on real hardware. Close other fan control programs first.");
     }
+    if App.only-lighting: Label { text: @tr("Check the LED ranges and colours."); }
     if root.aquabus: Label {
         color: Theme.warning;
         text: @tr("A new address can interrupt cooling control by an aquaero. Check the wiring and the other bus addresses first.");
@@ -512,6 +514,13 @@ component Mode inherits Panel {
             color: Theme.text-dim;
         }
         Label { text: App.other-fans[App.other-fan].controller == "" ? "- - -" : App.other-fans[App.other-fan].controller; }
+        VerticalLayout {
+            alignment: center;
+            HelpButton {
+                label: @tr("Controller output");
+                text: @tr("Limits, start boost and fallback can change the fan output.");
+            }
+        }
     }
 }
 
@@ -562,11 +571,12 @@ component Setup inherits Panel {
             on: root.automatic;
             toggled(on) => { App.set-speed-scale(root.live.speed-scale.key, on); }
         }
-        if root.automatic: Button {
-            text: @tr("Reset Peak");
-            enabled: root.live.speed-scale.peak > 0;
-            clicked => { App.reset-speed-scale(root.live.speed-scale.key); }
-        }
+    }
+    if root.live.speed-scale.key != "": HorizontalLayout {
+        alignment: start;
+        spacing: 15px;
+        height: 25px;
+        SpeedPeak { scale: root.live.speed-scale; }
     }
     HorizontalLayout {
         alignment: start;
@@ -689,6 +699,7 @@ component Address inherits Panel {
 }
 
 export component QuadroSetup inherits ReviewWorkflow {
+    in property <length> room;
     property <bool> fans: App.other-view == DeviceView.fans;
     property <bool> sensors: App.other-view == DeviceView.sensors;
     property <bool> names: App.other-view == DeviceView.names;
@@ -774,6 +785,7 @@ export component QuadroSetup inherits ReviewWorkflow {
     }
     if root.names && root.editing && App.channel-names.length > 0: ChannelEditor { group <=> root.name-group; }
     if root.lighting && root.ready && !root.reviewing && App.light-rows.length > 0: Lighting {
+        room: root.room;
         editing: root.editing && App.can-light-quadro;
     }
     if root.details && root.ready && !root.reviewing && App.setup-comparison == "": Address { editing: root.editing; }

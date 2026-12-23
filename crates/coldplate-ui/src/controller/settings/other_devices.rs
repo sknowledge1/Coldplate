@@ -19,6 +19,10 @@ const CONFIGURATION: &str = tr_later("Configuration");
 const DATA_LOG: &str = tr_later("Data Log");
 const DISPLAY: &str = tr_later("Display");
 const FAN: &str = tr_later("Fan");
+// i18n: a page of the Windows software that Coldplate does not have yet
+const INFORMATION_PAGES: &str = tr_later("Information Pages");
+// i18n: a page of the Windows software that Coldplate does not have yet; the VISION's infrared receiver
+const INFRARED: &str = tr_later("Infrared");
 const PROFILES: &str = tr_later("Profiles");
 const PUMP: &str = tr_later("Pump");
 // i18n: a page of the Windows software that Coldplate does not have yet
@@ -29,8 +33,10 @@ const STATUS: &str = tr_later("Status");
 const TIMER: &str = tr_later("Timer");
 // i18n: a page of the Windows software that Coldplate does not have yet
 const TIME_SETTINGS: &str = tr_later("Time Settings");
+// i18n: a page of the Windows software that Coldplate does not have yet
+const USER_INTERFACE: &str = tr_later("User Interface");
 
-fn missing_pages(product: u16, usb_name: &str) -> &'static [&'static str] {
+fn missing_pages(product: u16) -> &'static [&'static str] {
     match product {
         coldplate_proto::leakshield::USB_PRODUCT_ID => {
             &["LEAKSHIELD", DISPLAY, "RGBpx", ALARMS, STATUS, PROFILES]
@@ -39,6 +45,8 @@ fn missing_pages(product: u16, usb_name: &str) -> &'static [&'static str] {
         coldplate_proto::aquastream::USB_PRODUCT_ID => &[PUMP, FAN, ALARMS, DISPLAY, PROFILES],
         coldplate_proto::aquaero::USB_PRODUCT_ID => &[
             PUMPS,
+            USER_INTERFACE,
+            INFORMATION_PAGES,
             ALARM_ACTIONS,
             ALARM_CONFIGURATION,
             TIMER,
@@ -53,13 +61,16 @@ fn missing_pages(product: u16, usb_name: &str) -> &'static [&'static str] {
         coldplate_proto::ampinel::USB_PRODUCT_ID => {
             &["AMPINEL", DISPLAY, "RGBpx", ALARMS, PROFILES]
         }
-        coldplate_proto::highflow_usb::USB_PRODUCT_ID
-            if usb_name.to_ascii_lowercase().contains("mps flow") =>
-        {
-            &[CONFIGURATION, ALARMS]
-        }
-        coldplate_proto::highflow_usb::USB_PRODUCT_ID => &[ALARMS],
-        devices::VISION => &[SENSORS, DISPLAY, TIME_SETTINGS, ALARMS, PROFILES],
+        coldplate_proto::highflow_usb::USB_PRODUCT_ID => &[CONFIGURATION, ALARMS],
+        devices::VISION => &[
+            SENSORS,
+            DISPLAY,
+            INFRARED,
+            "RGB",
+            TIME_SETTINGS,
+            ALARMS,
+            PROFILES,
+        ],
         _ => &[],
     }
 }
@@ -94,6 +105,9 @@ fn other_note(device: &coldplate_ipc::SeenDevice, seen: &[coldplate_ipc::SeenDev
                 );
             }
             String::new()
+        }
+        coldplate_proto::leakshield::USB_PRODUCT_ID => {
+            tr("The two temperatures are measured on the electronics.")
         }
         coldplate_proto::ampinel::USB_PRODUCT_ID => {
             tr("Coldplate cannot read alarms or change protection settings.")
@@ -328,8 +342,8 @@ impl Controller {
                         source.folder
                     };
                 } else if let Some(sensors) = &seen.hwmon {
-                    folder = tr("Mainboard");
                     if !sensors.chip.is_empty() {
+                        folder = tr("Mainboard");
                         prefix = format!("host/{}/", sensors.chip);
                     }
                     if copies > 1 && seen.usb_port.is_empty() {
@@ -355,7 +369,7 @@ impl Controller {
                     }
                 }
                 let usb_id = format!("0c70:{:04x}", seen.product);
-                let missing: Vec<crate::WantedPage> = missing_pages(seen.product, &seen.name)
+                let missing: Vec<crate::WantedPage> = missing_pages(seen.product)
                     .iter()
                     .map(|page| crate::WantedPage {
                         name: tr(page).into(),

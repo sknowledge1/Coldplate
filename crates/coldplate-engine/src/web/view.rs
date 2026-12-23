@@ -62,6 +62,8 @@ pub struct Seen {
     boards: bool,
     overrides: Vec<FanOverride>,
     trim: f64,
+    back: Vec<Option<i32>>,
+    apart: Vec<bool>,
     inputs: Vec<InputValue>,
     inputs_running: bool,
     pub(super) marks: Vec<Option<bool>>,
@@ -209,10 +211,17 @@ impl Seen {
                 self.global = Some((profiles.clone(), *active));
                 &["global"]
             }
-            Event::Overrides { overrides, trim } => {
+            Event::Overrides {
+                overrides,
+                trim,
+                back,
+                apart,
+            } => {
                 self.overrides.clone_from(overrides);
                 self.trim = *trim;
-                &["overrides"]
+                self.back.clone_from(back);
+                self.apart.clone_from(apart);
+                &["fans", "overrides"]
             }
             Event::Inputs { inputs } => {
                 self.inputs.clone_from(inputs);
@@ -471,9 +480,12 @@ impl Seen {
                 let get = |setting: Setting| settings.get(setting);
                 let source = get(Setting::Source(fan));
                 let name = names.get(NameSlot::Fan(fan));
+                let mode = i32::from(settings.mode(fan));
+                let back = self.back.get(fan.index()).copied().flatten();
                 json!({
                     "name": name,
-                    "mode": i32::from(settings.mode(fan)),
+                    "mode": mode,
+                    "back": back.filter(|_| mode == 0),
                     "power": get(Setting::PowerPreset(fan)),
                     "source": source,
                     "source_name": Self::source_name(names, source),
@@ -552,7 +564,8 @@ impl Seen {
             get(Setting::FlowPulsesPerLitre),
             get(Setting::FlowCorrection),
         );
-        json!({ "sensors": sensors, "flow": flow })
+        let totals = totals_of(&Status::default()).map(|(name, _)| name);
+        json!({ "sensors": sensors, "flow": flow, "totals": totals })
     }
 
     fn sources_view(&self) -> Value {
@@ -689,7 +702,9 @@ impl Seen {
             .as_ref()
             .is_some_and(|device| device.firmware >= OCTO_OVERRIDE_FROM);
         let trimmed = match (&self.settings, &self.names) {
-            (Some(settings), Some(names)) if allowed => fans::trimmed(settings, names, &self.marks),
+            (Some(settings), Some(names)) if allowed => {
+                fans::trimmed(settings, names, &self.marks, &self.apart)
+            }
             _ => Vec::new(),
         };
         json!({
@@ -791,6 +806,7 @@ impl Seen {
             "time": self.time,
             "fans": fan_views,
             "sensors": sensors,
+            "totals": totals_of(status).map(|(_, value)| value),
             "sources": sources,
             "host": host,
             "inputs": inputs,
@@ -798,6 +814,15 @@ impl Seen {
             "moment": Moment::new(self.time, status).view(),
         })
     }
+}
+
+fn totals_of(status: &Status) -> [(String, String); 2] {
+    let watts = f64::from(status.total_power_centiwatts) / 100.0;
+    let volts = f64::from(status.supply_centivolts) / 100.0;
+    [
+        (tr("Power of all fans"), format!("{watts:.1} W")),
+        (tr("Supply voltage"), format!("{volts:.2} V")),
+    ]
 }
 
 pub fn flow_view(pulses: i32, correction: i32) -> Value {
@@ -846,5 +871,101 @@ fn profile_name(profile: usize, own: &str) -> String {
         trf("Profile {0}", &[&profile])
     } else {
         own.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use coldplate_proto::checksum::seal_report;
+    use coldplate_proto::octo::{
+        FanMode, NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
+    };
+
+    use super::*;
+
+    fn connected(mode: FanMode) -> Seen {
+        let sealed = |id: u8, len: usize| {
+            let mut report = vec![0u8; len];
+            report[0] = id;
+            report[2] = 2;
+            seal_report(&mut report);
+            report
+        };
+        let report = sealed(SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN);
+        let mut settings = Settings::from_report(&report).unwrap();
+        for fan in Fan::all() {
+            settings.set_mode(fan, mode).unwrap();
+            settings.set(Setting::PowerPreset(fan), 5000).unwrap();
+        }
+        let mut seen = Seen::default();
+        for event in [
+            Event::Device {
+                device: Some(DeviceInfo {
+                    name: "OCTO".into(),
+                    serial: "12345-00042".into(),
+                    firmware: 1021,
+                    hardware: 1000,
+                }),
+                connection: 1,
+            },
+            Event::Settings {
+                report: hex::encode(settings.as_report()),
+            },
+            Event::Names {
+                report: hex::encode(&sealed(NAMES_REPORT_ID, NAMES_REPORT_LEN)),
+            },
+        ] {
+            seen.take(&event);
+        }
+        seen
+    }
+
+    #[test]
+    fn the_page_learns_the_way_back_of_a_held_fan_and_what_quieter_leaves_out() {
+        let mut back = vec![None; Fan::COUNT];
+        back[1] = Some(2);
+        let mut apart = vec![false; Fan::COUNT];
+        apart[1] = true;
+        let event = Event::Overrides {
+            overrides: Vec::new(),
+            trim: -10.0,
+            back,
+            apart,
+        };
+        let mut seen = connected(FanMode::PowerPreset);
+        let topics = seen.take(&event);
+        assert!(topics.contains(&"fans") && topics.contains(&"overrides"));
+        let fans = seen.topic("fans");
+        assert_eq!(
+            [&fans["fans"][0]["back"], &fans["fans"][1]["back"]],
+            [&Value::Null, &json!(2)]
+        );
+        assert_eq!(
+            seen.topic("overrides")["trim"]["fans"],
+            json!([0, 2, 3, 4, 5, 6, 7])
+        );
+        let mut seen = connected(FanMode::Curve);
+        seen.take(&event);
+        assert_eq!(seen.topic("fans")["fans"][1]["back"], Value::Null);
+    }
+
+    #[test]
+    fn the_totals_of_the_octo_are_named_and_shown_as_in_the_window() {
+        let mut seen = connected(FanMode::Curve);
+        let status = Status {
+            firmware: 1021,
+            supply_centivolts: 1217,
+            total_power_centiwatts: 1234,
+            ..Status::default()
+        };
+        seen.take(&Event::Sample(Sample {
+            octo_save_pending: false,
+            time: 1,
+            report: Some(hex::encode(&status.to_report())),
+            host: Vec::new(),
+        }));
+        let names = [tr("Power of all fans"), tr("Supply voltage")];
+        assert_eq!(seen.topic("sensors")["totals"], json!(names));
+        assert_eq!(seen.topic("live")["totals"], json!(["12.3 W", "12.17 V"]));
     }
 }

@@ -4,7 +4,7 @@ import { DialogKeys, IconButton, ListKeys, TextField, Toggle, Button, PageScroll
 import { Icons } from "icons.slint";
 import { PropLine, PropList } from "props.slint";
 import { ValueTree } from "value-tree.slint";
-import { Octo, LedBar } from "state.slint";
+import { App, Octo, LedBar } from "state.slint";
 
 component Label inherits SelectableText {
     font-size: 12px;
@@ -221,6 +221,27 @@ component Preview inherits HorizontalLayout {
         height: self.width;
         background: pixel;
         border-radius: 2px;
+    }
+}
+
+component LedPreview inherits HorizontalLayout {
+    property <float> turned;
+    height: 13px;
+    alignment: start;
+    spacing: 2px;
+    for pixel in Octo.led-preview: Rectangle {
+        width: 13px;
+        background: Octo.led-preview-turn > 0 ? hsv(Math.mod(pixel.to-hsv().hue + 360 - root.turned, 360), pixel.to-hsv().saturation, pixel.to-hsv().value) : pixel;
+        border-radius: 2px;
+        border-width: 1px;
+        border-color: Theme.control;
+    }
+    Timer {
+        interval: 50ms;
+        running: Octo.led-preview-turn > 0 && App.focused && !Theme.still;
+        triggered => {
+            root.turned = Math.mod(root.turned + 18000 / Octo.led-preview-turn, 360);
+        }
     }
 }
 
@@ -505,11 +526,12 @@ export component RgbpxPage inherits Rectangle {
                             text: setting.text;
                             height: 20px;
                         }
+                        if setting.key == "name" && Octo.led-preview.length > 0: LedPreview { }
                         if setting.key != "effect" && (setting.key != "name" || !root.known): PropLine {
                             scope: root.controller;
                             setting: setting;
                             label-width: 200px;
-                            rainbow-range: setting.on && setting.kind == 4 ? setting.number : -1;
+                            lights: true;
                             open-colour <=> root.open-colour;
                             set(key, value) => { Octo.set-led-setting(key, value); }
                         }

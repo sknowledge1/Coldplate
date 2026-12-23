@@ -32,9 +32,6 @@ fn detail(d: &Device) -> String {
     match d.result {
         "readings_and_settings" => tr("Readings and selected settings included."),
         "readings" => tr("Readings included."),
-        "access_denied" if std::env::var_os("FLATPAK_ID").is_some() => {
-            tr("Device access is limited. Try the standalone collector outside Flatpak.")
-        }
         "access_denied" if cfg!(target_os = "linux") => {
             tr("No access to readings. See Install in the project README for USB access.")
         }
@@ -216,11 +213,10 @@ impl Session {
         self.run = None;
         ui.set_busy(false);
         if self.report.devices.is_empty() && self.report.backup.is_none() {
-            ui.set_message(if self.report.package == "flatpak" {
-                tr("No devices visible. Try the standalone collector outside Flatpak.")
-            } else {
+            ui.set_message(
                 tr("We couldn’t see a device. Check the USB connection or tell us which controller it connects to.")
-            }.into());
+                    .into(),
+            );
             return;
         }
         self.refresh(ui);
@@ -235,6 +231,7 @@ pub fn window(
     design: Option<String>,
 ) -> Result<(), slint::PlatformError> {
     let ui = Collector::new()?;
+    slint::set_xdg_app_id("io.github.sknowledge1.Coldplate")?;
     let _ = slint::select_bundled_translation(coldplate_i18n::language());
     if let Some(design) = design {
         ui.invoke_scheme(design == "dark");
@@ -403,7 +400,6 @@ pub fn window(
         );
     });
     let weak = ui.as_weak();
-    let clipboard = RefCell::new(None);
     ui.on_share(move || {
         let Some(ui) = weak.upgrade() else {
             return;
@@ -411,21 +407,14 @@ pub fn window(
         if ui.get_demo() {
             return;
         }
-        let copied = arboard::Clipboard::new().and_then(|mut clip| {
-            clip.set_text(ui.get_report().to_string())?;
-            *clipboard.borrow_mut() = Some(clip);
-            Ok(())
-        });
-        if copied.is_err() {
-            ui.set_expanded(true);
-            ui.set_message(tr("Copy the text above yourself or save it to a file.").into());
-        } else if webbrowser::open(ISSUE).is_err() {
-            ui.set_message(tr("Report copied. Open the link above in your browser.").into());
-        } else {
-            ui.set_message(
-                tr("Report copied. Paste it into the comment box, then choose Comment.").into(),
-            );
-        }
+        ui.set_message(
+            if webbrowser::open(ISSUE).is_err() {
+                tr("Report copied. Open the link above in your browser.")
+            } else {
+                tr("Report copied. Paste it into the comment box, then choose Comment.")
+            }
+            .into(),
+        );
     });
     let weak = ui.as_weak();
     ui.on_describe(move || {

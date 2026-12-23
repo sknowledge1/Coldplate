@@ -63,7 +63,7 @@ export component CoolantPanel inherits Panel {
         ValueBar { label-width: root.names; label: @tr("Flow"); value: App.d5-readings.flow; }
     }
     if !App.can-calibrate-d5 || root.setup.reading || root.setup.problem != "" || root.setup.saved
-        || (root.ready && !root.setup.review && !root.changed && (root.setup.has-previous || root.setup.has-original)): DeviceStatus {
+        || (root.ready && !root.setup.review && (root.setup.has-previous || root.setup.has-original)): DeviceStatus {
         padding-left: 0px;
         padding-right: 0px;
         session: root.setup.session;
@@ -75,8 +75,8 @@ export component CoolantPanel inherits Panel {
             : root.setup.saved ? @tr("Offset saved. Check cooling.") : "";
         previous-value: root.offset(root.setup.previous);
         original-value: root.offset(root.setup.original);
-        previous: root.ready && !root.setup.reading && !root.setup.review && !root.changed && root.setup.has-previous && root.setup.previous != root.setup.offset;
-        original: root.ready && !root.setup.reading && !root.setup.review && !root.changed && root.setup.has-original && root.setup.original != root.setup.offset;
+        previous: root.ready && !root.setup.reading && !root.setup.review && root.setup.has-previous && root.setup.previous != root.setup.draft;
+        original: root.ready && !root.setup.reading && !root.setup.review && root.setup.has-original && root.setup.original != root.setup.draft;
         can-read: App.can-calibrate-d5 && root.setup.problem != "" && !root.setup.reading;
         restore => { App.draft-d5(root.setup.previous); }
         restore-original => { App.draft-d5(root.setup.original); }
@@ -339,11 +339,11 @@ export component PumpSettingsPage inherits VerticalLayout {
     property <bool> previous: root.resting && (root.pump ? root.setup.pump-previous && root.setup.pump-changes.length == 0
         : root.fan ? root.setup.fan-previous && root.setup.fan-changes.length == 0
         : root.lighting ? root.setup.lights-previous && !root.setup.lights-changed
-        : root.setup.has-limit-previous && root.setup.limit-draft == root.setup.limit && root.setup.limit-previous != root.setup.limit);
+        : root.setup.has-limit-previous && root.setup.limit-previous != root.setup.limit-draft);
     property <bool> original: root.resting && (root.pump ? root.setup.pump-original && root.setup.pump-changes.length == 0
         : root.fan ? root.setup.fan-original && root.setup.fan-changes.length == 0
         : root.lighting ? root.setup.lights-original && !root.setup.lights-changed
-        : root.setup.has-limit-original && root.setup.limit-draft == root.setup.limit && root.setup.limit-original != root.setup.limit);
+        : root.setup.has-limit-original && root.setup.limit-original != root.setup.limit-draft);
     property <bool> reread: App.can-read-d5 && !root.setup.reading && (root.setup.problem != "" || root.refused != ""
         || (root.outdated && !root.pending) || (root.alarms && root.known && !root.setup.has-alarms));
     property <string> state: !App.can-read-d5 ? @tr("Update the Coldplate service to read the D5 NEXT settings.")

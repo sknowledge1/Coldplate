@@ -124,6 +124,8 @@ export component XtSettings inherits VerticalLayout {
         problem: root.setup.problem != "";
         previous: root.resting && root.setup.has-undo;
         original: root.resting && root.setup.has-original;
+        previous-value: root.setup.undo-text;
+        original-value: root.setup.original-text;
         can-read: App.can-read-xt && root.setup.problem != "" && !root.setup.reading;
         restore => { App.review-xt-fan(2); }
         restore-original => { App.review-xt-fan(3); }

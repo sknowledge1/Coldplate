@@ -217,7 +217,7 @@ component StoredCurve inherits Draft {
     property <bool> reviewing: App.aquaero-setup.review-curve == root.number;
     property <bool> editable: root.curve.output-points.editable || root.curve.temperature-points.editable;
     property <bool> fahrenheit: Units.fahrenheit && !root.curve.celsius;
-    property <int> selected: 1;
+    in-out property <int> selected;
     property <int> temperature: -1;
     property <int> output: -1;
     property <int> point: root.reviewing ? App.aquaero-setup.review-point : root.editable ? root.selected : 0;
@@ -246,7 +246,7 @@ component StoredCurve inherits Draft {
             root.entry-problem = App.review-aquaero-point(root.number, root.selected, false, (root.output / 100).to-fixed(2));
         }
     }
-    init => { root.first-point(); }
+    init => { if root.selected > 0 { root.drop(); } else { root.first-point(); } }
     changed number => { root.first-point(); }
     changed fahrenheit => {
         root.drop();
@@ -474,7 +474,8 @@ component StoredControllers inherits VerticalLayout {
     property <bool> reviewing: App.aquaero-setup.review-title != "";
     property <bool> selectable: !root.device.aquaero-read-only && !root.reviewing
         && (root.group == 1 ? App.can-edit-aquaero-target : root.group == 3 && App.can-edit-aquaero-preset);
-    property <int> chosen: -1;
+    in-out property <int> chosen;
+    in-out property <int> point;
     property <int> review-curve: App.aquaero-setup.review-curve;
     changed review-curve => { if root.review-curve > 0 { root.chosen = root.review-curve - 1; } }
     property <int> current: root.chosen < 0 ? App.aquaero-setup.first-curve : root.chosen;
@@ -535,6 +536,7 @@ component StoredControllers inherits VerticalLayout {
         curve: App.aquaero-setup.curves[root.current];
         number: root.current + 1;
         device: root.device;
+        selected <=> root.point;
     }
     if root.group == 3 && !root.device.aquaero-read-only && !App.can-edit-aquaero-preset: Label {
         color: Theme.text-dim;
@@ -829,6 +831,13 @@ export component AquaeroPages inherits VerticalLayout {
         || (root.controllers && root.settings && App.aquaero-setup.curves.length == 0);
     property <bool> idle: App.aquaero-setup.review-title == "";
     property <bool> unused-open;
+    property <int> curve: -1;
+    property <int> point;
+    property <string> identity: root.device.identity;
+    changed identity => {
+        root.curve = -1;
+        root.point = 0;
+    }
     property <string> state: root.live-only ? ""
         : root.old-service ? @tr("Update the Coldplate service to read the aquaero settings.")
         : App.aquaero-setup.writing ? @tr("Changing the aquaero settings and checking the result…")
@@ -898,6 +907,8 @@ export component AquaeroPages inherits VerticalLayout {
             StoredControllers {
                 device: root.device;
                 open <=> root.unused-open;
+                chosen <=> root.curve;
+                point <=> root.point;
             }
         }
     }

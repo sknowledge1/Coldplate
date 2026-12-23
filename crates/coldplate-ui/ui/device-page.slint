@@ -239,10 +239,12 @@ export component OtherDevicePage inherits Rectangle {
 
         if root.device.farbwerk && (App.other-view == DeviceView.rgbpx || App.other-view == DeviceView.sensors) && App.service-connected: FarbwerkSettings {
             sensors: App.other-view == DeviceView.sensors;
-            narrow: root.width < 720px + 2 * Theme.page-margin;
+            narrow: root.width < 840px + 2 * Theme.page-margin;
         }
 
-        if root.device.highflow && (App.other-view == DeviceView.sensors || App.other-view == DeviceView.display || App.other-view == DeviceView.standby || App.other-view == DeviceView.aquabus || App.other-view == DeviceView.usb-current || App.other-view == DeviceView.alarms || App.other-view == DeviceView.rgbpx || App.other-view == DeviceView.names) && App.service-connected: HighFlowSetup { }
+        if root.device.highflow && (App.other-view == DeviceView.sensors || App.other-view == DeviceView.display || App.other-view == DeviceView.standby || App.other-view == DeviceView.aquabus || App.other-view == DeviceView.usb-current || App.other-view == DeviceView.alarms || App.other-view == DeviceView.rgbpx || App.other-view == DeviceView.names) && App.service-connected: HighFlowSetup {
+            room: root.width - 2 * Theme.page-margin;
+        }
 
         if App.other-view == DeviceView.details: information := Panel {
             property <string> origin: root.device.usb-port != "" ? @tr("USB port") : "";
@@ -323,7 +325,9 @@ export component OtherDevicePage inherits Rectangle {
         if root.device.farbwerk && App.other-view == DeviceView.details && App.service-connected: FarbwerkBackups { }
         if root.device.highflow && App.other-view == DeviceView.details && App.service-connected: MeterBackups { }
         if root.device.xt && App.other-view == DeviceView.details && App.service-connected: XtSettings { view: App.other-view; }
-        if root.showing && root.device.quadro: QuadroSetup { }
+        if root.showing && root.device.quadro: QuadroSetup {
+            room: root.width - 2 * Theme.page-margin;
+        }
 
         if App.other-view == DeviceView.details && App.service-connected
             && (root.usb-page || App.can-add-linux-page || root.device.highflow || root.device.farbwerk || root.device.aquaero): Panel {
@@ -337,6 +341,7 @@ export component OtherDevicePage inherits Rectangle {
                         : !root.usb-page && !App.can-add-linux-page ? @tr("Wait for USB or Linux readings from this device. Check the Sensors page.")
                         : root.usb-page || root.device.highflow || root.device.farbwerk ? (root.device.serial == ""
                             ? @tr("This page follows the USB port because the device has no serial number.")
+                            : root.device.farbwerk ? @tr("Add a page with this device’s readings. Add software sensors from the list of values.")
                             : @tr("Add a page with this device’s readings."))
                         : root.device.serial == "" ? @tr("Only add this page if your MPS is a flow meter. It follows the USB port because the device has no serial number.")
                         : @tr("Only add this page if your MPS is a flow meter.");

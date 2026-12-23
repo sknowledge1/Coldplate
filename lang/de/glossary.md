@@ -474,3 +474,4 @@ Shortened because a picture of the page showed the text cut off:
 | device collector | der Gerätesammler | also the standalone one |
 | changelog; fix; settings layout | das Änderungsprotokoll; die Fehlerbehebung; der Aufbau der Einstellungen |  |
 | standby (of the high flow NEXT); factory value; a sensor's rate (pulses per litre) | der Bereitschaftsbetrieb; der Werkswert; die Impulszahl |  |
+| Alarm Actions, Alarm Configuration, Configuration, Information Pages, Infrared, Pumps, Time Settings, Timer, User Interface (pages only the Windows software has); ask for a page | Alarmaktionen, Alarmkonfiguration, Konfiguration, Informationsseiten, Infrarot, Pumpen, Zeiteinstellungen, Zeitschaltuhr, Benutzeroberfläche; eine Seite anfragen |  |

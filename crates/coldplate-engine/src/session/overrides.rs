@@ -7,6 +7,7 @@ use coldplate_proto::octo::{
 };
 use coldplate_proto::versions::OCTO_OVERRIDE_FROM;
 
+use super::profiles::fan_settings;
 use super::{Config, Outcome, Port, Session};
 use crate::fans;
 
@@ -59,7 +60,18 @@ impl Session {
         Ok(())
     }
 
-    pub(super) fn overrides_now(
+    pub(super) fn read_last(&self, id: &str) -> Option<f64> {
+        let mut inputs = self.config.play.inputs.iter().zip(&self.input_values);
+        let input = inputs.find(|(input, _)| id == format!("host/{}", input.host_id()));
+        if let Some((input, value)) = input {
+            return input.active.then_some(*value);
+        }
+        let (status, host) = &self.reading;
+        Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+            .and_then(|source| source.read(status.as_ref(), host))
+    }
+
+    pub(super) fn own_overrides(
         &self,
         read: &dyn Fn(&str) -> Option<f64>,
     ) -> [Override; OVERRIDE_CHANNELS] {
@@ -94,16 +106,6 @@ impl Session {
                 },
             };
         }
-        if let (Some(device), trim) = (&self.device, self.trim())
-            && trim != 0.0
-        {
-            let added = Override::typed_offset(trim).unwrap_or_default();
-            let most = (Override::OFFSET_LIMIT * 100.0) as i16;
-            for fan in fans::trimmed(&device.settings, &device.names, &self.pump_mark_list()) {
-                let held = &mut overrides[fan.index()].output_offset;
-                *held = (*held + added).clamp(-most, most);
-            }
-        }
         for strip in &mut overrides[FIRST_STRIP_CHANNEL..] {
             *strip = Override {
                 output_scale: strip.output_scale,
@@ -111,6 +113,77 @@ impl Session {
             };
         }
         overrides
+    }
+
+    pub(super) fn overrides_now(
+        &self,
+        status: Option<&Status>,
+        read: &dyn Fn(&str) -> Option<f64>,
+    ) -> [Override; OVERRIDE_CHANNELS] {
+        match &self.device {
+            Some(device) => self.overrides_with(&device.settings, status, read),
+            None => self.own_overrides(read),
+        }
+    }
+
+    fn overrides_with(
+        &self,
+        settings: &Settings,
+        status: Option<&Status>,
+        read: &dyn Fn(&str) -> Option<f64>,
+    ) -> [Override; OVERRIDE_CHANNELS] {
+        let mut overrides = self.own_overrides(read);
+        let Some(device) = self.trimmed_device() else {
+            return overrides;
+        };
+        let wanted = Override::typed_offset(self.trim()).unwrap_or_default();
+        let most = (Override::OFFSET_LIMIT * 100.0) as i16;
+        let marks = self.pump_mark_list();
+        for fan in fans::trimmed(settings, &device.names, &marks, &self.held_apart()) {
+            let own = &mut overrides[fan.index()];
+            let added = if wanted <= 0 {
+                let status = status.filter(|_| !self.web.rewritten[fan.index()]);
+                fans::quieter(settings, status, fan, *own, wanted)
+            } else {
+                wanted
+            };
+            own.output_offset = (own.output_offset + added).clamp(-most, most);
+        }
+        overrides
+    }
+
+    pub(super) fn raise_before_write(&mut self, next: &Settings, port: &mut dyn Port) {
+        let shown = self.reading.0.as_ref().map(Status::overrides);
+        let (Some(device), Some(held)) = (self.trimmed_device(), self.overrides_unseen.or(shown))
+        else {
+            return;
+        };
+        let now = &device.settings;
+        let changed = |fan| fan_settings(fan).any(|one| now.get(one) != next.get(one));
+        let rewritten = Fan::all().map(changed).collect::<Vec<_>>();
+        if !rewritten.contains(&true) {
+            return;
+        }
+        for (fan, changed) in self.web.rewritten.iter_mut().zip(rewritten) {
+            *fan |= changed;
+        }
+        let status = self.reading.0.as_ref();
+        let wanted = self.overrides_with(next, status, &|id| self.read_last(id));
+        let mut raised = held;
+        for (fan, wanted) in raised[..FIRST_STRIP_CHANNEL].iter_mut().zip(wanted) {
+            fan.output_offset = fan.output_offset.max(wanted.output_offset);
+        }
+        if raised == held {
+            return;
+        }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the offset of the web page lets go of a fan before its new settings could stop it"
+        )]
+        match port.send_overrides(&raised) {
+            Ok(()) => self.overrides_unseen = Some(raised),
+            Err(error) => eprintln!("could not raise the offset of the web page: {error}"),
+        }
     }
 
     pub(super) fn let_go_at_stop(&mut self, port: &mut dyn Port) {
@@ -134,11 +207,7 @@ impl Session {
             held
         } else {
             self.end_trim();
-            let (status, host) = &self.reading;
-            self.overrides_now(&|id| {
-                Source::parse(id, &self.host_sensors, &self.config.software_sensors)
-                    .and_then(|source| source.read(status.as_ref(), host))
-            })
+            self.own_overrides(&|id| self.read_last(id))
         };
         let mut released = kept;
         for (fan, link) in released[..FIRST_STRIP_CHANNEL]
@@ -193,6 +262,8 @@ impl Session {
         Event::Overrides {
             overrides,
             trim: self.trim(),
+            back: self.held_back(),
+            apart: self.held_apart(),
         }
     }
 

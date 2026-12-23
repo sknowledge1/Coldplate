@@ -245,6 +245,7 @@ component VolumeCounter inherits Panel {
 }
 
 export component HighFlowSetup inherits ReviewWorkflow {
+    in property <length> room;
     property <FlowSetup> setup: App.flow-setup;
     changes: root.setup.changes;
     review-session: root.setup.session;
@@ -383,7 +384,7 @@ export component HighFlowSetup inherits ReviewWorkflow {
                 enabled: root.editable;
             }
             Label {
-                text: @tr("Linux can suspend USB while the computer is running.");
+                text: @tr("Linux can suspend USB while the computer is running. Coldplate cannot tell whether the meter is in standby.");
                 color: Theme.text-dim;
             }
         }
@@ -420,6 +421,7 @@ export component HighFlowSetup inherits ReviewWorkflow {
         group <=> root.name-group;
     }
     if root.lighting && root.setup.lights.length > 0 && !root.reviewing: LightingEditor {
+        room: root.room;
         editing: root.editable;
         lights: root.setup.lights;
         index: root.setup.light-index;
@@ -448,6 +450,7 @@ export component HighFlowSetup inherits ReviewWorkflow {
     }
     if root.alarms && root.setup.alarms.length > 0: Panel {
         title: @tr("Alarm Actions and Signal Output");
+        Label { text: @tr("The same actions apply to all four alarms."); }
         PropList {
             height: self.needed;
             label-width: 250px;
