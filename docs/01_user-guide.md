@@ -78,7 +78,7 @@ Without a tray, use **Service → Stop**. Enable login startup under
 
 | Event | What to expect |
 |---|---|
-| Service stops | Device curves continue. OCTO software readings expire 15 s after the last valid value. Fans then use fallback power. New readings are needed after power-up. Overrides can stay at their last values. Logs and actions stop. |
+| Service stops | Device curves continue. OCTO software readings expire 15 s after the last valid value. Fans then use fallback power. New readings are needed after power-up. A normal stop sends linked output offsets below 0 and linked scales below 1 back to neutral on fan outputs. Other overrides stay, and after a crash all stay until the service is back. Logs and actions stop. |
 | Crash or hang | Check cooling. On systemd, the AppImage and native service restart within seconds after a crash and 90 s into a hang. After five failures in five minutes they stay off until you choose **Start**. In the Flatpak and without systemd, an open window starts a crashed service again. A crash within a minute of that start stays off. A service started in safe mode does not restart. Check the event log at restart. |
 | Sleep or normal stop | The service requests pending saves. On wake it checks the OCTO again. [Alert delays](02_automation-behaviour.md#after-a-service-start-or-waking) apply on wake and startup. |
 | Start in Safe Mode | Hardware monitoring, automation and audio and video analysis stay off across starts. Re-enable each separately after checking fallback power. Ending safe mode alone leaves them off. |

@@ -732,7 +732,7 @@ impl Session {
         self.screen = screen::Screen::default();
         let mut events = Vec::new();
         if let Some(port) = port {
-            self.let_go_of_sound(port);
+            self.let_go_at_stop(port);
             match self.save_now(port) {
                 Ok(back) => events = back,
                 Err(error) => eprintln!("could not tell the OCTO to keep its settings: {error}"),
