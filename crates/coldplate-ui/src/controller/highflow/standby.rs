@@ -49,7 +49,7 @@ fn alarm_summary(draft: &Draft) -> String {
             });
             if let Some(other) = sample.and_then(|s| s.second_flow) {
                 lines.push(trf(
-                    "Second flow reading · {0}",
+                    "Flow after corrections · {0}",
                     &[&alarms::value(limit, other)],
                 ));
             }

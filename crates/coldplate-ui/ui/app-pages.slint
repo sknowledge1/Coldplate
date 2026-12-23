@@ -1893,7 +1893,7 @@ export component HelpPage inherits Rectangle {
             title: @tr("If Something Is Wrong");
             Label {
                 // i18n: {} is a command to type
-                text: @tr("The service says what it does on its standard error; under systemd, read it with: {}", "journalctl --user -u coldplated");
+                text: @tr("The service says what it does on its standard error; under systemd, read it with: {}", "journalctl --user -u 'coldplated-app*'");
             }
 
             Label {
