@@ -3,6 +3,7 @@ mod aquaero;
 mod aquastream_xt;
 mod audio;
 mod backup;
+mod channel_history;
 mod d5next;
 mod data;
 mod design;
@@ -252,6 +253,7 @@ pub struct Controller {
     restart_note: Option<RestartNote>,
     leak: Option<leakshield::Draft>,
     quadro: quadro::Read,
+    channel_plot: (f32, f32),
     aquaero: aquaero::State,
     d5: d5next::State,
     xt: aquastream_xt::State,
@@ -354,7 +356,7 @@ impl Controller {
             .set_quadro_sources(ModelRc::from(models.quadro_sources.clone()));
         window
             .global::<App>()
-            .set_quadro_history_ticks(ModelRc::from(models.history_ticks.clone()));
+            .set_channel_history_ticks(ModelRc::from(models.history_ticks.clone()));
         window
             .global::<App>()
             .set_aquaero_aux(ModelRc::from(models.aquaero_aux.clone()));
@@ -449,6 +451,7 @@ impl Controller {
             restart_note: None,
             leak: None,
             quadro: quadro::Read::default(),
+            channel_plot: (0.0, 0.0),
             aquaero: aquaero::State::default(),
             d5: d5next::State::default(),
             xt: aquastream_xt::State::default(),
@@ -821,9 +824,9 @@ impl Controller {
         connect!(c, app, on_edit_channel, |this, index, name| this
             .edit_channel(index, name));
         connect!(c, app, on_read_setup, |this| this.read_quadro());
-        connect!(c, app, on_quadro_history_resized, |this, width, height| {
-            this.quadro.plot = (width, height);
-            this.show_quadro_history();
+        connect!(c, app, on_channel_history_resized, |this, width, height| {
+            this.channel_plot = (width, height);
+            this.show_channel_history();
         });
         connect!(c, app, on_read_aquaero, |this| this.read_aquaero());
         connect!(c, app, on_review_aquaero, |this, output| this
@@ -887,7 +890,6 @@ impl Controller {
         connect!(c, app, on_close_d5_backup, |this| this.close_d5_backup());
         connect!(c, app, on_preview_d5_page, |this, view| this
             .preview_d5_page(view));
-        connect!(c, app, on_close_d5, |this| this.close_d5());
         connect!(c, app, on_read_farbwerk, |this| this.read_farbwerk());
         connect!(c, app, on_edit_farbwerk, |this, key, value| this
             .edit_farbwerk(&key, &value));
@@ -956,6 +958,17 @@ impl Controller {
             on_make_quadro_curve,
             |this, fan, from, to, low, high, shape| this
                 .make_quadro_curve(fan, from, to, low, high, shape)
+        );
+        connect!(
+            c,
+            app,
+            on_make_d5_curve,
+            |this, pump, from, to, low, high, shape| this.make_d5_curve(
+                pump,
+                (from, to),
+                (low, high),
+                shape
+            )
         );
         connect!(c, app, on_calibrate_setup, |this, input, value| this
             .calibrate_setup(input, value));

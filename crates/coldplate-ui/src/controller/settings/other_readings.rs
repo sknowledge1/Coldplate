@@ -346,7 +346,7 @@ impl Controller {
         }
         sync(&self.models.other_readings, rows);
         sync(&self.models.other_fans, fans.into_values().collect());
-        self.show_quadro_history();
+        self.show_channel_history();
         sync(&self.models.aquaero_aux, aux);
     }
 

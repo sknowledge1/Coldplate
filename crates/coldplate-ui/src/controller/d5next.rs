@@ -2,6 +2,7 @@ mod backup;
 mod control;
 mod source;
 
+use coldplate_engine::readings::Source;
 use coldplate_ipc::Request;
 use coldplate_ipc::d5next::{
     AlarmLimit, Calibration, Edit, FanEdit, Lighting, LightingEdit, LimitSource, PumpEdit, Snapshot,
@@ -156,6 +157,18 @@ impl Controller {
         }
     }
 
+    pub(super) fn d5_channel(&self, app: &App) -> Option<(String, i32, f32)> {
+        let prefix = Source::d5next(self.d5.serial.as_ref()?).prefix;
+        let setup = app.get_d5_setup();
+        let (part, output) = match self.d5.view? {
+            DeviceView::Pump => ("pump", setup.pump),
+            DeviceView::Fans => ("fan", setup.fan),
+            _ => return None,
+        };
+        let top = output.fan.chart_max;
+        Some((format!("{prefix}{part}"), top, super::CURRENT_TOP))
+    }
+
     pub(super) fn follow_d5(&mut self, app: &App, selected: Option<&OtherDevice>) {
         let Some(device) = selected.filter(|d| {
             d.d5next
@@ -184,7 +197,7 @@ impl Controller {
             }
             self.d5.serial = Some(device.serial.to_string());
             self.d5.view = Some(view);
-            if view != DeviceView::Sensors {
+            if view != DeviceView::Sensors || app.get_can_calibrate_d5() {
                 self.read_d5();
             }
         }
@@ -227,7 +240,7 @@ impl Controller {
         }
     }
 
-    pub(super) fn close_d5(&mut self) {
+    fn close_d5(&mut self) {
         if let Some(window) = self.window.upgrade() {
             self.d5.snapshot = None;
             self.d5.limit_source = LimitSource::New;

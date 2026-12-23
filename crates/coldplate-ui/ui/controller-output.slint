@@ -1,8 +1,8 @@
 import { FanConfig, FanSetup } from "state.slint";
 import { Theme } from "theme.slint";
-import { Notice, Panel, Units, ValueBar } from "widgets.slint";
+import { Expander, Notice, Panel, Units, ValueBar } from "widgets.slint";
 import { Note } from "device-readings.slint";
-import { Curve, CurvePointEditor } from "controller-curve.slint";
+import { AutoCurve, Curve, CurvePointEditor } from "controller-curve.slint";
 import { FanValue, PowerPreset } from "controller-controls.slint";
 import { ModeTiles } from "fan-parts.slint";
 
@@ -29,7 +29,14 @@ export component OutputMode inherits Panel {
     in property <FanSetup> setup;
     in property <int> session;
     in property <string> source-warning;
+    in property <bool> pending;
     callback edited(string, int);
+    callback make-curve(from: int, to: int, low: int, high: int, shape: int);
+    property <bool> automatic;
+    changed session => { root.automatic = false; }
+    changed pending => {
+        if !root.pending { root.automatic = false; }
+    }
     property <FanConfig> fan: root.setup.fan;
     property <int> point;
 
@@ -60,17 +67,30 @@ export component OutputMode inherits Panel {
     }
     if root.fan.mode == 2: Curve {
         setup: root.setup;
-        editing: true;
+        editing: !root.automatic;
         selected <=> root.point;
         edited(field, value) => { root.edited(field, value); }
     }
-    if root.fan.mode == 2: CurvePointEditor {
+    if root.fan.mode == 2: HorizontalLayout {
+        alignment: start;
+        Expander {
+            text: @tr("Automatic Setup");
+            open: root.automatic;
+            clicked => { root.automatic = !root.automatic; }
+        }
+    }
+    if root.fan.mode == 2 && root.automatic: AutoCurve {
+        setup: root.setup;
+        scope: root.session;
+        make(from, to, low, high, shape) => { root.make-curve(from, to, low, high, shape); }
+    }
+    if root.fan.mode == 2 && !root.automatic: CurvePointEditor {
         session: root.session;
         setup: root.setup;
         point <=> root.point;
         edited(field, value) => { root.edited(field, value); }
     }
-    if root.fan.mode == 2: FanValue {
+    if root.fan.mode == 2 && !root.automatic: FanValue {
         session: root.session;
         label: @tr("Startup temperature");
         key: "startup-temperature";

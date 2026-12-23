@@ -1,5 +1,5 @@
 import { App, ChartData, FanInput, FanSetup } from "state.slint";
-import { AreaChart, NumberField, Units } from "widgets.slint";
+import { AreaChart, NumberField, Slider, Units } from "widgets.slint";
 import { Theme } from "theme.slint";
 import { FanValue } from "controller-controls.slint";
 import { Note } from "device-readings.slint";
@@ -160,5 +160,136 @@ export component CurvePointEditor inherits HorizontalLayout {
         value: root.setup.powers[root.point];
         slot: root.point;
         changed-value(field, value) => { root.edited(field, value); }
+    }
+}
+
+export component AutoCurve inherits VerticalLayout {
+    in property <FanSetup> setup;
+    in property <int> scope;
+    callback make(from: int, to: int, low: int, high: int, shape: int);
+    property <int> from: 2500;
+    property <int> to: 4000;
+    property <int> low: 2000;
+    property <int> high: 10000;
+    property <int> shape;
+    init => { root.read-curve(); }
+    function read-curve() {
+        let last = root.setup.temperatures.length - 1;
+        root.from = Math.clamp(root.setup.temperatures[0], -2000, 10900);
+        root.to = Math.clamp(root.setup.temperatures[last], root.from + 100, 11000);
+        root.low = Math.clamp(root.setup.powers[0], 0, 10000);
+        root.high = Math.clamp(root.setup.powers[last], 0, 10000);
+        root.shape = 0;
+    }
+    function changed-curve() {
+        root.make(root.from, root.to, root.low, root.high, root.shape);
+    }
+    spacing: 8px;
+    Note {
+        text: @tr("Each change here replaces all 16 points and the startup temperature.");
+        color: Theme.text-dim;
+    }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 10px;
+        Note { text: @tr("Curve shape"); }
+        Slider {
+            width: 300px;
+            label: @tr("Curve shape");
+            value: root.shape;
+            minimum: -30;
+            maximum: 30;
+            edited(value) => {
+                root.shape = value;
+                root.changed-curve();
+            }
+        }
+        Note {
+            width: 26px;
+            text: root.shape;
+            horizontal-alignment: right;
+        }
+    }
+    Note {
+        text: @tr("0 is a straight line. Above 0 the curve rises late and steeply, below 0 early.");
+        color: Theme.text-dim;
+    }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 10px;
+        Note { text: @tr("Minimum temperature"); }
+        NumberField {
+            width: 82px;
+            decimals: 2;
+            scope: root.scope;
+            label: @tr("Minimum temperature");
+            unit: Units.temperature-unit;
+            refuse-outside: true;
+            value: Units.temperature(root.from);
+            scale: 100;
+            step: 100;
+            minimum: Units.temperature(-2000);
+            maximum: Units.temperature(root.to - 100);
+            edited(value) => {
+                root.from = Math.clamp(Units.celsius(value), -2000, root.to - 100);
+                root.changed-curve();
+            }
+        }
+        Note { text: Units.temperature-unit; }
+        Note { text: @tr("Maximum temperature"); }
+        NumberField {
+            width: 82px;
+            decimals: 2;
+            scope: root.scope;
+            label: @tr("Maximum temperature");
+            unit: Units.temperature-unit;
+            refuse-outside: true;
+            value: Units.temperature(root.to);
+            scale: 100;
+            step: 100;
+            minimum: Units.temperature(root.from + 100);
+            maximum: Units.temperature(11000);
+            edited(value) => {
+                root.to = Math.clamp(Units.celsius(value), root.from + 100, 11000);
+                root.changed-curve();
+            }
+        }
+        Note { text: Units.temperature-unit; }
+    }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 10px;
+        Note { text: @tr("Minimum power in %"); }
+        NumberField {
+            width: 82px;
+            decimals: 2;
+            scope: root.scope;
+            label: @tr("Minimum power in %");
+            unit: "%";
+            refuse-outside: true;
+            value: root.low;
+            scale: 100;
+            maximum: 10000;
+            edited(value) => {
+                root.low = value;
+                root.changed-curve();
+            }
+        }
+        Note { text: @tr("Maximum power in %"); }
+        NumberField {
+            width: 82px;
+            decimals: 2;
+            scope: root.scope;
+            label: @tr("Maximum power in %");
+            unit: "%";
+            refuse-outside: true;
+            value: root.high;
+            scale: 100;
+            maximum: 10000;
+            edited(value) => {
+                root.high = value;
+                root.changed-curve();
+            }
+        }
     }
 }

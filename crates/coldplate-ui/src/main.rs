@@ -328,7 +328,9 @@ enum StartPage {
     Display,
     #[value(help = "Set standby on a high flow NEXT selected by --other")]
     Standby,
-    #[value(help = "Set the aquabus address of a high flow NEXT or QUADRO selected by --other")]
+    #[value(
+        help = "Set the aquabus address of a high flow NEXT selected by --other. A QUADRO has it on its System page"
+    )]
     Aquabus,
     #[value(help = "Set the USB current limit of a high flow NEXT selected by --other")]
     UsbCurrent,

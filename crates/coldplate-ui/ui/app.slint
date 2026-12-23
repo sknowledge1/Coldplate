@@ -665,7 +665,7 @@ export component AppWindow inherits Window {
                                             selected: other.selected && App.other-view == DeviceView.standby;
                                             clicked => { root.show-device(device-place, DeviceView.standby); }
                                         }
-                                        if other.device.highflow || other.device.quadro: NavItem {
+                                        if other.device.highflow: NavItem {
                                             text: @tr("Aquabus");
                                             icon: Icons.remote;
                                             selected: other.selected && App.other-view == DeviceView.aquabus;

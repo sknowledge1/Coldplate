@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
-import { AxisTick, ChartData, FollowChoice, PumpChannel } from "state.slint";
+import { App, AxisTick, ChartData, FollowChoice, PumpChannel } from "state.slint";
 import { AreaChart, ModeTile, SelectableText, ValueBar } from "widgets.slint";
 
 export component ModeTiles inherits HorizontalLayout {
@@ -220,5 +220,35 @@ export component FanHistory inherits Rectangle {
         text: @tr("Current");
         font-size: 9px;
         color: Theme.text;
+    }
+}
+
+export component ChannelHistory inherits Rectangle {
+    in property <PumpChannel> channel;
+    in property <float> speed-fraction;
+    in property <int> top;
+    in property <string> label;
+    height: 150px;
+    HorizontalLayout {
+        x: 0px;
+        width: parent.width;
+        height: parent.height;
+        spacing: 20px;
+        ChannelStatus {
+            width: self.needed-width;
+            padding-top: 4px;
+            bar-width: Math.clamp(root.width - 586px, 80px, 150px);
+            channel: root.channel;
+            speed-fraction: root.speed-fraction;
+            speed-top: root.top > 0 ? "\{root.top}" : "";
+        }
+        FanHistory {
+            top: root.top;
+            history: App.channel-history;
+            ticks: App.channel-history-ticks;
+            pan: App.channel-history.pan-max;
+            label: root.label;
+            resized(width, height) => { App.channel-history-resized(width, height); }
+        }
     }
 }
