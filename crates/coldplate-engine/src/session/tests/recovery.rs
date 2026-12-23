@@ -251,7 +251,7 @@ fn the_crash_text_joins_the_event_log_only_after_an_unexpected_end() {
             Box::new(FakeDoer::default()),
         );
         drop(again);
-        let log = fs::read_to_string(&f.session.folders.events.join("events.log")).unwrap();
+        let log = fs::read_to_string(f.session.folders.events.join("events.log")).unwrap();
         assert_eq!(log.contains("main.rs:1:1: broken"), crashed);
         assert!(!text.exists());
     }
