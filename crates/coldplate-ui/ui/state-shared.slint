@@ -55,6 +55,7 @@ export struct FanConfig {
     source-name: string,
     source-unfed: bool,
     target: int,
+    flow-target: int,
     p: int,
     i: int,
     d: int,
@@ -360,7 +361,7 @@ export struct FanReadings {
     speed-fraction: float,
 }
 
-export enum DeviceView { details, sensors, pump, fans, controllers, names, rgbpx, rgb, display, alarms, standby, aquabus, usb-current, missing }
+export enum DeviceView { details, sensors, pump, fans, controllers, names, rgbpx, rgb, display, profiles, alarms, standby, aquabus, usb-current, missing }
 
 export struct BackupPage {
     view: DeviceView,
@@ -389,9 +390,11 @@ export struct SensorSetup {
     offsets: [int],
     pulses: int,
     correction: int,
-    choices: [string],
-    rates: [int],
-    selected: int,
+    flow-sensors: [string],
+    flow-sensor: int,
+    coolant: int,
+    fittings: int,
+    minds-fittings: bool,
     address: int,
 }
 

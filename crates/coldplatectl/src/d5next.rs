@@ -118,6 +118,10 @@ fn centi(raw: impl Into<i32>) -> String {
     format!("{sign}{}.{:02}", magnitude / 100, magnitude % 100)
 }
 
+fn litres(decilitres: u16) -> String {
+    format!("{}.{} l/h", decilitres / 10, decilitres % 10)
+}
+
 fn show_status(device: &D5Next, status: &Status) -> CommandResult {
     let mut text = String::new();
     writeln!(
@@ -204,6 +208,10 @@ fn entries(settings: &Settings) -> Vec<(String, String)> {
             "alarm.coolant-limit".to_string(),
             format!("{} °C", centi(settings.alarm_coolant_limit_centidegrees())),
         ),
+        (
+            "alarm.flow-limit".to_string(),
+            litres(settings.alarm_flow_limit_decilitres()),
+        ),
     ];
     for channel in Channel::ALL {
         let key = channel.key();
@@ -225,6 +233,9 @@ fn entries(settings: &Settings) -> Vec<(String, String)> {
                 format!("{} °C", centi(control.curve_start_centidegrees)),
             ),
         ]);
+        if let Some(flow) = control.flow_decilitres {
+            entries.push((format!("{key}.target-flow"), litres(flow)));
+        }
         for (index, point) in control.curve.iter().enumerate() {
             entries.push((
                 format!("{key}.curve{}", index + 1),

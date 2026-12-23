@@ -262,7 +262,7 @@ profile changes and leave device settings alone.
 | [QUADRO](devices/guide/quadro.md) | Pump limits, names, effects and software sensors |
 | [aquaero 5 and 6](devices/guide/aquaero.md) | Output wiring, shared controllers and assignments |
 | [aquastream XT](devices/guide/aquastream-xt.md) | Manual fan power |
-| [D5 NEXT](devices/guide/d5next.md) | Calibration, coolant alarm limit, pump and fan control |
+| [D5 NEXT](devices/guide/d5next.md) | Calibration, alarms, flow mode, pump and fan control |
 | [high flow NEXT](devices/guide/highflow.md) | Signal cable, alarms, standby, USB current and counters |
 | [farbwerk 360](devices/guide/farbwerk360.md) | Software readings, LED ranges and controller copies |
 | [Shared RGBpx controls](devices/guide/rgbpx.md) | Moving, copying and replacing effects |
@@ -294,7 +294,7 @@ Open one and choose **Ask for This Page**. The device report then names it.
 | OCTO | Only the OCTO imports backups from the Windows software. The Windows software cannot read Coldplate's exports. |
 | QUADRO | No profile switching, effects beyond the six recorded, or non-temperature feeds. |
 | aquaero 5 and 6 | No general restore, aquabus setup, alarm edits, PID tuning or software feeds. Fans cannot move to a two-point controller. |
-| D5 NEXT | No changes to alarm switches, temperature sources, start boost, hold minimum or chart maxima. No software feeds. |
+| D5 NEXT | No changes to temperature sources, the flow sensor, start boost, hold minimum or chart maxima on their pages. No software feeds. |
 | high flow NEXT and farbwerk 360 | No device profiles or software feeds. |
 | AMPINEL | Readings only. The six channel numbers follow report order. Their physical positions are unknown. No alarm or protection settings. |
 | farbwerk USB | Readings only. Trust temperatures only on inputs configured for temperature. |
@@ -317,7 +317,7 @@ For **Restore Previous**, check that current settings still match the last save.
 | QUADRO | Under **System**, save or preview Coldplate JSON for the same profile. Names stay. [Preview Backup](devices/guide/quadro.md) lists the address and lighting effects the QUADRO keeps. **Restore Previous** undoes the last settings or names the service wrote for any window or `coldplatectl`, even after restart. A direct write, another profile or other firmware hides it. **Preview Last Service Copy** shows the settings before the last service write. Undo an address there too. Use **RGBpx** to undo the last slot change, also after a restart. |
 | QUADRO XML | Choose **Preview Backup** under **System**. Select a [Windows XML backup](devices/quadro-protocol.md#comparing-backups-from-the-windows-software) for this serial and firmware. Compare current values on the left with the backup on the right. A differing stored profile byte gets a warning. **Dismiss** closes the comparison. XML cannot be applied. |
 | D5 NEXT, high flow NEXT, farbwerk 360 | Under **System**, read again, **Save Backup** or **Preview Backup**, then review and save one page at a time. JSON needs matching device and firmware. Demo files stay in demo. Unknown settings stay untouched. |
-| D5 NEXT | Restore the coolant offset, pump, fan, coolant alarm limit or lighting independently. [Preview Backup](devices/guide/d5next.md) lists the values the pump keeps. A limit from a backup counts as a new limit. Choose previous or original settings for this firmware, review and save. Targets and curves need the same source. A pump restore names its lowest output and needs confirmation. |
+| D5 NEXT | Restore the coolant offset, pump, fan, alarms, display or lighting independently. [Preview Backup](devices/guide/d5next.md) lists the values the pump keeps. A coolant limit from a backup counts as a new limit. Choose previous or original settings for this firmware, review and save. Targets and curves need the same source. A pump restore names its lowest output and needs confirmation. |
 | high flow NEXT | Restore Sensors, Alarms, Standby, Display, RGBpx or Names. [Preview Backup](devices/guide/highflow.md) shows which settings the meter keeps. Counters stay unchanged. Undo remembers names separately from the last settings page. |
 | farbwerk 360 | Restore offsets or lighting. Lighting needs the same active controllers. If the backup holds the next controller, RGBpx first puts that one back. Preview again for the next. Open the last saved page for **Restore Previous**. |
 | aquaero preset | Under **Controllers → Show → Presets**, select a preset for one local fan. **Save Preset to File** keeps the displayed power. To restore it, select the same preset and choose **Preview Preset File**. Compare the fresh reading with the saved power. Check the wiring before **Apply**. **Back** changes nothing. |

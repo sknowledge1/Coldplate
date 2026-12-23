@@ -666,6 +666,10 @@ impl Session {
             Request::ReadD5NextSettings { .. }
             | Request::CalibrateD5Next { .. }
             | Request::SetD5NextAlarmLimit { .. }
+            | Request::SetD5NextAlarms { .. }
+            | Request::SetD5NextDisplay { .. }
+            | Request::SwitchD5NextProfile { .. }
+            | Request::KeepD5NextProfile { .. }
             | Request::SetD5NextLighting { .. }
             | Request::SetD5NextFan { .. }
             | Request::SetD5NextPump { .. } => Outcome::failed(tr("No D5 NEXT is available.")),

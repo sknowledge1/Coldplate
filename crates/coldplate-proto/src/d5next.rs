@@ -3,11 +3,20 @@ pub use crate::catalogue::d5_next::{
     SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN,
     USB_PRODUCT_ID,
 };
+mod alarms;
+mod display;
 mod fan;
 mod lighting;
+mod profile;
 mod pump;
+pub use alarms::{AlarmField, FLOW_LIMIT_HIGHEST, SWITCHABLE_ALARMS};
+pub use display::{
+    CHART_INTERVALS, CHART_SOURCES, DISPLAY_CHARTS, DISPLAY_PAGES, DisplayField, FLOW_UNITS,
+    PAGE_TIME_OFF, PAGE_TIMES,
+};
 pub use fan::FanField;
 pub use lighting::LIGHT_EFFECTS;
+pub use profile::PROFILE_COUNT;
 pub use pump::{Lowest, LowestOutput};
 
 use std::fmt;
@@ -62,10 +71,16 @@ const CONTROL_MODE: usize = 0x00;
 const CONTROL_POWER: usize = 0x01;
 const CONTROL_SOURCE: usize = 0x03;
 const CONTROL_TARGET: usize = 0x05;
+const CONTROL_FACTORS: usize = 0x07;
 const CONTROL_CURVE_START: usize = 0x13;
 const CONTROL_CURVE_TEMPERATURES: usize = 0x15;
 const CONTROL_CURVE_POWERS: usize = 0x35;
+const CONTROL_FLOW: usize = 0x55;
 const CONTROL_LEN: usize = 0x55;
+
+const FLOW_SENSOR_OFFSET: usize = 0x29;
+
+pub const FLOW_TARGETS: std::ops::RangeInclusive<i32> = 500..=3000;
 
 const LIGHTING_BITS: [(usize, u8); 6] = [
     (0xED, 0xFF),
@@ -113,8 +128,17 @@ impl Channel {
         }
     }
 
+    pub fn factors(self) -> std::ops::Range<usize> {
+        let start = self.control_offset() + CONTROL_FACTORS;
+        start..start + 10
+    }
+
     pub fn has_flags(self) -> bool {
         self == Self::Fan
+    }
+
+    pub fn has_flow(self) -> bool {
+        self == Self::Pump
     }
 }
 
@@ -319,15 +343,17 @@ pub enum Mode {
     PowerPreset,
     TargetTemperature,
     Curve,
+    Flow,
     Other(u8),
 }
 
 impl Mode {
-    fn from_byte(byte: u8) -> Self {
+    fn from_byte(channel: Channel, byte: u8) -> Self {
         match byte {
             0 => Self::PowerPreset,
             1 => Self::TargetTemperature,
             2 => Self::Curve,
+            3 if channel.has_flow() => Self::Flow,
             other => Self::Other(other),
         }
     }
@@ -339,6 +365,7 @@ impl fmt::Display for Mode {
             Self::PowerPreset => f.write_str("power-preset"),
             Self::TargetTemperature => f.write_str("target-temperature"),
             Self::Curve => f.write_str("curve"),
+            Self::Flow => f.write_str("flow"),
             Self::Other(byte) => write!(f, "{byte}"),
         }
     }
@@ -370,8 +397,10 @@ pub struct Control {
     pub power_centipercent: u16,
     pub source: Source,
     pub target_centidegrees: i16,
+    pub factors: [u16; 5],
     pub curve_start_centidegrees: i16,
     pub curve: [CurvePoint; CURVE_POINTS],
+    pub flow_decilitres: Option<u16>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -491,16 +520,33 @@ impl Settings {
         let base = channel.control_offset();
         let report = &self.report;
         Control {
-            mode: Mode::from_byte(report[base + CONTROL_MODE]),
+            mode: Mode::from_byte(channel, report[base + CONTROL_MODE]),
             power_centipercent: u16_at(report, base + CONTROL_POWER),
             source: Source(u16_at(report, base + CONTROL_SOURCE)),
             target_centidegrees: i16_at(report, base + CONTROL_TARGET),
+            factors: std::array::from_fn(|i| u16_at(report, channel.factors().start + 2 * i)),
             curve_start_centidegrees: i16_at(report, base + CONTROL_CURVE_START),
             curve: std::array::from_fn(|i| CurvePoint {
                 centidegrees: i16_at(report, base + CONTROL_CURVE_TEMPERATURES + 2 * i),
                 centipercent: u16_at(report, base + CONTROL_CURVE_POWERS + 2 * i),
             }),
+            flow_decilitres: channel
+                .has_flow()
+                .then(|| u16_at(report, base + CONTROL_FLOW)),
         }
+    }
+
+    pub fn drives_alike(&self, other: &Self, channel: Channel) -> bool {
+        [
+            (channel.setup_offset(), SETUP_LEN),
+            (channel.control_offset(), CONTROL_LEN),
+        ]
+        .into_iter()
+        .all(|(start, len)| self.report[start..start + len] == other.report[start..start + len])
+    }
+
+    pub fn measures_flow_without_a_sensor(&self) -> bool {
+        u16_at(&self.report, FLOW_SENSOR_OFFSET) == 0
     }
 
     pub fn unexplained_differences(&self, other: &Self) -> Vec<usize> {
@@ -508,6 +554,9 @@ impl Settings {
         let mut spans = vec![
             (COOLANT_CORRECTION_OFFSET, 2),
             (ALARM_COOLANT_LIMIT_OFFSET, 2),
+            alarms::FLOW_LIMIT_SPAN,
+            (profile::PROFILE_OFFSET, 1),
+            (Channel::Pump.control_offset() + CONTROL_FLOW, 2),
         ];
         for channel in Channel::ALL {
             let control = channel.control_offset();
@@ -530,6 +579,7 @@ impl Settings {
             known[ALARM_ENABLE_OFFSET] |= high;
             known[ALARM_ENABLE_OFFSET + 1] |= low;
         }
+        display::known_bits(&mut known);
         for (offset, mask) in LIGHTING_BITS {
             known[offset] |= mask;
         }
@@ -580,6 +630,7 @@ mod tests {
         let mut report = [0; SETTINGS_REPORT_LEN];
         report[0] = SETTINGS_REPORT_ID;
         report[0x297] = 1;
+        report[0xeb..0xed].copy_from_slice(&1000_u16.to_be_bytes());
         report[0x324..0x326].copy_from_slice(&4500_i16.to_be_bytes());
         seal_report(&mut report);
         let pump = Settings::from_report(&report).unwrap();
@@ -599,8 +650,12 @@ mod tests {
             )
             .unwrap();
         for channel in Channel::ALL {
-            for field in FanField::all() {
-                let value = if field == FanField::Mode { 2 } else { 1 };
+            for field in FanField::all(channel) {
+                let value = match field {
+                    FanField::Mode => 2,
+                    FanField::Flow => 500,
+                    _ => 1,
+                };
                 restored.set_control(channel, field, value).unwrap();
             }
         }
@@ -612,6 +667,8 @@ mod tests {
         kept[0x99] ^= 0x01;
         kept[0x320] ^= 0xc0;
         kept[0x321] ^= 0x0f;
+        kept[0x323] ^= 0x01;
+        kept[0x326] ^= 0x01;
         seal_report(&mut kept);
         let kept = Settings::from_report(&kept).unwrap();
         assert!(pump.unexplained_differences(&restored).is_empty());
@@ -621,14 +678,11 @@ mod tests {
             (0x38, 0x01),
             (0x48, 0x01),
             (0x9d, 0x80),
-            (0xeb, 0x01),
             (0xee, 0x01),
             (0xef, 0x01),
             (0x298, 0x01),
             (0x320, 0x01),
             (0x321, 0x10),
-            (0x322, 0x01),
-            (0x326, 0x01),
         ] {
             let mut other = kept.as_report().to_vec();
             other[offset] ^= bit;

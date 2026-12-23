@@ -4,18 +4,33 @@
 
 | Device | Before applying a change |
 |---|---|
-| [D5 NEXT](../d5next-protocol.md) | **Sensors → Coolant → Offset** takes the total coolant correction in kelvin. It can slow the pump and fan or change alarms. **Alarms** accepts a new limit from 5 to 50 °C. Leave at least 2 °C above the current coolant temperature. **Restore Previous** and **Restore Original** return to a limit this pump stored, up to 100 °C. An unconfirmed limit may persist after a restart. Read again before saving anything else. Save fan settings only with a fan attached. A pump or flow sensor must never be on that connector during a change. **Automatic Setup** replaces all 16 curve points and the startup temperature. **Pump** shows its lowest output under **Pump Setup**. The review names the lowest output the change allows. It counts a preset below the minimum, and a maximum below the preset. Target and curve modes may stop the pump. Leaving a page discards edits. |
+| [D5 NEXT](../d5next-protocol.md) | **Sensors → Coolant → Offset** takes the total coolant correction in kelvin. It can slow the pump and fan or change alarms. **Alarms** accepts a new coolant limit from 5 to 50 °C. Leave at least 2 °C above the current coolant temperature. **Restore Previous** and **Restore Original** return to a limit this pump stored, up to 100 °C. A flow or fan alarm turns on only if its reading would not raise it at once. An unconfirmed change may persist after a restart. Read again before saving anything else. Save fan settings only with a fan attached. A pump or flow sensor must never be on that connector during a change. **Automatic Setup** replaces all 16 curve points and the startup temperature. **Pump** shows its lowest output under **Pump Setup**. The review names the lowest output the change allows. It counts a preset below the minimum, and a maximum below the preset. Target, curve and flow modes may stop the pump. **Display** changes the pump’s own screen, not Coldplate’s units. Leaving a page discards edits. |
 
-To restore a coolant alarm limit, open **System → Preview Backup**.
-Choose **Preview Changes** on the **Alarms** row. The limit from the
-file counts as a new limit, even if it matches a previous one.
-Compare both temperatures and choose **Back** or **Save to Device**.
+**Flow** under **Pump → Mode** holds a flow from 50 to 300 l/h. It needs
+a flow reading. Without a sensor the pump shows no flow below 80 l/h.
+One pump without a reading stayed at its minimum power in this mode, so
+set a minimum that is safe for your loop.
+
+**Profiles** holds four sets of the pump's settings. Coldplate keeps them
+on this computer, for this pump and its firmware. All four start as a copy
+of the settings Coldplate first reads. Choosing a profile writes all of
+its settings. The review lists what changes and the lowest pump output.
+A saved change also updates the active profile while the pump holds it.
+If something else changed the pump, the page says so. Choose the active
+profile to put it back, or **Save Device Settings Into This Profile** to
+keep what the pump holds. **Restore Previous** belongs to the profile it
+was made in and shows only while that one is active. To undo a switch,
+choose the earlier profile.
+
+To restore the alarms, open **System → Preview Backup** and choose
+**Preview Changes** on the **Alarms** row. A coolant limit from the file
+counts as a new limit, even if it matches a previous one.
 
 **Preview Backup** lists the values the D5 NEXT keeps that differ, with
 its value and the backup's. These are the fan's hold minimum and start
-boost, each chart maximum and the alarm switches. Coldplate cannot
-change them. One line flags other unknown settings. With nothing kept
-that differs, no list appears.
+boost and each chart maximum. Coldplate cannot change them. One line
+flags other unknown settings. With nothing kept that differs, no list
+appears.
 
 If a target or curve has no temperature reading, **Pump** and **Fan**
 show the expected fallback power. During review this is the proposed
