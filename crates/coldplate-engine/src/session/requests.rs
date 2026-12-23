@@ -532,6 +532,7 @@ impl Session {
         {
             outcome.broadcast.push(self.service_event());
         }
+        self.tell_holds(&mut outcome.broadcast);
         outcome
     }
 
@@ -1141,6 +1142,9 @@ impl Session {
                     broadcast: back,
                     ..Outcome::failed(message)
                 };
+            }
+            if let Some(next) = &next {
+                self.raise_before_write(next, port);
             }
             let Some(device) = self.device.as_mut() else {
                 return Outcome::failed(tr("No OCTO is connected."));

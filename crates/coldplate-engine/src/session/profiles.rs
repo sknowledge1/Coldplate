@@ -18,7 +18,7 @@ use crate::profiles::{self, PROFILE_COUNT, ProfileStore};
 const PUT_BACK_LIMIT: usize = 3;
 pub(super) const PUT_BACK_SPAN: Duration = Duration::from_secs(600);
 
-fn fan_settings(fan: Fan) -> impl Iterator<Item = Setting> {
+pub(super) fn fan_settings(fan: Fan) -> impl Iterator<Item = Setting> {
     let each: [fn(Fan) -> Setting; 16] = [
         Setting::HoldMinimumPower,
         Setting::StartBoost,
@@ -566,6 +566,7 @@ impl Session {
         port: &mut dyn Port,
         now: Instant,
     ) -> Result<Vec<Event>, Vec<Event>> {
+        self.raise_before_write(&stored, port);
         let Some(device) = self.device.as_mut() else {
             return Err(Vec::new());
         };
@@ -597,21 +598,24 @@ impl Session {
         }
     }
 
-    pub(super) fn profiles_event(device: &Device) -> Event {
+    pub(super) fn matches_profile(device: &Device) -> bool {
         let active = device.settings.get(Setting::ActiveProfile);
-        let saved = (1..=PROFILE_COUNT)
-            .map(|profile| device.profiles.saved_at(profile))
-            .collect();
-        let device_matches_active = u8::try_from(active)
+        u8::try_from(active)
             .ok()
             .and_then(|profile| device.profiles.load(profile).ok().flatten())
             .and_then(|report| Settings::from_report(&report).ok())
             .is_some_and(|mut stored| {
                 stored.set(Setting::ActiveProfile, active).is_ok() && stored == device.settings
-            });
+            })
+    }
+
+    pub(super) fn profiles_event(device: &Device) -> Event {
+        let saved = (1..=PROFILE_COUNT)
+            .map(|profile| device.profiles.saved_at(profile))
+            .collect();
         Event::Profiles {
             saved,
-            device_matches_active,
+            device_matches_active: Self::matches_profile(device),
             names: (1..=PROFILE_COUNT)
                 .map(|profile| device.profiles.name(profile))
                 .collect(),

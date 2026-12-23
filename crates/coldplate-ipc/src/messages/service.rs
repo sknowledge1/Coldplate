@@ -242,6 +242,10 @@ enum Event {
         overrides: Vec<FanOverride>,
         #[serde(default)]
         trim: f64,
+        #[serde(default)]
+        back: Vec<Option<i32>>,
+        #[serde(default)]
+        apart: Vec<bool>,
     },
     Service {
         settings: ServiceSettings,

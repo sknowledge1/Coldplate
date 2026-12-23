@@ -326,6 +326,7 @@ impl Session {
         self.octo_changed = Some(Instant::now());
         let mut events = self.device_events();
         events.push(self.overrides_event());
+        self.tell_holds(&mut events);
         Ok(events)
     }
 

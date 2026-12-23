@@ -959,6 +959,7 @@ impl Session {
                         if self.device.as_ref().ok_or_else(unavailable)?.settings != next {
                             self.look_before_switching(port, false, recovery)
                                 .map_err(|message| ("write-failed", message))?;
+                            self.raise_before_write(&next, port);
                             let device = self.device.as_mut().ok_or_else(unavailable)?;
                             match Self::write_settings(
                                 device,
