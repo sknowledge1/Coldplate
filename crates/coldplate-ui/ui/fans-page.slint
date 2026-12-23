@@ -1,4 +1,4 @@
-import { ControllerInput, PidGains, PowerSlider } from "controller-controls.slint";
+import { ControllerInput, PowerSlider } from "controller-controls.slint";
 import { SensorPicker } from "controller-source.slint";
 import { Editors } from "controller-editors.slint";
 import { SpeedScaleRow } from "speed-scale.slint";
@@ -22,6 +22,10 @@ component Label inherits SelectableText {
     font-size: 12px;
     color: Theme.text;
     vertical-alignment: center;
+}
+
+component TargetLabel inherits Label {
+    min-width: 155px;
 }
 
 component SourcePicker inherits SensorPicker {
@@ -179,6 +183,7 @@ export component FansPage inherits Rectangle {
     property <FanLive> live: Octo.fans-live[root.index];
     property <bool> controlled: root.fan.mode == 1 || root.fan.mode == 2;
     property <bool> manual-open;
+    property <int> point-index: Math.max(0, Octo.curve-selected);
     property <bool> automatic-open;
     property <bool> user-defined;
     property <bool> linking;
@@ -582,7 +587,7 @@ export component FansPage inherits Rectangle {
                     alignment: start;
                     spacing: 10px;
                     height: 33px;
-                    Label {
+                    TargetLabel {
                         text: @tr("Controller source");
                     }
 
@@ -611,9 +616,9 @@ export component FansPage inherits Rectangle {
 
                 HorizontalLayout {
                     alignment: start;
-                    spacing: 15px;
+                    spacing: 10px;
                     height: 25px;
-                    Label {
+                    TargetLabel {
                         text: @tr("Temperature");
                     }
 
@@ -640,14 +645,10 @@ export component FansPage inherits Rectangle {
 
                 HorizontalLayout {
                     alignment: start;
-                    spacing: 8px;
+                    spacing: 10px;
                     height: 25px;
-                    Label {
+                    TargetLabel {
                         text: @tr("Controller speed");
-                    }
-
-                    Rectangle {
-                        width: 6px;
                     }
 
                     speed-picker := Picker {
@@ -677,49 +678,52 @@ export component FansPage inherits Rectangle {
                     }
                 }
 
-                if root.user-defined || root.fan.speed-choice == 5: PidGains {
-                    height: 25px;
-                    fan: root.fan;
-                    session: root.index;
-                    p: Editors.octo-p;
-                    i: Editors.octo-i;
-                    d: Editors.octo-d;
-                    edited(field, value) => { Octo.set-fan(root.index, field, value); }
-                }
-
-                if root.user-defined || root.fan.speed-choice == 5: HorizontalLayout {
-                    alignment: start;
-                    spacing: 10px;
-                    height: 25px;
-                    Label {
-                        text: @tr("D reset time");
+                if root.user-defined || root.fan.speed-choice == 5: VerticalLayout {
+                    spacing: 12px;
+                    for gain[index] in [Editors.octo-p, Editors.octo-i, Editors.octo-d]: HorizontalLayout {
+                        alignment: start;
+                        spacing: 10px;
+                        height: 25px;
+                        factor := TargetLabel {
+                            text: [@tr("Factor P"), @tr("Factor I"), @tr("Factor D")][index];
+                        }
+                        OctoInput {
+                            scope: root.index;
+                            label: factor.text;
+                            spec: gain;
+                            value: [root.fan.p, root.fan.i, root.fan.d][index];
+                        }
+                        if index == 2: Label {
+                            text: @tr("D reset time");
+                        }
+                        if index == 2: OctoInput {
+                            scope: root.index;
+                            label: @tr("D reset time");
+                            spec: Editors.octo-reset-time;
+                            value: root.fan.reset-time;
+                        }
+                        if index == 2: Label {
+                            text: "s";
+                        }
                     }
 
-                    reset-field := OctoInput {
-                        scope: root.index;
-                        label: @tr("D reset time");
-                        spec: Editors.octo-reset-time;
-                        value: root.fan.reset-time;
-                    }
-
-                    Label {
-                        text: "s";
-                    }
-
-                    Label {
-                        // i18n: K is the unit kelvin
-                        text: @tr("Hysteresis, K");
-                    }
-
-                    hysteresis-field := OctoInput {
-                        scope: root.index;
-                        label: @tr("Hysteresis, K");
-                        spec: Editors.octo-hysteresis;
-                        value: root.fan.hysteresis;
-                    }
-
-                    Label {
-                        text: "K";
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 10px;
+                        height: 25px;
+                        TargetLabel {
+                            // i18n: K is the unit kelvin
+                            text: @tr("Hysteresis, K");
+                        }
+                        OctoInput {
+                            scope: root.index;
+                            label: @tr("Hysteresis, K");
+                            spec: Editors.octo-hysteresis;
+                            value: root.fan.hysteresis;
+                        }
+                        Label {
+                            text: "K";
+                        }
                     }
                 }
             }
@@ -835,7 +839,7 @@ export component FansPage inherits Rectangle {
                         }
 
                         for point[place] in Octo.curve-points: Rectangle {
-                            property <bool> chosen: root.manual-open && place == Octo.curve-selected;
+                            property <bool> chosen: place == Octo.curve-selected || (root.manual-open && place == root.point-index);
                             x: point.x * parent.width - (self.chosen ? 7px : 4px);
                             y: point.y * parent.height - (self.chosen ? 7px : 4px);
                             width: self.chosen ? 14px : 8px;
@@ -944,35 +948,6 @@ export component FansPage inherits Rectangle {
                                     root.manual-open = !root.manual-open;
                                     root.automatic-open = false;
                                 }
-                            }
-
-                            Rectangle {
-                                width: 20px;
-                            }
-
-                            Label {
-                                text: @tr("Startup temperature");
-                            }
-
-                            startup-field := NumberField {
-                                scope: root.index;
-                                label: @tr("Startup temperature");
-                                unit: Units.temperature-unit;
-                                refuse-outside: true;
-                                height: 22px;
-                                value: Units.temperature(root.fan.startup);
-                                scale: 100;
-                                decimals: 1;
-                                step: 100;
-                                minimum: Units.temperature(-2000);
-                                maximum: Units.temperature(11000);
-                                edited(value) => {
-                                    Octo.set-fan(root.index, "startup-temperature", Units.celsius(value));
-                                }
-                            }
-
-                            Label {
-                                text: Units.temperature-unit;
                             }
                         }
 
@@ -1118,89 +1093,109 @@ export component FansPage inherits Rectangle {
                         if root.manual-open: HorizontalLayout {
                             alignment: start;
                             spacing: 8px;
-                            height: 25px;
-                            point-back := Button {
-                                text: "<";
-                                icon: Icons.chevron-left;
-                                // i18n: a screen reader's name for the button "<" that shows the curve point before
-                                accessible-label: @tr("Previous Point");
-                                enabled: Octo.curve-selected > 0;
-                                clicked => {
-                                    Octo.curve-selected = Math.max(Octo.curve-selected - 1, 0);
+                            VerticalLayout {
+                                alignment: end;
+                                point-back := Button {
+                                    text: "<";
+                                    icon: Icons.chevron-left;
+                                    // i18n: a screen reader's name for the button "<" that shows the curve point before
+                                    accessible-label: @tr("Previous Point");
+                                    enabled: root.point-index > 0;
+                                    clicked => {
+                                        Octo.curve-selected = Math.max(root.point-index - 1, 0);
+                                    }
                                 }
                             }
-
+                            VerticalLayout {
+                                spacing: 3px;
+                                Label { text: @tr("Temperature"); }
+                                HorizontalLayout {
+                                    alignment: start;
+                                    spacing: 5px;
+                                    point-temperature := NumberField {
+                                        scope: root.index * 100 + root.point-index;
+                                        label: @tr("Temperature");
+                                        unit: Units.temperature-unit;
+                                        refuse-outside: true;
+                                        value: Units.temperature(Octo.curve-temperatures[root.point-index]);
+                                        scale: 100;
+                                        decimals: 1;
+                                        step: 100;
+                                        minimum: Units.temperature(-2000);
+                                        maximum: Units.temperature(11000);
+                                        edited(value) => {
+                                            Octo.set-fan(root.index, "curve\{root.point-index + 1}.temperature", Units.celsius(value));
+                                        }
+                                    }
+                                    Label { text: Units.temperature-unit; }
+                                }
+                            }
+                            VerticalLayout {
+                                spacing: 3px;
+                                Label { text: @tr("Controller output"); }
+                                HorizontalLayout {
+                                    alignment: start;
+                                    spacing: 5px;
+                                    point-power := NumberField {
+                                        scope: root.index * 100 + root.point-index;
+                                        label: @tr("Controller output");
+                                        unit: "%";
+                                        refuse-outside: true;
+                                        value: Octo.curve-powers[root.point-index];
+                                        scale: 100;
+                                        decimals: 1;
+                                        step: 100;
+                                        maximum: 10000;
+                                        edited(value) => {
+                                            Octo.set-fan(root.index, "curve\{root.point-index + 1}.power", value);
+                                        }
+                                    }
+                                    Label { text: "%"; }
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: end;
+                                point-forward := Button {
+                                    text: ">";
+                                    icon: Icons.chevron-right;
+                                    // i18n: a screen reader's name for the button ">" that shows the next curve point
+                                    accessible-label: @tr("Next Point");
+                                    enabled: root.point-index < Octo.curve-temperatures.length - 1;
+                                    clicked => {
+                                        Octo.curve-selected = Math.min(root.point-index + 1, Octo.curve-temperatures.length - 1);
+                                    }
+                                }
+                            }
+                            Rectangle { width: 12px; }
+                            VerticalLayout {
+                                spacing: 3px;
+                                Label { text: @tr("Startup temperature"); }
+                                HorizontalLayout {
+                                    alignment: start;
+                                    spacing: 5px;
+                                    startup-field := NumberField {
+                                        scope: root.index;
+                                        label: @tr("Startup temperature");
+                                        unit: Units.temperature-unit;
+                                        refuse-outside: true;
+                                        value: Units.temperature(root.fan.startup);
+                                        scale: 100;
+                                        decimals: 1;
+                                        step: 100;
+                                        minimum: Units.temperature(-2000);
+                                        maximum: Units.temperature(11000);
+                                        edited(value) => {
+                                            Octo.set-fan(root.index, "startup-temperature", Units.celsius(value));
+                                        }
+                                    }
+                                    Label { text: Units.temperature-unit; }
+                                }
+                            }
                             Label {
                                 min-width: 90px;
                                 horizontal-alignment: center;
                                 // i18n: {0} is the number of the curve point shown, {1} how many there are
-                                text: @tr("Point {0} of {1}", Octo.curve-selected + 1, Octo.curve-temperatures.length);
-                            }
-
-                            point-forward := Button {
-                                text: ">";
-                                icon: Icons.chevron-right;
-                                // i18n: a screen reader's name for the button ">" that shows the next curve point
-                                accessible-label: @tr("Next Point");
-                                enabled: Octo.curve-selected < Octo.curve-temperatures.length - 1;
-                                clicked => {
-                                    Octo.curve-selected = Math.min(Octo.curve-selected + 1, Octo.curve-temperatures.length - 1);
-                                }
-                            }
-
-                            Rectangle {
-                                width: 12px;
-                            }
-
-                            Label {
-                                text: @tr("Temperature");
-                            }
-
-                            point-temperature := NumberField {
-                                scope: root.index * 100 + Octo.curve-selected;
-                                label: @tr("Temperature");
-                                unit: Units.temperature-unit;
-                                refuse-outside: true;
-                                value: Units.temperature(Octo.curve-temperatures[Octo.curve-selected]);
-                                scale: 100;
-                                decimals: 1;
-                                step: 100;
-                                minimum: Units.temperature(-2000);
-                                maximum: Units.temperature(11000);
-                                edited(value) => {
-                                    Octo.set-fan(root.index, "curve\{Octo.curve-selected + 1}.temperature", Units.celsius(value));
-                                }
-                            }
-
-                            Label {
-                                text: Units.temperature-unit;
-                            }
-
-                            Rectangle {
-                                width: 12px;
-                            }
-
-                            Label {
-                                text: @tr("Controller output");
-                            }
-
-                            point-power := NumberField {
-                                scope: root.index * 100 + Octo.curve-selected;
-                                label: @tr("Controller output");
-                                unit: "%";
-                                refuse-outside: true;
-                                value: Octo.curve-powers[Octo.curve-selected];
-                                scale: 100;
-                                decimals: 1;
-                                step: 100;
-                                maximum: 10000;
-                                edited(value) => {
-                                    Octo.set-fan(root.index, "curve\{Octo.curve-selected + 1}.power", value);
-                                }
-                            }
-
-                            Label {
-                                text: "%";
+                                text: @tr("Point {0} of {1}", root.point-index + 1, Octo.curve-temperatures.length);
                             }
                         }
                     }

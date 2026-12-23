@@ -48,7 +48,7 @@ export global Octo {
     in property <[AxisTick]> curve-x-ticks;
     in property <[int]> curve-temperatures;
     in property <[int]> curve-powers;
-    in-out property <int> curve-selected;
+    in-out property <int> curve-selected: -1;
     in property <float> curve-start;
     in property <float> curve-now;
     callback curve-resized(width: length, height: length);

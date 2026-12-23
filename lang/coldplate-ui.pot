@@ -5324,16 +5324,19 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/controller-controls.slint
+#: crates/coldplate-ui/ui/fans-page.slint
 msgid "Factor D"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/controller-controls.slint
+#: crates/coldplate-ui/ui/fans-page.slint
 msgid "Factor I"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/controller-controls.slint
+#: crates/coldplate-ui/ui/fans-page.slint
 msgid "Factor P"
 msgstr ""
 

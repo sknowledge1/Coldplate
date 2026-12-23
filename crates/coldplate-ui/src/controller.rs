@@ -621,7 +621,9 @@ impl Controller {
             this.drag = None;
             this.dragged = None;
             this.held_axis = None;
-            this.choose_curve_point(0);
+            if let Some(window) = this.window.upgrade() {
+                window.global::<Octo>().set_curve_selected(-1);
+            }
             this.refresh_static();
             this.refresh_history();
         });
@@ -2438,7 +2440,9 @@ impl Controller {
         let startup = settings.get(Setting::StartupTemperature(fan));
         match (self.drag, self.dragged) {
             (Some(Drag::Point(index)), Some(point)) => {
-                (curve::with_point(&curve, index, point), startup)
+                let (preview, at) = curve::with_point_at(&curve, index, point);
+                self.choose_curve_point(at);
+                (preview, startup)
             }
             (Some(Drag::Start), Some((temperature, _))) => (curve, temperature),
             _ => (curve, startup),
