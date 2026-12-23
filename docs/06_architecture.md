@@ -528,10 +528,31 @@ It only asks the kernel which address leaves the machine.
 The [Home Assistant API](04_home-assistant.md) has separate keys, sessions
 and network checks. Neither encrypts traffic.
 
+The [page](../crates/coldplate-engine/src/web/page.html) arrives with its
+texts, icons and a fresh session, so its next request opens the event
+stream. Browsers keep the script and styles under a hash of their
+content. An open page reloads itself when that hash or the language
+changes. The service prepares updates only while a page is open.
+A page in the background closes its stream after ten seconds and
+reconnects as soon as it is shown.
+
 The web password stays in the URL fragment. Requests use HMAC-SHA256
 over session, count, method, path and body. Accept each count once
 within the last 64. Page changes follow the same service checks as
 window requests.
+
+The [other devices](../crates/coldplate-engine/src/web/devices.rs) of the page
+use the requests the window sends. The service answers itself as one more
+client. It reads settings only while a page is open or a change waits.
+Each device gets one request at a time. A change that waited longer than
+a minute is dropped.
+Each question has a token. A change is written only when the page
+returns every token its preview asks for.
+After such a change the service sends `read-again` with the serial.
+Windows that show the device then read it again, unless a change is under
+review or being saved. A choice not yet reviewed can be lost.
+The offset of **Quieter** and **Cooler** is never stored. It ends when the
+page is switched off, and a normal stop sends the overrides without it.
 
 Only the service schedules [telemetry](05_telemetry.md). An unreadable
 choice prevents collection. [The scheduler](../crates/coldplate-ipc/src/telemetry.rs)

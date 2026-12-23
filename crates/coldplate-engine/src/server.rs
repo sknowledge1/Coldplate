@@ -60,6 +60,7 @@ const DROPPED_SOON: Duration = Duration::from_secs(30);
 const DROPPED_IN_A_ROW: u8 = 3;
 const STAYED: Duration = Duration::from_secs(60);
 const GONE_LONG: Duration = Duration::from_secs(30);
+const WEB_CLIENT: u64 = u64::MAX;
 const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 
 pub enum Command {
@@ -424,12 +425,28 @@ struct Client {
     handled: usize,
 }
 
+struct Link {
+    connected: Arc<AtomicBool>,
+    stream: UnixStream,
+    _open: UnixStream,
+}
+
 struct Hub {
     clients: HashMap<u64, Client>,
     web: Web,
+    web_link: Option<Link>,
 }
 
 impl Hub {
+    fn link(&self, client: u64) -> Option<(&Arc<AtomicBool>, &UnixStream)> {
+        if client == WEB_CLIENT {
+            let link = self.web_link.as_ref()?;
+            return Some((&link.connected, &link.stream));
+        }
+        let entry = self.clients.get(&client)?;
+        Some((&entry.connected, &entry.stream))
+    }
+
     fn join(
         &mut self,
         client: u64,
@@ -466,6 +483,12 @@ impl Hub {
     }
 
     fn reply(&mut self, client: u64, events: &[Event]) {
+        if client == WEB_CLIENT {
+            let changed = self.web.answered(events, Instant::now());
+            self.broadcast(&changed);
+            return;
+        }
+        self.web.overheard(events);
         let Some(entry) = self.clients.get(&client) else {
             return;
         };
@@ -937,6 +960,11 @@ impl Service {
             hub: Hub {
                 clients: HashMap::new(),
                 web: Web::none(),
+                web_link: UnixStream::pair().ok().map(|(stream, open)| Link {
+                    connected: Arc::new(AtomicBool::new(true)),
+                    stream,
+                    _open: open,
+                }),
             },
             host,
             reader,
@@ -2266,7 +2294,10 @@ impl Service {
                 self.rediscover_due = true;
             }
             Command::Desktop(asked, queued) => self.asked(asked, queued),
-            Command::Web(Asking { ask, reply }) => {
+            Command::Web(asking) => {
+                let Some(Asking { ask, reply }) = self.hub.web.for_a_device(asking) else {
+                    return;
+                };
                 let port = self.port.as_mut().map(|port| port as &mut dyn Port);
                 let (events, answer) =
                     self.hub
@@ -2378,6 +2409,12 @@ impl Service {
             || self.aquaero.key(self.session.monitor().aquaero) != self.aquaero_shown
         {
             self.tell_seen();
+        }
+        while let Some(request) = self.hub.web.next_request(now) {
+            if !self.route_device(WEB_CLIENT, &request) {
+                let message = tr("Manage other devices in the main Coldplate window.");
+                self.hub.reply(WEB_CLIENT, &[Event::Failed { message }]);
+            }
         }
         for (client, event) in self.quadros.settings_answers() {
             self.hub.reply(client, &[event]);

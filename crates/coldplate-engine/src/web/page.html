@@ -9,33 +9,71 @@
 <meta name="robots" content="noindex">
 <title>Coldplate</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/page.css">
+<link rel="preload" href="/NotoSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/NotoSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/page.css?{version}">
 </head>
 <body>
-<div id="app" hidden>
-  <header class="bar">
-    <img class="bar-icon" src="/icon.svg" alt="" width="26" height="26">
-    <div class="bar-names">
-      <span class="bar-title">Coldplate</span>
-      <span class="bar-device" id="device-name"></span>
+<div id="app" class="app" hidden>
+  <div id="home" class="home">
+    <header class="head">
+      <h1>Coldplate</h1>
+      <p class="state"><i class="lamp"></i><span id="state" role="status"></span></p>
+      <div id="devices" class="devices" role="radiogroup" hidden></div>
+      <button id="to-readings" class="link" type="button"></button>
+    </header>
+    <div id="banners" class="banners" role="status"></div>
+    <main class="stage">
+      <section id="hero" class="hero">
+        <div class="pipe left"><span class="slot"><i></i></span><b></b><b></b></div>
+        <div class="pipe right"><span class="slot"><i></i></span><b></b><b></b></div>
+        <p id="corner-first" class="corner first" hidden></p>
+        <p id="corner-second" class="corner second" hidden></p>
+        <p id="corner-flow" class="corner flow" hidden></p>
+        <p id="corner-pump" class="corner pump" hidden></p>
+        <div id="glass" class="glass"></div>
+      </section>
+      <section id="fans" class="fans" hidden></section>
+    </main>
+    <section id="dock" class="dock" hidden>
+      <div id="trim" class="trim" hidden><div class="ends" aria-hidden="true"><span id="trim-low"></span><span id="trim-high"></span></div></div>
+      <button id="zero" class="zero-button plate" type="button" hidden></button>
+      <button id="undo" class="undo plate" type="button" disabled></button>
+      <div id="profiles" class="profiles" role="radiogroup"></div>
+    </section>
+    <section id="inputs-part" class="part inputs" hidden>
+      <h2 id="inputs-title"></h2>
+      <div id="inputs" class="list"></div>
+    </section>
+    <section id="glance-part" class="part glance-part">
+      <button id="more-readings" class="way" type="button"></button>
+      <div id="glance" class="glance"></div>
+      <button id="more-profiles" class="way" type="button"></button>
+    </section>
+  </div>
+  <aside id="panel" class="panel">
+    <nav id="tabs" class="tabs"></nav>
+    <div id="panel-body" class="panel-body" tabindex="-1"></div>
+    <div id="panel-foot" class="panel-foot">
+      <button id="panel-done" class="button plate" type="button"></button>
+      <button id="panel-undo" class="button plate" type="button" disabled></button>
+      <div id="panel-modes" class="panel-modes"></div>
     </div>
-    <span class="link" id="link" role="status"></span>
-  </header>
-  <nav class="nav" id="nav"></nav>
-  <main class="main" id="main" tabindex="-1"></main>
+  </aside>
 </div>
 <form id="gate" class="gate" hidden autocomplete="off">
-  <img src="/icon.svg" alt="" width="72" height="72">
+  <img src="/icon.svg" alt="" width="96" height="96">
   <h1>Coldplate</h1>
   <p id="gate-text"></p>
   <label id="gate-label" for="gate-password"></label>
-  <input id="gate-password" name="password" type="text" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="40">
+  <span class="field plate"><input id="gate-password" name="password" type="text" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="40"></span>
   <p id="gate-problem" class="gate-problem" role="alert"></p>
-  <button id="gate-button" type="submit" class="button accent"></button>
+  <button id="gate-button" type="submit" class="button plate strong"></button>
 </form>
-<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+<p id="flag" class="flag" role="status" aria-live="polite"></p>
 <div id="dialog" class="dialog-back" hidden></div>
 <noscript>Coldplate's web page needs JavaScript.</noscript>
-<script src="/page.js"></script>
+<script id="start" type="application/json">{start}</script>
+<script src="/page.js?{version}"></script>
 </body>
 </html>

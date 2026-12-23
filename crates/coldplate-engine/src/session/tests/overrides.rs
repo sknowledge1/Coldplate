@@ -1,6 +1,6 @@
 use super::*;
 
-fn input(id: &str) -> InputValue {
+pub(super) fn input(id: &str) -> InputValue {
     InputValue {
         id: id.into(),
         name: id.to_uppercase(),
@@ -16,7 +16,7 @@ fn input(id: &str) -> InputValue {
     }
 }
 
-fn status_holding(overrides: &[Override; OVERRIDE_CHANNELS]) -> Vec<u8> {
+pub(super) fn status_holding(overrides: &[Override; OVERRIDE_CHANNELS]) -> Vec<u8> {
     let mut report = status_with_water(3400);
     for (index, one) in overrides.iter().enumerate() {
         let at = 0xE5 + 8 * index;
