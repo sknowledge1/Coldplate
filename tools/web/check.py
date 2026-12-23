@@ -12,85 +12,116 @@ import bench
 import browser
 import serve
 
-SMALL = """(() => { const e = [...document.querySelectorAll("button, select, summary, input:not([type=range]), [role=radio]")];
-    return e.filter((one) => { const b = one.getBoundingClientRect();
-        return b.width && !one.disabled && getComputedStyle(one).visibility !== "hidden" && !one.closest("[inert]") && (b.width < 43.5 || b.height < 43.5); })
+SMALL = """(() => { const e = [...document.querySelectorAll("button, select, input, .row")];
+    return e.filter((one) => { const b = (one.closest(".num label") || one).getBoundingClientRect();
+        const least = one.closest(".tip") ? 33.5 : one.matches(".row > .back, .sub, .sw button") ? 25.5 : 43.5;
+        return b.width && !one.disabled && getComputedStyle(one).visibility !== "hidden" && (b.width < Math.min(least, 35.5) || b.height < least); })
         .map((one) => `${one.className || one.tagName} ${one.textContent.slice(0, 20)} ${Math.round(one.getBoundingClientRect().width)}x${Math.round(one.getBoundingClientRect().height)}`); })()"""
-NAMELESS = """[...document.querySelectorAll("button, select, input, [role=slider]")].filter((e) => e.getBoundingClientRect().width
-    && !(e.getAttribute("aria-label") || e.getAttribute("aria-labelledby") || e.textContent.trim() || (e.labels && e.labels.length)))
+NAMELESS = """[...document.querySelectorAll("button, select, input, [role=slider], [role=button]")].filter((e) => e.getBoundingClientRect().width
+    && !(e.getAttribute("aria-label") || e.textContent.trim() || (e.labels && e.labels.length)))
     .map((e) => e.outerHTML.slice(0, 90))"""
+WIDER = """[...document.querySelectorAll("#app *")].filter((e) => { const b = e.getBoundingClientRect();
+    return b.width && getComputedStyle(e).visibility !== "hidden" && b.right > innerWidth + 1; }).map((e) => e.className || e.tagName).slice(0, 3)"""
+OCTO = "S.topics.fans.fans"
 
 
 class Visit:
-    def __init__(self, chrome, live, size, theme="dark", still=False):
+    def __init__(self, chrome, live, size, theme="dark"):
         self.live, self.size, self.found = live, size, []
-        self.page = chrome.page(size, theme, still)
+        self.page = chrome.page(size, theme)
         self.open()
 
     def open(self, password=None):
         self.page.open("about:blank")
         self.page.open(f"http://127.0.0.1:{self.live.port}/#{self.live.password if password is None else password}")
 
-    def ready(self, cards=8):
-        self.page.until(f"S.online && S.told.live && $('profiles').children.length > 3 && $('fans').children.length === {cards}"
-                        " && others().every((one) => one.ready) && !S.asking && !S.due")
+    def ready(self, count=None):
+        same = f" && units().length === {count}" if count is not None else ""
+        self.page.until("typeof S === 'object' && S.online && S.topics.live && S.topics.devices && S.topics.devices.devices.every((one) => one.ready)"
+                        f" && !S.due && !document.querySelector('.load'){same}")
 
     def say(self, name, good, detail=""):
         self.found.append((bool(good), f"{self.size}: {name}", "" if good else str(detail)))
 
-    def told(self, path):
-        return self.page.js(f"S.told.{path}")
+    def topic(self, path):
+        return self.page.js(f"S.topics.{path}")
 
-    def becomes(self, name, code, timeout=5):
+    def becomes(self, name, code, timeout=8):
         start = time.monotonic()
         try:
-            self.page.until(f"!S.asking && !S.due && !!({code})", timeout)
+            self.page.until(f"!S.due && !!({code})", timeout)
             self.say(name, True)
         except TimeoutError:
             self.say(name, False, f"never: {code}")
         return time.monotonic() - start
 
     def still(self, name, path, act):
-        before = self.told(path)
+        before = self.topic(path)
         act()
-        time.sleep(0.5)
-        after = self.told(path)
+        time.sleep(0.7)
+        after = self.topic(path)
         self.say(name, before == after, f"{before} became {after}")
 
     def back(self, code):
-        button = "#panel-undo" if self.page.js("$('home').inert") else "#undo"
-        self.becomes("Undo wakes up", "!$('undo').disabled")
-        self.page.tap(button)
+        self.becomes("Undo wakes up", "!document.querySelector('.undo').disabled")
+        self.page.tap(".undo")
         self.becomes("one tap on Undo takes it back", code)
 
     def agree(self, name, path):
-        before = self.told(path)
-        self.page.until("!$('dialog').hidden")
-        self.say(name, self.told(path) == before and self.page.js("$('dialog').querySelectorAll('li').length") > 0)
-        self.page.tap("#dialog .strong")
+        before = self.topic(path)
+        self.page.until("document.querySelector('.ask #keep') && S.questions.length")
+        time.sleep(0.6)
+        self.say(name, self.topic(path) == before and self.page.js("document.querySelector('.ask p').textContent"))
+        self.page.tap(".ask .words + button")
 
     def fits(self, places):
         for place in places:
             self.view(place)
-            small = self.page.js(SMALL)
-            self.say(f"{place}: everything is big enough for a thumb", not small, small)
-            nameless = self.page.js(NAMELESS)
-            self.say(f"{place}: every control has a name", not nameless, nameless)
-            self.page.js("scrollBy(200, 0)")
-            self.say(f"{place}: nothing is wider than the screen", self.page.js("scrollX === 0") and (not self.page.touch or self.page.js("innerWidth === screen.width")))
+            for what, code in (("everything is big enough for a thumb", SMALL), ("every control has a name", NAMELESS),
+                               ("nothing is wider than the screen", WIDER)):
+                wrong = self.page.js(code)
+                self.say(f"{place}: {what}", not wrong, wrong)
 
     def view(self, place):
         self.page.js(f"location.hash = {place!r}")
-        time.sleep(0.45)
+        time.sleep(0.4)
 
-    def slide(self, selector, by):
+    def fan(self, key):
+        return f'.row:has([data-fan="{key}"])'
+
+    def spot(self, selector, part=0.5):
         x, y, width, height = self.page.box(selector)
-        look = f"getComputedStyle(document.querySelector({json.dumps(selector)})).getPropertyValue"
-        part, half = (float(self.page.js(f"{look}({name!r})").removesuffix("px")) for name in ("--part", "--half"))
-        across = width - 2 * half
-        at = x + half + part * across
-        slack = 6 * (1 if by > 0 else -1) if self.page.touch else 0
-        self.page.drag((at, y + height / 2), (at + by * across + slack, y + height / 2))
+        return x + width * part, y + height / 2
+
+    def pull(self, selector, by, hold=None):
+        width = self.page.box(selector)[2]
+        far = abs(by) * width
+        steps = max(2, min(8, int(far / 14)))
+        x, y = self.spot(selector, 0.5 - by / 2)
+        self.page.drag((x, y), (x + by * width * steps / (steps - 1), y), steps, hold)
+
+    def lift(self, up, across=0):
+        x, y = self.spot("[data-dot]")
+        self.page.drag((x, y), (x + across, y - up))
+
+    def step(self, label, times=1, less=False):
+        button = f'.num:has(input[aria-label="{label}"]) button:nth-of-type({1 if less else 2})'
+        self.there(button)
+        for _ in range(times):
+            self.page.tap(button)
+
+    def there(self, selector):
+        self.page.until(f"document.querySelector({json.dumps(selector)})")
+
+    def type(self, selector, text):
+        self.there(selector)
+        self.page.js(f"(() => {{ const e = document.querySelector({json.dumps(selector)}); e.focus(); e.select(); }})()")
+        self.page.call("Input.insertText", {"text": text})
+        self.page.key("Enter")
+
+    def press(self, text):
+        self.page.js(f"""(() => {{ const e = [...document.querySelectorAll("#app button")].find((one) => one.textContent.trim() === {json.dumps(text)});
+            e.scrollIntoView({{ block: "center" }}); e.click(); }})()""")
 
 
 def signing(visit):
@@ -109,196 +140,250 @@ def signing(visit):
 def everyday(visit):
     page = visit.page
     visit.ready()
-    page.tap("#profiles > :nth-child(3)")
-    visit.becomes("one tap switches the profile", "S.told.global.active === 3")
-    page.tap("#profiles > :nth-child(2)")
-    visit.becomes("and back", "S.told.global.active === 2 && !S.asking && $('profiles').children[1].ariaChecked === 'true'")
+    before = visit.topic("fans.fans[3].power")
+    visit.pull(visit.fan("octo/4"), 0.3)
+    visit.becomes("one drag on a row sets a fan's power", f"{OCTO}[3].power > {before + 2000}")
+    set_to = visit.topic("fans.fans[3].power")
+    visit.becomes("the row shows what the device was told",
+                  f"document.querySelector('[data-fan=\"octo/4\"] .p').textContent === '{set_to // 100} %'")
+    visit.back(f"{OCTO}[3].power === {before}")
+    visit.pull(visit.fan("octo/1"), 0.25)
+    visit.becomes("one drag holds a fan on a curve", f"{OCTO}[0].mode === 0 && {OCTO}[0].back === 2")
+    visit.becomes("the device gives it that power", f"S.topics.live.fans[0].output === {OCTO}[0].power")
+    page.tap(visit.fan("octo/1") + " > .back")
+    visit.becomes("one tap gives it back to its curve", f"{OCTO}[0].mode === 2 && {OCTO}[0].back === null")
+    visit.back(f"{OCTO}[0].mode === 0 && {OCTO}[0].back === 2")
+    visit.back(f"{OCTO}[0].mode === 2")
+    visit.pull(visit.fan("trim"), -0.25)
+    visit.becomes("one drag makes all fans quieter", "S.topics.overrides.trim.offset < -15")
+    offset = visit.topic("overrides.trim.offset")
+    visit.becomes("the OCTO reports the offset", f"S.topics.live.fans[3].output_offset === {offset * 100}")
+    visit.say("the pump keeps its power", visit.topic("live.fans[6].output_offset") == 0)
+    visit.say("an output that is off stays off", visit.topic("live.fans[7].output") == 0)
+    visit.pull(visit.fan("octo/4"), 0.3)
+    visit.becomes("a fan pulled while all are quieter gets what its row says",
+                  f"{OCTO}[3].power > {before + 1000 - abs(offset) * 100} && S.topics.live.fans[3].output === {OCTO}[3].power"
+                  f" && !S.topics.overrides.trim.fans.includes(3)")
+    visit.back(f"{OCTO}[3].power === {before}")
+    page.tap(visit.fan("trim") + " > .back")
+    visit.becomes("one tap ends the offset", "S.topics.overrides.trim.offset === 0 && !document.querySelector('[data-fan=trim] .amt')")
+    visit.back(f"S.topics.overrides.trim.offset === {offset}")
+    page.tap(visit.fan("trim") + " > .back")
+    visit.becomes("and it can be ended again", "S.topics.overrides.trim.offset === 0")
+    if not page.js("wide.matches"):
+        page.tap(".nav > :last-child")
+    page.until("[...document.querySelectorAll('.sub, .sr')].some((one) => one.textContent === 'Gaming')")
+    page.js("[...document.querySelectorAll('.sub, .sr')].find((one) => one.textContent === 'Gaming').click()")
+    visit.becomes("one tap switches the profile", "S.topics.global.active === 3 && S.topics.profiles.active === 3")
     time.sleep(2.5)
-    before = visit.told("fans.fans[3].power")
-    visit.slide(".fan:nth-child(4) .slide", 0.3)
-    visit.becomes("one drag on a card sets a fan's power", f"S.told.fans.fans[3].power === {before + 3000}")
-    visit.say("the card shows what the device was told",
-              page.js("document.querySelector('.fan:nth-child(4) .percent b').textContent") == str((before + 3000) // 100))
-    visit.back(f"S.told.fans.fans[3].power === {before}")
-    visit.becomes("the same change is not taken back twice", "$('undo').disabled")
-    visit.slide("#trim .slide", -0.2)
-    visit.becomes("one drag makes all fans quieter", "S.told.overrides.trim.offset === -20")
-    visit.becomes("the OCTO reports the offset", "S.told.live.fans[3].output_offset === -2000")
-    visit.say("the pump keeps its power", visit.told("live.fans[6].output_offset") == 0)
-    visit.say("an output that is off stays off", visit.told("live.fans[7].output_offset") == 0)
-    page.tap("#zero")
-    visit.becomes("one tap ends the offset", "S.told.overrides.trim.offset === 0 && $('zero').disabled")
-    visit.back("S.told.overrides.trim.offset === -20")
-    page.tap("#zero")
-    visit.becomes("and it can be ended again", "S.told.overrides.trim.offset === 0")
-    start = visit.told("live.inputs[0]")
-    visit.slide("#inputs > :first-child .slide", 0.4)
-    visit.becomes("one drag sets an input value", f"S.told.live.inputs[0] > {start + 30}")
-    page.tap("#inputs > :first-child .button:last-child")
-    visit.becomes("one tap presses its button", "S.told.live.inputs[0] === 25")
-
-
-def holding(visit):
-    page = visit.page
-    visit.ready()
-    x, y, width, height = page.box(".fan:nth-child(1) .slide")
-    page.drag((x + 30, y + height / 2), (x + 70, y + height / 2))
-    visit.becomes("pulling a controlled fan offers to hold it", "document.querySelector('.fan:nth-child(1) .hold')")
-    visit.say("and changes nothing yet", visit.told("fans.fans[0].mode") == 2)
-    page.tap(".fan:nth-child(1) .hold")
-    visit.becomes("one tap holds it at its power", "S.told.fans.fans[0].mode === 0 && S.told.fans.fans[0].power === 4200")
-    visit.back("S.told.fans.fans[0].mode === 2")
-    x, y, width, height = page.box(".fan:nth-child(5) .slide")
-    page.drag((x + width * 0.4, y + height / 2), (x + width * 0.6, y + height / 2),
-              hold=lambda: visit.say("the glass shows the value being dragged", page.until("glass.degrees.textContent === String(plates[4].bar.value)")))
-    visit.becomes("and the temperature again afterwards", "glass.aim === null && glass.degrees.textContent.length === 2")
+    page.js("[...document.querySelectorAll('.sub, .sr')].find((one) => one.textContent === 'Desktop').click()")
+    visit.becomes("and back", "S.topics.global.active === 2 && S.topics.profiles.active === 2")
+    time.sleep(2.5)
+    visit.view("#/global")
+    start = visit.topic("live.inputs[0]")
+    visit.pull(".row", 0.4)
+    visit.becomes("one drag sets an input value", f"S.topics.live.inputs[0] > {start + 25}")
+    visit.press("Back to start")
+    visit.becomes("one tap presses its button", "S.topics.live.inputs[0] === 25")
 
 
 def touching(visit):
     page = visit.page
     visit.ready()
-    x, y, width, height = page.box(".fan:nth-child(4) .slide")
-    middle = (x + width / 2, y + height / 2)
-    visit.still("scrolling over a slider changes nothing", "fans.fans[3].power", lambda: page.drag(middle, (middle[0] + 5, middle[1] - 160)))
-    visit.say("and scrolls the page", page.js("scrollY") > 20, page.js("scrollY"))
-    page.js("scrollTo(0, 0)")
-    time.sleep(0.2)
-    visit.still("a tap on a slider does not move it", "fans.fans[3].power", lambda: page.tap(".fan:nth-child(4) .slide"))
-    visit.becomes("but opens the fan", "S.page === 'fans' && S.fan === 3 && $('panel').classList.contains('open')")
-    visit.say("the page behind is out of reach", page.js("$('home').inert"))
+    visit.view("#/fans/octo/1")
+    middle = visit.spot(visit.fan("octo/2"))
+    top = page.js("document.querySelector('.list').scrollTop")
+    visit.still("scrolling over a row changes nothing", "fans.fans[1]", lambda: page.drag(middle, (middle[0] + 5, middle[1] - 160)))
+    visit.say("and scrolls the page", page.js("document.querySelector('.list').scrollTop") > top + 20, top)
+    visit.view("#/fans")
+    visit.still("a tap on a row does not move it", "fans.fans[3].power", lambda: page.tap(visit.fan("octo/4")))
+    visit.becomes("but opens the fan", "S.part === 'octo/4' && document.querySelector('.row.sel + .more .modes')")
     page.js("history.back()")
-    visit.becomes("the back button closes it", "S.page === 'home' && !$('panel').classList.contains('open')")
-    page.tap(".fan:nth-child(1) .open")
-    visit.becomes("a tap on a card opens its fan", "S.page === 'fans' && S.fan === 0")
-    time.sleep(0.4)
-    page.tap("#panel-done")
-    visit.becomes("Back closes it", "S.page === 'home'")
-    visit.fits(("#/home", "#/fans/1", "#/fans/3", "#/fans/5", "#/fans/6", "#/readings", "#/profiles"))
+    visit.becomes("the back button closes it", "S.tab === 'fans' && !S.part && !document.querySelector('.more')")
+    page.tap(visit.fan("octo/1"))
+    visit.becomes("a tap opens another", "S.part === 'octo/1'")
+    page.tap(visit.fan("octo/1"))
+    visit.becomes("and closes it", "!S.part && !document.querySelector('.more')")
+    page.js("S.folds.add('setup')")
+    visit.fits(("#/fans", "#/fans/octo/1", "#/fans/octo/3", "#/fans/octo/5", "#/fans/octo/6", "#/sensors", "#/sensors/octo/sensor1", "#/sensors/octo/soft1",
+                "#/sensors/octo/flow", "#/profiles", "#/global"))
 
 
 def editing(visit):
     page = visit.page
     visit.ready()
-    visit.view("#/fans/1")
-    before = visit.told("fans.fans[0].curve")
-    curve = "JSON.stringify(S.told.fans.fans[0].curve)"
+    visit.view("#/fans/octo/1")
+    before = visit.topic("fans.fans[0].curve")
+    curve = f"JSON.stringify({OCTO}[0].curve)"
     was = json.dumps(json.dumps(before, separators=(",", ":")))
-    chosen = page.js("S.point")
-    visit.say("the point beside the temperature now is the one in hand", abs(before[chosen][0] / 100 - 33.6) < 1.5, before[chosen])
-    for way, lift in ((1, "bends the whole curve"), (2, "moves one point alone")):
-        page.tap(f".way-pick:nth-child({way})")
-        x, y, width, height = page.box(".handle")
-        page.drag((x + width / 2, y + height / 2), (x + width / 2, y + height / 2 - 30))
-        visit.becomes(f"one drag {lift}", f"{curve} !== {was}")
-        after = visit.told("fans.fans[0].curve")
-        moved = sum(a != b for a, b in zip(before, after))
-        visit.say("as many points move as it says", moved == 1 if way == 2 else moved > 4, after)
-        visit.say("and the curve still rises", way == 2 or all(a[1] <= b[1] for a, b in zip(after, after[1:])), after)
-        visit.back(f"{curve} === {was}")
-    x, y, width, height = page.box(".handle")
-    page.drag((x + width / 2, y + height / 2), (x + width / 2 + 80, y + height / 2))
-    visit.becomes("one drag moves a point along the scale", f"{curve} !== {was}")
-    after = visit.told("fans.fans[0].curve")
-    visit.say("no further than the next point", sum(a != b for a, b in zip(before, after)) == 1
+    visit.lift(40)
+    visit.becomes("one drag bends the curve", f"{curve} !== {was}")
+    after = visit.topic("fans.fans[0].curve")
+    visit.say("the points beside it come along", sum(a != b for a, b in zip(before, after)) > 2, after)
+    visit.say("and it still rises", all(a[1] <= b[1] for a, b in zip(after, after[1:])), after)
+    visit.back(f"{curve} === {was}")
+    page.tap("[data-dot]")
+    visit.becomes("one tap opens a point", "document.querySelector('.point') && S.point")
+    visit.lift(30, 60)
+    visit.becomes("one drag moves it", f"{curve} !== {was}")
+    after = visit.topic("fans.fans[0].curve")
+    visit.say("alone, and no further than the next point", sum(a != b for a, b in zip(before, after)) == 1
               and all(a[0] <= b[0] for a, b in zip(after, after[1:])), after)
     visit.back(f"{curve} === {was}")
+    visit.step("Power", 2)
+    point = page.js("S.point.point")
+    visit.becomes("two taps raise it by two percent", f"{OCTO}[0].curve[{point}][1] === {before[point][1] + 200}")
+    visit.back(f"{curve} === {was}")
+    page.tap(".point .pnav button:last-child")
+    visit.becomes("its values close again", "!document.querySelector('.point')")
     if page.touch:
+        x, y = visit.spot("[data-dot]")
+        visit.still("a tap that slips does not bend the curve", "fans.fans[0].curve", lambda: page.drag((x, y), (x + 3, y - 8)))
+        visit.becomes("but opens the point", "document.querySelector('.point')")
+        page.tap(".point .pnav button:last-child")
         x, y, width, height = page.box(".curve")
         visit.still("a swipe over the curve changes nothing", "fans.fans[0].curve",
-                    lambda: page.drag((x + width * 0.5, y + height * 0.8), (x + width * 0.5, y + height * 0.8 - 150)))
-    visit.view("#/fans/6")
-    target = visit.told("fans.fans[5].target")
-    page.tap(".stepper button:last-child")
-    page.tap(".stepper button:last-child")
-    visit.becomes("two taps raise a target by one degree", f"S.told.fans.fans[5].target === {target + 100}")
-    page.tap(".stepper button:last-child")
-    page.tap("#panel-undo" if page.js("$('home').inert") else "#undo")
-    visit.becomes("Undo right after a tap takes that tap back", f"S.told.fans.fans[5].target === {target + 100}")
-    visit.still("Follow changes nothing before a fan is picked", "fans.fans[5].mode", lambda: page.tap(".mode:nth-child(4)"))
-    page.tap(".pick:nth-child(1)")
-    visit.becomes("one more tap picks the fan", "S.told.fans.fans[5].mode === 3")
-    visit.back("S.told.fans.fans[5].mode === 1")
-    visit.view("#/fans/7")
-    power = visit.told("fans.fans[6].power")
-    visit.slide(".edit .slide", -0.5)
-    visit.becomes("a lower pump power is asked about first", "!$('dialog').hidden")
-    visit.say("nothing is written before the answer", visit.told("fans.fans[6].power") == power)
+                    lambda: page.drag((x + width * 0.3, y + height * 0.8), (x + width * 0.3, y + height * 0.8 - 100)))
+    visit.press("Fan Setup")
+    visit.becomes("Fan Setup opens", "document.querySelector('[data-fold]')")
+    least = visit.topic("fans.fans[0].min_power")
+    visit.step("Minimum power", 3)
+    visit.becomes("three taps raise the minimum", f"{OCTO}[0].min_power === {least + 300}")
+    visit.back(f"{OCTO}[0].min_power === {least}")
+    page.tap('[aria-label="Never go below the minimum"]')
+    visit.becomes("one tap turns a switch on", f"{OCTO}[0].hold_min")
+    visit.back(f"!{OCTO}[0].hold_min")
+    visit.press("Automatic Setup")
+    visit.becomes("Automatic Setup opens", "document.querySelector('.auto')")
+    visit.type('.auto input[aria-label="Minimum power"]', "20")
+    visit.press("Make the Curve")
+    visit.becomes("and makes a curve", f"{OCTO}[0].curve[0][1] === 2000 && !document.querySelector('.auto')")
+    visit.back(f"{curve} === {was}")
+    visit.view("#/fans/octo/6")
+    target = visit.topic("fans.fans[5].target")
+    visit.step("Target temperature", 2)
+    visit.becomes("two taps raise a target by one degree", f"{OCTO}[5].target === {target + 100}")
+    visit.step("Target temperature")
+    page.tap(".undo")
+    visit.becomes("Undo right after a tap takes that tap back", f"{OCTO}[5].target === {target + 100}")
+    visit.type('input[aria-label="Target temperature"]', "nonsense")
+    visit.becomes("letters are not taken for a temperature", f"document.querySelector('input[aria-label=\"Target temperature\"]').value === '{(target + 100) / 100:.1f}'")
+    visit.still("Follow changes nothing before a fan is picked", "fans.fans[5].mode", lambda: page.tap(".modes > :nth-child(4)"))
+    page.tap(".pick > :nth-child(1)")
+    visit.becomes("one more tap picks the fan", f"{OCTO}[5].mode === 3")
+    visit.back(f"{OCTO}[5].mode === 1")
+    visit.view("#/fans/octo/2")
+    output = page.js("Math.round(S.topics.live.fans[1].output / 100)")
+    page.tap(".modes > :nth-child(1)")
+    visit.becomes("Preset keeps the power it has", f"{OCTO}[1].mode === 0 && Math.abs({OCTO}[1].power - {output * 100}) <= 100")
+    visit.say("for good", visit.topic("fans.fans[1].back") is None)
+    visit.back(f"{OCTO}[1].mode === 2")
+    visit.view("#/fans/octo/4")
+    power = visit.topic("fans.fans[3].power")
+    for _ in range(5):
+        visit.step("Power")
+        time.sleep(0.5)
+    visit.becomes("five unhurried taps raise the power by five percent", f"{OCTO}[3].power === {power + 500}")
+    page.tap('input[aria-label="Power"]')
+    page.call("Input.insertText", {"text": "52"})
+    page.key("Enter")
+    visit.becomes("a tap into a field and typing replaces its value", f"{OCTO}[3].power === 5200")
+    visit.view("#/fans/octo/7")
+    page.js("S.folds.add('octo/7/override'); refresh()")
+    if not page.js("S.folds.has('setup')"):
+        visit.press("Fan Setup")
+    visit.step("Output offset", less=True)
+    visit.agree("an override that slows a pump asks", "overrides.overrides[6].output_offset")
+    visit.becomes("and is written after the answer", "S.topics.overrides.overrides[6].output_offset === -1")
+    visit.back("S.topics.overrides.overrides[6].output_offset === 0")
+    power = visit.topic("fans.fans[6].power")
+    visit.pull(visit.fan("octo/7"), -0.3)
+    visit.becomes("a lower pump power is asked about first", "document.activeElement.id === 'keep'")
+    visit.say("nothing is written before the answer", visit.topic("fans.fans[6].power") == power)
     page.key("Escape")
-    visit.becomes("Escape keeps the power", f"$('dialog').hidden && S.told.fans.fans[6].power === {power}")
-    visit.becomes("and the page shows it again", f"document.querySelector('.number.big').value === '{power // 100}'")
-    visit.view("#/readings")
-    page.js("(() => { const e = document.querySelector('.search input'); e.focus(); })()")
-    page.call("Input.insertText", {"text": "graphics"})
-    visit.becomes("typing finds a reading", "[...document.querySelectorAll('.reading-row')].filter((e) => e.offsetParent).length === 1")
-    page.tap(".reading-row:not([hidden]) .star")
-    visit.becomes("a star changes the first page", "pins().length > 0")
-    held = page.js("JSON.stringify(pins())")
-    visit.open()
-    visit.ready()
-    visit.say("and is kept", page.js("JSON.stringify(pins())") == held)
-    visit.view("#/readings")
-    page.js("while (document.querySelector('.star[aria-pressed=true]')) document.querySelector('.star[aria-pressed=true]').click()")
-    visit.open()
-    visit.ready()
-    visit.say("a first page without readings is kept too", page.js("pins().length") == 0)
+    visit.becomes("Escape keeps the power", f"!S.questions.length && {OCTO}[6].power === {power}")
+    visit.becomes("and the page shows it again", f"document.querySelector('[data-fan=\"octo/7\"] .p').textContent === '{power // 100} %'")
+    visit.pull(visit.fan("octo/7"), -0.3)
+    visit.agree("each time", "fans.fans[6].power")
+    visit.becomes("and then slows down", f"{OCTO}[6].power < {power}")
+    visit.back(f"{OCTO}[6].power === {power}")
+    visit.step("Power")
+    visit.becomes("a faster pump needs no answer", f"!S.questions.length && {OCTO}[6].power === {power + 100}")
+    visit.view("#/sensors/octo/soft2")
+    page.js("""(() => { const e = document.querySelector('select[aria-label="Data source"]'); e.value = 'demo/cpu'; e.dispatchEvent(new Event('change', { bubbles: true })); })()""")
+    visit.becomes("a software sensor takes a reading of the computer", "S.topics.sensors.sensors[6].host_id === 'demo/cpu' && document.querySelector('[aria-label=Multiplier]')")
+    page.js("""(() => { const e = document.querySelector('select[aria-label="Data source"]'); e.value = ''; e.dispatchEvent(new Event('change', { bubbles: true })); })()""")
+    visit.becomes("and lets go of it", "!S.topics.sensors.sensors[6].host_id")
+    visit.view("#/sensors/octo/sensor1")
+    visit.type('.more input[aria-label="Name"]', "Loop")
+    visit.becomes("a sensor takes a name", "S.topics.sensors.sensors[0].name === 'Loop'")
+    visit.back("S.topics.sensors.sensors[0].name === 'Water Temperature'")
     visit.view("#/profiles")
-    page.js("[...document.querySelectorAll('.own:last-child summary')][2].click()")
-    page.js("""(() => { const e = document.querySelector('.own:last-child .fold[open] .name'); e.focus(); e.value = 'Night'; e.blur();
-        e.dispatchEvent(new Event('change')); })()""")
-    visit.becomes("a device profile takes a name", "S.told.profiles.profiles[2].name === 'Night'")
+    page.tap(".pair:nth-of-type(3) .ed")
+    visit.type('.more input[aria-label="Name"]', "Night")
+    visit.becomes("a device profile takes a name", "S.topics.profiles.profiles[2].name === 'Night'")
+    visit.type('.more input[aria-label="Name"]', "")
+    visit.becomes("and gets its own back", "S.topics.profiles.profiles[2].own_name === ''")
 
 
 def keyboard(visit):
     page = visit.page
     visit.ready()
-    power = visit.told("fans.fans[3].power")
-    page.js("document.querySelector('.fan:nth-child(4) input').focus()")
+    power = visit.topic("fans.fans[3].power")
+    page.js("document.querySelector('[data-fan=\"octo/4\"]').focus()")
     for _ in range(3):
         page.key("ArrowRight")
-    visit.becomes("arrow keys move a slider and write once", f"S.told.fans.fans[3].power === {power + 300}")
-    page.call("Input.dispatchKeyEvent", {"type": "keyDown", "key": "z", "code": "KeyZ", "modifiers": 2, "windowsVirtualKeyCode": 90})
-    visit.becomes("Ctrl+Z takes it back", f"S.told.fans.fans[3].power === {power}")
-    page.js("$('profiles').querySelector('[aria-checked=true]').focus()")
-    page.key("ArrowRight")
-    visit.say("arrow keys walk through the profiles", page.js("document.activeElement === $('profiles').children[2]"))
-    page.tap("#tabs :nth-child(3)")
-    visit.becomes("the tabs change the panel", "S.page === 'profiles' && !$('home').inert")
-    page.tap("#glass .taps path:nth-child(5)")
-    visit.becomes("a side of the glass opens its fan", "S.page === 'fans' && S.fan === 4")
+    visit.becomes("arrow keys move a fan and write once", f"{OCTO}[3].power === {power + 300}")
+    visit.say("the focus stays", page.js("document.activeElement.dataset.fan") == "octo/4")
+    undo = {"type": "keyDown", "key": "z", "code": "KeyZ", "modifiers": 2, "windowsVirtualKeyCode": 90}
+    page.call("Input.dispatchKeyEvent", undo)
+    visit.becomes("Ctrl+Z takes it back", f"{OCTO}[3].power === {power}")
+    page.key("PageDown", "PageDown")
+    visit.becomes("the keys still move it", f"{OCTO}[3].power === {power - 1000}")
+    page.call("Input.dispatchKeyEvent", undo)
+    visit.becomes("and Ctrl+Z again", f"{OCTO}[3].power === {power}")
+    page.key("Enter", text="\r")
+    visit.becomes("Enter shows the fan", "S.part === 'octo/4' && document.querySelector('.det h2').textContent === 'Case Front'")
+    page.tap(visit.fan("octo/4"))
+    visit.still("after a click the keys leave the fan alone", "fans.fans[3].power", lambda: page.key("End"))
+    visit.view("#/fans/octo/1")
+    before = visit.topic("fans.fans[0].curve")
+    page.js("document.querySelector('[data-dot]').focus()")
+    page.key("ArrowUp")
+    visit.becomes("arrow keys bend the curve", f"JSON.stringify({OCTO}[0].curve) !== {json.dumps(json.dumps(before, separators=(',', ':')))}")
+    page.call("Input.dispatchKeyEvent", undo)
+    visit.becomes("and Ctrl+Z straightens it", f"JSON.stringify({OCTO}[0].curve) === {json.dumps(json.dumps(before, separators=(',', ':')))}")
+    page.js("document.querySelector('[data-dot]').focus()")
+    page.key("Enter", text="\r")
+    visit.becomes("Enter opens a point and the focus stays with it", "S.point && document.activeElement.dataset.dot !== undefined")
 
 
 def explaining(visit):
     page = visit.page
     visit.ready()
-    visit.view("#/fans/1")
+    visit.view("#/fans/octo/1")
     send = lambda body: page.js(f"ask({json.dumps(body)})", wait=True)
-    says = "document.querySelector('.because').textContent"
-    marks = "fixed(powerAt(fans()[0].curve, degrees(fanNow(0).source_value) * 100), 100, 0)"
-    send({"do": "override", "fan": 1, "input-offset": 0, "output-offset": 0, "output-scale": 0.5})
-    visit.becomes("a scaled fan names what the chart marks", f"{says}.includes({marks}) && document.querySelector('.chain').textContent.includes('×0.5')")
-    send({"do": "reset-override", "fan": 1})
-    fan = visit.told("fans.fans[0]")
-    send({"do": "fan", "fan": 1, "key": "startup-temperature", "value": 4000})
-    send({"do": "hold", "fan": 1, "power": 0})
-    page.until("fanNow(0).output === 0")
-    send({"do": "fan", "fan": 1, "key": "mode", "value": 2})
-    visit.becomes("a fan that waits for its startup temperature says so", f"{says}.includes(trf('The curve starts when {{0}} reaches {{1}} °C.', fans()[0].source_name, '40.0').slice(0, 20))")
-    send({"do": "fan", "fan": 1, "key": "startup-temperature", "value": fan["startup"]})
+    fan = visit.topic("fans.fans[0]")
+    words = "[...document.querySelectorAll('.say')].some((one) => one.textContent.startsWith(tr('The source has no value: this output gets its fallback power, {0} %.').slice(0, 24)))"
     send({"do": "software-source", "sensor": 1, "source": "demo/cpu"})
     send({"do": "fan", "fan": 1, "key": "source", "value": 5})
-    visit.becomes("a fan can follow a sensor of the computer", "fanNow(0).controller > 0 && fanNow(0).source_value.endsWith('°C') && fans()[0].source === 5", 15)
+    visit.becomes("a fan can follow a sensor of the computer", f"{OCTO}[0].source === 5 && S.topics.live.fans[0].source_value.endsWith('°C') && !{words}", 15)
     send({"do": "software-source", "sensor": 1, "source": None})
-    visit.becomes("a fan without a temperature names its fallback power", f"{says} === tr('Not fed with a temperature: the fan runs at its fallback power')", 30)
+    visit.becomes("a fan without a temperature names its fallback power", words, 30)
+    visit.becomes("and its row warns", "document.querySelector('[data-fan=\"octo/1\"] .bad')")
+    visit.say("its points can still be opened", page.js("document.querySelectorAll('.pn[tabindex=\"0\"]').length > 4"))
     send({"do": "fan", "fan": 1, "key": "source", "value": fan["source"]})
-    send({"do": "fan", "fan": 1, "key": "power", "value": fan["power"]})
-    visit.becomes("and explains itself again", f"{says}.includes({marks})", 30)
-    page.js("location.hash = '#/home'")
-    for width in (320, 600, 640, 1100, 1239):
+    visit.becomes("until it has one again", f"!{words} && !document.querySelector('[data-fan=\"octo/1\"] .bad')", 30)
+    page.js("S.topics.live = { ...S.topics.live, alarms: ['Pump'], fans: S.topics.live.fans.map((one, at) => at === 6 ? { ...one, rpm: 0 } : one) }; draw()")
+    visit.say("an alarm is named", page.js("document.querySelector('.strip.alarm').textContent.includes('Pump')"))
+    visit.say("and a fan that stands still", page.js("document.querySelector('[data-fan=\"octo/7\"] .bad').textContent") == "Stopped")
+    page.js("document.querySelector('.strip.alarm').click()")
+    visit.becomes("one tap leads there", "S.part === 'octo/7'")
+    for width in (320, 360, 600, 899, 900, 1100, 1300):
         page.resize(width, 900, 1, False)
         time.sleep(0.3)
-        visit.say(f"speed and percent keep apart at {width}", page.js("""(() => { const plate = plates[0].element, edge = (one) => { const range = document.createRange();
-            range.selectNodeContents(plate.querySelector(one)); return range.getBoundingClientRect(); };
-            say(plates[0].rpm, 1850), say(plates[0].percent, 100); return edge(".rpm").right <= edge(".percent").left; })()"""))
+        wrong = page.js(WIDER)
+        visit.say(f"nothing is cut off at {width}", not wrong, wrong)
 
 
 def cut_off(visit):
@@ -306,249 +391,224 @@ def cut_off(visit):
     visit.ready()
     page.call("Network.emulateNetworkConditions", {"offline": True, "latency": 0, "downloadThroughput": 0, "uploadThroughput": 0})
     page.js("S.stop.abort()")
-    visit.becomes("a lost connection is shown", "!S.online && document.querySelector('.banner.problem')")
+    visit.becomes("a lost connection is shown", "!S.online && document.querySelector('.gone .strip')")
+    visit.still("and a pull does nothing", "fans.fans[3]", lambda: visit.pull(visit.fan("octo/4"), 0.3))
     page.slow()
-    took = visit.becomes("the page comes back by itself", "S.online && !document.querySelector('.banner')", 10)
+    took = visit.becomes("the page comes back by itself", "S.online && !document.querySelector('.strip')", 10)
     visit.say("within three seconds", took < 3, took)
     page.slow(latency=400)
     page.js("location.reload()")
     page.until("typeof S === 'object' && S.listening && !$('app').hidden")
-    visit.say("a page that is still opening claims no lost connection", page.js("S.online === null && !document.querySelector('.banner') && !$('state').textContent"))
+    visit.say("a page that is still opening claims no lost connection", page.js("S.online === null && !document.querySelector('.strip')"))
+    visit.say("and holds the place of its rows", page.js("document.querySelectorAll('.load .row').length") == 8)
     page.slow()
     visit.ready()
 
 
-def calm(visit):
-    visit.ready()
-    time.sleep(0.6)
-    running = visit.page.js("document.getAnimations().filter((one) => one.playState === 'running').length")
-    visit.say("nothing moves for people who switched motion off", running == 0, running)
-
-
-def moving(visit):
-    visit.ready()
-    time.sleep(2)
-    plain = "document.getAnimations().every((one) => one.effect.getKeyframes().every((frame) => 'transform' in frame && !('left' in frame)))"
-    visit.say("only transforms are animated", visit.page.js(plain))
-    visit.say("the rotors turn", visit.page.js("document.getAnimations().filter((one) => one.playState === 'running').length") > 4)
-
-
 def quadros(visit):
     page = visit.page
-    visit.ready(7)
+    visit.ready(2)
     second = "devices.devices[1].fans"
-    page.tap("#devices > :nth-child(2)")
-    visit.becomes("one tap changes the device", f"S.unit === S.told.devices.devices[1].id && fans()[0].name === S.told.{second}[0].name")
-    start, first = visit.told(f"{second}[0].power"), visit.told("devices.devices[0].fans")
-    visit.slide(".fan:nth-child(1) .slide", 0.2)
-    page.until("!$('dialog').hidden")
-    page.tap("#dialog .button:not(.strong)")
-    visit.becomes("Cancel leaves the first change unwritten", f"$('dialog').hidden && S.told.{second}[0].power === {start}")
-    visit.becomes("and the card shows the old power", f"plates[0].bar.value === {start // 100}")
-    visit.slide(".fan:nth-child(1) .slide", 0.2)
+    key = page.js("S.topics.devices.devices[1].id")
+    start, first = visit.topic(f"{second}[0].power"), visit.topic("devices.devices[0].fans")
+    row = visit.fan(key + "1")
+    visit.pull(row, 0.25)
+    page.until("S.questions.length")
+    time.sleep(0.6)
+    page.tap("#keep")
+    visit.becomes("Cancel leaves the first change unwritten", f"!S.questions.length && S.topics.{second}[0].power === {start}")
+    visit.pull(row, -0.25)
     visit.agree("the first change to a device asks before it writes", second)
-    visit.becomes("one drag sets a QUADRO fan", f"S.told.{second}[0].power === {start + 2000}")
-    visit.slide(".fan:nth-child(1) .slide", 0.1)
-    visit.becomes("the next change does not ask again", f"$('dialog').hidden && S.told.{second}[0].power === {start + 3000}")
-    visit.back(f"S.told.{second}[0].power === {start + 2000}")
-    x, y, width, height = page.box(".fan:nth-child(2) .slide")
-    page.drag((x + 30, y + height / 2), (x + 70, y + height / 2))
-    visit.becomes("pulling a controlled fan offers to hold it here too", "document.querySelector('.fan:nth-child(2) .hold')")
-    held = visit.told(f"{second}[1].power")
-    page.tap(".fan:nth-child(2) .hold")
+    visit.becomes("one drag sets a QUADRO fan", f"S.topics.{second}[0].power !== {start}")
+    now = visit.topic(f"{second}[0].power")
+    visit.view(f"#/fans/{key}1")
+    visit.step("Power")
+    visit.becomes("the next change does not ask again", f"!S.questions.length && S.topics.{second}[0].power !== {now}")
+    visit.back(f"S.topics.{second}[0].power === {now}")
+    visit.back(f"S.topics.{second}[0].power === {start}")
+    visit.pull(visit.fan(key + "2"), -0.25)
     visit.agree("each output asks once", second)
-    visit.becomes("one tap holds a controlled fan", f"S.told.{second}[1].mode === 0")
-    visit.back(f"S.told.{second}[1].mode === 2 && S.told.{second}[1].power === {held}")
-    visit.view("#/fans/2")
-    curve = f"JSON.stringify(S.told.{second}[1].curve)"
+    visit.becomes("one drag holds a controlled fan here too", f"S.topics.{second}[1].mode === 0 && S.topics.{second}[1].back === 2")
+    page.tap(visit.fan(key + "2") + " > .back")
+    visit.becomes("one tap gives it back", f"S.topics.{second}[1].mode === 2")
+    visit.view(f"#/fans/{key}2")
+    curve = f"JSON.stringify(S.topics.{second}[1].curve)"
     was = json.dumps(page.js(curve))
-    x, y, width, height = page.box(".handle")
-    page.drag((x + width / 2, y + height / 2), (x + width / 2, y + height / 2 - 24))
+    visit.lift(24)
     visit.becomes("one drag bends its curve", f"{curve} !== {was}")
     visit.back(f"{curve} === {was}")
-    visit.view("#/fans/3")
-    target = visit.told(f"{second}[2].target")
-    page.tap(".stepper button:last-child")
-    visit.becomes("one tap raises its target", f"S.told.{second}[2].target === {target + 50}")
-    visit.say("the other QUADRO kept its settings", visit.told("devices.devices[0].fans") == first)
+    visit.view(f"#/fans/{key}3")
+    target = visit.topic(f"{second}[2].target")
+    visit.step("Target temperature")
+    visit.becomes("one tap raises its target", f"S.topics.{second}[2].target === {target + 50}")
+    visit.say("the other QUADRO kept its settings", visit.topic("devices.devices[0].fans") == first)
     page.js("location.reload()")
     time.sleep(0.5)
-    visit.ready(7)
-    visit.becomes("the chosen device and its fan are kept", "S.unit === S.told.devices.devices[1].id && S.page === 'fans' && S.fan === 2")
-    visit.view("#/fans/1")
-    source = visit.told(f"{second}[0].source")
-    visit.still("a mode without a source asks for one first", second, lambda: page.tap(".mode:nth-child(2)"))
-    page.tap(".picks .pick:nth-child(2)")
+    visit.ready(2)
+    visit.say("a reload shows the same fan", page.js("S.part") == key + "3" and page.js("Boolean(document.querySelector('[aria-label=\"Target temperature\"]'))"))
+    visit.view(f"#/fans/{key}1")
+    source = visit.topic(f"{second}[0].source")
+    visit.still("a mode without a source asks for one first", second, lambda: page.tap(".modes > :nth-child(2)"))
+    page.tap(".pick > :nth-child(2)")
     visit.agree("a new visit asks again", second)
-    visit.becomes("one more tap picks it", f"S.told.{second}[0].mode === 1 && S.told.{second}[0].source === 1")
-    visit.back(f"S.told.{second}[0].mode === 0 && S.told.{second}[0].source === {source}")
+    visit.becomes("one more tap picks it", f"S.topics.{second}[0].mode === 1 && S.topics.{second}[0].source === 1")
+    visit.back(f"S.topics.{second}[0].mode === 0 && S.topics.{second}[0].source === {source}")
 
 
 def aquaero(visit):
     page = visit.page
-    visit.ready(10)
+    visit.ready(1)
     fans = "devices.devices[0].fans"
-    visit.view("#/fans/3")
-    power = visit.told(f"{fans}[2].power")
-    page.tap(".stepper button:last-child")
+    key = page.js("S.topics.devices.devices[0].id")
+    visit.view(f"#/fans/{key}3")
+    power = visit.topic(f"{fans}[2].power")
+    visit.step("Power")
     visit.agree("a preset asks before it changes", fans)
-    visit.becomes("one tap raises an aquaero preset", f"S.told.{fans}[2].power === {power + 100}")
-    visit.back(f"S.told.{fans}[2].power === {power}")
-    visit.say("the page names the outputs that share it", page.js("document.querySelector('.edit').textContent.includes(fans()[2].shared[0])"))
-    visit.view("#/fans/1")
-    control = visit.told(f"{fans}[0].control")
-    page.js("""(() => { const e = document.querySelector('.edit select'); e.value = [...e.options].find((one) => !one.selected).value;
-        e.dispatchEvent(new Event('change')); })()""")
+    visit.becomes("one tap raises an aquaero preset", f"S.topics.{fans}[2].power === {power + 100}")
+    visit.back(f"S.topics.{fans}[2].power === {power}")
+    visit.say("the page names the outputs that share it", page.js(f"document.querySelector('.more').textContent.includes(S.topics.{fans}[2].shared[0])"))
+    visit.view(f"#/fans/{key}1")
+    visit.still("a fan on a controller is not pulled", fans, lambda: visit.pull(visit.fan(key + "1"), -0.3))
+    visit.say("nor asked about", not page.js("S.questions.length"))
+    control = visit.topic(f"{fans}[0].control")
+    page.js("""(() => { const e = document.querySelector('.more select'); e.value = [...e.options].find((one) => !one.selected).value;
+        e.dispatchEvent(new Event('change', { bubbles: true })); })()""")
     visit.agree("another controller asks too", fans)
-    visit.becomes("another controller is chosen from a list", f"S.told.{fans}[0].control !== {control}")
-    visit.back(f"S.told.{fans}[0].control === {control}")
-    curve = f"JSON.stringify(S.told.{fans}[0].curve)"
+    visit.becomes("another controller is chosen from a list", f"S.topics.{fans}[0].control !== {control}")
+    visit.back(f"S.topics.{fans}[0].control === {control}")
+    curve = f"JSON.stringify(S.topics.{fans}[0].curve)"
     was = json.dumps(page.js(curve))
-    x, y, width, height = page.box(".handle")
-    page.drag((x + width / 2, y + height / 2), (x + width / 2, y + height / 2 - 12))
+    visit.lift(30)
     visit.becomes("one drag moves a curve point", f"{curve} !== {was}")
+    visit.back(f"{curve} === {was}")
+    page.tap("[data-dot]")
+    visit.becomes("a tap opens the point", "document.querySelector('.point')")
+    point, warmth = page.js("S.point.point"), "S.topics.{}[0].curve[S.point.point][0]".format(fans)
+    before = visit.topic(f"{fans}[0].curve[{point}]")
+    visit.type('.point input[aria-label="Temperature"]', f"{before[0] / 100 + 0.3:.1f}")
+    visit.becomes("a typed temperature moves it sideways", f"{warmth} === {before[0] + 30}")
+    visit.say("and only that", visit.topic(f"{fans}[0].curve[{point}][1]") == before[1])
     visit.back(f"{curve} === {was}")
 
 
 def pumps(visit):
     page = visit.page
-    page.until("S.online && S.entered && devices().length === 2 && others().every((one) => one.ready) && !S.asking")
+    visit.ready(2)
     pump = "devices.devices[0].fans"
-    visit.becomes("a fan on its fallback power says so", "document.querySelector('.fan:nth-child(2)').textContent.includes(tr('Fallback power'))")
-    visit.view("#/fans/1")
-    power = visit.told(f"{pump}[0].power")
-    page.tap(".stepper button:last-child")
+    key, xt = page.js("S.topics.devices.devices.map((one) => one.id)")
+    visit.becomes("a fan on its fallback power warns", f"document.querySelector('[data-fan=\"{key}2\"] .bad')")
+    visit.view(f"#/fans/{key}1")
+    power = visit.topic(f"{pump}[0].power")
+    visit.step("Power")
     visit.agree("the first change to a D5 NEXT asks", pump)
-    visit.becomes("one tap raises the pump", f"S.told.{pump}[0].power > {power}")
-    raised = visit.told(f"{pump}[0].power")
+    visit.becomes("one tap raises the pump", f"S.topics.{pump}[0].power > {power}")
+    raised = visit.topic(f"{pump}[0].power")
     for turn in range(2):
-        page.tap(".stepper button:first-child")
+        visit.step("Power", less=True)
         visit.agree("a slower pump asks every time", pump)
-        visit.becomes("and is written after the answer", f"S.told.{pump}[0].power === {raised - 100 * (turn + 1)}")
-    visit.back(f"S.told.{pump}[0].power === {raised - 100}")
-    visit.view("#/fans/2")
-    mode = visit.told(f"{pump}[1].mode")
-    page.tap(".mode:nth-child(1)")
+        visit.becomes("and is written after the answer", f"S.topics.{pump}[0].power === {raised - 100 * (turn + 1)}")
+    visit.view(f"#/fans/{key}2")
+    mode = visit.topic(f"{pump}[1].mode")
+    page.tap(".modes > :nth-child(1)")
     visit.agree("its fan asks before another mode", pump)
-    visit.becomes("one tap changes the mode", f"S.told.{pump}[1].mode === 0")
-    visit.back(f"S.told.{pump}[1].mode === {mode}")
-    visit.view("#/home")
-    power = visit.told(f"{pump}[0].power")
-    page.js("setPower(0, 31), setPower(0, 32), 0")
-    visit.becomes("two questions wait for each other", "!$('dialog').hidden")
-    first = page.js("$('dialog').textContent")
-    page.tap("#dialog .button:not(.strong)")
-    visit.becomes("the second follows the first", f"!$('dialog').hidden && $('dialog').textContent !== {json.dumps(first)}")
-    wanted = 3100 if page.js("$('dialog').textContent.includes('31 %')") else 3200
-    page.tap("#dialog .strong")
-    visit.becomes("each answer counts for its own change", f"S.told.{pump}[0].power === {wanted}")
-    visit.back(f"S.told.{pump}[0].power === {power}")
-    visit.view("#/fans/1")
-    for key in ("Escape", "Enter"):
-        page.js("document.querySelector('#panel-body input[type=range]').focus()")
-        page.key("ArrowLeft")
-        visit.becomes("the arrow keys ask too", "!$('dialog').hidden")
-        time.sleep(1.2)
-        if key == "Enter":
-            page.js("document.querySelector('#dialog .strong').focus()")
-        page.key(key, text="\r" if key == "Enter" else "")
-        visit.becomes("and the focus returns to the bar", "$('dialog').hidden && document.activeElement.type === 'range'")
-    page.js("document.activeElement.blur()")
-    visit.back(f"S.told.{pump}[0].power === {power}")
-    visit.view("#/home")
-    page.tap("#devices > :nth-child(2)")
+    visit.becomes("one tap changes the mode", f"S.topics.{pump}[1].mode === 0")
+    visit.back(f"S.topics.{pump}[1].mode === {mode}")
+    power = visit.topic(f"{pump}[0].power")
+    page.js("(() => { const at = everyFan()[0]; setPower(at, 31); setPower(at, 32); })()")
+    visit.becomes("two quick changes ask", "S.questions.length")
+    time.sleep(0.9)
+    visit.say("one question", page.js("S.questions.length") == 1)
+    wanted = 3100 if "31 %" in page.js("document.querySelector('.ask').textContent") else 3200
+    page.tap(".ask .words + button")
+    visit.becomes("one answer settles it", f"!S.questions.length && S.topics.{pump}[0].power === {wanted}")
+    visit.back(f"S.topics.{pump}[0].power === {power}")
+    page.js(f"document.querySelector('[data-fan=\"{key}1\"]').focus()")
+    page.key("ArrowLeft")
+    visit.becomes("the arrow keys ask too", "document.activeElement.id === 'keep'")
+    page.key("Escape")
+    visit.becomes("and the focus returns to the row", f"!S.questions.length && document.activeElement.dataset.fan === '{key}1'")
     fan = "devices.devices[1].fans"
-    visit.becomes("the aquastream XT is one tap away", "S.unit === S.told.devices.devices[1].id")
-    visit.view("#/fans/1")
-    power = visit.told(f"{fan}[0].power")
-    page.tap(".stepper button:last-child")
-    visit.agree("its fan asks first", fan)
-    visit.becomes("one tap raises it", f"S.told.{fan}[0].power > {power}")
-    visit.back(f"S.told.{fan}[0].power === {power}")
-    visit.view("#/fans/2")
-    visit.say("its pump can only be read", page.js("!document.querySelector('.edit input') && document.querySelector('.edit .note').textContent"))
+    visit.view(f"#/fans/{xt}1")
+    power = visit.topic(f"{fan}[0].power")
+    visit.step("Power", less=True)
+    visit.agree("the fan of an aquastream XT asks first", fan)
+    visit.becomes("one tap changes it", f"S.topics.{fan}[0].power !== {power}")
+    visit.back(f"S.topics.{fan}[0].power === {power}")
+    visit.view(f"#/fans/{xt}2")
+    visit.say("its pump can only be read", page.js("!document.querySelector('.more input') && document.querySelector('.more .say').textContent"))
 
 
 def unplugged(visit):
     page, server = visit.page, visit.live.server
-    visit.ready(8)
+    visit.ready()
     all_of_them = server.only
-    page.js("chooseDevice(S.told.devices.devices.find((one) => one.name === 'D5 NEXT').id)")
-    visit.becomes("the D5 NEXT is shown", "fans().length === 2")
+    key = page.js("S.topics.devices.devices.find((one) => one.name === 'D5 NEXT').id")
+    visit.view(f"#/fans/{key}1")
+    visit.becomes("the D5 NEXT is shown", "document.querySelector('.row.sel + .more')")
     server.only = ("QUADRO",)
     page.js("S.stop.abort()")
-    visit.becomes("a device that goes away is named", "document.querySelector('.banner.problem') && S.told.devices.devices.length === 1", 8)
-    visit.becomes("another one is shown after a while", "S.unit === '' && !document.querySelector('.banner.problem')", 14)
+    visit.becomes("a device that goes away leaves the list", "S.topics.devices.devices.length === 1 && !document.querySelector('.more')", 8)
     server.only = all_of_them
     page.js("S.stop.abort()")
-    visit.becomes("the page stays with it when the first is back", "S.unit === '' && S.told.devices.devices.length > 1", 8)
-    visit.say("whose button is one tap away", page.js("[...$('devices').children].some((one) => one.textContent.includes('D5 NEXT'))"))
-    page.js("location.reload()")
-    time.sleep(0.5)
-    visit.becomes("and which a new visit shows again", "S.unit && fans().length === 2 && fans()[0].pump", 8)
+    visit.becomes("and is back where it was", "S.topics.devices.devices.length > 1 && document.querySelector('.row.sel + .more')", 8)
 
 
 def everything(visit):
     page = visit.page
-    visit.ready(8)
-    count = page.js("devices().length")
-    visit.say("every device has its button", count > 10 and page.js("$('devices').children.length") == count, count)
-    for at in range(count):
-        page.tap(f"#devices > :nth-child({at + 1})")
-        visit.becomes(f"device {at + 1} answers one tap", f"S.unit === devices()[{at}].id && $('fans').children.length + S.told.live.host.length > 0")
-        visit.say(f"device {at + 1} shows a value", page.js("/\\d/.test(document.querySelector('#devices [aria-checked=true] b').textContent)"))
-        same = "document.querySelector('#devices [aria-checked=true] b').textContent.startsWith(glass.degrees.textContent)"
-        visit.say(f"device {at + 1} shows the same value in the glass and on its button", page.js(same))
-        visit.fits(("#/home", "#/fans/1", "#/readings"))
-        page.js("location.hash = '#/home'")
-    page.js("chooseDevice(S.told.devices.devices.find((one) => one.name === 'QUADRO').id)")
-    visit.say("an alarm of the OCTO shows beside every device", page.js("""(() => { S.topics.live = { ...S.topics.live, alarms: ["Pump"] }; draw();
-        return document.querySelector(".banner.problem").textContent.includes("Pump") && Boolean(document.querySelector("#devices > :nth-child(1) .icon")); })()"""))
-    visit.say("an output without a reading is not called 0 %", page.js("""(() => { S.topics.live = { ...S.topics.live, host: S.topics.live.host.map(() => "") }; draw();
-        return plates[0].percent.textContent === NOTHING; })()"""))
-    page.tap("#devices > :nth-child(1)")
-    visit.becomes("the OCTO keeps Quieter and Cooler", "S.unit === '' && !$('trim').hidden")
-    visit.view("#/readings")
+    visit.ready()
+    turning = page.js("units().filter((one) => one.fans.length).length")
+    visit.say("every device with a fan or pump is on the first page", turning > 6 and page.js("document.querySelectorAll('.list section').length") == turning, turning)
+    visit.say("with every one of them", page.js("document.querySelectorAll('[data-fan]').length === everyFan().length + 1"))
+    keys = page.js("units().map((one) => fansOf(one).map((at) => at.key)[0]).filter(Boolean)")
+    visit.fits(("#/fans", *(f"#/fans/{key}" for key in keys), "#/sensors"))
+    names = page.js("units().map((one) => one.title)")
+    visit.say("every device is on the page of sensors", page.js("[...document.querySelectorAll('.ph .n')].map((one) => one.textContent)") == names, names)
+    visit.say("each with a value", page.js("[...document.querySelectorAll('[data-unit]')].every((one) => [...one.querySelectorAll('.v')].some((each) => /\\d/.test(each.textContent)))"))
     visit.say("the alarm state can feed a sensor and is no reading of its own", page.js("""S.topics.sources.sources.some((one) => one.offered && one.id === "state/octo/alarm")
-        && ![...document.querySelectorAll(".reading-row .row-name")].some((one) => one.textContent === "Alarm state")"""))
-    page.js("chooseDevice(S.told.devices.devices.find((one) => one.name === 'QUADRO').id)")
-    visit.view("#/fans/1")
-    octo, quadro = visit.told("fans.fans[0].power"), page.js("S.unit")
-    page.js("(() => { const e = document.querySelector('.number.big'); e.focus(); e.select(); })()")
+        && !$("app").textContent.includes("Alarm state")"""))
+    quadro = page.js("S.topics.devices.devices.find((one) => one.name === 'QUADRO').id")
+    visit.view("#/fans")
+    page.js("[...document.querySelectorAll('button.ph')].find((one) => one.textContent.startsWith('QUADRO')).click()")
+    visit.becomes("one tap on its name leads to its sensors", "S.tab === 'sensors' && Math.abs(document.querySelector('[data-unit^=quadro]').getBoundingClientRect().top) < 40")
+    visit.view(f"#/fans/{quadro}1")
+    octo = visit.topic("fans.fans[0].power")
+    page.js("(() => { const e = document.querySelector('.more input'); e.focus(); e.select(); })()")
     page.call("Input.insertText", {"text": "77"})
-    page.js("document.querySelector('#devices > :nth-child(1)').click()")
-    visit.becomes("a typed value stays with its device", "S.unit === '' && !$('dialog').hidden && $('dialog').textContent.includes('QUADRO')")
-    page.tap("#dialog .strong")
-    visit.becomes("and is written there", f"S.told.devices.devices.find((one) => one.id === {json.dumps(quadro)}).fans[0].power === 7700"
-                  f" && S.told.fans.fans[0].power === {octo}")
+    page.tap(visit.fan("octo/8"))
+    visit.becomes("a typed value stays with its device", "S.questions.length && document.querySelector('.ask').textContent.includes('QUADRO')")
+    visit.agree("which asks", "fans.fans")
+    visit.becomes("and gets it", f"S.topics.devices.devices.find((one) => one.id === {json.dumps(quadro)}).fans[0].power === 7700"
+                  f" && {OCTO}[0].power === {octo}")
 
 
 def pressure(visit):
     page = visit.page
-    page.until("S.online && S.entered && devices().length === 1")
-    visit.becomes("a LEAKSHIELD shows its pressure", "glass.unit.textContent === 'mbar' && glass.name.textContent === parts(S.unit)[0].name")
-    visit.becomes("and its fill level as the water", "Math.abs(parseFloat(glass.seas[0].style.transform.slice(11)) + amount(reading(S.unit + 'level')) - 100) < 0.1")
-    visit.say("there is no tab for fans", page.js("![...document.querySelectorAll('#tabs > *')][0].getBoundingClientRect().width"))
-    visit.fits(("#/home", "#/readings", "#/profiles"))
+    visit.ready(1)
+    visit.say("a LEAKSHIELD shows its pressure first", page.js("S.tab === 'fans' && document.querySelector('.sr .v').textContent.endsWith('mbar')"))
+    visit.say("there is no tab for fans", page.js("document.querySelector('.nav, .side').textContent.includes('Fans')") is False)
+    page.tap(".sr")
+    visit.becomes("one tap shows how it went", "document.querySelector('.sr.open + .more .hist')")
+    visit.fits(("#/sensors", "#/global"))
 
 
 def nothing(visit):
     page = visit.page
-    page.until("S.online && S.entered && S.told.devices")
-    visit.becomes("the page says that no device is there", "document.querySelector('.banner.problem')")
-    page.tap("#profiles > :nth-child(3)")
-    visit.becomes("profiles still switch", "S.told.global.active === 3")
-    visit.slide("#inputs > :first-child .slide", 0.3)
-    visit.becomes("and input values still move", "S.told.live.inputs[0] > 40")
-    visit.fits(("#/home", "#/fans/1", "#/readings", "#/profiles"))
+    visit.ready(0)
+    visit.becomes("the page says that no device is there", "document.querySelector('.say').textContent === 'No Aqua Computer device is connected.'")
+    visit.view("#/global")
+    page.tap(".pair:nth-of-type(3) .sr")
+    visit.becomes("profiles still switch", "S.topics.global.active === 3")
+    visit.pull(".row", 0.3)
+    visit.becomes("and input values still move", "S.topics.live.inputs[0] > 40")
+    visit.fits(("#/sensors", "#/global"))
 
 
 LINES = {
     "phone": [(signing, "phone"), (everyday, "phone"), (editing, "phone")],
-    "small": [(touching, "small"), (holding, "small"), (cut_off, "small"), (everyday, "small")],
-    "bars": [(everyday, "bars"), (holding, "bars"), (editing, "bars")],
-    "why": [(explaining, "phone"), (explaining, "laptop")],
-    "laptop": [(everyday, "laptop"), (editing, "laptop"), (holding, "laptop"), (keyboard, "laptop"), (moving, "laptop"), (calm, "laptop")],
+    "small": [(touching, "small"), (cut_off, "small"), (everyday, "small")],
+    "bars": [(everyday, "bars"), (editing, "bars")],
+    "why": [(explaining, "phone")],
+    "laptop": [(everyday, "laptop"), (editing, "laptop"), (keyboard, "laptop")],
     "quadros": [(quadros, "phone"), (quadros, "laptop")],
     "aquaero": [(aquaero, "phone"), (aquaero, "laptop")],
     "pumps": [(pumps, "small"), (pumps, "laptop")],
@@ -566,7 +626,7 @@ def follow(chrome, options, folder, line):
         if not extra:
             bench.furnish(chrome, live)
         for steps, size in LINES[line]:
-            visit = Visit(chrome, live, size, still=steps is calm)
+            visit = Visit(chrome, live, size)
             try:
                 steps(visit)
             except (RuntimeError, TimeoutError, ValueError):

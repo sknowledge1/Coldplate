@@ -551,6 +551,9 @@ Windows that show the device then read it again, unless a change is under
 review or being saved. A choice not yet reviewed can be lost.
 The offset of **Quieter** and **Cooler** is never stored. It ends when the
 page is switched off, and a normal stop sends the overrides without it.
+The service keeps the last 20 page changes of each device for **Undo**.
+It also remembers what controlled a fan before the page held it. Both
+stay in memory only.
 
 Only the service schedules [telemetry](05_telemetry.md). An unreadable
 choice prevents collection. [The scheduler](../crates/coldplate-ipc/src/telemetry.rs)

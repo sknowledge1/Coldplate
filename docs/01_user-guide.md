@@ -377,19 +377,29 @@ The browser remembers the password. **New Password** revokes old access.
 Turn off the same switch to stop serving the page.
 Remote changes can affect pumps.
 
+The page lists the fans of all connected devices together. **Sensors**,
+**Fans**, **Profiles** and **Global Profiles** are at the bottom.
+On a wide screen they are at the side.
+
 | To | Do this |
 |---|---|
-| Choose a device | Tap its button at the top. Each button shows a live value. This browser remembers the choice. |
-| Change a fan | Drag its copper handle. The change is saved when you let go. |
-| Change a fan that follows a curve or a target | Drag its bar, then tap **Hold at** to keep that power. For an aquaero, tap the fan and choose a preset from the list **Controller** instead. |
-| Choose what controls a fan | Tap the fan, then **Preset**, **Target**, **Curve** or **Follow**. If the fan of a QUADRO has no source yet, tap one of the sensors shown. For an aquaero, choose from the list **Controller**. |
-| See why a fan runs as it does | Tap the fan. The page shows the temperature, the curve, the output and the speed. |
-| Move all fans of the OCTO at once | Drag **Quieter** or **Cooler**. It adds up to 50 % to the outputs, or takes it away, on top of each fan's own offset. A fan's output scale factor applies to it too. It ends when you choose **Back to 0**, turn the web page off or stop the service. It leaves out outputs marked or named as pumps and what they follow. It starts no fan that is set to 0 %. It needs OCTO firmware with manual overrides. |
-| Change a curve | Tap a fan in curve mode and drag its large point. **Bend Curve** takes the points beside it along. **Move Point** moves one. On a touch screen, tap another point before you drag it. On an aquaero, points move one at a time, up and down only. |
-| Switch the profile | Tap it at the bottom of the page. |
-| Take a change back | Tap **Undo**. It takes back the last change, such as a fan, a curve, the name of a fan or sensor, or **Quieter** and **Cooler**. It stays grey after a change it cannot take back. These include switching, saving or renaming a profile, a pump mark, and the source and scaling of a software sensor. |
-| Show another temperature large | Tap its name above the number. |
-| Keep a reading on the first page | Open **Readings**, open a group or search, and tap the star beside the reading. This browser remembers it. |
+| Change a fan's power | Drag its bar, or tap the bar and set **Power**. The change is saved when you let go. |
+| Give a fan its curve, target or leader back | Tap **Back to Curve**, **Back to Target** or **Back to Follow** on its bar. The page offers it after you drag such a fan. |
+| Choose what controls a fan | Tap the fan, then **Preset**, **Target**, **Curve** or **Follow**. **Preset** keeps the present power for good. |
+| See why a fan runs as it does | Tap the fan. The page shows its curve, temperature, power and speed. |
+| Change a curve | Tap a fan in curve mode and drag the large point. The points beside it come along. To move one point, tap it first. On an aquaero, points move one at a time, up and down only. |
+| Move all fans of the OCTO at once | Drag the bar between **Quieter** and **Cooler**. It adds up to 50 % to the outputs, or takes it away. **Back to 0** ends it. |
+| Switch the profile | Open **Profiles** and tap it. |
+| Switch the global profile | Open **Global Profiles** and tap it. |
+| Take a change back | Tap **Undo**. Tap it again for the change before. Coldplate remembers the last 20 changes of each device until the service restarts. |
+| See a reading over time | Open **Sensors** and tap it. |
+
+**Quieter** and **Cooler** work on top of each fan's own offset.
+They leave out fans set to 0 %, fans you drag while the offset is on,
+and pumps with what follows them. **Quieter** keeps running fans at their
+minimum power and at 10 % or more. If a temperature falls very fast, a
+fan can stop for a second or two. The offset ends when you turn the web
+page off or stop the service. It needs OCTO firmware with manual overrides.
 
 The page shows every device Coldplate reads, also without an OCTO.
 It changes these settings:
@@ -404,11 +414,12 @@ It changes these settings:
 | Others | Readings only |
 
 The page asks before the first change to a device other than the OCTO,
-because these writes have not been tested on real hardware. It asks again
-when a pump could slow down. Until you reload the page it remembers your
-answers about fans. Charts of these devices begin when the page opens.
+because these writes have not been tested on real hardware. It asks every
+time a pump could slow down, on the OCTO too. Until you reload the page
+it remembers your answers about fans. Charts of these devices begin when
+the page opens.
 If several OCTOs are connected, the page controls the one that is open
-and names the others under **Readings**.
+and names the others under **Sensors**.
 Use the window for lighting, alarms, backups and the remaining settings.
 
 **HTTP is unencrypted.** Requests are signed, but others can read

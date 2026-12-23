@@ -57,8 +57,8 @@ def automation():
              "startup": 42.0, "controls": [control("Slider", "slider")]}
     return {"inputs": [boost, limit],
             "profiles": {"automatic": False, "profiles": [
-                profile("Silent", 0x4A90D9, "moon", 1), profile("Desktop", 0x2A9D8F, "monitor", 2),
-                profile("Gaming", 0xD9962B, "fan", 3), profile("Full Power", 0xC8553D, "bars", 4)]}}
+                profile("Silent", 0x4A90D9, "moon", 1), profile("Desktop", 0x2A9D8F, "leaf", 2),
+                profile("Gaming", 0xD9962B, "gamepad", 3), profile("Full Power", 0xC8553D, "bolt", 4)]}}
 
 
 FURNISHED = [

@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bench
 import browser
 
-READY = """(() => { const e = document.querySelector("[data-live], .tile-value");
+READY = """(() => { const e = document.querySelector("[data-fan] .p");
     return e && /\\d/.test(e.textContent) ? performance.now() : 0; })()"""
 
 

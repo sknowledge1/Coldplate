@@ -7,7 +7,7 @@ use coldplate_proto::quadro::{
 use serde_json::{Value, json};
 
 use super::super::view::flow_view;
-use super::{Check, Edit, not_here};
+use super::{Check, Edit, Modes, not_here};
 use crate::session::Ask;
 
 const NO_SOURCE: i32 = 0xFFFF;
@@ -71,6 +71,11 @@ impl Held {
         Ok(())
     }
 
+    pub fn modes(&self) -> Modes {
+        let mode = |index| Some(self.settings.as_ref()?.get(Setting::Mode(Fan::new(index)?)));
+        std::array::from_fn(mode)
+    }
+
     fn settings(&self) -> Result<&Settings, String> {
         self.settings.as_ref().ok_or_else(not_here)
     }
@@ -96,7 +101,7 @@ impl Held {
                 let setting: Setting = name.parse().map_err(|_| not_here())?;
                 vec![change((setting, *value))]
             }
-            Ask::Hold { fan, power } => {
+            Ask::Hold { fan, power, .. } => {
                 let fan = fan_of(*fan)?;
                 vec![
                     change((Setting::PowerPreset(fan), *power)),

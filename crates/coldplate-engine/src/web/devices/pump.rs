@@ -7,7 +7,7 @@ use coldplate_proto::d5next::{Channel, FanField, Mode, Settings};
 use coldplate_proto::octo::CurvePoint;
 use serde_json::{Value, json};
 
-use super::{Check, Edit, not_here};
+use super::{Check, Edit, Modes, not_here};
 use crate::session::Ask;
 
 #[derive(Default)]
@@ -80,6 +80,16 @@ impl D5Next {
         Ok(())
     }
 
+    pub fn modes(&self) -> Modes {
+        let mut modes = Modes::default();
+        if let Ok(settings) = self.settings() {
+            for (mode, channel) in modes.iter_mut().zip([Channel::Pump, Channel::Fan]) {
+                *mode = Some(FanField::Mode.get_on(channel, &settings));
+            }
+        }
+        modes
+    }
+
     fn settings(&self) -> Result<Settings, String> {
         let current = self.0.as_ref().and_then(Snapshot::current);
         current.ok_or_else(|| tr("Read the D5 NEXT settings again."))
@@ -92,7 +102,7 @@ impl D5Next {
                 let field = FanField::named_on(channel_of(*fan)?, key)?;
                 (fan, vec![change((field, *value))])
             }
-            Ask::Hold { fan, power } => {
+            Ask::Hold { fan, power, .. } => {
                 let held = [(FanField::Power, *power), (FanField::Mode, 0)];
                 (fan, held.map(change).to_vec())
             }
@@ -294,7 +304,7 @@ impl D5Next {
 }
 
 #[derive(Default)]
-pub struct Xt(pub Option<(aquastream_xt::Settings, bool)>);
+pub struct Xt(pub Option<(aquastream_xt::Settings, Option<u8>)>);
 
 impl Xt {
     pub fn take(&mut self, event: &Event) -> Result<(), String> {
@@ -302,16 +312,18 @@ impl Xt {
             let report = hex::decode(report.as_ref().map_err(Clone::clone)?).unwrap_or_default();
             let settings =
                 aquastream_xt::Settings::parse(&report).map_err(|error| error.to_string())?;
-            self.0 = Some((settings, undo.is_some()));
+            self.0 = Some((settings, *undo));
         }
         Ok(())
     }
 
-    pub fn can_go_back(&self, wrote: &Edit) -> bool {
-        let (Some((settings, true)), Edit::FanPower(percent)) = (&self.0, wrote) else {
+    pub fn can_go_back(&self, wrote: &Edit, to: u8) -> bool {
+        let (Some((settings, undo)), Edit::FanPower(percent)) = (&self.0, wrote) else {
             return false;
         };
-        aquastream_xt::fan_power_byte(*percent).is_ok_and(|byte| byte == settings.fan_power_byte())
+        *undo == Some(to)
+            && aquastream_xt::fan_power_byte(*percent)
+                .is_ok_and(|byte| byte == settings.fan_power_byte())
     }
 
     pub fn edit(&self, ask: &Ask) -> Result<Edit, String> {
@@ -343,7 +355,7 @@ impl Xt {
                 read,
                 percent: *percent,
             },
-            Edit::FanPowerBack => XtEdit::Undo { read },
+            Edit::FanPowerBack(_) => XtEdit::Undo { read },
             _ => return None,
         };
         Some(Request::AquastreamXtSettings {
@@ -354,7 +366,8 @@ impl Xt {
     }
 
     pub fn back(&self, edit: &Edit) -> Option<Edit> {
-        matches!(edit, Edit::FanPower(_)).then_some(Edit::FanPowerBack)
+        let (settings, _) = self.0.as_ref()?;
+        matches!(edit, Edit::FanPower(_)).then(|| Edit::FanPowerBack(settings.fan_power_byte()))
     }
 
     pub fn view(&self) -> Value {

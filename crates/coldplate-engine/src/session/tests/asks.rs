@@ -1,6 +1,6 @@
 use super::*;
 
-fn ask(f: &mut Fixture, ask: Ask) -> Asked {
+pub(super) fn ask(f: &mut Fixture, ask: Ask) -> Asked {
     f.session.asked(ask.into(), Some(&mut f.port), f.start)
 }
 
@@ -222,6 +222,8 @@ fn a_web_edit_of_a_pump_leader_reviews_the_pump_and_the_signal_separately() {
     let (mut f, target) = stopped_follower();
     let pump = Fan::from_number(1).unwrap();
     f.port.names.set(NameSlot::Fan(pump), "Pump").unwrap();
+    let leads = Setting::PowerPreset(Fan::from_number(3).unwrap());
+    f.port.settings.set(leads, 8000).unwrap();
     connect_again(&mut f);
     sample_report(&mut f, 1, &status_report());
     let web = Web::none();
@@ -304,6 +306,40 @@ fn refused_before_writing(f: &mut Fixture, change: Change) {
     );
     assert_eq!(f.port.writes.len(), writes);
     assert_eq!(f.port.settings, before);
+}
+
+#[test]
+fn a_faster_pump_asks_nothing_and_a_slower_one_does() {
+    let mut f = fixture();
+    let pump = Fan::from_number(1).unwrap();
+    f.port.names.set(NameSlot::Fan(pump), "Pump").unwrap();
+    f.port
+        .settings
+        .set_mode(pump, FanMode::PowerPreset)
+        .unwrap();
+    f.port
+        .settings
+        .set(Setting::PowerPreset(pump), 5000)
+        .unwrap();
+    f.session.disconnected();
+    f.session.connected(&mut f.port, octo()).unwrap();
+    let hold = |f: &mut Fixture, power, pump_edit| {
+        let (fan, stay) = (1, false);
+        let mut ask = crate::web::PageAsk::from(Ask::Hold { fan, power, stay });
+        ask.pump_edit = pump_edit;
+        f.session.asked(ask, Some(&mut f.port), f.start)
+    };
+    let power = |f: &Fixture| f.port.settings.get(Setting::PowerPreset(pump));
+
+    assert_eq!(hold(&mut f, 6000, None).pump_edit, None);
+    assert_eq!(power(&f), 6000);
+    let asked = hold(&mut f, 4000, None);
+    assert_eq!(power(&f), 6000);
+    let slower = hold(&mut f, 4000, asked.pump_edit);
+    assert_eq!(power(&f), 4000);
+    let id = slower.undo.unwrap();
+    assert_eq!(ask(&mut f, Ask::Undo { id }).pump_edit, None);
+    assert_eq!(power(&f), 6000);
 }
 
 #[test]
@@ -414,7 +450,7 @@ fn the_web_page_takes_a_pump_mark_away_only_for_the_question_it_showed() {
 }
 
 #[test]
-fn undo_puts_a_web_change_back_once_and_not_after_another_change() {
+fn undo_takes_web_changes_back_one_by_one_from_the_newest() {
     let mut f = fixture();
     let power = |value| Ask::Fan {
         fan: 8,
@@ -432,20 +468,24 @@ fn undo_puts_a_web_change_back_once_and_not_after_another_change() {
     assert_eq!((fan8_power(&f.port), back.undo), (500, None));
     let again = ask(&mut f, Ask::Undo { id: second });
     assert!(!again.outcome.reply.contains(&Event::Done));
-    assert_ne!(before, 500);
+    let back = ask(&mut f, Ask::Undo { id: first });
+    assert!(back.outcome.reply.contains(&Event::Done));
+    assert_eq!(fan8_power(&f.port), before);
 }
 
-fn offsets(f: &Fixture) -> [i16; 8] {
-    let now = f.session.overrides_now(&|_| None);
+pub(super) fn offsets(f: &Fixture) -> [i16; 8] {
+    let now = f
+        .session
+        .overrides_now(f.session.reading.0.as_ref(), &|_| None);
     std::array::from_fn(|fan| now[fan].output_offset / 100)
 }
 
-fn set(f: &mut Fixture, fan: u8, key: &str, value: i32) -> Asked {
+pub(super) fn set(f: &mut Fixture, fan: u8, key: &str, value: i32) -> Asked {
     let key = key.into();
     ask(f, Ask::Fan { fan, key, value })
 }
 
-fn mark(fan: u8, on: bool) -> Ask {
+pub(super) fn mark(fan: u8, on: bool) -> Ask {
     let unmark = None;
     Ask::Pump { fan, on, unmark }
 }
@@ -458,6 +498,8 @@ fn one_trim_moves_every_fan_but_no_pump_and_nothing_a_pump_follows() {
     }
     ask(&mut f, mark(3, true));
     set(&mut f, 2, "power", 3000);
+    let neutral = [Override::NONE; OVERRIDE_CHANNELS];
+    sample_report(&mut f, 1, &super::overrides::status_at(5000, &neutral));
     let trimmed = ask(&mut f, Ask::Trim { offset: -10.0 });
     assert!(trimmed.outcome.reply.contains(&Event::Done), "{trimmed:?}");
     assert_eq!(offsets(&f)[..4], [0, -10, 0, -10]);
@@ -600,6 +642,7 @@ fn holding_a_fan_is_one_change_and_undo_brings_its_controller_and_preset_back() 
         Ask::Hold {
             fan: 8,
             power: 4300,
+            stay: false,
         },
     );
     assert_eq!(both(&f), (0, 4300));
@@ -664,7 +707,9 @@ fn holding_a_fan_gives_the_power_it_was_held_at_with_trim_offsets_and_scale() {
             .port
             .settings
             .get(Setting::PowerPreset(Fan::from_number(fan).unwrap()));
-        let now = f.session.overrides_now(&|_| None)[fan - 1];
+        let now = f
+            .session
+            .overrides_now(f.session.reading.0.as_ref(), &|_| None)[fan - 1];
         let raised = preset + i32::from(now.input_offset) + i32::from(now.output_offset);
         raised * i32::from(now.output_scale) / 1000
     };
@@ -680,10 +725,19 @@ fn holding_a_fan_gives_the_power_it_was_held_at_with_trim_offsets_and_scale() {
     }
     ask(&mut f, own);
     ask(&mut f, Ask::Trim { offset: -10.0 });
-    let held = f.session.overrides_now(&|_| None);
+    let held = f
+        .session
+        .overrides_now(f.session.reading.0.as_ref(), &|_| None);
     sample_report(&mut f, 1, &super::overrides::status_holding(&held));
     for (fan, power) in [(1, 4000), (2, 2400)] {
-        ask(&mut f, Ask::Hold { fan, power });
+        ask(
+            &mut f,
+            Ask::Hold {
+                fan,
+                power,
+                stay: false,
+            },
+        );
         assert_eq!(given(&f, usize::from(fan)), power, "fan {fan}");
     }
 }

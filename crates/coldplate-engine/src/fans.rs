@@ -1,5 +1,5 @@
-use coldplate_ipc::pumps::Marks;
-use coldplate_proto::octo::{CurvePoint, Fan, FanMode, Names, Setting, Settings, Status};
+use coldplate_ipc::pumps::{Marks, chain};
+use coldplate_proto::octo::{CurvePoint, Fan, FanMode, Names, Override, Setting, Settings, Status};
 
 use crate::curve;
 
@@ -10,6 +10,9 @@ pub const CONTROLLER_SPEEDS: [(i32, i32, i32, i32, i32); 5] = [
     (1000, 800, 0, 80, 30),
     (500, 300, 0, 100, 30),
 ];
+
+const LOWEST_RUNNING: i32 = 1_000;
+const STEADY: i32 = 100;
 
 pub fn speed_changes(fan: Fan, speed: i32) -> [(Setting, i32); 5] {
     let (p, i, d, reset_time, hysteresis) = CONTROLLER_SPEEDS[(2 - speed.clamp(-2, 2)) as usize];
@@ -63,6 +66,14 @@ pub fn follow_changes(
     changes
 }
 
+pub fn follows_itself(settings: &Settings, fan: Fan, mode: i32) -> bool {
+    let mut next = settings.clone();
+    let _ = next.set(Setting::Mode(fan), mode);
+    chain(&next, fan)
+        .last()
+        .is_some_and(|last| next.mode(*last).leader() == Some(fan))
+}
+
 pub fn boost_changes(
     settings: &Settings,
     fan: Fan,
@@ -77,18 +88,84 @@ pub fn boost_changes(
         .collect()
 }
 
-pub fn trimmed(settings: &Settings, names: &Names, marks: &[Option<bool>]) -> Vec<Fan> {
+pub fn trimmed(
+    settings: &Settings,
+    names: &Names,
+    marks: &[Option<bool>],
+    apart: &[bool],
+) -> Vec<Fan> {
     let marks = Marks::new(settings, names, marks);
     let pumps = marks.pumps(None);
     Fan::all()
         .filter(|&fan| {
             let off = settings.mode(fan) == FanMode::PowerPreset
                 && settings.get(Setting::PowerPreset(fan)) == 0;
-            !off && !pumps.contains(&fan)
+            !off && apart.get(fan.index()) != Some(&true)
+                && !pumps.contains(&fan)
                 && marks.leader_of(&pumps, fan).is_none()
                 && settings.mode(fan).leader().is_none()
         })
         .collect()
+}
+
+pub fn quieter(
+    settings: &Settings,
+    status: Option<&Status>,
+    fan: Fan,
+    own: Override,
+    wanted: i16,
+) -> i16 {
+    let get = |setting: Setting| settings.get(setting);
+    let own_offset = i32::from(own.output_offset);
+    let (wanted, scale) = (i32::from(wanted), i32::from(own.output_scale));
+    let minimum = get(Setting::MinimumPower(fan));
+    let lowest = minimum.max(LOWEST_RUNNING);
+    if scale == 0 {
+        return 0;
+    }
+    let up = |value: i32, by: i32| (value + by - 1) / by;
+    if settings.mode(fan) == FanMode::PowerPreset {
+        let demand = get(Setting::PowerPreset(fan)) + i32::from(own.input_offset) + own_offset;
+        return (up(lowest * 1000, scale) - demand).clamp(wanted, 0) as i16;
+    }
+    let Some(status) = status else {
+        return 0;
+    };
+    let now = &status.fans[fan.index()];
+    let range = get(Setting::MaximumPower(fan)) - minimum;
+    let Some(source) = source_reading(status, get(Setting::Source(fan))) else {
+        return 0;
+    };
+    if range < 0 || now.output_scale == 0 {
+        return 0;
+    }
+    let held = i32::from(now.output_offset);
+    if now.controller_centipercent == 0 {
+        let source = i32::from(source) + i32::from(own.input_offset);
+        let stuck = held < own_offset
+            && settings.mode(fan) == FanMode::Curve
+            && source < get(Setting::StartupTemperature(fan))
+            && curve_power(&curve_of(settings, fan), source) > 0;
+        return if stuck {
+            (STEADY - own_offset) as i16
+        } else {
+            0
+        };
+    }
+    let demand = i32::from(now.controller_centipercent) * 1000 / i32::from(now.output_scale) - held;
+    let least = if range > 0 {
+        up((lowest - minimum) * 10_000, range)
+    } else {
+        0
+    };
+    let limit = up(least * 1000, scale) + STEADY - demand - own_offset;
+    let held = held - own_offset;
+    let steady = (limit..limit + 2 * STEADY).contains(&held) && (wanted..=0).contains(&held);
+    (if steady {
+        held
+    } else {
+        (limit + STEADY).clamp(wanted, 0)
+    }) as i16
 }
 
 pub fn curve_of(settings: &Settings, fan: Fan) -> Vec<(i32, i32)> {
@@ -100,6 +177,15 @@ pub fn curve_of(settings: &Settings, fan: Fan) -> Vec<(i32, i32)> {
             )
         })
         .collect()
+}
+
+fn curve_power(curve: &[(i32, i32)], at: i32) -> i32 {
+    let after = curve.partition_point(|point| point.0 <= at);
+    let (low, high) = (
+        curve[after.saturating_sub(1)],
+        curve[after.min(curve.len() - 1)],
+    );
+    low.1 + (high.1 - low.1) * (at - low.0) / (high.0 - low.0).max(1)
 }
 
 pub fn curve_changes(fan: Fan, curve: &[(i32, i32)], wanted: &[(i32, i32)]) -> Vec<(Setting, i32)> {
@@ -148,6 +234,86 @@ mod tests {
     use coldplate_proto::octo::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
 
     use super::*;
+
+    fn settings_with(mode: i32, preset: i32, minimum: i32, maximum: i32) -> Settings {
+        let mut report = vec![0u8; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[2] = 2;
+        seal_report(&mut report);
+        let mut settings = Settings::from_report(&report).unwrap();
+        let fan = Fan::from_number(1).unwrap();
+        for (setting, value) in [
+            (Setting::Mode(fan), mode),
+            (Setting::PowerPreset(fan), preset),
+            (Setting::MinimumPower(fan), minimum),
+            (Setting::MaximumPower(fan), maximum),
+        ] {
+            settings.set(setting, value).unwrap();
+        }
+        settings
+    }
+
+    #[test]
+    fn quieter_leaves_a_preset_at_ten_percent_or_its_minimum() {
+        let fan = Fan::from_number(1).unwrap();
+        let given = |preset, minimum, own: Override, wanted| {
+            let settings = settings_with(0, preset, minimum, 10_000);
+            let added = quieter(&settings, None, fan, own, wanted);
+            let offsets = own.input_offset + own.output_offset + added;
+            (preset + i32::from(offsets)) * i32::from(own.output_scale) / 1000
+        };
+        let own = |output_offset, output_scale| Override {
+            output_offset,
+            output_scale,
+            ..Override::NONE
+        };
+        assert_eq!(given(5000, 0, Override::NONE, -2000), 3000);
+        assert_eq!(given(2000, 0, Override::NONE, -5000), 1000);
+        assert_eq!(given(5000, 3000, Override::NONE, -5000), 3000);
+        assert_eq!(given(800, 0, Override::NONE, -5000), 800);
+        assert_eq!(given(2000, 3000, Override::NONE, -5000), 2000);
+        assert_eq!(given(4000, 0, own(1000, 500), -5000), 1000);
+        assert_eq!(given(4000, 0, own(-3500, 1000), -5000), 500);
+    }
+
+    #[test]
+    fn quieter_follows_the_demand_of_a_curve_and_keeps_the_fan_running() {
+        let fan = Fan::from_number(1).unwrap();
+        for (minimum, maximum) in [(0, 10_000), (500, 6000), (2000, 10_000), (3000, 3000)] {
+            let settings = settings_with(2, 0, minimum, maximum);
+            let output = |demand: i32| match demand {
+                0 => 0,
+                demand => minimum + demand * (maximum - minimum) / 10_000,
+            };
+            let mut held = 0;
+            for asked in (0..=10_000)
+                .rev()
+                .step_by(50)
+                .chain((0..=10_000).step_by(50))
+            {
+                let demand = (asked + held).clamp(0, 10_000);
+                let mut status = Status::default();
+                status.temperatures[0] = Some(coldplate_proto::octo::Temperature(3000));
+                status.fans[0].output_scale = 1000;
+                status.fans[0].output_offset = held as i16;
+                status.fans[0].controller_centipercent = demand as u16;
+                held = i32::from(quieter(
+                    &settings,
+                    Some(&status),
+                    fan,
+                    Override::NONE,
+                    -3000,
+                ));
+                assert!((-3000..=0).contains(&held));
+                let now = output((asked + held).clamp(0, 10_000));
+                let floor = output(asked).min(minimum.max(LOWEST_RUNNING));
+                assert!(now >= floor, "{minimum} {maximum} {asked}: {now} {floor}");
+                if asked >= 5000 && maximum > 9000 {
+                    assert_eq!(held, -3000);
+                }
+            }
+        }
+    }
 
     #[test]
     fn followers_get_the_limits_and_boost_of_their_leader_but_no_pump() {
