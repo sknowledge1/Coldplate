@@ -63,12 +63,11 @@ pub(crate) fn known(recordings: &[Recording], options: &Publish) -> Vec<Known> {
                 let mut others = options.same_unit.iter();
                 others.any(|(place, other)| *place != recording.place && other == folder)
             };
-            let folders = recorded.iter();
-            let folders: Vec<_> = folders
-                .filter(|folder| same(folder) && !taken(folder))
-                .cloned()
-                .collect();
-            (!folders.is_empty()).then(|| Known {
+            let folders = recorded.iter().filter(|folder| same(folder));
+            let mut folders: Vec<_> = folders.cloned().collect();
+            let asked = !folders.is_empty();
+            folders.retain(|folder| !taken(folder));
+            asked.then(|| Known {
                 place: recording.place,
                 device: ask::label(recordings, recording),
                 folders,

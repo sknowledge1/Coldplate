@@ -232,9 +232,6 @@ impl Session {
         ui.set_changes(ModelRc::default());
         ui.set_problem("".into());
         let left_out = self.include.iter().enumerate().filter(|(_, keep)| !**keep);
-        if let Some(Ok(existing)) = self.found.as_ref().map(mpsc::Receiver::try_recv) {
-            self.existing = existing;
-        }
         let mut options = Publish {
             existing: self.existing.clone(),
             unexplained: ui.get_unexplained(),
@@ -371,10 +368,10 @@ impl Session {
 
     fn preview(&mut self, ui: &Collector, skip: bool) {
         if self.copied() {
+            ui.set_message("".into());
             self.pack(ui);
             ui.set_step(2);
             ui.set_expanded(false);
-            ui.set_message("".into());
             return;
         }
         let mut output = Report::new(self.report.example);

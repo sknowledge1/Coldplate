@@ -618,6 +618,11 @@ mod tests {
         assert!(package.title.ends_with("OCTO 1021") && package.files.len() > 9);
         let paths = |start| package.files.iter().filter(move |f| f.0.starts_with(start));
         assert_eq!(paths("fixtures/octo-1021/").count(), 0);
+
+        copies[0] = copies[1].clone();
+        copies[0].place = 1;
+        let (_, said) = run(&copies, "2\nn\n");
+        assert_eq!(said.matches("Is one of them from this device?").count(), 1);
     }
 
     #[test]

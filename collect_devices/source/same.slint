@@ -11,7 +11,6 @@ export global SameState {
     in property <[SameAsk]> asks;
     in property <string> text;
     in property <string> help;
-    in property <bool> waits;
     callback answer(int, int);
 }
 
@@ -23,8 +22,7 @@ export component SameUnit inherits Card {
         ComboBox {
             width: 250px;
             model: item.choices;
-            current-index: item.chosen;
-            enabled: !SameState.waits;
+            current-index <=> item.chosen;
             accessible-label: item.device + " · " + SameState.text;
             selected => { SameState.answer(index, self.current-index); }
         }

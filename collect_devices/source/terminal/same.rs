@@ -14,7 +14,8 @@ impl<I: BufRead, O: Write> Talk<I, O> {
     ) -> io::Result<()> {
         for copy in copies {
             let mut all = known(copies, options).into_iter();
-            let Some(asked) = all.find(|asked| asked.place == copy.place) else {
+            let Some(asked) = all.find(|one| one.place == copy.place && !one.folders.is_empty())
+            else {
                 continue;
             };
             self.say("")?;
