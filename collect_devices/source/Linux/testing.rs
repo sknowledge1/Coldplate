@@ -8,6 +8,7 @@ use coldplate_device::hidraw;
 use coldplate_i18n::{tr, trf, trn};
 use coldplate_proto::devices::{self, USB_VENDOR_ID};
 
+use crate::access::{self, Access};
 use crate::ask::{self, Answers, Output, Said};
 use crate::claim::{self, Claim, Clock, Spot};
 use crate::comfort::{Awake, Onlooker, Thermometer};
@@ -728,9 +729,19 @@ pub(crate) fn settled(one: &Earlier, choice: Option<Choice>) -> String {
     }
 }
 
+fn wait_for_access() {
+    for _ in 0..12 {
+        if access::check() == Access::Open {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+}
+
 impl Earlier {
     pub fn leave(&self) {
         claim::give_back(&self.kept);
+        wait_for_access();
     }
 
     pub fn settle(&self, choice: Option<Choice>) -> Result<Restored, String> {
@@ -739,7 +750,9 @@ impl Earlier {
             claim::discard(&self.kept, &self.keep)?;
             return Ok(Restored::Nothing);
         }
-        claim::finish(&self.kept, &self.keep, choice)
+        let end = claim::finish(&self.kept, &self.keep, choice)?;
+        wait_for_access();
+        Ok(end)
     }
 }
 
