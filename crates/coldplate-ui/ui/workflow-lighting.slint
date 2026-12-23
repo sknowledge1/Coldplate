@@ -302,6 +302,8 @@ export component CopyEffect inherits VerticalLayout {
 }
 
 export component LightingEditor inherits VerticalLayout {
+    in property <length> room;
+    property <bool> narrow: root.room < 840px;
     in property <bool> editing;
     in property <[QuadroLight]> lights;
     in property <int> index;
@@ -354,10 +356,13 @@ export component LightingEditor inherits VerticalLayout {
             color: Theme.text-dim;
         }
     }
-    HorizontalLayout {
+    GridLayout {
         spacing: Theme.panel-gap;
         Panel {
-            width: 40%;
+            row: 0;
+            col: 0;
+            min-width: root.narrow ? 0px : root.room * 0.4;
+            max-width: root.narrow ? root.room : root.room * 0.4;
             title: @tr("LED Controllers");
             VerticalLayout {
                 spacing: 4px;
@@ -378,6 +383,8 @@ export component LightingEditor inherits VerticalLayout {
             }
         }
         Panel {
+            row: root.narrow ? 1 : 0;
+            col: root.narrow ? 0 : 1;
             title: root.current.effect;
             horizontal-stretch: 1;
             Label { text: root.current.name; font-weight: 600; }
@@ -401,6 +408,7 @@ export component LightingEditor inherits VerticalLayout {
                 label-width: 172px;
                 enabled: root.editing;
                 settings: root.fields;
+                lights: true;
                 set(key, value) => { root.edit(key, value); }
             }
             if root.overlaps != "": Label {

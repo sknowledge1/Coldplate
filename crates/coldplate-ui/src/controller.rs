@@ -44,8 +44,8 @@ use coldplate_ipc::{
 };
 use coldplate_proto::octo::{
     Coolant, CurvePoint, Effect, Fan, FanMode, FanStatus, FlowSensorChoice, FlowSensorType,
-    LedController, LedRecord, MAX_NAME_LEN, NameError, NameSlot, Names, Setting, Settings,
-    SoftwareSensor, Status, TemperatureSensor,
+    LedController, MAX_NAME_LEN, NameError, NameSlot, Names, Setting, Settings, SoftwareSensor,
+    Status, TemperatureSensor,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -478,7 +478,12 @@ impl Controller {
         octo.on_effect_preview(move |led, index| {
             let record = LedController::new(led as usize)
                 .and_then(|led| preview.upgrade()?.try_borrow().ok()?.rgbpx_record(led));
-            record.map_or_else(ModelRc::default, |record| effect_preview(index, &record))
+            record.zip(Effect::ALL.get(index as usize)).map_or_else(
+                ModelRc::default,
+                |(record, effect)| {
+                    ModelRc::new(VecModel::from(rgbpx::preview::colours(*effect, &record)))
+                },
+            )
         });
         let editor = Rc::downgrade(&controller);
         octo.on_led_name_error(move |led, name| {
@@ -3256,44 +3261,6 @@ fn name_error(error: NameError) -> String {
         MAX_NAME_LEN,
         &[&error],
     )
-}
-
-fn effect_preview(index: i32, record: &LedRecord) -> ModelRc<slint::Color> {
-    use coldplate_proto::octo::{HUE_STEPS, Hsv};
-    let Some(&effect) = Effect::ALL.get(index as usize) else {
-        return ModelRc::default();
-    };
-    let preview = if record.known_effect() == Some(effect) {
-        record
-    } else {
-        &effect.defaults(record.strip, record.first_led, record.led_count)
-    };
-    let palette = &preview.colours;
-    let parts = preview.limit_count().map_or(1, |(_, count)| count + 1);
-    let pixels = std::array::from_fn::<_, 24, _>(|i| {
-        let hsv = match effect {
-            Effect::RotatingRainbow | Effect::SwipingRainbow => Hsv {
-                hue: (i * HUE_STEPS as usize / 24) as u16,
-                ..Hsv::RED
-            },
-            Effect::ColourChange | Effect::ColourSequence => palette[i / 8 % 2],
-            Effect::Sequence | Effect::Scanner | Effect::Laser | Effect::Wave => {
-                palette[usize::from((9..16).contains(&i))]
-            }
-            Effect::Flame => palette[i % 3],
-            Effect::Rain | Effect::Snowfall | Effect::Stardust => palette[usize::from(i % 7 == 2)],
-            Effect::ColourSwitch => palette[i * parts / 24],
-            Effect::BarGraph | Effect::SoundBars => {
-                palette[if i < 16 { 2 + i * parts / 16 } else { 0 }]
-            }
-            Effect::SoundFlash | Effect::SoundSlider | Effect::SoundShift => palette[1 + i / 12],
-            Effect::ColourGradient => palette[2 + i / 6],
-            _ => palette[0],
-        };
-        let (red, green, blue) = hsv.to_rgb();
-        slint::Color::from_rgb_u8(red, green, blue)
-    });
-    ModelRc::from(pixels.as_slice())
 }
 
 fn fan_at(index: i32) -> Option<Fan> {
