@@ -11,6 +11,8 @@ use super::{
     QUADRO, REST, SOURCE, STARTUP, WARMTHS, board, forms, put, seal, word,
 };
 
+const D5_NEXT_STRUCTURE: u16 = 3;
+
 pub(crate) type Patch = (usize, Vec<u8>);
 
 pub(crate) fn two(at: usize, value: u16) -> Patch {
@@ -105,7 +107,15 @@ impl Facts {
                 .and(check(quadro::Names::from_report(names))),
             HIGH_FLOW => check(highflow::Settings::from_report(settings))
                 .and(check(highflow::Names::from_report(names))),
-            D5_NEXT => check(d5next::Settings::from_report(settings)),
+            D5_NEXT => check(d5next::Settings::from_report(settings)).and_then(|()| {
+                let found = word(settings, 1);
+                (found == D5_NEXT_STRUCTURE).then_some(()).ok_or_else(|| {
+                    trf(
+                        "the settings use structure version {0}, but only version {1} is understood",
+                        &[&found, &D5_NEXT_STRUCTURE],
+                    )
+                })
+            }),
             FARBWERK_360 => check(farbwerk360::Settings::from_report(settings)),
             AQUASTREAM_XT => check(Stream::parse(settings)),
             AQUAERO => check(aquaero::Settings::from_report(settings)).and(check(

@@ -51,6 +51,7 @@ Shared HID feature, 809 bytes.
 
 | Base | Fields |
 |---|---|
+| `0x01` | Word `0x0003`, structure version **assumed**, in a [recording](https://github.com/sknowledge1/virtual_devices/pull/15) of firmware 1027. The device collector tests no pump with another one |
 | `0x2D` | Coolant offset −1500..1500 (kernel `temp1_offset` ±15,000 m°C) |
 | `0x2F` fan, `0x38` pump | Setup, 9 bytes. Fan flags +0 byte, bit 0 hold minimum, 1 start boost. Driver notes mark pump flags unused. Driver hides both channels’ flag files ([OCTO bit discrepancy](octo-protocol.md#where-other-projects-disagree)). +1/+3/+5 minimum/maximum/fallback power, +7 graph maximum rpm. |
 | `0x41` fan, `0x96` pump | Controllers, 85 bytes each, below |

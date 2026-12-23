@@ -19982,6 +19982,7 @@ msgstr ""
 msgid "the settings report has a wrong checksum"
 msgstr ""
 
+#: collect_devices/source/trial/facts.rs
 #: crates/coldplate-proto/src/octo/settings.rs
 #: crates/coldplate-proto/src/quadro/settings.rs
 msgid "the settings use structure version {0}, but only version {1} is understood"

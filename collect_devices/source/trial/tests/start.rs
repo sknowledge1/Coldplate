@@ -30,7 +30,7 @@ fn untouched(world: &World, units: Vec<Unit>) {
 
 #[test]
 fn a_device_with_an_unknown_settings_structure_is_only_read() {
-    for product in [OCTO, QUADRO, HIGH_FLOW, FARBWERK_360] {
+    for product in [OCTO, QUADRO, D5_NEXT, HIGH_FLOW, FARBWERK_360] {
         let mut device = Device::new(product, 1020);
         device.change(|s| s[2] = 9);
         let left = left_out(&facts(&device, called(product)));

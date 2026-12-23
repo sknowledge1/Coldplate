@@ -76,7 +76,7 @@ pub(super) fn settings(product: u16) -> Vec<u8> {
     report[0] = forms(product).and_then(|f| f.settings).map_or(3, |s| s.0);
     report[2] = match product {
         OCTO => 2,
-        QUADRO => 3,
+        QUADRO | D5_NEXT => 3,
         _ => 1,
     };
     if let Some(board) = board(product) {
