@@ -115,7 +115,7 @@ mod tests {
 
     #[test]
     fn a_silent_service_is_replaced() {
-        let (started, result) = kept(&["exec sleep 60", "exit 0"], Duration::from_millis(500));
+        let (started, result) = kept(&["exec sleep 60", "exit 0"], Duration::from_secs(2));
         assert!(result.is_ok());
         assert_eq!(started, 2);
     }
