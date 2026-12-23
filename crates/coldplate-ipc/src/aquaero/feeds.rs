@@ -16,6 +16,13 @@ pub struct Feeds {
     pub slots: Vec<Feed>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Sent {
+    Now,
+    At(u64),
+}
+
 impl Feeds {
     pub fn offered(info: &HostSensorInfo) -> bool {
         values::software_sensor_unit(info.unit)

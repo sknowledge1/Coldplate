@@ -2024,6 +2024,9 @@ impl Service {
                     } else {
                         None
                     },
+                    software_sent: aquaero
+                        .map(|_| self.aquaero.software_sent(&found.serial))
+                        .unwrap_or_default(),
                     feed_problem: match found.product_id {
                         coldplate_proto::quadro::USB_PRODUCT_ID => {
                             self.quadros.feed_problem(&found.serial)

@@ -775,6 +775,8 @@ pub struct SeenDevice {
     pub reading: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub feed_problem: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub software_sent: Vec<Option<aquaero::Sent>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quadro_target: Option<quadro::Target>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -808,6 +810,7 @@ impl SeenDevice {
             unreachable: false,
             reading: String::new(),
             feed_problem: String::new(),
+            software_sent: Vec::new(),
             quadro_target: None,
             leak_feed: None,
         })

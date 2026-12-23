@@ -1545,6 +1545,7 @@ fn other_devices(
     let seen = |product: u16, serial: &str, reading: String| SeenDevice {
         usb_port: String::new(),
         feed_problem: String::new(),
+        software_sent: Vec::new(),
         aquaero: None,
         aquaero_monitor: None,
         aquaero_read_only: false,
@@ -2078,6 +2079,7 @@ impl Device {
             self.session.monitor(),
         );
         devices[0].leak_feed = self.leak_feed.state();
+        self.aquaero_fed.mark(&mut devices);
         follow::mark(&mut devices, self.session.followed_aquaero());
         if self.reversed {
             let start = if self.controllers.pair() { 3 } else { 2 };
@@ -2960,7 +2962,9 @@ impl Device {
                 .tick(port, Instant::now())
                 .expect("the made-up device answers"),
         );
-        self.aquaero_fed.hear(&self.session, time);
+        if self.aquaero_fed.hear(&self.session, time) {
+            events.extend(self.session.set_seen(self.seen()));
+        }
         for controller in self.quadros.iter_mut().take(usize::from(quadros)) {
             controller.feed(time, &self.session);
         }

@@ -1,13 +1,13 @@
 use std::collections::VecDeque;
 use std::io;
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use coldplate_device::aquaero::AquaeroFeed;
 use coldplate_device::hidraw::Found;
-use coldplate_ipc::aquaero::check_status;
+use coldplate_ipc::aquaero::{Sent, check_status};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_proto::aquaero::SoftwareValues;
+use coldplate_proto::aquaero::{SOFTWARE_SENSOR_COUNT, SoftwareValues};
 
 use super::{Shown, Watch, changed, lock, still_connected};
 use crate::readings::Source;
@@ -47,6 +47,8 @@ pub(super) struct Feeder<S = AquaeroFeed> {
     retry: Option<Instant>,
     failure: Option<String>,
     problem: String,
+    last: [Option<(Instant, u64)>; SOFTWARE_SENSOR_COUNT],
+    ages: Vec<Option<Sent>>,
 }
 
 impl<S> Default for Feeder<S> {
@@ -60,6 +62,8 @@ impl<S> Default for Feeder<S> {
             retry: None,
             failure: None,
             problem: String::new(),
+            last: Default::default(),
+            ages: Vec::new(),
         }
     }
 }
@@ -84,6 +88,18 @@ impl<S: Sender> Feeder<S> {
                 self.sender = Some(sender);
                 self.failure = None;
                 self.unconfirmed.get_or_insert(now);
+                let time = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map_or(0, |since| since.as_secs());
+                for (last, value) in self
+                    .last
+                    .iter_mut()
+                    .zip(self.sent.back().into_iter().flatten())
+                {
+                    if value.is_some() {
+                        *last = Some((now, time));
+                    }
+                }
             }
             Err(message) => {
                 self.failure = Some(message);
@@ -109,6 +125,8 @@ impl<S: Sender> Feeder<S> {
                 sending,
                 lacking: self.lacking,
                 problem: std::mem::take(&mut self.problem),
+                last: self.last,
+                ages: std::mem::take(&mut self.ages),
                 ..Self::default()
             };
             return;
@@ -172,11 +190,24 @@ impl<S: Sender> Feeder<S> {
         } else {
             String::new()
         };
-        if self.problem == problem {
-            return false;
-        }
+        let ages: Vec<_> = self
+            .last
+            .iter()
+            .map(|last| {
+                last.map(|(at, time)| {
+                    if waited(at) {
+                        Sent::At(time)
+                    } else {
+                        Sent::Now
+                    }
+                })
+            })
+            .collect();
+        let aged = self.ages != ages;
+        self.ages = ages;
+        let told = self.problem != problem;
         self.problem = problem;
-        true
+        told || aged
     }
 }
 
@@ -209,17 +240,26 @@ impl Watch {
                 self.settings.writing(serial),
                 now,
             );
+            let before = reader.feeder.problem.clone();
             if reader
                 .feeder
                 .told(serial, session.aquaero_feed_gap(serial), now)
             {
-                if !reader.feeder.problem.is_empty() {
+                if !reader.feeder.problem.is_empty() && reader.feeder.problem != before {
                     session.note(&reader.feeder.problem);
                 }
                 changed = true;
             }
         }
         changed
+    }
+
+    pub(crate) fn software_sent(&self, serial: &str) -> Vec<Option<Sent>> {
+        self.followed
+            .get(serial)
+            .map(|reader| reader.feeder.ages.clone())
+            .filter(|ages| ages.iter().any(Option::is_some))
+            .unwrap_or_default()
     }
 
     pub(crate) fn feed_problem(&self, serial: &str) -> String {
@@ -311,10 +351,14 @@ mod tests {
                 std::thread::yield_now();
             }
             let before = self.feeder.problem.clone();
+            let ages = self.feeder.ages.clone();
             let told = self
                 .feeder
                 .told(&self.found.serial, self.gap.into(), self.now);
-            assert_eq!(told, before != self.feeder.problem);
+            assert_eq!(
+                told,
+                before != self.feeder.problem || ages != self.feeder.ages
+            );
             self.now += Duration::from_secs(1);
             self.feeder.problem.clone()
         }
@@ -379,6 +423,21 @@ mod tests {
         assert_eq!(bench.step(shown, None, false), "");
         bench.gap = "No value";
         assert_eq!(bench.step(shown, None, false), "");
+    }
+
+    #[test]
+    fn the_time_of_the_last_value_stays_after_sending_stops() {
+        let mut bench = Bench::new("12345-aged");
+        let shown = Some(values(5000));
+        bench.step(shown, Some(values(1)), false);
+        assert!(bench.feeder.ages.iter().all(Option::is_none));
+        bench.step(shown, None, false);
+        assert_eq!(bench.feeder.ages[5], Some(Sent::Now));
+        for _ in 0..5 {
+            bench.step(shown, None, false);
+        }
+        assert!(matches!(bench.feeder.ages[5], Some(Sent::At(time)) if time > 0));
+        assert!(bench.feeder.ages[0].is_none());
     }
 
     #[test]

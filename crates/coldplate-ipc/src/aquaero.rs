@@ -15,7 +15,7 @@ mod moves;
 pub use aquabus::{BusFan, Followers};
 use aquabus::{Fans, no_slots};
 
-pub use feeds::Feeds;
+pub use feeds::{Feeds, Sent};
 pub use moves::{ControllerChange, ControllerEdit, control_id};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

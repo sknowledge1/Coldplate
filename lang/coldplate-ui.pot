@@ -4117,6 +4117,11 @@ msgstr ""
 msgid "Current settings that are not saved in a profile will be lost."
 msgstr ""
 
+#. what a software sensor of the aquaero reads at the moment
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
+msgid "Current value"
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 msgid "Curve"
 msgstr ""
@@ -7371,6 +7376,11 @@ msgstr ""
 msgid "Last reading for {0} was {1} {2}."
 msgstr ""
 
+#. when the service last sent a value to a software sensor
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
+msgid "Last sent"
+msgstr ""
+
 #. label; when the device's settings were last saved into this profile follows. Not an update of software
 #: crates/coldplate-ui/ui/workflow-profiles.slint
 msgid "Last update"
@@ -7457,6 +7467,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Less or equal"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero/feeds.rs
+msgid "Less than 5 s ago"
 msgstr ""
 
 #: crates/coldplate-engine/src/tray.rs
@@ -17399,7 +17413,7 @@ msgstr ""
 #: crates/coldplate-ui/ui/aquaero-feeds.slint
 #: crates/coldplate-ui/ui/feed-fields.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
-msgid "Value sent"
+msgid "Value to send"
 msgstr ""
 
 #. the label of one of the values an output action sends; {0} counts from 1
@@ -19802,6 +19816,11 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/pages/render.rs
 msgid "{0} s"
+msgstr ""
+
+#. {0} is a number of seconds
+#: crates/coldplate-ui/src/controller/aquaero/feeds.rs
+msgid "{0} s ago"
 msgstr ""
 
 #. a range of two temperatures, such as 24.00 °C to 41.00 °C

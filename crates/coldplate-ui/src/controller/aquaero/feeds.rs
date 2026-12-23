@@ -1,7 +1,7 @@
 use coldplate_engine::readings::Source;
-use coldplate_ipc::aquaero::Feeds;
+use coldplate_ipc::aquaero::{Feeds, Sent};
 use coldplate_ipc::graph::{Kind, Missing};
-use coldplate_ipc::i18n::tr;
+use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::quadro::Feed;
 use coldplate_proto::aquaero::{SOFTWARE_SENSOR_COUNT, USB_PRODUCT_ID};
 use slint::{ComponentHandle, Model, SharedString};
@@ -46,6 +46,24 @@ impl Controller {
         }
         let name = Source::aquaero_usb(&set.serial, "aquaero").name;
         set.gap(&name, |slot| self.feed_sample(slot).1.is_some())
+    }
+
+    fn last_sent(&self, serial: &str, sensor: u8) -> String {
+        let device = self
+            .seen
+            .iter()
+            .find(|d| d.product == USB_PRODUCT_ID && d.serial == serial);
+        let sent =
+            device.and_then(|d| *d.software_sent.get(usize::from(sensor).checked_sub(1)?)?);
+        match sent {
+            None => String::new(),
+            Some(Sent::Now) => tr("Less than 5 s ago"),
+            Some(Sent::At(time)) => {
+                let age = (chrono::Utc::now().timestamp() as u64).saturating_sub(time);
+                // i18n: {0} is a number of seconds
+                trf("{0} s ago", &[&age])
+            }
+        }
     }
 
     fn uses_fallback(&self, id: &str) -> bool {
@@ -118,6 +136,8 @@ impl Controller {
             let text = value.map_or_else(|| "—".to_owned(), |v| format!("{v:.2} {unit}"));
             SharedString::from(text.trim_end())
         };
+        let source = Source::aquaero_usb(&unit.serial, "aquaero");
+        let current = self.reading_raw(&format!("host/{}soft{}", source.prefix, draft.sensor));
         let state = SensorFeed {
             sensor: i32::from(draft.sensor),
             source: index as i32,
@@ -129,6 +149,8 @@ impl Controller {
             problem: self.aquaero_feed_problem(&set).into(),
             dirty: draft != &saved,
             uses_fallback: self.uses_fallback(&draft.source),
+            current: shown(current, "°C"),
+            last_sent: self.last_sent(&unit.serial, draft.sensor).into(),
             fed: set
                 .slots
                 .iter()

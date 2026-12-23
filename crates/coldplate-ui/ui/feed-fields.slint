@@ -98,7 +98,7 @@ export component FeedFields inherits VerticalLayout {
     }
     if root.fed: FeedRow {
         // i18n: the value a controller is sent after the multiplier and offset
-        label: @tr("Value sent");
+        label: @tr("Value to send");
         FeedText { text: root.feed.preview; }
     }
     if root.fed && root.feed.preview == "—": FeedText {

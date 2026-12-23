@@ -247,7 +247,7 @@ export component FeedReview inherits Panel {
         Label { text: "\{(root.feed.offset / 100).to-fixed(2)} K"; }
     }
     if root.feed.source > 0: Row {
-        label: @tr("Value sent");
+        label: @tr("Value to send");
         Label { text: root.feed.preview; }
     }
     if root.feed.source > 0 && root.feed.preview == "—": Label {

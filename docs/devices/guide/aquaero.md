@@ -21,7 +21,8 @@ pump depends on.
 3. Choose a **Data source**. Adjust the multiplier or offset if needed.
 4. Choose **Review Changes**. Check what reads the sensor and which
    outputs follow it. Then choose **Save and Send**.
-5. Compare the software sensor on the **Sensors** page with the value sent.
+5. Compare **Current value** with **Value to send**. **Last sent** shows how
+   long ago the service sent one.
 
 - The aquaero takes every value as a temperature in °C. A fan speed or a
   plain number of 16.4 arrives as 16.4 °C. Values reach from −327.66 to
@@ -42,7 +43,10 @@ pump depends on.
   aquaero should keep the last values until the timeout and then use its
   fallback. If only some sensors lose their reading, they are sent as
   missing. What the aquaero then does is untested. It may use the fallback
-  at once. Check that the fallback keeps the outputs safe.
+  at once. Check that the
+  fallback keeps the outputs safe. On one aquaero 6, fans on a curve ran
+  at a 50 °C fallback once and stood still another time. The cause is
+  unknown.
 - To end the sending, choose **Turn Off**, **Review Changes** and
   **Stop Sending**. If the aquaero is unplugged or its page cannot be
   read, turn off its readings under **Service** if needed. Then remove the
