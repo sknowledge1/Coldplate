@@ -361,7 +361,7 @@ impl<I: BufRead, O: Write> Talk<I, O> {
         let copy = report.backup.is_none()
             && self.agree(
                 &trf(
-                    "Make a copy of your devices? It takes {0} minutes and changes nothing.",
+                    "Make a copy of your devices? Reading them takes {0} minutes and changes nothing.",
                     &[&(copy::SECONDS / 60)],
                 ),
                 true,
@@ -373,7 +373,9 @@ impl<I: BufRead, O: Write> Talk<I, O> {
             copy,
             retry: None,
         });
-        self.say(&tr("Leave your settings as they are. Nothing is sent."))?;
+        self.say(&tr(
+            "Leave your settings as they are. Nothing is sent without your yes.",
+        ))?;
         let mut finished = self.wait(&mut run, |run| copy && run.seen().is_some())?;
         let asked = run.seen().map(|seen| questions(&seen)).unwrap_or_default();
         if !asked.is_empty() {

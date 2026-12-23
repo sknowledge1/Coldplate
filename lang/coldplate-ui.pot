@@ -7730,7 +7730,7 @@ msgid "Leave this unticked if you’re unsure."
 msgstr ""
 
 #: collect_devices/source/terminal.rs
-msgid "Leave your settings as they are. Nothing is sent."
+msgid "Leave your settings as they are. Nothing is sent without your yes."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
@@ -8217,7 +8217,7 @@ msgid "Make a copy of my devices"
 msgstr ""
 
 #: collect_devices/source/terminal.rs
-msgid "Make a copy of your devices? It takes {0} minutes and changes nothing."
+msgid "Make a copy of your devices? Reading them takes {0} minutes and changes nothing."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -9050,7 +9050,7 @@ msgid "No recent fan readings."
 msgstr ""
 
 #: collect_devices/source/collector.slint
-msgid "No serial numbers or custom names. Nothing is sent without your yes."
+msgid "No serial numbers or custom names. Nothing is changed or sent without your yes."
 msgstr ""
 
 #. the first choice of the sound an output action plays
@@ -13953,6 +13953,10 @@ msgstr ""
 
 #: collect_devices/source/collector.slint
 msgid "Tests"
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Tests can follow to show how your devices react. They change settings and put them back, so each device needs its own yes."
 msgstr ""
 
 #: collect_devices/source/Linux/claim.rs

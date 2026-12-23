@@ -207,7 +207,7 @@ export component Collector inherits Window {
                 Card {
                     Label { text: @tr("We’ll read your connected Aqua Computer devices for about {} seconds.", root.longer || root.copy ? 120 : root.seconds); }
                     if !root.copy: Label { text: @tr("The report includes models, firmware, sensor readings and selected settings. You choose which devices to include."); muted: true; }
-                    Label { text: @tr("No serial numbers or custom names. Nothing is sent without your yes."); strong: true; }
+                    Label { text: @tr("No serial numbers or custom names. Nothing is changed or sent without your yes."); strong: true; }
                 }
                 if root.can-copy: Card {
                     CheckBox {
@@ -215,8 +215,12 @@ export component Collector inherits Window {
                         checked <=> root.copy;
                     }
                     Label { text: @tr("With a copy, we can test Coldplate on your devices without having them. It replaces the text report. At the end, you check it and decide whether to send it."); muted: true; }
+                    Label {
+                        text: TestsState.exist ? @tr("Tests can follow to show how your devices react. They change settings and put them back, so each device needs its own yes.") :
+                            @tr("Tests of how your devices react need Linux.");
+                        muted: true;
+                    }
                 }
-                if root.can-copy && !TestsState.exist: Label { text: @tr("Tests of how your devices react need Linux."); muted: true; }
                 if root.access-missing: Card {
                     Label { text: @tr("Linux does not let this program read your devices yet."); strong: true; }
                     Label { text: @tr("The next step installs Coldplate’s USB rule. Your system asks for the administrator password once."); }
