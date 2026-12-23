@@ -1193,6 +1193,10 @@ msgstr ""
 msgid "Application Start-Up"
 msgstr ""
 
+#: crates/coldplate-ui/ui/rgbpx-page.slint
+msgid "Apply"
+msgstr ""
+
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Apply Assignment"
 msgstr ""
@@ -1503,6 +1507,7 @@ msgstr ""
 #: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "Back"
 msgstr ""
 
@@ -2552,6 +2557,10 @@ msgstr ""
 msgid "Choose a controller for fan {0}."
 msgstr ""
 
+#: crates/coldplate-ui/ui/rgbpx-page.slint
+msgid "Choose a controller to edit its effect or add a controller."
+msgstr ""
+
 #: crates/coldplate-proto/src/d5next.rs
 msgid "Choose a coolant alarm limit from 5.00 to 50.00 °C."
 msgstr ""
@@ -2668,6 +2677,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Choose a value under Data Sources and add it to the chart."
+msgstr ""
+
+#: crates/coldplate-ui/ui/rgbpx-page.slint
+msgid "Choose an Effect"
 msgstr ""
 
 #. a screen reader's name for the button that opens the icons to choose from; {} is the setting
@@ -4916,6 +4929,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 #: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/farbwerk.slint
+#: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "Effect"
 msgstr ""
 
@@ -8419,6 +8433,7 @@ msgstr ""
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/log-pages.slint
 #: crates/coldplate-ui/ui/overview-page.slint
+#: crates/coldplate-ui/ui/rgbpx-page.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
 #: crates/coldplate-ui/ui/workflow-profiles.slint
 msgid "Name"

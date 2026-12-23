@@ -1,7 +1,8 @@
 import { Brightness, BrightnessMode } from "workflow-lighting.slint";
 import { Theme } from "theme.slint";
-import { Toggle, Button, PageScroll, FocusRing, SelectableText } from "widgets.slint";
-import { PropList } from "props.slint";
+import { DialogKeys, IconButton, ListKeys, TextField, Toggle, Button, PageScroll, FocusRing, SelectableText } from "widgets.slint";
+import { Icons } from "icons.slint";
+import { PropLine, PropList } from "props.slint";
 import { ValueTree } from "value-tree.slint";
 import { Octo, LedBar } from "state.slint";
 
@@ -200,7 +201,7 @@ component Timeline inherits Rectangle {
         border-width: 1px;
         border-color: Theme.field-border;
         background: Theme.field;
-        accessible-role: list;
+        accessible-role: AccessibleRole.list;
         // i18n: a screen reader's name for the strip on which the LED controllers are placed
         accessible-label: @tr("LED Controllers");
         for bar in Octo.led-bars: Bar {
@@ -213,8 +214,194 @@ component Timeline inherits Rectangle {
     }
 }
 
+component Preview inherits HorizontalLayout {
+    in property <int> effect;
+    spacing: 2px;
+    for pixel in Octo.effect-preview(Octo.led-selected, root.effect): Rectangle {
+        height: self.width;
+        background: pixel;
+        border-radius: 2px;
+    }
+}
+
 export component RgbpxPage inherits Rectangle {
     clip: true;
+    property <int> strip: -1;
+    property <int> controller: Octo.led-selected;
+    property <int> expanded: root.controller < 0 ? root.strip : root.controller >= 6 ? 1 : 0;
+    property <bool> known: Octo.led-settings.length > 2 && Octo.led-settings[2].key == "effect";
+    property <string> open-colour;
+    property <int> effect;
+    property <string> draft;
+    property <string> name-error;
+    function expand(strip: int) {
+        root.strip = strip;
+        Octo.select-led(-1);
+    }
+    changed controller => {
+        if picker.is-open { picker.close(); }
+        if root.controller >= 0 { root.strip = root.expanded; }
+    }
+
+    picker := PopupWindow {
+        x: -root.absolute-position.x;
+        y: 0px;
+        width: root.absolute-position.x + root.width;
+        height: root.height;
+        close-policy: close-on-click-outside;
+        forward-focus: modes;
+        DialogKeys {
+            cancel => { picker.close(); }
+            Rectangle {
+                background: Theme.shadow;
+                TouchArea {
+                    clicked => { picker.close(); }
+                }
+            }
+            Rectangle {
+                x: parent.width - self.width;
+                width: Math.min(root.width, 450px);
+                background: Theme.popup;
+                TouchArea { }
+                VerticalLayout {
+                    Rectangle {
+                        height: 44px;
+                        background: Theme.panel-header;
+                        IconButton {
+                            x: 12px;
+                            width: 24px;
+                            height: 24px;
+                            icon: Icons.chevron-right;
+                            label: @tr("Back");
+                            clicked => { picker.close(); }
+                        }
+                        Label {
+                            x: 48px;
+                            width: parent.width - 60px;
+                            text: @tr("Choose an Effect");
+                            font-size: 16px;
+                        }
+                    }
+                    HorizontalLayout {
+                        padding: 12px;
+                        spacing: 10px;
+                        Label {
+                            text: @tr("Name");
+                            horizontal-stretch: 0;
+                        }
+                        name-field := TextField {
+                            horizontal-stretch: 1;
+                            label: @tr("Name");
+                            value: root.draft;
+                            max-length: Octo.led-settings[1].maximum;
+                            live: true;
+                            edited(value) => {
+                                root.draft = value;
+                                root.name-error = "";
+                            }
+                        }
+                    }
+                    if root.name-error != "": HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        padding-bottom: 8px;
+                        Label {
+                            text: root.name-error;
+                            color: Theme.not-met;
+                            wrap: word-wrap;
+                        }
+                    }
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        height: 18px;
+                        Preview { effect: root.effect; }
+                    }
+                    list := Flickable {
+                        content-height: Octo.led-settings[2].choices.length * 74px;
+                        content-y: Math.clamp(-Octo.led-settings[2].choice * 74px, Math.min(0px, self.height - self.content-height), 0px);
+                        accessible-role: AccessibleRole.list;
+                        accessible-label: @tr("Effect");
+                        accessible-delegate-focus: root.effect;
+                        for name[index] in Octo.led-settings[2].choices: Rectangle {
+                            x: 12px;
+                            y: index * 74px + 6px;
+                            height: 68px;
+                            width: list.width - 28px;
+                            background: tap.has-hover ? Theme.tile-hover : Theme.field;
+                            border-radius: 6px;
+                            border-color: index == root.effect ? Theme.focus : Theme.field-border;
+                            border-width: index == root.effect ? 2px : 1px;
+                            accessible-role: list-item;
+                            accessible-label: name;
+                            accessible-description: Octo.effect-description(index);
+                            accessible-item-selectable: true;
+                            accessible-item-selected: index == root.effect;
+                            accessible-action-default => { root.effect = index; }
+                            VerticalLayout {
+                                padding: 9px;
+                                spacing: 4px;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Label {
+                                        text: name;
+                                        font-weight: 600;
+                                    }
+                                    Preview {
+                                        width: 43%;
+                                        effect: index;
+                                    }
+                                }
+                                Label {
+                                    text: Octo.effect-description(index);
+                                    color: Theme.text-dim;
+                                    wrap: word-wrap;
+                                }
+                            }
+                            tap := TouchArea {
+                                clicked => { root.effect = index; modes.focus(); }
+                            }
+                        }
+                    }
+                    modes := ListKeys {
+                        width: 0px;
+                        height: 0px;
+                        count: Octo.led-settings[2].choices.length;
+                        cursor <=> root.effect;
+                        row-height: 74px;
+                        view-height: list.height;
+                        viewport-y <=> list.content-y;
+                        chosen(index) => { confirm.clicked(); }
+                    }
+                    HorizontalLayout {
+                        padding: 12px;
+                        alignment: end;
+                        confirm := Button {
+                            text: @tr("Apply");
+                            clicked => {
+                                if !root.known { return; }
+                                let rename = root.draft != Octo.led-settings[1].text;
+                                if rename {
+                                    root.name-error = Octo.led-name-error(root.controller, root.draft);
+                                    if root.name-error != "" {
+                                        name-field.focus();
+                                        return;
+                                    }
+                                }
+                                picker.close();
+                                if root.effect != Octo.led-settings[2].choice {
+                                    Octo.set-led-setting("effect", root.effect);
+                                }
+                                if rename {
+                                    Octo.set-led-setting("name", root.draft);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     PageScroll {
         Rectangle {
@@ -226,20 +413,18 @@ export component RgbpxPage inherits Rectangle {
                 spacing: 12px;
                 if Octo.led-strips: VerticalLayout {
                     spacing: 12px;
-                    Label {
-                        height: 20px;
-                        font-weight: 600;
-                        text: @tr("LED Controllers");
-                    }
-
                     for room[strip] in Octo.strip-has-room: VerticalLayout {
                         spacing: 6px;
                         HorizontalLayout {
                             spacing: 10px;
                             height: 23px;
-                            Label {
+                            if root.expanded < 0 || strip == root.expanded: Label {
                                 width: 80px;
-                                text: strip < Octo.strip-rows.length ? Octo.strip-rows[strip].name : "";
+                                text: Octo.strip-rows[strip].name;
+                            }
+                            if root.expanded >= 0 && strip != root.expanded: Button {
+                                text: Octo.strip-rows[strip].name;
+                                clicked => { root.expand(strip); }
                             }
 
                             add-button := Button {
@@ -250,14 +435,35 @@ export component RgbpxPage inherits Rectangle {
                                 }
                             }
 
-                            Rectangle { }
+                            Rectangle {
+                                if root.expanded >= 0 && strip != root.expanded: Rectangle {
+                                    for bar in Octo.led-bars: Rectangle {
+                                        visible: bar.strip == strip;
+                                        x: bar.first * parent.width / Strip.leds;
+                                        y: 2px + bar.lane * 3px;
+                                        width: Math.max(1px, bar.count * parent.width / Strip.leds - 2px);
+                                        height: 3px;
+                                        background: bar.colour;
+                                    }
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.expand(strip); }
+                                    }
+                                }
+                            }
                         }
 
-                        Timeline {
+                        if root.expanded < 0 || strip == root.expanded: Timeline {
                             strip: strip;
                             lanes: Octo.strip-lanes[strip];
                         }
                     }
+                }
+
+                if Octo.led-strips && root.controller < 0: Label {
+                    height: 20px;
+                    font-size: 14px;
+                    text: @tr("Choose a controller to edit its effect or add a controller.");
                 }
 
                 if Octo.led-strips && Octo.led-selected >= 0: HorizontalLayout {
@@ -278,15 +484,34 @@ export component RgbpxPage inherits Rectangle {
                             Octo.duplicate-led(Octo.led-selected);
                         }
                     }
+                    if root.known: IconButton {
+                        width: 22px;
+                        height: 22px;
+                        icon: Icons.gear;
+                        label: @tr("Choose an Effect");
+                        clicked => {
+                            root.effect = Octo.led-settings[2].choice;
+                            root.draft = Octo.led-settings[1].text;
+                            root.name-error = "";
+                            picker.show();
+                        }
+                    }
                 }
 
-                if Octo.led-strips && Octo.led-selected >= 0: led-list := PropList {
-                    scope: Octo.led-selected;
-                    height: self.needed;
-                    settings: Octo.led-settings;
-                    label-width: 200px;
-                    set(key, value) => {
-                        Octo.set-led-setting(key, value);
+                if Octo.led-strips && root.controller >= 0: VerticalLayout {
+                    spacing: 2px;
+                    for setting in Octo.led-settings: VerticalLayout {
+                        if setting.key == "name" && root.known: Label {
+                            text: setting.text;
+                            height: 20px;
+                        }
+                        if setting.key != "effect" && (setting.key != "name" || !root.known): PropLine {
+                            scope: root.controller;
+                            setting: setting;
+                            label-width: 200px;
+                            open-colour <=> root.open-colour;
+                            set(key, value) => { Octo.set-led-setting(key, value); }
+                        }
                     }
                 }
 
