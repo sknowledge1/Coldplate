@@ -32,6 +32,45 @@ pub(super) fn tray_note() -> String {
     }
 }
 
+fn system_and_desktop() -> String {
+    let release = ["/run/host/os-release", "/etc/os-release"]
+        .iter()
+        .find_map(|file| std::fs::read_to_string(file).ok())
+        .unwrap_or_default();
+    let system = release
+        .lines()
+        .find_map(|line| line.strip_prefix("PRETTY_NAME="))
+        .map_or("Linux", |name| name.trim_matches('"'));
+    let set = |name| std::env::var(name).ok().filter(|value| !value.is_empty());
+    let mut text = system.to_owned();
+    if let Some(desktop) = set("XDG_CURRENT_DESKTOP") {
+        text.push_str(&format!(" with {desktop}"));
+    }
+    if let Some(session) = set("XDG_SESSION_TYPE") {
+        text.push_str(&format!(" on {session}"));
+    }
+    text
+}
+
+fn bug_form(version: &str, desktop: &str) -> String {
+    let escaped = |text: &str| -> String {
+        text.bytes()
+            .map(|byte| match byte {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                    char::from(byte).to_string()
+                }
+                _ => format!("%{byte:02X}"),
+            })
+            .collect()
+    };
+    format!(
+        "{}/issues/new?template=bug.yml&version={}&desktop={}",
+        env!("CARGO_PKG_REPOSITORY"),
+        escaped(version),
+        escaped(desktop)
+    )
+}
+
 impl Controller {
     pub(in crate::controller) fn show_page_asked(&mut self, page: &str, desktop: bool) {
         if desktop {
@@ -150,16 +189,25 @@ impl Controller {
 
     pub(in crate::controller) fn open_project_page(&mut self) {
         self.star_ask_ended();
+        self.open_page(env!("CARGO_PKG_REPOSITORY").to_owned());
+    }
+
+    pub(in crate::controller) fn report_bug(&mut self) {
+        let package =
+            coldplate_ipc::package::Kind::own().map_or("other package", |kind| kind.name());
+        let version = format!("Coldplate {}, {package}", env!("CARGO_PKG_VERSION"));
+        self.open_page(bug_form(&version, &system_and_desktop()));
+    }
+
+    fn open_page(&mut self, page: String) {
         let Some(window) = self.window.upgrade() else {
             return;
         };
         window.global::<crate::App>().set_unopened_page("".into());
         let weak = window.as_weak();
-        crate::update::open_or(env!("CARGO_PKG_REPOSITORY"), move || {
-            let _ = weak.upgrade_in_event_loop(|window| {
-                window
-                    .global::<crate::App>()
-                    .set_unopened_page(env!("CARGO_PKG_REPOSITORY").into());
+        crate::update::open_or(&page.clone(), move || {
+            let _ = weak.upgrade_in_event_loop(move |window| {
+                window.global::<crate::App>().set_unopened_page(page.into());
                 window.set_page(crate::Page::Help);
             });
         });

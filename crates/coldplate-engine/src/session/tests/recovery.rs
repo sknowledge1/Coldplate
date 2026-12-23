@@ -232,3 +232,27 @@ fn a_guarded_power_action_requires_a_durable_count_after_an_earlier_snapshot() {
         assert!(f.session.config.service.maintenance);
     }
 }
+
+#[test]
+fn the_crash_text_joins_the_event_log_only_after_an_unexpected_end() {
+    for crashed in [true, false] {
+        let mut f = fixture();
+        if !crashed {
+            f.session.finish(None);
+        }
+        f.session.keep_state();
+        let text = f.session.folders.state.with_file_name("crash.txt");
+        fs::write(&text, "main.rs:1:1: broken").unwrap();
+        let again = Session::new(
+            Config::default(),
+            Some(f.config_path.clone()),
+            f.session.folders.clone(),
+            Vec::new(),
+            Box::new(FakeDoer::default()),
+        );
+        drop(again);
+        let log = fs::read_to_string(f.session.folders.events.join("events.log")).unwrap();
+        assert_eq!(log.contains("main.rs:1:1: broken"), crashed);
+        assert!(!text.exists());
+    }
+}
