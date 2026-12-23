@@ -14,8 +14,13 @@ use coldplate_proto::devices::USB_VENDOR_ID;
 use crate::{
     Device, Interface,
     collect::{Reader, Target},
+    record::Fault,
 };
 
+#[path = "usb.rs"]
+mod usb;
+
+pub(super) const COPIES: bool = true;
 const USB: &str = "/sys/bus/usb/devices";
 
 pub(super) fn discover() -> Vec<Target> {
@@ -98,8 +103,14 @@ pub(super) fn discover() -> Vec<Target> {
                 interface.endpoints.sort();
                 device.interfaces.push(interface);
             }
+            let own: Vec<_> = nodes
+                .iter()
+                .filter(|n| n.product_id == pid && n.usb_device() == port)
+                .cloned()
+                .collect();
             Target {
                 device,
+                copy: Some(Box::new(move || usb::source(&port, pid, &own))),
                 open: Box::new(move || {
                     let (found, expected) = candidate.ok_or("access_denied")?;
                     let raw = Hidraw::open_read_only(found.node.ok_or("access_denied")?)
@@ -139,8 +150,10 @@ impl Reader for Linux {
             .read_input_report(Duration::from_millis(150))
             .map_err(|_| ())
     }
-    fn feature(&self, id: u8, len: usize) -> Result<Vec<u8>, ()> {
-        self.raw.get_feature_report(id, len).map_err(|_| ())
+    fn feature(&self, id: u8, len: usize) -> Result<Vec<u8>, Fault> {
+        self.raw
+            .get_feature_report(id, len)
+            .map_err(|error| usb::fault(&error))
     }
     fn kernel(&self) -> BTreeMap<String, i32> {
         let mut values = BTreeMap::new();

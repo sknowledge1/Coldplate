@@ -205,6 +205,14 @@ msgstr ""
 msgid "A D5 NEXT pump setting appears twice."
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "A Few Questions"
+msgstr ""
+
+#: collect_devices/source/Linux/access.rs
+msgid "A Flatpak cannot set up USB access. Use the standalone Coldplate Device Collector instead, or install Coldplate’s USB rule yourself."
+msgstr ""
+
 #: crates/coldplate-ipc/src/values.rs
 msgid "A LEAKSHIELD pressure diagnostic cannot feed a software sensor."
 msgstr ""
@@ -516,6 +524,7 @@ msgid "Accept readings from Home Assistant"
 msgstr ""
 
 #. {0} is what the system said went wrong
+#: collect_devices/source/Linux/access.rs
 #: crates/coldplate-ui/src/controller.rs
 msgid "Access could not be allowed: {0}"
 msgstr ""
@@ -973,6 +982,22 @@ msgstr ""
 msgid "Already matches"
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "Also include bytes nobody can explain yet"
+msgstr ""
+
+#: collect_devices/source/terminal.rs
+msgid "Also include bytes nobody can explain yet? They could hold something private that we cannot recognise."
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Also make a copy of my devices"
+msgstr ""
+
+#: collect_devices/source/terminal.rs
+msgid "Also make a copy of your devices? It takes {0} minutes and changes nothing."
+msgstr ""
+
 #. a key held with another key, as a keyboard names it
 #. the Alt key, as written in this language
 #: crates/coldplate-ui/src/controller/settings/hotkeys.rs
@@ -1146,6 +1171,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 msgid "Answer Home Assistant in this network"
+msgstr ""
+
+#: collect_devices/source/terminal.rs
+msgid "Answer some more questions about displays, lights, sensors and cables? Leave a line empty to skip it."
 msgstr ""
 
 #. {0} is the command that starts Coldplate; what follows it on its line stays as it is, but for NAME
@@ -3770,6 +3799,7 @@ msgstr ""
 msgid "Coolant alarm limit"
 msgstr ""
 
+#: collect_devices/source/ask.rs
 #: collect_devices/source/collector.slint
 msgid "Coolant and fitting diameter"
 msgstr ""
@@ -3985,6 +4015,11 @@ msgid "Could not read this backup. You can continue without it."
 msgstr ""
 
 #: collect_devices/source/gui.rs
+#: collect_devices/source/terminal.rs
+msgid "Could not save the copy: {0}"
+msgstr ""
+
+#: collect_devices/source/gui.rs
 msgid "Could not save the report. Choose another folder."
 msgstr ""
 
@@ -4163,10 +4198,12 @@ msgstr ""
 msgid "DIMM #{0}"
 msgstr ""
 
+#: collect_devices/source/ask.rs
 #: collect_devices/source/collector.slint
 msgid "DP Ultra · over 7 mm"
 msgstr ""
 
+#: collect_devices/source/ask.rs
 #: collect_devices/source/collector.slint
 msgid "DP Ultra · up to 7 mm"
 msgstr ""
@@ -4522,6 +4559,11 @@ msgstr ""
 msgid "Does"
 msgstr ""
 
+#. {0} is an aquaero; aquabus is a product name
+#: collect_devices/source/ask.rs
+msgid "Does an aquabus cable connect it to the {0}?"
+msgstr ""
+
 #. button: ends the arranging of the page
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Done"
@@ -4820,6 +4862,11 @@ msgstr ""
 #. what the ends of a ring look like
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "Ends"
+msgstr ""
+
+#. the Enter key
+#: collect_devices/source/terminal.rs
+msgid "Enter"
 msgstr ""
 
 #: crates/coldplate-engine/src/session/actions.rs
@@ -5171,6 +5218,7 @@ msgstr ""
 
 #. the heading of the page that sets up one fan
 #. a kind of element to put on an overview page
+#: collect_devices/source/ask.rs
 #: crates/coldplate-engine/src/web/devices.rs
 #: crates/coldplate-engine/src/web/devices/pump.rs
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
@@ -5807,6 +5855,11 @@ msgstr ""
 msgid "Fold {}"
 msgstr ""
 
+#. {0} is a folder; Enter is the key
+#: collect_devices/source/terminal.rs
+msgid "Folder (Enter for {0}):"
+msgstr ""
+
 #. stands above the fans whose controller this output can follow
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fan-parts.slint
@@ -5877,6 +5930,26 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Font weight"
+msgstr ""
+
+#: collect_devices/source/ask.rs
+msgid "For example: all blue, slowly pulsing"
+msgstr ""
+
+#: collect_devices/source/ask.rs
+msgid "For example: coolant 31 °C and flow 120 l/h"
+msgstr ""
+
+#: collect_devices/source/ask.rs
+msgid "For example: sensor 1 in the coolant, sensor 2 in the case"
+msgstr ""
+
+#: collect_devices/source/ask.rs
+msgid "For example: to the power switch pins of the mainboard"
+msgstr ""
+
+#: collect_devices/source/ask.rs
+msgid "For example: two strips with 30 LEDs each"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -6845,6 +6918,10 @@ msgstr ""
 msgid "Is Coldplate Working Well for You?"
 msgstr ""
 
+#: collect_devices/source/ask.rs
+msgid "Is a cable plugged into its signal output? Where does it go?"
+msgstr ""
+
 #. printed by coldplatectl octo; {0} is a USB serial number
 #: crates/coldplatectl/src/choose.rs
 msgid "It has OCTO {0} open."
@@ -7281,12 +7358,20 @@ msgstr ""
 msgid "Leave It Off"
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "Leave a question as it is if you are not sure. Nothing is sent."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/audio.rs
 msgid "Leave empty for the default output."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "Leave empty to keep the saved password."
+msgstr ""
+
+#: collect_devices/source/terminal.rs
+msgid "Leave out everything you typed?"
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
@@ -7304,6 +7389,10 @@ msgstr ""
 
 #: collect_devices/source/collector.slint
 msgid "Leave this unticked if you’re unsure."
+msgstr ""
+
+#: collect_devices/source/terminal.rs
+msgid "Leave your settings as they are. Nothing is sent."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
@@ -7445,6 +7534,18 @@ msgstr ""
 msgid "Linux can suspend USB while the computer is running. Coldplate cannot tell whether the meter is in standby."
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "Linux does not let this program read your devices yet."
+msgstr ""
+
+#: collect_devices/source/terminal.rs
+msgid "Linux does not let this program read your devices yet. Install Coldplate’s USB rule now? The system asks for the administrator password once."
+msgstr ""
+
+#: collect_devices/source/Linux/usb.rs
+msgid "Linux does not show it"
+msgstr ""
+
 #: crates/coldplate-ui/ui/device-page.slint
 msgid "Linux gives Coldplate no access to this device. The user guide explains what to check."
 msgstr ""
@@ -7459,6 +7560,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/devices.rs
 msgid "Linux has no hidraw device file for this device."
+msgstr ""
+
+#: collect_devices/source/Linux/usb.rs
+msgid "Linux offers no way to read them"
 msgstr ""
 
 #: crates/coldplate-ui/ui/device-page.slint
@@ -8290,6 +8395,8 @@ msgstr ""
 msgid "Next Point"
 msgstr ""
 
+#: collect_devices/source/ask.rs
+#: collect_devices/source/terminal.rs
 #: crates/coldplate-ui/src/controller/highflow.rs
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "No"
@@ -8415,6 +8522,10 @@ msgstr ""
 msgid "No device is connected."
 msgstr ""
 
+#: collect_devices/source/folder.rs
+msgid "No device is left to copy."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "No empty slot is available for a copy."
 msgstr ""
@@ -8426,6 +8537,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "No fan assigned ({})"
+msgstr ""
+
+#: collect_devices/source/ask.rs
+msgid "No fan turns right now, so the speeds do not show it."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/requests.rs
@@ -8713,6 +8828,10 @@ msgstr ""
 msgid "Not sent: {0}"
 msgstr ""
 
+#: collect_devices/source/ask.rs
+msgid "Not sure"
+msgstr ""
+
 #. beside a fan's controller source when it is the flow sensor; 10 l/h as 1 °C: a flow of 10 l/h compares as a temperature of 1 °C
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Not tested on a device: 10 l/h should count as 1 °C."
@@ -8747,6 +8866,10 @@ msgstr ""
 #. coldplatectl quadro set, before writing; {0} is a number of flow sensor pulses per litre
 #: crates/coldplatectl/src/quadro/write.rs
 msgid "Note: {0} pulses per litre belongs to none of the flow sensors the Windows software offers on an OCTO. It is written all the same."
+msgstr ""
+
+#: collect_devices/source/ask.rs
+msgid "Nothing"
 msgstr ""
 
 #. printed by coldplatectl octo remember when the OCTO named is the one remembered already
@@ -9119,6 +9242,11 @@ msgstr ""
 msgid "One of them runs"
 msgstr ""
 
+#. {0} is a name or mail address the person typed
+#: collect_devices/source/folder.rs
+msgid "One of your answers holds “{0}”. Take it out, then try again."
+msgstr ""
+
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "Only a fan is connected here. There is no pump or flow sensor on this output."
 msgstr ""
@@ -9326,6 +9454,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/device-page.slint
 msgid "Opens a report that you check and post on GitHub yourself."
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Optional questions about displays, lights, sensors and cables"
 msgstr ""
 
 #: collect_devices/source/collector.slint
@@ -9562,6 +9694,7 @@ msgid "Output value of the sensor"
 msgstr ""
 
 #. the name a new output action starts with; {0} is a number
+#: collect_devices/source/ask.rs
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Output {0}"
 msgstr ""
@@ -10369,6 +10502,7 @@ msgstr ""
 msgid "Pulse for 1 second when an alarm is raised (for Aqua Computer article 53216)"
 msgstr ""
 
+#: collect_devices/source/ask.rs
 #: crates/coldplate-engine/src/web/devices.rs
 #: crates/coldplate-engine/src/web/devices/pump.rs
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
@@ -10540,6 +10674,10 @@ msgstr ""
 #. the name of a sound of the desktop's sound theme
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Question (system)"
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Questions"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
@@ -10822,6 +10960,11 @@ msgstr ""
 msgid "Reading the volume counter…"
 msgstr ""
 
+#. {0} is a number from 0 to 100
+#: collect_devices/source/terminal.rs
+msgid "Reading: {0} %"
+msgstr ""
+
 #: crates/coldplate-ui/ui/device-page.slint
 msgid "Readings"
 msgstr ""
@@ -11090,6 +11233,11 @@ msgstr ""
 #. label; the name of the software that draws the window follows
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Renderer"
+msgstr ""
+
+#: collect_devices/source/collector.slint
+#: collect_devices/source/terminal.rs
+msgid "Replaced or left out:"
 msgstr ""
 
 #. opens the form for bug reports on GitHub in the web browser
@@ -11491,6 +11639,10 @@ msgstr ""
 msgid "Save Chart as Picture"
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "Save Copy…"
+msgstr ""
+
 #: crates/coldplate-ui/src/files.rs
 msgid "Save D5 NEXT Backup"
 msgstr ""
@@ -11510,6 +11662,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
 msgid "Save QUADRO Settings"
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Save Report…"
 msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
@@ -11581,6 +11737,10 @@ msgstr ""
 msgid "Save the OCTO profile on this computer first."
 msgstr ""
 
+#: collect_devices/source/terminal.rs
+msgid "Save the copy in a folder on this computer?"
+msgstr ""
+
 #: crates/coldplate-ui/ui/workflow-actions.slint
 msgid "Save to Device"
 msgstr ""
@@ -11591,6 +11751,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/pages/model.rs
 msgid "Saved chart"
+msgstr ""
+
+#: collect_devices/source/gui.rs
+#: collect_devices/source/terminal.rs
+msgid "Saved in {0}. Nothing was sent."
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
@@ -13159,6 +13324,10 @@ msgstr ""
 msgid "Text of the axes"
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "Text report"
+msgstr ""
+
 #: crates/coldplate-engine/src/session/selection.rs
 msgid "That OCTO is already selected."
 msgstr ""
@@ -13650,6 +13819,10 @@ msgstr ""
 msgid "The USB name does not identify a flow meter. Check the readings from Linux against your device."
 msgstr ""
 
+#: collect_devices/source/Linux/access.rs
+msgid "The USB rule is installed, but Linux still refuses access. Unplug the device’s USB cable and plug it in again."
+msgstr ""
+
 #. {0} is the name of a block or the title of its kind, such as "Hysteresis"
 #: crates/coldplate-ui/src/pages/sensor_import.rs
 msgid "The Windows software has no block like {0}."
@@ -13901,6 +14074,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplatectl/src/farbwerk360.rs
 msgid "The copy keeps all settings, including hidden ones. Overlapping effects may change the colours. Apply before moving the copy."
+msgstr ""
+
+#: collect_devices/source/terminal.rs
+msgid "The copy was not saved. Nothing was sent."
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph/kind.rs
@@ -14248,6 +14425,11 @@ msgstr ""
 msgid "The four inputs are assumed to be in temperature mode."
 msgstr ""
 
+#: collect_devices/source/gui.rs
+#: collect_devices/source/terminal.rs
+msgid "The full recording with your serial numbers and names stays in {0}. Do not share it."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/profiles.rs
 msgid "The global profiles are not set up sensibly."
 msgstr ""
@@ -14515,6 +14697,10 @@ msgstr ""
 msgid "The new power comes from the file."
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "The next step installs Coldplate’s USB rule. Your system asks for the administrator password once."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "The notification is taken away after the display time; with 0 it is left until it is dismissed. An Error is critical for the desktop, the other categories are normal."
 msgstr ""
@@ -14582,6 +14768,7 @@ msgstr ""
 msgid "The password is no longer right."
 msgstr ""
 
+#: collect_devices/source/Linux/access.rs
 #: crates/coldplate-ui/src/controller.rs
 #: crates/coldplate-ui/src/controller/web.rs
 msgid "The password prompt was closed, or the password was refused. Nothing was changed."
@@ -15496,6 +15683,10 @@ msgstr ""
 msgid "These two generations share a USB ID. Check the label on the unit for the exact model."
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "They could hold something private that we cannot recognise."
+msgstr ""
+
 #. the text of a notification; {0} is a folder
 #: crates/coldplate-engine/src/session.rs
 msgid "They now write to {0}: the folder they wrote to was moved with the settings. Programs that read their files must be pointed at the new ones."
@@ -16015,6 +16206,10 @@ msgstr ""
 msgid "This speed reading is no longer available."
 msgstr ""
 
+#: collect_devices/source/Linux/access.rs
+msgid "This system cannot ask for the password in a window."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller.rs
 msgid "This system has no pkexec to ask for the password. Install the udev rule as the README shows."
 msgstr ""
@@ -16439,6 +16634,10 @@ msgstr ""
 msgid "Two-point {0}"
 msgstr ""
 
+#: collect_devices/source/terminal.rs
+msgid "Type a number from 1 to {0}, or press Enter if you are not sure."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 msgid "US gallons"
 msgstr ""
@@ -16453,6 +16652,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
 msgid "USB current limit"
+msgstr ""
+
+#: collect_devices/source/folder.rs
+msgid "USB description"
 msgstr ""
 
 #: crates/coldplate-engine/src/server.rs
@@ -16645,6 +16848,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Untested on real hardware. The change applies at once and may stay after a restart."
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Untick a device to leave all its details out of the copy and the report."
 msgstr ""
 
 #: collect_devices/source/collector.slint
@@ -17291,6 +17498,10 @@ msgstr ""
 msgid "Waiting for the Coldplate service."
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "Waiting for the Password…"
+msgstr ""
+
 #. the status line under Coldplate in the desktop's list of background apps; at most 96 characters
 #: crates/coldplate-engine/src/server.rs
 msgid "Waiting for the device"
@@ -17397,10 +17608,12 @@ msgstr ""
 msgid "Water temperature sensor on the OCTO"
 msgstr ""
 
+#: collect_devices/source/ask.rs
 #: collect_devices/source/collector.slint
 msgid "Water · over 7 mm"
 msgstr ""
 
+#: collect_devices/source/ask.rs
 #: collect_devices/source/collector.slint
 msgid "Water · up to 7 mm"
 msgstr ""
@@ -17455,6 +17668,15 @@ msgstr ""
 msgid "What arrives here is the result of the graph."
 msgstr ""
 
+#: collect_devices/source/ask.rs
+msgid "What does its display show right now?"
+msgstr ""
+
+#. {0} is a device model
+#: collect_devices/source/terminal.rs
+msgid "What hangs on each output of the {0}?"
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 msgid ""
 "What the output is given while its source has no value:\n"
@@ -17486,13 +17708,29 @@ msgstr ""
 msgid "When the source is more than {0} K away from the target, the device's calculation overflows: the fan can then drop to 0 %."
 msgstr ""
 
+#: collect_devices/source/ask.rs
+msgid "Which LED strips are connected?"
+msgstr ""
+
+#: collect_devices/source/ask.rs
+msgid "Which colours do its lights show right now?"
+msgstr ""
+
 #: crates/coldplate-ipc/src/farbwerk.rs
 #: crates/coldplate-ipc/src/quadro/lighting.rs
 msgid "Which effect takes priority is unknown."
 msgstr ""
 
+#: collect_devices/source/ask.rs
+msgid "Which flow meter is connected?"
+msgstr ""
+
 #: collect_devices/source/collector.slint
 msgid "Which flow sensor is selected in the Windows software? If you can’t tell the devices apart, skip this."
+msgstr ""
+
+#: collect_devices/source/ask.rs
+msgid "Which sensors are connected, and what do they measure?"
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph/kind.rs
@@ -17559,6 +17797,10 @@ msgid "With a constant block for each number set at an input, the file would hol
 msgid_plural "With a constant block for each number set at an input, the file would hold more than {n} blocks."
 msgstr[0] ""
 msgstr[1] ""
+
+#: collect_devices/source/collector.slint
+msgid "With a copy, we can test Coldplate on your devices without having them. It takes two minutes and is saved only on this computer."
+msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "With none chosen, Coldplate sends this controller no sound."
@@ -17641,6 +17883,8 @@ msgstr ""
 msgid "Year"
 msgstr ""
 
+#: collect_devices/source/ask.rs
+#: collect_devices/source/terminal.rs
 #: crates/coldplate-ui/src/controller/highflow.rs
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "Yes"
@@ -17655,7 +17899,20 @@ msgid "You can undo the last change."
 msgstr ""
 
 #: collect_devices/source/collector.slint
+msgid "Your Copy and Report Are Ready"
+msgstr ""
+
+#: collect_devices/source/collector.slint
 msgid "Your Report Is Ready"
+msgstr ""
+
+#: collect_devices/source/gui.rs
+msgid "Your answer about aquabus is included."
+msgstr ""
+
+#: collect_devices/source/collector.slint
+#: collect_devices/source/terminal.rs
+msgid "Your copy holds:"
 msgstr ""
 
 #. the tools of the log chart: zoom into a frame, move what is shown, put a line across or down, put a note, remove a line or note
@@ -17684,6 +17941,10 @@ msgstr ""
 #. a line of the event log: {0} says how weighty it is, such as "Warning", {1} what happened
 #: crates/coldplate-engine/src/events.rs
 msgid "[{0}] {1}"
+msgstr ""
+
+#: collect_devices/source/copy.rs
+msgid "a command, so it was not requested"
 msgstr ""
 
 #. why no device is used; {0} is a USB ID such as 0c70:f011
@@ -17735,6 +17996,10 @@ msgstr ""
 #. why the OCTO cannot be used, after "No OCTO can be used right now:"
 #: crates/coldplate-ipc/src/package.rs
 msgid "another Coldplate service or another program is using the OCTO"
+msgstr ""
+
+#: collect_devices/source/copy.rs
+msgid "another interface of the device lists it"
 msgstr ""
 
 #. the device whose profile an action loads: whichever OCTO is connected
@@ -17954,6 +18219,10 @@ msgstr ""
 msgid "every minute"
 msgstr ""
 
+#: collect_devices/source/Linux/usb.rs
+msgid "every report"
+msgstr ""
+
 #. a choice of how often a log is written
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "every second"
@@ -18142,6 +18411,18 @@ msgstr ""
 msgid "it could not be opened again after it started again"
 msgstr ""
 
+#: collect_devices/source/folder.rs
+msgid "it holds a picture of the display"
+msgstr ""
+
+#: collect_devices/source/folder.rs
+msgid "it holds names"
+msgstr ""
+
+#: collect_devices/source/folder.rs
+msgid "it may hold half of a serial number"
+msgstr ""
+
 #. why Coldplate sends nothing to the OCTO; {0} is a version number such as 1000
 #: crates/coldplate-device/src/octo.rs
 msgid "it reports firmware version 1, and Coldplate sends nothing to a device below firmware {0}"
@@ -18220,6 +18501,14 @@ msgstr ""
 msgid "mode byte {0}, {1}"
 msgstr ""
 
+#: collect_devices/source/folder.rs
+msgid "names at an unknown place"
+msgstr ""
+
+#: collect_devices/source/folder.rs
+msgid "neutral names"
+msgstr ""
+
 #. when a profile of the device was last saved: not yet
 #: crates/coldplate-ui/src/controller.rs
 msgid "never"
@@ -18229,9 +18518,17 @@ msgstr ""
 msgid "never go below the minimum"
 msgstr ""
 
+#: collect_devices/source/Linux/usb.rs
+msgid "no Linux driver holds this interface"
+msgstr ""
+
 #. error printed by coldplatectl record; --node stays as it is
 #: crates/coldplatectl/src/record.rs
 msgid "no OCTO is connected. Name another device's node with --node."
+msgstr ""
+
+#: collect_devices/source/Linux/usb.rs
+msgid "no access"
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero.rs
@@ -18240,6 +18537,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "no file chosen yet"
+msgstr ""
+
+#: collect_devices/source/Linux/usb.rs
+msgid "no interface offers them"
 msgstr ""
 
 #. what the OCTO reported when it holds no override
@@ -18262,6 +18563,14 @@ msgstr ""
 #: crates/coldplatectl/src/leakshield.rs
 #: crates/coldplatectl/src/poweradjust3.rs
 msgid "no value"
+msgstr ""
+
+#: collect_devices/source/folder.rs
+msgid "nobody can explain it yet"
+msgstr ""
+
+#: collect_devices/source/copy.rs
+msgid "none arrived"
 msgstr ""
 
 #. printed by coldplatectl after "controller:" for an output that follows no controller; the aquaero is reported to run such an output at 100 %
@@ -18351,6 +18660,10 @@ msgid "only {0} of {n} byte was sent"
 msgid_plural "only {0} of {n} bytes were sent"
 msgstr[0] ""
 msgstr[1] ""
+
+#: collect_devices/source/Linux/usb.rs
+msgid "other USB strings"
+msgstr ""
 
 #. printed by coldplatectl among an output's flags; {0} is a byte such as 0x80
 #: crates/coldplatectl/src/aquaero.rs
@@ -18493,6 +18806,10 @@ msgstr ""
 msgid "set, restore --apply and override cannot read Coldplate's settings files now, so without --force they change no fan: {0}"
 msgstr ""
 
+#: collect_devices/source/folder.rs
+msgid "settings"
+msgstr ""
+
 #: crates/coldplatectl/src/aquaero.rs
 msgid "source: {0}"
 msgstr ""
@@ -18623,6 +18940,10 @@ msgstr ""
 msgid "the account has no server"
 msgstr ""
 
+#: collect_devices/source/copy.rs
+msgid "the answer was not this report"
+msgstr ""
+
 #. reason in parentheses after "Coldplate cannot read the aquaero over USB"
 #: crates/coldplate-engine/src/aquaero.rs
 msgid "the aquaero is connected, but its USB interface 2, which carries its status report, has no hidraw node"
@@ -18727,6 +19048,10 @@ msgstr ""
 msgid "the desktop's message bus cannot be reached: {0}"
 msgstr ""
 
+#: collect_devices/source/copy.rs
+msgid "the device did not answer"
+msgstr ""
+
 #: crates/coldplate-device/src/octo.rs
 #: crates/coldplate-device/src/quadro.rs
 msgid "the device did not take the names as sent: {n} byte reads back differently"
@@ -18740,8 +19065,16 @@ msgid_plural "the device did not take the settings as sent: {n} bytes read back 
 msgstr[0] ""
 msgstr[1] ""
 
+#: collect_devices/source/copy.rs
+msgid "the device refused it"
+msgstr ""
+
 #: crates/coldplate-device/src/hidraw/reservation.rs
 msgid "the device was busy"
+msgstr ""
+
+#: collect_devices/source/copy.rs
+msgid "the device went away"
 msgstr ""
 
 #. why a file could not be written, said after a sentence that ends in a colon
@@ -18883,6 +19216,10 @@ msgstr ""
 msgid "the sound server has no source named “{0}”"
 msgstr ""
 
+#: collect_devices/source/copy.rs
+msgid "the time ran out"
+msgstr ""
+
 #. what went wrong, said after "Cannot take the picture:"
 #: crates/coldplate-ui/src/files.rs
 msgid "the window is gone"
@@ -19015,6 +19352,10 @@ msgstr ""
 msgid "tried {0}"
 msgstr ""
 
+#: collect_devices/source/copy.rs
+msgid "two reads differed, the last one is kept"
+msgstr ""
+
 #. printed by coldplatectl after "controller:"; {0} is a two-point controller's number from 1 to 16, {1} its id such as 0x0048
 #: crates/coldplatectl/src/aquaero.rs
 msgid "two-point controller {0} ({1})"
@@ -19120,6 +19461,11 @@ msgstr ""
 #. coldplatectl quadro get, where {0} names the sensor, coolant and any fittings that match the stored pulses per litre
 #: crates/coldplatectl/src/quadro.rs
 msgid "{0} (OCTO rate, unverified on QUADRO)"
+msgstr ""
+
+#. {0} is a device model, {1} its number among the connected devices
+#: collect_devices/source/ask.rs
+msgid "{0} (device {1})"
 msgstr ""
 
 #. why the device cannot be used; {0} is what is wrong with a report, {1} the firmware version
@@ -19430,6 +19776,12 @@ msgstr ""
 msgid "{0} of 100 W"
 msgstr ""
 
+#: collect_devices/source/ask.rs
+msgid "{0} of {n} turning fan has the speed of an aquaero output from {1} to {2}."
+msgid_plural "{0} of {n} turning fans have the speed of an aquaero output from {1} to {2}."
+msgstr[0] ""
+msgstr[1] ""
+
 #. {0} is the name of a fan; together they name one of its values
 #: crates/coldplate-ipc/src/values.rs
 msgid "{0} output"
@@ -19448,6 +19800,11 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
 msgid "{0} rpm"
+msgstr ""
+
+#. {0} is a fan speed in revolutions per minute
+#: collect_devices/source/ask.rs
+msgid "{0} rpm now"
 msgstr ""
 
 #. how long the statistics look back; s is short for seconds
@@ -19651,6 +20008,11 @@ msgstr ""
 msgid "{0}: LEDs {1} to {2}"
 msgstr ""
 
+#. {0} is the name of a folder
+#: collect_devices/source/folder.rs
+msgid "{0}: a made-up number stands in for the serial number."
+msgstr ""
+
 #. a line of coldplatectl pump-mark; {0} is a fan such as fan7 ("Pump")
 #: crates/coldplatectl/src/pump_marks.rs
 msgid "{0}: a pump by its name, without a mark."
@@ -19669,6 +20031,10 @@ msgstr ""
 msgid "{0}: below {1}, last reading {2}"
 msgstr ""
 
+#: collect_devices/source/folder.rs
+msgid "{0}: bytes nobody can explain yet are included as read."
+msgstr ""
+
 #. {0} is the name of a fan or the pump; {1} and {2} are powers in percent: the least the backup lets it get, and the least it gets now
 #: crates/coldplate-engine/src/guard.rs
 msgid "{0}: can go down to {1} (now at least {2})"
@@ -19677,6 +20043,11 @@ msgstr ""
 #. a warning on standard error; {0} is a device file such as /dev/hidraw3, {1} the reason
 #: crates/coldplate-device/src/hidraw/clock.rs
 msgid "{0}: cannot keep 200 ms between Coldplate programs, so this program keeps its own 200 ms only: {1}"
+msgstr ""
+
+#. {0} is the name of a folder, {1} a report such as "feature 0x05", {2} the reason
+#: collect_devices/source/folder.rs
+msgid "{0}: left out {1}, {2}."
 msgstr ""
 
 #. a line of coldplatectl pump-mark; {0} is a fan such as fan7 ("Pump")
@@ -19699,9 +20070,22 @@ msgstr ""
 msgid "{0}: power"
 msgstr ""
 
+#: collect_devices/source/folder.rs
+msgid "{0}: small pictures behind the names are zero."
+msgstr ""
+
 #. a data source of an LED controller: {0} is the name of a fan
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "{0}: speed"
+msgstr ""
+
+#. {0} is a device, {1} a file or report
+#: collect_devices/source/folder/check.rs
+msgid "{0}: the copy of {1} differs from what was read. Nothing was saved."
+msgstr ""
+
+#: collect_devices/source/folder.rs
+msgid "{0}: the device key is zero."
 msgstr ""
 
 #. coldplatectl get (OCTO) and coldplatectl quadro get, after an output's start-boost line; {0} is an output such as fan3, {1} bits in hex such as 0x04
@@ -19755,10 +20139,28 @@ msgstr ""
 msgid "{0}: {1} on the meter, {2} in the backup"
 msgstr ""
 
+#. {0} is a device, {1} a file, {2} a private word such as the person's user name
+#: collect_devices/source/folder/check.rs
+msgid "{0}: {1} still holds “{2}”. Nothing was saved. Leave out this device or the bytes nobody can explain."
+msgstr ""
+
 #. what a screen reader says for a fan's tile: {0} is the fan's name, {1} its speed, {2} the power it is given
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "{0}: {1}, output {2}"
 msgstr ""
+
+#: collect_devices/source/folder.rs
+msgid "{0}: {n} byte nobody can explain yet is zero."
+msgid_plural "{0}: {n} bytes nobody can explain yet are zero."
+msgstr[0] ""
+msgstr[1] ""
+
+#. {0} is the name of a folder, {n} how many names there were; keep Name1
+#: collect_devices/source/folder.rs
+msgid "{0}: {n} name is replaced by a neutral one such as Name1."
+msgid_plural "{0}: {n} names are replaced by neutral ones such as Name1."
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-ui/src/pages/sensor_import.rs
 msgid "{n} block is of a kind or setting Coldplate does not have and was left out; inputs wired to it get no value"
@@ -19829,6 +20231,12 @@ msgid_plural "{n} elements use effects that Coldplate leaves out"
 msgstr[0] ""
 msgstr[1] ""
 
+#: collect_devices/source/folder.rs
+msgid "{n} other report"
+msgid_plural "{n} other reports"
+msgstr[0] ""
+msgstr[1] ""
+
 #. coldplatectl record --changes without a file, at the end; {n} is a count of reports
 #: crates/coldplatectl/src/record.rs
 msgid "{n} report read."
@@ -19852,6 +20260,12 @@ msgstr[1] ""
 #: crates/coldplate-ui/src/pages/sensor_import.rs
 msgid "{n} setting cannot be read and takes its preset"
 msgid_plural "{n} settings cannot be read and take their presets"
+msgstr[0] ""
+msgstr[1] ""
+
+#: collect_devices/source/folder.rs
+msgid "{n} status report"
+msgid_plural "{n} status reports"
 msgstr[0] ""
 msgstr[1] ""
 

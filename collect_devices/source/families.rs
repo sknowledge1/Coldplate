@@ -51,10 +51,30 @@ pub(crate) struct Layout {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Names {
     pub report: u8,
-    pub first: usize,
-    pub size: usize,
-    pub count: usize,
     pub outputs: Option<usize>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Slots {
+    pub first: usize,
+    pub count: usize,
+    pub picture: Option<(usize, usize)>,
+}
+
+pub(crate) const NAME: usize = 24;
+
+pub(crate) fn name_slots(len: usize) -> Option<Slots> {
+    let (first, count, picture) = match len {
+        1013 => (3, 42, None),
+        773 => (3, 32, None),
+        3091 => (1, 40, Some((961, 2128))),
+        _ => return None,
+    };
+    Some(Slots {
+        first,
+        count,
+        picture,
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,8 +95,6 @@ pub(crate) struct Packet {
 pub(crate) struct Withheld {
     pub kind: Kind,
     pub id: u8,
-    pub at: usize,
-    pub len: Option<usize>,
     pub why: &'static str,
 }
 
@@ -110,6 +128,15 @@ const UPTIME: Counter = Counter {
 };
 const STRUCTURE: Field = field(1, 2);
 
+const NAMES: Names = Names {
+    report: 8,
+    outputs: None,
+};
+const OUTPUT_NAMES: Names = Names {
+    outputs: Some(0),
+    ..NAMES
+};
+
 const BASE: Family = Family {
     key: "",
     product: 0,
@@ -120,7 +147,7 @@ const BASE: Family = Family {
     serial_size: 4,
     key_place: None,
     settings: None,
-    names: None,
+    names: Some(NAMES),
     save: None,
     commands: &[2],
     counters: &[UPTIME],
@@ -161,19 +188,7 @@ const fn picture(id: u8) -> Withheld {
     Withheld {
         kind: Kind::Feature,
         id,
-        at: 0,
-        len: None,
         why: "picture",
-    }
-}
-
-const fn names(count: usize, outputs: Option<usize>) -> Names {
-    Names {
-        report: 8,
-        first: 3,
-        size: 24,
-        count,
-        outputs,
     }
 }
 
@@ -183,6 +198,7 @@ const AQUAERO: Family = Family {
     firmware: Some(0x0B),
     serial: Some(7),
     settings: Some(0x0B),
+    names: None,
     commands: &[],
     counters: &[
         Counter {
@@ -209,8 +225,6 @@ const AQUAERO: Family = Family {
     withheld: &[Withheld {
         kind: Kind::Input,
         id: 0x0C,
-        at: 0,
-        len: None,
         why: "name",
     }],
     outputs: 4,
@@ -266,6 +280,8 @@ const FLOW_USB: Family = Family {
     firmware: Some(3),
     serial: Some(9),
     serial_size: 2,
+    key_place: Some((2, 0x0B, 6)),
+    names: None,
     commands: &[],
     counters: &[],
     explained: &[feature(
@@ -299,7 +315,7 @@ pub(crate) static FAMILIES: &[Family] = &[
         key: "octo",
         product: 0xf011,
         settings: Some(3),
-        names: Some(names(42, Some(0))),
+        names: Some(OUTPUT_NAMES),
         save: Some((Kind::Output, SAVE)),
         packets: &[bulk(4, 51), bulk(0x0A, 51), bulk(0x0B, 364), bulk(0x0C, 63)],
         outputs: 8,
@@ -350,7 +366,7 @@ pub(crate) static FAMILIES: &[Family] = &[
                     field(0x65C, 1),
                 ],
             ),
-            feature(8, &[STRUCTURE, each(3, 24, 24, 42)]),
+            feature(8, &[STRUCTURE]),
         ],
         ..BASE
     },
@@ -358,7 +374,7 @@ pub(crate) static FAMILIES: &[Family] = &[
         key: "quadro",
         product: 0xf00d,
         settings: Some(3),
-        names: Some(names(42, Some(0))),
+        names: Some(OUTPUT_NAMES),
         save: Some((Kind::Feature, SAVE)),
         packets: &[bulk(4, 67)],
         outputs: 4,
@@ -399,7 +415,7 @@ pub(crate) static FAMILIES: &[Family] = &[
                     field(0x3BD, 1),
                 ],
             ),
-            feature(8, &[STRUCTURE, each(3, 24, 24, 42)]),
+            feature(8, &[STRUCTURE]),
         ],
         ..BASE
     },
@@ -407,7 +423,6 @@ pub(crate) static FAMILIES: &[Family] = &[
         key: "d5next",
         product: 0xf00e,
         settings: Some(3),
-        names: Some(names(32, None)),
         save: Some((Kind::Feature, SAVE)),
         withheld: &[picture(0x0C)],
         outputs: 1,
@@ -447,7 +462,6 @@ pub(crate) static FAMILIES: &[Family] = &[
         key: "highflow",
         product: 0xf012,
         settings: Some(3),
-        names: Some(names(32, None)),
         save: Some((Kind::Output, SAVE)),
         counters: &[
             UPTIME,
@@ -468,7 +482,6 @@ pub(crate) static FAMILIES: &[Family] = &[
                     only(0x0B, &[0, 100]),
                     field(0x0D, 2),
                     field(0x14, 4),
-                    field(0x18, 4),
                     only(0x2F, &[0x7f, 0xff]),
                     only(0x31, &[0x7f, 0xff]),
                     only(0x33, &[0x7f, 0xff]),
@@ -512,7 +525,7 @@ pub(crate) static FAMILIES: &[Family] = &[
                     only(0x2A7, &[1]),
                 ],
             ),
-            feature(8, &[STRUCTURE, each(3, 24, 24, 32)]),
+            feature(8, &[STRUCTURE]),
         ],
         ..BASE
     },
@@ -547,23 +560,7 @@ pub(crate) static FAMILIES: &[Family] = &[
     Family {
         key: "vision",
         product: 0xf00c,
-        names: Some(Names {
-            report: 8,
-            first: 1,
-            size: 24,
-            count: 40,
-            outputs: None,
-        }),
-        withheld: &[
-            picture(5),
-            Withheld {
-                kind: Kind::Feature,
-                id: 8,
-                at: 961,
-                len: Some(2128),
-                why: "picture",
-            },
-        ],
+        withheld: &[picture(5)],
         explained: &[status(
             &[],
             &[STRUCTURE, field(3, 4), field(13, 2), each(0x35, 4, 10, 20)],
@@ -651,6 +648,7 @@ pub(crate) static FAMILIES: &[Family] = &[
         serial: Some(0x3A),
         serial_size: 2,
         key_place: Some((4, 0x3C, 6)),
+        names: None,
         settings: Some(6),
         save: Some((Kind::Feature, &[2, 5, 0, 0])),
         counters: &[],
@@ -690,6 +688,7 @@ pub(crate) static FAMILIES: &[Family] = &[
         serial: Some(0x27),
         serial_size: 2,
         key_place: Some((3, 0x29, 6)),
+        names: None,
         settings: Some(4),
         commands: &[1],
         counters: &[],

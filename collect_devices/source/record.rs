@@ -8,6 +8,16 @@ pub(crate) enum Kind {
     Feature = 3,
 }
 
+impl Kind {
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::Input => "input",
+            Self::Output => "output",
+            Self::Feature => "feature",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Missing {
     pub what: String,

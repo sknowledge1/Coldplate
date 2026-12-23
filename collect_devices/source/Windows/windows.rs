@@ -6,7 +6,10 @@ use hidapi::{HidApi, HidDevice};
 use crate::{
     Device, Interface,
     collect::{Reader, Target},
+    record::Fault,
 };
+
+pub(super) const COPIES: bool = false;
 
 pub(super) fn discover() -> Vec<Target> {
     let Ok(api) = HidApi::new() else {
@@ -59,6 +62,7 @@ pub(super) fn discover() -> Vec<Target> {
         .into_values()
         .map(|(device, reader)| Target {
             device,
+            copy: None,
             open: Box::new(move || {
                 reader
                     .map(|r| Box::new(r) as Box<dyn Reader>)
@@ -87,12 +91,15 @@ impl Reader for Windows {
         }
         Ok((size > 0).then_some(data))
     }
-    fn feature(&self, id: u8, len: usize) -> Result<Vec<u8>, ()> {
+    fn feature(&self, id: u8, len: usize) -> Result<Vec<u8>, Fault> {
         let mut data = vec![0u8; len];
         data[0] = id;
-        let size = self.hid.get_feature_report(&mut data).map_err(|_| ())?;
+        let size = self
+            .hid
+            .get_feature_report(&mut data)
+            .map_err(|error| Fault::Other(error.to_string()))?;
         if size > len {
-            return Err(());
+            return Err(Fault::Other("the answer is too long".into()));
         }
         data.truncate(size);
         Ok(data)

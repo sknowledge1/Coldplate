@@ -6,28 +6,67 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 
-use crate::{Device, Interface, Sample, layout, platform};
+use crate::copy::{self, Source, Tap};
+use crate::record::{Fault, Recording};
+use crate::{Device, Interface, Sample, demo, layout, platform};
 
 pub(super) trait Reader: Send {
     fn input(&mut self) -> Result<Option<Vec<u8>>, ()>;
-    fn feature(&self, id: u8, len: usize) -> Result<Vec<u8>, ()>;
+    fn feature(&self, id: u8, len: usize) -> Result<Vec<u8>, Fault>;
     fn kernel(&self) -> BTreeMap<String, i32> {
         BTreeMap::new()
+    }
+}
+
+impl Reader for Box<dyn Reader> {
+    fn input(&mut self) -> Result<Option<Vec<u8>>, ()> {
+        (**self).input()
+    }
+
+    fn feature(&self, id: u8, len: usize) -> Result<Vec<u8>, Fault> {
+        (**self).feature(id, len)
+    }
+
+    fn kernel(&self) -> BTreeMap<String, i32> {
+        (**self).kernel()
     }
 }
 
 pub(super) struct Target {
     pub device: Device,
     pub open: Box<dyn FnOnce() -> Result<Box<dyn Reader>, &'static str> + Send>,
+    pub copy: Option<Box<dyn FnOnce() -> Source + Send>>,
+}
+
+#[derive(Clone, Default)]
+pub(super) struct Plan {
+    pub demo: bool,
+    pub seconds: u64,
+    pub copy: bool,
+    pub retry: Option<(String, u8)>,
+}
+
+enum Update {
+    Found(usize),
+    Device(usize, Device),
+    Seen(usize, Recording),
+    Done(usize, Device, Option<Box<Recording>>),
 }
 
 pub(super) struct Run {
     start: Instant,
-    seconds: u64,
+    plan: Plan,
     stop: Arc<AtomicBool>,
-    updates: mpsc::Receiver<(usize, Device)>,
+    updates: mpsc::Receiver<Update>,
+    found: Option<usize>,
     devices: BTreeMap<usize, Device>,
-    demo: bool,
+    seen: BTreeMap<usize, Recording>,
+    copies: BTreeMap<usize, Recording>,
+}
+
+pub(super) struct Finished {
+    pub devices: Vec<Device>,
+    pub copies: Vec<Recording>,
 }
 
 impl Drop for Run {
@@ -37,60 +76,101 @@ impl Drop for Run {
 }
 
 impl Run {
-    pub fn start(demo: bool, seconds: u64, retry: Option<String>) -> Self {
+    pub fn start(plan: Plan) -> Self {
+        let plan = Plan {
+            seconds: if plan.copy {
+                plan.seconds.max(copy::SECONDS)
+            } else {
+                plan.seconds
+            },
+            ..plan
+        };
         let start = Instant::now();
         let (sender, updates) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
         let cancelled = stop.clone();
+        let wanted = plan.clone();
         std::thread::spawn(move || {
-            let targets = if demo {
+            let targets = if wanted.demo {
                 examples()
             } else {
                 platform::discover()
             };
-            for (index, target) in targets
+            let targets: Vec<_> = targets
                 .into_iter()
-                .filter(|t| retry.as_ref().is_none_or(|k| *k == t.device.key))
+                .filter(|t| {
+                    wanted
+                        .retry
+                        .as_ref()
+                        .is_none_or(|(key, _)| *key == t.device.key)
+                })
                 .take(26)
-                .enumerate()
-            {
+                .collect();
+            let _ = sender.send(Update::Found(targets.len()));
+            for (index, target) in targets.into_iter().enumerate() {
                 if cancelled.load(Ordering::Relaxed) {
                     break;
                 }
                 let mut device = target.device;
                 device.identify(index);
                 device.result = "timeout";
-                let _ = sender.send((index, device.clone()));
+                let _ = sender.send(Update::Device(index, device.clone()));
                 let tx = sender.clone();
                 let stop = cancelled.clone();
+                let plan = wanted.clone();
+                let place = plan
+                    .retry
+                    .as_ref()
+                    .map_or(index as u8 + 1, |(_, place)| *place);
+                let source = target.copy.filter(|_| plan.copy);
                 std::thread::spawn(move || {
-                    let result = sample(&mut device, target.open, start, seconds, demo, &stop);
-                    device.result = result;
-                    let _ = tx.send((index, device));
+                    let seen = |recording: &Recording| {
+                        let _ = tx.send(Update::Seen(index, recording.clone()));
+                    };
+                    let copied = read(
+                        &mut device,
+                        target.open,
+                        source,
+                        place,
+                        start,
+                        &plan,
+                        &stop,
+                        seen,
+                    );
+                    let _ = tx.send(Update::Done(index, device, copied.map(Box::new)));
                 });
             }
         });
         Self {
             start,
-            seconds,
+            plan,
             stop,
             updates,
+            found: None,
             devices: BTreeMap::new(),
-            demo,
+            seen: BTreeMap::new(),
+            copies: BTreeMap::new(),
         }
     }
 
     pub fn elapsed(&self) -> u64 {
-        if self.demo {
-            return self.seconds * 1000;
+        if self.plan.demo {
+            return self.plan.seconds * 1000;
         }
         self.start.elapsed().as_millis() as u64
     }
 
+    pub fn fraction(&self) -> f32 {
+        let seconds = if self.plan.demo {
+            0.75
+        } else {
+            self.plan.seconds as f32
+        };
+        (self.start.elapsed().as_secs_f32() / seconds).min(1.)
+    }
+
     #[cfg(feature = "desktop")]
     pub fn progress(&self) -> (f32, String) {
-        let fraction =
-            self.start.elapsed().as_secs_f32() / if self.demo { 0.75 } else { self.seconds as f32 };
         let names = self
             .devices
             .values()
@@ -104,29 +184,102 @@ impl Run {
             })
             .collect::<Vec<_>>()
             .join("     ");
-        (fraction.min(1.), names)
+        (self.fraction(), names)
     }
 
-    pub fn poll(&mut self) -> Option<Vec<Device>> {
-        let limit = Duration::from_secs(self.seconds.max(10) + 15);
+    pub fn found(&self) -> Option<usize> {
+        self.found
+    }
+
+    pub fn seen(&self) -> Option<Vec<Recording>> {
+        (self.found == Some(self.seen.len())).then(|| self.seen.values().cloned().collect())
+    }
+
+    pub fn poll(&mut self) -> Option<Finished> {
+        let slack = if self.plan.copy { 90 } else { 15 };
+        let limit = Duration::from_secs(self.plan.seconds.max(10) + slack);
         loop {
             match self.updates.try_recv() {
-                Ok((i, d)) => {
-                    self.devices.insert(i, d);
+                Ok(Update::Found(count)) => self.found = Some(count),
+                Ok(Update::Device(i, device)) => {
+                    self.devices.insert(i, device);
+                }
+                Ok(Update::Seen(i, recording)) => {
+                    self.seen.insert(i, recording);
+                }
+                Ok(Update::Done(i, device, copied)) => {
+                    self.devices.insert(i, device);
+                    if let Some(copied) = copied {
+                        self.seen.entry(i).or_insert_with(|| (*copied).clone());
+                        self.copies.insert(i, *copied);
+                    }
                 }
                 Err(mpsc::TryRecvError::Empty) if self.start.elapsed() < limit => return None,
                 Err(_) => {
                     self.stop.store(true, Ordering::Relaxed);
-                    return Some(std::mem::take(&mut self.devices).into_values().collect());
+                    return Some(Finished {
+                        devices: std::mem::take(&mut self.devices).into_values().collect(),
+                        copies: std::mem::take(&mut self.copies).into_values().collect(),
+                    });
                 }
             }
         }
     }
 }
 
-fn sample(
+type Open = Box<dyn FnOnce() -> Result<Box<dyn Reader>, &'static str> + Send>;
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one call, from the thread of a device"
+)]
+fn read(
     device: &mut Device,
-    open: Box<dyn FnOnce() -> Result<Box<dyn Reader>, &'static str> + Send>,
+    open: Open,
+    source: Option<Box<dyn FnOnce() -> Source + Send>>,
+    place: u8,
+    start: Instant,
+    plan: &Plan,
+    stop: &AtomicBool,
+    seen: impl Fn(&Recording) + Send,
+) -> Option<Recording> {
+    let source = source.map(|source| {
+        let mut source = source();
+        source.recording.key.clone_from(&device.key);
+        source.recording.place = place;
+        source
+    });
+    let Some(Source { recording, reader }) = source else {
+        device.result = sample(device, open, start, plan.seconds, plan.demo, stop);
+        return None;
+    };
+    let Some(reader) = reader else {
+        seen(&recording);
+        device.result = sample(device, open, start, plan.seconds, plan.demo, stop);
+        return Some(recording);
+    };
+    let mut tap = Tap::new(recording, reader, seen);
+    let length = Duration::from_secs(plan.seconds);
+    device.result = sample(
+        device,
+        || Ok(&mut tap),
+        start,
+        plan.seconds,
+        plan.demo,
+        stop,
+    );
+    while !stop.load(Ordering::Relaxed) && tap.elapsed() < length {
+        if (&mut tap).input().is_err() {
+            tap.lost();
+            break;
+        }
+    }
+    (!stop.load(Ordering::Relaxed)).then(|| tap.finish(length + Duration::from_secs(30)))
+}
+
+fn sample<R: Reader>(
+    device: &mut Device,
+    open: impl FnOnce() -> Result<R, &'static str>,
     start: Instant,
     seconds: u64,
     demo: bool,
@@ -252,7 +405,7 @@ impl Reader for Example {
         data[temp..temp + 2].copy_from_slice(&3125u16.to_be_bytes());
         Ok(Some(data))
     }
-    fn feature(&self, id: u8, len: usize) -> Result<Vec<u8>, ()> {
+    fn feature(&self, id: u8, len: usize) -> Result<Vec<u8>, Fault> {
         let mut data = vec![0; len];
         data[0] = id;
         data[2] = if self.product == 0xf00d { 3 } else { 2 };
@@ -266,7 +419,8 @@ impl Reader for Example {
 fn examples() -> Vec<Target> {
     [(0xf00d, 220, 961), (0xf011, 327, 1631)]
         .into_iter()
-        .map(|(product, status, settings)| {
+        .zip(demo::recordings())
+        .map(|((product, status, settings), recording)| {
             let mut device = Device::new(product);
             device.key = format!("demo-{product}");
             device.interfaces.push(Interface {
@@ -281,6 +435,10 @@ fn examples() -> Vec<Target> {
             Target {
                 device,
                 open: Box::new(move || Ok(Box::new(Example { product }))),
+                copy: Some(Box::new(move || Source {
+                    recording,
+                    reader: None,
+                })),
             }
         })
         .collect()
@@ -297,7 +455,7 @@ mod tests {
             Ok(Some(self.0.clone()))
         }
 
-        fn feature(&self, id: u8, len: usize) -> Result<Vec<u8>, ()> {
+        fn feature(&self, id: u8, len: usize) -> Result<Vec<u8>, Fault> {
             assert_eq!((id, Some(len)), (3, self.1));
             let mut data = vec![0; len];
             data[0] = id;
@@ -324,7 +482,7 @@ mod tests {
         status[13..15].copy_from_slice(&fw.to_be_bytes());
         device.result = sample(
             &mut device,
-            Box::new(move || Ok(Box::new(Reports(status, settings)))),
+            move || Ok(Reports(status, settings)),
             Instant::now(),
             10,
             true,

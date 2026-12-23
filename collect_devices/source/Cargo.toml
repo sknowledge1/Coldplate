@@ -51,6 +51,7 @@ webbrowser = { version = "1.2", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 coldplate-device = { path = "../../crates/coldplate-device" }
+coldplate-ipc = { path = "../../crates/coldplate-ipc" }
 
 [target.'cfg(windows)'.dependencies]
 hidapi = { version = "2.6.7", default-features = false, features = ["windows-native"] }
