@@ -621,7 +621,6 @@ struct Note {
     title: String,
     body: String,
     branch: String,
-    changes: Vec<String>,
     files: Vec<String>,
     sent: Option<String>,
     by_hand: Option<String>,
@@ -754,7 +753,6 @@ impl Saved {
             title: package.title.clone(),
             body: package.body.clone(),
             branch: package.branch.clone(),
-            changes: package.changes.clone(),
             files: package.files.iter().map(|(path, _)| path.clone()).collect(),
             sent: sent.clone(),
             by_hand,
@@ -781,7 +779,6 @@ impl Saved {
                 body: note.body,
                 branch: note.branch,
                 files,
-                changes: note.changes,
                 ..Package::default()
             },
             sent: note.sent,

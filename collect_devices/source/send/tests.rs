@@ -7,6 +7,8 @@ use serde_json::json;
 
 use super::github::SIGN_IN;
 use super::*;
+use crate::ask::Answers;
+use crate::folder::{Publish, public};
 use crate::record::{self, Recording, Step};
 use server::{BASE, DEVICE, FORK, Pretend, TOKEN, UP, stand_for_github, stand_in};
 
@@ -653,7 +655,6 @@ fn saved_packages_wait_until_they_are_sent() {
         .unwrap();
     assert_eq!(found.package.files, package().files);
     assert_eq!(found.package.title, package().title);
-    assert_eq!(found.package.changes, package().changes);
     let file = first
         .folder
         .join(UPLOAD)
@@ -670,6 +671,32 @@ fn saved_packages_wait_until_they_are_sent() {
     assert_eq!(again.sent, Some(address));
     let kept: String = fs::read_to_string(first.folder.join(NOTE)).unwrap();
     assert!(!kept.contains(TOKEN));
+    fs::remove_dir_all(packages).unwrap();
+}
+
+#[test]
+fn a_saved_package_holds_none_of_the_replaced_names() {
+    let copies = crate::demo::recordings();
+    let package = public(&copies, &Answers::default(), &Publish::today()).unwrap();
+    assert!(package.changes.concat().contains("Radiator left"));
+    let packages = folder("names");
+    let mut folders = vec![Saved::save(&packages, &package).unwrap().folder];
+    let mut files = 0;
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            files += 1;
+            let text = String::from_utf8_lossy(&fs::read(&path).unwrap()).into_owned();
+            for name in ["Radiator", "Front fan", "Top fan", "Rear fan"] {
+                assert!(!text.contains(name), "{} holds {name}", path.display());
+            }
+        }
+    }
+    assert_eq!(files, package.files.len() + 1);
     fs::remove_dir_all(packages).unwrap();
 }
 
