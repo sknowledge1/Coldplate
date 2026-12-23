@@ -18806,7 +18806,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
-msgid "expected an aquastream XT settings report of {0} or {1} bytes, found {2}. Coldplate shows only the lengths it knows."
+msgid "expected an aquastream XT settings report of {0}, {1} or {2} bytes, found {3}. Coldplate shows only the lengths it knows."
 msgstr ""
 
 #: crates/coldplate-proto/src/farbwerk_usb.rs

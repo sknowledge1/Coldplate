@@ -57,7 +57,7 @@ What came from these projects counts as untested in
 | [lnleakshield](https://github.com/looncraz/lnleakshield) | none given | LEAKSHIELD report length, raw pressures and correction, pressure and volume change |
 | [aquacomputer_leakshield-update](https://github.com/alexth4ef9/aquacomputer_leakshield-update) | MIT | LEAKSHIELD pump and flow sent every 10 s |
 | [visioncli](https://github.com/doctorbigtime/visioncli) | none given | VISION USB ID |
-| [openstreamcontrol](https://github.com/catpawsniffer/openstreamcontrol) | GPL-3.0 | aquastream XT settings report and pump limits |
+| [openstreamcontrol](https://github.com/catpawsniffer/openstreamcontrol) | GPL-3.0 | aquastream XT settings report, its 51-byte length and pump limits |
 | [open-aqua PR 28](https://github.com/lamba92/open-aqua/pull/28) | Apache-2.0 | aquaero preset and assignment writes seen on hardware |
 | [daisyloop](https://github.com/AAPPHH/daisyloop) | AGPL-3.0 | D5 NEXT target places confirmed by writes |
 | [FanControl.AquacomputerDevices issue 9](https://github.com/medevil84/FanControl.AquacomputerDevices/issues/9) | LGPL-2.1, facts only | An owner's recording of poweradjust 3 output writes |
