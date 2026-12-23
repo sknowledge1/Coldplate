@@ -28,7 +28,7 @@ fn apply(
 }
 
 fn differences(channel: Channel, before: &Settings, after: &Settings) -> Vec<D5FanChange> {
-    FanField::all()
+    FanField::all(channel)
         .filter(|f| f.get_on(channel, before) != f.get_on(channel, after))
         .map(|key| {
             let label = match key {
@@ -38,6 +38,7 @@ fn differences(channel: Channel, before: &Settings, after: &Settings) -> Vec<D5F
                 FanField::Maximum => tr("Maximum power"),
                 FanField::Fallback => tr("Fallback power"),
                 FanField::Target => tr("Target temperature"),
+                FanField::Flow => tr("Target flow"),
                 FanField::Startup => tr("Startup temperature"),
                 FanField::Temperature(p) => trf("Point {0} temperature", &[&p.number()]),
                 FanField::Output(p) => trf("Point {0} power", &[&p.number()]),
@@ -46,6 +47,7 @@ fn differences(channel: Channel, before: &Settings, after: &Settings) -> Vec<D5F
                 label: label.into(),
                 mode: key == FanField::Mode,
                 temperature: key.temperature(),
+                flow: key == FanField::Flow,
                 before: key.get_on(channel, before),
                 after: key.get_on(channel, after),
             }
@@ -97,7 +99,7 @@ impl Controller {
             }
             let (points, startup) = curve::made(from, to, low, high, shape)?;
             let mut after = draft.clone();
-            for field in FanField::all() {
+            for field in FanField::all(channel) {
                 let value = match field {
                     FanField::Temperature(p) => points[p.number() - 1].0,
                     FanField::Output(p) => points[p.number() - 1].1,

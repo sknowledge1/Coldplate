@@ -23,8 +23,9 @@ export component AlarmRow inherits Rectangle {
     in property <string> second-value;
     in property <int> state;
     in property <bool> forgettable;
+    in property <length> content-height: 25px;
     callback forget();
-    height: 62px;
+    height: root.content-height + 37px;
     border-radius: 3px;
     border-width: 1px;
     border-color: Theme.frame;
@@ -85,7 +86,7 @@ export component AlarmRow inherits Rectangle {
     HorizontalLayout {
         x: 10px;
         y: 31px;
-        height: 25px;
+        height: root.content-height;
         width: parent.width - 20px;
         alignment: start;
         spacing: 20px;

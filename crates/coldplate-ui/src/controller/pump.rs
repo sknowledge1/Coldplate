@@ -261,6 +261,7 @@ impl Controller {
         let alarms = data.raw("alarms").map(|word| word as u32);
         let inputs = Inputs {
             coolant: data.raw("coolant").is_some(),
+            flow: data.raw("flow").is_some(),
             software: std::array::from_fn(|i| data.raw(&format!("soft{}", i + 1)).is_some()),
         };
         let [pump_source, fan_source] = self.d5_source_notes(serial, inputs);
@@ -280,6 +281,9 @@ impl Controller {
             firmware: data.value("firmware"),
             starts: data.value("starts"),
             alarm_read: alarms.is_some(),
+            flow_alarm: alarms.is_some_and(|word| word & 0x100 != 0),
+            coolant_alarm: alarms.is_some_and(|word| word & 0x200 != 0),
+            fan_alarm: alarms.is_some_and(|word| word & 0x400 != 0),
             possible: alarms
                 .filter(|&word| word != 0)
                 .map(alarm_flags)
