@@ -4,7 +4,8 @@ use coldplate_ipc::{AccountKind, MailAccount, MqttAccount, Request, Security};
 
 use super::super::play::Tested;
 use super::super::props::{
-    button_row, heading_row, note_row, number_row, picker_row, refusing, switch_row, text_row,
+    button_row, buttons_row, heading_row, note_row, number_row, picker_row, refusing, switch_row,
+    text_row, with_help,
 };
 use super::super::{Awaiting, Controller, sync_props};
 use crate::PropRow;
@@ -19,14 +20,23 @@ impl Controller {
             }
         };
         let port_row = |key: &str, port: u16| {
-            refusing(number_row(
-                key,
-                &tr("Port (0: the usual one)"),
-                f64::from(port),
-                1,
-                0,
-                (0.0, 65_535.0),
-            ))
+            with_help(
+                refusing(number_row(
+                    key,
+                    &tr("Port"),
+                    f64::from(port),
+                    1,
+                    0,
+                    (0.0, 65_535.0),
+                )),
+                &tr("0 uses the usual port."),
+            )
+        };
+        let password_row = |key: &str| {
+            with_help(
+                text_row(key, &tr("New password"), ""),
+                &tr("Leave empty to keep the saved password."),
+            )
         };
         for (index, account) in accounts.mail.iter().enumerate() {
             let key = |what: &str| format!("mail{index}-{what}");
@@ -53,13 +63,12 @@ impl Controller {
             ));
             if account.security == Security::Automatic {
                 rows.push(note_row(&tr(
-                    "Automatic: on port 465 the connection is protected from the start; on any other port it \
-                     is protected once the server agrees, and stays unprotected where the server offers no \
-                     protection. The password is then sent only to a server on this computer.",
+                    "Uses TLS when the server offers it. Without TLS, the password is sent only to a server \
+                     on this computer.",
                 )));
             }
             rows.push(text_row(&key("user"), &tr("User name"), &account.user));
-            rows.push(text_row(&key("password"), &tr("New password"), ""));
+            rows.push(password_row(&key("password")));
             rows.push(text_row(
                 &key("sender-name"),
                 // i18n: the name e-mails are sent under, beside the sender address
@@ -71,11 +80,14 @@ impl Controller {
                 &tr("Sender address"),
                 account.address(),
             ));
-            // i18n: a button; the e-mail goes to the account's own sender address
-            rows.push(button_row(&key("test"), &tr("Send a Test E-Mail")));
+            rows.push(buttons_row(
+                &key("act"),
+                // i18n: a button; the e-mail goes to the account's own sender address
+                &[&tr("Send a Test E-Mail"), &tr("Remove This Account")],
+            ));
             tested(&mut rows, AccountKind::Mail, &account.name);
-            rows.push(button_row(&key("remove"), &tr("Remove This Account")));
         }
+        rows.push(heading_row(""));
         rows.push(button_row("mail-add", &tr("Add an E-Mail Account")));
         for (index, account) in accounts.mqtt.iter().enumerate() {
             let key = |what: &str| format!("mqtt{index}-{what}");
@@ -90,22 +102,20 @@ impl Controller {
                 account.tls,
             ));
             rows.push(text_row(&key("user"), &tr("User name"), &account.user));
-            rows.push(text_row(&key("password"), &tr("New password"), ""));
-            rows.push(button_row(
-                &key("test"),
-                // i18n: a button; {0} is the topic the test message is published under
-                &trf(
-                    "Send a Test Message, Topic \u{201c}{0}\u{201d}",
-                    &[&MQTT_TEST_TOPIC],
-                ),
+            rows.push(password_row(&key("password")));
+            // i18n: a button; {0} is the topic the test message is published under
+            let test = trf(
+                "Send a Test Message to \u{201c}{0}\u{201d}",
+                &[&MQTT_TEST_TOPIC],
+            );
+            rows.push(buttons_row(
+                &key("act"),
+                &[&test, &tr("Remove This Account")],
             ));
             tested(&mut rows, AccountKind::Mqtt, &account.name);
-            rows.push(button_row(&key("remove"), &tr("Remove This Account")));
         }
+        rows.push(heading_row(""));
         rows.push(button_row("mqtt-add", &tr("Add an MQTT Account")));
-        rows.push(note_row(&tr(
-            "A password is sent to the service once and not shown again; leave the field empty to keep the one it has.",
-        )));
         sync_props(&self.play.account_settings, rows);
     }
 
@@ -154,7 +164,8 @@ impl Controller {
         let test = |prefix: &str, names: Vec<&String>| {
             let index: usize = key
                 .strip_prefix(prefix)?
-                .strip_suffix("-test")?
+                .strip_suffix("-act")
+                .filter(|_| text == "0")?
                 .parse()
                 .ok()?;
             names.get(index).map(|name| (*name).clone())
@@ -207,7 +218,7 @@ impl Controller {
             if index >= accounts.mail.len() {
                 return;
             }
-            if what == "remove" {
+            if what == "act" {
                 accounts.mail.remove(index);
             } else {
                 let taken: Vec<&str> = accounts
@@ -268,7 +279,7 @@ impl Controller {
             if index >= accounts.mqtt.len() {
                 return;
             }
-            if what == "remove" {
+            if what == "act" {
                 accounts.mqtt.remove(index);
             } else {
                 let taken: Vec<&str> = accounts

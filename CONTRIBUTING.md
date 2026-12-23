@@ -118,7 +118,11 @@ fuzz budgets, demo snapshots and paired simulations.
 Integrate base changes before final checks. For packages, releases or
 uncertain coverage, run `tools/check-changed.py --full`.
 Use `--list` to preview the selection. `tools/dev --help` explains shared
-build slots and saved dependencies. Use no lock of your own around them.
+build slots and saved dependencies. Waiting builds start in order of
+arrival. One passes another if that delays nobody. It may also pass if no
+build runs and the other lacks memory, or while the other has reached its
+own limit of builds. A `cargo build`, `check` or `clippy` with nothing to
+compile needs no slot. Use no lock of your own around them.
 
 While working on the window, `COLDPLATE_CARGO_LIVE=1 tools/dev cargo …`
 checks, lints or runs it in seconds with little RAM. It shows saved
@@ -193,19 +197,23 @@ publisher sends the **Check** result to GitHub for that revision.
 A missing result holds the merge. Review and verification cover the same
 revision. A change to the base or head requires a fresh comparison.
 
-One exception saves a round when two changes are ready together. Change B
-may be verified and reviewed on top of a reviewed change A before A
-merges. B keeps both results if:
+One exception saves rounds when several changes are ready together. A
+change may be verified and reviewed on top of the one ahead of it before
+that one merges. Up to three such changes can follow one that was verified
+normally. Each keeps both results if:
 
-- They merge without a conflict, A's squash is all that reached `main`,
-  and the real merge has the same files and diff.
+- It merges without a conflict, and the real merge has the same files and
+  diff as the tested one.
+- Only the squashes of the changes ahead reached `main`, each exactly as
+  reviewed.
 - The checking tools, build environment, tested binaries, title and
   description are unchanged.
 - The evidence is less than 24 hours old.
-- A leaves `Cargo.lock`, `rust-toolchain.toml`, `tools/dev`, `.cargo/`
-  and the AppImage container file alone.
+- The changes ahead that merged since then leave `Cargo.lock`,
+  `rust-toolchain.toml`, `tools/dev`, `.cargo/` and the AppImage container
+  file alone.
 
-Otherwise verify and review B again.
+Otherwise verify and review it again.
 
 Rust changes also need a workspace build with the minimum version in
 `Cargo.toml` and the dependency policy check. Test the bench commands
@@ -237,7 +245,8 @@ Differ from the Windows software only to protect a pump or an alarm, to
 work on Linux or to add what it lacks. Some features are
 [left out on purpose](#before-you-open-a-pull-request).
 [Compare each page](docs/interface-review.md) and name every difference
-in the pull request.
+in the pull request. The [design rules](docs/interface-design.md) cover
+texts and whatever the Windows software and KDE leave open.
 
 | Topic | Rule |
 |---|---|

@@ -3,6 +3,7 @@ mod aquaero;
 mod aquastream_xt;
 mod audio;
 mod backup;
+mod channel_history;
 mod d5next;
 mod data;
 mod design;
@@ -44,8 +45,8 @@ use coldplate_ipc::{
 };
 use coldplate_proto::octo::{
     Coolant, CurvePoint, Effect, Fan, FanMode, FanStatus, FlowSensorChoice, FlowSensorType,
-    LedController, LedRecord, MAX_NAME_LEN, NameError, NameSlot, Names, Setting, Settings,
-    SoftwareSensor, Status, TemperatureSensor,
+    LedController, MAX_NAME_LEN, NameError, NameSlot, Names, Setting, Settings, SoftwareSensor,
+    Status, TemperatureSensor,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -137,10 +138,10 @@ struct Models {
     curve_powers: Rc<VecModel<i32>>,
     sources: Rc<VecModel<SourceChoice>>,
     sensors: Rc<VecModel<SensorInfo>>,
-    host: Rc<VecModel<HostSensor>>,
     host_offered: Rc<VecModel<HostSensor>>,
     other_readings: Rc<VecModel<crate::DeviceReading>>,
     other_fans: Rc<VecModel<crate::FanReadings>>,
+    quadro_sources: Rc<VecModel<SourceChoice>>,
     aquaero_aux: Rc<VecModel<crate::DeviceReading>>,
     profiles: Rc<VecModel<ProfileInfo>>,
     alarm_states: Rc<VecModel<i32>>,
@@ -239,6 +240,7 @@ pub struct Controller {
     zoom_once: Option<u32>,
     overrides: Vec<FanOverride>,
     confirmed_overrides: Vec<FanOverride>,
+    trim: f64,
     linking_override: bool,
     override_links: [bool; 3],
     override_pick: Option<usize>,
@@ -251,6 +253,7 @@ pub struct Controller {
     restart_note: Option<RestartNote>,
     leak: Option<leakshield::Draft>,
     quadro: quadro::Read,
+    channel_plot: (f32, f32),
     aquaero: aquaero::State,
     d5: d5next::State,
     xt: aquastream_xt::State,
@@ -322,10 +325,10 @@ impl Controller {
             curve_powers: Rc::default(),
             sources: Rc::default(),
             sensors: Rc::default(),
-            host: Rc::default(),
             host_offered: Rc::default(),
             other_readings: Rc::default(),
             other_fans: Rc::default(),
+            quadro_sources: Rc::default(),
             aquaero_aux: Rc::default(),
             profiles: Rc::default(),
             alarm_states: Rc::default(),
@@ -341,7 +344,6 @@ impl Controller {
         octo.set_curve_powers(ModelRc::from(models.curve_powers.clone()));
         octo.set_sources(ModelRc::from(models.sources.clone()));
         octo.set_sensors(ModelRc::from(models.sensors.clone()));
-        octo.set_host_sensors(ModelRc::from(models.host.clone()));
         octo.set_host_sources(ModelRc::from(models.host_offered.clone()));
         window
             .global::<App>()
@@ -349,6 +351,12 @@ impl Controller {
         window
             .global::<App>()
             .set_other_fans(ModelRc::from(models.other_fans.clone()));
+        window
+            .global::<App>()
+            .set_quadro_sources(ModelRc::from(models.quadro_sources.clone()));
+        window
+            .global::<App>()
+            .set_channel_history_ticks(ModelRc::from(models.history_ticks.clone()));
         window
             .global::<App>()
             .set_aquaero_aux(ModelRc::from(models.aquaero_aux.clone()));
@@ -429,6 +437,7 @@ impl Controller {
             zoom_once: None,
             overrides: Vec::new(),
             confirmed_overrides: Vec::new(),
+            trim: 0.0,
             linking_override: false,
             override_links: [false, true, false],
             override_pick: None,
@@ -442,6 +451,7 @@ impl Controller {
             restart_note: None,
             leak: None,
             quadro: quadro::Read::default(),
+            channel_plot: (0.0, 0.0),
             aquaero: aquaero::State::default(),
             d5: d5next::State::default(),
             xt: aquastream_xt::State::default(),
@@ -476,7 +486,12 @@ impl Controller {
         octo.on_effect_preview(move |led, index| {
             let record = LedController::new(led as usize)
                 .and_then(|led| preview.upgrade()?.try_borrow().ok()?.rgbpx_record(led));
-            record.map_or_else(ModelRc::default, |record| effect_preview(index, &record))
+            record.zip(Effect::ALL.get(index as usize)).map_or_else(
+                ModelRc::default,
+                |(record, effect)| {
+                    ModelRc::new(VecModel::from(rgbpx::preview::colours(*effect, &record)))
+                },
+            )
         });
         let editor = Rc::downgrade(&controller);
         octo.on_led_name_error(move |led, name| {
@@ -814,6 +829,10 @@ impl Controller {
         connect!(c, app, on_edit_channel, |this, index, name| this
             .edit_channel(index, name));
         connect!(c, app, on_read_setup, |this| this.read_quadro());
+        connect!(c, app, on_channel_history_resized, |this, width, height| {
+            this.channel_plot = (width, height);
+            this.show_channel_history();
+        });
         connect!(c, app, on_read_aquaero, |this| this.read_aquaero());
         connect!(c, app, on_review_aquaero, |this, output| this
             .review_aquaero(output));
@@ -855,13 +874,17 @@ impl Controller {
         connect!(c, app, on_draft_d5, |this, value| this.draft_d5(value));
         connect!(c, app, on_review_d5, |this, review| this.review_d5(review));
         connect!(c, app, on_save_d5, |this| this.save_d5());
-        connect!(c, app, on_draft_d5_limit, |this, value| this
-            .draft_d5_limit(value));
-        connect!(c, app, on_recall_d5_limit, |this, original| this
-            .recall_d5_limit(original));
-        connect!(c, app, on_review_d5_limit, |this, review| this
-            .review_d5_limit(review));
-        connect!(c, app, on_save_d5_limit, |this| this.save_d5_limit());
+        connect!(c, app, on_edit_d5_page, |this, field, value| this
+            .edit_d5_page(&field, &value));
+        connect!(c, app, on_save_d5_page, |this| this.save_d5_control(None));
+        connect!(c, app, on_choose_d5_profile, |this, number| this
+            .choose_d5_profile(number));
+        connect!(c, app, on_switch_d5_profile, |this, pump, fan| this
+            .switch_d5_profile(pump, fan));
+        connect!(c, app, on_rename_d5_profile, |this, number, name| this
+            .keep_d5_profile(number, Some(name.into())));
+        connect!(c, app, on_store_d5_profile, |this, number| this
+            .keep_d5_profile(number, None));
         connect!(c, app, on_edit_d5_fan, |this, field, value| this
             .edit_d5_fan(&field, value));
         connect!(c, app, on_save_d5_fan, |this, confirmed| this
@@ -876,7 +899,6 @@ impl Controller {
         connect!(c, app, on_close_d5_backup, |this| this.close_d5_backup());
         connect!(c, app, on_preview_d5_page, |this, view| this
             .preview_d5_page(view));
-        connect!(c, app, on_close_d5, |this| this.close_d5());
         connect!(c, app, on_read_farbwerk, |this| this.read_farbwerk());
         connect!(c, app, on_edit_farbwerk, |this, key, value| this
             .edit_farbwerk(&key, &value));
@@ -946,8 +968,25 @@ impl Controller {
             |this, fan, from, to, low, high, shape| this
                 .make_quadro_curve(fan, from, to, low, high, shape)
         );
+        connect!(
+            c,
+            app,
+            on_make_d5_curve,
+            |this, pump, from, to, low, high, shape| this.make_d5_curve(
+                pump,
+                (from, to),
+                (low, high),
+                shape
+            )
+        );
         connect!(c, app, on_calibrate_setup, |this, input, value| this
             .calibrate_setup(input, value));
+        connect!(
+            c,
+            app,
+            on_set_setup_flow_sensor,
+            |this, sensor, coolant, fittings| this.set_setup_flow_sensor(sensor, coolant, fittings)
+        );
         connect!(c, app, on_edit_quadro_address, |this, address| this
             .edit_quadro_address(address));
         connect!(c, app, on_apply_quadro_address, |this, review| this
@@ -1197,7 +1236,9 @@ impl Controller {
             window.global::<App>().set_aquaero_followed("".into());
             window.global::<App>().set_can_read_d5(false);
             window.global::<App>().set_can_calibrate_d5(false);
+            window.global::<App>().set_can_edit_d5_pages(false);
             window.global::<App>().set_can_limit_d5(false);
+            window.global::<App>().set_can_keep_d5_profiles(false);
             window.global::<App>().set_can_edit_d5_fan(false);
             window.global::<App>().set_can_edit_d5_pump(false);
             window.global::<App>().set_can_light_d5(false);
@@ -1237,6 +1278,7 @@ impl Controller {
         self.octo_connection = None;
         self.got_device_event = false;
         self.confirmed_overrides.clear();
+        self.trim = 0.0;
         self.can_set_inputs = false;
         self.can_import = false;
         self.can_share_screen = false;
@@ -1368,6 +1410,12 @@ impl Controller {
                 }
                 self.refresh_octo_memory();
             }
+            Event::ReadAgain { serial } => {
+                self.d5_changed(&serial);
+                self.xt_changed(&serial);
+                self.aquaero_changed(&serial);
+                self.quadro_changed(&serial);
+            }
             Event::AquaeroSettings {
                 serial,
                 query,
@@ -1377,8 +1425,8 @@ impl Controller {
                 serial,
                 query,
                 result,
-                no_write,
-            } => self.d5_answer(&serial, query, result, no_write),
+                ..
+            } => self.d5_answer(&serial, query, result),
             Event::AquastreamXtSettings {
                 serial,
                 query,
@@ -1491,6 +1539,7 @@ impl Controller {
                     self.history.pop_front();
                 }
                 self.refresh_live();
+                self.follow_d5_coolant();
                 self.follow_event_log();
             }
             Event::Hello {
@@ -1571,6 +1620,12 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_calibrate_d5(protocol >= coldplate_ipc::D5_NEXT_CALIBRATION_SINCE);
+                    window
+                        .global::<App>()
+                        .set_can_edit_d5_pages(protocol >= coldplate_ipc::D5_NEXT_PAGES_SINCE);
+                    window.global::<App>().set_can_keep_d5_profiles(
+                        protocol >= coldplate_ipc::D5_NEXT_PROFILES_SINCE,
+                    );
                     window
                         .global::<App>()
                         .set_can_limit_d5(protocol >= coldplate_ipc::D5_NEXT_ALARM_LIMIT_SINCE);
@@ -1705,7 +1760,9 @@ impl Controller {
             Event::Rules { met } => self.rules_arrived(met),
             Event::ShowPage { page, desktop } => self.show_page_asked(&page, desktop),
             Event::Hotkeys { hotkeys, bound } => self.hotkeys_arrived(hotkeys, bound),
-            Event::Overrides { overrides } => self.overrides_arrived(overrides),
+            Event::Overrides {
+                overrides, trim, ..
+            } => self.overrides_arrived(overrides, trim),
             Event::Service {
                 settings,
                 shutdowns,
@@ -2007,7 +2064,7 @@ impl Controller {
             }
             Some(Awaiting::D5Settings(query)) => {
                 if let Some(message) = failure {
-                    self.d5_failure(query, message, true);
+                    self.d5_failure(query, message);
                 }
             }
             Some(Awaiting::XtSettings(query)) => {
@@ -2254,52 +2311,18 @@ impl Controller {
     fn set_flow_sensor(&mut self, sensor: i32, coolant: i32, fittings: i32) {
         let flow_before = (self.flow_small_fittings, self.flow_other);
         self.flow_small_fittings = fittings == 1;
-        let sensor = usize::try_from(sensor)
-            .ok()
-            .and_then(|index| FlowSensorType::ALL.get(index).copied());
-        let Some(sensor) = sensor else {
+        let Some(pulses) = flow_pulses(sensor, coolant, fittings) else {
             self.flow_other = true;
             self.refresh_static();
             return;
         };
         self.flow_other = false;
-        let coolant = usize::try_from(coolant)
-            .ok()
-            .and_then(|index| Coolant::ALL.get(index).copied())
-            .unwrap_or(Coolant::Water);
-        let choice = FlowSensorChoice {
-            sensor,
-            coolant,
-            small_fittings: self.flow_small_fittings,
-        };
         self.edit_settings(
-            &[(Setting::FlowPulsesPerLitre, i32::from(choice.pulses()))],
+            &[(Setting::FlowPulsesPerLitre, pulses)],
             Some(flow_before),
             None,
         );
         self.refresh_static();
-    }
-
-    fn flow_choice(&self, pulses: i32) -> (i32, i32, i32) {
-        let found = u16::try_from(pulses)
-            .ok()
-            .and_then(|pulses| FlowSensorChoice::from_pulses(pulses, self.flow_small_fittings))
-            .filter(|_| !self.flow_other);
-        let fittings = i32::from(self.flow_small_fittings);
-        match found {
-            Some(choice) => (
-                FlowSensorType::ALL
-                    .iter()
-                    .position(|sensor| *sensor == choice.sensor)
-                    .unwrap_or_default() as i32,
-                Coolant::ALL
-                    .iter()
-                    .position(|coolant| *coolant == choice.coolant)
-                    .unwrap_or_default() as i32,
-                i32::from(choice.small_fittings),
-            ),
-            None => (FlowSensorType::ALL.len() as i32, 1, fittings),
-        }
     }
 
     fn put_profile_back(&mut self) {
@@ -2711,23 +2734,16 @@ impl Controller {
             .collect();
 
         octo.set_flow_pulses(settings.get(Setting::FlowPulsesPerLitre));
-        let (flow_sensor, flow_coolant, flow_fittings) =
-            self.flow_choice(settings.get(Setting::FlowPulsesPerLitre));
-        octo.set_flow_sensor(flow_sensor);
-        octo.set_flow_coolant(flow_coolant);
-        octo.set_flow_fittings(flow_fittings);
-        octo.set_flow_minds_fittings(
-            usize::try_from(flow_sensor)
-                .ok()
-                .and_then(|index| FlowSensorType::ALL.get(index))
-                .is_some_and(|sensor| sensor.minds_fittings()),
+        let flow = flow_choice(
+            settings.get(Setting::FlowPulsesPerLitre),
+            self.flow_small_fittings,
+            self.flow_other,
         );
-        let flow_names: Vec<SharedString> = FlowSensorType::ALL
-            .iter()
-            .map(|sensor| SharedString::from(sensor.name()))
-            // i18n: the last choice of flow sensors: one whose pulses per litre are typed in
-            .chain([SharedString::from(trc("flow sensor", "Other"))])
-            .collect();
+        octo.set_flow_sensor(flow.sensor);
+        octo.set_flow_coolant(flow.coolant);
+        octo.set_flow_fittings(flow.fittings);
+        octo.set_flow_minds_fittings(flow.minds_fittings);
+        let flow_names = flow_sensor_names();
         if !octo
             .get_flow_sensor_names()
             .iter()
@@ -2848,10 +2864,11 @@ impl Controller {
 
         self.refresh_audio_levels();
         let host_values = self.history.back().map(|moment| moment.host.as_slice());
-        let host: Vec<HostSensor> = self
+        let offered: Vec<HostSensor> = self
             .host_sensors
             .iter()
             .enumerate()
+            .filter(|(_, sensor)| values::offered_to_software_sensors(sensor))
             .map(|(index, sensor)| {
                 let value = host_values.and_then(|values| values.get(index).copied().flatten());
                 let measured = !["virtual/", "input/", "state/"]
@@ -2875,13 +2892,6 @@ impl Controller {
                 }
             })
             .collect();
-        let offered: Vec<HostSensor> = host
-            .iter()
-            .zip(&self.host_sensors)
-            .filter(|(_, sensor)| values::offered_to_software_sensors(sensor))
-            .map(|(row, _)| row.clone())
-            .collect();
-        sync(&self.models.host, host);
         sync(&self.models.host_offered, offered);
 
         if let (Some(status), Some(settings)) = (self.latest(), &self.shown) {
@@ -3151,6 +3161,58 @@ impl Controller {
     }
 }
 
+struct FlowChoice {
+    sensor: i32,
+    coolant: i32,
+    fittings: i32,
+    minds_fittings: bool,
+}
+
+fn flow_sensor_names() -> Vec<SharedString> {
+    FlowSensorType::ALL
+        .iter()
+        .map(|sensor| SharedString::from(sensor.name()))
+        // i18n: the last choice of flow sensors: one whose pulses per litre are typed in
+        .chain([SharedString::from(trc("flow sensor", "Other"))])
+        .collect()
+}
+
+fn flow_choice(pulses: i32, small_fittings: bool, other: bool) -> FlowChoice {
+    let found = u16::try_from(pulses)
+        .ok()
+        .and_then(|pulses| FlowSensorChoice::from_pulses(pulses, small_fittings))
+        .filter(|_| !other);
+    let position = |found: Option<usize>| found.unwrap_or_default() as i32;
+    match found {
+        Some(choice) => FlowChoice {
+            sensor: position(FlowSensorType::ALL.iter().position(|s| *s == choice.sensor)),
+            coolant: position(Coolant::ALL.iter().position(|c| *c == choice.coolant)),
+            fittings: i32::from(choice.small_fittings),
+            minds_fittings: choice.sensor.minds_fittings(),
+        },
+        None => FlowChoice {
+            sensor: FlowSensorType::ALL.len() as i32,
+            coolant: 1,
+            fittings: i32::from(small_fittings),
+            minds_fittings: false,
+        },
+    }
+}
+
+fn flow_pulses(sensor: i32, coolant: i32, fittings: i32) -> Option<i32> {
+    let sensor = *FlowSensorType::ALL.get(usize::try_from(sensor).ok()?)?;
+    let coolant = usize::try_from(coolant)
+        .ok()
+        .and_then(|index| Coolant::ALL.get(index).copied())
+        .unwrap_or(Coolant::Water);
+    let choice = FlowSensorChoice {
+        sensor,
+        coolant,
+        small_fittings: fittings == 1,
+    };
+    Some(i32::from(choice.pulses()))
+}
+
 fn version_numbers(version: &str) -> Vec<u32> {
     version
         .split('.')
@@ -3247,44 +3309,6 @@ fn name_error(error: NameError) -> String {
         MAX_NAME_LEN,
         &[&error],
     )
-}
-
-fn effect_preview(index: i32, record: &LedRecord) -> ModelRc<slint::Color> {
-    use coldplate_proto::octo::{HUE_STEPS, Hsv};
-    let Some(&effect) = Effect::ALL.get(index as usize) else {
-        return ModelRc::default();
-    };
-    let preview = if record.known_effect() == Some(effect) {
-        record
-    } else {
-        &effect.defaults(record.strip, record.first_led, record.led_count)
-    };
-    let palette = &preview.colours;
-    let parts = preview.limit_count().map_or(1, |(_, count)| count + 1);
-    let pixels = std::array::from_fn::<_, 24, _>(|i| {
-        let hsv = match effect {
-            Effect::RotatingRainbow | Effect::SwipingRainbow => Hsv {
-                hue: (i * HUE_STEPS as usize / 24) as u16,
-                ..Hsv::RED
-            },
-            Effect::ColourChange | Effect::ColourSequence => palette[i / 8 % 2],
-            Effect::Sequence | Effect::Scanner | Effect::Laser | Effect::Wave => {
-                palette[usize::from((9..16).contains(&i))]
-            }
-            Effect::Flame => palette[i % 3],
-            Effect::Rain | Effect::Snowfall | Effect::Stardust => palette[usize::from(i % 7 == 2)],
-            Effect::ColourSwitch => palette[i * parts / 24],
-            Effect::BarGraph | Effect::SoundBars => {
-                palette[if i < 16 { 2 + i * parts / 16 } else { 0 }]
-            }
-            Effect::SoundFlash | Effect::SoundSlider | Effect::SoundShift => palette[1 + i / 12],
-            Effect::ColourGradient => palette[2 + i / 6],
-            _ => palette[0],
-        };
-        let (red, green, blue) = hsv.to_rgb();
-        slint::Color::from_rgb_u8(red, green, blue)
-    });
-    ModelRc::from(pixels.as_slice())
 }
 
 fn fan_at(index: i32) -> Option<Fan> {

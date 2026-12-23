@@ -2,7 +2,7 @@
   "checks": [
     {
       "part": "[Device collector](collect_devices/README.md)",
-      "result": "Help, Device Details and a missing page kept demo mode. The report named that page. `coldplatectl collect`, the Linux AppImage and the Windows EXE under Wine gave matching demo readings. The AppImage read an aquaero and a QUADRO. On Windows 11, 0.5.0 listed devices twice and read nothing. In Linux and Windows 11 guests, 0.5.2 read a simulated aquaero, QUADRO, OCTO 1020, two D5 NEXT pumps, LEAKSHIELD and high flow NEXT. Each appeared once. VISION gave inventory only."
+      "result": "Help, Device Details and a missing page kept demo mode. The report named that page. `coldplatectl collect`, the Linux AppImage and the Windows EXE under Wine gave matching demo readings. The AppImage read an aquaero and a QUADRO. On Windows 11, 0.5.0 listed devices twice and read nothing. In Linux and Windows 11 guests, 0.5.2 read a simulated aquaero, QUADRO, OCTO 1020, two D5 NEXT pumps, LEAKSHIELD and high flow NEXT. Each appeared once. VISION gave inventory only. In a private Flatpak build with made-up devices, the sharing button copied the report and asked for the GitHub page on X11 and Plasma Wayland. GNOME and a real browser are untested."
     },
     {
       "part": "Crash message",
@@ -38,7 +38,7 @@
     },
     {
       "part": "Service restart",
-      "result": "In a container with its own systemd user manager and no device, a killed native service was back after 7 s, once started by the login command and once by the window. A stopped one restarted after 94 s. The fifth crash in a row left it off until the next start. Quit left it off, also with the window open. The window and a program in the service's unit kept running, and the next start restarted failures again. The safe-mode start code replaced a stand-in that failed on every start. The button itself was not clicked. An AppImage built from the change came back after a crash and after a hang. Without systemd the window started it directly. A login, a logout and a real desktop still need a check."
+      "result": "In a container with its own systemd user manager and no device, a killed native service was back after 7 s, once started by the login command and once by the window. A stopped one restarted after 94 s. The fifth crash in a row left it off until the next start. Quit left it off, also with the window open. The window and a program in the service's unit kept running, and the next start restarted failures again. The safe-mode start code replaced a stand-in that failed on every start. The button itself was not clicked. An AppImage built from the change came back after a crash and after a hang. Without systemd the window started it directly. In a container, the native build set to act as the Flatpak was back 6 s after a crash and 95 s after it froze. The fifth crash in a row left it off, and so did Quit. In a Fedora 45 Plasma virtual machine with a simulated OCTO, we tried the AppImage and Flatpak built from this change together with the one for starts before login. A killed service was back after 5 to 6 s. A frozen one was back after 82 s in the AppImage and 86 to 95 s in the Flatpak. After five crashes in a row it stayed off. **Stop**, **Start**, **Start in Safe Mode** and **Quit Coldplate** in the tray did what they say. After a logout and login exactly one service ran, also after a login within 5 s. The AppImage's service was also back after a restart of the computer. The Flatpak restarted its service without access to the host too. Switching packages left only the chosen service. After **Keep This Flatpak**, no service started at the next login until the window had been opened again. After a quick login, **Quit Coldplate** within 25 s brought the Flatpak's service back once. No other desktop and no real OCTO were tried."
     },
     {
       "part": "Global profiles",
@@ -47,6 +47,10 @@
     {
       "part": "Run It Now",
       "result": "In simulation the window explained a blocked profile switch, disabled inputs and missing accounts. A failed attempt still updated the time. A fake power handler received no request with a damaged state file or an unwritable shutdown count."
+    },
+    {
+      "part": "Start before login",
+      "result": "In a Fedora 45 Plasma virtual machine with a simulated OCTO, we followed the guide with the native build. At the login screen the service ran and the OCTO was connected. After login, and again after a logout and login, one service ran and **Open Coldplate** in the tray opened the window. The desktop user kept access without the group. The undo line left nothing running at the login screen. The desktop accepted no hotkeys from this service. `coldplate --hotkey` worked. The AppImage and Flatpak, built together with the change that restarts the Flatpak's service, also ran at the login screen with the OCTO connected. **Open Coldplate** in the tray opened the AppImage's window. It did nothing for the Flatpak, which opened from the application menu. The undo line left nothing running for either. Not tried: a real OCTO and Gaming Mode. That Gaming Mode ignores the login switch was read in the Bazzite and SteamOS packages."
     },
     {
       "part": "Hotkeys",
@@ -59,6 +63,10 @@
     {
       "part": "Home Assistant",
       "result": "Home Assistant 2026.12.2 paired with `coldplate --demo`. It read values, chose a profile, set an input and sent room temperature. The room reading and the difference expired together"
+    },
+    {
+      "part": "Web page",
+      "result": "Chrome at phone and laptop sizes changed a simulated OCTO, two QUADROs, an aquaero, a D5 NEXT and an aquastream XT by touch, mouse and keyboard. The demo confirmed each change, the question before it, **Undo** and the way back to the curve. A device that disappeared left the page and came back on return. No hardware test."
     },
     {
       "part": "Local discovery",

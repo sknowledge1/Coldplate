@@ -4,8 +4,8 @@ use coldplate_ipc::graph::{Input, Kind};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::values::{self, NO_VALUE, host_text, measured_text};
 use coldplate_ipc::{
-    ChangedNotice, DeviceInfo, Event, FanOverride, GlobalProfiles, HostSensorInfo, ProblemKind,
-    Sample, SensorScaling, SpeedScale, Unit, hex, is_pump,
+    ChangedNotice, DeviceInfo, Event, FanOverride, GlobalProfiles, HostSensorInfo, InputValue,
+    ProblemKind, Sample, SensorScaling, SpeedScale, Unit, hex, is_pump,
 };
 use coldplate_proto::octo::{
     Coolant, Fan, FlowSensorChoice, FlowSensorType, NameSlot, Names, Setting, Settings,
@@ -14,12 +14,13 @@ use coldplate_proto::octo::{
 use coldplate_proto::versions::OCTO_OVERRIDE_FROM;
 use serde_json::{Value, json};
 
+use super::devices::Devices;
 use crate::{fans, guard, icons};
 
 const HISTORY_LEN: usize = 600;
 const SOURCE_NONE: i32 = 0xFFFF;
 
-pub const TOPICS: [&str; 12] = [
+pub const TOPICS: [&str; 14] = [
     "hello",
     "service",
     "device",
@@ -30,7 +31,9 @@ pub const TOPICS: [&str; 12] = [
     "profiles",
     "global",
     "overrides",
+    "inputs",
     "notice",
+    "devices",
     "live",
 ];
 
@@ -56,27 +59,58 @@ pub struct Seen {
     pub(super) profiles_running: bool,
     pub(super) maintenance: bool,
     pub(super) safe_mode: bool,
+    boards: bool,
     overrides: Vec<FanOverride>,
+    trim: f64,
+    back: Vec<Option<i32>>,
+    apart: Vec<bool>,
+    inputs: Vec<InputValue>,
+    inputs_running: bool,
     pub(super) marks: Vec<Option<bool>>,
     pub(super) notice: Option<ChangedNotice>,
     pub(super) subtractions: BTreeMap<String, [String; 2]>,
     pub(super) has_read: BTreeSet<String>,
-    history: VecDeque<Value>,
+    history: VecDeque<Moment>,
+    pub(super) devices: Devices,
+}
+
+#[derive(Clone, Copy)]
+struct Moment {
+    time: u64,
+    speeds: [u16; Fan::COUNT],
+    outputs: [u16; Fan::COUNT],
+    currents: [u16; Fan::COUNT],
+    temperatures: [Option<i16>; TemperatureSensor::COUNT],
+    flow: u16,
+}
+
+impl Moment {
+    fn new(time: u64, status: &Status) -> Self {
+        Self {
+            time,
+            speeds: status.fans.map(|fan| fan.rpm),
+            outputs: status.fans.map(|fan| fan.power_centipercent),
+            currents: status.fans.map(|fan| fan.current_milliamps),
+            temperatures: status.temperatures.map(|value| value.map(|value| value.0)),
+            flow: status.flow_decilitres_per_hour,
+        }
+    }
+
+    fn view(&self) -> Value {
+        json!([
+            self.time,
+            self.speeds,
+            self.outputs,
+            self.currents,
+            self.temperatures,
+            self.flow
+        ])
+    }
 }
 
 fn status_of(sample: &Sample) -> Option<Status> {
     let report = hex::decode(sample.report.as_ref()?)?;
     Status::parse(&report).ok()
-}
-
-fn moment(time: u64, status: &Status) -> Value {
-    let speeds: Vec<u16> = status.fans.iter().map(|fan| fan.rpm).collect();
-    let currents: Vec<u16> = status
-        .fans
-        .iter()
-        .map(|fan| fan.current_milliamps)
-        .collect();
-    json!([time, speeds, currents])
 }
 
 impl Seen {
@@ -99,6 +133,7 @@ impl Seen {
                 }
                 &[
                     "device",
+                    "devices",
                     "scales",
                     "fans",
                     "sensors",
@@ -114,7 +149,7 @@ impl Seen {
             Event::Settings { report } => {
                 self.settings =
                     hex::decode(report).and_then(|bytes| Settings::from_report(&bytes).ok());
-                &["scales", "fans", "sensors", "profiles", "live"]
+                &["scales", "fans", "sensors", "profiles", "overrides", "live"]
             }
             Event::SpeedScales { scales } => {
                 self.scales = Fan::all()
@@ -128,7 +163,7 @@ impl Seen {
             }
             Event::Names { report } => {
                 self.names = hex::decode(report).and_then(|bytes| Names::from_report(&bytes).ok());
-                &["fans", "sensors", "notice"]
+                &["fans", "sensors", "overrides", "notice"]
             }
             Event::Sample(sample) => {
                 self.sample(sample);
@@ -147,7 +182,7 @@ impl Seen {
                     self.host_values.clear();
                 }
                 self.host.clone_from(sensors);
-                &["sources", "fans", "sensors", "live"]
+                &["sources", "fans", "sensors", "devices", "live"]
             }
             Event::SoftwareSensors {
                 sources,
@@ -176,19 +211,33 @@ impl Seen {
                 self.global = Some((profiles.clone(), *active));
                 &["global"]
             }
-            Event::Overrides { overrides } => {
+            Event::Overrides {
+                overrides,
+                trim,
+                back,
+                apart,
+            } => {
                 self.overrides.clone_from(overrides);
-                &["overrides"]
+                self.trim = *trim;
+                self.back.clone_from(back);
+                self.apart.clone_from(apart);
+                &["fans", "overrides"]
+            }
+            Event::Inputs { inputs } => {
+                self.inputs.clone_from(inputs);
+                &["inputs", "live"]
             }
             Event::Service { settings, .. } => {
                 self.profiles_running = settings.running().profiles;
+                self.inputs_running = settings.running().inputs;
                 self.maintenance = settings.maintenance;
                 self.safe_mode = settings.safe_mode;
-                &["hello", "service", "global"]
+                self.boards = settings.monitor.boards;
+                &["hello", "service", "devices", "global", "inputs", "live"]
             }
             Event::PumpMarks { marks } => {
                 self.marks.clone_from(marks);
-                &["fans"]
+                &["fans", "overrides"]
             }
             Event::DeviceChanged { notice } => {
                 self.notice.clone_from(notice);
@@ -224,6 +273,11 @@ impl Seen {
                 self.has_read = ids.iter().cloned().collect();
                 &[]
             }
+            Event::Devices { devices } => {
+                self.devices.seen(devices);
+                &["devices"]
+            }
+            event if self.devices.overheard(event) => &["devices"],
             _ => &[],
         }
     }
@@ -233,21 +287,27 @@ impl Seen {
         self.status = status_of(sample);
         self.host_values.clone_from(&sample.host);
         if let Some(status) = &self.status {
-            self.history.push_back(moment(sample.time, status));
+            self.history.push_back(Moment::new(sample.time, status));
             while self.history.len() > HISTORY_LEN {
                 self.history.pop_front();
             }
         }
     }
 
+    fn serial(&self) -> Option<&str> {
+        self.device.as_ref().map(|device| device.serial.as_str())
+    }
+
     pub fn history(&self) -> Value {
-        json!({ "samples": self.history })
+        let samples: Vec<Value> = self.history.iter().map(Moment::view).collect();
+        json!({ "samples": samples })
     }
 
     pub fn topic(&self, topic: &str) -> Value {
         match topic {
             "hello" => json!({
                 "version": self.version,
+                "page": *super::VERSION,
                 "language": coldplate_ipc::i18n::language(),
             }),
             "service" => json!({ "maintenance": self.maintenance }),
@@ -259,7 +319,9 @@ impl Seen {
             "profiles" => self.profiles_view(),
             "global" => self.global_view(),
             "overrides" => self.overrides_view(),
+            "inputs" => self.inputs_view(),
             "notice" => self.notice_view(),
+            "devices" => self.devices.view(&self.host, self.serial(), self.boards),
             "live" => self.live_view(),
             _ => Value::Null,
         }
@@ -268,13 +330,14 @@ impl Seen {
     fn device_view(&self) -> Value {
         let problem = match (&self.device, &self.problem) {
             (Some(_), _) => String::new(),
-            (None, Some((reason, _))) if !reason.is_empty() && reason != "none is connected" => {
+            (None, Some((reason, _))) if !no_reason(reason) => {
                 trf("No OCTO can be used right now: {0}.", &[reason])
             }
             (None, _) => tr("No OCTO is connected."),
         };
         json!({
             "connected": self.device.is_some() && self.settings.is_some() && self.names.is_some(),
+            "missing": self.device.is_none() && self.problem.as_ref().is_none_or(|(reason, _)| no_reason(reason)),
             "name": self.device.as_ref().map_or("OCTO", |device| device.name.as_str()),
             "firmware": self.device.as_ref().map(|device| device.firmware),
             "problem": problem,
@@ -417,9 +480,12 @@ impl Seen {
                 let get = |setting: Setting| settings.get(setting);
                 let source = get(Setting::Source(fan));
                 let name = names.get(NameSlot::Fan(fan));
+                let mode = i32::from(settings.mode(fan));
+                let back = self.back.get(fan.index()).copied().flatten();
                 json!({
                     "name": name,
-                    "mode": i32::from(settings.mode(fan)),
+                    "mode": mode,
+                    "back": back.filter(|_| mode == 0),
                     "power": get(Setting::PowerPreset(fan)),
                     "source": source,
                     "source_name": Self::source_name(names, source),
@@ -440,6 +506,7 @@ impl Seen {
                     "fallback": get(Setting::FallbackPower(fan)),
                     "chart_max": get(Setting::ChartMaximumSpeed(fan)),
                     "speed_choice": fans::speed_choice(settings, fan),
+                    "modes": 4,
                     "curve": fans::curve_of(settings, fan),
                 })
             })
@@ -450,36 +517,6 @@ impl Seen {
             .map(|raw| json!({ "raw": raw, "name": Self::source_name(names, raw) }))
             .collect();
         json!({ "fans": fan_views, "sources": sources })
-    }
-
-    fn flow_view(settings: &Settings) -> Value {
-        let table: Vec<Value> = FlowSensorType::ALL
-            .iter()
-            .map(|&sensor| {
-                let pulses = |coolant: Coolant, small_fittings: bool| {
-                    FlowSensorChoice {
-                        sensor,
-                        coolant,
-                        small_fittings,
-                    }
-                    .pulses()
-                };
-                let by_coolant: Vec<[u16; 2]> = Coolant::ALL
-                    .iter()
-                    .map(|&coolant| [pulses(coolant, false), pulses(coolant, true)])
-                    .collect();
-                json!({
-                    "name": sensor.name(),
-                    "minds_fittings": sensor.minds_fittings(),
-                    "pulses": by_coolant,
-                })
-            })
-            .collect();
-        json!({
-            "pulses": settings.get(Setting::FlowPulsesPerLitre),
-            "correction": settings.get(Setting::FlowCorrection),
-            "sensors": table,
-        })
     }
 
     fn sensors_view(&self) -> Value {
@@ -522,22 +559,77 @@ impl Seen {
                 "shift": scaling.offset,
             }));
         }
-        json!({ "sensors": sensors, "flow": Self::flow_view(settings) })
-    }
-
-    fn offered(&self) -> impl Iterator<Item = (usize, &HostSensorInfo)> {
-        self.host
-            .iter()
-            .enumerate()
-            .filter(|(_, sensor)| values::offered_to_software_sensors(sensor))
+        let get = |setting| settings.get(setting);
+        let flow = flow_view(
+            get(Setting::FlowPulsesPerLitre),
+            get(Setting::FlowCorrection),
+        );
+        let totals = totals_of(&Status::default()).map(|(name, _)| name);
+        json!({ "sensors": sensors, "flow": flow, "totals": totals })
     }
 
     fn sources_view(&self) -> Value {
+        let named = values::catalogue(&self.host, None, &self.fed_by);
+        let mut named = named.iter();
         let sources: Vec<Value> = self
-            .offered()
-            .map(|(_, sensor)| json!({ "id": sensor.id, "name": host_name(sensor) }))
+            .host
+            .iter()
+            .map(|sensor| {
+                let state = sensor.id.starts_with(values::STATE_PREFIX);
+                let named = if state { None } else { named.next() };
+                json!({
+                    "id": sensor.id,
+                    "name": sensor.name,
+                    "group": named.and_then(|named| named.path.last()),
+                    "title": named.map_or(&sensor.name, |named| &named.title),
+                    "offered": values::offered_to_software_sensors(sensor),
+                })
+            })
             .collect();
         json!({ "sources": sources })
+    }
+
+    fn inputs_in_use(&self) -> impl Iterator<Item = &InputValue> {
+        self.inputs
+            .iter()
+            .filter(|input| self.inputs_running && input.active)
+    }
+
+    fn inputs_view(&self) -> Value {
+        let icon = |name: &str| {
+            if name.is_empty() {
+                ""
+            } else {
+                icons::commands(name)
+            }
+        };
+        let inputs: Vec<Value> = self
+            .inputs_in_use()
+            .map(|input| {
+                let controls: Vec<Value> = input
+                    .controls
+                    .iter()
+                    .map(|control| {
+                        json!({
+                            "id": control.id,
+                            "kind": control.kind,
+                            "name": control.name,
+                            "icon": icon(&control.icon),
+                        })
+                    })
+                    .collect();
+                json!({
+                    "id": input.id,
+                    "name": input.name,
+                    "unit": input.unit.symbol(),
+                    "decimals": input.decimals,
+                    "minimum": input.minimum,
+                    "maximum": input.maximum,
+                    "controls": controls,
+                })
+            })
+            .collect();
+        Value::Array(inputs)
     }
 
     fn profiles_view(&self) -> Value {
@@ -609,7 +701,20 @@ impl Seen {
             .device
             .as_ref()
             .is_some_and(|device| device.firmware >= OCTO_OVERRIDE_FROM);
-        json!({ "overrides": overrides, "allowed": allowed })
+        let trimmed = match (&self.settings, &self.names) {
+            (Some(settings), Some(names)) if allowed => {
+                fans::trimmed(settings, names, &self.marks, &self.apart)
+            }
+            _ => Vec::new(),
+        };
+        json!({
+            "overrides": overrides,
+            "allowed": allowed,
+            "trim": {
+                "fans": trimmed.iter().map(|fan| fan.index()).collect::<Vec<_>>(),
+                "offset": self.trim,
+            },
+        })
     }
 
     fn notice_view(&self) -> Value {
@@ -625,7 +730,9 @@ impl Seen {
 
     fn live_view(&self) -> Value {
         let host: Vec<String> = self
-            .offered()
+            .host
+            .iter()
+            .enumerate()
             .map(|(index, sensor)| {
                 let value = self.host_values.get(index).copied().flatten();
                 let measured = !["virtual/", "input/", "state/"]
@@ -638,9 +745,32 @@ impl Seen {
                 }
             })
             .collect();
+        let inputs: Vec<Option<f64>> = self
+            .inputs_in_use()
+            .map(|input| {
+                let id = input.host_id();
+                let index = self.host.iter().position(|sensor| sensor.id == id)?;
+                let value = self.host_values.get(index).copied().flatten()?;
+                Some(value as f64 / 100.0)
+            })
+            .collect();
         let (Some(status), Some(settings)) = (&self.status, &self.settings) else {
-            return json!({ "time": self.time, "host": host });
+            return json!({ "time": self.time, "host": host, "inputs": inputs });
         };
+        let alarms: Vec<String> = Fan::all()
+            .filter(|fan| status.alarms_now.fan(fan.index()))
+            .map(NameSlot::Fan)
+            .chain(
+                TemperatureSensor::all()
+                    .filter(|sensor| status.alarms_now.temperature(sensor.index()))
+                    .map(NameSlot::TemperatureSensor),
+            )
+            .chain(status.alarms_now.flow().then_some(NameSlot::Flow))
+            .map(|slot| match &self.names {
+                Some(names) => names.get(slot),
+                None => slot.to_string(),
+            })
+            .collect();
         let fan_views: Vec<Value> = Fan::all()
             .map(|fan| {
                 let measured = status.fans[fan.index()];
@@ -676,11 +806,57 @@ impl Seen {
             "time": self.time,
             "fans": fan_views,
             "sensors": sensors,
+            "totals": totals_of(status).map(|(_, value)| value),
             "sources": sources,
             "host": host,
-            "moment": moment(self.time, status),
+            "inputs": inputs,
+            "alarms": alarms,
+            "moment": Moment::new(self.time, status).view(),
         })
     }
+}
+
+fn totals_of(status: &Status) -> [(String, String); 2] {
+    let watts = f64::from(status.total_power_centiwatts) / 100.0;
+    let volts = f64::from(status.supply_centivolts) / 100.0;
+    [
+        (tr("Power of all fans"), format!("{watts:.1} W")),
+        (tr("Supply voltage"), format!("{volts:.2} V")),
+    ]
+}
+
+pub fn flow_view(pulses: i32, correction: i32) -> Value {
+    let table: Vec<Value> = FlowSensorType::ALL
+        .iter()
+        .map(|&sensor| {
+            let by = |coolant: Coolant, small_fittings: bool| {
+                FlowSensorChoice {
+                    sensor,
+                    coolant,
+                    small_fittings,
+                }
+                .pulses()
+            };
+            let by_coolant: Vec<[u16; 2]> = Coolant::ALL
+                .iter()
+                .map(|&coolant| [by(coolant, false), by(coolant, true)])
+                .collect();
+            json!({
+                "name": sensor.name(),
+                "minds_fittings": sensor.minds_fittings(),
+                "pulses": by_coolant,
+            })
+        })
+        .collect();
+    json!({
+        "pulses": pulses,
+        "correction": correction,
+        "sensors": table,
+    })
+}
+
+fn no_reason(reason: &str) -> bool {
+    reason.is_empty() || reason == "none is connected"
 }
 
 fn host_name(sensor: &HostSensorInfo) -> String {
@@ -695,5 +871,101 @@ fn profile_name(profile: usize, own: &str) -> String {
         trf("Profile {0}", &[&profile])
     } else {
         own.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use coldplate_proto::checksum::seal_report;
+    use coldplate_proto::octo::{
+        FanMode, NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
+    };
+
+    use super::*;
+
+    fn connected(mode: FanMode) -> Seen {
+        let sealed = |id: u8, len: usize| {
+            let mut report = vec![0u8; len];
+            report[0] = id;
+            report[2] = 2;
+            seal_report(&mut report);
+            report
+        };
+        let report = sealed(SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN);
+        let mut settings = Settings::from_report(&report).unwrap();
+        for fan in Fan::all() {
+            settings.set_mode(fan, mode).unwrap();
+            settings.set(Setting::PowerPreset(fan), 5000).unwrap();
+        }
+        let mut seen = Seen::default();
+        for event in [
+            Event::Device {
+                device: Some(DeviceInfo {
+                    name: "OCTO".into(),
+                    serial: "12345-00042".into(),
+                    firmware: 1021,
+                    hardware: 1000,
+                }),
+                connection: 1,
+            },
+            Event::Settings {
+                report: hex::encode(settings.as_report()),
+            },
+            Event::Names {
+                report: hex::encode(&sealed(NAMES_REPORT_ID, NAMES_REPORT_LEN)),
+            },
+        ] {
+            seen.take(&event);
+        }
+        seen
+    }
+
+    #[test]
+    fn the_page_learns_the_way_back_of_a_held_fan_and_what_quieter_leaves_out() {
+        let mut back = vec![None; Fan::COUNT];
+        back[1] = Some(2);
+        let mut apart = vec![false; Fan::COUNT];
+        apart[1] = true;
+        let event = Event::Overrides {
+            overrides: Vec::new(),
+            trim: -10.0,
+            back,
+            apart,
+        };
+        let mut seen = connected(FanMode::PowerPreset);
+        let topics = seen.take(&event);
+        assert!(topics.contains(&"fans") && topics.contains(&"overrides"));
+        let fans = seen.topic("fans");
+        assert_eq!(
+            [&fans["fans"][0]["back"], &fans["fans"][1]["back"]],
+            [&Value::Null, &json!(2)]
+        );
+        assert_eq!(
+            seen.topic("overrides")["trim"]["fans"],
+            json!([0, 2, 3, 4, 5, 6, 7])
+        );
+        let mut seen = connected(FanMode::Curve);
+        seen.take(&event);
+        assert_eq!(seen.topic("fans")["fans"][1]["back"], Value::Null);
+    }
+
+    #[test]
+    fn the_totals_of_the_octo_are_named_and_shown_as_in_the_window() {
+        let mut seen = connected(FanMode::Curve);
+        let status = Status {
+            firmware: 1021,
+            supply_centivolts: 1217,
+            total_power_centiwatts: 1234,
+            ..Status::default()
+        };
+        seen.take(&Event::Sample(Sample {
+            octo_save_pending: false,
+            time: 1,
+            report: Some(hex::encode(&status.to_report())),
+            host: Vec::new(),
+        }));
+        let names = [tr("Power of all fans"), tr("Supply voltage")];
+        assert_eq!(seen.topic("sensors")["totals"], json!(names));
+        assert_eq!(seen.topic("live")["totals"], json!(["12.3 W", "12.17 V"]));
     }
 }

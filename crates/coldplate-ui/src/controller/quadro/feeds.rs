@@ -1,7 +1,7 @@
 use coldplate_engine::readings::Source;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::quadro::{Feed, Feeds, Target};
-use coldplate_proto::quadro::{Fan, Setting, Settings, SoftwareSensor, USB_PRODUCT_ID};
+use coldplate_proto::quadro::{Fan, Setting, Settings, USB_PRODUCT_ID};
 use slint::{ComponentHandle, Model, SharedString};
 
 use super::{App, Awaiting, Controller, DeviceView, Read};
@@ -100,7 +100,7 @@ impl Controller {
             .iter()
             .map(|(target, slot)| {
                 trf(
-                    "{0} · Software sensor {1} · {2}",
+                    "{0}, software sensor {1}: {2}",
                     &[
                         &Source::quadro(&target.serial).name,
                         &slot.sensor,
@@ -144,7 +144,7 @@ impl Controller {
             .iter()
             .find(|info| info.id.strip_prefix("host/") == Some(id))
             .map_or_else(
-                || trf("Unavailable · {0}", &[&id]),
+                || trf("Unavailable: {0}", &[&id]),
                 |info| info.title.clone(),
             )
     }
@@ -234,25 +234,6 @@ impl Controller {
         let default = selected(&set, number);
         let draft = self.quadro.draft.as_ref().unwrap_or(&default);
         let saved = selected(&set, draft.sensor);
-        let slots: Vec<SharedString> = SoftwareSensor::all()
-            .map(|s| {
-                let label = app
-                    .get_setup_sources()
-                    .row_data(5 + s.index())
-                    .unwrap_or_default();
-                match set
-                    .slots
-                    .iter()
-                    .find(|slot| usize::from(slot.sensor) == s.number())
-                {
-                    None => label,
-                    Some(slot) => format!("{label}  ·  {}", self.feed_name(&slot.source)).into(),
-                }
-            })
-            .collect();
-        if !app.get_feed_slots().iter().eq(slots.iter().cloned()) {
-            app.set_feed_slots(slots.as_slice().into());
-        }
         let mut sources = vec![SharedString::from(tr("Off"))];
         let mut index = 0;
         for info in self.host_sensors.iter().filter(|info| Feed::offered(info)) {
@@ -269,8 +250,6 @@ impl Controller {
             app.set_feed_sources(sources.as_slice().into());
         }
         let (input, preview) = self.feed_sample(draft);
-        let prefix = Source::quadro(&target.serial).prefix;
-        let received = self.reading_raw(&format!("host/{prefix}soft{}", draft.sensor));
         let temperature = |v: Option<f64>| {
             SharedString::from(v.map_or_else(|| "—".to_owned(), |x| format!("{x:.2} °C")))
         };
@@ -282,7 +261,6 @@ impl Controller {
             saved: self.feed_name(&saved.source).into(),
             input: temperature(input),
             preview: temperature(preview.map(|v| f64::from(v) / 100.0)),
-            received: temperature(received),
             outputs: self
                 .quadro
                 .edit
@@ -293,6 +271,18 @@ impl Controller {
             problem: self.feed_problem(target).into(),
             dirty: draft != &saved,
             paused: set.target != *target,
+            fed: set
+                .slots
+                .iter()
+                .filter_map(|slot| {
+                    let source = app
+                        .get_quadro_sources()
+                        .row_data(usize::from(slot.sensor) + 4)?;
+                    Some(source.name.to_string())
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
+                .into(),
         };
         if state.sensor != previous.sensor
             || state.dirty != previous.dirty

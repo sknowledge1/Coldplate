@@ -328,7 +328,9 @@ enum StartPage {
     Display,
     #[value(help = "Set standby on a high flow NEXT selected by --other")]
     Standby,
-    #[value(help = "Set the aquabus address of a high flow NEXT or QUADRO selected by --other")]
+    #[value(
+        help = "Set the aquabus address of a high flow NEXT selected by --other. A QUADRO has it on its System page"
+    )]
     Aquabus,
     #[value(help = "Set the USB current limit of a high flow NEXT selected by --other")]
     UsbCurrent,
@@ -416,6 +418,7 @@ fn hear(heard: shortcuts::Heard) {
             Heard::Action(action) => controller.borrow_mut().act(action),
             Heard::Captured(binding) => controller.borrow_mut().captured(binding),
             Heard::Zoom(steps) => controller.borrow_mut().zoom_by(steps),
+            Heard::Focus(on) => window.global::<App>().set_focused(on),
         }
     });
 }
@@ -777,6 +780,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     | StartPage::System
                     | StartPage::Rgbpx
                     | StartPage::Alarms
+                    | StartPage::Profiles
             )
         ));
     if other
@@ -1097,6 +1101,7 @@ fn main() -> Result<(), slint::PlatformError> {
             | StartPage::Aquabus
             | StartPage::UsbCurrent
             | StartPage::Alarms
+            | StartPage::Profiles
             | StartPage::Names,
         ) if other && cli.desktop.is_none() && cli.bench.is_none() => {
             let place = cli.other.map_or(0, |other| usize::from(other) - 1);
@@ -1125,6 +1130,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 Some(StartPage::Aquabus) => DeviceView::Aquabus,
                 Some(StartPage::UsbCurrent) => DeviceView::UsbCurrent,
                 Some(StartPage::Alarms) => DeviceView::Alarms,
+                Some(StartPage::Profiles) => DeviceView::Profiles,
                 Some(StartPage::Rgbpx) => DeviceView::Rgbpx,
                 Some(StartPage::Rgb) => DeviceView::Rgb,
                 _ => DeviceView::Fans,

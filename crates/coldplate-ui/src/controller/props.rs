@@ -49,6 +49,13 @@ pub fn number_row(
     }
 }
 
+pub fn with_help(row: PropRow, help: &str) -> PropRow {
+    PropRow {
+        help: help.into(),
+        ..row
+    }
+}
+
 pub fn refusing(row: PropRow) -> PropRow {
     PropRow {
         refuse: true,
@@ -132,6 +139,7 @@ pub fn buttons_row(key: &str, labels: &[&str]) -> PropRow {
         key: key.into(),
         kind: 13,
         choices: choices(labels),
+        text: labels.join("\u{1f}").into(),
         ..PropRow::default()
     }
 }
@@ -230,6 +238,7 @@ fn same(a: &PropRow, b: &PropRow) -> bool {
         && a.on == b.on
         && a.colour == b.colour
         && a.choice == b.choice
+        && a.help == b.help
 }
 
 pub fn sync_props(model: &VecModel<PropRow>, rows: Vec<PropRow>) {

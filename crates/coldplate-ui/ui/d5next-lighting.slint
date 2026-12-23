@@ -1,48 +1,101 @@
-import { OutputActions } from "controller-output.slint";
 import { ConfirmationActions } from "workflow-actions.slint";
+import { ChangeRow } from "controller-output.slint";
+import { DeviceNamed } from "d5next-pump.slint";
 import { Brightness, BrightnessMode } from "workflow-lighting.slint";
-import { App, D5Lighting, D5Setup } from "state.slint";
+import { App, D5Lighting, D5Setup, PropRow } from "state.slint";
 import { Theme } from "theme.slint";
-import { Panel, Toggle } from "widgets.slint";
+import { Notice, Panel, Toggle, ValueBar } from "widgets.slint";
 import { Picker, PropLine } from "props.slint";
-import { Reading, Note } from "device-readings.slint";
+import { Note } from "device-readings.slint";
 
-component LightSummary inherits Panel {
-    in property <D5Lighting> lights;
-    horizontal-stretch: 1;
-    preferred-width: 1px;
-    HorizontalLayout {
-        spacing: 12px;
-        Reading { label: @tr("Lighting"); value: root.lights.enabled ? @tr("On") : @tr("Off"); }
-        Reading { label: @tr("Brightness"); value: "\{root.lights.brightness} / 255"; }
+component Swatch inherits Rectangle {
+    in property <PropRow> colour;
+    width: 18px;
+    height: 18px;
+    background: root.colour.colour;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: Theme.line;
+}
+
+component SavedLighting inherits Panel {
+    property <D5Lighting> lights: App.d5-setup.stored-lights;
+    title: @tr("All LEDs");
+    VerticalLayout {
+        ValueBar { label: @tr("Lighting"); value: root.lights.enabled ? @tr("On") : @tr("Off"); }
+        ValueBar { label: @tr("Brightness"); value: "\{(root.lights.brightness * 100 / 255).to-fixed(1)} %"; }
+        ValueBar { label: @tr("Effect"); value: root.lights.effect; }
     }
-    Reading { label: @tr("Effect"); value: root.lights.effect; }
     if root.lights.known: HorizontalLayout {
-        spacing: 12px;
-        Rectangle {
-            width: 38px;
-            height: 38px;
-            background: root.lights.colour.colour;
-            border-radius: 4px;
-            border-width: 1px;
-            border-color: Theme.line;
+        alignment: start;
+        spacing: 6px;
+        Note { width: 130px; text: @tr("Base colour"); font-size: 14px; }
+        Swatch { colour: root.lights.colour; }
+        Note { text: root.lights.colour.text; }
+    }
+}
+
+component LightReview inherits Panel {
+    in property <string> serial;
+    property <D5Setup> setup: App.d5-setup;
+    property <D5Lighting> old: root.setup.stored-lights;
+    property <D5Lighting> new: root.setup.lights;
+    title: @tr("Confirm Changes");
+    DeviceNamed { serial: root.serial; }
+    VerticalLayout {
+        spacing: 6px;
+        if root.old.enabled != root.new.enabled: ChangeRow {
+            label: @tr("Lighting");
+            before: root.old.enabled ? @tr("On") : @tr("Off");
+            after: root.new.enabled ? @tr("On") : @tr("Off");
         }
-        Reading { label: @tr("Base colour"); value: root.lights.colour.text; }
+        if root.old.brightness != root.new.brightness: ChangeRow {
+            label: @tr("Brightness");
+            before: "\{(root.old.brightness * 100 / 255).to-fixed(1)} %";
+            after: "\{(root.new.brightness * 100 / 255).to-fixed(1)} %";
+        }
+        if root.old.effect != root.new.effect: ChangeRow {
+            label: @tr("Effect");
+            before: root.old.effect;
+            after: root.new.effect;
+        }
+        if root.old.hue != root.new.hue || root.old.saturation != root.new.saturation: HorizontalLayout {
+            alignment: start;
+            spacing: 12px;
+            Note { width: 200px; text: @tr("Base colour"); }
+            Swatch { colour: root.old.colour; }
+            Note { text: root.old.colour.text; color: Theme.text-dim; }
+            Note { text: "→"; }
+            Swatch { colour: root.new.colour; }
+            Note { text: root.new.colour.text; font-weight: 600; }
+        }
     }
-    if root.lights.known: Note {
-        text: @tr("Hue {0} · Saturation {1}", root.lights.hue, root.lights.saturation);
-        color: Theme.text-dim;
+    if !root.setup.has-alarms: Notice {
+        warning: true;
+        text: @tr("The pump did not report its alarm state.");
     }
-    if !root.lights.known: Note { text: @tr("Coldplate cannot change this effect or colour on the D5 NEXT. Both stay as read. The effect name follows the OCTO's effect codes."); }
+    if !App.demo: Notice {
+        warning: true;
+        text: @tr("Saving lighting may also save an earlier unconfirmed pump change. Check the pump settings first and cooling after saving.");
+    }
+    if !App.demo: Note {
+        text: @tr("This is untested on real hardware. Stop other programs that change this pump.");
+    }
+    if !root.setup.saving: ConfirmationActions {
+        action-key: "\{root.setup.session}";
+        allowed: true;
+        back => { App.edit-d5-light("back", ""); }
+        confirm => { App.save-d5-light(); }
+    }
 }
 
 export component PumpLighting inherits VerticalLayout {
+    in property <string> serial;
     property <D5Setup> setup: App.d5-setup;
     property <D5Lighting> lights: root.setup.lights;
     property <bool> editing: App.can-light-d5 && !root.setup.review;
     spacing: Theme.panel-gap;
 
-    if !App.can-light-d5: Note { text: @tr("Update the Coldplate service to change D5 NEXT lighting."); }
     if root.editing: Panel {
         title: @tr("All LEDs");
         Toggle {
@@ -56,74 +109,38 @@ export component PumpLighting inherits VerticalLayout {
             value: root.lights.brightness;
             edited(value) => { App.edit-d5-light("brightness", "\{value}"); }
         }
-        if !root.lights.enabled || root.lights.brightness == 0: Note {
-            text: @tr("The LEDs are off or their brightness is zero. You can still edit the effects.");
-        }
     }
-    if root.editing && root.lights.known: Panel {
+    if root.editing: Panel {
         title: @tr("LED Controller");
         HorizontalLayout {
+            alignment: start;
             spacing: 4px;
             Note { text: @tr("Effect"); width: 120px; }
-            Picker {
+            if root.lights.known: Picker {
                 width: 220px;
                 label: @tr("Effect");
                 choices: root.lights.effects;
                 choice: root.lights.selected;
                 chosen(i) => { App.edit-d5-light("effect", "\{i}"); }
             }
-            Rectangle { horizontal-stretch: 1; }
+            if !root.lights.known: Note { text: root.lights.effect; }
         }
-        PropLine {
+        if root.lights.known: PropLine {
             setting: root.lights.colour;
+            lights: true;
             label-width: 120px;
             scope: root.setup.session;
             set(key, value) => { App.edit-d5-light(key, value); }
         }
-        Note {
-            text: @tr("Picking a colour also sets the brightness for all LEDs. Some effects ignore the base colour.");
+        if !root.lights.known: Note {
+            text: @tr("Coldplate cannot change this effect or its colour. The switch and the brightness still work.");
             color: Theme.text-dim;
         }
-    }
-    if root.editing && !root.lights.known: Panel {
-        title: @tr("LED Controller");
-        Reading { label: @tr("Effect"); value: root.lights.effect; }
-        Note {
-            text: @tr("Coldplate cannot change this effect or colour on the D5 NEXT. Only the lighting switch and brightness can change. The effect name follows the OCTO's effect codes.");
+        if !App.demo: Notice {
+            warning: true;
+            text: @tr("Lighting is untested on real hardware. Check the pump after every change.");
         }
     }
-    if !root.editing: HorizontalLayout {
-        spacing: Theme.panel-gap;
-        LightSummary { title: @tr("Saved Lighting"); lights: root.setup.stored-lights; }
-        if root.setup.review: LightSummary { title: @tr("Proposed Lighting"); lights: root.lights; }
-    }
-    if App.can-light-d5: Panel {
-        title: root.setup.review ? @tr("Review Changes") : @tr("Lighting Settings");
-        Note { text: @tr("Coldplate knows one LED controller on this pump. Other controllers and effect parameters stay as read."); }
-        if root.setup.warning != "": Note { text: root.setup.warning; color: Theme.warning; }
-        if root.setup.review && !root.setup.has-alarms: Note {
-            text: @tr("The pump did not report its alarm state.");
-            color: Theme.warning;
-        }
-        if root.setup.review && !App.demo: Note {
-            text: @tr("Lighting shares a settings report with the pump and fan. Saving lighting may also save an earlier unconfirmed pump change. Check the pump settings first. Stop other programs that change this pump. Check cooling after saving.");
-            color: Theme.warning;
-        }
-        if root.editing: OutputActions {
-            previous: root.setup.lights-previous;
-            original: root.setup.lights-original;
-            dirty: root.setup.lights-changed;
-            allowed: root.setup.warning == "";
-            session: root.setup.session;
-            chosen(action) => { App.edit-d5-light(action, ""); }
-        }
-        if root.setup.review: ConfirmationActions {
-            back-label: @tr("Back");
-            accept-label: @tr("Save Lighting");
-            action-key: "\{root.setup.session}";
-            allowed: true;
-            back => { App.edit-d5-light("back", ""); }
-            confirm => { App.save-d5-light(); }
-        }
-    }
+    if root.setup.review: LightReview { serial: root.serial; }
+    if !App.can-light-d5: SavedLighting { }
 }

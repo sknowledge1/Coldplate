@@ -152,7 +152,7 @@ impl Controller {
         {
             return None;
         }
-        let (snapshot, _) = self.aquaero.snapshot.as_ref()?;
+        let snapshot = self.aquaero.snapshot.as_ref()?;
         let fan = match kind {
             AquaeroFile::Preset(n)
                 if app.get_aquaero_group() == 3 && app.get_can_edit_aquaero_preset() =>
@@ -199,42 +199,10 @@ impl Controller {
         })
     }
 
-    pub(super) fn aquaero_choices(&self) -> (i32, i32) {
-        let Some(window) = self.window.upgrade() else {
-            return (0, 0);
-        };
-        let app = window.global::<App>();
-        let setup = app.get_aquaero_setup();
-        let preset = setup
-            .preset_numbers
-            .row_data(app.get_aquaero_preset_index() as usize);
-        let pid = setup
-            .target_numbers
-            .row_data(app.get_aquaero_target_index() as usize);
-        (preset.unwrap_or_default(), pid.unwrap_or_default())
-    }
-
-    pub(super) fn reselect_aquaero_choices(&self) {
-        if let Some(window) = self.window.upgrade() {
-            let app = window.global::<App>();
-            let setup = app.get_aquaero_setup();
-            let index = setup
-                .preset_numbers
-                .iter()
-                .position(|n| n == self.aquaero.selected_preset);
-            app.set_aquaero_preset_index(index.unwrap_or_default() as i32);
-            let index = setup
-                .target_numbers
-                .iter()
-                .position(|n| n == self.aquaero.selected_pid);
-            app.set_aquaero_target_index(index.unwrap_or_default() as i32);
-        }
-    }
-
     fn selected_aquaero_setting(&self) -> Option<Settings> {
         let window = self.window.upgrade()?;
         let app = window.global::<App>();
-        let (preset, pid) = self.aquaero_choices();
+        let (preset, pid) = (app.get_aquaero_preset(), app.get_aquaero_target());
         let kind = match app.get_aquaero_group() {
             1 if pid > 0 => AquaeroFile::Target(u16::try_from(pid).ok()?),
             3 if preset > 0 => AquaeroFile::Preset(u16::try_from(preset).ok()?),
@@ -303,7 +271,7 @@ impl Controller {
             });
         };
         file.check_target(kind, &target)?;
-        let Some((snapshot, _)) = self.aquaero.snapshot.as_ref() else {
+        let Some(snapshot) = self.aquaero.snapshot.as_ref() else {
             return Err(tr("Read the aquaero settings again."));
         };
         let review = self.aquaero.query;

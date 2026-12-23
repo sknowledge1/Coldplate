@@ -35,19 +35,13 @@ Keep probe output, recordings, backups and logs private.
 Keep `70-coldplate.rules` ahead of `73-seat-late.rules`. It grants the
 active desktop user access to the vendor's hidraw and USB nodes.
 
-If the service runs after logout, grant group access from the source
-tree. Run these commands as the service user. Then log in again.
-
-```sh
-sudo groupadd coldplate
-sudo usermod -aG coldplate "$USER"
-sudo packaging/udev/install-udev-rule.sh --group coldplate
-```
+A service that starts [before login](#before-login) or runs after logout
+also needs group access.
 
 | Controller | Which device is in use |
 |---|---|
 | OCTO | The service remembers the primary OCTO across restarts. On first use it picks a single verified controller. On upgrade it follows a single known serial. If it cannot save that first choice, it keeps controlling the same OCTO and retries. If the choice is unclear, open **Service** or run `coldplatectl octo`. Direct writes need a single OCTO. |
-| aquaero 5 or 6 | Monitor several controllers at once. Each needs a unique serial and USB interface 2. Coded readings go blank when that unit stops reporting. Edits and the folder without a code follow the unit chosen under **Device Details**. Until you choose one, the service follows the lowest serial. It remembers that unit once every connected aquaero has reported and none has come or gone for 30 s. The event log says so. After that, a unit connected later does not take over. Unplugging the chosen unit keeps the choice. A blank or ambiguous serial there blocks both. Update the window first. Older windows can misread differences in °F. |
+| aquaero 5 or 6 | Monitor several controllers at once. Each needs a unique serial and USB interface 2. Coded readings go blank when that unit stops reporting. Edits and the folder without a code follow the unit chosen on its **System** page. Until you choose one, the service follows the lowest serial. It remembers that unit once every connected aquaero has reported and none has come or gone for 30 s. The event log says so. After that, a unit connected later does not take over. Unplugging the chosen unit keeps the choice. A blank or ambiguous serial there blocks both. Update the window first. Older windows can misread differences in °F. |
 | Other devices | Match the sidebar code under **This computer** for pages, logs and automation. Linux readings under **Mainboard** have separate IDs. Without a serial, a page can follow the USB port. |
 
 ## Running alongside other fan programs
@@ -62,8 +56,8 @@ writes. Flatpak can miss host programs.
 | Settings change by themselves | Check the event log for other writers. The service checks OCTO settings every 5 s and compares unexpected saved changes with the profile. |
 | OCTO or QUADRO flow meter | Under **Sensors**, check the meter, coolant and fittings. A matching pulse rate cannot identify the meter. On OCTO firmware 1020, choose the OCTO's own flow. The separate reading from the Linux driver shows ten times too much. QUADRO presets use unverified OCTO rates. For coolant temperature, connect the high flow 2 temperature lead to a separate temperature input. The high flow LT measures flow only. |
 | aquaero aquabus pumps | Under **Sensors** → **Aquabus Pumps**, check speed, voltage and current by slot. Zero is a reading. Missing values can leave gaps in a log. The slot number identifies a connection on the aquaero. A pump connected by USB has separate readings. |
-| aquaero raw outputs | **Outputs** → **Raw Output Readings** and `coldplatectl aquaero status --serial NUMBER` show three LED channels, the relay and two power outputs. The numbers follow the USB report. Physical order, units and relay polarity are unconfirmed. These readings cannot feed software sensors or OCTO overrides directly. |
-| aquastream ULTIMATE fan readings | **Sensors** → **USB Readings** and `coldplatectl aquastream-ultimate status` show raw torque and output. Their units are unknown. Check fan speed to see if the fan is turning. The two raw numbers cannot directly feed software sensors or OCTO overrides. |
+| aquaero raw outputs | **Outputs** → **Other Outputs** and `coldplatectl aquaero status --serial NUMBER` show three LED channels, the relay and two power outputs. The numbers follow the USB report. Physical order, units and relay polarity are unconfirmed. These readings cannot feed software sensors or OCTO overrides directly. |
+| aquastream ULTIMATE fan readings | `coldplatectl aquastream-ultimate status` shows raw torque and output. Their units are unknown. Check fan speed to see if the fan is turning. The two raw numbers cannot directly feed software sensors or OCTO overrides. |
 | USB settings have no effect | An aquaero on aquabus can control OCTO, QUADRO or D5 NEXT outputs. Check assignments before changing any bus address. USB cannot tell which address is free. [Matching fan readings](devices/quadro-protocol.md#aquabus) alone cannot confirm a connection. Check the cable. |
 | Linux fan controls | On D5 NEXT, `pwm1` is the pump. On aquaero, `pwmN` changes preset N, potentially affecting several fans and moving output N onto it. A driver mode change can clear speed regulation. |
 | Missing aquaero in `sensors` and Coldplate | Check the kernel and driver advice in `coldplatectl probe` on the host. Removing the driver removes readings and fan controls for all its devices. Never do this if cooling depends on them. |
@@ -75,20 +69,25 @@ Opening the window starts `coldplated`. Closing it leaves the service,
 feeds and automation running. **Quit Coldplate** in the tray stops both.
 Without a tray, use **Service → Stop**. Enable login startup under
 **Service**. An OCTO can start with old settings after power loss.
+If the service ends before it can write its event log and systemd started
+it, read its messages with `journalctl --user -u 'coldplated*'`.
 
 | Event | What to expect |
 |---|---|
 | Service stops | Device curves continue. OCTO software readings expire 15 s after the last valid value. Fans then use fallback power. New readings are needed after power-up. A normal stop sends linked output offsets below 0 and linked scales below 1 back to neutral on fan outputs. Other overrides stay, and after a crash all stay until the service is back. Logs and actions stop. |
-| Crash or hang | Check cooling. On systemd, the AppImage and native service restart within seconds after a crash and 90 s into a hang. After five failures in five minutes they stay off until you choose **Start**. In the Flatpak and without systemd, an open window starts a crashed service again. A crash within a minute of that start stays off. A service started in safe mode does not restart. Check the event log at restart. |
+| Crash or hang | Check cooling. The service restarts within seconds after a crash and 90 s into a hang. After five failures in five minutes it stays off until you choose **Start**. The AppImage and native service need systemd for this. Without it, an open window starts a crashed service again. A crash within a minute of that start stays off. A service started in safe mode does not restart. Check the event log at restart. |
 | Sleep or normal stop | The service requests pending saves. On wake it checks the OCTO again. [Alert delays](02_automation-behaviour.md#after-a-service-start-or-waking) apply on wake and startup. |
-| Start in Safe Mode | Hardware monitoring, automation and audio and video analysis stay off across starts. Re-enable each separately after checking fallback power. Ending safe mode alone leaves them off. |
+| Start in Safe Mode | Hardware monitoring, automation and audio analysis stay off across starts. Re-enable each separately, audio under **Audio and Video**, after checking fallback power. Ending safe mode alone leaves them off. |
 
 ### The systemd unit
 
 The login switch and the window already start the AppImage and native
-service as the systemd unit `coldplated-app`. For your own settings, switch
-off login start and use the [user unit](../packaging/systemd/coldplated.service).
-Enabling both can start competing services. Copy the unit into
+service as the systemd unit `coldplated-app`. Use the
+[user unit](../packaging/systemd/coldplated.service) for your own settings,
+[before login](#before-login) or in [Gaming Mode](#steams-gaming-mode).
+
+Two services would compete. First switch off login start and choose
+**Quit Coldplate** in the tray. Copy the unit into
 `~/.config/systemd/user/`, adjust it for the package, then run
 `systemctl --user enable --now coldplated`.
 
@@ -96,7 +95,52 @@ Enabling both can start competing services. Copy the unit into
 |---|---|
 | Native | Keep `coldplated` on the service's `PATH`. |
 | AppImage | Set `ExecStart=/path/to/Coldplate-0.7.0-x86_64.AppImage coldplated run`. |
-| Flatpak | Set `ExecStart=flatpak run --command=coldplated io.github.sknowledge1.Coldplate run` and `Type=simple`. Remove `WatchdogSec`. The sandbox blocks notifications, so hangs cannot trigger restarts. |
+| Flatpak | Set `ExecStart=flatpak run --command=coldplated io.github.sknowledge1.Coldplate run` and `Type=simple`. Remove `WatchdogSec` and `Restart`: the Flatpak restarts its service itself. Stop it with **Quit Coldplate** in the tray or **Stop** in the window. `systemctl stop` does not reach it. |
+
+This unit starts before the desktop, so hotkeys may not reach it. Bind the
+keys by hand, as the **Hotkeys** page shows. With the Flatpak, open Coldplate
+from the application menu. **Open Coldplate** in the tray does nothing there.
+
+### Before login
+
+Allow access to the device and set up the [unit](#the-systemd-unit).
+At the login screen only a group can reach the device:
+
+```sh
+sudo groupadd --system coldplate
+sudo usermod -aG coldplate "$USER"
+sudo tee /etc/udev/rules.d/71-coldplate-group.rules >/dev/null <<'EOF'
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0c70", GROUP="coldplate", MODE="0660"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0c70", GROUP="coldplate", MODE="0660"
+EOF
+loginctl enable-linger
+```
+
+Restart the computer. The event log shows when the service reached the
+device. The service also keeps running after logout.
+
+Your home folder must be readable before you log in. A disk unlocked while
+the computer starts is fine.
+
+To undo it, run this line and restart. With the Flatpak, choose
+**Quit Coldplate** first.
+
+```sh
+systemctl --user disable --now coldplated; loginctl disable-linger; sudo rm /etc/udev/rules.d/71-coldplate-group.rules
+```
+
+Then switch login start on again if you want it. Leave out
+`loginctl disable-linger` if another program needs it, such as a container.
+
+### Steam's Gaming Mode
+
+Gaming Mode on Bazzite and SteamOS ignores the login switch. In Desktop
+Mode, set up the [unit](#the-systemd-unit) instead. The service then runs in
+both modes. Gaming Mode signs you in, so it needs no group. It has no tray.
+After a SteamOS update, choose **Allow Access** again.
+
+To undo it, run `systemctl --user disable --now coldplated`. With the
+Flatpak, choose **Quit Coldplate** first. Then switch login start on again.
 
 ### Choosing an OCTO
 
@@ -125,7 +169,7 @@ full speed.
 | If you see | What to do |
 |---|---|
 | Settings differ from the active profile | Check pumps and alarms. **Keep** leaves the device as found. **Put Profile Back** replaces its settings. Choosing the active profile while asked does the same. Either way, an alarm in the profile can act on the signal output at once. Automatic profile changes wait even after a restart. If an answer expires, check settings and names and select the profile explicitly. Without the window, use `coldplatectl settings-recovery`. |
-| Repeated changes | Under **Service**, choose whether to ask, restore or do nothing. After three automatic restores in ten minutes Coldplate asks. Automatic loads and restores can operate the signal output immediately. |
+| Repeated changes | Under **Service**, choose whether to ask, restore or do nothing. After three automatic restores in ten minutes Coldplate asks. Automatic loads and restores can operate the signal output immediately. Coldplate judges a change by the current readings, and the event log names the alarms. |
 | An alarm may still be off | **Forget** briefly disables an alarm. If it stays off for five seconds, check the warning or `coldplatectl alarm-recovery`. Review **Switch On** or **Leave Off** before confirming. Leaving it off can hide a cooling failure. Settings, names, profiles and saves wait. Finish recovery before switching an open OCTO. |
 | Unreadable state | Restore access or a good `state/state.json` and choose **Read Again**. OCTO writes, automatic restoration and guarded shutdowns and restarts wait. |
 | No good state copy | **Reset State** keeps up to three damaged copies. Saved inputs, profile choice, shutdown count and pending questions are lost. **Review Alarms** before allowing saves on each OCTO. Restore missing alarms first. See `coldplatectl state-recovery --help`. |
@@ -134,6 +178,9 @@ full speed.
 
 See [automation](02_automation-behaviour.md) for profiles, alerts, logs
 and exports. **Testing a data source is live.** It can trigger shutdown.
+
+Temperatures and flow follow the units under **Settings**. Offsets and
+hysteresis stay in kelvin, and exports keep the measured unit.
 
 **No reading** or a dash means a value is missing. Zero can be a real
 reading, including a stopped fan. Check actual cooling if a powered
@@ -160,6 +207,8 @@ Choose **Help → Create Device Report** to [review all devices](../collect_devi
   switches its followers', except pumps.
   With `coldplatectl set`, changing mode alone leaves the limits intact.
   Check the whole chain.
+  After the OCTO starts, a curve counts as 0 % until its source reaches
+  the startup temperature. An output can draw up to 25 W.
 - Under **Controller override**, choose the gear to check offsets and
   scales. Choose **Apply the Override** after editing or resetting them.
   Close the dialog to discard the edits. The sliders link inputs. On a
@@ -168,6 +217,8 @@ Choose **Help → Create Device Report** to [review all devices](../collect_devi
 - On **Sensors**, assign a computer temperature to a software sensor.
   If the OCTO cannot save the name, the source stays unchanged.
   Check the name and any pending save before choosing the source again.
+  Temperatures and percentages keep two decimals. Other values are sent
+  as whole numbers.
   Select that sensor on Fans. To map another unit, use a
   [virtual sensor](02_automation-behaviour.md#choosing-a-fallback-value)
   with a Table and a °C output.
@@ -182,7 +233,10 @@ Choose **Help → Create Device Report** to [review all devices](../collect_devi
   controller. The back arrow discards the choice.
 - On **RGBpx**, choose a colour with the wheel, the colour shares in
   percent, a hex value or a swatch. The other colour settings open the
-  same editor. **Random colour** hides the colours it replaces.
+  same editor. **Random colour** hides the colours it replaces. The row
+  of LEDs above previews the effect. Rotating rainbow moves while the
+  window has focus, unless the desktop turns animations off. The other
+  effects show a still sample.
 - On **RGBpx**, **Share Screen** starts all AMBIENTpx controllers.
   Wayland needs PipeWire and the screen sharing portal for one monitor.
   X11 shares the whole desktop. Closing the window keeps sharing.
@@ -195,9 +249,9 @@ See the [OCTO reference](devices/octo-protocol.md) and
 ### Fan and pump speed scales
 
 On **Fans** for OCTO or QUADRO, or in **Quick View** for other speeds,
-choose Automatic or Manual. Automatic adds 5 % to the peak sustained
+choose whether the scale is automatic. Automatic adds 5 % to the peak sustained
 for ten readings and rounds up. Use **Reset Peak** after replacement.
-Manual uses the saved maximum. These choices survive restarts and
+Otherwise the maximum you enter applies. These choices survive restarts and
 profile changes and leave device settings alone.
 
 ### Other devices
@@ -207,14 +261,14 @@ profile changes and leave device settings alone.
 | [QUADRO](devices/guide/quadro.md) | Pump limits, names, effects and software sensors |
 | [aquaero 5 and 6](devices/guide/aquaero.md) | Output wiring, shared controllers and assignments |
 | [aquastream XT](devices/guide/aquastream-xt.md) | Manual fan power |
-| [D5 NEXT](devices/guide/d5next.md) | Calibration, coolant alarm limit, pump and fan control |
+| [D5 NEXT](devices/guide/d5next.md) | Calibration, alarms, flow mode, pump and fan control |
 | [high flow NEXT](devices/guide/highflow.md) | Signal cable, alarms, standby, USB current and counters |
 | [farbwerk 360](devices/guide/farbwerk360.md) | Software readings, LED ranges and controller copies |
 | [Shared RGBpx controls](devices/guide/rgbpx.md) | Moving, copying and replacing effects |
 
 ### Sending to LEAKSHIELD
 
-Under **Sensors → Review Feed**, check the loop, serials and sources.
+Under **Sensors → Review Changes**, check the loop, serials and sources.
 Stop other senders. These values can affect pressure decisions.
 [Sending](devices/leakshield-protocol.md) is untested on hardware.
 The pump speed unit needs confirmation.
@@ -239,7 +293,7 @@ Open one and choose **Ask for This Page**. The device report then names it.
 | OCTO | Only the OCTO imports backups from the Windows software. The Windows software cannot read Coldplate's exports. |
 | QUADRO | No profile switching, effects beyond the six recorded, or non-temperature feeds. |
 | aquaero 5 and 6 | No general restore, aquabus setup, alarm edits, PID tuning or software feeds. Fans cannot move to a two-point controller. |
-| D5 NEXT | No changes to alarm switches, temperature sources, start boost, hold minimum or chart maxima. No software feeds. |
+| D5 NEXT | No changes to temperature sources, the flow sensor, start boost, hold minimum or chart maxima on their pages. No software feeds. |
 | high flow NEXT and farbwerk 360 | No device profiles or software feeds. |
 | AMPINEL | Readings only. The six channel numbers follow report order. Their physical positions are unknown. No alarm or protection settings. |
 | farbwerk USB | Readings only. Trust temperatures only on inputs configured for temperature. |
@@ -259,14 +313,14 @@ For **Restore Previous**, check that current settings still match the last save.
 |---|---|
 | OCTO | Use **System**. Check settings, names, pump power and alarm warnings. Another serial or firmware only warns. If Coldplate cannot explain a change, **Import Data** lists the byte offsets and values. Check the target serial before choosing **Import Anyway**. **Cancel** leaves settings and names alone. Import writes settings first and keeps the second flow name. A rename saves pending edits too. Settings alone wait 3.8 s. |
 | Interrupted OCTO change | If the service stopped, restart it. Check settings, pump power and names. If asked, decide which profile to keep first. On **System**, **Retry Save** saves current values and cancels a waiting profile for this OCTO. It does not repeat the change. Review an incomplete import before repeating it. |
-| QUADRO | Under **System**, save or preview Coldplate JSON for the same profile. Names stay. [Preview Backup](devices/guide/quadro.md) lists the address and lighting effects the QUADRO keeps. **Restore Previous** undoes the last settings or names the service wrote for any window or `coldplatectl`, even after restart. A direct write, another profile or other firmware hides it. **Preview Last Service Copy** shows the settings before the last service write. Undo an address under **Aquabus**. Use **RGBpx** to undo the last slot change, also after a restart. |
+| QUADRO | Under **System**, save or preview Coldplate JSON for the same profile. Names stay. [Preview Backup](devices/guide/quadro.md) lists the address and lighting effects the QUADRO keeps. **Restore Previous** undoes the last settings or names the service wrote for any window or `coldplatectl`, even after restart. A direct write, another profile or other firmware hides it. **Preview Last Service Copy** shows the settings before the last service write. Undo an address there too. Use **RGBpx** to undo the last slot change, also after a restart. |
 | QUADRO XML | Choose **Preview Backup** under **System**. Select a [Windows XML backup](devices/quadro-protocol.md#comparing-backups-from-the-windows-software) for this serial and firmware. Compare current values on the left with the backup on the right. A differing stored profile byte gets a warning. **Dismiss** closes the comparison. XML cannot be applied. |
-| D5 NEXT, high flow NEXT, farbwerk 360 | In **Device Details**, read again, **Save Backup** or **Preview Backup**, then review and save one page at a time. JSON needs matching device and firmware. Demo files stay in demo. Unknown settings stay untouched. |
-| D5 NEXT | Restore the coolant offset, pump, fan, coolant alarm limit or lighting independently. [Preview Backup](devices/guide/d5next.md) lists the values the pump keeps. A limit from a backup counts as a new limit. Choose previous or original settings for this firmware, review and save. Targets and curves need the same source. A pump restore names its lowest output and needs confirmation. |
+| D5 NEXT, high flow NEXT, farbwerk 360 | Under **System**, read again, **Save Backup** or **Preview Backup**, then review and save one page at a time. JSON needs matching device and firmware. Demo files stay in demo. Unknown settings stay untouched. |
+| D5 NEXT | Restore the coolant offset, pump, fan, alarms, display or lighting independently. [Preview Backup](devices/guide/d5next.md) lists the values the pump keeps. A coolant limit from a backup counts as a new limit. Choose previous or original settings for this firmware, review and save. Targets and curves need the same source. A pump restore names its lowest output and needs confirmation. |
 | high flow NEXT | Restore Sensors, Alarms, Standby, Display, RGBpx or Names. [Preview Backup](devices/guide/highflow.md) shows which settings the meter keeps. Counters stay unchanged. Undo remembers names separately from the last settings page. |
 | farbwerk 360 | Restore offsets or lighting. Lighting needs the same active controllers. If the backup holds the next controller, RGBpx first puts that one back. Preview again for the next. Open the last saved page for **Restore Previous**. |
-| aquaero preset | Under **Controllers → Show → Presets**, select a preset for one local fan. **Save Preset to File** keeps the displayed power. To restore it, select the same preset and choose **Preview Preset File**. Compare the fresh reading with the saved power. Check the wiring before **Apply Preset**. **Cancel** changes nothing. |
-| aquaero PID target | Under **Controllers → Show → PID controllers**, select a PID for one local fan. Choose **Save Target to File** before adjusting it. **Preview Target File** compares the saved target with a fresh reading. Check the sensor and fan before **Apply Target**. **Cancel** changes nothing. **Undo PID N Target** returns to the previous target. |
+| aquaero preset | Under **Controllers → Show → Presets**, select a preset for one local fan. **Save Preset to File** keeps the displayed power. To restore it, select the same preset and choose **Preview Preset File**. Compare the fresh reading with the saved power. Check the wiring before **Apply**. **Back** changes nothing. |
+| aquaero PID target | Under **Controllers → Show → PID controllers**, select a PID for one local fan. Choose **Save Target to File** before adjusting it. **Preview Target File** compares the saved target with a fresh reading. Check the sensor and fan before **Apply**. **Back** changes nothing. **Restore Previous** returns to the previous target. |
 | aquaero | Review and confirm the reverse change. Undo remembers the last change of each kind across service restarts while settings match. Shared and individual moves share one undo. Check the move review for an Undo warning. Returning to a PID or curve needs a live reading. The service sends no save command. Changes may survive power loss. |
 
 ## The command line
@@ -345,7 +399,7 @@ the service stopped. The service reapplies its own overrides on startup.
 ### Choosing other devices
 
 With several of one model put `--serial NUMBER` before the subcommand.
-Find the serial under **Device Details** or **System**.
+Find the serial under **System**.
 For aquaero give it after the subcommand. A direct read leaves the
 service selection unchanged. For example,
 `coldplatectl aquaero status --serial NUMBER` reads one controller.
@@ -376,6 +430,52 @@ Scan the code privately. It contains the address and password.
 The browser remembers the password. **New Password** revokes old access.
 Turn off the same switch to stop serving the page.
 Remote changes can affect pumps.
+
+The page lists the fans of all connected devices together. **Sensors**,
+**Fans**, **Profiles** and **Global Profiles** are at the bottom.
+On a wide screen they are at the side.
+
+| To | Do this |
+|---|---|
+| Change a fan's power | Drag its bar, or tap the bar and set **Power**. The change is saved when you let go. |
+| Give a fan its curve, target or leader back | Tap **Back to Curve**, **Back to Target** or **Back to Follow** on its bar. The page offers it after you drag such a fan, until the fan leaves the preset. |
+| Choose what controls a fan | Tap the fan, then **Preset**, **Target**, **Curve** or **Follow**. **Preset** keeps the present power for good. |
+| See why a fan runs as it does | Tap the fan. The page shows its curve, temperature, power and speed. |
+| Change a curve | Tap a fan in curve mode and drag the large point. The points beside it come along. To move one point, tap it first. On an aquaero, points move one at a time, up and down only. |
+| Move all fans of the OCTO at once | Drag the bar between **Quieter** and **Cooler**. It adds up to 50 % to the outputs, or takes it away. **Back to 0** ends it. |
+| Switch the profile | Open **Profiles** and tap it. |
+| Switch the global profile | Open **Global Profiles** and tap it. |
+| Take a change back | Tap **Undo**. Tap it again for the change before. The page remembers its last 20 changes until you reload it or the service restarts. A change that has no way back, such as a new data source, also ends the list. |
+| See a reading over time | Open **Sensors** and tap it. |
+
+**Quieter** and **Cooler** work on top of each fan's own offset.
+They leave out fans set to 0 %, fans you drag while the offset is on,
+and pumps with what follows them. **Quieter** lowers no fan below its
+minimum power or 10 %. If a temperature falls very fast, a fan can stop
+for a second or two. The offset ends when you turn the web
+page off or stop the service. It needs OCTO firmware with manual overrides.
+
+The page shows every device Coldplate reads, also without an OCTO.
+It changes these settings:
+
+| Device | On the web page |
+|---|---|
+| OCTO | Fans, curves, sensors, names, overrides and profiles |
+| QUADRO | Fans, curves, sensor offsets, flow and names |
+| aquaero 5 and 6 | The controller, preset, target or curve of the four fan outputs, as far as the window can change them |
+| D5 NEXT | The pump, the fan and the coolant offset |
+| aquastream XT | The manual fan power |
+| Others | Readings only |
+
+The page asks before the first change to a device other than the OCTO,
+because these writes have not been tested on real hardware. It asks every
+time you change a pump so that it could slow down, on the OCTO too. As in
+the window, it does not ask when a profile or an input value slows a
+pump. Until you reload the page it remembers your answers about fans.
+Charts of these devices begin when the page opens.
+If several OCTOs are connected, the page controls the one that is open
+and names the others under **Sensors**.
+Use the window for lighting, alarms, backups and the remaining settings.
 
 **HTTP is unencrypted.** Requests are signed, but others can read
 values and someone altering traffic could take over the page.

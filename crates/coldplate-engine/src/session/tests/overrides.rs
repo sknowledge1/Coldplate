@@ -1,6 +1,6 @@
 use super::*;
 
-fn input(id: &str) -> InputValue {
+pub(super) fn input(id: &str) -> InputValue {
     InputValue {
         id: id.into(),
         name: id.to_uppercase(),
@@ -16,13 +16,22 @@ fn input(id: &str) -> InputValue {
     }
 }
 
-fn status_holding(overrides: &[Override; OVERRIDE_CHANNELS]) -> Vec<u8> {
+pub(super) fn status_holding(overrides: &[Override; OVERRIDE_CHANNELS]) -> Vec<u8> {
     let mut report = status_with_water(3400);
     for (index, one) in overrides.iter().enumerate() {
         let at = 0xE5 + 8 * index;
         report[at..at + 2].copy_from_slice(&one.input_offset.to_be_bytes());
         report[at + 2..at + 4].copy_from_slice(&one.output_offset.to_be_bytes());
         report[at + 4..at + 6].copy_from_slice(&one.output_scale.to_be_bytes());
+    }
+    report
+}
+
+pub(super) fn status_at(demand: u16, overrides: &[Override; OVERRIDE_CHANNELS]) -> Vec<u8> {
+    let mut report = status_holding(overrides);
+    for fan in 0..Fan::COUNT {
+        let at = 0xEB + 8 * fan;
+        report[at..at + 2].copy_from_slice(&demand.to_be_bytes());
     }
     report
 }
@@ -258,7 +267,7 @@ fn raw_outputs_cannot_change_an_octo_override() {
         f.session.config.play.overrides = vec![settings; OVERRIDE_CHANNELS];
         let held = f
             .session
-            .overrides_now(&|id| Some(if id.ends_with("relay") { 0.0 } else { 5882.0 }));
+            .own_overrides(&|id| Some(if id.ends_with("relay") { 0.0 } else { 5882.0 }));
         assert_eq!(held, [Override::NONE; OVERRIDE_CHANNELS]);
     }
 }

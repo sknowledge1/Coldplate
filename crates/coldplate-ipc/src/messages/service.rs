@@ -172,6 +172,9 @@ enum Event {
     Devices {
         devices: Vec<SeenDevice>,
     },
+    ReadAgain {
+        serial: String,
+    },
     DeviceProblem {
         message: String,
         #[serde(default)]
@@ -237,6 +240,12 @@ enum Event {
     },
     Overrides {
         overrides: Vec<FanOverride>,
+        #[serde(default)]
+        trim: f64,
+        #[serde(default)]
+        back: Vec<Option<i32>>,
+        #[serde(default)]
+        apart: Vec<bool>,
     },
     Service {
         settings: ServiceSettings,

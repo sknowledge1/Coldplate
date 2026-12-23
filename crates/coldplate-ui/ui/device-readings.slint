@@ -1,11 +1,15 @@
 import { Theme } from "theme.slint";
-import { PumpChannel } from "state.slint";
-import { Panel, SelectableText } from "widgets.slint";
+import { DeviceReading, PumpChannel } from "state.slint";
+import { ChannelStatus } from "fan-parts.slint";
+import { Panel, SelectableText, ValueBar } from "widgets.slint";
+
+export component ReadingRow inherits ValueBar {
+    label-width: 230px;
+}
 
 export component Reading inherits VerticalLayout {
     in property <string> label;
     in property <string> value;
-    in property <bool> prominent;
     horizontal-stretch: 1;
     preferred-width: 1px;
     spacing: 3px;
@@ -17,9 +21,22 @@ export component Reading inherits VerticalLayout {
     }
     SelectableText {
         text: root.value;
-        font-size: root.prominent ? 24px : 16px;
-        font-weight: 600;
+        font-size: 14px;
         wrap: word-wrap;
+    }
+}
+
+export component ReadingGrid inherits VerticalLayout {
+    in property <[DeviceReading]> readings;
+    in property <int> columns: 4;
+    spacing: 12px;
+    for row in Math.ceil(root.readings.length / root.columns): HorizontalLayout {
+        spacing: 12px;
+        for column in root.columns: Reading {
+            property <DeviceReading> reading: root.readings[row * root.columns + column];
+            label: self.reading.name;
+            value: self.reading.missing ? @tr("No reading") : self.reading.value;
+        }
     }
 }
 
@@ -57,23 +74,16 @@ export component Note inherits SelectableText {
 
 export component PumpChannelPanel inherits Panel {
     in property <PumpChannel> channel;
+    in property <float> speed-fraction;
     in property <bool> estimated-current;
+    in property <string> top-speed;
     horizontal-stretch: 1;
     preferred-width: 1px;
-    HorizontalLayout {
-        spacing: 12px;
-        Reading { label: @tr("Speed"); value: root.channel.speed; prominent: true; }
-        if root.channel.max-speed != "": Reading { label: @tr("Maximum speed"); value: root.channel.max-speed; prominent: true; }
-        if root.channel.output != "": Reading { label: @tr("Output"); value: root.channel.output; prominent: true; }
-    }
-    if root.channel.fraction >= 0: Gauge { fraction: root.channel.fraction; }
-    HorizontalLayout {
-        spacing: 12px;
-        Reading { label: @tr("Voltage"); value: root.channel.voltage; }
-        if root.channel.current != "": Reading {
-            label: root.estimated-current ? @tr("Estimated current") : @tr("Current");
-            value: root.channel.current;
-        }
-        if root.channel.power != "": Reading { label: @tr("reading" => "Power"); value: root.channel.power; }
+    ChannelStatus {
+        channel: root.channel;
+        speed-fraction: root.speed-fraction;
+        speed-top: root.channel.max-speed;
+        estimated-current: root.estimated-current;
+        top-speed: root.top-speed;
     }
 }

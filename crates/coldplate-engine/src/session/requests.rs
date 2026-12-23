@@ -305,7 +305,9 @@ impl Session {
         let mut events = vec![self.service_event()];
         if web_changed {
             if !self.config.service.web.on {
-                self.web_shown = (Vec::new(), None);
+                self.web.shown = (Vec::new(), None);
+                self.end_trim();
+                events.push(self.overrides_event());
             }
             events.push(self.web_event());
         }
@@ -530,6 +532,7 @@ impl Session {
         {
             outcome.broadcast.push(self.service_event());
         }
+        self.tell_holds(&mut outcome.broadcast);
         outcome
     }
 
@@ -663,6 +666,10 @@ impl Session {
             Request::ReadD5NextSettings { .. }
             | Request::CalibrateD5Next { .. }
             | Request::SetD5NextAlarmLimit { .. }
+            | Request::SetD5NextAlarms { .. }
+            | Request::SetD5NextDisplay { .. }
+            | Request::SwitchD5NextProfile { .. }
+            | Request::KeepD5NextProfile { .. }
             | Request::SetD5NextLighting { .. }
             | Request::SetD5NextFan { .. }
             | Request::SetD5NextPump { .. } => Outcome::failed(tr("No D5 NEXT is available.")),
@@ -1139,6 +1146,9 @@ impl Session {
                     broadcast: back,
                     ..Outcome::failed(message)
                 };
+            }
+            if let Some(next) = &next {
+                self.raise_before_write(next, port);
             }
             let Some(device) = self.device.as_mut() else {
                 return Outcome::failed(tr("No OCTO is connected."));

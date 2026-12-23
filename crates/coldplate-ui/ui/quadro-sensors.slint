@@ -1,6 +1,8 @@
 import { BackupActions } from "device-backups.slint";
-import { App, SensorSetup, QuadroFeed } from "state.slint";
-import { Button, Panel, SelectableText, NumberField, Slider, Toggle } from "widgets.slint";
+import { ConfirmationActions, DeviceStatus } from "workflow-actions.slint";
+import { FlowSensorPickers, SensorTile } from "sensors-page.slint";
+import { App, SensorSetup, SourceChoice, QuadroFeed } from "state.slint";
+import { Button, HelpButton, Panel, SelectableText, NumberField, Slider, Toggle } from "widgets.slint";
 import { Picker } from "props.slint";
 import { Theme } from "theme.slint";
 
@@ -69,55 +71,189 @@ export component MissingFeeds inherits Panel {
     }
 }
 
-export component SoftwareSensors inherits Panel {
-    title: @tr("Software Sensors");
-    property <QuadroFeed> feed: App.quadro-feed;
-    property <int> approved: -1;
-    property <bool> reviewing: root.feed.dirty && root.approved == App.feed-session;
-    property <bool> checked;
-    property <bool> editing: !root.reviewing && App.setup-review == "" && !App.saving-setup;
-    property <bool> can-start: !root.feed.paused && App.fan-setups.length > 0;
+component Row inherits HorizontalLayout {
+    in property <string> label;
+    alignment: start;
+    spacing: 10px;
+    height: 25px;
     Label {
-        text: @tr("The service sends local temperatures to this QUADRO. Use sensors 1–8 for fan curves. Sensors 9–16 have not been confirmed to work with curves.");
+        width: 140px;
+        text: root.label;
     }
-    if root.feed.problem != "": Label { text: root.feed.problem; color: Theme.warning; }
-    if root.feed.paused: Label {
-        text: @tr("The firmware or profile has changed. Sending is paused. Switch back or turn off the saved sources before starting again.");
-        color: Theme.warning;
+
+    @children
+}
+
+component Offset inherits HorizontalLayout {
+    in property <int> index;
+    in property <bool> enabled;
+    property <int> value: App.sensor-setup.offsets[root.index];
+    spacing: 10px;
+    height: 25px;
+    Label {
+        width: 140px;
+        // i18n: what is added to the reading of a temperature sensor to correct it
+        text: @tr("Offset");
     }
-    HorizontalLayout {
-        spacing: 12px;
-        Label { width: 144px; text: @tr("Software sensor"); }
-        Picker {
-            horizontal-stretch: 1;
-            label: @tr("Software sensor");
-            choices: App.feed-slots;
-            choice: root.feed.sensor - 1;
-            enabled: !root.reviewing;
-            chosen(index) => { App.edit-quadro-feed("slot", index); }
+    NumberField {
+        width: 82px;
+        scope: App.setup-session * 4 + root.index;
+        enabled: root.enabled;
+        label: @tr("Offset");
+        unit: "K";
+        value: root.value;
+        scale: 100;
+        decimals: 2;
+        step: 10;
+        minimum: -1500;
+        maximum: 1500;
+        refuse-outside: true;
+        edited(value) => { App.calibrate-setup(root.index, value); }
+    }
+    Label { text: "K"; }
+    Slider {
+        enabled: root.enabled;
+        label: @tr("Offset");
+        value: root.value;
+        value-text: "\{(root.value / 100).to-fixed(2)} K";
+        minimum: -1500;
+        maximum: 1500;
+        step: 10;
+        edited(value) => { App.calibrate-setup(root.index, value); }
+    }
+    Button {
+        text: @tr("Reset");
+        enabled: root.enabled && root.value != 0;
+        clicked => { App.calibrate-setup(root.index, 0); }
+    }
+}
+
+component Flow inherits VerticalLayout {
+    in property <bool> enabled;
+    property <SensorSetup> setup: App.sensor-setup;
+    spacing: 12px;
+    FlowSensorPickers {
+        enabled: root.enabled;
+        names: root.setup.flow-sensors;
+        sensor: root.setup.flow-sensor;
+        coolant: root.setup.coolant;
+        fittings: root.setup.fittings;
+        minds-fittings: root.setup.minds-fittings;
+        chosen(sensor, coolant, fittings) => { App.set-setup-flow-sensor(sensor, coolant, fittings); }
+        Row {
+            label: @tr("Impulses per liter");
+            NumberField {
+                width: 82px;
+                scope: App.setup-session;
+                enabled: root.enabled;
+                label: @tr("Impulses per liter");
+                value: root.setup.pulses;
+                minimum: 10;
+                maximum: 1000;
+                refuse-outside: true;
+                edited(value) => { App.calibrate-setup(4, value); }
+            }
         }
-        Label { width: 178px; text: @tr("Received: {}", root.feed.received); }
     }
     HorizontalLayout {
-        spacing: 12px;
-        Label { width: 144px; text: @tr("Data source"); }
+        spacing: 10px;
+        height: 25px;
+        Label {
+            width: 140px;
+            // i18n: by how many percent the reading of the flow sensor is corrected
+            text: @tr("Correction");
+        }
+        NumberField {
+            width: 82px;
+            scope: App.setup-session;
+            enabled: root.enabled;
+            label: @tr("Correction");
+            unit: "%";
+            value: root.setup.correction;
+            scale: 100;
+            decimals: 2;
+            step: 10;
+            minimum: -1000;
+            maximum: 1000;
+            refuse-outside: true;
+            edited(value) => { App.calibrate-setup(5, value); }
+        }
+        Label { text: "%"; }
+        Slider {
+            enabled: root.enabled;
+            label: @tr("Correction");
+            value: root.setup.correction;
+            value-text: "\{(root.setup.correction / 100).to-fixed(2)} %";
+            minimum: -1000;
+            maximum: 1000;
+            step: 10;
+            edited(value) => { App.calibrate-setup(5, value); }
+        }
+    }
+    Label {
+        color: Theme.text-dim;
+        text: @tr("The presets come from the OCTO and are unverified on the QUADRO. Check the impulses per liter.");
+    }
+    if root.setup.correction < -1000 || root.setup.correction > 1000: Label {
+        color: Theme.warning;
+        text: @tr("The stored correction is outside ±10 %. Enter a value within this range to change it.");
+    }
+}
+
+component SoftwareSensor inherits VerticalLayout {
+    in property <int> number;
+    in property <bool> enabled;
+    in property <bool> ready;
+    property <QuadroFeed> feed: App.quadro-feed;
+    property <bool> elsewhere: root.feed.sensor != root.number;
+    property <bool> can-start: !root.feed.paused && root.ready;
+    property <bool> editing: root.enabled && root.can-start;
+    property <bool> dirty: root.feed.dirty;
+
+    function follow() {
+        if root.elsewhere && !root.feed.dirty { App.edit-quadro-feed("slot", root.number - 1); }
+    }
+    init => { root.follow(); }
+    changed number => { root.follow(); }
+    changed elsewhere => { root.follow(); }
+    changed dirty => { root.follow(); }
+
+    spacing: 12px;
+    if root.elsewhere && root.feed.dirty: Label {
+        // i18n: {} is the name of the software sensor whose changes are not saved yet
+        text: @tr("Save or discard the changes to {} first.", App.quadro-sources[root.feed.sensor + 4].name);
+    }
+    if !root.elsewhere: Row {
+        label: @tr("Data source");
         Picker {
-            horizontal-stretch: 1;
+            width: 330px;
             label: @tr("Data source");
             choices: App.feed-sources;
             choice: root.feed.source;
-            enabled: root.editing && root.can-start;
+            enabled: root.editing;
             chosen(index) => { App.edit-quadro-feed("source", index); }
         }
-        Label { width: 178px; text: @tr("Input: {}", root.feed.input); }
+        if root.feed.source > 0: Label { text: root.feed.input; }
+        VerticalLayout {
+            alignment: center;
+            HelpButton {
+                label: @tr("Data source");
+                text: @tr("The Coldplate service sends this temperature to the QUADRO, also while this window is closed.");
+            }
+        }
+        if root.feed.source > 0: Button {
+            text: @tr("Turn Off");
+            enabled: root.enabled;
+            clicked => { App.edit-quadro-feed("source", 0); }
+        }
     }
-    if root.feed.source > 0: HorizontalLayout {
-        spacing: 12px;
-        Label { width: 144px; text: @tr("Multiplier"); }
+    if !root.elsewhere && root.feed.source > 0: Row {
+        // i18n: what the value that feeds a software sensor is multiplied by
+        label: @tr("Multiplier");
         NumberField {
-            width: 92px;
+            width: 82px;
             scope: App.feed-session;
-            enabled: root.editing && root.can-start;
+            enabled: root.editing;
             label: @tr("Multiplier");
             value: root.feed.multiplier;
             scale: 1000;
@@ -128,11 +264,14 @@ export component SoftwareSensors inherits Panel {
             refuse-outside: true;
             edited(value) => { App.edit-quadro-feed("multiplier", value); }
         }
-        Label { text: @tr("Offset"); }
+    }
+    if !root.elsewhere && root.feed.source > 0: Row {
+        // i18n: what is added to the value that feeds a software sensor
+        label: @tr("Offset");
         NumberField {
-            width: 92px;
+            width: 82px;
             scope: App.feed-session;
-            enabled: root.editing && root.can-start;
+            enabled: root.editing;
             label: @tr("Offset");
             unit: "K";
             value: root.feed.offset;
@@ -144,198 +283,198 @@ export component SoftwareSensors inherits Panel {
             refuse-outside: true;
             edited(value) => { App.edit-quadro-feed("offset", value); }
         }
-        Label { text: "K"; horizontal-stretch: 1; }
-        Label { width: 178px; text: @tr("Preview: {}", root.feed.preview); }
+        Label { text: "K"; }
+    }
+    if !root.elsewhere && root.feed.source > 0: Row {
+        // i18n: the temperature the QUADRO is sent after the multiplier and offset
+        label: @tr("Value sent");
+        Label { text: root.feed.preview; }
+    }
+    if !root.elsewhere && root.feed.source > 0 && root.feed.preview == "—": Label {
+        text: @tr("The input is missing or outside the range. The QUADRO will have no value for this sensor.");
+        color: Theme.warning;
+    }
+    if root.number > 8: Label {
+        text: @tr("Only software sensors 1–8 are confirmed to work with fan curves.");
+        color: Theme.warning;
+    }
+}
+
+export component FeedReview inherits Panel {
+    callback back();
+    property <QuadroFeed> feed: App.quadro-feed;
+    property <string> numbered: @tr("Software sensor {0}", root.feed.sensor);
+    property <bool> checked;
+    title: @tr("Confirm Changes");
+    Label { text: App.setup-device; font-weight: 600; }
+    if App.quadro-sources[root.feed.sensor + 4].name != root.numbered: Row {
+        label: @tr("Name");
+        Label { text: App.quadro-sources[root.feed.sensor + 4].name; }
+    }
+    Row {
+        label: root.numbered;
+        Label { text: root.feed.saved; color: Theme.text-dim; }
+        Label { text: "→"; }
+        Label { text: App.feed-sources[root.feed.source]; font-weight: 600; }
+    }
+    if root.feed.source > 0: Row {
+        label: @tr("Multiplier");
+        Label { text: (root.feed.multiplier / 1000).to-fixed(3); }
+    }
+    if root.feed.source > 0: Row {
+        label: @tr("Offset");
+        Label { text: "\{(root.feed.offset / 100).to-fixed(2)} K"; }
+    }
+    if root.feed.source > 0: Row {
+        label: @tr("Value sent");
+        Label { text: root.feed.preview; }
     }
     if root.feed.source > 0 && root.feed.preview == "—": Label {
         text: @tr("The input is missing or outside the range. The QUADRO will have no value for this sensor.");
         color: Theme.warning;
     }
-    if root.feed.dirty: Label { text: @tr("Saved source: {}", root.feed.saved); }
-    if root.reviewing: Label { text: App.setup-device; font-weight: 600; }
-    if root.reviewing: Label {
-        text: App.demo ? @tr("Only this simulated controller will change.") :
-            @tr("Sending to a QUADRO is untested on real hardware. Each packet replaces all 16 values. Stop other programs that send values to this controller. The service resumes after a restart.");
+    if root.feed.source > 0 && root.feed.sensor > 8: Label {
+        text: @tr("Only software sensors 1–8 are confirmed to work with fan curves.");
+        color: Theme.warning;
     }
-    if root.reviewing && root.feed.outputs != "": Label { text: root.feed.outputs; }
-    if root.reviewing: Label {
+    if root.feed.problem != "": Label { text: root.feed.problem; color: Theme.warning; }
+    if root.feed.outputs != "": Label { text: root.feed.outputs; }
+    Label {
+        text: App.demo ? @tr("Only this simulated controller will change.") :
+            @tr("Sending to a QUADRO is untested on real hardware. Stop other programs that send it values.");
+    }
+    if root.feed.source > 0: Label {
+        text: @tr("Sending replaces all 16 software sensor values and resumes after a restart.");
+    }
+    Label {
         color: Theme.warning;
         text: @tr("A pump could slow down or stop. If sending stops, fans can switch to fallback power after about 5–10 seconds.");
     }
-    if root.reviewing: Toggle {
+    Toggle {
         text: @tr("I have checked every affected output");
         on: root.checked;
         toggled(on) => { root.checked = on; }
     }
-    if root.reviewing: HorizontalLayout {
-        alignment: end;
-        spacing: 8px;
-        Button {
-            text: @tr("Back to Editing");
-            clicked => { root.approved = -1; }
-        }
-        Button {
-            text: root.feed.source == 0 ? @tr("Stop Sending") : @tr("Save and Send");
-            enabled: root.checked;
-            clicked => {
-                root.approved = -1;
-                App.apply-quadro-feed();
-            }
-        }
-    }
-    if !root.reviewing && (root.feed.dirty || root.feed.source > 0): HorizontalLayout {
-        alignment: end;
-        spacing: 8px;
-        if root.feed.source > 0 && !root.feed.dirty: Button {
-            text: @tr("Turn Off");
-            enabled: root.editing;
-            clicked => { App.edit-quadro-feed("source", 0); }
-        }
-        if root.feed.dirty: Button {
-            text: @tr("Discard");
-            clicked => { App.edit-quadro-feed("discard", 0); }
-        }
-        if root.feed.dirty: Button {
-            text: @tr("Review");
-            enabled: root.editing && (root.can-start || root.feed.source == 0);
-            clicked => {
-                root.checked = false;
-                root.approved = App.feed-session;
-            }
+    ConfirmationActions {
+        action-key: "\{App.feed-session}";
+        accept-label: root.feed.source == 0 ? @tr("Stop Sending") : @tr("Save and Send");
+        allowed: root.checked;
+        back => { root.back(); }
+        confirm => {
+            root.back();
+            App.apply-quadro-feed();
         }
     }
 }
 
-export component Calibration inherits VerticalLayout {
+export component Sensors inherits VerticalLayout {
     in property <bool> editable;
-    property <SensorSetup> setup: App.sensor-setup;
+    in property <bool> ready;
+    in-out property <int> selected;
+    callback rename(group: int);
+    property <SourceChoice> sensor: App.quadro-sources[root.selected];
     spacing: Theme.panel-gap;
 
-    Panel {
-        title: @tr("Temperature Offsets");
-        for offset[index] in root.setup.offsets: HorizontalLayout {
-            spacing: 8px;
-            input := Label {
-                width: 154px;
-                text: @tr("Temperature input {}", index + 1);
-            }
-            NumberField {
-                width: 88px;
-                scope: App.setup-session;
-                enabled: root.editable;
-                label: input.text;
-                unit: "K";
-                value: offset;
-                scale: 100;
-                decimals: 2;
-                step: 10;
-                minimum: -1500;
-                maximum: 1500;
-                refuse-outside: true;
-                edited(value) => { App.calibrate-setup(index, value); }
-            }
-            Label { text: "K"; }
-            if root.editable: Slider {
-                width: 194px;
-                label: input.text;
-                value: offset;
-                value-text: "\{(offset / 100).to-fixed(2)} K";
-                minimum: -1500;
-                maximum: 1500;
-                step: 10;
-                edited(value) => { App.calibrate-setup(index, value); }
-            }
-            if root.editable: Button {
-                text: @tr("Reset");
-                enabled: offset != 0;
-                clicked => { App.calibrate-setup(index, 0); }
-            }
-            Rectangle { horizontal-stretch: 1; }
+    tiles := Rectangle {
+        property <int> per-row: max(1, floor((self.width - 16px) / 162px));
+        height: Math.ceil(App.quadro-sources.length / self.per-row) * 56px + 14px;
+        background: Theme.panel;
+        border-radius: Theme.radius;
+        accessible-role: list;
+        accessible-label: @tr("Sensors");
+        for tile[index] in App.quadro-sources: SensorTile {
+            x: 8px + Math.mod(index, tiles.per-row) * 162px;
+            y: 7px + Math.floor(index / tiles.per-row) * 56px;
+            name: tile.name;
+            value: tile.value;
+            selected: index == root.selected;
+            clicked => { root.selected = index; }
         }
     }
 
-    Panel {
-        title: @tr("Flow Sensor");
-        HorizontalLayout {
-            spacing: 8px;
-            Label { width: 154px; text: @tr("Sensor and coolant"); }
-            Picker {
-                horizontal-stretch: 1;
-                enabled: root.editable;
-                label: @tr("Sensor and coolant");
-                choices: root.setup.choices;
-                choice: root.setup.selected;
-                chosen(index) => { App.calibrate-setup(4, root.setup.rates[index]); }
+    if App.can-feed-quadro && App.quadro-feed.problem != "": DeviceStatus {
+        text: App.quadro-feed.problem;
+        problem: true;
+    }
+    if App.can-feed-quadro && App.quadro-feed.paused: DeviceStatus {
+        // i18n: {} lists software sensors by name
+        text: @tr("The firmware or profile has changed, so sending is paused. Switch back, or turn off the source of {}.", App.quadro-feed.fed);
+        problem: true;
+    }
+
+    if App.can-feed-quadro && !App.quadro-feed.paused && App.quadro-feed.fed != "": DeviceStatus {
+        // i18n: {} lists software sensors by name
+        text: @tr("Software sensors with a source: {}", App.quadro-feed.fed);
+    }
+
+    Rectangle {
+        height: detail.preferred-height;
+        background: Theme.panel;
+        border-radius: Theme.radius;
+        detail := VerticalLayout {
+            padding: 12px;
+            spacing: 12px;
+            HorizontalLayout {
+                alignment: start;
+                spacing: 24px;
+                SelectableText {
+                    text: root.sensor.name;
+                    font-size: 19px;
+                }
+                SelectableText {
+                    text: root.sensor.value;
+                    font-size: 19px;
+                }
             }
-        }
-        HorizontalLayout {
-            alignment: start;
-            spacing: 8px;
-            Label { width: 154px; text: @tr("Pulses per litre"); }
-            NumberField {
-                width: 88px;
-                scope: App.setup-session;
-                enabled: root.editable;
-                label: @tr("Pulses per litre");
-                value: root.setup.pulses;
-                minimum: 10;
-                maximum: 1000;
-                refuse-outside: true;
-                edited(value) => { App.calibrate-setup(4, value); }
+            Rectangle {
+                height: 1px;
+                background: Theme.line;
             }
-            Label { text: @tr("Correction"); }
-            NumberField {
-                width: 88px;
-                scope: App.setup-session;
-                enabled: root.editable;
-                label: @tr("Correction");
-                unit: "%";
-                value: root.setup.correction;
-                scale: 100;
-                decimals: 2;
-                step: 10;
-                minimum: -1000;
-                maximum: 1000;
-                refuse-outside: true;
-                edited(value) => { App.calibrate-setup(5, value); }
+            Row {
+                label: @tr("Name");
+                Label { text: root.sensor.name; }
+                if root.editable && App.can-name-quadro: Button {
+                    // i18n: a button beside a fan's or sensor's name: opens the page where names are changed
+                    text: @tr("Rename…");
+                    enabled: App.setup-review == "";
+                    clicked => { root.rename(root.selected < 5 ? 1 : 2); }
+                }
             }
-            Label { text: "%"; }
-        }
-        Label {
-            color: Theme.text-dim;
-            text: @tr("The named presets use OCTO rates, unverified on QUADRO. Check the fitting’s inner diameter and pulses per litre or enter a custom rate.");
-        }
-        Label {
-            color: Theme.text-dim;
-            text: @tr("The pulse rate cannot identify the meter. Connect the high flow 2 temperature lead to a separate temperature input. The high flow LT measures flow only.");
-        }
-        if root.setup.correction < -1000 || root.setup.correction > 1000: Label {
-            color: Theme.warning;
-            text: @tr("The stored correction is outside ±10 %. Enter a value within this range to change it.");
+            if root.ready && root.selected < 4: Offset {
+                index: root.selected;
+                enabled: root.editable;
+            }
+            if root.ready && root.selected == 4: Flow { enabled: root.editable; }
+            if root.selected >= 5 && App.can-feed-quadro && App.quadro-feed.sensor > 0: SoftwareSensor {
+                number: root.selected - 4;
+                enabled: App.setup-review == "" && !App.saving-setup;
+                ready: root.ready;
+            }
+            if root.selected >= 5 && !App.can-feed-quadro: Label {
+                text: @tr("Update the Coldplate service to manage software sensors.");
+            }
         }
     }
 }
 
-export component Backups inherits VerticalLayout {
-    spacing: 8px;
-    Label {
-        text: @tr("Aquabus address: {}. Restoring keeps this address, device names and settings Coldplate cannot edit.", App.sensor-setup.address);
-    }
-    if !App.saving-setup && App.setup-review == "": BackupActions {
+export component Backups inherits Panel {
+    in property <bool> dirty;
+    title: @tr("Device Settings");
+    if !App.saving-setup && !root.dirty: BackupActions {
         save-backup => { App.save-setup-file(); }
         open-backup => { App.open-setup-file(); }
         if App.can-edit-setup && App.has-setup-copy: Button {
             text: @tr("Preview Last Service Copy");
             clicked => { App.open-setup-copy(); }
         }
+        Button {
+            text: @tr("Read Again");
+            clicked => { App.read-setup(); }
+        }
     }
-    if !App.saving-setup && App.setup-file != "": Label {
-        text: App.setup-file;
-    }
+    if !App.saving-setup && App.setup-file != "": Label { text: App.setup-file; }
     Label {
         color: Theme.text-dim;
-        text: !App.can-edit-setup ? @tr("Compare Windows XML for this device and firmware in read-only mode.") :
-            App.demo ? @tr("Restore a JSON backup from this simulated QUADRO. Compare Windows XML files for the same serial number and firmware without applying them.") :
-            @tr("Restore Coldplate JSON for the same device, firmware and profile. Compare Windows XML for this device and firmware in read-only mode.");
+        text: @tr("The file contains the serial number and works only with this device and firmware. Restoring it keeps the names and the aquabus address. A Windows XML backup can only be compared.");
     }
 }

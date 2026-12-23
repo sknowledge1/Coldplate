@@ -22,7 +22,8 @@ const TAKE_AWAY: [&str; 3] = [
 ];
 
 impl Controller {
-    pub(super) fn overrides_arrived(&mut self, overrides: Vec<FanOverride>) {
+    pub(super) fn overrides_arrived(&mut self, overrides: Vec<FanOverride>, trim: f64) {
+        self.trim = trim;
         self.confirmed_overrides.clone_from(&overrides);
         self.overrides = overrides;
         self.refresh_static();
@@ -135,6 +136,13 @@ impl Controller {
             sync_props(&self.override_settings, rows);
             return;
         }
+        if self.trim != 0.0 {
+            // i18n: {0} is a number of percent with its sign, such as -20. "Back to 0" is a button on the web page
+            rows.push(note_row(&trf(
+                "The web page changes the output of all fans by {0} %. Choose Back to 0 there, or turn off the web page.",
+                &[&format!("{:+}", self.trim)],
+            )));
+        }
         rows.push(picker_row(
             "source",
             // i18n: where the offsets and the scale of a fan's override come from
@@ -183,6 +191,9 @@ impl Controller {
                 "The device works with (controller(source + input offset) + output offset) \u{d7} output scale. \
                  A fan that uses the settings of another takes no override of its own.",
             )));
+        rows.push(note_row(&tr(
+            "The sum in the brackets counts for at most 100 % before the scale.",
+        )));
         sync_props(&self.override_settings, rows);
     }
 

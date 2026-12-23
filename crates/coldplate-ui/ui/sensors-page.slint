@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { SensorPicker } from "controller-source.slint";
-import { NumberField, TextField, Slider, PageScroll, KeyFocus, SelectableText } from "widgets.slint";
+import { HelpButton, NumberField, TextField, Slider, PageScroll, KeyFocus, SelectableText } from "widgets.slint";
 import { Octo, SensorInfo } from "state.slint";
 import { Picker } from "props.slint";
 
@@ -10,7 +10,7 @@ component Label inherits SelectableText {
     vertical-alignment: center;
 }
 
-component SensorTile inherits Rectangle {
+export component SensorTile inherits Rectangle {
     in property <string> name;
     in property <string> value;
     in property <bool> selected;
@@ -92,6 +92,88 @@ component HostPicker inherits SensorPicker {
     value-at(index) => { return index == 0 ? "" : Octo.host-sources[index - 1].value; }
     selected-at(index) => { return root.sensor.host-id == (index == 0 ? "" : Octo.host-sources[index - 1].id); }
     chosen(index) => { Octo.set-host-source(root.sensor.number, index == 0 ? "" : Octo.host-sources[index - 1].id); }
+}
+
+export component FlowSensorPickers inherits VerticalLayout {
+    in property <[string]> names;
+    in property <int> sensor;
+    in property <int> coolant;
+    in property <int> fittings;
+    in property <bool> minds-fittings;
+    in property <bool> enabled: true;
+    callback chosen(sensor: int, coolant: int, fittings: int);
+
+    spacing: 12px;
+    HorizontalLayout {
+        alignment: start;
+        height: 25px;
+        Label {
+            width: 150px;
+            // i18n: which flow sensor is connected
+            text: @tr("Sensor type");
+        }
+
+        Picker {
+            width: 290px;
+            enabled: root.enabled;
+            label: @tr("Sensor type");
+            choices: root.names;
+            choice: root.sensor;
+            chosen(index) => { root.chosen(index, root.coolant, root.fittings); }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            padding-left: 10px;
+            HelpButton {
+                label: @tr("Sensor type");
+                text: @tr("The pulse rate cannot identify the meter. Connect the high flow 2 temperature lead to a separate temperature input. The high flow LT measures flow only.");
+            }
+        }
+    }
+    @children
+    if root.sensor < root.names.length - 1: HorizontalLayout {
+        alignment: start;
+        height: 25px;
+        Label {
+            width: 150px;
+            // i18n: what flows through the flow sensor
+            text: @tr("Coolant");
+        }
+
+        Picker {
+            width: 250px;
+            enabled: root.enabled;
+            label: @tr("Coolant");
+            // i18n: a coolant; "DP Ultra" is the name of another one
+            choices: ["DP Ultra", @tr("Water")];
+            choice: root.coolant;
+            chosen(index) => { root.chosen(root.sensor, index, root.fittings); }
+        }
+    }
+    if root.minds-fittings: HorizontalLayout {
+        alignment: start;
+        height: 25px;
+        Label {
+            width: 150px;
+            // i18n: the fittings the flow sensor is connected with
+            text: @tr("Fittings");
+        }
+
+        Picker {
+            width: 250px;
+            enabled: root.enabled;
+            label: @tr("Fittings");
+            choices: [
+                // i18n: fittings of the flow sensor
+                @tr("Inner diameter over 7 mm"),
+                // i18n: fittings of the flow sensor
+                @tr("Inner diameter of 7 mm or less")
+            ];
+            choice: root.fittings;
+            chosen(index) => { root.chosen(root.sensor, root.coolant, index); }
+        }
+    }
 }
 
 export component SensorsPage inherits Rectangle {
@@ -208,67 +290,14 @@ export component SensorsPage inherits Rectangle {
                         }
                     }
                 }
-                if root.sensor.kind == 1: HorizontalLayout {
-                    alignment: start;
-                    height: 25px;
-                    Label {
-                        width: 150px;
-                        // i18n: which flow sensor is connected
-                        text: @tr("Sensor type");
-                    }
-
-                    flow-type := Picker {
-                        width: 290px;
-                        label: @tr("Sensor type");
-                        choices: Octo.flow-sensor-names;
-                        choice: Octo.flow-sensor;
-                        chosen(index) => {
-                            Octo.set-flow-sensor(index, Octo.flow-coolant, Octo.flow-fittings);
-                        }
-                    }
-                }
-                if root.sensor.kind == 1 && Octo.flow-sensor < Octo.flow-sensor-names.length - 1: HorizontalLayout {
-                    alignment: start;
-                    height: 25px;
-                    Label {
-                        width: 150px;
-                        // i18n: what flows through the flow sensor
-                        text: @tr("Coolant");
-                    }
-
-                    flow-coolant := Picker {
-                        width: 250px;
-                        label: @tr("Coolant");
-                        // i18n: a coolant; "DP Ultra" is the name of another one
-                        choices: ["DP Ultra", @tr("Water")];
-                        choice: Octo.flow-coolant;
-                        chosen(index) => {
-                            Octo.set-flow-sensor(Octo.flow-sensor, index, Octo.flow-fittings);
-                        }
-                    }
-                }
-                if root.sensor.kind == 1 && Octo.flow-minds-fittings: HorizontalLayout {
-                    alignment: start;
-                    height: 25px;
-                    Label {
-                        width: 150px;
-                        // i18n: the fittings the flow sensor is connected with
-                        text: @tr("Fittings");
-                    }
-
-                    flow-fittings := Picker {
-                        width: 250px;
-                        label: @tr("Fittings");
-                        choices: [
-                            // i18n: fittings of the flow sensor
-                            @tr("Inner diameter over 7 mm"),
-                            // i18n: fittings of the flow sensor
-                            @tr("Inner diameter of 7 mm or less")
-                        ];
-                        choice: Octo.flow-fittings;
-                        chosen(index) => {
-                            Octo.set-flow-sensor(Octo.flow-sensor, Octo.flow-coolant, index);
-                        }
+                if root.sensor.kind == 1: FlowSensorPickers {
+                    names: Octo.flow-sensor-names;
+                    sensor: Octo.flow-sensor;
+                    coolant: Octo.flow-coolant;
+                    fittings: Octo.flow-fittings;
+                    minds-fittings: Octo.flow-minds-fittings;
+                    chosen(sensor, coolant, fittings) => {
+                        Octo.set-flow-sensor(sensor, coolant, fittings);
                     }
                 }
                 if root.sensor.kind == 1 && Octo.flow-sensor >= Octo.flow-sensor-names.length - 1: HorizontalLayout {
@@ -333,11 +362,6 @@ export component SensorsPage inherits Rectangle {
                         }
                     }
                 }
-                if root.sensor.kind == 1: Label {
-                    wrap: word-wrap;
-                    color: Theme.text-dim;
-                    text: @tr("The pulse rate cannot identify the meter. Connect the high flow 2 temperature lead to a separate temperature input. The high flow LT measures flow only.");
-                }
                 if root.sensor.kind == 2: HorizontalLayout {
                     alignment: start;
                     height: 25px;
@@ -375,6 +399,14 @@ export component SensorsPage inherits Rectangle {
                             Octo.set-software-scale(root.sensor.number, value, root.sensor.shift);
                         }
                     }
+
+                    VerticalLayout {
+                        alignment: center;
+                        HelpButton {
+                            label: @tr("Multiplier");
+                            text: @tr("The OCTO gets the value times the multiplier, plus the offset. It keeps two decimals of a temperature or percentage, one of a flow and none of other values.");
+                        }
+                    }
                 }
                 if root.sensor.kind == 2 && root.sensor.host-name != "": HorizontalLayout {
                     alignment: start;
@@ -401,16 +433,6 @@ export component SensorsPage inherits Rectangle {
                             Octo.set-software-scale(root.sensor.number, root.sensor.scale, value);
                         }
                     }
-                }
-                if root.sensor.kind == 2 && root.sensor.host-name != "": Label {
-                    text: @tr("The device is sent the value times the multiplier, plus the offset. Temperatures and percentages keep two decimals; other values are sent as whole numbers.");
-                    color: Theme.text-dim;
-                    wrap: word-wrap;
-                }
-                if root.sensor.kind == 2: Label {
-                    text: @tr("The Coldplate service sends this value to the device once a second, also while this window is closed.\nIf the value stops arriving, the device uses each fan's fallback power.");
-                    color: Theme.text-dim;
-                    wrap: word-wrap;
                 }
             }
         }

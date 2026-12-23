@@ -139,7 +139,7 @@ impl Controller {
                 let (first, last) = link.slots();
                 // i18n: {0} is an aquaero with its short code; {1} and {2} are its first and last fan numbers, such as 5 and 8
                 trf(
-                    "Readings for fans 1–4 on this QUADRO match those for fans {1}–{2} on {0}. Check the wiring. If aquabus connects the two devices, the aquaero controls these fans.",
+                    "Fans 1–4 give the same readings as fans {1}–{2} on {0}. Check the wiring: over aquabus, the aquaero controls them.",
                     &[&link.aquaero_name(), &first, &last],
                 )
             })
@@ -177,7 +177,7 @@ impl Controller {
             let (first, last) = link.slots();
             // i18n: {0} is an aquaero with its short code; {1} and {2} are its first and last fan numbers, such as 5 and 8; aquabus is the name of a connection between devices
             return Some(trf(
-                "Readings for fans 1–4 on this QUADRO match those for fans {1}–{2} on {0}. If aquabus connects the two devices, the QUADRO stores these settings but does not apply them.",
+                "Fans 1–4 give the same readings as fans {1}–{2} on {0}. Over aquabus, the QUADRO stores these settings but does not apply them.",
                 &[&link.aquaero_name(), &first, &last],
             ));
         }
@@ -187,7 +187,7 @@ impl Controller {
             .then(|| {
                 // i18n: aquabus is the name of a connection between devices
                 tr(
-                    "An aquaero is connected too. A QUADRO connected to an aquaero by aquabus stores what is written, but does not act on it.",
+                    "An aquaero is connected too. Over aquabus, the QUADRO stores these settings but does not apply them.",
                 )
             })
     }

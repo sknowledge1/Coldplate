@@ -66,7 +66,7 @@ fn label(field: LedField, effect: Option<Lighting>) -> String {
 
 pub(super) fn description(led: LedController, field: LedField, settings: &Settings) -> String {
     let name = label(field, Lighting::of(&settings.led(led)));
-    trf("LED controller {0} · {1}", &[&led.number(), &name])
+    trf("LED controller {0}: {1}", &[&led.number(), &name])
 }
 
 pub(super) fn colour(setting: Setting) -> Option<(LedController, LedColour)> {
@@ -78,16 +78,14 @@ pub(super) fn colour(setting: Setting) -> Option<(LedController, LedColour)> {
     }
 }
 
-pub(super) fn change(from: Hsv, to: Hsv) -> String {
+pub(super) fn change(from: Hsv, to: Hsv) -> (String, String) {
     let a = shown_colour(from);
     let b = shown_colour(to);
     if a != b {
-        return format!("{a} → {b}");
+        return (a.to_string(), b.to_string());
     }
-    format!(
-        "{a} (HSV {}, {}, {}) → {b} (HSV {}, {}, {})",
-        from.hue, from.saturation, from.value, to.hue, to.saturation, to.value
-    )
+    let exact = |c: Hsv| format!("{a} (HSV {}, {}, {})", c.hue, c.saturation, c.value);
+    (exact(from), exact(to))
 }
 
 pub(super) fn changed_slot(edit: &Edit) -> Option<LedController> {
@@ -218,13 +216,13 @@ pub(super) fn kept_line(led: LedController, device: &LedRecord, backup: &LedReco
         return if device == backup {
             // i18n: {0} is an LED controller number and {1} the effect shared by both records
             trf(
-                "LED controller {0}  ·  {1}  ·  The effect settings differ. Coldplate cannot restore this effect.",
+                "LED controller {0}: {1}. The effect settings differ. Coldplate cannot restore this effect.",
                 &[&led.number(), &device],
             )
         } else {
             // i18n: {0} is a controller number, {1} the device effect and {2} the backup effect
             trf(
-                "LED controller {0}  ·  QUADRO {1}  ·  Backup {2}  ·  Coldplate cannot restore this effect.",
+                "LED controller {0}: {1}, in the backup {2}. Coldplate cannot restore this effect.",
                 &[&led.number(), &device, &backup],
             )
         };
@@ -232,13 +230,13 @@ pub(super) fn kept_line(led: LedController, device: &LedRecord, backup: &LedReco
     if device == backup {
         // i18n: {0} is an LED controller number, {1} the effect it shows on the QUADRO and in the backup
         trf(
-            "LED controller {0}  ·  {1}  ·  The effect settings differ. Change them under RGBpx.",
+            "LED controller {0}: {1}. The effect settings differ. Change them under RGBpx.",
             &[&led.number(), &device],
         )
     } else {
         // i18n: {0} is an LED controller number, {1} the effect on the QUADRO, {2} the effect in the backup
         trf(
-            "LED controller {0}  ·  QUADRO {1}  ·  Backup {2}  ·  Change it under RGBpx.",
+            "LED controller {0}: {1}, in the backup {2}. Change it under RGBpx.",
             &[&led.number(), &device, &backup],
         )
     }
@@ -455,8 +453,8 @@ fn editor(
     } = effect
     {
         if !flow {
-            let sources: Vec<_> = app.get_setup_sources().iter().take(4).collect();
-            let names: Vec<_> = sources.iter().map(|s| s.as_str()).collect();
+            let sources: Vec<_> = app.get_quadro_sources().iter().take(4).collect();
+            let names: Vec<_> = sources.iter().map(|s| s.name.as_str()).collect();
             rows.push(picker_row(
                 "source",
                 &label(LedField::Source),
@@ -540,7 +538,7 @@ pub(super) fn slot_summary(edit: &Edit, led: LedController, restoring: bool) -> 
     let mut lines = if adding && old.present() {
         vec![
             trf(
-                "LED controller {0} · {1} → {2}",
+                "LED controller {0}: {1} → {2}",
                 &[&led.number(), &effect_name(&old), &effect_name(&record)],
             ),
             trf("LEDs {0}–{1}", &[&first, &last]),
@@ -549,13 +547,13 @@ pub(super) fn slot_summary(edit: &Edit, led: LedController, restoring: bool) -> 
         let name = effect_name(&record);
         vec![
             if adding {
-                trf("LED controller {0} · Unused → {1}", &[&led.number(), &name])
+                trf("LED controller {0}: Unused → {1}", &[&led.number(), &name])
             } else {
-                trf("LED controller {0} · {1} → Unused", &[&led.number(), &name])
+                trf("LED controller {0}: {1} → Unused", &[&led.number(), &name])
             },
             match active.twin(led) {
                 Some(twin) if adding => trf(
-                    "Same effect as LED controller {0} · LEDs {1}–{2}",
+                    "LEDs {1}–{2}, same effect as LED controller {0}",
                     &[&twin.number(), &first, &last],
                 ),
                 Some(twin) => trf(
@@ -569,23 +567,23 @@ pub(super) fn slot_summary(edit: &Edit, led: LedController, restoring: bool) -> 
         vec![
             if adding {
                 trf(
-                    "LED controller {0} · Unused → Single colour",
+                    "LED controller {0}: Unused → Single colour",
                     &[&led.number()],
                 )
             } else {
                 trf(
-                    "LED controller {0} · Single colour → Unused",
+                    "LED controller {0}: Single colour → Unused",
                     &[&led.number()],
                 )
             },
             trf(
-                "LEDs {0}–{1} · {2}",
+                "LEDs {0}–{1}, {2}",
                 &[&first, &last, &shown_colour(record.colours[0])],
             ),
         ]
     };
     lines.push(trf(
-        "Strip {0} · Brightness {1} %",
+        "Strip {0}, brightness {1} %",
         &[
             &if active.get(Setting::LedStripsEnabled) != 0 {
                 tr("on")
@@ -645,7 +643,7 @@ impl Controller {
             );
             let lighting = Lighting::of(&record);
             let effect = match record.effect {
-                0 if record != SingleColour::empty_slot() => tr("Unused · Stored settings"),
+                0 if record != SingleColour::empty_slot() => tr("Unused, with stored settings"),
                 0 if app.get_can_copy_quadro_effects() && edit.before == edit.after => {
                     tr("Empty slot")
                 }

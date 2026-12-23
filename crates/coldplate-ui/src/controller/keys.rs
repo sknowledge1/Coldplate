@@ -3,7 +3,7 @@ use slint::ComponentHandle as _;
 use slint::winit_030::WinitWindowAccessor as _;
 
 use super::Controller;
-use super::props::{button_row, buttons_row, heading_row, note_row, value_row};
+use super::props::{button_row, buttons_row, heading_row, value_row};
 use crate::PropRow;
 use crate::shortcuts::{self, Action, Binding};
 
@@ -153,18 +153,12 @@ impl Controller {
 
     pub(super) fn zoom_rows(&self) -> Vec<PropRow> {
         vec![
-            // i18n: heading: how large everything in the window is drawn
-            heading_row(&tr("Zoom")),
+            // i18n: heading: how large everything in the window is drawn; {0} is a number
+            heading_row(&trf("Zoom: {0} %", &[&self.shown_zoom()])),
             buttons_row(
                 "zoom",
                 &[&tr("Zoom Out"), &tr("Actual Size"), &tr("Zoom In")],
             ),
-            note_row(&trf(
-                "Everything in the window is drawn at {0} % of the size the desktop asks for. Ctrl and \
-                 the mouse wheel zoom as well. The window keeps its size: the zoom \
-                 goes only as far as everything still fits in it, so make the window larger to zoom in further.",
-                &[&self.shown_zoom()],
-            )),
         ]
     }
 
@@ -192,10 +186,6 @@ impl Controller {
             ));
         }
         rows.push(button_row("reset-shortcuts", &tr("Reset All Shortcuts")));
-        rows.push(note_row(&tr(
-            "Copying, pasting, duplicating, deleting and moving elements with the arrow keys while an \
-             overview page is being edited keep their keys: Ctrl+C, Ctrl+V, Ctrl+D, Delete.",
-        )));
         rows
     }
 }

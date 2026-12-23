@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+
+use coldplate_engine::readings::Source;
 use coldplate_ipc::quadro::{NameChange, name_changes, renamed};
 use coldplate_ipc::{
     Request, hex,
@@ -6,8 +9,9 @@ use coldplate_ipc::{
 use coldplate_proto::quadro::{NameSlot, Names, SoftwareSensor, TemperatureSensor};
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 
-use super::{Controller, Edit, Pending, source};
-use crate::{App, ChannelName, DeviceView};
+use super::{Controller, Edit, Pending, show_review, source};
+use crate::controller::sync;
+use crate::{App, ChannelName, DeviceView, QuadroChange, SourceChoice};
 
 fn channel(slot: NameSlot) -> (i32, String) {
     match slot {
@@ -20,15 +24,18 @@ fn channel(slot: NameSlot) -> (i32, String) {
     }
 }
 
-fn named(names: Option<&Names>, slot: NameSlot, label: &str) -> String {
-    if let Some(names) = names {
-        let value = names.get(slot);
-        let name = value.trim();
-        if !name.is_empty() && name != label && !name.chars().any(char::is_control) {
-            return format!("{label} · {name}");
-        }
+fn given(names: Option<&Names>, slot: NameSlot) -> Option<String> {
+    let value = names?.get(slot);
+    let name = value.trim();
+    (!name.is_empty() && !name.chars().any(char::is_control)).then(|| name.to_owned())
+}
+
+pub(super) fn numbered(names: Option<&Names>, slot: NameSlot) -> String {
+    let label = channel(slot).1;
+    match given(names, slot) {
+        Some(name) if name != label => format!("{name} ({label})"),
+        _ => label,
     }
-    label.to_owned()
 }
 
 fn changes(app: &App) -> Vec<NameChange> {
@@ -40,6 +47,14 @@ fn changes(app: &App) -> Vec<NameChange> {
             name: row.value.to_string(),
         })
         .collect()
+}
+
+fn quoted(name: &str) -> SharedString {
+    if name.is_empty() {
+        tr("default label").into()
+    } else {
+        format!("“{name}”").into()
+    }
 }
 
 impl Controller {
@@ -57,29 +72,40 @@ impl Controller {
         } else {
             key.parse().ok()
         };
-        slot.map_or_else(|| label.to_owned(), |s| named(Some(names), s, label))
+        slot.and_then(|slot| given(Some(names), slot))
+            .unwrap_or_else(|| label.to_owned())
     }
 
-    pub(super) fn set_channel_labels(&self, app: &App) {
-        let names = self.quadro.names.as_ref();
-        let sources: Vec<SharedString> = (0..=21)
-            .map(|index| {
-                let label = source(index);
-                match index {
-                    0..=3 => {
-                        TemperatureSensor::new(index as usize).map(NameSlot::TemperatureSensor)
-                    }
-                    4 => Some(NameSlot::Flow),
-                    5..=20 => {
-                        SoftwareSensor::new((index - 5) as usize).map(NameSlot::SoftwareSensor)
-                    }
-                    _ => None,
-                }
-                .map_or_else(|| label.clone(), |slot| named(names, slot, &label))
-                .into()
+    pub(in crate::controller) fn show_quadro_sources(&self, prefix: &str) {
+        let mut readings: HashMap<_, _> = self
+            .catalogue
+            .iter()
+            .filter_map(|info| {
+                let slot = info.id.strip_prefix(prefix)?;
+                (!slot.starts_with("fan"))
+                    .then(|| (slot, self.value_text(info, self.reading(&info.id))))
             })
             .collect();
-        app.set_setup_sources(sources.as_slice().into());
+        let names = self.quadro.names.as_ref();
+        let rows = TemperatureSensor::all()
+            .map(NameSlot::TemperatureSensor)
+            .chain([NameSlot::Flow])
+            .chain(SoftwareSensor::all().map(NameSlot::SoftwareSensor))
+            .zip(0..)
+            .map(|(slot, raw)| {
+                let key = match raw {
+                    0..=3 => format!("temp{}", raw + 1),
+                    4 => "flow1".to_owned(),
+                    _ => format!("soft{}", raw - 4),
+                };
+                SourceChoice {
+                    raw,
+                    name: given(names, slot).unwrap_or_else(|| source(raw)).into(),
+                    value: readings.remove(key.as_str()).unwrap_or_default().into(),
+                }
+            })
+            .collect();
+        sync(&self.models.quadro_sources, rows);
     }
 
     pub(in crate::controller) fn name_request_failed(&mut self, query: u32, message: String) {
@@ -157,7 +183,7 @@ impl Controller {
             return;
         };
         let app = window.global::<App>();
-        self.set_channel_labels(&app);
+        self.show_quadro_sources(&format!("host/{}", Source::quadro(serial).prefix));
         self.show_lighting(&app);
         app.set_channel_error("".into());
         if self.quadro.view == Some(DeviceView::Names) {
@@ -246,7 +272,7 @@ impl Controller {
     }
 
     fn review_names(&self, app: &App) {
-        let mut lines = Vec::new();
+        let mut changes = Vec::new();
         let mut problem = String::new();
         for row in app
             .get_channel_names()
@@ -256,14 +282,13 @@ impl Controller {
             if !row.problem.is_empty() && problem.is_empty() {
                 problem = trf("{0}: {1}", &[&row.label, &row.problem]);
             }
-            lines.push(format!(
-                "{}   {:?} → {:?}",
-                row.label,
-                row.saved.as_str(),
-                row.value.as_str()
-            ));
+            changes.push(QuadroChange {
+                label: row.label,
+                before: quoted(&row.saved),
+                after: quoted(&row.value),
+            });
         }
-        app.set_setup_review(lines.join("\n").into());
+        show_review(app, &[], &changes);
         app.set_setup_error(problem.into());
         app.set_saved_setup(false);
         app.set_low_setup(false);

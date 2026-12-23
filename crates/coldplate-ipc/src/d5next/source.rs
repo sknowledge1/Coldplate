@@ -5,6 +5,7 @@ use crate::i18n::{tr, trf};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Inputs {
     pub coolant: bool,
+    pub flow: bool,
     pub software: [bool; SOFTWARE_SENSOR_COUNT],
 }
 
@@ -12,10 +13,13 @@ impl From<&Status> for Inputs {
     fn from(status: &Status) -> Self {
         Self {
             coolant: status.coolant_centidegrees.is_some(),
+            flow: status.flow_decilitres_per_hour.is_some(),
             software: status.software_sensors.map(|sensor| sensor.is_some()),
         }
     }
 }
+
+pub const LOWEST_FLOW_WITHOUT_A_SENSOR: u16 = 800;
 
 pub fn source_missing(settings: &Settings, channel: Channel, inputs: Inputs) -> Option<u16> {
     let control = settings.control(channel);
@@ -31,34 +35,50 @@ pub fn source_missing(settings: &Settings, channel: Channel, inputs: Inputs) -> 
     (!present).then_some(source)
 }
 
-pub fn missing_source(settings: &Settings, channel: Channel, inputs: Inputs) -> Vec<String> {
-    let Some(source) = source_missing(settings, channel, inputs) else {
-        return Vec::new();
+pub fn missing_source(settings: &Settings, channel: Channel, inputs: Inputs) -> Option<String> {
+    let control = settings.control(channel);
+    if control.mode == Mode::Flow {
+        return flow_problem(settings, control.flow_decilitres?, inputs.flow);
+    }
+    let source = source_missing(settings, channel, inputs)?;
+    let reading = match source {
+        0 => tr("The coolant temperature is missing."),
+        n => trf(
+            "Software sensor {0} (numbering unconfirmed) has no reading, and Coldplate cannot send one to the D5 NEXT.",
+            &[&n],
+        ),
     };
     let fallback = settings.setup(channel).fallback_centipercent;
     let power = format!("{}.{:02} %", fallback / 100, fallback % 100);
-    let name = match source {
-        0 => tr("coolant"),
-        n => trf("software sensor {0}", &[&n]),
-    };
-    let mut lines = vec![match channel {
-        // i18n: {0} is a source number, {1} the sensor it probably means, {2} a power such as 30.00 %
+    let expected = match channel {
+        // i18n: {0} is a power such as 30.00 %
         Channel::Pump => trf(
-            "The pump controller's source {0} ({1}, unconfirmed) reads missing. The pump is expected to run at its fallback power of {2}.",
-            &[&source, &name, &power],
+            "Expect the pump to use its fallback power of {0}.",
+            &[&power],
         ),
-        // i18n: {0} is a source number, {1} the sensor it probably means, {2} a power such as 30.00 %
+        // i18n: {0} is a power such as 30.00 %
         Channel::Fan => trf(
-            "The fan controller's source {0} ({1}, unconfirmed) reads missing. The fan is expected to run at its fallback power of {2}.",
-            &[&source, &name, &power],
+            "Expect the fan to use its fallback power of {0}.",
+            &[&power],
         ),
-    }];
-    if source != 0 {
-        lines.push(tr(
-            "Coldplate does not send software sensors to the D5 NEXT, so a controller on one gets no value from Coldplate.",
+    };
+    Some(format!("{reading} {expected}"))
+}
+
+fn flow_problem(settings: &Settings, target: u16, measured: bool) -> Option<String> {
+    if settings.measures_flow_without_a_sensor() && target < LOWEST_FLOW_WITHOUT_A_SENSOR {
+        return Some(tr(
+            "Without a flow sensor the pump shows no flow below 80 l/h (21 US gal/h). Choose a higher target.",
         ));
     }
-    lines
+    (!measured).then(|| {
+        let minimum = settings.setup(Channel::Pump).minimum_centipercent;
+        // i18n: {0} is a power such as 30.00 %
+        trf(
+            "The pump reports no flow. In this mode it may then stay at its minimum power of {0}.",
+            &[&format!("{}.{:02} %", minimum / 100, minimum % 100)],
+        )
+    })
 }
 
 #[cfg(test)]
@@ -84,25 +104,43 @@ mod tests {
         };
         status.software_sensors[7] = Some(2500);
         let missing = Inputs::from(&status);
-        let pump = missing_source(&settings, Channel::Pump, missing);
-        assert_eq!(pump.len(), 2);
-        assert!(pump[0].contains("source 1") && pump[0].contains("60.00 %"));
-        let fan = missing_source(&settings, Channel::Fan, missing);
-        assert_eq!(fan.len(), 1);
-        assert!(fan[0].contains("source 0") && fan[0].contains("30.00 %"));
+        let pump = missing_source(&settings, Channel::Pump, missing).unwrap();
+        assert!(pump.contains("Software sensor 1") && pump.contains("60.00 %"));
+        let fan = missing_source(&settings, Channel::Fan, missing).unwrap();
+        assert!(fan.contains("coolant") && fan.contains("30.00 %"));
 
         status.coolant_centidegrees = Some(2800);
         status.software_sensors[0] = Some(3000);
         let back = Inputs::from(&status);
-        assert!(missing_source(&settings, Channel::Pump, back).is_empty());
-        assert!(missing_source(&settings, Channel::Fan, back).is_empty());
+        assert!(missing_source(&settings, Channel::Pump, back).is_none());
+        assert!(missing_source(&settings, Channel::Fan, back).is_none());
+
+        bytes[0x96] = 3;
+        bytes[0x39..0x3b].copy_from_slice(&2500_u16.to_be_bytes());
+        for (target, sensor, flow, expected) in [
+            (700, 0, Some(900), Some("80 l/h")),
+            (700, 1, Some(900), None),
+            (1000, 0, Some(900), None),
+            (1000, 0, None, Some("25.00 %")),
+        ] {
+            bytes[0xeb..0xed].copy_from_slice(&u16::to_be_bytes(target));
+            bytes[0x2a] = sensor;
+            seal_report(&mut bytes);
+            let settings = Settings::from_report(&bytes).unwrap();
+            status.flow_decilitres_per_hour = flow;
+            let note = missing_source(&settings, Channel::Pump, Inputs::from(&status));
+            match expected {
+                Some(part) => assert!(note.unwrap().contains(part)),
+                None => assert!(note.is_none()),
+            }
+        }
 
         bytes[0x96] = 0;
         bytes[0x41] = 0;
         seal_report(&mut bytes);
         let preset = Settings::from_report(&bytes).unwrap();
         for channel in Channel::ALL {
-            assert!(missing_source(&preset, channel, missing).is_empty());
+            assert!(missing_source(&preset, channel, missing).is_none());
         }
     }
 }

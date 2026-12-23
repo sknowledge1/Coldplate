@@ -15,6 +15,7 @@ use super::super::props::{
 };
 use super::super::rgbpx::{
     code_name, effect_changes, effect_description, effect_name, foreign_note, label,
+    preview::ringed,
 };
 use crate::pages::palette::Colour;
 use crate::{FarbwerkPosition, FarbwerkSetup, FarbwerkStrip, PropRow, QuadroLight};
@@ -52,13 +53,11 @@ pub(super) fn show_sources(
     for (route, _) in copies(settings, destination) {
         if let Some(effect) = settings.effect(route.controller) {
             sources.push(
-                trf(
-                    "{0} · RGBpx {1} · {2}",
-                    &[
-                        &name(route.controller),
-                        &(route.strip + 1),
-                        &effect_name(effect),
-                    ],
+                format!(
+                    "{}, RGBpx {} ({})",
+                    name(route.controller),
+                    route.strip + 1,
+                    effect_name(effect)
                 )
                 .into(),
             );
@@ -126,11 +125,14 @@ fn palette(
 ) {
     let colour = Setting::Led(led, LedField::Colour(index as u8));
     let intensity = Setting::Led(led, LedField::Intensity(index as u8));
-    rows.push(colour_row(
-        &colour.to_string(),
-        text,
-        Colour::rgb(settings.get(colour).unwrap_or_default() as u32),
-    ));
+    rows.push(PropRow {
+        number: settings.effect(led).map_or(0, ringed),
+        ..colour_row(
+            &colour.to_string(),
+            text,
+            Colour::rgb(settings.get(colour).unwrap_or_default() as u32),
+        )
+    });
     rows.push(slider_row(
         &intensity.to_string(),
         &trf("{0} intensity", &[&text]),
@@ -449,7 +451,7 @@ pub(super) fn edit(
 fn span(route: &Route) -> String {
     let first = i32::from(route.first_led);
     trf(
-        "RGBpx {0} · LEDs {1}–{2}",
+        "RGBpx {0}, LEDs {1}–{2}",
         &[&(route.strip + 1), &(first + 1), &(first + CONTROLLER_LEDS)],
     )
 }

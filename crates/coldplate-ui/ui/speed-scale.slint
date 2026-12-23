@@ -8,6 +8,22 @@ component Label inherits SelectableText {
     vertical-alignment: center;
 }
 
+export component SpeedPeak inherits HorizontalLayout {
+    in property <SpeedDisplay> scale;
+    spacing: 12px;
+    alignment: start;
+    Label {
+        text: root.scale.peak > 0 ? @tr("Highest sustained: {} rpm", root.scale.peak) :
+            root.scale.automatic ? @tr("Waiting for a sustained speed") : @tr("No peak recorded");
+        color: Theme.text-dim;
+    }
+    Button {
+        text: @tr("Reset Peak");
+        enabled: root.scale.peak > 0;
+        clicked => { App.reset-speed-scale(root.scale.key); }
+    }
+}
+
 export component SpeedScaleRow inherits HorizontalLayout {
     in property <SpeedDisplay> scale;
     in property <bool> recent;
@@ -25,14 +41,5 @@ export component SpeedScaleRow inherits HorizontalLayout {
         text: @tr("0–{} rpm", root.scale.top);
         font-weight: 600;
     }
-    Label {
-        text: root.scale.peak > 0 ? @tr("Highest sustained: {} rpm", root.scale.peak) :
-            root.scale.automatic ? @tr("Waiting for a sustained speed") : @tr("No peak recorded");
-        color: Theme.text-dim;
-    }
-    Button {
-        text: @tr("Reset Peak");
-        enabled: root.scale.peak > 0;
-        clicked => { App.reset-speed-scale(root.scale.key); }
-    }
+    SpeedPeak { scale: root.scale; }
 }

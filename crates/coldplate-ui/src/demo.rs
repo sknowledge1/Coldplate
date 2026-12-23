@@ -212,6 +212,10 @@ fn run(
         if running && !updates.is_empty() {
             pass(&web, deliver, updates);
         }
+        while let Some(request) = web.next_request(Instant::now()).filter(|_| running) {
+            let events = device.handle(request);
+            pass(&web, deliver, web.answered(&events, Instant::now()));
+        }
         let mut wait = next.saturating_duration_since(Instant::now());
         if device.session.reads_logs() {
             wait = wait.min(Duration::from_millis(20));
@@ -227,7 +231,10 @@ fn run(
                 let events = device.handle(request);
                 pass(&web, deliver, events);
             }
-            Ok(Asked::Web(Asking { ask, reply })) if running => {
+            Ok(Asked::Web(asking)) if running => {
+                let Some(Asking { ask, reply }) = web.for_a_device(asking) else {
+                    continue;
+                };
                 let (events, answer) = web.answer_request(
                     &mut device.session,
                     ask,
@@ -2387,50 +2394,10 @@ impl Device {
                 },
             ];
         }
-        if let Request::ReadD5NextSettings { ref serial, query }
-        | Request::SetD5NextLighting {
-            ref serial, query, ..
-        }
-        | Request::SetD5NextFan {
-            ref serial, query, ..
-        }
-        | Request::SetD5NextPump {
-            ref serial, query, ..
-        }
-        | Request::CalibrateD5Next {
-            ref serial, query, ..
-        }
-        | Request::SetD5NextAlarmLimit {
-            ref serial, query, ..
-        } = request
-        {
-            let serial = serial.clone();
-            let result = if serial != LINUX_DEVICES[1].1 {
-                Err(tr("No matching D5 NEXT is connected."))
-            } else if let Request::CalibrateD5Next { edit, .. } = request {
-                self.change_pump(coldplate_ipc::d5next::Edit::Calibration(edit))
-            } else if let Request::SetD5NextAlarmLimit { edit, .. } = request {
-                self.change_pump(coldplate_ipc::d5next::Edit::AlarmLimit(edit))
-            } else if let Request::SetD5NextLighting { edit, .. } = request {
-                self.change_pump(coldplate_ipc::d5next::Edit::Lighting(edit))
-            } else if let Request::SetD5NextFan { edit, .. } = request {
-                self.change_pump(coldplate_ipc::d5next::Edit::Fan(edit))
-            } else if let Request::SetD5NextPump { edit, .. } = request {
-                self.change_pump(coldplate_ipc::d5next::Edit::Pump(edit))
-            } else {
-                Ok(self.pump.clone())
-            };
-            self.pump_read = result.is_ok().then_some(query);
-            return vec![
-                Event::Done,
-                Event::D5NextSettings {
-                    serial,
-                    query,
-                    no_write: result.is_err(),
-                    result,
-                },
-            ];
-        }
+        let request = match d5next::asked(request) {
+            Ok(asked) => return self.answer_pump(asked),
+            Err(other) => *other,
+        };
         if let Request::Farbwerk360Settings {
             serial,
             query,

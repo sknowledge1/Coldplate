@@ -1129,7 +1129,7 @@ impl Server {
         if request.method == "OPTIONS" {
             return refuse(stream, "405 Method Not Allowed", "method").map(|()| false);
         }
-        if request.query {
+        if request.query.is_some() {
             return refuse(stream, "400 Bad Request", "query").map(|()| false);
         }
         if link.own.is_none() && !link.peer.is_loopback() {

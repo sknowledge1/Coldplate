@@ -47,11 +47,6 @@ impl Controller {
             maximum: text("maximum").into(),
             pressure_change: text("pressure-change").into(),
             compared: compared.text().into(),
-            diagnostics: self.info(&id("raw-pressure1")).is_some(),
-            raw_pressure1: text("raw-pressure1").into(),
-            raw_pressure2: text("raw-pressure2").into(),
-            average: text("pressure-average").into(),
-            correction: text("pressure-correction").into(),
             position: position(pressure),
             target_position: position(raw("target")?),
             level: text("level").into(),
@@ -63,8 +58,6 @@ impl Controller {
             flow: text("flow").into(),
             temp1: text("temp1").into(),
             temp2: text("temp2").into(),
-            // i18n: {0} is a folder of readings in the list of values.
-            location: trf("Find these USB readings under “{0}” to add them to a page, a log or an automation.", &[&format!("{} › {}", tr("This computer"), source.folder)]).into(),
         })
     }
 
@@ -121,14 +114,15 @@ impl Controller {
                     &input.model
                 };
                 let label = if input.id.starts_with("octo/") {
-                    format!("OCTO · {title}")
+                    format!("OCTO, {title}")
                 } else if input.id.starts_with("host/hwmon/") {
-                    // i18n: {0} identifies a pump or flow meter.
-                    trf("Linux · {0}", &[model])
+                    // i18n: {0} is a pump or flow meter whose reading comes from Linux
+                    trf("{0} from Linux", &[model])
                 } else {
-                    trf("USB · {0}", &[model])
+                    // i18n: {0} is a pump or flow meter that Coldplate reads over USB
+                    trf("{0} over USB", &[model])
                 };
-                rows.push(format!("{label} · {}", input.serial).into());
+                rows.push(format!("{label} ({})", input.serial).into());
             }
             (index, rows)
         };
@@ -164,14 +158,16 @@ impl Controller {
                 if let Some(flow) = sent.values.flow {
                     values.push(format!("{:.1} l/h", f64::from(flow) / 10.0));
                 }
-                let reading = values.join(" · ");
+                let reading = values.join(", ");
                 if sent.confirmed {
+                    // i18n: {0} is a number of seconds, {1} lists the readings sent, such as "2480 rpm, 126.5 l/h"
                     trf(
-                        "Confirmed by the LEAKSHIELD · {0} · sent {1} s ago",
-                        &[&reading, &age],
+                        "Sent {0} s ago and confirmed by the LEAKSHIELD: {1}",
+                        &[&age, &reading],
                     )
                 } else {
-                    trf("Unconfirmed · {0} · {1} s ago", &[&reading, &age])
+                    // i18n: {0} is a number of seconds, {1} lists the readings sent
+                    trf("Sent {0} s ago, not confirmed: {1}", &[&age, &reading])
                 }
             })
             .unwrap_or_default();
@@ -183,7 +179,7 @@ impl Controller {
         };
         let view = LeakFeed {
             available: true,
-            device: trf("LEAKSHIELD {0} · firmware {1}", &[&serial, &state.firmware]).into(),
+            device: trf("LEAKSHIELD {0}, firmware {1}", &[&serial, &state.firmware]).into(),
             pump,
             flow,
             speed: value(&draft.sources.pump),

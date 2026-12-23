@@ -12,7 +12,6 @@ export component Lighting inherits LightingEditor {
     strip-title: App.strip-name;
     enable-label: @tr("Enable strip");
     off-note: @tr("The strip is off or its brightness is zero. The colours below are the saved or proposed settings.");
-    hint: @tr("Ranges can overlap on the 90-LED strip. Change controller names under Names. To keep your edits, review and save them before leaving RGBpx.");
     strip-capacity: 90;
     fields: App.light-controls;
     select(i) => { App.edit-light(i, "select", ""); }

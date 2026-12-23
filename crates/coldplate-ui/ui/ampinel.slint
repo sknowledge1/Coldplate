@@ -1,7 +1,7 @@
 import { App, AmpinelReadings } from "state.slint";
 import { Theme } from "theme.slint";
 import { Panel, SelectableText } from "widgets.slint";
-import { Gauge, Note, Reading } from "device-readings.slint";
+import { Gauge, Note, ReadingRow } from "device-readings.slint";
 
 export component AmpinelReadingsPage inherits VerticalLayout {
     property <AmpinelReadings> data: App.ampinel-readings;
@@ -9,15 +9,11 @@ export component AmpinelReadingsPage inherits VerticalLayout {
 
     Panel {
         title: @tr("Power and Temperature");
-        HorizontalLayout {
-            spacing: 12px;
-            Reading { label: @tr("Total power"); value: root.data.power; prominent: true; }
-            Reading { label: @tr("Hotspot temperature"); value: root.data.hotspot; prominent: true; }
-        }
-        HorizontalLayout {
-            spacing: 12px;
-            Reading { label: @tr("Total current"); value: root.data.current; }
-            Reading { label: @tr("Input voltage"); value: root.data.voltage; }
+        VerticalLayout {
+            ReadingRow { label: @tr("Total power"); value: root.data.power; }
+            ReadingRow { label: @tr("Hotspot temperature"); value: root.data.hotspot; }
+            ReadingRow { label: @tr("Total current"); value: root.data.current; }
+            ReadingRow { label: @tr("Input voltage"); value: root.data.voltage; }
         }
     }
 
@@ -35,11 +31,8 @@ export component AmpinelReadingsPage inherits VerticalLayout {
                 text: channel.current;
                 horizontal-alignment: right;
                 min-width: 112px;
-                font-weight: 600;
             }
         }
-        Note { text: @tr("The longest bar shows the highest current across the six channels. The bars do not show a limit."); color: Theme.text-dim; }
-        Note { text: @tr("Channel numbers follow the AMPINEL report. Their positions on the connector are unknown."); }
-        Note { text: root.data.location; color: Theme.text-dim; }
+        Note { text: @tr("The bars compare the channels. They do not show a limit. Channel positions on the connector are unknown."); }
     }
 }

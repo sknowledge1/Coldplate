@@ -7,7 +7,9 @@ use coldplate_proto::octo::{
 };
 use coldplate_proto::versions::OCTO_OVERRIDE_FROM;
 
+use super::profiles::fan_settings;
 use super::{Config, Outcome, Port, Session};
+use crate::fans;
 
 impl Session {
     pub(super) fn check_poweradjust(
@@ -58,7 +60,18 @@ impl Session {
         Ok(())
     }
 
-    pub(super) fn overrides_now(
+    pub(super) fn read_last(&self, id: &str) -> Option<f64> {
+        let mut inputs = self.config.play.inputs.iter().zip(&self.input_values);
+        let input = inputs.find(|(input, _)| id == format!("host/{}", input.host_id()));
+        if let Some((input, value)) = input {
+            return input.active.then_some(*value);
+        }
+        let (status, host) = &self.reading;
+        Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+            .and_then(|source| source.read(status.as_ref(), host))
+    }
+
+    pub(super) fn own_overrides(
         &self,
         read: &dyn Fn(&str) -> Option<f64>,
     ) -> [Override; OVERRIDE_CHANNELS] {
@@ -102,6 +115,77 @@ impl Session {
         overrides
     }
 
+    pub(super) fn overrides_now(
+        &self,
+        status: Option<&Status>,
+        read: &dyn Fn(&str) -> Option<f64>,
+    ) -> [Override; OVERRIDE_CHANNELS] {
+        match &self.device {
+            Some(device) => self.overrides_with(&device.settings, status, read),
+            None => self.own_overrides(read),
+        }
+    }
+
+    fn overrides_with(
+        &self,
+        settings: &Settings,
+        status: Option<&Status>,
+        read: &dyn Fn(&str) -> Option<f64>,
+    ) -> [Override; OVERRIDE_CHANNELS] {
+        let mut overrides = self.own_overrides(read);
+        let Some(device) = self.trimmed_device() else {
+            return overrides;
+        };
+        let wanted = Override::typed_offset(self.trim()).unwrap_or_default();
+        let most = (Override::OFFSET_LIMIT * 100.0) as i16;
+        let marks = self.pump_mark_list();
+        for fan in fans::trimmed(settings, &device.names, &marks, &self.held_apart()) {
+            let own = &mut overrides[fan.index()];
+            let added = if wanted <= 0 {
+                let status = status.filter(|_| !self.web.rewritten[fan.index()]);
+                fans::quieter(settings, status, fan, *own, wanted)
+            } else {
+                wanted
+            };
+            own.output_offset = (own.output_offset + added).clamp(-most, most);
+        }
+        overrides
+    }
+
+    pub(super) fn raise_before_write(&mut self, next: &Settings, port: &mut dyn Port) {
+        let shown = self.reading.0.as_ref().map(Status::overrides);
+        let (Some(device), Some(held)) = (self.trimmed_device(), self.overrides_unseen.or(shown))
+        else {
+            return;
+        };
+        let now = &device.settings;
+        let changed = |fan| fan_settings(fan).any(|one| now.get(one) != next.get(one));
+        let rewritten = Fan::all().map(changed).collect::<Vec<_>>();
+        if !rewritten.contains(&true) {
+            return;
+        }
+        for (fan, changed) in self.web.rewritten.iter_mut().zip(rewritten) {
+            *fan |= changed;
+        }
+        let status = self.reading.0.as_ref();
+        let wanted = self.overrides_with(next, status, &|id| self.read_last(id));
+        let mut raised = held;
+        for (fan, wanted) in raised[..FIRST_STRIP_CHANNEL].iter_mut().zip(wanted) {
+            fan.output_offset = fan.output_offset.max(wanted.output_offset);
+        }
+        if raised == held {
+            return;
+        }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the offset of the web page lets go of a fan before its new settings could stop it"
+        )]
+        match port.send_overrides(&raised) {
+            Ok(()) => self.overrides_unseen = Some(raised),
+            Err(error) => eprintln!("could not raise the offset of the web page: {error}"),
+        }
+    }
+
     pub(super) fn let_go_at_stop(&mut self, port: &mut dyn Port) {
         self.let_go_of_sound(port);
         self.let_go_of_overrides(port);
@@ -119,7 +203,13 @@ impl Session {
         if !known || self.listening.firmware.pending() {
             return;
         }
-        let mut released = held;
+        let kept = if self.trim() == 0.0 {
+            held
+        } else {
+            self.end_trim();
+            self.own_overrides(&|id| self.read_last(id))
+        };
+        let mut released = kept;
         for (fan, link) in released[..FIRST_STRIP_CHANNEL]
             .iter_mut()
             .zip(&self.config.play.overrides)
@@ -136,21 +226,25 @@ impl Session {
             return;
         }
         let outputs: Vec<String> = (1..)
-            .zip(released.iter().zip(&held))
-            .filter(|(_, (released, held))| released != held)
+            .zip(released.iter().zip(&kept))
+            .filter(|(_, (released, kept))| released != kept)
             .map(|(number, _): (usize, _)| number.to_string())
             .collect();
         #[expect(
             clippy::disallowed_methods,
-            reason = "linked parts that lowered a fan go back to neutral at a stop, because nothing updates them any more"
+            reason = "the offset of the web page ends at a stop, and linked parts that lowered a fan go back to neutral, because nothing updates them any more"
         )]
         let sent = port.send_overrides(&released);
         match sent {
+            Ok(()) if outputs.is_empty() => {}
             // i18n: a line of the event log; {0} lists output numbers such as "2, 5"
             Ok(()) => self.events.note(&trf(
                 "Sent a release of linked overrides that lowered outputs: {0}",
                 &[&outputs.join(", ")],
             )),
+            Err(error) if outputs.is_empty() => {
+                eprintln!("could not end the offset of the web page: {error}");
+            }
             Err(error) => self.events.note_as(
                 coldplate_ipc::Category::Warning.name(),
                 // i18n: a line of the event log; {0} lists output numbers such as "2, 5", {1} says what went wrong
@@ -165,10 +259,15 @@ impl Session {
     pub(super) fn overrides_event(&self) -> Event {
         let mut overrides = self.config.play.overrides.clone();
         overrides.resize(OVERRIDE_CHANNELS, FanOverride::default());
-        Event::Overrides { overrides }
+        Event::Overrides {
+            overrides,
+            trim: self.trim(),
+            back: self.held_back(),
+            apart: self.held_apart(),
+        }
     }
 
-    fn overrides_refused(&self) -> Option<Outcome> {
+    pub(super) fn overrides_refused(&self) -> Option<Outcome> {
         let firmware = self.device.as_ref()?.info.firmware;
         (firmware < OCTO_OVERRIDE_FROM).then(|| {
             // i18n: {0} is the firmware version the OCTO reports, {1} a version number such as 1017

@@ -1,3 +1,5 @@
+use crate::i18n::tr;
+
 pub const POINTS: usize = 16;
 
 pub const LOWEST: i32 = -2000;
@@ -31,6 +33,37 @@ pub fn automatic(
         *point = (from + index as i32 * step, power);
     }
     (points, from + step * 3 / 2)
+}
+
+pub fn made(
+    from: i32,
+    to: i32,
+    low: i32,
+    high: i32,
+    shape: i32,
+) -> Result<([(i32, i32); POINTS], i32), String> {
+    let temperatures = LOWEST..=HIGHEST;
+    if !temperatures.contains(&from) || !temperatures.contains(&to) {
+        return Err(tr("Choose curve temperatures from −20 to 110 °C."));
+    }
+    if to - from < 100 {
+        return Err(tr(
+            "Make the highest curve temperature at least 1 K above the lowest.",
+        ));
+    }
+    if !(0..=10_000).contains(&low) || !(0..=10_000).contains(&high) {
+        return Err(tr("Choose curve powers from 0 to 100 %."));
+    }
+    if !SHAPES.contains(&shape) {
+        return Err(tr("Choose a curve shape from −30 to 30."));
+    }
+    let made = automatic(from, to, low, high, shape);
+    if made.0[POINTS - 1].0 > HIGHEST {
+        return Err(tr(
+            "Rounding the step puts the last curve point above 110 °C. Lower the maximum temperature.",
+        ));
+    }
+    Ok(made)
 }
 
 pub fn with_point(curve: &[(i32, i32)], index: usize, point: (i32, i32)) -> Vec<(i32, i32)> {

@@ -1,177 +1,14 @@
-import { ConfirmationActions } from "workflow-actions.slint";
-import { App, AquaeroCurve, AquaeroDestinations, AquaeroPointOptions, AquaeroRow, OtherDevice, ChartData } from "state.slint";
-import { AreaChart, Button, KeyFocus, SelectableText, TextField, Toggle, Units } from "widgets.slint";
+import { ChannelStatus } from "fan-parts.slint";
+import { ConfirmationActions, DeviceStatus, Review } from "workflow-actions.slint";
+import { App, AquaeroBank, AquaeroController, AquaeroCurve, AquaeroDestinations, AquaeroPointLimit, AquaeroRow, FanReadings, OtherDevice } from "state.slint";
+import { Button, Expander, FanTile, NumberField, Panel, Toggle, Units } from "widgets.slint";
 import { Picker } from "props.slint";
 import { Theme } from "theme.slint";
+import { ReadingGrid } from "device-readings.slint";
+import { Label, Warning, Line, Cells, ControllerRow, CurveCard, CurveChart } from "aquaero-parts.slint";
 
-component Label inherits SelectableText {
-    font-size: 12px;
-    vertical-alignment: center;
-    wrap: word-wrap;
-}
-
-component Row inherits HorizontalLayout {
-    in property <bool> heading;
-    in property <string> name;
-    in property <[string]> values;
-    in property <bool> point;
-    in property <bool> selected;
-    in property <bool> preset;
-    in property <bool> target;
-    min-height: 24px;
-    Label {
-        width: root.target ? 12% : root.point || root.preset ? 18% : 25%;
-        text: root.name;
-        font-weight: root.heading ? 400 : 600;
-        color: root.heading ? Theme.text-dim : Theme.text;
-    }
-    for value[i] in root.values: HorizontalLayout {
-        width: root.target ? (i == 0 ? 21% : i == 1 ? 13% : i == 2 ? 17% : 37%)
-            : root.preset ? (i == 0 ? 13% : i == 1 ? 25% : 44%)
-            : root.point ? 41% : root.values.length == 3 ? 25% : 37.5%;
-        padding-left: 6px;
-        Label {
-            text: value;
-            font-weight: root.selected ? 600 : 400;
-            horizontal-alignment: right;
-            color: root.heading ? Theme.text-dim : Theme.text;
-        }
-    }
-}
-
-component CurveCard inherits Rectangle {
-    in property <string> name;
-    in property <AquaeroCurve> curve;
-    in property <bool> selected;
-    callback choose();
-    horizontal-stretch: 1;
-    border-radius: 5px;
-    border-width: root.selected ? 2px : 1px;
-    border-color: root.selected ? Theme.selection-line : Theme.field-border;
-    background: touch.has-hover ? Theme.tile-hover : Theme.tile;
-    accessible-role: radio-button;
-    accessible-label: root.name;
-    accessible-description: root.curve.source;
-    accessible-checkable: true;
-    accessible-checked: root.selected;
-    accessible-action-default => { root.choose(); }
-
-    VerticalLayout {
-        padding: 10px;
-        spacing: 4px;
-        Text {
-            text: root.name;
-            font-size: 14px;
-            font-weight: 600;
-            color: root.selected ? Theme.accent-line : Theme.text;
-        }
-        Text {
-            text: root.curve.source;
-            wrap: word-wrap;
-            font-size: 12px;
-            color: Theme.text;
-        }
-    }
-    touch := TouchArea {
-        clicked => { root.choose(); }
-    }
-    KeyFocus {
-        activate => { root.choose(); }
-    }
-}
-
-component CurveChart inherits Rectangle {
-    in property <AquaeroCurve> curve;
-    in property <int> selected-point;
-    in property <[int]> slots;
-    in property <bool> reviewing;
-    callback choose(slot: int);
-    height: 222px;
-    plot := Rectangle {
-        x: 50px;
-        y: 10px;
-        width: parent.width - 100px;
-        height: parent.height - 40px;
-        background: Theme.field;
-        for power in [0, 25, 50, 75, 100]: Rectangle {
-            height: 1px;
-            y: (1 - power / 100) * parent.height;
-            background: Theme.grid;
-            Text {
-                x: -50px;
-                y: -10px;
-                height: 20px;
-                width: 42px;
-                color: Theme.text-dim;
-                text: "\{power} %";
-                horizontal-alignment: right;
-                vertical-alignment: center;
-            }
-        }
-        AreaChart {
-            property <ChartData> data: App.setup-chart(root.curve.points, plot.width / 1px, plot.height / 1px);
-            label: @tr("Stored controller output by source temperature");
-            area: self.data.area;
-            line: self.data.line;
-            made-width: self.data.width;
-            made-height: self.data.height;
-        }
-        for point[i] in root.curve.points: Rectangle {
-            x: point.x * parent.width - self.width / 2;
-            y: point.y * parent.height - self.height / 2;
-            width: 20px;
-            height: 20px;
-            property <int> slot: root.slots.length == 16 ? root.slots[i] : -1;
-            Rectangle {
-                property <bool> active: root.selected-point == i + 1;
-                width: self.active || touch.has-hover ? 14px : 8px;
-                height: self.width;
-                border-radius: self.width / 2;
-                border-width: self.active ? 3px : 0px;
-                border-color: Theme.text;
-                background: self.active ? Theme.field : Theme.accent-line;
-            }
-            touch := TouchArea {
-                property <length> left: i == 0 || Math.abs(point.y - root.curve.points[i - 1].y) * plot.height >= 10px
-                    ? 10px : Math.min(10px, (point.x - root.curve.points[i - 1].x) * plot.width / 2);
-                property <length> right: i == 15 || Math.abs(root.curve.points[i + 1].y - point.y) * plot.height >= 10px
-                    ? 10px : Math.min(10px, (root.curve.points[i + 1].x - point.x) * plot.width / 2);
-                x: 10px - self.left;
-                width: self.left + self.right;
-                enabled: !root.reviewing && parent.slot >= 0;
-                mouse-cursor: self.enabled ? pointer : default;
-                clicked => { root.choose(parent.slot); }
-            }
-        }
-        if root.reviewing: Rectangle {
-            x: (App.aquaero-setup.review-temperature ? App.aquaero-setup.review-position
-                : root.curve.points[root.selected-point - 1].x) * parent.width - self.width / 2;
-            y: (1 - App.aquaero-setup.review-power) * parent.height - self.height / 2;
-            width: 8px;
-            height: 8px;
-            background: Theme.warning;
-            border-width: 1px;
-            border-color: Theme.text;
-            accessible-role: image;
-            accessible-label: App.aquaero-setup.review-temperature ? @tr("Proposed temperature") : @tr("Proposed output");
-        }
-        Text {
-            x: parent.width - self.width / 2;
-            y: parent.height + 8px;
-            text: root.curve.axis-end;
-            color: Theme.text-dim;
-        }
-        for index in [0, 5, 10, 15]: Text {
-            property <length> at: root.curve.points[index].x * parent.width;
-            visible: index == 0 || (self.at > 90px && parent.width - self.at > 90px
-                && (index == 15 || ((root.curve.points[15].x - root.curve.points[index].x) * parent.width > 90px
-                    && (root.curve.points[10].x - root.curve.points[5].x) * parent.width > 90px)));
-            x: self.at - self.width / 2;
-            y: parent.height + 8px;
-            text: root.curve.rows[index].values[0];
-            color: Theme.text-dim;
-        }
-    }
+export global AquaeroDraft {
+    in-out property <bool> changed;
 }
 
 component ChangeReview inherits VerticalLayout {
@@ -182,132 +19,125 @@ component ChangeReview inherits VerticalLayout {
     property <bool> bus: App.aquaero-setup.review-slots.length > 0;
     property <bool> point: App.aquaero-setup.review-point != 0;
     property <bool> target: !root.point && App.aquaero-setup.review-source != "";
-    property <bool> shared-assignment: root.shared && root.assignment;
-    property <bool> shared-target: root.shared && root.target;
-    property <bool> shared-point: root.shared && root.point;
     property <bool> move: App.aquaero-setup.review-move;
-    property <bool> missing-input: (root.shared-target || root.shared-point) && App.aquaero-live-input == "";
+    property <bool> warmer: App.aquaero-setup.review-temperature;
+    property <bool> missing-input: root.shared && (root.target || root.point) && App.aquaero-live-input == "";
+    property <[int]> fans: root.shared ? App.aquaero-setup.review-fans : [App.aquaero-setup.review-output];
+    property <[float]> shares: [0.12, 0.14, 0.16, 0.19, 0.22, 0.17];
     property <bool> confirmed;
     property <bool> slots-checked;
     changed missing-input => { root.confirmed = false; root.slots-checked = false; }
     spacing: 8px;
     Label {
-        text: @tr("{0} · {1} · Firmware {2}", root.device.name, root.device.serial, root.device.firmware);
-        font-weight: 600;
+        text: @tr("Confirm Changes");
+        font-size: 14px;
     }
     Label {
-        text: App.aquaero-setup.review-title;
-        font-weight: 600;
+        // i18n: {0} is the aquaero's model, {1} its serial number, {2} its firmware
+        text: @tr("{0}, serial number {1}, firmware {2}", root.device.name, root.device.serial, root.device.firmware);
+        color: Theme.text-dim;
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        alignment: start;
+        Label { text: App.aquaero-setup.review-title; }
+        Label {
+            text: App.aquaero-setup.review-before;
+            color: Theme.text-dim;
+        }
+        Label { text: "→"; }
+        Label {
+            text: App.aquaero-setup.review-after;
+            font-weight: 600;
+        }
     }
     if root.point: Label { text: App.aquaero-setup.review-neighbours; }
-    if App.aquaero-setup.review-point == 16: Label {
-        color: Theme.warning;
-        text: @tr("Raising the temperature at point 16 can delay the curve reaching 100 % output.");
+    if App.aquaero-setup.review-point == 16: Warning {
+        text: @tr("A higher temperature here delays full output.");
     }
-    if App.aquaero-setup.review-point == 1 && !App.aquaero-setup.review-temperature: Label {
-        color: Theme.warning;
-        text: @tr("Below Start, the curve may hold point 1's output. Lowering it can reduce cooling at every temperature below Start.");
+    if App.aquaero-setup.review-point == 1 && !root.warmer: Warning {
+        text: @tr("Below Start, the curve may hold this output. A lower value can reduce cooling there.");
     }
     if root.target || root.point: Label {
         text: root.shared && !root.missing-input
-            ? @tr("{0}    Live reading · {1}", App.aquaero-setup.review-source, App.aquaero-live-input)
+            ? @tr("{0}, now {1}", App.aquaero-setup.review-source, App.aquaero-live-input)
             : App.aquaero-setup.review-source;
     }
-    if (root.target || root.point) && App.aquaero-setup.review-note != "": Label {
-        color: Theme.warning;
-        text: App.aquaero-setup.review-note;
-    }
-    if root.missing-input: Label {
-        color: Theme.warning;
+    if App.aquaero-setup.review-note != "": Warning { text: App.aquaero-setup.review-note; }
+    if root.missing-input: Warning {
         text: @tr("No live reading from this temperature input. Check the sensor and read the settings again.");
     }
-    if !root.shared && (root.preset || root.target || root.point): Label {
-        property <[string]> settings: App.aquaero-setup.outputs[App.aquaero-setup.review-output - 1].values;
-        text: @tr("Power limits · {0}    Hold minimum · {1}", self.settings[1], self.settings[3]);
-    }
-    if root.shared-assignment || root.move: VerticalLayout {
-        Row {
+    if App.aquaero-setup.review-groups.length > 0: VerticalLayout {
+        Cells {
             heading: true;
-            name: root.move ? @tr("Controller") : @tr("Preset");
-            values: root.move ? [@tr("Setting"), @tr("Fans Before"), @tr("Fans After")] : [@tr("fan" => "Power"), @tr("Fans Before"), @tr("Fans After")];
+            shares: [0.25, 0.25, 0.25, 0.25];
+            name: @tr("Controller");
+            values: [root.move ? @tr("Setting") : @tr("fan" => "Power"), @tr("Fans Before"), @tr("Fans After")];
         }
-        for group in App.aquaero-setup.review-groups: Row {
+        for group in App.aquaero-setup.review-groups: Cells {
+            shares: [0.25, 0.25, 0.25, 0.25];
             name: group.name;
             values: group.values;
         }
         Label {
             color: Theme.text-dim;
-            text: root.move ? @tr("Both controllers keep their settings. Coldplate cannot predict the fan's output after the move.")
-                : @tr("Both preset powers stay the same. Later changes to a preset affect every fan assigned to it.");
+            text: root.move ? @tr("Both controllers keep their settings. Coldplate cannot predict the fan’s output after the move.")
+                : @tr("Both presets keep their power. A later change to a preset affects every fan assigned to it.");
         }
     }
-    if root.move: VerticalLayout {
-        spacing: 6px;
-        for line in App.aquaero-setup.review-move-details: Label { text: line; }
-        if App.aquaero-setup.review-note != "": Label {
-            color: Theme.warning;
-            text: App.aquaero-setup.review-note;
+    for line in App.aquaero-setup.review-move-details: Label { text: line; }
+    if root.fans.length > 0: VerticalLayout {
+        Cells {
+            heading: true;
+            shares: root.shares;
+            name: @tr("Output");
+            values: [@tr("Fan Mode"), @tr("Controller"), @tr("Power Limits"), @tr("Speed Limits"), @tr("Never Below Minimum")];
         }
-    }
-    if root.assignment && !root.shared: Label {
-        property <[string]> settings: App.aquaero-setup.outputs[App.aquaero-setup.review-output - 1].values;
-        text: @tr("Power limits · {0}    Speed limits · {1}    Hold minimum · {2}", self.settings[1], self.settings[2], self.settings[3]);
-    }
-    if !root.shared: Label {
-        text: App.aquaero-feedback[App.aquaero-setup.review-output - 1];
-    }
-    for number in App.aquaero-setup.review-fans: VerticalLayout {
-        spacing: 3px;
-        Label {
+        for number in root.fans: VerticalLayout {
             property <AquaeroRow> fan: App.aquaero-setup.outputs[number - 1];
-            text: @tr("{0} · {1}    Power limits · {2}    Speed limits · {3}    Hold minimum · {4}", self.fan.name, self.fan.values[0], self.fan.values[1], self.fan.values[2], self.fan.values[3]);
-            font-weight: 600;
+            Cells {
+                shares: root.shares;
+                name: fan.name;
+                values: [fan.values[0], App.aquaero-setup.fans[number - 1].values[0], fan.values[1], fan.values[2], fan.values[3]];
+            }
+            Label {
+                text: App.aquaero-feedback[number - 1];
+                color: Theme.text-dim;
+            }
         }
-        Label { text: App.aquaero-feedback[number - 1]; }
     }
     for number[index] in App.aquaero-setup.review-slots: VerticalLayout {
-        spacing: 3px;
+        Label { text: App.aquaero-setup.review-slot-details[index]; }
         Label {
-            text: App.aquaero-setup.review-slot-details[index];
-            font-weight: 600;
+            text: App.aquaero-feedback.length >= number ? App.aquaero-feedback[number - 1] : @tr("No recent fan readings.");
+            color: Theme.text-dim;
         }
-        Label { text: App.aquaero-feedback.length >= number ? App.aquaero-feedback[number - 1] : @tr("No recent fan readings."); }
     }
     if root.bus: Label {
-        color: Theme.text-dim;
-        text: @tr("Coldplate cannot tell which device or load sits on an aquabus slot.");
+        text: @tr("Coldplate cannot tell what an aquabus slot drives.");
+    }
+    Warning {
+        text: root.move ? @tr("The fan can slow or stop at once. Check the wiring and both controllers. Not for pumps or other loads.")
+            : root.assignment ? @tr("A fan can stall, even above 0 %. Check the wiring and both presets. Not for pumps or other loads.")
+            : root.target || root.warmer ? @tr("A higher temperature can slow or stop a fan. Check the wiring and every assignment. Not for pumps or other loads.")
+            : root.point || root.preset ? @tr("A fan can stall, even above 0 %. Check the wiring and every assignment. Not for pumps or other loads.")
+            : @tr("DC can stop a PWM fan or pump. Check the wiring and the fan's specifications.");
     }
     Label {
-        text: App.demo && root.assignment ? @tr("Only the simulated fan assignment will change.") :
-            App.demo ? (root.point ? @tr("Only the simulated curve point will change.") : root.target ? @tr("Only the simulated target will change.") : root.preset ? @tr("Only the simulated preset will change.") : @tr("Only the simulated fan mode will change.")) :
-            @tr("This change is untested on hardware. Coldplate backs up the settings and checks the result. It sends no save command. The device may keep the change after a restart.");
-    }
-    Label {
-        color: Theme.warning;
-        text: root.move ? @tr("The new controller can slow or stop the fan at once. Check the wiring and both controllers. Speed and current cannot identify a pump. Never use this for a pump or another load.")
-            : root.shared-assignment ? @tr("Even above 0 %, a fan can stall. Check the wiring and both presets. Never use this for a pump, relay or other load.")
-            : root.assignment ? @tr("Lower power can stall a fan. Check the wiring and both presets. Speed and current cannot identify a pump. Never use this for a pump or another load.")
-            : root.shared-point && App.aquaero-setup.review-temperature ? @tr("Raising the temperature can reduce cooling or stall any of these fans. Check the wiring and every assignment. Never use this for a pump, relay or other load.")
-            : root.shared-point ? @tr("Even above 0 %, any of these fans can stall. Check the wiring and every assignment. Never use this for a pump, relay or other load.")
-            : App.aquaero-setup.review-temperature ? @tr("Moving a point to a higher temperature can reduce cooling or stall a fan. Never use this for a pump, relay or shared curve.")
-            : root.point ? @tr("Even above 0 %, a fan can stall. Check the wiring and every assignment. Never use this for a pump, relay or shared curve.")
-            : root.shared-target ? @tr("Raising the target can slow or stop any of these fans. Check the wiring and every assignment. Never use this for a pump, relay or other load.")
-            : root.target ? @tr("Raising the target can slow or stop the fan. Check the wiring and every assignment. Never use this for a pump, relay or shared controller.")
-            : root.shared ? @tr("Lowering this preset can slow or stall any of these fans. Check the wiring and every assignment. Never use this for a pump, relay or other load.")
-            : root.preset ? @tr("Even above 0 %, a fan can stall. Check the wiring and fan specifications. Never use this for a pump or a shared preset.")
-            : @tr("DC can stop a PWM fan or pump. Check the wiring and fan specifications. Avoid changes from other programs.");
+        text: App.demo ? @tr("Only the simulated aquaero will change.")
+            : @tr("Untested on real hardware. The change applies at once and may stay after a restart.");
     }
     HorizontalLayout {
         alignment: start;
         Toggle {
             text: root.move ? @tr("Fan {} drives only a fan, no pump, and may run lower after the move", App.aquaero-setup.review-output)
-                : root.shared-assignment ? @tr("Only these fans use either preset. Both powers are safe for all")
+                : root.shared && root.assignment ? @tr("Only these fans use either preset. Both powers are safe for all")
                 : root.assignment ? @tr("Only a fan is connected. Neither preset serves another load. The new power is safe")
-                : root.shared-point && App.aquaero-setup.review-temperature ? @tr("Only these fans use the curve. The temperature is safe for all")
-                : root.shared-point ? @tr("Only these fans use the curve. The output is safe for all")
-                : App.aquaero-setup.review-temperature ? @tr("This curve controls only this fan and the new temperature is safe for it")
+                : root.shared && root.point && root.warmer ? @tr("Only these fans use the curve. The temperature is safe for all")
+                : root.shared && root.point ? @tr("Only these fans use the curve. The output is safe for all")
+                : root.warmer ? @tr("This curve controls only this fan and the new temperature is safe for it")
                 : root.point ? @tr("This curve controls only this fan and the new output is safe for it")
-                : root.shared-target ? @tr("Only these fans use this PID controller. The target is safe for all of them")
+                : root.shared && root.target ? @tr("Only these fans use this PID controller. The target is safe for all of them")
                 : root.target ? @tr("This PID controls only this fan and the new target is safe for it")
                 : root.shared ? @tr("Only these fans use this preset. The power is safe for all of them")
                 : root.preset ? @tr("This preset controls only this fan and the new power is safe for it")
@@ -331,69 +161,171 @@ component ChangeReview inherits VerticalLayout {
         }
     }
     ConfirmationActions {
-        alignment: start;
         back => { root.confirmed = false; root.slots-checked = false; App.review-aquaero(0); }
-        accept-label: root.move ? @tr("Apply Move")
-            : root.shared-assignment ? @tr("Apply Shared Assignment")
-            : root.assignment ? @tr("Apply Assignment")
-            : root.shared-point && App.aquaero-setup.review-temperature ? @tr("Apply Shared Temperature")
-            : root.shared-point ? @tr("Apply Shared Output")
-            : App.aquaero-setup.review-temperature ? @tr("Apply Temperature") : root.point ? @tr("Apply Point")
-            : root.shared-target ? @tr("Apply Shared Target") : root.target ? @tr("Apply Target")
-            : root.shared ? @tr("Apply Shared Preset") : root.preset ? @tr("Apply Preset") : @tr("Apply Mode");
+        accept-label: @tr("Apply");
         allowed: root.confirmed && (root.slots-checked || !root.bus) && !root.missing-input;
         confirm => { App.apply-aquaero(root.confirmed, root.slots-checked); }
     }
 }
 
-component StoredCurve inherits VerticalLayout {
+component Draft inherits VerticalLayout {
+    in-out property <string> entry-problem;
+    in property <bool> kept;
+    private property <int> asked: Review.asked;
+    private property <int> dropped: Review.dropped;
+    private property <int> read-query: App.aquaero-setup.read-query;
+    callback review();
+    callback drop();
+    changed asked => { root.review(); }
+    changed dropped => { root.drop(); }
+    changed read-query => { root.drop(); }
+    init => { AquaeroDraft.changed = root.kept; }
+    spacing: 8px;
+    @children
+    if root.entry-problem != "": Warning { text: root.entry-problem; }
+}
+
+component DraftField inherits NumberField {
+    width: 100px;
+    scale: 100;
+    decimals: 2;
+    step: 100;
+    refuse-outside: true;
+}
+
+component Range inherits Label {
+    in property <string> unit;
+    in property <int> low;
+    in property <int> high;
+    text: Units.range(root.unit, (root.low / 100).to-fixed(2), (root.high / 100).to-fixed(2));
+}
+
+component LimitField inherits DraftField {
+    in property <AquaeroPointLimit> limit;
+    in property <bool> free;
+    in property <int> draft;
+    enabled: root.free && root.limit.editable;
+    value: root.draft >= 0 ? root.draft : root.limit.value;
+    minimum: root.limit.low;
+    maximum: root.limit.high;
+}
+
+component StoredCurve inherits Draft {
     in property <AquaeroCurve> curve;
     in property <int> number;
     in property <OtherDevice> device;
     property <bool> reviewing: App.aquaero-setup.review-curve == root.number;
-    property <bool> start-temperature: root.curve.temperature-points.undo-point > 0
-        || (root.curve.output-points.point-choices.length == 0 && root.curve.temperature-points.point-choices.length > 0);
-    property <bool> temperature: root.start-temperature;
+    property <bool> editable: root.curve.output-points.editable || root.curve.temperature-points.editable;
     property <bool> fahrenheit: Units.fahrenheit && !root.curve.celsius;
-    property <AquaeroPointOptions> options: root.temperature ? root.curve.temperature-points : root.curve.output-points;
-    property <int> initial: root.options.undo-point > 0 ? root.options.point-slots[root.options.undo-point - 1] : 0;
-    property <string> unit: root.temperature ? (root.fahrenheit ? "°F" : "°C") : "%";
-    property <int> selected: root.initial;
-    property <string> draft;
-    property <string> entry-problem;
-    changed draft => { root.entry-problem = ""; }
-    property <int> point: root.reviewing ? App.aquaero-setup.review-point
-        : root.selected < root.options.point-numbers.length ? root.options.point-numbers[root.selected] : 0;
+    in-out property <int> selected;
+    property <int> temperature: -1;
+    property <int> output: -1;
+    property <int> point: root.reviewing ? App.aquaero-setup.review-point : root.editable ? root.selected : 0;
+    property <AquaeroPointLimit> temperature-limit: root.curve.temperature-points.points[root.selected - 1];
+    property <AquaeroPointLimit> output-limit: root.curve.output-points.points[root.selected - 1];
 
-    function select-point(slot: int) {
-        root.selected = slot;
-        root.draft = "";
+    function first-point() {
+        root.select(root.curve.temperature-points.undo-point > 0 ? root.curve.temperature-points.undo-point
+            : root.curve.output-points.undo-point > 0 ? root.curve.output-points.undo-point
+            : root.curve.output-points.points[0].editable || !root.editable ? 1 : 2);
     }
-    function select-field(temperature: bool) {
-        let point = root.point;
-        root.temperature = temperature;
-        let slot = point > 0 && root.options.point-slots.length == 16 ? root.options.point-slots[point - 1] : -1;
-        root.select-point(slot >= 0 ? slot : root.initial);
+    function select(point: int) {
+        root.selected = point;
+        root.drop();
     }
-    changed number => {
-        root.temperature = root.start-temperature;
-        root.select-point(root.initial);
+    drop => {
+        root.temperature = -1;
+        root.output = -1;
+        root.entry-problem = "";
+        AquaeroDraft.changed = false;
     }
+    review => {
+        if root.temperature >= 0 {
+            root.entry-problem = App.review-aquaero-point(root.number, root.selected, true, (root.temperature / 100).to-fixed(2));
+        } else if root.output >= 0 {
+            root.entry-problem = App.review-aquaero-point(root.number, root.selected, false, (root.output / 100).to-fixed(2));
+        }
+    }
+    init => { if root.selected > 0 { root.drop(); } else { root.first-point(); } }
+    changed number => { root.first-point(); }
     changed fahrenheit => {
-        root.draft = "";
+        root.drop();
         if root.reviewing { App.review-aquaero(0); }
     }
-    changed reviewing => { root.draft = ""; }
 
-    spacing: 10px;
     HorizontalLayout {
-        spacing: 20px;
-        Label { text: root.curve.start == "—" ? @tr("Start temperature unavailable") : @tr("Start at {}", root.curve.start); font-weight: 600; }
+        spacing: 24px;
+        alignment: start;
+        Label { text: root.curve.start == "—" ? @tr("Start temperature unavailable") : @tr("Start at {}", root.curve.start); }
         Label {
-            text: App.aquaero-setup.aquabus.length > 0
-                ? @tr("Outputs · {}", root.curve.outputs) : @tr("Local outputs · {}", root.curve.outputs);
-            horizontal-alignment: right;
+            text: root.curve.outputs == "—" ? @tr("No fan assigned") : @tr("Drives {}", root.curve.outputs);
         }
+    }
+    if root.reviewing: ChangeReview { device: root.device; }
+    if root.curve.points.length == 16: CurveChart {
+        curve: root.curve;
+        selected-point: root.point;
+        editable: root.editable;
+        reviewing: root.reviewing;
+        choose(point) => { root.select(point); }
+    }
+    if root.curve.points.length != 16: Label {
+        text: @tr("Coldplate can draw a curve only when all 16 temperatures rise in order and every output is between 0 and 100 %.");
+    }
+    if !root.reviewing && root.editable: HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Label { text: @tr("Point"); }
+        Picker {
+            width: 70px;
+            label: @tr("Curve point");
+            choices: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"];
+            choice: root.selected - 1;
+            chosen(index) => { root.select(index + 1); }
+        }
+        Label { text: @tr("Temperature"); }
+        if root.temperature-limit.editable: LimitField {
+            label: @tr("Temperature");
+            unit: root.fahrenheit ? "°F" : "°C";
+            scope: root.number * 64 + root.selected;
+            limit: root.temperature-limit;
+            draft: root.temperature;
+            free: root.output < 0;
+            edited(value) => {
+                root.temperature = value == self.limit.value ? -1 : value;
+                root.entry-problem = "";
+                AquaeroDraft.changed = root.temperature >= 0;
+            }
+        }
+        if root.temperature-limit.editable: Range {
+            unit: root.fahrenheit ? "°F" : "°C";
+            low: root.temperature-limit.low;
+            high: root.temperature-limit.high;
+        }
+        if !root.temperature-limit.editable: Label { text: root.curve.rows[root.selected - 1].values[0]; }
+        Label { text: @tr("Output"); }
+        if root.output-limit.editable: LimitField {
+            label: @tr("Output");
+            unit: "%";
+            scope: root.number * 64 + root.selected + 32;
+            limit: root.output-limit;
+            draft: root.output;
+            free: root.temperature < 0;
+            edited(value) => {
+                root.output = value == self.limit.value ? -1 : value;
+                root.entry-problem = "";
+                AquaeroDraft.changed = root.output >= 0;
+            }
+        }
+        if root.output-limit.editable: Range {
+            unit: "%";
+            low: root.output-limit.low;
+            high: root.output-limit.high;
+        }
+        if !root.output-limit.editable: Label { text: root.curve.rows[root.selected - 1].values[1]; }
+    }
+    if !root.reviewing && root.editable: Warning {
+        text: @tr("Changes {}. Not for pumps or other loads.", root.curve.outputs);
     }
     if !root.device.aquaero-read-only && !App.can-edit-aquaero-point: Label {
         color: Theme.text-dim;
@@ -403,452 +335,582 @@ component StoredCurve inherits VerticalLayout {
         color: Theme.text-dim;
         text: @tr("Update the Coldplate service to change point temperatures.");
     }
-    if (!root.temperature || root.curve.output-points.point-choices.length == 0)
-        && root.curve.output-points.first-notice != "": Label {
+    if root.selected == 1 && root.curve.output-points.first-notice != "": Label {
         color: Theme.text-dim;
         text: root.curve.output-points.first-notice;
     }
-    if (root.temperature || root.curve.output-points.point-choices.length == 0)
-        && root.curve.temperature-points.last-needs-update: Label {
+    if root.selected == 16 && root.curve.temperature-points.last-needs-update: Label {
         color: Theme.text-dim;
         text: @tr("Update the Coldplate service to change the temperature at point 16.");
     }
-    if !root.reviewing && (root.curve.output-points.point-choices.length > 0 || root.curve.temperature-points.point-choices.length > 0): HorizontalLayout {
-        spacing: 8px;
-        alignment: start;
-        Label { text: @tr("Edit"); }
-        Picker {
-            width: 132px;
-            label: @tr("Value to change");
-            choices: [@tr("Output"), @tr("Temperature")];
-            enabled: App.can-edit-aquaero-point-temperature;
-            choice: root.temperature ? 1 : 0;
-            chosen(index) => { root.select-field(index == 1); }
-        }
-        if root.options.point-choices.length > 0: Picker {
-            width: 252px;
-            label: @tr("Curve point");
-            choices: root.options.point-choices;
-            choice: root.selected;
-            chosen(index) => { root.select-point(index); }
-        }
-    }
-    if root.options.point-problem != "": Label {
+    if root.curve.outputs != "—" && root.curve.output-points.point-problem != "": Label {
         color: Theme.text-dim;
-        text: root.options.point-problem;
+        text: root.curve.output-points.point-problem;
     }
-    if !root.reviewing && root.options.point-choices.length > 0: VerticalLayout {
-        spacing: 8px;
-        HorizontalLayout {
-            spacing: 8px;
-            alignment: start;
-            Label { text: root.temperature ? @tr("New temperature") : @tr("New output"); }
-            TextField {
-                label: root.temperature ? @tr("New temperature ({})", root.unit) : @tr("New output (%)");
-                width: 85px;
-                value: root.draft;
-                scope: root.number * 64 + root.selected + (root.temperature ? (root.fahrenheit ? 32 : 16) : 0);
-                live: true;
-                edited(value) => { root.draft = value; }
-            }
-            Label { text: root.unit; }
-            Button {
-                text: @tr("Review Change…");
-                enabled: root.point > 0 && root.draft != "";
-                clicked => { root.entry-problem = App.review-aquaero-point(root.number, root.point, root.temperature, root.draft); }
-            }
-        }
-        if root.entry-problem != "": Label {
-            text: root.entry-problem;
-            color: Theme.warning;
-        }
-        Label {
-            text: root.options.point-ranges[root.selected];
-            color: Theme.text-dim;
-        }
-        if root.temperature && root.fahrenheit: Label {
-            text: @tr("Coldplate rounds to the nearest 0.01 °C. Check the stored value in the review.");
-            color: Theme.text-dim;
-        }
-    }
-    if !root.reviewing && (root.curve.temperature-points.undo-point > 0 || root.curve.output-points.undo-point > 0): HorizontalLayout {
-        alignment: start;
-        Button {
-            property <bool> undo-temperature: root.curve.temperature-points.undo-point > 0;
-            text: self.undo-temperature ? @tr("Undo Point {} Temperature…", root.curve.temperature-points.undo-point)
-                : @tr("Undo Point {} Output…", root.curve.output-points.undo-point);
-            clicked => {
-                root.select-field(self.undo-temperature);
-                App.review-aquaero-point(root.number, 0, root.temperature, "");
-            }
-        }
-    }
-    if root.reviewing: ChangeReview { device: root.device; }
-    if root.curve.points.length == 16: CurveChart {
-        curve: root.curve;
-        selected-point: root.point;
-        slots: root.options.point-slots;
-        reviewing: root.reviewing;
-        choose(slot) => { root.select-point(slot); }
-    }
-    if root.curve.points.length != 16: Label {
-        text: @tr("Coldplate can draw a curve only when all 16 temperatures rise in order and every output is between 0 and 100 %.");
+    if root.curve.outputs != "—" && root.curve.temperature-points.point-problem != ""
+        && root.curve.temperature-points.point-problem != root.curve.output-points.point-problem: Label {
+        color: Theme.text-dim;
+        text: root.curve.temperature-points.point-problem;
     }
     HorizontalLayout {
         spacing: 40px;
         for offset in [0, 8]: VerticalLayout {
             horizontal-stretch: 1;
-            Row {
-                point: true;
+            Cells {
                 heading: true;
+                shares: [0.2, 0.4, 0.4];
                 name: @tr("Point");
                 values: [@tr("Temperature"), @tr("Output")];
             }
-            for i in [0, 1, 2, 3, 4, 5, 6, 7]: Row {
-                point: true;
+            for i in [0, 1, 2, 3, 4, 5, 6, 7]: Cells {
+                shares: [0.2, 0.4, 0.4];
                 selected: root.point == offset + i + 1;
-                name: (self.selected ? "› " : "") + root.curve.rows[offset + i].name;
+                name: root.curve.rows[offset + i].name;
                 values: root.curve.rows[offset + i].values;
             }
         }
     }
 }
 
-component ControllerEditor inherits VerticalLayout {
+component ControllerEditor inherits Draft {
     in property <bool> target;
-    in-out property <int> selected;
-    property <bool> shared: root.target ? App.aquaero-setup.shared-targets[root.selected] : App.aquaero-setup.shared-presets[root.selected];
-    property <int> read-query: App.aquaero-setup.read-query;
-    changed read-query => { root.draft = ""; }
-    property <string> name: root.target ? @tr("PID controller") : @tr("Preset");
-    property <int> undo: root.target ? App.aquaero-setup.undo-target : App.aquaero-setup.undo-preset;
-    property <int> number: root.target ? App.aquaero-setup.target-numbers[root.selected] : App.aquaero-setup.preset-numbers[root.selected];
-    property <bool> fahrenheit: root.target && Units.fahrenheit
-        && !(root.selected < App.aquaero-setup.target-celsius.length && App.aquaero-setup.target-celsius[root.selected]);
-    property <string> unit: root.target ? (root.fahrenheit ? "°F" : "°C") : "%";
-    property <string> draft;
-    property <string> entry-problem;
-    changed draft => { root.entry-problem = ""; }
-    spacing: 8px;
-    HorizontalLayout {
+    in property <int> number;
+    in property <AquaeroController> controller;
+    property <bool> fahrenheit: root.target && Units.fahrenheit && !root.controller.celsius;
+    property <int> selected: root.number;
+    property <int> draft: -1;
+    property <bool> kind: root.target;
+    changed selected => { root.drop(); }
+    changed kind => { root.drop(); }
+    changed fahrenheit => { root.drop(); }
+    drop => {
+        root.draft = -1;
+        root.entry-problem = "";
+        AquaeroDraft.changed = false;
+    }
+    review => {
+        if root.draft >= 0 {
+            root.entry-problem = App.review-aquaero-controller(root.number, (root.draft / 100).to-fixed(2));
+        }
+    }
+    if root.controller.editable: HorizontalLayout {
         spacing: 8px;
         alignment: start;
-        Label { text: root.name; }
-        Picker {
-            width: root.target && !root.shared ? 220px : 320px;
-            label: root.name;
-            choices: root.target ? App.aquaero-setup.target-choices : App.aquaero-setup.preset-choices;
-            choice: root.selected;
-            chosen(index) => {
-                root.selected = index;
-                root.draft = "";
+        Label { text: root.controller.name; }
+        field := DraftField {
+            label: root.target ? @tr("Target temperature") : @tr("fan" => "Power");
+            unit: root.target ? (root.fahrenheit ? "°F" : "°C") : "%";
+            scope: root.target ? -root.number : root.number;
+            value: root.draft >= 0 ? root.draft : root.controller.value;
+            minimum: root.fahrenheit ? 3380 : root.target ? 100 : 1;
+            maximum: root.fahrenheit ? 17600 : root.target ? 8000 : 10000;
+            edited(value) => {
+                root.draft = value == root.controller.value ? -1 : value;
+                root.entry-problem = "";
+                AquaeroDraft.changed = root.draft >= 0;
             }
         }
-        if root.undo > 0: Button {
-            text: root.target ? @tr("Undo PID {} Target…", root.undo) : @tr("Undo Preset {}…", root.undo);
-            clicked => { root.entry-problem = App.review-aquaero-controller(0, ""); }
+        Range {
+            unit: field.unit;
+            low: field.minimum;
+            high: field.maximum;
         }
-    }
-    HorizontalLayout {
-        spacing: 8px;
-        alignment: start;
-        Label { text: root.target ? @tr("New target") : @tr("New power"); }
-        TextField {
-            width: 85px;
-            label: root.target ? @tr("New target ({})", root.unit) : @tr("New power (%)");
-            value: root.draft;
-            scope: root.read-query * 32 + root.selected;
-            live: true;
-            edited(value) => { root.draft = value; }
-        }
-        Label { text: root.unit; }
-        Button {
-            text: @tr("Review Change…");
-            enabled: root.number > 0 && root.draft != "";
-            clicked => { root.entry-problem = App.review-aquaero-controller(root.number, root.draft); }
-        }
-    }
-    if !root.shared && root.number > 0: HorizontalLayout {
-        spacing: 8px;
-        alignment: start;
-        Button {
+        if !root.controller.shared: Button {
             text: root.target ? @tr("Save Target to File…") : @tr("Save Preset to File…");
             clicked => { App.save-setup-file(); }
         }
-        Button {
+        if !root.controller.shared: Button {
             text: root.target ? @tr("Preview Target File…") : @tr("Preview Preset File…");
             clicked => { App.open-setup-file(); }
         }
     }
-    if root.entry-problem != "": Label {
-        text: root.entry-problem;
-        color: Theme.warning;
+    if root.controller.editable: Warning {
+        // i18n: {} lists what a shared controller drives, such as "Fan 3, aquabus 9"
+        text: @tr("Changes {}. Not for pumps or other loads.", root.controller.values[root.controller.values.length - 1]);
     }
-    Label {
+    if root.controller.note != "": Label {
         color: Theme.text-dim;
-        text: root.target && root.shared ? (root.fahrenheit
-            ? @tr("Enter 33.8 to 176 °F. Coldplate rounds to the nearest 0.01 °C. This changes every fan listed for this PID controller. Leave pumps and other loads alone.")
-            : @tr("Enter 1 to 80 °C with up to two decimal places. This changes every fan listed for this PID controller. Leave pumps and other loads alone."))
-            : root.target ? (root.fahrenheit
-            ? @tr("Enter 33.8 to 176 °F. Coldplate rounds to the nearest 0.01 °C. Leave pump outputs alone.")
-            : @tr("Enter 1 to 80 °C with up to two decimal places. Leave pump outputs alone."))
-            : root.shared ? @tr("Enter 0.01 to 100 %. This changes every fan listed for this preset. Leave pumps and other loads alone.")
-            : @tr("Enter 0.01 to 100 %. Change only a preset that controls one local fan. Leave pump outputs alone.");
+        text: @tr("{0}: {1}", root.controller.name, root.controller.note);
     }
 }
 
-export component StoredControllers inherits VerticalLayout {
+component ControllerList inherits VerticalLayout {
+    in property <[AquaeroController]> rows;
+    in property <[string]> headings;
+    in property <[float]> shares;
+    in property <string> name: @tr("Controller");
+    in property <bool> selectable;
+    in property <bool> unused;
+    in property <int> selected;
+    callback chosen(number: int);
+    Cells {
+        heading: true;
+        name: root.name;
+        values: root.headings;
+        shares: root.shares;
+    }
+    for row[i] in root.rows: VerticalLayout {
+        if row.unused == root.unused && root.selectable: ControllerRow {
+            controller: row;
+            shares: root.shares;
+            selected: root.selected == i + 1;
+            choose => { root.chosen(i + 1); }
+        }
+        if row.unused == root.unused && !root.unused && root.selectable && !row.editable && row.note != "" && root.selected != i + 1: Label {
+            color: Theme.text-dim;
+            text: row.note;
+        }
+        if row.unused == root.unused && !root.selectable: Cells {
+            name: row.name;
+            values: row.values;
+            shares: root.shares;
+        }
+    }
+}
+
+component StoredControllers inherits VerticalLayout {
     in property <OtherDevice> device;
     property <int> group <=> App.aquaero-group;
-    property <bool> editing: root.group == 3 && !root.device.aquaero-read-only && App.can-edit-aquaero-preset;
-    property <bool> targeting: root.group == 1 && !root.device.aquaero-read-only && App.can-edit-aquaero-target;
-    property <int> chosen: -1;
+    property <bool> reviewing: App.aquaero-setup.review-title != "";
+    property <bool> selectable: !root.device.aquaero-read-only && !root.reviewing
+        && (root.group == 1 ? App.can-edit-aquaero-target : root.group == 3 && App.can-edit-aquaero-preset);
+    in-out property <int> chosen;
+    in-out property <int> point;
+    property <int> review-curve: App.aquaero-setup.review-curve;
+    changed review-curve => { if root.review-curve > 0 { root.chosen = root.review-curve - 1; } }
     property <int> current: root.chosen < 0 ? App.aquaero-setup.first-curve : root.chosen;
-    property <bool> with-bus: App.aquaero-setup.aquabus.length == 8;
-    property <string> outputs: root.with-bus ? @tr("Outputs") : @tr("Local Outputs");
-    property <[AquaeroRow]> rows: root.group == 1 ? App.aquaero-setup.targets
+    property <bool> with-bus: App.aquaero-setup.aquabus.rows.length == 8;
+    in-out property <bool> open;
+    property <AquaeroBank> bank: root.group == 1 ? App.aquaero-setup.targets
         : root.group == 2 ? App.aquaero-setup.two-point : root.group == 3 ? App.aquaero-setup.presets
         : root.group == 4 ? App.aquaero-setup.software : App.aquaero-setup.aquabus;
+    property <[AquaeroController]> rows: root.bank.rows;
+    property <int> selected: root.group == 1 ? App.aquaero-target : App.aquaero-preset;
+    property <[string]> headings: root.group == 1 ? [@tr("Controller Source"), @tr("Target"), @tr("Outputs")]
+        : root.group == 2 ? [@tr("Controller Source"), @tr("Outputs")]
+        : root.group == 3 ? [@tr("fan" => "Power"), @tr("Outputs")]
+        : root.group == 5 ? [@tr("Controller"), @tr("Controller Source"), @tr("Setting")]
+        : App.aquaero-setup.software-users ? [@tr("Fallback"), @tr("Timeout"), @tr("Read By"), @tr("Outputs")]
+        : [@tr("Fallback"), @tr("Timeout")];
+    property <[float]> shares: root.headings.length == 4 ? [0.28, 0.12, 0.12, 0.24, 0.24]
+        : root.headings.length == 3 ? [0.22, 0.3, 0.2, 0.28] : [0.3, 0.35, 0.35];
+    property <string> list-name: root.group == 4 ? @tr("Sensor") : root.group == 5 ? @tr("Fan Slot") : @tr("Controller");
+    property <int> none: root.bank.unused;
+    property <bool> bus: root.group == 0 ? App.aquaero-setup.curves[root.current].bus : root.bank.bus;
 
-    if App.aquaero-setup.curves.length == 4: VerticalLayout {
-        spacing: 12px;
-        HorizontalLayout {
-            spacing: 10px;
-            alignment: start;
-            Label { text: @tr("Show"); }
-            Picker {
-                width: 245px;
-                label: @tr("Show");
-                choices: [@tr("Curves"), @tr("PID controllers"), @tr("Two-point controllers"), @tr("Presets"), @tr("Software sensors"), @tr("aquabus fan slots")];
-                choice: root.group;
-                chosen(index) => {
-                    if App.aquaero-setup.review-title != "" { App.review-aquaero(0); }
-                    root.group = index;
-                }
-            }
-        }
-        if root.group == 0: HorizontalLayout {
-            spacing: 8px;
-            for curve[i] in App.aquaero-setup.curves: CurveCard {
-                name: @tr("Curve {}", i + 1);
-                curve: curve;
-                selected: root.current == i;
-                choose => {
-                    if root.current != i && App.aquaero-setup.review-curve != 0 { App.review-aquaero(0); }
-                    root.chosen = i;
-                }
-            }
-        }
-        if root.group == 0: StoredCurve {
-            curve: App.aquaero-setup.curves[root.current];
-            number: root.current + 1;
-            device: root.device;
-        }
-        if root.group == 3 && !root.device.aquaero-read-only && !App.can-edit-aquaero-preset: Label {
-            color: Theme.text-dim;
-            text: @tr("Update the Coldplate service to change an aquaero preset.");
-        }
-        if root.group == 1 && !root.device.aquaero-read-only && !App.can-edit-aquaero-target: Label {
-            color: Theme.text-dim;
-            text: @tr("Update the Coldplate service to change an aquaero PID target.");
-        }
-        if root.targeting && App.aquaero-setup.target-choices.length > 0: VerticalLayout {
-            if App.aquaero-setup.review-source == "": ControllerEditor { target: true; selected <=> App.aquaero-target-index; }
-            if App.aquaero-setup.review-source != "": ChangeReview { device: root.device; }
-        }
-        if root.editing && App.aquaero-setup.preset-choices.length > 0: VerticalLayout {
-            if App.aquaero-setup.review-preset == 0: ControllerEditor { selected <=> App.aquaero-preset-index; }
-            if App.aquaero-setup.review-preset != 0: ChangeReview { device: root.device; }
-        }
-        if root.group != 0 && root.rows.length > 0: VerticalLayout {
-            spacing: 4px;
-            Row {
-                heading: true;
-                preset: root.editing;
-                target: root.targeting;
-                name: root.group == 4 ? @tr("Sensor") : root.group == 5 ? @tr("Fan Slot") : @tr("Controller");
-                values: root.targeting ? [@tr("Temperature Source"), @tr("Target"), root.outputs, @tr("Editing")]
-                    : root.group == 1 ? [@tr("Temperature Source"), @tr("Target"), root.outputs]
-                    : root.group == 2 ? [@tr("Temperature Source"), root.outputs]
-                    : root.editing ? [@tr("fan" => "Power"), root.outputs, @tr("Editing")]
-                    : root.group == 3 ? [@tr("Output"), root.outputs]
-                    : root.group == 5 ? [@tr("Controller"), @tr("Temperature Source"), @tr("Setting")]
-                    : [@tr("State"), @tr("Fallback"), @tr("Timeout")];
-            }
-            for entry in root.rows: Row {
-                preset: root.editing;
-                target: root.targeting;
-                name: entry.name;
-                values: entry.values;
-            }
-        }
-        if root.group == 4 && App.aquaero-setup.software-users.length > 0: VerticalLayout {
-            spacing: 4px;
-            Row {
-                heading: true;
-                name: @tr("Sensor");
-                values: [@tr("Read By"), root.outputs];
-            }
-            for entry in App.aquaero-setup.software-users: Row {
-                name: entry.name;
-                values: entry.values;
-            }
-        }
-        if root.group == 4 && App.aquaero-setup.software-users.length > 0: Label {
-            color: Theme.text-dim;
-            text: @tr("Coldplate cannot tell whether aquabus pumps, alarms, LED channels, the relay or power outputs use these sensors.");
-        }
-        if root.group == 4 && App.aquaero-setup.software-unclear: Label {
-            color: Theme.warning;
-            text: @tr("The list is incomplete. Coldplate could not identify every sensor source or fan assignment.");
-        }
-        if root.group == 4 && App.aquaero-setup.software-users.length == 0: Label {
-            color: Theme.text-dim;
-            text: @tr("Update the Coldplate service to see what reads each software sensor.");
-        }
-        if root.group != 4 || App.aquaero-setup.software-users.length > 0: Label {
-            color: Theme.text-dim;
-            text: root.with-bus ? @tr("Fans 1–4 are local outputs. Assignments to aquabus slots 5–12 do not tell you whether a fan is connected.")
-                : root.group == 5 ? @tr("Update the Coldplate service to see assignments to aquabus fan slots.")
-                : @tr("Only outputs 1–4 are listed. A controller with no local outputs may still drive an expansion device.");
-        }
-        if root.group == 4: Label {
-            color: Theme.text-dim;
-            text: @tr("The aquaero uses the fallback when updates stop. A matching reading alone cannot tell you whether the timeout has expired.");
-        }
-        if Units.fahrenheit && (root.group == 0 || root.group == 1 || root.group == 4 || (root.group == 5 && root.with-bus)): Label {
-            color: Theme.text-dim;
-            text: @tr("Only temperature inputs and expansion sensors use °F. Other sources can represent temperature differences.");
-        }
+    function choose(number: int) {
+        if root.group == 1 { App.aquaero-target = number; } else { App.aquaero-preset = number; }
     }
-}
+    init => { AquaeroDraft.changed = false; }
 
-component AssignmentEditor inherits VerticalLayout {
-    in-out property <int> fan;
-    in-out property <int> preset;
-    in property <bool> narrow;
-    property <AquaeroDestinations> empty;
-    property <AquaeroDestinations> options: root.fan >= 0 && root.fan < App.aquaero-setup.assignment-options.length
-        ? App.aquaero-setup.assignment-options[root.fan] : root.empty;
-    property <bool> available: root.preset >= 0 && root.preset < root.options.numbers.length;
-    property <bool> shared: root.available && root.options.shared[root.preset];
-    property <bool> move: root.available && root.options.numbers[root.preset] >= 64;
-    property <string> review-label: root.shared ? @tr("Review Shared Move…") : root.move ? @tr("Review Move…") : @tr("Review Assignment…");
-    function review() {
-        if root.available {
-            App.review-aquaero-assignment(root.options.output, root.options.numbers[root.preset], root.shared);
-        }
-    }
-    spacing: 6px;
-    if root.available: HorizontalLayout {
+    spacing: 12px;
+    HorizontalLayout {
+        spacing: 10px;
         alignment: start;
-        spacing: 8px;
-        Label { text: @tr("Assignment"); }
+        Label { text: @tr("Show"); }
         Picker {
-            width: 215px;
-            label: App.can-edit-aquaero-controller ? @tr("Fan and current controller") : @tr("Fan and current preset");
-            choices: App.aquaero-setup.assignment-fans;
-            choice: root.fan;
+            width: 245px;
+            label: @tr("Show");
+            choices: [@tr("Curves"), @tr("PID controllers"), @tr("Two-point controllers"), @tr("Presets"), @tr("Software sensors"), @tr("aquabus fan slots")];
+            choice: root.group;
             chosen(index) => {
-                if index != root.fan && App.can-edit-aquaero-shared-assignment {
-                    root.preset = 0;
-                }
-                root.fan = index;
+                if index == root.group { return; }
+                if root.reviewing { App.review-aquaero(0); }
+                AquaeroDraft.changed = false;
+                root.group = index;
             }
         }
-        Label { text: "→"; }
-        Picker {
-            width: App.can-edit-aquaero-controller ? 330px : App.can-edit-aquaero-shared-assignment ? 190px : 165px;
-            label: App.can-edit-aquaero-controller ? @tr("New controller") : @tr("New preset");
-            choices: root.options.presets;
-            choice: root.preset;
-            chosen(index) => { root.preset = index; }
-        }
-        if !root.narrow: Button {
-            text: root.review-label;
-            clicked => { root.review(); }
-        }
     }
-    Label {
-        color: Theme.text-dim;
-        text: root.move ? @tr("Move one local fan to another controller. Both controllers keep their settings. Review every fan that follows either one.")
-            : root.shared ? @tr("Move one fan into or out of a group. Review both groups before applying. Both preset values stay the same.")
-            : root.available ? @tr("Move one local fan to a preset with no fan assigned. Both preset values stay the same.")
-            : App.aquaero-setup.assignment-problem != "" ? App.aquaero-setup.assignment-problem
-            : App.can-edit-aquaero-controller ? @tr("No other controller is available for these fans.")
-            : App.can-edit-aquaero-shared-assignment ? @tr("No other preset is available for these fans.")
-            : @tr("No unused preset has a power between 0.01 and 100 %.");
-    }
-    if (root.narrow && root.available) || App.aquaero-setup.undo-assignment > 0: HorizontalLayout {
-        alignment: start;
+    if root.group == 0: HorizontalLayout {
         spacing: 8px;
-        if root.narrow && root.available: Button {
-            text: root.review-label;
-            clicked => { root.review(); }
+        for curve[i] in App.aquaero-setup.curves: CurveCard {
+            name: @tr("Curve {}", i + 1);
+            curve: curve;
+            selected: root.current == i;
+            choose => {
+                if root.current != i && root.reviewing { App.review-aquaero(0); }
+                root.chosen = i;
+            }
         }
-        if App.aquaero-setup.undo-assignment > 0: Button {
-            text: App.aquaero-setup.undo-controller ? @tr("Undo Fan {} Move…", App.aquaero-setup.undo-assignment)
-                : App.aquaero-setup.undo-shared-assignment ? @tr("Undo Fan {} Shared Move…", App.aquaero-setup.undo-assignment)
-                : @tr("Undo Fan {} Assignment…", App.aquaero-setup.undo-assignment);
-            clicked => { App.review-aquaero-assignment(0, 0, App.aquaero-setup.undo-shared-assignment); }
+    }
+    if root.group == 0: StoredCurve {
+        curve: App.aquaero-setup.curves[root.current];
+        number: root.current + 1;
+        device: root.device;
+        selected <=> root.point;
+    }
+    if root.group == 3 && !root.device.aquaero-read-only && !App.can-edit-aquaero-preset: Label {
+        color: Theme.text-dim;
+        text: @tr("Update the Coldplate service to change an aquaero preset.");
+    }
+    if root.group == 1 && !root.device.aquaero-read-only && !App.can-edit-aquaero-target: Label {
+        color: Theme.text-dim;
+        text: @tr("Update the Coldplate service to change an aquaero PID target.");
+    }
+    if root.group != 0 && root.rows.length > root.none: ControllerList {
+        name: root.list-name;
+        rows: root.rows;
+        headings: root.headings;
+        shares: root.shares;
+        selectable: root.selectable;
+        selected: root.selected;
+        chosen(number) => { root.choose(number); }
+    }
+    if root.selectable && root.selected > 0: ControllerEditor {
+        target: root.group == 1;
+        number: root.selected;
+        controller: root.rows[root.selected - 1];
+    }
+    if root.reviewing && root.group != 0: ChangeReview { device: root.device; }
+    if root.group != 0 && root.none > 0: HorizontalLayout {
+        alignment: start;
+        Expander {
+            height: 22px;
+            text: root.group == 5 ? @tr("No controller ({})", root.none) : @tr("No fan assigned ({})", root.none);
+            open: root.open;
+            clicked => { root.open = !root.open; }
         }
+    }
+    if root.group != 0 && root.none > 0 && root.open: ControllerList {
+        name: root.list-name;
+        rows: root.rows;
+        headings: root.headings;
+        shares: root.shares;
+        unused: true;
+    }
+    if root.group == 4 && App.aquaero-setup.software-users: Label {
+        color: Theme.text-dim;
+        text: @tr("Coldplate cannot tell whether aquabus pumps, alarms, LED channels, the relay or power outputs use these sensors.");
+    }
+    if root.group == 4: Label {
+        color: Theme.text-dim;
+        text: @tr("A reading equal to the fallback does not prove that updates stopped.");
+    }
+    if root.group == 4 && App.aquaero-setup.software-unclear: Warning {
+        text: @tr("The list is incomplete. Coldplate could not identify every sensor source or fan assignment.");
+    }
+    if root.group == 4 && !App.aquaero-setup.software-users: Label {
+        color: Theme.text-dim;
+        text: @tr("Update the Coldplate service to see what reads each software sensor.");
+    }
+    if root.with-bus && root.bus: Label {
+        color: Theme.text-dim;
+        text: @tr("Aquabus slots 5–12 do not tell you whether a fan is connected.");
+    }
+    if !root.with-bus && (root.group != 4 || App.aquaero-setup.software-users): Label {
+        color: Theme.text-dim;
+        text: root.group == 5 ? @tr("Update the Coldplate service to see assignments to aquabus fan slots.")
+            : @tr("Only outputs 1–4 are listed. A controller with no local outputs may still drive an expansion device.");
+    }
+    if Units.fahrenheit && (root.group == 0 || root.group == 1 || root.group == 4 || (root.group == 5 && root.with-bus)): Label {
+        color: Theme.text-dim;
+        text: @tr("Only temperature inputs and expansion sensors use °F. Other sources can represent temperature differences.");
     }
 }
 
-export component OutputMode inherits VerticalLayout {
-    in property <bool> narrow;
+component OutputSettings inherits Draft {
+    in property <int> fan;
     in property <OtherDevice> device;
-    property <int> selected;
-    property <int> fan;
-    property <int> preset;
-    property <int> read-query: App.aquaero-setup.read-query;
-    changed read-query => { root.fan = 0; root.preset = 0; }
-    property <bool> reviewing: App.aquaero-setup.review-output != 0 && App.aquaero-setup.review-preset == 0 && App.aquaero-setup.review-source == "";
-    property <string> reason: App.aquaero-setup.mode-problems[root.selected];
-    spacing: 8px;
-    padding-top: 8px;
-    if !App.can-edit-aquaero: Label {
+    property <AquaeroRow> info: App.aquaero-setup.fans[root.fan - 1];
+    property <AquaeroRow> limits: App.aquaero-setup.outputs[root.fan - 1];
+    property <AquaeroDestinations> options: App.aquaero-setup.destinations[root.fan - 1];
+    property <string> other-mode: App.aquaero-setup.mode-targets[root.fan - 1];
+    property <bool> local: root.fan <= 4;
+    property <bool> editable: root.local && !root.device.aquaero-read-only;
+    property <bool> assignable: root.editable && App.can-edit-aquaero-assignment && root.options.names.length > 1;
+    property <bool> switchable: root.editable && App.can-edit-aquaero && root.other-mode != "";
+    in-out property <int> controller;
+    in-out property <int> mode;
+    kept: root.controller > 0 || root.mode > 0;
+    drop => {
+        root.controller = 0;
+        root.mode = 0;
+        AquaeroDraft.changed = false;
+    }
+    review => {
+        if root.controller > 0 {
+            App.review-aquaero-assignment(root.fan, root.options.numbers[root.controller], root.options.shared[root.controller]);
+        } else if root.mode > 0 {
+            App.review-aquaero(root.fan);
+        }
+    }
+    spacing: 0px;
+    Line {
+        label: @tr("Controller");
+        value: root.assignable ? "" : root.info.values[0];
+        if root.assignable: VerticalLayout {
+            alignment: center;
+            Picker {
+                width: 290px;
+                label: @tr("Controller");
+                enabled: root.mode == 0;
+                choices: root.options.names;
+                details: root.options.details;
+                choice: root.controller;
+                chosen(index) => {
+                    root.controller = index;
+                    AquaeroDraft.changed = index > 0;
+                }
+            }
+        }
+    }
+    if root.controller == 0 && root.info.values[1] != "—": Line {
+        label: @tr("Controller source");
+        value: root.info.values[1];
+    }
+    if root.controller == 0 && root.info.values[2] != "—": Line {
+        label: @tr("Setting");
+        value: root.info.values[2];
+    }
+    if root.controller == 0 && root.info.values[3] != "—": Line {
+        label: @tr("Shared with");
+        value: root.info.values[3];
+    }
+    if root.local: Line {
+        label: @tr("Fan mode");
+        value: root.switchable ? "" : root.limits.values[0];
+        if root.switchable: VerticalLayout {
+            alignment: center;
+            Picker {
+                width: 160px;
+                label: @tr("Fan mode");
+                enabled: root.controller == 0;
+                choices: [root.limits.values[0], root.other-mode];
+                choice: root.mode;
+                chosen(index) => {
+                    root.mode = index;
+                    AquaeroDraft.changed = index > 0;
+                }
+            }
+        }
+    }
+    if root.local: Line { label: @tr("Power limits"); value: root.limits.values[1]; }
+    if root.local: Line { label: @tr("Speed limits"); value: root.limits.values[2]; }
+    if root.local: Line { label: @tr("Never go below the minimum"); value: root.limits.values[3]; }
+    if root.local: Line { label: @tr("Start boost"); value: root.limits.values[4]; }
+    if root.local: Line { label: @tr("Fuse"); value: root.limits.values[5]; }
+    if root.assignable || root.switchable: Warning {
+        text: @tr("Change only fans here, not pumps or other loads.");
+    }
+    if !root.local: Label {
+        color: Theme.text-dim;
+        text: @tr("Coldplate cannot change the settings of an aquabus fan.");
+    }
+    if root.editable && App.can-edit-aquaero-assignment && root.options.problem != "": Label {
+        color: Theme.text-dim;
+        text: root.options.problem;
+    }
+    if root.editable && App.aquaero-setup.mode-problems[root.fan - 1] != "": Label {
+        color: Theme.text-dim;
+        text: App.aquaero-setup.mode-problems[root.fan - 1];
+    }
+    if root.editable && !App.can-edit-aquaero: Label {
         color: Theme.text-dim;
         text: @tr("Update the Coldplate service to change a fan’s mode.");
     }
-    if App.can-edit-aquaero && !root.reviewing: VerticalLayout {
-        spacing: 6px;
-        HorizontalLayout {
-            alignment: start;
-            spacing: 8px;
-            Label { text: @tr("Fan mode"); }
-            Picker {
-                label: @tr("Fan mode");
-                width: 215px;
-                choices: App.aquaero-setup.mode-choices;
-                choice: root.selected;
-                chosen(index) => { root.selected = index; }
-            }
-            Button {
-                text: @tr("Review Change…");
-                enabled: root.reason == "";
-                clicked => { App.review-aquaero(root.selected + 1); }
-            }
-            if App.aquaero-setup.undo-output > 0: Button {
-                text: @tr("Undo Fan {}…", App.aquaero-setup.undo-output);
-                clicked => { App.review-aquaero(App.aquaero-setup.undo-output); }
-            }
-        }
-        Label {
-            color: Theme.text-dim;
-            text: root.reason != "" ? root.reason : @tr("Change one local fan between DC and PWM. Leave pump outputs alone.");
-        }
-    }
-    if !root.reviewing && !App.can-edit-aquaero-assignment: Label {
+    if root.editable && !App.can-edit-aquaero-assignment: Label {
         color: Theme.text-dim;
         text: @tr("Update the Coldplate service to assign a different preset to a fan.");
     }
-    if !root.reviewing && App.can-edit-aquaero-assignment: AssignmentEditor {
-        narrow: root.narrow;
-        fan <=> root.fan;
-        preset <=> root.preset;
+}
+
+component FanDetails inherits VerticalLayout {
+    in property <OtherDevice> device;
+    in property <FanReadings> fan;
+    in property <bool> settings;
+    in-out property <int> controller;
+    in-out property <int> mode;
+    property <bool> known: root.settings && root.fan.number <= App.aquaero-setup.fans.length;
+    property <bool> reviewing: App.aquaero-setup.review-title != "";
+    spacing: Theme.panel-gap;
+    Panel {
+        foldable: true;
+        title: @tr("Status");
+        ChannelStatus {
+            channel: {
+                output: root.fan.output,
+                fraction: root.fan.output-fraction,
+                speed: root.fan.speed,
+                power: root.fan.power,
+                voltage: root.fan.voltage,
+                current: root.fan.current,
+            };
+            speed-fraction: root.fan.speed-fraction;
+            speed-top: root.fan.speed-fraction >= 0 ? root.fan.speed-scale.top : "";
+        }
+        if root.fan.link != "": Label {
+            text: root.fan.link;
+            color: Theme.text-dim;
+        }
     }
-    if App.can-edit-aquaero && root.reviewing: ChangeReview {
+    if root.reviewing: Panel {
+        title: root.fan.name;
+        ChangeReview { device: root.device; }
+    }
+    if root.known && !root.reviewing: Panel {
+        foldable: true;
+        title: @tr("Fan Setup");
+        OutputSettings {
+            controller <=> root.controller;
+            mode <=> root.mode;
+            fan: root.fan.number;
+            device: root.device;
+        }
+    }
+}
+
+component Outputs inherits VerticalLayout {
+    in property <OtherDevice> device;
+    in property <bool> settings;
+    property <int> index;
+    property <int> controller;
+    property <int> mode;
+    property <int> read-query: App.aquaero-setup.read-query;
+    property <int> review-output: App.aquaero-setup.review-output;
+    changed read-query => { root.show(root.index); }
+    changed review-output => {
+        if root.review-output > 0 && root.review-output != root.index + 1 && root.review-output <= App.other-fans.length {
+            root.show(root.review-output - 1);
+        }
+    }
+    function show(index: int) {
+        root.index = index;
+        root.controller = 0;
+        root.mode = 0;
+        AquaeroDraft.changed = false;
+    }
+    init => { AquaeroDraft.changed = false; }
+    spacing: Theme.panel-gap;
+    if App.other-fans.length > 0: tiles := Rectangle {
+        property <int> per-row: max(1, floor((self.width - 20px) / 190px));
+        height: Math.ceil(App.other-fans.length / self.per-row) * 79px + 14px;
+        background: Theme.panel;
+        border-radius: Theme.radius;
+        accessible-role: list;
+        accessible-label: @tr("Fan outputs");
+        for fan[place] in App.other-fans: FanTile {
+            x: 10px + Math.mod(place, tiles.per-row) * 190px;
+            y: 7px + Math.floor(place / tiles.per-row) * 79px;
+            name: fan.name;
+            speed: fan.speed;
+            output: fan.output;
+            selected: place == root.index;
+            clicked => {
+                if place != root.index {
+                    if App.aquaero-setup.review-title != "" { App.review-aquaero(0); }
+                    root.show(place);
+                }
+            }
+        }
+    }
+    if root.index < App.other-fans.length: FanDetails {
         device: root.device;
+        controller <=> root.controller;
+        mode <=> root.mode;
+        fan: App.other-fans[root.index];
+        settings: root.settings;
+    }
+    if App.aquaero-aux.length > 0: Panel {
+        foldable: true;
+        title: @tr("Other Outputs");
+        ReadingGrid {
+            columns: 3;
+            readings: App.aquaero-aux;
+        }
+        Label {
+            text: @tr("Units and channel order are unconfirmed.");
+        }
+    }
+}
+
+export component AquaeroPages inherits VerticalLayout {
+    in property <OtherDevice> device;
+    in property <bool> controllers;
+    property <bool> live-only: root.device.aquaero-monitor && !root.device.aquaero-read-only;
+    property <bool> settings: !root.live-only && App.aquaero-setup.ready;
+    property <bool> old-service: !App.can-read-aquaero
+        || (root.controllers && root.settings && App.aquaero-setup.curves.length == 0);
+    property <bool> idle: App.aquaero-setup.review-title == "";
+    property <bool> unused-open;
+    property <int> curve: -1;
+    property <int> point;
+    property <string> identity: root.device.identity;
+    changed identity => {
+        root.curve = -1;
+        root.point = 0;
+    }
+    property <string> state: root.live-only ? ""
+        : root.old-service ? @tr("Update the Coldplate service to read the aquaero settings.")
+        : App.aquaero-setup.writing ? @tr("Changing the aquaero settings and checking the result…")
+        : App.aquaero-setup.reading ? @tr("Reading the aquaero settings…")
+        : App.aquaero-setup.problem != "" ? App.aquaero-setup.problem
+        : !App.aquaero-setup.ready ? @tr("Coldplate has no current status report from this aquaero.")
+        : !root.idle ? ""
+        : App.aquaero-setup.change-result != "" ? App.aquaero-setup.change-result
+        : @tr("After a change on the aquaero itself, read the settings again.");
+    spacing: Theme.panel-gap;
+    if root.state != "": DeviceStatus {
+        text: root.state;
+        problem: App.aquaero-setup.problem != "";
+        can-read: root.device.hardware != "" && (self.problem || (root.settings && !App.aquaero-setup.writing && !App.aquaero-setup.reading));
+        read-again => { App.read-aquaero(); }
+    }
+    if root.live-only: DeviceStatus {
+        text: App.can-follow-aquaero ? @tr("Live readings only. Settings are available for the aquaero chosen under System.")
+            : @tr("Live readings only. Settings are available for the aquaero with the lowest serial number.");
+    }
+    if !root.live-only && root.device.aquaero-read-only: DeviceStatus {
+        text: App.can-follow-aquaero ? @tr("Read only. You can change the aquaero chosen under System.")
+            : @tr("Read only. You can change the aquaero with the lowest serial number.");
+    }
+    if App.aquaero-setup.firmware-note != "": DeviceStatus {
+        text: App.aquaero-setup.firmware-note;
+        problem: true;
+    }
+    if root.settings && root.idle && !root.controllers && App.aquaero-setup.undo-output > 0: DeviceStatus {
+        text: @tr("Fan {} can return to its previous mode.", App.aquaero-setup.undo-output);
+        previous: true;
+        restore => { App.review-aquaero(App.aquaero-setup.undo-output); }
+    }
+    if root.settings && root.idle && !root.controllers && App.aquaero-setup.undo-assignment > 0: DeviceStatus {
+        text: @tr("Fan {} can return to its previous controller.", App.aquaero-setup.undo-assignment);
+        previous: true;
+        restore => { App.review-aquaero-assignment(0, 0, App.aquaero-setup.undo-shared-assignment); }
+    }
+    if root.settings && root.idle && root.controllers && App.aquaero-group == 1 && App.aquaero-setup.undo-target > 0: DeviceStatus {
+        text: @tr("PID {} can return to its previous target.", App.aquaero-setup.undo-target);
+        previous: true;
+        restore => { App.review-aquaero-controller(0, ""); }
+    }
+    if root.settings && root.idle && root.controllers && App.aquaero-group == 3 && App.aquaero-setup.undo-preset > 0: DeviceStatus {
+        text: @tr("Preset {} can return to its previous power.", App.aquaero-setup.undo-preset);
+        previous: true;
+        restore => { App.review-aquaero-controller(0, ""); }
+    }
+    if root.settings && root.idle && root.controllers && App.aquaero-group == 0 && App.aquaero-setup.undo-curve > 0: DeviceStatus {
+        property <AquaeroCurve> curve: App.aquaero-setup.curves[App.aquaero-setup.undo-curve - 1];
+        property <bool> temperature: self.curve.temperature-points.undo-point > 0;
+        text: self.temperature
+            ? @tr("Curve {0}, point {1} can return to its previous temperature.", App.aquaero-setup.undo-curve, self.curve.temperature-points.undo-point)
+            : @tr("Curve {0}, point {1} can return to its previous output.", App.aquaero-setup.undo-curve, self.curve.output-points.undo-point);
+        previous: true;
+        restore => { App.review-aquaero-point(App.aquaero-setup.undo-curve, 0, self.temperature, ""); }
+    }
+    if !root.controllers: Outputs {
+        device: root.device;
+        settings: root.settings;
+    }
+    if root.controllers && root.settings && App.aquaero-setup.curves.length == 4: Rectangle {
+        background: Theme.panel;
+        border-radius: Theme.radius;
+        VerticalLayout {
+            padding: 15px;
+            StoredControllers {
+                device: root.device;
+                open <=> root.unused-open;
+                chosen <=> root.curve;
+                point <=> root.point;
+            }
+        }
     }
 }

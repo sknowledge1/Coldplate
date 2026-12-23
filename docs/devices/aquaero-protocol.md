@@ -70,7 +70,7 @@ Flows use dL/h, also shown in l/h.
 |---|---|
 | `0x65` | Inputs 1–8 (kernel, #13 input 1), then expansion 9–16. #144 confirmed 9–12 on [aquabus](#devices-on-aquabus). **Inferred** 13–16 from space before `0x85` and structure 1013 [source order](#controllers-and-presets). |
 | `0x85` | Eight software sensors, kernel “Virtual sensor”. Unfed values use fallback at settings `0x177` (kernel, pyquaero, #13). |
-| `0x95` | Four calculated virtual sensors (kernel, hwmon PR 56). All missing #13. In #144 first changed from −28.81 °C to 0.46 °C, matching input 1 minus input 11 later. Settings may have changed. |
+| `0x95` | Four calculated virtual sensors (kernel, hwmon PR 56). All missing in #13. In #144 the first changed from −28.81 °C to 0.46 °C, matching input 1 minus input 11. [Later readings](#virtual-sensors-as-pid-sources) matched both coolant temperatures minus ambient. |
 | `0x9D` | Sixteen aquabus temperatures. hwmon PR 77 matched D5 NEXT and high flow NEXT USB readings on 6 LT. All missing in #13/#144 even with QUADRO feeding expansion inputs. |
 | `0xBD..D3` | Twelve fan amplifier temperatures (pyquaero). Slots 1/2 and 3/4 formed equal pairs in both issues. #13 also had slot 7 at `0xC9`, others missing. |
 | `0xBD..C3` | hwmon counts 20 aquabus sensors, so its 17–20 duplicate amplifiers 1–4 in the service. In #144 pairs agreed within 0.1 °C. `aquaero5_sensors.hexpat` labels `temp_fan_amp[4]`, branch `aquaero-fan-vrm-temp` calls them Fan VRM. |
@@ -114,7 +114,7 @@ pyquaero reads flash only. Coldplate neither reads nor writes names.
 | `0x27` | Brightness perhaps, 2268 (22.68%) in #13. Keys per pyquaero, possibly display. |
 | `0xDB/10B` | Eight input offsets (kernel, #13 input 1), four virtual offsets (#144, hwmon 6) in signed 0.01 °C |
 | `0x139` | Four amplifier offsets per hwmon pattern. Status order from `0xDB` suggests `0x133` instead. pyquaero starts a byte later. Open. |
-| `0x15B + 7(n−1)` | Four virtual sensors. Sources A/B at +0/+2. +4 always `FFFF`, pyquaero places third source a byte later. Mode byte +6, 2 average, 3 difference, 4 absolute per pyquaero. #144 mode 3 gave A−B+offset. hwmon 6 mode 2 gave A+offset with A alone but `7FFF` on sensor 2 with A=`0x11`. Missing conditions unknown. |
+| `0x15B + 7(n−1)` | Four virtual sensors. Sources A/B at +0/+2. +4 always `FFFF`, pyquaero places third source a byte later. Mode byte +6, 2 average, 3 difference, 4 absolute per pyquaero. [#144](#virtual-sensors-as-pid-sources) mode 3 gave A−B+offset. hwmon 6 mode 2 gave A+offset with A alone but `7FFF` on sensor 2 with A=`0x11`. Missing conditions unknown. |
 | `0x177 + 5(n−1)` | Eight software sensors. State byte, fallback and timeout seconds (pyquaero). #13 saw 50 °C and 300 s. All eight #144 had `01`, 50 °C, 300 s. The Windows software confirmed sensor 1 enabled. |
 | `0x19F + 6(n−1)` | Fourteen flows. Pulses/litre, lower and upper limits (pyquaero, #13 calibration 1). aquacontrol little-endian reads at 416/422 agree only below 256. |
 | `0x20B` | Flow 2 input byte 0 off (#144, owner never saw it work), 1 fan 1 connector pulses (#13). Manual suggests aquabus low pin too, unconfirmed in #13. |
@@ -168,6 +168,24 @@ ID n uses block n. [Issue #144](#compared-with-the-manufacturers-software-issue-
 | Kernel `pwmN` | Reads preset N. In #13 outputs 3 and 4 shared `0x5E` and `pwm4` tracked preset 4 driving the poweradjust fan. Source `aqc_write` changes the preset for all followers, assigns output N and resets its limits to 0–100%. |
 | [External driver](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/blob/9ae7fd514d635f2d8bc5cdfefbbeecd4198641e9/aquacomputer_d5next.c#L1711) `pwmN_enable` 1 | Changes only the controller word to preset N. Other assignments by preset ID are inferred. |
 
+### Virtual sensors as PID sources
+
+In [#144’s front panel tests](https://github.com/sknowledge1/Coldplate/issues/144#issuecomment-8004726800)
+on a 6 PRO (2104, structure 1200), each PID change altered only the source word’s low byte.
+Targets and fan assignments stayed fixed. Coldplate only read settings and status.
+
+| PID | Offset in `0x0B` | Software sensor | Virtual sensor | Output at the switch |
+|---|---|---|---|---|
+| 1 | `0x59C` | 1 (`0x0010`) | 1 (`0x0018`) | Fan 3 went from 100% to 20% |
+| 2 | `0x5AC` | 2 (`0x0011`) | 2 (`0x0019`) | QUADRO fan on aquabus slot 8 went from 100% to 27.72% |
+| 3 | `0x5BC` | 1 (`0x0010`) | 1 (`0x0018`) | None assigned |
+
+| Separate check | Observation |
+|---|---|
+| Set virtual 2 to input 8 minus expansion input 11 | Only five bytes changed. The block at `0x162..0x168` went from `FF FF FF FF FF FF 02` to `00 07 00 0A FF FF 03`. |
+| Simultaneous readings with input 11 at 25.68 °C | Virtual 1 gave 8.55 K from input 1 (34.23 °C). Virtual 2 gave 3.35 K from input 8 (29.03 °C). |
+| Limits | Idle and light use only. No Coldplate writes or check after power removal. |
+
 ## Writing, and the likely save
 
 Kernel and #144 show feature `0x0B` (2707 bytes) then
@@ -211,9 +229,9 @@ Coldplate [never sends them](https://github.com/sknowledge1/Coldplate/issues/192
 | Raw outputs | Outputs, `status` and the service show all six unsigned words through `0x24A`, including zero and `FFFF`. Physical order, units and missing codes are unconfirmed. |
 | `get` | Model, firmware, structure, modes, raw mode bytes, flags and timestamp. Structure 1200 adds speed and power limits, boost and fuse or off, controller IDs, types, numbers, shared assignments, preset values, sources and available PID targets or curve starts. Unknown IDs stay raw. |
 | `controllers` | All [controllers](#controllers-and-presets) on structure 1200, grouped local and [aquabus slots](#devices-on-aquabus), unassigned slots and unknown IDs separately. Includes software states, fallbacks and timeouts. Hex for unknown sources, unconfirmed states and outputs above 100%. |
-| Software sensors | `controllers` and **Show → Software sensors** trace [controller sources](#controllers-and-presets) to fan slots 1–12. Both virtual inputs A and B count, even in chains. Virtual source codes remain unconfirmed for structure 1200. Unknown sources or assignments and a virtual word at +4 other than `FFFF` mark the list incomplete. It excludes aquabus pumps, alarms, LEDs, relay and power outputs. |
+| Software sensors | `controllers` and **Show → Software sensors** trace [controller sources](#controllers-and-presets) to fan slots 1–12. Both virtual inputs A and B count, even in chains. Only [virtual 1 and 2 as PID sources](#virtual-sensors-as-pid-sources) are confirmed on structure 1200. Unknown sources or assignments and a virtual word at +4 other than `FFFF` mark the list incomplete. It excludes aquabus pumps, alarms, LEDs, relay and power outputs. |
 | `dump` | Offset-labelled hex status and [settings](#settings-report-0x0b), serial zeroed |
-| Window | Outputs and Controllers share a settings read per serial. Read Again refreshes both. Each read checks the same connection and editing role before and after the report. Requires running firmware, hardware 5600/6000, structure 1200 and 2707-byte settings descriptor. Failure leaves readings available. |
+| Window | Outputs and Controllers share a settings read per serial. Opening either page reads again. Each read checks the same connection and editing role before and after the report. Requires running firmware, hardware 5600/6000, structure 1200 and 2707-byte settings descriptor. Failure leaves readings available. |
 
 ### Service and window writes
 
@@ -224,11 +242,11 @@ refuses to write.
 
 | Operation | Coldplate limits, including undo |
 |---|---|
-| Apply Mode | One local DC/PWM fan, model 5 output 4 or model 6 outputs 1–4. Confirm that it drives only a fan: DC can stop a PWM fan or pump. Write 2 for PWM, 0 for DC. Unknown mode blocks all edits, speed control blocks that output. |
-| Apply Assignment, Apply Shared Assignment | Move one local fan. Change only ID at `0x21C/230/244/258`. Preserve limits and both presets (each 0.01–100%). Check full source group before and destination group including moved fan. Use the shared move if either group has another local fan. |
-| Apply Move | One local fan between a preset, PID `0x40..47` and curve `0x58..5B`, or between two of them. Change only ID at `0x21C/230/244/258`. Keep both controllers' settings. A new PID needs a confirmed source with a reading and a 1–80 °C target. A new curve needs a confirmed source with a reading and valid points. Refuse two-point controllers, `FFFF` and any aquabus slot that follows either controller. The review lists every local fan on both controllers and asks that the output drives only a fan. |
-| Apply Preset, Apply Shared Preset | One preset word, old and new 0.01–100%. Acceptance without timestamp update unknown. |
-| Apply Target, Apply Shared Target | One PID target word, old and new 1–80 °C. Preserve source and tuning. |
+| Fan mode | One local DC/PWM fan, model 5 output 4 or model 6 outputs 1–4. Confirm that it drives only a fan: DC can stop a PWM fan or pump. Write 2 for PWM, 0 for DC. Unknown mode blocks all edits, speed control blocks that output. |
+| Another preset | Move one local fan. Change only ID at `0x21C/230/244/258`. Preserve limits and both presets (each 0.01–100%). Check full source group before and destination group including moved fan. Use the shared move if either group has another local fan. |
+| Another controller | One local fan between a preset, PID `0x40..47` and curve `0x58..5B`, or between two of them. Change only ID at `0x21C/230/244/258`. Keep both controllers' settings. A new PID needs a confirmed source with a reading and a 1–80 °C target. A new curve needs a confirmed source with a reading and valid points. Refuse two-point controllers, `FFFF` and any aquabus slot that follows either controller. The review lists every local fan on both controllers and asks that the output drives only a fan. |
+| Preset power | One preset word, old and new 0.01–100%. Acceptance without timestamp update unknown. |
+| PID target | One PID target word, old and new 1–80 °C. Preserve source and tuning. |
 | Curve edits | One word. Preserve Start and the temperature of point 1. Start and all temperatures 0–100 °C, points strictly increasing. Outputs nondecreasing within 0–100%. Selected point positive before and after. |
 | Point output, alone or shared | Points 2–15 between neighbours inclusive. Point 1 up to point 2's output, only with Start at or below point 2's temperature. Below Start the controller may hold point 1's output. See [#144](#compared-with-the-manufacturers-software-issue-144). |
 | Point temperature, alone or shared | Old and new temperatures ≥0.40 °C from neighbours. Points 2–15 within 20–100 °C strictly on same side of Start. Point 16 within 28–100 °C above Start, already at 100%. |

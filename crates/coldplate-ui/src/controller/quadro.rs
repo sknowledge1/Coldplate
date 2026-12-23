@@ -12,15 +12,14 @@ use coldplate_ipc::quadro::{
 };
 use coldplate_ipc::{Request, hex};
 use coldplate_proto::quadro::{
-    Coolant, CurvePoint, FACTORY_FLOW_PULSES, Fan, FlowSensorChoice, FlowSensorType, LedField,
-    Names, Setting, Settings, TemperatureSensor,
+    CurvePoint, Fan, LedField, NameSlot, Names, Setting, Settings, TemperatureSensor,
 };
-use slint::{ComponentHandle, Model, ModelRc, SharedString};
+use slint::{ComponentHandle, Model, ModelRc};
 
 use super::{Awaiting, Controller};
 use crate::{
     App, ChartData, DeviceView, FanConfig, FanSetup, FlowAddress, OtherDevice, PlotPoint,
-    SensorSetup, chart,
+    QuadroChange, SensorSetup, chart,
 };
 
 struct Edit<T = Settings> {
@@ -40,6 +39,8 @@ pub(super) struct Read {
     chart_maxima: HashMap<String, (Target, i32)>,
     view: Option<DeviceView>,
     edit: Option<Edit>,
+    flow_small_fittings: bool,
+    flow_other: bool,
     comparison: Option<coldplate_ipc::quadro::WindowsBackup>,
     pending: HashMap<u32, (Target, Pending)>,
     names: Option<Names>,
@@ -79,41 +80,43 @@ fn source(index: i32) -> String {
         0..=3 => trf("Temperature input {0}", &[&(index + 1)]),
         4 => tr("Flow"),
         5..=20 => trf("Software sensor {0}", &[&(index - 4)]),
-        _ => tr("No source"),
+        0xffff => tr("No source"),
+        _ => trf("Source {0}", &[&index]),
     }
 }
 
-fn description(setting: Setting, settings: &Settings) -> String {
+fn description(setting: Setting, settings: &Settings, names: Option<&Names>) -> String {
     use Setting::*;
     let (fan, label) = match setting {
-        Mode(f) => (f, tr("Controller")),
-        Source(f) => (f, tr("Source")),
-        HoldMinimumPower(f) => (f, tr("Hold minimum power")),
-        StartBoost(f) => (f, tr("Start boost")),
+        Mode(f) => (f, tr("Mode")),
+        Source(f) => (f, tr("Controller source")),
+        HoldMinimumPower(f) => (f, tr("Never go below the minimum")),
+        StartBoost(f) => (f, tr("Full power until it turns")),
         MinimumPower(f) => (f, tr("Minimum power")),
         MaximumPower(f) => (f, tr("Maximum power")),
         FallbackPower(f) => (f, tr("Fallback power")),
-        ChartMaximumSpeed(f) => (f, tr("Chart maximum")),
-        PowerPreset(f) => (f, tr("Power preset")),
+        ChartMaximumSpeed(f) => (f, tr("Top of the speed scale")),
+        PowerPreset(f) => (f, tr("Output power")),
         TargetTemperature(f) => (f, tr("Target temperature")),
-        FactorP(f) => (f, tr("P")),
-        FactorI(f) => (f, tr("I")),
-        FactorD(f) => (f, tr("D")),
-        ResetTime(f) => (f, tr("Reset time")),
+        FactorP(f) => (f, tr("Factor P")),
+        FactorI(f) => (f, tr("Factor I")),
+        FactorD(f) => (f, tr("Factor D")),
+        ResetTime(f) => (f, tr("D reset time")),
         Hysteresis(f) => (f, tr("Hysteresis")),
         StartupTemperature(f) => (f, tr("Startup temperature")),
         CurveTemperature(f, p) => (f, trf("Point {0} temperature", &[&p.number()])),
         CurvePower(f, p) => (f, trf("Point {0} output", &[&p.number()])),
         TemperatureOffset(sensor) => {
-            return trf("Temperature input {0} offset", &[&sensor.number()]);
+            let input = names::numbered(names, NameSlot::TemperatureSensor(sensor));
+            return format!("{input}: {}", tr("Offset"));
         }
-        FlowPulsesPerLitre => return tr("Pulses per litre"),
+        FlowPulsesPerLitre => return tr("Impulses per liter"),
         FlowCorrection => return tr("Flow correction"),
         LedBrightness => return tr("Strip brightness"),
         LedStripsEnabled => return tr("RGBpx strip"),
         Led(led, field) => return lighting::description(led, field, settings),
     };
-    trf("Fan {0} · {1}", &[&fan.number(), &label])
+    format!("{}: {label}", names::numbered(names, NameSlot::Fan(fan)))
 }
 
 fn value(setting: Setting, raw: i32, fahrenheit: bool, settings: &Settings) -> String {
@@ -121,9 +124,10 @@ fn value(setting: Setting, raw: i32, fahrenheit: bool, settings: &Settings) -> S
         Setting::Mode(_) => match raw {
             0 => tr("Power preset"),
             1 => tr("Target temperature"),
-            2 => tr("Curve"),
-            3..=6 => trf("Follows fan {0}", &[&(raw - 2)]),
-            _ => raw.to_string(),
+            2 => tr("Curve controller"),
+            // i18n: an output's mode: it does what fan {0} does
+            3..=6 => trf("Follow fan {0}", &[&(raw - 2)]),
+            _ => tr("Unknown mode {}").replace("{}", &raw.to_string()),
         },
         Setting::Source(_) | Setting::Led(_, LedField::Source) => source(raw),
         Setting::LedBrightness => format!("{:.1} %", f64::from(raw) * 100. / 255.),
@@ -157,16 +161,17 @@ fn value(setting: Setting, raw: i32, fahrenheit: bool, settings: &Settings) -> S
     }
 }
 
-fn difference_lines(
+fn difference_rows(
     list: &[coldplate_proto::quadro::Difference],
     before: &Settings,
     after: &Settings,
+    names: Option<&Names>,
     fahrenheit: bool,
-) -> Vec<String> {
+) -> Vec<QuadroChange> {
     let mut colours = HashSet::new();
     list.iter()
         .filter_map(|d| {
-            let change = if let Some((led, c)) = lighting::colour(d.setting) {
+            let (from, to) = if let Some((led, c)) = lighting::colour(d.setting) {
                 if !colours.insert((led, c)) {
                     return None;
                 }
@@ -175,15 +180,33 @@ fn difference_lines(
                     after.led(led).colours[c.index()],
                 )
             } else {
-                format!(
-                    "{} → {}",
+                (
                     value(d.setting, d.from, fahrenheit, before),
-                    value(d.setting, d.to, fahrenheit, after)
+                    value(d.setting, d.to, fahrenheit, after),
                 )
             };
-            Some(format!("{}   {change}", description(d.setting, after)))
+            Some(QuadroChange {
+                label: description(d.setting, after, names).into(),
+                before: from.into(),
+                after: to.into(),
+            })
         })
         .collect()
+}
+
+fn show_review(app: &App, notes: &[String], changes: &[QuadroChange]) {
+    let review: Vec<_> = notes
+        .iter()
+        .cloned()
+        .chain(
+            changes
+                .iter()
+                .map(|c| format!("{}   {} → {}", c.label, c.before, c.after)),
+        )
+        .collect();
+    app.set_setup_notes(notes.join("\n").into());
+    app.set_setup_changes(changes.into());
+    app.set_setup_review(review.join("\n").into());
 }
 
 impl Controller {
@@ -206,7 +229,8 @@ impl Controller {
             self.quadro.edit = None;
             self.quadro.comparison = None;
             app.set_setup_comparison("".into());
-            app.set_setup_differences("".into());
+            app.set_setup_differences(ModelRc::default());
+            app.set_quadro_firmware_note("".into());
             self.quadro.draft = None;
             self.quadro.lights = lighting::Lights::default();
             app.set_light_rows(ModelRc::default());
@@ -224,7 +248,7 @@ impl Controller {
             app.set_quadro_address(FlowAddress::default());
             app.set_setup_file("".into());
             app.set_has_setup_copy(false);
-            app.set_setup_review("".into());
+            show_review(&app, &[], &[]);
             app.set_setup_error("".into());
             app.set_saved_setup(false);
             app.set_saving_setup(false);
@@ -273,12 +297,17 @@ impl Controller {
         if let Some(profile) = target.profile {
             label = trf("{0}, profile {1}", &[&label, &profile]);
         }
-        if let Some(note) = coldplate_proto::versions::QUADRO.note(target.firmware) {
-            label.push(' ');
-            label.push_str(&note);
-        }
         app.set_setup_device(label.into());
-        self.set_channel_labels(app);
+        if !coldplate_proto::versions::QUADRO.knows(target.firmware) {
+            app.set_quadro_firmware_note(
+                trf(
+                    "Coldplate does not know firmware {0} of the QUADRO. Check every output after a change.",
+                    &[&target.firmware],
+                )
+                .into(),
+            );
+        }
+        self.show_quadro_sources(&device.prefix);
         let busy = self
             .quadro
             .pending
@@ -293,9 +322,7 @@ impl Controller {
         let query = self.quadro.query;
         app.set_setup_session(query as i32);
         app.set_reading_setup(true);
-        if app.get_can_name_quadro()
-            && !matches!(view, Some(DeviceView::Details | DeviceView::Aquabus))
-        {
+        if app.get_can_name_quadro() && view != Some(DeviceView::Details) {
             self.send(
                 Request::ReadQuadroNames {
                     serial: device.serial.to_string(),
@@ -320,9 +347,47 @@ impl Controller {
         }
     }
 
+    pub(super) fn quadro_channel(&self, app: &App) -> Option<(String, i32, f32)> {
+        let target = self.quadro.target.as_ref()?;
+        if self.quadro.view != Some(DeviceView::Fans) {
+            return None;
+        }
+        let fan = app.get_other_fan();
+        let readings = app.get_other_fans().row_data(fan as usize)?;
+        let prefix = Source::quadro(&target.serial).prefix;
+        let top = readings.speed_scale.top;
+        Some((
+            format!("{prefix}fan{}", fan + 1),
+            top,
+            super::CURRENT_TOP / 1000.0,
+        ))
+    }
+
     pub(super) fn read_quadro(&mut self) {
         self.clear_quadro();
         self.refresh_other_readings();
+    }
+
+    pub(super) fn quadro_changed(&mut self, serial: &str) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let app = window.global::<App>();
+        let shown = &self.quadro;
+        if shown
+            .target
+            .as_ref()
+            .is_some_and(|unit| unit.serial == serial)
+            && !shown
+                .pending
+                .values()
+                .any(|(unit, _)| unit.serial == serial)
+            && shown.comparison.is_none()
+            && !app.get_reading_setup()
+            && app.get_setup_review().is_empty()
+        {
+            self.read_quadro();
+        }
     }
 
     pub(super) fn quadro_failed(&mut self, query: u32, message: String) {
@@ -443,6 +508,8 @@ impl Controller {
             before: settings.clone(),
             after: settings,
         });
+        self.quadro.flow_small_fittings = false;
+        self.quadro.flow_other = false;
         if let Some(window) = self.window.upgrade() {
             let app = window.global::<App>();
             app.set_reading_setup(false);
@@ -457,10 +524,8 @@ impl Controller {
     fn previous_setup(&self, app: &App) -> Option<Settings> {
         let target = self.quadro.target.as_ref()?;
         let current = &self.quadro.edit.as_ref()?.before;
-        let address = self.quadro.view == Some(DeviceView::Aquabus);
-        if address && !app.get_can_edit_quadro_aquabus() {
-            return None;
-        }
+        let address =
+            self.quadro.view == Some(DeviceView::Details) && app.get_can_edit_quadro_aquabus();
         let lighting = self.quadro.view == Some(DeviceView::Rgbpx);
         let slots = lighting && app.get_can_change_quadro_slot();
         if (address || slots)
@@ -469,10 +534,11 @@ impl Controller {
             && let Ok(bytes) =
                 coldplate_ipc::quadro::read_file(&target.last_copy(&folder.join("before-write")))
         {
-            if address {
-                return target.previous_address(&bytes, current);
+            if address && let Some(saved) = target.previous_address(&bytes, current) {
+                return Some(saved);
             }
-            if let Some(saved) = target.previous_slot(&bytes, current)
+            if slots
+                && let Some(saved) = target.previous_slot(&bytes, current)
                 && lighting::slot_changes(app, current, &saved, self.kept_quadro()).is_some()
             {
                 return Some(saved);
@@ -502,7 +568,7 @@ impl Controller {
             return None;
         }
         let changed = previous.before.aquabus_address() != current.aquabus_address();
-        (address == changed).then(|| previous.before.clone())
+        (address || !changed).then(|| previous.before.clone())
     }
 
     fn show_setup(&self, app: &App) {
@@ -511,7 +577,11 @@ impl Controller {
         };
         let fans: Vec<_> = Fan::all().map(|fan| setup(&edit.after, fan)).collect();
         app.set_fan_setups(fans.as_slice().into());
-        app.set_sensor_setup(sensors(&edit.after));
+        app.set_sensor_setup(sensors(
+            &edit.after,
+            self.quadro.flow_small_fittings,
+            self.quadro.flow_other,
+        ));
         self.show_lighting(app);
         self.show_quadro_feed(app);
         app.set_setup_file("".into());
@@ -520,30 +590,27 @@ impl Controller {
         app.set_saved_setup(false);
         app.set_setup_error("".into());
         app.set_low_setup(false);
-        if self.quadro.view == Some(DeviceView::Aquabus) {
-            let from = edit.before.aquabus_address();
-            let to = edit.after.aquabus_address();
-            app.set_quadro_address(FlowAddress {
-                session: self.quadro.query as i32,
-                from: i32::from(from),
-                to: i32::from(to),
-            });
-            app.set_setup_review(if from == to {
-                SharedString::default()
-            } else {
-                trf("Aquabus address: {0} → {1}", &[&from, &to]).into()
-            });
+        let from = edit.before.aquabus_address();
+        let to = edit.after.aquabus_address();
+        app.set_quadro_address(FlowAddress {
+            session: self.quadro.query as i32,
+            from: i32::from(from),
+            to: i32::from(to),
+        });
+        if from != to {
+            let change = QuadroChange {
+                label: tr("Aquabus address").into(),
+                before: from.to_string().into(),
+                after: to.to_string().into(),
+            };
+            show_review(app, &[], &[change]);
             return;
         }
         if let Some(led) = lighting::changed_slot(edit) {
             app.set_only_lighting(true);
             app.set_review_outputs(ModelRc::default());
             let restoring = self.kept_quadro() == Some(&edit.after);
-            app.set_setup_review(
-                lighting::slot_summary(edit, led, restoring)
-                    .join("\n")
-                    .into(),
-            );
+            show_review(app, &lighting::slot_summary(edit, led, restoring), &[]);
             if !app.get_can_copy_quadro_effects()
                 && EffectCopy::between(&edit.before, &edit.after).is_some()
             {
@@ -572,7 +639,9 @@ impl Controller {
         let list = edit.before.differences(&edit.after);
         app.set_only_lighting(!list.is_empty() && list.iter().all(|d| d.setting.is_lighting()));
         let fahrenheit = self.play.ui.temperature == super::settings::TemperatureUnit::Fahrenheit;
-        let mut lines = difference_lines(&list, &edit.before, &edit.after, fahrenheit);
+        let names = self.quadro.names.as_ref();
+        let rows = difference_rows(&list, &edit.before, &edit.after, names, fahrenheit);
+        let mut lines = Vec::new();
         if list
             .iter()
             .any(|d| matches!(d.setting, Setting::StartupTemperature(_)) && d.to > d.from)
@@ -608,9 +677,9 @@ impl Controller {
                     Ok(review) => {
                         app.set_low_setup(review.low);
                         outputs.extend(review.outputs.iter().map(|f| f.index() as i32));
-                        let numbers = |fans: &[Fan]| {
+                        let listed = |fans: &[Fan]| {
                             fans.iter()
-                                .map(|f| f.number().to_string())
+                                .map(|f| names::numbered(names, NameSlot::Fan(*f)))
                                 .collect::<Vec<_>>()
                                 .join(", ")
                         };
@@ -619,13 +688,13 @@ impl Controller {
                                 "With the new source, output {0} could stop or run below 20 %.",
                                 "With the new source, outputs {0} could stop or run below 20 %.",
                                 review.source_risks.len(),
-                                &[&numbers(&review.source_risks)],
+                                &[&listed(&review.source_risks)],
                             ));
                         }
                         if !review.outputs.is_empty() {
                             lines.insert(
                                 0,
-                                trf("Affected outputs: {0}", &[&numbers(&review.outputs)]),
+                                trf("Affected outputs: {0}", &[&listed(&review.outputs)]),
                             );
                         }
                     }
@@ -634,7 +703,7 @@ impl Controller {
             }
         }
         app.set_review_outputs(outputs.as_slice().into());
-        app.set_setup_review(lines.join("\n").into());
+        show_review(app, &lines, &rows);
     }
 
     pub(super) fn edit_setup(&mut self, fan: i32, field: &str, value: i32) {
@@ -716,6 +785,23 @@ impl Controller {
             },
         };
         self.set_setup(&app, setting, value);
+    }
+
+    pub(super) fn set_setup_flow_sensor(&mut self, sensor: i32, coolant: i32, fittings: i32) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let app = window.global::<App>();
+        if !app.get_can_edit_setup() || self.quadro.view != Some(DeviceView::Sensors) {
+            return;
+        }
+        self.quadro.flow_small_fittings = fittings == 1;
+        let pulses = super::flow_pulses(sensor, coolant, fittings);
+        self.quadro.flow_other = pulses.is_none();
+        match pulses {
+            Some(pulses) => self.set_setup(&app, Setting::FlowPulsesPerLitre, pulses),
+            None => self.show_setup(&app),
+        }
     }
 
     fn set_setup(&mut self, app: &App, setting: Setting, value: i32) {
@@ -811,15 +897,16 @@ impl Controller {
                 app.set_setup_comparison(
                     trf("Cannot compare these settings. {0}", &[&error]).into(),
                 );
-                app.set_setup_differences("".into());
+                app.set_setup_differences(ModelRc::default());
                 return;
             }
         };
         let list = current.differences(&backup.settings);
         let fahrenheit = self.play.ui.temperature == super::settings::TemperatureUnit::Fahrenheit;
-        let details = difference_lines(&list, current, &backup.settings, fahrenheit).join("\n");
+        let names = self.quadro.names.as_ref();
+        let rows = difference_rows(&list, current, &backup.settings, names, fahrenheit);
         app.set_setup_comparison(summary.into());
-        app.set_setup_differences(details.into());
+        app.set_setup_differences(rows.as_slice().into());
     }
 
     fn offer_setup_json(&mut self, session: u32, bytes: &[u8]) -> Result<(), String> {
@@ -865,7 +952,7 @@ impl Controller {
         let mut notice = if same {
             tr("All supported settings already match. Nothing will be written.")
         } else {
-            tr("Review the proposed changes below.")
+            tr("Review the changes before saving them.")
         };
         if restored.unknown != 0 {
             notice.push(' ');
@@ -890,10 +977,13 @@ impl Controller {
             return;
         };
         let app = window.global::<App>();
-        if !app.get_can_edit_quadro_aquabus() || self.quadro.view != Some(DeviceView::Aquabus) {
+        let from = edit.before.aquabus_address();
+        if !app.get_can_edit_quadro_aquabus()
+            || self.quadro.view != Some(DeviceView::Details)
+            || (edit.before != edit.after && edit.after.aquabus_address() == from)
+        {
             return;
         }
-        let from = edit.before.aquabus_address();
         if from == to {
             edit.after = edit.before.clone();
         } else if let Ok(after) = (AquabusReview { from, to }).apply(&edit.before) {
@@ -914,7 +1004,7 @@ impl Controller {
             if !undo {
                 self.quadro.comparison = None;
                 app.set_setup_comparison("".into());
-                app.set_setup_differences("".into());
+                app.set_setup_differences(ModelRc::default());
             }
             return;
         }
@@ -927,6 +1017,8 @@ impl Controller {
             return;
         };
         edit.after = after;
+        self.quadro.flow_small_fittings = false;
+        self.quadro.flow_other = false;
         if let Some(led) = lighting::changed_slot(edit) {
             app.set_light_index(led.index() as i32);
         }
@@ -935,9 +1027,6 @@ impl Controller {
 
     pub(super) fn apply_setup(&mut self, allow_low: bool, address: Option<FlowAddress>) {
         let Some(view) = self.quadro.view else { return };
-        if (view == DeviceView::Aquabus) != address.is_some() {
-            return;
-        }
         if view == DeviceView::Names {
             return self.apply_names();
         }
@@ -948,6 +1037,9 @@ impl Controller {
         ) else {
             return;
         };
+        if (edit.before.aquabus_address() != edit.after.aquabus_address()) != address.is_some() {
+            return;
+        }
         let app = window.global::<App>();
         let (changes, aquabus_review) = if let Some(address) = address {
             let review = AquabusReview {
@@ -1033,7 +1125,7 @@ impl Controller {
         self.quadro.query = query;
         self.quadro.pending.insert(query, (target, edit));
         app.set_saving_setup(true);
-        app.set_setup_review("".into());
+        show_review(app, &[], &[]);
         app.set_can_restore_setup(false);
         let awaiting = if matches!(request, Request::ApplyQuadroNames { .. }) {
             Awaiting::QuadroNames(query)
@@ -1049,7 +1141,7 @@ fn kept_note(restored: &Restore) -> String {
     if let Some((device, backup)) = restored.address {
         // i18n: {0} is the aquabus address of the QUADRO, {1} the address in the backup
         lines.push(trf(
-            "Aquabus address  ·  QUADRO {0}  ·  Backup {1}  ·  Change it under Aquabus.",
+            "Aquabus address {0}, in the backup {1}. Change it under Aquabus Address.",
             &[&device, &backup],
         ));
     }
@@ -1063,57 +1155,21 @@ fn kept_note(restored: &Restore) -> String {
     lines.iter().map(|line| format!("\n{line}")).collect()
 }
 
-fn sensors(settings: &Settings) -> SensorSetup {
+fn sensors(settings: &Settings, small_fittings: bool, other: bool) -> SensorSetup {
     let offsets: Vec<_> = TemperatureSensor::all()
         .map(|sensor| settings.get(Setting::TemperatureOffset(sensor)))
         .collect();
     let pulses = settings.get(Setting::FlowPulsesPerLitre);
-    let mut choices = vec![SharedString::from(tr("Factory setting"))];
-    let mut rates = vec![i32::from(FACTORY_FLOW_PULSES)];
-    for sensor in FlowSensorType::ALL {
-        for coolant in Coolant::ALL {
-            let liquid = match coolant {
-                Coolant::Water => tr("Water"),
-                Coolant::DpUltra => String::from("DP Ultra"),
-            };
-            for small_fittings in [false, true] {
-                if small_fittings && !sensor.minds_fittings() {
-                    continue;
-                }
-                let rate = FlowSensorChoice {
-                    sensor,
-                    coolant,
-                    small_fittings,
-                }
-                .pulses();
-                let mut name = format!("{} · {liquid}", sensor.name());
-                if sensor.minds_fittings() {
-                    name.push_str(if small_fittings {
-                        " · ≤ 7 mm"
-                    } else {
-                        " · > 7 mm"
-                    });
-                }
-                choices.push(format!("{name} · {rate}").into());
-                rates.push(i32::from(rate));
-            }
-        }
-    }
-    let selected = rates
-        .iter()
-        .position(|n| *n == pulses)
-        .unwrap_or(rates.len());
-    if selected == rates.len() {
-        choices.push(tr("Custom rate").into());
-        rates.push(pulses);
-    }
+    let flow = super::flow_choice(pulses, small_fittings, other);
     SensorSetup {
         offsets: offsets.as_slice().into(),
         pulses,
         correction: settings.get(Setting::FlowCorrection),
-        rates: rates.as_slice().into(),
-        choices: choices.as_slice().into(),
-        selected: selected as i32,
+        flow_sensors: super::flow_sensor_names().as_slice().into(),
+        flow_sensor: flow.sensor,
+        coolant: flow.coolant,
+        fittings: flow.fittings,
+        minds_fittings: flow.minds_fittings,
         address: i32::from(settings.aquabus_address()),
     }
 }

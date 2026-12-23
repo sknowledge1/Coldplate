@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { Button, DialogKeys, IconButton, KeyFocus, NavHeader, NavItem, Numbers, SelectableText, TextLimit, TypedNumber, Units } from "widgets.slint";
+import { Button, DialogKeys, IconButton, KeyFocus, NavHeader, NavItem, Numbers, SelectableText, TextLimit, Tip, TipLayer, TypedNumber, Units } from "widgets.slint";
 import { FansPage } from "fans-page.slint";
 import { SensorsPage } from "sensors-page.slint";
 import { AlarmsPage } from "alarms-page.slint";
@@ -11,14 +11,15 @@ import { OverviewPage } from "overview-page.slint";
 import { QuickViewPage } from "quick-view-page.slint";
 import { LogSettingsPage, AnalyzePage, ExportPage } from "log-pages.slint";
 import { VirtualSensorsPage, InputValuesPage, OutputActionsPage, GlobalProfilesPage, HotkeysPage } from "play-pages.slint";
-import { SettingsPage, ServicePage, RemotePage, AudioVideoPage, AccountsPage, HelpPage, MissingPage, OtherDevicePage, SortingPage } from "app-pages.slint";
+import { SettingsPage, ServicePage, RemotePage, AudioVideoPage, AccountsPage, HelpPage, SortingPage } from "app-pages.slint";
+import { MissingPage, OtherDevicePage } from "device-page.slint";
 import { AquaeroCurve, AquaeroRow, AquaeroSetup } from "state.slint";
 export { AquaeroCurve, AquaeroRow, AquaeroSetup }
 import { RingStretch, RingFace, Updates, Choice } from "state.slint";
 import { SpeedDisplay, DeviceView, FlowConfirmation, DeviceReading, FanInput, FanSetup, SensorSetup, ChannelName, QuadroLight } from "state.slint";
 export { SpeedDisplay, DeviceView, FlowConfirmation, DeviceReading, FanInput, FanSetup, SensorSetup, ChannelName, QuadroLight }
 import { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, ProfileRow } from "state.slint";
-import { App, OtherDevice, FanReadings, Octo, Pages, Data, PlotPoint, AxisTick, ChartData, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, HostSensor, ProfileInfo, ImportOffer, PageElement, Prim, PropRow, Swatch, PageInfo, ValueRow, LogLine, LevelRow } from "state.slint";
+import { App, OtherDevice, PageKind, FanReadings, Octo, Pages, Data, PlotPoint, AxisTick, ChartData, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, HostSensor, ProfileInfo, ImportOffer, PageElement, Prim, PropRow, Swatch, PageInfo, ValueRow, LogLine, LevelRow } from "state.slint";
 
 export { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, ProfileRow }
 export { App, OtherDevice, FanReadings, Octo, Pages, Data, PlotPoint, AxisTick, ChartData, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, HostSensor, ProfileInfo, ImportOffer, PageElement, Prim, PropRow, Swatch, PageInfo, ValueRow, LogLine, LevelRow }
@@ -254,7 +255,10 @@ export component AppWindow inherits Window {
     in property <bool> desktop-mode;
     in property <bool> own-title-bar;
     property <length> window-buttons-width: root.own-title-bar ? 3 * 24px + 2 * 6px + 16px : 0px;
+    property <bool> log-wanted;
     changed page => {
+        if root.page != Page.settings { root.log-wanted = false; }
+        Tip.clear();
         Play.selection-changed();
         Octo.stop-picking-override();
         Octo.cancel-octo-choice();
@@ -283,6 +287,31 @@ export component AppWindow inherits Window {
     pure function is-device-page(page: Page) -> bool {
         return page == Page.sensors || page == Page.fans || page == Page.rgbpx || page == Page.alarms || page == Page.profiles || page == Page.system;
     }
+    function edit-page(index: int, locked: bool) {
+        root.page = Page.overview;
+        Pages.edit-finished();
+        if Pages.current != index {
+            Pages.show(index);
+        }
+        Pages.lock(index, locked);
+        Pages.picking = false;
+        Pages.select(-1, false);
+    }
+
+    pure function spoken-title(page: Page) -> string {
+        if page != Page.other-device { return root.page-title(page); }
+        let device = App.other-devices[App.other-selected].name;
+        let title = root.page-title(page);
+        return device == title ? title : @tr("{0}, {1}", device, title);
+    }
+
+    pure function shown-title(page: Page) -> string {
+        if page != Page.other-device { return root.page-title(page); }
+        let device = App.other-devices[App.other-selected].name;
+        let title = root.page-title(page);
+        return device == title ? title : device + " · " + title;
+    }
+
     pure function page-title(page: Page) -> string {
         if page == Page.blank { return ""; }
         if page == Page.sorting { return @tr("Menu Order"); }
@@ -310,22 +339,23 @@ export component AppWindow inherits Window {
         if page == Page.accounts { return @tr("Accounts"); }
         if page == Page.other-device {
             let device = App.other-devices[App.other-selected];
-            if App.other-view == DeviceView.pump { return device.name + " · " + @tr("Pump"); }
-            if App.other-view == DeviceView.fans { return device.name + " · " + (device.d5next || device.xt ? @tr("Fan") : device.quadro ? @tr("Fans") : @tr("Outputs")); }
-            if App.other-view == DeviceView.controllers { return device.name + " · " + @tr("Controllers"); }
-            if App.other-view == DeviceView.sensors { return device.name + " · " + @tr("Sensors"); }
-            if App.other-view == DeviceView.display { return device.name + " · " + @tr("Display"); }
-            if App.other-view == DeviceView.standby { return device.name + " · " + @tr("Standby"); }
-            if App.other-view == DeviceView.usb-current { return device.name + " · " + @tr("USB Current"); }
-            if App.other-view == DeviceView.aquabus { return device.name + " · " + @tr("Aquabus"); }
-            if App.other-view == DeviceView.alarms { return device.name + " · " + @tr("Alarms"); }
-            if App.other-view == DeviceView.names { return device.name + " · " + @tr("Names"); }
-            if App.other-view == DeviceView.rgb { return device.name + " · " + @tr("RGB Outputs"); }
-            if App.other-view == DeviceView.rgbpx { return device.name + " · RGBpx"; }
+            if App.other-view == DeviceView.pump { return @tr("Pump"); }
+            if App.other-view == DeviceView.fans { return device.d5next || device.xt || device.quadro ? @tr("Fan") : @tr("Outputs"); }
+            if App.other-view == DeviceView.controllers { return @tr("Controllers"); }
+            if App.other-view == DeviceView.sensors { return @tr("Sensors"); }
+            if App.other-view == DeviceView.display { return @tr("Display"); }
+            if App.other-view == DeviceView.profiles { return @tr("Profiles"); }
+            if App.other-view == DeviceView.standby { return @tr("Standby"); }
+            if App.other-view == DeviceView.usb-current { return @tr("USB Current"); }
+            if App.other-view == DeviceView.aquabus { return @tr("Aquabus"); }
+            if App.other-view == DeviceView.alarms { return @tr("Alarm Settings"); }
+            if App.other-view == DeviceView.names { return @tr("Names"); }
+            if App.other-view == DeviceView.rgb { return @tr("RGB Outputs"); }
+            if App.other-view == DeviceView.rgbpx { return "RGBpx"; }
             if App.other-view == DeviceView.missing {
-                return device.name + " · " + device.missing[App.other-missing].name;
+                return device.missing[App.other-missing].name;
             }
-            if device.quadro || device.xt { return device.name + " · " + @tr("System"); }
+            if device.readable { return @tr("Settings"); }
             return device.name;
         }
         return @tr("Help");
@@ -431,14 +461,10 @@ export component AppWindow inherits Window {
                                     Pages.toggle-desktop(index);
                                 }
                                 lock-clicked => {
-                                    root.page = Page.overview;
-                                    Pages.edit-finished();
-                                    if Pages.current != index {
-                                        Pages.show(index);
-                                    }
-                                    Pages.lock(index, entry.unlocked);
-                                    Pages.picking = false;
-                                    Pages.select(-1, false);
+                                    root.edit-page(index, entry.unlocked);
+                                }
+                                edit-clicked => {
+                                    root.edit-page(index, false);
                                 }
                             }
                         }
@@ -635,11 +661,17 @@ export component AppWindow inherits Window {
                                             selected: other.selected && App.other-view == DeviceView.alarms;
                                             clicked => { root.show-device(device-place, DeviceView.alarms); }
                                         }
-                                        if other.device.highflow: NavItem {
+                                        if other.device.highflow || other.device.d5next: NavItem {
                                             text: @tr("Display");
                                             icon: Icons.monitor;
                                             selected: other.selected && App.other-view == DeviceView.display;
                                             clicked => { root.show-device(device-place, DeviceView.display); }
+                                        }
+                                        if other.device.d5next: NavItem {
+                                            text: @tr("Profiles");
+                                            icon: Icons.layers;
+                                            selected: other.selected && App.other-view == DeviceView.profiles;
+                                            clicked => { root.show-device(device-place, DeviceView.profiles); }
                                         }
                                         if other.device.highflow: NavItem {
                                             text: @tr("Standby");
@@ -647,7 +679,7 @@ export component AppWindow inherits Window {
                                             selected: other.selected && App.other-view == DeviceView.standby;
                                             clicked => { root.show-device(device-place, DeviceView.standby); }
                                         }
-                                        if other.device.highflow || other.device.quadro: NavItem {
+                                        if other.device.highflow: NavItem {
                                             text: @tr("Aquabus");
                                             icon: Icons.remote;
                                             selected: other.selected && App.other-view == DeviceView.aquabus;
@@ -691,7 +723,15 @@ export component AppWindow inherits Window {
                                         }
                                         for page[index] in other.device.missing: NavItem {
                                             text: page.name;
-                                            icon: Icons.help;
+                                            icon: page.kind == PageKind.sensors ? Icons.gauge
+                                                : page.kind == PageKind.pump ? Icons.mode-curve
+                                                : page.kind == PageKind.fan ? Icons.fan
+                                                : page.kind == PageKind.alarms ? Icons.bell
+                                                : page.kind == PageKind.rgbpx ? Icons.bulb
+                                                : page.kind == PageKind.display ? Icons.monitor
+                                                : page.kind == PageKind.aquabus ? Icons.remote
+                                                : page.kind == PageKind.profiles ? Icons.layers
+                                                : Icons.help;
                                             missing: true;
                                             selected: other.selected && App.other-view == DeviceView.missing && App.other-missing == index;
                                             clicked => {
@@ -700,7 +740,7 @@ export component AppWindow inherits Window {
                                             }
                                         }
                                         NavItem {
-                                            text: other.device.quadro || other.device.xt ? @tr("System") : @tr("Device Details");
+                                            text: @tr("System");
                                             icon: Icons.gear;
                                             selected: other.selected && App.other-view == DeviceView.details;
                                             clicked => { root.show-device(device-place, DeviceView.details); }
@@ -879,11 +919,12 @@ export component AppWindow inherits Window {
                     x: 15px;
                     width: parent.width - 100px - root.window-buttons-width;
                     height: parent.height;
-                    text: root.page-title(root.page);
+                    text: root.shown-title(root.page);
                     font-size: 20px;
                     color: Theme.text;
                     vertical-alignment: center;
                     overflow: elide;
+                    accessible-label: root.spoken-title(root.page);
                     accessible-live-region: polite;
                 }
 
@@ -1076,8 +1117,11 @@ export component AppWindow inherits Window {
                 }
                 if root.page == Page.settings: SettingsPage {
                     version: root.version;
+                    at-log: root.log-wanted;
                 }
-                if root.page == Page.service: ServicePage { }
+                if root.page == Page.service: ServicePage {
+                    quick-view => { root.page = Page.quick-view; }
+                }
                 if root.page == Page.remote: RemotePage { }
                 if root.page == Page.audio-video: AudioVideoPage { }
                 if root.page == Page.accounts: AccountsPage { }
@@ -1090,6 +1134,11 @@ export component AppWindow inherits Window {
                 }
                 if root.page == Page.help: HelpPage {
                     version: root.version;
+                    event-log => {
+                        Play.show-event-log(1);
+                        root.log-wanted = true;
+                        root.page = Page.settings;
+                    }
                 }
 
                 if App.notice != "": screenshot-notice := Rectangle {
@@ -1481,4 +1530,6 @@ export component AppWindow inherits Window {
             }
         }
     }
+
+    TipLayer { }
 }

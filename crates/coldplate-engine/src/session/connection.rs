@@ -324,7 +324,10 @@ impl Session {
             }
         }
         self.octo_changed = Some(Instant::now());
-        Ok(self.device_events())
+        let mut events = self.device_events();
+        events.push(self.overrides_event());
+        self.tell_holds(&mut events);
+        Ok(events)
     }
 
     pub fn disconnected(&mut self) -> Vec<Event> {

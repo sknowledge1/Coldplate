@@ -44,6 +44,27 @@ class DailyReport(unittest.TestCase):
         self.assertIn("Running · autonomous", self.page.read_text())
         self.assertNotIn("Paused", md)
 
+    def test_refresh_includes_only_todays_cleanup_once(self):
+        detail = self.home / "nightly/2026-04-02/cleanup.md"
+        detail.parent.mkdir(parents=True)
+        detail.write_text("## Coldplate cleanup for 2026-04-02\n\nBuild active.\n")
+        for _ in range(2):
+            report.render(self.root, self.state, self.now)
+            self.assertEqual(self.daily.read_text().count(detail.read_text()), 1)
+        detail.write_text("## Coldplate cleanup for 2026-04-02\n\nFiles kept.\n")
+        report.render(self.root, self.state, self.now)
+        self.assertNotIn("Build active.", self.daily.read_text())
+        self.assertTrue(self.daily.read_text().endswith(detail.read_text()))
+        report.render(self.root, self.state, self.now.replace(day=3))
+        self.assertNotIn("Coldplate cleanup", (self.home / "daily/2026-04-03.md").read_text())
+        detail.write_bytes(b"\xff")
+        report.render(self.root, self.state, self.now)
+        self.assertIn("Could not read the cleanup report", self.daily.read_text())
+        detail.unlink()
+        detail.symlink_to(self.page)
+        report.render(self.root, self.state, self.now)
+        self.assertNotIn("<!doctype", self.daily.read_text())
+
     def test_comparison_respects_midnight(self):
         def row(at, key):
             return {"at": at, "queue": {"ready": 3}, "outcomes": {

@@ -7,7 +7,7 @@ from pathlib import Path
 import assurance
 import nightly
 from allocation import FINISHED, LIMITS, POLICY, approved, bundles, identity, in_mode, ranked, related, resumable, unmet, work
-from storage import Store, directory, git, persist, read, require
+from storage import Store, directory, git, live, persist, read, require, working
 from regenerate import derived
 
 
@@ -48,7 +48,7 @@ class Campaign(Store):
             else:
                 raise ValueError("unknown action")
             state["epoch"] += 1
-            state["lease"] = None
+            state.update(lease=None, workers={})
             self.log(now, action, detail=state["mode"])
             if action == "redirect":
                 self.commit()
@@ -58,15 +58,39 @@ class Campaign(Store):
                 self.flag.unlink(missing_ok=True)
             return {"status": state["status"], "mode": state["mode"], "epoch": state["epoch"]}
 
-    def check(self, token, now):
+    def check(self, token, now, task=None):
         require(self.state["status"] == "running" and not self.flag.exists(), "campaign paused or stopped")
-        lease = self.state["lease"]
-        require(lease and lease["token"] == token and now < lease["until"], "expired or invalid cycle")
+        owner = self.state["jobs"].get(task, {}).get("owner")
+        for lease in (self.state["lease"], live(self.state, now).get(owner)):
+            if lease and lease["token"] == token and now < lease["until"]:
+                return lease
+        raise ValueError("expired or invalid token, or one lent for another task")
 
-    def renew(self, token, now):
-        self.check(token, now)
-        lease = self.state["lease"]
-        lease.update(seen=now, until=now + LIMITS["idle_seconds"])
+    def renew(self, token, now, task=None):
+        self.check(token, now, task).update(seen=now, until=now + LIMITS["idle_seconds"])
+
+    def lend(self, key, now):
+        owner = self.claim(key)["owner"]
+        require(not nightly.pending(self.folder, now), "overnight verification queued")
+        require(owner not in live(self.state, now), "a worker or reviewer is still live on this task")
+        lease = dict(token=secrets.token_hex(12), seen=now, until=now + LIMITS["idle_seconds"])
+        self.state.setdefault("workers", {})[owner] = lease
+        self.log(now, "lent", key, owner)
+        return dict(token=lease["token"], owner=owner, until=lease["until"])
+
+    def release(self, key, now):
+        owner = self.state["jobs"][key]["owner"]
+        require(owner in live(self.state, now), "no worker or reviewer is live on this task")
+        del self.state["workers"][owner]
+        for member in self.members(key):
+            self.state["jobs"][member].pop("activity", None)
+        self.log(now, "released", key)
+        return {"released": key}
+
+    def commit(self):
+        self.state["workers"] = {owner: lease for owner, lease in self.state.get("workers", {}).items()
+                                 if owner in working(self.state)}
+        super().commit()
 
     def begin(self, now):
         folder = self.folder / "nightly"
@@ -82,21 +106,26 @@ class Campaign(Store):
         require(not lease or now >= lease["until"], "coordinator cycle already active")
         day = datetime.fromtimestamp(now, timezone.utc).date()
         nightly.retire_abandoned(self.folder / "nightly" / f"{day}.json")
+        workers = live(self.state, now)
         for job in self.state["jobs"].values():
-            job.pop("activity", None)
+            if job.get("owner") not in workers:
+                job.pop("activity", None)
         token = secrets.token_hex(12)
         self.state["lease"] = dict(token=token, started=now, seen=now, until=now + LIMITS["idle_seconds"])
         self.log(now, "resume-cycle" if lease else "begin")
-        pending = self.inspect()
+        pending = self.inspect(now)
         persist(self.statefile, self.state)
         return dict(self.state["lease"], mode=self.state["mode"], pending=pending)
 
-    def inspect(self):
+    def inspect(self, now):
         jobs = {}
+        workers = live(self.state, now)
         for key, job in self.state["jobs"].items():
             if job["phase"] in FINISHED:
                 continue
             info = dict(job)
+            if job.get("owner") in workers:
+                info["live"] = workers[job["owner"]]["until"]
             if job.get("path"):
                 info["checkout"] = assurance.inspect_checkout(job)
             jobs[key] = info
@@ -312,7 +341,10 @@ class Campaign(Store):
         paths = [p.partition("#")[0] for member in group for p in self.tasks[member]["paths"]]
         require(sources and all(any(name == p or Path(p) in Path(name).parents for p in paths)
                                 for name in sources), "review paths and reserve all source edits")
-        return dict(head=head, base=base, branch=job["branch"])
+        revision = dict(head=head, base=base, branch=job["branch"])
+        for member in group:
+            self.state["jobs"][member]["preflight"] = revision
+        return revision
 
     def change(self, key, action, now, **fields):
         group = [key] if action == "block" else self.members(key)
@@ -337,7 +369,7 @@ class Campaign(Store):
             require(self.tasks[key].get("resource", "build") == "build", "desk tasks cannot publish")
             self.bind(job, fields["path"])
         elif action == "checkpoint":
-            job["note"] = check_note(note)
+            job["report" if fields.get("worker") else "note"] = check_note(note)
         elif action == "publish":
             require(phase in ("working", "published", "reviewed"), "bind a checkout before publication")
             revision = self.preflight(key)

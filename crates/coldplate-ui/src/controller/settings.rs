@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 
 pub use self::login::{login_choices, login_folder, own_login_files};
 pub use self::other_devices::device_key;
+pub use self::other_readings::unknown_firmware;
 use super::Controller;
 use crate::icon::Finish;
 

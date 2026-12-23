@@ -32,12 +32,14 @@ export component SettingsTransfer inherits Panel {
     in property <ImportOffer> import-offer;
     in-out property <bool> import-asking;
     in property <string> firmware-note;
-    in property <string> import-hint;
     callback retry-save();
     callback import-settings();
     callback export-settings(string, string);
     callback confirm-import(bool);
     callback cancel-import();
+    in property <string> names-label;
+    in property <bool> names-enabled;
+    callback review-names();
     property <bool> exporting;
     property <string> export-title;
     property <string> export-comment;
@@ -60,7 +62,8 @@ export component SettingsTransfer inherits Panel {
 
     Rectangle {
         property <bool> both-fit: export-button.width + 8px + import-button.width <= self.width;
-        height: self.both-fit ? 23px : 54px;
+        property <bool> all-fit: import-button.x + import-button.width + 8px + names-button.width <= self.width;
+        height: (names-button.visible ? names-button.y : import-button.y) + 23px;
         export-button := Button {
             x: 0px;
             y: 0px;
@@ -81,6 +84,15 @@ export component SettingsTransfer inherits Panel {
             clicked => {
                 root.import-settings();
             }
+        }
+
+        names-button := Button {
+            x: parent.all-fit ? import-button.x + import-button.width + 8px : 0px;
+            y: parent.all-fit ? import-button.y : import-button.y + 31px;
+            visible: root.names-label != "";
+            text: root.names-label;
+            enabled: root.names-enabled;
+            clicked => { root.review-names(); }
         }
     }
 
@@ -250,11 +262,6 @@ export component SettingsTransfer inherits Panel {
                 wrap: word-wrap;
             }
 
-            Label {
-                text: root.import-hint;
-                wrap: word-wrap;
-            }
-
             if root.import-asking && root.import-offer.unexplained != "": ImportWarning {
                 // i18n: {} is the serial number of the OCTO that would receive the backup
                 heading: @tr("Coldplate cannot explain these changes on OCTO {}. Each line shows the byte offset, current value and backup value.", root.import-offer.target);
@@ -309,9 +316,5 @@ export component SettingsTransfer inherits Panel {
         }
     }
 
-    Label {
-        color: Theme.text-dim;
-        text: @tr("Coldplate does not reset devices to factory defaults.");
-        wrap: word-wrap;
-    }
+    @children
 }

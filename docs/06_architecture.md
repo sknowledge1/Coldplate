@@ -295,7 +295,7 @@ for edits, imports and undo.
 |---|---|
 | [QUADRO](devices/quadro-protocol.md) | Track names and settings separately. Either write clears both reviews for every client. Match firmware and profile too. JSON excludes names and preserves the aquabus address. Confirm moves between 28 and 29 separately. Before writing, stage a before-and-after pair per serial, firmware, profile and report. Offer the previous report only while the device still shows the staged or last confirmed after-state. A one-slot restore writes that report only if it differs from the device in that RGBpx slot alone. |
 | [aquaero](devices/aquaero-protocol.md) | Check all 12 assignments for controller edits. Confirm each affected local fan, including both groups on a move. Aquabus slots need the exact group and a second confirmation in the window. Recheck every byte even with a matching revision. Undo must reproduce the original report exactly. Curve temperature and power share one history. |
-| [D5 NEXT](devices/d5next-protocol.md) | Match firmware and power-up count. Block calibration, alarm limit, pump, fan and lighting writes on alarm, missing coolant or a reached coolant limit. Alarm limit writes also need the full alarm word before and after writing. A restore must match the undo files again before writing. The limit edit needs a `source` of `new`, `previous` or `original`. A `no-write` error means the worker refused before sending settings. Confirm the fan connector, or the lowest pump output. Pump and fan undo are separate groups. Undo preserves other groups. |
+| [D5 NEXT](devices/d5next-protocol.md) | Match firmware and power-up count. Block calibration, display, pump, fan and lighting writes on alarm, missing coolant or a reached coolant limit. Alarm writes need the alarm word before and after writing, and stop on any alarm without a switch. A stored coolant limit outside the range for new ones must match the undo files again before writing. A `no-write` error means the worker refused before sending settings. Confirm the fan connector, or the lowest pump output. Pump and fan undo are separate groups. Undo preserves other groups. The service keeps the four profiles per serial and firmware and fills missing ones from the first read. A switch writes the whole stored report with the new number and stages its own pair. Undo on a page is offered only while the profile it was made in is active. A verified change updates the active profile if both matched before. |
 | [farbwerk 360](devices/farbwerk360-protocol.md) | Review lighting or offsets separately. Check the report before writing and around the save. Undo requires the saved result. The CLI and window use the same service requests for settings on one page, controller edits and JSON page restores. Only restores write directly. They use the device lock and recheck the full report before writing. The service answers explicit settings requests during its start delay. |
 | [high flow NEXT](devices/highflow-protocol.md) | Compare every byte after writing and around the save. Check alarm limits again on fresh readings. Monitoring changes check all enabled alarms and both flows. Confirm disconnected wiring for signal risks. JSON skips aquabus and USB current. Volume reset sends once without saving. The CLI and window use the same service requests for one-page `set` changes, RGBpx effect copies, names, volume resets and JSON page restores. Only restores write directly. They use the device lock. The service answers explicit requests during its start delay. |
 | [aquastream XT](devices/aquastream-xt-protocol.md) | Writes only the manual fan power. The status worker reads settings on its read-only handle, after a status read that matched the serial. A write runs on the same worker, which holds the lease, through a second, locked read-write handle. It rereads, compares every byte with the review, keeps the old and new report, writes back the length read, sends `02 05 00 00` and reads back. Undo needs the pump to still hold the written report. The original report goes back only while it differs in the fan power alone. Lengths other than 51, 52 or 66 bytes are refused. |
@@ -447,7 +447,9 @@ save must keep any name or id that would run a direct device action
 pointing to the same hotkey as before.
 
 Opening the window from the tray waits up to 20 ms for the activation
-token. The desktop may hand it over a moment after the click. The window
+token. The desktop may hand it over a moment after the click. A service that
+started before the desktop has no display. It lets the user manager start the
+window with the desktop's variables. The Flatpak cannot. The window
 starts a missing service once. Closing the window leaves it running.
 Safe mode persists disabled modules until individually restored.
 See [desktop pages](03_page-editing.md).
@@ -526,10 +528,34 @@ It only asks the kernel which address leaves the machine.
 The [Home Assistant API](04_home-assistant.md) has separate keys, sessions
 and network checks. Neither encrypts traffic.
 
+The [page](../crates/coldplate-engine/src/web/page.html) arrives with its
+texts, icons and a fresh session, so its next request opens the event
+stream. Browsers keep the script and styles under a hash of their
+content. An open page reloads itself when that hash or the language
+changes. The service prepares updates only while a page is open.
+A page in the background closes its stream after ten seconds and
+reconnects as soon as it is shown.
+
 The web password stays in the URL fragment. Requests use HMAC-SHA256
 over session, count, method, path and body. Accept each count once
 within the last 64. Page changes follow the same service checks as
 window requests.
+
+The [other devices](../crates/coldplate-engine/src/web/devices.rs) of the page
+use the requests the window sends. The service answers itself as one more
+client. It reads settings only while a page is open or a change waits.
+Each device gets one request at a time. A change that waited longer than
+a minute is dropped.
+Each question has a token. A change is written only when the page
+returns every token its preview asks for.
+After such a change the service sends `read-again` with the serial.
+Windows that show the device then read it again, unless a change is under
+review or being saved. A choice not yet reviewed can be lost.
+The offset of **Quieter** and **Cooler** is never stored. It ends when the
+page is switched off, and a normal stop sends the overrides without it.
+The service keeps the last 20 page changes of each device for **Undo**.
+It also remembers what controlled a fan before the page held it. Both
+stay in memory only.
 
 Only the service schedules [telemetry](05_telemetry.md). An unreadable
 choice prevents collection. [The scheduler](../crates/coldplate-ipc/src/telemetry.rs)
@@ -578,6 +604,11 @@ programs started by actions running. While either unit runs, stops or waits for 
 restart, the window starts nothing. Only a safe-mode start replaces a unit that waits for its restart. The window tries again once a stop is over. A safe-mode start gets no automatic restart, which would apply safe mode again. A program left in an ended unit keeps its name, so the next unit adds a number. A socket or
 runtime folder of its own and a computer without systemd get a direct start.
 So do a container, the Flatpak and an AppImage run without its mount.
+In the Flatpak, `coldplated run` first starts a small
+[parent](../crates/coldplate-engine/src/supervise.rs). It starts the service
+again under the packaged unit's limits and listens for the same messages.
+systemd on the host cannot do this. A Flatpak runs in its own scope, which
+neither a unit's stop nor its watchdog reaches.
 A second service waits for the folder lock. A foreign machine mark
 requires confirmation. A competing Coldplate device lock puts the OCTO
 session on standby and suspends automation and exports.

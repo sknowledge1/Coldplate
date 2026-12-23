@@ -1,0 +1,422 @@
+import { PendingBar, Review } from "workflow-actions.slint";
+import { Theme } from "theme.slint";
+import { Panel, Button, PageScroll, SelectableText, Units } from "widgets.slint";
+import { DeviceView } from "state.slint";
+import { FarbwerkUsbSensors, InputModeNote, RgbOutputs } from "farbwerk-usb.slint";
+import { FarbwerkBackups, FarbwerkSettings } from "farbwerk.slint";
+import { CoolantCalibration, PumpBackups, PumpReadingsPage, PumpSettingsPage } from "d5next.slint";
+import { AquastreamReadingsPage } from "aquastream.slint";
+import { XtSettings } from "aquastream-xt.slint";
+import { FlowMeterReadingsPage } from "highflow-usb.slint";
+import { AmpinelReadingsPage } from "ampinel.slint";
+import { PoweradjustReadingsPage } from "poweradjust3.slint";
+import { LeakReadingsPage } from "leakshield.slint";
+import { AquaeroDraft, AquaeroPages } from "aquaero.slint";
+import { AquaeroFollow } from "aquaero-follow.slint";
+import { QuadroSetup } from "quadro-fans.slint";
+import { HighFlowSetup, MeterBackups } from "highflow.slint";
+import { App, OtherDevice } from "state.slint";
+
+component Label inherits SelectableText {
+    font-size: 12px;
+    vertical-alignment: center;
+    wrap: word-wrap;
+}
+
+component Fact inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> value;
+    alignment: start;
+    height: 20px;
+    Label {
+        width: 190px;
+        text: root.name;
+    }
+
+    Label {
+        text: root.value;
+    }
+}
+
+component FactPair inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> value;
+    in property <string> second-name;
+    in property <string> second-value;
+    in property <length> value-width;
+    min-height: 20px;
+    alignment: start;
+    Label {
+        width: 150px;
+        text: root.name;
+    }
+
+    Label {
+        width: root.value-width;
+        text: root.value;
+    }
+
+    Label {
+        width: 150px;
+        text: root.second-name;
+    }
+
+    Label {
+        text: root.second-value;
+    }
+}
+
+export component MissingPage inherits Rectangle {
+    clip: true;
+
+    PageScroll {
+        Panel {
+            title: @tr("Not in Coldplate Yet");
+            HorizontalLayout {
+                spacing: 12px;
+                Label {
+                    horizontal-stretch: 1;
+                    text: @tr("Opens a report that you check and post on GitHub yourself.");
+                }
+
+                Button {
+                    text: @tr("Ask for This Page");
+                    clicked => { App.ask-for-page(); }
+                }
+            }
+        }
+    }
+}
+
+export component OtherDevicePage inherits Rectangle {
+    property <OtherDevice> device: App.other-devices[App.other-selected];
+    property <bool> readable: root.device.hwmon || root.device.prefix != "";
+    property <bool> pump-settings: root.device.d5next && App.service-connected && (App.other-view == DeviceView.pump || App.other-view == DeviceView.fans || App.other-view == DeviceView.alarms || App.other-view == DeviceView.display || App.other-view == DeviceView.profiles || App.other-view == DeviceView.rgbpx);
+    property <bool> pump: root.device.d5next && App.other-view == DeviceView.sensors && App.service-connected && App.d5-readings.ready;
+    property <bool> meter-ready: root.device.highflow && App.service-connected && App.high-flow-readings.ready;
+    property <bool> controller-ready: root.device.farbwerk && App.service-connected && App.farbwerk360-readings.ready;
+    property <bool> usb-overview: root.meter-ready || root.controller-ready;
+    property <bool> controller-sensors: root.controller-ready && App.other-view == DeviceView.sensors;
+    property <bool> meter-sensors: root.meter-ready && App.other-view == DeviceView.sensors;
+    property <bool> flow-meter: root.device.flow-meter && App.other-view == DeviceView.sensors && App.service-connected && App.flow-meter-readings.ready;
+    property <bool> farbwerk-sensors: root.device.farbwerk-usb && App.other-view == DeviceView.sensors && App.service-connected && App.farbwerk-usb-readings.ready;
+    property <bool> rgb: root.device.farbwerk-usb && App.other-view == DeviceView.rgb;
+    property <bool> usb-readings: root.controller-sensors || root.meter-sensors || root.farbwerk-sensors || root.rgb || root.pump || root.aquastream || root.ampinel || root.poweradjust || root.flow-meter || root.shield;
+    property <bool> ampinel: root.device.ampinel && App.other-view == DeviceView.sensors && App.service-connected && App.ampinel-readings.ready;
+    property <bool> poweradjust: root.device.poweradjust && App.other-view == DeviceView.sensors && App.service-connected && App.poweradjust-readings.ready;
+    property <bool> aquastream: root.device.aquastream && App.other-view == DeviceView.sensors && App.service-connected && App.aquastream-readings.ready;
+    property <bool> xt-views: root.device.xt && App.service-connected && (App.other-view == DeviceView.pump || App.other-view == DeviceView.fans || App.other-view == DeviceView.alarms);
+    property <bool> shield: root.device.leakshield && App.other-view == DeviceView.sensors && App.service-connected && App.leak-readings.ready;
+    property <bool> controllers: root.device.aquaero && App.other-view == DeviceView.controllers;
+    property <bool> aquaero-pages: root.device.aquaero && App.service-connected && root.readable && root.device.reading == ""
+        && (root.controllers || App.other-view == DeviceView.fans);
+    property <bool> showing: App.service-connected && root.readable && root.device.reading == "" && (root.aquaero-pages || (App.other-view == DeviceView.fans ? App.other-fans.length > 0 : App.other-readings.length > 0));
+    property <string> silence: !App.service-connected ? @tr("Waiting for the Coldplate service.")
+        : root.device.reading != "" ? root.device.reading
+        : root.device.hwmon && !App.monitor-boards ? @tr("To see these readings, turn on “Mainboard and other sensor chips” on the Service page.")
+        : root.device.usb-problem != "" ? root.device.usb-problem
+        : root.device.hwmon && !root.device.kernel-driver ? @tr("Linux gives no readings for this device. Create a device report under System.")
+        : root.device.hwmon ? @tr("No readings yet. Check the USB connection and wait a few seconds.")
+        : @tr("The service has no readings for this device.");
+    property <bool> anonymous: !root.device.readable || root.device.serial == "";
+    property <bool> follow: root.device.aquaero && root.device.serial != "" && App.service-connected && App.can-follow-aquaero;
+    property <bool> usb-page: root.usb-overview || (root.device.quadro && root.showing) || (root.device.aquaero && App.can-add-aquaero-page)
+        || (root.device.d5next && App.d5-readings.ready) || (root.device.aquastream && App.aquastream-readings.ready)
+        || (root.device.farbwerk-usb && App.farbwerk-usb-readings.ready) || (root.device.flow-meter && App.flow-meter-readings.ready)
+        || (root.device.ampinel && App.ampinel-readings.ready) || (root.device.poweradjust && App.poweradjust-readings.ready)
+        || (root.device.leakshield && App.leak-readings.ready);
+    property <string> pending: root.device.quadro ? (App.saving-setup ? "" : App.setup-review != "" ? App.setup-review : App.quadro-feed.dirty ? "feed" : "")
+        : root.device.farbwerk ? (App.farbwerk.saving ? "" : App.farbwerk.changes)
+        : root.device.highflow ? (App.flow-setup.saving ? "" : App.flow-setup.changes) : "";
+    property <bool> d5-resting: root.device.d5next && App.d5-setup.firmware > 0 && !App.d5-setup.reading && !App.d5-setup.review;
+    property <bool> d5-pump: root.d5-resting && App.other-view == DeviceView.pump && App.d5-setup.pump-changes.length > 0;
+    property <bool> d5-fan: root.d5-resting && App.other-view == DeviceView.fans && App.d5-setup.fan-changes.length > 0;
+    property <bool> d5-light: root.d5-resting && App.other-view == DeviceView.rgbpx && App.d5-setup.lights-changed;
+    property <bool> d5-offset: root.d5-resting && App.other-view == DeviceView.sensors && App.d5-setup.draft != App.d5-setup.offset;
+    property <bool> d5-page: root.d5-resting && (App.other-view == DeviceView.alarms || App.other-view == DeviceView.display) && App.d5-setup.page-changes.length > 0;
+    property <bool> xt-fan: root.device.xt && App.other-view == DeviceView.fans && App.xt-setup.manual && !App.xt-setup.review && !App.xt-setup.saving && App.xt-setup.draft != App.xt-setup.power;
+    property <bool> narrow: root.width < 900px + 2 * Theme.page-margin;
+    property <bool> aquaero-draft: root.aquaero-pages && AquaeroDraft.changed && App.aquaero-setup.ready && App.aquaero-setup.review-title == "";
+    property <bool> unsaved: App.service-connected && (root.aquaero-draft || (root.pending != "" && !Review.open) || root.d5-pump || root.d5-fan || root.d5-light || root.d5-offset || root.d5-page || root.xt-fan);
+    property <length> bar: 44px;
+    clip: true;
+    init => {
+        App.other-device-shown();
+    }
+    property <bool> d5-review: root.pump-settings && App.d5-setup.review;
+    changed d5-review => {
+        if root.d5-review { scroller.show-from(0px); }
+    }
+
+    scroller := PageScroll {
+        y: 0px;
+        height: parent.height - (root.unsaved ? root.bar : 0px);
+        if App.other-view != DeviceView.details && !root.pump-settings && !root.xt-views && !root.usb-readings && !root.showing && ((App.other-view != DeviceView.display && App.other-view != DeviceView.standby && App.other-view != DeviceView.aquabus && App.other-view != DeviceView.usb-current && App.other-view != DeviceView.alarms && !((root.device.highflow || root.device.farbwerk) && App.other-view == DeviceView.rgbpx) && !(root.device.highflow && App.other-view == DeviceView.names)) || !App.service-connected): Panel {
+            title: @tr("Live Readings");
+            Label { text: root.silence; }
+        }
+
+        if root.aquaero-pages: AquaeroPages {
+            device: root.device;
+            controllers: root.controllers;
+        }
+
+        if root.pump: PumpReadingsPage { serial: root.device.serial; narrow: root.narrow; }
+        if !root.pump && root.device.d5next && App.service-connected && App.other-view == DeviceView.sensors: CoolantCalibration { serial: root.device.serial; }
+        if root.pump-settings: PumpSettingsPage {
+            serial: root.device.serial;
+            page-width: root.absolute-position.x + root.width;
+            page-height: root.absolute-position.y + root.height;
+        }
+        if root.shield: LeakReadingsPage { }
+        if root.aquastream: AquastreamReadingsPage { narrow: root.narrow; }
+        if root.xt-views: XtSettings { view: App.other-view; }
+        if root.ampinel: AmpinelReadingsPage { }
+        if root.poweradjust: PoweradjustReadingsPage { }
+
+        if root.flow-meter: FlowMeterReadingsPage { }
+        if root.farbwerk-sensors: FarbwerkUsbSensors { }
+        if root.rgb: RgbOutputs { problem: root.device.usb-problem; }
+
+        if App.other-view == DeviceView.sensors && !root.device.quadro && root.showing && !root.usb-readings: Panel {
+            title: root.device.hwmon || root.device.aquaero ? @tr("Live Readings") : @tr("Readings");
+            if root.device.hwmon || root.device.aquaero: VerticalLayout {
+                spacing: 2px;
+                for row in App.other-readings: VerticalLayout {
+                    if row.heading != "": Label {
+                        height: 30px;
+                        text: row.heading;
+                        color: Theme.text-dim;
+                        font-weight: 600;
+                    }
+                    HorizontalLayout {
+                        min-height: 25px;
+                        spacing: 15px;
+                        alignment: start;
+                        Label {
+                            preferred-width: 290px;
+                            text: row.name;
+                            font-size: 14px;
+                        }
+                        Label {
+                            preferred-width: 160px;
+                            text: row.missing ? @tr("No reading") : row.value;
+                            font-size: 14px;
+                            color: row.missing ? Theme.text-dim : Theme.text;
+                            horizontal-alignment: right;
+                        }
+                    }
+                    if row.hint != "": Label {
+                        max-width: 465px;
+                        text: row.hint;
+                        color: Theme.text-dim;
+                    }
+                }
+            }
+            if !root.device.hwmon && !root.device.aquaero: VerticalLayout {
+                spacing: 4px;
+                for row in App.other-readings: Fact {
+                    name: row.name;
+                    value: row.value;
+                }
+            }
+
+            if root.device.aquaero: Label {
+                color: Theme.text-dim;
+                text: @tr("A software sensor can show its fallback when updates stop.");
+            }
+            if root.device.ampinel: Label {
+                text: @tr("Channel positions on the connector are unknown.");
+            }
+            if root.device.farbwerk-usb: InputModeNote { }
+            if root.device.aquaero && Units.fahrenheit: Label {
+                color: Theme.text-dim;
+                text: @tr("Software and virtual sensors stay in °C because the aquaero does not say whether a value is a temperature or a temperature difference.");
+            }
+            if root.device.usb-problem != "": Label {
+                color: Theme.text-dim;
+                text: root.device.usb-problem;
+            }
+            if root.device.hwmon && root.device.note != "": Label {
+                color: Theme.text-dim;
+                text: App.can-add-linux-page && !root.device.highflow && !root.device.farbwerk
+                    ? @tr("If this is a flow meter, you can add an overview page under System.")
+                    : root.device.note;
+            }
+        }
+
+        if root.device.farbwerk && (App.other-view == DeviceView.rgbpx || App.other-view == DeviceView.sensors) && App.service-connected: FarbwerkSettings {
+            sensors: App.other-view == DeviceView.sensors;
+            narrow: root.width < 840px + 2 * Theme.page-margin;
+        }
+
+        if root.device.highflow && (App.other-view == DeviceView.sensors || App.other-view == DeviceView.display || App.other-view == DeviceView.standby || App.other-view == DeviceView.aquabus || App.other-view == DeviceView.usb-current || App.other-view == DeviceView.alarms || App.other-view == DeviceView.rgbpx || App.other-view == DeviceView.names) && App.service-connected: HighFlowSetup {
+            room: root.width - 2 * Theme.page-margin;
+        }
+
+        if App.other-view == DeviceView.details: information := Panel {
+            property <string> origin: root.device.usb-port != "" ? @tr("USB port") : "";
+            property <string> hardware: root.device.aquaero && root.device.hardware != "" ? @tr("Hardware")
+                : App.other-profile != "" ? @tr("Active profile") : "";
+            property <length> value-width: clamp(root.width - 2 * Theme.page-margin - 430px, 80px, 300px);
+            title: @tr("Device Information");
+            FactPair {
+                value-width: information.value-width;
+                name: @tr("Device");
+                value: root.device.name;
+                second-name: @tr("Serial number");
+                // i18n: said of a serial number
+                second-value: root.device.serial == "" ? @tr("not given") : root.device.serial;
+            }
+            if App.other-firmware != "" || information.hardware != "": FactPair {
+                value-width: information.value-width;
+                name: App.other-firmware == "" ? "" : @tr("Firmware");
+                value: App.other-firmware;
+                second-name: information.hardware;
+                second-value: root.device.aquaero ? root.device.hardware : App.other-profile;
+            }
+            if App.other-supply != "": FactPair {
+                value-width: information.value-width;
+                name: @tr("Supply voltage");
+                value: App.other-supply;
+            }
+            if App.other-firmware-note != "": Label {
+                color: Theme.warning;
+                text: App.other-firmware-note;
+            }
+            FactPair {
+                value-width: information.value-width;
+                name: @tr("Kind of device");
+                // i18n: a device that measures the power drawn by a graphics card
+                value: root.device.ampinel && root.device.kind == "" ? @tr("power monitor")
+                    // i18n: said of the kind of a device
+                    : root.device.kind == "" ? @tr("not known yet") : root.device.kind;
+                second-name: root.anonymous ? information.origin : "";
+                second-value: root.anonymous ? root.device.usb-port : "";
+            }
+            if App.other-folders != "": HorizontalLayout {
+                min-height: 20px;
+                Label {
+                    width: 150px;
+                    // i18n: beside the folders in the list of values that hold this device's readings
+                    text: @tr("Readings listed under");
+                }
+                Label {
+                    horizontal-stretch: 1;
+                    text: App.other-folders;
+                }
+            }
+            if root.anonymous && root.device.usb-family != "" && root.device.usb-family != root.device.name: FactPair {
+                value-width: information.value-width;
+                name: @tr("Device family");
+                value: root.device.usb-family;
+            }
+            if root.device.ampinel && root.device.kind == "": Label {
+                text: @tr("Update and restart the Coldplate service to read the AMPINEL over USB.");
+            }
+            if !root.device.readable && root.device.kernel-driver: Label {
+                text: @tr("Linux reads this device’s sensors. Add them from This computer in the list of values.");
+            }
+            if !root.device.readable && !root.device.kernel-driver && !(root.device.ampinel && root.device.kind == ""): Label {
+                text: root.device.unreachable && root.device.usb-family == "" ? @tr("Linux gives Coldplate no access to this device. To check why, run {}. Keep the output private.", App.probe-command)
+                    : root.device.unreachable ? @tr("Linux gives Coldplate no access to this device. The user guide explains what to check.")
+                    : @tr("Coldplate cannot read this device yet.");
+            }
+            if root.device.readable && (!App.service-connected || root.device.reading != "" || (root.device.quadro && !root.showing)): Label {
+                text: root.silence;
+            }
+            if root.device.note != "": Label { text: root.device.note; }
+            if root.follow: AquaeroFollow { serial: root.device.serial; }
+        }
+
+        if root.device.d5next && App.other-view == DeviceView.details && App.service-connected: PumpBackups { }
+        if root.device.farbwerk && App.other-view == DeviceView.details && App.service-connected: FarbwerkBackups { }
+        if root.device.highflow && App.other-view == DeviceView.details && App.service-connected: MeterBackups { }
+        if root.device.xt && App.other-view == DeviceView.details && App.service-connected: XtSettings { view: App.other-view; }
+        if root.showing && root.device.quadro: QuadroSetup {
+            room: root.width - 2 * Theme.page-margin;
+        }
+
+        if App.other-view == DeviceView.details && App.service-connected
+            && (root.usb-page || App.can-add-linux-page || root.device.highflow || root.device.farbwerk || root.device.aquaero): Panel {
+            title: @tr("Overview Pages");
+            HorizontalLayout {
+                spacing: 12px;
+                Label {
+                    horizontal-stretch: 1;
+                    text: !root.usb-page && !root.device.aquaero && !App.monitor-boards ? @tr("To see these readings, turn on “Mainboard and other sensor chips” on the Service page.")
+                        : !root.usb-page && root.device.aquaero ? @tr("This page needs live readings from this aquaero 5 or 6. Check Sensors and make sure the Coldplate service is up to date.")
+                        : !root.usb-page && !App.can-add-linux-page ? @tr("Wait for USB or Linux readings from this device. Check the Sensors page.")
+                        : root.usb-page || root.device.highflow || root.device.farbwerk ? (root.device.serial == ""
+                            ? @tr("This page follows the USB port because the device has no serial number.")
+                            : root.device.farbwerk ? @tr("Add a page with this device’s readings. Add software sensors from the list of values.")
+                            : @tr("Add a page with this device’s readings."))
+                        : root.device.serial == "" ? @tr("Only add this page if your MPS is a flow meter. It follows the USB port because the device has no serial number.")
+                        : @tr("Only add this page if your MPS is a flow meter.");
+                }
+                if root.usb-overview && App.can-add-linux-page: Button {
+                    text: @tr("Add Linux Overview Page");
+                    enabled: !App.saving-setup && App.setup-review == "";
+                    clicked => { App.add-linux-page(root.device.identity, root.device.prefix); }
+                }
+                Button {
+                    text: root.usb-overview && App.can-add-linux-page ? @tr("Add USB Overview Page")
+                        : !root.usb-page && App.can-add-linux-page ? @tr("Add Linux Overview Page") : @tr("Add Overview Page");
+                    enabled: (root.usb-page || App.can-add-linux-page) && !App.saving-setup && App.setup-review == "";
+                    clicked => {
+                        if root.usb-page {
+                            App.add-device-page(root.device.identity, root.device.serial, root.device.usb-id);
+                        } else {
+                            App.add-linux-page(root.device.identity, root.device.prefix);
+                        }
+                    }
+                }
+            }
+        }
+
+        if App.other-view == DeviceView.details: Panel {
+            title: @tr("Help Improve Device Support");
+            HorizontalLayout {
+                spacing: 12px;
+                Label {
+                    horizontal-stretch: 1;
+                    text: @tr("Opens a read-only report. Nothing is sent. Check it before you post it publicly.");
+                }
+
+                Button {
+                    text: @tr("Create Device Report");
+                    clicked => { App.create-report(); }
+                }
+            }
+        }
+    }
+
+    if root.unsaved: PendingBar {
+        y: parent.height - self.height;
+        init => { root.bar = self.height; }
+        changed height => { root.bar = self.height; }
+        text: root.xt-fan ? @tr("Changes not saved") : @tr("Changes not saved. Leaving this page discards them.");
+        problem: root.aquaero-draft ? "" : root.device.quadro ? (App.quadro-feed.dirty && App.quadro-feed.source > 0 && App.quadro-feed.paused ? @tr("Sending is paused.") : App.setup-error) : root.device.farbwerk ? App.farbwerk.problem
+            : root.device.highflow ? App.flow-setup.problem : root.device.d5next ? App.d5-setup.warning : "";
+        action-key: root.device.quadro ? "\{App.setup-session}:\{App.feed-session}" : root.device.farbwerk ? "\{App.farbwerk.session}"
+            : root.device.highflow ? "\{App.flow-setup.session}" : "\{App.d5-setup.session}";
+        discard => {
+            if root.d5-pump { App.edit-d5-pump("discard", 0); }
+            else if root.d5-fan { App.edit-d5-fan("discard", 0); }
+            else if root.d5-light { App.edit-d5-light("discard", ""); }
+            else if root.d5-offset { App.draft-d5(App.d5-setup.offset); }
+            else if root.d5-page { App.edit-d5-page("discard", ""); }
+            else if root.xt-fan { App.draft-xt-fan(App.xt-setup.power); }
+            else { Review.dropped += 1; }
+        }
+        review => {
+            if root.d5-pump { App.edit-d5-pump("review", 0); }
+            else if root.d5-fan { App.edit-d5-fan("review", 0); }
+            else if root.d5-light { App.edit-d5-light("review", ""); }
+            else if root.d5-offset { App.review-d5(true); }
+            else if root.d5-page { App.edit-d5-page("review", ""); }
+            else if root.xt-fan { App.review-xt-fan(1); }
+            else { Review.asked += 1; }
+        }
+    }
+}

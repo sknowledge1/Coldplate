@@ -1,4 +1,6 @@
+use super::profiles::stored;
 use super::*;
+use coldplate_ipc::hex;
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::d5next::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
 
@@ -26,15 +28,22 @@ fn alarm_undo_keeps_the_latest_matching_pair_across_failed_writes() {
         recall(&dir, &current, &mut snapshot);
         snapshot
     };
+    let limit = |value| {
+        vec![coldplate_ipc::SettingChange {
+            name: AlarmField::CoolantLimit.name().to_owned(),
+            value,
+        }]
+    };
     fs::write(&saved, pair(4000)).unwrap();
     fs::write(&pending, pair(5000)).unwrap();
     let snapshot = recalled();
+    assert_eq!(snapshot.previous_alarms, limit(5000));
     assert_eq!(snapshot.previous_alarm_limit, Some(5000));
     let next = current.with_alarm_limit(4700).unwrap();
     keep(
         root.path(),
         "demo",
-        Group::AlarmLimit,
+        Group::Alarms,
         &pending,
         &current,
         &next,
@@ -43,17 +52,17 @@ fn alarm_undo_keeps_the_latest_matching_pair_across_failed_writes() {
     assert_eq!(fs::read(&saved).unwrap(), pair(4000));
     let interrupted = pending.with_extension("interrupted");
     assert_eq!(fs::read(&interrupted).unwrap(), pair(5000));
-    assert_eq!(recalled().previous_alarm_limit, Some(5000));
-    let previous = coldplate_ipc::d5next::LimitSource::Previous;
-    snapshot.alarm_limit(5000, previous).unwrap();
+    assert_eq!(recalled().previous_alarms, limit(5000));
+    snapshot.alarms(&limit(5000)).unwrap();
     fs::remove_file(interrupted).unwrap();
-    assert_eq!(recalled().previous_alarm_limit, Some(4000));
-    assert!(recalled().alarm_limit(5000, previous).is_err());
+    assert_eq!(recalled().previous_alarms, limit(4000));
     assert_eq!(recalled().original_alarm_limit, Some(4500));
+    assert!(recalled().original_alarms.is_empty());
     bytes[0x324..0x326].copy_from_slice(&i16::MAX.to_be_bytes());
     seal_report(&mut bytes);
     fs::write(dir.join("original.bin"), bytes).unwrap();
     let original = recalled();
+    assert!(original.original_alarms.is_empty());
     assert_eq!(original.original_alarm_limit, None);
     assert_eq!(original.original, Some(0));
 }
@@ -139,9 +148,10 @@ fn a_new_recovery_choice_invalidates_only_its_own_output_review() {
     reviewed.original_pump = pump_changes(&current, &saved);
     reviewed.previous_fan = reviewed.original_fan.clone();
     reviewed.previous_pump = reviewed.original_pump.clone();
-    for group in Group::ALL {
+    let known = reviewed.original_fan.clone();
+    for group in Group::PAGES {
         assert!(group.same_choices(&reviewed, &reviewed));
-        for channel in Group::ALL {
+        for channel in Group::PAGES {
             for previous in [false, true] {
                 let mut changed = reviewed.clone();
                 match (channel, previous) {
@@ -157,8 +167,11 @@ fn a_new_recovery_choice_invalidates_only_its_own_output_review() {
                     }
                     (Group::Calibration, false) => changed.original = Some(-50),
                     (Group::Calibration, true) => changed.previous = Some(-50),
-                    (Group::AlarmLimit, false) => changed.original_alarm_limit = Some(4500),
-                    (Group::AlarmLimit, true) => changed.previous_alarm_limit = Some(4500),
+                    (Group::Alarms, false) => changed.original_alarms = known.clone(),
+                    (Group::Alarms, true) => changed.previous_alarms = known.clone(),
+                    (Group::Display, false) => changed.original_display = known.clone(),
+                    (Group::Display, true) => changed.previous_display = known.clone(),
+                    (Group::Profile, _) => unreachable!(),
                 }
                 assert_eq!(group.same_choices(&reviewed, &changed), group != channel);
             }
@@ -393,42 +406,32 @@ fn alarm_limit_undo_stays_apart_from_the_other_groups() {
     let before = Settings::from_report(&report).unwrap();
     let after = before.with_alarm_limit(4000).unwrap();
     let pair = [before.as_report(), after.as_report()].concat();
-    assert_eq!(
-        previous(&pair, &after, Group::AlarmLimit),
-        Some(before.clone())
-    );
+    assert_eq!(previous(&pair, &after, Group::Alarms), Some(before.clone()));
     assert_eq!(previous(&pair, &after, Group::Calibration), None);
-    assert_eq!(previous(&pair, &before, Group::AlarmLimit), None);
+    assert_eq!(previous(&pair, &before, Group::Alarms), None);
     assert_eq!(
-        previous(
-            &pair,
-            &after.with_alarm_limit(4100).unwrap(),
-            Group::AlarmLimit
-        ),
+        previous(&pair, &after.with_alarm_limit(4100).unwrap(), Group::Alarms),
         None
     );
     let mut unknown = after.as_report().to_vec();
-    unknown[0x322] ^= 1;
+    unknown[0x320] ^= 1;
     seal_report(&mut unknown);
     assert_eq!(
         previous(
             &pair,
             &Settings::from_report(&unknown).unwrap(),
-            Group::AlarmLimit
+            Group::Alarms
         ),
         None
     );
     let calibrated = after.with_offset(75).unwrap();
-    assert_eq!(
-        previous(&pair, &calibrated, Group::AlarmLimit),
-        Some(before)
-    );
+    assert_eq!(previous(&pair, &calibrated, Group::Alarms), Some(before));
     let offsets = [after.as_report(), calibrated.as_report()].concat();
     assert_eq!(
         previous(&offsets, &calibrated, Group::Calibration),
         Some(after.clone())
     );
-    assert_eq!(previous(&offsets, &calibrated, Group::AlarmLimit), None);
+    assert_eq!(previous(&offsets, &calibrated, Group::Alarms), None);
     assert_eq!(
         previous(
             &offsets,
@@ -457,6 +460,32 @@ fn alarm_limit_undo_stays_apart_from_the_other_groups() {
         ),
         Some(after)
     );
+}
+
+#[test]
+fn alarm_and_display_undo_return_their_whole_page() {
+    let mut report = [0; SETTINGS_REPORT_LEN];
+    report[0] = SETTINGS_REPORT_ID;
+    report[0x09] = 10;
+    report[0x0d] = 3;
+    report[0x322..0x324].copy_from_slice(&450_u16.to_be_bytes());
+    report[0x324..0x326].copy_from_slice(&4500_i16.to_be_bytes());
+    seal_report(&mut report);
+    let before = Settings::from_report(&report).unwrap();
+    let alarms = before
+        .with_alarm(AlarmField::Buzzer, 1)
+        .and_then(|next| next.with_alarm(AlarmField::FlowLimit, 600))
+        .unwrap();
+    let shown = alarms
+        .with_display(DisplayField::Rotate, 1)
+        .and_then(|next| next.with_display(DisplayField::Page(1), 0))
+        .unwrap();
+    let first = [before.as_report(), alarms.as_report()].concat();
+    let second = [alarms.as_report(), shown.as_report()].concat();
+    assert_eq!(previous(&first, &shown, Group::Alarms), Some(before));
+    assert_eq!(previous(&first, &shown, Group::Display), None);
+    assert_eq!(previous(&second, &shown, Group::Display), Some(alarms));
+    assert_eq!(previous(&second, &shown, Group::Alarms), None);
 }
 
 #[test]
@@ -612,4 +641,63 @@ fn a_closed_window_blocks_transfer_even_with_unread_commands() {
     assert!(fresh.active());
     connected.store(false, Ordering::Release);
     assert!(!fresh.active());
+}
+
+#[test]
+fn profiles_start_as_copies_and_an_undo_never_crosses_a_switch() {
+    let root = tempfile::tempdir().unwrap();
+    let store = ProfileStore::new(root.path(), "pump");
+    let mut bytes = [0; SETTINGS_REPORT_LEN];
+    bytes[0] = SETTINGS_REPORT_ID;
+    seal_report(&mut bytes);
+    let numberless = Settings::from_report(&bytes).unwrap();
+    fill_profiles(&store, &numberless).unwrap();
+    assert!(stored(&store).iter().all(|kept| kept.settings.is_none()));
+    bytes[0x326] = 2;
+    seal_report(&mut bytes);
+    let current = Settings::from_report(&bytes).unwrap();
+    fill_profiles(&store, &current).unwrap();
+    let louder = current.with_offset(100).unwrap();
+    save_profile(&store, 3, &louder).unwrap();
+    store.rename(3, " Summer ").unwrap();
+    fill_profiles(&store, &current).unwrap();
+    let kept = stored(&store);
+    assert_eq!(kept.len(), 4);
+    assert_eq!(kept[2].name, "Summer");
+    for (number, kept) in (1..).zip(&kept) {
+        let source = if number == 3 { &louder } else { &current };
+        let expected = source.with_profile(number).unwrap();
+        assert_eq!(
+            kept.settings,
+            Some(hex::encode(expected.as_report())),
+            "{number}"
+        );
+        assert!(kept.saved_at.is_some());
+    }
+
+    let switched = louder.with_profile(3).unwrap();
+    let dir = root.path().join("undo");
+    fs::create_dir(&dir).unwrap();
+    let pair = [current.as_report(), louder.as_report()].concat();
+    fs::write(dir.join("last.bin"), &pair).unwrap();
+    let offered = |settings: &Settings| {
+        let status = Status {
+            firmware: 1027,
+            ..Default::default()
+        };
+        described(&status, settings, &dir, &store).previous
+    };
+    assert_eq!(offered(&louder), Some(0));
+    assert_eq!(offered(&switched), None);
+    let whole = [current.as_report(), switched.as_report()].concat();
+    assert_eq!(
+        previous(&whole, &switched, Group::Profile),
+        Some(current.clone())
+    );
+    assert_eq!(previous(&whole, &louder, Group::Profile), None);
+    let mut review = described(&Status::default(), &current, &dir, &store);
+    let latest = review.clone();
+    assert!(Group::Profile.same_choices(&review, &latest));
+    review.profiles[1].name = "Other".into();
+    assert!(!Group::Profile.same_choices(&review, &latest));
 }

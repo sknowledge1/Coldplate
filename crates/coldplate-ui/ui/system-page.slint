@@ -119,12 +119,6 @@ export component SystemPage inherits Rectangle {
                     }
                 }
             }
-
-            Label {
-                color: Theme.text-dim;
-                text: @tr("The description is kept on this computer; the device is not told.");
-                wrap: word-wrap;
-            }
         }
 
         SettingsTransfer {
@@ -136,33 +130,16 @@ export component SystemPage inherits Rectangle {
             import-asking <=> Octo.import-asking;
             // i18n: {0} is the firmware version a backup file was made on, {1} the one the connected device runs
             firmware-note: @tr("Made on firmware {0}; this OCTO runs {1}.", Octo.import-offer.firmware, Octo.firmware);
-            import-hint: @tr("Coldplate checks the settings and names together. It writes the settings first, then any changed names. The second flow name stays as it is.");
             retry-save => { Octo.retry-save(); }
             import-settings => { Octo.import-settings(); }
             export-settings(title, comment) => { Octo.export-settings(title, comment); }
             confirm-import(accepted) => { Octo.confirm-import(accepted); }
             cancel-import => { Octo.cancel-import(); }
-        }
-
-        Panel {
-            foldable: true;
-            title: @tr("Channel Names");
-            Label {
-                color: Theme.text-dim;
-                text: @tr("Review a copy from this OCTO. Settings and the second flow name stay as they are.");
-                wrap: word-wrap;
-            }
-            if Octo.name-copy == "": HorizontalLayout {
-                spacing: 8px;
-                alignment: start;
-                Button {
-                    text: Octo.saving-names ? @tr("Saving…") : @tr("Review Saved Names…");
-                    enabled: Octo.connected && !Octo.save-held && !Octo.saving-names;
-                    clicked => { Octo.browse-names(0); }
-                }
-                if Octo.names-restored: Label {
-                    text: @tr("Names verified and save sent.");
-                }
+            names-label: Octo.name-copy != "" ? "" : Octo.saving-names ? @tr("Saving…") : @tr("Review Saved Names…");
+            names-enabled: Octo.connected && !Octo.save-held && !Octo.saving-names;
+            review-names => { Octo.browse-names(0); }
+            if Octo.name-copy == "" && Octo.names-restored: Label {
+                text: @tr("Names restored.");
             }
             if Octo.name-copy != "": VerticalLayout {
                 spacing: 8px;
@@ -198,16 +175,6 @@ export component SystemPage inherits Rectangle {
                         clicked => { Octo.close-names(); }
                     }
                 }
-            }
-        }
-
-        Panel {
-            foldable: true;
-            title: @tr("Firmware Update");
-            Label {
-                color: Theme.text-dim;
-                text: @tr("Coldplate does not update firmware.");
-                wrap: word-wrap;
             }
         }
     }

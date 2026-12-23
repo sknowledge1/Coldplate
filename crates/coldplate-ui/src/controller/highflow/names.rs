@@ -25,14 +25,19 @@ fn label(slot: NameSlot) -> String {
     }
 }
 
+pub(super) fn own(names: &Names, slot: NameSlot) -> Option<String> {
+    let name = names.get(slot);
+    (!name.trim().is_empty() && !name.chars().any(char::is_control)).then(|| name.to_string())
+}
+
 pub(super) fn named(names: Option<&Names>, slot: NameSlot, fallback: &str) -> String {
-    if let Some(names) = names {
-        let name = names.get(slot);
-        if !name.trim().is_empty() && !name.chars().any(char::is_control) && name != fallback {
-            return trf("{0} · {1}", &[&fallback, &name]);
-        }
-    }
-    fallback.to_string()
+    names
+        .and_then(|names| own(names, slot))
+        .filter(|name| name != fallback)
+        .map_or_else(
+            || fallback.to_string(),
+            |name| format!("{fallback} ({name})"),
+        )
 }
 
 pub(super) fn source(names: Option<&Names>, code: i32) -> String {
@@ -121,7 +126,7 @@ impl Editor {
         let mut lines = Vec::new();
         for row in self.rows.iter().filter(|r| r.value != r.saved) {
             if !row.problem.is_empty() && setup.problem.is_empty() {
-                setup.problem = trf("{0} · {1}", &[&row.label, &row.problem]).into();
+                setup.problem = trf("{0}: {1}", &[&row.label, &row.problem]).into();
             }
             lines.push(trf(
                 "{0}  “{1}” → “{2}”",

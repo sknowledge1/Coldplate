@@ -52,31 +52,6 @@ export component FanValue inherits HorizontalLayout {
     if root.show-unit: Note { text: root.spec.unit; }
 }
 
-export component PidGains inherits HorizontalLayout {
-    in property <int> session;
-    in property <FanConfig> fan;
-    in property <InputSpec> p;
-    in property <InputSpec> i;
-    in property <InputSpec> d;
-    in property <bool> short-labels;
-    callback edited(string, int);
-
-    alignment: start;
-    spacing: root.short-labels ? 20px : 10px;
-    for gain[index] in [root.p, root.i, root.d]: FanValue {
-        session: root.session;
-        spec: gain;
-        field-width: root.short-labels ? 82px : 60px;
-        show-unit: root.short-labels;
-        spacing: root.short-labels ? 6px : 10px;
-        label: root.short-labels
-            ? [@tr("P"), @tr("I"), @tr("D")][index]
-            : [@tr("Factor P"), @tr("Factor I"), @tr("Factor D")][index];
-        value: [root.fan.p, root.fan.i, root.fan.d][index];
-        changed-value(field, value) => { root.edited(field, value); }
-    }
-}
-
 export component PowerLimits inherits HorizontalLayout {
     in property <int> session;
     in property <FanConfig> fan;

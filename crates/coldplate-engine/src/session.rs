@@ -51,6 +51,7 @@ mod scheduling;
 mod screen;
 mod selection;
 mod sound;
+mod undo;
 mod writes;
 
 pub use asks::{Ask, Asked};
@@ -226,8 +227,7 @@ pub struct Session {
     foreign_noted: Option<Instant>,
     exporting: Vec<(std::path::PathBuf, std::thread::JoinHandle<io::Result<()>>)>,
     reads: LogReads,
-    web_shown: (Vec<String>, Option<String>),
-    web_told: Option<Event>,
+    web: asks::WebState,
     mark: Option<String>,
     home_assistant_seen: crate::web::Followed,
     home_assistant_told: Option<Event>,
@@ -575,8 +575,7 @@ impl Session {
             foreign_noted: None,
             exporting: Vec::new(),
             reads: LogReads::default(),
-            web_shown: (Vec::new(), None),
-            web_told: None,
+            web: asks::WebState::default(),
             mark: None,
             home_assistant_seen: crate::web::Followed::default(),
             home_assistant_told: None,
@@ -792,6 +791,10 @@ impl Session {
 
     pub(crate) fn before_write(&self) -> &std::path::Path {
         &self.folders.before_write
+    }
+
+    pub(crate) fn profiles_folder(&self) -> &std::path::Path {
+        &self.folders.profiles
     }
 
     pub fn monitor(&self) -> coldplate_ipc::Monitor {

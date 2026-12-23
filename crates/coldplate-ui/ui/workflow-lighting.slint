@@ -109,10 +109,7 @@ component LedRange inherits VerticalLayout {
         root.place(start, start + root.light.count);
     }
 
-    HorizontalLayout {
-        Label { text: root.span; font-weight: 600; horizontal-stretch: 1; }
-        Label { text: @tr("{n} LED" | "{n} LEDs" % (root.last - root.first)); color: Theme.text-dim; }
-    }
+    Label { text: root.span; }
     Rectangle {
         height: 28px;
         accessible-role: slider;
@@ -206,10 +203,6 @@ component LedRange inherits VerticalLayout {
         }
         if keys.has-focus: FocusRing { }
     }
-    Label {
-        text: @tr("Drag the bar to move it or either handle to resize it.");
-        color: Theme.text-dim;
-    }
 }
 
 export component Swatches inherits HorizontalLayout {
@@ -295,13 +288,15 @@ export component CopyEffect inherits VerticalLayout {
             clicked => { root.preview(root.selected-session, root.selected-destination, root.choice); }
         }
     }
-    Label {
+    if root.hint != "": Label {
         color: Theme.text-dim;
         text: root.hint;
     }
 }
 
 export component LightingEditor inherits VerticalLayout {
+    in property <length> room;
+    property <bool> narrow: root.room < 840px;
     in property <bool> editing;
     in property <[QuadroLight]> lights;
     in property <int> index;
@@ -354,10 +349,13 @@ export component LightingEditor inherits VerticalLayout {
             color: Theme.text-dim;
         }
     }
-    HorizontalLayout {
+    GridLayout {
         spacing: Theme.panel-gap;
         Panel {
-            width: 40%;
+            row: 0;
+            col: 0;
+            min-width: root.narrow ? 0px : root.room * 0.4;
+            max-width: root.narrow ? root.room : root.room * 0.4;
             title: @tr("LED Controllers");
             VerticalLayout {
                 spacing: 4px;
@@ -378,10 +376,12 @@ export component LightingEditor inherits VerticalLayout {
             }
         }
         Panel {
+            row: root.narrow ? 1 : 0;
+            col: root.narrow ? 0 : 1;
             title: root.current.effect;
             horizontal-stretch: 1;
             Label { text: root.current.name; font-weight: 600; }
-            if root.current.colours.length > 0: Swatches { colours: root.current.colours; }
+            if root.current.colours.length > 1: Swatches { colours: root.current.colours; }
             if root.editing && root.capacity > 0: LedRange {
                 light: root.current;
                 capacity: root.capacity;
@@ -401,6 +401,7 @@ export component LightingEditor inherits VerticalLayout {
                 label-width: 172px;
                 enabled: root.editing;
                 settings: root.fields;
+                lights: true;
                 set(key, value) => { root.edit(key, value); }
             }
             if root.overlaps != "": Label {
@@ -410,7 +411,7 @@ export component LightingEditor inherits VerticalLayout {
             Rectangle { vertical-stretch: 1; }
         }
     }
-    Label {
+    if root.hint != "": Label {
         text: root.hint;
         color: Theme.text-dim;
     }

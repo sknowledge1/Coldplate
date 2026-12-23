@@ -71,6 +71,7 @@ class Lifecycle(unittest.TestCase):
         with c.locked():
             c.load()
             self.assertEqual(c.preflight("input")["head"], head)
+            self.assertEqual(c.inspect(15)["input"]["preflight"], dict(head=head, base=base, branch=branch))
             c.change("input", "publish", 15, pr=1)
             c.commit()
         receipt = c.root.parent / "integration/checked-1.json"
@@ -93,6 +94,11 @@ class Lifecycle(unittest.TestCase):
                 c.handoff("input", pr)
             persist(receipt, verification)
             self.assertEqual(c.handoff("input", pr)["expectedHeadSha"], head)
+        with c.locked():
+            c.load()
+            c.lend("input", 16)
+            c.commit()
+        self.assertEqual(list(read(c.statefile)["workers"]), [job["owner"]])
         self.git(repo, "merge", "--squash", "-q", head)
         self.git(repo, "commit", "-qm", "Approved (#1)")
         merged = self.git(repo, "rev-parse", "HEAD")
@@ -103,6 +109,7 @@ class Lifecycle(unittest.TestCase):
             c.commit()
         self.assertFalse(read(c.queuefile)["claims"])
         self.assertEqual(read(c.statefile)["jobs"]["input"]["merged"], merged)
+        self.assertEqual(read(c.statefile)["workers"], {})
 
     @patch("controller.shutil.disk_usage", return_value=SimpleNamespace(free=1 << 39))
     def test_private_work_closes_without_a_pull_request(self, usage):

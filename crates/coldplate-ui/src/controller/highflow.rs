@@ -98,6 +98,7 @@ struct Pending {
 pub(super) struct State {
     volume: volume::Counter,
     serial: Option<String>,
+    labels: Option<(String, Names)>,
     section: Option<Section>,
     query: u32,
     draft: Option<Draft>,
@@ -133,7 +134,7 @@ fn belongs(before: &Settings, after: &Settings, area: Section) -> bool {
         .all(|d| highflow::section(d.setting) == Some(area))
 }
 
-fn label(setting: Setting) -> String {
+fn label(setting: Setting, names: Option<&Names>) -> String {
     match setting {
         Setting::AquabusAddress => tr("Aquabus address"),
         Setting::InternalOffset => tr("Coolant temperature offset (°C)"),
@@ -145,18 +146,20 @@ fn label(setting: Setting) -> String {
         Setting::CalibrationRate(p) => trf("Flow rate at point {0} (l/h)", &[&p.number()]),
         Setting::CalibrationCorrection(p) => trf("Correction at point {0}", &[&p.number()]),
         _ if highflow::section(setting) == Some(Section::Standby) => standby::label(setting),
-        _ if highflow::section(setting) == Some(Section::Alarms) => alarms::label(setting),
-        _ => display::label(setting),
+        _ if highflow::section(setting) == Some(Section::Alarms) => alarms::label(setting, names),
+        _ => display::label(setting, names),
     }
 }
 
-fn value(setting: Setting, raw: i32) -> String {
+fn value(setting: Setting, raw: i32, names: Option<&Names>) -> String {
     match (setting, raw) {
         (Setting::Coolant, 0) => "DP Ultra".into(),
         (Setting::Coolant, 1) => tr("Distilled water"),
         (Setting::Connector, 0) => tr("Over 7 mm"),
         (Setting::Connector, 1) => tr("Under 7 mm"),
-        _ if highflow::section(setting) == Some(Section::Display) => display::value(setting, raw),
+        _ if highflow::section(setting) == Some(Section::Display) => {
+            display::value(setting, raw, names)
+        }
         _ if highflow::section(setting) == Some(Section::Alarms) => alarms::value(setting, raw),
         _ if highflow::section(setting) == Some(Section::Standby) => {
             if raw == 0 {
@@ -171,7 +174,7 @@ fn value(setting: Setting, raw: i32) -> String {
 
 fn field(settings: &Settings, setting: Setting) -> PropRow {
     let raw = settings.get(setting);
-    let name = label(setting);
+    let name = label(setting, None);
     let key = setting.to_string();
     if let Kind::Number {
         decimals, min, max, ..
@@ -195,7 +198,7 @@ fn field(settings: &Settings, setting: Setting) -> PropRow {
     choice_row(
         &key,
         &name,
-        &[&value(setting, 0), &value(setting, 1)],
+        &[&value(setting, 0, None), &value(setting, 1, None)],
         raw as usize,
     )
 }
@@ -229,7 +232,7 @@ fn parse(snapshot: Snapshot) -> Result<Draft, String> {
 impl Controller {
     pub(super) fn flow_reading_label(&self, key: &str, label: &str) -> String {
         let slot = match key {
-            "flow1" | "flow" => NameSlot::Flow,
+            "flow1" | "flow" | "flow2" => NameSlot::Flow,
             "quality2" | "quality" => NameSlot::WaterQuality,
             "conductivity3" | "conductivity" => NameSlot::Conductivity,
             "temp1" | "internal" => NameSlot::Internal,
@@ -237,11 +240,17 @@ impl Controller {
             "power1" | "power" => NameSlot::Power,
             _ => return label.to_string(),
         };
-        names::named(
-            self.highflow.draft.as_ref().and_then(Draft::saved_names),
-            slot,
-            label,
-        )
+        let names = self
+            .highflow
+            .labels
+            .as_ref()
+            .filter(|(serial, _)| self.highflow.serial.as_ref() == Some(serial))
+            .map(|(_, names)| names);
+        names::named(names, slot, label)
+    }
+
+    pub(super) fn flow_firmware(&self) -> Option<u16> {
+        self.highflow.draft.as_ref().map(|draft| draft.firmware)
     }
 
     pub(super) fn clear_flow(&mut self) {
@@ -296,6 +305,10 @@ impl Controller {
             });
             return;
         }
+        self.request_flow(app, serial);
+    }
+
+    fn request_flow(&mut self, app: &App, serial: String) {
         self.highflow.query = self.highflow.query.wrapping_add(1);
         let query = self.highflow.query;
         app.set_flow_setup(FlowSetup {
@@ -382,6 +395,9 @@ impl Controller {
         {
             self.highflow.backup = None;
         }
+        self.highflow.labels = draft
+            .saved_names()
+            .map(|names| (serial.to_owned(), names.clone()));
         self.highflow.draft = Some(draft);
         self.show_flow(saved);
         self.refresh_other_readings();
@@ -396,14 +412,6 @@ impl Controller {
         ) else {
             return;
         };
-        let mut device = trf(
-            "high flow NEXT {0}, firmware {1}",
-            &[serial, &draft.firmware],
-        );
-        if let Some(note) = coldplate_proto::versions::HIGH_FLOW_NEXT.note(draft.firmware) {
-            device.push(' ');
-            device.push_str(&note);
-        }
         let usb = highflow::usb_review(&draft.before, &draft.after);
         let changes = if let Some(UsbReview { from, to }) = usb {
             let permission = |limits: UsbLimits| {
@@ -433,9 +441,9 @@ impl Controller {
                     trf(
                         "{0}  {1} → {2}",
                         &[
-                            &label(d.setting),
-                            &value(d.setting, d.from),
-                            &value(d.setting, d.to),
+                            &label(d.setting, draft.saved_names()),
+                            &value(d.setting, d.from, draft.saved_names()),
+                            &value(d.setting, d.to, draft.saved_names()),
                         ],
                     )
                 })
@@ -454,7 +462,12 @@ impl Controller {
                 .unwrap_or_default()
         };
         let mut setup = FlowSetup {
-            device: device.into(),
+            device: trf("high flow NEXT {0}", &[serial]).into(),
+            firmware_note: super::settings::unknown_firmware(
+                &coldplate_proto::versions::HIGH_FLOW_NEXT,
+                draft.firmware,
+            )
+            .into(),
             changes: changes.into(),
             problem: error.into(),
             confirmation: match review {

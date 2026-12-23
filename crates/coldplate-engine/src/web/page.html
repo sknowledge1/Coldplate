@@ -9,33 +9,23 @@
 <meta name="robots" content="noindex">
 <title>Coldplate</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/page.css">
+<link rel="preload" href="/NotoSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/NotoSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/page.css?{version}">
 </head>
 <body>
-<div id="app" hidden>
-  <header class="bar">
-    <img class="bar-icon" src="/icon.svg" alt="" width="26" height="26">
-    <div class="bar-names">
-      <span class="bar-title">Coldplate</span>
-      <span class="bar-device" id="device-name"></span>
-    </div>
-    <span class="link" id="link" role="status"></span>
-  </header>
-  <nav class="nav" id="nav"></nav>
-  <main class="main" id="main" tabindex="-1"></main>
-</div>
+<div id="app" hidden></div>
 <form id="gate" class="gate" hidden autocomplete="off">
-  <img src="/icon.svg" alt="" width="72" height="72">
+  <img src="/icon.svg" alt="" width="96" height="96">
   <h1>Coldplate</h1>
   <p id="gate-text"></p>
   <label id="gate-label" for="gate-password"></label>
   <input id="gate-password" name="password" type="text" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="40">
   <p id="gate-problem" class="gate-problem" role="alert"></p>
-  <button id="gate-button" type="submit" class="button accent"></button>
+  <button id="gate-button" type="submit" class="btn go"></button>
 </form>
-<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
-<div id="dialog" class="dialog-back" hidden></div>
 <noscript>Coldplate's web page needs JavaScript.</noscript>
-<script src="/page.js"></script>
+<script id="start" type="application/json">{start}</script>
+<script src="/page.js?{version}"></script>
 </body>
 </html>

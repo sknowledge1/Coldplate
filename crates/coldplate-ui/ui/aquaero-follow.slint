@@ -14,16 +14,16 @@ export component AquaeroFollow inherits VerticalLayout {
     property <bool> followed: App.aquaero-followed == root.serial;
     spacing: 8px;
     Label {
-        text: root.followed ? @tr("Overview pages, logs, automation, sensor feeds and edits that name no aquaero follow this one, also after a restart.")
-            : App.aquaero-followed == "" ? @tr("No aquaero is chosen yet. Overview pages, logs, automation, sensor feeds and edits that name none follow the one with the lowest USB serial number.")
-            // i18n: {} is the USB serial number of another aquaero
-            : @tr("Overview pages, logs, automation, sensor feeds and edits that name no aquaero follow the one with serial number {}.", App.aquaero-followed);
+        text: root.followed ? @tr("Pages, logs, automation and sensor feeds that name no aquaero use this one.")
+            : App.aquaero-followed == "" ? @tr("Pages, logs, automation and sensor feeds that name no aquaero use the one with the lowest serial number.")
+            // i18n: {} is the serial number of another aquaero
+            : @tr("Pages, logs, automation and sensor feeds that name no aquaero use the one with serial number {}.", App.aquaero-followed);
     }
 
     if !root.followed && !root.asking: HorizontalLayout {
         alignment: start;
         Button {
-            // i18n: a button on an aquaero's Device Details; it asks before the service follows this aquaero
+            // i18n: a button on an aquaero's System page; it asks before the service follows this aquaero
             text: @tr("Follow This aquaero…");
             clicked => {
                 root.asking = true;
@@ -35,7 +35,7 @@ export component AquaeroFollow inherits VerticalLayout {
         spacing: 8px;
         Notice {
             warning: true;
-            text: @tr("Readings that name no aquaero will come from this one. Check what they feed first, such as an OCTO or QUADRO fan curve or a LEAKSHIELD. A different reading can slow a fan or pump.");
+            text: @tr("A different reading can slow a fan or pump. Check the curves and sensor feeds that use an aquaero first.");
         }
 
         HorizontalLayout {

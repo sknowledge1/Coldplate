@@ -164,7 +164,7 @@ With aquaero 4/5/6 on USB, the window's settings reviews, `quadro set`, `restore
 | Seen | One unit at address 28, in #144 and #68: QUADRO fans 1–4 read the same as [aquaero fans 5–8](aquaero-protocol.md#devices-on-aquabus). |
 | Window | Compares QUADRO fans 1–4 with aquaero 5 or 6 fans 5–8 and 9–12 in order over five readings. |
 | Match | At least one fan turning. Speeds within 10 rpm or 1 %, voltages within 0.1 V where both report one. Only unique matches on both sides appear. |
-| Shown | The QUADRO **Fans** and **Aquabus** pages, its settings reviews and the aquaero's fan rows. Matching readings cannot confirm a connection. |
+| Shown | The QUADRO **Fans** and **System** pages, its settings reviews and the aquaero's fan rows. Matching readings cannot confirm a connection. |
 | Open | Fans 9–12 remain unverified on hardware. No confirmed mapping for address 29, a second QUADRO or an aquaero 4. |
 
 ## Names report `0x08`
