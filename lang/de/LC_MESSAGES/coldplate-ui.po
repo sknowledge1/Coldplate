@@ -10074,11 +10074,11 @@ msgid "Possible alarm: {}. Check the pump."
 msgstr "Möglicher Alarm: {}. Prüfen Sie die Pumpe."
 
 #. a kind of block: A to the power of B
-#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Power"
 msgstr "Potenz"
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/aquaero.slint
 msgctxt "fan"
 msgid "Power"
