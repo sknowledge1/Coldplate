@@ -204,6 +204,24 @@ impl Controller {
         }
     }
 
+    pub(super) fn d5_changed(&mut self, serial: &str) {
+        let (Some(window), Some(shown)) = (
+            self.window.upgrade(),
+            self.d5.snapshot.as_ref().and_then(Snapshot::current),
+        ) else {
+            return;
+        };
+        let setup = window.global::<App>().get_d5_setup();
+        let edited = self.d5.draft.as_ref().is_some_and(|draft| *draft != shown)
+            || setup.draft != setup.offset
+            || setup.limit_draft != setup.limit
+            || setup.review
+            || setup.limit_review;
+        if self.d5.serial.as_deref() == Some(serial) && !setup.reading && !edited {
+            self.read_d5();
+        }
+    }
+
     pub(super) fn close_d5(&mut self) {
         if let Some(window) = self.window.upgrade() {
             self.d5.snapshot = None;

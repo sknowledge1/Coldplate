@@ -1778,6 +1778,20 @@ impl Controller {
         self.request_aquaero(None);
     }
 
+    pub(super) fn aquaero_changed(&mut self, serial: &str) {
+        let shown = &self.aquaero;
+        if shown
+            .selected
+            .as_ref()
+            .is_some_and(|unit| unit.serial == serial)
+            && shown.snapshot.is_some()
+            && shown.review.is_none()
+            && shown.writing.is_none()
+        {
+            self.read_aquaero();
+        }
+    }
+
     fn request_aquaero(&mut self, edit: Option<Edit>) {
         let (Some(window), Some(unit)) = (self.window.upgrade(), &self.aquaero.selected) else {
             return;

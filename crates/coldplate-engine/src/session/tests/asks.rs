@@ -198,13 +198,12 @@ fn a_web_start_boost_reaches_the_followers_but_no_pump() {
     connect_again(&mut f);
     sample_report(&mut f, 1, &status_report());
     let boost = |pump_edit| PageAsk {
-        action: Ask::Fan {
+        pump_edit,
+        ..PageAsk::from(Ask::Fan {
             fan: 3,
             key: "start-boost".into(),
             value: 1,
-        },
-        pump_edit,
-        alarm_edit: None,
+        })
     };
     let question = f
         .session
@@ -412,4 +411,372 @@ fn the_web_page_takes_a_pump_mark_away_only_for_the_question_it_showed() {
     );
     assert_eq!(confirmed["ok"], true, "{confirmed}");
     assert_eq!(f.session.pump_mark_list()[6], None);
+}
+
+#[test]
+fn undo_puts_a_web_change_back_once_and_not_after_another_change() {
+    let mut f = fixture();
+    let power = |value| Ask::Fan {
+        fan: 8,
+        key: "power".into(),
+        value,
+    };
+    let before = fan8_power(&f.port);
+    let first = ask(&mut f, power(500)).undo.unwrap();
+    let second = ask(&mut f, power(700)).undo.unwrap();
+    let refused = ask(&mut f, Ask::Undo { id: first });
+    assert!(!refused.outcome.reply.contains(&Event::Done));
+    assert_eq!(fan8_power(&f.port), 700);
+    let back = ask(&mut f, Ask::Undo { id: second });
+    assert!(back.outcome.reply.contains(&Event::Done));
+    assert_eq!((fan8_power(&f.port), back.undo), (500, None));
+    let again = ask(&mut f, Ask::Undo { id: second });
+    assert!(!again.outcome.reply.contains(&Event::Done));
+    assert_ne!(before, 500);
+}
+
+fn offsets(f: &Fixture) -> [i16; 8] {
+    let now = f.session.overrides_now(&|_| None);
+    std::array::from_fn(|fan| now[fan].output_offset / 100)
+}
+
+fn set(f: &mut Fixture, fan: u8, key: &str, value: i32) -> Asked {
+    let key = key.into();
+    ask(f, Ask::Fan { fan, key, value })
+}
+
+fn mark(fan: u8, on: bool) -> Ask {
+    let unmark = None;
+    Ask::Pump { fan, on, unmark }
+}
+
+#[test]
+fn one_trim_moves_every_fan_but_no_pump_and_nothing_a_pump_follows() {
+    let mut f = fixture();
+    for (fan, mode) in [(1, 0), (2, 0), (3, 3), (4, 2)] {
+        set(&mut f, fan, "mode", mode);
+    }
+    ask(&mut f, mark(3, true));
+    set(&mut f, 2, "power", 3000);
+    let trimmed = ask(&mut f, Ask::Trim { offset: -10.0 });
+    assert!(trimmed.outcome.reply.contains(&Event::Done), "{trimmed:?}");
+    assert_eq!(offsets(&f)[..4], [0, -10, 0, -10]);
+    let id = trimmed.undo.unwrap();
+    ask(&mut f, Ask::Undo { id });
+    assert_eq!(offsets(&f), [0; 8]);
+}
+
+#[test]
+fn a_trim_ends_for_a_fan_as_soon_as_a_pump_follows_it() {
+    let mut f = fixture();
+    set(&mut f, 1, "mode", 0);
+    set(&mut f, 1, "power", 5000);
+    set(&mut f, 2, "mode", 0);
+    ask(&mut f, mark(2, true));
+    ask(&mut f, Ask::Trim { offset: -40.0 });
+    assert_eq!(offsets(&f)[..2], [-40, 0]);
+    let mut followed = f.port.settings.clone();
+    let [leader, pump] = [1, 2].map(|n| Fan::from_number(n).unwrap());
+    followed.set_mode(pump, FanMode::Follows(leader)).unwrap();
+    f.port.settings = followed;
+    connect_again(&mut f);
+    assert_eq!(offsets(&f)[..2], [0, 0]);
+}
+
+#[test]
+fn a_trim_adds_to_a_fans_own_offset_and_leaves_it_behind() {
+    let mut f = fixture();
+    let own = Ask::Override {
+        fan: 1,
+        input_offset: 0.0,
+        output_offset: 20.0,
+        output_scale: 1.0,
+    };
+    for fan in [1, 2] {
+        set(&mut f, fan, "mode", 0);
+        set(&mut f, fan, "power", 4000);
+    }
+    ask(&mut f, own);
+    ask(&mut f, Ask::Trim { offset: 10.0 });
+    assert_eq!(offsets(&f)[..2], [30, 10]);
+    ask(&mut f, Ask::Trim { offset: 0.0 });
+    assert_eq!(offsets(&f)[..2], [20, 0]);
+}
+
+#[test]
+fn cooler_does_not_start_an_output_that_is_switched_off() {
+    let mut f = fixture();
+    for fan in [1, 2] {
+        set(&mut f, fan, "mode", 0);
+        set(&mut f, fan, "power", 3000);
+    }
+    set(&mut f, 1, "power", 0);
+    ask(&mut f, Ask::Trim { offset: 10.0 });
+    assert_eq!(offsets(&f)[..2], [0, 10]);
+    set(&mut f, 2, "power", 0);
+    assert_eq!(offsets(&f)[..2], [0, 0]);
+}
+
+#[test]
+fn undo_is_refused_once_the_value_or_the_profile_changed_elsewhere() {
+    let mut f = fixture();
+    set(&mut f, 8, "mode", 0);
+    let id = set(&mut f, 8, "power", 5000).undo.unwrap();
+    confirmed_set(&mut f, "fan8.power", 7000);
+    let refused = ask(&mut f, Ask::Undo { id });
+    assert!(!refused.outcome.reply.contains(&Event::Done));
+    assert_eq!(fan8_power(&f.port), 7000);
+
+    let id = set(&mut f, 8, "power", 5000).undo.unwrap();
+    let mut other = f.port.settings.clone();
+    let active = other.get(Setting::ActiveProfile);
+    let next = if active == 2 { 3 } else { 2 };
+    other.set(Setting::ActiveProfile, next).unwrap();
+    f.session.device.as_mut().unwrap().settings = other;
+    let refused = ask(&mut f, Ask::Undo { id });
+    assert!(!refused.outcome.reply.contains(&Event::Done));
+    assert_eq!(fan8_power(&f.port), 5000);
+}
+
+#[test]
+fn a_new_name_that_marks_a_pump_offers_no_undo() {
+    let mut f = fixture();
+    let name = |name: &str| Ask::Name {
+        slot: "fan8".into(),
+        name: name.into(),
+    };
+    assert!(ask(&mut f, name("Side")).undo.is_some());
+    assert_eq!(ask(&mut f, name("Pump two")).undo, None);
+}
+
+#[test]
+fn a_whole_curve_is_written_at_once_and_undone_at_once() {
+    let mut f = fixture();
+    let curve = |f: &Fixture| {
+        let settings = &f.session.device.as_ref().unwrap().settings;
+        crate::fans::curve_of(settings, Fan::from_number(1).unwrap())
+    };
+    let before = curve(&f);
+    let bent: Vec<(i32, i32)> = before
+        .iter()
+        .map(|at| (at.0, (at.1 + 700).min(10_000)))
+        .collect();
+    let short = Ask::Curve {
+        fan: 1,
+        points: bent[1..].to_vec(),
+    };
+    assert!(!ask(&mut f, short).outcome.reply.contains(&Event::Done));
+    let done = ask(
+        &mut f,
+        Ask::Curve {
+            fan: 1,
+            points: bent.clone(),
+        },
+    );
+    assert_eq!(curve(&f), bent);
+    ask(
+        &mut f,
+        Ask::Undo {
+            id: done.undo.unwrap(),
+        },
+    );
+    assert_eq!(curve(&f), before);
+}
+
+#[test]
+fn holding_a_fan_is_one_change_and_undo_brings_its_controller_and_preset_back() {
+    let mut f = fixture();
+    let fan = Fan::from_number(8).unwrap();
+    f.port.settings.set(Setting::Mode(fan), 2).unwrap();
+    f.port.settings.set(Setting::PowerPreset(fan), 900).unwrap();
+    f.session.disconnected();
+    f.session.connected(&mut f.port, octo()).unwrap();
+    let both = |f: &Fixture| {
+        let get = |setting| f.port.settings.get(setting);
+        (get(Setting::Mode(fan)), get(Setting::PowerPreset(fan)))
+    };
+    let held = ask(
+        &mut f,
+        Ask::Hold {
+            fan: 8,
+            power: 4300,
+        },
+    );
+    assert_eq!(both(&f), (0, 4300));
+    let id = held.undo.unwrap();
+    assert!(ask(&mut f, Ask::Undo { id }).undo.is_none());
+    assert_eq!(both(&f), (2, 900));
+}
+
+#[test]
+fn an_octo_has_no_controller_to_choose_from() {
+    let mut f = fixture();
+    let asked = ask(&mut f, Ask::Controller { fan: 1, to: 65 });
+    assert!(
+        matches!(asked.outcome.reply.as_slice(), [Event::Failed { .. }]),
+        "{:?}",
+        asked.outcome.reply
+    );
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+}
+
+#[test]
+fn a_curve_or_source_the_octo_cannot_take_never_reaches_it() {
+    let mut f = fixture();
+    let made = |from, to, high| Ask::MakeCurve {
+        fan: 1,
+        from,
+        to,
+        low: 3000,
+        high,
+        shape: 0,
+    };
+    let chosen = Ask::Source {
+        fan: 1,
+        mode: 1,
+        source: 0,
+    };
+    let wrong = [
+        made(i32::MIN, i32::MAX, 9000),
+        made(4000, 3000, 9000),
+        made(0, 20_000, 9000),
+        chosen,
+    ];
+    for one in wrong {
+        let asked = ask(&mut f, one);
+        assert!(matches!(
+            asked.outcome.reply.as_slice(),
+            [Event::Failed { .. }]
+        ));
+    }
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+    let done = ask(&mut f, made(2500, 4000, i32::MAX));
+    assert!(done.outcome.reply.contains(&Event::Done), "{done:?}");
+    let fan = Fan::from_number(1).unwrap();
+    let curve = crate::fans::curve_of(&f.port.settings, fan);
+    assert!(curve.iter().all(|point| point.1 <= 10_000), "{curve:?}");
+}
+
+#[test]
+fn holding_a_fan_gives_the_power_it_was_held_at_with_trim_offsets_and_scale() {
+    let given = |f: &Fixture, fan: usize| {
+        let preset = f
+            .port
+            .settings
+            .get(Setting::PowerPreset(Fan::from_number(fan).unwrap()));
+        let now = f.session.overrides_now(&|_| None)[fan - 1];
+        let raised = preset + i32::from(now.input_offset) + i32::from(now.output_offset);
+        raised * i32::from(now.output_scale) / 1000
+    };
+    let mut f = fixture();
+    let own = Ask::Override {
+        fan: 2,
+        input_offset: 5.0,
+        output_offset: 10.0,
+        output_scale: 0.5,
+    };
+    for fan in [1, 2] {
+        set(&mut f, fan, "mode", 2);
+    }
+    ask(&mut f, own);
+    ask(&mut f, Ask::Trim { offset: -10.0 });
+    let held = f.session.overrides_now(&|_| None);
+    sample_report(&mut f, 1, &super::overrides::status_holding(&held));
+    for (fan, power) in [(1, 4000), (2, 2400)] {
+        ask(&mut f, Ask::Hold { fan, power });
+        assert_eq!(given(&f, usize::from(fan)), power, "fan {fan}");
+    }
+}
+
+#[test]
+fn quieter_ends_when_the_web_page_is_switched_off() {
+    let mut f = fixture();
+    f.session.config.service.web.on = true;
+    set(&mut f, 1, "mode", 0);
+    set(&mut f, 1, "power", 5000);
+    ask(&mut f, Ask::Trim { offset: -20.0 });
+    assert_eq!(offsets(&f)[0], -20);
+    let mut settings = f.session.config.service.clone();
+    settings.web.on = false;
+    let told = handle(&mut f, Request::SetService { settings });
+    assert_eq!(offsets(&f)[0], 0);
+    let trims = told.broadcast.iter().filter_map(|event| match event {
+        Event::Overrides { trim, .. } => Some(*trim),
+        _ => None,
+    });
+    assert_eq!(trims.collect::<Vec<_>>(), [0.0]);
+}
+
+#[test]
+fn quieter_ends_when_the_service_stops_and_each_fans_own_offset_stays() {
+    let mut f = fixture();
+    let own = Ask::Override {
+        fan: 1,
+        input_offset: 0.0,
+        output_offset: 5.0,
+        output_scale: 1.0,
+    };
+    for fan in [1, 2] {
+        set(&mut f, fan, "mode", 0);
+        set(&mut f, fan, "power", 5000);
+    }
+    ask(&mut f, own);
+    ask(&mut f, Ask::Trim { offset: -20.0 });
+    let neutral = super::overrides::status_holding(&[Override::NONE; OVERRIDE_CHANNELS]);
+    sample_report(&mut f, 1, &neutral);
+    let sent = |f: &Fixture| f.port.overrides.last().unwrap()[..2].to_vec();
+    let of =
+        |held: Vec<Override>| -> Vec<i16> { held.iter().map(|one| one.output_offset).collect() };
+    assert_eq!(of(sent(&f)), [-1500, -2000]);
+    f.session.finish(Some(&mut f.port));
+    assert_eq!(of(sent(&f)), [500, 0]);
+}
+
+#[test]
+fn one_packet_ends_quieter_and_the_linked_parts_that_lower_a_fan() {
+    let mut f = fixture();
+    for fan in [1, 2] {
+        set(&mut f, fan, "mode", 0);
+        set(&mut f, fan, "power", 5000);
+    }
+    let level = coldplate_ipc::InputValue {
+        minimum: -50.0,
+        ..super::overrides::input("level")
+    };
+    handle(
+        &mut f,
+        Request::SetInputs {
+            inputs: vec![level],
+        },
+    );
+    let (id, value) = ("level".into(), -10.0);
+    handle(&mut f, Request::SetInput { id, value });
+    let settings = FanOverride {
+        linked: true,
+        output_source: "host/input/level".into(),
+        ..FanOverride::default()
+    };
+    handle(&mut f, Request::SetOverride { fan: 2, settings });
+    ask(&mut f, Ask::Trim { offset: -20.0 });
+    let neutral = super::overrides::status_holding(&[Override::NONE; OVERRIDE_CHANNELS]);
+    sample_report(&mut f, 1, &neutral);
+    let of = |f: &Fixture| -> Vec<i16> {
+        f.port.overrides.last().unwrap()[..2]
+            .iter()
+            .map(|one| one.output_offset)
+            .collect()
+    };
+    assert_eq!(of(&f), [-2000, -3000]);
+    let before = f.port.overrides.len();
+    f.session.finish(Some(&mut f.port));
+    assert_eq!(of(&f), [0, 0]);
+    assert_eq!(f.port.overrides.len(), before + 1);
+}
+
+#[test]
+fn a_stop_without_quieter_sends_no_overrides() {
+    let mut f = fixture();
+    let before = f.port.overrides.len();
+    f.session.finish(Some(&mut f.port));
+    assert_eq!(f.port.overrides.len(), before);
 }
