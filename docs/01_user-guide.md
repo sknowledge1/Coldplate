@@ -35,14 +35,8 @@ Keep probe output, recordings, backups and logs private.
 Keep `70-coldplate.rules` ahead of `73-seat-late.rules`. It grants the
 active desktop user access to the vendor's hidraw and USB nodes.
 
-If the service runs after logout, grant group access from the source
-tree. Run these commands as the service user. Then log in again.
-
-```sh
-sudo groupadd coldplate
-sudo usermod -aG coldplate "$USER"
-sudo packaging/udev/install-udev-rule.sh --group coldplate
-```
+A service that starts [before login](#before-login) or runs after logout
+also needs group access.
 
 | Controller | Which device is in use |
 |---|---|
@@ -86,9 +80,12 @@ Without a tray, use **Service → Stop**. Enable login startup under
 ### The systemd unit
 
 The login switch and the window already start the AppImage and native
-service as the systemd unit `coldplated-app`. For your own settings, switch
-off login start and use the [user unit](../packaging/systemd/coldplated.service).
-Enabling both can start competing services. Copy the unit into
+service as the systemd unit `coldplated-app`. Use the
+[user unit](../packaging/systemd/coldplated.service) for your own settings,
+[before login](#before-login) or in [Gaming Mode](#steams-gaming-mode).
+
+Two services would compete. First switch off login start and choose
+**Quit Coldplate** in the tray. Copy the unit into
 `~/.config/systemd/user/`, adjust it for the package, then run
 `systemctl --user enable --now coldplated`.
 
@@ -97,6 +94,45 @@ Enabling both can start competing services. Copy the unit into
 | Native | Keep `coldplated` on the service's `PATH`. |
 | AppImage | Set `ExecStart=/path/to/Coldplate-0.7.0-x86_64.AppImage coldplated run`. |
 | Flatpak | Set `ExecStart=flatpak run --command=coldplated io.github.sknowledge1.Coldplate run` and `Type=simple`. Remove `WatchdogSec`. The sandbox blocks notifications, so hangs cannot trigger restarts. |
+
+This unit starts before the desktop, so hotkeys may not reach it. Bind the
+keys by hand, as the **Hotkeys** page shows. With the Flatpak, open Coldplate
+from the application menu. **Open Coldplate** in the tray does nothing there.
+
+### Before login
+
+Allow access to the device and set up the [unit](#the-systemd-unit).
+At the login screen only a group can reach the device:
+
+```sh
+sudo groupadd --system coldplate
+sudo usermod -aG coldplate "$USER"
+sudo tee /etc/udev/rules.d/71-coldplate-group.rules >/dev/null <<'EOF'
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0c70", GROUP="coldplate", MODE="0660"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0c70", GROUP="coldplate", MODE="0660"
+EOF
+loginctl enable-linger
+```
+
+Restart the computer. The event log shows when the service reached the
+device. The service also keeps running after logout.
+
+Your home folder must be readable before you log in. A disk unlocked while
+the computer starts is fine.
+
+To undo it, run this line and restart. With the Flatpak, choose
+**Quit Coldplate** first.
+
+```sh
+systemctl --user disable --now coldplated; loginctl disable-linger; sudo rm /etc/udev/rules.d/71-coldplate-group.rules
+```
+
+### Steam's Gaming Mode
+
+Gaming Mode on Bazzite and SteamOS ignores the login switch. In Desktop
+Mode, set up the [unit](#the-systemd-unit) instead. The service then runs in
+both modes. Gaming Mode signs you in, so it needs no group. It has no tray.
+After a SteamOS update, choose **Allow Access** again.
 
 ### Choosing an OCTO
 

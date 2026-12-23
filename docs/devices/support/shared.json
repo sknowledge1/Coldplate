@@ -49,6 +49,10 @@
       "result": "In simulation the window explained a blocked profile switch, disabled inputs and missing accounts. A failed attempt still updated the time. A fake power handler received no request with a damaged state file or an unwritable shutdown count."
     },
     {
+      "part": "Start before login",
+      "result": "In a Fedora 45 Plasma virtual machine with a simulated OCTO, we followed the guide with the native build. At the login screen the service ran and the OCTO was connected. After login, and again after a logout and login, one service ran and **Open Coldplate** in the tray opened the window. The desktop user kept access without the group. The undo line left nothing running at the login screen. The desktop accepted no hotkeys from this service. `coldplate --hotkey` worked. Not tried: the AppImage, the Flatpak, a real OCTO and Gaming Mode. That Gaming Mode ignores the login switch was read in the Bazzite and SteamOS packages."
+    },
+    {
       "part": "Hotkeys",
       "result": "With a simulated desktop, old keys for removed and changed hotkeys did nothing after a restart. Desktop remaps and bindings from older settings still worked. The Test button and both commands reported a refused profile change. An input step on the same hotkey still ran once. Older clients showed the same failure with the new service."
     },
