@@ -1,0 +1,233 @@
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { AxisTick, ChartData, FollowChoice, PumpChannel } from "state.slint";
+import { AreaChart, ModeTile, SelectableText, ValueBar } from "widgets.slint";
+
+export component ModeTiles inherits HorizontalLayout {
+    in property <int> mode;
+    in property <[FollowChoice]> follow;
+    callback chosen(mode: int);
+    property <int> cursor: -1;
+    property <[string]> names: [@tr("Power preset"), @tr("Target temperature"), @tr("Curve controller")];
+    property <[string]> icons: [Icons.mode-preset, Icons.mode-target, Icons.mode-curve];
+
+    function step(from: int, by: int) {
+        root.cursor = Math.clamp(from + by, 0, 2 + root.follow.length);
+    }
+
+    alignment: start;
+    spacing: 10px;
+    padding-left: 5px;
+    for name[place] in root.names: ModeTile {
+        text: name;
+        icon: root.icons[place];
+        selected: root.mode == place;
+        cursor: root.cursor == place;
+        step(by) => { root.step(place, by); }
+        focused => { root.cursor = place; }
+        clicked => { root.chosen(place); }
+    }
+
+    if root.follow.length > 0: VerticalLayout {
+        alignment: start;
+        spacing: 2px;
+        SelectableText {
+            // i18n: stands above the fans whose controller this output can follow
+            text: @tr("Follow");
+            font-size: 12px;
+        }
+
+        tiles := Rectangle {
+            property <int> per-row: Math.max(1, Math.floor((self.width + 10px) / 110px));
+            min-width: 100px;
+            preferred-width: root.follow.length * 110px - 10px;
+            height: Math.ceil(root.follow.length / self.per-row) * 80px - 10px;
+            for choice[place] in root.follow: ModeTile {
+                x: Math.mod(place, tiles.per-row) * 110px;
+                y: Math.floor(place / tiles.per-row) * 80px;
+                small: true;
+                text: choice.name;
+                icon: Icons.fan;
+                selected: root.mode == choice.mode;
+                cursor: root.cursor == 3 + place;
+                step(by) => { root.step(3 + place, by); }
+                focused => { root.cursor = 3 + place; }
+                clicked => { root.chosen(choice.mode); }
+            }
+        }
+    }
+}
+
+export component ChannelStatus inherits VerticalLayout {
+    in property <PumpChannel> channel;
+    in property <float> speed-fraction;
+    in property <string> speed-top;
+    in property <bool> estimated-current;
+    in property <string> top-speed;
+    in property <length> bar-width: 150px;
+    out property <length> needed-width: root.label-width + root.bar-width + 130px;
+    property <length> label-width: Math.max(130px, output.label-needs, speed.label-needs, power.label-needs, voltage.label-needs, current.label-needs) + 8px;
+    alignment: start;
+    output := ValueBar {
+        visible: root.channel.output != "";
+        height: self.visible ? 26px : 0px;
+        label-width: root.label-width;
+        bar-width: root.bar-width;
+        label: @tr("Output");
+        value: root.channel.output;
+        fraction: root.channel.fraction;
+        maximum: root.channel.fraction >= 0 ? "100" : "";
+    }
+    speed := ValueBar {
+        label-width: root.label-width;
+        bar-width: root.bar-width;
+        label: @tr("Rotation speed");
+        value: root.channel.speed;
+        fraction: root.speed-fraction;
+        maximum: root.speed-top;
+    }
+    ValueBar {
+        visible: root.top-speed != "";
+        height: self.visible ? 26px : 0px;
+        label-width: root.label-width;
+        bar-width: root.bar-width;
+        label: @tr("Maximum speed");
+        value: root.top-speed;
+    }
+    power := ValueBar {
+        visible: root.channel.power != "";
+        height: self.visible ? 26px : 0px;
+        label-width: root.label-width;
+        bar-width: root.bar-width;
+        label: @tr("Power consumption");
+        value: root.channel.power;
+    }
+    voltage := ValueBar {
+        visible: root.channel.voltage != "";
+        height: self.visible ? 26px : 0px;
+        label-width: root.label-width;
+        bar-width: root.bar-width;
+        label: @tr("Voltage");
+        value: root.channel.voltage;
+    }
+    current := ValueBar {
+        visible: root.channel.current != "";
+        height: self.visible ? 26px : 0px;
+        label-width: root.label-width;
+        bar-width: root.bar-width;
+        label: root.estimated-current ? @tr("Estimated current") : @tr("Current");
+        value: root.channel.current;
+    }
+}
+
+export component FanHistory inherits Rectangle {
+    in property <int> top;
+    in property <ChartData> history;
+    in property <[AxisTick]> ticks;
+    in property <float> pan;
+    in property <string> label;
+    callback resized(width: length, height: length);
+    property <length> legend-width: Math.max(54px, speed-legend.preferred-width, current-legend.preferred-width);
+    property <int> tick-stride: Math.max(1, Math.ceil(36px * (root.ticks.length + 1) / Math.max(1px, history-plot.width)));
+    for step in 5: Text {
+        x: 0px;
+        y: step / 4 * history-plot.height - 6px;
+        width: 34px;
+        text: Math.round(root.top * (4 - step) / 4);
+        font-size: 9px;
+        color: Theme.text;
+        horizontal-alignment: right;
+    }
+    history-plot := Rectangle {
+        x: 40px;
+        y: 0px;
+        width: parent.width - 106px - root.legend-width;
+        height: parent.height - 22px;
+        init => {
+            root.resized(self.width, self.height);
+        }
+        changed width => {
+            root.resized(self.width, self.height);
+        }
+        changed height => {
+            root.resized(self.width, self.height);
+        }
+        AreaChart {
+            label: root.label;
+            area: root.history.area;
+            line: root.history.line;
+            line2: root.history.line2;
+            made-width: root.history.width;
+            made-height: root.history.height;
+            pan: root.pan;
+        }
+
+        Rectangle {
+            x: 0px;
+            width: 1px;
+            background: Theme.outline;
+        }
+
+        Rectangle {
+            x: parent.width - 1px;
+            width: 1px;
+            background: Theme.outline;
+        }
+
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Theme.outline;
+        }
+    }
+
+    for tick[place] in root.ticks: Text {
+        visible: Math.mod(place, root.tick-stride) == 0;
+        x: 40px + tick.position * history-plot.width - 30px;
+        y: history-plot.height + 6px;
+        width: 60px;
+        text: tick.text;
+        font-size: 9px;
+        color: Theme.text;
+        horizontal-alignment: center;
+    }
+    for step in 5: Text {
+        x: history-plot.x + history-plot.width + 5px;
+        y: step / 4 * history-plot.height - 6px;
+        text: "\{((4 - step) / 2).to-fixed(2)} A";
+        font-size: 9px;
+        color: Theme.text;
+    }
+    Rectangle {
+        x: parent.width - root.legend-width - 12px;
+        y: 12px;
+        width: 8px;
+        height: 3px;
+        background: Theme.accent-line;
+    }
+
+    speed-legend := Text {
+        x: parent.width - root.legend-width;
+        y: 7px;
+        text: @tr("Rotation speed");
+        font-size: 9px;
+        color: Theme.text;
+    }
+
+    Rectangle {
+        x: parent.width - root.legend-width - 12px;
+        y: 25px;
+        width: 8px;
+        height: 3px;
+        background: Theme.line2;
+    }
+
+    current-legend := Text {
+        x: parent.width - root.legend-width;
+        y: 20px;
+        // i18n: electric current
+        text: @tr("Current");
+        font-size: 9px;
+        color: Theme.text;
+    }
+}

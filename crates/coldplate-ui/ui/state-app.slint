@@ -1,5 +1,5 @@
-import { PlotPoint, ChartData, DeviceReading, PropRow, FanReadings, DeviceView, ChannelName, SensorSetup, FanInput, FanSetup } from "state-shared.slint";
-import { QuadroLight, QuadroFeed } from "state-quadro.slint";
+import { PlotPoint, AxisTick, ChartData, SourceChoice, DeviceReading, PropRow, FanReadings, DeviceView, ChannelName, SensorSetup, FanInput, FanSetup } from "state-shared.slint";
+import { QuadroLight, QuadroFeed, QuadroChange } from "state-quadro.slint";
 import { FarbwerkPosition, FarbwerkSetup, FarbwerkUsbReadings, Farbwerk360Readings } from "state-farbwerk.slint";
 import { D5Setup, D5Readings } from "state-d5next.slint";
 import { LeakFeed, LeakReadings } from "state-leakshield.slint";
@@ -81,7 +81,6 @@ export global App {
     in property <[PropRow]> light-controls;
     callback edit-light(index: int, field: string, value: string);
     in property <QuadroFeed> quadro-feed;
-    in property <[string]> feed-slots;
     in property <[string]> feed-sources;
     in property <int> feed-session;
     callback edit-quadro-feed(field: string, value: int);
@@ -94,7 +93,7 @@ export global App {
     in property <SensorSetup> sensor-setup;
     in property <string> setup-file;
     in property <string> setup-comparison;
-    in property <string> setup-differences;
+    in property <[QuadroChange]> setup-differences;
     in property <bool> has-setup-copy;
     in property <string> setup-problem;
     in property <bool> reading-setup;
@@ -105,9 +104,15 @@ export global App {
     in property <bool> saved-setup;
     in property <bool> low-setup;
     in property <string> setup-review;
+    in property <string> setup-notes;
+    in property <[QuadroChange]> setup-changes;
     in property <string> setup-error;
     in property <string> setup-device;
-    in property <[string]> setup-sources;
+    in property <string> quadro-firmware-note;
+    in property <[SourceChoice]> quadro-sources;
+    in property <ChartData> quadro-history;
+    in property <[AxisTick]> quadro-history-ticks;
+    callback quadro-history-resized(width: length, height: length);
     in property <int> setup-session;
     callback read-setup();
     callback add-device-page(string, string, string);
@@ -130,8 +135,8 @@ export global App {
     in property <string> aquaero-live-input;
     in-out property <int> aquaero-group;
     callback read-aquaero();
-    in-out property <int> aquaero-preset-index;
-    in-out property <int> aquaero-target-index;
+    in-out property <int> aquaero-preset;
+    in-out property <int> aquaero-target;
     in property <bool> can-edit-aquaero;
     in property <bool> can-edit-aquaero-assignment;
     in property <bool> can-edit-aquaero-shared-assignment;
@@ -180,6 +185,7 @@ export global App {
     in property <D5Readings> d5-readings;
     in property <AquastreamReadings> aquastream-readings;
     in property <bool> can-read-xt;
+    in property <string> probe-command: "coldplatectl probe";
     in property <XtSetup> xt-setup;
     callback read-xt();
     callback draft-xt-fan(int);
@@ -211,7 +217,11 @@ export global App {
     in property <bool> has-screenshots;
     in property <string> notice;
     in property <int> notice-kind;
-    in property <string> probe-command: "coldplatectl probe";
+    in property <string> other-firmware;
+    in property <string> other-firmware-note;
+    in property <string> other-profile;
+    in property <string> other-folders;
+    in property <string> other-supply;
     in property <bool> service-connected;
     in property <bool> service-stopped;
     in property <bool> service-starting;

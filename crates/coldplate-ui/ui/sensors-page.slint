@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { SensorPicker } from "controller-source.slint";
-import { NumberField, TextField, Slider, PageScroll, KeyFocus, SelectableText } from "widgets.slint";
+import { HelpButton, NumberField, TextField, Slider, PageScroll, KeyFocus, SelectableText } from "widgets.slint";
 import { Octo, SensorInfo } from "state.slint";
 import { Picker } from "props.slint";
 
@@ -10,7 +10,7 @@ component Label inherits SelectableText {
     vertical-alignment: center;
 }
 
-component SensorTile inherits Rectangle {
+export component SensorTile inherits Rectangle {
     in property <string> name;
     in property <string> value;
     in property <bool> selected;
@@ -226,6 +226,15 @@ export component SensorsPage inherits Rectangle {
                             Octo.set-flow-sensor(index, Octo.flow-coolant, Octo.flow-fittings);
                         }
                     }
+
+                    VerticalLayout {
+                        alignment: center;
+                        padding-left: 10px;
+                        HelpButton {
+                            label: @tr("Sensor type");
+                            text: @tr("The pulse rate cannot identify the meter. Connect the high flow 2 temperature lead to a separate temperature input. The high flow LT measures flow only.");
+                        }
+                    }
                 }
                 if root.sensor.kind == 1 && Octo.flow-sensor < Octo.flow-sensor-names.length - 1: HorizontalLayout {
                     alignment: start;
@@ -333,11 +342,6 @@ export component SensorsPage inherits Rectangle {
                         }
                     }
                 }
-                if root.sensor.kind == 1: Label {
-                    wrap: word-wrap;
-                    color: Theme.text-dim;
-                    text: @tr("The pulse rate cannot identify the meter. Connect the high flow 2 temperature lead to a separate temperature input. The high flow LT measures flow only.");
-                }
                 if root.sensor.kind == 2: HorizontalLayout {
                     alignment: start;
                     height: 25px;
@@ -375,6 +379,14 @@ export component SensorsPage inherits Rectangle {
                             Octo.set-software-scale(root.sensor.number, value, root.sensor.shift);
                         }
                     }
+
+                    VerticalLayout {
+                        alignment: center;
+                        HelpButton {
+                            label: @tr("Multiplier");
+                            text: @tr("The OCTO gets the value times the multiplier, plus the offset. It keeps two decimals of a temperature or percentage, one of a flow and none of other values.");
+                        }
+                    }
                 }
                 if root.sensor.kind == 2 && root.sensor.host-name != "": HorizontalLayout {
                     alignment: start;
@@ -401,16 +413,6 @@ export component SensorsPage inherits Rectangle {
                             Octo.set-software-scale(root.sensor.number, root.sensor.scale, value);
                         }
                     }
-                }
-                if root.sensor.kind == 2 && root.sensor.host-name != "": Label {
-                    text: @tr("The device is sent the value times the multiplier, plus the offset. Temperatures and percentages keep two decimals; other values are sent as whole numbers.");
-                    color: Theme.text-dim;
-                    wrap: word-wrap;
-                }
-                if root.sensor.kind == 2: Label {
-                    text: @tr("The Coldplate service sends this value to the device once a second, also while this window is closed.\nIf the value stops arriving, the device uses each fan's fallback power.");
-                    color: Theme.text-dim;
-                    wrap: word-wrap;
                 }
             }
         }

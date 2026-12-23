@@ -1,32 +1,22 @@
 import { App, FarbwerkUsbReadings, RgbLevel, RgbOutput } from "state.slint";
 import { Theme } from "theme.slint";
 import { Panel } from "widgets.slint";
-import { Gauge, Note, Reading } from "device-readings.slint";
+import { Gauge, Note, Reading, ReadingRow } from "device-readings.slint";
 
 export component InputModeNote inherits Note {
     text: @tr("Check that each input is set to temperature. Coldplate cannot detect voltage or resistance mode.");
 }
 
-export component FarbwerkUsbSensors inherits VerticalLayout {
+export component FarbwerkUsbSensors inherits Panel {
     property <FarbwerkUsbReadings> data: App.farbwerk-usb-readings;
-    spacing: Theme.panel-gap;
-    Panel {
-        title: @tr("Temperature Inputs");
-        HorizontalLayout {
-            spacing: 12px;
-            for temperature[i] in root.data.temperatures: Reading {
-                label: @tr("Input {}", i + 1);
-                value: temperature;
-                prominent: true;
-            }
+    title: @tr("Temperature Inputs");
+    VerticalLayout {
+        for temperature[i] in root.data.temperatures: ReadingRow {
+            label: @tr("Input {}", i + 1);
+            value: temperature;
         }
-        InputModeNote { }
     }
-    Panel {
-        title: @tr("USB Readings");
-        Reading { label: @tr("Firmware version"); value: root.data.firmware; }
-        Note { text: root.data.location; color: Theme.text-dim; }
-    }
+    InputModeNote { }
 }
 
 component Level inherits VerticalLayout {
@@ -54,7 +44,6 @@ component OutputRow inherits HorizontalLayout {
     Note {
         preferred-width: 92px;
         text: @tr("Output {}", root.number);
-        font-weight: 600;
         vertical-alignment: center;
     }
     Level { label: @tr("Red"); level: root.output.red; }
@@ -62,26 +51,22 @@ component OutputRow inherits HorizontalLayout {
     Level { label: @tr("Blue"); level: root.output.blue; }
 }
 
-export component RgbOutputs inherits VerticalLayout {
+export component RgbOutputs inherits Panel {
     in property <string> problem;
     property <FarbwerkUsbReadings> data: App.farbwerk-usb-readings;
-    spacing: Theme.panel-gap;
-    Panel {
-        title: @tr("RGB Outputs");
-        if !App.service-connected || !root.data.ready: Note {
-            text: !App.service-connected ? @tr("Waiting for the Coldplate service.")
-                : !App.monitor-boards ? @tr("To see these readings, turn on “Mainboard and other sensor chips” on the Service page.")
-                : root.problem != "" ? root.problem
-                : @tr("Waiting for USB readings. Check the connection and update the Coldplate service if needed.");
+    title: @tr("Live Readings");
+    if !App.service-connected || !root.data.ready: Note {
+        text: !App.service-connected ? @tr("Waiting for the Coldplate service.")
+            : !App.monitor-boards ? @tr("To see these readings, turn on “Mainboard and other sensor chips” on the Service page.")
+            : root.problem != "" ? root.problem
+            : @tr("Waiting for USB readings. Check the connection and update the Coldplate service if needed.");
+    }
+    if App.service-connected && root.data.ready: VerticalLayout {
+        spacing: 18px;
+        for output[i] in root.data.outputs: OutputRow {
+            number: i + 1;
+            output: output;
         }
-        if App.service-connected && root.data.ready: VerticalLayout {
-            spacing: 18px;
-            for output[i] in root.data.outputs: OutputRow {
-                number: i + 1;
-                output: output;
-            }
-            Note { text: @tr("The colours approximate the reported levels. Coldplate cannot yet identify the source of each output or change the lighting."); }
-            Note { text: root.data.location; color: Theme.text-dim; }
-        }
+        Note { text: @tr("Coldplate cannot change this lighting yet."); }
     }
 }

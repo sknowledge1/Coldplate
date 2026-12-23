@@ -4,7 +4,7 @@ use coldplate_ipc::i18n::{tr, trc};
 use slint::ComponentHandle;
 
 use super::Controller;
-use super::props::{heading_row, note_row, picker_row, switch_row};
+use super::props::{picker_row, switch_row, with_help};
 use super::settings::{Design, UiSettings};
 use crate::appearance::{Look, Preference, Rgb};
 use crate::{PropRow, Theme};
@@ -115,24 +115,18 @@ impl Controller {
             .unwrap_or(0);
         vec![
             // i18n: whether the window is light or dark
-            heading_row(&tr("Design")),
             picker_row("design", &tr("Design"), &names, chosen),
-            note_row(&tr(
-                "\"Follow the system\" does what the desktop prefers for applications, and changes over when \
-                 that changes: on KDE Plasma it takes the colours of the colour scheme, elsewhere the light or dark \
-                 design with the desktop's accent colour; a desktop with no preference gets the light design, \
-                 unless its GTK theme is a dark one. The design applies at once.",
-            )),
-            switch_row(
-                "title-bar",
-                &tr("Hide the desktop's title bar"),
-                self.play.ui.own_title_bar,
+            with_help(
+                switch_row(
+                    "title-bar",
+                    &tr("Hide the desktop's title bar"),
+                    self.play.ui.own_title_bar,
+                ),
+                &tr(
+                    "Drag the page heading to move the window. Double-click it to maximise. \
+                     On Wayland, right-click it for the window menu.",
+                ),
             ),
-            note_row(&tr(
-                "The page heading then takes its place: the buttons at its right minimise, maximise and close \
-                 the window; drag the heading to move the window, double-click it to maximise the window and, \
-                 on Wayland, right-click it for the window menu. The edges still resize the window.",
-            )),
         ]
     }
 

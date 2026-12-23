@@ -10,17 +10,15 @@ export struct AquastreamReadings {
     pressure: string,
     pump: PumpChannel,
     fan: PumpChannel,
-    fan-torque-raw: string,
-    fan-output-raw: string,
+    pump-fraction: float,
     firmware: string,
-    location: string,
 }
 
 export struct XtSetup {
     reading: bool,
     problem: string,
-    read-at: string,
     pump: [DeviceReading],
+    mode: [DeviceReading],
     fan: [DeviceReading],
     alarms: [DeviceReading],
     system: [DeviceReading],

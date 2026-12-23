@@ -8,6 +8,7 @@ export component Curve inherits HorizontalLayout {
     in property <FanSetup> setup;
     in property <FanInput> reading;
     in property <bool> editing;
+    in property <bool> listed: true;
     callback edited(string, int);
     in-out property <int> selected;
     property <int> left-edge;
@@ -110,7 +111,7 @@ export component Curve inherits HorizontalLayout {
             }
         }
     }
-    for offset in [0, 8]: VerticalLayout {
+    for offset in root.listed ? [0, 8] : []: VerticalLayout {
         width: 134px;
         for n in [0, 1, 2, 3, 4, 5, 6, 7]: HorizontalLayout {
             Note {

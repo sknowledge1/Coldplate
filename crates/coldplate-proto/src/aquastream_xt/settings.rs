@@ -39,6 +39,7 @@ impl std::error::Error for SettingsError {}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Section {
     Pump,
+    FanMode,
     Fan,
     Alarms,
     System,
@@ -57,9 +58,9 @@ pub struct Settings {
 }
 
 const FAN_MODE_BITS: [&str; 3] = [
-    tr_later("manual"),
-    tr_later("automatic"),
-    tr_later("hold minimum"),
+    tr_later("Manual"),
+    tr_later("Automatic"),
+    tr_later("never go below the minimum"),
 ];
 const ALARM_BITS: [&str; 8] = [
     tr_later("external temperature"),
@@ -196,57 +197,21 @@ impl Settings {
                 format!("{celsius:.2} °C")
             }
         };
-        let power = |byte: u8| format!("{} % ({byte:#04x})", (u32::from(byte) * 100 + 127) / 255);
+        let power = |byte: u8| format!("{} %", (u32::from(byte) * 100 + 127) / 255);
         let [p, i, d] = self.fan_pid_raw();
         let [low, high] = self.fan_range_centidegrees();
         let [minimum, maximum] = self.fan_power_limits();
-        vec![
+        let mut rows = vec![
             row(Section::Pump, tr("Speed setting"), rpm(self.pump_rpm())),
             row(Section::Pump, tr("Minimum speed"), rpm(self.pump_min_rpm())),
             row(Section::Pump, tr("Maximum speed"), rpm(self.pump_max_rpm())),
             row(
-                Section::Pump,
-                tr("Mode bits (unverified)"),
-                format!("{:#04x}", self.pump_mode_bits()),
-            ),
-            row(
-                Section::Fan,
+                Section::FanMode,
                 tr("Mode"),
                 bits(self.fan_mode_bits(), &FAN_MODE_BITS),
             ),
-            row(
-                Section::Fan,
-                tr("Manual power"),
-                power(self.fan_power_byte()),
-            ),
             row(Section::Fan, tr("Minimum power"), power(minimum)),
             row(Section::Fan, tr("Maximum power"), power(maximum)),
-            row(
-                Section::Fan,
-                tr("Controller temperature source (unverified)"),
-                self.fan_source_raw().to_string(),
-            ),
-            row(
-                Section::Fan,
-                tr("Controller target temperature"),
-                degrees(self.fan_target_centidegrees()),
-            ),
-            row(
-                Section::Fan,
-                tr("Controller temperature range"),
-                // i18n: a range of two temperatures, such as 24.00 °C to 41.00 °C
-                trf("{0} to {1}", &[&degrees(low), &degrees(high)]),
-            ),
-            row(
-                Section::Fan,
-                tr("Controller P, I and D (raw)"),
-                format!("{p}, {i}, {d}"),
-            ),
-            row(
-                Section::Fan,
-                tr("Controller hysteresis (raw)"),
-                self.fan_hysteresis_raw().to_string(),
-            ),
             row(
                 Section::Alarms,
                 tr("Alarm sources"),
@@ -269,7 +234,7 @@ impl Settings {
             ),
             row(
                 Section::Alarms,
-                tr("Flow alarm limit (raw, unverified)"),
+                tr("Flow limit (unit unknown)"),
                 self.flow_alarm_raw().to_string(),
             ),
             row(
@@ -281,20 +246,50 @@ impl Settings {
                 Section::System,
                 tr("Connector use (unverified)"),
                 match self.connector() {
-                    // i18n: the aquabus or flow connector of an aquastream XT; {0} is the raw byte
-                    0 => trf("flow sensor ({0})", &[&self.connector()]),
-                    // i18n: the aquabus or flow connector of an aquastream XT; {0} is the raw byte
-                    1 => trf("aquabus ({0})", &[&self.connector()]),
-                    other => other.to_string(),
+                    // i18n: what the aquabus or flow connector of an aquastream XT is used for
+                    0 => tr("Flow sensor"),
+                    1 => "Aquabus".into(),
+                    other => trf("Unknown ({0})", &[&format!("{other:#04x}")]),
                 },
             ),
+        ];
+        rows.extend([
             row(
-                Section::System,
-                tr("Report length"),
-                // i18n: the length of a USB report; {0} is a number
-                trf("{0} bytes", &[&self.report.len()]),
+                Section::FanMode,
+                tr("Controller source (unverified)"),
+                // i18n: an input of the pump, by its number
+                trf("Input {0}", &[&self.fan_source_raw()]),
             ),
-        ]
+            row(
+                Section::FanMode,
+                tr("Target temperature"),
+                degrees(self.fan_target_centidegrees()),
+            ),
+            row(
+                Section::FanMode,
+                tr("Controller temperature range"),
+                // i18n: a range of two temperatures, such as 24.00 °C to 41.00 °C
+                trf("{0} to {1}", &[&degrees(low), &degrees(high)]),
+            ),
+            row(
+                Section::FanMode,
+                tr("Controller P, I and D"),
+                format!("{p}, {i}, {d}"),
+            ),
+            row(
+                Section::FanMode,
+                tr("Controller hysteresis (unit unknown)"),
+                self.fan_hysteresis_raw().to_string(),
+            ),
+        ]);
+        if !self.fan_manual() {
+            rows.push(row(
+                Section::FanMode,
+                tr("Manual power"),
+                power(self.fan_power_byte()),
+            ));
+        }
+        rows
     }
 }
 
@@ -307,14 +302,20 @@ fn bits(value: u8, names: &[&str]) -> String {
         .collect();
     let unnamed = value & !((1u16 << names.len()) - 1) as u8;
     if unnamed != 0 {
-        // i18n: bits of a settings byte that have no known meaning; {0} is a byte such as 0x40
-        parts.push(trf("unnamed bits {0}", &[&format!("{unnamed:#04x}")]));
+        // i18n: a value of a device setting that has no known meaning; {0} is a byte such as 0x40
+        parts.push(trf("Unknown ({0})", &[&format!("{unnamed:#04x}")]));
     }
     if parts.is_empty() {
-        // i18n: no bit of a settings byte is set
-        parts.push(tr("none"));
+        parts.push(tr("None"));
     }
-    format!("{} ({value:#04x})", parts.join(", "))
+    let text = parts.join(", ");
+    let mut letters = text.chars();
+    letters
+        .next()
+        .into_iter()
+        .flat_map(char::to_uppercase)
+        .chain(letters)
+        .collect()
 }
 
 #[cfg(test)]

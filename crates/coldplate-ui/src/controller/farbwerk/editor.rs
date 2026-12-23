@@ -53,13 +53,11 @@ pub(super) fn show_sources(
     for (route, _) in copies(settings, destination) {
         if let Some(effect) = settings.effect(route.controller) {
             sources.push(
-                trf(
-                    "{0} · RGBpx {1} · {2}",
-                    &[
-                        &name(route.controller),
-                        &(route.strip + 1),
-                        &effect_name(effect),
-                    ],
+                format!(
+                    "{}, RGBpx {} ({})",
+                    name(route.controller),
+                    route.strip + 1,
+                    effect_name(effect)
                 )
                 .into(),
             );
@@ -453,7 +451,7 @@ pub(super) fn edit(
 fn span(route: &Route) -> String {
     let first = i32::from(route.first_led);
     trf(
-        "RGBpx {0} · LEDs {1}–{2}",
+        "RGBpx {0}, LEDs {1}–{2}",
         &[&(route.strip + 1), &(first + 1), &(first + CONTROLLER_LEDS)],
     )
 }

@@ -244,6 +244,7 @@ export struct PropRow {
     choices: [string],
     details: [string],
     choice: int,
+    help: string,
 }
 
 export struct LevelRow {
@@ -326,8 +327,9 @@ export struct BlockKindRow {
 
 export struct EventLogRow {
     name: string,
-    about: string,
+    help: string,
     on: bool,
+    written: bool,
 }
 
 export struct ProfileRow {
@@ -354,6 +356,8 @@ export struct FanReadings {
     voltage: string,
     current: string,
     power: string,
+    output-fraction: float,
+    speed-fraction: float,
 }
 
 export enum DeviceView { details, sensors, pump, fans, controllers, names, rgbpx, rgb, display, alarms, standby, aquabus, usb-current, missing }

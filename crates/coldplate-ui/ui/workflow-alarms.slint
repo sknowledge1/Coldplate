@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Button, NumberField, SelectableText, Toggle } from "widgets.slint";
+import { Button, NumberField, SelectableText, Toggle, Units } from "widgets.slint";
 import { MeterAlarm } from "state.slint";
 
 component Label inherits SelectableText {
@@ -44,9 +44,9 @@ export component AlarmRow inherits Rectangle {
     }
 
     SelectableText {
-        x: 240px;
+        x: 310px - self.width;
         y: 8px;
-        width: 70px;
+        width: Math.max(70px, self.preferred-width);
         height: self.preferred-height;
         text: root.value;
         font-size: 12px;
@@ -105,6 +105,9 @@ export component AlarmLimit inherits HorizontalLayout {
     in property <int> minimum;
     in property <int> maximum;
     in property <length> field-width: 60px;
+    in property <int> step: root.scale;
+    in property <bool> show-range;
+    in property <bool> step-enabled: true;
     callback edited(int);
     spacing: root.show-label ? 20px : 5px;
     if root.show-label: Label { text: root.label; }
@@ -113,16 +116,20 @@ export component AlarmLimit inherits HorizontalLayout {
         label: root.label;
         unit: root.unit;
         enabled: root.enabled;
+        step-enabled: root.step-enabled;
         scope: root.scope;
         value: root.value;
         scale: root.scale;
+        step: root.step;
         decimals: root.decimals;
         minimum: root.minimum;
         maximum: root.maximum;
         refuse-outside: true;
         edited(value) => { root.edited(value); }
     }
-    Label { text: root.unit; }
+    Label {
+        text: root.show-range ? Units.range(root.unit, root.minimum / root.scale, root.maximum / root.scale) : root.unit;
+    }
 }
 
 export component AlarmTable inherits VerticalLayout {
@@ -141,14 +148,21 @@ export component AlarmTable inherits VerticalLayout {
     }
     for row in root.alarms: HorizontalLayout {
         spacing: 6px;
-        HorizontalLayout {
+        VerticalLayout {
             horizontal-stretch: 1;
-            alignment: start;
-            Toggle {
-                text: row.enabled.label;
-                on: row.enabled.on;
-                enabled: root.enabled;
-                toggled(on) => { root.edit(row.enabled.key, on ? "1" : "0"); }
+            alignment: center;
+            HorizontalLayout {
+                alignment: start;
+                Toggle {
+                    text: row.enabled.label;
+                    on: row.enabled.on;
+                    enabled: root.enabled;
+                    toggled(on) => { root.edit(row.enabled.key, on ? "1" : "0"); }
+                }
+            }
+            if row.name != "": HorizontalLayout {
+                padding-left: 50px;
+                Label { text: row.name; color: Theme.text-dim; }
             }
         }
         Label { width: 94px; text: row.reading; }
@@ -174,9 +188,5 @@ export component AlarmTable inherits VerticalLayout {
             text: row.reported ? @tr("Reported") : "—";
             color: row.reported ? Theme.warning : Theme.text-dim;
         }
-    }
-    Label {
-        text: @tr("Read Again refreshes these readings and flags. A flag may refer to an earlier alarm.");
-        color: Theme.text-dim;
     }
 }

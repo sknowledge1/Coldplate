@@ -262,9 +262,9 @@ pub fn alarm_flags(word: u32) -> String {
     }
     if remaining != 0 {
         // i18n: {0} is a hexadecimal mask of unknown alarm bits.
-        flags.push(trf("Other bits {0}", &[&format!("{remaining:#010x}")]));
+        flags.push(trf("Unknown alarm {0}", &[&format!("{remaining:#010x}")]));
     }
-    flags.join(" · ")
+    flags.join(", ")
 }
 
 pub fn status_serial(report: &[u8]) -> Option<String> {

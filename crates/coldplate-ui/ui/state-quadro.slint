@@ -6,6 +6,12 @@ export struct QuadroLight {
     colours: [color],
 }
 
+export struct QuadroChange {
+    label: string,
+    before: string,
+    after: string,
+}
+
 export struct QuadroFeed {
     sensor: int,
     source: int,
@@ -14,9 +20,9 @@ export struct QuadroFeed {
     saved: string,
     input: string,
     preview: string,
-    received: string,
     outputs: string,
     problem: string,
     dirty: bool,
     paused: bool,
+    fed: string,
 }

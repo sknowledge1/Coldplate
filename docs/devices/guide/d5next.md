@@ -4,12 +4,12 @@
 
 | Device | Before applying a change |
 |---|---|
-| [D5 NEXT](../d5next-protocol.md) | **Sensors → Calibrate** takes the total coolant correction in kelvin. It can slow the pump and fan or change alarms. **Alarms** accepts a new limit from 5 to 50 °C. Leave at least 2 °C above the current coolant temperature. **Use Previous** and **Use Original** restore a limit this pump stored, up to 100 °C. An unconfirmed limit may persist after a restart. Read again before saving anything else. Save fan settings only with a fan attached. A pump or flow sensor must never be on that connector during a change. **Pump** shows minimum power first. Its review names the lowest output the change allows. It counts a preset below the minimum, and a maximum below the preset. Target and curve modes may stop the pump. Leaving a page discards edits. |
+| [D5 NEXT](../d5next-protocol.md) | **Sensors → Coolant → Calibrate Temperature** takes the total coolant correction in kelvin. It can slow the pump and fan or change alarms. **Alarms** accepts a new limit from 5 to 50 °C. Leave at least 2 °C above the current coolant temperature. **Restore Previous** and **Restore Original** return to a limit this pump stored, up to 100 °C. An unconfirmed limit may persist after a restart. Read again before saving anything else. Save fan settings only with a fan attached. A pump or flow sensor must never be on that connector during a change. **Pump** shows its lowest output under **Setup**. The review names the lowest output the change allows. It counts a preset below the minimum, and a maximum below the preset. Target and curve modes may stop the pump. Leaving a page discards edits. |
 
-To restore a coolant alarm limit, open **Device Details → Preview Backup**.
+To restore a coolant alarm limit, open **System → Preview Backup**.
 Choose **Preview Changes** on the **Alarms** row. The limit from the
 file counts as a new limit, even if it matches a previous one.
-Compare both temperatures and choose **Cancel** or **Save to Pump**.
+Compare both temperatures and choose **Back** or **Save to Device**.
 
 **Preview Backup** lists the values the D5 NEXT keeps that differ, with
 its value and the backup's. These are the fan's hold minimum and start
@@ -23,14 +23,14 @@ power, including when you open a backup. The warning clears when the
 reading returns. Software sensor numbers are unconfirmed. Coldplate
 does not send these readings to the D5 NEXT.
 
-On **Fan** and **Pump**, **Original Settings** offers a target or curve
+On **Fan** and **Pump**, **Restore Original** offers a target or curve
 only when the temperature source matches the original. The same rule
-applies to **Previous Settings** and backups. A backup row then names
+applies to **Restore Previous** and backups. A backup row then names
 both sources. Coldplate cannot change a source. Restoring a power preset
 keeps the current source. If the service is too old to check the source,
 only power presets appear in the recovery choices. Update the service
 to restore targets and curves from history.
 
 If Coldplate could not confirm a pump change, check **Pump** before
-saving lighting. **Save Lighting** may save that pump change too.
+saving lighting. Saving the lighting may save that pump change too.
 Choose **Back** to leave the review without saving.

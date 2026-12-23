@@ -2,7 +2,7 @@ use coldplate_ipc::RestartChoice;
 use coldplate_ipc::i18n::{tr, tr_static, trc, trf};
 use slint::ComponentHandle;
 
-use super::super::props::{heading_row, note_row, number_row, picker_row, switch_row};
+use super::super::props::{note_row, number_row, picker_row, switch_row, with_help};
 use super::super::{Controller, sync_props};
 use crate::Play;
 
@@ -11,21 +11,18 @@ impl Controller {
         let service = &self.play.service;
         let monitor = service.monitor;
         let modules = service.modules;
-        let guard = vec![
+        let mut guard = vec![with_help(
             switch_row(
                 "guard",
                 &tr("Automatic maintenance mode"),
                 service.guard_shutdown,
             ),
-            note_row(&tr(
-                "Becomes active if the computer was shut down three times in a row by the Coldplate service: \
-                 by an output action, each time within ten minutes of the service starting.",
-            )),
-        ];
-        let mut guard = guard;
-        guard.push(note_row(&if self.play.shutdowns.is_empty() {
-            tr("No output action has shut the computer down or restarted it yet.")
-        } else {
+            &tr(
+                "Turns on when output actions shut the computer down three times in a row, each \
+                     within ten minutes of the service starting.",
+            ),
+        )];
+        if !self.play.shutdowns.is_empty() {
             let times: Vec<String> = self
                 .play
                 .shutdowns
@@ -33,14 +30,13 @@ impl Controller {
                 .map(|time| super::super::time_text(*time))
                 .collect();
             // i18n: {0} lists up to three days with their time of day, the oldest first
-            trf(
+            guard.push(note_row(&trf(
                 "Shut down or restarted by an output action, the last times: {0}",
                 &[&times.join("; ")],
-            )
-        }));
+            )));
+        }
         sync_props(&self.play.guard_settings, guard);
         let module_rows = vec![
-            heading_row(&tr("Active Automation Modules")),
             switch_row("module-inputs", &tr("Input Values"), modules.inputs),
             switch_row(
                 "module-virtual-sensors",
@@ -51,10 +47,8 @@ impl Controller {
             switch_row("module-profiles", &tr("Global Profiles"), modules.profiles),
             switch_row("module-hotkeys", &tr("Hotkeys"), modules.hotkeys),
             note_row(&tr(
-                "A part that is switched off rests at once: input values have no value, virtual sensors keep \
-                 the value they last had, output actions do nothing, the active global profile stays, hotkeys \
-                 do nothing. Switched on again, input values start from their startup value, or from their last \
-                 value where they keep it, and an output action whose blocks say so runs at once.",
+                "A fan that uses a virtual sensor goes to its fallback while Virtual Sensors is off. \
+                 Switched on again, an output action can run at once.",
             )),
         ];
         sync_props(&self.play.module_settings, module_rows);
@@ -72,68 +66,55 @@ impl Controller {
             play.set_hotkeys_running(running.hotkeys);
         }
         let administration = vec![
-            heading_row(&tr("When the OCTO Has Other Settings")),
-            note_row(&tr(
-                "The OCTO can start again with other settings than its active profile, for example \
-                 after the computer was switched off, or be given other settings by another program. \
-                 Coldplate notes it in the event log either way.",
-            )),
-            picker_row(
-                "restart",
-                // i18n: what Coldplate does when the device has settings other than its active profile that Coldplate did not write
-                &tr("What to do"),
-                &[
-                    // i18n: one of three things to do when the device has other settings than its profile
-                    tr_static("Ask"),
-                    // i18n: one of three things to do when the device has other settings than its profile
-                    tr_static("Put the active profile back"),
-                    // i18n: one of three things to do when the device has other settings than its profile
-                    tr_static("Do nothing"),
-                ],
-                match service.restart {
-                    RestartChoice::Ask => 0,
-                    RestartChoice::PutBack => 1,
-                    RestartChoice::Nothing => 2,
-                },
+            with_help(
+                picker_row(
+                    "restart",
+                    // i18n: what Coldplate does when the device has settings other than its active profile that Coldplate did not write
+                    &tr("If the OCTO's settings differ from the active profile"),
+                    &[
+                        // i18n: one of three things to do when the device has other settings than its profile
+                        tr_static("Ask"),
+                        // i18n: one of three things to do when the device has other settings than its profile
+                        tr_static("Put the active profile back"),
+                        // i18n: one of three things to do when the device has other settings than its profile
+                        tr_static("Do nothing"),
+                    ],
+                    match service.restart {
+                        RestartChoice::Ask => 0,
+                        RestartChoice::PutBack => 1,
+                        RestartChoice::Nothing => 2,
+                    },
+                ),
+                &tr("This can happen after a power cut or when another program changes the OCTO."),
             ),
-            // i18n: a heading on the Service page, above the start delay
-            heading_row(&tr("When the Service Starts")),
-            number_row(
-                "service-start-delay",
-                &tr("Start delay in seconds"),
-                f64::from(service.start_delay),
-                1,
-                0,
-                (0.0, f64::from(coldplate_ipc::MOST_START_DELAY)),
+            with_help(
+                number_row(
+                    "service-start-delay",
+                    &tr("Start delay in seconds"),
+                    f64::from(service.start_delay),
+                    1,
+                    0,
+                    (0.0, f64::from(coldplate_ipc::MOST_START_DELAY)),
+                ),
+                &tr("Applies before the service opens the device and runs automation."),
             ),
-            note_row(&tr(
-                "After each start, however it was started, the service waits this long before it opens the \
-                 device, reads this computer's sensors and runs the automation. It answers the window at once.",
-            )),
-            // i18n: a heading on the Service page, above the alert delay that holds after each service start and each wake from sleep
-            heading_row(&tr("Alerts After a Start or Waking From Sleep")),
-            number_row(
-                "service-wake-hold",
-                &tr("Alert delay in seconds"),
-                f64::from(service.wake_hold),
-                1,
-                0,
-                (0.0, f64::from(coldplate_ipc::MOST_WAKE_HOLD)),
+            with_help(
+                number_row(
+                    "service-wake-hold",
+                    &tr("Alert delay in seconds"),
+                    f64::from(service.wake_hold),
+                    1,
+                    0,
+                    (0.0, f64::from(coldplate_ipc::MOST_WAKE_HOLD)),
+                ),
+                &tr(
+                    "Messages, sounds, e-mail, MQTT, shutdown and restart wait this long after a start or \
+                     waking. Fans and settings do not wait.",
+                ),
             ),
-            note_row(&tr(
-                "Output actions that alert (a message, notification, sound, log line, e-mail or MQTT message, \
-                 shutting down or restarting) wait this long after each start of the service, once its start \
-                 delay is over, and after the computer wakes from sleep. So a pump still speeding up or a sensor \
-                 not yet read does not set them off. One still due afterwards runs then. Nothing that sets the \
-                 device or its fans waits.",
-            )),
         ];
         sync_props(&self.play.service_settings, administration);
         let mut rows = vec![
-            heading_row(&tr("Hardware Monitoring")),
-            note_row(&tr(
-                "Switch off what gets in the way of other monitoring programs, or what you do not want read.",
-            )),
             switch_row(
                 "processor",
                 &tr("Processor: load, frequency, temperature"),
@@ -159,20 +140,18 @@ impl Controller {
                 &tr("QUADRO over USB: its own sensors and fans"),
                 monitor.quadro,
             ),
-            switch_row(
-                "drives",
-                &tr("Drives: how full, temperature"),
-                monitor.drives,
+            with_help(
+                switch_row(
+                    "drives",
+                    &tr("Drives: how full, temperature"),
+                    monitor.drives,
+                ),
+                &tr("Can keep some hard disks from going to sleep."),
             ),
-            // i18n: a note under the switch for drives on the Service page; drivetemp is the name of a
-            // i18n: kernel driver, kept as it is
-            note_row(&tr(
-                "Drive temperatures are read every second. The kernel's drivetemp documentation says such reads can keep some hard disks from going to sleep.",
-            )),
         ];
         if crate::screenshot::sandboxed() {
             rows.push(note_row(&tr(
-                "In the Flatpak, how full a drive is can be read only for the drive that holds your home folder.",
+                "The Flatpak can read free space only for the drive with your home folder.",
             )));
         }
         rows.extend([
@@ -187,8 +166,7 @@ impl Controller {
                 monitor.power_supplies,
             ),
             note_row(&tr(
-                "A part switched off goes from every list at once; what reads one of its values gets that \
-                 value's fallback. The time is always there, in local time and in UTC.",
+                "A fan that uses a sensor you switch off here goes to its fallback.",
             )),
         ]);
         sync_props(&self.play.monitor_settings, rows);

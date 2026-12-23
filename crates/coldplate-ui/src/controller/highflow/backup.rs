@@ -24,16 +24,16 @@ fn retained_note(retained: backup::Retained) -> String {
         let label = match setting {
             Setting::UsbOverLimit => tr("Allow more than 500 mA"),
             Setting::UsbCurrent => tr("USB current limit"),
-            _ => super::label(setting),
+            _ => super::label(setting, None),
         };
         let value = |raw| match setting {
             _ if !setting.accepts(raw) => tr("Unknown"),
-            Setting::UsbOverLimit => super::display::value(setting, raw),
+            Setting::UsbOverLimit => super::display::value(setting, raw, None),
             Setting::UsbCurrent => trf("{0} mA", &[&raw]),
-            _ => super::value(setting, raw),
+            _ => super::value(setting, raw, None),
         };
         lines.push(trf(
-            "{0}  ·  Meter {1}  ·  Backup {2}",
+            "{0}: {1} on the meter, {2} in the backup",
             &[&label, &value(difference.from), &value(difference.to)],
         ));
     }
@@ -73,9 +73,9 @@ pub(super) fn show(
     ]
     .map(|(view, label)| {
         let count = match section(view) {
-            Some(Section::Standby) if !can_standby => Err(tr(
-                "Update the Coldplate service to change standby on this high flow NEXT.",
-            )),
+            Some(Section::Standby) if !can_standby => {
+                Err(tr("Update the Coldplate service to change these settings."))
+            }
             Some(Section::Names) => file
                 .data
                 .names(labels)

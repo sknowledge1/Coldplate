@@ -207,7 +207,7 @@ pub(super) fn summary(before: &Settings, after: &Settings, names: Option<&Names>
         if details.is_empty() {
             details.push(tr("Stored effect settings changed."));
         }
-        lines.push(trf("{0} · {1}", &[&controller(names, led), &title(&b)]));
+        lines.push(trf("{0}: {1}", &[&controller(names, led), &title(&b)]));
         lines.extend(details);
     }
     lines.extend(overlaps(after, names, |led| {
@@ -250,13 +250,7 @@ fn show_copies(
     }
     let mut labels = vec![tr("Copy effect from…").into()];
     for (from, _) in choices {
-        labels.push(
-            trf(
-                "{0} · {1}",
-                &[&controller(names, from), &title(&draft.led(from))],
-            )
-            .into(),
-        );
+        labels.push(format!("{} ({})", controller(names, from), title(&draft.led(from))).into());
     }
     setup.copy_key = key.into();
     setup.copy_sources = labels.as_slice().into();
@@ -283,7 +277,7 @@ impl Editor {
                     Err(reason) => vec![
                         note_row(&reason),
                         note_row(&trf(
-                            "Data source · {0}",
+                            "Data source: {0}",
                             &[&source(names, i32::from(record.source))],
                         )),
                     ],

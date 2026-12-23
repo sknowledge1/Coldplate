@@ -149,6 +149,10 @@ fn available(app: &App, view: DeviceView) -> bool {
 }
 
 impl Controller {
+    pub(super) fn farbwerk_firmware(&self) -> Option<u16> {
+        self.farbwerk.draft.as_ref().map(|draft| draft.firmware)
+    }
+
     pub(super) fn clear_farbwerk(&mut self) {
         if self.farbwerk.serial.take().is_some() {
             self.farbwerk.draft = None;
@@ -288,13 +292,13 @@ impl Controller {
         };
         let slots = window.global::<App>().get_can_edit_farbwerk_slots();
         let returns = window.global::<App>().get_can_return_farbwerk();
-        let mut device = trf("farbwerk 360 {0}, firmware {1}", &[serial, &draft.firmware]);
-        if let Some(note) = coldplate_proto::versions::FARBWERK_360.note(draft.firmware) {
-            device.push(' ');
-            device.push_str(&note);
-        }
         let mut setup = FarbwerkSetup {
-            device: device.into(),
+            device: trf("farbwerk 360 {0}", &[serial]).into(),
+            firmware_note: super::settings::unknown_firmware(
+                &coldplate_proto::versions::FARBWERK_360,
+                draft.firmware,
+            )
+            .into(),
             session: state.session,
             saved,
             previous: draft.previous(state.view, slots).is_some(),

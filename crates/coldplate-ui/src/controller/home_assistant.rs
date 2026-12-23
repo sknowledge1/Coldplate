@@ -7,6 +7,7 @@ use slint::{ComponentHandle as _, SharedString};
 
 use super::props::{
     button_row, choice_row, heading_row, note_row, number_row, switch_row, sync_props, text_row,
+    value_row, with_help,
 };
 use super::{Awaiting, Controller};
 use crate::PropRow;
@@ -329,108 +330,136 @@ impl Controller {
         let play = window.global::<crate::Play>();
         let shown = &self.play.home_assistant;
         let switches = &shown.switches;
+        let on = switches.on;
         let mut rows = vec![
-            switch_row(
-                "ha-on",
-                &tr("Answer Home Assistant in this network"),
-                switches.on,
-            ),
-            switch_row(
-                "ha-other-networks",
-                &tr("Answer Home Assistant in other private networks too"),
-                switches.other_networks,
-            ),
-            note_row(&tr(
-                "Off, Home Assistant is answered only from the networks this computer is in. On, from \
-                 every private address too, such as another VLAN or a VPN.",
-            )),
-            PropRow {
-                maximum: LONGEST_NAME as i32,
-                ..text_row("ha-name", &tr("Name in Home Assistant"), &switches.name)
-            },
-            note_row(&tr(
-                "Left empty, Home Assistant shows \u{201c}Coldplate\u{201d}.",
-            )),
+            switch_row("ha-on", &tr("Answer Home Assistant in this network"), on),
+            note_row(&tr("Needs the Coldplate integration in Home Assistant.")),
         ];
+        if on {
+            rows.push(with_help(
+                switch_row(
+                    "ha-other-networks",
+                    &tr("Answer Home Assistant in other private networks too"),
+                    switches.other_networks,
+                ),
+                &tr("Such as another VLAN or a VPN."),
+            ));
+            rows.push(with_help(
+                PropRow {
+                    maximum: LONGEST_NAME as i32,
+                    ..text_row("ha-name", &tr("Name in Home Assistant"), &switches.name)
+                },
+                &tr("Left empty, Home Assistant shows \u{201c}Coldplate\u{201d}."),
+            ));
+        }
         if shown.controls {
             let access = &switches.access;
-            rows.push(switch_row(
-                "ha-announce",
-                &tr("Announce Coldplate on this network"),
-                access.announce,
-            ));
-            if access.announce {
-                rows.push(note_row(&tr(
-                    "Discovery uses UDP port 5353. Open it only on the local network.",
-                )));
+            if on {
+                rows.push(switch_row(
+                    "ha-announce",
+                    &tr("Announce Coldplate on this network"),
+                    access.announce,
+                ));
+                if access.announce {
+                    rows.push(note_row(&tr(
+                        "Discovery uses UDP port 5353. Open it only on the local network.",
+                    )));
+                }
             }
-            rows.push(heading_row(&tr("Permissions")));
-            rows.push(note_row(&tr("Anyone with the pairing key can use the new permissions. Make a new key if anyone else has it.")));
-            rows.push(switch_row(
-                "ha-control",
-                &tr("Allow changes to selected profiles and inputs"),
-                access.control,
-            ));
-            rows.push(switch_row(
-                "ha-values",
-                &tr("Accept readings from Home Assistant"),
-                access.values,
-            ));
-            if access.control || !access.profiles.is_empty() || !access.inputs.is_empty() {
+            let selecting =
+                on && (access.control || !access.profiles.is_empty() || !access.inputs.is_empty());
+            let granted = access.control
+                || access.values
+                || !access.profiles.is_empty()
+                || !access.inputs.is_empty();
+            if on || granted {
+                rows.push(heading_row(&tr("Permissions")));
+                rows.push(note_row(&tr("Anyone with the pairing key can use these permissions. Make a new key if anyone else has it.")));
+            }
+            if on || access.control {
+                rows.push(switch_row(
+                    "ha-control",
+                    &tr("Allow changes to selected profiles and inputs"),
+                    access.control,
+                ));
+            }
+            if on || access.values {
+                rows.push(switch_row(
+                    "ha-values",
+                    &tr("Accept readings from Home Assistant"),
+                    access.values,
+                ));
+            }
+            let profiles: Vec<_> = (1u8..)
+                .zip(&self.play.profiles.profiles)
+                .filter(|(n, _)| access.profiles.contains(n) || selecting)
+                .collect();
+            if !profiles.is_empty() {
                 rows.push(heading_row(&tr("Global Profiles")));
                 if self.play.profiles.automatic {
                     rows.push(note_row(&tr(
                         "The rules choose the global profile while they switch profiles.",
                     )));
                 }
-                for (index, profile) in self.play.profiles.profiles.iter().enumerate() {
-                    let n = (index + 1) as u8;
-                    rows.push(switch_row(
-                        &format!("ha-profile-{n}"),
-                        &trf("Profile {0}  {1}", &[&n, &profile.name]),
-                        access.profiles.contains(&n),
-                    ));
-                }
+            }
+            for (n, profile) in profiles {
+                rows.push(switch_row(
+                    &format!("ha-profile-{n}"),
+                    &trf("Profile {0}  {1}", &[&n, &profile.name]),
+                    access.profiles.contains(&n),
+                ));
+            }
+            let inputs: Vec<_> = self
+                .play
+                .inputs
+                .iter()
+                .filter(|input| input.active)
+                .filter(|input| access.inputs.contains(&input.id) || selecting)
+                .collect();
+            if !inputs.is_empty() {
                 rows.push(heading_row(&tr("Input Values")));
                 rows.push(note_row(&tr(
                     "Changes stay in effect until the value is changed again.",
                 )));
-                for input in self.play.inputs.iter().filter(|item| item.active) {
-                    let marked = access.inputs.contains(&input.id);
-                    rows.push(switch_row(
-                        &format!("ha-input-{}", input.id),
-                        &input.name,
-                        marked,
+            }
+            for input in inputs {
+                let marked = access.inputs.contains(&input.id);
+                rows.push(switch_row(
+                    &format!("ha-input-{}", input.id),
+                    &input.name,
+                    marked,
+                ));
+                if marked {
+                    rows.push(button_row(
+                        &format!("ha-reset-{}", input.id),
+                        &trf("Return {0} to its startup value", &[&input.name]),
                     ));
-                    if marked {
-                        rows.push(button_row(
-                            &format!("ha-reset-{}", input.id),
-                            &trf("Return {0} to its startup value", &[&input.name]),
-                        ));
-                    }
                 }
             }
             if access.values || !access.sources.is_empty() || shown.editing.is_some() {
                 rows.push(heading_row(&tr("Values from Home Assistant")));
                 rows.push(note_row(&tr("When a reading expires, Coldplate stops using it. Check the fallback power before linking a fan.")));
                 for source in &access.sources {
-                    rows.push(note_row(&format!(
-                        "{}   ·   {}   ·   {} … {} {}   ·   {} s",
-                        source.name,
-                        source.id,
-                        source.min_hundredths as f64 / 100.0,
+                    let range = format!(
+                        "{}\u{a0}{}",
                         source.max_hundredths as f64 / 100.0,
-                        source.unit.symbol(),
-                        source.age
-                    )));
-                    rows.push(button_row(
+                        source.unit.symbol()
+                    );
+                    rows.push(value_row(
                         &format!("ha-edit-{}", source.id),
-                        &trf("Edit {0}", &[&source.name]),
+                        &source.name,
+                        // i18n: a reading from Home Assistant: {0} is its lowest value, {1} its highest value with the unit
+                        &trf(
+                            "{0} to {1}, expires after {2} s",
+                            &[&(source.min_hundredths as f64 / 100.0), &range, &source.age],
+                        ),
                     ));
                 }
                 if let Some(item) = &shown.editing {
                     if !access.sources.iter().any(|s| s.id == item.id) {
                         rows.push(text_row("ha-source-id", &tr("Value ID"), &item.id));
+                    } else {
+                        rows.push(note_row(&trf("Value ID: {0}", &[&item.id])));
                     }
                     rows.push(text_row("ha-source-name", &tr("Name"), &item.name));
                     let units: Vec<_> = Unit::ALL.iter().map(|u| u.name()).collect();
@@ -521,13 +550,6 @@ impl Controller {
         play.set_home_assistant_port(port.to_string().into());
         play.set_home_assistant_problem(problem.unwrap_or_default().into());
         play.set_home_assistant_public(shown.public);
-        play.set_home_assistant_made(
-            shown
-                .key_made
-                .map(super::time_text)
-                .unwrap_or_default()
-                .into(),
-        );
         play.set_home_assistant_heard(heard.into());
     }
 }

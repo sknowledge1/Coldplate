@@ -1,24 +1,13 @@
 import { App, FlowMeterReadings } from "state.slint";
-import { Theme } from "theme.slint";
 import { Panel } from "widgets.slint";
-import { Note, Reading } from "device-readings.slint";
+import { ReadingRow } from "device-readings.slint";
 
-export component FlowMeterReadingsPage inherits VerticalLayout {
+export component FlowMeterReadingsPage inherits Panel {
     property <FlowMeterReadings> data: App.flow-meter-readings;
-    spacing: Theme.panel-gap;
-
-    Panel {
-        title: @tr("Sensors");
-        HorizontalLayout {
-            spacing: 12px;
-            Reading { label: @tr("Flow"); value: root.data.flow; prominent: true; }
-            Reading { label: @tr("External temperature"); value: root.data.external; prominent: true; }
-            Reading { label: @tr("Internal temperature"); value: root.data.internal; prominent: true; }
-        }
-    }
-    Panel {
-        title: @tr("USB Readings");
-        Reading { label: @tr("Firmware version"); value: root.data.firmware; }
-        Note { text: root.data.location; color: Theme.text-dim; }
+    title: @tr("Live Readings");
+    VerticalLayout {
+        ReadingRow { label: @tr("Flow"); value: root.data.flow; }
+        ReadingRow { label: @tr("External temperature"); value: root.data.external; }
+        ReadingRow { label: @tr("Internal temperature"); value: root.data.internal; }
     }
 }

@@ -2,9 +2,10 @@ import { ControllerInput, PowerSlider } from "controller-controls.slint";
 import { SensorPicker } from "controller-source.slint";
 import { Editors } from "controller-editors.slint";
 import { SpeedScaleRow } from "speed-scale.slint";
+import { FanHistory, ModeTiles } from "fan-parts.slint";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
-import { DialogKeys, IconButton, Expander, Panel, FanTile, ValueBar, ModeTile, NumberField, Numbers, TextField, Toggle, Slider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
+import { DialogKeys, IconButton, Expander, Panel, FanTile, ValueBar, NumberField, Numbers, TextField, Toggle, Slider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
 import { Octo, FanConfig, FanLive } from "state.slint";
 import { Picker, PropLine } from "props.slint";
 import { ValueTree } from "value-tree.slint";
@@ -42,7 +43,7 @@ component SourcePicker inherits SensorPicker {
     chosen(index) => { Octo.set-fan(root.fan, "source", Octo.sources[index].raw); }
 }
 
-component RangeSlider inherits Rectangle {
+export component RangeSlider inherits Rectangle {
     in property <int> low;
     in property <int> high;
     in property <int> maximum: 10000;
@@ -218,10 +219,6 @@ export component FansPage inherits Rectangle {
     }
     property <bool> simulation-open;
     property <int> simulated: 5000;
-    property <int> mode-cursor: -1;
-    function step-mode(from: int, by: int) {
-        root.mode-cursor = Math.clamp(from + by, 0, 2 + Octo.follow-choices.length);
-    }
 
     clip: true;
 
@@ -289,8 +286,8 @@ export component FansPage inherits Rectangle {
                     power-bar := ValueBar {
                         label-width: parent.label-width;
                         bar-width: parent.bar-width;
-                        // i18n: the electrical power a fan output draws; 25 W is the most one output of the OCTO allows
-                        label: @tr("Power (limit 25 W)");
+                        // i18n: the electrical power a fan output draws
+                        label: @tr("Power consumption");
                         value: "\{(root.live.watts / 100).to-fixed(1)} W";
                         fraction: root.live.watts / 2500;
                         maximum: "25";
@@ -316,111 +313,14 @@ export component FansPage inherits Rectangle {
                     }
                 }
 
-                Rectangle {
-                    property <length> legend-width: Math.max(54px, speed-legend.preferred-width, current-legend.preferred-width);
-                    property <int> tick-stride: Math.max(1, Math.ceil(36px * (Octo.fan-history-ticks.length + 1) / Math.max(1px, history-plot.width)));
-                    for step in 5: Text {
-                        x: 0px;
-                        y: step / 4 * history-plot.height - 6px;
-                        width: 34px;
-                        text: Math.round(Octo.speed-scale.top * (4 - step) / 4);
-                        font-size: 9px;
-                        color: Theme.text;
-                        horizontal-alignment: right;
-                    }
-                    history-plot := Rectangle {
-                        x: 40px;
-                        y: 0px;
-                        width: parent.width - 106px - parent.legend-width;
-                        height: parent.height - 22px;
-                        init => {
-                            Octo.fan-history-resized(self.width, self.height);
-                        }
-                        changed width => {
-                            Octo.fan-history-resized(self.width, self.height);
-                        }
-                        changed height => {
-                            Octo.fan-history-resized(self.width, self.height);
-                        }
-                        AreaChart {
-                            // i18n: a screen reader's name for the chart of a fan's last minutes; {0} is its speed, {1} its current
-                            label: @tr("Rotation speed and current over time, now {0} rpm and {1} A", root.live.rpm, (root.live.current / 1000).to-fixed(2));
-                            area: Octo.fan-history.area;
-                            line: Octo.fan-history.line;
-                            line2: Octo.fan-history.line2;
-                            made-width: Octo.fan-history.width;
-                            made-height: Octo.fan-history.height;
-                            pan: root.bench == 3 ? root.swing * Octo.fan-history.pan-max : Octo.fan-history.pan-max;
-                        }
-
-                        Rectangle {
-                            x: 0px;
-                            width: 1px;
-                            background: Theme.outline;
-                        }
-
-                        Rectangle {
-                            x: parent.width - 1px;
-                            width: 1px;
-                            background: Theme.outline;
-                        }
-
-                        Rectangle {
-                            y: parent.height - 1px;
-                            height: 1px;
-                            background: Theme.outline;
-                        }
-                    }
-
-                    for tick[place] in Octo.fan-history-ticks: Text {
-                        visible: Math.mod(place, parent.tick-stride) == 0;
-                        x: 40px + tick.position * history-plot.width - 30px;
-                        y: history-plot.height + 6px;
-                        width: 60px;
-                        text: tick.text;
-                        font-size: 9px;
-                        color: Theme.text;
-                        horizontal-alignment: center;
-                    }
-                    for step in 5: Text {
-                        x: history-plot.x + history-plot.width + 5px;
-                        y: step / 4 * history-plot.height - 6px;
-                        text: "\{((4 - step) / 2).to-fixed(2)} A";
-                        font-size: 9px;
-                        color: Theme.text;
-                    }
-                    Rectangle {
-                        x: parent.width - parent.legend-width - 12px;
-                        y: 12px;
-                        width: 8px;
-                        height: 3px;
-                        background: Theme.accent-line;
-                    }
-
-                    speed-legend := Text {
-                        x: parent.width - parent.legend-width;
-                        y: 7px;
-                        text: @tr("Rotation speed");
-                        font-size: 9px;
-                        color: Theme.text;
-                    }
-
-                    Rectangle {
-                        x: parent.width - parent.legend-width - 12px;
-                        y: 25px;
-                        width: 8px;
-                        height: 3px;
-                        background: Theme.line2;
-                    }
-
-                    current-legend := Text {
-                        x: parent.width - parent.legend-width;
-                        y: 20px;
-                        // i18n: electric current
-                        text: @tr("Current");
-                        font-size: 9px;
-                        color: Theme.text;
-                    }
+                FanHistory {
+                    top: Octo.speed-scale.top;
+                    history: Octo.fan-history;
+                    ticks: Octo.fan-history-ticks;
+                    pan: root.bench == 3 ? root.swing * Octo.fan-history.pan-max : Octo.fan-history.pan-max;
+                    // i18n: a screen reader's name for the chart of a fan's last minutes; {0} is its speed, {1} its current
+                    label: @tr("Rotation speed and current over time, now {0} rpm and {1} A", root.live.rpm, (root.live.current / 1000).to-fixed(2));
+                    resized(width, height) => { Octo.fan-history-resized(width, height); }
                 }
             }
             if Octo.speed-scale.key != "": SpeedScaleRow {
@@ -468,94 +368,13 @@ export component FansPage inherits Rectangle {
             foldable: true;
             // i18n: how a fan output is driven
             title: @tr("Mode");
-            HorizontalLayout {
-                alignment: start;
-                spacing: 10px;
-                padding-left: 5px;
-                ModeTile {
-                    text: @tr("Power preset");
-                    icon: Icons.mode-preset;
-                    selected: root.fan.mode == 0;
-                    cursor: root.mode-cursor == 0;
-                    step(by) => {
-                        root.step-mode(0, by);
-                    }
-                    focused => {
-                        root.mode-cursor = 0;
-                    }
-                    clicked => {
-                        Octo.set-fan(root.index, "mode", 0);
-                    }
-                }
-
-                target-tile := ModeTile {
-                    text: @tr("Target temperature");
-                    icon: Icons.mode-target;
-                    selected: root.fan.mode == 1;
-                    cursor: root.mode-cursor == 1;
-                    step(by) => {
-                        root.step-mode(1, by);
-                    }
-                    focused => {
-                        root.mode-cursor = 1;
-                    }
-                    clicked => {
-                        Octo.set-fan(root.index, "mode", 1);
-                    }
-                }
-
-                curve-tile := ModeTile {
-                    text: @tr("Curve controller");
-                    icon: Icons.mode-curve;
-                    selected: root.fan.mode == 2;
-                    cursor: root.mode-cursor == 2;
-                    step(by) => {
-                        root.step-mode(2, by);
-                    }
-                    focused => {
-                        root.mode-cursor = 2;
-                    }
-                    clicked => {
-                        Octo.set-fan(root.index, "mode", 2);
-                    }
-                }
-
-                if Octo.follow-choices.length > 0: VerticalLayout {
-                    alignment: start;
-                    spacing: 2px;
-                    Label {
-                        // i18n: stands above the fans whose controller this output can follow
-                        text: @tr("Follow");
-                    }
-
-                    follow-tiles := Rectangle {
-                        property <int> per-row: Math.max(1, Math.floor((self.width + 10px) / 110px));
-                        min-width: 100px;
-                        preferred-width: Octo.follow-choices.length * 110px - 10px;
-                        height: Math.ceil(Octo.follow-choices.length / self.per-row) * 80px - 10px;
-                        for choice[place] in Octo.follow-choices: ModeTile {
-                            x: Math.mod(place, follow-tiles.per-row) * 110px;
-                            y: Math.floor(place / follow-tiles.per-row) * 80px;
-                            small: true;
-                            text: choice.name;
-                            icon: Icons.fan;
-                            selected: root.fan.mode == choice.mode;
-                            cursor: root.mode-cursor == 3 + place;
-                            step(by) => {
-                                root.step-mode(3 + place, by);
-                            }
-                            focused => {
-                                root.mode-cursor = 3 + place;
-                            }
-                            clicked => {
-                                Octo.set-fan(root.index, "mode", choice.mode);
-                            }
-                        }
-                    }
-                }
+            ModeTiles {
+                mode: root.fan.mode;
+                follow: Octo.follow-choices;
+                chosen(mode) => { Octo.set-fan(root.index, "mode", mode); }
             }
 
-            Separator { }
+            if root.fan.mode < 3: Separator { }
 
             if root.fan.mode == 0: HorizontalLayout {
                 spacing: 15px;
@@ -625,7 +444,7 @@ export component FansPage inherits Rectangle {
                 if root.fan.source == 4: Notice {
                     warning: true;
                     // i18n: beside a fan's controller source when it is the flow sensor; 10 l/h as 1 °C: a flow of 10 l/h compares as a temperature of 1 °C
-                    text: @tr("Not confirmed on a device: Coldplate assumes the flow is read as a temperature, 10 l/h as 1 °C. Coldplate offers the flow as a source only while a fan uses it.");
+                    text: @tr("Not tested on a device: 10 l/h should count as 1 °C.");
                 }
 
                 HorizontalLayout {
@@ -744,7 +563,7 @@ export component FansPage inherits Rectangle {
             if root.fan.mode == 1 && root.fan.p > 3650: overflow-warning := Notice {
                 warning: true;
                 // i18n: {0} is a temperature difference in kelvin; above it the device's own arithmetic overflows
-                text: @tr("When the source is more than {0} K away from the target, the device's calculation overflows: the fan can then drop to 0 %.", (Math.floor(134217727 / root.fan.p / 10) / 10).to-fixed(1));
+                text: @tr("The fan can drop to 0 % when the source is more than {0} K away from the target.", (Math.floor(134217727 / root.fan.p / 10) / 10).to-fixed(1));
             }
             if root.fan.mode == 2: VerticalLayout {
                 spacing: 12px;
@@ -780,7 +599,7 @@ export component FansPage inherits Rectangle {
                 if root.fan.source == 4: Notice {
                     warning: true;
                     // i18n: beside a fan's controller source when it is the flow sensor; 10 l/h as 1 °C: a flow of 10 l/h compares as a temperature of 1 °C
-                    text: @tr("Not confirmed on a device: Coldplate assumes the flow is read as a temperature, 10 l/h as 1 °C. Coldplate offers the flow as a source only while a fan uses it.");
+                    text: @tr("Not tested on a device: 10 l/h should count as 1 °C.");
                 }
 
                 Rectangle {
@@ -1095,12 +914,6 @@ export component FansPage inherits Rectangle {
                                     }
                                 }
                             }
-
-                            Label {
-                                text: @tr("0 is a straight line. Above 0 the curve rises late and steeply, below 0 early.");
-                                color: Theme.text-dim;
-                                wrap: word-wrap;
-                            }
                         }
                         if root.manual-open: HorizontalLayout {
                             alignment: start;
@@ -1114,6 +927,8 @@ export component FansPage inherits Rectangle {
                                     icon: Icons.chevron-left;
                                     // i18n: a screen reader's name for the button "<" that shows the curve point before
                                     accessible-label: @tr("Previous Point");
+                                    // i18n: {0} is the number of the curve point shown, {1} how many there are
+                                    accessible-description: @tr("Point {0} of {1}", root.point-index + 1, Octo.curve-temperatures.length);
                                     enabled: root.point-index > 0;
                                     clicked => {
                                         Octo.curve-selected = Math.max(root.point-index - 1, 0);
@@ -1170,6 +985,8 @@ export component FansPage inherits Rectangle {
                                         icon: Icons.chevron-right;
                                         // i18n: a screen reader's name for the button ">" that shows the next curve point
                                         accessible-label: @tr("Next Point");
+                                        // i18n: {0} is the number of the curve point shown, {1} how many there are
+                                        accessible-description: @tr("Point {0} of {1}", root.point-index + 1, Octo.curve-temperatures.length);
                                         enabled: root.point-index < Octo.curve-temperatures.length - 1;
                                         clicked => {
                                             Octo.curve-selected = Math.min(root.point-index + 1, Octo.curve-temperatures.length - 1);
@@ -1202,20 +1019,9 @@ export component FansPage inherits Rectangle {
                                     Label { text: Units.temperature-unit; }
                                 }
                             }
-                            Label {
-                                min-width: 90px;
-                                horizontal-alignment: center;
-                                // i18n: {0} is the number of the curve point shown, {1} how many there are
-                                text: @tr("Point {0} of {1}", root.point-index + 1, Octo.curve-temperatures.length);
-                            }
                         }
                     }
                 }
-            }
-            if root.fan.mode >= 3: Label {
-                height: 25px;
-                // i18n: {} is the name of a fan
-                text: @tr("This output does what {} does: it follows that fan's controller.", Octo.fans[root.fan.mode - 3].name);
             }
 
             if root.fan.mode < 3: Separator { }
@@ -1461,23 +1267,17 @@ export component FansPage inherits Rectangle {
 
             if root.fan.can-stop: stop-notice := Notice {
                 warning: true;
-                text: root.fan.mode == 2 && !root.fan.hold-min
-                    // i18n: on the page of a fan output in curve mode; "Never go below the minimum" is the name of the switch below
-                    ? @tr("This output can get 0 %: Coldplate counts a curve as giving 0 % after the device starts, until its source reaches the startup temperature. At 0 % some fans and pumps stop and others run at full power.\nTo avoid 0 %, set a minimum, switch on \"Never go below the minimum\" and give the fallback power more than 0 %.")
-                    : root.controlled
+                text: root.controlled
                     // i18n: on the page of a fan output in target temperature or curve mode; "Never go below the minimum" is the name of the switch below
-                    ? @tr("This output can get 0 %. At 0 % some fans and pumps stop and others run at full power.\nTo avoid 0 %, set a minimum, switch on \"Never go below the minimum\" and give the fallback power more than 0 %.")
+                    ? @tr("This output can drop to 0 %, where some fans and pumps stop and others run at full power.\nTo prevent this, set a minimum, switch on \"Never go below the minimum\" and keep the fallback power above 0 %.")
                     // i18n: on the page of a fan output with a power preset of 0 %, or one that follows a fan that can get 0 %
-                    : @tr("This output can get 0 %. At 0 % some fans and pumps stop and others run at full power.");
+                    : @tr("This output can drop to 0 %, where some fans and pumps stop and others run at full power.");
             }
 
             if root.controlled && !root.fan.can-stop && root.fan.min-power < 2000: low-notice := Notice {
                 warning: root.fan.pump;
-                text: root.fan.pump
-                    // i18n: on the page of a fan output marked as a pump whose minimum is below {0}, the power below which Coldplate shows this note, in whole percent
-                    ? @tr("This minimum is below {0} %. At low powers it depends on the fan or pump what happens: some stop, others run at full power. A power is a PWM duty, not a pump speed.", 20)
-                    // i18n: on the page of a fan output whose minimum is below {0}, the power below which Coldplate shows this note, in whole percent
-                    : @tr("This minimum is below {0} %. At low powers it depends on the fan or pump what happens: some stop, others run at full power.", 20);
+                // i18n: on the page of a fan output whose minimum is below {0}, the power below which Coldplate shows this note, in whole percent
+                text: @tr("This minimum is below {0} %, where some fans and pumps stop and others run at full power.", 20);
             }
 
             if root.controlled: HorizontalLayout {
@@ -1492,12 +1292,11 @@ export component FansPage inherits Rectangle {
             }
 
             if root.controlled: Label {
-                text: @tr("What the output is given while its source has no value:\na sensor that has failed, or a software sensor that is not being fed.");
+                text: @tr("Output power while the source has no value: a sensor has failed, or Coldplate's service is not sending a software sensor.");
             }
-
-            if root.controlled && root.fan.source >= 5 && root.fan.source <= 20: computer-source-notice := Notice {
+            if root.controlled && root.fan.source >= 5 && root.fan.source <= 20: Notice {
                 // i18n: on the page of a fan output whose controller reads a software sensor; {0} is the fallback power in percent, to one decimal place
-                text: @tr("This source comes from the computer. After the computer starts or wakes, until Coldplate's service feeds it, and from 15 seconds after the service stops, this output gets its fallback power: {0} %.", (root.fan.fallback / 100).to-fixed(1));
+                text: @tr("About 15 seconds after Coldplate's service stops, this output gets its fallback power: {0} %.", (root.fan.fallback / 100).to-fixed(1));
             }
 
             if root.controlled: HorizontalLayout {
