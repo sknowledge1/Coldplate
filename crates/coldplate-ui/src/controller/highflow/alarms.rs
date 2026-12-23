@@ -1,9 +1,11 @@
 use coldplate_ipc::highflow::alarm_name;
 use coldplate_ipc::i18n::{tr, trc, trf};
-use coldplate_proto::highflow::{Alarm, Kind, Risk, Setting, Settings, SignalOutput};
+use coldplate_proto::highflow::{
+    Alarm, Kind, NameSlot, Names, Risk, Setting, Settings, SignalOutput,
+};
 use slint::ModelRc;
 
-use super::super::props::{note_row, picker_row, switch_row};
+use super::super::props::{note_row, picker_row, switch_row, with_help};
 use super::Draft;
 use crate::{FlowConfirmation, FlowSetup, MeterAlarm, PropRow};
 
@@ -20,8 +22,7 @@ fn signal_name(mode: SignalOutput) -> String {
 
 fn signal_note(mode: Option<SignalOutput>) -> String {
     match mode {
-        Some(SignalOutput::SpeedSignal) => tr("The meter sends a fan speed signal."),
-        Some(SignalOutput::FlowSignal) => tr("The meter sends a flow sensor signal."),
+        Some(SignalOutput::SpeedSignal | SignalOutput::FlowSignal) => String::new(),
         Some(SignalOutput::SpeedFromFlow) => {
             tr("The meter sends a fan speed signal of 1000 rpm per 100 l/h.")
         }
@@ -40,10 +41,23 @@ fn signal_note(mode: Option<SignalOutput>) -> String {
     }
 }
 
-pub(super) fn label(setting: Setting) -> String {
+fn slot(alarm: Alarm) -> NameSlot {
+    match alarm {
+        Alarm::Flow => NameSlot::Flow,
+        Alarm::Internal => NameSlot::Internal,
+        Alarm::External => NameSlot::External,
+        Alarm::WaterQuality => NameSlot::WaterQuality,
+    }
+}
+
+pub(super) fn title(alarm: Alarm, names: Option<&Names>) -> String {
+    super::names::named(names, slot(alarm), &alarm_name(alarm))
+}
+
+pub(super) fn label(setting: Setting, names: Option<&Names>) -> String {
     match setting {
-        Setting::Alarm(a) => trf("{0} alarm", &[&alarm_name(a)]),
-        Setting::AlarmLimit(a) => trf("{0} limit", &[&alarm_name(a)]),
+        Setting::Alarm(a) => trf("{0} alarm", &[&title(a, names)]),
+        Setting::AlarmLimit(a) => trf("{0} limit", &[&title(a, names)]),
         Setting::AlarmStartupDelay => tr("Startup delay (s)"),
         Setting::AlarmBuzzer => tr("Sound the buzzer"),
         Setting::AlarmBlinkLed => tr("Flash the internal LED red"),
@@ -66,9 +80,9 @@ pub(super) fn value(setting: Setting, raw: i32) -> String {
 
 fn field(settings: &Settings, setting: Setting) -> PropRow {
     let raw = settings.get(setting);
-    let name = label(setting);
+    let name = label(setting, None);
     if !setting.accepts(raw) {
-        return note_row(&trf("{0} · Unknown value {1}", &[&name, &raw]));
+        return note_row(&trf("{0}: unknown value {1}", &[&name, &raw]));
     }
     let key = setting.to_string();
     match setting.kind() {
@@ -110,6 +124,11 @@ pub(super) fn show(setup: &mut FlowSetup, draft: &Draft) {
                     .map_or_else(|| tr("No reading"), |raw| value(limit, raw)),
             };
             MeterAlarm {
+                name: draft
+                    .saved_names()
+                    .and_then(|names| super::names::own(names, slot(alarm)))
+                    .unwrap_or_default()
+                    .into(),
                 enabled: switch_row(
                     &Setting::Alarm(alarm).to_string(),
                     &alarm_name(alarm),
@@ -135,7 +154,18 @@ pub(super) fn show(setup: &mut FlowSetup, draft: &Draft) {
         Setting::AlarmStopSignal,
         Setting::SignalOutput,
     ]
-    .map(|s| field(settings, s));
+    .map(|s| {
+        let row = field(settings, s);
+        if s == Setting::AlarmStartupDelay {
+            with_help(
+                row,
+                &tr("The meter ignores alarms during the startup delay."),
+            )
+        } else {
+            row
+        }
+    });
+    setup.old_flag = rows.iter().any(|row| row.reported);
     setup.alarms = ModelRc::from(rows.as_slice());
     setup.fields = ModelRc::from(fields.as_slice());
     show_signal(setup, draft);
@@ -153,13 +183,13 @@ pub(super) fn show_signal(setup: &mut FlowSetup, draft: &Draft) {
         .risks(settings)
         .contains(&Risk::FlowAlarmWithComputerOff);
     setup.signal_warning = if from == Some(SignalOutput::OffDuringAlarm) && from != to {
-        tr("Leaving this mode could cut power immediately. Disconnect the signal cable before changing modes.")
+        tr("Leaving this mode could cut power immediately. Disconnect the signal cable first.")
     } else if from.is_some_and(SignalOutput::can_cut_power) || to.is_some_and(SignalOutput::can_cut_power) {
-        tr("This output can control power. Disconnect the signal cable before applying changes. Check the wiring and mode before reconnecting.")
+        tr("This output can control power. Disconnect the signal cable before saving and check the wiring and mode before reconnecting it.")
     } else if from != to {
-        tr("The signal will change. Disconnect the signal cable before applying changes. Check the receiving device before reconnecting.")
+        tr("The signal will change. Disconnect the signal cable before saving and check the receiving device before reconnecting it.")
     } else if setup.confirmation == FlowConfirmation::SignalDisconnected || settings.get(Setting::AlarmStopSignal) != 0 {
-        tr("Stopping the signal can make a mainboard report a stopped fan. Disconnect the signal cable before applying changes.")
+        tr("Stopping the signal can make a mainboard report a stopped fan. Disconnect the signal cable before saving.")
     } else {
         String::new()
     }.into();

@@ -208,11 +208,7 @@ impl Controller {
         state.last = Some((query, value, Instant::now()));
         app.set_flow_volume(FlowVolume {
             session: query as i32,
-            device: trf(
-                "high flow NEXT {0}, firmware {1}",
-                &[&serial, &value.firmware],
-            )
-            .into(),
+            device: trf("high flow NEXT {0}", &[&serial]).into(),
             litres: value.litres.to_string().into(),
             impulses: value.impulses.to_string().into(),
             elapsed: duration_text(u64::from(value.seconds)).into(),

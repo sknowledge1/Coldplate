@@ -29,7 +29,6 @@ export component BackupActions inherits HorizontalLayout {
 
 export component DeviceBackups inherits Panel {
     in property <BackupSetup> backup;
-    in property <string> device;
     in property <string> message;
     in property <bool> available;
     in property <bool> busy;
@@ -38,8 +37,8 @@ export component DeviceBackups inherits Panel {
     callback read-again();
     callback close-backup();
     callback preview(DeviceView);
-    if root.device != "": Label { text: root.device; font-weight: 600; }
-    Label { text: root.message; }
+    title: @tr("Device Settings");
+    if root.message != "": Label { text: root.message; }
     if root.available: BackupActions {
         ready: root.backup.ready;
         save-backup => { root.save-backup(); }
@@ -49,6 +48,10 @@ export component DeviceBackups inherits Panel {
             enabled: !root.busy;
             clicked => { root.read-again(); }
         }
+    }
+    if root.available: Label {
+        text: @tr("The file contains the serial number and works only with this device and firmware.");
+        color: Theme.text-dim;
     }
     if root.backup.note != "": Label { text: root.backup.note; color: Theme.text-dim; }
     if root.backup.pages.length > 0: VerticalLayout {
@@ -62,7 +65,7 @@ export component DeviceBackups inherits Panel {
             }
         }
         Label {
-            text: @tr("Preview one page at a time. Review and save it on that page, then return to Device Details to choose another.");
+            text: @tr("Save one page at a time, then return to System for the next.");
             color: Theme.text-dim;
         }
         for row in root.backup.pages: HorizontalLayout {

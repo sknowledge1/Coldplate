@@ -49,15 +49,6 @@ impl Readings<'_> {
             ..self.channel(name)
         }
     }
-
-    fn location(&self) -> SharedString {
-        // i18n: {0} is a folder of readings in the list of values.
-        trf(
-            "Find these USB readings under “{0}” to add them to a page, a log or an automation.",
-            &[&format!("{} › {}", tr("This computer"), self.source.folder)],
-        )
-        .into()
-    }
 }
 
 impl Controller {
@@ -92,8 +83,6 @@ impl Controller {
             ready: true,
             temperatures: temperatures.as_slice().into(),
             outputs: outputs.as_slice().into(),
-            firmware: data.value("firmware"),
-            location: data.location(),
         })
     }
 
@@ -109,14 +98,17 @@ impl Controller {
             .map(|n| data.value(&format!("temp{n}")))
             .collect();
         let software: Vec<_> = (1..=SOFTWARE_SENSOR_COUNT)
-            .map(|n| data.value(&format!("soft{n}")))
+            .filter(|n| data.raw(&format!("soft{n}")).is_some())
+            .map(|n| crate::DeviceReading {
+                name: trf("Software sensor {0}", &[&n]).into(),
+                value: data.value(&format!("soft{n}")),
+                ..Default::default()
+            })
             .collect();
         Some(crate::Farbwerk360Readings {
             ready: true,
             temperatures: temperatures.as_slice().into(),
             software: software.as_slice().into(),
-            firmware: data.value("firmware"),
-            location: data.location(),
         })
     }
 
@@ -147,8 +139,6 @@ impl Controller {
             power: reading("power")?,
             supply: reading("supply")?,
             usb_supply: reading("usb-supply")?,
-            firmware: reading("firmware")?,
-            location: data.location(),
         })
     }
 
@@ -163,8 +153,6 @@ impl Controller {
             flow: data.value("flow"),
             external: data.value("external"),
             internal: data.value("internal"),
-            firmware: data.value("firmware"),
-            location: data.location(),
         })
     }
 
@@ -193,7 +181,6 @@ impl Controller {
             voltage: data.value("voltage"),
             hotspot: data.value("hotspot"),
             channels: channels.as_slice().into(),
-            location: data.location(),
         })
     }
 

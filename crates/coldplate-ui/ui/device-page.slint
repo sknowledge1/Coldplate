@@ -4,7 +4,7 @@ import { Panel, Button, PageScroll, SelectableText, Units } from "widgets.slint"
 import { DeviceView } from "state.slint";
 import { Reading } from "device-readings.slint";
 import { FarbwerkUsbSensors, InputModeNote, RgbOutputs } from "farbwerk-usb.slint";
-import { FarbwerkBackups, FarbwerkLive, FarbwerkSettings } from "farbwerk.slint";
+import { FarbwerkBackups, FarbwerkSettings } from "farbwerk.slint";
 import { CoolantCalibration, PumpBackups, PumpReadingsPage, PumpSettingsPage } from "d5next.slint";
 import { AquastreamReadingsPage } from "aquastream.slint";
 import { XtSettings } from "aquastream-xt.slint";
@@ -15,7 +15,7 @@ import { LeakReadingsPage } from "leakshield.slint";
 import { StoredControllers, OutputMode } from "aquaero.slint";
 import { AquaeroFollow } from "aquaero-follow.slint";
 import { QuadroSetup } from "quadro-fans.slint";
-import { HighFlowLive, HighFlowSetup, MeterBackups } from "highflow.slint";
+import { HighFlowSetup, MeterBackups } from "highflow.slint";
 import { App, OtherDevice, FanReadings } from "state.slint";
 
 component Label inherits SelectableText {
@@ -36,6 +36,34 @@ component Fact inherits HorizontalLayout {
 
     Label {
         text: root.value;
+    }
+}
+
+component FactPair inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> value;
+    in property <string> second-name;
+    in property <string> second-value;
+    in property <length> value-width;
+    min-height: 20px;
+    alignment: start;
+    Label {
+        width: 150px;
+        text: root.name;
+    }
+
+    Label {
+        width: root.value-width;
+        text: root.value;
+    }
+
+    Label {
+        width: 150px;
+        text: root.second-name;
+    }
+
+    Label {
+        text: root.second-value;
     }
 }
 
@@ -97,24 +125,18 @@ component OutputRow inherits HorizontalLayout {
 }
 
 export component MissingPage inherits Rectangle {
-    property <OtherDevice> device: App.other-devices[App.other-selected];
     clip: true;
 
     PageScroll {
         Panel {
-            title: root.device.missing[App.other-missing].name;
-            Label {
-                // i18n: {} is a device; this stands on a page only the Windows software has
-                text: @tr("The Windows software has this page for the {}. Coldplate does not have it yet.", root.device.name);
-            }
-
-            Label {
-                color: Theme.text-dim;
-                text: @tr("Asking opens a read-only report of your devices and names this page in it. You check the report, then post it yourself as a public comment on GitHub. Nothing is changed or sent automatically.");
-            }
-
+            title: @tr("Not in Coldplate Yet");
             HorizontalLayout {
-                alignment: start;
+                spacing: 12px;
+                Label {
+                    horizontal-stretch: 1;
+                    text: @tr("Opens a report that you check and post on GitHub yourself.");
+                }
+
                 Button {
                     text: @tr("Ask for This Page");
                     clicked => { App.ask-for-page(); }
@@ -150,6 +172,21 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> old-service: !App.can-read-aquaero || (root.controllers && App.aquaero-setup.read-at != "" && App.aquaero-setup.curves.length == 0);
     property <bool> aux: root.device.aquaero && App.aquaero-aux.length == 6;
     property <bool> showing: App.service-connected && root.readable && root.device.reading == "" && (root.controllers || (App.other-view == DeviceView.fans ? App.other-fans.length > 0 || root.aux : App.other-readings.length > 0));
+    property <string> silence: !App.service-connected ? @tr("Waiting for the Coldplate service.")
+        : root.device.reading != "" ? root.device.reading
+        : root.device.hwmon && !App.monitor-boards ? @tr("To see these readings, turn on “Mainboard and other sensor chips” on the Service page.")
+        : root.device.usb-problem != "" ? root.device.usb-problem
+        : root.device.hwmon && !root.device.kernel-driver ? @tr("Linux gives no readings for this device. Create a device report under System.")
+        : root.device.hwmon ? @tr("No readings yet. Check the USB connection and wait a few seconds.")
+        : @tr("The service has no readings for this device.");
+    property <bool> anonymous: !root.device.readable || root.device.serial == "";
+    property <bool> follow: root.device.aquaero && root.device.serial != "" && App.service-connected && App.can-follow-aquaero
+        && (root.device.several || (App.aquaero-followed != "" && App.aquaero-followed != root.device.serial));
+    property <bool> usb-page: root.usb-overview || (root.device.quadro && root.showing) || (root.device.aquaero && App.can-add-aquaero-page)
+        || (root.device.d5next && App.d5-readings.ready) || (root.device.aquastream && App.aquastream-readings.ready)
+        || (root.device.farbwerk-usb && App.farbwerk-usb-readings.ready) || (root.device.flow-meter && App.flow-meter-readings.ready)
+        || (root.device.ampinel && App.ampinel-readings.ready) || (root.device.poweradjust && App.poweradjust-readings.ready)
+        || (root.device.leakshield && App.leak-readings.ready);
     property <string> pending: root.device.quadro ? (App.saving-setup ? "" : App.setup-review)
         : root.device.farbwerk ? (App.farbwerk.saving ? "" : App.farbwerk.changes)
         : root.device.highflow ? (App.flow-setup.saving ? "" : App.flow-setup.changes) : "";
@@ -161,8 +198,6 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> d5-limit: root.d5-resting && App.other-view == DeviceView.alarms && App.d5-setup.limit-draft != App.d5-setup.limit;
     property <bool> xt-fan: root.device.xt && App.other-view == DeviceView.fans && App.xt-setup.manual && !App.xt-setup.review && !App.xt-setup.saving && App.xt-setup.draft != App.xt-setup.power;
     property <bool> narrow: root.width < 900px + 2 * Theme.page-margin;
-    property <string> firmware: !App.service-connected ? "" : root.device.d5next ? App.d5-readings.firmware : root.device.aquastream ? App.aquastream-readings.firmware
-        : root.device.poweradjust ? App.poweradjust-readings.firmware : "";
     property <bool> unsaved: App.service-connected && !Review.open && (root.pending != "" || root.d5-pump || root.d5-fan || root.d5-light || root.d5-offset || root.d5-limit || root.xt-fan);
     clip: true;
     init => {
@@ -172,17 +207,9 @@ export component OtherDevicePage inherits Rectangle {
     PageScroll {
         y: 0px;
         height: parent.height - (root.unsaved ? 44px : 0px);
-        if (App.other-view != DeviceView.details || root.device.quadro) && !root.pump-settings && !root.xt-views && !root.usb-readings && !root.showing && ((App.other-view != DeviceView.display && App.other-view != DeviceView.standby && (App.other-view != DeviceView.aquabus || root.device.quadro) && App.other-view != DeviceView.usb-current && App.other-view != DeviceView.alarms && !((root.device.highflow || root.device.farbwerk) && App.other-view == DeviceView.rgbpx) && !(root.device.highflow && App.other-view == DeviceView.names)) || !App.service-connected): Panel {
-            title: root.device.name;
-            Label {
-                text: !App.service-connected ? @tr("Waiting for the Coldplate service.")
-                    : root.device.reading != "" ? root.device.reading
-                    : root.device.hwmon && !App.monitor-boards ? @tr("To see these readings, turn on “Mainboard and other sensor chips” on the Service page.")
-                    : root.device.usb-problem != "" ? root.device.usb-problem
-                    : root.device.hwmon && !root.device.kernel-driver ? @tr("Linux has no sensor driver active for this device. See Device Details for the diagnostic command.")
-                    : root.device.hwmon ? @tr("The service could not match a Linux sensor chip to this device. Check the driver and USB connection, then allow a few seconds for the service to scan again.")
-                    : @tr("The service has no readings for this device.");
-            }
+        if App.other-view != DeviceView.details && !root.pump-settings && !root.xt-views && !root.usb-readings && !root.showing && ((App.other-view != DeviceView.display && App.other-view != DeviceView.standby && (App.other-view != DeviceView.aquabus || root.device.quadro) && App.other-view != DeviceView.usb-current && App.other-view != DeviceView.alarms && !((root.device.highflow || root.device.farbwerk) && App.other-view == DeviceView.rgbpx) && !(root.device.highflow && App.other-view == DeviceView.names)) || !App.service-connected): Panel {
+            title: @tr("Live Readings");
+            Label { text: root.silence; }
         }
 
         if App.other-view == DeviceView.fans && !root.pump-settings && !root.xt-views && root.showing && App.other-fans.length > 0: Panel {
@@ -238,7 +265,7 @@ export component OtherDevicePage inherits Rectangle {
         if root.live-only && (App.other-view == DeviceView.fans || root.controllers) && App.service-connected: Panel {
             title: @tr("Monitoring Only");
             Label {
-                text: App.can-follow-aquaero ? @tr("Coldplate shows live readings for this aquaero. Settings are available only for the aquaero chosen under Device Details.")
+                text: App.can-follow-aquaero ? @tr("Coldplate shows live readings for this aquaero. Settings are available only for the aquaero chosen under System.")
                     : @tr("Coldplate shows live readings for this aquaero. Settings are available only for the aquaero with the lowest USB serial number among those with a status interface.");
             }
         }
@@ -263,7 +290,7 @@ export component OtherDevicePage inherits Rectangle {
                 }
             }
             if root.device.aquaero-read-only: Label {
-                text: App.can-follow-aquaero ? @tr("Read only. You can change settings on the aquaero chosen under Device Details.")
+                text: App.can-follow-aquaero ? @tr("Read only. You can change settings on the aquaero chosen under System.")
                     : @tr("Read only. You can change settings on the aquaero with the lowest USB serial number among those with a status interface.");
             }
             if App.aquaero-setup.firmware-note != "": Label { text: App.aquaero-setup.firmware-note; }
@@ -314,12 +341,10 @@ export component OtherDevicePage inherits Rectangle {
         if root.pump-settings: PumpSettingsPage { serial: root.device.serial; }
         if root.shield: LeakReadingsPage { }
         if root.aquastream: AquastreamReadingsPage { narrow: root.narrow; }
-        if root.xt-views || (root.device.xt && App.service-connected && App.other-view == DeviceView.details): XtSettings { view: App.other-view; }
+        if root.xt-views: XtSettings { view: App.other-view; }
         if root.ampinel: AmpinelReadingsPage { }
         if root.poweradjust: PoweradjustReadingsPage { }
 
-        if root.meter-sensors: HighFlowLive { }
-        if root.controller-sensors: FarbwerkLive { }
         if root.flow-meter: FlowMeterReadingsPage { }
         if root.farbwerk-sensors: FarbwerkUsbSensors { }
         if root.rgb: RgbOutputs { problem: root.device.usb-problem; }
@@ -348,7 +373,6 @@ export component OtherDevicePage inherits Rectangle {
                             preferred-width: 160px;
                             text: row.missing ? @tr("No reading") : row.value;
                             font-size: 14px;
-                            font-weight: row.missing ? 400 : 600;
                             color: row.missing ? Theme.text-dim : Theme.text;
                             horizontal-alignment: right;
                         }
@@ -373,16 +397,12 @@ export component OtherDevicePage inherits Rectangle {
                 text: @tr("The aquaero can show a fallback temperature when a software sensor stops updating. It calculates virtual sensors from other readings. An aquabus slot does not identify the connected device.");
             }
             if root.device.ampinel: Label {
-                text: @tr("Channel numbers follow the AMPINEL report. Their positions on the connector are unknown.");
+                text: @tr("Channel positions on the connector are unknown.");
             }
             if root.device.farbwerk-usb: InputModeNote { }
             if root.device.aquaero && Units.fahrenheit: Label {
                 color: Theme.text-dim;
                 text: @tr("Software and virtual sensors stay in °C because the aquaero does not say whether a value is a temperature or a temperature difference.");
-            }
-            Label {
-                color: Theme.text-dim;
-                text: root.device.location;
             }
             if root.device.usb-problem != "": Label {
                 color: Theme.text-dim;
@@ -391,7 +411,7 @@ export component OtherDevicePage inherits Rectangle {
             if root.device.hwmon && root.device.note != "": Label {
                 color: Theme.text-dim;
                 text: App.can-add-linux-page && !root.device.highflow && !root.device.farbwerk
-                    ? @tr("If this is a flow meter, you can add a Linux overview in Device Details.")
+                    ? @tr("If this is a flow meter, you can add an overview page under System.")
                     : root.device.note;
             }
         }
@@ -403,180 +423,108 @@ export component OtherDevicePage inherits Rectangle {
 
         if root.device.highflow && (App.other-view == DeviceView.sensors || App.other-view == DeviceView.display || App.other-view == DeviceView.standby || App.other-view == DeviceView.aquabus || App.other-view == DeviceView.usb-current || App.other-view == DeviceView.alarms || App.other-view == DeviceView.rgbpx || App.other-view == DeviceView.names) && App.service-connected: HighFlowSetup { }
 
-        if root.device.d5next && App.other-view == DeviceView.details && App.service-connected: PumpBackups { }
-
-        if root.device.farbwerk && App.other-view == DeviceView.details && App.service-connected: FarbwerkBackups { }
-
-        if root.device.highflow && App.other-view == DeviceView.details && App.service-connected: MeterBackups { }
-
-        if App.other-view == DeviceView.details: Panel {
-            title: root.device.quadro || root.device.aquaero ? @tr("Device Details") : root.device.name;
-            if root.device.highflow: Label {
-                text: !App.can-calibrate-flow ? @tr("Update the Coldplate service to change the settings of this high flow NEXT.") :
-                    @tr("Use Sensors for calibration, Alarms for limits and actions, Display for pages and units, Standby for triggers and actions, Aquabus for the address, USB Current for the LED current limit, RGBpx for lighting and Names for channel labels.");
+        if App.other-view == DeviceView.details: information := Panel {
+            property <string> origin: root.device.usb-port != "" ? @tr("USB port") : "";
+            property <string> hardware: root.device.aquaero && root.device.hardware != "" ? @tr("Hardware")
+                : App.other-profile != "" ? @tr("Active profile") : "";
+            property <length> value-width: clamp(root.width - 2 * Theme.page-margin - 430px, 80px, 300px);
+            title: @tr("Device Information");
+            FactPair {
+                value-width: information.value-width;
+                name: @tr("Device");
+                value: root.device.name;
+                second-name: @tr("Serial number");
+                // i18n: said of a serial number
+                second-value: root.device.serial == "" ? @tr("not given") : root.device.serial;
             }
-            if root.device.farbwerk: Label {
-                text: @tr("Choose Sensors to adjust temperature offsets or RGBpx to change the lighting. For the command line, use coldplatectl farbwerk360 --serial NUMBER.");
+            if App.other-firmware != "" || information.hardware != "": FactPair {
+                value-width: information.value-width;
+                name: App.other-firmware == "" ? "" : @tr("Firmware");
+                value: App.other-firmware;
+                second-name: information.hardware;
+                second-value: root.device.aquaero ? root.device.hardware : App.other-profile;
             }
-            if !root.device.quadro && !root.device.highflow && !root.device.farbwerk && !(root.device.d5next && App.service-connected) && !(root.device.leakshield && App.service-connected && App.leak-readings.ready) && !(root.device.aquaero && root.device.serial != "" && App.service-connected && App.can-follow-aquaero): Label {
-                text: root.device.ampinel && root.device.kind == "" ? @tr("Update and restart the Coldplate service to read the AMPINEL over USB.")
-                    : root.readable ? @tr("This page is read-only.")
-                    : root.device.usb-family != "" ? @tr("Coldplate shows the USB details only. It sends no commands to this device.")
-                    : @tr("Coldplate recognises this device. Its pages are still to be built.");
+            if App.other-firmware-note != "": Label {
+                color: Theme.warning;
+                text: App.other-firmware-note;
             }
-
-            Fact {
+            if root.anonymous: FactPair {
+                value-width: information.value-width;
                 name: @tr("Kind of device");
                 // i18n: a device that measures the power drawn by a graphics card
                 value: root.device.ampinel && root.device.kind == "" ? @tr("power monitor")
                     // i18n: said of the kind of a device
                     : root.device.kind == "" ? @tr("not known yet") : root.device.kind;
+                second-name: information.origin;
+                second-value: root.device.usb-port;
             }
-
-            if root.device.aquaero && App.service-connected && root.device.firmware != "": VerticalLayout {
-                spacing: 8px;
-                Fact { name: @tr("Firmware"); value: root.device.firmware; }
-                Fact { name: @tr("Hardware version"); value: root.device.hardware; }
-                Fact { name: @tr("Report structure"); value: root.device.structure; }
-            }
-            if root.device.aquaero && App.service-connected && root.device.reading != "": Label {
-                text: root.device.reading;
-            }
-            if root.device.aquaero && root.device.serial != "" && App.service-connected && App.can-follow-aquaero: AquaeroFollow {
-                serial: root.device.serial;
-            }
-
-            if root.firmware != "": Fact {
-                name: @tr("Firmware");
-                value: root.firmware;
-            }
-
-            if root.device.usb-family != "": Fact {
+            if root.anonymous && root.device.usb-family != "" && root.device.usb-family != root.device.name: FactPair {
+                value-width: information.value-width;
                 name: @tr("Device family");
                 value: root.device.usb-family;
             }
-
-            Fact {
-                name: @tr("USB ID");
-                value: root.device.usb-id;
+            if root.device.ampinel && root.device.kind == "": Label {
+                text: @tr("Update and restart the Coldplate service to read the AMPINEL over USB.");
             }
-            if root.device.usb-port != "": Fact {
-                name: @tr("USB port");
-                value: root.device.usb-port;
+            if !root.device.readable && root.device.kernel-driver: Label {
+                text: @tr("Linux reads this device’s sensors. Add them from This computer in the list of values.");
             }
-
-            Fact {
-                name: @tr("Serial number");
-                // i18n: said of a serial number
-                value: root.device.serial == "" ? @tr("not given") : root.device.serial;
+            if !root.device.readable && !root.device.kernel-driver && !(root.device.ampinel && root.device.kind == ""): Label {
+                text: root.device.unreachable ? @tr("Linux gives Coldplate no access to this device. The user guide explains what to check.")
+                    : @tr("Coldplate cannot read this device yet.");
             }
-
-            if root.device.kernel-driver && !root.readable: Label {
-                color: Theme.text-dim;
-                text: @tr("Its sensors are read by the Linux kernel's own driver. They are listed among this computer's sensors, so they can be put on overview pages, logged and used in the automation.");
+            if root.device.readable && App.service-connected && (root.device.reading != "" || (root.device.quadro && !root.showing)): Label {
+                text: root.silence;
             }
-
-            if root.device.unreachable && !root.readable: Label {
-                color: Theme.text-dim;
-                text: root.device.usb-family != "" ? @tr("Linux has no hidraw device file for this device.")
-                    : @tr("No Linux driver has taken this device. To check why, run {} locally. Keep the output private.", App.probe-command);
-            }
-
-            if root.device.note != "": Label {
-                color: Theme.text-dim;
-                text: root.device.note;
-            }
+            if root.device.note != "": Label { text: root.device.note; }
+            if root.follow: AquaeroFollow { serial: root.device.serial; }
         }
 
+        if root.device.d5next && App.other-view == DeviceView.details && App.service-connected: PumpBackups { }
+        if root.device.farbwerk && App.other-view == DeviceView.details && App.service-connected: FarbwerkBackups { }
+        if root.device.highflow && App.other-view == DeviceView.details && App.service-connected: MeterBackups { }
+        if root.device.xt && App.other-view == DeviceView.details && App.service-connected: XtSettings { view: App.other-view; }
         if root.showing && root.device.quadro: QuadroSetup { }
 
         if App.other-view == DeviceView.details && App.service-connected
-            && (App.can-add-linux-page || root.device.highflow || root.device.farbwerk): Panel {
-            title: @tr("Overview Pages");
-            Label {
-                text: !App.monitor-boards ? @tr("To see these readings, turn on “Mainboard and other sensor chips” on the Service page.")
-                    : root.meter-ready ? @tr("The USB page charts both flow readings and both temperatures. It also shows water quality, conductivity, power, voltages and firmware.")
-                    : root.controller-ready ? @tr("The USB page charts the four temperature inputs and shows the firmware version. Add software sensors from the list of values.")
-                    : (root.device.highflow || root.device.farbwerk) && !App.can-add-linux-page ? @tr("Wait for USB or Linux readings from this device. Check the Sensors page.")
-                    : !App.can-add-linux-page ? @tr("An overview needs live Linux readings from this device. Check the Sensors page.")
-                    : root.device.highflow ? @tr("Chart flow and both temperatures. The page also shows water quality, conductivity and power when Linux supplies them.")
-                    : root.device.farbwerk ? @tr("Chart the four temperature inputs. Disconnected probes leave gaps.")
-                    : root.device.serial == ""
-                    ? @tr("Only add this page if your device is a flow meter. Linux supplies the flow and two temperatures. The page follows the USB port, even if you replace the device.")
-                    : @tr("Only add this page if your MPS is a flow meter. Linux supplies the flow and two temperatures.");
-            }
-            if (root.device.highflow || root.device.farbwerk) && root.device.serial == "" && App.can-add-linux-page: Label {
-                color: Theme.text-dim;
-                text: @tr("This device has no serial number. The page follows the USB port, even if you replace the device.");
-            }
-            HorizontalLayout {
-                alignment: end;
-                spacing: 12px;
-                if root.usb-overview: Button {
-                    text: @tr("Add USB Overview Page");
-                    enabled: !App.saving-setup && App.setup-review == "";
-                    clicked => { App.add-device-page(root.device.identity, root.device.serial, root.device.usb-id); }
-                }
-                if !root.usb-overview || App.can-add-linux-page: Button {
-                    text: @tr("Add Linux Overview Page");
-                    enabled: App.can-add-linux-page && !App.saving-setup && App.setup-review == "";
-                    clicked => { App.add-linux-page(root.device.identity, root.device.prefix); }
-                }
-            }
-        }
-
-        if App.other-view == DeviceView.details && App.service-connected
-            && ((root.device.quadro && root.showing) || root.device.aquaero || (root.device.d5next && App.d5-readings.ready)
-                || (root.device.aquastream && App.aquastream-readings.ready)
-                || (root.device.farbwerk-usb && App.farbwerk-usb-readings.ready)
-                || (root.device.flow-meter && App.flow-meter-readings.ready)
-                || (root.device.ampinel && App.ampinel-readings.ready)
-                || (root.device.poweradjust && App.poweradjust-readings.ready)
-                || (root.device.leakshield && App.leak-readings.ready)): Panel {
+            && (root.usb-page || App.can-add-linux-page || root.device.highflow || root.device.farbwerk || root.device.aquaero): Panel {
             title: @tr("Overview Pages");
             HorizontalLayout {
                 spacing: 12px;
                 Label {
                     horizontal-stretch: 1;
-                    text: root.device.aquaero ? (App.can-add-aquaero-page
-                        ? @tr("Add a page for this aquaero’s four fans, two flows and eight temperature inputs. Its values go blank when this aquaero stops reporting.")
-                        : @tr("This page needs live readings from this aquaero 5 or 6. Check Sensors and make sure the Coldplate service is up to date."))
-                        : root.device.d5next ? @tr("Add a page with this D5 NEXT’s pump, fan, coolant temperature and flow.")
-                        : root.device.farbwerk-usb ? @tr("Add a page with four temperature charts, RGB levels and firmware version.")
-                        : root.device.flow-meter ? @tr("Add a page with this meter’s flow, temperatures and firmware version.")
-                        : root.device.ampinel ? @tr("Add a page with power, voltage, hotspot temperature, total current and six channel currents.")
-                        : root.device.poweradjust ? @tr("Add a page with this controller’s fan speed, temperatures, flow and firmware version.")
-                        : root.device.xt ? @tr("Add a page with this pump’s speeds, temperatures and firmware version.")
-                        : root.device.aquastream ? @tr("Add a page with this pump’s speeds, temperatures, flow and pressure.")
-                        : root.device.leakshield ? @tr("Add a page with this LEAKSHIELD’s pressure, fill level and rates of change.")
-                        : @tr("Add a page with this QUADRO’s temperatures, flow and fans. Your other pages stay as they are.");
+                    text: !root.usb-page && !root.device.aquaero && !App.monitor-boards ? @tr("To see these readings, turn on “Mainboard and other sensor chips” on the Service page.")
+                        : !root.usb-page && root.device.aquaero ? @tr("This page needs live readings from this aquaero 5 or 6. Check Sensors and make sure the Coldplate service is up to date.")
+                        : !root.usb-page && !App.can-add-linux-page ? @tr("Wait for USB or Linux readings from this device. Check the Sensors page.")
+                        : root.usb-page || root.device.highflow || root.device.farbwerk ? (root.device.serial == ""
+                            ? @tr("This page follows the USB port because the device has no serial number.")
+                            : @tr("Add a page with this device’s readings."))
+                        : root.device.serial == "" ? @tr("Only add this page if your MPS is a flow meter. It follows the USB port because the device has no serial number.")
+                        : @tr("Only add this page if your MPS is a flow meter.");
                 }
                 Button {
                     text: @tr("Add Overview Page");
-                    enabled: (!root.device.aquaero || App.can-add-aquaero-page) && !App.saving-setup && App.setup-review == "";
-                    clicked => { App.add-device-page(root.device.identity, root.device.serial, root.device.usb-id); }
+                    enabled: (root.usb-page || App.can-add-linux-page) && !App.saving-setup && App.setup-review == "";
+                    clicked => {
+                        if root.usb-page {
+                            App.add-device-page(root.device.identity, root.device.serial, root.device.usb-id);
+                        } else {
+                            App.add-linux-page(root.device.identity, root.device.prefix);
+                        }
+                    }
                 }
             }
         }
 
         if App.other-view == DeviceView.details: Panel {
             title: @tr("Help Improve Device Support");
-            Label {
-                color: Theme.text-dim;
-                text: @tr("One read-only report covers all your devices. Review it before posting a public comment on issue #68. Nothing is sent automatically.");
-            }
-
-            Label {
-                text: @tr("A short description of what you need also helps. Leave out serial numbers, screenshots and diagnostic output.");
-            }
-
-            Label {
-                color: Theme.text-dim;
-                text: "https://github.com/sknowledge1/Coldplate/issues/68";
-            }
-
             HorizontalLayout {
-                alignment: start;
+                spacing: 12px;
+                Label {
+                    horizontal-stretch: 1;
+                    text: @tr("Opens a read-only report. Nothing is sent. Check it before you post it publicly.");
+                }
+
                 Button {
                     text: @tr("Create Device Report");
                     clicked => { App.create-report(); }

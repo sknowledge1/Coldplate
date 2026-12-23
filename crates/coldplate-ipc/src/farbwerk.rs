@@ -452,7 +452,7 @@ pub fn overlaps(settings: &Settings, leds: impl IntoIterator<Item = Controller>)
                 trf("LEDs {0}–{1}", &[&first, &last])
             };
             notes.push(trf(
-                "RGBpx {0} · Controllers {1} and {2} share {3}.",
+                "RGBpx {0}: controllers {1} and {2} share {3}.",
                 &[
                     &(a.strip + 1),
                     &a.controller.number(),

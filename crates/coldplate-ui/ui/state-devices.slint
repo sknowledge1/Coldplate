@@ -1,4 +1,7 @@
+export enum PageKind { other, sensors, pump, fan, alarms, rgbpx, display, aquabus, profiles }
+
 export struct WantedPage {
+    kind: PageKind,
     name: string,
     request: string,
 }
@@ -9,7 +12,7 @@ export struct OtherDevice {
     aquaero-read-only: bool,
     firmware: string,
     hardware: string,
-    structure: string,
+    several: bool,
     d5next: bool,
     aquastream: bool,
     farbwerk-usb: bool,
@@ -37,6 +40,5 @@ export struct OtherDevice {
     unreachable: bool,
     note: string,
     prefix: string,
-    location: string,
     reading: string,
 }
