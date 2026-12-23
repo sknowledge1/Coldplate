@@ -156,7 +156,8 @@ impl Spot {
     fn of(kept: &Kept, spots: &[Self]) -> Option<Self> {
         let base = &kept.baseline;
         let same = |s: &&Self| s.product == base.product && s.serial == base.serial;
-        spots.iter().find(same).cloned()
+        let mut found = spots.iter().filter(same);
+        found.next().filter(|_| found.next().is_none()).cloned()
     }
 
     fn at(folder: &Path) -> Option<Self> {

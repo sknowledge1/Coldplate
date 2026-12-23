@@ -1,11 +1,14 @@
+use coldplate_i18n::{tr, trf};
 use coldplate_proto::aquastream_xt::{FAN_POWER_OFFSET, Settings as Stream};
-use coldplate_proto::octo::{OVERRIDE_CHANNELS, Override, Status as OctoStatus};
+use coldplate_proto::checksum::report_checksum_is_valid;
+use coldplate_proto::octo::{self, OVERRIDE_CHANNELS, Override, Status as OctoStatus};
+use coldplate_proto::{aquaero, d5next, farbwerk360, highflow, quadro};
 
 use super::readings::{Reading, Turn, reading};
 use super::{
-    AQUASTREAM_XT, Board, CONTROL, Called, D5_NEXT, FALLBACK, FULL, HOT, MAXIMUM, MISSING, MODE,
-    OCTO, POINTS, POWERS, PRESET, PUMP_FLOOR, REST, SOURCE, STARTUP, WARMTHS, board, put, seal,
-    word,
+    AQUAERO, AQUASTREAM_XT, Board, CONTROL, Called, D5_NEXT, FALLBACK, FARBWERK_360, FULL,
+    HIGH_FLOW, HOT, LEAKSHIELD, MAXIMUM, MISSING, MODE, OCTO, POINTS, POWERS, PRESET, PUMP_FLOOR,
+    QUADRO, REST, SOURCE, STARTUP, WARMTHS, board, forms, put, seal, word,
 };
 
 pub(crate) type Patch = (usize, Vec<u8>);
@@ -83,6 +86,37 @@ impl Facts {
         if self.product == OCTO && self.firmware >= 1017 {
             self.overrides = OctoStatus::parse(report).ok().map(|s| s.overrides());
         }
+    }
+
+    pub fn unknown(&self) -> Option<String> {
+        fn check<T, E: ToString>(read: Result<T, E>) -> Result<(), String> {
+            read.map(drop).map_err(|e| e.to_string())
+        }
+        let missing = || tr("The settings could not be read.");
+        let (settings, names) = (&self.settings[..], &self.names[..]);
+        let read = match self.product {
+            LEAKSHIELD => Ok(()),
+            _ if settings.is_empty() => Err(missing()),
+            OCTO => check(octo::Settings::from_report(settings))
+                .and(check(octo::Names::from_report(names))),
+            QUADRO => check(quadro::Settings::from_report(settings))
+                .and(check(quadro::Names::from_report(names))),
+            HIGH_FLOW => check(highflow::Settings::from_report(settings))
+                .and(check(highflow::Names::from_report(names))),
+            D5_NEXT => check(d5next::Settings::from_report(settings)),
+            FARBWERK_360 => check(farbwerk360::Settings::from_report(settings)),
+            AQUASTREAM_XT => check(Stream::parse(settings)),
+            AQUAERO => check(aquaero::Settings::from_report(settings)).and(check(
+                aquaero::Status::from_report(&self.status).and_then(|s| s.writable_model()),
+            )),
+            _ => {
+                let len = forms(self.product).and_then(|f| f.settings).map(|s| s.1);
+                let whole = Some(settings.len()) == len && report_checksum_is_valid(settings);
+                whole.then_some(()).ok_or_else(missing)
+            }
+        };
+        let why = read.err()?;
+        Some(trf("This device is only read: {0}", &[&why]))
     }
 
     pub fn called(&self, n: usize) -> Called {

@@ -739,6 +739,9 @@ impl Facts {
 }
 
 pub(crate) fn plan(f: &Facts) -> Vec<Test> {
+    if f.unknown().is_some() {
+        return Vec::new();
+    }
     let whole = |tests: Vec<Option<Test>>| tests.into_iter().flatten().collect();
     match f.product {
         OCTO | QUADRO => {

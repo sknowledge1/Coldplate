@@ -113,6 +113,7 @@ struct Cell {
     steps: Vec<Step>,
     seen: Vec<(u64, Vec<u8>)>,
     ended: Option<String>,
+    restored: Option<Result<(), String>>,
     frozen: bool,
     finished: bool,
 }
@@ -233,7 +234,7 @@ impl Runner<'_> {
     }
 
     fn meter(&self) -> Option<usize> {
-        let flows = |c: &Cell| c.facts.start.flow.is_some();
+        let flows = |c: &Cell| c.watch.is_some() && c.facts.start.flow.is_some();
         let meter = |c: &Cell| c.unit.product == HIGH_FLOW && flows(c);
         self.cells
             .iter()
@@ -242,11 +243,15 @@ impl Runner<'_> {
     }
 
     fn truth(&self) -> Option<(u16, u16)> {
-        let rpm = self.cells.iter().find_map(|c| {
-            let pump = |(n, _): &(usize, u16)| c.facts.called(*n) == Called::Pump;
-            let n = c.pumps().into_iter().find(pump)?.0;
-            c.now.outs.get(n).map(|t| t.rpm).filter(|&rpm| rpm > 0)
-        });
+        let rpm = self
+            .cells
+            .iter()
+            .filter(|c| c.watch.is_some())
+            .find_map(|c| {
+                let pump = |(n, _): &(usize, u16)| c.facts.called(*n) == Called::Pump;
+                let n = c.pumps().into_iter().find(pump)?.0;
+                c.now.outs.get(n).map(|t| t.rpm).filter(|&rpm| rpm > 0)
+            });
         let flow = self.cells[self.meter()?].now.flow?;
         Some((rpm?, flow.try_into().ok()?))
     }
@@ -775,6 +780,7 @@ pub(crate) fn run(
             steps: Vec::new(),
             seen: Vec::new(),
             ended: None,
+            restored: None,
             frozen: false,
             finished: false,
         })
@@ -801,22 +807,21 @@ pub(crate) fn run(
     runner.progress.test = RESTORING;
     runner.progress.left = 30;
     desk.show(&runner.progress);
-    let restored: Vec<_> = (0..runner.cells.len())
-        .map(|i| runner.put_back(i, keep))
-        .collect();
+    for i in 0..runner.cells.len() {
+        runner.put_back(i, keep);
+    }
     if keep.pending().is_empty() {
         login.remove();
     }
     let units = runner
         .cells
         .into_iter()
-        .zip(restored)
-        .map(|(cell, restored)| Outcome {
+        .map(|cell| Outcome {
             key: cell.unit.key,
             seen: cell.seen,
             steps: cell.steps,
             ended: cell.ended.or_else(|| refused.clone()),
-            restored,
+            restored: cell.restored.unwrap_or(Ok(())),
             facts: cell.facts,
         })
         .collect();
@@ -858,7 +863,10 @@ impl Runner<'_> {
             match self.open(i, keep, login) {
                 Ok(()) => {}
                 Err(Halt::All) => return Ok(()),
-                Err(Halt::Unit(why)) => self.cells[i].ended = Some(why),
+                Err(Halt::Unit(why)) => {
+                    self.cells[i].ended = Some(why);
+                    self.leave(i, keep);
+                }
             }
         }
         self.alarms();

@@ -116,6 +116,9 @@ pub(crate) fn left_out(f: &Facts) -> Vec<String> {
             "This device is only read. Coldplate knows no safe change for it.",
         )];
     }
+    if let Some(why) = f.unknown() {
+        return vec![why];
+    }
     let lanes = f.lanes();
     let because = |why| lanes.iter().any(|l| l.why == Some(why));
     if because(Why::Aquabus) {

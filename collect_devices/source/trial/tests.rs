@@ -19,6 +19,7 @@ use super::{
 };
 use crate::record::{Answer, Time as _, Write};
 
+mod start;
 mod words;
 
 type Files = BTreeMap<String, Vec<u8>>;

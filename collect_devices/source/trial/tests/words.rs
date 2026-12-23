@@ -66,6 +66,7 @@ fn a_person_reads_what_changes_and_what_is_left_out() {
     f.net = None;
     f.flow_alarm = true;
     put(&mut f.settings, 0x650, 1 << 2);
+    super::super::seal(OCTO, &mut f.settings);
     let left = left_out(&f);
     assert!(left[0].starts_with("Output 3 "), "{left:?}");
     assert!(left[1].starts_with("Pumps "), "{left:?}");

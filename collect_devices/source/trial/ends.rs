@@ -4,12 +4,43 @@ use coldplate_i18n::tr;
 use coldplate_proto::octo::{self, OVERRIDE_CHANNELS, Override};
 
 use super::super::LEAKSHIELD;
-use super::super::keep::{self, Baseline, How, Keep, Login};
+use super::super::keep::{self, Baseline, How, Keep, Login, serial_in, stem};
 use super::super::plan::plan;
 use super::super::safety::{RESTORING, Stop, Watch, together};
 use super::{EACH, Go, Halt, Repeat, Runner, millis};
+use crate::record::{Fault, Link};
+
+struct Released;
+
+impl Link for Released {
+    fn feature(&mut self, _: u8, _: usize) -> Result<Vec<u8>, Fault> {
+        Err(Fault::Gone)
+    }
+    fn set_feature(&mut self, _: &[u8]) -> Result<(), Fault> {
+        Err(Fault::Gone)
+    }
+    fn output(&mut self, _: &[u8]) -> Result<(), Fault> {
+        Err(Fault::Gone)
+    }
+    fn bulk(&mut self, _: &[u8]) -> Result<(), Fault> {
+        Err(Fault::Gone)
+    }
+    fn input(&mut self, _: Duration) -> Result<Option<Vec<u8>>, Fault> {
+        Ok(None)
+    }
+}
 
 impl Runner<'_> {
+    fn own_serial(&self, i: usize) -> bool {
+        let unit = &self.cells[i].unit;
+        let name = stem(unit.product, &unit.serial);
+        let same = |c: &&super::Cell| stem(c.unit.product, &c.unit.serial) == name;
+        !unit.serial.is_empty()
+            && self.cells.iter().filter(same).count() == 1
+            && serial_in(unit.product, &self.cells[i].facts.status)
+                .is_none_or(|serial| serial == unit.serial)
+    }
+
     pub(super) fn open(&mut self, i: usize, keep: &Keep, login: &Login) -> Go {
         let unit = |why: String| Halt::Unit(why);
         self.wait(Duration::ZERO)?;
@@ -26,10 +57,21 @@ impl Runner<'_> {
         cell.names.clone_from(&names);
         cell.facts.settings = settings;
         cell.facts.names = names;
-        let nothing = cell.unit.product != LEAKSHIELD && plan(&cell.facts).is_empty();
-        if !cell.unit.agreed || !cell.unit.claimed || nothing {
+        if !cell.unit.agreed || !cell.unit.claimed {
             return Ok(());
         }
+        if let Some(why) = cell.facts.unknown() {
+            return Err(unit(why));
+        }
+        if cell.unit.product != LEAKSHIELD && plan(&cell.facts).is_empty() {
+            return Ok(());
+        }
+        if !self.own_serial(i) {
+            return Err(unit(tr(
+                "This device has no serial number of its own, so its settings could not be put back after a crash. It is not tested.",
+            )));
+        }
+        let cell = &self.cells[i];
         let overrides = cell
             .facts
             .overrides
@@ -86,18 +128,22 @@ impl Runner<'_> {
         }
     }
 
-    pub(super) fn put_back(&mut self, i: usize, keep: &Keep) -> Result<(), String> {
-        let cell = &mut self.cells[i];
-        if cell.log.take().is_none() {
-            return Ok(());
+    pub(super) fn put_back(&mut self, i: usize, keep: &Keep) {
+        if self.cells[i].log.take().is_some() {
+            let restored = self.restore(i, keep);
+            self.cells[i].restored = Some(restored);
         }
+    }
+
+    fn restore(&mut self, i: usize, keep: &Keep) -> Result<(), String> {
+        let cell = &mut self.cells[i];
         let kept = keep
             .find(cell.unit.product, &cell.unit.serial)
             .ok_or_else(|| tr("The way back is missing."))?;
         let since = millis(self.time.now().saturating_sub(self.began));
         let how = How {
             held: true,
-            choice: None,
+            ..How::default()
         };
         let (_, steps) = keep::restore(&kept, cell.unit.link.as_mut(), self.time, how)?;
         cell.steps.extend(steps.into_iter().map(|mut step| {
@@ -105,6 +151,19 @@ impl Runner<'_> {
             step
         }));
         keep.settle(cell.unit.product, &cell.unit.serial)
+    }
+
+    pub(super) fn leave(&mut self, i: usize, keep: &Keep) {
+        self.put_back(i, keep);
+        let cell = &mut self.cells[i];
+        let back = !matches!(cell.restored, Some(Err(_)));
+        if cell.unit.claimed && cell.feeds() {
+            cell.repeat = None;
+            if back {
+                cell.watch = None;
+                cell.unit.link = Box::new(Released);
+            }
+        }
     }
 
     pub(super) fn rest(&mut self, i: usize) -> Go {
