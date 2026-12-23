@@ -38,7 +38,7 @@
     },
     {
       "part": "D5 NEXT profiles",
-      "result": "Tests switched a profile and checked every byte, the number, the checksum, the refusals near an alarm, the four first copies and that undo never crosses a switch. The number's place matches the same recording. The demo switched, renamed and saved profiles. No real pump tested."
+      "result": "Tests switched a profile and checked every byte, the number, the checksum, the refusals near an alarm, the four first copies and that a calibration's undo is not offered in another profile. The number's place matches the same recording. The demo switched, renamed and saved profiles. No real pump tested."
     },
     {
       "part": "D5 NEXT calibration",

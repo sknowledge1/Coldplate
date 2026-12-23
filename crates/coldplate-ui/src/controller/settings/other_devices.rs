@@ -53,7 +53,6 @@ fn missing_pages(product: u16) -> &'static [&'static str] {
             AQUABUS,
         ],
         coldplate_proto::quadro::USB_PRODUCT_ID
-        | coldplate_proto::d5next::USB_PRODUCT_ID
         | coldplate_proto::highflow::USB_PRODUCT_ID
         | coldplate_proto::farbwerk360::USB_PRODUCT_ID
         | coldplate_proto::farbwerk_usb::USB_PRODUCT_ID => &[PROFILES],

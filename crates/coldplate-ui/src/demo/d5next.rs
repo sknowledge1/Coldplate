@@ -306,6 +306,13 @@ impl Device {
                     profiles: std::mem::take(&mut self.pump.profiles),
                     ..fresh
                 };
+                if let Some(original) = demo_pump_settings().current() {
+                    self.pump.original_alarms = alarm_changes(&next, &original);
+                    self.pump.original_display = display_changes(&next, &original);
+                    self.pump.original_fan = fan_changes(&next, &original);
+                    self.pump.original_pump = pump_changes(&next, &original);
+                    self.pump.original_lighting = Lighting::recovery(&next, &original);
+                }
             }
             Edit::Pump(_) => {
                 self.pump.previous_pump = pump_changes(&next, &before);

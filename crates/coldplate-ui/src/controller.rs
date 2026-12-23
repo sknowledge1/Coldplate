@@ -879,8 +879,8 @@ impl Controller {
         connect!(c, app, on_save_d5_page, |this| this.save_d5_control(None));
         connect!(c, app, on_choose_d5_profile, |this, number| this
             .choose_d5_profile(number));
-        connect!(c, app, on_switch_d5_profile, |this, confirmed| this
-            .switch_d5_profile(confirmed));
+        connect!(c, app, on_switch_d5_profile, |this, pump, fan| this
+            .switch_d5_profile(pump, fan));
         connect!(c, app, on_rename_d5_profile, |this, number, name| this
             .keep_d5_profile(number, Some(name.into())));
         connect!(c, app, on_store_d5_profile, |this, number| this

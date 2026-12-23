@@ -4103,7 +4103,6 @@ msgid "Current settings that are not saved in a profile will be lost."
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/src/controller/d5next/profile.rs
 msgid "Curve"
 msgstr ""
 
@@ -9225,6 +9224,7 @@ msgstr ""
 msgid "One of them runs"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-profiles.slint
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "Only a fan is connected here. There is no pump or flow sensor on this output."
 msgstr ""
@@ -20124,13 +20124,6 @@ msgstr[1] ""
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "{n} value"
 msgid_plural "{n} values"
-msgstr[0] ""
-msgstr[1] ""
-
-#. how many temperatures and powers of a fan curve change
-#: crates/coldplate-ui/src/controller/d5next/profile.rs
-msgid "{n} value changes"
-msgid_plural "{n} values change"
 msgstr[0] ""
 msgstr[1] ""
 

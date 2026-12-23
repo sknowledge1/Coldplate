@@ -342,6 +342,11 @@ impl Snapshot {
             })?;
             Self::check_alarm_margin(coolant, stored.max(limit), limit)?;
         }
+        self.check_signal_alarms(before, after)
+    }
+
+    fn check_signal_alarms(&self, before: &Settings, after: &Settings) -> Result<(), String> {
+        let starts = |field| !before.alarm_on(field) && after.alarm_on(field);
         let flow_limit = after.alarm_flow_limit_decilitres();
         let raised = flow_limit > before.alarm_flow_limit_decilitres();
         if (starts(AlarmField::Flow) || (after.alarm_on(AlarmField::Flow) && raised))

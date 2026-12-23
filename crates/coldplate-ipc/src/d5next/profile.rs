@@ -1,7 +1,7 @@
-use coldplate_proto::d5next::{AlarmField, Settings};
+use coldplate_proto::d5next::{AlarmField, Channel, Settings};
 use serde::{Deserialize, Serialize};
 
-use super::Snapshot;
+use super::{ALARM_LIMIT_MARGIN, Snapshot, no_alarm_state};
 use crate::hex;
 use crate::i18n::tr;
 
@@ -22,6 +22,7 @@ pub struct ProfileEdit {
     pub read: u32,
     pub profile: u8,
     pub confirm_pump: bool,
+    pub confirm_fan: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,6 +31,11 @@ pub struct ProfileKeep {
     pub profile: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+}
+
+pub fn changes_fan(before: &Settings, after: &Settings) -> bool {
+    before.control(Channel::Fan) != after.control(Channel::Fan)
+        || before.setup(Channel::Fan) != after.setup(Channel::Fan)
 }
 
 impl Snapshot {
@@ -61,19 +67,26 @@ impl Snapshot {
         if before == after {
             return Err(tr("The D5 NEXT already uses this profile."));
         }
-        let coolant = i32::from(self.check_coolant(&before)?)
-            + i32::from(after.coolant_correction_centidegrees())
+        self.alarms.ok_or_else(no_alarm_state)?;
+        let now = i32::from(self.check_coolant(&before)?);
+        let next = now + i32::from(after.coolant_correction_centidegrees())
             - i32::from(before.coolant_correction_centidegrees());
-        if after.alarm_on(AlarmField::Coolant)
-            && coolant >= i32::from(after.alarm_coolant_limit_centidegrees())
+        let stored = before.alarm_coolant_limit_centidegrees();
+        let limit = after.alarm_coolant_limit_centidegrees();
+        let room = i32::from(limit) - next;
+        let less_room = !before.alarm_on(AlarmField::Coolant) || room < i32::from(stored) - now;
+        let new_limit_fails = limit != stored
+            && Self::check_alarm_margin(i16::try_from(next).unwrap_or(i16::MAX), stored, limit)
+                .is_err();
+        if new_limit_fails
+            || (after.alarm_on(AlarmField::Coolant)
+                && (room <= 0 || (less_room && room < i32::from(ALARM_LIMIT_MARGIN))))
         {
             return Err(tr(
                 "This profile could trigger the D5 NEXT coolant alarm. Check its coolant alarm limit and offset.",
             ));
         }
-        let mut shifted = self.clone();
-        shifted.coolant = i16::try_from(coolant).ok();
-        shifted.check_alarms(&before, &after)?;
+        self.check_signal_alarms(&before, &after)?;
         Ok(after)
     }
 }
@@ -123,20 +136,25 @@ mod tests {
             bytes[0x97..0x99].copy_from_slice(&4000_u16.to_be_bytes());
             bytes[0x200] = 7;
         });
-        let state = state(&[&report(|_| ()), &slow]);
-        let edit = |confirm_pump| {
+        let fan = report(|bytes| bytes[0x42..0x44].copy_from_slice(&3000_u16.to_be_bytes()));
+        let state = state(&[&report(|_| ()), &slow, &fan]);
+        let confirmed = |profile, confirm_pump, confirm_fan| {
             Edit::Profile(ProfileEdit {
                 read: 1,
-                profile: 2,
+                profile,
                 confirm_pump,
+                confirm_fan,
             })
+            .apply(&state)
         };
-        assert!(edit(false).apply(&state).is_err());
-        let after = edit(true).apply(&state).unwrap();
+        assert!(confirmed(2, false, true).is_err());
+        assert!(confirmed(3, true, false).is_err());
+        assert!(confirmed(3, true, true).is_ok());
+        let after = confirmed(2, true, false).unwrap();
         assert_eq!(Some(&after), slow.with_profile(2).as_ref());
         assert_eq!(after.profile(), Some(2));
         assert!(state.switched(1).is_err());
-        assert!(state.switched(3).is_err());
+        assert!(state.switched(4).is_err());
         assert!(state.switched(0).is_err());
         assert!(!state.differs_from_profile());
     }
@@ -167,6 +185,18 @@ mod tests {
             let state = state(&[&base, &set(offset, limit)]);
             assert_eq!(state.switched(2).is_ok(), allowed, "{offset} {limit}");
         }
+        let mut hot = state(&[&base, &report(|bytes| bytes[0x97] = 0x27)]);
+        hot.coolant = Some(4400);
+        assert!(hot.switched(2).is_ok());
+        let mut shifted = state(&[&set(-300, 2800), &base]);
+        shifted.settings = hex::encode(set(-300, 2800).as_report());
+        shifted.coolant = Some(2545);
+        assert!(shifted.switched(2).is_ok());
+        let quiet = report(|bytes| {
+            bytes[0x320..0x322].fill(0);
+            bytes[0x324..0x326].copy_from_slice(&2900_i16.to_be_bytes());
+        });
+        assert!(state(&[&base, &quiet]).switched(2).is_err());
         let mut alarmed = state(&[&base, &set(0, 4000)]);
         alarmed.alarms = Some(1 << 8);
         assert!(alarmed.switched(2).is_err());

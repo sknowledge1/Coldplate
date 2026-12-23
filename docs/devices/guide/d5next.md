@@ -18,8 +18,9 @@ its settings. The review lists what changes and the lowest pump output.
 A saved change also updates the active profile while the pump holds it.
 If something else changed the pump, the page says so. Choose the active
 profile to put it back, or **Save Device Settings Into This Profile** to
-keep what the pump holds. **Restore Previous** does not go back across a
-switch. Choose the earlier profile instead.
+keep what the pump holds. **Restore Previous** belongs to the profile it
+was made in and shows only while that one is active. To undo a switch,
+choose the earlier profile.
 
 To restore the alarms, open **System → Preview Backup** and choose
 **Preview Changes** on the **Alarms** row. A coolant limit from the file

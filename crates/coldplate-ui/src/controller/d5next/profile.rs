@@ -1,6 +1,6 @@
 use coldplate_ipc::Request;
-use coldplate_ipc::d5next::{Lighting, ProfileEdit, ProfileKeep, Snapshot};
-use coldplate_ipc::i18n::{tr, trf, trn};
+use coldplate_ipc::d5next::{Lighting, ProfileEdit, ProfileKeep, Snapshot, changes_fan};
+use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::d5next::{Channel, FanField, Mode, Settings};
 use coldplate_proto::octo::Hsv;
 use slint::ComponentHandle;
@@ -43,19 +43,11 @@ fn mode_name(raw: i32) -> String {
 
 fn control_rows(channel: Channel, before: &Settings, after: &Settings) -> Vec<D5PageChange> {
     let mut rows = Vec::new();
-    let mut points = 0;
     for field in FanField::all(channel) {
         let (from, to) = (field.get_on(channel, before), field.get_on(channel, after));
         if from == to {
             continue;
         }
-        let label = match field {
-            FanField::Temperature(_) | FanField::Output(_) => {
-                points += 1;
-                continue;
-            }
-            _ => control::label(field),
-        };
         let shown = |raw| match field {
             FanField::Mode => mode_name(raw),
             _ => percent(raw),
@@ -65,16 +57,8 @@ fn control_rows(channel: Channel, before: &Settings, after: &Settings) -> Vec<D5
             to,
             temperature: field.temperature(),
             flow: field == FanField::Flow,
-            ..text(label, shown(from), shown(to))
+            ..text(control::label(field), shown(from), shown(to))
         });
-    }
-    if points > 0 {
-        rows.push(text(
-            tr("Curve"),
-            tr("Saved"),
-            // i18n: how many temperatures and powers of a fan curve change
-            trn("{n} value changes", "{n} values change", points, &[]),
-        ));
     }
     let (was, is) = (output(before, channel).fan, output(after, channel).fan);
     if was.source != is.source {
@@ -249,6 +233,7 @@ impl Controller {
             .into();
         setup.pump = output(&after, Channel::Pump);
         setup.fan = output(&after, Channel::Fan);
+        setup.fan_changed = changes_fan(&before, &after);
         setup.fan_unsure = after.control(Channel::Fan).mode != Mode::PowerPreset;
         control::show_lowest(&mut setup, &before, &after);
         self.d5.draft = Some(after);
@@ -256,7 +241,11 @@ impl Controller {
         self.refresh_other_readings();
     }
 
-    pub(in crate::controller) fn switch_d5_profile(&mut self, confirm_pump: bool) {
+    pub(in crate::controller) fn switch_d5_profile(
+        &mut self,
+        confirm_pump: bool,
+        confirm_fan: bool,
+    ) {
         let (Some((window, setup)), Some(serial)) = (self.d5_profiles(), self.d5.serial.clone())
         else {
             return;
@@ -271,6 +260,7 @@ impl Controller {
             read: self.d5.query,
             profile,
             confirm_pump,
+            confirm_fan,
         };
         let query = self.d5.query.wrapping_add(1);
         self.d5.query = query;

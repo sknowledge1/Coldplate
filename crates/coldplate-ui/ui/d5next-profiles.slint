@@ -27,6 +27,7 @@ component ProfileReview inherits Panel {
     in property <string> serial;
     property <D5Setup> setup: App.d5-setup;
     property <bool> confirmed;
+    property <bool> fan-confirmed;
 
     // i18n: {} is the name of a profile
     title: @tr("Switch to {}", root.setup.profile-name);
@@ -53,11 +54,17 @@ component ProfileReview inherits Panel {
         on: root.confirmed;
         toggled(on) => { root.confirmed = on; }
     }
+    if root.setup.fan-changed: Toggle {
+        text: @tr("Only a fan is connected here. There is no pump or flow sensor on this output.");
+        enabled: !root.setup.saving;
+        on: root.fan-confirmed;
+        toggled(on) => { root.fan-confirmed = on; }
+    }
     if !root.setup.saving: ConfirmationActions {
         action-key: "\{root.setup.session}";
-        allowed: root.confirmed;
+        allowed: root.confirmed && (root.fan-confirmed || !root.setup.fan-changed);
         back => { App.choose-d5-profile(0); }
-        confirm => { App.switch-d5-profile(root.confirmed); }
+        confirm => { App.switch-d5-profile(root.confirmed, root.fan-confirmed); }
     }
 }
 
