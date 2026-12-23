@@ -8,6 +8,8 @@ use crate::record::Kind;
 
 pub(crate) mod exec;
 pub(crate) mod facts;
+#[cfg(test)]
+mod guest;
 pub(crate) mod keep;
 pub(crate) mod plan;
 pub(crate) mod readings;

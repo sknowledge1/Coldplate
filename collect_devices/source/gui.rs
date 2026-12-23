@@ -527,6 +527,7 @@ pub fn window(
     page: Option<String>,
     design: Option<String>,
 ) -> Result<(), slint::PlatformError> {
+    crate::restore_instead();
     let ui = Collector::new()?;
     slint::set_xdg_app_id("io.github.sknowledge1.Coldplate")?;
     let _ = slint::select_bundled_translation(coldplate_i18n::language());
