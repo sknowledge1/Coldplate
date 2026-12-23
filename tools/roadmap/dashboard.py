@@ -6,6 +6,7 @@ from datetime import datetime
 from html import escape
 from pathlib import Path
 
+import storage
 from allocation import FINISHED, bundles, ranked
 from outcomes import describe
 
@@ -111,20 +112,21 @@ def panel(headline, message, detail="", members=""):
 
 def current(state, tasks, now, overnight):
     lease = state.get("lease") or {}
+    workers = storage.live(state, now.timestamp())
     status = state["status"]
     if status != "running":
         return panel(f"Campaign {status}", "No new work can start. Unfinished work is saved.")
     if (overnight.get("status") == "running" and overnight.get("epoch") == state.get("epoch")
-            and lease.get("until", 0) <= now.timestamp()):
+            and lease.get("until", 0) <= now.timestamp() and not workers):
         steps = overnight.get("steps", {})
         active = next((NIGHT.get(k, k) for k, v in steps.items() if v["status"] == "running"), "Preparing tests")
         return panel("Overnight verification", "Catch regressions before they reach your cooling system.", active)
     active = [(key, job) for key, job in state["jobs"].items() if job["phase"] not in FINISHED]
-    live = lease.get("until", 0) > now.timestamp()
-    if not live and lease:
+    cycle = lease.get("until", 0) > now.timestamp()
+    if not cycle and lease and not workers:
         return panel("Waiting for recovery", "The last activity check expired. Saved work will be checked before it resumes.")
     if not active:
-        if live:
+        if cycle:
             return panel("Choosing the next task", "Checking priorities, available resources and dependencies.")
         return panel("Between tasks", "No task is in progress. Check scheduled runs separately in T3.")
     result = []
@@ -135,6 +137,7 @@ def current(state, tasks, now, overnight):
         seen.update(job.get("bundle", [key]))
         task = tasks.get(key, {"title": key})
         title, benefit = label(job, task)
+        live = cycle or job.get("owner") in workers
         badge = stage(job) if live else "Saved for later"
         if live and job.get("activity") and job["phase"] == "assigned":
             badge = "Research" if job.get("resource") == "desk" else "In progress"
@@ -191,9 +194,9 @@ def overview(folder, tasks, plan, scope, state, now, mode):
     request = data("nightly/request.json")
     waiting = (not overnight and request.get("day") == day and request.get("epoch") == state.get("epoch")
                and state["status"] == "running" and request.get("status") == "queued")
-    lease = state.get("lease") or {}
-    until = lease.get("until")
-    live = f' data-until="{int(until)}"' if until and until > now.timestamp() else ""
+    leases = [state.get("lease") or {}, *storage.live(state, now.timestamp()).values()]
+    until = max(lease.get("until", 0) for lease in leases)
+    live = f' data-until="{int(until)}"' if until > now.timestamp() else ""
     stamp = now.strftime("%d %b %Y · %H:%M:%S %Z")
     total = len({tuple(job.get("bundle", [key])) for key, job in state["jobs"].items() if job["phase"] not in FINISHED})
     layout = "layout" if total > 1 and live and state["status"] == "running" else "layout compact"
