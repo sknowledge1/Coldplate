@@ -361,6 +361,15 @@ export component ColourEditor inherits Rectangle {
         // i18n: a screen reader's name for the ready-made colours to choose from
         accessible-label: @tr("Colours");
         accessible-delegate-focus: Math.max(0, root.cursor);
+
+        function fit-cursor() {
+            if palette.count > 0 {
+                root.cursor = Math.clamp(root.cursor, 0, palette.count - 1);
+            }
+        }
+        init => { palette.fit-cursor(); }
+        changed count => { palette.fit-cursor(); }
+
         for index in palette.count: Rectangle {
             x: Math.mod(index, palette.columns) * palette.pitch;
             y: Math.floor(index / palette.columns) * palette.pitch;
