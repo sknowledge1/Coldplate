@@ -10,7 +10,7 @@ use super::super::safety::{RESTORING, Stop, Watch, together};
 use super::{EACH, Go, Halt, Repeat, Runner, millis};
 
 impl Runner<'_> {
-    pub(super) fn open(&mut self, i: usize, keep: &Keep, login: Option<&Login>) -> Go {
+    pub(super) fn open(&mut self, i: usize, keep: &Keep, login: &Login) -> Go {
         let unit = |why: String| Halt::Unit(why);
         self.wait(Duration::ZERO)?;
         let settings = self.read(i, false)?;
@@ -46,9 +46,7 @@ impl Runner<'_> {
             safe: cell.facts.safe(),
             save_by_feature: cell.unit.save_by_feature,
         };
-        if let Some(login) = login {
-            login.add().map_err(unit)?;
-        }
+        login.add(keep).map_err(unit)?;
         let log = keep.begin(&baseline).map_err(unit)?;
         self.cells[i].log = Some(log);
         self.freeze(i)

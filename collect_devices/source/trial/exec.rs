@@ -752,7 +752,7 @@ pub(crate) fn run(
     units: Vec<Unit>,
     task: &Task,
     keep: &Keep,
-    login: Option<&Login>,
+    login: &Login,
     desk: &dyn Desk,
     time: &dyn Time,
 ) -> Report {
@@ -804,7 +804,7 @@ pub(crate) fn run(
     let restored: Vec<_> = (0..runner.cells.len())
         .map(|i| runner.put_back(i, keep))
         .collect();
-    if let Some(login) = login.filter(|_| keep.pending().is_empty()) {
+    if keep.pending().is_empty() {
         login.remove();
     }
     let units = runner
@@ -828,7 +828,7 @@ pub(crate) fn run(
 }
 
 impl Runner<'_> {
-    fn all(&mut self, task: &Task, keep: &Keep, login: Option<&Login>) -> Result<(), String> {
+    fn all(&mut self, task: &Task, keep: &Keep, login: &Login) -> Result<(), String> {
         let end = self.time.now() + FIRST;
         while self.time.now() < end {
             if self.wait(SLICE).is_err() {

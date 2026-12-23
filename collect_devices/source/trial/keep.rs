@@ -254,15 +254,16 @@ impl Login {
             .collect()
     }
 
-    pub fn add(&self) -> Result<(), String> {
-        self.write().map_err(|e| cannot_keep(&e))
+    pub fn add(&self, keep: &Keep) -> Result<(), String> {
+        let state = keep.folder().parent().unwrap_or(keep.folder());
+        self.write(&format!("XDG_STATE_HOME={}", state.display()))
+            .map_err(|e| cannot_keep(&e))
     }
 
-    fn write(&self) -> std::io::Result<()> {
+    fn write(&self, state: &str) -> std::io::Result<()> {
         if !self.systemd {
-            let words: Vec<_> = self
-                .command()
-                .iter()
+            let words: Vec<_> = std::iter::once(state.to_owned())
+                .chain(self.command())
                 .map(|w| {
                     let mut quoted = String::new();
                     for c in w.chars() {
@@ -289,20 +290,18 @@ impl Login {
             durable(&path, text.as_bytes())?;
             return sync(folder);
         }
+        let quoted = |word: &str| {
+            let word = word.replace('\\', "\\\\").replace('"', "\\\"");
+            format!("\"{}\"", word.replace('%', "%%"))
+        };
         let words: Vec<_> = self
             .command()
             .iter()
-            .map(|w| {
-                let quoted = w
-                    .replace('\\', "\\\\")
-                    .replace('"', "\\\"")
-                    .replace('%', "%%")
-                    .replace('$', "$$");
-                format!("\"{quoted}\"")
-            })
+            .map(|w| quoted(w).replace('$', "$$"))
             .collect();
         let text = format!(
-            "[Unit]\nDescription=Coldplate Device Collector puts your settings back\n\n[Service]\nType=oneshot\nEnvironment={RESTORE}=1\nExecStart={}\nTimeoutStartSec=10min\n\n[Install]\nWantedBy=default.target\n",
+            "[Unit]\nDescription=Coldplate Device Collector puts your settings back\n\n[Service]\nType=oneshot\nEnvironment={RESTORE}=1 {}\nExecStart={}\nTimeoutStartSec=10min\n\n[Install]\nWantedBy=default.target\n",
+            quoted(state),
             words.join(" ")
         );
         let (unit, wanted) = (self.unit(), self.wanted());

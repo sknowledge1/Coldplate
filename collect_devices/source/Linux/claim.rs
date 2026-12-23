@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write as _};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -801,8 +802,19 @@ fn recover(keep: &Keep, login: &Login, wait: Duration, guarded: bool) -> Result<
 }
 
 fn config() -> PathBuf {
-    std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
+    let manager = Command::new("systemctl")
+        .args(["--user", "show-environment"])
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .filter(|shown| shown.status.success());
+    let folder = match manager {
+        Some(shown) => String::from_utf8_lossy(&shown.stdout)
+            .lines()
+            .find_map(|line| line.strip_prefix("XDG_CONFIG_HOME=").map(PathBuf::from)),
+        None => std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from),
+    };
+    folder
         .filter(|p| p.is_absolute())
         .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")))
         .unwrap_or_default()
@@ -828,7 +840,14 @@ pub(crate) fn login_start(arguments: &[&str]) -> Result<Login, String> {
         .or_else(|| std::env::current_exe().ok())
         .ok_or_else(|| tr("The collector does not find its own file."))?;
     let arguments = arguments.iter().map(ToString::to_string).collect();
-    Ok(login(&config(), Some(Program { path, arguments })))
+    let login = login(&config(), Some(Program { path, arguments }));
+    let root = fs::metadata("/proc/self").map_or(true, |me| me.uid() == 0);
+    if root || !login.systemd && std::env::var_os("XDG_CURRENT_DESKTOP").is_none() {
+        return Err(tr(
+            "Tests need your own login, which puts your settings back after a crash. Start the collector as a normal user, without sudo.",
+        ));
+    }
+    Ok(login)
 }
 
 pub(crate) fn started_for_restore() -> Option<bool> {

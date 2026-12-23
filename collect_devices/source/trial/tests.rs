@@ -37,6 +37,17 @@ impl Folder {
     fn keep(&self) -> Keep {
         Keep::at(self.0.join("state")).unwrap()
     }
+
+    fn login(&self) -> Login {
+        Login {
+            config: self.0.join("config"),
+            systemd: true,
+            program: Program {
+                path: "/home/a b/100%/Coldplate-Collect.AppImage".into(),
+                arguments: vec!["--cli".into()],
+            },
+        }
+    }
 }
 
 impl Drop for Folder {
@@ -121,7 +132,7 @@ fn go(world: &World, folder: &Folder, desk: &Table) -> Report {
         units(world),
         &Task::default(),
         &folder.keep(),
-        None,
+        &folder.login(),
         desk,
         world,
     )
@@ -470,7 +481,7 @@ fn an_output_that_turns_out_to_be_a_pump_is_treated_as_one() {
         vec![one],
         &Task::default(),
         &folder.keep(),
-        None,
+        &folder.login(),
         &Table::default(),
         &world,
     );
@@ -590,7 +601,7 @@ fn stopped(
         units(&world),
         &Task::default(),
         &folder.keep(),
-        None,
+        &folder.login(),
         &late,
         &world,
     );
@@ -707,7 +718,7 @@ fn a_device_that_vanishes_keeps_its_baseline_until_it_is_back() {
                 units(&world),
                 &Task::default(),
                 &keep,
-                None,
+                &folder.login(),
                 &Table::default(),
                 &world,
             );
@@ -795,7 +806,7 @@ fn nothing_is_written_without_a_claim_or_a_yes() {
             vec![one],
             &task,
             &folder.keep(),
-            None,
+            &folder.login(),
             &Table::default(),
             &world,
         );
@@ -880,7 +891,14 @@ fn the_pump_test_needs_its_own_yes_and_warns_if_the_pump_stays_off() {
                 quick: None,
             };
             let desk = Table::default();
-            let report = run(units(&world), &task, &folder.keep(), None, &desk, &world);
+            let report = run(
+                units(&world),
+                &task,
+                &folder.keep(),
+                &folder.login(),
+                &desk,
+                &world,
+            );
             let after = world.device(0);
             assert_eq!(after.least[n], 0, "{product:04x}");
             assert_eq!(
@@ -926,15 +944,11 @@ fn the_login_start_runs_the_same_program_and_removes_itself() {
     let folder = Folder::new();
     for systemd in [true, false] {
         let login = Login {
-            config: folder.0.join("config"),
             systemd,
-            program: Program {
-                path: "/home/a b/100%/Coldplate-Collect.AppImage".into(),
-                arguments: vec!["--cli".into()],
-            },
+            ..folder.login()
         };
-        login.add().unwrap();
-        login.add().unwrap();
+        login.add(&folder.keep()).unwrap();
+        login.add(&folder.keep()).unwrap();
         assert!(login.present());
         let file = if systemd {
             "config/systemd/user/coldplate-collect-restore.service"
@@ -942,6 +956,7 @@ fn the_login_start_runs_the_same_program_and_removes_itself() {
             "config/autostart/coldplate-collect-restore.desktop"
         };
         let text = fs::read_to_string(folder.0.join(file)).unwrap();
+        assert!(text.contains(&format!("\"XDG_STATE_HOME={}\"", folder.0.display())));
         assert!(text.contains("COLDPLATE_COLLECT_RESTORE=1"));
         assert!(text.contains("\"/home/a b/100%%/Coldplate-Collect.AppImage\" \"--cli\""));
         login.remove();

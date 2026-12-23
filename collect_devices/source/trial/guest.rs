@@ -117,14 +117,7 @@ fn program() {
     let first = units(&products, &keep);
     assert!(!first.is_empty(), "no device");
     println!("start");
-    let report = run(
-        first,
-        &task,
-        &keep,
-        Some(&login),
-        &screen,
-        &Clock::default(),
-    );
+    let report = run(first, &task, &keep, &login, &screen, &Clock::default());
     tell(&report);
     println!("pending {} login {}", keep.pending().len(), login.present());
     if let Ok(n) = env::var("COLDPLATE_GUEST_ZERO") {
@@ -136,14 +129,7 @@ fn program() {
             found,
         }];
         let again = units(&products, &keep);
-        let report = run(
-            again,
-            &task,
-            &keep,
-            Some(&login),
-            &screen,
-            &Clock::default(),
-        );
+        let report = run(again, &task, &keep, &login, &screen, &Clock::default());
         tell(&report);
         println!("pending {} login {}", keep.pending().len(), login.present());
     }
