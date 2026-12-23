@@ -5732,6 +5732,11 @@ msgstr ""
 msgid "Flow after corrections: {0}"
 msgstr ""
 
+#. a switch beside the flow reading on the alarm page. {} is its number, because its exact meaning is unknown
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Flow alarm switch {}"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 msgid "Flow and coolant temperature"
 msgstr ""
