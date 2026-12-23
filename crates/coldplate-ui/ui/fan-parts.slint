@@ -1,0 +1,105 @@
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { FollowChoice, PumpChannel } from "state.slint";
+import { ModeTile, SelectableText, ValueBar } from "widgets.slint";
+
+export component ModeTiles inherits HorizontalLayout {
+    in property <int> mode;
+    in property <[FollowChoice]> follow;
+    callback chosen(mode: int);
+    property <int> cursor: -1;
+    property <[string]> names: [@tr("Power preset"), @tr("Target temperature"), @tr("Curve controller")];
+    property <[string]> icons: [Icons.mode-preset, Icons.mode-target, Icons.mode-curve];
+
+    function step(from: int, by: int) {
+        root.cursor = Math.clamp(from + by, 0, 2 + root.follow.length);
+    }
+
+    alignment: start;
+    spacing: 10px;
+    padding-left: 5px;
+    for name[place] in root.names: ModeTile {
+        text: name;
+        icon: root.icons[place];
+        selected: root.mode == place;
+        cursor: root.cursor == place;
+        step(by) => { root.step(place, by); }
+        focused => { root.cursor = place; }
+        clicked => { root.chosen(place); }
+    }
+
+    if root.follow.length > 0: VerticalLayout {
+        alignment: start;
+        spacing: 2px;
+        SelectableText {
+            // i18n: stands above the fans whose controller this output can follow
+            text: @tr("Follow");
+            font-size: 12px;
+        }
+
+        tiles := Rectangle {
+            property <int> per-row: Math.max(1, Math.floor((self.width + 10px) / 110px));
+            min-width: 100px;
+            preferred-width: root.follow.length * 110px - 10px;
+            height: Math.ceil(root.follow.length / self.per-row) * 80px - 10px;
+            for choice[place] in root.follow: ModeTile {
+                x: Math.mod(place, tiles.per-row) * 110px;
+                y: Math.floor(place / tiles.per-row) * 80px;
+                small: true;
+                text: choice.name;
+                icon: Icons.fan;
+                selected: root.mode == choice.mode;
+                cursor: root.cursor == 3 + place;
+                step(by) => { root.step(3 + place, by); }
+                focused => { root.cursor = 3 + place; }
+                clicked => { root.chosen(choice.mode); }
+            }
+        }
+    }
+}
+
+export component ChannelStatus inherits VerticalLayout {
+    in property <PumpChannel> channel;
+    in property <float> speed-fraction;
+    in property <string> speed-top;
+    in property <bool> estimated-current;
+    property <length> label-width: Math.max(130px, output.label-needs, speed.label-needs, power.label-needs, voltage.label-needs, current.label-needs) + 8px;
+    alignment: start;
+    output := ValueBar {
+        visible: root.channel.output != "";
+        height: self.visible ? 26px : 0px;
+        label-width: root.label-width;
+        label: @tr("Output");
+        value: root.channel.output;
+        fraction: root.channel.fraction;
+        maximum: root.channel.fraction >= 0 ? "100" : "";
+    }
+    speed := ValueBar {
+        label-width: root.label-width;
+        label: @tr("Rotation speed");
+        value: root.channel.speed;
+        fraction: root.speed-fraction;
+        maximum: root.speed-top;
+    }
+    power := ValueBar {
+        visible: root.channel.power != "";
+        height: self.visible ? 26px : 0px;
+        label-width: root.label-width;
+        label: @tr("Power consumption");
+        value: root.channel.power;
+    }
+    voltage := ValueBar {
+        visible: root.channel.voltage != "";
+        height: self.visible ? 26px : 0px;
+        label-width: root.label-width;
+        label: @tr("Voltage");
+        value: root.channel.voltage;
+    }
+    current := ValueBar {
+        visible: root.channel.current != "";
+        height: self.visible ? 26px : 0px;
+        label-width: root.label-width;
+        label: root.estimated-current ? @tr("Estimated current") : @tr("Current");
+        value: root.channel.current;
+    }
+}

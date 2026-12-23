@@ -468,6 +468,7 @@ export component QuadroSetup inherits ReviewWorkflow {
     property <FanConfig> fan: root.setup.fan;
     changes: App.setup-review;
     review-session: App.setup-session;
+    discard => { App.restore-setup(false); }
     property <bool> editing: App.can-edit-setup && !root.reviewing && !App.saving-setup;
     property <bool> waiting: (root.names ? App.channel-names.length == 0 : App.fan-setups.length == 0) && App.setup-problem == "";
     spacing: Theme.panel-gap;

@@ -269,6 +269,7 @@ export component HighFlowSetup inherits ReviewWorkflow {
     property <FlowSetup> setup: App.flow-setup;
     changes: root.setup.changes;
     review-session: root.setup.session;
+    discard => { App.restore-flow(false); }
     property <DeviceView> view: App.other-view;
     property <bool> lighting: root.view == DeviceView.rgbpx;
     property <bool> display: root.view == DeviceView.display;

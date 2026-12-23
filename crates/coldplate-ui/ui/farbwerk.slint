@@ -273,6 +273,7 @@ export component FarbwerkSettings inherits ReviewWorkflow {
     property <FarbwerkSetup> setup: App.farbwerk;
     changes: root.setup.changes;
     review-session: root.setup.session;
+    discard => { App.restore-farbwerk(false); }
     property <bool> editing: !root.sensors && root.setup.strips.length > 0 && !root.reviewing;
     in property <bool> narrow;
     spacing: Theme.panel-gap;

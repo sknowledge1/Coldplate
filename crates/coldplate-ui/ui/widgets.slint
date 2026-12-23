@@ -893,7 +893,7 @@ export component ValueBar inherits Rectangle {
 
     SelectableText {
         x: root.label-width + 6px;
-        width: 70px;
+        width: root.maximum != "" ? 70px : self.preferred-width;
         height: parent.height;
         text: root.value;
         font-size: 14px;
@@ -902,7 +902,7 @@ export component ValueBar inherits Rectangle {
         accessible-role: none;
     }
 
-    SelectableText {
+    if root.maximum != "": SelectableText {
         x: root.label-width + 76px;
         width: 16px;
         height: parent.height;
@@ -914,7 +914,7 @@ export component ValueBar inherits Rectangle {
         accessible-role: none;
     }
 
-    Rectangle {
+    if root.maximum != "": Rectangle {
         x: root.label-width + 96px;
         y: 6px;
         width: root.bar-width;
