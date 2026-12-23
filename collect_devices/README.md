@@ -19,8 +19,7 @@ running software alone. Never trigger an alarm for a report.
 
 ## If a device is missing
 
-A partial report helps too. If Flatpak hides a device, run the standalone
-collector outside Flatpak. Otherwise try **Retry** or check
+A partial report helps too. Try **Retry** or check
 [Linux USB access](../README.md#install). You can also
 [describe your device on #68](https://github.com/sknowledge1/Coldplate/issues/68).
 Name the model, what it connects to and what you want to do.
