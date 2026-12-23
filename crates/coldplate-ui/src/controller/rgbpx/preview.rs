@@ -48,6 +48,13 @@ pub(in crate::controller) fn colours(effect: Effect, record: &LedRecord) -> Vec<
         .collect()
 }
 
+pub(in crate::controller) fn ringed(effect: Effect) -> i32 {
+    i32::from(matches!(
+        effect,
+        Effect::RotatingRainbow | Effect::ColourShift
+    ))
+}
+
 fn rainbow_hue(record: &LedRecord, led: usize) -> u16 {
     let range = i32::from(record.parameters[1]).clamp(0, 100);
     let along = led as i32 * range * HUE_STEPS / (100 * LEDS as i32);

@@ -14,7 +14,8 @@ use super::super::props::{
     colour_row, note_row, number_row, picker_row, refusing, slider_row, switch_row, sync_props,
 };
 use super::super::rgbpx::{
-    code_name, effect_changes, effect_description, effect_name, foreign_note, label, ringed,
+    code_name, effect_changes, effect_description, effect_name, foreign_note, label,
+    preview::ringed,
 };
 use crate::pages::palette::Colour;
 use crate::{FarbwerkPosition, FarbwerkSetup, FarbwerkStrip, PropRow, QuadroLight};

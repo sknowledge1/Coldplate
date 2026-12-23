@@ -40,7 +40,7 @@ fn lights(settings: &Settings) -> D5Lighting {
             |i| choices[i].clone(),
         ),
         colour: crate::PropRow {
-            number: selected.map_or(0, |i| rgbpx::ringed(LIGHT_EFFECTS[i])),
+            number: selected.map_or(0, |i| rgbpx::preview::ringed(LIGHT_EFFECTS[i])),
             ..props::colour_row(
                 "colour",
                 &tr("Base colour"),
