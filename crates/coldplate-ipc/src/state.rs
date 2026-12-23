@@ -45,6 +45,22 @@ pub struct Carried {
     pub boot: String,
     pub profile: Option<u8>,
     pub inputs: BTreeMap<String, f64>,
+    pub rules: RuleTimers,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RuleTimers {
+    pub holds: Vec<Vec<RuleHold>>,
+    pub rounds_from: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RuleHold {
+    pub since: Option<u64>,
+    pub counting: bool,
+    pub lost_at: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

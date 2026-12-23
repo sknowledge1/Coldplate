@@ -550,7 +550,7 @@ waits for its OCTO holds it back too. Restarting the computer uses the new versi
 |---|---|
 | Fans and pumps | Device curves continue. Sensor values from the computer pause for about a second. Linked overrides go back to neutral as at any [normal stop](#the-service). |
 | Logs and automation | They miss that moment. Alerts wait as after any start. Output actions whose condition is still met run again. |
-| Global profile and input values | They stay. The profile's actions do not run again. |
+| Global profile and input values | They stay, also when rules chose the profile. Its actions do not run again. |
 | Web page | It forgets its **Undo** steps and which curve a fan set by hand had before. |
 | A Flatpak service that does not start | The old one returns after up to 15 seconds and keeps running until the computer restarts. |
 | An AppImage service that does not start | The old file is gone. systemd tries the new one again. Without systemd, open Coldplate. |
@@ -560,7 +560,8 @@ The event log names each installed version and each restart.
 
 Turn off **Download and install updates automatically** under
 **Settings → Updates** to check and install by hand.
-`COLDPLATE_DISABLE_AUTO_UPDATE=1` disables all built-in checks.
+`COLDPLATE_DISABLE_AUTO_UPDATE=1` disables all built-in checks. For the
+Flatpak, set it with `flatpak override --env`.
 If the Flatpak cannot update itself, install the bundle from the release
 page. Repository Flatpaks update through the software centre.
 AppImageUpdate skips Coldplate’s signature check and writes a new file.

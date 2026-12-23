@@ -502,6 +502,10 @@ impl Session {
                 start_profile = None;
             }
         }
+        let mut runtime = Runtime::new(&config.play);
+        if let Some(carried) = carried {
+            runtime.resume_rules(&carried.rules);
+        }
         let resumed = carried.is_some();
         let log_dir = folders.logs.clone();
         if let Ok(entries) = fs::read_dir(&log_dir) {
@@ -521,7 +525,7 @@ impl Session {
         let mut session = Self {
             host_sensors: Self::all_sensors(&hardware, &config),
             quadro_packets: Vec::new(),
-            runtime: Runtime::new(&config.play),
+            runtime,
             virtual_last: Self::starting_sensors(
                 &config.play.sensors,
                 &state,

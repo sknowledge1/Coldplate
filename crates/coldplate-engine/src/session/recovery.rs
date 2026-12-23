@@ -77,6 +77,7 @@ impl Session {
                 .map(|input| input.id.clone())
                 .zip(self.input_values.iter().copied())
                 .collect(),
+            rules: self.runtime.rule_timers(),
         });
     }
 

@@ -576,7 +576,7 @@ The AppImage runs the new file in the same process, so systemd sees no stop.
 The Flatpak starts the new version and waits up to 8 s for its first answer.
 Without an answer it notes the version in `update-refused` beside the socket
 and lets its supervisor start the old service again. The old service leaves
-the global profile and input values in `state.json`. The next start in the
+the global profile, rule timers and input values in `state.json`. The next start in the
 same boot takes them over without running the profile's actions. It skips the
 start delay, because sensor feeds expire after 15 s.
 
