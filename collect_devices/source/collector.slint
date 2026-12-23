@@ -29,6 +29,14 @@ component Label inherits Text {
     vertical-stretch: 0;
 }
 
+component Copyable inherits TextInput {
+    read-only: true;
+    single-line: false;
+    wrap: word-wrap;
+    color: Theme.text;
+    vertical-stretch: 0;
+}
+
 component Card inherits Rectangle {
     border-color: Theme.frame;
     background: Theme.panel;
@@ -231,13 +239,7 @@ export component Collector inherits Window {
                 }
                 if root.access-help != "": Card {
                     Label { text: @tr("Linux does not let this program read your devices yet."); strong: true; }
-                    TextInput {
-                        text: root.access-help;
-                        read-only: true;
-                        single-line: false;
-                        wrap: word-wrap;
-                        color: Theme.text;
-                    }
+                    Copyable { text: root.access-help; }
                 }
                 HorizontalLayout {
                     alignment: start;
@@ -358,7 +360,7 @@ export component Collector inherits Window {
             if root.expanded: TextEdit { text: root.report; read-only: true; wrap: word-wrap; }
             if !root.demo: LineEdit { text: root.link; read-only: true; }
         }
-        if root.message != "": Label { text: root.message; strong: true; }
+        if root.message != "": Copyable { text: root.message; font-weight: 600; }
         HorizontalLayout {
             spacing: 8px;
             Button {

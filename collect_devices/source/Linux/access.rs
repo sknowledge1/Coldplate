@@ -82,12 +82,16 @@ pub(crate) fn install(in_terminal: bool) -> Result<(), String> {
             return Err(format!(
                 "{}\n{}",
                 tr("This system cannot ask for the password in a window."),
-                udev::how_to_install()
+                udev::how_to_install_by_hand()
             ));
         }
         Err(Refused::Failed(said)) => {
-            // i18n: {0} is what the system said went wrong
-            return Err(trf("Access could not be allowed: {0}", &[&said]));
+            return Err(format!(
+                "{}\n{}",
+                // i18n: {0} is what the system said went wrong
+                trf("Access could not be allowed: {0}", &[&said]),
+                udev::how_to_install_by_hand()
+            ));
         }
     }
     let start = Instant::now();
