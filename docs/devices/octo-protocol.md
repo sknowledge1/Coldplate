@@ -79,7 +79,7 @@ Three consecutive failures release the device.
 | `0x65 + n` | 1 | Software unit. Sensor 16 at `0x74` echoed 3, 5 and 8, cleared on expiry. Others **assumed** by stride |
 | `0x75` | 2 | Supply, 0.01 V. Matched fans at 12.17 V |
 | `0x77`, `0x79` | 2 each | Total fan current (mA) and power (0.01 W). Matched sums in 87% and 86% of reports respectively, otherwise off by 1..4 counts |
-| `0x7B` | 2 | Flow, the only remaining word before the fans. Always zero with no meter. On 1020 in 0.01 l/h: [aqdctl's recordings](https://github.com/detrophy/aqdctl/commit/d94cba2c998696ce7662ca813efaf10358689a32) read 19117–19119 for 191 l/h. Other firmware **assumed** 0.1 l/h, as open-aqua and Linux read it. PR 95 gives no numbers. Not measured on 1021. Linux (`fan9_input`) shows ten times too much on 1020. Whether the flow alarm limit changed scale too is **open** |
+| `0x7B` | 2 | Flow, the only remaining word before the fans. Always zero with no meter. On 1020 in 0.01 l/h: [aqdctl's recordings](https://github.com/detrophy/aqdctl/commit/d94cba2c998696ce7662ca813efaf10358689a32) read 19117–19119 for 191 l/h. Other firmware 0.1 l/h, as open-aqua and Linux read it. PR 95 gives no numbers. [What the Windows software shows](#flow-scale) agrees on 1019 and 1021 and disagrees on 1020. No scale was measured with a meter. By aqdctl's reading, Linux (`fan9_input`) shows ten times too much on 1020. Whether the flow alarm limit changed scale too is **open** |
 | `0x7D + 13n` | 13 | Eight fans. Words at +0/2/4/6/8/10 give output (0.01%), voltage (0.01 V), current (mA), power (0.01 W), speed (rpm), torque (0.01 N·cm) |
 | Fan +12 | 1 | `0x04` boosting, `0x08` powered without speed. Both seen together as `0x0C` |
 | `0xE5 + 8n` | 8 | Eight fan controllers. First three words echo [overrides](#overrides-selector-0x0c). Last is controller demand including override, before power limits, 0.01% |
@@ -608,6 +608,19 @@ Device description, profile names and storing profiles caused no USB
 traffic. Sensor assignments, scale and offset stay on the host.
 The Windows software also writes the sensor name. Sound inputs and
 screen areas stay local.
+
+### Flow scale
+
+Version X.96 of the Windows software read a simulated OCTO on 23 December 2026.
+It decoded all three versions alike.
+
+| Firmware | Raw 1200 | Raw 2400 | Alarm limit word 350 |
+|---|---|---|---|
+| 1021 | 120.0 l/h | 240 l/h | 35.0 l/h |
+| 1020, 1019 | 120.0 l/h | 240 l/h | Not shown. Asked for a firmware update first |
+
+This shows how the software reads the word, not what an OCTO sends.
+On 1020 it contradicts aqdctl's recordings, so that scale stays **open**.
 
 ### Flow calibration
 

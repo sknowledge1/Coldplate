@@ -12,7 +12,7 @@
     },
     {
       "part": "OCTO flow",
-      "result": "On firmware 1020 a recorded reading becomes 191.2 l/h, and a stand-in checked the notice after an update. No flow meter was connected to a real OCTO, so the scale on 1021 and the unit of the flow alarm limit on 1020 still need a hardware check."
+      "result": "On firmware 1020 a recorded reading becomes 191.2 l/h, and a stand-in checked the notice after an update. The Windows software showed raw 1200 from a simulated OCTO as 120.0 l/h on 1019, 1020 and 1021. That agrees with Coldplate on 1019 and 1021, but not on 1020. No flow meter was connected to a real OCTO, so the scales and the unit of the flow alarm limit on 1020 still need a hardware check."
     },
     {
       "part": "OCTO window",
