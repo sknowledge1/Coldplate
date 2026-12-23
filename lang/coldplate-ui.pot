@@ -419,7 +419,7 @@ msgid "A pump could slow down or stop. If sending stops, fans can switch to fall
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero-feeds.slint
-msgid "A pump could slow down or stop. If sending stops, outputs follow the fallback after the timeout."
+msgid "A pump could slow down or stop. If sending stops, outputs may follow the fallback at once or after the timeout."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -19973,13 +19973,13 @@ msgstr ""
 msgid "{0}, software sensor {1}: {2}"
 msgstr ""
 
-#: crates/coldplate-ui/ui/app.slint
-msgid "{0}, {1}"
-msgstr ""
-
 #. {0} is a temperature, {1} a time such as "300 s"
 #: crates/coldplate-ui/ui/aquaero-feeds.slint
-msgid "{0}, {1} after the last value"
+msgid "{0}, timeout {1}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app.slint
+msgid "{0}, {1}"
 msgstr ""
 
 #. a day with its time of day, as in "Wednesday, November 25, 2026 3:04 PM":

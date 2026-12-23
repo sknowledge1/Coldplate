@@ -17,6 +17,8 @@ const PATIENCE: Duration = Duration::from_secs(5);
 const RETRY: Duration = Duration::from_secs(5);
 const REMEMBERED: usize = 8;
 
+type Sending<S> = JoinHandle<Result<(S, Instant, SystemTime), String>>;
+
 pub(super) trait Sender: Send + Sized + 'static {
     fn open(found: &Found) -> Result<Self, String>;
     fn send(&mut self, values: &SoftwareValues) -> io::Result<()>;
@@ -40,7 +42,7 @@ impl Sender for AquaeroFeed {
 
 pub(super) struct Feeder<S = AquaeroFeed> {
     sender: Option<S>,
-    sending: Option<JoinHandle<Result<S, String>>>,
+    sending: Option<Sending<S>>,
     sent: VecDeque<SoftwareValues>,
     unconfirmed: Option<Instant>,
     lacking: Option<Instant>,
@@ -84,11 +86,11 @@ impl<S: Sender> Feeder<S> {
             return;
         };
         match job.join().unwrap_or_else(|_| Err(changed())) {
-            Ok(sender) => {
+            Ok((sender, at, time)) => {
                 self.sender = Some(sender);
                 self.failure = None;
                 self.unconfirmed.get_or_insert(now);
-                let time = SystemTime::now()
+                let time = time
                     .duration_since(UNIX_EPOCH)
                     .map_or(0, |since| since.as_secs());
                 for (last, value) in self
@@ -97,7 +99,7 @@ impl<S: Sender> Feeder<S> {
                     .zip(self.sent.back().into_iter().flatten())
                 {
                     if value.is_some() {
-                        *last = Some((now, time));
+                        *last = Some((at, time));
                     }
                 }
             }
@@ -150,7 +152,7 @@ impl<S: Sender> Feeder<S> {
                 None => S::open(&found)?,
             };
             sender.send(&values).map_err(|e| e.to_string())?;
-            Ok(sender)
+            Ok((sender, Instant::now(), SystemTime::now()))
         }) {
             Ok(job) => {
                 self.sending = Some(job);

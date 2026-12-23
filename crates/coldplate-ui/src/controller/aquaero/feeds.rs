@@ -3,6 +3,7 @@ use coldplate_ipc::aquaero::{Feeds, Sent};
 use coldplate_ipc::graph::{Kind, Missing};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::quadro::Feed;
+use coldplate_ipc::values;
 use coldplate_proto::aquaero::{SOFTWARE_SENSOR_COUNT, USB_PRODUCT_ID};
 use slint::{ComponentHandle, Model, SharedString};
 
@@ -93,10 +94,10 @@ impl Controller {
     }
 
     fn unit_of(&self, id: &str) -> &str {
-        self.catalogue
+        self.host_sensors
             .iter()
-            .find(|info| info.id.strip_prefix("host/") == Some(id))
-            .map_or("", |info| info.unit)
+            .find(|info| info.id == id)
+            .map_or("", |info| values::measured_symbol(id, info.unit))
     }
 
     pub(in crate::controller) fn show_aquaero_feed(&self, app: &App) {

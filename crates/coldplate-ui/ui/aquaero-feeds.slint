@@ -55,7 +55,7 @@ component FeedReview inherits VerticalLayout {
     Line {
         label: @tr("Fallback");
         // i18n: {0} is a temperature, {1} a time such as "300 s"
-        value: @tr("{0}, {1} after the last value", root.sensor.values[0], root.sensor.values[1]);
+        value: @tr("{0}, timeout {1}", root.sensor.values[0], root.sensor.values[1]);
     }
     if root.sensor.values.length == 4: Line {
         label: @tr("Read By");
@@ -78,7 +78,7 @@ component FeedReview inherits VerticalLayout {
         text: @tr("Sending replaces all 8 software sensor values and resumes after a restart.");
     }
     Warning {
-        text: @tr("A pump could slow down or stop. If sending stops, outputs follow the fallback after the timeout.");
+        text: @tr("A pump could slow down or stop. If sending stops, outputs may follow the fallback at once or after the timeout.");
     }
     Toggle {
         text: @tr("I have checked every affected output");

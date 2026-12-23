@@ -241,7 +241,7 @@ Coldplate can send this report. It has not been tried on real hardware.
 
 | Read | Scope |
 |---|---|
-| `status`, service | Model, firmware, structure and [readings](#status-report-0x01) including fan electrical power and aquabus pump speed, voltage and current. The [service](../06_architecture.md#what-the-computer-measures) listens on interface 2 of each identified controller without locking or sending. |
+| `status`, service | Model, firmware, structure and [readings](#status-report-0x01) including fan electrical power and aquabus pump speed, voltage and current. The [service](../06_architecture.md#what-the-computer-measures) listens on interface 2 of each identified controller without locking or sending. A chosen [software sensor source](#report-0x07-software-sensors) makes it reserve the interface with a shared lock and send. |
 | Aquabus pumps | Skip records with mode `FF` (offline) or eight zero bytes. Skip each missing word (`FFFF`) independently. Zero rpm is valid. Ignore unconfirmed records from `0x227`. |
 | Raw outputs | Outputs, `status` and the service show all six unsigned words through `0x24A`, including zero and `FFFF`. Physical order, units and missing codes are unconfirmed. |
 | `get` | Model, firmware, structure, modes, raw mode bytes, flags and timestamp. Structure 1200 adds speed and power limits, boost and fuse or off, controller IDs, types, numbers, shared assignments, preset values, sources and available PID targets or curve starts. Unknown IDs stay raw. |

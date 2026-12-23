@@ -154,10 +154,13 @@ impl Controller {
         self.catalogue
             .iter()
             .find(|info| info.id.strip_prefix("host/") == Some(id))
-            .map_or_else(
-                || trf("Unavailable: {0}", &[&id]),
-                |info| info.title.clone(),
-            )
+            .map(|info| &info.title)
+            .or_else(|| {
+                let live = self.host_sensors.iter().find(|info| info.id == id);
+                live.map(|info| &info.name)
+            })
+            .cloned()
+            .unwrap_or_else(|| trf("Unavailable: {0}", &[&id]))
     }
 
     fn feed_problem(&self, target: &Target) -> &str {
