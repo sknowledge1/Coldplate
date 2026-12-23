@@ -51,9 +51,8 @@ fn origin(device: &crate::OtherDevice) -> Option<(Source, Known)> {
 impl Controller {
     fn show_facts(&self, app: &crate::App, device: Option<&crate::OtherDevice>) {
         let origin = device.and_then(origin);
-        let read = |key: &str| {
-            self.reading_raw(&format!("host/{}{key}", origin.as_ref()?.0.prefix))
-        };
+        let read =
+            |key: &str| self.reading_raw(&format!("host/{}{key}", origin.as_ref()?.0.prefix));
         let whole = |key: &str| read(key).map(|value| value as u16);
         let supply = device
             .filter(|d| d.quadro)
