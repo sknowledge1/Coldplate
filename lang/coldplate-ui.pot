@@ -11863,6 +11863,10 @@ msgstr ""
 msgid "Sending neutral overrides to OCTO {0} failed: {1}. The service switched anyway. The overrides on OCTO {0} may still be in effect."
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Sending replaces all 16 software sensor values and resumes after a restart."
+msgstr ""
+
 #: crates/coldplate-ui/ui/leakshield.slint
 msgid "Sending stops on sleep, restart, a missing reading or a failed check. The device can keep each value for about five minutes."
 msgstr ""
@@ -12357,12 +12361,13 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/name_copies.rs
 #: crates/coldplate-ui/src/controller/pump.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
+#: crates/coldplate-ui/ui/quadro-sensors.slint
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Software sensor {0}"
 msgstr ""
 
 #: crates/coldplate-ipc/src/d5next/source.rs
-msgid "Software sensor {0} has no reading, and Coldplate cannot send one to the D5 NEXT."
+msgid "Software sensor {0} (numbering unconfirmed) has no reading, and Coldplate cannot send one to the D5 NEXT."
 msgstr ""
 
 #. printed by coldplatectl aquaero status; a software sensor holds a value the computer sends; {0} is its number, {1} a temperature such as 50.00

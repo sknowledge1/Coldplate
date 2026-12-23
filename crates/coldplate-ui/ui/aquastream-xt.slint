@@ -78,6 +78,7 @@ component XtFanMode inherits Panel {
         spacing: 8px;
         Button {
             text: @tr("Save Fan Power to File");
+            enabled: root.setup.draft == root.setup.power;
             clicked => { App.save-setup-file(); }
         }
         Button {

@@ -307,11 +307,16 @@ component SoftwareSensor inherits VerticalLayout {
 export component FeedReview inherits Panel {
     callback back();
     property <QuadroFeed> feed: App.quadro-feed;
+    property <string> numbered: @tr("Software sensor {0}", root.feed.sensor);
     property <bool> checked;
     title: @tr("Confirm Changes");
     Label { text: App.setup-device; font-weight: 600; }
+    if App.quadro-sources[root.feed.sensor + 4].name != root.numbered: Row {
+        label: @tr("Name");
+        Label { text: App.quadro-sources[root.feed.sensor + 4].name; }
+    }
     Row {
-        label: App.quadro-sources[root.feed.sensor + 4].name;
+        label: root.numbered;
         Label { text: root.feed.saved; color: Theme.text-dim; }
         Label { text: "→"; }
         Label { text: App.feed-sources[root.feed.source]; font-weight: 600; }
@@ -332,6 +337,9 @@ export component FeedReview inherits Panel {
     Label {
         text: App.demo ? @tr("Only this simulated controller will change.") :
             @tr("Sending to a QUADRO is untested on real hardware. Stop other programs that send it values.");
+    }
+    if root.feed.source > 0: Label {
+        text: @tr("Sending replaces all 16 software sensor values and resumes after a restart.");
     }
     Label {
         color: Theme.warning;

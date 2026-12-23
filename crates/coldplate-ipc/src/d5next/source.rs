@@ -36,7 +36,7 @@ pub fn missing_source(settings: &Settings, channel: Channel, inputs: Inputs) -> 
     let reading = match source {
         0 => tr("The coolant temperature is missing."),
         n => trf(
-            "Software sensor {0} has no reading, and Coldplate cannot send one to the D5 NEXT.",
+            "Software sensor {0} (numbering unconfirmed) has no reading, and Coldplate cannot send one to the D5 NEXT.",
             &[&n],
         ),
     };
