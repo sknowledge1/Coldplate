@@ -3249,13 +3249,13 @@ fn effect_preview(index: i32, record: &LedRecord) -> ModelRc<slint::Color> {
     let Some(&effect) = Effect::ALL.get(index as usize) else {
         return ModelRc::default();
     };
-    let palette = if record.known_effect() == Some(effect) {
-        record.colours
+    let preview = if record.known_effect() == Some(effect) {
+        record
     } else {
-        effect
-            .defaults(record.strip, record.first_led, record.led_count)
-            .colours
+        &effect.defaults(record.strip, record.first_led, record.led_count)
     };
+    let palette = &preview.colours;
+    let parts = preview.limit_count().map_or(1, |(_, count)| count + 1);
     let pixels = std::array::from_fn::<_, 24, _>(|i| {
         let hsv = match effect {
             Effect::RotatingRainbow | Effect::SwipingRainbow => Hsv {
@@ -3268,7 +3268,7 @@ fn effect_preview(index: i32, record: &LedRecord) -> ModelRc<slint::Color> {
             }
             Effect::Flame => palette[i % 3],
             Effect::Rain | Effect::Snowfall | Effect::Stardust => palette[usize::from(i % 7 == 2)],
-            Effect::ColourSwitch => palette[i / 4],
+            Effect::ColourSwitch => palette[i * parts / 24],
             Effect::BarGraph | Effect::SoundBars => palette[if i < 16 { 2 + i / 4 } else { 0 }],
             Effect::SoundFlash | Effect::SoundSlider | Effect::SoundShift => palette[1 + i / 12],
             Effect::ColourGradient => palette[2 + i / 6],
