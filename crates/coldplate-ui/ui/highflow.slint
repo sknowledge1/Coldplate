@@ -43,9 +43,6 @@ export component HighFlowLive inherits Panel {
         MeterReading { reading: root.data.usb-supply; }
         MeterReading { reading: root.data.firmware; }
     }
-    Label {
-        text: @tr("The meter reports flow twice. Coldplate cannot tell which reading includes flow corrections.");
-    }
     if root.data.external.missing: Label {
         text: @tr("Dissipated power needs an external temperature sensor.");
     }
