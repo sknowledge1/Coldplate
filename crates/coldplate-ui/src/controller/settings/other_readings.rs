@@ -135,6 +135,9 @@ impl Controller {
             .as_ref()
             .filter(|device| !device.prefix.is_empty() && device.reading.is_empty())
         {
+            if device.quadro {
+                self.show_quadro_sources(&device.prefix);
+            }
             let mut last_group = "";
             let readings = if device.aquaero {
                 self.aquaero_readings(&device.serial, &device.prefix)
@@ -145,8 +148,7 @@ impl Controller {
                     .collect()
             };
             for (slot, info) in readings {
-                if device.quadro && slot.starts_with("soft") && self.reading_raw(&info.id).is_none()
-                {
+                if device.quadro && ["temp", "flow", "soft"].iter().any(|k| slot.starts_with(k)) {
                     continue;
                 }
                 let reading = self.reading(&info.id);
@@ -182,10 +184,14 @@ impl Controller {
                                 live[number - 1] = reading.is_some();
                             }
                             row.speed = value;
+                            row.speed_level = reading.unwrap_or_default() as f32;
                             row.speed_scale = self.speed_display(&info.id, info.scale as i32);
                         }
                         "controller" => row.controller = value,
-                        "output" => row.output = value,
+                        "output" => {
+                            row.output = value;
+                            row.output_level = reading.map_or(-1.0, |v| v as f32 / 100.0);
+                        }
                         "voltage" => row.voltage = value,
                         "current" => row.current = value,
                         "power" => row.power = value,
@@ -224,12 +230,7 @@ impl Controller {
                     };
                     rows.push(crate::DeviceReading {
                         heading: heading.into(),
-                        name: if device.quadro {
-                            self.channel_label(slot, &info.name)
-                        } else {
-                            info.name.clone()
-                        }
-                        .into(),
+                        name: info.name.clone().into(),
                         value,
                         missing: reading.is_none(),
                         hint: hint.into(),
@@ -262,6 +263,7 @@ impl Controller {
         }
         sync(&self.models.other_readings, rows);
         sync(&self.models.other_fans, fans.into_values().collect());
+        self.show_quadro_history();
         sync(&self.models.aquaero_aux, aux);
     }
 

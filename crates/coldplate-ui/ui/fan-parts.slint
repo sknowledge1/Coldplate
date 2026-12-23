@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
-import { FollowChoice, PumpChannel } from "state.slint";
-import { ModeTile, SelectableText, ValueBar } from "widgets.slint";
+import { AxisTick, ChartData, FollowChoice, PumpChannel } from "state.slint";
+import { AreaChart, ModeTile, SelectableText, ValueBar } from "widgets.slint";
 
 export component ModeTiles inherits HorizontalLayout {
     in property <int> mode;
@@ -63,12 +63,15 @@ export component ChannelStatus inherits VerticalLayout {
     in property <float> speed-fraction;
     in property <string> speed-top;
     in property <bool> estimated-current;
+    in property <length> bar-width: 150px;
+    out property <length> needed-width: root.label-width + root.bar-width + 130px;
     property <length> label-width: Math.max(130px, output.label-needs, speed.label-needs, power.label-needs, voltage.label-needs, current.label-needs) + 8px;
     alignment: start;
     output := ValueBar {
         visible: root.channel.output != "";
         height: self.visible ? 26px : 0px;
         label-width: root.label-width;
+        bar-width: root.bar-width;
         label: @tr("Output");
         value: root.channel.output;
         fraction: root.channel.fraction;
@@ -76,6 +79,7 @@ export component ChannelStatus inherits VerticalLayout {
     }
     speed := ValueBar {
         label-width: root.label-width;
+        bar-width: root.bar-width;
         label: @tr("Rotation speed");
         value: root.channel.speed;
         fraction: root.speed-fraction;
@@ -85,6 +89,7 @@ export component ChannelStatus inherits VerticalLayout {
         visible: root.channel.power != "";
         height: self.visible ? 26px : 0px;
         label-width: root.label-width;
+        bar-width: root.bar-width;
         label: @tr("Power consumption");
         value: root.channel.power;
     }
@@ -92,6 +97,7 @@ export component ChannelStatus inherits VerticalLayout {
         visible: root.channel.voltage != "";
         height: self.visible ? 26px : 0px;
         label-width: root.label-width;
+        bar-width: root.bar-width;
         label: @tr("Voltage");
         value: root.channel.voltage;
     }
@@ -99,7 +105,120 @@ export component ChannelStatus inherits VerticalLayout {
         visible: root.channel.current != "";
         height: self.visible ? 26px : 0px;
         label-width: root.label-width;
+        bar-width: root.bar-width;
         label: root.estimated-current ? @tr("Estimated current") : @tr("Current");
         value: root.channel.current;
+    }
+}
+
+export component FanHistory inherits Rectangle {
+    in property <int> top;
+    in property <ChartData> history;
+    in property <[AxisTick]> ticks;
+    in property <float> pan;
+    in property <string> label;
+    callback resized(width: length, height: length);
+    property <length> legend-width: Math.max(54px, speed-legend.preferred-width, current-legend.preferred-width);
+    property <int> tick-stride: Math.max(1, Math.ceil(36px * (root.ticks.length + 1) / Math.max(1px, history-plot.width)));
+    for step in 5: Text {
+        x: 0px;
+        y: step / 4 * history-plot.height - 6px;
+        width: 34px;
+        text: Math.round(root.top * (4 - step) / 4);
+        font-size: 9px;
+        color: Theme.text;
+        horizontal-alignment: right;
+    }
+    history-plot := Rectangle {
+        x: 40px;
+        y: 0px;
+        width: parent.width - 106px - root.legend-width;
+        height: parent.height - 22px;
+        init => {
+            root.resized(self.width, self.height);
+        }
+        changed width => {
+            root.resized(self.width, self.height);
+        }
+        changed height => {
+            root.resized(self.width, self.height);
+        }
+        AreaChart {
+            label: root.label;
+            area: root.history.area;
+            line: root.history.line;
+            line2: root.history.line2;
+            made-width: root.history.width;
+            made-height: root.history.height;
+            pan: root.pan;
+        }
+
+        Rectangle {
+            x: 0px;
+            width: 1px;
+            background: Theme.outline;
+        }
+
+        Rectangle {
+            x: parent.width - 1px;
+            width: 1px;
+            background: Theme.outline;
+        }
+
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Theme.outline;
+        }
+    }
+
+    for tick[place] in root.ticks: Text {
+        visible: Math.mod(place, root.tick-stride) == 0;
+        x: 40px + tick.position * history-plot.width - 30px;
+        y: history-plot.height + 6px;
+        width: 60px;
+        text: tick.text;
+        font-size: 9px;
+        color: Theme.text;
+        horizontal-alignment: center;
+    }
+    for step in 5: Text {
+        x: history-plot.x + history-plot.width + 5px;
+        y: step / 4 * history-plot.height - 6px;
+        text: "\{((4 - step) / 2).to-fixed(2)} A";
+        font-size: 9px;
+        color: Theme.text;
+    }
+    Rectangle {
+        x: parent.width - root.legend-width - 12px;
+        y: 12px;
+        width: 8px;
+        height: 3px;
+        background: Theme.accent-line;
+    }
+
+    speed-legend := Text {
+        x: parent.width - root.legend-width;
+        y: 7px;
+        text: @tr("Rotation speed");
+        font-size: 9px;
+        color: Theme.text;
+    }
+
+    Rectangle {
+        x: parent.width - root.legend-width - 12px;
+        y: 25px;
+        width: 8px;
+        height: 3px;
+        background: Theme.line2;
+    }
+
+    current-legend := Text {
+        x: parent.width - root.legend-width;
+        y: 20px;
+        // i18n: electric current
+        text: @tr("Current");
+        font-size: 9px;
+        color: Theme.text;
     }
 }

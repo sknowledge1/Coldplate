@@ -42,8 +42,6 @@ component Fact inherits HorizontalLayout {
 component FanRow inherits HorizontalLayout {
     in property <FanReadings> readings;
     in property <bool> heading;
-    in property <bool> quadro;
-    in property <bool> scaled;
     min-height: 22px;
     VerticalLayout {
         width: 16%;
@@ -57,16 +55,8 @@ component FanRow inherits HorizontalLayout {
             color: Theme.text-dim;
         }
     }
-    if root.scaled: Label {
-        width: 12%;
-        text: root.readings.speed;
-        color: root.heading ? Theme.text-dim : Theme.text;
-        horizontal-alignment: right;
-    }
-    for value in (root.quadro ?
-        [root.scaled ? (root.heading ? @tr("Scale Top") : @tr("{} rpm", root.readings.speed-scale.top)) : root.readings.speed, root.readings.controller == "" ? "—" : root.readings.controller, root.readings.output, root.readings.voltage, root.readings.current, root.readings.power] :
-        [root.readings.speed, root.readings.output, root.readings.voltage, root.readings.current, root.readings.power]): Label {
-        width: root.scaled ? 12% : root.quadro ? 14% : 16.8%;
+    for value in [root.readings.speed, root.readings.output, root.readings.voltage, root.readings.current, root.readings.power]: Label {
+        width: 16.8%;
         text: value;
         color: root.heading ? Theme.text-dim : Theme.text;
         horizontal-alignment: right;
@@ -126,7 +116,6 @@ export component MissingPage inherits Rectangle {
 
 export component OtherDevicePage inherits Rectangle {
     property <OtherDevice> device: App.other-devices[App.other-selected];
-    property <bool> scaled: root.device.quadro && App.other-fans.length > 0 && App.other-fans[0].speed-scale.key != "";
     property <bool> readable: root.device.hwmon || root.device.prefix != "";
     property <bool> pump-settings: root.device.d5next && App.service-connected && (App.other-view == DeviceView.pump || App.other-view == DeviceView.fans || App.other-view == DeviceView.alarms || App.other-view == DeviceView.rgbpx);
     property <bool> pump: root.device.d5next && App.other-view == DeviceView.sensors && App.service-connected && App.d5-readings.ready;
@@ -150,7 +139,7 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> old-service: !App.can-read-aquaero || (root.controllers && App.aquaero-setup.read-at != "" && App.aquaero-setup.curves.length == 0);
     property <bool> aux: root.device.aquaero && App.aquaero-aux.length == 6;
     property <bool> showing: App.service-connected && root.readable && root.device.reading == "" && (root.controllers || (App.other-view == DeviceView.fans ? App.other-fans.length > 0 || root.aux : App.other-readings.length > 0));
-    property <string> pending: root.device.quadro ? (App.saving-setup ? "" : App.setup-review)
+    property <string> pending: root.device.quadro ? (App.saving-setup ? "" : App.setup-review != "" ? App.setup-review : App.quadro-feed.dirty ? "feed" : "")
         : root.device.farbwerk ? (App.farbwerk.saving ? "" : App.farbwerk.changes)
         : root.device.highflow ? (App.flow-setup.saving ? "" : App.flow-setup.changes) : "";
     property <bool> d5-pump: root.device.d5next && App.other-view == DeviceView.pump && App.d5-setup.pump-changes.length > 0;
@@ -177,22 +166,19 @@ export component OtherDevicePage inherits Rectangle {
             }
         }
 
-        if App.other-view == DeviceView.fans && !root.pump-settings && !root.xt-views && root.showing && App.other-fans.length > 0: Panel {
+        if App.other-view == DeviceView.fans && !root.device.quadro && !root.pump-settings && !root.xt-views && root.showing && App.other-fans.length > 0: Panel {
             title: @tr("Live Readings");
             VerticalLayout {
                 spacing: 4px;
                 FanRow {
                     heading: true;
-                    quadro: root.device.quadro;
-                    scaled: root.scaled;
                     readings: {
                         number: 0,
                         speed-scale: { key: "", automatic: false, peak: 0, top: 0 },
                         name: "",
                         link: "",
                         speed: @tr("Speed"),
-                        controller: @tr("Controller"),
-                        output: root.device.quadro ? @tr("Fan Output") : @tr("Output"),
+                        output: @tr("Output"),
                         voltage: @tr("Voltage"),
                         current: @tr("Current"),
                         power: @tr("reading" => "Power"),
@@ -200,13 +186,7 @@ export component OtherDevicePage inherits Rectangle {
                 }
                 for fan in App.other-fans: FanRow {
                     readings: fan;
-                    scaled: root.scaled;
-                    quadro: root.device.quadro;
                 }
-            }
-            if root.device.quadro: Label {
-                color: Theme.text-dim;
-                text: @tr("Controller shows the requested power. Limits, start boost and fallback can change the fan output.");
             }
         }
 
@@ -316,7 +296,7 @@ export component OtherDevicePage inherits Rectangle {
         if root.farbwerk-sensors: FarbwerkUsbSensors { }
         if root.rgb: RgbOutputs { problem: root.device.usb-problem; }
 
-        if App.other-view == DeviceView.sensors && root.showing && !root.usb-readings: Panel {
+        if App.other-view == DeviceView.sensors && !root.device.quadro && root.showing && !root.usb-readings: Panel {
             title: root.device.hwmon || root.device.aquaero ? @tr("Live Readings") : @tr("Readings");
             if root.device.hwmon || root.device.aquaero: VerticalLayout {
                 spacing: 2px;
@@ -464,6 +444,13 @@ export component OtherDevicePage inherits Rectangle {
                 // i18n: said of a serial number
                 value: root.device.serial == "" ? @tr("not given") : root.device.serial;
             }
+            if root.device.quadro: VerticalLayout {
+                spacing: 10px;
+                for row in App.other-readings: Fact {
+                    name: row.name;
+                    value: row.value;
+                }
+            }
 
             if root.device.kernel-driver && !root.readable: Label {
                 color: Theme.text-dim;
@@ -581,9 +568,9 @@ export component OtherDevicePage inherits Rectangle {
 
     if root.unsaved: PendingBar {
         y: parent.height - self.height;
-        problem: root.device.quadro ? App.setup-error : root.device.farbwerk ? App.farbwerk.problem
+        problem: root.device.quadro ? (App.quadro-feed.dirty && App.quadro-feed.source > 0 && App.quadro-feed.paused ? @tr("Sending is paused.") : App.setup-error) : root.device.farbwerk ? App.farbwerk.problem
             : root.device.highflow ? App.flow-setup.problem : App.d5-setup.warning;
-        action-key: root.device.quadro ? "\{App.setup-session}" : root.device.farbwerk ? "\{App.farbwerk.session}"
+        action-key: root.device.quadro ? "\{App.setup-session}:\{App.feed-session}" : root.device.farbwerk ? "\{App.farbwerk.session}"
             : root.device.highflow ? "\{App.flow-setup.session}" : "\{App.d5-setup.session}";
         discard => {
             if root.d5-pump { App.edit-d5-pump("discard", 0); }

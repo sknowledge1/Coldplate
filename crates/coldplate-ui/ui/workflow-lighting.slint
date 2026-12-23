@@ -410,7 +410,7 @@ export component LightingEditor inherits VerticalLayout {
             Rectangle { vertical-stretch: 1; }
         }
     }
-    Label {
+    if root.hint != "": Label {
         text: root.hint;
         color: Theme.text-dim;
     }

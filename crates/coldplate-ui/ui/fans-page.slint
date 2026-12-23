@@ -2,7 +2,7 @@ import { ControllerInput, PowerSlider } from "controller-controls.slint";
 import { SensorPicker } from "controller-source.slint";
 import { Editors } from "controller-editors.slint";
 import { SpeedScaleRow } from "speed-scale.slint";
-import { ModeTiles } from "fan-parts.slint";
+import { FanHistory, ModeTiles } from "fan-parts.slint";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { DialogKeys, IconButton, Expander, Panel, FanTile, ValueBar, NumberField, Numbers, TextField, Toggle, Slider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
@@ -43,7 +43,7 @@ component SourcePicker inherits SensorPicker {
     chosen(index) => { Octo.set-fan(root.fan, "source", Octo.sources[index].raw); }
 }
 
-component RangeSlider inherits Rectangle {
+export component RangeSlider inherits Rectangle {
     in property <int> low;
     in property <int> high;
     in property <int> maximum: 10000;
@@ -313,111 +313,14 @@ export component FansPage inherits Rectangle {
                     }
                 }
 
-                Rectangle {
-                    property <length> legend-width: Math.max(54px, speed-legend.preferred-width, current-legend.preferred-width);
-                    property <int> tick-stride: Math.max(1, Math.ceil(36px * (Octo.fan-history-ticks.length + 1) / Math.max(1px, history-plot.width)));
-                    for step in 5: Text {
-                        x: 0px;
-                        y: step / 4 * history-plot.height - 6px;
-                        width: 34px;
-                        text: Math.round(Octo.speed-scale.top * (4 - step) / 4);
-                        font-size: 9px;
-                        color: Theme.text;
-                        horizontal-alignment: right;
-                    }
-                    history-plot := Rectangle {
-                        x: 40px;
-                        y: 0px;
-                        width: parent.width - 106px - parent.legend-width;
-                        height: parent.height - 22px;
-                        init => {
-                            Octo.fan-history-resized(self.width, self.height);
-                        }
-                        changed width => {
-                            Octo.fan-history-resized(self.width, self.height);
-                        }
-                        changed height => {
-                            Octo.fan-history-resized(self.width, self.height);
-                        }
-                        AreaChart {
-                            // i18n: a screen reader's name for the chart of a fan's last minutes; {0} is its speed, {1} its current
-                            label: @tr("Rotation speed and current over time, now {0} rpm and {1} A", root.live.rpm, (root.live.current / 1000).to-fixed(2));
-                            area: Octo.fan-history.area;
-                            line: Octo.fan-history.line;
-                            line2: Octo.fan-history.line2;
-                            made-width: Octo.fan-history.width;
-                            made-height: Octo.fan-history.height;
-                            pan: root.bench == 3 ? root.swing * Octo.fan-history.pan-max : Octo.fan-history.pan-max;
-                        }
-
-                        Rectangle {
-                            x: 0px;
-                            width: 1px;
-                            background: Theme.outline;
-                        }
-
-                        Rectangle {
-                            x: parent.width - 1px;
-                            width: 1px;
-                            background: Theme.outline;
-                        }
-
-                        Rectangle {
-                            y: parent.height - 1px;
-                            height: 1px;
-                            background: Theme.outline;
-                        }
-                    }
-
-                    for tick[place] in Octo.fan-history-ticks: Text {
-                        visible: Math.mod(place, parent.tick-stride) == 0;
-                        x: 40px + tick.position * history-plot.width - 30px;
-                        y: history-plot.height + 6px;
-                        width: 60px;
-                        text: tick.text;
-                        font-size: 9px;
-                        color: Theme.text;
-                        horizontal-alignment: center;
-                    }
-                    for step in 5: Text {
-                        x: history-plot.x + history-plot.width + 5px;
-                        y: step / 4 * history-plot.height - 6px;
-                        text: "\{((4 - step) / 2).to-fixed(2)} A";
-                        font-size: 9px;
-                        color: Theme.text;
-                    }
-                    Rectangle {
-                        x: parent.width - parent.legend-width - 12px;
-                        y: 12px;
-                        width: 8px;
-                        height: 3px;
-                        background: Theme.accent-line;
-                    }
-
-                    speed-legend := Text {
-                        x: parent.width - parent.legend-width;
-                        y: 7px;
-                        text: @tr("Rotation speed");
-                        font-size: 9px;
-                        color: Theme.text;
-                    }
-
-                    Rectangle {
-                        x: parent.width - parent.legend-width - 12px;
-                        y: 25px;
-                        width: 8px;
-                        height: 3px;
-                        background: Theme.line2;
-                    }
-
-                    current-legend := Text {
-                        x: parent.width - parent.legend-width;
-                        y: 20px;
-                        // i18n: electric current
-                        text: @tr("Current");
-                        font-size: 9px;
-                        color: Theme.text;
-                    }
+                FanHistory {
+                    top: Octo.speed-scale.top;
+                    history: Octo.fan-history;
+                    ticks: Octo.fan-history-ticks;
+                    pan: root.bench == 3 ? root.swing * Octo.fan-history.pan-max : Octo.fan-history.pan-max;
+                    // i18n: a screen reader's name for the chart of a fan's last minutes; {0} is its speed, {1} its current
+                    label: @tr("Rotation speed and current over time, now {0} rpm and {1} A", root.live.rpm, (root.live.current / 1000).to-fixed(2));
+                    resized(width, height) => { Octo.fan-history-resized(width, height); }
                 }
             }
             if Octo.speed-scale.key != "": SpeedScaleRow {

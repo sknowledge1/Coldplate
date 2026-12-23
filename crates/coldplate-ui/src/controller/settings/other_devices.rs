@@ -122,12 +122,6 @@ fn other_note(device: &coldplate_ipc::SeenDevice) -> String {
                 "An OCTO, QUADRO or D5 NEXT connected to an aquaero by aquabus is controlled by the aquaero. What is written to it over USB then has no effect on its outputs.",
             )
         }
-        coldplate_proto::quadro::USB_PRODUCT_ID => {
-            // i18n: aquabus is the name of a connection between devices
-            tr(
-                "Use this serial number with coldplatectl quadro --serial NUMBER. If aquabus connects this QUADRO to an aquaero, the aquaero controls the outputs.",
-            )
-        }
         devices::AQUADUCT_II_III | devices::AQUADUCT_IV_V => tr(
             "These two generations share a USB ID. Check the label on the unit for the exact model.",
         ),
