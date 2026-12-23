@@ -1,3 +1,4 @@
+use coldplate_engine::fans::CONTROLLER_SPEEDS;
 use coldplate_ipc::Request;
 use coldplate_ipc::d5next::{Lighting, ProfileEdit, ProfileKeep, Snapshot, changes_fan};
 use coldplate_ipc::i18n::{tr, trf};
@@ -41,6 +42,28 @@ fn mode_name(raw: i32) -> String {
     }
 }
 
+fn speed_name(factors: [u16; 5]) -> String {
+    let [p, i, d, reset_time, hysteresis] = factors.map(i32::from);
+    let factors = (p, i, d, reset_time, hysteresis);
+    match CONTROLLER_SPEEDS.iter().position(|speed| *speed == factors) {
+        // i18n: the fastest of five speeds a controller reacts at; +2 counts the steps above normal
+        Some(0) => tr("Fastest (+2)"),
+        // i18n: a speed a controller reacts at, one step above normal
+        Some(1) => tr("Faster (+1)"),
+        // i18n: the middle one of five speeds a controller reacts at
+        Some(2) => tr("Normal speed"),
+        // i18n: a speed a controller reacts at, one step below normal
+        Some(3) => tr("Slower (−1)"),
+        // i18n: the slowest of five speeds a controller reacts at
+        Some(_) => tr("Slowest (−2)"),
+        None => {
+            let reset_time = format!("{:.1}", f64::from(reset_time) / 10.0);
+            let hysteresis = format!("{:.2}", f64::from(hysteresis) / 100.0);
+            format!("P {p}, I {i}, D {d}, {reset_time} s, {hysteresis} K")
+        }
+    }
+}
+
 fn control_rows(channel: Channel, before: &Settings, after: &Settings) -> Vec<D5PageChange> {
     let mut rows = Vec::new();
     for field in FanField::all(channel) {
@@ -66,6 +89,17 @@ fn control_rows(channel: Channel, before: &Settings, after: &Settings) -> Vec<D5
             tr("Data source"),
             was.source_name.into(),
             is.source_name.into(),
+        ));
+    }
+    let (from, to) = (
+        before.control(channel).factors,
+        after.control(channel).factors,
+    );
+    if from != to {
+        rows.push(text(
+            tr("Controller speed"),
+            speed_name(from),
+            speed_name(to),
         ));
     }
     let shown = |on: bool| if on { tr("On") } else { tr("Off") };
@@ -146,7 +180,12 @@ fn changes(before: &Settings, after: &Settings) -> Vec<D5PageChange> {
     .into_iter()
     .flat_map(|(page, rows)| rows.into_iter().map(move |change| row(&page, change)))
     .collect();
-    if !before.unexplained_differences(after).is_empty() {
+    let named = |offset: &usize| {
+        Channel::ALL
+            .iter()
+            .any(|channel| channel.factors().contains(offset))
+    };
+    if !before.unexplained_differences(after).iter().all(named) {
         rows.push(text(
             tr("Settings Coldplate does not know"),
             tr("Saved"),

@@ -3734,6 +3734,7 @@ msgid "Controller source (unverified)"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Controller speed"
 msgstr ""
@@ -5582,12 +5583,14 @@ msgstr ""
 
 #. a speed a controller reacts at, one step above normal
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Faster (+1)"
 msgstr ""
 
 #. the fastest of five speeds a controller reacts at; +2 counts the steps above normal
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Fastest (+2)"
 msgstr ""
@@ -8755,6 +8758,7 @@ msgstr ""
 
 #. the middle one of five speeds a controller reacts at
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Normal speed"
 msgstr ""
@@ -12439,12 +12443,14 @@ msgstr ""
 
 #. a speed a controller reacts at, one step below normal
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Slower (−1)"
 msgstr ""
 
 #. the slowest of five speeds a controller reacts at
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Slowest (−2)"
 msgstr ""

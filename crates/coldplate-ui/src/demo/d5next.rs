@@ -83,6 +83,9 @@ pub(super) fn demo_pump_settings() -> coldplate_ipc::d5next::Snapshot {
         put(setup + 7, rpm);
         put(control + 1, power);
         put(control + 5, 3200);
+        for (i, factor) in [1400, 1200, 0, 40, 20, 1].into_iter().enumerate() {
+            put(control + 7 + 2 * i, factor);
+        }
         put(control + 0x13, 2200);
         for i in 0..CURVE_POINTS {
             put(control + 0x15 + 2 * i, 2200 + 150 * i as u16);
@@ -97,6 +100,9 @@ pub(super) fn demo_pump_settings() -> coldplate_ipc::d5next::Snapshot {
     let mut quiet = bytes;
     quiet[0x97..0x99].copy_from_slice(&4500_u16.to_be_bytes());
     quiet[0x42..0x44].copy_from_slice(&3000_u16.to_be_bytes());
+    for (i, factor) in [1000_u16, 800, 0, 80, 30].into_iter().enumerate() {
+        quiet[0x48 + 2 * i..0x4a + 2 * i].copy_from_slice(&factor.to_be_bytes());
+    }
     quiet[0xed] = 60;
     seal_report(&mut quiet);
     let quiet = Settings::from_report(&quiet).expect("sealed demo report");

@@ -34,8 +34,7 @@ pub struct ProfileKeep {
 }
 
 pub fn changes_fan(before: &Settings, after: &Settings) -> bool {
-    before.control(Channel::Fan) != after.control(Channel::Fan)
-        || before.setup(Channel::Fan) != after.setup(Channel::Fan)
+    !before.drives_alike(after, Channel::Fan)
 }
 
 impl Snapshot {
@@ -157,6 +156,29 @@ mod tests {
         assert!(state.switched(4).is_err());
         assert!(state.switched(0).is_err());
         assert!(!state.differs_from_profile());
+    }
+
+    #[test]
+    fn every_byte_that_drives_the_fan_needs_its_confirmation() {
+        let base = report(|_| ());
+        for offset in 0x2f..0x326 {
+            let changed = report(|bytes| bytes[offset] ^= 1);
+            let drives_the_fan = (0x2f..0x38).contains(&offset) || (0x41..0x96).contains(&offset);
+            assert_eq!(changes_fan(&base, &changed), drives_the_fan, "{offset:#x}");
+        }
+        let faster = report(|bytes| bytes[0x48..0x4a].copy_from_slice(&4000_u16.to_be_bytes()));
+        let state = state(&[&base, &faster]);
+        let switch = |confirm_fan| {
+            Edit::Profile(ProfileEdit {
+                read: 1,
+                profile: 2,
+                confirm_pump: true,
+                confirm_fan,
+            })
+            .apply(&state)
+        };
+        assert!(switch(false).is_err());
+        assert_eq!(switch(true).unwrap().control(Channel::Fan).factors[0], 4000);
     }
 
     #[test]
