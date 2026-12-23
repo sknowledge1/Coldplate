@@ -1527,6 +1527,7 @@ impl Controller {
                     self.history.pop_front();
                 }
                 self.refresh_live();
+                self.follow_d5_coolant();
                 self.follow_event_log();
             }
             Event::Hello {

@@ -275,6 +275,37 @@ impl Controller {
         app.set_d5_setup(setup);
     }
 
+    pub(super) fn follow_d5_coolant(&mut self) {
+        let (Some(window), Some(serial), Some(DeviceView::Sensors)) =
+            (self.window.upgrade(), &self.d5.serial, self.d5.view)
+        else {
+            return;
+        };
+        let app = window.global::<App>();
+        let mut setup = app.get_d5_setup();
+        let prefix = Source::d5next(serial).prefix;
+        let coolant = self
+            .reading_raw(&format!("host/{prefix}coolant"))
+            .map(|value| (value * 100.0).round() as i16);
+        let Some(snapshot) = &mut self.d5.snapshot else {
+            return;
+        };
+        if setup.reading || snapshot.coolant == coolant {
+            return;
+        }
+        snapshot.coolant = coolant;
+        setup.coolant = coolant.unwrap_or_default().into();
+        setup.has_coolant = coolant.is_some();
+        if setup.draft != setup.offset {
+            setup.warning = i16::try_from(setup.draft)
+                .ok()
+                .and_then(|offset| snapshot.calibrated(offset).err())
+                .unwrap_or_default()
+                .into();
+        }
+        app.set_d5_setup(setup);
+    }
+
     pub(super) fn review_d5(&mut self, review: bool) {
         if let Some(window) = self.window.upgrade() {
             let app = window.global::<App>();
@@ -659,6 +690,8 @@ impl Controller {
             draft: settings.coolant_correction_centidegrees().into(),
             previous: snapshot.previous.unwrap_or_default().into(),
             has_previous: snapshot.previous.is_some(),
+            coolant: snapshot.coolant.unwrap_or_default().into(),
+            has_coolant: snapshot.coolant.is_some(),
             original: snapshot.original.unwrap_or_default().into(),
             has_original: snapshot.original.is_some(),
             has_alarms: snapshot.alarms.is_some(),

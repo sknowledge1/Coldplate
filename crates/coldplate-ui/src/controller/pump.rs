@@ -264,7 +264,6 @@ impl Controller {
             software: std::array::from_fn(|i| data.raw(&format!("soft{}", i + 1)).is_some()),
         };
         let [pump_source, fan_source] = self.d5_source_notes(serial, inputs);
-        let coolant = data.raw("coolant");
         Some(D5Readings {
             pump_source,
             fan_source,
@@ -274,8 +273,6 @@ impl Controller {
             pump_rpm: rpm("pump/speed"),
             fan_rpm: rpm("fan/speed"),
             coolant: data.value("coolant"),
-            coolant_raw: coolant.map_or(0, |value| (value * 100.0).round() as i32),
-            has_coolant: coolant.is_some(),
             flow: data.value("flow"),
             software: software.as_slice().into(),
             supply12: data.value("supply12"),
