@@ -283,6 +283,17 @@ pub(super) struct Project {
     source: Option<Box<Self>>,
 }
 
+impl Project {
+    pub fn expected(name: String) -> Self {
+        Self {
+            name,
+            branch: "main".into(),
+            fork: false,
+            source: None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Taken {
     pub fixtures: BTreeSet<String>,
@@ -319,6 +330,57 @@ impl Taken {
             }
         }
         Ok(())
+    }
+
+    pub fn renumber(&self, package: &Package) -> Package {
+        let folders: BTreeSet<String> = package
+            .files
+            .iter()
+            .filter_map(|(path, _)| {
+                let folder = path.strip_prefix("fixtures/")?;
+                Some(folder.strip_suffix("/device.json")?.into())
+            })
+            .collect();
+        let mut used = &self.fixtures | &folders;
+        let mut names = BTreeMap::new();
+        for old in &folders & &self.fixtures {
+            let first = Vec::from_iter(old.split('-').take(2)).join("-");
+            let mut unit = 2;
+            while !used.insert(format!("{first}-{unit}")) {
+                unit += 1;
+            }
+            names.insert(old, format!("{first}-{unit}"));
+        }
+        let part = |letter: char| letter.is_ascii_alphanumeric() || "-_".contains(letter);
+        let swap = |text: &str| -> String {
+            text.split_inclusive(|letter| !part(letter))
+                .flat_map(|piece| {
+                    let word = piece.trim_end_matches(|letter| !part(letter));
+                    let end = &piece[word.len()..];
+                    [names.get(word).map_or(word, String::as_str), end]
+                })
+                .collect()
+        };
+        let unit = |folder: &str| format!("\"unit\": {}", folder.split('-').nth(2).unwrap_or("1"));
+        let files = package.files.iter().map(|(path, content)| {
+            let text = String::from_utf8_lossy(content);
+            let renamed = path
+                .strip_suffix("/device.json")
+                .and_then(|folder| names.get_key_value(folder.strip_prefix("fixtures/")?));
+            let content = match renamed {
+                Some((old, new)) => text.replace(&unit(old), &unit(new)).into(),
+                None if path.starts_with("setups/") => swap(&text).into(),
+                None => content.clone(),
+            };
+            (swap(path), content)
+        });
+        Package {
+            title: package.title.clone(),
+            body: swap(&package.body),
+            branch: package.branch.clone(),
+            files: files.collect(),
+            changes: package.changes.iter().map(|text| swap(text)).collect(),
+        }
     }
 }
 
@@ -371,6 +433,18 @@ struct Reference {
 #[derive(Deserialize)]
 struct Page {
     html_url: String,
+}
+
+#[derive(Deserialize)]
+struct Head {
+    label: String,
+    sha: String,
+}
+
+#[derive(Deserialize)]
+struct Request {
+    html_url: String,
+    head: Head,
 }
 
 pub(super) struct Github<'a> {
@@ -555,7 +629,12 @@ impl<'a> Github<'a> {
         self.read(format!("/repos/{PROJECT}"), token)
     }
 
-    pub fn taken(&self, project: &Project, token: Option<&Token>) -> Result<Taken, Problem> {
+    fn paths(
+        &self,
+        project: &Project,
+        at: &str,
+        token: Option<&Token>,
+    ) -> Result<BTreeSet<String>, Problem> {
         #[derive(Deserialize)]
         struct Entry {
             path: String,
@@ -567,38 +646,56 @@ impl<'a> Github<'a> {
         let path = format!(
             "/repos/{}/git/trees/{}?recursive=1",
             project.name,
-            encode(&project.branch)
+            encode(at)
         );
         let tree: Tree = self.read(path, token)?;
-        Ok(Taken::new(tree.tree.into_iter().map(|e| e.path).collect()))
+        Ok(tree.tree.into_iter().map(|entry| entry.path).collect())
     }
 
-    pub fn request_of(
+    pub fn taken(&self, project: &Project, token: Option<&Token>) -> Result<Taken, Problem> {
+        self.paths(project, &project.branch, token).map(Taken::new)
+    }
+
+    fn request(
         &self,
         project: &Project,
         token: Option<&Token>,
         head: &str,
-        state: &str,
-    ) -> Result<Option<String>, Problem> {
-        #[derive(Deserialize)]
-        struct Head {
-            label: String,
-        }
-        #[derive(Deserialize)]
-        struct Request {
-            html_url: String,
-            head: Head,
-        }
+    ) -> Result<Option<Request>, Problem> {
         let path = format!(
-            "/repos/{}/pulls?state={state}&head={}",
+            "/repos/{}/pulls?state=all&head={}",
             project.name,
             encode(head)
         );
         let requests: Vec<Request> = self.read(path, token)?;
         Ok(requests
             .into_iter()
-            .find(|request| request.head.label.eq_ignore_ascii_case(head))
-            .map(|request| request.html_url))
+            .find(|request| request.head.label.eq_ignore_ascii_case(head)))
+    }
+
+    pub fn request_of(
+        &self,
+        project: &Project,
+        token: &Token,
+        head: &str,
+    ) -> Result<Option<String>, Problem> {
+        let request = self.request(project, Some(token), head)?;
+        Ok(request.map(|request| request.html_url))
+    }
+
+    pub fn request_with(
+        &self,
+        project: &Project,
+        token: Option<&Token>,
+        head: &str,
+        package: &Package,
+    ) -> Result<Option<String>, Problem> {
+        let Some(request) = self.request(project, token, head)? else {
+            return Ok(None);
+        };
+        let there = self.paths(project, &request.head.sha, token)?;
+        let whole = package.files.iter().all(|(path, _)| there.contains(path));
+        Ok(whole.then_some(request.html_url))
     }
 
     pub fn fork_of(&self, project: &Project, login: &str) -> Result<Project, Problem> {
@@ -734,9 +831,9 @@ impl<'a> Github<'a> {
             .and_then(|reply| reply.wanted(&[201])?.read::<Page>());
         match created {
             Ok(page) => Ok(page.html_url),
-            Err(problem @ (Problem::Offline | Problem::Down(_) | Problem::Answer(422, _))) => self
-                .request_of(project, Some(token), &head, "all")?
-                .ok_or(problem),
+            Err(problem @ (Problem::Offline | Problem::Down(_) | Problem::Answer(422, _))) => {
+                self.request_of(project, token, &head)?.ok_or(problem)
+            }
             Err(problem) => Err(problem),
         }
     }

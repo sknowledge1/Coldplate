@@ -96,7 +96,7 @@ impl Problem {
             ),
             // i18n: {0} is the path of a file
             Self::Taken(path) => trf(
-                "The project already has {0}. Go back and prepare the files again. They get a new number.",
+                "The project already has {0}, so these files can’t be sent. Run the collector again to make new ones.",
                 &[path],
             ),
             // i18n: {0} is the path of a file
@@ -298,6 +298,10 @@ impl Worker {
         let _ = self.stages.send(stage);
     }
 
+    fn by_hand(&self) -> Option<String> {
+        read_note(self.folder.as_ref()?).ok()?.by_hand
+    }
+
     fn run(&self, kit: &Kit) {
         let tell = |doing| self.show(Stage::Working(doing));
         let github = kit.github(&self.stop, &tell);
@@ -363,10 +367,18 @@ impl Worker {
             agreed,
         } = session;
         let head = format!("{}:{}", account.login, branch(&self.package));
-        if let Some(address) = github.request_of(project, Some(token), &head, "all")? {
+        let mut earlier = github.request_of(project, token, &head)?;
+        if earlier.is_none()
+            && let Some(head) = self.by_hand()
+        {
+            earlier = github.request_with(project, Some(token), &head, &self.package)?;
+        }
+        if let Some(address) = earlier {
             return Ok((address, true));
         }
-        github.taken(project, Some(token))?.check(&self.package)?;
+        let taken = github.taken(project, Some(token))?;
+        let package = taken.renumber(&self.package);
+        taken.check(&package)?;
         if !*agreed {
             while let Ok(order) = self.orders.try_recv() {
                 if matches!(order, Order::Stop) {
@@ -376,8 +388,7 @@ impl Worker {
             self.show(Stage::Check {
                 account: account.login.clone(),
                 destination: format!("https://github.com/{}", project.name),
-                files: self
-                    .package
+                files: package
                     .files
                     .iter()
                     .map(|(path, content)| (path.clone(), content.len()))
@@ -392,7 +403,7 @@ impl Worker {
             }
         }
         github
-            .send(project, token, account, &self.package)
+            .send(project, token, account, &package)
             .map(|address| (address, false))
     }
 }
@@ -446,11 +457,11 @@ pub(crate) struct Fork {
     login: String,
 }
 
-pub(crate) fn find_fork(login: &str, demo: bool) -> Result<Fork, Problem> {
-    find_fork_with(&Kit::new(demo), login)
+pub(crate) fn find_fork(login: &str, saved: &mut Saved, demo: bool) -> Result<Fork, Problem> {
+    find_fork_with(&Kit::new(demo), login, saved)
 }
 
-fn find_fork_with(kit: &Kit, login: &str) -> Result<Fork, Problem> {
+fn find_fork_with(kit: &Kit, login: &str, saved: &mut Saved) -> Result<Fork, Problem> {
     let login = login.trim().trim_end_matches('/');
     let login = login.rsplit('/').next().unwrap_or_default();
     let login = login.trim_start_matches('@');
@@ -460,15 +471,37 @@ fn find_fork_with(kit: &Kit, login: &str) -> Result<Fork, Problem> {
     }
     let stop = AtomicBool::new(false);
     let github = kit.github(&stop, &|_| {});
-    let project = github.project(None)?;
-    Ok(Fork {
-        own: github.fork_of(&project, login)?,
+    let look = || {
+        let project = github.project(None)?;
+        let own = github.fork_of(&project, login)?;
+        Ok((github.taken(&project, None)?, project, own))
+    };
+    let (project, own) = match look() {
+        Ok((taken, project, own)) => {
+            saved.renumber(&taken)?;
+            (project, own)
+        }
+        Err(Problem::NoFork) => return Err(Problem::NoFork),
+        Err(_) => {
+            let (owner, name) = PROJECT.split_once('/').unwrap_or_default();
+            let expected = |owner| Project::expected(format!("{owner}/{name}"));
+            (expected(owner), expected(login))
+        }
+    };
+    let fork = Fork {
         project,
+        own,
         login: login.into(),
-    })
+    };
+    let _ = change_note(&saved.folder, |note| note.by_hand = Some(fork.head()));
+    Ok(fork)
 }
 
 impl Fork {
+    fn head(&self) -> String {
+        format!("{}:{}", self.login, self.own.branch)
+    }
+
     pub fn pages(&self, package: &Package) -> [Page; 2] {
         let folders: BTreeSet<&str> = package
             .files
@@ -509,15 +542,14 @@ impl Fork {
         ]
     }
 
-    pub fn sent(&self, demo: bool) -> Result<Option<String>, Problem> {
-        self.sent_with(&Kit::new(demo))
+    pub fn sent(&self, package: &Package, demo: bool) -> Result<Option<String>, Problem> {
+        self.sent_with(&Kit::new(demo), package)
     }
 
-    fn sent_with(&self, kit: &Kit) -> Result<Option<String>, Problem> {
+    fn sent_with(&self, kit: &Kit, package: &Package) -> Result<Option<String>, Problem> {
         let stop = AtomicBool::new(false);
-        let head = format!("{}:{}", self.login, self.own.branch);
         kit.github(&stop, &|_| {})
-            .request_of(&self.project, None, &head, "open")
+            .request_with(&self.project, None, &self.head(), package)
     }
 }
 
@@ -529,6 +561,7 @@ struct Note {
     changes: Vec<String>,
     files: Vec<String>,
     sent: Option<String>,
+    by_hand: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -580,10 +613,14 @@ fn write_note(folder: &Path, note: &Note) -> io::Result<()> {
     fs::rename(new, folder.join(NOTE))
 }
 
-pub(crate) fn remember(folder: &Path, address: &str) -> io::Result<()> {
+fn change_note(folder: &Path, change: impl FnOnce(&mut Note)) -> io::Result<()> {
     let mut note = read_note(folder)?;
-    note.sent = Some(address.into());
+    change(&mut note);
     write_note(folder, &note)
+}
+
+pub(crate) fn remember(folder: &Path, address: &str) -> io::Result<()> {
+    change_note(folder, |note| note.sent = Some(address.into()))
 }
 
 impl Saved {
@@ -596,7 +633,9 @@ impl Saved {
             }
             fs::write(file, content)?;
         }
-        let sent = read_note(&folder).ok().and_then(|note| note.sent);
+        let (sent, by_hand) = read_note(&folder)
+            .map(|note| (note.sent, note.by_hand))
+            .unwrap_or_default();
         let note = Note {
             title: package.title.clone(),
             body: package.body.clone(),
@@ -604,6 +643,7 @@ impl Saved {
             changes: package.changes.clone(),
             files: package.files.iter().map(|(path, _)| path.clone()).collect(),
             sent: sent.clone(),
+            by_hand,
         };
         write_note(&folder, &note)?;
         Ok(Self {
@@ -647,6 +687,19 @@ impl Saved {
             .collect();
         found.sort_by_key(|(time, _)| std::cmp::Reverse(*time));
         found.into_iter().map(|(_, saved)| saved).collect()
+    }
+
+    fn renumber(&mut self, taken: &Taken) -> Result<(), Problem> {
+        let Err(problem) = taken.check(&self.package) else {
+            return Ok(());
+        };
+        let package = taken.renumber(&self.package);
+        taken.check(&package)?;
+        let packages = self.folder.parent().ok_or(problem.clone())?;
+        let new = Self::save(packages, &package).map_err(|_| problem)?;
+        let old = std::mem::replace(self, new);
+        let _ = fs::remove_dir_all(old.folder);
+        Ok(())
     }
 
     pub fn upload(&self) -> PathBuf {
@@ -772,7 +825,7 @@ pub(crate) fn terminal(
 }
 
 pub(crate) fn terminal_by_hand(
-    saved: &Saved,
+    saved: &mut Saved,
     demo: bool,
     input: &mut dyn BufRead,
     out: &mut dyn Write,
@@ -783,7 +836,7 @@ pub(crate) fn terminal_by_hand(
 
 fn by_hand_with(
     kit: &Kit,
-    saved: &Saved,
+    saved: &mut Saved,
     input: &mut dyn BufRead,
     out: &mut dyn Write,
     open: &dyn Fn(&str) -> bool,
@@ -804,39 +857,41 @@ fn by_hand_with(
             return Ok(None);
         }
     }
+    // i18n: {0} is the path of a folder
+    let place = |saved: &Saved| trf("The files are in {0}.", &[&saved.upload().display()]);
     let fork = loop {
         let name = line(input, out, &tr("Your GitHub user name:"))?;
         if name.is_empty() {
+            writeln!(out, "{}", place(saved))?;
             return Ok(None);
         }
-        match find_fork_with(kit, &name) {
+        match find_fork_with(kit, &name, saved) {
             Ok(fork) => break fork,
-            Err(problem) => writeln!(out, "{}", problem.text())?,
+            Err(problem) => {
+                writeln!(out, "{}", problem.text())?;
+                if !problem.again() {
+                    return Ok(None);
+                }
+            }
         }
     };
-    // i18n: {0} is the path of a folder
-    let place = trf("The files are in {0}.", &[&saved.upload().display()]);
-    writeln!(out, "\n{place}")?;
+    writeln!(out, "\n{}", place(saved))?;
     for page in &fork.pages(&saved.package) {
         step(page, input, out)?;
     }
-    match fork.sent_with(kit) {
-        Ok(Some(address)) => {
-            remember(&saved.folder, &address)?;
-            writeln!(
-                out,
-                "{} {address}",
-                tr("Sent. Thank you. Your pull request:")
-            )?;
-            Ok(Some(address))
+    loop {
+        match fork.sent_with(kit, &saved.package) {
+            Ok(Some(address)) => {
+                remember(&saved.folder, &address)?;
+                let text = tr("Sent. Thank you. Your pull request:");
+                writeln!(out, "{text} {address}")?;
+                return Ok(Some(address));
+            }
+            Ok(None) => writeln!(out, "{}", tr("We found no pull request yet."))?,
+            Err(problem) => writeln!(out, "{}", problem.text())?,
         }
-        Ok(None) => {
-            writeln!(out, "{}", tr("We found no pull request yet."))?;
-            Ok(None)
-        }
-        Err(problem) => {
-            writeln!(out, "{}", problem.text())?;
-            Ok(None)
+        if !ask(input, out, &tr("Look again?"))? {
+            return Ok(None);
         }
     }
 }

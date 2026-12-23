@@ -111,9 +111,20 @@ impl World {
                 200,
                 json!({"full_name": "sknowledge1/virtual_devices", "default_branch": "main", "fork": false}),
             ),
-            ("GET", "/repos/sknowledge1/virtual_devices/git/trees/main", _) => {
+            ("GET", _, _) if path.starts_with(&format!("{UP}/git/trees/")) => {
                 assert_eq!(query, "recursive=1");
-                let tree: Vec<Value> = self.paths.iter().map(|p| json!({"path": p})).collect();
+                let at = path.rsplit('/').next().unwrap();
+                let paths: Vec<&str> = match self.commits.get(at) {
+                    Some(commit) => self.trees[commit["tree"].as_str().unwrap()]
+                        .iter()
+                        .map(|(path, _)| path.as_str())
+                        .collect(),
+                    None => {
+                        assert_eq!(at, "main");
+                        self.paths.clone()
+                    }
+                };
+                let tree: Vec<Value> = paths.iter().map(|p| json!({"path": p})).collect();
                 (200, json!({"tree": tree, "truncated": false}))
             }
             ("GET", "/repos/sknowledge1/virtual_devices/pulls", _) => (200, json!(self.pulls)),
@@ -221,7 +232,7 @@ impl World {
                 );
                 let mut pull = body.clone();
                 pull["html_url"] = json!(address);
-                pull["head"] = json!({"label": head});
+                pull["head"] = json!({"label": head, "sha": self.branches[&name]});
                 self.pulls.push(pull.clone());
                 (201, pull)
             }
@@ -376,6 +387,17 @@ impl Pretend {
 
     pub fn send(&self, package: &Package) -> Sending {
         Sending::with(self.kit(), package, None)
+    }
+
+    pub fn uploaded(&self, package: &Package, number: u8) {
+        let mut world = self.world();
+        let (tree, commit) = (world.sha(), world.sha());
+        world.trees.insert(tree.clone(), package.files.clone());
+        world.commits.insert(commit.clone(), json!({"tree": tree}));
+        world.pulls.push(json!({
+            "html_url": format!("https://github.com/sknowledge1/virtual_devices/pull/{number}"),
+            "head": {"label": "helper:trunk", "sha": commit},
+        }));
     }
 
     pub fn fail(&self, path: &'static str, status: u16, headers: &'static str, body: Value) {
