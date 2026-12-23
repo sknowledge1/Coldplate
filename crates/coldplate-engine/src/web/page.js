@@ -531,7 +531,7 @@ function drawChart(canvas, index, top) {
     }
     pen.stroke();
   };
-  trace(2, CURRENT_TOP, colour("--line"));
+  trace(3, CURRENT_TOP, colour("--line"));
   trace(1, top, colour("--accent-line"));
 }
 
@@ -1259,13 +1259,16 @@ function flowEditor(flow) {
 }
 
 function softwareEditor(sensor) {
-  const offered = S.topics.sources ? S.topics.sources.sources : [];
+  const sources = S.topics.sources ? S.topics.sources.sources : [];
   const options = [["", trc("data source", "None")]];
-  offered.forEach((source, at) => {
+  sources.forEach((source, at) => {
+    if (!source.offered) {
+      return;
+    }
     const value = S.topics.live && S.topics.live.host ? S.topics.live.host[at] : "";
-    options.push([source.id, value ? source.name + " (" + value + ")" : source.name]);
+    options.push([source.id, value ? source.title + " (" + value + ")" : source.title]);
   });
-  if (sensor.host_id && !offered.some((source) => source.id === sensor.host_id)) {
+  if (sensor.host_id && !options.some(([id]) => id === sensor.host_id)) {
     options.push([sensor.host_id, sensor.host_name || sensor.host_id]);
   }
   const scale = (change) => ask({ do: "software-scale", sensor: sensor.number, scale: sensor.scale, offset: sensor.shift, ...change });
@@ -1584,6 +1587,9 @@ function refresh() {
 }
 
 function take(topic, data) {
+  if (topic === "devices" || topic === "inputs") {
+    return;
+  }
   if (topic === "history") {
     S.history = data.samples || [];
     refresh();
