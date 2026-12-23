@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use coldplate_i18n::{tr, trf, trn};
 use coldplate_proto::octo::FlowSensorType;
+use coldplate_proto::{aquastream, aquastream_xt, d5next};
 
 use crate::families::{self, Family, NAME, name_slots};
 use crate::record::Recording;
@@ -401,6 +402,17 @@ fn comparison(found: Option<&Match>, outputs: usize) -> String {
     }
 }
 
+pub(crate) fn output(product: u16, n: usize) -> String {
+    match (product, n) {
+        (
+            d5next::USB_PRODUCT_ID | aquastream::USB_PRODUCT_ID | aquastream_xt::USB_PRODUCT_ID,
+            0,
+        ) => tr("Fan output"),
+        (d5next::USB_PRODUCT_ID, _) => tr("Pump"),
+        _ => trf("Output {0}", &[&(n + 1)]),
+    }
+}
+
 pub(crate) fn about_outputs(asked: &[Question]) -> Vec<String> {
     let mut lines = Vec::new();
     if asked.iter().any(|q| matches!(q.topic, Topic::Output(_))) {
@@ -439,7 +451,7 @@ pub(crate) fn questions(recordings: &[Recording]) -> Vec<Question> {
         let (names, speeds) = (names(recording, family), speeds(recording, family));
         for n in 0..family.outputs {
             let (_, _, form) = wording(Topic::Output(n));
-            let mut text = trf("Output {0}", &[&(n + 1)]);
+            let mut text = output(recording.product, n);
             if let Some(name) = names.get(n).filter(|name| !name.is_empty()) {
                 text.push_str(&format!(" · {name}"));
             }
@@ -558,6 +570,22 @@ mod tests {
             answers.devices[&1].outputs[..2],
             [Output::Unsure, Output::Pump]
         );
+    }
+
+    #[test]
+    fn a_pump_with_a_fan_connector_is_asked_about_its_fan_output() {
+        for (product, text) in [
+            (0xf00e, "Fan output"),
+            (0xf00b, "Fan output"),
+            (0xf0b6, "Fan output"),
+            (0xf0bd, "Output 1"),
+        ] {
+            let recording = Recording {
+                product,
+                ..Recording::default()
+            };
+            assert_eq!(questions(&[recording])[0].text, text, "{product:04x}");
+        }
     }
 
     #[test]

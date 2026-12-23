@@ -5536,7 +5536,7 @@ msgstr ""
 msgid "Fan mode"
 msgstr ""
 
-#: collect_devices/source/trial/words.rs
+#: collect_devices/source/ask.rs
 #: crates/coldplate-engine/src/aquastream_xt.rs
 #: crates/coldplate-engine/src/d5next.rs
 #: crates/coldplate-ui/src/controller/d5next/display.rs
@@ -10105,7 +10105,6 @@ msgstr ""
 
 #. the name a new output action starts with; {0} is a number
 #: collect_devices/source/ask.rs
-#: collect_devices/source/trial/words.rs
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Output {0}"
 msgstr ""
@@ -10945,7 +10944,6 @@ msgid "Pulse for 1 second when an alarm is raised (for Aqua Computer article 532
 msgstr ""
 
 #: collect_devices/source/ask.rs
-#: collect_devices/source/trial/words.rs
 #: crates/coldplate-engine/src/web/devices.rs
 #: crates/coldplate-engine/src/web/devices/pump.rs
 #: crates/coldplate-ui/src/controller/d5next/backup.rs

@@ -8,14 +8,7 @@ use super::{
     AQUAERO, AQUASTREAM_XT, D5_NEXT, FARBWERK_360, HIGH_FLOW, LEAKSHIELD, OCTO, QUADRO, VISION,
     word,
 };
-
-pub(crate) fn output(product: u16, n: usize) -> String {
-    match (product, n) {
-        (D5_NEXT, 0) => tr("Fan output"),
-        (D5_NEXT, _) => tr("Pump"),
-        _ => trf("Output {0}", &[&(n + 1)]),
-    }
-}
+use crate::ask::output;
 
 pub(crate) fn time(f: &Facts) -> String {
     let minutes = minutes(f);
