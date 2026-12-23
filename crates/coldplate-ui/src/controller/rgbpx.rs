@@ -295,6 +295,11 @@ pub(super) fn effect_rows(
                 ));
             }
             Fixed(index, text) => rows.push(PropRow {
+                number: if effect == Effect::RotatingRainbow {
+                    i32::from(record.parameters[1]).clamp(0, 100)
+                } else {
+                    -1
+                },
                 on: matches!(
                     effect,
                     Effect::RotatingRainbow

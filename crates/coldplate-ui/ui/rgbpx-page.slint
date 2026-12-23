@@ -509,6 +509,7 @@ export component RgbpxPage inherits Rectangle {
                             scope: root.controller;
                             setting: setting;
                             label-width: 200px;
+                            rainbow-range: setting.on && setting.kind == 4 ? setting.number : -1;
                             open-colour <=> root.open-colour;
                             set(key, value) => { Octo.set-led-setting(key, value); }
                         }

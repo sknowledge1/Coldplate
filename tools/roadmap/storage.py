@@ -6,7 +6,7 @@ import sys
 from contextlib import contextmanager
 from pathlib import Path
 
-from allocation import HERE, work
+from allocation import FINISHED, HERE, work
 
 sys.path.insert(0, str(HERE.parent))
 from work import require, save
@@ -38,6 +38,14 @@ def persist(path, data):
         os.fsync(handle)
     finally:
         os.close(handle)
+
+
+def working(state):
+    return {job.get("owner") for job in state["jobs"].values() if job["phase"] not in FINISHED}
+
+
+def live(state, now):
+    return {owner: lease for owner, lease in state.get("workers", {}).items() if now < lease["until"]}
 
 
 class Store:

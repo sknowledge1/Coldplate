@@ -14,7 +14,7 @@ from pathlib import Path
 import report as dashboard
 from allocation import LIMITS
 from assurance import OPERATIONS, git, require
-from storage import Store, persist, read
+from storage import Store, live, persist, read
 
 
 def checkout(private, advance=False):
@@ -94,7 +94,7 @@ def authority(folder):
 
 def developing(state):
     lease = state.get("lease")
-    return lease and lease["until"] > time.time()
+    return lease and lease["until"] > time.time() or live(state, time.time())
 
 
 def pending(folder, now):

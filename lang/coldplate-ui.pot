@@ -3844,6 +3844,10 @@ msgstr ""
 msgid "Controller output"
 msgstr ""
 
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid "Controller output in %"
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Controller override"

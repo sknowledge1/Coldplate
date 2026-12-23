@@ -269,6 +269,7 @@ export component Picker inherits Rectangle {
 
 export component PropLine inherits Rectangle {
     in property <PropRow> setting;
+    in property <int> rainbow-range: -1;
     in property <length> label-width: 130px;
     in property <bool> enabled: true;
     in property <int> scope;
@@ -281,9 +282,11 @@ export component PropLine inherits Rectangle {
     property <int> colour-edits;
     property <string> colour-key: setting.on ? "-" + setting.key : setting.key;
     property <bool> colour-open: setting.kind == 4 && (root.open-colour == root.colour-key) != setting.on;
-    property <bool> colour-wide: root.width - root.at >= 516px;
+    property <length> colour-width: root.rainbow-range >= 0 ? 450px : 516px;
+    property <bool> colour-wide: root.width - root.at >= root.colour-width;
+    property <length> colour-height: root.rainbow-range >= 0 ? 346px : root.colour-wide ? 226px : 226px + 8 * 19px;
     property <bool> labelled: setting.kind != 0 && setting.kind != 6 && setting.kind != 7;
-    height: setting.kind == 7 ? note.preferred-height + 6px : setting.kind == 10 ? 92px : root.colour-open ? (root.colour-wide ? 226px : 226px + 8 * 19px) : setting.kind == 11 && root.open-colour == setting.key ? 30px + Math.ceil(setting.choices.length / root.icons-across) * 30px : Math.max(26px, label-text.height + 2px);
+    height: setting.kind == 7 ? note.preferred-height + 6px : setting.kind == 10 ? 92px : root.colour-open ? root.colour-height : setting.kind == 11 && root.open-colour == setting.key ? 30px + Math.ceil(setting.choices.length / root.icons-across) * 30px : Math.max(26px, label-text.height + 2px);
 
     function toggle-colour() {
         root.open-colour = root.open-colour == root.colour-key ? "" : root.colour-key;
@@ -425,7 +428,8 @@ export component PropLine inherits Rectangle {
         if root.colour-open: ColourEditor {
             x: root.colour-wide ? 0px : -root.at;
             y: 30px;
-            width: root.colour-wide ? 516px : root.width;
+            width: root.colour-wide ? root.colour-width : root.width;
+            rainbow-range: root.rainbow-range;
             height: self.needed;
             colour: setting.colour;
             enabled: root.enabled;

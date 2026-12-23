@@ -20,7 +20,7 @@ python3 -B "$control" resume
 python3 -B "$control" stop
 ```
 
-Pause, redirect and stop invalidate the current cycle. Pause keeps
+Pause, redirect and stop invalidate every token. Pause keeps
 reservations. Redirect suspends incompatible work. Stop also creates
 `STOP`. Touch that file for an immediate stop signal. Only an explicit
 `start` clears it. Workers check before each action and checkpoint
@@ -41,18 +41,30 @@ Record full merged hashes under `coordinator`, `scheduler` and
 ```sh
 python3 -B "$control" begin
 python3 -B "$control" dispatch "$token"
-python3 -B "$control" check "$token" "$task"
+python3 -B "$control" lend "$token" "$task"
+python3 -B "$control" check "$token"
 python3 -B "$control" checkpoint "$token" "$task" "$next"
 python3 -B "$control" end "$token"
 ```
 
-Use the token from `begin`. Recover pending work before dispatch.
-Keep filling available slots as work finishes. There is no daily quota
-or time limit on active work. Each successful task operation or `check`
-renews the token. Check during long jobs and before edits, device access
-and publication. After 30 minutes of inactivity the token expires. Acquire
-a new one and recover pending work before continuing. Never reuse an old
-token. Keep the returned branch and worker ID. Use a clean linked checkout.
+`begin` returns the coordinator's token. One cycle runs at a time. Recover
+pending work before dispatch and keep filling available slots as work
+finishes. There is no daily quota or time limit on active work. Keep the
+returned branch and worker ID. Use a clean linked checkout.
+
+`lend` returns a token for one worker or reviewer of that task. It allows
+`check`, `focus`, `checkpoint` and `end`, always with the task named. It
+outlives the cycle, so work goes on after the coordinator's `end` and
+through later cycles. It stops at pause, redirect or stop, and when the
+task is blocked or merged. A worker's checkpoint is saved as `report`
+beside the coordinator's `note`. `end "$token" "$task"` gives the task
+back. The coordinator can do that for a lost worker.
+
+Every use renews a token. It expires after 30 unused minutes. Check it
+during long jobs. Also check before edits, device access and publication.
+`begin` and `status` show `live` on a task whose worker still has a valid
+token. Leave that task and its checkout to them. `lend` refuses a second
+one.
 
 Dispatch bundles build tasks. An approved build task joins a selected one
 of the same stream, product and area when their paths overlap. A member
@@ -80,7 +92,8 @@ checks all their reserved paths.
 |---|---|
 | focus | Short description of the step in progress. Update as the work changes |
 | bind | Absolute path to the build checkout |
-| preflight | Verify the base, clean branch and reserved paths before pushing |
+| lend | Return the token for one worker or reviewer. Refused while one is live or a night is queued |
+| preflight | Verify and record the base, clean branch and reserved paths before pushing |
 | publish | Record the PR number and current commit after publication |
 | review | Independent reviewer ID and evidence after local verification |
 | handoff | Read fresh PR JSON including checks and threads on stdin. Use the returned merge arguments immediately |
@@ -141,9 +154,10 @@ The queue separates raw graph rows, eligible tasks and those that fit
 recorded capacity and file reservations. Dispatch rechecks live limits.
 
 Preview the overnight plan with `python3 -B "$main/tools/roadmap/nightly.py"`.
-Use `--run` once per UTC day. If development is active this queues the
-run. When `check` or `status` reports `nightly`, checkpoint and end the
-cycle, run `--run`, then resume development. The suite runs until it
+Use `--run` once per UTC day. A live cycle or worker queues the run, and
+nothing new starts. When `check` or `status` reports `nightly`, everyone
+checkpoints and ends. Use `--run` again once nobody is live, then resume
+development. The suite runs until it
 finishes or stops on a fault, resource constraint or operator request.
 Use a dedicated clean detached checkout
 at `internal_use/worktrees/roadmap-nightly` matching fetched main.
