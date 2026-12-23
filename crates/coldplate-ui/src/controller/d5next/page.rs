@@ -115,7 +115,7 @@ impl Group {
         }
     }
 
-    fn differences(self, before: &Settings, after: &Settings) -> Vec<D5PageChange> {
+    pub(super) fn differences(self, before: &Settings, after: &Settings) -> Vec<D5PageChange> {
         match self {
             Self::Alarms => AlarmField::ALL
                 .into_iter()

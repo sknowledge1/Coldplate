@@ -1,5 +1,6 @@
 pub mod backup;
 mod edit;
+mod profile;
 pub mod source;
 
 use coldplate_proto::d5next::{
@@ -12,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::i18n::{tr, trf};
 use crate::{SettingChange, hex};
 pub use edit::*;
+pub use profile::*;
 
 pub const ALARM_LIMIT_MARGIN: i16 = 200;
 
@@ -126,6 +128,8 @@ pub struct Snapshot {
     pub previous_lighting: Option<Lighting>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub original_lighting: Option<Lighting>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub profiles: Vec<Profile>,
 }
 
 impl Snapshot {
@@ -153,6 +157,7 @@ impl Snapshot {
             original_pump: Vec::new(),
             previous_lighting: None,
             original_lighting: None,
+            profiles: Vec::new(),
         }
     }
 
@@ -337,6 +342,11 @@ impl Snapshot {
             })?;
             Self::check_alarm_margin(coolant, stored.max(limit), limit)?;
         }
+        self.check_signal_alarms(before, after)
+    }
+
+    fn check_signal_alarms(&self, before: &Settings, after: &Settings) -> Result<(), String> {
+        let starts = |field| !before.alarm_on(field) && after.alarm_on(field);
         let flow_limit = after.alarm_flow_limit_decilitres();
         let raised = flow_limit > before.alarm_flow_limit_decilitres();
         if (starts(AlarmField::Flow) || (after.alarm_on(AlarmField::Flow) && raised))
