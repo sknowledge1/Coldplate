@@ -77,7 +77,7 @@ class Relay(BaseHTTPRequestHandler):
             return self.send_error(502)
         self.send_response(answer.status)
         for name, value in answer.getheaders():
-            self.send_header(name, value)
+            self.send_header(name.replace("\n", ""), value.replace("\n", ""))
         self.end_headers()
         self.close_connection |= "Content-Length" not in answer.headers
         whole = self.server.only is None or path != "/events" or answer.status != 200
@@ -107,7 +107,7 @@ class Live:
         self.server.only = only
         self.server.demo = demo
         self.port = self.server.server_port
-        self.password = demo.password
+        self.code = demo.code
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     def close(self):
@@ -127,7 +127,7 @@ def main():
     extra, only = bench.SETS[options.devices]
     with bench.Demo(options.program, options.language, extra) as demo:
         live = Live(demo, options.port, only)
-        print(f"http://127.0.0.1:{live.port}/#{live.password}", flush=True)
+        print(f"http://127.0.0.1:{live.port}/#{live.code}", flush=True)
         try:
             threading.Event().wait()
         except KeyboardInterrupt:
