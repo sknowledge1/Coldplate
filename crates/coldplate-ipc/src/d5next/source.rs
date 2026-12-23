@@ -19,7 +19,7 @@ impl From<&Status> for Inputs {
     }
 }
 
-const LOWEST_FLOW_WITHOUT_A_SENSOR: u16 = 800;
+pub const LOWEST_FLOW_WITHOUT_A_SENSOR: u16 = 800;
 
 pub fn source_missing(settings: &Settings, channel: Channel, inputs: Inputs) -> Option<u16> {
     let control = settings.control(channel);

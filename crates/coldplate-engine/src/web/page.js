@@ -272,10 +272,11 @@ function measured({ unit, fan, index }) {
       : { rpm: null, output: null, source: "", offset: 0 };
   }
   const read = (part) => reading(unit.id + fan.read + "/" + part);
+  const from = modeOf(at) === 3 && runsByFlow(fan) ? "flow" : fan.source_read;
   return {
     rpm: amount(read("speed")),
     output: amount(read("output")),
-    source: fan.source_read ? reading(unit.id + fan.source_read) : "",
+    source: from ? reading(unit.id + from) : "",
     offset: 0,
     plain: true,
     voltage: read("voltage"),
@@ -1829,7 +1830,11 @@ function fanPart(at, height) {
     parts.push(sourcePart(at));
   } else if (shown === 3 && runsByFlow(fan)) {
     parts.push(
-      now.source ? null : note(tr("The pump reports no flow. In this mode it may then stay at its minimum power.")),
+      fan.flow_floor && fan.flow < fan.flow_floor
+        ? note(tr("Without a flow sensor the pump shows no flow below 80 l/h (21 US gal/h). Choose a higher target."))
+        : now.source
+          ? null
+          : note(tr("The pump reports no flow. In this mode it may then stay at its minimum power.")),
       h(
         "div",
         { class: "lns", key: "flow" },

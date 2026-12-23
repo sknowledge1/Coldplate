@@ -60,7 +60,7 @@ fn control_changes(
         .collect();
     let saved = after.control(channel);
     (changes.is_empty()
-        || saved.mode == Mode::PowerPreset
+        || matches!(saved.mode, Mode::PowerPreset | Mode::Flow)
         || saved.source == before.control(channel).source)
         .then_some(changes)
 }
@@ -268,7 +268,7 @@ impl Snapshot {
         if before == after {
             return Err(tr("The D5 NEXT already has these display settings."));
         }
-        if !after.shows_a_page() {
+        if before.shows_a_page() && !after.shows_a_page() {
             return Err(tr("Keep at least one page on the pump’s display."));
         }
         Ok(after)

@@ -156,6 +156,8 @@ impl Device {
             query,
             edit,
         } = asked;
+        let live = self.live_pump();
+        self.pump.follow(&live);
         let result = if serial != LINUX_DEVICES[1].1 {
             Err(tr("No matching D5 NEXT is connected."))
         } else if let Some(edit) = edit {
@@ -230,6 +232,8 @@ impl Device {
             }
         }
         self.pump.settings = coldplate_ipc::hex::encode(next.as_report());
+        let live = self.live_pump();
+        self.pump.follow(&live);
         Ok(self.pump.clone())
     }
 

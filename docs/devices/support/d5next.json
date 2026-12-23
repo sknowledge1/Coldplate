@@ -30,7 +30,7 @@
     },
     {
       "part": "D5 NEXT alarms and display",
-      "result": "Tests changed each alarm switch, both limits and every display setting. They checked the bytes against a recording of the Windows software, the checksum, refusals and undo apart from the other pages. The demo saved both pages. No real pump tested."
+      "result": "Tests changed each alarm switch, both limits and every kind of display setting. They checked the bytes, the checksum, refusals and undo apart from the other pages. The places match a recording of the Windows software, except the inverted display, which is assumed from the high flow NEXT. The demo saved both pages. No real pump tested."
     },
     {
       "part": "D5 NEXT flow mode",

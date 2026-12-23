@@ -268,6 +268,46 @@ mod tests {
     use coldplate_proto::d5next::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Status};
 
     #[test]
+    fn a_flow_backup_restores_the_pump_whatever_its_unused_temperature_source() {
+        let target = Target {
+            serial: "00000-00006".into(),
+            firmware: 1027,
+            demo: false,
+        };
+        let status = Status {
+            firmware: target.firmware,
+            coolant_centidegrees: Some(2800),
+            alarm_word: Some(0),
+            ..Default::default()
+        };
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        bytes[0x3b..0x3d].copy_from_slice(&10000_u16.to_be_bytes());
+        bytes[0x97..0x99].copy_from_slice(&6000_u16.to_be_bytes());
+        seal_report(&mut bytes);
+        let current = Settings::from_report(&bytes).unwrap();
+        let state = Snapshot::new(&status, &current);
+        let mut saved = bytes;
+        saved[0x96] = 3;
+        saved[0x99..0x9b].copy_from_slice(&5_u16.to_be_bytes());
+        saved[0xeb..0xed].copy_from_slice(&1200_u16.to_be_bytes());
+        seal_report(&mut saved);
+        let file = target
+            .open(
+                &target
+                    .backup(&Settings::from_report(&saved).unwrap())
+                    .unwrap(),
+            )
+            .unwrap();
+        let restored = file.preview(&state, Page::Pump).unwrap().unwrap();
+        assert_eq!(restored.count, 2);
+        let control = restored.settings.control(Channel::Pump);
+        assert_eq!(control.mode, Mode::Flow);
+        assert_eq!(control.flow_decilitres, Some(1200));
+        assert_eq!(control.source, Source(0));
+    }
+
+    #[test]
     fn restoring_one_page_preserves_other_pages_and_unknown_fields() {
         let target = Target {
             serial: "00000-00006".into(),

@@ -131,6 +131,10 @@ mod tests {
         assert!(Mode.parse_on(Channel::Fan, "flow").is_err());
         assert_eq!(Flow.parse_on(Channel::Pump, "120.5"), Ok(1205));
         assert!(FanField::named_on(Channel::Fan, "flow").is_err());
+        let mut unset = original.clone();
+        unset.report[0xeb..0xed].fill(0);
+        unset.set_control(Channel::Pump, Flow, 1000).unwrap();
+        assert_eq!(Flow.get_on(Channel::Pump, &unset), 1000);
         let mut broken = original;
         broken.report[0x39..0x3b].copy_from_slice(&10001_u16.to_be_bytes());
         seal_report(&mut broken.report);

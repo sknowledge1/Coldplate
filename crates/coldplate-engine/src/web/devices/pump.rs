@@ -1,4 +1,5 @@
 use coldplate_ipc::aquastream_xt::Edit as XtEdit;
+use coldplate_ipc::d5next::source::LOWEST_FLOW_WITHOUT_A_SENSOR;
 use coldplate_ipc::d5next::{self, Calibration, FanEdit, PumpEdit, Snapshot, lowest_cause};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Event, Request, SettingChange, curve, hex};
@@ -166,7 +167,8 @@ impl D5Next {
                 let before = self.settings()?;
                 let colder = *offset < before.coolant_correction_centidegrees();
                 let pump = before.control(Channel::Pump);
-                let follows = pump.mode != Mode::PowerPreset && pump.source.0 == 0;
+                let follows = matches!(pump.mode, Mode::TargetTemperature | Mode::Curve)
+                    && pump.source.0 == 0;
                 if colder && follows {
                     Self::pump_checks(&after)
                 } else {
@@ -272,7 +274,6 @@ impl D5Next {
                     _ => tr("No source"),
                 },
                 "source_read": match source {
-                    _ if control.mode == Mode::Flow => Some("flow".to_owned()),
                     0 => Some("coolant".to_owned()),
                     number @ 1..=8 => Some(format!("soft{number}")),
                     _ => None,
@@ -280,6 +281,9 @@ impl D5Next {
                 "source_unfed": false,
                 "target": get(FanField::Target),
                 "flow": control.flow_decilitres,
+                "flow_floor": settings
+                    .measures_flow_without_a_sensor()
+                    .then_some(LOWEST_FLOW_WITHOUT_A_SENSOR),
                 "startup": get(FanField::Startup),
                 "pump": channel == Channel::Pump,
                 "can_stop": can_stop,

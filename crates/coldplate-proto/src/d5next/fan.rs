@@ -161,7 +161,9 @@ impl Settings {
         value: i32,
     ) -> Result<(), String> {
         field.check(channel, value)?;
-        field.check(channel, field.get_on(channel, self))?;
+        if field != FanField::Flow {
+            field.check(channel, field.get_on(channel, self))?;
+        }
         let at = field.position(channel);
         if field == FanField::Mode {
             self.report[at] = value as u8;
