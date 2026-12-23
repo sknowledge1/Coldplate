@@ -458,7 +458,7 @@ impl Runner<'_> {
         let answer = self.send(i, test, write, spans, Some(What::Settings))?;
         let step = self.cells[i].steps.len() - 1;
         if self.cells[i].unit.product == AQUASTREAM_XT {
-            let second = Write::Output(SECONDARY_REPORT.to_vec());
+            let second = Write::Feature(SECONDARY_REPORT.to_vec());
             self.send(i, test, second, &[], None)?;
         }
         let read = self.read(i, false)?;

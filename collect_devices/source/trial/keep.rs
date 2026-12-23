@@ -528,7 +528,7 @@ impl Mail<'_> {
     fn settings(&mut self, kept: &Kept, report: Vec<u8>) -> Result<(), String> {
         self.send(Write::Feature(report))?;
         if kept.baseline.product == AQUASTREAM_XT {
-            self.send(Write::Output(SECONDARY_REPORT.to_vec()))?;
+            self.send(Write::Feature(SECONDARY_REPORT.to_vec()))?;
         }
         Ok(())
     }

@@ -594,7 +594,7 @@ pub(crate) fn judge(o: &Order, write: &Write) -> Verdict {
         }
         Write::Feature(r) if r.first().copied() == id(forms.settings) => o.settings(r),
         Write::Feature(r) if !r.is_empty() && r.first().copied() == id(forms.names) => o.names(r),
-        Write::Output(r) if f.product == AQUASTREAM_XT => {
+        Write::Feature(r) if f.product == AQUASTREAM_XT => {
             need(r[..] == SECONDARY_REPORT, "an unknown command")
         }
         Write::Output(r) if f.product == AQUAERO => {

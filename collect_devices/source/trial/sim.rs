@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use coldplate_proto::aquastream_xt::SECONDARY_REPORT;
 use coldplate_proto::checksum::report_checksum_is_valid;
 use coldplate_proto::octo::SAVE_REPORT;
 
@@ -518,7 +519,8 @@ impl Device {
                     *one = [1, 21, 41].map(|at| word(r, at + 2 * n) as i16);
                 }
             }
-            Write::Output(_) => {}
+            Write::Feature(r) if self.product == AQUASTREAM_XT && r[..] == SECONDARY_REPORT => {}
+            Write::Output(r) if self.product == AQUAERO && r[0] == 7 => {}
             _ => return Err(Fault::Refused),
         }
         Ok(())
