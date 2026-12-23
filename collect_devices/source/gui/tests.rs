@@ -11,13 +11,6 @@ use super::{
 use crate::signals::Signals;
 use crate::testing::{self, Earlier, News, Running, Tests};
 use crate::trial::exec::Progress;
-use crate::trial::keep::{Choice, Restored};
-
-struct Settling {
-    index: usize,
-    choice: Option<Choice>,
-    done: mpsc::Receiver<Result<Restored, String>>,
-}
 
 #[derive(Default)]
 pub(super) struct Testing {
@@ -26,7 +19,7 @@ pub(super) struct Testing {
     now: Option<(Progress, Instant)>,
     closing: bool,
     earlier: Vec<Earlier>,
-    settling: Option<Settling>,
+    settling: Option<(usize, mpsc::Receiver<Earlier>)>,
 }
 
 fn told(all: Vec<(String, Vec<String>)>) -> ModelRc<TestLines> {
@@ -35,6 +28,21 @@ fn told(all: Vec<(String, Vec<String>)>) -> ModelRc<TestLines> {
         lines: lines(&text),
     });
     ModelRc::new(VecModel::from_iter(all))
+}
+
+fn run(one: &Earlier) -> EarlierRun {
+    let settled = !one.settled.is_empty();
+    EarlierRun {
+        text: if settled {
+            one.settled.clone()
+        } else {
+            one.text()
+        }
+        .into(),
+        newer: lines(&one.newer),
+        problem: one.problem.clone().into(),
+        settled,
+    }
 }
 
 fn view(ui: &Collector, view: TestsView) {
@@ -49,63 +57,36 @@ impl Testing {
 
     fn list_earlier(&mut self, ui: &Collector) {
         self.earlier = testing::earlier();
-        let runs = self.earlier.iter().map(|one| EarlierRun {
-            text: testing::ended_early(one).into(),
-            ..EarlierRun::default()
-        });
-        let runs = ModelRc::new(VecModel::from_iter(runs));
+        let runs = ModelRc::new(VecModel::from_iter(self.earlier.iter().map(run)));
         ui.global::<TestsState>().set_earlier(runs);
     }
 
     fn settle(&mut self, ui: &Collector, index: usize, back: bool) {
-        let state = ui.global::<TestsState>();
-        let (Some(one), Some(row), false) = (
-            self.earlier.get(index).cloned(),
-            state.get_earlier().row_data(index),
-            self.busy(),
-        ) else {
+        let (Some(mut one), false) = (self.earlier.get(index).cloned(), self.busy()) else {
             return;
-        };
-        let choice = match (back, row.newer.row_count()) {
-            (false, _) => Some(Choice::KeepNew),
-            (true, 0) => None,
-            (true, _) => Some(Choice::PutBack),
         };
         let (tell, done) = mpsc::channel();
         std::thread::spawn(move || {
-            let _ = tell.send(one.settle(choice));
+            one.settle(back);
+            let _ = tell.send(one);
         });
-        self.settling = Some(Settling {
-            index,
-            choice,
-            done,
-        });
-        state.set_settling(true);
+        self.settling = Some((index, done));
+        ui.global::<TestsState>().set_settling(true);
     }
 
     fn settled(&mut self, ui: &Collector) {
+        let Some((index, one)) = self
+            .settling
+            .as_ref()
+            .and_then(|(index, done)| Some((*index, done.try_recv().ok()?)))
+        else {
+            return;
+        };
+        self.settling = None;
         let state = ui.global::<TestsState>();
-        let Some(Ok(end)) = self.settling.as_ref().map(|s| s.done.try_recv()) else {
-            return;
-        };
-        let Some(Settling { index, choice, .. }) = self.settling.take() else {
-            return;
-        };
         state.set_settling(false);
-        let rows = state.get_earlier();
-        let (Some(one), Some(mut row)) = (self.earlier.get(index), rows.row_data(index)) else {
-            return;
-        };
-        row.problem = "".into();
-        match end {
-            Ok(Restored::Ask(places)) => row.newer = lines(&places),
-            Ok(_) => {
-                row.text = testing::settled(one, choice).into();
-                row.settled = true;
-            }
-            Err(why) => row.problem = why.into(),
-        }
-        rows.set_row_data(index, row);
+        state.get_earlier().set_row_data(index, run(&one));
+        self.earlier[index] = one;
         if self.closing {
             let _ = ui.hide();
         }

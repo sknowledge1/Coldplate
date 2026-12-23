@@ -117,7 +117,7 @@ export component Earlier inherits VerticalLayout {
                 enabled: !TestsState.settling;
                 clicked => { TestsState.settle(index, true); }
             }
-            Button {
+            if run.newer.length > 0 || run.problem != "": Button {
                 text: @tr("Keep the Present Settings");
                 enabled: !TestsState.settling;
                 clicked => { TestsState.settle(index, false); }

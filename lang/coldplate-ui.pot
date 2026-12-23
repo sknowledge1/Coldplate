@@ -1255,6 +1255,10 @@ msgstr ""
 msgid "Another export is writing this file."
 msgstr ""
 
+#: collect_devices/source/Linux/testing.rs
+msgid "Another program changed settings after the tests. These are not as they were before the tests:"
+msgstr ""
+
 #: collect_devices/source/Linux/claim.rs
 msgid "Another program changed these settings after the tests: {0}. Start the collector to decide."
 msgstr ""
@@ -16289,10 +16293,6 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk.slint
 msgid "These readings are unconfirmed. Check them before using them in automation."
-msgstr ""
-
-#: collect_devices/source/Linux/testing.rs
-msgid "These settings are not as before the tests, and something changed them afterwards:"
 msgstr ""
 
 #: crates/coldplate-engine/src/server/instances.rs

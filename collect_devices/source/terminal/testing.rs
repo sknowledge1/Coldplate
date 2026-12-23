@@ -8,44 +8,38 @@ use crate::ask::Answers;
 use crate::record::Recording;
 use crate::signals::{Signals, forget_typed};
 use crate::testing::{self, Earlier, News, Running, Tests};
-use crate::trial::keep::{Choice, Restored};
 
 impl<I: BufRead, O: Write> Talk<I, O> {
     pub(super) fn earlier(&mut self) -> io::Result<()> {
         testing::earlier()
-            .iter()
+            .into_iter()
             .try_for_each(|one| self.settle(one))
     }
 
-    fn settle(&mut self, one: &Earlier) -> io::Result<()> {
-        let mut newer: Option<Vec<String>> = None;
+    fn settle(&mut self, mut one: Earlier) -> io::Result<()> {
         self.say("")?;
-        self.say(&testing::ended_early(one))?;
-        loop {
-            if let Some(newer) = &newer {
-                self.list(&testing::changed_since(), newer)?;
+        self.say(&one.text())?;
+        while one.settled.is_empty() {
+            let mut choices = vec![tr("Decide later"), tr("Put the old settings back")];
+            if !one.newer.is_empty() {
+                self.list(&testing::changed_since(), &one.newer)?;
             }
-            let choices = [
-                tr("Decide later"),
-                tr("Put the old settings back"),
-                tr("Keep the present settings"),
-            ];
+            if !one.newer.is_empty() || !one.problem.is_empty() {
+                choices.push(tr("Keep the present settings"));
+            }
             self.choices(&choices, "\n  ")?;
-            let choice = match self.choose("  >", choices.len())? {
-                0 => {
-                    one.leave();
-                    return Ok(());
-                }
-                1 => newer.as_ref().map(|_| Choice::PutBack),
-                _ => Some(Choice::KeepNew),
-            };
+            let choice = self.choose("  >", choices.len())?;
+            if choice == 0 {
+                one.leave();
+                return Ok(());
+            }
             self.say(&tr("Please wait a few seconds…"))?;
-            match one.settle(choice) {
-                Ok(Restored::Ask(places)) => newer = Some(places),
-                Ok(_) => return self.say(&testing::settled(one, choice)),
-                Err(why) => self.say(&why)?,
+            one.settle(choice == 1);
+            if !one.problem.is_empty() {
+                self.say(&one.problem)?;
             }
         }
+        self.say(&one.settled)
     }
 
     pub(super) fn tests(

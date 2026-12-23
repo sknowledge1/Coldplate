@@ -683,9 +683,12 @@ fn pretend(
 
 #[derive(Clone, Debug)]
 pub(crate) struct Earlier {
-    pub name: String,
+    name: String,
     kept: Kept,
     keep: Keep,
+    pub newer: Vec<String>,
+    pub problem: String,
+    pub settled: String,
 }
 
 pub(crate) fn earlier() -> Vec<Earlier> {
@@ -700,33 +703,17 @@ pub(crate) fn earlier() -> Vec<Earlier> {
             .map_or_else(|| tr("Unknown model"), |device| device.name.into()),
         kept,
         keep: keep.clone(),
+        newer: Vec::new(),
+        problem: String::new(),
+        settled: String::new(),
     };
     keep.pending().into_iter().map(named).collect()
 }
 
-pub(crate) fn ended_early(one: &Earlier) -> String {
-    // i18n: {0} is a device model, {1} its serial number
-    trf(
-        "Tests on the {0} {1} ended early. This computer still holds its settings from before the tests.",
-        &[&one.name, &one.kept.baseline.serial],
-    )
-}
-
 pub(crate) fn changed_since() -> String {
-    tr("These settings are not as before the tests, and something changed them afterwards:")
-}
-
-pub(crate) fn settled(one: &Earlier, choice: Option<Choice>) -> String {
-    if choice == Some(Choice::KeepNew) {
-        // i18n: {0} is a device model
-        trf("The {0} keeps its present settings.", &[&one.name])
-    } else {
-        // i18n: {0} is a device model
-        trf(
-            "Every setting of the {0} is as it was before the tests.",
-            &[&one.name],
-        )
-    }
+    tr(
+        "Another program changed settings after the tests. These are not as they were before the tests:",
+    )
 }
 
 fn wait_for_access() {
@@ -739,20 +726,46 @@ fn wait_for_access() {
 }
 
 impl Earlier {
+    pub fn text(&self) -> String {
+        // i18n: {0} is a device model, {1} its serial number
+        trf(
+            "Tests on the {0} {1} ended early. This computer still holds its settings from before the tests.",
+            &[&self.name, &self.kept.baseline.serial],
+        )
+    }
+
     pub fn leave(&self) {
         claim::give_back(&self.kept);
         wait_for_access();
     }
 
-    pub fn settle(&self, choice: Option<Choice>) -> Result<Restored, String> {
+    pub fn settle(&mut self, back: bool) {
         let _signals = Signals::heed();
-        if choice == Some(Choice::KeepNew) && !claim::connected(&self.kept) {
-            claim::discard(&self.kept, &self.keep)?;
-            return Ok(Restored::Nothing);
-        }
-        let end = claim::finish(&self.kept, &self.keep, choice)?;
+        let finish = |choice| claim::finish(&self.kept, &self.keep, choice);
+        let end = match (back, self.problem.is_empty()) {
+            (true, _) if self.newer.is_empty() => finish(None),
+            (true, _) => finish(Some(Choice::PutBack)),
+            (false, true) => finish(Some(Choice::KeepNew)),
+            (false, false) => claim::discard(&self.kept, &self.keep).map(|()| Restored::Nothing),
+        };
         wait_for_access();
-        Ok(end)
+        self.problem.clear();
+        match end {
+            Ok(Restored::Ask(places)) => self.newer = places,
+            Ok(_) => {
+                self.settled = if back {
+                    // i18n: {0} is a device model
+                    trf(
+                        "Every setting of the {0} is as it was before the tests.",
+                        &[&self.name],
+                    )
+                } else {
+                    // i18n: {0} is a device model
+                    trf("The {0} keeps its present settings.", &[&self.name])
+                }
+            }
+            Err(why) => self.problem = why,
+        }
     }
 }
 
