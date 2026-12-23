@@ -661,8 +661,6 @@ impl Controller {
             has_previous: snapshot.previous.is_some(),
             original: snapshot.original.unwrap_or_default().into(),
             has_original: snapshot.original.is_some(),
-            coolant: snapshot.coolant.unwrap_or_default().into(),
-            has_coolant: snapshot.coolant.is_some(),
             has_alarms: snapshot.alarms.is_some(),
             firmware_note: coldplate_proto::versions::D5_NEXT
                 .note(snapshot.firmware)

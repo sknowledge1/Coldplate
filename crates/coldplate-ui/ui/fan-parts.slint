@@ -237,27 +237,29 @@ export component ChannelHistory inherits Rectangle {
     in property <float> speed-fraction;
     in property <int> top;
     in property <string> label;
-    height: 150px;
-    HorizontalLayout {
+    property <bool> stacked: root.top > 0 && root.width < status.needed-width + 360px;
+    height: root.stacked ? 310px : 150px;
+    status := ChannelStatus {
         x: 0px;
-        width: parent.width;
-        height: parent.height;
-        spacing: 20px;
-        ChannelStatus {
-            width: self.needed-width;
-            padding-top: 4px;
-            bar-width: Math.clamp(root.width - 586px, 80px, 150px);
-            channel: root.channel;
-            speed-fraction: root.speed-fraction;
-            speed-top: root.top > 0 ? "\{root.top}" : "";
-        }
-        FanHistory {
-            top: root.top;
-            history: App.channel-history;
-            ticks: App.channel-history-ticks;
-            pan: App.channel-history.pan-max;
-            label: root.label;
-            resized(width, height) => { App.channel-history-resized(width, height); }
-        }
+        y: 0px;
+        width: self.needed-width;
+        height: 150px;
+        padding-top: 4px;
+        bar-width: Math.clamp(root.width - 586px, 80px, 150px);
+        channel: root.channel;
+        speed-fraction: root.speed-fraction;
+        speed-top: root.top > 0 ? "\{root.top}" : "";
+    }
+    if root.top > 0: FanHistory {
+        x: root.stacked ? 0px : status.width + 20px;
+        y: root.stacked ? 160px : 0px;
+        width: root.width - self.x;
+        height: 150px;
+        top: root.top;
+        history: App.channel-history;
+        ticks: App.channel-history-ticks;
+        pan: App.channel-history.pan-max;
+        label: root.label;
+        resized(width, height) => { App.channel-history-resized(width, height); }
     }
 }

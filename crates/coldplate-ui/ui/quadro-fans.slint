@@ -655,6 +655,7 @@ component Setup inherits Panel {
 component Address inherits Panel {
     in property <bool> editing;
     property <bool> known: App.quadro-address.from == 28 || App.quadro-address.from == 29;
+    property <bool> blocked: App.setup-review != "" && App.quadro-address.from == App.quadro-address.to;
     title: @tr("Aquabus Address");
     if !root.known: Label {
         color: Theme.warning;
@@ -665,7 +666,7 @@ component Address inherits Panel {
         if App.can-edit-quadro-aquabus: Picker {
             width: 140px;
             label: @tr("Address");
-            enabled: root.editing;
+            enabled: root.editing && !root.blocked;
             choices: ["28", "29"];
             choice: App.quadro-address.to - 28;
             chosen(index) => { App.edit-quadro-address(index + 28); }
@@ -676,6 +677,7 @@ component Address inherits Panel {
         }
         if !App.can-edit-quadro-aquabus: Label { text: App.quadro-address.from; }
     }
+    if root.blocked && App.can-edit-quadro-aquabus: Label { text: @tr("Save or discard the other changes first."); }
     if !App.can-edit-quadro-aquabus: Label {
         color: Theme.warning;
         text: @tr("Update the Coldplate service to change the aquabus address.");

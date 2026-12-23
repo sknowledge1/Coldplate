@@ -11561,6 +11561,10 @@ msgstr ""
 msgid "Save or discard the changes to {} first."
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Save or discard the other changes first."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Save or discard your edits before adding, duplicating or removing a single colour."
 msgstr ""

@@ -46,8 +46,6 @@ export struct D5Setup {
     saved: bool,
     draft: int,
     review: bool,
-    coolant: int,
-    has-coolant: bool,
     has-alarms: bool,
     previous: int,
     has-previous: bool,
@@ -77,6 +75,8 @@ export struct D5Setup {
 export struct D5Readings {
     ready: bool,
     coolant: string,
+    coolant-raw: int,
+    has-coolant: bool,
     flow: string,
     pump: PumpChannel,
     fan: PumpChannel,
