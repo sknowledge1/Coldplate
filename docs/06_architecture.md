@@ -567,7 +567,15 @@ updates separate totals in one batch.
 The window and the service share one [updater](../crates/coldplate-engine/src/update.rs).
 Only one downloads at a time. The other then finds the version in place
 and skips the download. The service reads the window's update switch before
-each check and again before it installs. It never restarts itself.
+each check and again before it installs.
+
+Once no client is connected, a replaced service [switches](../crates/coldplate-engine/src/update/switch.rs)
+to the new version. First the new program must report its version.
+The AppImage runs the new file in the same process, so systemd sees no stop.
+The Flatpak starts the new version and waits up to 6 s for its socket.
+Without an answer it notes the version in `update-refused` beside the socket
+and lets its supervisor start the old service again. The configured start
+delay is skipped, because sensor feeds expire after 15 s.
 
 ## Where things are kept
 

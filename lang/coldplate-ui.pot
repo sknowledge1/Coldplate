@@ -3356,14 +3356,19 @@ msgstr ""
 msgid "Coldplate {0} is installed, but it could not be started: {1}. Close Coldplate and start it again."
 msgstr ""
 
+#. a line of the event log; {0} is a version number
+#: crates/coldplate-engine/src/main.rs
+msgid "Coldplate {0} is installed, but its service did not start. This one goes on until the computer restarts."
+msgstr ""
+
 #. {0} is a version number
 #: crates/coldplate-ui/src/update.rs
 msgid "Coldplate {0} is installed. It will start next time you open Coldplate."
 msgstr ""
 
-#. a line of the event log; {0} is a version number, "Quit Coldplate" is an entry of the tray icon's menu
+#. a line of the event log; {0} is a version number
 #: crates/coldplate-engine/src/main.rs
-msgid "Coldplate {0} is installed. This service switches to it after Quit Coldplate or a restart of the computer."
+msgid "Coldplate {0} is installed. This service restarts to use it once no window is open."
 msgstr ""
 
 #. {0} is a version number
@@ -16239,6 +16244,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "This service cannot send sound to the device. Update and restart the Coldplate service."
+msgstr ""
+
+#. a line of the event log; {0} is a version number
+#: crates/coldplate-engine/src/main.rs
+msgid "This service restarts as Coldplate {0}."
 msgstr ""
 
 #. a line of the event log

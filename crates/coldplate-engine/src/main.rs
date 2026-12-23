@@ -2,12 +2,14 @@
 #![warn(clippy::unwrap_used, clippy::expect_used)]
 #![deny(clippy::disallowed_methods)]
 
+use std::cell::Cell;
 use std::error::Error;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::Arc;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 use clap::{Parser, Subcommand};
@@ -18,9 +20,9 @@ use coldplate_engine::effects::{Doer as _, Note, Shown, System};
 use coldplate_engine::host;
 use coldplate_engine::hotkeys::Keys;
 use coldplate_engine::notify::Notify;
-use coldplate_engine::server::{self, Service, SocketFile, Waiting};
+use coldplate_engine::server::{self, Release, Service, SocketFile, Waiting};
 use coldplate_engine::session::{EXPORT_THREAD, LOG_READ_THREAD, Session};
-use coldplate_engine::update;
+use coldplate_engine::update::{self, Told};
 use coldplate_ipc::folders::{self, Folders, Held, Machine, Place};
 use coldplate_ipc::taking;
 use coldplate_ipc::{Finish, i18n, package};
@@ -85,7 +87,11 @@ fn main() -> ExitCode {
                 supervise::run().map_err(Into::into)
             } else {
                 package::leave_mount();
-                run(config, socket, safe_mode, octo)
+                match run(config, socket, safe_mode, octo) {
+                    Ok(Some(socket)) => update::switch(&socket).map_err(Into::into),
+                    Ok(None) => Ok(()),
+                    Err(error) => Err(error),
+                }
             }
         }
         Command::Sensors => sensors(),
@@ -275,7 +281,7 @@ fn run(
     socket: Option<PathBuf>,
     safe_mode: bool,
     octo: Option<String>,
-) -> Result<(), Box<dyn Error>> {
+) -> Result<Option<PathBuf>, Box<dyn Error>> {
     const NO_HOME: &str = "cannot tell where to keep settings: HOME is not set";
     let mut folders = Folders::current().ok_or(NO_HOME)?;
     let own = Folders::own().filter(|_| Folders::place() != Place::Named);
@@ -287,7 +293,7 @@ fn run(
         eprintln!("coldplated: {}", package::not_chosen(&look));
         notify.ready();
         notify.stopping();
-        return Ok(());
+        return Ok(None);
     }
     let socket = socket
         .or_else(coldplate_ipc::socket_path)
@@ -349,7 +355,7 @@ fn run(
             package::folder_missing(&shared.root)
         };
         if !waits.wait(&reason, || shared.missing(own)) {
-            return Ok(());
+            return Ok(None);
         }
         // i18n: a line of the event log; {0} is a folder
         notes.push(i18n::trf(
@@ -361,7 +367,7 @@ fn run(
         folders = shared.clone();
     }
     let Some(mut held) = hold(&folders, &mut waits, &mut notes) else {
-        return Ok(());
+        return Ok(None);
     };
     if let (Some(own), Some(shared)) = (&own, &shared)
         && !take_old(own, shared, may_take, &mut notes)
@@ -370,7 +376,7 @@ fn run(
         folders = own.clone();
         drop(held);
         let Some(again) = hold(&folders, &mut waits, &mut notes) else {
-            return Ok(());
+            return Ok(None);
         };
         held = again;
     }
@@ -409,7 +415,7 @@ fn run(
                 if !waits.wait(&package::from_another_computer(), || {
                     folders.machine() == Machine::Other
                 }) {
-                    return Ok(());
+                    return Ok(None);
                 }
                 // i18n: a line of the event log
                 notes.push(i18n::tr(
@@ -513,43 +519,79 @@ fn run(
         move |told| sender.send(server::Command::Sleep(told))
     });
     let web = sender.clone();
-    let updated = sender.clone();
+    let (updated, clients) = (sender.clone(), sender.clone());
     let ask: Ask = Arc::new(move |asked| {
         let _ = sender.send(server::Command::Desktop(asked, Instant::now()));
     });
     let desktop = Desktop::start(&ask, finish);
     telemetry::start(Arc::clone(&stop), schedule);
+    let due: Arc<Mutex<Option<String>>> = Arc::default();
     update::start_in_service(
         Arc::clone(&stop),
         move || updates_wanted(&ui),
-        move |version| {
-            // i18n: a line of the event log; {0} is a version number, "Quit Coldplate" is an entry of the tray icon's menu
-            let _ = updated.send(server::Command::Note(i18n::trf(
-                "Coldplate {0} is installed. This service switches to it after Quit Coldplate or a restart of the computer.",
-                &[&version],
-            )));
+        {
+            let clients = clients.clone();
+            move || safe_mode || clients.in_use()
+        },
+        {
+            let due = Arc::clone(&due);
+            move |told| {
+                let text = match told {
+                    // i18n: a line of the event log; {0} is a version number
+                    Told::Installed(version) => i18n::trf(
+                        "Coldplate {0} is installed. This service restarts to use it once no window is open.",
+                        &[&version],
+                    ),
+                    // i18n: a line of the event log; {0} is a version number
+                    Told::Refused(version) => i18n::trf(
+                        "Coldplate {0} is installed, but its service did not start. This one goes on until the computer restarts.",
+                        &[&version],
+                    ),
+                    Told::Switch(version) => {
+                        *due.lock().unwrap_or_else(PoisonError::into_inner) =
+                            Some(version.to_string());
+                        return;
+                    }
+                };
+                let _ = updated.send(server::Command::Note(text));
+            }
         },
     );
+    let switching = Rc::new(Cell::new(false));
+    let switched = Rc::clone(&switching);
+    let stopped = Arc::clone(&stop);
     Service::new(session, sensors, stop)
         .with_instances(!safe_mode)
         .with_hotkeys(keys)
         .with_desktop(desktop)
         .with_notify(notify)
         .with_web(web)
+        .at_once(std::env::var_os(update::SWITCHED).is_some())
         .with_release(move || {
+            if !clients.in_use()
+                && let Some(version) = due.lock().unwrap_or_else(PoisonError::into_inner).take()
+            {
+                switched.set(true);
+                return Some(Release {
+                    // i18n: a line of the event log; {0} is a version number
+                    why: i18n::trf("This service restarts as Coldplate {0}.", &[&version]),
+                    comes_back: true,
+                });
+            }
             if !watch.changed() {
                 return None;
             }
             let look = package::Look::read()?;
-            (!look.standing().may_drive()).then(|| {
+            (!look.standing().may_drive()).then(|| Release {
                 // i18n: a line of the event log; {0} is "AppImage" or "Flatpak"
-                i18n::trf(
+                why: i18n::trf(
                     "Coldplate is now set to use the {0}; this service stops and leaves the device to it.",
                     &[&look.own.other().name()],
-                )
+                ),
+                comes_back: false,
             })
         })
         .run(commands, earlier);
     eprintln!("stopped");
-    Ok(())
+    Ok((switching.get() && !stopped.load(Ordering::Relaxed)).then_some(socket))
 }

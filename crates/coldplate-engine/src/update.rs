@@ -19,13 +19,17 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 
 mod bundle;
+mod switch;
+
+use switch::Started;
+pub use switch::{SWITCHED, switch};
 
 const RELEASES: &str = "https://api.github.com/repos/sknowledge1/Coldplate/releases?per_page=20";
 const RELEASE_KEY: &str = include_str!("../../../packaging/release-key.pub");
 const CHECK_EVERY: Duration = Duration::from_secs(4 * 60 * 60);
 const CHECK_AGAIN: Duration = Duration::from_secs(30 * 60);
 const SERVICE_SETTLES: Duration = Duration::from_secs(5 * 60);
-const SERVICE_LOOKS: Duration = Duration::from_secs(60);
+const SERVICE_LOOKS: Duration = Duration::from_secs(5);
 pub const SERVICE_THREAD: &str = "update-service";
 const MARKER: &str = "update-installed.json";
 pub const SWITCH_OFF: &str = "COLDPLATE_DISABLE_AUTO_UPDATE";
@@ -170,10 +174,17 @@ pub fn start(
     updater
 }
 
+pub enum Told {
+    Installed(Version),
+    Refused(Version),
+    Switch(Version),
+}
+
 pub fn start_in_service(
     stop: Arc<AtomicBool>,
     automatic: impl Fn() -> bool + Send + 'static,
-    installed: impl Fn(&str) + Send + 'static,
+    busy: impl Fn() -> bool + Send + 'static,
+    tell: impl Fn(Told) + Send + 'static,
 ) {
     if off_reason().is_some() {
         return;
@@ -181,20 +192,41 @@ pub fn start_in_service(
     let Some(kind) = kind() else {
         return;
     };
+    let started = Started::now(&kind);
     let mut worker = Worker::new(kind, automatic, Arc::default(), |_| {});
-    let started = thread::Builder::new()
+    let running = worker.own.clone();
+    let spawned = thread::Builder::new()
         .name(SERVICE_THREAD.into())
         .spawn(move || {
             let mut next = Instant::now() + SERVICE_SETTLES;
+            let mut settled = false;
             while !stop.load(Ordering::Relaxed) {
                 thread::sleep(SERVICE_LOOKS);
-                if Instant::now() < next || !(worker.automatic)() {
-                    continue;
+                if Instant::now() >= next && (worker.automatic)() {
+                    let (installed, wait) = worker.check_in_service();
+                    next = Instant::now() + wait;
+                    if let Some(version) = installed {
+                        settled = false;
+                        tell(Told::Installed(version));
+                    }
                 }
-                next = Instant::now() + worker.check_in_service(&installed);
+                if busy() {
+                    settled = false;
+                } else if !settled && started.replaced(&worker.kind) {
+                    settled = true;
+                    if let Some(version) = worker.kind.installed()
+                        && version != running
+                    {
+                        tell(if switch::refused(&version) {
+                            Told::Refused(version)
+                        } else {
+                            Told::Switch(version)
+                        });
+                    }
+                }
             }
         });
-    if let Err(error) = started {
+    if let Err(error) = spawned {
         eprintln!("cannot look for new versions: {error}");
     }
 }
@@ -243,10 +275,10 @@ impl Kind {
         }
     }
 
-    fn holds(&self, version: &Version, sum: &str) -> bool {
+    fn installed(&self) -> Option<Version> {
         match self {
-            Self::AppImage(image) => sum_of(image).is_ok_and(|own| own == sum),
-            Self::Flatpak => bundle::installed().as_ref() == Some(version),
+            Self::AppImage(image) => switch::version_of(image.as_os_str(), &["coldplated"]),
+            Self::Flatpak => bundle::installed(),
         }
     }
 
@@ -258,28 +290,6 @@ impl Kind {
                 Some(image.with_file_name(format!(".{name}.download")))
             }
         }
-    }
-}
-
-fn text_of(digest: Context) -> String {
-    digest
-        .finish()
-        .as_ref()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
-
-fn sum_of(file: &Path) -> io::Result<String> {
-    let mut file = File::open(file)?;
-    let mut digest = Context::new(&SHA256);
-    let mut buffer = vec![0; 64 * 1024];
-    loop {
-        let count = file.read(&mut buffer)?;
-        if count == 0 {
-            return Ok(text_of(digest));
-        }
-        digest.update(&buffer[..count]);
     }
 }
 
@@ -421,7 +431,7 @@ impl Worker {
         }
     }
 
-    fn check_in_service(&mut self, installed: &impl Fn(&str)) -> Duration {
+    fn check_in_service(&mut self) -> (Option<Version>, Duration) {
         self.check();
         let status = self
             .status
@@ -430,21 +440,22 @@ impl Worker {
             .clone();
         match status.phase {
             Phase::Installed => {
-                installed(&status.version);
-                if let Some(found) = self.found.take() {
-                    self.own = found.version;
-                }
                 self.set(Phase::Idle, |_| {});
+                let version = self.found.take().map(|found| found.version);
+                if let Some(version) = &version {
+                    self.own.clone_from(version);
+                }
+                return (version, CHECK_EVERY);
             }
             Phase::Failed => {
                 eprintln!("cannot update Coldplate: {}", status.problem);
                 if status.failed_at == Stage::Check {
-                    return CHECK_AGAIN;
+                    return (None, CHECK_AGAIN);
                 }
             }
             _ => {}
         }
-        CHECK_EVERY
+        (None, CHECK_EVERY)
     }
 
     fn run(mut self, orders: &Receiver<Order>) {
@@ -660,7 +671,7 @@ impl Worker {
                 // i18n: {0} and {1} are file names
                 trf("{0} does not list {1}.", &[&sums_asset(version), &package])
             })?;
-        if self.kind.holds(version, &expected) {
+        if self.kind.installed().as_ref() == Some(version) {
             return Ok(Fetched::Installed);
         }
         let mut file = OpenOptions::new()
@@ -703,7 +714,13 @@ impl Worker {
                 self.set(Phase::Downloading, |status| status.percent = percent);
             }
         }
-        if text_of(digest) != expected {
+        let got: String = digest
+            .finish()
+            .as_ref()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        if got != expected {
             return Err(tr(
                 "The download does not match its checksum and was thrown away.",
             ));
@@ -768,16 +785,6 @@ fn relaunch(image: &Path) -> io::Result<()> {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .process_group(0);
-    if let Some(mounted) = std::env::var_os("APPDIR") {
-        let mounted = PathBuf::from(mounted);
-        let paths = std::env::var_os("LD_LIBRARY_PATH").unwrap_or_default();
-        let kept: Vec<PathBuf> = std::env::split_paths(&paths)
-            .filter(|path| !path.as_os_str().is_empty() && !path.starts_with(&mounted))
-            .collect();
-        match std::env::join_paths(kept) {
-            Ok(paths) if !paths.is_empty() => command.env("LD_LIBRARY_PATH", paths),
-            _ => command.env_remove("LD_LIBRARY_PATH"),
-        };
-    }
+    switch::outside(&mut command);
     command.spawn().map(|_| ())
 }

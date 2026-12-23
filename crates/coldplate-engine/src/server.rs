@@ -63,6 +63,11 @@ const GONE_LONG: Duration = Duration::from_secs(30);
 const WEB_CLIENT: u64 = u64::MAX;
 const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 
+pub struct Release {
+    pub why: String,
+    pub comes_back: bool,
+}
+
 pub enum Command {
     OpenOcto {
         serial: String,
@@ -100,6 +105,7 @@ pub enum Command {
 pub struct Commands {
     normal: SyncSender<Command>,
     urgent: Sender<Command>,
+    connected: Arc<()>,
 }
 
 pub struct Inbox {
@@ -111,7 +117,11 @@ pub fn channel() -> (Commands, Inbox) {
     let (normal, requests) = mpsc::sync_channel(COMMAND_QUEUE);
     let (urgent, interrupts) = mpsc::channel();
     (
-        Commands { normal, urgent },
+        Commands {
+            normal,
+            urgent,
+            connected: Arc::default(),
+        },
         Inbox {
             normal: requests,
             urgent: interrupts,
@@ -120,6 +130,10 @@ pub fn channel() -> (Commands, Inbox) {
 }
 
 impl Commands {
+    pub fn in_use(&self) -> bool {
+        Arc::weak_count(&self.connected) > 0
+    }
+
     pub fn send(&self, command: Command) -> bool {
         if command.urgent() {
             self.urgent.send(command).is_ok()
@@ -307,6 +321,7 @@ fn serve_client(client: u64, stream: UnixStream, commands: Commands) -> io::Resu
         stream: stream.try_clone()?,
     };
     let writer_connected = Arc::clone(&connected);
+    let counted = Arc::downgrade(&commands.connected);
     threads::spawn("coldplate-client", move || {
         for line in outbox {
             if writer.write_all(line.as_bytes()).is_err() {
@@ -317,6 +332,7 @@ fn serve_client(client: u64, stream: UnixStream, commands: Commands) -> io::Resu
         let _ = writer.shutdown(Shutdown::Both);
     })?;
     threads::spawn("coldplate-client", move || {
+        let _counted = counted;
         let mut reader = BufReader::new(stream);
         let mut join = Some(joined);
         let mut commands = commands;
@@ -830,7 +846,8 @@ pub struct Service {
     farbwerk: crate::farbwerk::Watch,
     work_begun: bool,
     discover: Box<dyn Fn(coldplate_ipc::Monitor) -> Vec<HostSensor>>,
-    released: Box<dyn FnMut() -> Option<String>>,
+    released: Box<dyn FnMut() -> Option<Release>>,
+    at_once: bool,
     next_choice_check: Instant,
     desktop: Option<Desktop>,
     next_desktop: Instant,
@@ -1011,6 +1028,7 @@ impl Service {
             work_begun: false,
             discover: Box::new(crate::host::discover_all),
             released: Box::new(|| None),
+            at_once: false,
             next_choice_check: now,
             desktop: None,
             next_desktop: now,
@@ -1034,8 +1052,14 @@ impl Service {
     }
 
     #[must_use]
-    pub fn with_release(mut self, released: impl FnMut() -> Option<String> + 'static) -> Self {
+    pub fn with_release(mut self, released: impl FnMut() -> Option<Release> + 'static) -> Self {
         self.released = Box::new(released);
+        self
+    }
+
+    #[must_use]
+    pub fn at_once(mut self, at_once: bool) -> Self {
+        self.at_once = at_once;
         self
     }
 
@@ -1083,10 +1107,14 @@ impl Service {
         self.hub.settle(self.session.quit_requested());
     }
 
-    fn serve(&mut self, commands: &Inbox, earlier: Vec<Command>, begin: &dyn Fn(Instant)) {
+    fn serve(&mut self, commands: &Inbox, earlier: Vec<Command>, begin: &dyn Fn(Instant)) -> bool {
         // i18n: a line of the event log
         self.session.note(&tr("The service started"));
-        let delay = self.session.start_delay();
+        let delay = if self.at_once {
+            0
+        } else {
+            self.session.start_delay()
+        };
         self.work_from = Instant::now() + Duration::from_secs(u64::from(delay));
         if delay > 0 {
             // i18n: why no device is used yet
@@ -1123,10 +1151,10 @@ impl Service {
             }
             if now >= self.next_choice_check {
                 self.next_choice_check = now + CHOICE_INTERVAL;
-                if let Some(why) = (self.released)() {
-                    eprintln!("{why}");
-                    self.session.note(&why);
-                    break;
+                if let Some(release) = (self.released)() {
+                    eprintln!("{}", release.why);
+                    self.session.note(&release.why);
+                    return !release.comes_back;
                 }
             }
             self.storage_updates();
@@ -1174,6 +1202,7 @@ impl Service {
                 self.do_what_is_due();
             }
         }
+        true
     }
 
     fn storage_updates(&mut self) {

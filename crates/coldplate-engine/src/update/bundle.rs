@@ -8,14 +8,12 @@ use semver::Version;
 const BRANCH: &str = "master";
 
 pub(super) fn installed() -> Option<Version> {
-    let told = flatpak()
-        .args(["run", "--user", "--command=coldplated"])
-        .arg(format!("--branch={BRANCH}"))
-        .args([APP_ID, "--version"])
-        .output()
-        .ok()?;
-    let told = std::str::from_utf8(&told.stdout).ok()?;
-    Version::parse(told.split_whitespace().last()?).ok()
+    super::switch::told(
+        flatpak()
+            .args(["run", "--user", "--command=coldplated"])
+            .arg(format!("--branch={BRANCH}"))
+            .args([APP_ID, "--version"]),
+    )
 }
 
 fn flatpak() -> Command {

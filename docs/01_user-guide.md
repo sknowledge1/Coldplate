@@ -539,11 +539,19 @@ with `--user` download and install updates automatically. Coldplate
 verifies the release signature, version and checksum first. An interrupted
 download starts again at a later check.
 
-Installing never interrupts cooling. The running window and service keep
-working, and the event log names the version the service installed. The
-window uses it the next time you open it. The service switches to it when
-you restart the computer, or choose **Quit Coldplate** in the tray and open
-Coldplate again.
+The window uses the new version the next time you open it. The service
+restarts to use it within seconds once every Coldplate window is closed,
+also after an update you installed by hand. Until then both keep working.
+
+| During that restart | What to expect |
+|---|---|
+| Fans and pumps | Device curves continue. Sensor values from the computer pause for about a second. Linked overrides go back to neutral as at any [normal stop](#the-service). |
+| Logs and automation | They miss that moment. Alerts wait as after any start. The web page forgets its **Undo** steps. |
+| A Flatpak service that does not start | The old one returns after about six seconds and keeps running until the computer restarts. |
+| An AppImage service that does not start | The old file is gone. systemd tries the new one again. Without systemd, open Coldplate. |
+| Safe mode | The service waits until you restart it. |
+
+The event log names each installed version and each restart.
 
 Turn off **Download and install updates automatically** under
 **Settings → Updates** to check and install by hand.
