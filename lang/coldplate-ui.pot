@@ -1212,6 +1212,11 @@ msgid_plural "An output action needs a name of at most {n} characters."
 msgstr[0] ""
 msgstr[1] ""
 
+#. Not sure is one of the answers
+#: collect_devices/source/ask.rs
+msgid "An output left at Not sure is treated like a pump."
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "An output may stop or run below 20 %, and a pump could stop. Check every affected output, also those that follow another."
 msgstr ""
@@ -6826,6 +6831,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Idle speed"
+msgstr ""
+
+#. Pump is one of the answers
+#: collect_devices/source/ask.rs
+msgid "If a pump shares an output with fans, choose Pump."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint

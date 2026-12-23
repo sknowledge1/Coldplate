@@ -174,3 +174,37 @@ fn a_cooler_without_a_fan_still_gets_its_pump_tested() {
         assert_back(&world.device(0), &device, "after the run");
     }
 }
+
+#[test]
+fn a_pump_that_shares_an_output_with_fans_keeps_its_limit_when_called_a_pump() {
+    for product in [OCTO, QUADRO, D5_NEXT] {
+        let device = Device::new(product, 1021);
+        assert_eq!(device.loads[0], Load::Fan);
+        let lowest = |said| {
+            let world = World::new(vec![device.clone()]);
+            let folder = Folder::new();
+            let mut one = unit(&world, 0);
+            one.called[0] = said;
+            let report = run(
+                vec![one],
+                &Task::default(),
+                &folder.keep(),
+                &folder.login(),
+                &Table::default(),
+                &world,
+            );
+            let unit = &report.units[0];
+            assert_eq!((report.stopped, unit.ended.as_ref()), (None, None));
+            assert_back(&world.device(0), &device, "after the run");
+            let written = unit.steps.iter().filter_map(|step| match &step.write {
+                Write::Feature(r) if r.len() == device.settings.len() => {
+                    Some(super::least(&unit.facts, r, 0))
+                }
+                _ => None,
+            });
+            written.chain([world.device(0).least[0]]).min().unwrap()
+        };
+        assert_eq!(lowest(Called::Fan), 0, "{product:04x}");
+        assert_eq!(lowest(Called::Pump), PUMP_FLOOR, "{product:04x}");
+    }
+}

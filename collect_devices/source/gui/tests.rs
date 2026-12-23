@@ -387,6 +387,27 @@ mod window {
         assert!(shown().agreed);
     }
 
+    #[test]
+    fn the_questions_page_says_what_counts_as_a_pump() {
+        let ui = collector();
+        let mut session = Session::new(Report::new(true));
+        let mut copies = demo::recordings();
+        session.ask(&ui, &copies);
+        let about: Vec<_> = ui.get_about_outputs().iter().collect();
+        assert_eq!(
+            about,
+            [
+                "If a pump shares an output with fans, choose Pump.",
+                "An output left at Not sure is treated like a pump.",
+            ]
+        );
+        copies.truncate(1);
+        copies[0].product = 0xf012;
+        session.ask(&ui, &copies);
+        assert!(ui.get_asking());
+        assert_eq!(ui.get_about_outputs().row_count(), 0);
+    }
+
     fn show(ui: &Collector) {
         ui.window().set_size(LogicalSize::new(670., 630.));
         ui.show().unwrap();

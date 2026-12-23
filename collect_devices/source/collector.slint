@@ -70,6 +70,7 @@ export component Collector inherits Window {
     in property <bool> reading-pages;
     in property <string> pages-read;
     in-out property <[Ask]> asks;
+    in property <[string]> about-outputs;
     in-out property <bool> asking;
     in property <[string]> holds;
     in property <[string]> changes;
@@ -155,6 +156,7 @@ export component Collector inherits Window {
                 padding-right: 14px;
                 spacing: 12px;
                 Label { text: @tr("Leave a question as it is if you are not sure. Nothing is sent."); muted: true; }
+                for line in root.about-outputs: Label { text: line; }
                 for item[index] in root.asks: VerticalLayout {
                     spacing: 8px;
                     if item.first-optional: HorizontalLayout {

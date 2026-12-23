@@ -401,6 +401,19 @@ fn comparison(found: Option<&Match>, outputs: usize) -> String {
     }
 }
 
+pub(crate) fn about_outputs(asked: &[Question]) -> Vec<String> {
+    let mut lines = Vec::new();
+    if asked.iter().any(|q| matches!(q.topic, Topic::Output(_))) {
+        // i18n: Pump is one of the answers
+        lines.push(tr("If a pump shares an output with fans, choose Pump."));
+        if cfg!(target_os = "linux") {
+            // i18n: Not sure is one of the answers
+            lines.push(tr("An output left at Not sure is treated like a pump."));
+        }
+    }
+    lines
+}
+
 pub(crate) fn label(recordings: &[Recording], recording: &Recording) -> String {
     let same = recordings
         .iter()
