@@ -76,9 +76,9 @@ pub(super) fn rebuild(files: &Files, own: &Files, recording: &Recording) -> Resu
         })
     };
     let same = |kind: Kind, id: u8, raw: &[u8], public: &[u8]| {
-        let sealed = report_checksum_is_valid(raw);
+        let sealed = family.sealed(kind, id, raw);
         raw.len() == public.len()
-            && report_checksum_is_valid(public) == sealed
+            && (!sealed || report_checksum_is_valid(public))
             && raw.iter().zip(public).enumerate().all(|(at, (a, b))| {
                 a == b || (sealed && at + 2 >= raw.len()) || allowed(kind, id, at)
             })

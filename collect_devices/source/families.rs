@@ -800,6 +800,11 @@ impl Family {
         !self.commands.contains(&id)
     }
 
+    pub fn sealed(&self, kind: Kind, id: u8, report: &[u8]) -> bool {
+        let status = kind == Kind::Input || self.status == Some((kind, id));
+        !status && report_checksum_is_valid(report)
+    }
+
     pub fn explained(&self, kind: Kind, id: u8, report: &[u8]) -> Vec<bool> {
         let mut known = vec![false; report.len()];
         let mut mark = |at: usize, len: usize| {
@@ -809,7 +814,7 @@ impl Family {
             }
         };
         mark(0, 1);
-        if report_checksum_is_valid(report) {
+        if self.sealed(kind, id, report) {
             mark(report.len() - 2, 2);
         }
         for layout in self.explained.iter().filter(|l| {

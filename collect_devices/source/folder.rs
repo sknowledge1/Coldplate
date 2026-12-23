@@ -382,7 +382,9 @@ fn pack(
     packed.lines.sort_by_key(|&(at, _, _)| at);
     if let Some((at, own)) = published.and_then(|files| shown_serial(family, files)) {
         for report in &mut followed {
-            reactions::put(report, at, &own);
+            if let Some(place) = report.get_mut(at..at + own.len()) {
+                place.copy_from_slice(&own);
+            }
         }
     }
     let own = published.unwrap_or(&packed.files);

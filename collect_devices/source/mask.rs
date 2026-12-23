@@ -304,7 +304,7 @@ impl Mask {
         let mut found = Masked::default();
         let mut taken = Vec::new();
         for raw in reports {
-            let sealed = report_checksum_is_valid(raw);
+            let sealed = what != What::Status && report_checksum_is_valid(raw);
             let end = raw.len() - if sealed { 2 } else { 0 };
             let mut report = raw.clone();
             let mut done: Vec<Range<usize>> = Vec::new();

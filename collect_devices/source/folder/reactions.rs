@@ -20,7 +20,7 @@ pub(super) struct Hidden {
 
 type Changed = Vec<(Kind, u8, usize, usize, Why)>;
 
-pub(super) fn put(report: &mut [u8], at: usize, new: &[u8]) {
+fn put(report: &mut [u8], at: usize, new: &[u8]) {
     let sealed = report_checksum_is_valid(report);
     if let Some(place) = report.get_mut(at..at + new.len()) {
         place.copy_from_slice(new);

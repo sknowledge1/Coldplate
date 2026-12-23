@@ -1,7 +1,7 @@
 use std::fmt::Write as _;
 use std::fs;
 
-use coldplate_proto::checksum::report_checksum_is_valid;
+use coldplate_proto::checksum::{report_checksum_is_valid, seal_report};
 use serde_json::{Value, json};
 
 use super::check::rebuild;
@@ -166,7 +166,7 @@ fn a_change_that_nothing_explains_stops_the_packing() {
     let mut other = files.clone();
     let settings = other.get_mut("feature-03.bin").unwrap();
     settings[7] ^= 1;
-    coldplate_proto::checksum::seal_report(settings);
+    seal_report(settings);
     assert!(rebuild(&other, &other, recording).is_err());
     let mut short = files.clone();
     let text = String::from_utf8(short["status.jsonl"].clone()).unwrap();
@@ -267,6 +267,54 @@ fn pictures_and_reports_nobody_can_explain_are_left_out() {
     );
 }
 
+#[test]
+fn a_status_whose_end_looks_like_a_checksum_is_copied_like_any_other() {
+    let mut octo = crate::send::tests::tested().remove(1);
+    octo.stream.truncate(3);
+    let after = octo.stream[2].1.clone();
+    octo.reactions[0].status.push((1320, after));
+    let mut recordings = [octo, polled()];
+    let copied = |recordings: &[Recording]| {
+        let package = public(recordings, &Answers::default(), &options()).unwrap();
+        ["octo-1021", "aquastream_xt-1008"].map(|folder| {
+            let text = file(&package, &format!("fixtures/{folder}/status.jsonl")).to_vec();
+            read_status(&String::from_utf8(text).unwrap()).unwrap()
+        })
+    };
+    let reading = [0x3D..0x3F, 7..9];
+    let before = copied(&recordings);
+    for ((recording, copy), reading) in recordings.iter_mut().zip(before).zip(&reading) {
+        let mut public = copy[0].2.clone();
+        let met = (0..=u16::MAX).any(|value| {
+            public[reading.clone()].copy_from_slice(&value.to_be_bytes());
+            report_checksum_is_valid(&public)
+        });
+        assert!(met);
+        let first = &mut recording.stream[0].1;
+        first[reading.clone()].copy_from_slice(&public[reading.clone()]);
+        assert!(!report_checksum_is_valid(first));
+        seal_report(&mut recording.stream[1].1);
+    }
+    for n in 0..2 {
+        recordings[0].reactions[0].status[n].1 = recordings[0].stream[n].1.clone();
+    }
+    for copy in copied(&recordings) {
+        assert!(copy.iter().all(|line| line.2.ends_with(&[0, 0])));
+        assert!(report_checksum_is_valid(&copy[0].2));
+    }
+    let added = Publish {
+        existing: vec!["fixtures/octo-1021/device.json".into()],
+        same_unit: [(2, "octo-1021".to_owned())].into(),
+        published: demo::published().files.into_iter().collect(),
+        ..options()
+    };
+    let package = public(&recordings[..1], &Answers::default(), &added).unwrap();
+    let text = String::from_utf8_lossy(file(&package, "fixtures/octo-1021/reactions.jsonl"));
+    let step: Value = serde_json::from_str(text.lines().nth(1).unwrap()).unwrap();
+    let after = step["status"][0][1].as_str().unwrap();
+    assert!(after.starts_with("01000227100001") && after.ends_with("0000"));
+}
+
 fn pairs(report: &[u8], explained: &[bool], known: bool) -> Vec<usize> {
     (3..report.len() - 3)
         .filter(|&at| [at, at + 1].map(|n| explained[n]) == [known; 2])
@@ -312,7 +360,7 @@ fn only_a_half_among_unexplained_bytes_keeps_a_report_back() {
         let put = |octo: &mut Recording, at: usize| {
             let mut report = settings.clone();
             report[at..at + 2].copy_from_slice(&half);
-            coldplate_proto::checksum::seal_report(&mut report);
+            seal_report(&mut report);
             octo.files.insert(name.into(), report);
         };
 
