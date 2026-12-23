@@ -5,7 +5,9 @@ impl Service {
         if self.instances.own.is_some() {
             if matches!(
                 request,
-                Request::SetLeakshieldFeed { .. } | Request::SetQuadroFeeds { .. }
+                Request::SetLeakshieldFeed { .. }
+                    | Request::SetQuadroFeeds { .. }
+                    | Request::SetAquaeroFeeds { .. }
             ) {
                 self.hub.reply(
                     client,
@@ -225,6 +227,17 @@ impl Service {
                     message: tr("Wait for live readings from this QUADRO and try again."),
                 }],
             );
+            return true;
+        }
+        if let Request::SetAquaeroFeeds {
+            serial,
+            before,
+            after,
+        } = request
+            && after.iter().any(|slot| !before.contains(slot))
+            && let Err(message) = self.aquaero.can_feed(serial, &self.aquaero_shown)
+        {
+            self.hub.reply(client, &[Event::Failed { message }]);
             return true;
         }
         false

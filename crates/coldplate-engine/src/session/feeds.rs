@@ -1,13 +1,22 @@
-use coldplate_ipc::Unit;
+use coldplate_ipc::aquaero::Feeds as AquaeroFeeds;
 use coldplate_ipc::i18n::tr;
 use coldplate_ipc::leakshield::{GENERIC_MPS, Input, Sources, Values};
 use coldplate_ipc::quadro::{Feed, Feeds, Target};
+use coldplate_ipc::{HostSensorInfo, Unit};
+use coldplate_proto::aquaero;
 use coldplate_proto::quadro::{SoftwareSensor, SoftwareValues, Temperature};
 use coldplate_proto::{aquastream, aquastream_xt, d5next, devices, highflow, highflow_usb, quadro};
 
 use crate::readings::Source;
 
+use super::assistant::Reached;
 use super::{Outcome, Session};
+
+fn looped() -> String {
+    tr(
+        "Choose a local reading that does not depend on Home Assistant or on a software or virtual sensor of an aquaero or QUADRO. Temperatures have to be in °C.",
+    )
+}
 
 impl Session {
     pub(super) fn set_quadro_feeds(
@@ -72,35 +81,142 @@ impl Session {
         Outcome::done(vec![self.software_sensors_event()])
     }
 
-    pub(super) fn prepare_quadro_feeds(&mut self, host: &[Option<i64>]) {
-        if self.config.quadro_feeds.is_empty()
-            || self.asleep
-            || self.standing_by
-            || !self.monitor().quadro
-            || self.config.service.safe_mode
-        {
+    pub(super) fn set_aquaero_feeds(
+        &mut self,
+        serial: String,
+        before: Vec<Feed>,
+        after: Vec<Feed>,
+    ) -> Outcome {
+        let mut changed = self.config.clone();
+        let sets = &mut changed.aquaero_feeds;
+        let previous = sets.iter().find(|s| s.serial == serial);
+        if previous.map_or(&[][..], |s| &s.slots) != before {
+            return Outcome::failed(tr(
+                "The aquaero software sensors changed. Review them again.",
+            ));
+        }
+        if before == after {
+            return Outcome::done(Vec::new());
+        }
+        sets.retain(|s| s.serial != serial);
+        if !after.is_empty() {
+            let next = AquaeroFeeds {
+                serial,
+                slots: after,
+            };
+            if let Some(problem) = next
+                .slots
+                .iter()
+                .find_map(|slot| coldplate_ipc::values::feed_problem(&slot.source))
+            {
+                return Outcome::failed(problem);
+            }
+            let added = |slot: &&Feed| !before.contains(slot);
+            if next
+                .slots
+                .iter()
+                .filter(added)
+                .any(|slot| AquaeroFeeds::loops(&slot.source))
+            {
+                return Outcome::failed(looped());
+            }
+            if !next.valid() {
+                return Outcome::failed(tr(
+                    "Check the aquaero sensor number, multiplier and offset.",
+                ));
+            }
+            let blocked = self.blocked_for_aquaero();
+            for slot in next.slots.iter().filter(added) {
+                if !self.monitor().aquaero || self.config.service.safe_mode {
+                    return Outcome::failed(crate::aquaero::State::Off.text());
+                }
+                if !self
+                    .host_sensors
+                    .iter()
+                    .any(|s| s.id == slot.source && AquaeroFeeds::offered(s))
+                    || blocked.blocks(&format!("host/{}", slot.source))
+                {
+                    return Outcome::failed(looped());
+                }
+            }
+            sets.push(next);
+        }
+        if let Err(message) = self.commit(changed) {
+            return Outcome::failed(message);
+        }
+        self.aquaero_packets.clear();
+        Outcome::done(vec![self.software_sensors_event()])
+    }
+
+    fn feed_values(
+        &self,
+        slots: &[Feed],
+        offered: fn(&HostSensorInfo) -> bool,
+        blocked: &Reached,
+        host: &[Option<i64>],
+    ) -> impl Iterator<Item = (usize, i16)> {
+        slots.iter().filter_map(move |slot| {
+            if blocked.blocks(&format!("host/{}", slot.source)) {
+                return None;
+            }
+            let index = self
+                .host_sensors
+                .iter()
+                .position(|s| s.id == slot.source && offered(s))?;
+            let raw = (*host.get(index)?)?;
+            Some((usize::from(slot.sensor), slot.value(raw)?))
+        })
+    }
+
+    pub(super) fn prepare_device_feeds(&mut self, host: &[Option<i64>]) {
+        if !self.asleep && !self.standing_by && !self.config.service.safe_mode {
+            self.prepare_quadro_feeds(host);
+            self.prepare_aquaero_feeds(host);
+        }
+    }
+
+    fn prepare_aquaero_feeds(&mut self, host: &[Option<i64>]) {
+        if self.config.aquaero_feeds.is_empty() || !self.monitor().aquaero {
+            return;
+        }
+        let blocked = self.blocked_for_aquaero();
+        let mut packets = Vec::new();
+        for set in &self.config.aquaero_feeds {
+            let mut values = aquaero::SoftwareValues::default();
+            for (number, value) in
+                self.feed_values(&set.slots, AquaeroFeeds::offered, &blocked, host)
+            {
+                if let Some(slot) = number.checked_sub(1).and_then(|n| values.get_mut(n)) {
+                    *slot = Some(value);
+                }
+            }
+            packets.push((set.serial.clone(), values));
+        }
+        self.aquaero_packets = packets;
+    }
+
+    pub fn aquaero_values(&self, serial: &str) -> Option<&aquaero::SoftwareValues> {
+        self.aquaero_packets
+            .iter()
+            .find_map(|(saved, values)| (saved == serial).then_some(values))
+    }
+
+    fn prepare_quadro_feeds(&mut self, host: &[Option<i64>]) {
+        if self.config.quadro_feeds.is_empty() || !self.monitor().quadro {
             return;
         }
         let blocked = self.blocked_for_quadro();
+        let mut packets = Vec::new();
         for set in &self.config.quadro_feeds {
             let mut values = SoftwareValues::default();
-            for slot in &set.slots {
-                let Some(sensor) = SoftwareSensor::from_number(usize::from(slot.sensor)) else {
-                    continue;
-                };
-                if blocked.blocks(&format!("host/{}", slot.source)) {
-                    continue;
+            for (number, value) in self.feed_values(&set.slots, Feed::offered, &blocked, host) {
+                if let Some(sensor) = SoftwareSensor::from_number(number) {
+                    values[sensor.index()] = Some(Temperature(value));
                 }
-                values[sensor.index()] = self
-                    .host_sensors
-                    .iter()
-                    .position(|s| s.id == slot.source && Feed::offered(s))
-                    .and_then(|index| *host.get(index)?)
-                    .and_then(|raw| slot.value(raw))
-                    .map(Temperature);
             }
-            self.quadro_packets.push((set.target.clone(), values));
+            packets.push((set.target.clone(), values));
         }
+        self.quadro_packets = packets;
     }
 
     pub fn quadro_values(&self, target: &Target) -> Option<&SoftwareValues> {

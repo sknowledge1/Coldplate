@@ -9,11 +9,13 @@ use crate::AquaeroStatus;
 use crate::i18n::{tr, trf};
 
 mod aquabus;
+mod feeds;
 mod moves;
 
 pub use aquabus::{BusFan, Followers};
 use aquabus::{Fans, no_slots};
 
+pub use feeds::Feeds;
 pub use moves::{ControllerChange, ControllerEdit, control_id};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

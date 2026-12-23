@@ -1,0 +1,108 @@
+import { SensorFeed } from "state.slint";
+import { Button, HelpButton, NumberField, SelectableText } from "widgets.slint";
+import { Picker } from "props.slint";
+import { Theme } from "theme.slint";
+
+export component FeedText inherits SelectableText {
+    font-size: 12px;
+    wrap: word-wrap;
+    vertical-alignment: center;
+}
+
+export component FeedRow inherits HorizontalLayout {
+    in property <string> label;
+    alignment: start;
+    spacing: 10px;
+    height: 25px;
+    FeedText {
+        width: 140px;
+        text: root.label;
+    }
+
+    @children
+}
+
+export component FeedFields inherits VerticalLayout {
+    in property <SensorFeed> feed;
+    in property <[string]> sources;
+    in property <int> session;
+    in property <bool> editable;
+    in property <bool> stoppable;
+    in property <string> help;
+    in property <string> missing;
+    callback edit(field: string, value: int);
+    property <bool> fed: root.feed.source > 0;
+
+    spacing: 12px;
+    FeedRow {
+        label: @tr("Data source");
+        Picker {
+            width: 330px;
+            label: @tr("Data source");
+            choices: root.sources;
+            choice: root.feed.source;
+            enabled: root.editable;
+            chosen(index) => { root.edit("source", index); }
+        }
+        if root.fed: FeedText { text: root.feed.input; }
+        VerticalLayout {
+            alignment: center;
+            HelpButton {
+                label: @tr("Data source");
+                text: root.help;
+            }
+        }
+        if root.fed: Button {
+            text: @tr("Turn Off");
+            enabled: root.stoppable;
+            clicked => { root.edit("source", 0); }
+        }
+    }
+    if root.fed: FeedRow {
+        // i18n: what the value that feeds a software sensor is multiplied by
+        label: @tr("Multiplier");
+        NumberField {
+            width: 82px;
+            scope: root.session;
+            enabled: root.editable;
+            label: @tr("Multiplier");
+            value: root.feed.multiplier;
+            scale: 1000;
+            decimals: 3;
+            minimum: 1;
+            maximum: 10000;
+            step: 10;
+            refuse-outside: true;
+            edited(value) => { root.edit("multiplier", value); }
+        }
+    }
+    if root.fed: FeedRow {
+        // i18n: what is added to the value that feeds a software sensor
+        label: @tr("Offset");
+        NumberField {
+            width: 82px;
+            scope: root.session;
+            enabled: root.editable;
+            label: @tr("Offset");
+            unit: "K";
+            value: root.feed.offset;
+            scale: 100;
+            decimals: 2;
+            minimum: -32766;
+            maximum: 32766;
+            step: 10;
+            refuse-outside: true;
+            edited(value) => { root.edit("offset", value); }
+        }
+        FeedText { text: "K"; }
+    }
+    if root.fed: FeedRow {
+        // i18n: the value a controller is sent after the multiplier and offset
+        label: @tr("Value sent");
+        FeedText { text: root.feed.preview; }
+    }
+    if root.fed && root.feed.preview == "—": FeedText {
+        text: root.missing;
+        color: Theme.warning;
+    }
+}

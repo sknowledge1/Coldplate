@@ -4,8 +4,37 @@
 
 | Device | Before applying a change |
 |---|---|
-| [aquaero 5 and 6](../aquaero-protocol.md) | **Outputs** and **Controllers** share one settings read for the unit you open. After switching profiles or changing something on the aquaero itself, choose **Read Again**. Opening a read-only unit keeps edits on the same controller. If a page says **Live readings only**, choose this unit under **System**. If that choice is missing, update the service. Under **Controllers → Show → Software sensors**, check each sensor's timeout, fallback and what reads it. Coldplate sends no values there. Fans can stop. PID targets and curves on inputs 1–12 or software sensors can change. The review says when a software sensor reads the same as its stored fallback. |
+| [aquaero 5 and 6](../aquaero-protocol.md) | **Outputs** and **Controllers** share one settings read for the unit you open. After switching profiles or changing something on the aquaero itself, choose **Read Again**. Opening a read-only unit keeps edits on the same controller. If a page says **Live readings only**, choose this unit under **System**. If that choice is missing, update the service. Under **Controllers → Show → Software sensors**, check each sensor's timeout, fallback and what reads it. Fans can stop. PID targets and curves on inputs 1–12 or software sensors can change. The review says when a software sensor reads the same as its stored fallback. |
 | aquaero fan changes | Check wiring and limits for every listed fan. Only change outputs wired to fans. Leave pumps and relays alone. DC can stop a PWM fan. Fan mode is editable on output 4 of a 5 and outputs 1–4 of a 6. Under **Outputs → Fan Setup → Controller**, a fan can move between presets, PID controllers and curves. Coldplate cannot predict its output after a move. **Restore Previous** moves it back. |
+| aquaero software sensors | See [Sending values to an aquaero](#sending-values-to-an-aquaero). |
 | [Preset and PID target files](../../01_user-guide.md#backups-and-undo) | Use the same aquaero, firmware, controller, fan and mode. A PID target also needs the same temperature source and a live reading. Demo files stay in the demo. Only the preset power or target changes. Check the current limits. Undo works while the settings still match. |
 | aquaero Flow 2 | Under **Sensors**, Flow 2 also reads zero while its input is switched off. Coldplate cannot tell the two apart. A note under a zero reading says so. Check the input setting on the aquaero and whether coolant flows. |
 | Shared controllers | Check both preset groups and powers before joining or splitting. A preset, PID target or curve point can affect four local fans and aquabus fan slots 5 to 12. Higher temperatures can delay cooling. Below Start, the controller may keep point 1's output. Even positive power can stall fans. Controller edits need known assignments and local DC or PWM fans. With aquabus slots on the controller, a second switch names each slot. Coldplate cannot tell what a slot drives. Curves and targets need a live reading from their temperature source. |
+
+## Sending values to an aquaero
+
+This has not been tried on real hardware. Start with a sensor that no
+pump depends on.
+
+1. Close other programs that send software sensor values to the aquaero.
+2. Open **Controllers → Show → Software sensors** and choose a sensor.
+3. Choose a **Data source**. Adjust the multiplier or offset if needed.
+4. Choose **Review Changes**. Check what reads the sensor and which
+   outputs follow it. Then choose **Save and Send**.
+5. Compare the software sensor on the **Sensors** page with the value sent.
+
+- The aquaero takes every value as a temperature in °C. A fan speed or a
+  plain number of 16.4 arrives as 16.4 °C. Values reach from −327.66 to
+  327.66.
+- For a difference or a formula, build a
+  [virtual sensor](../../02_automation-behaviour.md) first. For example,
+  subtract room from coolant temperature, or add two fan speeds, multiply
+  by 120 and divide by 4400. Fan speeds of the aquaero itself can be used.
+  Its software and virtual sensors cannot.
+- The service sends about once per second, also while the window is closed.
+  Each report replaces all eight sensors.
+- Without a reading, or when the service stops, the aquaero keeps the last
+  value until its timeout. Then it uses its fallback. Check that the
+  fallback keeps the outputs safe.
+- **Turn Off** and **Save** end the sending. A source of an aquaero that
+  is disconnected can be removed on the **Service** page.

@@ -1757,7 +1757,8 @@ impl Service {
                 } else {
                     false
                 };
-                if self.quadros.feed(&mut self.session) || fed {
+                let sent = self.aquaero.feed(&mut self.session);
+                if self.quadros.feed(&mut self.session) || fed || sent {
                     self.tell_seen();
                 }
             }
@@ -2023,10 +2024,14 @@ impl Service {
                     } else {
                         None
                     },
-                    feed_problem: if found.product_id == coldplate_proto::quadro::USB_PRODUCT_ID {
-                        self.quadros.feed_problem(&found.serial)
-                    } else {
-                        String::new()
+                    feed_problem: match found.product_id {
+                        coldplate_proto::quadro::USB_PRODUCT_ID => {
+                            self.quadros.feed_problem(&found.serial)
+                        }
+                        coldplate_proto::aquaero::USB_PRODUCT_ID => {
+                            self.aquaero.feed_problem(&found.serial)
+                        }
+                        _ => String::new(),
                     },
                     product: found.product_id,
                     usb_port: String::new(),

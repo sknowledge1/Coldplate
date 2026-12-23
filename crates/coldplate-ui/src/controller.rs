@@ -938,6 +938,10 @@ impl Controller {
             .edit_leak_feed(&field, value));
         connect!(c, app, on_edit_quadro_feed, |this, field, value| this
             .edit_quadro_feed(&field, value));
+        connect!(c, app, on_edit_aquaero_feed, |this, field, value| this
+            .edit_aquaero_feed(&field, value));
+        connect!(c, app, on_apply_aquaero_feed, |this| this
+            .apply_aquaero_feed());
         connect!(c, app, on_remove_missing_feed, |this, row, session| this
             .remove_missing_feed(row, session));
         connect!(c, app, on_apply_quadro_feed, |this| this
@@ -1230,6 +1234,7 @@ impl Controller {
             window.global::<App>().set_can_read_xt(false);
             window.global::<App>().set_can_feed_leak(false);
             window.global::<App>().set_can_feed_quadro(false);
+            window.global::<App>().set_can_feed_aquaero(false);
             window.global::<App>().set_missing_feeds(Default::default());
             window.global::<App>().set_can_light_quadro(false);
             window.global::<App>().set_can_change_quadro_slot(false);
@@ -1547,6 +1552,9 @@ impl Controller {
                         .set_can_feed_quadro(protocol >= coldplate_ipc::QUADRO_FEEDS_SINCE);
                     window
                         .global::<App>()
+                        .set_can_feed_aquaero(protocol >= coldplate_ipc::AQUAERO_FEEDS_SINCE);
+                    window
+                        .global::<App>()
                         .set_can_feed_leak(protocol >= coldplate_ipc::LEAKSHIELD_FEED_SINCE);
                     window
                         .global::<App>()
@@ -1832,11 +1840,13 @@ impl Controller {
             }
             Event::SoftwareSensors {
                 quadros,
+                aquaeros,
                 sources,
                 scaling,
                 units,
             } => {
                 self.quadro.set_feeds(quadros);
+                self.aquaero.set_feeds(aquaeros);
                 self.host_sources = sources;
                 self.host_scaling = scaling;
                 self.host_units = units;

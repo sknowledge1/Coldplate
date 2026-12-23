@@ -2,6 +2,11 @@ import { App, AquaeroController, AquaeroCurve, ChartData } from "state.slint";
 import { AreaChart, KeyFocus, SelectableText } from "widgets.slint";
 import { Theme } from "theme.slint";
 
+export global AquaeroDraft {
+    in-out property <bool> changed;
+    in-out property <bool> feed-review;
+}
+
 export component Label inherits SelectableText {
     font-size: 12px;
     vertical-alignment: center;

@@ -259,7 +259,7 @@ profile changes and leave device settings alone.
 | Device | Before applying a change |
 |---|---|
 | [QUADRO](devices/guide/quadro.md) | Pump limits, names, effects and software sensors |
-| [aquaero 5 and 6](devices/guide/aquaero.md) | Output wiring, shared controllers and assignments |
+| [aquaero 5 and 6](devices/guide/aquaero.md) | Output wiring, shared controllers, assignments and software sensors |
 | [aquastream XT](devices/guide/aquastream-xt.md) | Manual fan power |
 | [D5 NEXT](devices/guide/d5next.md) | Calibration, alarms, flow mode, pump and fan control |
 | [high flow NEXT](devices/guide/highflow.md) | Signal cable, alarms, standby, USB current and counters |

@@ -435,3 +435,124 @@ fn a_quadro_feed_from_a_virtual_sensor_holds_no_value_while_virtual_sensors_are_
     f.session.config.service.modules.virtual_sensors = true;
     assert_eq!(sample(&mut f, 3), Some(Temperature(4550)));
 }
+
+fn aquaero_feed(sensor: u8, source: &str) -> coldplate_ipc::quadro::Feed {
+    coldplate_ipc::quadro::Feed {
+        sensor,
+        source: source.into(),
+        thousandths: 1000,
+        offset_hundredths: 0,
+    }
+}
+
+fn virtual_sensor(id: &str, unit: Unit, source: &str) -> VirtualSensor {
+    VirtualSensor {
+        id: id.into(),
+        name: id.into(),
+        active: true,
+        unit,
+        keep: false,
+        graph: graph_of(vec![reading(2, source)]),
+    }
+}
+
+#[test]
+fn aquaero_values_follow_the_saved_unit_after_a_restart_and_leave_out_missing_ones() {
+    use coldplate_ipc::aquaero::Feeds;
+    let mut f = fixture();
+    let mut set = Feeds {
+        serial: "12345-00001".into(),
+        slots: Vec::new(),
+    };
+    let difference = coldplate_ipc::quadro::Feed {
+        offset_hundredths: -5500,
+        ..aquaero_feed(6, "hwmon/cpu/temp1")
+    };
+    for slot in [difference, aquaero_feed(1, "hwmon/cpu/temp1")] {
+        let add = set.change(slot.sensor, Some(slot.clone()));
+        assert_eq!(
+            f.session.handle(add.clone(), None, f.start).reply,
+            [Event::Done]
+        );
+        assert!(matches!(
+            f.session.handle(add, None, f.start).reply[..],
+            [Event::Failed { .. }]
+        ));
+        set.slots.push(slot);
+        set.slots.sort_by_key(|s| s.sensor);
+    }
+    f.session.config = Config::load_or_default(&f.config_path).unwrap();
+    assert_eq!(f.session.config.aquaero_feeds, [set.clone()]);
+    let sample = |session: &mut Session, cpu| {
+        session
+            .sample(100, None, vec![cpu, Some(4000), None, None], None)
+            .unwrap();
+        session.aquaero_values("12345-00001").copied()
+    };
+    let mut expected = coldplate_proto::aquaero::SoftwareValues::default();
+    expected[0] = Some(5303);
+    expected[5] = Some(-197);
+    assert_eq!(sample(&mut f.session, Some(5303)), Some(expected));
+    assert!(f.session.aquaero_values("12345-00002").is_none());
+    for lost in [None, Some(i64::MAX)] {
+        assert_eq!(sample(&mut f.session, lost), Some(Default::default()));
+    }
+    f.session.config.service.monitor.aquaero = false;
+    assert_eq!(sample(&mut f.session, Some(5303)), None);
+    f.session.config.service.monitor.aquaero = true;
+    f.session.config.service.safe_mode = true;
+    assert_eq!(sample(&mut f.session, Some(5303)), None);
+    for sensor in [1, 6] {
+        let off = set.change(sensor, None);
+        assert_eq!(f.session.handle(off, None, f.start).reply, [Event::Done]);
+        set.slots.retain(|s| s.sensor != sensor);
+    }
+    assert!(
+        Config::load_or_default(&f.config_path)
+            .unwrap()
+            .aquaero_feeds
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_plain_number_reaches_the_aquaero_unchanged_and_a_loop_is_refused() {
+    use coldplate_ipc::aquaero::Feeds;
+    let mut f = fixture();
+    let mut hardware = f.session.hardware.clone();
+    hardware[1].id = "aquaero/soft1".into();
+    f.session.set_hardware(hardware);
+    handle(
+        &mut f,
+        Request::SetVirtualSensors {
+            sensors: vec![
+                virtual_sensor("setpoint", Unit::Number, "host/hwmon/cpu/temp1"),
+                virtual_sensor("loop", Unit::Celsius, "host/aquaero/soft1"),
+                virtual_sensor("again", Unit::Celsius, "host/virtual/loop"),
+            ],
+        },
+    );
+    let set = Feeds {
+        serial: "12345-00001".into(),
+        slots: Vec::new(),
+    };
+    for source in ["aquaero/soft1", "virtual/loop", "virtual/again"] {
+        let refused = set.change(1, Some(aquaero_feed(1, source)));
+        assert!(
+            matches!(
+                f.session.handle(refused, None, f.start).reply[..],
+                [Event::Failed { .. }]
+            ),
+            "{source}"
+        );
+    }
+    let add = set.change(6, Some(aquaero_feed(6, "virtual/setpoint")));
+    assert_eq!(f.session.handle(add, None, f.start).reply, [Event::Done]);
+    f.session
+        .sample(1, None, vec![Some(1639), Some(4000), None, None], None)
+        .unwrap();
+    assert_eq!(
+        f.session.aquaero_values("12345-00001").unwrap()[5],
+        Some(1639)
+    );
+}

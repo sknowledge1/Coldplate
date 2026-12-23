@@ -1,3 +1,4 @@
+pub const AQUAERO_FEEDS_SINCE: u32 = 65;
 pub const AQUAERO_CONTROLLER_SINCE: u32 = 61;
 pub const AQUAERO_FOLLOW_SINCE: u32 = 61;
 pub const AQUAERO_FIRST_POINT_SINCE: u32 = 52;
@@ -15,6 +16,11 @@ pub const AQUAERO_MODE_SINCE: u32 = 31;
 pub const AQUAERO_SETTINGS_SINCE: u32 = 30;
 
 enum Request {
+    SetAquaeroFeeds {
+        serial: String,
+        before: Vec<quadro::Feed>,
+        after: Vec<quadro::Feed>,
+    },
     FollowAquaero {
         serial: String,
         replacing: Option<String>,

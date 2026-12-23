@@ -1,19 +1,14 @@
 import { BackupActions } from "device-backups.slint";
 import { ConfirmationActions, DeviceStatus } from "workflow-actions.slint";
 import { SensorTile } from "sensors-page.slint";
-import { App, SensorSetup, SourceChoice, QuadroFeed } from "state.slint";
+import { App, SensorSetup, SourceChoice, SensorFeed } from "state.slint";
 import { Button, HelpButton, Panel, SelectableText, NumberField, Slider, Toggle } from "widgets.slint";
 import { Picker } from "props.slint";
 import { Theme } from "theme.slint";
-
-component Label inherits SelectableText {
-    font-size: 12px;
-    wrap: word-wrap;
-    vertical-alignment: center;
-}
+import { FeedFields, FeedRow as Row, FeedText as Label } from "feed-fields.slint";
 
 export component MissingFeeds inherits Panel {
-    title: @tr("Disconnected QUADROs");
+    title: @tr("Disconnected Controllers");
     property <int> selected: -1;
     property <int> reviewed: -1;
     property <bool> checked;
@@ -69,19 +64,6 @@ export component MissingFeeds inherits Panel {
             }
         }
     }
-}
-
-component Row inherits HorizontalLayout {
-    in property <string> label;
-    alignment: start;
-    spacing: 10px;
-    height: 25px;
-    Label {
-        width: 140px;
-        text: root.label;
-    }
-
-    @children
 }
 
 component Offset inherits HorizontalLayout {
@@ -213,7 +195,7 @@ component SoftwareSensor inherits VerticalLayout {
     in property <int> number;
     in property <bool> enabled;
     in property <bool> ready;
-    property <QuadroFeed> feed: App.quadro-feed;
+    property <SensorFeed> feed: App.quadro-feed;
     property <bool> elsewhere: root.feed.sensor != root.number;
     property <bool> can-start: !root.feed.paused && root.ready;
     property <bool> editing: root.enabled && root.can-start;
@@ -232,76 +214,15 @@ component SoftwareSensor inherits VerticalLayout {
         // i18n: {} is the name of the software sensor whose changes are not saved yet
         text: @tr("Save or discard the changes to {} first.", App.quadro-sources[root.feed.sensor + 4].name);
     }
-    if !root.elsewhere: Row {
-        label: @tr("Data source");
-        Picker {
-            width: 330px;
-            label: @tr("Data source");
-            choices: App.feed-sources;
-            choice: root.feed.source;
-            enabled: root.editing;
-            chosen(index) => { App.edit-quadro-feed("source", index); }
-        }
-        if root.feed.source > 0: Label { text: root.feed.input; }
-        VerticalLayout {
-            alignment: center;
-            HelpButton {
-                label: @tr("Data source");
-                text: @tr("The Coldplate service sends this temperature to the QUADRO, also while this window is closed.");
-            }
-        }
-        if root.feed.source > 0: Button {
-            text: @tr("Turn Off");
-            enabled: root.enabled;
-            clicked => { App.edit-quadro-feed("source", 0); }
-        }
-    }
-    if !root.elsewhere && root.feed.source > 0: Row {
-        // i18n: what the value that feeds a software sensor is multiplied by
-        label: @tr("Multiplier");
-        NumberField {
-            width: 82px;
-            scope: App.feed-session;
-            enabled: root.editing;
-            label: @tr("Multiplier");
-            value: root.feed.multiplier;
-            scale: 1000;
-            decimals: 3;
-            minimum: 1;
-            maximum: 10000;
-            step: 10;
-            refuse-outside: true;
-            edited(value) => { App.edit-quadro-feed("multiplier", value); }
-        }
-    }
-    if !root.elsewhere && root.feed.source > 0: Row {
-        // i18n: what is added to the value that feeds a software sensor
-        label: @tr("Offset");
-        NumberField {
-            width: 82px;
-            scope: App.feed-session;
-            enabled: root.editing;
-            label: @tr("Offset");
-            unit: "K";
-            value: root.feed.offset;
-            scale: 100;
-            decimals: 2;
-            minimum: -32766;
-            maximum: 32766;
-            step: 10;
-            refuse-outside: true;
-            edited(value) => { App.edit-quadro-feed("offset", value); }
-        }
-        Label { text: "K"; }
-    }
-    if !root.elsewhere && root.feed.source > 0: Row {
-        // i18n: the temperature the QUADRO is sent after the multiplier and offset
-        label: @tr("Value sent");
-        Label { text: root.feed.preview; }
-    }
-    if !root.elsewhere && root.feed.source > 0 && root.feed.preview == "—": Label {
-        text: @tr("The input is missing or outside the range. The QUADRO will have no value for this sensor.");
-        color: Theme.warning;
+    if !root.elsewhere: FeedFields {
+        feed: root.feed;
+        sources: App.feed-sources;
+        session: App.feed-session;
+        editable: root.editing;
+        stoppable: root.enabled;
+        help: @tr("The Coldplate service sends this temperature to the QUADRO, also while this window is closed.");
+        missing: @tr("The input is missing or outside the range. The QUADRO will have no value for this sensor.");
+        edit(field, value) => { App.edit-quadro-feed(field, value); }
     }
     if root.number > 8: Label {
         text: @tr("Only software sensors 1–8 are confirmed to work with fan curves.");
@@ -311,7 +232,7 @@ component SoftwareSensor inherits VerticalLayout {
 
 export component FeedReview inherits Panel {
     callback back();
-    property <QuadroFeed> feed: App.quadro-feed;
+    property <SensorFeed> feed: App.quadro-feed;
     property <string> numbered: @tr("Software sensor {0}", root.feed.sensor);
     property <bool> checked;
     title: @tr("Confirm Changes");

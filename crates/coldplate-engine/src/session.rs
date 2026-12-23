@@ -160,6 +160,7 @@ pub struct Session {
     folders: Folders,
     hardware: Vec<HostSensorInfo>,
     host_sensors: Vec<HostSensorInfo>,
+    aquaero_packets: Vec<(String, coldplate_proto::aquaero::SoftwareValues)>,
     quadro_packets: Vec<(
         coldplate_ipc::quadro::Target,
         coldplate_proto::quadro::SoftwareValues,
@@ -341,6 +342,12 @@ fn renamed_sensors(config: &Config, hardware: &[HostSensorInfo]) -> Option<(Conf
         )
         .chain(
             changed
+                .aquaero_feeds
+                .iter_mut()
+                .flat_map(|set| set.slots.iter_mut().map(|s| &mut s.source)),
+        )
+        .chain(
+            changed
                 .logs
                 .iter_mut()
                 .flat_map(|log| log.values.iter_mut()),
@@ -375,9 +382,18 @@ fn uses_of(config: &Config, pages: &[&PageValues], id: &str) -> Vec<String> {
             || crate::host::renamed(saved, &[id]).is_some()
     };
     let mut places = Vec::new();
-    for set in &config.quadro_feeds {
-        for slot in set.slots.iter().filter(|s| used(&s.source)) {
-            let name = crate::readings::Source::quadro(&set.target.serial).name;
+    let quadros = config.quadro_feeds.iter().map(|set| {
+        (
+            crate::readings::Source::quadro(&set.target.serial).name,
+            &set.slots,
+        )
+    });
+    let aquaeros = config.aquaero_feeds.iter().map(|set| {
+        let source = crate::readings::Source::aquaero_usb(&set.serial, "aquaero");
+        (source.name, &set.slots)
+    });
+    for (name, slots) in quadros.chain(aquaeros) {
+        for slot in slots.iter().filter(|s| used(&s.source)) {
             places.push(trf("{0}, software sensor {1}", &[&name, &slot.sensor]));
         }
     }
@@ -503,6 +519,7 @@ impl Session {
         let mut session = Self {
             host_sensors: Self::all_sensors(&hardware, &config),
             quadro_packets: Vec::new(),
+            aquaero_packets: Vec::new(),
             runtime: Runtime::new(&config.play),
             virtual_last: Self::starting_sensors(
                 &config.play.sensors,
@@ -1871,6 +1888,7 @@ impl Session {
     fn software_sensors_event(&self) -> Event {
         Event::SoftwareSensors {
             quadros: self.config.quadro_feeds.clone(),
+            aquaeros: self.config.aquaero_feeds.clone(),
             sources: self.config.software_sensors.to_vec(),
             scaling: self.config.software_scaling.to_vec(),
             units: self.software_units(),

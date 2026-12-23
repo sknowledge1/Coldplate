@@ -200,7 +200,24 @@ Coldplate leaves step 2 out, so this does not prove its own sequence.
 Seen in #144, `07` then eight temperature words (`7FFF` missing).
 The Windows software reportedly sends SET_REPORT output `0x0207` about once per second.
 Status `0x85` matched the last values throughout 35 idle reports.
-Coldplate [never sends them](https://github.com/sknowledge1/Coldplate/issues/192).
+
+In [#192](https://github.com/sknowledge1/Coldplate/issues/192) firmware
+2104 kept the last values after a restart into Linux. Once the 300 s
+timeout passed, software sensors 1, 2 and 6 went to their 50 °C fallback.
+Outputs that read them changed. The aquaero holds a plain number as a
+temperature. A setpoint of 16.39 showed as about 16.4 °C.
+
+Coldplate can send this report. It has not been tried on real hardware.
+
+| Step | Rule |
+|---|---|
+| Before sending | A fresh status report with structure 1200 and hardware 5600/6000. The descriptor gives output report `0x07` as 17 bytes. |
+| Transfer | A write to the hidraw node of interface 2. That interface has no interrupt OUT endpoint, so the kernel sends SET_REPORT output `0x0207`. |
+| Rate | About once per second on one open handle. Paused while Coldplate changes settings on the same unit. |
+| Values | Signed hundredths. `7FFF` for each sensor without a source or reading. Nothing is sent when all eight are missing. |
+| Check | Status `0x85` has to show a sent value within 5 s. Otherwise the window and the log say so. Sending goes on. |
+| Failure | Reopen and retry after 5 s. |
+| Stop | Turning off the last source, safe mode, sleep, ending the service or switching off aquaero readings stops the reports. The aquaero then uses its timeout and fallback. |
 
 ## What Coldplate does
 
@@ -211,7 +228,7 @@ Coldplate [never sends them](https://github.com/sknowledge1/Coldplate/issues/192
 | Raw outputs | Outputs, `status` and the service show all six unsigned words through `0x24A`, including zero and `FFFF`. Physical order, units and missing codes are unconfirmed. |
 | `get` | Model, firmware, structure, modes, raw mode bytes, flags and timestamp. Structure 1200 adds speed and power limits, boost and fuse or off, controller IDs, types, numbers, shared assignments, preset values, sources and available PID targets or curve starts. Unknown IDs stay raw. |
 | `controllers` | All [controllers](#controllers-and-presets) on structure 1200, grouped local and [aquabus slots](#devices-on-aquabus), unassigned slots and unknown IDs separately. Includes software states, fallbacks and timeouts. Hex for unknown sources, unconfirmed states and outputs above 100%. |
-| Software sensors | `controllers` and **Show → Software sensors** trace [controller sources](#controllers-and-presets) to fan slots 1–12. Both virtual inputs A and B count, even in chains. Virtual source codes remain unconfirmed for structure 1200. Unknown sources or assignments and a virtual word at +4 other than `FFFF` mark the list incomplete. It excludes aquabus pumps, alarms, LEDs, relay and power outputs. |
+| Software sensors | `controllers` and **Show → Software sensors** trace [controller sources](#controllers-and-presets) to fan slots 1–12. Both virtual inputs A and B count, even in chains. Virtual source codes remain unconfirmed for structure 1200. Unknown sources or assignments and a virtual word at +4 other than `FFFF` mark the list incomplete. It excludes aquabus pumps, alarms, LEDs, relay and power outputs. The same page assigns [sources](#report-0x07-software-sensors) to sensors 1–8. |
 | `dump` | Offset-labelled hex status and [settings](#settings-report-0x0b), serial zeroed |
 | Window | Outputs and Controllers share a settings read per serial. Opening either page reads again. Each read checks the same connection and editing role before and after the report. Requires running firmware, hardware 5600/6000, structure 1200 and 2707-byte settings descriptor. Failure leaves readings available. |
 

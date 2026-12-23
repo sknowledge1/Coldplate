@@ -1,5 +1,5 @@
 mod aquabus;
-mod feeds;
+pub(super) mod feeds;
 mod lighting;
 mod names;
 
@@ -47,7 +47,7 @@ pub(super) struct Read {
     undo: HashMap<Target, Edit>,
     feeds: Vec<coldplate_ipc::quadro::Feeds>,
     pub(super) devices_current: bool,
-    missing: Vec<(Target, coldplate_ipc::quadro::Feed)>,
+    missing: Vec<coldplate_ipc::Request>,
     draft: Option<coldplate_ipc::quadro::Feed>,
     lights: lighting::Lights,
     aquabus: aquabus::Links,

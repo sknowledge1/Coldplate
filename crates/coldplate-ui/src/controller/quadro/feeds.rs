@@ -1,13 +1,15 @@
 use coldplate_engine::readings::Source;
+use coldplate_ipc::Request;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::quadro::{Feed, Feeds, Target};
+use coldplate_proto::aquaero;
 use coldplate_proto::quadro::{Fan, Setting, Settings, USB_PRODUCT_ID};
 use slint::{ComponentHandle, Model, SharedString};
 
 use super::{App, Awaiting, Controller, DeviceView, Read};
-use crate::{FanInput, QuadroFeed};
+use crate::{FanInput, SensorFeed};
 
-fn off(sensor: u8) -> Feed {
+pub(in crate::controller) fn off(sensor: u8) -> Feed {
     Feed {
         sensor,
         source: String::new(),
@@ -64,8 +66,8 @@ impl Read {
     }
 }
 
-fn selected(set: &Feeds, number: u8) -> Feed {
-    set.slots
+pub(in crate::controller) fn selected(slots: &[Feed], number: u8) -> Feed {
+    slots
         .iter()
         .find(|s| s.sensor == number)
         .cloned()
@@ -81,7 +83,7 @@ impl Controller {
         if !app.get_can_feed_quadro() || !self.quadro.devices_current {
             return;
         }
-        let missing: Vec<_> = self
+        let quadros = self
             .quadro
             .feeds
             .iter()
@@ -91,25 +93,38 @@ impl Controller {
                 })
             })
             .flat_map(|set| {
+                let name = Source::quadro(&set.target.serial).name;
                 set.slots
                     .iter()
-                    .map(|slot| (set.target.clone(), slot.clone()))
-            })
-            .collect();
-        let labels: Vec<SharedString> = missing
+                    .map(move |slot| (name.clone(), slot, set.change(slot.sensor, None)))
+            });
+        let aquaeros = self
+            .aquaero
+            .feeds
             .iter()
-            .map(|(target, slot)| {
-                trf(
-                    "{0}, software sensor {1}: {2}",
-                    &[
-                        &Source::quadro(&target.serial).name,
-                        &slot.sensor,
-                        &self.feed_name(&slot.source),
-                    ],
-                )
-                .into()
+            .filter(|set| {
+                !self.seen.iter().any(|device| {
+                    device.product == aquaero::USB_PRODUCT_ID
+                        && device.serial == set.serial
+                        && (device.aquaero.is_some() || device.aquaero_monitor.is_some())
+                })
             })
-            .collect();
+            .flat_map(|set| {
+                let name = Source::aquaero_usb(&set.serial, "aquaero").name;
+                set.slots
+                    .iter()
+                    .map(move |slot| (name.clone(), slot, set.change(slot.sensor, None)))
+            });
+        let (labels, missing): (Vec<SharedString>, Vec<Request>) = quadros
+            .chain(aquaeros)
+            .map(|(name, slot, removal)| {
+                let label = trf(
+                    "{0}, software sensor {1}: {2}",
+                    &[&name, &slot.sensor, &self.feed_name(&slot.source)],
+                );
+                (SharedString::from(label), removal)
+            })
+            .unzip();
         if missing != self.quadro.missing
             || !app.get_missing_feeds().iter().eq(labels.iter().cloned())
         {
@@ -127,16 +142,12 @@ impl Controller {
         if !app.get_can_feed_quadro() || session != app.get_missing_feed_session() {
             return;
         }
-        let Some((target, slot)) = self.quadro.missing.get(row as usize) else {
-            return;
-        };
-        let set = self.quadro.saved(target);
-        if set.target == *target && set.slots.contains(slot) {
-            self.send(set.change(slot.sensor, None), Awaiting::Other);
+        if let Some(removal) = self.quadro.missing.get(row as usize) {
+            self.send(removal.clone(), Awaiting::Other);
         }
     }
 
-    fn feed_name(&self, id: &str) -> String {
+    pub(in crate::controller) fn feed_name(&self, id: &str) -> String {
         if id.is_empty() {
             return tr("Off");
         }
@@ -157,7 +168,7 @@ impl Controller {
             .unwrap_or_default()
     }
 
-    fn feed_sample(&self, feed: &Feed) -> (Option<f64>, Option<i16>) {
+    pub(in crate::controller) fn feed_sample(&self, feed: &Feed) -> (Option<f64>, Option<i16>) {
         let input = self.reading_raw(&format!("host/{}", feed.source));
         let preview = input.and_then(|v| feed.value((v * 100.0).round() as i64));
         (input, preview)
@@ -231,9 +242,9 @@ impl Controller {
         let set = self.quadro.saved(target);
         let previous = app.get_quadro_feed();
         let number = previous.sensor.clamp(1, 16) as u8;
-        let default = selected(&set, number);
+        let default = selected(&set.slots, number);
         let draft = self.quadro.draft.as_ref().unwrap_or(&default);
-        let saved = selected(&set, draft.sensor);
+        let saved = selected(&set.slots, draft.sensor);
         let mut sources = vec![SharedString::from(tr("Off"))];
         let mut index = 0;
         for info in self.host_sensors.iter().filter(|info| Feed::offered(info)) {
@@ -253,7 +264,7 @@ impl Controller {
         let temperature = |v: Option<f64>| {
             SharedString::from(v.map_or_else(|| "—".to_owned(), |x| format!("{x:.2} °C")))
         };
-        let state = QuadroFeed {
+        let state = SensorFeed {
             sensor: i32::from(draft.sensor),
             source: index as i32,
             multiplier: draft.thousandths,
@@ -306,10 +317,10 @@ impl Controller {
             .quadro
             .draft
             .clone()
-            .unwrap_or_else(|| selected(&set, sensor));
+            .unwrap_or_else(|| selected(&set.slots, sensor));
         match field {
-            "slot" if (0..16).contains(&value) => draft = selected(&set, value as u8 + 1),
-            "discard" => draft = selected(&set, sensor),
+            "slot" if (0..16).contains(&value) => draft = selected(&set.slots, value as u8 + 1),
+            "discard" => draft = selected(&set.slots, sensor),
             "source" if value == 0 => draft = off(sensor),
             "source" if value > 0 && set.target == *target => {
                 let Some(source) = self

@@ -715,6 +715,11 @@ impl Session {
         now: Instant,
     ) -> ControlFlow<Outcome, Request> {
         Break(match request {
+            Request::SetAquaeroFeeds {
+                serial,
+                before,
+                after,
+            } => self.set_aquaero_feeds(serial, before, after),
             Request::SetQuadroFeeds {
                 target,
                 before,
