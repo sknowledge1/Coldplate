@@ -104,7 +104,7 @@ component FeedPanel inherits Panel {
 
 export component LeakReadingsPage inherits VerticalLayout {
     property <LeakReadings> data: App.leak-readings;
-    property <length> names: 210px;
+    property <length> names: Math.max(210px, compared.label-needs + 8px);
     property <bool> scaled: root.data.position >= 0;
     spacing: Theme.panel-gap;
 
@@ -130,7 +130,7 @@ export component LeakReadingsPage inherits VerticalLayout {
             ValueBar { label-width: root.names; label: @tr("Target"); value: root.data.target; }
             if !root.scaled: ValueBar { label-width: root.names; label: @tr("Maximum"); value: root.data.maximum; }
             // i18n: Coldplate's own comparison of the pressure with the reported minimum and maximum
-            ValueBar { label-width: root.names; label: @tr("Pressure vs. limits"); value: root.data.compared; }
+            compared := ValueBar { label-width: root.names; label: @tr("Pressure vs. limits"); value: root.data.compared; }
             ValueBar { label-width: root.names; label: @tr("Pressure change"); value: root.data.pressure-change; }
         }
         Notice {

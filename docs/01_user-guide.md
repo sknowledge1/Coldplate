@@ -81,7 +81,7 @@ with `journalctl --user -u 'coldplated*'`.
 | Event | What to expect |
 |---|---|
 | Service stops | Device curves continue. OCTO software readings expire 15 s after the last valid value. Fans then use fallback power. New readings are needed after power-up. A normal stop sends linked output offsets below 0 and linked scales below 1 back to neutral on fan outputs. Other overrides stay, and after a crash all stay until the service is back. Logs and actions stop. |
-| Crash or hang | Check cooling. On systemd, the AppImage and native service restart within seconds after a crash and 90 s into a hang. After five failures in five minutes they stay off until you choose **Start**. In the Flatpak and without systemd, an open window starts a crashed service again. A crash within a minute of that start stays off. A service started in safe mode does not restart. Check the event log at restart. |
+| Crash or hang | Check cooling. The service restarts within seconds after a crash and 90 s into a hang. After five failures in five minutes it stays off until you choose **Start**. The AppImage and native service need systemd for this. Without it, an open window starts a crashed service again. A crash within a minute of that start stays off. A service started in safe mode does not restart. Check the event log at restart. |
 | Sleep or normal stop | The service requests pending saves. On wake it checks the OCTO again. [Alert delays](02_automation-behaviour.md#after-a-service-start-or-waking) apply on wake and startup. |
 | Start in Safe Mode | Hardware monitoring, automation and audio and video analysis stay off across starts. Re-enable each separately after checking fallback power. Ending safe mode alone leaves them off. |
 
@@ -98,7 +98,7 @@ Enabling both can start competing services. Copy the unit into
 |---|---|
 | Native | Keep `coldplated` on the service's `PATH`. |
 | AppImage | Set `ExecStart=/path/to/Coldplate-0.7.0-x86_64.AppImage coldplated run`. |
-| Flatpak | Set `ExecStart=flatpak run --command=coldplated io.github.sknowledge1.Coldplate run` and `Type=simple`. Remove `WatchdogSec`. The sandbox blocks notifications, so hangs cannot trigger restarts. |
+| Flatpak | Set `ExecStart=flatpak run --command=coldplated io.github.sknowledge1.Coldplate run` and `Type=simple`. Remove `WatchdogSec` and `Restart`: the Flatpak restarts its service itself. Stop it with **Quit Coldplate** in the tray or **Stop** in the window. `systemctl stop` does not reach it. |
 
 ### Choosing an OCTO
 
@@ -274,8 +274,8 @@ For **Restore Previous**, check that current settings still match the last save.
 | D5 NEXT | Restore the coolant offset, pump, fan, coolant alarm limit or lighting independently. [Preview Backup](devices/guide/d5next.md) lists the values the pump keeps. A limit from a backup counts as a new limit. Choose previous or original settings for this firmware, review and save. Targets and curves need the same source. A pump restore names its lowest output and needs confirmation. |
 | high flow NEXT | Restore Sensors, Alarms, Standby, Display, RGBpx or Names. [Preview Backup](devices/guide/highflow.md) shows which settings the meter keeps. Counters stay unchanged. Undo remembers names separately from the last settings page. |
 | farbwerk 360 | Restore offsets or lighting. Lighting needs the same active controllers. If the backup holds the next controller, RGBpx first puts that one back. Preview again for the next. Open the last saved page for **Restore Previous**. |
-| aquaero preset | Under **Controllers → Show → Presets**, select a preset for one local fan. **Save Preset to File** keeps the displayed power. To restore it, select the same preset and choose **Preview Preset File**. Compare the fresh reading with the saved power. Check the wiring before **Apply**. **Cancel** changes nothing. |
-| aquaero PID target | Under **Controllers → Show → PID controllers**, select a PID for one local fan. Choose **Save Target to File** before adjusting it. **Preview Target File** compares the saved target with a fresh reading. Check the sensor and fan before **Apply**. **Cancel** changes nothing. **Restore Previous** returns to the previous target. |
+| aquaero preset | Under **Controllers → Show → Presets**, select a preset for one local fan. **Save Preset to File** keeps the displayed power. To restore it, select the same preset and choose **Preview Preset File**. Compare the fresh reading with the saved power. Check the wiring before **Apply**. **Back** changes nothing. |
+| aquaero PID target | Under **Controllers → Show → PID controllers**, select a PID for one local fan. Choose **Save Target to File** before adjusting it. **Preview Target File** compares the saved target with a fresh reading. Check the sensor and fan before **Apply**. **Back** changes nothing. **Restore Previous** returns to the previous target. |
 | aquaero | Review and confirm the reverse change. Undo remembers the last change of each kind across service restarts while settings match. Shared and individual moves share one undo. Check the move review for an Undo warning. Returning to a PID or curve needs a live reading. The service sends no save command. Changes may survive power loss. |
 
 ## The command line

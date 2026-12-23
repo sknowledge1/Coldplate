@@ -429,14 +429,14 @@ impl Controller {
                     &input.name,
                     marked,
                 ));
-                if marked && on {
+                if marked {
                     rows.push(button_row(
                         &format!("ha-reset-{}", input.id),
                         &trf("Return {0} to its startup value", &[&input.name]),
                     ));
                 }
             }
-            if on && (access.values || !access.sources.is_empty() || shown.editing.is_some()) {
+            if access.values || !access.sources.is_empty() || shown.editing.is_some() {
                 rows.push(heading_row(&tr("Values from Home Assistant")));
                 rows.push(note_row(&tr("When a reading expires, Coldplate stops using it. Check the fallback power before linking a fan.")));
                 for source in &access.sources {
