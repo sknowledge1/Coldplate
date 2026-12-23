@@ -65,7 +65,7 @@ if [ -n "$group" ]; then
             ;;
     esac
     if ! getent group "$group" >/dev/null; then
-        echo "There is no group $group; create it first, for example: groupadd $group" >&2
+        echo "There is no group $group; create it first, for example: groupadd --system $group" >&2
         exit 1
     fi
 fi

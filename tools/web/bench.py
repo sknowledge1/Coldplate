@@ -76,7 +76,7 @@ FURNISHED = [
 
 def furnish(chrome, live):
     page = chrome.page("phone")
-    page.open(f"http://127.0.0.1:{live.port}/#{live.password}")
+    page.open(f"http://127.0.0.1:{live.port}/#{live.code}")
     page.until("typeof S === 'object' && S.online && S.topics.fans")
     code = """(async (wishes) => { const refused = []; for (const wish of wishes) {
         let answer = await (await call("POST", "/ask", JSON.stringify(wish))).json();
@@ -94,12 +94,12 @@ class Demo:
     def __init__(self, program=None, language="en", extra=()):
         self.program = binary(program)
         self.port = free_port()
-        self.password = "-".join("".join(secrets.choice(LETTERS) for _ in range(4)) for _ in range(4))
+        self.code = "-".join("".join(secrets.choice(LETTERS) for _ in range(4)) for _ in range(4))
         self.folder = Path(tempfile.mkdtemp(prefix="coldplate-web-"))
         seed = self.folder / "seed"
         seed.mkdir()
         (seed / "engine.toml").write_text(f"[service.web]\non = true\nport = {self.port}\n")
-        (seed / "accounts.json").write_text(json.dumps({"web-password": self.password}))
+        (seed / "accounts.json").write_text(json.dumps({"web-password": self.code}))
         (seed / "automation.json").write_text(json.dumps(automation()))
         home = self.folder / "home"
         (home / "run").mkdir(parents=True, mode=0o700)
