@@ -413,7 +413,7 @@ fn left_out(folder: &str, missing: &Missing) -> String {
     )
 }
 
-fn changes(folder: &str, packed: &Packed, options: &Publish) -> Vec<String> {
+fn changes(recording: &Recording, folder: &str, packed: &Packed, options: &Publish) -> Vec<String> {
     let has = |why: Why| packed.changed.iter().filter(|c| c.4 == why).count();
     let mut found = Vec::new();
     if has(Why::Serial) > 0 || packed.files.keys().any(|name| name.starts_with("string")) {
@@ -427,12 +427,18 @@ fn changes(folder: &str, packed: &Packed, options: &Publish) -> Vec<String> {
         found.push(trf("{0}: the device key is zero.", &[&folder]));
     }
     if has(Why::Name) > 0 {
-        // i18n: {0} is the name of a folder, {n} how many names there were; keep Name1
+        let replaced = packed.changed.iter().filter(|c| c.4 == Why::Name);
+        let names = replaced.filter_map(|&(_, id, at, len, _)| {
+            let report = recording.files.get(&feature_name(id))?;
+            Some(families::name(report.get(at..at + len)?))
+        });
+        let names = names.collect::<Vec<_>>().join(", ");
+        // i18n: {0} is the name of a folder, {n} how many names there were, {1} those names; keep Name1
         found.push(trn(
-            "{0}: {n} name is replaced by a neutral one such as Name1.",
-            "{0}: {n} names are replaced by neutral ones such as Name1.",
+            "{0}: {n} name is replaced by a neutral one such as Name1. It was: {1}",
+            "{0}: {n} names are replaced by neutral ones such as Name1. They were: {1}",
             has(Why::Name),
-            &[&folder],
+            &[&folder, &names],
         ));
     }
     if has(Why::Picture) > 0 {
@@ -559,7 +565,7 @@ pub(crate) fn public(
         } else {
             package
                 .changes
-                .extend(changes(&about.folder, &packed, options));
+                .extend(changes(recording, &about.folder, &packed, options));
         }
         package.files.extend(
             files

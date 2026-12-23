@@ -21328,10 +21328,10 @@ msgid_plural "{0}: {n} bytes nobody can explain yet are zero."
 msgstr[0] ""
 msgstr[1] ""
 
-#. {0} is the name of a folder, {n} how many names there were; keep Name1
+#. {0} is the name of a folder, {n} how many names there were, {1} those names; keep Name1
 #: collect_devices/source/folder.rs
-msgid "{0}: {n} name is replaced by a neutral one such as Name1."
-msgid_plural "{0}: {n} names are replaced by neutral ones such as Name1."
+msgid "{0}: {n} name is replaced by a neutral one such as Name1. It was: {1}"
+msgid_plural "{0}: {n} names are replaced by neutral ones such as Name1. They were: {1}"
 msgstr[0] ""
 msgstr[1] ""
 

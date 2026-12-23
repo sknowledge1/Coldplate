@@ -334,13 +334,7 @@ pub(crate) fn names(recording: &Recording, family: &Family) -> Vec<String> {
     (first..first + family.outputs)
         .map(|slot| {
             let at = slots.first + slot * NAME;
-            let text: Vec<u8> = report[at..at + NAME]
-                .iter()
-                .copied()
-                .take_while(|&b| b != 0)
-                .collect();
-            String::from_utf8(text)
-                .unwrap_or_else(|text| text.as_bytes().iter().map(|&b| char::from(b)).collect())
+            families::name(&report[at..at + NAME])
         })
         .collect()
 }

@@ -77,6 +77,14 @@ pub(crate) fn name_slots(len: usize) -> Option<Slots> {
     })
 }
 
+pub(crate) fn name(slot: &[u8]) -> String {
+    let text = slot.split(|&b| b == 0).next().unwrap_or_default();
+    std::str::from_utf8(text).map_or_else(
+        |_| text.iter().copied().map(char::from).collect(),
+        str::to_owned,
+    )
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Counter {
     pub at: usize,
