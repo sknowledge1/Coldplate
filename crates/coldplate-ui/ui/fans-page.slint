@@ -1294,6 +1294,10 @@ export component FansPage inherits Rectangle {
             if root.controlled: Label {
                 text: @tr("Output power while the source has no value: a sensor has failed, or Coldplate's service is not sending a software sensor.");
             }
+            if root.controlled && root.fan.source >= 5 && root.fan.source <= 20: Notice {
+                // i18n: on the page of a fan output whose controller reads a software sensor; {0} is the fallback power in percent, to one decimal place
+                text: @tr("About 15 seconds after Coldplate's service stops, this output gets its fallback power: {0} %.", (root.fan.fallback / 100).to-fixed(1));
+            }
 
             if root.controlled: HorizontalLayout {
                 spacing: 15px;

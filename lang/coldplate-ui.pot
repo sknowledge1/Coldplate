@@ -471,6 +471,11 @@ msgstr ""
 msgid "AMPINEL on {0}"
 msgstr ""
 
+#. on the page of a fan output whose controller reads a software sensor; {0} is the fallback power in percent, to one decimal place
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid "About 15 seconds after Coldplate's service stops, this output gets its fallback power: {0} %."
+msgstr ""
+
 #. heading of the Help page; {} is the version
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "About Coldplate {}"
@@ -5996,6 +6001,11 @@ msgstr ""
 msgid "Global profile: {0}"
 msgstr ""
 
+#. shown under the signal output modes that can press a power button
+#: crates/coldplate-ui/ui/alarms-page.slint
+msgid "Global profiles, hotkeys and automatic restores can trigger this output without asking."
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Goes up to 1 and back down to 0 again and again, one round every T seconds. Runs while EN is above 0; otherwise, and while RES is above 0, it gives 0 and starts over."
 msgstr ""
@@ -6511,6 +6521,8 @@ msgid "Impulses"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/quadro.rs
+#: crates/coldplate-ui/ui/quadro-sensors.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Impulses per liter"
 msgstr ""
@@ -7795,7 +7807,6 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/data.rs
 #: crates/coldplate-ui/src/controller/play.rs
 #: crates/coldplate-ui/ui/controller-controls.slint
-#: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/leakshield.slint
 msgid "Minimum"
 msgstr ""
@@ -10138,11 +10149,6 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/alarms-page.slint
 msgid "Pulse for 1 second when an alarm is raised (for Aqua Computer article 53216)"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/quadro.rs
-#: crates/coldplate-ui/ui/quadro-sensors.slint
-msgid "Pulses per litre"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
@@ -13050,6 +13056,10 @@ msgstr ""
 msgid "The OCTO firmware changed while opening the device."
 msgstr ""
 
+#: crates/coldplate-ui/ui/sensors-page.slint
+msgid "The OCTO gets the value times the multiplier, plus the offset. It keeps two decimals of a temperature or percentage, one of a flow and none of other values."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/profiles.rs
 msgid "The OCTO had other settings"
 msgstr ""
@@ -14245,10 +14255,11 @@ msgid "The poweradjust 3 output reading is unverified. Choose another source for
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-sensors.slint
-msgid "The presets come from the OCTO and are unverified on the QUADRO. Check the pulses per litre."
+msgid "The presets come from the OCTO and are unverified on the QUADRO. Check the impulses per liter."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-sensors.slint
+#: crates/coldplate-ui/ui/sensors-page.slint
 msgid "The pulse rate cannot identify the meter. Connect the high flow 2 temperature lead to a separate temperature input. The high flow LT measures flow only."
 msgstr ""
 

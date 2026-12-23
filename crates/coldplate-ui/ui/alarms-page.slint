@@ -90,6 +90,10 @@ export component AlarmsPage inherits Rectangle {
                 // i18n: shown under the signal output modes while "on all the time" is chosen
                 text: @tr("On a power-switch header this holds the power button down as soon as you choose it, until an alarm is raised. Unplug the cable first.");
             }
+            if Octo.signal-output >= 1 && Octo.signal-output <= 3: Notice {
+                // i18n: shown under the signal output modes that can press a power button
+                text: @tr("Global profiles, hotkeys and automatic restores can trigger this output without asking.");
+            }
         }
 
         Panel {

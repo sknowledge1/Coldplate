@@ -146,12 +146,12 @@ component Flow inherits VerticalLayout {
         }
     }
     Row {
-        label: @tr("Pulses per litre");
+        label: @tr("Impulses per liter");
         NumberField {
             width: 82px;
             scope: App.setup-session;
             enabled: root.enabled;
-            label: @tr("Pulses per litre");
+            label: @tr("Impulses per liter");
             value: root.setup.pulses;
             minimum: 10;
             maximum: 1000;
@@ -196,7 +196,7 @@ component Flow inherits VerticalLayout {
     }
     Label {
         color: Theme.text-dim;
-        text: @tr("The presets come from the OCTO and are unverified on the QUADRO. Check the pulses per litre.");
+        text: @tr("The presets come from the OCTO and are unverified on the QUADRO. Check the impulses per liter.");
     }
     if root.setup.correction < -1000 || root.setup.correction > 1000: Label {
         color: Theme.warning;

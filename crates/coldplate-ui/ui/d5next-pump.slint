@@ -1,6 +1,6 @@
 import { App, D5FanChange, D5Setup, FanConfig, FanSetup, PumpChannel } from "state.slint";
 import { Theme } from "theme.slint";
-import { HelpButton, Notice, Panel, Toggle, Units, ValueBar } from "widgets.slint";
+import { Notice, Panel, Toggle, Units, ValueBar } from "widgets.slint";
 import { ConfirmationActions } from "workflow-actions.slint";
 import { ChannelStatus } from "fan-parts.slint";
 import { ChangeRow, OutputMode, SavedOutput } from "controller-output.slint";
@@ -23,6 +23,10 @@ component LowestOutput inherits VerticalLayout {
         text: root.review ? @tr("Lowest output after saving: {}", root.power(root.setup.pump-lowest, root.setup.pump-lowest-cause))
             : @tr("Lowest output: {}", root.power(root.setup.pump-lowest, root.setup.pump-lowest-cause));
         font-weight: root.review ? 600 : 400;
+    }
+    if root.setup.pump.fan.mode == 0: Note {
+        text: @tr("A power preset may ignore the minimum, and a lower maximum may cap it.");
+        color: Theme.text-dim;
     }
     if root.changed && root.setup.pump-lowest-before >= 0: Note {
         text: @tr("Lowest output now: {}", root.power(root.setup.pump-lowest-before, root.setup.pump-lowest-before-cause));
@@ -132,13 +136,6 @@ component OutputSetup inherits Panel {
             fan: root.fan;
             edited(field, value) => {
                 if root.pump { App.edit-d5-pump(field, value); } else { App.edit-d5-fan(field, value); }
-            }
-        }
-        if root.pump && root.fan.mode == 0: VerticalLayout {
-            alignment: center;
-            HelpButton {
-                label: @tr("Minimum");
-                text: @tr("A power preset may ignore the minimum, and a lower maximum may cap it.");
             }
         }
     }

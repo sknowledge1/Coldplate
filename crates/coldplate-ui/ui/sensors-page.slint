@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { SensorPicker } from "controller-source.slint";
-import { NumberField, TextField, Slider, PageScroll, KeyFocus, SelectableText } from "widgets.slint";
+import { HelpButton, NumberField, TextField, Slider, PageScroll, KeyFocus, SelectableText } from "widgets.slint";
 import { Octo, SensorInfo } from "state.slint";
 import { Picker } from "props.slint";
 
@@ -226,6 +226,15 @@ export component SensorsPage inherits Rectangle {
                             Octo.set-flow-sensor(index, Octo.flow-coolant, Octo.flow-fittings);
                         }
                     }
+
+                    VerticalLayout {
+                        alignment: center;
+                        padding-left: 10px;
+                        HelpButton {
+                            label: @tr("Sensor type");
+                            text: @tr("The pulse rate cannot identify the meter. Connect the high flow 2 temperature lead to a separate temperature input. The high flow LT measures flow only.");
+                        }
+                    }
                 }
                 if root.sensor.kind == 1 && Octo.flow-sensor < Octo.flow-sensor-names.length - 1: HorizontalLayout {
                     alignment: start;
@@ -368,6 +377,14 @@ export component SensorsPage inherits Rectangle {
                         refuse-outside: true;
                         edited(value) => {
                             Octo.set-software-scale(root.sensor.number, value, root.sensor.shift);
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        HelpButton {
+                            label: @tr("Multiplier");
+                            text: @tr("The OCTO gets the value times the multiplier, plus the offset. It keeps two decimals of a temperature or percentage, one of a flow and none of other values.");
                         }
                     }
                 }

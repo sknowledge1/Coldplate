@@ -109,7 +109,7 @@ fn description(setting: Setting, settings: &Settings, names: Option<&Names>) -> 
             let input = names::numbered(names, NameSlot::TemperatureSensor(sensor));
             return format!("{input}: {}", tr("Offset"));
         }
-        FlowPulsesPerLitre => return tr("Pulses per litre"),
+        FlowPulsesPerLitre => return tr("Impulses per liter"),
         FlowCorrection => return tr("Flow correction"),
         LedBrightness => return tr("Strip brightness"),
         LedStripsEnabled => return tr("RGBpx strip"),
