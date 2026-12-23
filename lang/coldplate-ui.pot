@@ -1073,14 +1073,6 @@ msgstr ""
 msgid "Also include bytes nobody can explain yet? They could hold something private that we cannot recognise."
 msgstr ""
 
-#: collect_devices/source/collector.slint
-msgid "Also make a copy of my devices"
-msgstr ""
-
-#: collect_devices/source/terminal.rs
-msgid "Also make a copy of your devices? It takes {0} minutes and changes nothing."
-msgstr ""
-
 #: collect_devices/source/tests.slint
 msgid "Also stop this pump once"
 msgstr ""
@@ -1458,6 +1450,10 @@ msgstr ""
 msgid "Ask the Desktop for These Keys"
 msgstr ""
 
+#: collect_devices/source/gui/send.rs
+msgid "Asking GitHub…"
+msgstr ""
+
 #. the name of a sound of the desktop's sound theme
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Asterisk (system)"
@@ -1572,6 +1568,7 @@ msgid "Axis title"
 msgstr ""
 
 #: collect_devices/source/collector.slint
+#: collect_devices/source/send.slint
 #: collect_devices/source/tests.slint
 #: crates/coldplate-ui/ui/leakshield.slint
 #: crates/coldplate-ui/ui/rgbpx-page.slint
@@ -1938,6 +1935,7 @@ msgid "Can keep some hard disks from going to sleep."
 msgstr ""
 
 #: collect_devices/source/collector.slint
+#: collect_devices/source/send.slint
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -2396,6 +2394,10 @@ msgid "Check Coldplate’s service state"
 msgstr ""
 
 #: collect_devices/source/collector.slint
+msgid "Check Your Copy"
+msgstr ""
+
+#: collect_devices/source/collector.slint
 msgid "Check Your Devices"
 msgstr ""
 
@@ -2532,6 +2534,10 @@ msgstr ""
 #. a button: goes on to choose the file the settings are exported to
 #: crates/coldplate-ui/ui/workflow-backups.slint
 msgid "Choose File…"
+msgstr ""
+
+#: collect_devices/source/send.slint
+msgid "Choose Folder…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
@@ -2844,6 +2850,11 @@ msgstr ""
 msgid "Choose what to do"
 msgstr ""
 
+#: collect_devices/source/send.slint
+#: collect_devices/source/send/talk.rs
+msgid "Choose where to put the files, such as your desktop."
+msgstr ""
+
 #: collect_devices/source/send.rs
 msgid "Choose “Create fork”. This makes your own copy of the project."
 msgstr ""
@@ -2873,6 +2884,7 @@ msgstr ""
 #. a screen reader's name for the × that closes a note
 #. a screen reader's name for the button at the top right that closes the window
 #. one button: "Set Up…" opens the settings of a strip's brightness override, "Close" hides them again
+#: collect_devices/source/send.slint
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/fans-page.slint
@@ -3800,6 +3812,7 @@ msgid "Constant"
 msgstr ""
 
 #: collect_devices/source/collector.slint
+#: collect_devices/source/send.slint
 #: collect_devices/source/tests.slint
 msgid "Continue"
 msgstr ""
@@ -3998,6 +4011,10 @@ msgstr ""
 msgid "Copy"
 msgstr ""
 
+#: collect_devices/source/send.slint
+msgid "Copy Code"
+msgstr ""
+
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Copy Page"
 msgstr ""
@@ -4163,7 +4180,8 @@ msgstr ""
 msgid "Could not read this backup. You can continue without it."
 msgstr ""
 
-#: collect_devices/source/gui.rs
+#: collect_devices/source/gui/send.rs
+#: collect_devices/source/send/talk.rs
 #: collect_devices/source/terminal.rs
 msgid "Could not save the copy: {0}"
 msgstr ""
@@ -4199,6 +4217,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Counts up by one for every T seconds that CNT has been above 0 while EN was. RES above 0 sets it back to 0."
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Create Copy"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -4534,7 +4556,7 @@ msgid "Delete {}"
 msgstr ""
 
 #: collect_devices/source/collector.slint
-msgid "Demo · Made-up devices. Sharing is off."
+msgid "Demo · Made-up devices and account. Nothing is sent."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -4723,6 +4745,7 @@ msgid "Does an aquabus cable connect it to the {0}?"
 msgstr ""
 
 #. button: ends the arranging of the page
+#: collect_devices/source/collector.slint
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Done"
 msgstr ""
@@ -4766,8 +4789,8 @@ msgid "Downloading…"
 msgstr ""
 
 #: collect_devices/source/send.rs
-msgid "Drag the folder {0} from the file manager onto this page. Wait until every file is listed, then choose “Commit changes”."
-msgid_plural "Drag the folders {0} from the file manager onto this page together. Wait until every file is listed, then choose “Commit changes”."
+msgid "Drag the folder {0} from the file manager onto GitHub’s page. Wait until every file is listed, then choose “Commit changes”."
+msgid_plural "Drag the folders {0} from the file manager onto GitHub’s page together. Wait until every file is listed, then choose “Commit changes”."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -5800,6 +5823,10 @@ msgstr ""
 msgid "File, XML"
 msgstr ""
 
+#: collect_devices/source/send.slint
+msgid "Files"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Fill"
 msgstr ""
@@ -5839,6 +5866,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Filters"
+msgstr ""
+
+#: collect_devices/source/send.slint
+msgid "Find My Pull Request"
 msgstr ""
 
 #: crates/coldplate-engine/src/server.rs
@@ -6047,7 +6078,7 @@ msgid "Fold {}"
 msgstr ""
 
 #. {0} is a folder; Enter is the key
-#: collect_devices/source/terminal.rs
+#: collect_devices/source/send/talk.rs
 msgid "Folder (Enter for {0}):"
 msgstr ""
 
@@ -6466,6 +6497,10 @@ msgstr ""
 #. shown under the signal output modes that can press a power button
 #: crates/coldplate-ui/ui/alarms-page.slint
 msgid "Global profiles, hotkeys and automatic restores can trigger this output without asking."
+msgstr ""
+
+#: collect_devices/source/terminal.rs
+msgid "Go on without sending"
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph/kind.rs
@@ -8045,7 +8080,7 @@ msgstr ""
 msgid "Longest interval"
 msgstr ""
 
-#: collect_devices/source/send.rs
+#: collect_devices/source/send/talk.rs
 msgid "Look again?"
 msgstr ""
 
@@ -8175,6 +8210,14 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Make a New Key for Home Assistant"
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Make a copy of my devices"
+msgstr ""
+
+#: collect_devices/source/terminal.rs
+msgid "Make a copy of your devices? It takes {0} minutes and changes nothing."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -9003,7 +9046,7 @@ msgid "No recent fan readings."
 msgstr ""
 
 #: collect_devices/source/collector.slint
-msgid "No serial numbers or custom names. Nothing is changed or sent."
+msgid "No serial numbers or custom names. Nothing is sent without your yes."
 msgstr ""
 
 #. the first choice of the sound an output action plays
@@ -9249,6 +9292,14 @@ msgstr ""
 msgid "Nothing has been sent. Review your report before posting it in a public GitHub comment."
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "Nothing has been sent. The next page shows the files and how to send them."
+msgstr ""
+
+#: collect_devices/source/send.slint
+msgid "Nothing has been sent. Your copy becomes a public pull request in the project that holds our virtual devices."
+msgstr ""
+
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "Nothing is exported yet. Press + to make an export: a file the service keeps writing for other programs to read."
 msgstr ""
@@ -9290,7 +9341,8 @@ msgstr ""
 msgid "Nothing was logged in this stretch."
 msgstr ""
 
-#: collect_devices/source/send.rs
+#: collect_devices/source/send/talk.rs
+#: collect_devices/source/terminal.rs
 msgid "Nothing was sent."
 msgstr ""
 
@@ -9764,8 +9816,13 @@ msgid "Open File"
 msgstr ""
 
 #. opens Coldplate's page on GitHub in the web browser
+#: collect_devices/source/send.slint
 #: crates/coldplate-ui/ui/app.slint
 msgid "Open GitHub"
+msgstr ""
+
+#: collect_devices/source/send.slint
+msgid "Open Page"
 msgstr ""
 
 #. opens Coldplate's page on GitHub in the web browser
@@ -9819,6 +9876,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages/edit.rs
 msgid "Open this page at start"
+msgstr ""
+
+#. {0} is a web address
+#: collect_devices/source/gui/send.rs
+msgid "Open this page in your browser: {0}"
 msgstr ""
 
 #. {0} is a web address, {1} a number of minutes. The code follows below
@@ -10395,6 +10457,10 @@ msgstr ""
 msgid "Play a sound"
 msgstr ""
 
+#: collect_devices/source/send.slint
+msgid "Please Wait…"
+msgstr ""
+
 #: collect_devices/source/terminal/testing.rs
 msgid "Please wait a few seconds…"
 msgstr ""
@@ -10654,7 +10720,7 @@ msgstr ""
 msgid "Presets"
 msgstr ""
 
-#: collect_devices/source/send.rs
+#: collect_devices/source/send/talk.rs
 msgid "Press Enter when you are done."
 msgstr ""
 
@@ -12102,10 +12168,6 @@ msgstr ""
 msgid "Save Chart as Picture"
 msgstr ""
 
-#: collect_devices/source/collector.slint
-msgid "Save Copy…"
-msgstr ""
-
 #: crates/coldplate-ui/src/files.rs
 msgid "Save D5 NEXT Backup"
 msgstr ""
@@ -12119,16 +12181,16 @@ msgstr ""
 msgid "Save Fan Power to File"
 msgstr ""
 
+#: collect_devices/source/send.slint
+msgid "Save Only…"
+msgstr ""
+
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Save Preset to File…"
 msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
 msgid "Save QUADRO Settings"
-msgstr ""
-
-#: collect_devices/source/collector.slint
-msgid "Save Report…"
 msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
@@ -12171,6 +12233,10 @@ msgstr ""
 msgid "Save one page at a time, then return to System for the next."
 msgstr ""
 
+#: collect_devices/source/terminal.rs
+msgid "Save only"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Save or discard the change to LED controller {0} first."
 msgstr ""
@@ -12200,10 +12266,6 @@ msgstr ""
 msgid "Save the OCTO profile on this computer first."
 msgstr ""
 
-#: collect_devices/source/terminal.rs
-msgid "Save the copy in a folder on this computer?"
-msgstr ""
-
 #: crates/coldplate-ui/ui/workflow-actions.slint
 msgid "Save to Device"
 msgstr ""
@@ -12216,7 +12278,7 @@ msgstr ""
 msgid "Saved chart"
 msgstr ""
 
-#: collect_devices/source/gui.rs
+#: collect_devices/source/gui/send.rs
 #: collect_devices/source/terminal.rs
 msgid "Saved in {0}. Nothing was sent."
 msgstr ""
@@ -12399,6 +12461,22 @@ msgctxt "font weight"
 msgid "Semibold"
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "Send"
+msgstr ""
+
+#: collect_devices/source/send.slint
+msgid "Send Now"
+msgstr ""
+
+#: collect_devices/source/send.slint
+msgid "Send These Files?"
+msgstr ""
+
+#: collect_devices/source/send.slint
+msgid "Send Your Copy"
+msgstr ""
+
 #. a button; the e-mail goes to the account's own sender address
 #: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "Send a Test E-Mail"
@@ -12421,7 +12499,7 @@ msgstr ""
 msgid "Send output when the input is greater than zero."
 msgstr ""
 
-#: collect_devices/source/send.rs
+#: collect_devices/source/send/talk.rs
 msgid "Send them now?"
 msgstr ""
 
@@ -12479,6 +12557,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "Sends Aqua Computer models, system and app versions, package and session type to Cloudflare on first start and weekly. No serial numbers or readings."
+msgstr ""
+
+#: collect_devices/source/send.slint
+msgid "Send…"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/audio.rs
@@ -12766,6 +12848,10 @@ msgctxt "pairing string"
 msgid "Show"
 msgstr ""
 
+#: collect_devices/source/send.slint
+msgid "Show Files"
+msgstr ""
+
 #: collect_devices/source/collector.slint
 msgid "Show Summary"
 msgstr ""
@@ -12861,8 +12947,16 @@ msgstr ""
 msgid "Shut down or suspend"
 msgstr ""
 
+#: collect_devices/source/send.slint
+msgid "Sign In with GitHub"
+msgstr ""
+
 #: collect_devices/source/send.rs
 msgid "Sign in to GitHub and turn on “Keep my email addresses private”. Otherwise your email address can become public."
+msgstr ""
+
+#: collect_devices/source/terminal.rs
+msgid "Sign in with GitHub and send the files"
 msgstr ""
 
 #: crates/coldplate-ui/ui/alarms-page.slint
@@ -13435,6 +13529,10 @@ msgstr ""
 msgid "Stopping. Please wait until your settings are back."
 msgstr ""
 
+#: collect_devices/source/gui/send.rs
+msgid "Stopping…"
+msgstr ""
+
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Stored aquabus assignments do not show whether fans are connected."
 msgstr ""
@@ -13899,10 +13997,6 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Text of the axes"
-msgstr ""
-
-#: collect_devices/source/collector.slint
-msgid "Text report"
 msgstr ""
 
 #: crates/coldplate-engine/src/session/selection.rs
@@ -14685,10 +14779,6 @@ msgstr ""
 msgid "The copy keeps all settings, including hidden ones. Overlapping effects may change the colours. Apply before moving the copy."
 msgstr ""
 
-#: collect_devices/source/terminal.rs
-msgid "The copy was not saved. Nothing was sent."
-msgstr ""
-
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "The cosine of A; A is an angle in radians."
 msgstr ""
@@ -14741,6 +14831,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "The delay holds the comparison back until it has held that long. Once it counts, it keeps counting while the value stays within the hysteresis past the limit, and for the release delay after that."
+msgstr ""
+
+#: collect_devices/source/gui/send.rs
+msgid "The demo opens no other program."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/app.rs
@@ -15034,7 +15128,8 @@ msgid "The file writer stopped. Check the files before trying again."
 msgstr ""
 
 #. {0} is the path of a folder
-#: collect_devices/source/send.rs
+#: collect_devices/source/gui/send.rs
+#: collect_devices/source/send/talk.rs
 msgid "The files are in {0}."
 msgstr ""
 
@@ -15110,8 +15205,7 @@ msgstr ""
 msgid "The four inputs are assumed to be in temperature mode."
 msgstr ""
 
-#: collect_devices/source/gui.rs
-#: collect_devices/source/terminal.rs
+#: collect_devices/source/send.rs
 msgid "The full recording with your serial numbers and names stays in {0}. Do not share it."
 msgstr ""
 
@@ -16419,6 +16513,10 @@ msgstr ""
 msgid "There is no such sound."
 msgstr ""
 
+#: collect_devices/source/send.slint
+msgid "There is nothing else to do. If we have a question, we ask it on that page."
+msgstr ""
+
 #. the heading of a question at the start
 #: crates/coldplate-ui/src/choice.rs
 msgid "These Settings Come from Another Computer"
@@ -16937,6 +17035,10 @@ msgstr ""
 msgid "This page follows the USB port because the device has no serial number."
 msgstr ""
 
+#: collect_devices/source/send.slint
+msgid "This page goes on by itself once you have allowed the access."
+msgstr ""
+
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "This page is empty. Unlock it with the lock next to its name to add elements."
 msgstr ""
@@ -17383,6 +17485,7 @@ msgstr ""
 
 #. a button: do again what did not work
 #: collect_devices/source/collector.slint
+#: collect_devices/source/send.slint
 #: crates/coldplate-ui/src/update.rs
 msgid "Try Again"
 msgstr ""
@@ -17392,7 +17495,7 @@ msgstr ""
 msgid "Try It…"
 msgstr ""
 
-#: collect_devices/source/send.rs
+#: collect_devices/source/send/talk.rs
 #: collect_devices/source/terminal/testing.rs
 msgid "Try again?"
 msgstr ""
@@ -17684,7 +17787,7 @@ msgid "Untested on real hardware. The change applies at once and may stay after 
 msgstr ""
 
 #: collect_devices/source/collector.slint
-msgid "Untick a device to leave all its details out of the copy and the report."
+msgid "Untick a device to leave all its details out of the copy."
 msgstr ""
 
 #: collect_devices/source/collector.slint
@@ -17980,6 +18083,18 @@ msgstr ""
 #. a sensor of the computer: how fast a network connection sends
 #: crates/coldplate-engine/src/host.rs
 msgid "Upload Speed"
+msgstr ""
+
+#: collect_devices/source/send.slint
+msgid "Upload in Your Browser"
+msgstr ""
+
+#: collect_devices/source/send.slint
+msgid "Upload in Your Browser…"
+msgstr ""
+
+#: collect_devices/source/terminal.rs
+msgid "Upload the files in your browser without the sign-in"
 msgstr ""
 
 #. {0} of {1} files are uploaded
@@ -18500,7 +18615,8 @@ msgstr ""
 msgid "We found no copy of the project under this name. Check the name, or create the copy first."
 msgstr ""
 
-#: collect_devices/source/send.rs
+#: collect_devices/source/gui/send.rs
+#: collect_devices/source/send/talk.rs
 msgid "We found no pull request yet."
 msgstr ""
 
@@ -18670,6 +18786,10 @@ msgstr ""
 msgid "Windows hides it, so the file is rebuilt from what Windows shows, with the right length"
 msgstr ""
 
+#: collect_devices/source/send.slint
+msgid "With Your GitHub Account"
+msgstr ""
+
 #: crates/coldplate-ui/src/pages/sensor_import.rs
 msgid "With a constant block for each number set at an input, the file would hold more than {n} block."
 msgid_plural "With a constant block for each number set at an input, the file would hold more than {n} blocks."
@@ -18677,7 +18797,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: collect_devices/source/collector.slint
-msgid "With a copy, we can test Coldplate on your devices without having them. It takes two minutes and is saved only on this computer."
+msgid "With a copy, we can test Coldplate on your devices without having them. It replaces the text report. At the end, you check it and decide whether to send it."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -18710,6 +18830,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/standby.rs
 msgid "Without an aquabus connection the meter may stay in standby. Coldplate cannot detect this connection."
+msgstr ""
+
+#: collect_devices/source/send.slint
+msgid "Without the Sign-In"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -18785,19 +18909,45 @@ msgstr ""
 msgid "You can remove the collector’s access to your account here: {0}"
 msgstr ""
 
+#: collect_devices/source/send.slint
+msgid "You can send it later. The start page offers it the next time you open the collector."
+msgstr ""
+
+#: collect_devices/source/terminal.rs
+msgid "You can send it now, or later when you start the collector again."
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "You can undo the last change."
+msgstr ""
+
+#: collect_devices/source/send.slint
+#: collect_devices/source/terminal.rs
+msgid "You have not sent these copies yet:"
+msgstr ""
+
+#: collect_devices/source/send.slint
+msgid "You see the account and the files again before anything is sent."
 msgstr ""
 
 #: collect_devices/source/trial/safety.rs
 msgid "You stopped the tests."
 msgstr ""
 
-#: collect_devices/source/collector.slint
-msgid "Your Copy and Report Are Ready"
+#: collect_devices/source/send.slint
+msgid "You upload the files yourself. We show you each page."
 msgstr ""
 
-#: collect_devices/source/send.rs
+#: collect_devices/source/send.slint
+msgid "Your Copy Is Saved"
+msgstr ""
+
+#: collect_devices/source/send.slint
+msgid "Your Copy Was Sent"
+msgstr ""
+
+#: collect_devices/source/send.slint
+#: collect_devices/source/send/talk.rs
 msgid "Your GitHub user name:"
 msgstr ""
 
@@ -20405,7 +20555,7 @@ msgid "writing it went wrong"
 msgstr ""
 
 #. The word a person types to agree in a terminal
-#: collect_devices/source/send.rs
+#: collect_devices/source/send/talk.rs
 msgid "yes"
 msgstr ""
 
@@ -20519,7 +20669,7 @@ msgid "{0} PM"
 msgstr ""
 
 #. {0} is a question, {1} the word for yes
-#: collect_devices/source/send.rs
+#: collect_devices/source/send/talk.rs
 msgid "{0} Type {1} to agree:"
 msgstr ""
 

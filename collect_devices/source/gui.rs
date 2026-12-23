@@ -13,10 +13,12 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use crate::access::{self, Access};
 use crate::ask::{Answers, Form, Question, Reply, Said, questions};
 use crate::collect::{Plan, Run};
-use crate::folder::{Publish, blanks, holds, keep, public, save};
+use crate::copy::playable;
+use crate::folder::{Publish, blanks, holds, public};
 use crate::record::{Package, Recording};
 use crate::{Device, ISSUE, Options, Report, backup, demo, platform};
 
+mod send;
 #[cfg(target_os = "linux")]
 mod tests;
 
@@ -52,6 +54,9 @@ struct Session {
     copies: Vec<Recording>,
     package: Option<Package>,
     reading: Option<Reading>,
+    found: Option<mpsc::Receiver<Vec<String>>>,
+    existing: Vec<String>,
+    sharing: send::Sharing,
     #[cfg(target_os = "linux")]
     testing: tests::Testing,
 }
@@ -106,6 +111,27 @@ fn detail(d: &Device) -> String {
 }
 
 impl Session {
+    fn new(report: Report) -> Self {
+        Self {
+            report,
+            include: vec![],
+            run: None,
+            flow: None,
+            allowing: None,
+            asked: vec![],
+            replies: vec![],
+            skipped: false,
+            copies: vec![],
+            package: None,
+            reading: None,
+            found: None,
+            existing: vec![],
+            sharing: send::Sharing::default(),
+            #[cfg(target_os = "linux")]
+            testing: tests::Testing::default(),
+        }
+    }
+
     fn begin(&mut self, ui: &Collector, retry: Option<usize>) {
         let key = retry.map(|i| (self.report.devices[i].key.clone(), place(i)));
         let copy = if retry.is_some() {
@@ -122,6 +148,10 @@ impl Session {
             ui.set_asking(false);
         }
         ui.set_copied(copy);
+        self.sharing.kept = None;
+        if copy && retry.is_none() {
+            self.found = Some(crate::send::existing(ui.get_demo()));
+        }
         self.report.event_ms = None;
         let seconds = if ui.get_longer() {
             120
@@ -198,14 +228,21 @@ impl Session {
         ui.set_changes(ModelRc::default());
         ui.set_problem("".into());
         let left_out = self.include.iter().enumerate().filter(|(_, keep)| !**keep);
+        if let Some(Ok(existing)) = self.found.as_ref().map(mpsc::Receiver::try_recv) {
+            self.existing = existing;
+        }
         let options = Publish {
+            existing: self.existing.clone(),
             unexplained: ui.get_unexplained(),
             example: ui.get_demo(),
             leave_out: left_out.map(|(i, _)| place(i)).collect(),
             ..Publish::today()
         };
         match public(&self.copies, &self.answers(), &options) {
-            Ok(package) => {
+            Ok(mut package) => {
+                if let Some(page) = &self.report.wanted {
+                    package.body.push_str(&format!("\nPage wanted: {page}\n"));
+                }
                 ui.set_holds(lines(&holds(&package)));
                 ui.set_changes(lines(&package.changes));
                 ui.set_blanks(options.unexplained || blanks(&package));
@@ -262,7 +299,16 @@ impl Session {
         Some([unique(0xf00d)?, unique(0xf001)?])
     }
 
+    fn copied(&self) -> bool {
+        self.copies
+            .iter()
+            .any(|copy| self.include[usize::from(copy.place) - 1] && playable(copy))
+    }
+
     fn refresh(&mut self, ui: &Collector) {
+        if !ui.get_asking() {
+            ui.set_copied(self.copied());
+        }
         ui.set_pair(self.pair().is_some());
         if !ui.get_pair() {
             ui.set_connected(false);
@@ -311,8 +357,12 @@ impl Session {
     }
 
     fn preview(&mut self, ui: &Collector, skip: bool) {
-        if !self.copies.is_empty() {
+        if self.copied() {
             self.pack(ui);
+            ui.set_step(2);
+            ui.set_expanded(false);
+            ui.set_message("".into());
+            return;
         }
         let mut output = Report::new(self.report.example);
         output.elapsed_ms = self.report.elapsed_ms;
@@ -390,6 +440,7 @@ impl Session {
     }
 
     fn read_pages(&mut self, demo: bool) {
+        self.sharing.kept = None;
         let Some(read) = platform::PAGES.map(|read| if demo { demo::pages } else { read }) else {
             return;
         };
@@ -459,6 +510,7 @@ impl Session {
         self.pages(ui);
         #[cfg(target_os = "linux")]
         self.poll_tests(ui);
+        self.sharing.poll(ui);
         if let Some(outcome) = self.allowing.as_ref().and_then(|wait| wait.try_recv().ok()) {
             self.allowing = None;
             ui.set_allowing(false);
@@ -555,7 +607,7 @@ pub fn window(
     ui.set_link(ISSUE.into());
     ui.set_seconds(options.seconds.unwrap_or(10) as i32);
     ui.set_can_copy(platform::COPIES);
-    ui.set_copy(platform::COPIES && options.wanted.is_none());
+    ui.set_copy(platform::COPIES && options.wanted.is_none() && options.backup.is_none());
     ui.set_can_read_pages(platform::PAGES.is_some());
     if !options.demo {
         match access::check() {
@@ -578,23 +630,10 @@ pub fn window(
         ui.set_backup(report.backup.is_some());
         ui.set_more(true);
     }
-    let state = Rc::new(RefCell::new(Session {
-        report,
-        include: vec![],
-        run: None,
-        flow: None,
-        allowing: None,
-        asked: vec![],
-        replies: vec![],
-        skipped: false,
-        copies: vec![],
-        package: None,
-        reading: None,
-        #[cfg(target_os = "linux")]
-        testing: tests::Testing::default(),
-    }));
+    let state = Rc::new(RefCell::new(Session::new(report)));
     #[cfg(target_os = "linux")]
     tests::wire(&ui, &state);
+    send::wire(&ui, &state);
     let timer = slint::Timer::default();
     let weak = ui.as_weak();
     let shared = state.clone();
@@ -749,6 +788,7 @@ pub fn window(
         s.skipped = skip;
         ui.set_asking(false);
         if !ui.get_busy() {
+            s.refresh(&ui);
             s.after_questions(&ui);
         }
     });
@@ -774,37 +814,6 @@ pub fn window(
         ui.set_reading_pages(true);
         ui.set_busy(true);
         session.read_pages(ui.get_demo());
-    });
-    let weak = ui.as_weak();
-    let shared = state.clone();
-    ui.on_save_copy(move || {
-        let Some(ui) = weak.upgrade() else {
-            return;
-        };
-        let Some(parent) = rfd::FileDialog::new().pick_folder() else {
-            return;
-        };
-        let s = shared.borrow();
-        let Some(package) = &s.package else {
-            return;
-        };
-        let message = match save(package, &parent) {
-            Ok(folder) => {
-                let mut said = trf("Saved in {0}. Nothing was sent.", &[&folder.display()]);
-                if !ui.get_demo()
-                    && let Ok(private) = keep(&s.copies)
-                {
-                    said.push('\n');
-                    said.push_str(&trf(
-                        "The full recording with your serial numbers and names stays in {0}. Do not share it.",
-                        &[&private.display()],
-                    ));
-                }
-                said
-            }
-            Err(error) => trf("Could not save the copy: {0}", &[&error]),
-        };
-        ui.set_message(message.into());
     });
     let weak = ui.as_weak();
     ui.on_preview(move |skip| {

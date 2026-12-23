@@ -11,12 +11,20 @@ use crate::rebuild::{configuration, descriptor_set, lengths, platform, report_de
 use crate::record::{Fault, Kind, Missing, Recording};
 use crate::{Device, Interface};
 
+#[cfg_attr(
+    not(feature = "desktop"),
+    expect(dead_code, reason = "only the window reads pages")
+)]
 mod pages;
 mod usb;
 
 use usb::{Collection, Hid, Hub, Unit, connected};
 
 pub(super) const COPIES: bool = true;
+#[cfg_attr(
+    not(feature = "desktop"),
+    expect(dead_code, reason = "only the window reads pages")
+)]
 pub(super) const PAGES: Option<ReadPages> = Some(pages::read);
 const APART: Duration = Duration::from_millis(500);
 const LISTEN: Duration = Duration::from_millis(150);
