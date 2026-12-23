@@ -6,7 +6,7 @@ use coldplate_ipc::state::SpeedHistory;
 use coldplate_ipc::{Event, SpeedScale, SpeedScaleAction};
 use coldplate_proto::octo::{FLOW_IN_HUNDREDTHS_FIRMWARE, Fan, Status};
 
-use super::{Outcome, PageValues, Session, uses_of};
+use super::{Outcome, Session, uses_of};
 use crate::effects::{Note, Shown};
 use crate::readings::SpeedInput;
 
@@ -71,8 +71,7 @@ impl Session {
         if kept != Some(firmware) {
             return;
         }
-        let pages: Vec<&PageValues> = self.page_values.values().flatten().collect();
-        let places = uses_of(&self.config, &pages, "octo/flow");
+        let places = uses_of(&self.config, &[], "octo/flow");
         if places.is_empty() {
             return;
         }
