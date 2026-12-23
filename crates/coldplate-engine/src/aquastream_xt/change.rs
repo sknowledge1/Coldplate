@@ -204,7 +204,7 @@ mod tests {
 
     #[test]
     fn a_second_interrupted_save_keeps_undo_for_the_report_on_the_pump() {
-        for length in [52, 66] {
+        for length in [51, 52, 66] {
             let root = tempfile::tempdir().unwrap();
             let dir = root.path();
             let mut bytes = CAPTURE.to_vec();
@@ -259,7 +259,7 @@ mod tests {
 
     #[test]
     fn restores_require_the_exact_power_offered_for_that_action() {
-        for length in [52, 66] {
+        for length in [51, 52, 66] {
             let root = tempfile::tempdir().unwrap();
             let dir = root.path();
             let mut bytes = CAPTURE.to_vec();
