@@ -362,7 +362,10 @@ impl Session {
             self.allowing = None;
             ui.set_allowing(false);
             match outcome {
-                Ok(()) => self.begin(ui, None),
+                Ok(()) => {
+                    ui.set_access_missing(false);
+                    self.begin(ui, None);
+                }
                 Err(problem) => {
                     ui.set_busy(false);
                     ui.set_message(problem.into());
@@ -510,8 +513,10 @@ pub fn window(
         ui.set_busy(true);
         ui.set_marked(false);
         let retry = usize::try_from(index).ok();
+        if ui.get_access_missing() {
+            ui.set_access_missing(access::check() == Access::Missing);
+        }
         if ui.get_access_missing() && retry.is_none() {
-            ui.set_access_missing(false);
             ui.set_allowing(true);
             let (tell, wait) = mpsc::channel();
             session.allowing = Some(wait);
