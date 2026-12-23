@@ -846,7 +846,7 @@ impl Config {
     ) -> io::Result<()> {
         Self::save_choice(path, "aquaero", previous, serial, || {
             coldplate_ipc::i18n::tr(
-                "The saved aquaero choice changed. Check Device Details and choose again.",
+                "The saved aquaero choice changed. Check System and choose again.",
             )
         })
     }

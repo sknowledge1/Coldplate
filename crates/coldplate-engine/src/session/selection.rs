@@ -575,7 +575,7 @@ impl Session {
             Ok(()) => {
                 // i18n: a line of the event log; {0} is an aquaero's USB serial number
                 self.note(&trf(
-                    "Coldplate now follows aquaero {0} for readings, pages and edits that name no aquaero. Choose another under Device Details.",
+                    "Coldplate now follows aquaero {0} for readings, pages and edits that name no aquaero. Choose another under System.",
                     &[&serial],
                 ));
                 Some(self.service_event())
@@ -592,7 +592,7 @@ impl Session {
     pub(super) fn follow_aquaero(&mut self, serial: String, replacing: Option<&str>) -> Outcome {
         if replacing != self.config.service.aquaero.as_deref() {
             return Outcome::failed(tr(
-                "Another aquaero was chosen in the meantime. Check Device Details and try again.",
+                "Another aquaero was chosen in the meantime. Check System and try again.",
             ));
         }
         if Some(serial.as_str()) == replacing {

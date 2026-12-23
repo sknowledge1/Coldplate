@@ -5,9 +5,8 @@ use slint::ModelRc;
 use super::super::props::{choice_row, note_row, number_row, refusing, switch_row};
 use crate::{FlowSetup, MeterChart, PropRow};
 
-fn page_label(page: Page) -> String {
-    let number = page.number();
-    let name = match number {
+fn page_label(page: Page, names: Option<&Names>) -> String {
+    let name = match page.number() {
         1 => tr("Logo"),
         2 => tr("Flow"),
         3 => tr("Coolant temperature"),
@@ -20,19 +19,29 @@ fn page_label(page: Page) -> String {
         10 => tr("Conductivity and water quality"),
         11 => tr("Both temperatures"),
         12 => tr("Flow and volume"),
-        _ => trf("Chart {0}", &[&(number - 12)]),
+        number => trf("Chart {0}", &[&(number - 12)]),
     };
-    trf("{0} · {1}", &[&number, &name])
+    let slot = match page.number() {
+        2 => NameSlot::Flow,
+        3 => NameSlot::Internal,
+        4 => NameSlot::External,
+        5 => NameSlot::Conductivity,
+        6 => NameSlot::WaterQuality,
+        7 => NameSlot::Volume,
+        8 => NameSlot::Power,
+        _ => return name,
+    };
+    super::names::named(names, slot, &name)
 }
 
-pub(super) fn label(setting: Setting) -> String {
+pub(super) fn label(setting: Setting, names: Option<&Names>) -> String {
     match setting {
         Setting::TemperatureUnit => tr("Temperature"),
         Setting::FlowUnit => tr("Flow and volume"),
         Setting::Brightness => tr("Brightness"),
         Setting::IdleBrightness => tr("Idle brightness"),
         Setting::PageChange => tr("Time per page"),
-        Setting::Page(p) => page_label(p),
+        Setting::Page(p) => page_label(p, names),
         Setting::Rotate => tr("Rotate 180°"),
         Setting::Invert => tr("Invert colours"),
         Setting::AutoInvert => tr("Alternate normal and inverted colours"),
@@ -44,7 +53,7 @@ pub(super) fn label(setting: Setting) -> String {
     }
 }
 
-pub(super) fn value(setting: Setting, raw: i32) -> String {
+pub(super) fn value(setting: Setting, raw: i32, names: Option<&Names>) -> String {
     match (setting, raw) {
         (Setting::TemperatureUnit, 0) => "°C".into(),
         (Setting::TemperatureUnit, 1) => "°F".into(),
@@ -57,7 +66,7 @@ pub(super) fn value(setting: Setting, raw: i32) -> String {
         (Setting::PageChange | Setting::ChartInterval(_), _) if setting.accepts(raw) => {
             trf("{0} s", &[&setting.format(raw)])
         }
-        (Setting::ChartSource(_), 0..=5) => super::names::source(None, raw),
+        (Setting::ChartSource(_), 0..=5) => super::names::source(names, raw),
         (Setting::ChartSource(_), 6) => tr("Supply voltage"),
         (_, 0) if setting.kind() == Kind::Switch => tr("Off"),
         (_, 1) if setting.kind() == Kind::Switch => tr("On"),
@@ -67,36 +76,15 @@ pub(super) fn value(setting: Setting, raw: i32) -> String {
 
 fn field(settings: &Settings, setting: Setting, saved: Option<&Names>) -> PropRow {
     let raw = settings.get(setting);
-    let mut name = label(setting);
-    if let Setting::Page(page) = setting {
-        let slot = match page.number() {
-            2 => Some(NameSlot::Flow),
-            3 => Some(NameSlot::Internal),
-            4 => Some(NameSlot::External),
-            5 => Some(NameSlot::Conductivity),
-            6 => Some(NameSlot::WaterQuality),
-            7 => Some(NameSlot::Volume),
-            8 => Some(NameSlot::Power),
-            _ => None,
-        };
-        if let Some(slot) = slot {
-            name = super::names::named(saved, slot, &name);
-        }
-    }
+    let name = label(setting, saved);
     let key = setting.to_string();
     if let Kind::Choice { names, .. } = setting.kind() {
         let Some(index) = names.iter().position(|(code, _)| *code == raw) else {
-            return note_row(&trf("{0} · {1}", &[&name, &value(setting, raw)]));
+            return note_row(&trf("{0}: {1}", &[&name, &value(setting, raw, saved)]));
         };
         let options: Vec<_> = names
             .iter()
-            .map(|(code, _)| {
-                if matches!(setting, Setting::ChartSource(_)) && *code < 6 {
-                    super::names::source(saved, *code)
-                } else {
-                    value(setting, *code)
-                }
-            })
+            .map(|(code, _)| value(setting, *code, saved))
             .collect();
         let labels: Vec<_> = options.iter().map(String::as_str).collect();
         choice_row(&key, &name, &labels, index)
@@ -162,10 +150,10 @@ pub(super) fn show(
         }
     } else {
         fields.push(note_row(&trf(
-            "{0} · {1}",
+            "{0}: {1}",
             &[
-                &label(Setting::PageChange),
-                &value(Setting::PageChange, seconds),
+                &label(Setting::PageChange, names),
+                &value(Setting::PageChange, seconds, names),
             ],
         )));
     }

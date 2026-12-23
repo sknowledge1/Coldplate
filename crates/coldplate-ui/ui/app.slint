@@ -19,7 +19,7 @@ import { RingStretch, RingFace, Updates, Choice } from "state.slint";
 import { SpeedDisplay, DeviceView, FlowConfirmation, DeviceReading, FanInput, FanSetup, SensorSetup, ChannelName, QuadroLight } from "state.slint";
 export { SpeedDisplay, DeviceView, FlowConfirmation, DeviceReading, FanInput, FanSetup, SensorSetup, ChannelName, QuadroLight }
 import { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, ProfileRow } from "state.slint";
-import { App, OtherDevice, FanReadings, Octo, Pages, Data, PlotPoint, AxisTick, ChartData, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, HostSensor, ProfileInfo, ImportOffer, PageElement, Prim, PropRow, Swatch, PageInfo, ValueRow, LogLine, LevelRow } from "state.slint";
+import { App, OtherDevice, PageKind, FanReadings, Octo, Pages, Data, PlotPoint, AxisTick, ChartData, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, HostSensor, ProfileInfo, ImportOffer, PageElement, Prim, PropRow, Swatch, PageInfo, ValueRow, LogLine, LevelRow } from "state.slint";
 
 export { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, ProfileRow }
 export { App, OtherDevice, FanReadings, Octo, Pages, Data, PlotPoint, AxisTick, ChartData, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, HostSensor, ProfileInfo, ImportOffer, PageElement, Prim, PropRow, Swatch, PageInfo, ValueRow, LogLine, LevelRow }
@@ -707,7 +707,15 @@ export component AppWindow inherits Window {
                                         }
                                         for page[index] in other.device.missing: NavItem {
                                             text: page.name;
-                                            icon: Icons.help;
+                                            icon: page.kind == PageKind.sensors ? Icons.gauge
+                                                : page.kind == PageKind.pump ? Icons.mode-curve
+                                                : page.kind == PageKind.fan ? Icons.fan
+                                                : page.kind == PageKind.alarms ? Icons.bell
+                                                : page.kind == PageKind.rgbpx ? Icons.bulb
+                                                : page.kind == PageKind.display ? Icons.monitor
+                                                : page.kind == PageKind.aquabus ? Icons.remote
+                                                : page.kind == PageKind.profiles ? Icons.layers
+                                                : Icons.help;
                                             missing: true;
                                             selected: other.selected && App.other-view == DeviceView.missing && App.other-missing == index;
                                             clicked => {

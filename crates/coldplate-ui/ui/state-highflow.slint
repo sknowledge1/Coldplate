@@ -12,8 +12,6 @@ export struct HighFlowReadings {
     power: DeviceReading,
     supply: DeviceReading,
     usb-supply: DeviceReading,
-    firmware: DeviceReading,
-    location: string,
 }
 
 export struct FlowMeterReadings {
@@ -21,8 +19,6 @@ export struct FlowMeterReadings {
     flow: string,
     external: string,
     internal: string,
-    firmware: string,
-    location: string,
 }
 
 export struct FlowPoint {
@@ -37,6 +33,7 @@ export struct MeterChart {
 }
 
 export struct MeterAlarm {
+    name: string,
     enabled: PropRow,
     limit: PropRow,
     trigger: string,
@@ -93,6 +90,7 @@ export struct FlowSetup {
     charts: [MeterChart],
     lock-change: bool,
     alarms: [MeterAlarm],
+    old-flag: bool,
     signal-known: bool,
     signal-note: string,
     signal-warning: string,
@@ -105,6 +103,7 @@ export struct FlowSetup {
     standby-alarms: string,
     flow-in-standby: bool,
     device: string,
+    firmware-note: string,
     problem: string,
     changes: string,
     reading: bool,

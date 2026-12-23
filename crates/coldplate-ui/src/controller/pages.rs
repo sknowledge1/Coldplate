@@ -2339,7 +2339,7 @@ impl Controller {
     pub(super) fn add_starter_page(&mut self) {
         if self.device.is_none() && self.play.ui.known_device.is_empty() {
             self.problem(&tr(
-                "Connect an OCTO first. For a QUADRO, choose Add Overview Page under System. For other supported devices, look under Device Details.",
+                "Connect an OCTO first. For other devices, choose Add Overview Page under System.",
             ));
             return;
         }

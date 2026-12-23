@@ -364,7 +364,7 @@ enum Command {
         #[arg(
             long,
             value_name = "NUMBER",
-            help = "USB serial number from Device Details. Required with several aquastream ULTIMATE pumps"
+            help = "USB serial number from the System page. Required with several aquastream ULTIMATE pumps"
         )]
         serial: Option<String>,
         #[command(subcommand)]
@@ -375,7 +375,7 @@ enum Command {
         #[arg(
             long,
             value_name = "NUMBER",
-            help = "USB serial number from Device Details. Required with several aquastream XT pumps"
+            help = "USB serial number from the System page. Required with several aquastream XT pumps"
         )]
         serial: Option<String>,
         #[command(subcommand)]
@@ -386,7 +386,7 @@ enum Command {
         #[arg(
             long,
             value_name = "NUMBER",
-            help = "USB serial number from Device Details. Required with several meters"
+            help = "USB serial number from the System page. Required with several meters"
         )]
         serial: Option<String>,
         #[command(subcommand)]
@@ -397,7 +397,7 @@ enum Command {
         #[arg(
             long,
             value_name = "NUMBER",
-            help = "USB serial number from Device Details. Required with several AMPINELs"
+            help = "USB serial number from the System page. Required with several AMPINELs"
         )]
         serial: Option<String>,
         #[command(subcommand)]
@@ -408,7 +408,7 @@ enum Command {
         #[arg(
             long,
             value_name = "NUMBER",
-            help = "USB serial number from Device Details. Required with several poweradjust 3 controllers"
+            help = "USB serial number from the System page. Required with several poweradjust 3 controllers"
         )]
         serial: Option<String>,
         #[command(subcommand)]
@@ -421,7 +421,7 @@ enum Command {
     D5Next {
         #[arg(
             long,
-            help = "USB serial number from Device Details. Required to change settings or select one of several D5 NEXT pumps"
+            help = "USB serial number from the System page. Required to change settings or select one of several D5 NEXT pumps"
         )]
         serial: Option<String>,
         #[command(subcommand)]
@@ -431,7 +431,7 @@ enum Command {
     Highflow {
         #[arg(
             long,
-            help = "USB serial number from Device Details. Required with several high flow NEXT meters"
+            help = "USB serial number from the System page. Required with several high flow NEXT meters"
         )]
         serial: Option<String>,
         #[command(subcommand)]
@@ -442,7 +442,7 @@ enum Command {
         #[arg(
             long,
             value_name = "NUMBER",
-            help = "USB serial number from Device Details. Required with several farbwerk controllers"
+            help = "USB serial number from the System page. Required with several farbwerk controllers"
         )]
         serial: Option<String>,
         #[command(subcommand)]
@@ -455,7 +455,7 @@ enum Command {
     Farbwerk360 {
         #[arg(
             long,
-            help = "USB serial number from Device Details. Required with several farbwerk 360 controllers"
+            help = "USB serial number from the System page. Required with several farbwerk 360 controllers"
         )]
         serial: Option<String>,
         #[command(subcommand)]
@@ -472,7 +472,7 @@ enum Command {
     Leakshield {
         #[arg(
             long,
-            help = "USB serial number from Device Details. Required with several LEAKSHIELD devices"
+            help = "USB serial number from the System page. Required with several LEAKSHIELD devices"
         )]
         serial: Option<String>,
         #[command(subcommand)]

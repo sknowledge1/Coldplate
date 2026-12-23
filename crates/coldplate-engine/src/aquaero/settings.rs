@@ -315,15 +315,15 @@ impl Watch {
         match &self.remembered {
             // i18n: {0} is the USB serial number of the aquaero that edits follow
             Some(serial) if !self.followed.contains_key(serial) => trf(
-                "Edits follow the aquaero with serial number {0}, which is not connected. To edit this one, choose it under Device Details.",
+                "Edits follow the aquaero with serial number {0}, which is not connected. To edit this one, choose it under System.",
                 &[serial],
             ),
             // i18n: {0} is the USB serial number of the aquaero that edits follow
             Some(serial) => trf(
-                "Edits follow the aquaero with serial number {0}. To edit this one, choose it under Device Details.",
+                "Edits follow the aquaero with serial number {0}. To edit this one, choose it under System.",
                 &[serial],
             ),
-            None => tr("To edit this aquaero, choose it under Device Details."),
+            None => tr("To edit this aquaero, choose it under System."),
         }
     }
 }

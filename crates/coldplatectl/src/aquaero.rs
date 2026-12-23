@@ -19,7 +19,7 @@ pub struct Reader {
     #[arg(
         long,
         value_name = "NUMBER",
-        help = "USB serial number from Device Details. Required when several aquaeros are connected"
+        help = "USB serial number from the System page. Required when several aquaeros are connected"
     )]
     serial: Option<String>,
 }
@@ -74,7 +74,7 @@ impl Access<'_> {
             return Err(match serial {
                 // i18n: --serial NUMBER is a command option.
                 None => tr(
-                    "Several aquaeros are connected. Add --serial NUMBER after the command. Device Details shows the USB serial number.",
+                    "Several aquaeros are connected. Add --serial NUMBER after the command. The System page shows the USB serial number.",
                 ),
                 Some(_) => tr("Several aquaeros have that USB serial number."),
             });
@@ -100,9 +100,7 @@ impl Access<'_> {
 
     fn check(self, found: &Found) -> CommandResult {
         if self.select(&hidraw::nodes(USB_VENDOR_ID)?).ok() != Some(found) {
-            return Err(
-                tr("The selected aquaero changed. Check Device Details and try again.").into(),
-            );
+            return Err(tr("The selected aquaero changed. Check System and try again.").into());
         }
         Ok(())
     }

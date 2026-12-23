@@ -3,8 +3,6 @@ use coldplate_proto::devices;
 use slint::{ComponentHandle, Model};
 
 use super::super::{Controller, RestartNote};
-use super::APP_ID;
-use super::login::packaging;
 
 pub const OWN_DEVICE: &str = "device";
 
@@ -64,14 +62,23 @@ fn missing_pages(product: u16, usb_name: &str) -> &'static [&'static str] {
     }
 }
 
-fn other_note(device: &coldplate_ipc::SeenDevice) -> String {
+fn page_kind(page: &str) -> crate::PageKind {
+    use crate::PageKind;
+    match page {
+        SENSORS => PageKind::Sensors,
+        PUMP | PUMPS => PageKind::Pump,
+        FAN => PageKind::Fan,
+        ALARMS => PageKind::Alarms,
+        "RGBpx" => PageKind::Rgbpx,
+        DISPLAY => PageKind::Display,
+        AQUABUS => PageKind::Aquabus,
+        PROFILES => PageKind::Profiles,
+        _ => PageKind::Other,
+    }
+}
+
+fn other_note(device: &coldplate_ipc::SeenDevice, controllers: bool) -> String {
     match device.product {
-        coldplate_proto::farbwerk_usb::USB_PRODUCT_ID => {
-            // i18n: coldplatectl farbwerk --serial NUMBER status is a command.
-            tr(
-                "Use coldplatectl farbwerk --serial NUMBER status to read the inputs and RGB levels.",
-            )
-        }
         coldplate_proto::highflow_usb::USB_PRODUCT_ID => {
             if !coldplate_proto::highflow_usb::is_flow_meter(&device.name) {
                 return tr(
@@ -83,49 +90,15 @@ fn other_note(device: &coldplate_ipc::SeenDevice) -> String {
                     "Without a USB serial number, Coldplate can only show readings from Linux.",
                 );
             }
-            // i18n: coldplatectl highflow-usb --serial NUMBER status is a command.
-            tr("Use coldplatectl highflow-usb --serial NUMBER status for a USB reading.")
+            String::new()
         }
         coldplate_proto::ampinel::USB_PRODUCT_ID => {
-            // i18n: coldplatectl ampinel --serial NUMBER status is a command.
-            tr(
-                "Use coldplatectl ampinel --serial NUMBER status for a USB reading. Coldplate cannot read alarms or change protection settings.",
-            )
+            tr("Coldplate cannot read alarms or change protection settings.")
         }
-        coldplate_proto::poweradjust3::USB_PRODUCT_ID => {
-            // i18n: coldplatectl poweradjust3 --serial NUMBER status is a command.
-            tr("Use coldplatectl poweradjust3 --serial NUMBER status for a USB reading.")
-        }
-        coldplate_proto::aquastream_xt::USB_PRODUCT_ID => {
-            // i18n: coldplatectl aquastream-xt --serial NUMBER status is a command.
-            tr("Use coldplatectl aquastream-xt --serial NUMBER status for a USB reading.")
-        }
-        coldplate_proto::aquastream::USB_PRODUCT_ID => {
-            // i18n: coldplatectl aquastream-ultimate --serial NUMBER status is a command.
-            tr("Use coldplatectl aquastream-ultimate --serial NUMBER status for a USB reading.")
-        }
-        coldplate_proto::d5next::USB_PRODUCT_ID => {
-            // i18n: coldplatectl d5next --serial NUMBER is a command.
-            tr(
-                "Use coldplatectl d5next --serial NUMBER with status for readings, get for settings or dump to save the reports and a backup.",
-            )
-        }
-        coldplate_proto::leakshield::USB_PRODUCT_ID => {
-            // i18n: coldplatectl leakshield --serial NUMBER status is a command.
-            tr(
-                "The two temperatures are measured on the electronics. Open Sensors to send live pump speed and flow. Use coldplatectl leakshield --serial NUMBER status for a reading.",
-            )
-        }
-        coldplate_proto::aquaero::USB_PRODUCT_ID => {
+        coldplate_proto::aquaero::USB_PRODUCT_ID if controllers => {
             // i18n: on an aquaero's page; aquabus is the name of a connection between devices
             tr(
                 "An OCTO, QUADRO or D5 NEXT connected to an aquaero by aquabus is controlled by the aquaero. What is written to it over USB then has no effect on its outputs.",
-            )
-        }
-        coldplate_proto::quadro::USB_PRODUCT_ID => {
-            // i18n: aquabus is the name of a connection between devices
-            tr(
-                "Use this serial number with coldplatectl quadro --serial NUMBER. If aquabus connects this QUADRO to an aquaero, the aquaero controls the outputs.",
             )
         }
         devices::AQUADUCT_II_III | devices::AQUADUCT_IV_V => tr(
@@ -290,6 +263,14 @@ impl Controller {
         };
         let app = window.global::<crate::App>();
         app.set_device_name(self.device_name().into());
+        let controllers = self.seen.iter().any(|seen| {
+            seen.supported
+                || matches!(
+                    seen.product,
+                    coldplate_proto::quadro::USB_PRODUCT_ID
+                        | coldplate_proto::d5next::USB_PRODUCT_ID
+                )
+        });
         let previous = app.get_other_devices();
         let selected = previous.row_data(app.get_other_selected() as usize);
         let mut others: Vec<crate::OtherDevice> = self
@@ -298,16 +279,24 @@ impl Controller {
             .filter(|seen| !seen.supported)
             .map(|seen| {
                 let source = coldplate_engine::readings::Source::of(seen.product, &seen.serial);
-                let copies = self.seen.iter().filter(|device| device.product == seen.product).count();
+                let copies = self
+                    .seen
+                    .iter()
+                    .filter(|device| device.product == seen.product)
+                    .count();
                 let identity = device_key(seen);
                 let aquaero = seen.product == coldplate_proto::aquaero::USB_PRODUCT_ID;
                 let status = seen.aquaero.or(seen.aquaero_monitor).filter(|_| aquaero);
                 let family = devices::legacy(seen.product, &seen.name)
                     .filter(|_| !seen.kind.is_empty() || devices::lookup(seen.product).is_some());
                 let mut name = if aquaero {
-                    status.and_then(|s| coldplate_proto::aquaero::Model::from_hardware(s.hardware))
-                        .map_or("aquaero", |model| model.name()).to_owned()
-                } else if let Some(model) = family && seen.usb_port.is_empty() {
+                    status
+                        .and_then(|s| coldplate_proto::aquaero::Model::from_hardware(s.hardware))
+                        .map_or("aquaero", |model| model.name())
+                        .to_owned()
+                } else if let Some(model) = family
+                    && seen.usb_port.is_empty()
+                {
                     if seen.name == trf("Device {0}", &[&format!("{:04x}", seen.product)]) {
                         model.name.to_owned()
                     } else {
@@ -317,25 +306,15 @@ impl Controller {
                     seen.name.clone()
                 };
                 if aquaero && copies > 1 && !seen.serial.is_empty() {
-                    name = coldplate_engine::readings::Source::aquaero_usb(&seen.serial, &name).name;
+                    name =
+                        coldplate_engine::readings::Source::aquaero_usb(&seen.serial, &name).name;
                 }
                 let mut prefix = String::new();
-                let mut location = String::new();
-                if let Some(mut source) = source {
+                if let Some(source) = source {
                     if seen.product == coldplate_proto::quadro::USB_PRODUCT_ID && copies > 1 {
                         name.clone_from(&source.name);
                     }
                     prefix = format!("host/{}", source.prefix);
-                    if aquaero && self.aquaero_readings(&seen.serial, &prefix).iter()
-                        .any(|(_, info)| info.id.starts_with("host/aquaero/")) {
-                        source.folder = coldplate_engine::aquaero::folder_name();
-                    }
-                    let place = |folder: &str| format!("{} › {folder}", tr("This computer"));
-                    // i18n: below a device's readings; {0} and {1} are places in the list of values
-                    location = trf(
-                        "These values are listed under \"{0}\". The kernel driver's values of this device, if it gives any, are listed under \"{1}\".",
-                        &[&place(&source.folder), &place(&tr("Mainboard"))],
-                    );
                 } else if let Some(sensors) = &seen.hwmon {
                     if !sensors.chip.is_empty() {
                         prefix = format!("host/{}/", sensors.chip);
@@ -344,25 +323,30 @@ impl Controller {
                         let code = match coldplate_engine::host::chip_code(&sensors.chip) {
                             Some((_, code)) => code.to_owned(),
                             None if !sensors.port.is_empty() => sensors.port.clone(),
-                            None => format!("{:08x}", coldplate_ipc::short_hash(if seen.serial.is_empty() { &identity } else { &seen.serial })),
+                            None => format!(
+                                "{:08x}",
+                                coldplate_ipc::short_hash(if seen.serial.is_empty() {
+                                    &identity
+                                } else {
+                                    &seen.serial
+                                })
+                            ),
                         };
                         name = match seen.product {
-                            coldplate_proto::aquastream::USB_PRODUCT_ID => format!("ULTIMATE {code}"),
+                            coldplate_proto::aquastream::USB_PRODUCT_ID => {
+                                format!("ULTIMATE {code}")
+                            }
                             coldplate_proto::aquastream_xt::USB_PRODUCT_ID => format!("XT {code}"),
                             _ => format!("{name} {code}"),
                         };
                     }
-                    // i18n: {0} is the path to a folder of sensor readings
-                    location = trf(
-                        "Linux supplies these readings. Find them under “{0}” to add them to a page, a log or an automation.",
-                        &[&format!("{} › {}", tr("This computer"), tr("Mainboard"))],
-                    );
                 }
                 let usb_id = format!("0c70:{:04x}", seen.product);
                 let missing: Vec<crate::WantedPage> = missing_pages(seen.product, &seen.name)
                     .iter()
                     .map(|page| crate::WantedPage {
                         name: tr(page).into(),
+                        kind: page_kind(page),
                         request: devices::lookup(seen.product)
                             .map(|known| format!("{} · {page}", known.name))
                             .unwrap_or_default()
@@ -381,23 +365,43 @@ impl Controller {
                     aquaero,
                     aquaero_monitor: seen.aquaero_monitor.is_some(),
                     aquaero_read_only: seen.aquaero_monitor.is_some() && seen.aquaero_read_only,
-                    firmware: status.map(|s| s.firmware.to_string()).unwrap_or_default().into(),
-                    hardware: status.map(|s| s.hardware.to_string()).unwrap_or_default().into(),
-                    structure: status.map(|s| s.structure.to_string()).unwrap_or_default().into(),
-                    expanded: previous.iter().any(|d| d.expanded && d.usb_id == usb_id && d.identity == identity)
-                        || (!previous.iter().any(|d| d.usb_id == usb_id && d.identity == identity)
+                    firmware: status
+                        .map(|s| s.firmware.to_string())
+                        .unwrap_or_default()
+                        .into(),
+                    hardware: status
+                        .map(|s| s.hardware.to_string())
+                        .unwrap_or_default()
+                        .into(),
+                    expanded: previous
+                        .iter()
+                        .any(|d| d.expanded && d.usb_id == usb_id && d.identity == identity)
+                        || (!previous
+                            .iter()
+                            .any(|d| d.usb_id == usb_id && d.identity == identity)
                             && self.restart_note.as_ref().is_some_and(|note| {
-                                note.groups.iter().any(|(u, i)| *u == usb_id && *i == identity)
+                                note.groups
+                                    .iter()
+                                    .any(|(u, i)| *u == usb_id && *i == identity)
                             })),
                     d5next: seen.product == coldplate_proto::d5next::USB_PRODUCT_ID,
-                    aquastream: matches!(seen.product, coldplate_proto::aquastream::USB_PRODUCT_ID | coldplate_proto::aquastream_xt::USB_PRODUCT_ID),
+                    aquastream: matches!(
+                        seen.product,
+                        coldplate_proto::aquastream::USB_PRODUCT_ID
+                            | coldplate_proto::aquastream_xt::USB_PRODUCT_ID
+                    ),
                     xt: seen.product == coldplate_proto::aquastream_xt::USB_PRODUCT_ID,
                     flow_meter: seen.product == coldplate_proto::highflow_usb::USB_PRODUCT_ID
                         && coldplate_proto::highflow_usb::is_flow_meter(&seen.name),
                     ampinel: seen.product == coldplate_proto::ampinel::USB_PRODUCT_ID,
                     poweradjust: seen.product == coldplate_proto::poweradjust3::USB_PRODUCT_ID,
                     leakshield: seen.product == coldplate_proto::leakshield::USB_PRODUCT_ID,
-                    usb_problem: seen.hwmon.as_ref().map(|linux| linux.usb_problem.as_str()).unwrap_or_default().into(),
+                    usb_problem: seen
+                        .hwmon
+                        .as_ref()
+                        .map(|linux| linux.usb_problem.as_str())
+                        .unwrap_or_default()
+                        .into(),
                     quadro: seen.product == coldplate_proto::quadro::USB_PRODUCT_ID,
                     farbwerk_usb: seen.product == coldplate_proto::farbwerk_usb::USB_PRODUCT_ID,
                     farbwerk: seen.product == coldplate_proto::farbwerk360::USB_PRODUCT_ID,
@@ -405,16 +409,18 @@ impl Controller {
                     hwmon: seen.hwmon.is_some(),
                     identity: identity.into(),
                     name: name.into(),
-                    kind: family.map_or_else(|| seen.kind.clone(), |model| tr(model.kind)).into(),
+                    kind: family
+                        .map_or_else(|| seen.kind.clone(), |model| tr(model.kind))
+                        .into(),
                     usb_family: family.map_or("", |model| model.name).into(),
                     usb_port: seen.usb_port.as_str().into(),
                     usb_id: usb_id.into(),
                     serial: seen.serial.as_str().into(),
                     kernel_driver: seen.kernel_driver,
                     unreachable: seen.unreachable,
-                    note: other_note(seen).into(),
+                    several: copies > 1,
+                    note: other_note(seen, controllers).into(),
                     prefix: prefix.into(),
-                    location: location.into(),
                     reading: seen.reading_problem().into(),
                 }
             })
@@ -540,13 +546,6 @@ impl Controller {
             slint::VecModel::from(others),
         )));
         self.refresh_other_readings();
-        app.set_probe_command(
-            match packaging() {
-                (true, _) => format!("flatpak run --command=coldplatectl {APP_ID} probe"),
-                _ => "coldplatectl probe".to_string(),
-            }
-            .into(),
-        );
         self.refresh_device_order();
     }
 

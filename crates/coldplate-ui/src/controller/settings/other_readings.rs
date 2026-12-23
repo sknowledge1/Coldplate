@@ -1,11 +1,84 @@
 use std::collections::BTreeMap;
 
+use coldplate_engine::readings::Source;
 use coldplate_ipc::i18n::{tr, trf};
+use coldplate_proto::versions::{self, Known};
 use slint::{ComponentHandle, Model};
 
 use super::super::{Controller, sync};
 
+pub fn unknown_firmware(known: &Known, firmware: u16) -> String {
+    if known.knows(firmware) {
+        return String::new();
+    }
+    // i18n: above the settings of a device whose firmware version {0} Coldplate has never seen
+    trf(
+        "Coldplate does not know firmware {0}. Check each value before saving.",
+        &[&firmware],
+    )
+}
+
+fn origin(device: &crate::OtherDevice) -> Option<(Source, Known)> {
+    let serial = device.serial.as_str();
+    if serial.is_empty() {
+        return None;
+    }
+    Some(if device.aquaero {
+        (Source::aquaero_usb(serial, ""), versions::AQUAERO)
+    } else if device.quadro {
+        (Source::quadro(serial), versions::QUADRO)
+    } else if device.d5next {
+        (Source::d5next(serial), versions::D5_NEXT)
+    } else if device.highflow {
+        (Source::highflow_next(serial), versions::HIGH_FLOW_NEXT)
+    } else if device.farbwerk {
+        (Source::farbwerk360(serial), versions::FARBWERK_360)
+    } else if device.farbwerk_usb {
+        (Source::farbwerk_usb(serial), versions::FARBWERK_USB)
+    } else if device.flow_meter {
+        (Source::highflow_usb(serial), versions::HIGH_FLOW_USB)
+    } else if device.poweradjust {
+        (Source::poweradjust3(serial), versions::POWERADJUST_3)
+    } else if device.xt {
+        (Source::aquastream_xt(serial), versions::AQUASTREAM_XT)
+    } else if device.aquastream {
+        (Source::aquastream(serial), versions::AQUASTREAM_ULTIMATE)
+    } else {
+        return None;
+    })
+}
+
 impl Controller {
+    fn show_facts(&self, app: &crate::App, device: Option<&crate::OtherDevice>) {
+        let origin = device.and_then(origin);
+        let read = |key: &str| {
+            self.reading_raw(&format!("host/{}{key}", origin.as_ref()?.0.prefix))
+                .map(|value| value as u16)
+        };
+        let firmware = read("firmware")
+            .or_else(|| device.and_then(|d| d.firmware.parse().ok()))
+            .or_else(|| self.flow_firmware())
+            .or_else(|| self.farbwerk_firmware());
+        let note = firmware
+            .zip(origin.as_ref())
+            .filter(|(firmware, (_, known))| !known.knows(*firmware))
+            .map(|(_, (_, known))| {
+                if known.tested.is_empty() {
+                    tr("Coldplate does not know this firmware.")
+                } else {
+                    // i18n: under the device's firmware version, shown only for a version Coldplate does not know; {0} lists version numbers such as "1021"
+                    trf(
+                        "Coldplate was tested on firmware {0}.",
+                        &[&known.tested_text()],
+                    )
+                }
+            });
+        let text = |value: Option<u16>| value.map(|v| v.to_string()).unwrap_or_default().into();
+        app.set_other_firmware(text(firmware));
+        app.set_other_firmware_note(note.unwrap_or_default().into());
+        app.set_other_profile(text(read("profile")));
+    }
+
     pub(in crate::controller) fn refresh_other_readings(&mut self) {
         let Some(window) = self.window.upgrade() else {
             return;
@@ -121,6 +194,7 @@ impl Controller {
                 .unwrap_or_default(),
         );
         self.follow_volume(&app, selected.as_ref());
+        self.show_facts(&app, selected.as_ref());
         self.show_quadro_feed(&app);
         let mut rows = Vec::new();
         let mut fans = BTreeMap::<usize, crate::FanReadings>::new();

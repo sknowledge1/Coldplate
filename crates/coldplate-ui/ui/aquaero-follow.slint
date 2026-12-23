@@ -23,7 +23,7 @@ export component AquaeroFollow inherits VerticalLayout {
     if !root.followed && !root.asking: HorizontalLayout {
         alignment: start;
         Button {
-            // i18n: a button on an aquaero's Device Details; it asks before the service follows this aquaero
+            // i18n: a button on an aquaero's System page; it asks before the service follows this aquaero
             text: @tr("Follow This aquaero…");
             clicked => {
                 root.asking = true;

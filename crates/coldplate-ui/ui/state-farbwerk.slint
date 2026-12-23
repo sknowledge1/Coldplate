@@ -1,4 +1,4 @@
-import { PropRow, BackupSetup } from "state-shared.slint";
+import { DeviceReading, PropRow, BackupSetup } from "state-shared.slint";
 import { QuadroLight } from "state-quadro.slint";
 
 export struct FarbwerkStrip {
@@ -17,6 +17,7 @@ export struct FarbwerkSetup {
     backup: BackupSetup,
     session: int,
     device: string,
+    firmware-note: string,
     reading: bool,
     saving: bool,
     saved: bool,
@@ -53,14 +54,10 @@ export struct FarbwerkUsbReadings {
     ready: bool,
     temperatures: [string],
     outputs: [RgbOutput],
-    firmware: string,
-    location: string,
 }
 
 export struct Farbwerk360Readings {
     ready: bool,
     temperatures: [string],
-    software: [string],
-    firmware: string,
-    location: string,
+    software: [DeviceReading],
 }

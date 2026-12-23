@@ -1,6 +1,10 @@
 import { Theme } from "theme.slint";
 import { PumpChannel } from "state.slint";
-import { Panel, SelectableText } from "widgets.slint";
+import { Panel, SelectableText, ValueBar } from "widgets.slint";
+
+export component ReadingRow inherits ValueBar {
+    label-width: 230px;
+}
 
 export component Reading inherits VerticalLayout {
     in property <string> label;
@@ -17,8 +21,7 @@ export component Reading inherits VerticalLayout {
     }
     SelectableText {
         text: root.value;
-        font-size: root.prominent ? 24px : 16px;
-        font-weight: 600;
+        font-size: 14px;
         wrap: word-wrap;
     }
 }

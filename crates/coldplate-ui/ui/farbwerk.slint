@@ -1,8 +1,8 @@
-import { ConfirmationActions, RecoveryRow, ReviewActions, ReviewWorkflow } from "workflow-actions.slint";
+import { ConfirmationActions, DeviceStatus, ReviewWorkflow } from "workflow-actions.slint";
 import { DeviceBackups } from "device-backups.slint";
 import { Theme } from "theme.slint";
-import { App, Farbwerk360Readings, FarbwerkPosition, FarbwerkSetup } from "state.slint";
-import { Note, Reading } from "device-readings.slint";
+import { App, FarbwerkPosition, FarbwerkSetup } from "state.slint";
+import { ReadingRow } from "device-readings.slint";
 import { Button, FocusRing, Panel, SelectableText } from "widgets.slint";
 import { PropList } from "props.slint";
 import { Brightness, CopyEffect, Slot, Swatches } from "workflow-lighting.slint";
@@ -13,33 +13,14 @@ component Label inherits SelectableText {
     vertical-alignment: center;
 }
 
-export component FarbwerkLive inherits Panel {
-    property <Farbwerk360Readings> data: App.farbwerk360-readings;
-    title: @tr("USB Readings");
-    HorizontalLayout {
-        spacing: 12px;
-        for temperature[i] in root.data.temperatures: Reading {
-            label: @tr("Temperature input {}", i + 1);
-            value: temperature;
-            prominent: true;
-        }
-    }
-    Reading { label: @tr("Firmware version"); value: root.data.firmware; }
-    Note { text: root.data.location; color: Theme.text-dim; }
-}
-
 export component FarbwerkBackups inherits DeviceBackups {
     property <FarbwerkSetup> setup: App.farbwerk;
-    title: @tr("Settings Backup");
-    device: root.setup.device;
     backup: root.setup.backup;
     available: App.can-edit-farbwerk-offsets;
     busy: root.setup.reading || root.setup.saving;
     message: !root.available ? @tr("Update the Coldplate service to back up this farbwerk 360.") :
         root.setup.reading ? @tr("Reading the farbwerk 360 settings…") :
-        root.setup.saving ? @tr("Checking the farbwerk 360, writing and saving…") :
-        root.setup.problem != "" ? root.setup.problem :
-        @tr("Save the last sensor and lighting settings read from this device. The file includes its serial number. Use it only with this device and firmware.");
+        root.setup.saving ? @tr("Saving…") : root.setup.problem;
     save-backup => { App.save-setup-file(); }
     open-backup => { App.open-setup-file(); }
     read-again => { App.read-farbwerk(); }
@@ -55,7 +36,7 @@ component ControllerRanges inherits Panel {
         Label {
             height: 26px;
             color: Theme.text-dim;
-            text: @tr("RGBpx {0} · 90 LEDs", n + 1);
+            text: @tr("RGBpx {}", n + 1);
         }
         if strip.lights.length == 0: Label { text: @tr("No controllers on this output."); }
         for light[i] in strip.lights: Slot {
@@ -102,7 +83,7 @@ component Placement inherits VerticalLayout {
     property <int> shift;
     property <int> first: root.dragging ? clamp(root.start.first + root.shift, 0, 75) : root.position.first;
     property <int> strip: root.dragging ? clamp(floor(touch.mouse-y / root.pitch), 0, 3) : root.position.strip;
-    property <string> span: @tr("RGBpx {0} · LEDs {1}–{2}", root.strip + 1, root.first + 1, root.first + 15);
+    property <string> span: @tr("RGBpx {0}, LEDs {1}–{2}", root.strip + 1, root.first + 1, root.first + 15);
     spacing: 4px;
 
     changed position => { root.dragging = false; }
@@ -114,7 +95,7 @@ component Placement inherits VerticalLayout {
         }
     }
 
-    Label { text: root.span; font-weight: 600; }
+    Label { text: root.span; }
     tracks := Rectangle {
         height: 4 * root.pitch;
         accessible-role: slider;
@@ -226,10 +207,6 @@ component Placement inherits VerticalLayout {
         }
         if keys.has-focus: FocusRing { }
     }
-    Label {
-        color: Theme.text-dim;
-        text: @tr("Drag the bar along a strip or to another output. The arrow keys also move it.");
-    }
     if root.setup.shared != "": Label {
         opacity: root.dragging ? 0 : 1;
         text: root.setup.shared;
@@ -238,17 +215,18 @@ component Placement inherits VerticalLayout {
 
 component EffectEditor inherits Panel {
     property <FarbwerkSetup> setup: App.farbwerk;
-    title: root.setup.current.name == "" ? @tr("Effect") : root.setup.current.name;
+    title: root.setup.current.name == "" ? @tr("Effect") : root.setup.current.effect;
+    if root.setup.current.name != "": Label { text: root.setup.current.name; font-weight: 600; }
     if root.setup.locked: Label {
         text: @tr("Apply or discard the proposed change before editing a controller.");
     }
     if root.setup.current.name == "" && !root.setup.locked: Label {
         text: App.can-return-farbwerk
-            ? @tr("Use Restore Previous to undo the last removal, or Preview Backup… in Device Details to put a controller back from a backup. Create new controllers in the Windows software.")
+            ? @tr("Use Restore Previous to undo the last removal, or Preview Backup… under System to put a controller back from a backup. Create new controllers in the Windows software.")
             : @tr("Only brightness is available until a controller is assigned to an output in the Windows software.");
         wrap: word-wrap;
     }
-    if root.setup.current.colours.length > 0: Swatches { colours: root.setup.current.colours; }
+    if root.setup.current.colours.length > 1: Swatches { colours: root.setup.current.colours; }
     if root.setup.slot-controller > 0: SlotActions { setup: root.setup; }
     if root.setup.position.controller > 0: Placement { setup: root.setup; }
     if !root.setup.locked: PropList {
@@ -261,7 +239,6 @@ component EffectEditor inherits Panel {
     if root.setup.copy-sources.length > 1: CopyEffect {
         session: root.setup.session;
         sources: root.setup.copy-sources;
-        hint: @tr("Copy the visible settings and colours. The output and first LED stay the same.");
         preview(session, key, source) => { App.copy-farbwerk-effect(session, source); }
     }
     Rectangle { vertical-stretch: 1; }
@@ -276,60 +253,65 @@ export component FarbwerkSettings inherits ReviewWorkflow {
     discard => { App.restore-farbwerk(false); }
     property <bool> editing: !root.sensors && root.setup.strips.length > 0 && !root.reviewing;
     in property <bool> narrow;
+    property <bool> failed: !root.dirty && root.setup.problem != "";
+    property <bool> restorable: root.setup.previous && !root.dirty;
+    property <string> status: !root.available ? @tr("Update the Coldplate service to change these settings.") :
+        root.setup.reading ? @tr("Reading the farbwerk 360 settings…") :
+        root.setup.saving ? @tr("Saving…") :
+        root.failed ? root.setup.problem :
+        root.setup.saved && !root.dirty ? @tr("Changes applied.") : "";
     spacing: Theme.panel-gap;
-    Panel {
-        title: root.sensors ? @tr("Temperature Offsets") : @tr("RGBpx Lighting");
-        if root.setup.device != "": Label {
-            text: root.setup.device;
-            font-weight: 600;
-        }
-        RecoveryRow {
-            session: root.setup.session;
-            previous: root.setup.previous && !root.dirty;
-            can-read: root.available && !root.dirty && !root.setup.saving;
-            reading: root.setup.reading;
-            restore => { App.restore-farbwerk(true); }
-            read-again => { App.read-farbwerk(); }
-            Label {
-                horizontal-stretch: 1;
-                text: !root.available && root.sensors ? @tr("Update the Coldplate service to change temperature offsets on this farbwerk 360.") :
-                    !root.available ? @tr("Update the Coldplate service to edit lighting on this farbwerk 360.") :
-                    root.setup.reading ? @tr("Reading the farbwerk 360 settings…") :
-                    root.setup.saving ? @tr("Checking the farbwerk 360, writing and saving…") :
-                    root.setup.problem != "" ? root.setup.problem :
-                    root.setup.saved && root.sensors ? @tr("Settings read back. Save sent. Check the temperature readings.") :
-                    root.setup.saved ? @tr("Settings read back. Save sent. Check the LEDs on each output.") :
-                    root.dirty ? @tr("Preview only. Leaving this page discards unapplied changes.") :
-                    root.sensors ? @tr("The device adds the offset to each reading. Use −15.00 to 15.00 °C. Set an offset to zero to remove it.") :
-                    @tr("Choose an existing controller to move it or change its effect. Coldplate assumes each controller lights 15 LEDs. Ranges can overlap.");
+
+    if root.setup.firmware-note != "": DeviceStatus {
+        text: root.setup.firmware-note;
+        problem: true;
+    }
+    if root.status != "" || root.restorable: DeviceStatus {
+        text: root.status;
+        problem: root.failed;
+        previous: root.restorable;
+        can-read: root.failed && root.available;
+        session: root.setup.session;
+        restore => { App.restore-farbwerk(true); }
+        read-again => { App.read-farbwerk(); }
+    }
+    if root.sensors && App.farbwerk360-readings.ready: Panel {
+        title: @tr("Live Readings");
+        VerticalLayout {
+            for temperature[i] in App.farbwerk360-readings.temperatures: ReadingRow {
+                label: @tr("Temperature input {}", i + 1);
+                value: temperature;
             }
         }
-        if root.sensors && root.setup.fields.length > 0 && !root.reviewing: PropList {
+    }
+    if root.sensors && root.setup.fields.length > 0 && !root.reviewing: Panel {
+        title: @tr("Temperature Offsets");
+        PropList {
             height: self.needed;
-            label-width: 210px;
+            label-width: 230px;
             scope: root.setup.session;
             settings: root.setup.fields;
             set(key, value) => { App.edit-farbwerk(key, value); }
         }
-        if root.editing && !root.setup.locked: Brightness {
+    }
+    if root.editing: Panel {
+        title: @tr("All LEDs");
+        if !root.setup.locked: Brightness {
             label: @tr("Brightness on all outputs");
             value: root.setup.brightness;
             edited(value) => { App.edit-farbwerk("brightness", "\{value}"); }
         }
+        Label { text: @tr("Coldplate assumes each controller lights 15 LEDs."); }
     }
-
-    if root.sensors && App.farbwerk360-readings.ready: Panel {
+    if root.sensors && App.farbwerk360-readings.software.length > 0: Panel {
         title: @tr("Software Sensors");
-        for row in 4: HorizontalLayout {
-            spacing: 12px;
-            for column in 4: Reading {
-                label: @tr("Software sensor {}", row * 4 + column + 1);
-                value: App.farbwerk360-readings.software[row * 4 + column];
+        VerticalLayout {
+            for sensor in App.farbwerk360-readings.software: ReadingRow {
+                label: sensor.name;
+                value: sensor.value;
             }
         }
-        Note {
-            text: @tr("These USB readings are unconfirmed. Check them against the source before using them in automation. Coldplate does not send values to these slots.");
-        }
+        Label { text: @tr("These readings are unconfirmed. Check them before using them in automation."); }
     }
 
     if root.editing && !root.narrow: HorizontalLayout {
@@ -342,25 +324,16 @@ export component FarbwerkSettings inherits ReviewWorkflow {
         ControllerRanges { }
         EffectEditor { }
     }
-    if root.dirty: Panel {
-        title: root.reviewing ? @tr("Review Changes") : @tr("Proposed Changes");
-        if root.reviewing: Label {
-            text: root.setup.device;
-            font-weight: 600;
-        }
+    if root.reviewing: Panel {
+        title: @tr("Confirm Changes");
+        Label { text: root.setup.device; font-weight: 600; }
         Label { text: root.setup.changes; }
-        if root.reviewing: Label {
+        Label {
             text: App.demo ? @tr("Only this simulated farbwerk 360 will change.") :
-                @tr("Writing to a farbwerk 360 has not yet been tested on real hardware. Coldplate keeps a copy before writing. Stop other programs that change this device first.");
+                @tr("Writing to a farbwerk 360 is untested on real hardware. Close other programs that change this device first.");
         }
-        if !root.reviewing: ReviewActions {
-            allowed: root.setup.problem == "";
-            action-key: "\{root.review-session}:\{root.changes}";
-            back => { App.restore-farbwerk(false); }
-            confirm => { root.begin-review(); }
-        }
-        if root.reviewing: ConfirmationActions {
-            back-label: @tr("Back to Editing");
+        ConfirmationActions {
+            focus-back: true;
             allowed: root.setup.problem == "";
             action-key: "\{root.review-session}:\{root.changes}";
             back => { root.leave-review(); }

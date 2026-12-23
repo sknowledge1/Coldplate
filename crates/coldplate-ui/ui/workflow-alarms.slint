@@ -141,14 +141,21 @@ export component AlarmTable inherits VerticalLayout {
     }
     for row in root.alarms: HorizontalLayout {
         spacing: 6px;
-        HorizontalLayout {
+        VerticalLayout {
             horizontal-stretch: 1;
-            alignment: start;
-            Toggle {
-                text: row.enabled.label;
-                on: row.enabled.on;
-                enabled: root.enabled;
-                toggled(on) => { root.edit(row.enabled.key, on ? "1" : "0"); }
+            alignment: center;
+            HorizontalLayout {
+                alignment: start;
+                Toggle {
+                    text: row.enabled.label;
+                    on: row.enabled.on;
+                    enabled: root.enabled;
+                    toggled(on) => { root.edit(row.enabled.key, on ? "1" : "0"); }
+                }
+            }
+            if row.name != "": HorizontalLayout {
+                padding-left: 50px;
+                Label { text: row.name; color: Theme.text-dim; }
             }
         }
         Label { width: 94px; text: row.reading; }
@@ -174,9 +181,5 @@ export component AlarmTable inherits VerticalLayout {
             text: row.reported ? @tr("Reported") : "—";
             color: row.reported ? Theme.warning : Theme.text-dim;
         }
-    }
-    Label {
-        text: @tr("Read Again refreshes these readings and flags. A flag may refer to an earlier alarm.");
-        color: Theme.text-dim;
     }
 }
