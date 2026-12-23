@@ -217,7 +217,7 @@ export component TestsButtons inherits HorizontalLayout {
     callback discard();
     callback back();
     spacing: 8px;
-    if TestsState.view != TestsView.running: Button {
+    if TestsState.view == TestsView.offer: Button {
         text: @tr("Discard");
         clicked => { root.discard(); }
     }

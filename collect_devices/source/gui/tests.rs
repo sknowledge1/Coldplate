@@ -438,4 +438,22 @@ mod window {
         assert_eq!(pick(y, 2), Some(2));
         assert_eq!(pick(y, 0), Some(0));
     }
+
+    #[test]
+    fn the_pump_page_has_no_button_that_throws_the_tests_away() {
+        let ui = collector();
+        show(&ui);
+        let state = ui.global::<TestsState>();
+        let (gone, skipped) = (Rc::new(Cell::new(false)), Rc::new(Cell::new(false)));
+        let (discard, skip) = (gone.clone(), skipped.clone());
+        ui.on_cancel(move || discard.set(true));
+        state.on_skip(move || skip.set(true));
+        for (page, discards) in [(TestsView::Offer, true), (TestsView::Pump, false)] {
+            view(&ui, page);
+            for x in (30..650).step_by(20) {
+                click(&ui, x as f32, 590.);
+            }
+            assert_eq!((gone.take(), skipped.take()), (discards, true));
+        }
+    }
 }
