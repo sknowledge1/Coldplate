@@ -86,6 +86,7 @@ fn owners(product: u16) -> Vec<Facts> {
             }
         });
         Facts {
+            alarms_off: !alarms,
             ..facts(&device, Vec::new())
         }
     };

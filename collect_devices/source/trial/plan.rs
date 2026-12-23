@@ -723,7 +723,8 @@ impl Facts {
 
     pub fn stoppable(&self) -> Vec<usize> {
         let lanes = self.lanes();
-        if self.net != Some(true) || self.flow_alarm || self.warm_alarm {
+        let alarm = self.flow_alarm || self.warm_alarm || self.hidden_alarms();
+        if self.net != Some(true) || alarm {
             return Vec::new();
         }
         (0..lanes.len())

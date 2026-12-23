@@ -120,6 +120,7 @@ fn unit(world: &World, index: usize) -> Unit {
         agreed: true,
         called: called(device.product),
         aquabus: false,
+        alarms_off: true,
         save_by_feature: device.product == D5_NEXT,
     }
 }
@@ -146,6 +147,7 @@ fn facts(device: &Device, called: Vec<Called>) -> Facts {
     let status = world.link(0).input(Duration::ZERO).unwrap().unwrap();
     Facts {
         called,
+        alarms_off: true,
         ..Facts::new(device.product, &device.settings, &device.names, &status)
     }
 }

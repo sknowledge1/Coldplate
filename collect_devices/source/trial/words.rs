@@ -140,6 +140,11 @@ pub(crate) fn left_out(f: &Facts) -> Vec<String> {
             _ => {}
         }
     }
+    if because(Why::HiddenAlarms) {
+        lines.push(tr(
+            "Coldplate cannot read the alarms of a QUADRO. One may be switched on, so its outputs keep at least 60 % and do not run slower than before.",
+        ));
+    }
     if because(Why::FlowAlarm) {
         lines.push(tr("Pumps do not run slower, because a flow alarm is on."));
     }

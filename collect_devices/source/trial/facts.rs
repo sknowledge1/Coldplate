@@ -31,6 +31,7 @@ pub(crate) enum Why {
     SpeedAlarm,
     FlowAlarm,
     WarmAlarm,
+    HiddenAlarms,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,6 +53,7 @@ pub(crate) struct Facts {
     pub overrides: Option<[Override; OVERRIDE_CHANNELS]>,
     pub called: Vec<Called>,
     pub aquabus: bool,
+    pub alarms_off: bool,
     pub flow_alarm: bool,
     pub warm_alarm: bool,
     pub truth: bool,
@@ -153,6 +155,10 @@ impl Facts {
         }
     }
 
+    pub fn hidden_alarms(&self) -> bool {
+        self.product == QUADRO && !self.alarms_off
+    }
+
     pub fn overridden(&self) -> bool {
         self.overrides
             .is_some_and(|all| all.iter().any(|o| *o != Override::NONE))
@@ -199,7 +205,9 @@ impl Facts {
                         ..still(Why::NoSpeed)
                     };
                 }
-                let (floor, why) = if self.speed_alarm(n) {
+                let (floor, why) = if self.hidden_alarms() {
+                    (rest, Some(Why::HiddenAlarms))
+                } else if self.speed_alarm(n) {
                     (rest, Some(Why::SpeedAlarm))
                 } else if pump && self.flow_alarm {
                     (rest, Some(Why::FlowAlarm))

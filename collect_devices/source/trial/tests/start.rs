@@ -86,3 +86,34 @@ fn a_device_that_refuses_the_first_setting_is_given_back_before_the_others_are_t
     assert!(order.lock().unwrap().is_sorted());
     assert_back(&world.device(0), &device, "after the refusal");
 }
+
+#[test]
+fn a_quadro_whose_alarms_may_be_on_never_runs_slower_than_before() {
+    let mut device = Device::new(QUADRO, 1033);
+    device.change(|s| {
+        for out in board(QUADRO).unwrap().outs {
+            s[out.control + MODE] = 0;
+            put(s, out.control + PRESET, 7_000);
+        }
+    });
+    let world = World::new(vec![device.clone()]);
+    let folder = Folder::new();
+    let mut one = unit(&world, 0);
+    one.alarms_off = false;
+    let report = run(
+        vec![one],
+        &Task::default(),
+        &folder.keep(),
+        &folder.login(),
+        &Table::default(),
+        &world,
+    );
+    let unit = &report.units[0];
+    assert_eq!((report.stopped, unit.ended.as_ref()), (None, None));
+    assert_eq!(unit.facts.net, Some(true));
+    assert!(unit.steps.iter().any(|s| s.test == "steps"));
+    assert!(world.device(0).least.iter().all(|&power| power >= 7_000));
+    assert!(unit.facts.stoppable().is_empty());
+    assert!(left_out(&unit.facts).iter().any(|t| t.contains("QUADRO")));
+    assert_back(&world.device(0), &device, "after the run");
+}

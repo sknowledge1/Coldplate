@@ -55,6 +55,7 @@ fn units(products: &[u16], keep: &Keep) -> Vec<Unit> {
                 _ => Vec::new(),
             },
             aquabus: false,
+            alarms_off: true,
             save_by_feature: save_by_feature(spot.product, &[]),
         })
         .collect()
