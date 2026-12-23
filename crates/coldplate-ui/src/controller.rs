@@ -3269,7 +3269,9 @@ fn effect_preview(index: i32, record: &LedRecord) -> ModelRc<slint::Color> {
             Effect::Flame => palette[i % 3],
             Effect::Rain | Effect::Snowfall | Effect::Stardust => palette[usize::from(i % 7 == 2)],
             Effect::ColourSwitch => palette[i * parts / 24],
-            Effect::BarGraph | Effect::SoundBars => palette[if i < 16 { 2 + i / 4 } else { 0 }],
+            Effect::BarGraph | Effect::SoundBars => {
+                palette[if i < 16 { 2 + i * parts / 16 } else { 0 }]
+            }
             Effect::SoundFlash | Effect::SoundSlider | Effect::SoundShift => palette[1 + i / 12],
             Effect::ColourGradient => palette[2 + i / 6],
             _ => palette[0],
