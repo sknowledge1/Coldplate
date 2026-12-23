@@ -23,6 +23,7 @@ pub mod pumps;
 pub mod quadro;
 pub mod rgbpx;
 pub mod sandbox;
+pub mod service_start;
 pub mod settings;
 pub mod state;
 pub mod taking;

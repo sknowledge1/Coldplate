@@ -571,6 +571,12 @@ It holds `package.toml` for the choice between installations and
 The other installation stops its service and refuses writes.
 A service started for that installation sends READY=1 before it exits.
 Under systemd, an earlier exit counts as a failure and would restart it.
+[Service start](../crates/coldplate-ipc/src/service_start.rs) runs the AppImage
+and native service as the transient user unit `coldplated-app`. The unit
+takes its settings from the packaged one. `KillMode=process` leaves an open window and
+programs started by actions running. While either unit runs, stops or waits for a
+restart, the window starts nothing. It tries again once a stop is over. A safe-mode start gets no automatic restart, which would apply safe mode again. A program left in an ended unit keeps its name, so the next unit adds a number. A socket or runtime folder of its own, a
+container, the Flatpak and a computer without systemd get a direct start.
 A second service waits for the folder lock. A foreign machine mark
 requires confirmation. A competing Coldplate device lock puts the OCTO
 session on standby and suspends automation and exports.

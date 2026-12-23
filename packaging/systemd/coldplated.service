@@ -11,6 +11,7 @@ ExecStart=coldplated run
 WatchdogSec=90
 Restart=on-failure
 RestartSec=5
+KillMode=process
 
 [Install]
 WantedBy=default.target
