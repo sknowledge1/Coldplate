@@ -1174,7 +1174,7 @@ export component NumberField inherits Rectangle {
             vertical-alignment: center;
             single-line: true;
             enabled: root.enabled;
-            input-type: decimal;
+            input-type: root.decimals > 0 ? InputType.text : InputType.decimal;
             selection-background-color: root.on-card ? Card.selection : Theme.selection;
             selection-foreground-color: root.on-card ? Card.selection-text : Theme.selection-text;
             accessible-role: none;
