@@ -132,6 +132,7 @@ count as part of their device.
 | Hotkeys | With a simulated desktop, old keys for removed and changed hotkeys did nothing after a restart. Desktop remaps and bindings from older settings still worked. The Test button and both commands reported a refused profile change. An input step on the same hotkey still ran once. Older clients showed the same failure with the new service. |
 | Hotkeys from older settings | With a simulated OCTO, saving other hotkeys wrote nothing to the device. Pressing the old hotkey loaded its device profile once. Removing that action stopped the write. New hotkeys skipped names and keys already in use. The service refused seven edits that would have redirected a name to a direct device action in settings with conflicting names or ids. |
 | Home Assistant | Home Assistant 2026.12.2 paired with `coldplate --demo`. It read values, chose a profile, set an input and sent room temperature. The room reading and the difference expired together |
+| Web page | A phone and a laptop browser changed a simulated OCTO, two QUADROs, an aquaero, a D5 NEXT and an aquastream XT by touch and mouse. The demo confirmed each change, the question before it and **Undo**. The page said when the chosen device disappeared, then showed another. Its button came back on return. No hardware test. |
 | Local discovery | In an isolated network the demo answered mDNS beside a second listener. It stopped announcing when a public address appeared |
 
 ## Updating this file
