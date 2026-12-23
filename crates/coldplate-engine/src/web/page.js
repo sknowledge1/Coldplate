@@ -591,6 +591,8 @@ async function change(body, text, wants = {}, words) {
   if (ok) {
     if (answer.undo) {
       S.undo = [...S.undo, { id: answer.undo, device: body.device, text }].slice(-MOST_UNDO);
+    } else if (body.do !== "undo") {
+      S.undo = [];
     }
     tell(text);
   }
@@ -1473,7 +1475,7 @@ function chooseMode(at, next) {
   pay();
   S.choosing = null;
   S.point = null;
-  if (next === mode && (next || back === null)) {
+  if (next === mode) {
     refresh();
   } else if (back !== null && next === Math.min(back, 3)) {
     goBack(at);

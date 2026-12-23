@@ -3,6 +3,9 @@ use coldplate_proto::octo::{CurvePoint, Fan, FanMode, Names, Override, Setting, 
 
 use crate::curve;
 
+const LOWEST_RUNNING: i32 = 1_000;
+const STEADY: i32 = 100;
+
 pub const CONTROLLER_SPEEDS: [(i32, i32, i32, i32, i32); 5] = [
     (4000, 3500, 1000, 5, 10),
     (2500, 2000, 500, 10, 10),
@@ -10,9 +13,6 @@ pub const CONTROLLER_SPEEDS: [(i32, i32, i32, i32, i32); 5] = [
     (1000, 800, 0, 80, 30),
     (500, 300, 0, 100, 30),
 ];
-
-const LOWEST_RUNNING: i32 = 1_000;
-const STEADY: i32 = 100;
 
 pub fn speed_changes(fan: Fan, speed: i32) -> [(Setting, i32); 5] {
     let (p, i, d, reset_time, hysteresis) = CONTROLLER_SPEEDS[(2 - speed.clamp(-2, 2)) as usize];

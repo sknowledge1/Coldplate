@@ -426,21 +426,21 @@ On a wide screen they are at the side.
 | To | Do this |
 |---|---|
 | Change a fan's power | Drag its bar, or tap the bar and set **Power**. The change is saved when you let go. |
-| Give a fan its curve, target or leader back | Tap **Back to Curve**, **Back to Target** or **Back to Follow** on its bar. The page offers it after you drag such a fan. |
+| Give a fan its curve, target or leader back | Tap **Back to Curve**, **Back to Target** or **Back to Follow** on its bar. The page offers it after you drag such a fan, until the fan leaves the preset. |
 | Choose what controls a fan | Tap the fan, then **Preset**, **Target**, **Curve** or **Follow**. **Preset** keeps the present power for good. |
 | See why a fan runs as it does | Tap the fan. The page shows its curve, temperature, power and speed. |
 | Change a curve | Tap a fan in curve mode and drag the large point. The points beside it come along. To move one point, tap it first. On an aquaero, points move one at a time, up and down only. |
 | Move all fans of the OCTO at once | Drag the bar between **Quieter** and **Cooler**. It adds up to 50 % to the outputs, or takes it away. **Back to 0** ends it. |
 | Switch the profile | Open **Profiles** and tap it. |
 | Switch the global profile | Open **Global Profiles** and tap it. |
-| Take a change back | Tap **Undo**. Tap it again for the change before. The page remembers its last 20 changes until you reload it or the service restarts. |
+| Take a change back | Tap **Undo**. Tap it again for the change before. The page remembers its last 20 changes until you reload it or the service restarts. A change that has no way back, such as a new data source, also ends the list. |
 | See a reading over time | Open **Sensors** and tap it. |
 
 **Quieter** and **Cooler** work on top of each fan's own offset.
 They leave out fans set to 0 %, fans you drag while the offset is on,
-and pumps with what follows them. **Quieter** keeps running fans at their
-minimum power and at 10 % or more. If a temperature falls very fast, a
-fan can stop for a second or two. The offset ends when you turn the web
+and pumps with what follows them. **Quieter** lowers no fan below its
+minimum power or 10 %. If a temperature falls very fast, a fan can stop
+for a second or two. The offset ends when you turn the web
 page off or stop the service. It needs OCTO firmware with manual overrides.
 
 The page shows every device Coldplate reads, also without an OCTO.
