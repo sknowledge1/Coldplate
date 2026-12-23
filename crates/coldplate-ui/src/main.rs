@@ -416,6 +416,7 @@ fn hear(heard: shortcuts::Heard) {
             Heard::Action(action) => controller.borrow_mut().act(action),
             Heard::Captured(binding) => controller.borrow_mut().captured(binding),
             Heard::Zoom(steps) => controller.borrow_mut().zoom_by(steps),
+            Heard::Focus(on) => window.global::<App>().set_focused(on),
         }
     });
 }

@@ -22,6 +22,7 @@ use crate::pages::palette::Colour;
 use crate::{LedBar, Octo, PropRow, StripRow};
 
 mod foreign;
+pub(super) mod preview;
 pub(super) use foreign::{code_name, foreign_note};
 
 #[derive(Default)]
@@ -35,6 +36,7 @@ pub(super) struct Rgbpx {
     room: Rc<VecModel<bool>>,
     lanes: Rc<VecModel<i32>>,
     settings: Rc<VecModel<PropRow>>,
+    preview: Rc<VecModel<slint::Color>>,
     override_settings: Rc<VecModel<PropRow>>,
 }
 
@@ -45,6 +47,7 @@ impl Rgbpx {
         octo.set_strip_has_room(ModelRc::from(self.room.clone()));
         octo.set_strip_lanes(ModelRc::from(self.lanes.clone()));
         octo.set_led_settings(ModelRc::from(self.settings.clone()));
+        octo.set_led_preview(ModelRc::from(self.preview.clone()));
         octo.set_strip_override_settings(ModelRc::from(self.override_settings.clone()));
     }
 }
@@ -295,11 +298,7 @@ pub(super) fn effect_rows(
                 ));
             }
             Fixed(index, text) => rows.push(PropRow {
-                number: if effect == Effect::RotatingRainbow {
-                    i32::from(record.parameters[1]).clamp(0, 100)
-                } else {
-                    -1
-                },
+                number: i32::from(effect == Effect::RotatingRainbow),
                 on: matches!(
                     effect,
                     Effect::RotatingRainbow
@@ -755,6 +754,16 @@ impl Controller {
             return;
         };
         let effect = record.known_effect();
+        let sample = effect.filter(|effect| !effect.follows_screen());
+        sync(
+            &self.rgbpx.preview,
+            sample.map_or_else(Vec::new, |effect| preview::colours(effect, &record)),
+        );
+        if let Some(window) = self.window.upgrade() {
+            window.global::<Octo>().set_led_preview_turn(
+                sample.map_or(0.0, |effect| preview::turn_ms(effect, &record)),
+            );
+        }
         let mut rows = vec![heading_row(&effect.map_or_else(
             || trf("Effect {0}", &[&record.effect]),
             |effect| effect_name(effect).to_string(),

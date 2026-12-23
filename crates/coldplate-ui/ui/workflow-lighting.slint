@@ -401,6 +401,7 @@ export component LightingEditor inherits VerticalLayout {
                 label-width: 172px;
                 enabled: root.editing;
                 settings: root.fields;
+                lights: true;
                 set(key, value) => { root.edit(key, value); }
             }
             if root.overlaps != "": Label {

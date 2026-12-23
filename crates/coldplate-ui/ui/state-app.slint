@@ -10,6 +10,7 @@ import { AquaeroSetup } from "state-aquaero.slint";
 import { OtherDevice } from "state-devices.slint";
 
 export global App {
+    in property <bool> focused;
     in property <string> device-name: "OCTO";
     in property <string> device-description;
     in-out property <[OtherDevice]> other-devices;
