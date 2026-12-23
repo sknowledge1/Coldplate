@@ -595,7 +595,7 @@ fn outputs_that_lose_the_services_sensor_values_are_named_with_their_fallback() 
     let stopping = f.session.reviewed_choice().reset.unwrap();
     assert_ne!(stopping.code, shown.code);
     assert!(
-        stopping.preview()[0].contains("that pump stops"),
+        stopping.preview()[0].contains("At 0 % some pumps stop and others run at full power"),
         "{:?}",
         stopping.preview()
     );

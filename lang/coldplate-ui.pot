@@ -254,7 +254,7 @@ msgstr ""
 
 #. the end of an error printed by coldplatectl; a curve's fallback is its power without a reading
 #: crates/coldplatectl/src/before_write.rs
-msgid "A curve that reads one goes to its fallback when that reading's hold time runs out. A fallback of 0 stops a pump"
+msgid "A curve that reads one goes to its fallback when that reading's hold time runs out. At a fallback of 0 % some pumps stop and others run at full power"
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
@@ -9898,14 +9898,14 @@ msgstr ""
 msgid "Output {0} blue"
 msgstr ""
 
+#. {0} is an output number
+#: crates/coldplate-ipc/src/choice.rs
+msgid "Output {0} drives a pump or gives its settings to one. After the switch it gets no more software sensor values from this computer, and about 15 s later that pump gets its fallback of 0 %. At 0 % some pumps stop and others run at full power."
+msgstr ""
+
 #. {0} is an output number, {1} a percentage
 #: crates/coldplate-ipc/src/choice.rs
 msgid "Output {0} drives a pump or gives its settings to one. After the switch it gets no more software sensor values from this computer, and about 15 s later that pump runs at its fallback of {1} %."
-msgstr ""
-
-#. {0} is an output number
-#: crates/coldplate-ipc/src/choice.rs
-msgid "Output {0} drives a pump or gives its settings to one. After the switch it gets no more software sensor values from this computer, and about 15 s later that pump stops: its fallback is 0 %."
 msgstr ""
 
 #. {0} lists the numbers of OCTO outputs, {n} how many there are
