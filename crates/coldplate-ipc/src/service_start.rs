@@ -68,7 +68,9 @@ pub fn by_systemd(safe_mode: bool) -> Start {
         Some(Unit::Off) => {}
         Some(Unit::Stopping) => return Start::Stopping,
         Some(Unit::Starting) if safe_mode => {
-            quiet("systemctl", ["--user", "stop"].into_iter().chain(UNITS));
+            for unit in UNITS {
+                quiet("systemctl", ["--user", "stop", unit]);
+            }
         }
         Some(Unit::Starting | Unit::Running) => return Start::Running,
         None => return Start::Unavailable,
