@@ -707,7 +707,11 @@ pub(crate) fn earlier() -> Vec<Earlier> {
         problem: String::new(),
         settled: String::new(),
     };
-    keep.pending().into_iter().map(named).collect()
+    let waiting = keep.pending().into_iter();
+    waiting
+        .filter(|kept| !claim::held(kept))
+        .map(named)
+        .collect()
 }
 
 pub(crate) fn changed_since() -> String {
@@ -742,7 +746,10 @@ impl Earlier {
     pub fn settle(&mut self, back: bool) {
         let _signals = Signals::heed();
         let finish = |choice| claim::finish(&self.kept, &self.keep, choice);
+        let base = &self.kept.baseline;
+        let settled = !self.keep.unfinished(base.product, &base.serial);
         let end = match (back, self.problem.is_empty()) {
+            _ if settled => Ok(Restored::Nothing),
             (true, _) if self.newer.is_empty() => finish(None),
             (true, _) => finish(Some(Choice::PutBack)),
             (false, true) => finish(Some(Choice::KeepNew)),
@@ -753,7 +760,7 @@ impl Earlier {
         match end {
             Ok(Restored::Ask(places)) => self.newer = places,
             Ok(_) => {
-                self.settled = if back {
+                self.settled = if back || settled {
                     // i18n: {0} is a device model
                     trf(
                         "Every setting of the {0} is as it was before the tests.",

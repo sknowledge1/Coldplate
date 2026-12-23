@@ -759,6 +759,11 @@ pub(crate) fn finish(kept: &Kept, keep: &Keep, choice: Option<Choice>) -> Result
     Ok(end)
 }
 
+pub(crate) fn held(kept: &Kept) -> bool {
+    Spot::of(kept, &Spot::all())
+        .is_some_and(|spot| Usb::open(&spot).is_ok_and(|usb| spot.free(&usb.parts).is_err()))
+}
+
 pub(crate) fn give_back(kept: &Kept) {
     let spot = Spot::of(kept, &Spot::all());
     if let Some(usb) = spot.and_then(|spot| Usb::open(&spot).ok()) {
