@@ -1650,6 +1650,7 @@ msgstr ""
 msgid "Blinking"
 msgstr ""
 
+#: crates/coldplate-ui/ui/colour-editor.slint
 #: crates/coldplate-ui/ui/farbwerk-usb.slint
 msgid "Blue"
 msgstr ""
@@ -1761,6 +1762,7 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
+#: crates/coldplate-ui/ui/colour-editor.slint
 #: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/workflow-lighting.slint
 msgid "Brightness"
@@ -3522,6 +3524,10 @@ msgstr ""
 msgid "Colour 2"
 msgstr ""
 
+#: crates/coldplate-ui/ui/colour-editor.slint
+msgid "Colour Wheel"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Colour change"
 msgstr ""
@@ -3577,7 +3583,9 @@ msgstr ""
 msgid "Colour {0} up to"
 msgstr ""
 
+#. a screen reader's name for the ready-made colours to choose from
 #: crates/coldplate-ui/src/controller/pages/looks.rs
+#: crates/coldplate-ui/ui/colour-editor.slint
 msgid "Colours"
 msgstr ""
 
@@ -6353,6 +6361,7 @@ msgstr ""
 msgid "Greater or equal"
 msgstr ""
 
+#: crates/coldplate-ui/ui/colour-editor.slint
 #: crates/coldplate-ui/ui/farbwerk-usb.slint
 msgid "Green"
 msgstr ""
@@ -9831,6 +9840,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/overrides.rs
 #: crates/coldplate-ui/src/controller/overrides.rs
+#: crates/coldplate-ui/src/controller/props.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Output scale"
 msgstr ""
@@ -11315,6 +11325,7 @@ msgstr ""
 msgid "Rectangle"
 msgstr ""
 
+#: crates/coldplate-ui/ui/colour-editor.slint
 #: crates/coldplate-ui/ui/farbwerk-usb.slint
 msgid "Red"
 msgstr ""
