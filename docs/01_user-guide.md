@@ -439,7 +439,7 @@ On a wide screen they are at the side.
 |---|---|
 | Change a fan's power | Drag its bar, or tap the bar and set **Power**. The change is saved when you let go. |
 | Give a fan its curve, target or leader back | Tap **Back to Curve**, **Back to Target** or **Back to Follow** on its bar. The page offers it after you drag such a fan, until the fan leaves the preset. |
-| Choose what controls a fan | Tap the fan, then **Preset**, **Target**, **Curve** or **Follow**. The D5 NEXT's pump has **Flow** instead of **Follow**. **Preset** keeps the present power for good. |
+| Choose what controls a fan | Tap the fan, then **Preset**, **Target**, **Curve** or **Follow**. The D5 NEXT has no **Follow**. Its pump has **Flow** instead. On an aquaero, choose the **Controller**. **Preset** keeps the present power for good. |
 | See why a fan runs as it does | Tap the fan. The page shows its curve, temperature, power and speed. |
 | Change a curve | Tap a fan in curve mode and drag the large point. The points beside it come along. To move one point, tap it first. On an aquaero, points move one at a time, up and down only. |
 | Move all fans of the OCTO at once | Drag the bar between **Quieter** and **Cooler**. It adds up to 50 % to the outputs, or takes it away. **Back to 0** ends it. |

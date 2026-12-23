@@ -3539,15 +3539,15 @@ msgstr "Leitfähigkeit und Wasserqualität"
 
 #: crates/coldplate-ui/src/controller/highflow.rs
 msgid "Conductivity at 0% quality (µS/cm)"
-msgstr "Leitfähigkeit bei 0 % Qualität (µS/cm)"
+msgstr "Leitfähigkeit bei 0% Qualität (µS/cm)"
 
 #: crates/coldplate-ui/src/controller/highflow.rs
 msgid "Conductivity at 100% quality (µS/cm)"
-msgstr "Leitfähigkeit bei 100 % Qualität (µS/cm)"
+msgstr "Leitfähigkeit bei 100% Qualität (µS/cm)"
 
 #: crates/coldplate-ipc/src/highflow.rs
 msgid "Conductivity at 100% water quality must be lower than at 0%."
-msgstr "Die Leitfähigkeit bei 100 % Wasserqualität muss niedriger sein als bei 0 %."
+msgstr "Die Leitfähigkeit bei 100% Wasserqualität muss niedriger sein als bei 0%."
 
 #. a page of the Windows software that Coldplate does not have yet
 #: crates/coldplate-ui/src/controller/settings/other_devices.rs
