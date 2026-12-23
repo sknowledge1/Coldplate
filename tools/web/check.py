@@ -29,7 +29,7 @@ class Visit:
 
     def open(self, password=None):
         self.page.open("about:blank")
-        self.page.open(f"http://127.0.0.1:{self.live.port}/#{self.live.password if password is None else password}")
+        self.page.open(f"http://127.0.0.1:{self.live.port}/#{self.live.code if password is None else password}")
 
     def ready(self, cards=8):
         self.page.until(f"S.online && S.told.live && $('profiles').children.length > 3 && $('fans').children.length === {cards}"
@@ -96,13 +96,13 @@ class Visit:
 def signing(visit):
     page = visit.page
     visit.ready()
-    visit.say("the password is not left in the address", visit.live.password not in page.js("location.href"))
+    visit.say("the password is not left in the address", visit.live.code not in page.js("location.href"))
     page.js("localStorage.clear()")
     visit.open("")
     visit.becomes("without a password the page asks for one", "!$('gate').hidden && $('app').hidden")
     page.js("$('gate-password').value = 'AAAA-BBBB'; $('gate-button').click()")
     visit.becomes("a wrong password is refused with a reason", "$('gate-problem').textContent && !$('gate').hidden")
-    page.js(f"$('gate-password').value = {visit.live.password.lower().replace('-', ' ')!r}; $('gate-button').click()")
+    page.js(f"$('gate-password').value = {visit.live.code.lower().replace('-', ' ')!r}; $('gate-button').click()")
     visit.becomes("small letters and spaces are taken", "S.online && !$('app').hidden")
 
 

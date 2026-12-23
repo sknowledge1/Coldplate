@@ -15199,6 +15199,10 @@ msgstr ""
 msgid "The strip is off or its brightness is zero. The colours below are the saved or proposed settings."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/overrides.rs
+msgid "The sum in the brackets counts for at most 100 % before the scale."
+msgstr ""
+
 #. a line of the event log; {0} is the name of a unit of systemd
 #: crates/coldplate-engine/src/session.rs
 msgid "The systemd unit {0} did not start."
