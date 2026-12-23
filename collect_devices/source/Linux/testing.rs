@@ -291,7 +291,7 @@ impl Tests {
         found
     }
 
-    pub fn start_pumps(&self, anyway: bool) -> Running {
+    pub fn start_pumps(&self) -> Running {
         let chosen = self.chosen(|offer| !self.stoppable(offer).is_empty());
         let mut zero = Vec::new();
         for (unit, (offer, _)) in chosen.iter().enumerate() {
@@ -303,7 +303,7 @@ impl Tests {
                 }));
             }
         }
-        Running::new(chosen, zero, self.demo, anyway)
+        Running::new(chosen, zero, self.demo, true)
     }
 
     pub fn ended(&mut self, copies: &mut [Recording], ended: Ended) -> Result<(), String> {
@@ -825,7 +825,7 @@ mod tests {
         let first = copies[1].reactions.len();
         assert!(first > 0);
         assert_eq!(tests.pump_tests().len(), 1);
-        let running = tests.start_pumps(false);
+        let running = tests.start_pumps();
         finish(&mut tests, &mut copies, &running);
         let steps = &copies[1].reactions;
         assert!(steps[first..].iter().any(|step| step.test == "pump-stop"));

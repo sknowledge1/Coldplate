@@ -349,6 +349,7 @@ impl<I: BufRead, O: Write> Talk<I, O> {
             expect(unused_mut, reason = "only Linux runs tests")
         )]
         let mut finished = finished.ok_or("The reading stopped.")?;
+        report.elapsed_ms = run.elapsed();
         #[cfg(not(target_os = "linux"))]
         if !finished.copies.is_empty() {
             self.say(&tr("Tests of how your devices react need Linux."))?;
@@ -360,7 +361,6 @@ impl<I: BufRead, O: Write> Talk<I, O> {
             return Ok(());
         }
         report.devices = finished.devices;
-        report.elapsed_ms = run.elapsed();
         crate::print(&mut report, &mut printed)?;
         if finished.copies.is_empty() {
             return Ok(());

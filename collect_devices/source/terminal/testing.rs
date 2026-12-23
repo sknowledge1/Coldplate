@@ -102,8 +102,7 @@ impl<I: BufRead, O: Write> Talk<I, O> {
         self.say(&tr(
             "Leave the computer on and idle. Ctrl+C stops the tests and puts your settings back.",
         ))?;
-        let start = |tests: &Tests, anyway| tests.start(anyway);
-        if !self.round(&mut tests, copies, start)? {
+        if !self.round(&mut tests, copies, Tests::start)? {
             return Ok(false);
         }
         let pumps = tests.pump_tests();
@@ -119,7 +118,7 @@ impl<I: BufRead, O: Write> Talk<I, O> {
             &tr("Are you at the computer? Start the pump test now?"),
             false,
         )? {
-            return self.round(&mut tests, copies, Tests::start_pumps);
+            return self.round(&mut tests, copies, |tests, _| tests.start_pumps());
         }
         Ok(true)
     }

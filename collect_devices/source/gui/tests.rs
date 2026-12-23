@@ -132,7 +132,7 @@ impl Testing {
         let state = ui.global::<TestsState>();
         let anyway = state.get_anyway();
         self.running = Some(if state.get_view() == TestsView::Pump {
-            self.tests.start_pumps(anyway)
+            self.tests.start_pumps()
         } else {
             self.tests.start(anyway)
         });
