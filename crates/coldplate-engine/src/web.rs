@@ -1,4 +1,5 @@
 mod api;
+mod devices;
 mod discovery;
 mod near;
 mod view;
@@ -10,11 +11,11 @@ use std::net::{IpAddr, Ipv4Addr, Shutdown, TcpListener, TcpStream, UdpSocket};
 use std::os::fd::AsRawFd;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender, SyncSender};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use aws_lc_rs::hmac;
+use aws_lc_rs::{digest, hmac};
 use coldplate_ipc::i18n::{self, tr, trc};
 use coldplate_ipc::{Event, WebPage};
 use serde_json::{Value, json};
@@ -47,6 +48,7 @@ const IDLE: Duration = Duration::from_secs(20);
 const WRITE_WAIT: Duration = Duration::from_secs(10);
 const KEEP_ALIVE: Duration = Duration::from_secs(15);
 const ANSWER_WAIT: Duration = Duration::from_secs(10);
+const DEVICE_WAIT: Duration = Duration::from_secs(120);
 #[cfg(not(test))]
 const WRONG_PASSWORD_WAIT: Duration = Duration::from_millis(300);
 #[cfg(test)]
@@ -60,6 +62,9 @@ pub struct PageAsk {
     pub action: Ask,
     pub pump_edit: Option<String>,
     pub alarm_edit: Option<String>,
+    pub device: Option<String>,
+    #[serde(default)]
+    pub confirm: Vec<String>,
 }
 
 impl From<Ask> for PageAsk {
@@ -68,6 +73,8 @@ impl From<Ask> for PageAsk {
             action,
             pump_edit: None,
             alarm_edit: None,
+            device: None,
+            confirm: Vec::new(),
         }
     }
 }
@@ -163,6 +170,7 @@ pub fn answer(asked: &Asked) -> String {
         "question": asked.question,
         "switches": asked.switches,
         "unmark": asked.unmark,
+        "undo": asked.undo,
     })
     .to_string()
 }
@@ -275,7 +283,15 @@ fn literals(script: &str, call: &str, count: usize) -> Vec<Vec<String>> {
     found
 }
 
-fn texts() -> String {
+static VERSION: LazyLock<String> = LazyLock::new(|| {
+    let mut all = digest::Context::new(&digest::SHA256);
+    for part in [PAGE.as_bytes(), STYLE.as_bytes(), SCRIPT.as_bytes()] {
+        all.update(part);
+    }
+    hex(&all.finish().as_ref()[..8])
+});
+
+fn page(session: &str) -> String {
     let mut plain = serde_json::Map::new();
     for call in ["tr(", "trf("] {
         for text in literals(SCRIPT, call, 1) {
@@ -289,10 +305,19 @@ fn texts() -> String {
             Value::String(trc(&text[0], &text[1])),
         );
     }
-    json!({ "language": i18n::language(), "texts": plain, "contexts": contexts }).to_string()
+    let start = json!({
+        "version": *VERSION,
+        "session": session,
+        "language": i18n::language(),
+        "texts": plain,
+        "contexts": contexts,
+        "icons": icons(),
+    });
+    PAGE.replace("{version}", &VERSION)
+        .replace("{start}", &start.to_string().replace('<', "\\u003c"))
 }
 
-fn icons() -> String {
+fn icons() -> Value {
     let mut drawn: serde_json::Map<String, Value> = ICONS
         .lines()
         .filter_map(|line| {
@@ -308,7 +333,8 @@ fn icons() -> String {
             .entry(name)
             .or_insert_with(|| Value::from(crate::icons::commands(name)));
     }
-    Value::Object(drawn).to_string()
+    drawn.retain(|name, _| SCRIPT.contains(&format!("\"{name}\"")));
+    Value::Object(drawn)
 }
 
 fn frame(topic: &str, data: &Value) -> Arc<str> {
@@ -335,6 +361,12 @@ impl Shown {
     }
 
     fn renew(&mut self, topics: &[&'static str]) {
+        if self.viewers.is_empty() {
+            for topic in topics {
+                self.frames.remove(topic);
+            }
+            return;
+        }
         for &topic in topics {
             let now = frame(topic, &self.seen.topic(topic));
             if self.frames.get(topic) != Some(&now) {
@@ -410,6 +442,7 @@ impl Board {
         if !page {
             shown.viewers.clear();
             shown.sessions.clear();
+            shown.seen.devices.forget_waiting();
         }
         shown.page = page;
         shown.api.sweep(now);
@@ -431,6 +464,7 @@ impl Board {
         shown.password = password.to_string();
         shown.viewers.clear();
         shown.sessions.clear();
+        shown.seen.devices.forget_waiting();
     }
 
     fn open(&self) -> io::Result<String> {
@@ -490,16 +524,28 @@ impl Board {
         Allowed::Yes
     }
 
-    fn join(&self, viewer: SyncSender<Arc<str>>) -> Vec<Arc<str>> {
+    fn devices<T>(&self, change: impl FnOnce(&mut devices::Devices) -> T) -> T {
+        let mut shown = self.lock();
+        let answer = change(&mut shown.seen.devices);
+        shown.renew(&["devices"]);
+        answer
+    }
+
+    fn join(&self, viewer: SyncSender<Arc<str>>) -> String {
         let mut shown = self.lock();
         if !shown.live {
-            return Vec::new();
+            return String::new();
         }
-        let mut first: Vec<Arc<str>> = TOPICS
-            .iter()
-            .filter_map(|topic| shown.frames.get(topic).cloned())
-            .collect();
-        first.push(frame("history", &shown.seen.history()));
+        shown.seen.devices.joined(Instant::now());
+        let Shown { seen, frames, .. } = &mut *shown;
+        let mut first = String::new();
+        for topic in TOPICS {
+            let now = frames
+                .entry(topic)
+                .or_insert_with(|| frame(topic, &seen.topic(topic)));
+            first.push_str(now);
+        }
+        first.push_str(&frame("history", &seen.history()));
         shown.viewers.push(viewer);
         first
     }
@@ -512,7 +558,7 @@ struct Request {
     authorization: Option<String>,
     body: Vec<u8>,
     close: bool,
-    query: bool,
+    query: Option<String>,
     origin: bool,
 }
 
@@ -541,7 +587,7 @@ fn read_request<R: BufRead>(reader: &mut R) -> io::Result<Option<Request>> {
         authorization: None,
         body: Vec::new(),
         close: version != "HTTP/1.1",
-        query: target.contains('?'),
+        query: target.split_once('?').map(|(_, query)| query.to_string()),
         origin: false,
     };
     let mut length = 0usize;
@@ -591,8 +637,7 @@ fn respond_headed<W: Write>(
         "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: {caching}\r\n{SECURITY}{extra}\r\n",
         body.len()
     );
-    stream.write_all(head.as_bytes())?;
-    stream.write_all(body)?;
+    stream.write_all(&[head.as_bytes(), body].concat())?;
     stream.flush()
 }
 
@@ -666,6 +711,7 @@ impl Server {
     fn serve(&self, mut stream: TcpStream) -> io::Result<()> {
         stream.set_read_timeout(Some(IDLE))?;
         stream.set_write_timeout(Some(WRITE_WAIT))?;
+        stream.set_nodelay(true)?;
         let peer = stream.peer_addr()?.ip();
         if !near(peer) {
             return respond(
@@ -709,22 +755,24 @@ impl Server {
         } else {
             ""
         };
+        let caching = if request.query.as_ref() == Some(&*VERSION) {
+            "max-age=31536000, immutable"
+        } else {
+            "no-cache"
+        };
         match path {
             "/" if get => open(
                 "text/html; charset=utf-8",
-                "no-cache",
-                PAGE.as_bytes(),
+                "no-store",
+                page(&self.board.open()?).as_bytes(),
                 stream,
             ),
-            "/page.css" if get => open(
-                "text/css; charset=utf-8",
-                "no-cache",
-                STYLE.as_bytes(),
-                stream,
-            ),
+            "/page.css" if get => {
+                open("text/css; charset=utf-8", caching, STYLE.as_bytes(), stream)
+            }
             "/page.js" if get => open(
                 "text/javascript; charset=utf-8",
-                "no-cache",
+                caching,
                 SCRIPT.as_bytes(),
                 stream,
             ),
@@ -735,13 +783,6 @@ impl Server {
             "/NotoSans-SemiBold.woff2" if get => {
                 open("font/woff2", "max-age=86400", SEMIBOLD, stream)
             }
-            "/icons" if get => open(
-                "application/json",
-                "max-age=3600",
-                icons().as_bytes(),
-                stream,
-            ),
-            "/texts" if get => open("application/json", "no-store", texts().as_bytes(), stream),
             "/begin" if request.method == "POST" => match self.board.open() {
                 Ok(session) => {
                     let body = json!({ "session": session }).to_string();
@@ -752,7 +793,7 @@ impl Server {
                     respond_json(stream, "503 Service Unavailable", &body).map(|()| false)
                 }
             },
-            "/check" | "/events" | "/ask" => {
+            "/events" | "/ask" => {
                 match self.board.allows(request) {
                     Allowed::Yes => {}
                     Allowed::NewSession => {
@@ -766,7 +807,6 @@ impl Server {
                     }
                 }
                 match (request.method.as_str(), request.path.as_str()) {
-                    ("GET", "/check") => respond_json(stream, "200 OK", "{}").map(|()| false),
                     ("GET", "/events") => self.events(stream).map(|()| true),
                     ("POST", "/ask") => self.ask(stream, &request.body, queued).map(|()| false),
                     _ => {
@@ -791,10 +831,7 @@ impl Server {
         let head = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: close\r\n{SECURITY}\r\n"
         );
-        stream.write_all(head.as_bytes())?;
-        for frame in first {
-            stream.write_all(frame.as_bytes())?;
-        }
+        stream.write_all((head + &first).as_bytes())?;
         stream.flush()?;
         loop {
             match frames.recv_timeout(KEEP_ALIVE) {
@@ -813,12 +850,16 @@ impl Server {
                 return respond_json(stream, "400 Bad Request", &refusal(&error.to_string()));
             }
         };
+        let wait = match ask.device {
+            Some(_) => DEVICE_WAIT,
+            None => ANSWER_WAIT,
+        };
         let (reply, answered) = mpsc::channel();
         let answer = (self.hand)(Asking {
             ask: WebRequest::Page(ask, queued),
             reply,
         })
-        .then(|| answered.recv_timeout(ANSWER_WAIT).ok())
+        .then(|| answered.recv_timeout(wait).ok())
         .flatten();
         match answer {
             Some(answer) => respond_json(stream, "200 OK", &answer),
@@ -901,6 +942,39 @@ pub struct Web {
 }
 
 impl Web {
+    pub fn for_a_device(&self, asking: Asking) -> Option<Asking> {
+        let Asking { ask, reply } = asking;
+        match ask {
+            WebRequest::Page(ask, queued) if ask.device.is_some() => {
+                let id = ask.device.clone().unwrap_or_default();
+                self.board
+                    .devices(|devices| devices.ask(&id, ask, reply, queued));
+                None
+            }
+            ask => Some(Asking { ask, reply }),
+        }
+    }
+
+    pub fn next_request(&self, now: Instant) -> Option<coldplate_ipc::Request> {
+        self.serving.as_ref()?;
+        let mut shown = self.board.lock();
+        let viewed = !shown.viewers.is_empty();
+        let request = shown.seen.devices.next(now, viewed)?;
+        shown.renew(&["devices"]);
+        Some(request)
+    }
+
+    pub fn answered(&self, events: &[Event], now: Instant) -> Vec<Event> {
+        self.board.devices(|devices| devices.answered(events, now))
+    }
+
+    pub fn overheard(&self, events: &[Event]) {
+        let told = |event: &Event| matches!(event, Event::Done | Event::Failed { .. });
+        if self.serving.is_some() && !events.iter().all(told) {
+            self.tell(events);
+        }
+    }
+
     pub fn answer_request(
         &self,
         session: &mut crate::session::Session,
@@ -1133,6 +1207,53 @@ mod tests {
             Err(mpsc::TryRecvError::Disconnected)
         ));
         assert!(!board.lock().sessions.contains_key(&session));
+    }
+
+    #[test]
+    fn the_page_brings_its_own_session_and_keeps_its_files_until_they_change() {
+        let (server, password, _) = server(true, &Arc::default());
+        let get = |path: &str, query: Option<&str>| {
+            let request = Request {
+                method: "GET".into(),
+                path: path.into(),
+                query: query.map(str::to_string),
+                ..Request::default()
+            };
+            route(&server, &request)
+        };
+        let page = get("/", None);
+        assert!(page.contains("Cache-Control: no-store\r\n"));
+        assert!(page.contains(&format!("/page.js?{}", *VERSION)));
+        let start = page.split_once("type=\"application/json\">").unwrap().1;
+        let start: Value = serde_json::from_str(start.split_once("</script>").unwrap().0).unwrap();
+        let session = start["session"].as_str().unwrap();
+        let ask = signed(&password, session, 1, CHANGE);
+        assert_eq!(server.board.allows(&ask), Allowed::Yes);
+        for path in ["/page.js", "/page.css"] {
+            assert!(
+                get(path, Some(&VERSION))
+                    .contains("Cache-Control: max-age=31536000, immutable\r\n")
+            );
+            assert!(get(path, Some("another")).contains("Cache-Control: no-cache\r\n"));
+        }
+    }
+
+    #[test]
+    fn a_viewer_who_joins_later_gets_what_changed_while_nobody_watched() {
+        let board = Board::default();
+        board.begin(&[]);
+        let hello = |version: &str| Event::Hello {
+            protocol: coldplate_ipc::PROTOCOL,
+            version: version.into(),
+            newer_settings: None,
+        };
+        board.tell(&[hello("1.2.3")]);
+        let (viewer, frames) = mpsc::sync_channel(VIEWER_QUEUE);
+        let first = board.join(viewer);
+        assert!(first.contains("\"version\":\"1.2.3\""));
+        assert!(first.contains("event: history\n"));
+        board.tell(&[hello("1.2.4")]);
+        assert!(frames.try_recv().unwrap().contains("\"version\":\"1.2.4\""));
     }
 
     #[test]

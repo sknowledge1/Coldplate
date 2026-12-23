@@ -212,6 +212,10 @@ fn run(
         if running && !updates.is_empty() {
             pass(&web, deliver, updates);
         }
+        while let Some(request) = web.next_request(Instant::now()).filter(|_| running) {
+            let events = device.handle(request);
+            pass(&web, deliver, web.answered(&events, Instant::now()));
+        }
         let mut wait = next.saturating_duration_since(Instant::now());
         if device.session.reads_logs() {
             wait = wait.min(Duration::from_millis(20));
@@ -227,7 +231,10 @@ fn run(
                 let events = device.handle(request);
                 pass(&web, deliver, events);
             }
-            Ok(Asked::Web(Asking { ask, reply })) if running => {
+            Ok(Asked::Web(asking)) if running => {
+                let Some(Asking { ask, reply }) = web.for_a_device(asking) else {
+                    continue;
+                };
                 let (events, answer) = web.answer_request(
                     &mut device.session,
                     ask,
