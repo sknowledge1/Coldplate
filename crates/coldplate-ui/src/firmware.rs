@@ -217,9 +217,8 @@ impl Firmware {
         let get = |setting: Setting| settings.get(setting) as f32 / 100.0;
         let memory = &mut self.memory[fan.index()];
         let laid_over = |controller: f32| {
-            ((controller + f32::from(over.output_offset) / 100.0) * f32::from(over.output_scale)
-                / 1000.0)
-                .clamp(0.0, 100.0)
+            let sum = (controller + f32::from(over.output_offset) / 100.0).clamp(0.0, 100.0);
+            (sum * f32::from(over.output_scale) / 1000.0).clamp(0.0, 100.0)
         };
         let mode = settings.mode(fan);
         if mode == FanMode::PowerPreset {
