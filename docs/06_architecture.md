@@ -447,7 +447,9 @@ save must keep any name or id that would run a direct device action
 pointing to the same hotkey as before.
 
 Opening the window from the tray waits up to 20 ms for the activation
-token. The desktop may hand it over a moment after the click. The window
+token. The desktop may hand it over a moment after the click. A service that
+started before the desktop has no display. It lets the user manager start the
+window with the desktop's variables. The Flatpak cannot. The window
 starts a missing service once. Closing the window leaves it running.
 Safe mode persists disabled modules until individually restored.
 See [desktop pages](03_page-editing.md).
