@@ -11349,11 +11349,6 @@ msgstr ""
 msgid "Release delay in s"
 msgstr ""
 
-#. a line of the event log; {0} lists output numbers such as "2, 5"
-#: crates/coldplate-engine/src/session/overrides.rs
-msgid "Released linked overrides that lowered outputs: {0}"
-msgstr ""
-
 #. button: reads every series of the chart again
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "Reload"
@@ -12432,6 +12427,11 @@ msgstr ""
 #. the line in an e-mail of an output action above the values that go with it
 #: crates/coldplate-engine/src/session/actions.rs
 msgid "Sensors:"
+msgstr ""
+
+#. a line of the event log; {0} lists output numbers such as "2, 5"
+#: crates/coldplate-engine/src/session/overrides.rs
+msgid "Sent a release of linked overrides that lowered outputs: {0}"
 msgstr ""
 
 #. the server took the test of an account
