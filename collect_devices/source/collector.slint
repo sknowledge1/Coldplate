@@ -80,6 +80,12 @@ export component Collector inherits Window {
     public function scheme(dark: bool) {
         Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light;
     }
+    report-text := TextInput {
+        visible: false;
+        text: root.report;
+        read-only: true;
+        single-line: false;
+    }
     VerticalLayout {
         padding: 24px;
         spacing: 16px;
@@ -263,7 +269,12 @@ export component Collector inherits Window {
             if !root.busy && root.step == 2 && !root.demo: Button {
                 text: @tr("Copy Report and Open GitHub");
                 primary: true;
-                clicked => { root.share(); }
+                clicked => {
+                    report-text.select-all();
+                    report-text.copy();
+                    report-text.clear-selection();
+                    root.share();
+                }
             }
         }
     }
