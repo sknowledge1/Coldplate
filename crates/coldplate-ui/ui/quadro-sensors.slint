@@ -131,32 +131,28 @@ component Offset inherits HorizontalLayout {
 component Flow inherits VerticalLayout {
     in property <bool> enabled;
     property <SensorSetup> setup: App.sensor-setup;
-    property <int> other-session: -1;
     spacing: 12px;
     FlowSensorPickers {
         enabled: root.enabled;
         names: root.setup.flow-sensors;
-        sensor: root.other-session == App.setup-session ? root.setup.flow-sensors.length - 1 : root.setup.flow-sensor;
+        sensor: root.setup.flow-sensor;
         coolant: root.setup.coolant;
         fittings: root.setup.fittings;
-        minds-fittings: root.other-session != App.setup-session && root.setup.minds-fittings;
-        chosen(sensor, coolant, fittings) => {
-            root.other-session = sensor == root.setup.flow-sensors.length - 1 ? App.setup-session : -1;
-            App.set-setup-flow-sensor(sensor, coolant, fittings);
-        }
-    }
-    Row {
-        label: @tr("Impulses per liter");
-        NumberField {
-            width: 82px;
-            scope: App.setup-session;
-            enabled: root.enabled;
+        minds-fittings: root.setup.minds-fittings;
+        chosen(sensor, coolant, fittings) => { App.set-setup-flow-sensor(sensor, coolant, fittings); }
+        Row {
             label: @tr("Impulses per liter");
-            value: root.setup.pulses;
-            minimum: 10;
-            maximum: 1000;
-            refuse-outside: true;
-            edited(value) => { App.calibrate-setup(4, value); }
+            NumberField {
+                width: 82px;
+                scope: App.setup-session;
+                enabled: root.enabled;
+                label: @tr("Impulses per liter");
+                value: root.setup.pulses;
+                minimum: 10;
+                maximum: 1000;
+                refuse-outside: true;
+                edited(value) => { App.calibrate-setup(4, value); }
+            }
         }
     }
     HorizontalLayout {
