@@ -232,8 +232,9 @@ Writes unknown. Coldplate leaves it alone.
 
 ## Open checks
 
-[Issue #59](https://github.com/sknowledge1/Coldplate/issues/59) tracks gaps. [Share one collector report on #68](https://github.com/sknowledge1/Coldplate/issues/68).
-Keep raw reports private and leave wiring, drivers and device unchanged.
+[Issue #59](https://github.com/sknowledge1/Coldplate/issues/59) tracks gaps. [Copy your device with the collector](https://github.com/sknowledge1/Coldplate/issues/68).
+Keep your own dumps private. Leave wiring and drivers as they are, and
+settings to the tests of the collector.
 
 - Compare lengths and settings on other firmware, both temperature pairs
   against Linux with and without external sensors, and both flows against
