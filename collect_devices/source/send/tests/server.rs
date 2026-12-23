@@ -1,5 +1,6 @@
+use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
-use std::io::{BufReader, Read};
+use std::io::{BufRead, BufReader, Read};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::{Mutex, MutexGuard};
 
@@ -9,16 +10,16 @@ use serde_json::{Value, json};
 use super::super::github::{AGENT, SCOPE, SIGN_IN, VERSION};
 use super::super::*;
 
-pub(super) const TOKEN: &str = "gho_made_up";
-pub(super) const DEVICE: &str = "device_made_up";
-pub(super) const HEAD: &str = "a000000000000000000000000000000000000000";
-pub(super) const BASE: &str = "b000000000000000000000000000000000000000";
-pub(super) const TREE: &str = "c000000000000000000000000000000000000000";
-pub(super) const FORK: &str = "/repos/helper/copy";
-pub(super) const UP: &str = "/repos/sknowledge1/virtual_devices";
+pub(crate) const TOKEN: &str = "gho_made_up";
+pub(crate) const DEVICE: &str = "device_made_up";
+pub(crate) const HEAD: &str = "a000000000000000000000000000000000000000";
+pub(crate) const BASE: &str = "b000000000000000000000000000000000000000";
+pub(crate) const TREE: &str = "c000000000000000000000000000000000000000";
+pub(crate) const FORK: &str = "/repos/helper/copy";
+pub(crate) const UP: &str = "/repos/sknowledge1/virtual_devices";
 
 #[derive(Default)]
-pub(super) struct Fake(Mutex<Duration>);
+pub(crate) struct Fake(Mutex<Duration>);
 
 impl Time for Arc<Fake> {
     fn now(&self) -> Duration {
@@ -30,14 +31,33 @@ impl Time for Arc<Fake> {
     }
 }
 
-pub(super) struct Seen {
+thread_local! {
+    static STAND_IN: RefCell<Option<(String, Arc<Fake>)>> = const { RefCell::new(None) };
+}
+
+pub(crate) fn stand_for_github(address: &str, time: &Arc<Fake>) {
+    STAND_IN.set(Some((address.into(), time.clone())));
+}
+
+pub(in crate::send) fn stand_in() -> Kit {
+    let (address, time) = STAND_IN
+        .with_borrow(Clone::clone)
+        .expect("no test reaches GitHub itself");
+    Kit {
+        net: Box::new(Web::at(&address, &address)),
+        time: Box::new(time),
+        pace: Duration::from_secs(1),
+    }
+}
+
+pub(crate) struct Seen {
     pub at: Duration,
     pub method: String,
     pub path: String,
     pub signed: bool,
 }
 
-pub(super) struct Fault {
+pub(crate) struct Fault {
     pub path: &'static str,
     pub status: u16,
     pub headers: &'static str,
@@ -45,7 +65,7 @@ pub(super) struct Fault {
     pub lost: bool,
 }
 
-pub(super) struct World {
+pub(crate) struct World {
     pub login: &'static str,
     pub seen: Vec<Seen>,
     pub polls: VecDeque<Value>,
@@ -61,10 +81,8 @@ pub(super) struct World {
     pub made: u64,
 }
 
-pub(super) struct Pretend {
-    pub address: String,
+pub(crate) struct Pretend {
     pub world: Arc<Mutex<World>>,
-    pub time: Arc<Fake>,
 }
 
 impl World {
@@ -366,27 +384,16 @@ impl Pretend {
                 let _ = stream.shutdown(Shutdown::Both);
             }
         });
-        Self {
-            address,
-            world,
-            time,
-        }
+        stand_for_github(&address, &time);
+        Self { world }
     }
 
     pub fn world(&self) -> MutexGuard<'_, World> {
         self.world.lock().unwrap()
     }
 
-    pub fn kit(&self) -> Kit {
-        Kit {
-            net: Box::new(Web::at(&self.address, &self.address)),
-            time: Box::new(self.time.clone()),
-            pace: Duration::from_secs(1),
-        }
-    }
-
     pub fn send(&self, package: &Package) -> Sending {
-        Sending::with(self.kit(), package, None)
+        Sending::start(package, None, false)
     }
 
     pub fn uploaded(&self, package: &Package, number: u8) {

@@ -6,9 +6,9 @@ use serde_json::json;
 
 use super::github::SIGN_IN;
 use super::*;
-use server::{BASE, DEVICE, FORK, Fake, Pretend, TOKEN, UP};
+use server::{BASE, DEVICE, FORK, Pretend, TOKEN, UP, stand_for_github, stand_in};
 
-mod server;
+pub(crate) mod server;
 
 fn package() -> Package {
     Package {
@@ -285,7 +285,7 @@ fn nothing_in_the_project_is_replaced() {
     github.world().paths.push("fixtures/octo-1021/pages.jsonl");
     github.world().paths.push("setups");
     github.world().paths.push("setups/octo-1020.json");
-    let taken = taken_with(&github.kit()).unwrap();
+    let taken = taken(&stand_in()).unwrap();
     assert_eq!(
         taken.fixtures,
         ["octo-1020", "octo-1021"].map(Into::into).into()
@@ -351,7 +351,7 @@ fn a_folder_taken_in_the_meantime_gets_the_next_number() {
     let packages = folder("number");
     let mut saved = Saved::save(&packages, &package()).unwrap();
     let old = saved.folder.clone();
-    find_fork_with(&github.kit(), "helper", &mut saved).unwrap();
+    find_fork("helper", &mut saved, false).unwrap();
     let new = saved.package.clone();
     assert_eq!(new.files.len(), package().files.len());
     assert_eq!(
@@ -442,25 +442,20 @@ fn without_a_network_nothing_is_lost() {
     let closed = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}", closed.local_addr().unwrap());
     drop(closed);
-    let kit = |time: &Arc<Fake>| Kit {
-        net: Box::new(Web::at(&address, &address)),
-        time: Box::new(time.clone()),
-        pace: Duration::ZERO,
-    };
-    let time = Arc::default();
-    assert_eq!(
-        failed(&Sending::with(kit(&time), &package(), None)),
-        Problem::Offline
-    );
-    assert_eq!(taken_with(&kit(&time)), Err(Problem::Offline));
+    stand_for_github(&address, &Arc::default());
+    let sending = Sending::start(&package(), None, false);
+    assert_eq!(failed(&sending), Problem::Offline);
+    assert!(existing(false).recv().is_err());
 
     let packages = folder("offline");
     let mut saved = Saved::save(&packages, &package()).unwrap();
     let (mut out, opened) = (vec![], Mutex::new(vec![]));
-    let sent = by_hand_with(
-        &kit(&time),
+    let visible = packages.join("seen");
+    let visible = visible.to_str().unwrap();
+    let sent = by_hand_in_terminal(
         &mut saved,
-        &mut Cursor::new("\n\nhelper\n\n\n"),
+        false,
+        &mut Cursor::new(format!("\n\nhelper\n{visible}\n\n\n")),
         &mut out,
         &|address| {
             opened.lock().unwrap().push(address.to_owned());
@@ -469,7 +464,7 @@ fn without_a_network_nothing_is_lost() {
     );
     assert_eq!(sent.unwrap(), None);
     let text = String::from_utf8(out).unwrap();
-    assert!(text.contains(&saved.upload().display().to_string()));
+    assert!(text.contains("The files are in "));
     let opened = opened.into_inner().unwrap();
     assert_eq!(
         opened[2],
@@ -485,15 +480,17 @@ fn a_browser_upload_is_not_sent_again() {
     let packages = folder("both");
     let mut saved = Saved::save(&packages, &package()).unwrap();
     let mut out = vec![];
-    let answers = &mut Cursor::new("\n\nhelper\n\n\nyes\n");
-    let sent = by_hand_with(&github.kit(), &mut saved, answers, &mut out, &|_| true);
+    let visible = packages.join("seen");
+    let visible = visible.to_str().unwrap();
+    let answers = &mut Cursor::new(format!("\n\nhelper\n{visible}\n\n\nyes\n"));
+    let sent = by_hand_in_terminal(&mut saved, false, answers, &mut out, &|_| true);
     assert_eq!(sent.unwrap(), None);
     let text = String::from_utf8(out).unwrap();
     assert_eq!(text.matches("We found no pull request yet.").count(), 2);
 
     github.uploaded(&package(), 9);
     let found = Saved::waiting(&packages).remove(0);
-    let sending = Sending::with(github.kit(), &found.package, Some(&found.folder));
+    let sending = Sending::start(&found.package, Some(&found.folder), false);
     let (address, earlier) = done(&sending);
     assert!(earlier && address.ends_with("/pull/9"));
     assert!(github.world().written().is_empty());
@@ -504,7 +501,7 @@ fn a_browser_upload_is_not_sent_again() {
 #[test]
 fn cancelling_stops_before_anything_is_created() {
     let github = Pretend::new();
-    let mut kit = github.kit();
+    let mut kit = stand_in();
     kit.time = Box::new(Clock(Instant::now()));
     let sending = Sending::with(kit, &package(), None);
     assert!(matches!(sending.wait(), Some(Stage::Code { .. })));
@@ -564,11 +561,14 @@ fn saved_packages_wait_until_they_are_sent() {
     assert_eq!(found.package.files, package().files);
     assert_eq!(found.package.title, package().title);
     assert_eq!(found.package.changes, package().changes);
-    let file = first.upload().join("fixtures/octo-1020-2/feature-03.bin");
+    let file = first
+        .folder
+        .join(UPLOAD)
+        .join("fixtures/octo-1020-2/feature-03.bin");
     assert_eq!(fs::read(file).unwrap(), [3, 0, 255, 0, 1]);
 
-    let github = Pretend::new();
-    let sending = Sending::with(github.kit(), &found.package, Some(&found.folder));
+    Pretend::new();
+    let sending = Sending::start(&found.package, Some(&found.folder), false);
     let (address, _) = done(&sending);
     let waiting = Saved::waiting(&packages);
     assert_eq!(waiting.len(), 1);
@@ -577,6 +577,26 @@ fn saved_packages_wait_until_they_are_sent() {
     assert_eq!(again.sent, Some(address));
     let kept: String = fs::read_to_string(first.folder.join(NOTE)).unwrap();
     assert!(!kept.contains(TOKEN));
+    fs::remove_dir_all(packages).unwrap();
+}
+
+#[cfg(feature = "desktop")]
+#[test]
+fn a_changed_copy_replaces_the_one_before_unless_that_was_uploaded() {
+    let packages = folder("changed");
+    let mut other = package();
+    other.files[0].1.push(b' ');
+    let first = Saved::save(&packages, &package()).unwrap();
+    let second = Saved::save(&packages, &other).unwrap();
+    first.give_way_to(&second);
+    assert_eq!(Saved::waiting(&packages).len(), 1);
+
+    Pretend::new();
+    let mut second = second;
+    find_fork("helper", &mut second, false).unwrap();
+    let first = Saved::save(&packages, &package()).unwrap();
+    second.give_way_to(&first);
+    assert_eq!(Saved::waiting(&packages).len(), 2);
     fs::remove_dir_all(packages).unwrap();
 }
 
@@ -593,7 +613,7 @@ fn the_files_can_be_uploaded_in_the_browser() {
 
     let packages = folder("by-hand");
     let mut saved = Saved::save(&packages, &package).unwrap();
-    let mut find = |name| find_fork_with(&github.kit(), name, &mut saved);
+    let mut find = |name| find_fork(name, &mut saved, false);
     let fork = find(" https://github.com/Helper/ ").unwrap();
     let [upload, request] = fork.pages(&package);
     assert_eq!(
@@ -607,14 +627,14 @@ fn the_files_can_be_uploaded_in_the_browser() {
          ?quick_pull=1&title=Devices:%20OCTO%201020%20%26%20flow%20meter\
          &body=Made%20up.%0A%0A-%20%60fixtures/octo-1020-2%60"
     );
-    assert_eq!(fork.sent_with(&github.kit(), &package), Ok(None));
+    assert_eq!(fork.sent(&package, false), Ok(None));
     let mut other = package.clone();
     other.files.truncate(1);
     github.uploaded(&other, 8);
-    assert_eq!(fork.sent_with(&github.kit(), &package), Ok(None));
+    assert_eq!(fork.sent(&package, false), Ok(None));
     github.world().pulls.clear();
     github.uploaded(&package, 9);
-    let sent = fork.sent_with(&github.kit(), &package).unwrap().unwrap();
+    let sent = fork.sent(&package, false).unwrap().unwrap();
     assert!(sent.ends_with("/pull/9"));
     assert!(
         github
@@ -628,11 +648,13 @@ fn the_files_can_be_uploaded_in_the_browser() {
         assert_eq!(find(name).err(), Some(Problem::NoFork));
     }
 
+    let visible = packages.join("seen");
+    let visible = visible.to_str().unwrap();
     let (mut out, opened) = (vec![], Mutex::new(vec![]));
-    let sent = by_hand_with(
-        &github.kit(),
+    let sent = by_hand_in_terminal(
         &mut saved,
-        &mut Cursor::new("\n\nnobody\nhelper\n\n\n"),
+        false,
+        &mut Cursor::new(format!("\n\nnobody\nhelper\n{visible}\n\n\n")),
         &mut out,
         &|address| {
             opened.lock().unwrap().push(address.to_owned());
@@ -641,7 +663,7 @@ fn the_files_can_be_uploaded_in_the_browser() {
     );
     assert!(sent.unwrap().unwrap().ends_with("/pull/9"));
     let text = String::from_utf8(out).unwrap();
-    assert!(text.contains(&saved.upload().display().to_string()));
+    assert!(text.contains(&format!("The files are in {visible}/coldplate-copy-")));
     assert!(text.contains(&Problem::NoFork.text()));
     let opened = opened.into_inner().unwrap();
     assert_eq!(opened[..3], [mail.address, copy.address, upload.address]);
@@ -675,7 +697,6 @@ fn a_terminal_leads_through_it() {
     assert_eq!(sent, None);
     assert!(text.contains("    WDJB-MJHT\n"));
     assert!(text.contains("Account: helper."));
-    assert!(text.contains("public copy of the project"));
     assert!(text.contains("Nothing was sent.\n"));
     assert!(text.trim_end().ends_with(&access()));
     assert!(github.world().written().is_empty());
@@ -700,11 +721,11 @@ fn the_demo_shows_the_whole_way() {
     assert_eq!(sent.as_deref(), Some("https://example.com/pull/1"));
     let text = String::from_utf8(out).unwrap();
     assert!(text.contains("DEMO-1234") && text.contains("Account: demo-account."));
-    assert_eq!(taken(true), Ok(Taken::default()));
+    assert!(existing(true).recv().unwrap().is_empty());
     let packages = folder("demo");
     let mut saved = Saved::save(&packages, &package()).unwrap();
     let fork = find_fork("demo-account", &mut saved, true).unwrap();
-    assert_eq!(fork.sent(&saved.package, true), Ok(None));
+    assert!(fork.sent(&saved.package, true).unwrap().is_some());
     fs::remove_dir_all(packages).unwrap();
 }
 

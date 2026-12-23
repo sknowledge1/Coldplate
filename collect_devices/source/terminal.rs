@@ -1,6 +1,5 @@
 use std::error::Error;
 use std::io::{self, BufRead, Write};
-use std::path::PathBuf;
 use std::time::Duration;
 
 use coldplate_i18n::{tr, trf};
@@ -9,8 +8,9 @@ use crate::access::{self, Access};
 use crate::ask::{Answers, Form, Question, Reply, Topic, questions};
 use crate::collect::{Finished, Plan, Run};
 use crate::copy;
-use crate::folder::{self, Publish, holds, keep, public, save};
+use crate::folder::{self, Publish, holds, keep, public};
 use crate::record::{Package, Recording};
+use crate::send::{self, Saved, Sending};
 use crate::{Options, Report};
 
 #[cfg(target_os = "linux")]
@@ -204,10 +204,12 @@ impl<I: BufRead, O: Write> Talk<I, O> {
         &mut self,
         copies: &[Recording],
         mut answers: Answers,
+        existing: Vec<String>,
         demo: bool,
     ) -> Done<Option<Package>> {
         let mut options = Publish {
             example: demo,
+            existing,
             ..Publish::today()
         };
         loop {
@@ -246,45 +248,81 @@ impl<I: BufRead, O: Write> Talk<I, O> {
         }
     }
 
-    fn store(&mut self, package: &Package, copies: &[Recording], demo: bool) -> Done<()> {
-        if !self.agree(&tr("Save the copy in a folder on this computer?"), true)? {
-            self.say(&tr("The copy was not saved. Nothing was sent."))?;
-            return Ok(());
-        }
+    fn share(&mut self, mut saved: Saved, demo: bool) -> io::Result<()> {
+        self.say("")?;
+        self.say(&send::rights())?;
+        let ways = [
+            tr("Save only"),
+            tr("Sign in with GitHub and send the files"),
+            tr("Upload the files in your browser without the sign-in"),
+        ];
+        let open = |address: &str| !demo && send::open(address);
         loop {
-            let here = std::env::current_dir().unwrap_or_default();
-            // i18n: {0} is a folder; Enter is the key
-            let said = self.hear(&trf("Folder (Enter for {0}):", &[&here.display()]))?;
-            let parent = if said.is_empty() {
-                here
-            } else if let Some(rest) = said.strip_prefix("~/") {
-                std::env::home_dir().unwrap_or_default().join(rest)
-            } else {
-                PathBuf::from(said)
+            self.say("")?;
+            self.choices(&ways, "\n  ")?;
+            let way = self.choose("  >", ways.len())?;
+            if self.ended {
+                return Ok(());
+            }
+            let (input, output) = (&mut self.input, &mut self.output);
+            let sent = match way {
+                1 => {
+                    let sending = Sending::start(&saved.package, Some(&saved.folder), demo);
+                    send::terminal(&sending, input, output, &open)?
+                }
+                2 => send::by_hand_in_terminal(&mut saved, demo, input, output, &open)?,
+                _ => {
+                    send::save_as(&saved.package, input, output)?;
+                    return self.say(&tr("Nothing was sent."));
+                }
             };
-            match save(package, &parent) {
-                Ok(folder) => {
-                    self.say(&trf(
-                        "Saved in {0}. Nothing was sent.",
-                        &[&folder.display()],
-                    ))?;
-                    break;
-                }
-                Err(error) => {
-                    self.say(&trf("Could not save the copy: {0}", &[&error]))?;
-                    if self.ended {
-                        return Ok(());
-                    }
-                }
+            if sent.is_some() {
+                return Ok(());
             }
         }
-        if !demo && let Ok(private) = keep(copies) {
-            self.say(&trf(
-                "The full recording with your serial numbers and names stays in {0}. Do not share it.",
-                &[&private.display()],
-            ))?;
+    }
+
+    fn store(&mut self, package: &Package, copies: &[Recording], demo: bool) -> io::Result<()> {
+        let unsaved = Saved::unsaved(package);
+        if demo {
+            return self.share(unsaved, demo);
         }
-        Ok(())
+        let saved = match send::save(package) {
+            Ok(saved) => {
+                self.say(&trf(
+                    "Saved in {0}. Nothing was sent.",
+                    &[&saved.folder.display()],
+                ))?;
+                self.say(&tr(
+                    "You can send it now, or later when you start the collector again.",
+                ))?;
+                saved
+            }
+            Err(error) => {
+                self.say(&trf("Could not save the copy: {0}", &[&error]))?;
+                unsaved
+            }
+        };
+        if let Ok(private) = keep(copies) {
+            self.say(&send::kept(&private))?;
+        }
+        self.share(saved, demo)
+    }
+
+    fn waiting(&mut self) -> io::Result<bool> {
+        let mut saved = send::waiting();
+        if saved.is_empty() {
+            return Ok(false);
+        }
+        self.say(&tr("You have not sent these copies yet:"))?;
+        let mut choices = vec![tr("Go on without sending")];
+        choices.extend(saved.iter().map(Saved::label));
+        self.choices(&choices, "\n  ")?;
+        let chosen = self.choose("  >", choices.len())?;
+        if chosen > 0 {
+            self.share(saved.swap_remove(chosen - 1), false)?;
+        }
+        Ok(chosen > 0)
     }
 
     fn access(&mut self) -> io::Result<()> {
@@ -315,15 +353,20 @@ impl<I: BufRead, O: Write> Talk<I, O> {
         if !options.demo {
             #[cfg(target_os = "linux")]
             self.earlier()?;
+            if self.waiting()? {
+                return Ok(());
+            }
             self.access()?;
         }
-        let copy = self.agree(
-            &trf(
-                "Also make a copy of your devices? It takes {0} minutes and changes nothing.",
-                &[&(copy::SECONDS / 60)],
-            ),
-            true,
-        )?;
+        let copy = report.backup.is_none()
+            && self.agree(
+                &trf(
+                    "Make a copy of your devices? It takes {0} minutes and changes nothing.",
+                    &[&(copy::SECONDS / 60)],
+                ),
+                true,
+            )?;
+        let existing = copy.then(|| send::existing(options.demo));
         let mut run = Run::start(Plan {
             demo: options.demo,
             seconds: options.seconds.unwrap_or(10),
@@ -361,20 +404,31 @@ impl<I: BufRead, O: Write> Talk<I, O> {
             return Ok(());
         }
         report.devices = finished.devices;
-        crate::print(&mut report, &mut printed)?;
-        if finished.copies.is_empty() {
-            return Ok(());
+        if finished.copies.iter().any(copy::playable) {
+            let existing = existing.and_then(|found| found.try_recv().ok());
+            let existing = existing.unwrap_or_default();
+            if let Some(package) = self.pack(&finished.copies, answers, existing, options.demo)? {
+                return Ok(self.store(&package, &finished.copies, options.demo)?);
+            }
         }
-        if let Some(package) = self.pack(&finished.copies, answers, options.demo)? {
-            self.store(&package, &finished.copies, options.demo)?;
-        }
-        Ok(())
+        crate::print(&mut report, &mut printed)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::{Path, PathBuf};
+
     use super::*;
+    use crate::demo;
+    use crate::send::tests::server::Pretend;
+
+    const ALARMS: &str = if cfg!(target_os = "linux") { "2\n" } else { "" };
+    const NO_TESTS: &str = if cfg!(target_os = "linux") {
+        "\n\n"
+    } else {
+        ""
+    };
 
     fn talk(said: &str, options: Options) -> (String, String) {
         let mut talk = Talk {
@@ -391,6 +445,15 @@ mod tests {
         )
     }
 
+    fn picked(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("coldplate-{name}-{}", std::process::id()))
+    }
+
+    fn copy_in(parent: &Path) -> PathBuf {
+        let mut found = std::fs::read_dir(parent).unwrap();
+        found.next().unwrap().unwrap().path()
+    }
+
     #[test]
     fn declining_the_copy_prints_only_the_report() {
         let (said, printed) = talk("n\n", Options::new(true));
@@ -399,31 +462,20 @@ mod tests {
     }
 
     fn demo_folder(name: &str, answers: &str) -> (String, serde_json::Value) {
-        let parent = std::env::temp_dir().join(format!("coldplate-{name}-{}", std::process::id()));
-        let said = format!("{answers}n\ny\n{}\n", parent.display());
+        let parent = picked(name);
+        let said = format!("{answers}n\n\n{}\n", parent.display());
         let (said, printed) = talk(&said, Options::new(true));
-        assert!(printed.contains("EXAMPLE ONLY"));
-        let folder = std::fs::read_dir(&parent)
-            .unwrap()
-            .next()
-            .unwrap()
-            .unwrap()
-            .path();
-        let setup =
-            std::fs::read_to_string(folder.join("setups/quadro-1034+octo-1021.json")).unwrap();
+        assert!(printed.is_empty(), "{printed}");
+        assert!(said.trim_end().ends_with("Nothing was sent."), "{said}");
+        let setup = copy_in(&parent).join("setups/quadro-1034+octo-1021.json");
+        let setup = std::fs::read_to_string(setup).unwrap();
         std::fs::remove_dir_all(&parent).unwrap();
         (said, serde_json::from_str(&setup).unwrap())
     }
 
     #[test]
     fn a_demo_run_asks_shows_and_saves_a_made_up_copy() {
-        let tests = if cfg!(target_os = "linux") {
-            "\n\n"
-        } else {
-            ""
-        };
-        let alarms = if cfg!(target_os = "linux") { "2\n" } else { "" };
-        let answers = format!("y\n1\n2\n3\n9\n\n{}{alarms}n\n{tests}", "\n".repeat(8));
+        let answers = format!("y\n1\n2\n3\n9\n\n{}{ALARMS}n\n{NO_TESTS}", "\n".repeat(8));
         let (said, setup) = demo_folder("talk", &answers);
         assert!(said.contains("Type a number from 1 to 3"), "{said}");
         assert_eq!(
@@ -446,6 +498,51 @@ mod tests {
             said.matches("Every setting is back as it was before.")
                 .count(),
             2
+        );
+    }
+
+    #[test]
+    fn a_demo_run_can_be_sent_both_ways() {
+        let start = format!("y\n{}{ALARMS}n\n{NO_TESTS}n\n", "\n".repeat(12));
+        let (said, _) = talk(&format!("{start}1\nyes\n"), Options::new(true));
+        assert!(said.contains("DEMO-1234"), "{said}");
+        assert!(said.contains("Your pull request: https://example.com/pull/1"));
+
+        let parent = picked("by-hand");
+        let answers = format!("{start}2\n\n\nme\n{}\n\n\n", parent.display());
+        let (said, _) = talk(&answers, Options::new(true));
+        assert!(said.contains("Your pull request: https://example.com/pull/1"));
+        assert!(copy_in(&parent).join("fixtures/octo-1021").is_dir());
+        std::fs::remove_dir_all(&parent).unwrap();
+    }
+
+    #[test]
+    fn a_copy_from_the_terminal_becomes_a_pull_request() {
+        let github = Pretend::new();
+        github.world().paths.push("fixtures/octo-1021");
+        let mut talk = Talk {
+            input: "n\n1\nno\n1\nyes\n".as_bytes(),
+            output: Vec::new(),
+            ended: false,
+        };
+        let existing = send::existing(false).recv().unwrap();
+        let copies = demo::recordings();
+        let package = talk
+            .pack(&copies, Answers::default(), existing, false)
+            .unwrap()
+            .unwrap();
+        talk.share(Saved::unsaved(&package), false).unwrap();
+        let said = String::from_utf8(talk.output).unwrap();
+        assert!(said.contains("public copy of the project"), "{said}");
+        assert!(said.contains("Nothing was sent."), "{said}");
+        assert!(said.contains("Your pull request: https://github.com/sknowledge1"));
+        let world = github.world();
+        assert_eq!(world.pulls.len(), 1);
+        let sent = world.trees.values().next().unwrap();
+        assert_eq!(sent, &package.files);
+        assert!(
+            sent.iter()
+                .any(|(path, _)| path == "fixtures/octo-1021-2/device.json")
         );
     }
 

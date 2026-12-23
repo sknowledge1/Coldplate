@@ -27,6 +27,10 @@ pub(super) fn why(fault: &Fault) -> String {
     }
 }
 
+pub(super) fn playable(recording: &Recording) -> bool {
+    families::of(recording).known() && !recording.stream.is_empty()
+}
+
 fn file(id: u8) -> String {
     format!("feature-{id:02x}.bin")
 }

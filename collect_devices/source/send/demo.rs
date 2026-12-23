@@ -6,6 +6,7 @@ use zeroize::Zeroizing;
 use super::Problem;
 use super::github::{Call, Net, PROJECT, Reply, SCOPE, SIGN_IN};
 
+pub(super) const REQUEST: &str = "https://example.com/pull/1";
 const SHA: &str = "0000000000000000000000000000000000000000";
 
 #[derive(Default)]
@@ -32,13 +33,17 @@ impl Net for Demo {
             }
             ("access_token", _) => (200, json!({"access_token": "demo", "scope": SCOPE})),
             ("user", _) => (200, json!({"login": "demo-account", "id": 1})),
-            ("virtual_devices", _) => {
-                (200, json!({"full_name": PROJECT, "default_branch": "main"}))
-            }
+            ("virtual_devices", _) => (
+                200,
+                json!({
+                    "full_name": path.trim_start_matches("/repos/"), "default_branch": "main",
+                    "source": {"full_name": PROJECT, "default_branch": "main"},
+                }),
+            ),
             ("forks", None) => (200, json!([fork])),
             ("forks", Some(_)) => (202, fork),
             ("pulls", None) => (200, json!([])),
-            ("pulls", Some(_)) => (201, json!({"html_url": "https://example.com/pull/1"})),
+            ("pulls", Some(_)) => (201, json!({"html_url": REQUEST})),
             ("trees", _) => (201, json!({"sha": SHA})),
             (_, None) if path.contains("/git/trees/") => (200, json!({"tree": []})),
             (_, None) if path.contains("/git/commits/") => (200, json!({"tree": {"sha": SHA}})),

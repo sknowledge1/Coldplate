@@ -318,6 +318,10 @@ impl Taken {
         }
     }
 
+    pub fn paths(self) -> Vec<String> {
+        self.paths.into_iter().collect()
+    }
+
     pub fn check(&self, package: &Package) -> Result<(), Problem> {
         for (path, _) in &package.files {
             if !allowed(path) {

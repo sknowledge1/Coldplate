@@ -1,10 +1,12 @@
 use std::collections::BTreeSet;
 use std::fs;
-use std::io::{self, BufRead, Write};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
+#[cfg(feature = "desktop")]
+use std::task::Poll;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -13,13 +15,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::record::{Package, Time};
 use demo::Demo;
-pub(crate) use github::Taken;
-use github::{Account, CLIENT, Github, Net, PROJECT, Project, Token, Web, encode};
+use github::{Account, CLIENT, Github, Net, PROJECT, Project, Taken, Token, Web, encode};
 
 mod demo;
 mod github;
+mod talk;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
+
+pub(crate) use talk::{by_hand_in_terminal, save_as, terminal};
 
 const MAIL: &str = "https://github.com/settings/emails";
 const NOTE: &str = "package.json";
@@ -202,6 +206,10 @@ impl Time for Clock {
 
 impl Kit {
     fn new(demo: bool) -> Self {
+        #[cfg(test)]
+        if !demo {
+            return tests::server::stand_in();
+        }
         Self {
             net: if demo {
                 Box::new(Demo::default())
@@ -256,8 +264,13 @@ impl Sending {
         }
     }
 
-    pub fn poll(&self) -> Option<Stage> {
-        self.stages.try_recv().ok()
+    #[cfg(feature = "desktop")]
+    pub fn poll(&self) -> Poll<Option<Stage>> {
+        match self.stages.try_recv() {
+            Ok(stage) => Poll::Ready(Some(stage)),
+            Err(mpsc::TryRecvError::Empty) => Poll::Pending,
+            Err(mpsc::TryRecvError::Disconnected) => Poll::Ready(None),
+        }
     }
 
     pub fn wait(&self) -> Option<Stage> {
@@ -418,11 +431,50 @@ pub(crate) fn access() -> String {
     format!("https://github.com/settings/connections/applications/{CLIENT}")
 }
 
-pub(crate) fn taken(demo: bool) -> Result<Taken, Problem> {
-    taken_with(&Kit::new(demo))
+pub(crate) fn remove_access() -> String {
+    // i18n: {0} is a web address
+    trf(
+        "You can remove the collector’s access to your account here: {0}",
+        &[&access()],
+    )
 }
 
-fn taken_with(kit: &Kit) -> Result<Taken, Problem> {
+pub(crate) fn enter_code(address: &str, minutes: u64) -> String {
+    // i18n: {0} is a web address, {1} a number of minutes. The code follows below
+    trf(
+        "Open {0} and enter this code within {1} minutes:",
+        &[&address, &minutes],
+    )
+}
+
+pub(crate) fn who_and_where(account: &str, destination: &str) -> String {
+    // i18n: {0} is a GitHub account, {1} a web address
+    trf(
+        "Account: {0}. The files go to {1} in a public pull request.",
+        &[&account, &destination],
+    )
+}
+
+pub(crate) fn finished(earlier: bool) -> String {
+    if earlier {
+        tr("You already sent these files:")
+    } else {
+        tr("Sent. Thank you. Your pull request:")
+    }
+}
+
+pub(crate) fn existing(demo: bool) -> Receiver<Vec<String>> {
+    let (tell, found) = mpsc::channel();
+    let kit = Kit::new(demo);
+    thread::spawn(move || {
+        if let Ok(taken) = taken(&kit) {
+            let _ = tell.send(taken.paths());
+        }
+    });
+    found
+}
+
+fn taken(kit: &Kit) -> Result<Taken, Problem> {
     let stop = AtomicBool::new(false);
     let github = kit.github(&stop, &|_| {});
     github.taken(&github.project(None)?, None)
@@ -458,10 +510,6 @@ pub(crate) struct Fork {
 }
 
 pub(crate) fn find_fork(login: &str, saved: &mut Saved, demo: bool) -> Result<Fork, Problem> {
-    find_fork_with(&Kit::new(demo), login, saved)
-}
-
-fn find_fork_with(kit: &Kit, login: &str, saved: &mut Saved) -> Result<Fork, Problem> {
     let login = login.trim().trim_end_matches('/');
     let login = login.rsplit('/').next().unwrap_or_default();
     let login = login.trim_start_matches('@');
@@ -469,7 +517,7 @@ fn find_fork_with(kit: &Kit, login: &str, saved: &mut Saved) -> Result<Fork, Pro
     if login.is_empty() || !login.bytes().all(letter) {
         return Err(Problem::NoFork);
     }
-    let stop = AtomicBool::new(false);
+    let (kit, stop) = (Kit::new(demo), AtomicBool::new(false));
     let github = kit.github(&stop, &|_| {});
     let look = || {
         let project = github.project(None)?;
@@ -524,8 +572,8 @@ impl Fork {
         [
             Page {
                 text: trn(
-                    "Drag the folder {0} from the file manager onto this page. Wait until every file is listed, then choose “Commit changes”.",
-                    "Drag the folders {0} from the file manager onto this page together. Wait until every file is listed, then choose “Commit changes”.",
+                    "Drag the folder {0} from the file manager onto GitHub’s page. Wait until every file is listed, then choose “Commit changes”.",
+                    "Drag the folders {0} from the file manager onto GitHub’s page together. Wait until every file is listed, then choose “Commit changes”.",
                     folders.len(),
                     &[&folders.join(", ")],
                 ),
@@ -543,11 +591,10 @@ impl Fork {
     }
 
     pub fn sent(&self, package: &Package, demo: bool) -> Result<Option<String>, Problem> {
-        self.sent_with(&Kit::new(demo), package)
-    }
-
-    fn sent_with(&self, kit: &Kit, package: &Package) -> Result<Option<String>, Problem> {
-        let stop = AtomicBool::new(false);
+        if demo {
+            return Ok(Some(demo::REQUEST.into()));
+        }
+        let (kit, stop) = (Kit::new(demo), AtomicBool::new(false));
         kit.github(&stop, &|_| {})
             .request_with(&self.project, None, &self.head(), package)
     }
@@ -582,7 +629,22 @@ pub(crate) fn branch(package: &Package) -> String {
     format!("{}-{:08x}", package.branch, hash as u32)
 }
 
-pub(crate) fn packages() -> Option<PathBuf> {
+pub(crate) fn save(package: &Package) -> io::Result<Saved> {
+    Saved::save(&packages().ok_or(io::ErrorKind::NotFound)?, package)
+}
+
+pub(crate) fn waiting() -> Vec<Saved> {
+    packages().map_or_else(Vec::new, |packages| Saved::waiting(&packages))
+}
+
+pub(crate) fn kept(folder: &Path) -> String {
+    trf(
+        "The full recording with your serial numbers and names stays in {0}. Do not share it.",
+        &[&folder.display()],
+    )
+}
+
+fn packages() -> Option<PathBuf> {
     let state = if cfg!(windows) {
         std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
     } else {
@@ -624,7 +686,43 @@ pub(crate) fn remember(folder: &Path, address: &str) -> io::Result<()> {
 }
 
 impl Saved {
-    pub fn save(packages: &Path, package: &Package) -> io::Result<Self> {
+    pub fn unsaved(package: &Package) -> Self {
+        Self {
+            folder: packages().unwrap_or_default().join("unsaved"),
+            package: package.clone(),
+            sent: None,
+        }
+    }
+
+    #[cfg(feature = "desktop")]
+    pub fn give_way_to(self, new: &Self) {
+        let untouched = |note: Note| note.sent.is_none() && note.by_hand.is_none();
+        if self.folder != new.folder && read_note(&self.folder).is_ok_and(untouched) {
+            let _ = fs::remove_dir_all(self.folder);
+        }
+    }
+
+    pub fn label(&self) -> String {
+        let title = &self.package.title;
+        let devices = title
+            .strip_prefix("Devices: recordings of ")
+            .unwrap_or(title);
+        let setup = self
+            .package
+            .files
+            .iter()
+            .find(|(path, _)| path.starts_with("setups/"));
+        let day = setup.and_then(|(_, text)| {
+            let setup: serde_json::Value = serde_json::from_slice(text).ok()?;
+            Some(setup["recorded"].as_str()?.to_owned())
+        });
+        match day {
+            Some(day) => format!("{devices} · {day}"),
+            None => devices.into(),
+        }
+    }
+
+    fn save(packages: &Path, package: &Package) -> io::Result<Self> {
         let folder = packages.join(branch(package).replace('/', "-"));
         for (path, content) in &package.files {
             let file = folder.join(UPLOAD).join(path);
@@ -673,7 +771,7 @@ impl Saved {
         })
     }
 
-    pub fn waiting(packages: &Path) -> Vec<Self> {
+    fn waiting(packages: &Path) -> Vec<Self> {
         let Ok(folders) = fs::read_dir(packages) else {
             return vec![];
         };
@@ -702,6 +800,7 @@ impl Saved {
         Ok(())
     }
 
+    #[cfg(feature = "desktop")]
     pub fn upload(&self) -> PathBuf {
         self.folder.join(UPLOAD)
     }
@@ -717,6 +816,7 @@ pub(crate) fn open(address: &str) -> bool {
     }
 }
 
+#[cfg(feature = "desktop")]
 pub(crate) fn show(folder: &Path) -> bool {
     let program = if cfg!(windows) {
         "explorer"
@@ -730,168 +830,4 @@ pub(crate) fn show(folder: &Path) -> bool {
         .stderr(std::process::Stdio::null())
         .spawn()
         .is_ok()
-}
-
-fn line(input: &mut dyn BufRead, out: &mut dyn Write, question: &str) -> io::Result<String> {
-    write!(out, "{question} ")?;
-    out.flush()?;
-    let mut line = String::new();
-    input.read_line(&mut line)?;
-    Ok(line.trim().to_owned())
-}
-
-fn ask(input: &mut dyn BufRead, out: &mut dyn Write, question: &str) -> io::Result<bool> {
-    // i18n: The word a person types to agree in a terminal
-    let yes = tr("yes");
-    // i18n: {0} is a question, {1} the word for yes
-    let question = trf("{0} Type {1} to agree:", &[&question, &yes]);
-    let answer = line(input, out, &question)?.to_lowercase();
-    Ok(answer == yes.to_lowercase() || answer == "yes" || answer == "y")
-}
-
-pub(crate) fn terminal(
-    sending: &Sending,
-    input: &mut dyn BufRead,
-    out: &mut dyn Write,
-    open: &dyn Fn(&str) -> bool,
-) -> io::Result<Option<String>> {
-    writeln!(out, "{}", rights())?;
-    // i18n: {0} is a web address
-    let remove = trf(
-        "You can remove the collector’s access to your account here: {0}",
-        &[&access()],
-    );
-    let mut signed_in = false;
-    while let Some(stage) = sending.wait() {
-        match stage {
-            Stage::Code {
-                code,
-                address,
-                minutes,
-            } => {
-                // i18n: {0} is a web address, {1} a number of minutes. The code follows below
-                let text = trf(
-                    "Open {0} and enter this code within {1} minutes:",
-                    &[&address, &minutes],
-                );
-                writeln!(out, "\n{text}\n\n    {code}\n")?;
-                open(&address);
-            }
-            Stage::Check {
-                account,
-                destination,
-                files,
-            } => {
-                signed_in = true;
-                for (path, size) in &files {
-                    writeln!(out, "  {path} · {size} B")?;
-                }
-                // i18n: {0} is a GitHub account, {1} a web address
-                let text = trf(
-                    "Account: {0}. The files go to {1} in a public pull request.",
-                    &[&account, &destination],
-                );
-                writeln!(out, "{text}")?;
-                if !ask(input, out, &tr("Send them now?"))? {
-                    writeln!(out, "{}\n{remove}", tr("Nothing was sent."))?;
-                    return Ok(None);
-                }
-                sending.agree();
-            }
-            Stage::Working(doing) => writeln!(out, "{}", doing.text())?,
-            Stage::Done { address, earlier } => {
-                let text = if earlier {
-                    tr("You already sent these files:")
-                } else {
-                    tr("Sent. Thank you. Your pull request:")
-                };
-                writeln!(out, "{text} {address}\n{remove}")?;
-                return Ok(Some(address));
-            }
-            Stage::Failed(problem) => {
-                writeln!(out, "{}", problem.text())?;
-                if !problem.again() || !ask(input, out, &tr("Try again?"))? {
-                    if signed_in {
-                        writeln!(out, "{remove}")?;
-                    }
-                    return Ok(None);
-                }
-                sending.again();
-            }
-        }
-        out.flush()?;
-    }
-    Ok(None)
-}
-
-pub(crate) fn terminal_by_hand(
-    saved: &mut Saved,
-    demo: bool,
-    input: &mut dyn BufRead,
-    out: &mut dyn Write,
-    open: &dyn Fn(&str) -> bool,
-) -> io::Result<Option<String>> {
-    by_hand_with(&Kit::new(demo), saved, input, out, open)
-}
-
-fn by_hand_with(
-    kit: &Kit,
-    saved: &mut Saved,
-    input: &mut dyn BufRead,
-    out: &mut dyn Write,
-    open: &dyn Fn(&str) -> bool,
-) -> io::Result<Option<String>> {
-    let step = |page: &Page, input: &mut dyn BufRead, out: &mut dyn Write| {
-        writeln!(out, "\n{}\n{}", page.text, page.address)?;
-        open(&page.address);
-        line(input, out, &tr("Press Enter when you are done.")).map(|_| ())
-    };
-    match by_hand(&saved.package) {
-        Ok(pages) => {
-            for page in &pages {
-                step(page, input, out)?;
-            }
-        }
-        Err(problem) => {
-            writeln!(out, "{}", problem.text())?;
-            return Ok(None);
-        }
-    }
-    // i18n: {0} is the path of a folder
-    let place = |saved: &Saved| trf("The files are in {0}.", &[&saved.upload().display()]);
-    let fork = loop {
-        let name = line(input, out, &tr("Your GitHub user name:"))?;
-        if name.is_empty() {
-            writeln!(out, "{}", place(saved))?;
-            return Ok(None);
-        }
-        match find_fork_with(kit, &name, saved) {
-            Ok(fork) => break fork,
-            Err(problem) => {
-                writeln!(out, "{}", problem.text())?;
-                if !problem.again() {
-                    return Ok(None);
-                }
-            }
-        }
-    };
-    writeln!(out, "\n{}", place(saved))?;
-    for page in &fork.pages(&saved.package) {
-        step(page, input, out)?;
-    }
-    loop {
-        match fork.sent_with(kit, &saved.package) {
-            Ok(Some(address)) => {
-                remember(&saved.folder, &address)?;
-                let text = tr("Sent. Thank you. Your pull request:");
-                writeln!(out, "{text} {address}")?;
-                return Ok(Some(address));
-            }
-            Ok(None) => writeln!(out, "{}", tr("We found no pull request yet."))?,
-            Err(problem) => writeln!(out, "{}", problem.text())?,
-        }
-        if !ask(input, out, &tr("Look again?"))? {
-            return Ok(None);
-        }
-    }
 }
