@@ -15,7 +15,6 @@ use crate::record::TEST_NAMES;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Act {
-    Watch,
     Settings(Vec<Patch>),
     Found,
     Save,

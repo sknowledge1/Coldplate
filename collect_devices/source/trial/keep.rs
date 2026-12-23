@@ -344,6 +344,7 @@ impl Login {
         }
     }
 
+    #[cfg(test)]
     pub fn present(&self) -> bool {
         self.wanted().is_symlink() || self.entry().exists()
     }

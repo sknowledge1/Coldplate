@@ -16,7 +16,6 @@ mod access;
 mod ask;
 mod backup;
 #[cfg(target_os = "linux")]
-#[expect(dead_code, reason = "the questions that start these tests follow")]
 #[expect(
     unsafe_code,
     reason = "claiming a USB device and guarding it need calls the standard library lacks"
@@ -25,7 +24,6 @@ mod backup;
 mod claim;
 mod collect;
 #[cfg(target_os = "linux")]
-#[expect(dead_code, reason = "the questions that start these tests follow")]
 #[path = "Linux/comfort.rs"]
 mod comfort;
 mod copy;
@@ -48,11 +46,23 @@ mod platform;
 #[cfg(any(windows, test))]
 #[path = "Windows/rebuild.rs"]
 mod rebuild;
-#[expect(dead_code, reason = "the tests fill in reactions; a copy has none")]
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the tests fill in reactions; a copy has none")
+)]
 mod record;
+#[cfg(target_os = "linux")]
+#[expect(
+    unsafe_code,
+    reason = "the standard library neither handles signals nor empties the terminal's input"
+)]
+#[path = "Linux/signals.rs"]
+mod signals;
 mod terminal;
 #[cfg(target_os = "linux")]
-#[expect(dead_code, reason = "the questions that start these tests follow")]
+#[path = "Linux/testing.rs"]
+mod testing;
+#[cfg(target_os = "linux")]
 mod trial;
 #[cfg(feature = "desktop")]
 pub use gui::window;

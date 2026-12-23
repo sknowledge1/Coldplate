@@ -69,7 +69,6 @@ pub(crate) trait Desk {
 #[derive(Clone, Debug)]
 pub(crate) struct Outcome {
     pub key: String,
-    pub seen: Vec<(u64, Vec<u8>)>,
     pub steps: Vec<Step>,
     pub ended: Option<String>,
     pub restored: Result<(), String>,
@@ -111,7 +110,6 @@ struct Cell {
     last: Option<Duration>,
     polled: Duration,
     steps: Vec<Step>,
-    seen: Vec<(u64, Vec<u8>)>,
     ended: Option<String>,
     restored: Option<Result<(), String>>,
     frozen: bool,
@@ -202,9 +200,8 @@ impl Runner<'_> {
         if cell.facts.status.is_empty() {
             cell.facts.heard(&report);
         }
-        match cell.steps.last_mut() {
-            Some(step) => step.status.push((at.saturating_sub(step.at), report)),
-            None => cell.seen.push((at, report)),
+        if let Some(step) = cell.steps.last_mut() {
+            step.status.push((at.saturating_sub(step.at), report));
         }
         let pumps = cell.pumps();
         cell.heard = time;
@@ -553,7 +550,6 @@ impl Runner<'_> {
     fn step(&mut self, i: usize, test: &'static str, one: &Move) -> Go<bool> {
         let facts = &self.cells[i].facts;
         match &one.act {
-            Act::Watch => {}
             Act::Settings(patches) => {
                 let report = facts.patched(&facts.frozen(), patches);
                 self.settings(i, test, report, &spans(patches), one.loose)?;
@@ -781,7 +777,6 @@ pub(crate) fn run(
             last: None,
             polled: Duration::ZERO,
             steps: Vec::new(),
-            seen: Vec::new(),
             ended: None,
             restored: None,
             frozen: false,
@@ -821,7 +816,6 @@ pub(crate) fn run(
         .into_iter()
         .map(|cell| Outcome {
             key: cell.unit.key,
-            seen: cell.seen,
             steps: cell.steps,
             ended: cell.ended.or_else(|| refused.clone()),
             restored: cell.restored.unwrap_or(Ok(())),

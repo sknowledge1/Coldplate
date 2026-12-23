@@ -21,6 +21,10 @@ use crate::{
 mod usb;
 
 pub(super) const COPIES: bool = true;
+#[cfg_attr(
+    not(feature = "desktop"),
+    expect(dead_code, reason = "only the window reads pages")
+)]
 pub(super) const PAGES: Option<ReadPages> = None;
 const USB: &str = "/sys/bus/usb/devices";
 

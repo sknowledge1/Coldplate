@@ -50,6 +50,7 @@ impl Said {
 pub(crate) enum Topic {
     Output(usize),
     Aquabus(u8),
+    Alarms,
     Display,
     Light,
     Sensors,
@@ -77,7 +78,10 @@ pub(crate) struct Question {
 
 impl Question {
     pub fn optional(&self) -> bool {
-        !matches!(self.topic, Topic::Output(_) | Topic::Aquabus(_))
+        !matches!(
+            self.topic,
+            Topic::Output(_) | Topic::Aquabus(_) | Topic::Alarms
+        )
     }
 }
 
@@ -90,6 +94,7 @@ pub(crate) enum Reply {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Device {
     pub outputs: Vec<Output>,
+    pub alarms: Said,
     pub display: String,
     pub light: String,
     pub sensors: String,
@@ -121,7 +126,12 @@ impl Device {
                 .and_then(|n| Some((*COOLANTS.get(n)?).to_owned())),
         ];
         let flow: Vec<String> = flow.into_iter().flatten().collect();
+        let alarms = match self.alarms {
+            Said::Unsure => String::new(),
+            said => said.key().to_owned(),
+        };
         [
+            ("alarms", alarms),
             ("display", self.display.clone()),
             ("light", self.light.clone()),
             ("sensors", self.sensors.clone()),
@@ -159,6 +169,7 @@ impl Answers {
         for device in self.devices.values_mut() {
             *device = Device {
                 outputs: std::mem::take(&mut device.outputs),
+                alarms: device.alarms,
                 flow: device.flow,
                 coolant: device.coolant,
                 ..Device::default()
@@ -193,6 +204,10 @@ impl Answers {
             Reply::Choice(n) => *n,
             Reply::Text(_) => 0,
         };
+        let said = [Said::Unsure, Said::Yes, Said::No]
+            .get(choice)
+            .copied()
+            .unwrap_or_default();
         match question.topic {
             Topic::Output(n) => {
                 device
@@ -201,12 +216,9 @@ impl Answers {
                 device.outputs[n] = Output::ALL.get(choice).copied().unwrap_or_default();
             }
             Topic::Aquabus(to) => {
-                let said = [Said::Unsure, Said::Yes, Said::No];
-                self.aquabus.insert(
-                    (question.place, to),
-                    said.get(choice).copied().unwrap_or_default(),
-                );
+                self.aquabus.insert((question.place, to), said);
             }
+            Topic::Alarms => device.alarms = said,
             Topic::Display => device.display = text,
             Topic::Light => device.light = text,
             Topic::Sensors => device.sensors = text,
@@ -251,6 +263,11 @@ fn wording(topic: Topic) -> (String, String, Form) {
         Topic::Aquabus(_) => (
             String::new(),
             String::new(),
+            or_unsure(vec![tr("Yes"), tr("No")]),
+        ),
+        Topic::Alarms => (
+            tr("Are alarms switched on for the QUADRO?"),
+            tr("Coldplate cannot read them. Not sure counts as yes."),
             or_unsure(vec![tr("Yes"), tr("No")]),
         ),
         Topic::Display => (
@@ -384,25 +401,27 @@ fn comparison(found: Option<&Match>, outputs: usize) -> String {
     }
 }
 
+pub(crate) fn label(recordings: &[Recording], recording: &Recording) -> String {
+    let same = recordings
+        .iter()
+        .filter(|other| other.product_name == recording.product_name)
+        .count();
+    if same > 1 {
+        // i18n: {0} is a device model, {1} its number among the connected devices
+        trf(
+            "{0} (device {1})",
+            &[&recording.product_name, &recording.place],
+        )
+    } else {
+        recording.product_name.clone()
+    }
+}
+
 pub(crate) fn questions(recordings: &[Recording]) -> Vec<Question> {
     let mut needed = Vec::new();
     let mut optional = Vec::new();
     let families: Vec<_> = recordings.iter().map(families::of).collect();
-    let label = |recording: &Recording| {
-        let same = recordings
-            .iter()
-            .filter(|other| other.product_name == recording.product_name)
-            .count();
-        if same > 1 {
-            // i18n: {0} is a device model, {1} its number among the connected devices
-            trf(
-                "{0} (device {1})",
-                &[&recording.product_name, &recording.place],
-            )
-        } else {
-            recording.product_name.clone()
-        }
-    };
+    let label = |recording: &Recording| label(recordings, recording);
     for (recording, family) in recordings.iter().zip(&families) {
         let (names, speeds) = (names(recording, family), speeds(recording, family));
         for n in 0..family.outputs {
@@ -461,6 +480,23 @@ pub(crate) fn questions(recordings: &[Recording]) -> Vec<Question> {
                     &[&label(aquaero)],
                 ),
                 help: comparison(found.as_ref(), hub_family.outputs),
+                form,
+            });
+        }
+    }
+    if cfg!(target_os = "linux") {
+        for (recording, _) in recordings
+            .iter()
+            .zip(&families)
+            .filter(|(_, family)| family.key == "quadro")
+        {
+            let (text, help, form) = wording(Topic::Alarms);
+            needed.push(Question {
+                place: recording.place,
+                topic: Topic::Alarms,
+                device: label(recording),
+                text,
+                help,
                 form,
             });
         }
@@ -550,6 +586,22 @@ mod tests {
         assert_eq!(answers.aquabus[&(1, 3)], Said::Unsure);
         answers.give(bus[0], &Reply::Choice(1));
         assert_eq!(answers.aquabus[&(1, 3)], Said::Yes);
+    }
+
+    #[test]
+    fn only_a_quadro_is_asked_about_its_alarms_and_the_answer_is_kept() {
+        let asked = questions(&demo::recordings());
+        let alarms: Vec<_> = asked.iter().filter(|q| q.topic == Topic::Alarms).collect();
+        assert_eq!(alarms.len(), 1);
+        assert_eq!((alarms[0].place, alarms[0].optional()), (1, false));
+        let mut answers = Answers::default();
+        answers.expect(&asked);
+        assert!(answers.devices[&1].said().is_empty());
+        for (choice, said) in [(1, "yes"), (2, "no")] {
+            answers.give(alarms[0], &Reply::Choice(choice));
+            answers.forget_typed();
+            assert_eq!(answers.devices[&1].said(), [("alarms", said.to_owned())]);
+        }
     }
 
     #[test]

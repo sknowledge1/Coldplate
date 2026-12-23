@@ -502,11 +502,6 @@ pub(crate) struct Claim {
 
 impl Claim {
     pub fn take(spot: &Spot, keep: &Keep, restores: bool) -> Result<Self, String> {
-        if Path::new("/.flatpak-info").exists() {
-            return Err(tr(
-                "Tests need the standalone download. A Flatpak cannot restore a device after a crash.",
-            ));
-        }
         if restores && keep.unfinished(spot.product, &spot.serial) {
             return Err(unfinished());
         }
@@ -764,6 +759,10 @@ pub(crate) fn finish(kept: &Kept, keep: &Keep, choice: Option<Choice>) -> Result
     Ok(end)
 }
 
+pub(crate) fn connected(kept: &Kept) -> bool {
+    Spot::of(kept, &Spot::all()).is_some()
+}
+
 pub(crate) fn discard(kept: &Kept, keep: &Keep) -> Result<(), String> {
     keep.settle(kept.baseline.product, &kept.baseline.serial)?;
     if !keep.waits() {
@@ -857,6 +856,11 @@ fn login(config: &Path, program: Option<Program>) -> Login {
 }
 
 pub(crate) fn login_start(arguments: &[&str]) -> Result<Login, String> {
+    if Path::new("/.flatpak-info").exists() {
+        return Err(tr(
+            "Tests need the standalone download. A Flatpak cannot restore a device after a crash.",
+        ));
+    }
     let path = std::env::var_os("APPIMAGE")
         .map(PathBuf::from)
         .filter(|p| p.is_file())
@@ -901,22 +905,6 @@ impl Time for Clock {
     fn wait(&self, time: Duration) {
         std::thread::sleep(time);
     }
-}
-
-static ASKED: AtomicBool = AtomicBool::new(false);
-
-extern "C" fn ask_to_stop(_: libc::c_int) {
-    ASKED.store(true, Ordering::Relaxed);
-}
-
-pub(crate) fn signals() -> &'static AtomicBool {
-    let handler: extern "C" fn(libc::c_int) = ask_to_stop;
-    for signal in [libc::SIGHUP, libc::SIGINT, libc::SIGTERM] {
-        // SAFETY: the handler only stores into an atomic, which is allowed in a
-        // signal handler.
-        unsafe { libc::signal(signal, handler as libc::sighandler_t) };
-    }
-    &ASKED
 }
 
 #[cfg(test)]

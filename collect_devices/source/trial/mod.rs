@@ -54,6 +54,7 @@ pub(crate) const POINTS: usize = 16;
 
 pub(crate) const BOOST: u8 = 2;
 pub(crate) const HOLD: u8 = 1;
+#[cfg(test)]
 pub(crate) const NO_SOURCE: u16 = 0xFFFF;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

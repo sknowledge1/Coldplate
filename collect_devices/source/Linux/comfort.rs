@@ -1,5 +1,6 @@
 use std::fs;
 use std::io::Read;
+use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
@@ -110,7 +111,11 @@ pub(crate) struct Awake(Child);
 
 impl Awake {
     pub fn keep(folder: &std::path::Path) -> Result<Self, String> {
-        let refused = || tr("Sleep could not be blocked. Turn off sleep and start again.");
+        let refused = || {
+            tr(
+                "This program cannot keep the computer awake. Turn off automatic sleep before you go on.",
+            )
+        };
         let mut child = Command::new("systemd-inhibit")
             .args([
                 "--what=sleep:idle:handle-lid-switch",
@@ -125,6 +130,7 @@ impl Awake {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
+            .process_group(0)
             .spawn()
             .map_err(|_| refused())?;
         let mut ready = [0; 5];

@@ -1,14 +1,14 @@
 use std::env;
 use std::io::Write as _;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use super::exec::{Desk, Progress, PumpTest, Report, Task, Unit, run};
 use super::keep::Keep;
 use super::safety::Heat;
 use super::{AQUAERO, AQUASTREAM_XT, Called, D5_NEXT, OCTO, QUADRO, save_by_feature};
-use crate::claim::{Claim, Clock, Spot, login_start, signals, started_for_restore};
+use crate::claim::{Claim, Clock, Spot, login_start, started_for_restore};
 use crate::comfort::{Awake, Thermometer};
+use crate::signals::Signals;
 
 const ARGUMENTS: [&str; 4] = [
     "trial::guest::program",
@@ -28,7 +28,7 @@ impl Desk for Screen {
         _ = std::io::stdout().flush();
     }
     fn stopped(&self) -> bool {
-        signals().load(Ordering::Relaxed)
+        Signals::asked()
     }
     fn heat(&self) -> Heat {
         self.0.read()
@@ -114,7 +114,7 @@ fn program() {
         ..Task::default()
     };
     let screen = Screen(Thermometer::new());
-    signals();
+    let _signals = Signals::heed();
     let first = units(&products, &keep);
     assert!(!first.is_empty(), "no device");
     println!("start");
