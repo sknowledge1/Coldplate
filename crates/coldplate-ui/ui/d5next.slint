@@ -1,5 +1,5 @@
 import { DeviceBackups } from "device-backups.slint";
-import { DisplayPages } from "display-pages.slint";
+import { PumpDisplay } from "d5next-display.slint";
 import { PropList } from "props.slint";
 import { App, D5PageChange, D5Readings, D5Setup, DeviceView } from "state.slint";
 import { Theme } from "theme.slint";
@@ -277,12 +277,6 @@ component PumpAlarms inherits VerticalLayout {
             on: root.setup.alarms.blink;
             toggled(on) => { root.switch("blink", on); }
         }
-        Toggle {
-            text: @tr("Run the pump at 100 % during a flow alarm");
-            enabled: root.ready;
-            on: root.setup.alarms.full-pump;
-            toggled(on) => { root.switch("full-pump", on); }
-        }
     }
     if root.live.ready || root.setup.firmware > 0: Panel {
         title: @tr("Alarm Reporting and Limits");
@@ -295,24 +289,43 @@ component PumpAlarms inherits VerticalLayout {
             name: @tr("Flow");
             value: root.live.flow;
             state: root.live.flow-alarm ? 2 : 0;
-            Toggle {
-                text: @tr("Alarm on");
-                enabled: root.ready;
-                on: root.setup.alarms.flow;
-                toggled(on) => { root.switch("flow", on); }
-            }
-            AlarmLimit {
-                label: @tr("Lower limit");
-                unit: Units.flow-unit;
-                field-width: 80px;
-                show-range: true;
-                enabled: root.ready;
-                scope: root.setup.session;
-                value: Units.flow-shown(root.setup.alarms.flow-limit);
-                scale: Units.flow-scale;
-                decimals: Units.flow-decimals;
-                maximum: Units.flow-shown(3000);
-                edited(value) => { App.edit-d5-page("flow-limit", "\{Units.flow-tenths(value)}"); }
+            content-height: 55px;
+            VerticalLayout {
+                spacing: 5px;
+                HorizontalLayout {
+                    height: 25px;
+                    alignment: start;
+                    spacing: 20px;
+                    Toggle {
+                        text: @tr("Alarm on");
+                        enabled: root.ready;
+                        on: root.setup.alarms.flow;
+                        toggled(on) => { root.switch("flow", on); }
+                    }
+                    AlarmLimit {
+                        label: @tr("Lower limit");
+                        unit: Units.flow-unit;
+                        field-width: 80px;
+                        show-range: true;
+                        enabled: root.ready;
+                        scope: root.setup.session;
+                        value: Units.flow-shown(root.setup.alarms.flow-limit);
+                        scale: Units.flow-scale;
+                        decimals: Units.flow-decimals;
+                        maximum: Units.flow-shown(3000);
+                        edited(value) => { App.edit-d5-page("flow-limit", "\{Units.flow-tenths(value)}"); }
+                    }
+                }
+                HorizontalLayout {
+                    height: 25px;
+                    alignment: start;
+                    Toggle {
+                        text: @tr("Run the pump at 100 % during a flow alarm");
+                        enabled: root.ready;
+                        on: root.setup.alarms.full-pump;
+                        toggled(on) => { root.switch("full-pump", on); }
+                    }
+                }
             }
         }
         if root.setup.firmware > 0: AlarmRow {
@@ -357,40 +370,6 @@ component PumpAlarms inherits VerticalLayout {
             warning: true;
             text: @tr("Changing the alarms is untested on real hardware. Check cooling after every change.");
         }
-    }
-}
-
-component PumpDisplay inherits VerticalLayout {
-    property <D5Setup> setup: App.d5-setup;
-    property <bool> ready: !root.setup.reading && !root.setup.review && App.can-edit-d5-pages;
-    spacing: Theme.panel-gap;
-    Panel {
-        title: @tr("Screen");
-        PropList {
-            height: self.needed;
-            label-width: 290px;
-            scope: root.setup.session;
-            enabled: root.ready;
-            settings: root.setup.display.fields;
-            set(key, raw) => { App.edit-d5-page(key, raw); }
-        }
-        Note {
-            text: @tr("These settings change only the pump’s screen. Coldplate keeps its own units.");
-            color: Theme.text-dim;
-        }
-        if root.ready && !App.demo: Notice {
-            warning: true;
-            text: @tr("Changing the display is untested on real hardware.");
-        }
-    }
-    DisplayPages {
-        pages: root.setup.display.pages;
-        charts: root.setup.display.charts;
-        rows: 7;
-        note: @tr("Keep at least one page or chart on.");
-        chart-label: @tr("Show on pump");
-        enabled: root.ready;
-        edit(key, value) => { App.edit-d5-page(key, value); }
     }
 }
 

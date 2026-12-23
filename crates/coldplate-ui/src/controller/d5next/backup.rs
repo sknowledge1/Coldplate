@@ -1,11 +1,12 @@
 use std::path::Path;
 
+use coldplate_ipc::d5next::Snapshot;
 use coldplate_ipc::d5next::backup::{Backup, Kept, Page, Retained, Target};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_proto::d5next::Channel;
+use coldplate_proto::d5next::{Channel, FanField, Mode, Settings};
 use slint::{ComponentHandle, Model};
 
-use super::Controller;
+use super::{Controller, update_for_pages};
 use crate::{App, BackupSetup, DeviceView};
 
 pub(super) struct Preview {
@@ -23,6 +24,14 @@ fn page(view: DeviceView) -> Option<Page> {
         DeviceView::Rgbpx => Some(Page::Rgbpx),
         _ => None,
     }
+}
+
+fn needs_flow(snapshot: &Snapshot, after: &Settings) -> bool {
+    let flow = |settings: &Settings| FanField::Flow.get_on(Channel::Pump, settings);
+    let runs = |settings: &Settings| settings.control(Channel::Pump).mode == Mode::Flow;
+    snapshot
+        .current()
+        .is_none_or(|before| runs(&before) || runs(after) || flow(&before) != flow(after))
 }
 
 fn kept_note(retained: Retained) -> String {
@@ -176,13 +185,23 @@ impl Controller {
                     Some(Page::Pump) if !app.get_can_edit_d5_pump() => Err(tr(
                         "Update the Coldplate service to restore the pump settings.",
                     )),
-                    Some(Page::Alarms | Page::Display) if !app.get_can_edit_d5_pages() => Err(tr(
-                        "Update the Coldplate service to change these D5 NEXT settings.",
-                    )),
-                    Some(area) => file
-                        .data
-                        .preview(snapshot, area)
-                        .map(|preview| preview.map(|p| p.count)),
+                    Some(Page::Alarms | Page::Display) if !app.get_can_edit_d5_pages() => {
+                        Err(update_for_pages())
+                    }
+                    Some(area) => {
+                        file.data
+                            .preview(snapshot, area)
+                            .and_then(|preview| match preview {
+                                Some(change)
+                                    if area == Page::Pump
+                                        && !app.get_can_edit_d5_pages()
+                                        && needs_flow(snapshot, &change.settings) =>
+                                {
+                                    Err(update_for_pages())
+                                }
+                                preview => Ok(preview.map(|p| p.count)),
+                            })
+                    }
                     None => Ok(None),
                 };
                 crate::files::backup_page(view, label, count)
@@ -214,6 +233,12 @@ impl Controller {
         let Ok(Some(change)) = file.data.preview(snapshot, area) else {
             return;
         };
+        if area == Page::Pump
+            && !app.get_can_edit_d5_pages()
+            && needs_flow(snapshot, &change.settings)
+        {
+            return;
+        }
         self.d5.view = Some(view);
         app.set_other_view(view);
         match area {

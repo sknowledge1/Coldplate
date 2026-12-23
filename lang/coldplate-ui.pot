@@ -2166,7 +2166,7 @@ msgstr ""
 msgid "Changing the aquaero settings and checking the result…"
 msgstr ""
 
-#: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/d5next-display.slint
 msgid "Changing the display is untested on real hardware."
 msgstr ""
 
@@ -2236,7 +2236,8 @@ msgstr ""
 msgid "Chart {0} source"
 msgstr ""
 
-#: crates/coldplate-ui/ui/display-pages.slint
+#: crates/coldplate-ui/ui/d5next-display.slint
+#: crates/coldplate-ui/ui/highflow.slint
 msgid "Charts"
 msgstr ""
 
@@ -4242,6 +4243,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 #: crates/coldplate-ui/src/controller/settings/profiles.rs
+#: crates/coldplate-ui/ui/d5next-display.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Data source"
@@ -4486,8 +4488,13 @@ msgstr ""
 msgid "Display"
 msgstr ""
 
-#: crates/coldplate-ui/ui/display-pages.slint
+#: crates/coldplate-ui/ui/d5next-display.slint
+#: crates/coldplate-ui/ui/highflow.slint
 msgid "Display Pages"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next-display.slint
+msgid "Display Settings"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -6879,6 +6886,7 @@ msgstr ""
 
 #. a kind of condition: it holds for a stretch of time, again and again
 #: crates/coldplate-ui/src/controller/settings/profiles.rs
+#: crates/coldplate-ui/ui/d5next-display.slint
 msgid "Interval"
 msgstr ""
 
@@ -7067,14 +7075,6 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/highflow.rs
 msgid "Keep at least one page on the meter’s display."
-msgstr ""
-
-#: crates/coldplate-ipc/src/d5next.rs
-msgid "Keep at least one page on the pump’s display."
-msgstr ""
-
-#: crates/coldplate-ui/ui/d5next.slint
-msgid "Keep at least one page or chart on."
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
@@ -11764,7 +11764,6 @@ msgstr ""
 msgid "Scanner"
 msgstr ""
 
-#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Screen"
 msgstr ""
@@ -12272,10 +12271,6 @@ msgstr ""
 msgid "Show on meter"
 msgstr ""
 
-#: crates/coldplate-ui/ui/d5next.slint
-msgid "Show on pump"
-msgstr ""
-
 #. a switch beside an overview page in the navigation: shows the page on the desktop, or takes it off
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "Show on the Desktop"
@@ -12532,7 +12527,7 @@ msgstr ""
 #. where the offsets and the scale of a fan's override come from
 #: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
-#: crates/coldplate-ui/ui/display-pages.slint
+#: crates/coldplate-ui/ui/highflow.slint
 msgid "Source"
 msgstr ""
 
@@ -15653,7 +15648,7 @@ msgstr ""
 msgid "These settings change only the meter’s screen. Coldplate keeps its own units."
 msgstr ""
 
-#: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/d5next-display.slint
 msgid "These settings change only the pump’s screen. Coldplate keeps its own units."
 msgstr ""
 
@@ -16277,7 +16272,7 @@ msgstr ""
 msgid "Time per page (s)"
 msgstr ""
 
-#: crates/coldplate-ui/ui/display-pages.slint
+#: crates/coldplate-ui/ui/highflow.slint
 msgid "Time per point"
 msgstr ""
 
@@ -16990,7 +16985,7 @@ msgstr ""
 msgid "Update the Coldplate service to change the temperature at point 16."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/d5next/backup.rs
+#: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Update the Coldplate service to change these D5 NEXT settings."
 msgstr ""

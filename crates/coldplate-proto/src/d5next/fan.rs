@@ -160,8 +160,8 @@ impl Settings {
         field: FanField,
         value: i32,
     ) -> Result<(), String> {
-        field.check(channel, value)?;
-        if field != FanField::Flow {
+        if field != FanField::Flow || u16::try_from(value).is_err() {
+            field.check(channel, value)?;
             field.check(channel, field.get_on(channel, self))?;
         }
         let at = field.position(channel);

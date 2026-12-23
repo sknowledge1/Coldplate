@@ -245,7 +245,6 @@ fn d5next(body: &[u8]) {
             }
         }
         assert_eq!(draft, settings);
-        let _ = settings.shows_a_page();
         let limit = settings.alarm_coolant_limit_centidegrees();
         if let Ok(copy) = settings.restoring_alarm_limit(limit) {
             assert_eq!(copy, settings);

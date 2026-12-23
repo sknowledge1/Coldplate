@@ -253,7 +253,8 @@ function degrees(text) {
   return text && text.endsWith("°C") ? amount(text) : null;
 }
 
-function measured({ unit, fan, index }) {
+function measured(at) {
+  const { unit, fan, index } = at;
   const live = S.topics.live || {};
   if (!unit.id) {
     const now = (live.fans || [])[index];

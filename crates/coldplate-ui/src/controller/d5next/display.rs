@@ -204,9 +204,7 @@ pub(super) fn rows(settings: &Settings) -> D5Display {
         })
         .collect();
     let pages: Vec<_> = (1..=DISPLAY_PAGES)
-        .map(DisplayField::Page)
-        .filter(|page| (1..=DISPLAY_CHARTS).all(|chart| chart_page(chart) != *page))
-        .map(|page| row(settings, page))
+        .map(|page| row(settings, DisplayField::Page(page)))
         .collect();
     D5Display {
         fields: ModelRc::from(fields.as_slice()),

@@ -144,10 +144,6 @@ impl Settings {
         (u32::from(u16_at(&self.report, PAGES)) << 16) | u32::from(u16_at(&self.report, PAGES + 2))
     }
 
-    pub fn shows_a_page(&self) -> bool {
-        (1..=DISPLAY_PAGES).any(|n| DisplayField::Page(n).get(self) != 0)
-    }
-
     pub fn with_display(&self, field: DisplayField, value: i32) -> Result<Self, String> {
         if !field.accepts(value) {
             return Err(trf(
@@ -285,7 +281,7 @@ mod tests {
         let unknown = Settings::from_report(&report).unwrap();
         assert!(unknown.with_display(PageTime, 10).is_err());
         assert!(unknown.with_display(Rotate, 1).is_ok());
-        assert!(!unknown.shows_a_page());
-        assert!(unknown.with_display(Page(17), 1).unwrap().shows_a_page());
+        let shown = unknown.with_display(Page(17), 1).unwrap();
+        assert_eq!(shown.with_display(Page(17), 0).unwrap(), unknown);
     }
 }

@@ -36,6 +36,7 @@ fn alarm_undo_keeps_the_latest_matching_pair_across_failed_writes() {
     fs::write(&pending, pair(5000)).unwrap();
     let snapshot = recalled();
     assert_eq!(snapshot.previous_alarms, limit(5000));
+    assert_eq!(snapshot.previous_alarm_limit, Some(5000));
     let next = current.with_alarm_limit(4700).unwrap();
     keep(
         root.path(),
@@ -53,12 +54,14 @@ fn alarm_undo_keeps_the_latest_matching_pair_across_failed_writes() {
     snapshot.alarms(&limit(5000)).unwrap();
     fs::remove_file(interrupted).unwrap();
     assert_eq!(recalled().previous_alarms, limit(4000));
+    assert_eq!(recalled().original_alarm_limit, Some(4500));
     assert!(recalled().original_alarms.is_empty());
     bytes[0x324..0x326].copy_from_slice(&i16::MAX.to_be_bytes());
     seal_report(&mut bytes);
     fs::write(dir.join("original.bin"), bytes).unwrap();
     let original = recalled();
     assert!(original.original_alarms.is_empty());
+    assert_eq!(original.original_alarm_limit, None);
     assert_eq!(original.original, Some(0));
 }
 

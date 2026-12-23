@@ -1,0 +1,128 @@
+import { Theme } from "theme.slint";
+import { App, D5Setup, MeterChart, PropRow } from "state.slint";
+import { KeyFocus, Notice, Panel, SelectableText } from "widgets.slint";
+import { Note } from "device-readings.slint";
+import { Picker, PropList } from "props.slint";
+
+component Label inherits SelectableText {
+    font-size: 12px;
+    color: Theme.text;
+    vertical-alignment: center;
+}
+
+component PageTile inherits Rectangle {
+    in property <PropRow> page;
+    in property <bool> enabled;
+    callback switched(on: bool);
+    width: 150px;
+    height: 64px;
+    border-radius: 8px;
+    border-width: root.page.on ? 2px : 1px;
+    border-color: root.page.on ? Theme.outline : touch.has-hover ? Theme.text-dim : Theme.mode-border;
+    opacity: root.enabled ? 1 : 0.45;
+    accessible-role: switch;
+    accessible-label: root.page.label;
+    accessible-enabled: root.enabled;
+    accessible-checkable: true;
+    accessible-checked: root.page.on;
+    accessible-action-default => {
+        if root.enabled {
+            root.switched(!root.page.on);
+        }
+    }
+    Text {
+        x: 8px;
+        width: parent.width - 16px;
+        height: parent.height;
+        text: root.page.label;
+        font-size: 12px;
+        color: root.page.on ? Theme.text : Theme.mode-dim;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        wrap: word-wrap;
+        overflow: elide;
+        accessible-role: none;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.switched(!root.page.on); }
+    }
+    KeyFocus {
+        enabled: root.enabled;
+        ring-radius: 8px;
+        activate => { root.switched(!root.page.on); }
+    }
+}
+
+component ChartChoice inherits VerticalLayout {
+    in property <string> name;
+    in property <PropRow> field;
+    in property <bool> enabled;
+    spacing: 4px;
+    if root.field.choices.length > 0: Label { text: root.name; }
+    if root.field.choices.length == 0: Label { text: root.field.label; wrap: word-wrap; }
+    if root.field.choices.length > 0: Picker {
+        label: root.field.label;
+        enabled: root.enabled;
+        choices: root.field.choices;
+        choice: root.field.choice;
+        chosen(index) => { App.edit-d5-page(root.field.key, "\{index}"); }
+    }
+}
+
+export component PumpDisplay inherits VerticalLayout {
+    property <D5Setup> setup: App.d5-setup;
+    property <bool> ready: !root.setup.reading && !root.setup.review && App.can-edit-d5-pages;
+    spacing: Theme.panel-gap;
+    Panel {
+        title: @tr("Display Settings");
+        PropList {
+            height: self.needed;
+            label-width: 290px;
+            scope: root.setup.session;
+            enabled: root.ready;
+            settings: root.setup.display.fields;
+            set(key, raw) => { App.edit-d5-page(key, raw); }
+        }
+        Note {
+            text: @tr("These settings change only the pump’s screen. Coldplate keeps its own units.");
+            color: Theme.text-dim;
+        }
+        if root.ready && !App.demo: Notice {
+            warning: true;
+            text: @tr("Changing the display is untested on real hardware.");
+        }
+    }
+    Panel {
+        title: @tr("Charts");
+        HorizontalLayout {
+            spacing: 16px;
+            for chart in root.setup.display.charts: VerticalLayout {
+                horizontal-stretch: 1;
+                min-width: 120px;
+                preferred-width: 120px;
+                alignment: start;
+                spacing: 8px;
+                Label { text: chart.page.label; font-weight: 600; }
+                ChartChoice { name: @tr("Data source"); field: chart.source; enabled: root.ready; }
+                ChartChoice { name: @tr("Interval"); field: chart.interval; enabled: root.ready; }
+            }
+        }
+    }
+    Panel {
+        title: @tr("Display Pages");
+        tiles := Rectangle {
+            property <int> per-row: Math.max(1, Math.floor((self.width + 10px) / 160px));
+            property <int> count: root.setup.display.pages.length;
+            min-width: 150px;
+            height: Math.ceil(self.count / self.per-row) * 74px - 10px;
+            for page[place] in root.setup.display.pages: PageTile {
+                x: Math.mod(place, tiles.per-row) * 160px;
+                y: Math.floor(place / tiles.per-row) * 74px;
+                page: page;
+                enabled: root.ready;
+                switched(on) => { App.edit-d5-page(page.key, on ? "1" : "0"); }
+            }
+        }
+    }
+}

@@ -508,6 +508,9 @@ fn recall(dir: &Path, current: &Settings, snapshot: &mut Snapshot) {
     };
     snapshot.previous = undo(Group::Calibration).map(|old| old.coolant_correction_centidegrees());
     if let Some(old) = undo(Group::Alarms) {
+        let limit = old.alarm_coolant_limit_centidegrees();
+        snapshot.previous_alarm_limit =
+            (current.alarm_coolant_limit_centidegrees() != limit).then_some(limit);
         snapshot.previous_alarms = alarm_changes(current, &old);
     }
     if let Some(old) = undo(Group::Display) {
@@ -527,6 +530,11 @@ fn recall(dir: &Path, current: &Settings, snapshot: &mut Snapshot) {
         .and_then(|bytes| Settings::from_report(&bytes).ok())
     {
         snapshot.original = Some(old.coolant_correction_centidegrees());
+        let limit = AlarmField::CoolantLimit;
+        snapshot.original_alarm_limit = current
+            .restoring_alarm(limit, limit.get(&old))
+            .is_ok()
+            .then(|| old.alarm_coolant_limit_centidegrees());
         let restores = |group: Group| group.copy(&old, &mut current.clone()).is_some();
         if restores(Group::Alarms) {
             snapshot.original_alarms = alarm_changes(current, &old);

@@ -34,7 +34,7 @@
     },
     {
       "part": "D5 NEXT flow mode",
-      "result": "Tests checked the bytes against the same recording and the warning without a flow reading. In the demo the pump sped up to reach the target flow. No real pump tested."
+      "result": "Tests checked the bytes against the same recording and the warning without a flow reading. In the demo the pump sped up and reached a target of 100 l/h. A target above what the loop allows is not reached. No real pump tested."
     },
     {
       "part": "D5 NEXT calibration",

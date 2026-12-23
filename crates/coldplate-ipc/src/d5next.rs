@@ -100,6 +100,10 @@ pub struct Snapshot {
     pub previous: Option<i16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub original: Option<i16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_alarm_limit: Option<i16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_alarm_limit: Option<i16>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub previous_alarms: Vec<SettingChange>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -136,6 +140,8 @@ impl Snapshot {
             alarms: status.alarm_word,
             previous: None,
             original: None,
+            previous_alarm_limit: None,
+            original_alarm_limit: None,
             previous_alarms: Vec::new(),
             original_alarms: Vec::new(),
             previous_display: Vec::new(),
@@ -267,9 +273,6 @@ impl Snapshot {
         }
         if before == after {
             return Err(tr("The D5 NEXT already has these display settings."));
-        }
-        if before.shows_a_page() && !after.shows_a_page() {
-            return Err(tr("Keep at least one page on the pump’s display."));
         }
         Ok(after)
     }
@@ -593,7 +596,8 @@ mod tests {
             vec![],
             vec![change("power", 6000)],
             vec![change("mode", 4)],
-            vec![change("flow", 499)],
+            vec![change("mode", 3), change("flow", 499)],
+            vec![change("flow", -1)],
             vec![change("fan.power", 3200)],
             vec![change("source", 0)],
             vec![change("curve17.power", 42)],
@@ -645,6 +649,15 @@ mod tests {
                 .pump(&[change("mode", 2), change("curve1.temperature", 1900)])
                 .is_ok()
         );
+        bytes[0xeb..0xed].fill(0);
+        seal_report(&mut bytes);
+        let unset = Settings::from_report(&bytes).unwrap();
+        state.settings = hex::encode(&bytes);
+        let flowing = state
+            .pump(&[change("mode", 3), change("flow", 1200)])
+            .unwrap();
+        state.settings = hex::encode(flowing.as_report());
+        assert_eq!(state.pump(&pump_changes(&flowing, &unset)), Ok(unset));
     }
 
     #[test]
@@ -850,7 +863,7 @@ mod tests {
     }
 
     #[test]
-    fn display_edits_keep_a_page_and_leave_everything_else_alone() {
+    fn display_edits_can_turn_every_page_off_and_leave_everything_else_alone() {
         let mut state = alarm_state(0, 4500);
         let mut bytes = state.current().unwrap().as_report().to_vec();
         bytes[0x09] = 10;
@@ -870,13 +883,18 @@ mod tests {
         );
         for refused in [
             vec![],
-            vec![alarm("page1", 0)],
             vec![alarm("rotate", 1), alarm("rotate", 1)],
             vec![alarm("page-time", 61)],
             vec![alarm("buzzer", 1)],
         ] {
             assert!(state.display(&refused).is_err(), "{refused:?}");
         }
+        let blank = state.display(&[alarm("page1", 0)]).unwrap();
+        state.settings = hex::encode(blank.as_report());
+        assert_eq!(
+            state.display(&display_changes(&blank, &before)).as_ref(),
+            Ok(&before)
+        );
         state.settings = hex::encode(after.as_report());
         assert_eq!(state.display(&display_changes(&after, &before)), Ok(before));
         state.alarms = Some(0x100);

@@ -28,6 +28,10 @@ pub(super) struct State {
     backup: Option<backup::Preview>,
 }
 
+fn update_for_pages() -> String {
+    tr("Update the Coldplate service to change these D5 NEXT settings.")
+}
+
 fn lights(settings: &Settings) -> D5Lighting {
     let led = Lighting::from(settings);
     let choices = LIGHT_EFFECTS.map(|e| SharedString::from(rgbpx::effect_name(e)));
@@ -542,7 +546,14 @@ impl Controller {
             fan_problem: control::problem(fan_page, &settings, Channel::Fan),
             pump_previous: !snapshot.previous_pump.is_empty(),
             pump_original: !snapshot.original_pump.is_empty(),
-            pump_problem: control::problem(pump_page, &settings, Channel::Pump),
+            pump_problem: if pump_page
+                && settings.control(Channel::Pump).mode == Mode::Flow
+                && !app.get_can_edit_d5_pages()
+            {
+                update_for_pages().into()
+            } else {
+                control::problem(pump_page, &settings, Channel::Pump)
+            },
             draft: settings.coolant_correction_centidegrees().into(),
             previous: snapshot.previous.unwrap_or_default().into(),
             has_previous: snapshot.previous.is_some(),

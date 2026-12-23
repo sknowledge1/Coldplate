@@ -110,8 +110,8 @@ mod tests {
         for (field, value) in [
             (Mode, 4),
             (Mode, -1),
-            (Flow, 499),
-            (Flow, 3001),
+            (Flow, -1),
+            (Flow, 65536),
             (Power, 10001),
             (Minimum, -1),
             (Fallback, 10001),
@@ -131,10 +131,22 @@ mod tests {
         assert!(Mode.parse_on(Channel::Fan, "flow").is_err());
         assert_eq!(Flow.parse_on(Channel::Pump, "120.5"), Ok(1205));
         assert!(FanField::named_on(Channel::Fan, "flow").is_err());
-        let mut unset = original.clone();
-        unset.report[0xeb..0xed].fill(0);
-        unset.set_control(Channel::Pump, Flow, 1000).unwrap();
-        assert_eq!(Flow.get_on(Channel::Pump, &unset), 1000);
+        assert!(Flow.parse_on(Channel::Pump, "49.9").is_err());
+        assert!(Flow.parse_on(Channel::Pump, "300.1").is_err());
+        for target in [0, 499, 3001, 65535] {
+            let mut unset = original.clone();
+            unset.set_control(Channel::Pump, Mode, 0).unwrap();
+            unset.set_control(Channel::Pump, Flow, target).unwrap();
+            unset.check_control(Channel::Pump).unwrap();
+            let mut flowing = unset.clone();
+            flowing.set_control(Channel::Pump, Mode, 3).unwrap();
+            assert!(flowing.check_control(Channel::Pump).is_err());
+            flowing.set_control(Channel::Pump, Flow, 1000).unwrap();
+            flowing.check_control(Channel::Pump).unwrap();
+            flowing.set_control(Channel::Pump, Mode, 0).unwrap();
+            flowing.set_control(Channel::Pump, Flow, target).unwrap();
+            assert_eq!(flowing, unset);
+        }
         let mut broken = original;
         broken.report[0x39..0x3b].copy_from_slice(&10001_u16.to_be_bytes());
         seal_report(&mut broken.report);
