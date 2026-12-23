@@ -20,8 +20,9 @@ pub(crate) fn is_reading(text: &str) -> bool {
 
 pub(super) fn names(recordings: &[Recording], own: &Recording) -> BTreeMap<String, String> {
     let others = recordings.iter().filter(|other| other.place != own.place);
+    let every: Vec<_> = [own].into_iter().chain(others).collect();
     let mut found = BTreeMap::new();
-    for recording in [own].into_iter().chain(others) {
+    for recording in &every {
         let report = families::of(recording).names.and_then(|names| {
             let name = format!("feature-{:02x}.bin", names.report);
             recording.files.get(&name)
@@ -41,6 +42,16 @@ pub(super) fn names(recordings: &[Recording], own: &Recording) -> BTreeMap<Strin
                 let neutral = format!("Name{}", slot + 1);
                 found.entry(text).or_insert(neutral);
             }
+        }
+    }
+    let mut next = 0;
+    let pages = every
+        .iter()
+        .filter_map(|recording| recording.pages.as_ref());
+    for text in pages.flat_map(|pages| typed(pages)) {
+        if !text.is_empty() && !found.contains_key(text) {
+            next += 1;
+            found.insert(text.to_owned(), format!("Text{next}"));
         }
     }
     found
@@ -84,16 +95,17 @@ fn swap(text: &str, name: &str, neutral: &str) -> String {
 
 pub(super) fn public(
     pages: &[Value],
-    mut names: BTreeMap<String, String>,
+    names: &BTreeMap<String, String>,
     private: impl Fn(&str) -> bool,
 ) -> Vec<Value> {
-    let mut next = 0;
-    for text in typed(pages) {
-        if !text.is_empty() && !names.contains_key(text) {
-            next += 1;
-            names.insert(text.to_owned(), format!("Text{next}"));
-        }
-    }
+    let icons = pages.iter().filter(|line| line[0] == "icon");
+    let sources: Vec<_> = icons
+        .filter_map(|line| line[1].as_str())
+        .filter(|label| label.contains('/'))
+        .collect();
+    let is_path = |text: &str| {
+        text.matches('/').count() > 1 || sources.iter().any(|source| text.starts_with(source))
+    };
     let mut longest: Vec<_> = names.iter().collect();
     longest.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
     let clean = |text: &str| -> String {
@@ -104,7 +116,7 @@ pub(super) fn public(
             return "…".into();
         }
         let short = match text.split_once('/') {
-            Some((first, rest)) if rest.contains('/') && !is_reading(text) => format!("{first}/…"),
+            Some((first, _)) if is_path(text) && !is_reading(text) => format!("{first}/…"),
             _ => text.to_owned(),
         };
         longest

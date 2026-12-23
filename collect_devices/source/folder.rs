@@ -447,7 +447,7 @@ pub(crate) fn public(
             let private = |text: &str| options.words.stops(text.as_bytes()).is_some();
             let names = pages::names(recordings, recording);
             let mut text = String::new();
-            for line in pages::public(read, names, private) {
+            for line in pages::public(read, &names, private) {
                 text.push_str(&format!("{line}\n"));
             }
             files.insert("pages.jsonl".into(), mask.words(&text).into());
