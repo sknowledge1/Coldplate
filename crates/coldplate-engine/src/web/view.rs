@@ -555,24 +555,20 @@ impl Seen {
         json!({ "sensors": sensors, "flow": flow })
     }
 
-    fn readings(&self) -> impl Iterator<Item = (usize, &HostSensorInfo)> {
-        self.host
-            .iter()
-            .enumerate()
-            .filter(|(_, sensor)| !sensor.id.starts_with(values::STATE_PREFIX))
-    }
-
     fn sources_view(&self) -> Value {
         let named = values::catalogue(&self.host, None, &self.fed_by);
+        let mut named = named.iter();
         let sources: Vec<Value> = self
-            .readings()
-            .zip(&named)
-            .map(|((_, sensor), named)| {
+            .host
+            .iter()
+            .map(|sensor| {
+                let state = sensor.id.starts_with(values::STATE_PREFIX);
+                let named = if state { None } else { named.next() };
                 json!({
                     "id": sensor.id,
                     "name": sensor.name,
-                    "group": named.path.last(),
-                    "title": named.title,
+                    "group": named.and_then(|named| named.path.last()),
+                    "title": named.map_or(&sensor.name, |named| &named.title),
                     "offered": values::offered_to_software_sensors(sensor),
                 })
             })
@@ -719,7 +715,9 @@ impl Seen {
 
     fn live_view(&self) -> Value {
         let host: Vec<String> = self
-            .readings()
+            .host
+            .iter()
+            .enumerate()
             .map(|(index, sensor)| {
                 let value = self.host_values.get(index).copied().flatten();
                 let measured = !["virtual/", "input/", "state/"]
