@@ -447,7 +447,9 @@ save must keep any name or id that would run a direct device action
 pointing to the same hotkey as before.
 
 Opening the window from the tray waits up to 20 ms for the activation
-token. The desktop may hand it over a moment after the click. The window
+token. The desktop may hand it over a moment after the click. A service that
+started before the desktop has no display. It lets the user manager start the
+window with the desktop's variables. The Flatpak cannot. The window
 starts a missing service once. Closing the window leaves it running.
 Safe mode persists disabled modules until individually restored.
 See [desktop pages](03_page-editing.md).
@@ -602,6 +604,11 @@ programs started by actions running. While either unit runs, stops or waits for 
 restart, the window starts nothing. Only a safe-mode start replaces a unit that waits for its restart. The window tries again once a stop is over. A safe-mode start gets no automatic restart, which would apply safe mode again. A program left in an ended unit keeps its name, so the next unit adds a number. A socket or
 runtime folder of its own and a computer without systemd get a direct start.
 So do a container, the Flatpak and an AppImage run without its mount.
+In the Flatpak, `coldplated run` first starts a small
+[parent](../crates/coldplate-engine/src/supervise.rs). It starts the service
+again under the packaged unit's limits and listens for the same messages.
+systemd on the host cannot do this. A Flatpak runs in its own scope, which
+neither a unit's stop nor its watchdog reaches.
 A second service waits for the folder lock. A foreign machine mark
 requires confirmation. A competing Coldplate device lock puts the OCTO
 session on standby and suspends automation and exports.

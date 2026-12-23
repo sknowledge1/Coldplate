@@ -21,7 +21,7 @@ WIDER = """((width) => [...document.querySelectorAll("body *")].filter((e) => {
 
 def take(chrome, live, folder, size, theme, views, name):
     page = chrome.page(size, theme)
-    page.open(f"http://127.0.0.1:{live.port}/#{live.password}")
+    page.open(f"http://127.0.0.1:{live.port}/#{live.code}")
     page.until("S.online && S.topics.live && S.topics.devices")
     found = []
     for view, address in views.items():

@@ -191,6 +191,9 @@ impl Controller {
                 "The device works with (controller(source + input offset) + output offset) \u{d7} output scale. \
                  A fan that uses the settings of another takes no override of its own.",
             )));
+        rows.push(note_row(&tr(
+            "The sum in the brackets counts for at most 100 % before the scale.",
+        )));
         sync_props(&self.override_settings, rows);
     }
 
