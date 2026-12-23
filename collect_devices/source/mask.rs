@@ -582,8 +582,9 @@ mod tests {
                     });
                 }
             }
-            let unknown = [0..usize::MAX];
-            let found = mask.reports(place, what, little, &places, &unknown, &input);
+            let whole = 0..usize::MAX;
+            let unknown = std::slice::from_ref(&whole);
+            let found = mask.reports(place, what, little, &places, unknown, &input);
             if let Some(why) = case["kept_back"].as_str() {
                 assert_eq!(found, Err(why), "{name}");
                 continue;

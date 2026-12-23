@@ -23,6 +23,7 @@ pub(super) fn packages() -> Option<PathBuf> {
     PACKAGES.with_borrow(Clone::clone)
 }
 
+#[cfg(target_os = "linux")]
 pub(crate) fn save_in(name: &str) -> PathBuf {
     let folder = folder(name);
     PACKAGES.set(Some(folder.clone()));

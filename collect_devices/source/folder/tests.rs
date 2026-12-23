@@ -299,7 +299,8 @@ fn only_a_half_among_unexplained_bytes_keeps_a_report_back() {
     let quiet = pairs(&status, &shown, false);
 
     for _ in 0..150 {
-        let serial = [0; 2].map(|_: u16| (1 + random(255) << 8 | 1 + random(255)) as u16);
+        let serial =
+            [0; 2].map(|_: u16| u16::from_be_bytes([0; 2].map(|_: u8| 1 + random(255) as u8)));
         octo.serial = format!("{:05}-{:05}", serial[0], serial[1]);
         for (_, report) in &mut octo.stream {
             report[3..5].copy_from_slice(&serial[0].to_be_bytes());

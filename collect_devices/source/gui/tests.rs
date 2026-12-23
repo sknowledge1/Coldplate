@@ -323,7 +323,7 @@ pub(super) fn wire(ui: &Collector, session: &Rc<RefCell<Session>>) {
 }
 
 #[cfg(test)]
-mod tests {
+mod saved {
     use super::super::SendState;
     use super::super::send::tests::offscreen;
     use super::*;

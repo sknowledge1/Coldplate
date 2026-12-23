@@ -185,7 +185,8 @@ fn check_every_model(unexplained: bool) {
     };
     let package = public(&recordings, &Answers::default(), &options).unwrap();
     nothing_private(&package);
-    let holds = holds(&package);
+    let mut holds = holds(&package);
+    assert_eq!(holds.pop().unwrap(), "Your answers to the questions");
     assert_eq!(holds.len(), MODELS.len());
     assert!(holds.iter().any(|line| line.contains("in 12 tests")));
     for line in &holds {
