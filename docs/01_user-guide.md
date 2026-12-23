@@ -127,7 +127,8 @@ To undo it, run this line and restart. With the Flatpak, choose
 systemctl --user disable --now coldplated; loginctl disable-linger; sudo rm /etc/udev/rules.d/71-coldplate-group.rules
 ```
 
-Then switch login start on again if you want it.
+Then switch login start on again if you want it. Leave out
+`loginctl disable-linger` if another program needs it, such as a container.
 
 ### Steam's Gaming Mode
 
@@ -135,6 +136,9 @@ Gaming Mode on Bazzite and SteamOS ignores the login switch. In Desktop
 Mode, set up the [unit](#the-systemd-unit) instead. The service then runs in
 both modes. Gaming Mode signs you in, so it needs no group. It has no tray.
 After a SteamOS update, choose **Allow Access** again.
+
+To undo it, run `systemctl --user disable --now coldplated`. With the
+Flatpak, choose **Quit Coldplate** first. Then switch login start on again.
 
 ### Choosing an OCTO
 
