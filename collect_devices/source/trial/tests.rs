@@ -20,6 +20,7 @@ use super::{
 use crate::record::{Answer, Time as _, Write};
 
 mod answers;
+mod later;
 mod start;
 mod stops;
 mod words;
@@ -265,7 +266,10 @@ fn every_change_is_on_disk_first_and_a_crash_at_any_write_restores_byte_for_byte
                 }
                 let world = World::new(vec![left]);
                 world.wait(Duration::from_secs(20));
-                let how = How { held, choice: None };
+                let how = How {
+                    held,
+                    ..How::default()
+                };
                 let end = restore(&kept, world.link(0).as_mut(), &world, how)
                     .unwrap_or_else(|e| panic!("{at} {applied} {cut} {held}: {e}"));
                 assert!(!matches!(end.0, Restored::Ask(_)), "{at} {:?}", end.0);
@@ -774,8 +778,8 @@ fn a_restore_asks_about_changes_that_are_not_from_a_test() {
         let whole = pump.control..pump.control + CONTROL;
         assert_eq!(now[whole.clone()], device.settings[whole]);
         let how = How {
-            held: false,
             choice: Some(choice),
+            ..How::default()
         };
         let (end, _) = restore(&kept, link.as_mut(), &world, how).unwrap();
         assert!(!matches!(end, Restored::Ask(_)));

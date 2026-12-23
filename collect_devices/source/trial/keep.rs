@@ -42,6 +42,7 @@ pub(crate) enum What {
     Names,
     Overrides,
     Saved,
+    Asked,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -55,6 +56,12 @@ pub(crate) struct Kept {
     pub baseline: Baseline,
     pub planned: Vec<Planned>,
     path: PathBuf,
+}
+
+impl Kept {
+    pub fn asked(&self) -> bool {
+        self.planned.iter().any(|p| p.what == What::Asked)
+    }
 }
 
 pub(crate) struct Log {
@@ -182,13 +189,26 @@ impl Keep {
         let lines = fs::read(path.with_extension("changes")).unwrap_or_default();
         let planned = lines
             .split(|&b| b == b'\n')
-            .map_while(|line| serde_json::from_slice(line).ok())
+            .filter_map(|line| serde_json::from_slice(line).ok())
             .collect();
         Some(Kept {
             baseline,
             planned,
             path: path.to_path_buf(),
         })
+    }
+
+    pub fn waits(&self) -> bool {
+        self.pending().iter().any(|kept| !kept.asked())
+    }
+
+    pub fn mark_asked(&self, kept: &Kept) -> Result<(), String> {
+        let mut file = OpenOptions::new()
+            .append(true)
+            .open(kept.path.with_extension("changes"))
+            .map_err(|e| cannot_keep(&e))?;
+        file.write_all(b"\n").map_err(|e| cannot_keep(&e))?;
+        Log { file }.add(What::Asked, &[])
     }
 
     pub fn find(&self, product: u16, serial: &str) -> Option<Kept> {
@@ -346,6 +366,7 @@ pub(crate) enum Restored {
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct How {
     pub held: bool,
+    pub by_hand: bool,
     pub choice: Option<Choice>,
 }
 
@@ -395,7 +416,7 @@ fn place(product: u16, names: bool, group: Option<Group>, at: usize) -> String {
     }
 }
 
-fn split(kept: &Kept, what: What, now: &[u8], choice: Option<Choice>) -> Split {
+fn split(kept: &Kept, what: What, now: &[u8], how: How) -> Split {
     let product = kept.baseline.product;
     let names = what == What::Names;
     let base = if names {
@@ -414,6 +435,8 @@ fn split(kept: &Kept, what: What, now: &[u8], choice: Option<Choice>) -> Split {
     }
     let sealed = forms(product).is_some_and(|f| f.sealed);
     let end = base.len() - if sealed { 2 } else { 0 };
+    let untouched = !kept.asked() && tested.iter().any(|t| t[..end] == now[..end]);
+    let by_itself = !kept.asked() && !how.by_hand;
     let mut target = now.to_vec();
     let mut foreign = Vec::new();
     let mut groups: Vec<(Option<Group>, Vec<usize>)> = Vec::new();
@@ -432,14 +455,13 @@ fn split(kept: &Kept, what: What, now: &[u8], choice: Option<Choice>) -> Split {
         }
     }
     for (key, places) in groups {
-        let ours = tested
-            .iter()
-            .any(|t| places.iter().all(|&at| t[at] == now[at]));
-        if ours || choice == Some(Choice::PutBack) {
+        let same = |t: &&[u8]| places.iter().all(|&at| t[at] == now[at]);
+        let ours = untouched || by_itself && tested.iter().any(same);
+        if ours || how.choice == Some(Choice::PutBack) {
             for at in places {
                 target[at] = base[at];
             }
-        } else if choice.is_none() {
+        } else if how.choice.is_none() {
             foreign.push(place(product, names, key, places[0]));
         }
     }
@@ -635,7 +657,8 @@ pub(crate) fn restore(
         )
     };
     let mut wrote = false;
-    if base.product == OCTO && done(What::Overrides) && !base.overrides.is_empty() && !restarted {
+    let open = !restarted && !kept.asked();
+    if base.product == OCTO && done(What::Overrides) && !base.overrides.is_empty() && open {
         for _ in 0..ROUNDS {
             let now = mail
                 .status(base.product, Duration::from_secs(3))
@@ -653,13 +676,12 @@ pub(crate) fn restore(
             while let Ok(Some(_)) = mail.link.input(Duration::ZERO) {}
         }
     }
-    let choice = if how.held {
-        Some(Choice::PutBack)
-    } else {
-        how.choice
+    let how = How {
+        choice: how.choice.or(how.held.then_some(Choice::PutBack)),
+        ..how
     };
     let mut foreign = Vec::new();
-    let mut back = |mail: &mut Mail, what: What, id: u8, len: usize| {
+    let back = |mail: &mut Mail, foreign: &mut Vec<String>, what: What, id: u8, len: usize| {
         for round in 0..=ROUNDS {
             let now = mail.read(id, len, forms.sealed)?;
             let known = if what == What::Names {
@@ -670,7 +692,7 @@ pub(crate) fn restore(
             if now.len() != known {
                 return Err(tr("The report has another length. Nothing was changed."));
             }
-            let split = split(kept, what, &now, choice);
+            let split = split(kept, what, &now, how);
             if now == split.target {
                 foreign.extend(split.foreign);
                 return Ok(round > 0);
@@ -692,20 +714,17 @@ pub(crate) fn restore(
         .rev()
         .take_while(|p| p.what != What::Saved)
         .any(|p| p.what == What::Names);
-    wrote |= back(&mut mail, What::Settings, id, len)?;
+    let by_itself = !how.by_hand && !kept.asked();
+    wrote |= back(&mut mail, &mut foreign, What::Settings, id, len)?;
     if done(What::Names)
         && let Some((id, len)) = forms.names
     {
-        wrote |= if unsaved_names {
-            let now = mail.read(id, len, true)?;
-            if restarted && now != base.names {
-                mail.send(Write::Feature(base.names.clone()))?;
-            }
-            back(&mut mail, What::Names, id, len)?;
-            true
-        } else {
-            back(&mut mail, What::Names, id, len)?
-        };
+        let lost = unsaved_names && restarted && by_itself;
+        if lost && mail.read(id, len, true)? != base.names {
+            mail.send(Write::Feature(base.names.clone()))?;
+        }
+        wrote |= back(&mut mail, &mut foreign, What::Names, id, len)?;
+        wrote |= unsaved_names && (by_itself || foreign.is_empty());
     }
     if forms.saves && (wrote || how.held && !kept.planned.is_empty()) {
         let report = SAVE_REPORT.to_vec();
@@ -715,11 +734,11 @@ pub(crate) fn restore(
             Write::Output(report)
         })?;
         mail.time.wait(Duration::from_millis(1_500));
-        back(&mut mail, What::Settings, id, len)?;
+        back(&mut mail, &mut foreign, What::Settings, id, len)?;
         if done(What::Names)
             && let Some((id, len)) = forms.names
         {
-            back(&mut mail, What::Names, id, len)?;
+            back(&mut mail, &mut foreign, What::Names, id, len)?;
         }
     }
     foreign.sort();

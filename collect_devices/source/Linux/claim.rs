@@ -685,7 +685,7 @@ fn guard(duty: &Duty) -> Result<(), String> {
             let mut wire = Wire::new(usb);
             let how = How {
                 held: true,
-                choice: None,
+                ..How::default()
             };
             match put_back(kept, &mut wire, &keep, how) {
                 Ok(Restored::Standing) => note(&duty.state, &standing()),
@@ -702,7 +702,7 @@ fn guard(duty: &Duty) -> Result<(), String> {
         note(&duty.state, &why);
         return recover(&keep, &login, Duration::from_secs(60), false);
     }
-    if keep.pending().is_empty() {
+    if !keep.waits() {
         login.remove();
     }
     Ok(())
@@ -719,8 +719,11 @@ fn put_back(kept: &Kept, link: &mut dyn Link, keep: &Keep, how: How) -> Result<R
         clock.wait(GAP);
     }
     let (end, _) = restore(kept, link, &clock, how)?;
-    if !matches!(end, Restored::Ask(_) | Restored::Standing) {
-        keep.settle(base.product, &base.serial)?;
+    match end {
+        Restored::Standing => {}
+        Restored::Ask(_) if how.by_hand => {}
+        Restored::Ask(_) => keep.mark_asked(kept)?,
+        _ => keep.settle(base.product, &base.serial)?,
     }
     Ok(end)
 }
@@ -729,13 +732,9 @@ fn once(
     spot: &Spot,
     kept: &Kept,
     keep: &Keep,
-    choice: Option<Choice>,
+    how: How,
     guarded: bool,
 ) -> Result<Restored, String> {
-    let how = How {
-        held: false,
-        choice,
-    };
     if guarded {
         let mut claim = Claim::take(spot, keep, false)?;
         return put_back(kept, &mut claim, keep, how);
@@ -753,11 +752,24 @@ fn once(
 
 pub(crate) fn finish(kept: &Kept, keep: &Keep, choice: Option<Choice>) -> Result<Restored, String> {
     let spot = Spot::of(kept, &Spot::all()).ok_or_else(|| tr("The device is not connected."))?;
-    let end = once(&spot, kept, keep, choice, true)?;
-    if keep.pending().is_empty() {
+    let how = How {
+        by_hand: true,
+        choice,
+        ..How::default()
+    };
+    let end = once(&spot, kept, keep, how, true)?;
+    if !keep.waits() {
         login(&config(), None).remove();
     }
     Ok(end)
+}
+
+pub(crate) fn discard(kept: &Kept, keep: &Keep) -> Result<(), String> {
+    keep.settle(kept.baseline.product, &kept.baseline.serial)?;
+    if !keep.waits() {
+        login(&config(), None).remove();
+    }
+    Ok(())
 }
 
 fn recover(keep: &Keep, login: &Login, wait: Duration, guarded: bool) -> Result<(), String> {
@@ -767,14 +779,14 @@ fn recover(keep: &Keep, login: &Login, wait: Duration, guarded: bool) -> Result<
     loop {
         let spots = Spot::all();
         let mut open = false;
-        for kept in keep.pending() {
+        for kept in keep.pending().iter().filter(|kept| !kept.asked()) {
             let base = &kept.baseline;
             let tried = tries.entry(stem(base.product, &base.serial)).or_default();
             if *tried >= TRIES {
                 continue;
             }
             open = true;
-            let Some(spot) = Spot::of(&kept, &spots) else {
+            let Some(spot) = Spot::of(kept, &spots) else {
                 continue;
             };
             if let Err(e) = spot.open() {
@@ -782,9 +794,8 @@ fn recover(keep: &Keep, login: &Login, wait: Duration, guarded: bool) -> Result<
                 continue;
             }
             *tried += 1;
-            match once(&spot, &kept, keep, None, guarded) {
+            match once(&spot, kept, keep, How::default(), guarded) {
                 Ok(Restored::Ask(places)) => {
-                    *tried = TRIES;
                     last = trf(
                         "Another program changed these settings after the tests: {0}. Start the collector to decide.",
                         &[&places.join(", ")],
@@ -798,9 +809,13 @@ fn recover(keep: &Keep, login: &Login, wait: Duration, guarded: bool) -> Result<
                 }
             }
         }
-        if keep.pending().is_empty() {
+        if !keep.waits() {
             login.remove();
-            return Ok(());
+            return if keep.pending().is_empty() {
+                Ok(())
+            } else {
+                Err(last)
+            };
         }
         if !open || Instant::now() >= end {
             return Err(last);

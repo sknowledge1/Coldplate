@@ -813,7 +813,7 @@ pub(crate) fn run(
     for i in 0..runner.cells.len() {
         runner.put_back(i, keep);
     }
-    if keep.pending().is_empty() {
+    if !keep.waits() {
         login.remove();
     }
     let units = runner
