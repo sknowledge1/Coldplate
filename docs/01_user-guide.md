@@ -224,7 +224,10 @@ Choose **Help → Create Device Report** to [review all devices](../collect_devi
   controller. The back arrow discards the choice.
 - On **RGBpx**, choose a colour with the wheel, the colour shares in
   percent, a hex value or a swatch. The other colour settings open the
-  same editor. **Random colour** hides the colours it replaces.
+  same editor. **Random colour** hides the colours it replaces. The row
+  of LEDs above previews the effect. Rotating rainbow moves while the
+  window has focus, unless the desktop turns animations off. The other
+  effects show a still sample.
 - On **RGBpx**, **Share Screen** starts all AMBIENTpx controllers.
   Wayland needs PipeWire and the screen sharing portal for one monitor.
   X11 shares the whole desktop. Closing the window keeps sharing.

@@ -220,12 +220,10 @@ pub fn print_report(options: Options) -> Result<(), Box<dyn std::error::Error>> 
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
     if report.devices.is_empty() && report.backup.is_none() {
-        return Err(format!("No accessible USB devices. Check the connection and device permissions. In Flatpak try the standalone collector. You can also describe your device at {ISSUE}").into());
+        return Err(format!("No accessible USB devices. Check the connection and device permissions. You can also describe your device at {ISSUE}").into());
     }
     if report.devices.iter().any(|d| d.result == "access_denied") {
-        eprintln!(
-            "Some readings were unavailable. Check USB access or try the standalone collector outside Flatpak."
-        );
+        eprintln!("Some readings were unavailable. Check USB access.");
     }
     io::stdout().lock().write_all(report.render()?.as_bytes())?;
     if !report.example {

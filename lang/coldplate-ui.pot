@@ -4093,10 +4093,6 @@ msgstr ""
 msgid "Copy the effect of {0} into {1}. The destination keeps its LEDs and name."
 msgstr ""
 
-#: collect_devices/source/gui.rs
-msgid "Copy the text above yourself or save it to a file."
-msgstr ""
-
 #: crates/coldplate-ui/ui/farbwerk.slint
 msgid "Copy the visible settings and colours. The output and first LED stay the same."
 msgstr ""
@@ -4638,10 +4634,6 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/workflow-backups.slint
 msgid "Device Settings"
-msgstr ""
-
-#: collect_devices/source/gui.rs
-msgid "Device access is limited. Try the standalone collector outside Flatpak."
 msgstr ""
 
 #. a kind of file in a file dialog: the settings of a device
@@ -7079,6 +7071,16 @@ msgstr ""
 msgid "Information (system)"
 msgstr ""
 
+#. a page of the Windows software that Coldplate does not have yet
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
+msgid "Information Pages"
+msgstr ""
+
+#. a page of the Windows software that Coldplate does not have yet; the VISION's infrared receiver
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
+msgid "Infrared"
+msgstr ""
+
 #. fittings of the flow sensor
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/sensors-page.slint
@@ -8891,10 +8893,6 @@ msgstr ""
 #: crates/coldplate-engine/src/session/profiles.rs
 #: crates/coldplate-engine/src/session/requests.rs
 msgid "No device is connected."
-msgstr ""
-
-#: collect_devices/source/gui.rs
-msgid "No devices visible. Try the standalone collector outside Flatpak."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
@@ -18133,6 +18131,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "User Controls"
+msgstr ""
+
+#. a page of the Windows software that Coldplate does not have yet
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
+msgid "User Interface"
 msgstr ""
 
 #. the last of the controller speeds: the factors P, I and D, the reset time and the hysteresis are typed in
