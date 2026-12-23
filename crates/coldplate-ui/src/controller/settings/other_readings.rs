@@ -53,9 +53,13 @@ impl Controller {
         let origin = device.and_then(origin);
         let read = |key: &str| {
             self.reading_raw(&format!("host/{}{key}", origin.as_ref()?.0.prefix))
-                .map(|value| value as u16)
         };
-        let firmware = read("firmware")
+        let whole = |key: &str| read(key).map(|value| value as u16);
+        let supply = device
+            .filter(|d| d.quadro)
+            .and_then(|_| read("supply"))
+            .map(|volts| format!("{volts:.2} V"));
+        let firmware = whole("firmware")
             .or_else(|| device.and_then(|d| d.firmware.parse().ok()))
             .or_else(|| self.flow_firmware())
             .or_else(|| self.farbwerk_firmware());
@@ -76,7 +80,8 @@ impl Controller {
         let text = |value: Option<u16>| value.map(|v| v.to_string()).unwrap_or_default().into();
         app.set_other_firmware(text(firmware));
         app.set_other_firmware_note(note.unwrap_or_default().into());
-        app.set_other_profile(text(read("profile")));
+        app.set_other_profile(text(whole("profile")));
+        app.set_other_supply(supply.unwrap_or_default().into());
     }
 
     pub(in crate::controller) fn refresh_other_readings(&mut self) {
@@ -209,6 +214,9 @@ impl Controller {
             .as_ref()
             .filter(|device| !device.prefix.is_empty() && device.reading.is_empty())
         {
+            if device.quadro {
+                self.show_quadro_sources(&device.prefix);
+            }
             let mut last_group = "";
             let readings = if device.aquaero {
                 self.aquaero_readings(&device.serial, &device.prefix)
@@ -219,8 +227,7 @@ impl Controller {
                     .collect()
             };
             for (slot, info) in readings {
-                if device.quadro && slot.starts_with("soft") && self.reading_raw(&info.id).is_none()
-                {
+                if device.quadro && ["temp", "flow", "soft"].iter().any(|k| slot.starts_with(k)) {
                     continue;
                 }
                 let reading = self.reading(&info.id);
@@ -256,10 +263,14 @@ impl Controller {
                                 live[number - 1] = reading.is_some();
                             }
                             row.speed = value;
+                            row.speed_level = reading.unwrap_or_default() as f32;
                             row.speed_scale = self.speed_display(&info.id, info.scale as i32);
                         }
                         "controller" => row.controller = value,
-                        "output" => row.output = value,
+                        "output" => {
+                            row.output = value;
+                            row.output_level = reading.map_or(-1.0, |v| v as f32 / 100.0);
+                        }
                         "voltage" => row.voltage = value,
                         "current" => row.current = value,
                         "power" => row.power = value,
@@ -298,12 +309,7 @@ impl Controller {
                     };
                     rows.push(crate::DeviceReading {
                         heading: heading.into(),
-                        name: if device.quadro {
-                            self.channel_label(slot, &info.name)
-                        } else {
-                            info.name.clone()
-                        }
-                        .into(),
+                        name: info.name.clone().into(),
                         value,
                         missing: reading.is_none(),
                         hint: hint.into(),
@@ -336,6 +342,7 @@ impl Controller {
         }
         sync(&self.models.other_readings, rows);
         sync(&self.models.other_fans, fans.into_values().collect());
+        self.show_quadro_history();
         sync(&self.models.aquaero_aux, aux);
     }
 

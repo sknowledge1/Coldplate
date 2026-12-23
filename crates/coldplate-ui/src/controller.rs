@@ -140,6 +140,7 @@ struct Models {
     host_offered: Rc<VecModel<HostSensor>>,
     other_readings: Rc<VecModel<crate::DeviceReading>>,
     other_fans: Rc<VecModel<crate::FanReadings>>,
+    quadro_sources: Rc<VecModel<SourceChoice>>,
     aquaero_aux: Rc<VecModel<crate::DeviceReading>>,
     profiles: Rc<VecModel<ProfileInfo>>,
     alarm_states: Rc<VecModel<i32>>,
@@ -324,6 +325,7 @@ impl Controller {
             host_offered: Rc::default(),
             other_readings: Rc::default(),
             other_fans: Rc::default(),
+            quadro_sources: Rc::default(),
             aquaero_aux: Rc::default(),
             profiles: Rc::default(),
             alarm_states: Rc::default(),
@@ -346,6 +348,12 @@ impl Controller {
         window
             .global::<App>()
             .set_other_fans(ModelRc::from(models.other_fans.clone()));
+        window
+            .global::<App>()
+            .set_quadro_sources(ModelRc::from(models.quadro_sources.clone()));
+        window
+            .global::<App>()
+            .set_quadro_history_ticks(ModelRc::from(models.history_ticks.clone()));
         window
             .global::<App>()
             .set_aquaero_aux(ModelRc::from(models.aquaero_aux.clone()));
@@ -811,6 +819,10 @@ impl Controller {
         connect!(c, app, on_edit_channel, |this, index, name| this
             .edit_channel(index, name));
         connect!(c, app, on_read_setup, |this| this.read_quadro());
+        connect!(c, app, on_quadro_history_resized, |this, width, height| {
+            this.quadro.plot = (width, height);
+            this.show_quadro_history();
+        });
         connect!(c, app, on_read_aquaero, |this| this.read_aquaero());
         connect!(c, app, on_review_aquaero, |this, output| this
             .review_aquaero(output));
