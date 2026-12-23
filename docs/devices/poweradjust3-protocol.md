@@ -33,6 +33,15 @@ whole dL/h in `fan2_input` (`Flow speed [dL/h]`).
 Here 63874 gives 6387 dL/h or 638.7 l/h.
 Zero speed and flow count. The scale and disconnected readings need checking.
 
+## Reported settings feature report `0x04`
+
+An [owner's USB recording](https://github.com/medevil84/FanControl.AquacomputerDevices/issues/9#issuecomment-2585318411)
+shows the Windows software writing 46 bytes with no visible checksum.
+Byte `0x02` was `80`, `BF` and `FF` for 50, 75 and 100 %. About 4 s after
+the last write it sent feature `0x01` with `01 02 00 00 00 00`.
+Firmware, the other bytes and whether `0x04` can be read are unknown.
+Coldplate neither reads nor writes it. Writing zeros would erase the rest.
+
 ## How Coldplate checks a report
 
 Sensors and `coldplatectl poweradjust3 [--serial NUMBER] status`
@@ -42,7 +51,7 @@ require one matching interface, firmware ≥1000 and the
 ## Open questions
 
 The layout calls byte `0x0D` fan PWM. The Sensors page shows it as output, unverified.
-Its meaning, scale, settings layout and [output control](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/109) remain unknown.
+Its meaning and scale, most of the settings layout and [output control](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/109) remain unknown.
 Before using this scale for new OCTO pump controls, compare the byte
 with three known output levels on hardware and record them in
 [TESTED.md](../../TESTED.md).

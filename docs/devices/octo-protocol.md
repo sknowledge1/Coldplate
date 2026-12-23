@@ -507,6 +507,11 @@ even a pump. Its copied maximum persists. Other followers receive them
 only once names and marks are known, excluding pumps. Automatic scales
 remain independent. `coldplatectl set` changes only mode for this request.
 
+The Windows software also wrote a leader's start boost to its direct
+followers, for fans 3 and 8. Fallback power stayed with the leader.
+Coldplate's window and web page do the same, except for pumps.
+`coldplatectl set` changes only the named fan.
+
 ### Fallback and expiry
 
 Missing input gives the exact fallback in target and curve modes.

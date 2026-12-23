@@ -27,6 +27,19 @@ const START_DELAY: &str = tr_later("Start delay");
 const SHORTEST_INTERVAL: &str = tr_later("Shortest interval");
 const LONGEST_INTERVAL: &str = tr_later("Longest interval");
 
+pub fn random_replaces_colours(effect: Effect) -> bool {
+    matches!(
+        effect,
+        Effect::ColourChange
+            | Effect::Blinking
+            | Effect::ColourSequence
+            | Effect::Sequence
+            | Effect::Scanner
+            | Effect::Laser
+            | Effect::Wave
+    )
+}
+
 pub fn controls(effect: Effect) -> Vec<Control> {
     match effect {
         Effect::RotatingRainbow => vec![

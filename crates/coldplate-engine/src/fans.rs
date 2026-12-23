@@ -62,6 +62,20 @@ pub fn follow_changes(
     changes
 }
 
+pub fn boost_changes(
+    settings: &Settings,
+    fan: Fan,
+    on: i32,
+    pump: impl Fn(Fan) -> bool,
+) -> Vec<(Setting, i32)> {
+    Fan::all()
+        .filter(|&other| {
+            other == fan || (settings.mode(other) == FanMode::Follows(fan) && !pump(other))
+        })
+        .map(|other| (Setting::StartBoost(other), on))
+        .collect()
+}
+
 pub fn curve_of(settings: &Settings, fan: Fan) -> Vec<(i32, i32)> {
     CurvePoint::all()
         .map(|point| {
@@ -121,7 +135,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_new_follower_and_the_leaders_other_followers_get_its_limits_but_no_pump() {
+    fn followers_get_the_limits_and_boost_of_their_leader_but_no_pump() {
         let mut report = vec![0u8; SETTINGS_REPORT_LEN];
         report[0] = SETTINGS_REPORT_ID;
         report[2] = 2;
@@ -161,5 +175,12 @@ mod tests {
         expected.extend(copied(new));
         assert_eq!(changes, expected);
         assert!(follow_changes(&settings, new, i32::from(FanMode::Curve), |_| false).is_empty());
+        assert_eq!(
+            boost_changes(&settings, leader, 1, |fan| fan == pump),
+            [
+                (Setting::StartBoost(leader), 1),
+                (Setting::StartBoost(other), 1)
+            ]
+        );
     }
 }

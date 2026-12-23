@@ -16,7 +16,7 @@
     },
     {
       "part": "OCTO window",
-      "result": "On a simulated OCTO the window changed and restored a name, fan power, a temperature offset, flow correction, brightness and a profile. A refused write left the previous value in place. A bad checksum on read-back left the new value unsaved."
+      "result": "On a simulated OCTO the window changed and restored a name, fan power, a temperature offset, flow correction, brightness and a profile. A refused write left the previous value in place. A bad checksum on read-back left the new value unsaved. In the demo the colour wheel, shares and brightness changed LED colours, random colours hid the list and start boost reached the followers."
     },
     {
       "part": "OCTO selection",
