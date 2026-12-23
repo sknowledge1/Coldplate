@@ -809,6 +809,11 @@ msgstr "Luftdruckkorrektur (ungeprüft)"
 msgid "Alarm"
 msgstr "Alarm"
 
+#. a page of the Windows software that Coldplate does not have yet
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
+msgid "Alarm Actions"
+msgstr "Alarmaktionen"
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Alarm Actions and Signal Output"
 msgstr "Alarmaktionen und Signalausgang"
@@ -816,6 +821,11 @@ msgstr "Alarmaktionen und Signalausgang"
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Alarm Choices (Unconfirmed)"
 msgstr "Alarmoptionen (unbestätigt)"
+
+#. a page of the Windows software that Coldplate does not have yet
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
+msgid "Alarm Configuration"
+msgstr "Alarmkonfiguration"
 
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Alarm Limits"
@@ -1355,9 +1365,17 @@ msgstr "Die Pfeiltasten verschieben den gezeigten Ausschnitt, Plus und Minus ver
 msgid "Ask"
 msgstr "Nachfragen"
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Ask for This Page"
+msgstr "Diese Seite anfragen"
+
 #: crates/coldplate-ui/src/controller/settings/hotkeys.rs
 msgid "Ask the Desktop for These Keys"
 msgstr "Tasten bei der Arbeitsumgebung anfordern"
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Asking opens a read-only report of your devices and names this page in it. You check the report, then post it yourself as a public comment on GitHub. Nothing is changed or sent automatically."
+msgstr "Beim Anfragen öffnet sich ein Bericht über Ihre Geräte, der diese Seite nennt. Die Geräte werden dafür nur gelesen. Sie prüfen den Bericht und veröffentlichen ihn dann selbst als öffentlichen Kommentar auf GitHub. Nichts wird geändert oder automatisch gesendet."
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Assignment"
@@ -3646,6 +3664,11 @@ msgstr "Leitfähigkeit bei 100% Qualität (µS/cm)"
 msgid "Conductivity at 100% water quality must be lower than at 0%."
 msgstr "Die Leitfähigkeit bei 100% Wasserqualität muss niedriger sein als bei 0%."
 
+#. a page of the Windows software that Coldplate does not have yet
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
+msgid "Configuration"
+msgstr "Konfiguration"
+
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Confirm Changes"
@@ -3986,10 +4009,6 @@ msgstr "Kopiert den Effekt und seine Datenquelle. Name und LEDs dieser LED-Steue
 #: crates/coldplatectl/src/highflow.rs
 msgid "Copy the effect of {0} into {1}. The destination keeps its LEDs and name."
 msgstr "Effekt von {0} nach {1} kopieren. Das Ziel behält seine LEDs und seinen Namen."
-
-#: collect_devices/source/gui.rs
-msgid "Copy the text above yourself or save it to a file."
-msgstr "Kopieren Sie den Text oben selbst oder speichern Sie ihn in einer Datei."
 
 #: crates/coldplate-ui/ui/farbwerk.slint
 msgid "Copy the visible settings and colours. The output and first LED stay the same."
@@ -4523,10 +4542,6 @@ msgstr "Geräteinformationen"
 #: crates/coldplate-ui/ui/workflow-backups.slint
 msgid "Device Settings"
 msgstr "Geräteeinstellungen"
-
-#: collect_devices/source/gui.rs
-msgid "Device access is limited. Try the standalone collector outside Flatpak."
-msgstr "Der Gerätezugriff ist eingeschränkt. Versuchen Sie den eigenständigen Gerätesammler außerhalb von Flatpak."
 
 #. a kind of file in a file dialog: the settings of a device
 #: crates/coldplate-ui/src/files.rs
@@ -6940,6 +6955,16 @@ msgstr "Information"
 msgid "Information (system)"
 msgstr "Information (System)"
 
+#. a page of the Windows software that Coldplate does not have yet
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
+msgid "Information Pages"
+msgstr "Informationsseiten"
+
+#. a page of the Windows software that Coldplate does not have yet; the VISION's infrared receiver
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
+msgid "Infrared"
+msgstr "Infrarot"
+
 #. fittings of the flow sensor
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/sensors-page.slint
@@ -8704,10 +8729,6 @@ msgstr "Keine LED-Steuerungen an diesem Ausgang."
 msgid "No device is connected."
 msgstr "Es ist kein Gerät verbunden."
 
-#: collect_devices/source/gui.rs
-msgid "No devices visible. Try the standalone collector outside Flatpak."
-msgstr "Keine Geräte sichtbar. Versuchen Sie das eigenständige Sammelprogramm außerhalb von Flatpak."
-
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "No empty slot is available for a copy."
 msgstr "Für eine Kopie ist kein freier Platz verfügbar."
@@ -10040,6 +10061,14 @@ msgstr "Seite"
 msgid "Page files"
 msgstr "Seitendateien"
 
+#: collect_devices/source/gui.rs
+msgid "Page you ask for: {0}"
+msgstr "Angefragte Seite: {0}"
+
+#: collect_devices/source/collector.slint
+msgid "Page you ask for: {}"
+msgstr "Angefragte Seite: {}"
+
 #. the name a new overview page starts out with; {0} is a number
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Page {0}"
@@ -10879,6 +10908,11 @@ msgstr "Pumpenspannung"
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Pump {0}"
 msgstr "Pumpe {0}"
+
+#. a page of the Windows software that Coldplate does not have yet
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
+msgid "Pumps"
+msgstr "Pumpen"
 
 #. a button: write the device's stored profile, given by its number, back to it
 #: crates/coldplate-engine/src/web/page.js
@@ -14265,6 +14299,11 @@ msgstr "Die USB-Seite zeigt die vier Temperatureingänge als Diagramm und die Fi
 msgid "The Windows software has no block like {0}."
 msgstr "Die Windows-Software hat keinen Block wie {0}."
 
+#. {} is a device; this stands on a page only the Windows software has
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "The Windows software has this page for the {}. Coldplate does not have it yet."
+msgstr "Die Windows-Software hat diese Seite für {}. Coldplate hat sie noch nicht."
+
 #: crates/coldplate-engine/src/session/requests.rs
 msgid "The accounts are not set up sensibly."
 msgstr "Die Konten sind nicht sinnvoll eingerichtet."
@@ -16714,6 +16753,11 @@ msgstr "Zeit"
 msgid "Time Axis"
 msgstr "Zeitachse"
 
+#. a page of the Windows software that Coldplate does not have yet
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
+msgid "Time Settings"
+msgstr "Zeiteinstellungen"
+
 #. the line below a chart that its times are read off
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Time axis"
@@ -16762,6 +16806,11 @@ msgstr "Wartezeit"
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Timeout {0} s"
 msgstr "Wartezeit {0} s"
+
+#. a page of the Windows software that Coldplate does not have yet
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
+msgid "Timer"
+msgstr "Zeitschaltuhr"
 
 #: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Times are written as hours, minutes and seconds, such as 22:30:00. The condition holds from the first time up to the second; one that ends before it starts runs over midnight, one that ends where it starts holds all day. The day that counts is the one it is now, also after midnight."
@@ -17774,6 +17823,11 @@ msgstr "Belegter Speicherplatz"
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "User Controls"
 msgstr "Bedienelemente"
+
+#. a page of the Windows software that Coldplate does not have yet
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
+msgid "User Interface"
+msgstr "Benutzeroberfläche"
 
 #. the last of the controller speeds: the factors P, I and D, the reset time and the hysteresis are typed in
 #: crates/coldplate-engine/src/web/page.js

@@ -113,6 +113,8 @@ export global Octo {
     in property <bool> screen-sharing;
     in property <[int]> screen-area;
     in property <[PropRow]> led-settings;
+    in property <[color]> led-preview;
+    in property <float> led-preview-turn;
     pure callback effect-description(int) -> string;
     pure callback effect-preview(int, int) -> [color];
     callback led-name-error(int, string) -> string;

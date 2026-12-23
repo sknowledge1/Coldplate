@@ -841,6 +841,7 @@ component Address inherits Panel {
 }
 
 export component QuadroSetup inherits ReviewWorkflow {
+    in property <length> room;
     property <bool> aquabus: App.other-view == DeviceView.aquabus;
     property <bool> fans: App.other-view == DeviceView.fans;
     property <bool> sensors: App.other-view == DeviceView.sensors;
@@ -929,6 +930,7 @@ export component QuadroSetup inherits ReviewWorkflow {
     if root.aquabus && root.ready && !root.reviewing: Address { editing: root.editing; }
     if root.names && root.editing && App.channel-names.length > 0: ChannelEditor { group <=> root.name-group; }
     if root.lighting && root.ready && !root.reviewing && App.light-rows.length > 0: Lighting {
+        room: root.room;
         editing: root.editing && App.can-light-quadro;
     }
     if root.details && root.ready && !root.reviewing && App.setup-comparison == "": Backups { dirty: root.dirty; }

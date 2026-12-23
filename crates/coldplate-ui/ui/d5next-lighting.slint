@@ -127,6 +127,7 @@ export component PumpLighting inherits VerticalLayout {
         }
         if root.lights.known: PropLine {
             setting: root.lights.colour;
+            lights: true;
             label-width: 120px;
             scope: root.setup.session;
             set(key, value) => { App.edit-d5-light(key, value); }

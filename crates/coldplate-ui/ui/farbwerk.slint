@@ -234,6 +234,7 @@ component EffectEditor inherits Panel {
         label-width: 172px;
         scope: root.setup.session;
         settings: root.setup.fields;
+        lights: true;
         set(key, value) => { App.edit-farbwerk(key, value); }
     }
     if root.setup.copy-sources.length > 1: CopyEffect {
