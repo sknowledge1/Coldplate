@@ -311,7 +311,7 @@ export component ServicePage inherits Rectangle {
     PageScroll {
         if App.service-connected && App.safe-mode: Banner {
             title: @tr("The service is running in safe mode.");
-            text: @tr("Hardware monitoring, automation and audio analysis are switched off. Switch them on one by one below to find the cause. Exiting safe mode leaves them off.");
+            text: @tr("Hardware monitoring, automation and audio analysis are switched off. Switch them on one by one to find the cause. Audio analysis is under Audio and Video. Exiting safe mode leaves them off.");
             HorizontalLayout {
                 alignment: start;
                 exit-safe-mode := Button {
@@ -575,7 +575,7 @@ export component ServicePage inherits Rectangle {
                 }
 
                 Label {
-                    text: @tr("Hardware monitoring, automation and audio analysis will be switched off. Fans that use their values go to their fallback. Switch them on one by one on this page to find the cause. They stay off after a restart too.");
+                    text: @tr("Hardware monitoring, automation and audio analysis will be switched off. Fans that use their values go to their fallback. Switch them on one by one to find the cause. Audio analysis is under Audio and Video. They stay off after a restart too.");
                 }
 
                 HorizontalLayout {
