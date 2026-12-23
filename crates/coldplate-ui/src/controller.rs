@@ -1728,7 +1728,9 @@ impl Controller {
             Event::Rules { met } => self.rules_arrived(met),
             Event::ShowPage { page, desktop } => self.show_page_asked(&page, desktop),
             Event::Hotkeys { hotkeys, bound } => self.hotkeys_arrived(hotkeys, bound),
-            Event::Overrides { overrides, trim } => self.overrides_arrived(overrides, trim),
+            Event::Overrides {
+                overrides, trim, ..
+            } => self.overrides_arrived(overrides, trim),
             Event::Service {
                 settings,
                 shutdowns,

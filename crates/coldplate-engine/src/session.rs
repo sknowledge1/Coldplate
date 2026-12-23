@@ -51,6 +51,7 @@ mod scheduling;
 mod screen;
 mod selection;
 mod sound;
+mod undo;
 mod writes;
 
 pub use asks::{Ask, Asked};

@@ -36,6 +36,7 @@ mod firmware;
 mod holds;
 mod overrides;
 mod poweradjust;
+mod quieter;
 mod recovery;
 mod requests;
 mod restarts;
@@ -45,6 +46,7 @@ mod scheduling;
 mod screen;
 mod selection;
 mod sound;
+mod undo;
 
 #[derive(Default)]
 struct FakeDoer {

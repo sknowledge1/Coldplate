@@ -27,6 +27,15 @@ pub(super) fn status_holding(overrides: &[Override; OVERRIDE_CHANNELS]) -> Vec<u
     report
 }
 
+pub(super) fn status_at(demand: u16, overrides: &[Override; OVERRIDE_CHANNELS]) -> Vec<u8> {
+    let mut report = status_holding(overrides);
+    for fan in 0..Fan::COUNT {
+        let at = 0xEB + 8 * fan;
+        report[at..at + 2].copy_from_slice(&demand.to_be_bytes());
+    }
+    report
+}
+
 #[test]
 fn a_refused_override_is_never_sent_even_after_a_restart() {
     for blocked in ["engine.toml", "accounts.json"] {
@@ -258,7 +267,7 @@ fn raw_outputs_cannot_change_an_octo_override() {
         f.session.config.play.overrides = vec![settings; OVERRIDE_CHANNELS];
         let held = f
             .session
-            .overrides_now(&|id| Some(if id.ends_with("relay") { 0.0 } else { 5882.0 }));
+            .own_overrides(&|id| Some(if id.ends_with("relay") { 0.0 } else { 5882.0 }));
         assert_eq!(held, [Override::NONE; OVERRIDE_CHANNELS]);
     }
 }

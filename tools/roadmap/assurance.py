@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import subprocess
@@ -94,6 +95,18 @@ def review(job, receipt, reviewer, verdict, evidence):
     return signoff
 
 
+def behind(job):
+    try:
+        result = subprocess.run(["gh", "api", f"repos/sknowledge1/Coldplate/compare/main...{job['head']}"],
+                                capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise ValueError("GitHub did not answer") from error
+    require(result.returncode == 0, result.stderr.strip() or "GitHub did not compare the head with main")
+    data = json.loads(result.stdout)
+    require(data["base_commit"]["sha"] == job["base"], "origin/main moved")
+    return data["behind_by"]
+
+
 def merge_ready(job, pr):
     signoff = job.get("review") or {}
     require(signoff == decision(job, signoff.get("reviewer"), signoff.get("verdict"), signoff.get("evidence")),
@@ -101,8 +114,11 @@ def merge_ready(job, pr):
     require(pr.get("host") == "github.com" and str(pr.get("repository")).lower() == "sknowledge1/coldplate"
             and pr.get("number") == job["pr"] and pr.get("baseBranch") == "main"
             and pr.get("headBranch") == job["branch"] and pr.get("headSha") == job["head"], "wrong PR or head")
-    require(pr.get("state") == "open" and pr.get("isDraft") is False and pr.get("behindBy") == 0
-            and pr.get("mergeability") == "mergeable", "PR needs an update or is not ready")
+    require(pr.get("state") == "open" and pr.get("isDraft") is False
+            and pr.get("behindBy", 1) in (0, None) and pr.get("mergeability") == "mergeable",
+            "PR needs an update or is not ready")
+    if pr["behindBy"] is None:
+        require(behind(job) == 0, "PR needs an update")
     require(pr.get("unresolvedThreads") == 0 and not pr.get("unresolvedThreadsTruncated")
             and pr.get("reviewDecision") in (None, "approved", "APPROVED"), "review outstanding")
     checks = pr.get("checks") or {}

@@ -205,6 +205,7 @@ fn undo_puts_back_everything_a_hold_changed_once_and_only_on_its_device() {
         Ask::Hold {
             fan: 1,
             power: 5500,
+            stay: false,
         },
     );
     assert_eq!(held["ok"], true, "{held}");
@@ -221,6 +222,120 @@ fn undo_puts_back_everything_a_hold_changed_once_and_only_on_its_device() {
     );
     assert_eq!(bench.sure(0, Ask::Undo { id })["ok"], false);
     assert_eq!(bench.writes(), 2);
+}
+
+fn hold(power: i32) -> Ask {
+    Ask::Hold {
+        fan: 1,
+        power,
+        stay: false,
+    }
+}
+
+fn mode(value: i32) -> Ask {
+    let key = "mode".into();
+    Ask::Fan { fan: 1, key, value }
+}
+
+impl Quadros {
+    fn back(&self) -> Value {
+        self.devices.view(&[], None, true)["devices"][0]["fans"][0]["back"].clone()
+    }
+}
+
+#[test]
+fn a_quadro_pump_asks_only_before_it_could_slow_down() {
+    use coldplate_proto::quadro::{NameSlot, Names};
+
+    let mut names = Names::from_report(&empty(NAMES_REPORT_ID, NAMES_REPORT_LEN)).unwrap();
+    let fan = Fan::from_number(1).unwrap();
+    names.set(NameSlot::Fan(fan), "Pump").unwrap();
+    let mut settings = settings();
+    settings.set(Setting::Mode(fan), 0).unwrap();
+    let held = quadro::Held {
+        settings: Some(settings),
+        names: Some(names),
+    };
+    for (ask, questions) in [(power(5000), 0), (hold(5000), 0), (power(3000), 1)] {
+        let edit = held.edit(&ask).unwrap();
+        assert_eq!(held.checks(&edit).unwrap().len(), questions);
+    }
+}
+
+#[test]
+fn a_quadro_fan_put_on_its_preset_for_good_offers_no_way_back() {
+    let mut bench = Quadros::new();
+    let (fan, power, stay) = (1, 5000, true);
+    assert_eq!(bench.sure(0, Ask::Hold { fan, power, stay })["ok"], true);
+    assert_eq!((bench.back(), bench.get(0, "fan1.mode")), (Value::Null, 0));
+}
+
+#[test]
+fn a_held_fan_of_a_quadro_remembers_its_controller_until_it_leaves_the_preset() {
+    let mut bench = Quadros::new();
+    let first = bench.sure(0, hold(5000))["undo"].as_u64().unwrap();
+    bench.sure(0, hold(6000));
+    assert_eq!(bench.back(), 2);
+    let returned = bench.sure(0, mode(2))["undo"].as_u64().unwrap();
+    assert_eq!(bench.back(), Value::Null);
+    assert_eq!(bench.sure(0, Ask::Undo { id: returned })["ok"], true);
+    assert_eq!((bench.back(), bench.get(0, "fan1.power")), (json!(2), 6000));
+
+    let serial = bench.devices.units[0].serial.clone();
+    let settings = bench.settings.get_mut(&serial).unwrap();
+    let fan = Fan::from_number(1).unwrap();
+    settings.set(Setting::Mode(fan), 1).unwrap();
+    let event = bench.report(&serial, 99);
+    bench.devices.overheard(&event);
+    assert_eq!(bench.back(), Value::Null);
+    assert_eq!(bench.sure(0, Ask::Undo { id: first })["ok"], false);
+
+    bench.sure(0, hold(7000));
+    assert_eq!(bench.back(), 1);
+    bench.devices.seen(&[quadro("22222-22222")]);
+    bench
+        .devices
+        .seen(&["11111-11111", "22222-22222"].map(quadro));
+    bench.run(true);
+    assert_eq!((bench.back(), bench.get(0, "fan1.mode")), (Value::Null, 0));
+}
+
+#[test]
+fn a_hold_the_quadro_never_got_remembers_nothing() {
+    let mut bench = Quadros::new();
+    bench.sure(0, power(4500));
+    let tokens = [format!("once/{}untested", bench.ids[0])];
+    let tokens = [&tokens[..], &[format!("once/{}fan1", bench.ids[0])]].concat();
+    let answered = bench.queue(0, hold(5000), &tokens);
+    let refused = [Event::Failed {
+        message: "Something else uses it.".into(),
+    }];
+    while let Some(request) = bench.devices.next(bench.now, true) {
+        if matches!(request, Request::ApplyQuadroSettings { .. }) {
+            bench.devices.answered(&refused, bench.now);
+        } else {
+            let events = bench.carry_out(&request);
+            bench.devices.answered(&events, bench.now);
+        }
+    }
+    assert!(answered.try_recv().unwrap().contains("\"ok\":false"));
+    assert_eq!(bench.back(), Value::Null);
+}
+
+#[test]
+fn the_changes_of_a_quadro_are_undone_one_by_one_from_the_newest() {
+    let mut bench = Quadros::new();
+    let made: Vec<u64> = (1..=22)
+        .map(|step| bench.sure(0, power(4000 + 100 * step))["undo"].as_u64())
+        .map(Option::unwrap)
+        .collect();
+    assert_eq!(bench.sure(0, Ask::Undo { id: made[0] })["ok"], false);
+    for (step, &id) in made.iter().enumerate().rev() {
+        let undone = bench.sure(0, Ask::Undo { id });
+        assert_eq!(undone["ok"], step >= 2, "{step}");
+        assert!(undone["undo"].is_null());
+    }
+    assert_eq!(bench.get(0, "fan1.power"), 4200);
 }
 
 #[test]
@@ -396,7 +511,7 @@ fn another_profile_ends_undo_and_an_unplugged_quadro_keeps_it() {
     bench.devices.seen(&with(1));
     let id = bench.sure(0, power(7000))["undo"].as_u64().unwrap();
     bench.devices.seen(&with(1));
-    assert!(bench.devices.units[0].undo.is_some());
+    assert_eq!(bench.devices.units[0].undo.len(), 1);
     bench.devices.seen(&with(2));
     assert_eq!(bench.sure(0, Ask::Undo { id })["ok"], false);
     assert_eq!(bench.get(0, "fan1.power"), 7000);

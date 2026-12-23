@@ -218,7 +218,7 @@ class Page:
         for kind in ("keyDown", "keyUp"):
             self.call("Input.dispatchKeyEvent", {"type": kind, "key": key, "code": code or key, "text": text if kind == "keyDown" else "",
                                                  "windowsVirtualKeyCode": {"Enter": 13, "Escape": 27, "Tab": 9, "ArrowUp": 38, "ArrowDown": 40,
-                                                                          "ArrowLeft": 37, "ArrowRight": 39}.get(key, 0)})
+                                                                          "ArrowLeft": 37, "ArrowRight": 39, "PageDown": 34, "End": 35}.get(key, 0)})
 
     def shot(self, path, whole=False):
         params = {"format": "png", "captureBeyondViewport": whole}

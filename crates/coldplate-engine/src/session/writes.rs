@@ -122,6 +122,7 @@ impl Session {
             _ => {}
         }
         self.remote_settings(Some(&settings), None)?;
+        self.raise_before_write(&settings, port);
         let device = self
             .device
             .as_mut()
