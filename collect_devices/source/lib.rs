@@ -28,6 +28,9 @@ mod mask;
 #[path = "Windows/outline.rs"]
 mod outline;
 #[cfg(target_os = "linux")]
+#[expect(dead_code, reason = "the questions that start these tests follow")]
+mod trial;
+#[cfg(target_os = "linux")]
 #[path = "Linux/linux.rs"]
 mod platform;
 #[cfg(windows)]
