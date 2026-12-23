@@ -39,7 +39,10 @@ pub use rgbpx::{
 pub use setting::{FanMode, Kind, ParseSettingError, ParseValueError, Setting, led_source_name};
 pub(crate) use setting::{format_decimal, numbered, parse_decimal};
 pub use settings::{Difference, Settings, SettingsError, ValueError};
-pub use status::{Alarms, FanStatus, ParseError, Status, StripStatus, Temperature, blank_serial};
+pub use status::{
+    Alarms, FLOW_IN_HUNDREDTHS_FIRMWARE, FanStatus, ParseError, Status, StripStatus, Temperature,
+    blank_serial,
+};
 
 pub use crate::devices::USB_VENDOR_ID;
 

@@ -482,6 +482,7 @@ impl Session {
             });
             return Ok(Vec::new());
         };
+        self.note_flow_scale(&serial, status.firmware, kept_firmware, now);
         let mut events = Vec::new();
         let mut seen = seen;
         seen.restarted |= self.listening.reports == Some(Readback::Restart);
