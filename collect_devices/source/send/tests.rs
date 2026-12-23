@@ -101,6 +101,13 @@ fn folder(name: &str) -> PathBuf {
     folder
 }
 
+fn no_answer() {
+    let closed = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", closed.local_addr().unwrap());
+    drop(closed);
+    stand_for_github(&address, &Arc::default());
+}
+
 #[cfg(feature = "desktop")]
 pub(crate) fn saved(name: &str, package: &Package) -> Saved {
     Saved::save(&folder(name), package).unwrap()
@@ -409,6 +416,45 @@ fn a_folder_taken_in_the_meantime_gets_the_next_number() {
 }
 
 #[test]
+fn a_browser_upload_without_an_answer_takes_no_folder_of_another() {
+    no_answer();
+    let packages = folder("unanswered");
+    let mut mixed = package();
+    mixed
+        .files
+        .retain(|(path, _)| !path.starts_with("fixtures/highflow"));
+    let addition = ("fixtures/highflow-1017/reactions.jsonl", vec![b'{']);
+    mixed.files.push((addition.0.into(), addition.1));
+    let mut saved = Saved::save(&packages, &mixed).unwrap();
+    let mut found = Vec::new();
+    for _ in 0..2 {
+        find_fork("helper", &mut saved, false).unwrap();
+        found.push(saved.package.clone());
+    }
+    assert_eq!(found[0].files, found[1].files);
+    let number = crate::folder::today().replace('-', "");
+    let octo = format!("octo-1020-{number}");
+    let paths: Vec<_> = found[0].files.iter().map(|file| file.0.clone()).collect();
+    assert_eq!(
+        paths,
+        [
+            format!("fixtures/{octo}/device.json"),
+            format!("fixtures/{octo}/feature-03.bin"),
+            format!("fixtures/{octo}/string0.bin"),
+            format!("setups/{octo}+highflow-1017-2.json"),
+            addition.0.into(),
+        ]
+    );
+    let device = String::from_utf8_lossy(&found[0].files[0].1);
+    assert_eq!(device, format!("{{\"format\": 2, \"unit\": {number}}}\n"));
+    assert!(found[0].body.contains(&octo));
+    let waiting = Saved::waiting(&packages);
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(waiting[0].package.files, found[0].files);
+    fs::remove_dir_all(packages).unwrap();
+}
+
+#[test]
 fn an_addition_saved_for_another_day_keeps_its_folder() {
     let github = Pretend::new();
     let addition = Package {
@@ -534,10 +580,7 @@ fn an_account_that_cannot_copy_is_told_what_to_do() {
 
 #[test]
 fn without_a_network_nothing_is_lost() {
-    let closed = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = format!("http://{}", closed.local_addr().unwrap());
-    drop(closed);
-    stand_for_github(&address, &Arc::default());
+    no_answer();
     let sending = Sending::start(&package(), None, false);
     assert_eq!(failed(&sending), Problem::Offline);
     assert!(existing(false).recv().is_err());

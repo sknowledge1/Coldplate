@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use coldplate_i18n::{tr, trf, trn};
 use serde::{Deserialize, Serialize};
 
+use crate::folder;
 use crate::record::{Package, Time};
 use demo::Demo;
 use github::{Account, CLIENT, Github, Net, PROJECT, Project, Taken, Token, Web, encode};
@@ -547,6 +548,11 @@ pub(crate) fn find_fork(login: &str, saved: &mut Saved, demo: bool) -> Result<Fo
         }
         Err(Problem::NoFork) => return Err(Problem::NoFork),
         Err(_) => {
+            let before = read_note(&saved.folder).is_ok_and(|note| note.by_hand.is_some());
+            if !before {
+                let today = folder::today().replace('-', "").parse().unwrap_or(2);
+                let _ = saved.renumber(&Taken::unknown(&saved.package, today));
+            }
             let (owner, name) = PROJECT.split_once('/').unwrap_or_default();
             let expected = |owner| Project::expected(format!("{owner}/{name}"));
             (expected(owner), expected(login))

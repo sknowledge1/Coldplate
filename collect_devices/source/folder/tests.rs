@@ -386,6 +386,7 @@ fn only_recordings_of_the_same_model_and_firmware_are_asked_about() {
             "fixtures/octo-1021/feature-03.bin",
             "fixtures/octo-1021-2/device.json",
             "fixtures/octo-1021-10/device.json",
+            "fixtures/octo-1021-20261223/device.json",
             "fixtures/octo-10210/device.json",
             "fixtures/octo-1020/device.json",
             "fixtures/quadro-1021/device.json",
@@ -396,7 +397,10 @@ fn only_recordings_of_the_same_model_and_firmware_are_asked_about() {
     };
     let asked = known(&recordings, &options);
     assert_eq!(asked.len(), 1);
-    assert_eq!(asked[0].folders, ["octo-1021-2", "octo-1021-10"]);
+    assert_eq!(
+        asked[0].folders,
+        ["octo-1021-2", "octo-1021-10", "octo-1021-20261223"]
+    );
     assert_eq!([0, 1].map(|n| asked[0].folder(n)), [None, None]);
     assert_eq!(asked[0].folder(2).unwrap(), "octo-1021-2");
     options.leave_out.insert(2);

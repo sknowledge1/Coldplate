@@ -112,7 +112,9 @@ to your settings is there too. Delete the folder only after a finished run.
   your account's own copy of virtual_devices. What was public once can stay
   readable after you delete it.
 - Without the sign-in, the collector guides you through an upload in your
-  browser. Without a GitHub account, the copy stays on your computer.
+  browser. If it cannot see which recordings exist, it numbers your folder
+  with the date, so that you replace nobody else's.
+- Without a GitHub account, the copy stays on your computer.
 
 ## Pages of the Windows software
 

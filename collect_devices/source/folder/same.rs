@@ -57,7 +57,7 @@ pub(crate) fn known(recordings: &[Recording], options: &Publish) -> Vec<Known> {
             let same = |folder: &String| {
                 let unit = folder.strip_prefix(&first);
                 let unit = unit.and_then(|rest| rest.strip_prefix('-'));
-                *folder == first || unit.is_some_and(|unit| unit.parse::<u16>().is_ok())
+                *folder == first || unit.is_some_and(|unit| unit.parse::<u32>().is_ok())
             };
             let taken = |folder: &String| {
                 let mut others = options.same_unit.iter();

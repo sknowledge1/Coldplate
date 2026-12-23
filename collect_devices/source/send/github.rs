@@ -299,6 +299,7 @@ pub(crate) struct Taken {
     pub fixtures: BTreeSet<String>,
     pub setups: BTreeSet<String>,
     paths: BTreeSet<String>,
+    next: u32,
 }
 
 impl Taken {
@@ -315,6 +316,17 @@ impl Taken {
             fixtures: within("fixtures/", ""),
             setups: within("setups/", ".json"),
             paths,
+            next: 2,
+        }
+    }
+
+    pub fn unknown(package: &Package, next: u32) -> Self {
+        let paths = package.files.iter();
+        let folders = paths.filter_map(|(path, _)| Some(path.rsplit_once('/')?.0.to_owned()));
+        let paths = folders.filter(|folder| folder != "setups").collect();
+        Self {
+            next,
+            ..Self::new(paths)
         }
     }
 
@@ -368,7 +380,7 @@ impl Taken {
         let mut names = BTreeMap::new();
         for old in &folders & &self.fixtures {
             let first = Vec::from_iter(old.split('-').take(2)).join("-");
-            let mut unit = 2;
+            let mut unit = self.next;
             while !used.insert(format!("{first}-{unit}")) {
                 unit += 1;
             }
