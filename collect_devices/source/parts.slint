@@ -1,3 +1,4 @@
+import { ComboBox } from "std-widgets.slint";
 import { Theme } from "../../crates/coldplate-ui/ui/theme.slint";
 
 export component Label inherits Text {
@@ -16,6 +17,30 @@ export component Copyable inherits TextInput {
     wrap: word-wrap;
     color: Theme.text;
     vertical-stretch: 0;
+}
+
+export component Choice inherits Rectangle {
+    in property <[string]> model;
+    in property <string> label;
+    in-out property <int> current-index <=> box.current-index;
+    callback selected();
+    HorizontalLayout {
+        box := ComboBox {
+            model: root.model;
+            accessible-label: root.label;
+            selected => { root.selected(); }
+        }
+    }
+    TouchArea {
+        enabled: box.has-focus;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down { box.clear-focus(); }
+        }
+        scroll-event => {
+            box.clear-focus();
+            return reject;
+        }
+    }
 }
 
 export component Card inherits Rectangle {

@@ -106,6 +106,24 @@ fn detail(d: &Device) -> String {
 }
 
 impl Session {
+    fn new(report: Report) -> Self {
+        Self {
+            report,
+            include: vec![],
+            run: None,
+            flow: None,
+            allowing: None,
+            asked: vec![],
+            replies: vec![],
+            skipped: false,
+            copies: vec![],
+            package: None,
+            reading: None,
+            #[cfg(target_os = "linux")]
+            testing: tests::Testing::default(),
+        }
+    }
+
     fn begin(&mut self, ui: &Collector, retry: Option<usize>) {
         let key = retry.map(|i| (self.report.devices[i].key.clone(), place(i)));
         let copy = if retry.is_some() {
@@ -578,21 +596,7 @@ pub fn window(
         ui.set_backup(report.backup.is_some());
         ui.set_more(true);
     }
-    let state = Rc::new(RefCell::new(Session {
-        report,
-        include: vec![],
-        run: None,
-        flow: None,
-        allowing: None,
-        asked: vec![],
-        replies: vec![],
-        skipped: false,
-        copies: vec![],
-        package: None,
-        reading: None,
-        #[cfg(target_os = "linux")]
-        testing: tests::Testing::default(),
-    }));
+    let state = Rc::new(RefCell::new(Session::new(report)));
     #[cfg(target_os = "linux")]
     tests::wire(&ui, &state);
     let timer = slint::Timer::default();

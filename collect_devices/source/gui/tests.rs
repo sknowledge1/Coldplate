@@ -319,3 +319,82 @@ pub(super) fn wire(ui: &Collector, session: &Rc<RefCell<Session>>) {
         CloseRequestResponse::KeepWindowShown
     });
 }
+
+#[cfg(test)]
+mod window {
+    use std::cell::Cell;
+
+    use slint::platform::software_renderer::MinimalSoftwareWindow;
+    use slint::platform::{Platform, PointerEventButton, WindowAdapter, WindowEvent, set_platform};
+    use slint::{LogicalPosition, LogicalSize, PlatformError};
+
+    use super::super::Ask;
+    use super::*;
+
+    struct Offscreen;
+
+    impl Platform for Offscreen {
+        fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
+            Ok(MinimalSoftwareWindow::new(<_>::default()))
+        }
+    }
+
+    fn collector() -> Collector {
+        set_platform(Box::new(Offscreen)).unwrap();
+        let ui = Collector::new().unwrap();
+        ui.set_demo(true);
+        ui
+    }
+
+    fn show(ui: &Collector) {
+        ui.window().set_size(LogicalSize::new(670., 630.));
+        ui.show().unwrap();
+    }
+
+    fn click(ui: &Collector, x: f32, y: f32) {
+        let (position, button) = (LogicalPosition::new(x, y), PointerEventButton::Left);
+        for event in [
+            WindowEvent::PointerMoved { position },
+            WindowEvent::PointerPressed { position, button },
+            WindowEvent::PointerReleased { position, button },
+        ] {
+            ui.window().dispatch_event(event);
+        }
+    }
+
+    #[test]
+    fn the_mouse_wheel_never_changes_an_answer() {
+        let ui = collector();
+        let asks = ["one", "two"].map(|text| Ask {
+            text: text.into(),
+            choices: ["Not sure", "Fan", "Pump", "Nothing"].map(<_>::from)[..].into(),
+            ..Ask::default()
+        });
+        ui.set_asks(asks[..].into());
+        ui.set_asking(true);
+        show(&ui);
+        let answers = Rc::new(Cell::new(None));
+        let given = answers.clone();
+        ui.on_answer(move |_, chosen, _| given.set(Some(chosen)));
+        let pick = |y, n: u8| {
+            click(&ui, 540., y);
+            click(&ui, 540., y + 34. * f32::from(n));
+            answers.take()
+        };
+        let y = (100..600)
+            .step_by(12)
+            .map(|y| y as f32)
+            .find(|&y| pick(y, 1) == Some(1))
+            .expect("a list opens");
+        for delta_y in [-60., 60., -60.] {
+            ui.window().dispatch_event(WindowEvent::PointerScrolled {
+                position: LogicalPosition::new(540., y),
+                delta_x: 0.,
+                delta_y,
+            });
+            assert_eq!(answers.take(), None);
+        }
+        assert_eq!(pick(y, 2), Some(2));
+        assert_eq!(pick(y, 0), Some(0));
+    }
+}
