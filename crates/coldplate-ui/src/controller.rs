@@ -877,6 +877,14 @@ impl Controller {
         connect!(c, app, on_edit_d5_page, |this, field, value| this
             .edit_d5_page(&field, &value));
         connect!(c, app, on_save_d5_page, |this| this.save_d5_control(None));
+        connect!(c, app, on_choose_d5_profile, |this, number| this
+            .choose_d5_profile(number));
+        connect!(c, app, on_switch_d5_profile, |this, pump, fan| this
+            .switch_d5_profile(pump, fan));
+        connect!(c, app, on_rename_d5_profile, |this, number, name| this
+            .keep_d5_profile(number, Some(name.into())));
+        connect!(c, app, on_store_d5_profile, |this, number| this
+            .keep_d5_profile(number, None));
         connect!(c, app, on_edit_d5_fan, |this, field, value| this
             .edit_d5_fan(&field, value));
         connect!(c, app, on_save_d5_fan, |this, confirmed| this
@@ -1230,6 +1238,7 @@ impl Controller {
             window.global::<App>().set_can_calibrate_d5(false);
             window.global::<App>().set_can_edit_d5_pages(false);
             window.global::<App>().set_can_limit_d5(false);
+            window.global::<App>().set_can_keep_d5_profiles(false);
             window.global::<App>().set_can_edit_d5_fan(false);
             window.global::<App>().set_can_edit_d5_pump(false);
             window.global::<App>().set_can_light_d5(false);
@@ -1614,6 +1623,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_edit_d5_pages(protocol >= coldplate_ipc::D5_NEXT_PAGES_SINCE);
+                    window.global::<App>().set_can_keep_d5_profiles(
+                        protocol >= coldplate_ipc::D5_NEXT_PROFILES_SINCE,
+                    );
                     window
                         .global::<App>()
                         .set_can_limit_d5(protocol >= coldplate_ipc::D5_NEXT_ALARM_LIMIT_SINCE);

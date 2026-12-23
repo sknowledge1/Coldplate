@@ -779,6 +779,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     | StartPage::System
                     | StartPage::Rgbpx
                     | StartPage::Alarms
+                    | StartPage::Profiles
             )
         ));
     if other
@@ -1099,6 +1100,7 @@ fn main() -> Result<(), slint::PlatformError> {
             | StartPage::Aquabus
             | StartPage::UsbCurrent
             | StartPage::Alarms
+            | StartPage::Profiles
             | StartPage::Names,
         ) if other && cli.desktop.is_none() && cli.bench.is_none() => {
             let place = cli.other.map_or(0, |other| usize::from(other) - 1);
@@ -1127,6 +1129,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 Some(StartPage::Aquabus) => DeviceView::Aquabus,
                 Some(StartPage::UsbCurrent) => DeviceView::UsbCurrent,
                 Some(StartPage::Alarms) => DeviceView::Alarms,
+                Some(StartPage::Profiles) => DeviceView::Profiles,
                 Some(StartPage::Rgbpx) => DeviceView::Rgbpx,
                 Some(StartPage::Rgb) => DeviceView::Rgb,
                 _ => DeviceView::Fans,
