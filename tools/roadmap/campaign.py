@@ -11,11 +11,12 @@ import builds
 from allocation import POLICY, scope, work
 from controller import Campaign
 from nightly import pending
-from storage import directory, git, persist, read, require
+from storage import directory, git, live, persist, read, require
 
 CONTROLS = ("pause", "stop", "resume", "start", "redirect")
+WORKER = ("check", "focus", "checkpoint", "end")
 TRANSITIONS = {
-    "focus": ["note"], "bind": ["path"], "checkpoint": ["note"], "publish": ["pr"], "review": ["reviewer", "note"],
+    "lend": [], "focus": ["note"], "bind": ["path"], "checkpoint": ["note"], "publish": ["pr"], "review": ["reviewer", "note"],
     "handoff": [], "preflight": [], "merged": ["sha"], "observe": ["reviewer", "note"],
     "block": ["note"], "fail": ["note"], "reopen": ["note"], "join": ["lead"],
 }
@@ -37,7 +38,7 @@ def parse():
             command.add_argument("task")
             for field in TRANSITIONS[name]:
                 command.add_argument(field, type=int if field == "pr" else str)
-        if name == "check":
+        if name in ("check", "end"):
             command.add_argument("task", nargs="?")
     prune = sub.add_parser("prune", help="list the build output of closed assignments")
     prune.add_argument("--apply", action="store_true", help="remove it")
@@ -94,15 +95,18 @@ def execute(campaign, args):
         if action == "status":
             return dict(status="stopped" if campaign.flag.exists() else state["status"], mode=state["mode"],
                         epoch=state["epoch"], until=(state["lease"] or {}).get("until"),
-                        nightly=pending(campaign.folder, now), pending=campaign.inspect(), suspended=list(state.get("waiting", {})))
+                        workers={owner: lease["until"] for owner, lease in live(state, now).items()},
+                        nightly=pending(campaign.folder, now), pending=campaign.inspect(now), suspended=list(state.get("waiting", {})))
         if action == "propose":
             return scope(work.index(read(campaign.root / "backlog.json")["tasks"]))
         if action == "prune":
             return builds.report(campaign.root, state, now, True)
         if action == "begin":
             return released(campaign, campaign.begin(now), now)
-        campaign.check(args.token, now)
-        if action == "end":
+        task = args.task if action in WORKER else None
+        lease = campaign.check(args.token, now, task)
+        worker = lease is not state["lease"]
+        if action == "end" and not task:
             state["lease"] = None
             campaign.log(now, "end")
             persist(campaign.statefile, state)
@@ -112,6 +116,10 @@ def execute(campaign, args):
             for member in campaign.members(args.task) if args.task else ():
                 campaign.claim(member)
             result = {"nightly": pending(campaign.folder, now)}
+        elif action == "end":
+            result = campaign.release(task, now)
+        elif action == "lend":
+            result = campaign.lend(args.task, now)
         elif action == "preflight":
             result = campaign.preflight(args.task)
         elif action == "handoff":
@@ -123,10 +131,11 @@ def execute(campaign, args):
         elif action == "reopen":
             result = campaign.reopen(args.task, now, args.note, args.likely)
         else:
-            result = campaign.change(args.task, action, now, **{k: getattr(args, k) for k in TRANSITIONS[action]})
-        campaign.renew(args.token, int(time.time()))
+            result = campaign.change(args.task, action, now, worker=worker, **{k: getattr(args, k) for k in TRANSITIONS[action]})
+        if not (worker and action == "end"):
+            campaign.renew(args.token, int(time.time()), task)
         if action == "check":
-            result["until"] = state["lease"]["until"]
+            result["until"] = lease["until"]
         campaign.commit()
         if action in ("merged", "fail", "block"):
             result = released(campaign, result, now)

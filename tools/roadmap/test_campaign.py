@@ -5,6 +5,7 @@ from argparse import Namespace
 from pathlib import Path
 from unittest.mock import patch
 
+import nightly
 from allocation import LIMITS, POLICY, identity, scope, work
 from campaign import run
 from controller import Campaign
@@ -126,6 +127,128 @@ class CampaignTests(unittest.TestCase):
         self.command("end", token)
         self.assertIn("Saved for later", (self.c.folder / "index.html").read_text())
 
+    def test_a_worker_outlives_the_cycle_that_lent_its_token(self):
+        first = self.cycle()
+        owner = self.dispatch()["one"]["owner"]
+        worker = self.command("lend", first, "one")["token"]
+        self.command("checkpoint", first, "one", note="Laptop job 7")
+        self.command("end", first)
+        with self.assertRaises(ValueError):
+            self.command("check", first, "one")
+        self.now += 1000
+        self.command("focus", worker, "one", note="Testing the restart")
+        self.assertIn("Testing the restart", (self.c.folder / "index.html").read_text())
+        with self.c.locked():
+            cycle = self.c.begin(self.now)
+        self.assertEqual(cycle["pending"]["one"]["live"], self.now + LIMITS["idle_seconds"])
+        self.assertEqual(cycle["pending"]["one"]["activity"], "Testing the restart")
+        self.assertNotIn("live", cycle["pending"]["two"])
+        self.assertNotIn(worker, str(cycle))
+        with self.assertRaisesRegex(ValueError, "still live"):
+            self.command("lend", cycle["token"], "one")
+        self.assertEqual(self.dispatch(), {})
+        self.command("end", cycle["token"])
+        self.now += LIMITS["idle_seconds"] - 1
+        self.assertEqual(self.command("check", worker, "one"),
+                         {"nightly": False, "until": self.now + LIMITS["idle_seconds"]})
+        self.command("checkpoint", worker, "one", note="Handover")
+        self.command("end", worker, "one")
+        state = read(self.c.statefile)
+        self.assertEqual((state["jobs"]["one"]["note"], state["jobs"]["one"]["report"]), ("Laptop job 7", "Handover"))
+        self.assertEqual((state["jobs"]["one"]["owner"], state["workers"], state["lease"]), (owner, {}, None))
+        with self.assertRaises(ValueError):
+            self.command("check", worker, "one")
+        reviewer = self.command("lend", self.cycle(), "one")["token"]
+        self.assertNotEqual(reviewer, worker)
+        self.assertTrue(self.command("check", reviewer, "one"))
+
+    def test_a_worker_token_only_covers_its_own_task(self):
+        token = self.cycle()
+        self.dispatch()
+        worker = self.command("lend", token, "one")["token"]
+        for task in (None, "two", "missing"):
+            with self.assertRaisesRegex(ValueError, "another task"):
+                self.command("check", worker, task)
+        for name, fields in (("end", {}), ("dispatch", {}), ("lend", dict(task="two")), ("preflight", dict(task="one")),
+                             ("publish", dict(task="one", pr=1)), ("handoff", dict(task="one")),
+                             ("review", dict(task="one", reviewer="other", note="Checked")),
+                             ("merged", dict(task="one", sha="0" * 40)), ("block", dict(task="one", note="Stop")),
+                             ("observe", dict(task="one", reviewer="other", note="Checked"))):
+            with patch("campaign.activation"), patch("campaign.work.capacity", return_value=1), \
+                    patch("campaign.json.load"), self.assertRaisesRegex(ValueError, "another task"):
+                self.command(name, worker, **fields)
+        until = read(self.c.statefile)["lease"]["until"]
+        self.now += 100
+        self.command("check", worker, "one")
+        self.assertEqual(read(self.c.statefile)["lease"]["until"], until)
+
+    def test_a_silent_worker_expires_and_its_task_can_be_lent_again(self):
+        token = self.cycle()
+        self.dispatch()
+        worker = self.command("lend", token, "one")["token"]
+        self.command("end", token)
+        self.now += LIMITS["idle_seconds"]
+        with self.assertRaises(ValueError):
+            self.command("check", worker, "one")
+        with self.c.locked():
+            cycle = self.c.begin(self.now)
+        self.assertNotIn("live", cycle["pending"]["one"])
+        self.command("lend", cycle["token"], "one")
+        self.command("end", cycle["token"], "one")
+        self.assertTrue(self.command("lend", cycle["token"], "one"))
+        with self.assertRaises(ValueError):
+            self.command("check", worker, "one")
+
+    def test_a_worker_goes_on_while_a_lost_cycle_is_replaced(self):
+        self.cycle()
+        self.dispatch()
+        with self.c.locked():
+            self.c.load()
+            worker = self.c.lend("one", self.now)["token"]
+            self.c.commit()
+        self.now += LIMITS["idle_seconds"] - 1
+        self.command("check", worker, "one")
+        self.now += 1
+        token = self.cycle()
+        self.assertTrue(self.command("check", worker, "one"))
+        self.assertTrue(self.command("check", token))
+
+    def test_control_and_a_block_stop_a_live_worker(self):
+        for action, mode in (("pause", None), ("stop", None), ("redirect", "parity")):
+            token = self.cycle()
+            self.dispatch()
+            worker = self.command("lend", token, "one")["token"]
+            self.command("end", token)
+            self.c.control(action, self.now, mode)
+            if action != "redirect":
+                self.c.control("resume" if action == "pause" else "start", self.now)
+            with self.assertRaises(ValueError):
+                self.command("check", worker, "one")
+        token = self.cycle()
+        worker = self.command("lend", token, "one")["token"]
+        self.c.flag.touch()
+        with self.assertRaisesRegex(ValueError, "stopped"):
+            self.command("check", worker, "one")
+        self.c.flag.unlink()
+        self.command("block", token, "one", note="Needs a device")
+        with self.assertRaises(ValueError):
+            self.command("check", worker, "one")
+        self.assertEqual(read(self.c.statefile)["workers"], {})
+
+    def test_a_cycle_begun_before_workers_had_tokens_goes_on(self):
+        token = self.cycle()
+        self.dispatch()
+        state = read(self.c.statefile)
+        state.pop("workers", None)
+        persist(self.c.statefile, state)
+        self.command("checkpoint", token, "one", note="Old worker")
+        self.assertEqual(read(self.c.statefile)["jobs"]["one"]["note"], "Old worker")
+        self.assertTrue(self.command("lend", token, "one"))
+        self.command("end", token)
+        with patch("campaign.time.time", return_value=self.now):
+            status = run(self.c, Namespace(action="status"))
+        self.assertEqual((status["until"], len(status["workers"])), (None, 1))
+
     def test_recovery_drops_stale_activity_and_retires_lost_night(self):
         token = self.cycle()
         self.dispatch()
@@ -151,6 +274,31 @@ class CampaignTests(unittest.TestCase):
             fcntl.flock(lock, fcntl.LOCK_EX)
             with self.assertRaises(BlockingIOError):
                 self.cycle()
+
+    def test_a_queued_night_waits_for_a_live_worker(self):
+        token = self.cycle()
+        self.dispatch()
+        worker = self.command("lend", token, "one")["token"]
+        self.command("end", token)
+        persist(self.c.folder / "nightly/request.json",
+                dict(day="1970-01-01", epoch=read(self.c.statefile)["epoch"], status="queued"))
+        with patch("nightly.time.time", return_value=self.now):
+            self.assertTrue(nightly.developing(read(self.c.statefile)))
+        with self.assertRaisesRegex(ValueError, "overnight"):
+            self.cycle()
+        self.assertTrue(self.command("check", worker, "one")["nightly"])
+        self.command("checkpoint", worker, "one", note="Next step")
+        self.command("end", worker, "one")
+        with patch("nightly.time.time", return_value=self.now):
+            self.assertFalse(nightly.developing(read(self.c.statefile)))
+
+    def test_a_queued_night_refuses_a_new_worker(self):
+        token = self.cycle()
+        self.dispatch()
+        persist(self.c.folder / "nightly/request.json",
+                dict(day="1970-01-01", epoch=read(self.c.statefile)["epoch"], status="queued"))
+        with self.assertRaisesRegex(ValueError, "overnight"):
+            self.command("lend", token, "one")
 
     def test_allocations_and_exclusions(self):
         self.seed([sample("one", paths=["files"]), sample("two", paths=["files/a"]),
