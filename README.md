@@ -11,8 +11,8 @@
 ![Status: beta](https://img.shields.io/badge/status-beta-orange)
 ![Tested on: OCTO](https://img.shields.io/badge/tested%20on-OCTO-success)
 
-[![Download the AppImage](https://img.shields.io/badge/Download-AppImage-2ea44f?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.7.0/Coldplate-0.7.0-x86_64.AppImage)
-[![Download the Flatpak](https://img.shields.io/badge/Download-Flatpak-4a90d9?style=for-the-badge&logo=flatpak&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.7.0/Coldplate-0.7.0.flatpak)
+[![Download the AppImage](https://img.shields.io/badge/Download-AppImage-2ea44f?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.8.0/Coldplate-0.8.0-x86_64.AppImage)
+[![Download the Flatpak](https://img.shields.io/badge/Download-Flatpak-4a90d9?style=for-the-badge&logo=flatpak&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.8.0/Coldplate-0.8.0.flatpak)
 
 [Install](#install) ·
 [User guide](docs/01_user-guide.md) ·
@@ -52,6 +52,9 @@
 - 🏠 **[Home Assistant](https://github.com/sknowledge1/Coldplate_HA)**
   reads values and alarms in your network. You can let it choose profiles,
   set inputs and send readings such as room temperature.
+- 🌐 **[Web page](docs/01_user-guide.md#web-page)** for a phone or another
+  computer in your network. It shows readings and changes fans. Off by
+  default.
 - 💡 **RGBpx lighting**, data logs, tray icon, light and dark designs,
   English, German ([corrections welcome](docs/07_translating.md#correcting-a-translation)).
 
@@ -73,11 +76,11 @@ or in **Settings → Privacy**.
 |---|---|
 | **OCTO** | Fan and pump control, in the window and from the command line |
 | QUADRO | An overview page, live readings, fan control, software sensors, calibration, six RGBpx effects, channel names and settings backups for each QUADRO in the window. Writes still need a hardware test. |
-| high flow NEXT | Live USB readings, overview pages, volume counter, sensor calibration, alarms, signal output, display, RGBpx, channel names and backups in the window. Other settings from the command line. Writes still need a hardware test. |
+| high flow NEXT | Live USB readings, overview pages, volume counter, sensor calibration, alarms, signal output, display, RGBpx, channel names and backups in the window. Change standby, the LED current limit and the aquabus address too. Writes still need a hardware test. |
 | AMPINEL | Compare six channel currents. Read total power, total current, voltage and hotspot temperature over USB. No alarms or settings. |
 | farbwerk USB | Compare four temperature inputs and see red, green and blue levels on four outputs. Includes an overview for each controller. No lighting changes yet. |
 | farbwerk 360 | Read four temperatures, 16 software sensors and firmware over USB. Chart temperatures, adjust offsets, edit existing RGBpx controllers and back up settings. Based on [other projects’ work](CREDITS.md) |
-| D5 NEXT | An overview page for each pump. Set the pump and fan controllers, power limits, alarms, display and RGBpx lighting. Calibrate the coolant sensor. Back up and restore these settings. Read USB values |
+| D5 NEXT | An overview page for each pump. Set the pump and fan controllers, flow mode, power limits, alarms, display and RGBpx lighting. Calibrate the coolant sensor. Back up and restore these settings. Read USB values. Writes still need a hardware test. |
 | aquaero 5 and 6 | Monitor several controllers at once. Each has its own overview and settings. See aquabus pump readings by slot. The window can edit one controller. The others are read-only. Check the four local outputs and their limits, modes and shared controllers. View curves, PID targets, two-point sources, presets and software sensor fallbacks. See which controllers drive local fans and aquabus slots 5 to 12, and which software sensors they read. Review and undo a DC or PWM change. Adjust a preset, PID target or curve point for one to four local fans. Review the affected fans before changing power or temperature. These changes still need hardware tests. The direct speed command changed no output on firmware 2104. |
 | LEAKSHIELD | An overview page for each device. Corrected pressure, raw readings, limits, reservoir fill and rates of change over USB. Send live pump speed and flow |
 | aquastream ULTIMATE | A page for each pump. Read temperatures, flow, pressure, speeds, electrical readings and raw fan torque and output over USB. No settings yet. |
@@ -97,19 +100,19 @@ hardware: [TESTED.md](TESTED.md). Not built yet:
 
 ## Install
 
-Download the 0.7.0 beta above or from the
+Download the 0.8.0 beta above or from the
 [Releases page](https://github.com/sknowledge1/Coldplate/releases).
 
 ```sh
-chmod +x Coldplate-0.7.0-x86_64.AppImage && ./Coldplate-0.7.0-x86_64.AppImage
+chmod +x Coldplate-0.8.0-x86_64.AppImage && ./Coldplate-0.8.0-x86_64.AppImage
 # or
-flatpak install --user Coldplate-0.7.0.flatpak
+flatpak install --user Coldplate-0.8.0.flatpak
 ```
 
 Allow access to the device once (asks for your password):
 
 ```sh
-./Coldplate-0.7.0-x86_64.AppImage --install-udev-rule
+./Coldplate-0.8.0-x86_64.AppImage --install-udev-rule
 ```
 
 <details>
@@ -129,7 +132,8 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 Then open Coldplate from the application menu. Select your device on the
 left. OCTO and QUADRO have [starting pages](docs/03_page-editing.md#the-devices-starting-page).
 
-The AppImage and per-user GitHub Flatpak [update automatically](docs/01_user-guide.md#updates).
+From 0.8.0 on, the AppImage and per-user GitHub Flatpak
+[update automatically](docs/01_user-guide.md#updates).
 The next launch uses the new version.
 
 ## How it works

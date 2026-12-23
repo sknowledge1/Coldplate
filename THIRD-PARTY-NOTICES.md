@@ -1014,14 +1014,14 @@ The GNU General Public License does not permit incorporating your program into p
 Used by:
 
 - coldplate-collect 0.5.2
-- coldplate-device 0.7.0, https://github.com/sknowledge1/Coldplate
-- coldplate-engine 0.7.0, https://github.com/sknowledge1/Coldplate
-- coldplate-i18n 0.7.0, https://github.com/sknowledge1/Coldplate
-- coldplate-ipc 0.7.0, https://github.com/sknowledge1/Coldplate
-- coldplate-proto 0.7.0, https://github.com/sknowledge1/Coldplate
-- coldplate-ui 0.7.0, https://github.com/sknowledge1/Coldplate
-- coldplate-views 0.7.0, https://github.com/sknowledge1/Coldplate
-- coldplatectl 0.7.0, https://github.com/sknowledge1/Coldplate
+- coldplate-device 0.8.0, https://github.com/sknowledge1/Coldplate
+- coldplate-engine 0.8.0, https://github.com/sknowledge1/Coldplate
+- coldplate-i18n 0.8.0, https://github.com/sknowledge1/Coldplate
+- coldplate-ipc 0.8.0, https://github.com/sknowledge1/Coldplate
+- coldplate-proto 0.8.0, https://github.com/sknowledge1/Coldplate
+- coldplate-ui 0.8.0, https://github.com/sknowledge1/Coldplate
+- coldplate-views 0.8.0, https://github.com/sknowledge1/Coldplate
+- coldplatectl 0.8.0, https://github.com/sknowledge1/Coldplate
 
 The text is the same as under “GNU General Public License v3.0 only” above.
 

@@ -10,7 +10,8 @@ The updater checks signatures against
    [receiver](../tools/telemetry/worker.js) and its logging settings.
    An empty host disables sending in both packages.
 3. Set `version` in `Cargo.toml`. Run `tools/dev cargo update --workspace --offline`
-   and `tools/third-party-notices.sh`. Check `fuzz/Cargo.lock` too.
+   and `tools/third-party-notices.sh`. Check `fuzz/Cargo.lock`
+   and `collect_devices/source/Cargo.lock` too.
 4. Update `CHANGELOG.md` in [Common Changelog](https://common-changelog.org)
    form: one short imperative line per change, with its pull request or commit.
    Check it with `python3 tools/lint-changelog.py`. Run the release

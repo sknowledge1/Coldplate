@@ -15,7 +15,7 @@ starting the service or opening Coldplate.
 
 | Package | Command |
 |---|---|
-| AppImage | `./Coldplate-0.7.0-x86_64.AppImage coldplatectl telemetry off` |
+| AppImage | `./Coldplate-0.8.0-x86_64.AppImage coldplatectl telemetry off` |
 | Flatpak | `flatpak run --command=coldplatectl io.github.sknowledge1.Coldplate telemetry off` |
 | Native | `coldplatectl telemetry off` |
 
@@ -65,6 +65,7 @@ Totals count reports, so we cannot tell how many people sent them.
 AppImage and Flatpak share your choice even without access to Documents.
 The next report time for this computer is in `state/telemetry/` under
 [Coldplate’s folder](06_architecture.md#where-things-are-kept).
+A Flatpak without access to Documents keeps it in its own data folder.
 A custom `COLDPLATE_FOLDER` has its own choice and schedule.
 
 After a missed week, the service sends once at next start. It waits at
