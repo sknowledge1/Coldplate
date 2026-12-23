@@ -1826,6 +1826,9 @@ function showDevice(id) {
 function chooseDevice(id) {
   keep(KEPT_DEVICE, id);
   if (id !== S.unit) {
+    if (typing()) {
+      document.activeElement.blur();
+    }
     sweep();
     showDevice(id);
     refresh();
@@ -3308,7 +3311,7 @@ function readingsPanel(open) {
   const shown = new Set(pinned().map(([source]) => source.id));
   const groups = new Map();
   all.forEach((source) => {
-    if (source.id.startsWith("input/")) {
+    if (source.id.startsWith("input/") || source.id.startsWith("state/")) {
       return;
     }
     if (!groups.has(source.group)) {

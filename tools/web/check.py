@@ -508,6 +508,19 @@ def everything(visit):
         return plates[0].percent.textContent === NOTHING; })()"""))
     page.tap("#devices > :nth-child(1)")
     visit.becomes("the OCTO keeps Quieter and Cooler", "S.unit === '' && !$('trim').hidden")
+    visit.view("#/readings")
+    visit.say("the alarm state can feed a sensor and is no reading of its own", page.js("""S.topics.sources.sources.some((one) => one.offered && one.id === "state/octo/alarm")
+        && ![...document.querySelectorAll(".reading-row .row-name")].some((one) => one.textContent === "Alarm state")"""))
+    page.js("chooseDevice(S.told.devices.devices.find((one) => one.name === 'QUADRO').id)")
+    visit.view("#/fans/1")
+    octo, quadro = visit.told("fans.fans[0].power"), page.js("S.unit")
+    page.js("(() => { const e = document.querySelector('.number.big'); e.focus(); e.select(); })()")
+    page.call("Input.insertText", {"text": "77"})
+    page.js("document.querySelector('#devices > :nth-child(1)').click()")
+    visit.becomes("a typed value stays with its device", "S.unit === '' && !$('dialog').hidden && $('dialog').textContent.includes('QUADRO')")
+    page.tap("#dialog .strong")
+    visit.becomes("and is written there", f"S.told.devices.devices.find((one) => one.id === {json.dumps(quadro)}).fans[0].power === 7700"
+                  f" && S.told.fans.fans[0].power === {octo}")
 
 
 def pressure(visit):
