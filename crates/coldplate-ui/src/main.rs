@@ -60,6 +60,8 @@ struct Cli {
         help = "Open the read-only device collector"
     )]
     collect: bool,
+    #[arg(long, hide = true, requires = "collect")]
+    wanted: Option<String>,
     #[arg(
         long,
         value_enum,
@@ -842,7 +844,7 @@ fn main() -> Result<(), slint::PlatformError> {
             FixedDesign::Dark => "dark".to_owned(),
         });
         return coldplate_collect::window(
-            coldplate_collect::Options::new(cli.demo),
+            coldplate_collect::Options::new(cli.demo).wanting(cli.wanted),
             cli.snapshot,
             None,
             design,

@@ -807,12 +807,22 @@ msgstr ""
 msgid "Alarm"
 msgstr ""
 
+#. a page of the Windows software that Coldplate does not have yet
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
+msgid "Alarm Actions"
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Alarm Actions and Signal Output"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Alarm Choices (Unconfirmed)"
+msgstr ""
+
+#. a page of the Windows software that Coldplate does not have yet
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
+msgid "Alarm Configuration"
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
@@ -864,6 +874,7 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/src/pages/model.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Alarms"
@@ -1257,6 +1268,7 @@ msgstr ""
 msgid "April"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Aquabus"
 msgstr ""
@@ -1343,8 +1355,16 @@ msgstr ""
 msgid "Ask"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Ask for This Page"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings/hotkeys.rs
 msgid "Ask the Desktop for These Keys"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Asking opens a read-only report of your devices and names this page in it. You check the report, then post it yourself as a public comment on GitHub. Nothing is changed or sent automatically."
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
@@ -3633,6 +3653,11 @@ msgstr ""
 msgid "Conductivity at 100% water quality must be lower than at 0%."
 msgstr ""
 
+#. a page of the Windows software that Coldplate does not have yet
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
+msgid "Configuration"
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Confirm Changes"
@@ -4318,6 +4343,7 @@ msgstr ""
 msgid "Data Downloaded"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Data Log"
 msgstr ""
@@ -4592,6 +4618,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Display"
 msgstr ""
@@ -5363,6 +5390,7 @@ msgstr ""
 #. a kind of element to put on an overview page
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/pages.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/src/pages/model.rs
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/aquastream.slint
@@ -8974,6 +9002,11 @@ msgstr ""
 msgid "Not fed with a temperature: the fan runs at its fallback power"
 msgstr ""
 
+#. what a screen reader adds to a page in the navigation that only the Windows software has
+#: crates/coldplate-ui/ui/widgets.slint
+msgid "Not in Coldplate Yet"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "Not protected"
 msgstr ""
@@ -10020,6 +10053,14 @@ msgstr ""
 msgid "Page files"
 msgstr ""
 
+#: collect_devices/source/gui.rs
+msgid "Page you ask for: {0}"
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Page you ask for: {}"
+msgstr ""
+
 #. the name a new overview page starts out with; {0} is a number
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Page {0}"
@@ -10668,6 +10709,7 @@ msgid "Profile: {0}"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Profiles"
 msgstr ""
@@ -10739,6 +10781,7 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/pages.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/aquastream.slint
 #: crates/coldplate-ui/ui/d5next.slint
@@ -10858,6 +10901,11 @@ msgstr ""
 #. {0} is the aquabus pump slot on an aquaero
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Pump {0}"
+msgstr ""
+
+#. a page of the Windows software that Coldplate does not have yet
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
+msgid "Pumps"
 msgstr ""
 
 #. a button: write the device's stored profile, given by its number, back to it
@@ -12421,6 +12469,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/farbwerk/backup.rs
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/aquastream.slint
 #: crates/coldplate-ui/ui/highflow-usb.slint
@@ -13217,6 +13266,7 @@ msgstr ""
 msgid "Statistics"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Status"
 msgstr ""
@@ -14225,6 +14275,11 @@ msgstr ""
 #. {0} is the name of a block or the title of its kind, such as "Hysteresis"
 #: crates/coldplate-ui/src/pages/sensor_import.rs
 msgid "The Windows software has no block like {0}."
+msgstr ""
+
+#. {} is a device; this stands on a page only the Windows software has
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "The Windows software has this page for the {}. Coldplate does not have it yet."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/requests.rs
@@ -16669,6 +16724,11 @@ msgstr ""
 msgid "Time Axis"
 msgstr ""
 
+#. a page of the Windows software that Coldplate does not have yet
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
+msgid "Time Settings"
+msgstr ""
+
 #. the line below a chart that its times are read off
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Time axis"
@@ -16716,6 +16776,11 @@ msgstr ""
 
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Timeout {0} s"
+msgstr ""
+
+#. a page of the Windows software that Coldplate does not have yet
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
+msgid "Timer"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/profiles.rs

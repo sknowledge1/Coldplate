@@ -40,6 +40,8 @@ pub struct Options {
         conflicts_with = "demo"
     )]
     backup: Option<PathBuf>,
+    #[arg(skip)]
+    wanted: Option<String>,
 }
 
 #[derive(Default, Clone, Serialize)]
@@ -127,6 +129,8 @@ struct Report {
     elapsed_ms: u64,
     event_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    wanted: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     owner_aquabus: Option<[char; 2]>,
     devices: Vec<Device>,
     backup: Option<backup::Outline>,
@@ -151,6 +155,7 @@ impl Report {
             vendor_id: devices::USB_VENDOR_ID,
             elapsed_ms: 0,
             event_ms: None,
+            wanted: None,
             owner_aquabus: None,
             devices: vec![],
             backup: None,
@@ -165,6 +170,9 @@ impl Report {
         text.push_str(" · ");
         text.push_str(self.platform);
         text.push_str("\n\n");
+        if let Some(page) = &self.wanted {
+            text.push_str(&format!("**Page wanted:** {page}\n\n"));
+        }
         for (index, d) in self.devices.iter_mut().enumerate() {
             d.identify(index);
             text.push_str(&format!("- {} · {}", d.id, d.model));
@@ -232,5 +240,9 @@ impl Options {
             demo,
             ..Default::default()
         }
+    }
+
+    pub fn wanting(self, wanted: Option<String>) -> Self {
+        Self { wanted, ..self }
     }
 }
