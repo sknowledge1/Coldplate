@@ -34,7 +34,7 @@
     },
     {
       "part": "Service restart",
-      "result": "In a container with its own systemd user manager and no device, a killed native service was back after 7 s, once started by the login command and once by the window. A stopped one restarted after 94 s. The fifth crash in a row left it off until the next start. Quit left it off, also with the window open. The window and a program in the service's unit kept running, and the next start restarted failures again. Safe mode replaced a service that kept crashing. An AppImage built from the change came back after a crash and after a hang. Without systemd the window started it directly. A login, a logout and a real desktop still need a check."
+      "result": "In a container with its own systemd user manager and no device, a killed native service was back after 7 s, once started by the login command and once by the window. A stopped one restarted after 94 s. The fifth crash in a row left it off until the next start. Quit left it off, also with the window open. The window and a program in the service's unit kept running, and the next start restarted failures again. The safe-mode start code replaced a stand-in that failed on every start. The button itself was not clicked. An AppImage built from the change came back after a crash and after a hang. Without systemd the window started it directly. A login, a logout and a real desktop still need a check."
     },
     {
       "part": "Global profiles",
