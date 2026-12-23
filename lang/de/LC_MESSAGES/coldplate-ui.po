@@ -170,7 +170,7 @@ msgstr "30 min"
 #: crates/coldplate-ui/src/controller/d5next/display.rs
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "5 V supply"
-msgstr "Versorgung 5 V"
+msgstr "5-V-Versorgung"
 
 #. how often a chart is read anew: every five minutes
 #: crates/coldplate-ui/src/controller/pages/looks.rs
@@ -999,7 +999,7 @@ msgstr "Alt"
 #: crates/coldplate-ui/src/controller/d5next/display.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 msgid "Alternate normal and inverted colours"
-msgstr "Normale und invertierte Farben abwechseln"
+msgstr "Normale und umgekehrte Farben im Wechsel"
 
 #: crates/coldplate-ipc/src/values.rs
 msgid "An AMPINEL USB reading cannot feed a software sensor."
@@ -1177,7 +1177,7 @@ msgid ""
 "and this one makes global profile 1 the active one:\n"
 "{0} --switch-profile 1"
 msgstr ""
-"Jede Arbeitsumgebung kann auf eine Tastenkombination hin einen Befehl ausführen. Dieser bewirkt dasselbe wie das Tastenkürzel dieses Namens:\n"
+"In jeder Arbeitsumgebung kann eine Tastenkombination einen Befehl ausführen. Dieser bewirkt dasselbe wie das Tastenkürzel dieses Namens:\n"
 "{0} --hotkey \"NAME\"\n"
 "und dieser macht das globale Profil 1 zum aktiven:\n"
 "{0} --switch-profile 1"
@@ -3539,15 +3539,15 @@ msgstr "Leitfähigkeit und Wasserqualität"
 
 #: crates/coldplate-ui/src/controller/highflow.rs
 msgid "Conductivity at 0% quality (µS/cm)"
-msgstr "Leitfähigkeit bei 0% Qualität (µS/cm)"
+msgstr "Leitfähigkeit bei 0 % Qualität (µS/cm)"
 
 #: crates/coldplate-ui/src/controller/highflow.rs
 msgid "Conductivity at 100% quality (µS/cm)"
-msgstr "Leitfähigkeit bei 100% Qualität (µS/cm)"
+msgstr "Leitfähigkeit bei 100 % Qualität (µS/cm)"
 
 #: crates/coldplate-ipc/src/highflow.rs
 msgid "Conductivity at 100% water quality must be lower than at 0%."
-msgstr "Die Leitfähigkeit bei 100% Wasserqualität muss niedriger sein als bei 0%."
+msgstr "Die Leitfähigkeit bei 100 % Wasserqualität muss niedriger sein als bei 0 %."
 
 #. a page of the Windows software that Coldplate does not have yet
 #: crates/coldplate-ui/src/controller/settings/other_devices.rs
@@ -5530,7 +5530,7 @@ msgstr "Zurückgelesen: Lüfter {0} nutzt jetzt {1}. Prüfen Sie die Lüfterdreh
 #. a value a controller measures, in percent; {0} is the number of its fan
 #: crates/coldplate-engine/src/readings.rs
 msgid "Fan {0} output"
-msgstr "Lüfter {0} Leistung"
+msgstr "Lüft. {0} Leist."
 
 #. a value a controller measures, in watts; {0} is the number of its fan
 #: crates/coldplate-engine/src/readings.rs
@@ -5540,7 +5540,7 @@ msgstr "Lüfter {0} Leistungsaufn."
 #. a value a controller measures; {0} is the number of its fan
 #: crates/coldplate-engine/src/readings.rs
 msgid "Fan {0} speed"
-msgstr "Lüfter {0} Drehz."
+msgstr "Lüft. {0} Drehz."
 
 #: crates/coldplate-ui/src/controller/quadro/feeds.rs
 msgid "Fan {0} uses software sensor {1}. Fallback power is {2} %."
@@ -5578,7 +5578,7 @@ msgstr "Lüfter"
 #. {0} is an aquaero with its short code; {1} and {2} are its first and last fan numbers, such as 5 and 8
 #: crates/coldplate-ui/src/controller/quadro/aquabus.rs
 msgid "Fans 1–4 give the same readings as fans {1}–{2} on {0}. Check the wiring: over aquabus, the aquaero controls them."
-msgstr "Die Lüfter 1–4 liefern dieselben Messwerte wie die Lüfter {1}–{2} von {0}. Prüfen Sie die Verkabelung: Über aquabus steuert der aquaero sie."
+msgstr "Die Lüfter 1–4 liefern dieselben Messwerte wie die Lüfter {1}–{2} von {0}. Prüfen Sie die Verkabelung: Über aquabus steuert der aquaero die Lüfter."
 
 #. {0} is an aquaero with its short code; {1} and {2} are its first and last fan numbers, such as 5 and 8; aquabus is the name of a connection between devices
 #: crates/coldplate-ui/src/controller/quadro/aquabus.rs
@@ -5722,7 +5722,7 @@ msgstr "Firmware"
 #: crates/coldplatectl/src/highflow_usb.rs
 #: crates/coldplatectl/src/poweradjust3.rs
 msgid "Firmware version"
-msgstr "Firmwareversion"
+msgstr "Firmware-Version"
 
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
@@ -6893,10 +6893,14 @@ msgstr "Eingangsspannung"
 
 #. an input of the pump, by its number
 #. the number of a temperature input on an aquaero
-#. the name a new input value starts with; {0} is a number
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
 #: crates/coldplate-ui/src/controller/pages.rs
+msgid "Input {0}"
+msgstr "Eingang {0}"
+
+#. the name a new input value starts with; {0} is a number
 #: crates/coldplate-ui/src/controller/play.rs
+msgctxt "input value"
 msgid "Input {0}"
 msgstr "Eingabewert {0}"
 
@@ -9539,7 +9543,6 @@ msgid "Outline width"
 msgstr "Konturstärke"
 
 #. how much power a fan is given
-#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/fan-parts.slint
@@ -9547,6 +9550,12 @@ msgstr "Konturstärke"
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "Output"
 msgstr "Leistung"
+
+#. the RGBpx connector the LEDs are on
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
+msgctxt "connector"
+msgid "Output"
+msgstr "Ausgang"
 
 #. a kind of block: the one that takes the result of a graph
 #: crates/coldplate-ipc/src/graph/kind.rs
@@ -12345,7 +12354,7 @@ msgstr "Nebengitterlinien anzeigen"
 
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Show on meter"
-msgstr "Am Durchflusssensor anzeigen"
+msgstr "Am Gerät anzeigen"
 
 #. a switch beside an overview page in the navigation: shows the page on the desktop, or takes it off
 #: crates/coldplate-ui/ui/widgets.slint
@@ -12650,7 +12659,7 @@ msgstr "Drehzahl (DC)"
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Speed Limits"
-msgstr "Drehzahlgrenzwerte"
+msgstr "Drehzahlgrenzen"
 
 #: crates/coldplate-ui/src/controller/settings/other_readings.rs
 msgid "Speed and Power"
@@ -12662,7 +12671,7 @@ msgstr "Drehzahl in den letzten zehn Minuten"
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Speed limits"
-msgstr "Drehzahlgrenzwerte"
+msgstr "Drehzahlgrenzen"
 
 #: crates/coldplate-ui/ui/speed-scale.slint
 msgid "Speed scale"
@@ -13836,7 +13845,7 @@ msgstr "Der QUADRO sendet keine Status-Reports mehr."
 
 #: crates/coldplate-engine/src/quadro.rs
 msgid "The QUADRO has yet to report a running firmware version."
-msgstr "Der QUADRO hat noch keine laufende Firmwareversion gemeldet."
+msgstr "Der QUADRO hat noch keine laufende Firmware-Version gemeldet."
 
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "The QUADRO keeps these values."
@@ -16741,7 +16750,7 @@ msgstr "US-Gallonen"
 
 #: crates/coldplate-engine/src/highflow_next.rs
 msgid "USB 5 V supply"
-msgstr "USB-Versorgung 5 V"
+msgstr "USB-5-V-Versorgung"
 
 #: crates/coldplate-ui/ui/app.slint
 msgid "USB Current"
@@ -17770,7 +17779,7 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/poweradjust3.slint
 msgid "What this output controls is not confirmed."
-msgstr "Was dieser Ausgang steuert, ist nicht bestätigt."
+msgstr "Was dieser Wert steuert, ist nicht bestätigt."
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "What's New"
@@ -19652,7 +19661,7 @@ msgstr "{0} sendet keine Statusreports mehr."
 
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 msgid "{0} intensity"
-msgstr "Stärke {0}"
+msgstr "{0}: Stärke"
 
 #. the text of a notification; {0} is a folder
 #: crates/coldplate-engine/src/main.rs

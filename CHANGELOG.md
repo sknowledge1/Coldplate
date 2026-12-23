@@ -29,7 +29,7 @@ _Coldplate now installs new releases by itself unless switched off, and the OCTO
 
 ### Removed
 
-- Remove raw device values from the window, and the sensor list from the Service page ([#562](https://github.com/sknowledge1/Coldplate/pull/562))
+- Remove most raw values from the window, and the sensor list from the Service page ([#562](https://github.com/sknowledge1/Coldplate/pull/562))
 - Drop the fan speed scale and the chart of the current from the web page ([#571](https://github.com/sknowledge1/Coldplate/pull/571))
 
 ### Fixed

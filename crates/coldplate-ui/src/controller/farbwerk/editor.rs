@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use coldplate_ipc::farbwerk::{self, Slot, copy_effect, number_of_colours, shows_colour, switches};
-use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::i18n::{tr, trc, trf};
 use coldplate_ipc::rgbpx::{Control, controls};
 use coldplate_proto::farbwerk360::{
     CONTROLLER_LEDS, Controller, EFFECTS, FIRST_LED_LIMIT, LedField, PALETTE_COLOURS, Route,
@@ -156,7 +156,8 @@ fn fields(settings: &Settings, route: Route) -> Vec<PropRow> {
     let mut rows = vec![
         picker_row(
             "strip",
-            &tr("Output"),
+            // i18n: the RGBpx connector the LEDs are on
+            &trc("connector", "Output"),
             &["RGBpx 1", "RGBpx 2", "RGBpx 3", "RGBpx 4"],
             usize::from(route.strip),
         ),

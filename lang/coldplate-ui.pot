@@ -6863,10 +6863,14 @@ msgstr ""
 
 #. an input of the pump, by its number
 #. the number of a temperature input on an aquaero
-#. the name a new input value starts with; {0} is a number
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
 #: crates/coldplate-ui/src/controller/pages.rs
+msgid "Input {0}"
+msgstr ""
+
+#. the name a new input value starts with; {0} is a number
 #: crates/coldplate-ui/src/controller/play.rs
+msgctxt "input value"
 msgid "Input {0}"
 msgstr ""
 
@@ -9507,12 +9511,17 @@ msgid "Outline width"
 msgstr ""
 
 #. how much power a fan is given
-#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/fan-parts.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/widgets.slint
+msgid "Output"
+msgstr ""
+
+#. the RGBpx connector the LEDs are on
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
+msgctxt "connector"
 msgid "Output"
 msgstr ""
 
