@@ -323,8 +323,16 @@ impl Tests {
         }
         if asked.iter().all(|(_, outcome)| outcome.steps.is_empty()) {
             let mut why: Vec<String> = report.stopped.map(Stop::text).into_iter().collect();
-            why.extend(asked.into_iter().filter_map(|(_, outcome)| outcome.ended));
+            why.extend(
+                asked
+                    .iter()
+                    .filter_map(|(_, outcome)| outcome.ended.clone()),
+            );
             why.dedup();
+            if why.is_empty() {
+                let left_out = |(_, outcome): &(_, Outcome)| words::left_out(&outcome.facts);
+                why.extend(asked.iter().flat_map(left_out));
+            }
             return Err(why.join("\n"));
         }
         self.stopped = report.stopped;
@@ -550,9 +558,29 @@ fn unit(offer: &Offer, agreed: bool, spots: &[Spot], keep: &Keep) -> Result<Unit
     })
 }
 
+fn open<T>(
+    chosen: &[(Offer, bool)],
+    zero: &mut [PumpTest],
+    unit: impl Fn(&Offer, bool) -> Result<T, String>,
+) -> Result<Vec<T>, String> {
+    let mut units = Vec::new();
+    for (offer, agreed) in chosen {
+        match unit(offer, *agreed) {
+            Ok(unit) => units.push(unit),
+            // i18n: {0} is a device, {1} the reason
+            Err(why) if *agreed => return Err(trf("{0}: {1}", &[&offer.name, &why])),
+            Err(_) => {
+                let later = zero.iter_mut().filter(|one| one.unit > units.len());
+                later.for_each(|one| one.unit -= 1);
+            }
+        }
+    }
+    Ok(units)
+}
+
 fn test(
     chosen: &[(Offer, bool)],
-    zero: Vec<PumpTest>,
+    mut zero: Vec<PumpTest>,
     anyway: bool,
     screen: &Screen,
 ) -> Result<News, String> {
@@ -562,12 +590,9 @@ fn test(
         return Ok(News::Sleeps(why.clone()));
     }
     let spots = Spot::all();
-    let mut units = Vec::new();
-    for (offer, agreed) in chosen {
-        let unit = unit(offer, *agreed, &spots, &keep);
-        // i18n: {0} is a device, {1} the reason
-        units.push(unit.map_err(|why| trf("{0}: {1}", &[&offer.name, &why]))?);
-    }
+    let units = open(chosen, &mut zero, |offer, agreed| {
+        unit(offer, agreed, &spots, &keep)
+    })?;
     let pumps = !zero.is_empty();
     let task = Task { zero, quick: None };
     let report = exec::run(units, &task, &keep, &login, screen, &Clock::default());
@@ -761,6 +786,8 @@ mod tests {
     use super::*;
     use crate::ask::{Reply, Topic, questions};
     use crate::demo;
+    use crate::trial::LEAKSHIELD;
+    use crate::trial::readings::Turn;
 
     fn answered(copies: &[Recording], choice: impl Fn(u8, Topic) -> usize) -> Answers {
         let asked = questions(copies);
@@ -849,6 +876,61 @@ mod tests {
         assert!(steps.is_sorted_by_key(|step| step.at));
         assert!(tests.pump_tests().is_empty());
         assert!(tests.back());
+    }
+
+    #[test]
+    fn a_missing_device_without_a_yes_does_not_hold_up_the_others() {
+        let copies = demo::recordings();
+        let answers = answered(&copies, |_, _| 1);
+        let mut tests = Tests::offer(&copies, &answers, true).unwrap();
+        let names: Vec<_> = tests.offers.iter().map(|o| o.name.clone()).collect();
+        let without = |gone: &str| {
+            let gone = gone.to_owned();
+            move |offer: &Offer, _: bool| {
+                let there = (offer.name != gone).then(|| offer.name.clone());
+                there.ok_or_else(|| "gone".to_owned())
+            }
+        };
+        tests.offers[1].agreed = true;
+        let chosen = tests.chosen(|offer| offer.agreed);
+        let mut zero = [PumpTest {
+            unit: 1,
+            output: 7,
+            found: Turn::default(),
+        }];
+        assert_eq!(
+            open(&chosen, &mut zero, without(&names[0])),
+            Ok(vec![names[1].clone()])
+        );
+        assert_eq!(zero[0].unit, 0);
+        let why = Err(format!("{}: gone", names[1]));
+        assert_eq!(open(&chosen, &mut zero, without(&names[1])), why);
+    }
+
+    #[test]
+    fn a_run_that_could_test_nothing_says_why() {
+        let mut copies = demo::recordings();
+        let answers = answered(&copies, |_, _| 1);
+        let mut tests = Tests::offer(&copies, &answers, true).unwrap();
+        tests.offers[1].agreed = true;
+        let outcome = Outcome {
+            key: tests.offers[1].key.clone(),
+            steps: Vec::new(),
+            ended: None,
+            restored: Ok(()),
+            facts: Facts {
+                product: LEAKSHIELD,
+                ..Facts::default()
+            },
+        };
+        let report = Report {
+            units: vec![outcome],
+            stopped: None,
+            danger: None,
+        };
+        let pumps = false;
+        let why = tests.ended(&mut copies, Ended { pumps, report });
+        assert!(why.unwrap_err().starts_with("No connected device shows"));
     }
 
     #[test]
