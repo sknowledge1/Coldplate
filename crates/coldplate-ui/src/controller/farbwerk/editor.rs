@@ -14,7 +14,7 @@ use super::super::props::{
     colour_row, note_row, number_row, picker_row, refusing, slider_row, switch_row, sync_props,
 };
 use super::super::rgbpx::{
-    code_name, effect_changes, effect_description, effect_name, foreign_note, label,
+    code_name, effect_changes, effect_description, effect_name, foreign_note, label, ringed,
 };
 use crate::pages::palette::Colour;
 use crate::{FarbwerkPosition, FarbwerkSetup, FarbwerkStrip, PropRow, QuadroLight};
@@ -126,11 +126,14 @@ fn palette(
 ) {
     let colour = Setting::Led(led, LedField::Colour(index as u8));
     let intensity = Setting::Led(led, LedField::Intensity(index as u8));
-    rows.push(colour_row(
-        &colour.to_string(),
-        text,
-        Colour::rgb(settings.get(colour).unwrap_or_default() as u32),
-    ));
+    rows.push(PropRow {
+        number: settings.effect(led).map_or(0, ringed),
+        ..colour_row(
+            &colour.to_string(),
+            text,
+            Colour::rgb(settings.get(colour).unwrap_or_default() as u32),
+        )
+    });
     rows.push(slider_row(
         &intensity.to_string(),
         &trf("{0} intensity", &[&text]),

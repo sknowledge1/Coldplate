@@ -8,7 +8,6 @@ use coldplate_ipc::d5next::{
 };
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::d5next::{Channel, LIGHT_EFFECTS, Mode, Settings};
-use coldplate_proto::octo::Effect;
 use slint::{ComponentHandle, SharedString};
 
 use super::{Awaiting, Controller, props, quadro, rgbpx};
@@ -41,7 +40,7 @@ fn lights(settings: &Settings) -> D5Lighting {
             |i| choices[i].clone(),
         ),
         colour: crate::PropRow {
-            number: i32::from(led.effect == Effect::RotatingRainbow.code()),
+            number: selected.map_or(0, |i| rgbpx::ringed(LIGHT_EFFECTS[i])),
             ..props::colour_row(
                 "colour",
                 &tr("Base colour"),

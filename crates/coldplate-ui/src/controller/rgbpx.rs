@@ -271,6 +271,13 @@ fn sound_parts(
     }
 }
 
+pub(super) fn ringed(effect: Effect) -> i32 {
+    i32::from(matches!(
+        effect,
+        Effect::RotatingRainbow | Effect::ColourShift
+    ))
+}
+
 pub(super) fn colours_are_random(record: &LedRecord, effect: Effect) -> bool {
     random_replaces_colours(effect) && record.flag(0x08)
 }
@@ -298,7 +305,7 @@ pub(super) fn effect_rows(
                 ));
             }
             Fixed(index, text) => rows.push(PropRow {
-                number: i32::from(effect == Effect::RotatingRainbow),
+                number: ringed(effect),
                 on: matches!(
                     effect,
                     Effect::RotatingRainbow
