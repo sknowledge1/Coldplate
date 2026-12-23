@@ -954,6 +954,8 @@ export component Button inherits Rectangle {
     in property <string> icon;
     in property <bool> enabled: true;
     in property <bool> takes-focus;
+    out property <bool> hovered: touch.has-hover;
+    out property <bool> keyboard: keys.keyboard;
     callback clicked;
 
     height: 23px;
@@ -1504,6 +1506,7 @@ export component Slider inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> on-card;
     in property <int> small-step: 0;
+    in property <int> divisions;
     in property <string> label;
     in property <string> value-text: root.value;
     callback edited(value: int);
@@ -1543,6 +1546,14 @@ export component Slider inherits Rectangle {
 
     Rectangle {
         opacity: root.enabled ? 1 : 0.45;
+
+        for tick in (root.divisions > 0 ? root.divisions + 1 : 0): Rectangle {
+            x: 5px + root.travel * tick / Math.max(root.divisions, 1);
+            y: 18px;
+            width: 1px;
+            height: 3px;
+            background: Theme.accent-line;
+        }
 
         if root.gradient: Rectangle {
             x: 5.5px;

@@ -4,9 +4,9 @@ import { Editors } from "controller-editors.slint";
 import { SpeedScaleRow } from "speed-scale.slint";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
-import { DialogKeys, IconButton, Expander, Panel, FanTile, ValueBar, ModeTile, NumberField, TextField, Toggle, Slider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
+import { DialogKeys, IconButton, Expander, Panel, FanTile, ValueBar, ModeTile, NumberField, Numbers, TextField, Toggle, Slider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
 import { Octo, FanConfig, FanLive } from "state.slint";
-import { Picker, PropList } from "props.slint";
+import { Picker, PropLine } from "props.slint";
 import { ValueTree } from "value-tree.slint";
 
 component OctoInput inherits ControllerInput {
@@ -568,6 +568,8 @@ export component FansPage inherits Rectangle {
                     scope: root.index;
                     label: @tr("Output power");
                     spec: Editors.octo-power;
+                    accessible-value: (self.value / self.spec.scale).to-fixed(self.spec.decimals);
+                    accessible-description: self.spec.unit;
                     value: root.fan.power;
                 }
 
@@ -577,6 +579,18 @@ export component FansPage inherits Rectangle {
 
                 power-slider := PowerSlider {
                     spec: Editors.octo-power;
+                    accessible-value: (self.value / self.spec.scale).to-fixed(self.spec.decimals);
+                    accessible-description: self.spec.unit;
+                    divisions: 20;
+                    accessible-value-minimum: self.minimum / self.spec.scale;
+                    accessible-value-maximum: self.maximum / self.spec.scale;
+                    accessible-value-step: self.step / self.spec.scale;
+                    accessible-action-set-value(text) => {
+                        let typed = Numbers.typed(text, self.spec.scale, self.spec.decimals, self.minimum, self.maximum, true);
+                        if self.enabled && typed.taken {
+                            self.edited(typed.raw);
+                        }
+                    }
                     value: root.fan.power;
                     edited(value) => { Octo.set-fan(root.index, self.spec.key, value); }
                 }
@@ -881,17 +895,16 @@ export component FansPage inherits Rectangle {
                     }
 
                     Text {
-                        x: 0px;
-                        y: curve-plot.height + 10px;
-                        width: 36px;
-                        text: Units.temperature-unit;
-                        font-size: 9px;
+                        x: 8px - self.width / 2;
+                        y: curve-plot.y + (curve-plot.height - self.height) / 2;
+                        text: @tr("Controller output in %");
+                        font-size: 10px;
                         color: Theme.text;
-                        horizontal-alignment: right;
+                        transform-rotation: -90deg;
                     }
 
                     for tick in Octo.curve-x-ticks: Text {
-                        x: 42px + tick.position * curve-plot.width - 20px;
+                        x: curve-plot.x + tick.position * curve-plot.width - 20px;
                         y: curve-plot.height + 10px;
                         width: 40px;
                         text: tick.text;
@@ -907,7 +920,7 @@ export component FansPage inherits Rectangle {
                         // i18n: the caption of a fan curve's temperature axis; {} is °C or °F
                         text: @tr("Temperature in {}", Units.temperature-unit);
                         font-size: 10px;
-                        color: Theme.text-dim;
+                        color: Theme.text;
                         horizontal-alignment: center;
                     }
                 }
@@ -954,7 +967,6 @@ export component FansPage inherits Rectangle {
                         if root.automatic-open: VerticalLayout {
                             spacing: 8px;
                             HorizontalLayout {
-                                alignment: start;
                                 spacing: 10px;
                                 height: 25px;
                                 Label {
@@ -962,7 +974,7 @@ export component FansPage inherits Rectangle {
                                 }
 
                                 shape-slider := Slider {
-                                    width: 180px;
+                                    divisions: self.maximum - self.minimum;
                                     label: @tr("Curve shape");
                                     value: root.auto-shape;
                                     minimum: -30;
@@ -978,12 +990,6 @@ export component FansPage inherits Rectangle {
                                     text: root.auto-shape;
                                     horizontal-alignment: right;
                                 }
-                            }
-
-                            Label {
-                                text: @tr("0 is a straight line. Above 0 the curve rises late and steeply, below 0 early.");
-                                color: Theme.text-dim;
-                                wrap: word-wrap;
                             }
 
                             HorizontalLayout {
@@ -1089,13 +1095,21 @@ export component FansPage inherits Rectangle {
                                     }
                                 }
                             }
+
+                            Label {
+                                text: @tr("0 is a straight line. Above 0 the curve rises late and steeply, below 0 early.");
+                                color: Theme.text-dim;
+                                wrap: word-wrap;
+                            }
                         }
                         if root.manual-open: HorizontalLayout {
                             alignment: start;
-                            spacing: 8px;
+                            spacing: 5px;
                             VerticalLayout {
                                 alignment: end;
                                 point-back := Button {
+                                    width: 21px;
+                                    height: 25px;
                                     text: "<";
                                     icon: Icons.chevron-left;
                                     // i18n: a screen reader's name for the button "<" that shows the curve point before
@@ -1132,9 +1146,8 @@ export component FansPage inherits Rectangle {
                             }
                             VerticalLayout {
                                 spacing: 3px;
-                                Label { text: @tr("Controller output"); }
+                                Label { text: @tr("Controller output in %"); }
                                 HorizontalLayout {
-                                    alignment: start;
                                     spacing: 5px;
                                     point-power := NumberField {
                                         scope: root.index * 100 + root.point-index;
@@ -1150,19 +1163,17 @@ export component FansPage inherits Rectangle {
                                             Octo.set-fan(root.index, "curve\{root.point-index + 1}.power", value);
                                         }
                                     }
-                                    Label { text: "%"; }
-                                }
-                            }
-                            VerticalLayout {
-                                alignment: end;
-                                point-forward := Button {
-                                    text: ">";
-                                    icon: Icons.chevron-right;
-                                    // i18n: a screen reader's name for the button ">" that shows the next curve point
-                                    accessible-label: @tr("Next Point");
-                                    enabled: root.point-index < Octo.curve-temperatures.length - 1;
-                                    clicked => {
-                                        Octo.curve-selected = Math.min(root.point-index + 1, Octo.curve-temperatures.length - 1);
+                                    point-forward := Button {
+                                        width: 21px;
+                                        height: 25px;
+                                        text: ">";
+                                        icon: Icons.chevron-right;
+                                        // i18n: a screen reader's name for the button ">" that shows the next curve point
+                                        accessible-label: @tr("Next Point");
+                                        enabled: root.point-index < Octo.curve-temperatures.length - 1;
+                                        clicked => {
+                                            Octo.curve-selected = Math.min(root.point-index + 1, Octo.curve-temperatures.length - 1);
+                                        }
                                     }
                                 }
                             }
@@ -1582,29 +1593,63 @@ export component FansPage inherits Rectangle {
                         width: parent.width;
                         padding: 12px;
                         spacing: 8px;
-                        if root.linking && !Octo.picking-override: Label {
-                            text: root.fan.name;
-                            height: 20px;
-                        }
-                        if !Octo.picking-override: override-list := PropList {
-                            scope: root.index;
-                            height: self.needed;
-                            settings: Octo.override-settings;
-                            label-width: 200px;
-                            set(key, value) => {
-                                Octo.set-override-setting(key, value);
+                        if !Octo.picking-override: VerticalLayout {
+                            spacing: 8px;
+                            for field[index] in Octo.override-settings: VerticalLayout {
+                                spacing: 8px;
+                                if field.key == "output" || field.key == "scale" || field.key == "output-source" || field.key == "scale-source": Separator { }
+                                if !root.linking || index == 0: PropLine {
+                                    setting: field;
+                                    scope: root.index;
+                                    label-width: 160px;
+                                    set(key, value) => {
+                                        Octo.set-override-setting(key, value);
+                                    }
+                                }
+                                if root.linking && index == 0: Label {
+                                    text: root.fan.name;
+                                    height: 20px;
+                                }
+                                if root.linking && index > 0: Toggle {
+                                    text: field.label;
+                                    on: field.on;
+                                    toggled(on) => {
+                                        Octo.set-override-setting(field.key, on ? "1" : "0");
+                                    }
+                                }
                             }
                         }
                         if !Octo.picking-override: HorizontalLayout {
                             spacing: 8px;
-                            Rectangle { }
-                            if !root.linking: Button {
+                            Rectangle {
+                                property <string> pointed: reset.hovered ? reset.text : confirm.hovered ? confirm.text : "";
+                                property <string> tabbed: reset.keyboard ? reset.text : confirm.keyboard ? confirm.text : "";
+                                property <bool> by-keys;
+                                changed pointed => { self.by-keys = self.pointed == ""; }
+                                changed tabbed => { self.by-keys = self.tabbed != ""; }
+
+                                Text {
+                                    width: parent.width;
+                                    text: parent.by-keys ? parent.tabbed : parent.pointed;
+                                    color: Theme.text;
+                                    font-size: 12px;
+                                    horizontal-alignment: right;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                    accessible-role: none;
+                                }
+                            }
+                            reset := Button {
+                                visible: !root.linking;
+                                enabled: self.visible;
                                 text: @tr("Reset the Override");
+                                icon: "M5 5A10 10 0 1 1 3 16L5 15A8 8 0 1 0 7 7L11 11H2V2Z";
                                 takes-focus: true;
                                 clicked => { Octo.set-override-setting("reset", ""); }
                             }
-                            Button {
+                            confirm := Button {
                                 text: root.linking ? @tr("Make Input Values and Link Them") : @tr("Apply the Override");
+                                icon: "M12 1 A11 11 0 1 1 12 23 A11 11 0 1 1 12 1 Z M5 12 L10 17 L19 8 L17 6 L10 13 L7 10 Z";
                                 takes-focus: true;
                                 clicked => {
                                     Octo.set-override-setting(root.linking ? "make" : "apply", "");

@@ -46,7 +46,7 @@
     {"variant": "FallbackPower", "key": "fan{}.fallback-power", "offset": 23, "stride": 9, "count": 8, "encoding": "u16be", "min": 0, "max": 10000, "decimals": 2, "unit": "%", "editor": "fallback", "demo": 10000},
     {"variant": "ChartMaximumSpeed", "key": "fan{}.chart-maximum-speed", "offset": 25, "stride": 9, "count": 8, "encoding": "u16be", "min": 0, "max": 65535, "decimals": 0, "unit": "rpm", "editor": "chart_max", "demo": 2000},
     {"variant": "Mode", "key": "fan{}.mode", "offset": 90, "stride": 85, "count": 8, "encoding": "u8", "editor": "mode"},
-    {"variant": "PowerPreset", "key": "fan{}.power", "offset": 91, "stride": 85, "count": 8, "encoding": "u16be", "min": 0, "max": 10000, "decimals": 2, "unit": "%", "editor": "power", "input": {"decimals": 0}},
+    {"variant": "PowerPreset", "key": "fan{}.power", "offset": 91, "stride": 85, "count": 8, "encoding": "u16be", "min": 0, "max": 10000, "decimals": 2, "unit": "%", "editor": "power", "input": {"decimals": 1, "step": 10}},
     {"variant": "Source", "key": "fan{}.source", "offset": 93, "stride": 85, "count": 8, "encoding": "u16be", "editor": "source"},
     {"variant": "TargetTemperature", "key": "fan{}.target-temperature", "offset": 95, "stride": 85, "count": 8, "encoding": "i16be", "min": -32768, "max": 32767, "decimals": 2, "unit": "°C", "editor": "target", "demo": 3500},
     {"variant": "FactorP", "key": "fan{}.factor-p", "offset": 97, "stride": 85, "count": 8, "encoding": "u16be", "min": 0, "max": 65535, "decimals": 0, "unit": "", "editor": "p", "demo": 1400, "input": {"max": 30000, "step": 10}},
