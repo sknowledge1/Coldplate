@@ -692,6 +692,10 @@ msgstr ""
 msgid "Add a page with this device’s readings."
 msgstr ""
 
+#: crates/coldplate-ui/ui/device-page.slint
+msgid "Add a page with this device’s readings. Add software sensors from the list of values."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "Add an E-Mail Account"
 msgstr ""
@@ -2316,6 +2320,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/quadro/lighting.rs
 msgid "Check the LED range and colour. Only a recognised empty slot or single colour can be replaced."
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Check the LED ranges and colours."
 msgstr ""
 
 #: crates/coldplate-engine/src/server/instances.rs
@@ -7478,6 +7486,10 @@ msgstr ""
 msgid "Limiter"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Limits, start boost and fallback can change the fan output."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Line"
 msgstr ""
@@ -7506,7 +7518,7 @@ msgid "Linked overrides may still lower outputs {0}. Releasing them failed: {1}"
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
-msgid "Linux can suspend USB while the computer is running."
+msgid "Linux can suspend USB while the computer is running. Coldplate cannot tell whether the meter is in standby."
 msgstr ""
 
 #: crates/coldplate-ui/ui/device-page.slint
@@ -10635,10 +10647,6 @@ msgstr ""
 msgid "QUADRO settings"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/quadro.rs
-msgid "QUADRO {0}, firmware {1}"
-msgstr ""
-
 #. the name of a sound of the desktop's sound theme
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Question (system)"
@@ -11255,7 +11263,6 @@ msgid "Reset Counter…"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/speed-scale.slint
 msgid "Reset Peak"
 msgstr ""
@@ -15351,6 +15358,10 @@ msgstr ""
 #. {0} is what the system said went wrong
 #: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "The tray has the white icon now, but the copy for the task bar could not be written: {0}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
+msgid "The two temperatures are measured on the electronics."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
@@ -19692,6 +19703,10 @@ msgstr ""
 #. the stretch a series of a chart reads: {0} is when it begins, {1} when it ends
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "{0} – {1}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro.rs
+msgid "{0}, firmware {1}"
 msgstr ""
 
 #. printed by coldplatectl; {0} is the model such as "aquaero 6", {1} and {2} are version numbers

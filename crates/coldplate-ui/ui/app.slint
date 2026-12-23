@@ -305,6 +305,13 @@ export component AppWindow inherits Window {
         return device == title ? title : @tr("{0}, {1}", device, title);
     }
 
+    pure function shown-title(page: Page) -> string {
+        if page != Page.other-device { return root.page-title(page); }
+        let device = App.other-devices[App.other-selected].name;
+        let title = root.page-title(page);
+        return device == title ? title : device + " · " + title;
+    }
+
     pure function page-title(page: Page) -> string {
         if page == Page.blank { return ""; }
         if page == Page.sorting { return @tr("Menu Order"); }
@@ -905,7 +912,7 @@ export component AppWindow inherits Window {
                     x: 15px;
                     width: parent.width - 100px - root.window-buttons-width;
                     height: parent.height;
-                    text: root.page-title(root.page);
+                    text: root.shown-title(root.page);
                     font-size: 20px;
                     color: Theme.text;
                     vertical-alignment: center;

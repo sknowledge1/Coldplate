@@ -299,7 +299,9 @@ impl Controller {
             saving: self.xt.saving,
             saved: self.xt.saved,
             has_undo: self.xt.undo.is_some(),
+            undo_text: self.xt.undo.map(power).unwrap_or_default().into(),
             has_original: self.xt.original.is_some(),
+            original_text: self.xt.original.map(power).unwrap_or_default().into(),
             ..Default::default()
         });
     }

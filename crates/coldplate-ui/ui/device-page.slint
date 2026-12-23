@@ -337,6 +337,7 @@ export component OtherDevicePage inherits Rectangle {
                         : !root.usb-page && !App.can-add-linux-page ? @tr("Wait for USB or Linux readings from this device. Check the Sensors page.")
                         : root.usb-page || root.device.highflow || root.device.farbwerk ? (root.device.serial == ""
                             ? @tr("This page follows the USB port because the device has no serial number.")
+                            : root.device.farbwerk ? @tr("Add a page with this device’s readings. Add software sensors from the list of values.")
                             : @tr("Add a page with this device’s readings."))
                         : root.device.serial == "" ? @tr("Only add this page if your MPS is a flow meter. It follows the USB port because the device has no serial number.")
                         : @tr("Only add this page if your MPS is a flow meter.");

@@ -95,6 +95,9 @@ fn other_note(device: &coldplate_ipc::SeenDevice, seen: &[coldplate_ipc::SeenDev
             }
             String::new()
         }
+        coldplate_proto::leakshield::USB_PRODUCT_ID => {
+            tr("The two temperatures are measured on the electronics.")
+        }
         coldplate_proto::ampinel::USB_PRODUCT_ID => {
             tr("Coldplate cannot read alarms or change protection settings.")
         }
@@ -328,8 +331,8 @@ impl Controller {
                         source.folder
                     };
                 } else if let Some(sensors) = &seen.hwmon {
-                    folder = tr("Mainboard");
                     if !sensors.chip.is_empty() {
+                        folder = tr("Mainboard");
                         prefix = format!("host/{}/", sensors.chip);
                     }
                     if copies > 1 && seen.usb_port.is_empty() {
