@@ -214,15 +214,19 @@ impl Session {
             .device
             .as_ref()
             .ok_or_else(|| tr("No device is connected."))?;
+        let marks = self.config.pump_marks.get(&device.info.serial);
+        let pump = |other: Fan| {
+            let mark = marks
+                .and_then(|marks| marks.get(&(other.number() as u8)))
+                .copied();
+            is_pump(mark, &device.names.get(NameSlot::Fan(other)))
+        };
         Ok(match setting {
+            Setting::StartBoost(fan) => (
+                changes_of(&fans::boost_changes(&device.settings, fan, value, pump)),
+                None,
+            ),
             Setting::Mode(fan) if matches!(FanMode::try_from(value), Ok(FanMode::Follows(_))) => {
-                let marks = self.config.pump_marks.get(&device.info.serial);
-                let pump = |other: Fan| {
-                    let mark = marks
-                        .and_then(|marks| marks.get(&(other.number() as u8)))
-                        .copied();
-                    is_pump(mark, &device.names.get(NameSlot::Fan(other)))
-                };
                 let changes = fans::follow_changes(&device.settings, fan, value, pump);
                 (changes_of(&changes), None)
             }
