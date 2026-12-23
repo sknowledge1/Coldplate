@@ -745,9 +745,9 @@ msgstr ""
 msgid "Address"
 msgstr ""
 
-#. a screen reader's name for the box with the address of Coldplate's page on GitHub
+#. a screen reader's name for the box with the address of a page on GitHub that could not be opened
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Address of the Project Page"
+msgid "Address of the Page"
 msgstr ""
 
 #. label; this computer's addresses in its own networks follow, which Home Assistant can reach it at
