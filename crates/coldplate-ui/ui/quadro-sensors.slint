@@ -413,7 +413,7 @@ export component Sensors inherits VerticalLayout {
 
     if App.can-feed-quadro && !App.quadro-feed.paused && App.quadro-feed.fed != "": DeviceStatus {
         // i18n: {} lists software sensors by name
-        text: @tr("Coldplate sends a value to {}.", App.quadro-feed.fed);
+        text: @tr("Software sensors with a source: {}", App.quadro-feed.fed);
     }
 
     Rectangle {

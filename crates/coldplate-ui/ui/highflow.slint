@@ -448,6 +448,7 @@ export component HighFlowSetup inherits ReviewWorkflow {
     }
     if root.alarms && root.setup.alarms.length > 0: Panel {
         title: @tr("Alarm Actions and Signal Output");
+        Label { text: @tr("The same actions apply to all four alarms."); }
         PropList {
             height: self.needed;
             label-width: 250px;

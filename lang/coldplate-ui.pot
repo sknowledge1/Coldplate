@@ -3293,11 +3293,6 @@ msgstr ""
 msgid "Coldplate restores a stored coolant alarm limit only from 5.00 to 100.00 °C."
 msgstr ""
 
-#. {} lists software sensors by name
-#: crates/coldplate-ui/ui/quadro-sensors.slint
-msgid "Coldplate sends a value to {}."
-msgstr ""
-
 #. printed by coldplatectl status; {0} says why Coldplate sends the device nothing
 #: crates/coldplatectl/src/octo.rs
 msgid "Coldplate sends nothing to this OCTO: {0}."
@@ -12461,6 +12456,11 @@ msgstr ""
 msgid "Software sensors"
 msgstr ""
 
+#. {} lists software sensors by name
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Software sensors with a source: {}"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/farbwerk/backup.rs
 msgid "Some other settings differ. The device keeps its unknown fields and unused LED controllers."
 msgstr ""
@@ -14815,6 +14815,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "The same QUADRO setting was given twice."
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "The same actions apply to all four alarms."
 msgstr ""
 
 #: crates/coldplate-ui/src/main.rs
