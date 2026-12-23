@@ -1,5 +1,6 @@
 use coldplate_ipc::aquaero::Feeds;
-use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::graph::{Kind, Missing};
+use coldplate_ipc::i18n::tr;
 use coldplate_ipc::quadro::Feed;
 use coldplate_proto::aquaero::{SOFTWARE_SENSOR_COUNT, USB_PRODUCT_ID};
 use slint::{ComponentHandle, Model, SharedString};
@@ -42,21 +43,33 @@ impl Controller {
         if !sending.is_empty() {
             return sending.to_owned();
         }
-        let missing: Vec<_> = set
-            .slots
-            .iter()
-            .filter(|slot| self.feed_sample(slot).1.is_none())
-            .map(|slot| slot.sensor.to_string())
-            .collect();
-        if missing.is_empty() {
-            String::new()
-        } else {
-            // i18n: {0} lists the numbers of software sensors, such as "1, 6"
-            trf(
-                "The saved source has no usable value. Software sensors affected: {0}",
-                &[&missing.join(", ")],
-            )
+        set.gap(|slot| self.feed_sample(slot).1.is_some())
+    }
+
+    fn uses_fallback(&self, id: &str) -> bool {
+        let sensors = self.play.confirmed_sensors();
+        let mut found = vec![format!("host/{id}")];
+        let mut next = 0;
+        while let Some(id) = found.get(next).cloned() {
+            next += 1;
+            let Some(sensor) = sensors
+                .iter()
+                .find(|s| id.strip_prefix("host/") == Some(&s.host_id()))
+            else {
+                continue;
+            };
+            for block in &sensor.graph.blocks {
+                if let Kind::Source { value, missing, .. } = &block.kind {
+                    if *missing == Missing::Fallback {
+                        return true;
+                    }
+                    if !found.contains(value) {
+                        found.push(value.clone());
+                    }
+                }
+            }
         }
+        false
     }
 
     fn unit_of(&self, id: &str) -> &str {
@@ -113,6 +126,7 @@ impl Controller {
             preview: shown(preview.map(|v| f64::from(v) / 100.0), "°C"),
             problem: self.aquaero_feed_problem(&set).into(),
             dirty: draft != &saved,
+            uses_fallback: self.uses_fallback(&draft.source),
             fed: set
                 .slots
                 .iter()

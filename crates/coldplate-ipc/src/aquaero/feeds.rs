@@ -3,6 +3,7 @@ use std::ops::RangeInclusive;
 use coldplate_proto::aquaero::SOFTWARE_SENSOR_COUNT;
 use serde::{Deserialize, Serialize};
 
+use crate::i18n::trf;
 use crate::quadro::{Feed, valid_slots};
 use crate::{HostSensorInfo, Request, Unit, values};
 
@@ -48,6 +49,24 @@ impl Feeds {
 
     pub fn valid(&self) -> bool {
         !self.serial.is_empty() && valid_slots(&self.slots, SOFTWARE_SENSOR_COUNT, Self::allowed)
+    }
+
+    pub fn gap(&self, sent: impl Fn(&Feed) -> bool) -> String {
+        let missing: Vec<_> = self
+            .slots
+            .iter()
+            .filter(|slot| !sent(slot))
+            .map(|slot| slot.sensor.to_string())
+            .collect();
+        if missing.is_empty() {
+            String::new()
+        } else {
+            // i18n: {0} lists the numbers of software sensors, such as "1, 6"
+            trf(
+                "The saved source has no usable value. Software sensors affected: {0}",
+                &[&missing.join(", ")],
+            )
+        }
     }
 
     pub fn change(&self, sensor: u8, replacement: Option<Feed>) -> Request {

@@ -31,10 +31,19 @@ pump depends on.
   subtract room from coolant temperature, or add two fan speeds, multiply
   by 120 and divide by 4400. Fan speeds of the aquaero itself can be used.
   Its software and virtual sensors cannot.
+- In that virtual sensor, set every data source to
+  [**No value**](../../02_automation-behaviour.md#no-value-instead-of-a-fallback)
+  when it is lost. Otherwise the calculation goes on with a fallback
+  number, normally 100. The aquaero keeps getting a value that may be too
+  low and never uses its own fallback.
 - The service sends about once per second, also while the window is closed.
   Each report replaces all eight sensors.
-- Without a reading, or when the service stops, the aquaero keeps the last
-  value until its timeout. Then it uses its fallback. Check that the
-  fallback keeps the outputs safe.
-- **Turn Off** and **Save** end the sending. A source of an aquaero that
-  is disconnected can be removed on the **Service** page.
+- When the service stops or no sensor has a reading, nothing is sent. The
+  aquaero should keep the last values until the timeout and then use its
+  fallback. If only some sensors lose their reading, they are sent as
+  missing. What the aquaero then does is untested. It may use the fallback
+  at once. Check that the fallback keeps the outputs safe.
+- To end the sending, choose **Turn Off**, **Review Changes** and
+  **Stop Sending**. If the aquaero is unplugged or its page cannot be
+  read, turn off its readings under **Service** if needed. Then remove the
+  source under **Unavailable Controllers**.

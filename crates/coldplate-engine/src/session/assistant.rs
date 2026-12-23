@@ -412,10 +412,18 @@ impl Session {
 
     pub(super) fn blocked_for_aquaero(&self) -> Reached {
         let octo = self.config.software_sensors.iter().flatten();
+        let switched = self
+            .access_in(&self.config)
+            .is_some_and(|access| !access.profiles.is_empty());
         self.reached_from(
             self.virtual_inputs()
                 .chain(octo.map(String::as_str))
-                .filter(|host| Feeds::loops(host)),
+                .filter(|host| Feeds::loops(host))
+                .chain(
+                    [GLOBAL_PROFILE, "state/octo/profile"]
+                        .into_iter()
+                        .filter(|_| switched),
+                ),
         )
     }
 

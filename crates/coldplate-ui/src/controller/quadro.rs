@@ -12,10 +12,9 @@ use coldplate_ipc::quadro::{
 };
 use coldplate_ipc::{Request, hex};
 use coldplate_proto::quadro::{
-    Coolant, CurvePoint, FACTORY_FLOW_PULSES, Fan, FlowSensorChoice, FlowSensorType, LedField,
-    NameSlot, Names, Setting, Settings, TemperatureSensor,
+    CurvePoint, Fan, LedField, NameSlot, Names, Setting, Settings, TemperatureSensor,
 };
-use slint::{ComponentHandle, Model, ModelRc, SharedString};
+use slint::{ComponentHandle, Model, ModelRc};
 
 use super::{Awaiting, Controller};
 use crate::{
@@ -40,6 +39,8 @@ pub(super) struct Read {
     chart_maxima: HashMap<String, (Target, i32)>,
     view: Option<DeviceView>,
     edit: Option<Edit>,
+    flow_small_fittings: bool,
+    flow_other: bool,
     comparison: Option<coldplate_ipc::quadro::WindowsBackup>,
     pending: HashMap<u32, (Target, Pending)>,
     names: Option<Names>,
@@ -507,6 +508,8 @@ impl Controller {
             before: settings.clone(),
             after: settings,
         });
+        self.quadro.flow_small_fittings = false;
+        self.quadro.flow_other = false;
         if let Some(window) = self.window.upgrade() {
             let app = window.global::<App>();
             app.set_reading_setup(false);
@@ -574,7 +577,11 @@ impl Controller {
         };
         let fans: Vec<_> = Fan::all().map(|fan| setup(&edit.after, fan)).collect();
         app.set_fan_setups(fans.as_slice().into());
-        app.set_sensor_setup(sensors(&edit.after));
+        app.set_sensor_setup(sensors(
+            &edit.after,
+            self.quadro.flow_small_fittings,
+            self.quadro.flow_other,
+        ));
         self.show_lighting(app);
         self.show_quadro_feed(app);
         app.set_setup_file("".into());
@@ -778,6 +785,23 @@ impl Controller {
             },
         };
         self.set_setup(&app, setting, value);
+    }
+
+    pub(super) fn set_setup_flow_sensor(&mut self, sensor: i32, coolant: i32, fittings: i32) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let app = window.global::<App>();
+        if !app.get_can_edit_setup() || self.quadro.view != Some(DeviceView::Sensors) {
+            return;
+        }
+        self.quadro.flow_small_fittings = fittings == 1;
+        let pulses = super::flow_pulses(sensor, coolant, fittings);
+        self.quadro.flow_other = pulses.is_none();
+        match pulses {
+            Some(pulses) => self.set_setup(&app, Setting::FlowPulsesPerLitre, pulses),
+            None => self.show_setup(&app),
+        }
     }
 
     fn set_setup(&mut self, app: &App, setting: Setting, value: i32) {
@@ -993,6 +1017,8 @@ impl Controller {
             return;
         };
         edit.after = after;
+        self.quadro.flow_small_fittings = false;
+        self.quadro.flow_other = false;
         if let Some(led) = lighting::changed_slot(edit) {
             app.set_light_index(led.index() as i32);
         }
@@ -1129,57 +1155,21 @@ fn kept_note(restored: &Restore) -> String {
     lines.iter().map(|line| format!("\n{line}")).collect()
 }
 
-fn sensors(settings: &Settings) -> SensorSetup {
+fn sensors(settings: &Settings, small_fittings: bool, other: bool) -> SensorSetup {
     let offsets: Vec<_> = TemperatureSensor::all()
         .map(|sensor| settings.get(Setting::TemperatureOffset(sensor)))
         .collect();
     let pulses = settings.get(Setting::FlowPulsesPerLitre);
-    let mut choices = vec![SharedString::from(tr("Factory setting"))];
-    let mut rates = vec![i32::from(FACTORY_FLOW_PULSES)];
-    for sensor in FlowSensorType::ALL {
-        for coolant in Coolant::ALL {
-            let liquid = match coolant {
-                Coolant::Water => tr("Water"),
-                Coolant::DpUltra => String::from("DP Ultra"),
-            };
-            for small_fittings in [false, true] {
-                if small_fittings && !sensor.minds_fittings() {
-                    continue;
-                }
-                let rate = FlowSensorChoice {
-                    sensor,
-                    coolant,
-                    small_fittings,
-                }
-                .pulses();
-                let mut name = format!("{}, {liquid}", sensor.name());
-                if sensor.minds_fittings() {
-                    name.push_str(if small_fittings {
-                        ", ≤ 7 mm"
-                    } else {
-                        ", > 7 mm"
-                    });
-                }
-                choices.push(format!("{name}, {rate}").into());
-                rates.push(i32::from(rate));
-            }
-        }
-    }
-    let selected = rates
-        .iter()
-        .position(|n| *n == pulses)
-        .unwrap_or(rates.len());
-    if selected == rates.len() {
-        choices.push(tr("Custom rate").into());
-        rates.push(pulses);
-    }
+    let flow = super::flow_choice(pulses, small_fittings, other);
     SensorSetup {
         offsets: offsets.as_slice().into(),
         pulses,
         correction: settings.get(Setting::FlowCorrection),
-        rates: rates.as_slice().into(),
-        choices: choices.as_slice().into(),
-        selected: selected as i32,
+        flow_sensors: super::flow_sensor_names().as_slice().into(),
+        flow_sensor: flow.sensor,
+        coolant: flow.coolant,
+        fittings: flow.fittings,
+        minds_fittings: flow.minds_fittings,
         address: i32::from(settings.aquabus_address()),
     }
 }

@@ -1276,6 +1276,9 @@ impl Controller {
     }
 
     pub(super) fn follow_aquaero(&mut self, app: &App, selected: Option<&OtherDevice>) {
+        if app.get_other_view() != DeviceView::Controllers {
+            self.aquaero.feed_draft = None;
+        }
         let current = selected
             .filter(|d| {
                 self.aquaero.devices_current

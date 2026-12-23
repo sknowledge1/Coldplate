@@ -105,6 +105,7 @@ impl<S: Sender> Feeder<S> {
             let sending = self.sending.take().filter(|job| !job.is_finished());
             *self = Self {
                 sending,
+                problem: std::mem::take(&mut self.problem),
                 ..Self::default()
             };
             return;
@@ -296,7 +297,9 @@ mod tests {
             {
                 std::thread::yield_now();
             }
-            self.feeder.told(&self.found.serial, self.now);
+            let before = self.feeder.problem.clone();
+            let told = self.feeder.told(&self.found.serial, self.now);
+            assert_eq!(told, before != self.feeder.problem);
             self.now += Duration::from_secs(1);
             self.feeder.problem.clone()
         }

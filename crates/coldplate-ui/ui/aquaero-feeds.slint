@@ -62,7 +62,10 @@ component FeedReview inherits VerticalLayout {
         value: root.sensor.values[3];
     }
     if root.starting && root.feed.preview == "—": Warning {
-        text: @tr("The input is missing or outside the range. The aquaero will have no value for this sensor.");
+        text: @tr("The input is missing or outside the range. No value will be sent for this sensor.");
+    }
+    if root.starting && root.feed.uses-fallback: Warning {
+        text: @tr("If it loses a reading, this virtual sensor keeps sending a value based on a fallback. Choose “No value” in each of its data sources to let the aquaero use its own fallback.");
     }
     if root.feed.problem != "": Warning { text: root.feed.problem; }
     Label {
@@ -124,7 +127,7 @@ export component AquaeroFeed inherits VerticalLayout {
         editable: !root.device.aquaero-read-only;
         stoppable: true;
         help: @tr("The Coldplate service sends this value to the aquaero, also while this window is closed. The aquaero takes every value as a temperature in °C, so 16.4 % arrives as 16.4 °C.");
-        missing: @tr("The input is missing or outside the range. The aquaero will have no value for this sensor.");
+        missing: @tr("The input is missing or outside the range. No value will be sent for this sensor.");
         edit(field, value) => { App.edit-aquaero-feed(field, value); }
     }
     if root.reviewing: FeedReview {

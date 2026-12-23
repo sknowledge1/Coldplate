@@ -201,6 +201,23 @@ impl Session {
             .find_map(|(saved, values)| (saved == serial).then_some(values))
     }
 
+    pub(crate) fn aquaero_feed_gap(&self, serial: &str) -> String {
+        let set = self
+            .config
+            .aquaero_feeds
+            .iter()
+            .find(|s| s.serial == serial);
+        let (Some(set), Some(values)) = (set, self.aquaero_values(serial)) else {
+            return String::new();
+        };
+        set.gap(|slot| {
+            usize::from(slot.sensor)
+                .checked_sub(1)
+                .and_then(|n| *values.get(n)?)
+                .is_some()
+        })
+    }
+
     fn prepare_quadro_feeds(&mut self, host: &[Option<i64>]) {
         if self.config.quadro_feeds.is_empty() || !self.monitor().quadro {
             return;

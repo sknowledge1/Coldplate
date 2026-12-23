@@ -494,8 +494,11 @@ fn aquaero_values_follow_the_saved_unit_after_a_restart_and_leave_out_missing_on
     expected[5] = Some(-197);
     assert_eq!(sample(&mut f.session, Some(5303)), Some(expected));
     assert!(f.session.aquaero_values("12345-00002").is_none());
+    assert_eq!(f.session.aquaero_feed_gap("12345-00001"), "");
     for lost in [None, Some(i64::MAX)] {
         assert_eq!(sample(&mut f.session, lost), Some(Default::default()));
+        let gap = f.session.aquaero_feed_gap("12345-00001");
+        assert!(gap.ends_with("1, 6"), "{gap}");
     }
     f.session.config.service.monitor.aquaero = false;
     assert_eq!(sample(&mut f.session, Some(5303)), None);
@@ -555,4 +558,50 @@ fn a_plain_number_reaches_the_aquaero_unchanged_and_a_loop_is_refused() {
         f.session.aquaero_values("12345-00001").unwrap()[5],
         Some(1639)
     );
+    handle(
+        &mut f,
+        Request::SetVirtualSensors {
+            sensors: vec![
+                virtual_sensor("loop", Unit::Celsius, "host/aquaero/soft1"),
+                virtual_sensor("setpoint", Unit::Number, "host/virtual/loop"),
+            ],
+        },
+    );
+    f.session
+        .sample(2, None, vec![Some(1639), Some(4000), None, None], None)
+        .unwrap();
+    assert_eq!(f.session.aquaero_values("12345-00001").unwrap()[5], None);
+    let gap = f.session.aquaero_feed_gap("12345-00001");
+    assert!(gap.ends_with('6'), "{gap}");
+}
+
+#[test]
+fn a_value_that_home_assistant_can_switch_by_profile_stays_away_from_an_aquaero() {
+    let mut f = super::assistant::remote_fixture();
+    let sensors = vec![VirtualSensor {
+        id: "by-profile".into(),
+        name: "By profile".into(),
+        active: true,
+        unit: Unit::Number,
+        keep: false,
+        graph: graph_of(vec![reading(2, "host/coldplate/global-profile")]),
+    }];
+    handle(&mut f, Request::SetVirtualSensors { sensors });
+    let set = coldplate_ipc::aquaero::Feeds {
+        serial: "12345-00001".into(),
+        slots: Vec::new(),
+    };
+    let feed = coldplate_ipc::quadro::Feed {
+        sensor: 6,
+        source: "virtual/by-profile".into(),
+        thousandths: 1000,
+        offset_hundredths: 0,
+    };
+    let choose = |f: &mut Fixture, profiles: &[u8]| {
+        let account = f.session.config.accounts.home_assistant.get_mut("demo");
+        account.unwrap().access.profiles = profiles.iter().copied().collect();
+        handle(f, set.change(6, Some(feed.clone()))).reply
+    };
+    assert!(matches!(choose(&mut f, &[2])[..], [Event::Failed { .. }]));
+    assert_eq!(choose(&mut f, &[]), [Event::Done]);
 }

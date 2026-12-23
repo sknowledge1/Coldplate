@@ -294,6 +294,7 @@ impl Controller {
                 .collect::<Vec<_>>()
                 .join(", ")
                 .into(),
+            ..Default::default()
         };
         if state.sensor != previous.sensor
             || state.dirty != previous.dirty

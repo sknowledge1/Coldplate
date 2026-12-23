@@ -4168,10 +4168,6 @@ msgstr ""
 msgid "Curves"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/quadro.rs
-msgid "Custom rate"
-msgstr ""
-
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/fans-page.slint
@@ -4479,10 +4475,6 @@ msgstr ""
 #: crates/coldplate-engine/src/server.rs
 #: crates/coldplate-engine/src/session/selection.rs
 msgid "Disconnect the open OCTO before choosing another one."
-msgstr ""
-
-#: crates/coldplate-ui/ui/quadro-sensors.slint
-msgid "Disconnected Controllers"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/home_assistant.rs
@@ -5148,10 +5140,6 @@ msgstr ""
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Factor P"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/quadro.rs
-msgid "Factory setting"
 msgstr ""
 
 #: crates/coldplate-ipc/src/rgbpx.rs
@@ -6587,6 +6575,10 @@ msgstr ""
 #. on an aquaero's page; aquabus is the name of a connection between devices
 #: crates/coldplate-ui/src/controller/settings/other_devices.rs
 msgid "If aquabus connects your QUADRO to this aquaero, the aquaero controls its outputs. Changes made over USB have no effect on them."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
+msgid "If it loses a reading, this virtual sensor keeps sending a value based on a fallback. Choose “No value” in each of its data sources to let the aquaero use its own fallback."
 msgstr ""
 
 #. stars are GitHub's way to bookmark and recommend a project
@@ -11143,7 +11135,7 @@ msgid "Remove This Value"
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-sensors.slint
-msgid "Remove a saved source to keep the service from sending it when the controller reconnects."
+msgid "Remove a saved source to keep the service from sending it when the controller is available again."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
@@ -12013,10 +12005,6 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Sensor Calibration"
-msgstr ""
-
-#: crates/coldplate-ui/ui/quadro-sensors.slint
-msgid "Sensor and coolant"
 msgstr ""
 
 #: crates/coldplate-ipc/src/values.rs
@@ -14516,12 +14504,12 @@ msgstr ""
 msgid "The hotkeys are switched off."
 msgstr ""
 
-#: crates/coldplate-ui/ui/quadro-sensors.slint
-msgid "The input is missing or outside the range. The QUADRO will have no value for this sensor."
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
+msgid "The input is missing or outside the range. No value will be sent for this sensor."
 msgstr ""
 
-#: crates/coldplate-ui/ui/aquaero-feeds.slint
-msgid "The input is missing or outside the range. The aquaero will have no value for this sensor."
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "The input is missing or outside the range. The QUADRO will have no value for this sensor."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
@@ -14818,7 +14806,6 @@ msgstr ""
 msgid "The presets come from the OCTO and are unverified on the QUADRO. Check the impulses per liter."
 msgstr ""
 
-#: crates/coldplate-ui/ui/quadro-sensors.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "The pulse rate cannot identify the meter. Connect the high flow 2 temperature lead to a separate temperature input. The high flow LT measures flow only."
 msgstr ""
@@ -14980,7 +14967,7 @@ msgid "The saved source has no usable temperature."
 msgstr ""
 
 #. {0} lists the numbers of software sensors, such as "1, 6"
-#: crates/coldplate-ui/src/controller/aquaero/feeds.rs
+#: crates/coldplate-ipc/src/aquaero/feeds.rs
 msgid "The saved source has no usable value. Software sensors affected: {0}"
 msgstr ""
 
@@ -16710,6 +16697,10 @@ msgstr ""
 msgid "Unavailable"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Unavailable Controllers"
+msgstr ""
+
 #. {0} is the name or ID of a saved data source that is no longer listed
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Unavailable · {0}"
@@ -17615,7 +17606,6 @@ msgstr ""
 #. a coolant; "DP Ultra" is the name of another one
 #: collect_devices/source/collector.slint
 #: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/demo/highflow.rs
 #: crates/coldplate-ui/ui/sensors-page.slint
 #: crates/coldplatectl/src/quadro.rs
