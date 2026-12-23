@@ -1,28 +1,20 @@
 import { App, PoweradjustReadings } from "state.slint";
 import { Theme } from "theme.slint";
-import { Panel } from "widgets.slint";
-import { Note, PumpChannelPanel, Reading } from "device-readings.slint";
+import { Panel, ValueBar } from "widgets.slint";
+import { PumpChannelPanel } from "device-readings.slint";
 
 export component PoweradjustReadingsPage inherits VerticalLayout {
     property <PoweradjustReadings> data: App.poweradjust-readings;
+    property <length> names: 210px;
     spacing: Theme.panel-gap;
 
     Panel {
         title: @tr("Sensors");
-        HorizontalLayout {
-            spacing: 12px;
-            Reading { label: @tr("External temperature"); value: root.data.external; prominent: true; }
-            Reading { label: @tr("Fan controller temperature"); value: root.data.controller; prominent: true; }
-            Reading { label: @tr("Flow"); value: root.data.flow; prominent: true; }
+        VerticalLayout {
+            ValueBar { label-width: root.names; label: @tr("External temperature"); value: root.data.external; }
+            ValueBar { label-width: root.names; label: @tr("Fan controller temperature"); value: root.data.controller; }
+            ValueBar { label-width: root.names; label: @tr("Flow"); value: root.data.flow; }
         }
     }
     PumpChannelPanel { title: @tr("Fan"); channel: root.data.fan; }
-    Panel {
-        title: @tr("USB Readings");
-        Reading { label: @tr("Firmware version"); value: root.data.firmware; }
-        Reading { label: @tr("Output (unverified)"); value: root.data.output; }
-        Note { text: @tr("The output byte is shown as a share of 255. What it controls is not confirmed."); }
-        Note { text: @tr("Coldplate cannot tell the Standard and Ultra editions apart."); }
-        Note { text: root.data.location; color: Theme.text-dim; }
-    }
 }

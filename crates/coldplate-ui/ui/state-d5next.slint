@@ -1,4 +1,4 @@
-import { PropRow, BackupSetup, FanSetup, PumpChannel } from "state-shared.slint";
+import { PropRow, BackupSetup, DeviceReading, FanSetup, PumpChannel } from "state-shared.slint";
 
 export struct D5FanChange {
     label: string,
@@ -69,7 +69,6 @@ export struct D5Setup {
     has-limit-previous: bool,
     limit-original: int,
     has-limit-original: bool,
-    mask: string,
     bits: [bool],
     pump: FanSetup,
     fan: FanSetup,
@@ -81,14 +80,15 @@ export struct D5Readings {
     flow: string,
     pump: PumpChannel,
     fan: PumpChannel,
-    software: [string],
+    pump-rpm: float,
+    fan-rpm: float,
+    software: [DeviceReading],
     supply12: string,
     supply5: string,
     firmware: string,
     starts: string,
-    alarms: string,
+    alarm-read: bool,
     possible: string,
-    location: string,
     pump-source: string,
     fan-source: string,
 }

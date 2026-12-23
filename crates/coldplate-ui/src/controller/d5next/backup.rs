@@ -26,12 +26,15 @@ fn page(view: DeviceView) -> Option<Page> {
 
 fn alarm_switch(bit: u16) -> String {
     match bit {
-        0 | 1 => tr("Flow"),
+        0 => tr("Flow"),
+        // i18n: a pump has two alarm switches that both seem to mean the flow
+        1 => tr("Flow, second switch"),
         2 => tr("Coolant temperature"),
         3 => tr("Fan speed"),
         14 => tr("Blink LEDs"),
         15 => tr("Buzzer"),
-        _ => tr("Unknown"),
+        // i18n: a switch in the alarm settings whose meaning is not known; {0} is its number
+        _ => trf("Unknown switch {0}", &[&bit]),
     }
 }
 
@@ -44,26 +47,20 @@ fn kept_note(retained: Retained) -> String {
     )];
     for value in retained.values {
         let (page, label) = match value.kept {
-            Kept::HoldMinimum => (tr("Fan"), tr("Hold minimum power (unconfirmed)")),
-            Kept::StartBoost => (tr("Fan"), tr("Start boost (unconfirmed)")),
-            Kept::ChartMaximum(Channel::Pump) => (tr("Pump"), tr("Chart maximum")),
-            Kept::ChartMaximum(Channel::Fan) => (tr("Fan"), tr("Chart maximum")),
-            Kept::AlarmSwitch(bit) => (
-                tr("Alarms"),
-                // i18n: {0} is the possible meaning of bit {1} in the alarm settings.
-                trf("{0} · Bit {1}", &[&alarm_switch(bit), &bit]),
-            ),
+            Kept::HoldMinimum => (tr("Fan"), tr("Never go below the minimum (unconfirmed)")),
+            Kept::StartBoost => (tr("Fan"), tr("Full power until it turns (unconfirmed)")),
+            Kept::ChartMaximum(Channel::Pump) => (tr("Pump"), tr("Top of the speed scale")),
+            Kept::ChartMaximum(Channel::Fan) => (tr("Fan"), tr("Top of the speed scale")),
+            Kept::AlarmSwitch(bit) => (tr("Alarms"), alarm_switch(bit)),
         };
         let shown = |raw: u16| match value.kept {
-            Kept::HoldMinimum | Kept::StartBoost if raw != 0 => tr("On"),
-            Kept::HoldMinimum | Kept::StartBoost => tr("Off"),
             Kept::ChartMaximum(_) => trf("{0} rpm", &[&raw]),
-            Kept::AlarmSwitch(_) if raw != 0 => tr("Bit set"),
-            Kept::AlarmSwitch(_) => tr("Bit clear"),
+            _ if raw != 0 => tr("On"),
+            _ => tr("Off"),
         };
         // i18n: {0} is a D5 NEXT page, {1} a setting on it, {2} its value on the pump, {3} its value in the backup
         lines.push(trf(
-            "{0}  ·  {1}  ·  D5 NEXT {2}  ·  Backup {3}",
+            "{0}, {1}: D5 NEXT {2}, backup {3}",
             &[&page, &label, &shown(value.device), &shown(value.backup)],
         ));
     }

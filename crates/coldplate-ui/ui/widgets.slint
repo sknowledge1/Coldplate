@@ -408,7 +408,7 @@ export component SelectableText inherits TouchArea {
 
 export component Panel inherits Rectangle {
     in property <bool> foldable;
-    property <bool> folded;
+    in-out property <bool> folded;
     in property <string> title;
     background: Theme.panel;
     border-radius: Theme.radius;

@@ -92,30 +92,6 @@ fn other_note(device: &coldplate_ipc::SeenDevice) -> String {
                 "Use coldplatectl ampinel --serial NUMBER status for a USB reading. Coldplate cannot read alarms or change protection settings.",
             )
         }
-        coldplate_proto::poweradjust3::USB_PRODUCT_ID => {
-            // i18n: coldplatectl poweradjust3 --serial NUMBER status is a command.
-            tr("Use coldplatectl poweradjust3 --serial NUMBER status for a USB reading.")
-        }
-        coldplate_proto::aquastream_xt::USB_PRODUCT_ID => {
-            // i18n: coldplatectl aquastream-xt --serial NUMBER status is a command.
-            tr("Use coldplatectl aquastream-xt --serial NUMBER status for a USB reading.")
-        }
-        coldplate_proto::aquastream::USB_PRODUCT_ID => {
-            // i18n: coldplatectl aquastream-ultimate --serial NUMBER status is a command.
-            tr("Use coldplatectl aquastream-ultimate --serial NUMBER status for a USB reading.")
-        }
-        coldplate_proto::d5next::USB_PRODUCT_ID => {
-            // i18n: coldplatectl d5next --serial NUMBER is a command.
-            tr(
-                "Use coldplatectl d5next --serial NUMBER with status for readings, get for settings or dump to save the reports and a backup.",
-            )
-        }
-        coldplate_proto::leakshield::USB_PRODUCT_ID => {
-            // i18n: coldplatectl leakshield --serial NUMBER status is a command.
-            tr(
-                "The two temperatures are measured on the electronics. Open Sensors to send live pump speed and flow. Use coldplatectl leakshield --serial NUMBER status for a reading.",
-            )
-        }
         coldplate_proto::aquaero::USB_PRODUCT_ID => {
             // i18n: on an aquaero's page; aquabus is the name of a connection between devices
             tr(

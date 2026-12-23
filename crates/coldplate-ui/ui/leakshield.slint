@@ -1,8 +1,8 @@
 import { App, LeakReadings, LeakFeed } from "state.slint";
 import { Theme } from "theme.slint";
-import { Button, Panel, SelectableText } from "widgets.slint";
+import { Button, HelpButton, Notice, Panel, ValueBar } from "widgets.slint";
 import { Picker } from "props.slint";
-import { Reading, Gauge, Note } from "device-readings.slint";
+import { Gauge, Note } from "device-readings.slint";
 
 component FeedPanel inherits Panel {
     title: @tr("Pump Speed and Flow");
@@ -15,16 +15,21 @@ component FeedPanel inherits Panel {
     }
     if root.feed.available: VerticalLayout {
         spacing: 9px;
-        Note {
-            text: !root.editing ? @tr("The service sends readings every 10 seconds, even with the window closed.")
-                : @tr("The LEAKSHIELD uses these readings to judge pressure. Sending them leaves pump speed unchanged.");
+        if root.editing: HorizontalLayout {
+            alignment: start;
+            spacing: 6px;
+            Note { text: @tr("Readings to send"); }
+            HelpButton {
+                label: @tr("Readings to send");
+                text: @tr("The LEAKSHIELD uses these readings to judge pressure. Sending them leaves pump speed unchanged. If a chosen reading disappears, sending stops.");
+            }
         }
-        if root.editing && (App.leak-pumps.length > 1 || App.leak-flows.length > 1): Note {
-            text: @tr("USB and Linux readings are separate. If the chosen reading disappears, sending stops.");
+        if root.feed.running: Note {
+            text: @tr("The service sends readings every 10 seconds, even with the window closed.");
         }
-        if App.leak-pumps.length == 1 && App.leak-flows.length == 1: Note {
+        if App.leak-pumps.length == 1 && App.leak-flows.length == 1: Notice {
+            warning: true;
             text: @tr("No source found. Check the pump or flow sensor in Sensors. For an OCTO pump, mark its output as a pump.");
-            color: Theme.warning;
         }
         for channel in 2: HorizontalLayout {
             spacing: 12px;
@@ -45,30 +50,29 @@ component FeedPanel inherits Panel {
             Note {
                 width: 120px;
                 text: channel == 0 ? root.feed.speed : root.feed.rate;
-                font-weight: 600;
                 horizontal-alignment: right;
             }
         }
         if root.feed.aquastream-flow: Note {
             text: @tr("Coldplate cannot tell whether the flow is measured or calculated.");
         }
-        if root.feed.mps-warning != "": Note {
+        if root.feed.mps-warning != "": Notice {
+            warning: true;
             text: root.feed.mps-warning;
-            color: Theme.warning;
         }
         if root.feed.sent != "": Note {
             text: root.feed.sent;
             color: root.feed.confirmed ? Theme.text : Theme.warning;
         }
-        if root.feed.problem != "": Note { text: root.feed.problem; color: Theme.warning; }
-        if root.feed.review || root.feed.running: Note {
-            text: root.feed.device;
+        if root.feed.problem != "": Notice { warning: true; text: root.feed.problem; }
+        if root.feed.review: Note {
+            // i18n: {} is a LEAKSHIELD with its serial number
+            text: @tr("Send to {}?", root.feed.device);
             font-weight: 600;
         }
-        if root.feed.review: Note {
-            color: Theme.warning;
-            text: App.demo ? @tr("This sends readings only to the simulated device.")
-                : @tr("Untested on hardware. Check that each reading comes from this loop. Stop other programs sending readings. The pump speed unit is unconfirmed.");
+        if root.feed.review && !App.demo: Notice {
+            warning: true;
+            text: @tr("Sending is untested on hardware, and the unit of the pump speed is unconfirmed. Check that each reading comes from this loop, and stop other programs that send readings.");
         }
         if root.feed.review || root.feed.running: Note {
             text: @tr("Sending stops on sleep, restart, a missing reading or a failed check. The device can keep each value for about five minutes.");
@@ -77,12 +81,12 @@ component FeedPanel inherits Panel {
             alignment: end;
             spacing: 8px;
             if root.editing: Button {
-                text: @tr("Review Feed");
+                text: @tr("Review Changes");
                 enabled: root.feed.ready;
                 clicked => { App.edit-leak-feed("review", 0); }
             }
             if root.feed.review: Button {
-                text: @tr("Back to Editing");
+                text: @tr("Back");
                 clicked => { App.edit-leak-feed("back", 0); }
             }
             if root.feed.review: Button {
@@ -100,90 +104,80 @@ component FeedPanel inherits Panel {
 
 export component LeakReadingsPage inherits VerticalLayout {
     property <LeakReadings> data: App.leak-readings;
+    property <length> names: 210px;
+    property <bool> scaled: root.data.position >= 0;
     spacing: Theme.panel-gap;
 
     Panel {
         title: @tr("Pressure");
-        HorizontalLayout {
-            spacing: 16px;
-            Reading { label: @tr("Current pressure"); value: root.data.pressure; prominent: true; }
-            Reading { label: @tr("Pressure change"); value: root.data.pressure-change; }
+        VerticalLayout {
+            ValueBar { label-width: root.names; label: @tr("Current pressure"); value: root.data.pressure; }
+            if root.scaled: HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                Note { width: root.names - 2px; text: root.data.minimum; horizontal-alignment: right; accessible-description: @tr("Minimum"); }
+                VerticalLayout {
+                    width: 260px;
+                    alignment: center;
+                    Gauge {
+                        fraction: root.data.position;
+                        marker: root.data.target-position;
+                    }
+                }
+                Note { text: root.data.maximum; accessible-description: @tr("Maximum"); }
+            }
+            if !root.scaled: ValueBar { label-width: root.names; label: @tr("Minimum"); value: root.data.minimum; }
+            ValueBar { label-width: root.names; label: @tr("Target"); value: root.data.target; }
+            if !root.scaled: ValueBar { label-width: root.names; label: @tr("Maximum"); value: root.data.maximum; }
             // i18n: Coldplate's own comparison of the pressure with the reported minimum and maximum
-            Reading { label: @tr("Pressure vs. limits"); value: root.data.compared; }
+            ValueBar { label-width: root.names; label: @tr("Pressure vs. limits"); value: root.data.compared; }
+            ValueBar { label-width: root.names; label: @tr("Pressure change"); value: root.data.pressure-change; }
         }
-        if root.data.position >= 0: Gauge {
-            fraction: root.data.position;
-            marker: root.data.target-position;
-        }
-        HorizontalLayout {
-            spacing: 16px;
-            Reading { label: @tr("Minimum"); value: root.data.minimum; }
-            Reading { label: @tr("Target"); value: root.data.target; }
-            Reading { label: @tr("Maximum"); value: root.data.maximum; }
-        }
-        Note {
-            text: @tr("Coldplate skips the comparison if the reading is unclear or the limits do not form a valid range. It cannot read the LEAKSHIELD’s mode, warnings or alarms.");
-            color: Theme.text-dim;
+        Notice {
+            warning: true;
+            text: @tr("Coldplate cannot read the LEAKSHIELD’s mode, warnings or alarms. Check them on the device.");
         }
     }
 
     Panel {
         title: @tr("Reservoir");
-        HorizontalLayout {
-            spacing: 16px;
-            Reading { label: @tr("Fill level"); value: root.data.level; prominent: true; }
-            Reading { label: @tr("Volume change"); value: root.data.volume-change; }
-        }
-        if root.data.fraction >= 0: Gauge {
-            fraction: root.data.fraction;
-        }
-        HorizontalLayout {
-            spacing: 16px;
-            Reading { label: @tr("Filled"); value: root.data.filled; }
-            Reading { label: @tr("Capacity"); value: root.data.capacity; }
+        VerticalLayout {
+            ValueBar {
+                label-width: root.names;
+                label: @tr("Fill level");
+                value: root.data.level;
+                fraction: root.data.fraction;
+                maximum: root.data.fraction >= 0 ? "100" : "";
+            }
+            ValueBar { label-width: root.names; label: @tr("Filled"); value: root.data.filled; }
+            ValueBar { label-width: root.names; label: @tr("Capacity"); value: root.data.capacity; }
+            ValueBar { label-width: root.names; label: @tr("Volume change"); value: root.data.volume-change; }
         }
     }
 
     FeedPanel { }
 
-    if root.data.diagnostics: Panel {
-        title: @tr("Pressure Diagnostics");
-        HorizontalLayout {
-            spacing: 16px;
-            Reading { label: @tr("Raw pressure 1"); value: root.data.raw-pressure1; }
-            Reading { label: @tr("Raw pressure 2"); value: root.data.raw-pressure2; }
-            Reading { label: @tr("Average pressure"); value: root.data.average; }
-            Reading { label: @tr("Air pressure correction"); value: root.data.correction; }
-        }
-        Note {
-            text: @tr("These four USB readings still need a hardware check. The gauge uses the corrected pressure from the device.");
-            color: Theme.text-dim;
-        }
-    }
-
     Panel {
         title: @tr("Other Readings");
-        HorizontalLayout {
-            spacing: 16px;
-            Reading { label: @tr("Pump speed received"); value: root.data.pump; }
-            Reading { label: @tr("Flow received"); value: root.data.flow; }
-        }
-        HorizontalLayout {
-            spacing: 16px;
-            Reading { label: @tr("Electronics temperature 1"); value: root.data.temp1; }
-            Reading { label: @tr("Electronics temperature 2"); value: root.data.temp2; }
-        }
-        SelectableText {
-            text: @tr("Pump speed and flow show the last values sent to the LEAKSHIELD. It can keep them for about five minutes.");
-            color: Theme.text-dim;
-            font-size: 12px;
-            wrap: word-wrap;
-        }
-        SelectableText {
-            text: root.data.location;
-            color: Theme.text-dim;
-            font-size: 12px;
-            wrap: word-wrap;
+        VerticalLayout {
+            for received in 2: HorizontalLayout {
+                alignment: start;
+                bar := ValueBar {
+                    width: root.names + 90px;
+                    label-width: root.names;
+                    label: received == 0 ? @tr("Pump speed received") : @tr("Flow received");
+                    value: received == 0 ? root.data.pump : root.data.flow;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    HelpButton {
+                        label: bar.label;
+                        text: @tr("The last value sent to the LEAKSHIELD. It can keep it for about five minutes.");
+                    }
+                }
+            }
+            ValueBar { label-width: root.names; label: @tr("Electronics temperature 1"); value: root.data.temp1; }
+            ValueBar { label-width: root.names; label: @tr("Electronics temperature 2"); value: root.data.temp2; }
         }
     }
 }

@@ -31,13 +31,13 @@ fn differences(channel: Channel, before: &Settings, after: &Settings) -> Vec<D5F
         .filter(|f| f.get_on(channel, before) != f.get_on(channel, after))
         .map(|key| {
             let label = match key {
-                FanField::Mode => tr("Controller"),
+                FanField::Mode => tr("Mode"),
                 FanField::Power => tr("Power preset"),
                 FanField::Minimum => tr("Minimum power"),
                 FanField::Maximum => tr("Maximum power"),
                 FanField::Fallback => tr("Fallback power"),
                 FanField::Target => tr("Target temperature"),
-                FanField::Startup => tr("Curve start temperature"),
+                FanField::Startup => tr("Startup temperature"),
                 FanField::Temperature(p) => trf("Point {0} temperature", &[&p.number()]),
                 FanField::Output(p) => trf("Point {0} power", &[&p.number()]),
             };

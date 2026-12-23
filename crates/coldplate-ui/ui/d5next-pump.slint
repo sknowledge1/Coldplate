@@ -1,136 +1,205 @@
-import { App, D5Setup, FanConfig } from "state.slint";
+import { App, D5FanChange, D5Setup, FanConfig, FanSetup, PumpChannel } from "state.slint";
 import { Theme } from "theme.slint";
-import { Panel, Toggle } from "widgets.slint";
+import { HelpButton, Notice, Panel, Toggle, Units, ValueBar } from "widgets.slint";
 import { ConfirmationActions } from "workflow-actions.slint";
-import { OutputActions, OutputEditor, OutputReview } from "controller-output.slint";
+import { ChannelStatus } from "fan-parts.slint";
+import { ChangeRow, OutputMode, SavedOutput } from "controller-output.slint";
 import { PowerLimits } from "controller-controls.slint";
-import { Reading, Note } from "device-readings.slint";
+import { Curve } from "controller-curve.slint";
+import { Note } from "device-readings.slint";
 
-component PumpLowest inherits VerticalLayout {
-    property <D5Setup> setup: App.d5-setup;
+component LowestOutput inherits VerticalLayout {
     in property <bool> review;
-    spacing: 6px;
+    property <D5Setup> setup: App.d5-setup;
+    property <bool> changed: root.setup.pump-changes.length > 0;
+    spacing: 8px;
 
-    pure function power(value: int) -> string {
+    pure function power(value: int, cause: string) -> string {
+        // i18n: {0} is a power in percent, {1} names the setting that allows it, such as "fallback power"
+        return value < 0 ? @tr("Unknown") : @tr("{0} %, set by the {1}", (value / 100).to-fixed(2), cause);
+    }
+
+    Note {
+        text: root.review ? @tr("Lowest output after saving: {}", root.power(root.setup.pump-lowest, root.setup.pump-lowest-cause))
+            : @tr("Lowest output: {}", root.power(root.setup.pump-lowest, root.setup.pump-lowest-cause));
+        font-weight: root.review ? 600 : 400;
+    }
+    if root.changed && root.setup.pump-lowest-before >= 0: Note {
+        text: @tr("Lowest output now: {}", root.power(root.setup.pump-lowest-before, root.setup.pump-lowest-before-cause));
+        color: Theme.text-dim;
+    }
+    if root.changed && root.setup.pump-lower: Notice {
+        warning: true;
+        text: @tr("These settings let the pump run lower than it can now.");
+    }
+    if root.setup.pump-can-stop: Notice {
+        warning: true;
+        text: @tr("The pump can stop in this mode when the controller asks for no power. A power preset avoids that.");
+    }
+    if !root.setup.pump-can-stop && root.setup.pump-lowest == 0: Notice {
+        warning: true;
+        text: @tr("The pump can stop at 0 %. Choose a higher power.");
+    }
+}
+
+export component DeviceNamed inherits Note {
+    in property <string> serial;
+    // i18n: at the top of a review; {} is the serial number of the pump that will change
+    text: @tr("This changes the D5 NEXT with the serial number {}.", root.serial);
+}
+
+component ControlReview inherits Panel {
+    in property <string> serial;
+    in property <bool> pump;
+    property <D5Setup> setup: App.d5-setup;
+    property <FanSetup> output: root.pump ? root.setup.pump : root.setup.fan;
+    property <string> missing: root.pump ? App.d5-readings.pump-source : App.d5-readings.fan-source;
+    property <bool> confirmed;
+
+    pure function display(value: int, change: D5FanChange) -> string {
+        if change.mode { return value == 0 ? @tr("Power preset") : value == 1 ? @tr("Target temperature") : @tr("Curve controller"); }
+        if change.temperature { return "\{(Units.temperature(value) / 100).to-fixed(2)} \{Units.temperature-unit}"; }
         return "\{(value / 100).to-fixed(2)} %";
     }
 
-    HorizontalLayout {
-        spacing: 16px;
-        Reading {
-            label: root.review ? @tr("Lowest output after saving") : @tr("Lowest output with these settings");
-            // i18n: {0} is a power in percent, {1} names the setting that allows it, such as "fallback power"
-            value: root.setup.pump-lowest < 0 ? @tr("Unknown") : @tr("{0} · {1}", root.power(root.setup.pump-lowest), root.setup.pump-lowest-cause);
-            prominent: true;
-        }
-        if root.setup.pump-lowest-before >= 0 && root.setup.pump-changes.length > 0: Reading {
-            label: @tr("Lowest output now");
-            value: @tr("{0} · {1}", root.power(root.setup.pump-lowest-before), root.setup.pump-lowest-before-cause);
+    title: @tr("Confirm Changes");
+    DeviceNamed { serial: root.serial; }
+    if root.pump: LowestOutput { review: true; }
+    VerticalLayout {
+        spacing: 6px;
+        for change in (root.pump ? root.setup.pump-changes : root.setup.fan-changes): ChangeRow {
+            label: change.label;
+            before: root.display(change.before, change);
+            after: root.display(change.after, change);
         }
     }
-    if root.setup.pump-changes.length > 0 && root.setup.pump-lower: Note {
-        color: Theme.warning;
-        text: @tr("These settings let the pump run lower than it can now.");
+    if root.output.fan.mode == 2: Curve { setup: root.output; }
+    if root.output.fan.mode != 0 && root.missing == "": Note {
+        text: @tr("Controller source (unconfirmed): {}. Check its reading and the fallback power.", root.output.fan.source-name);
     }
-    if root.setup.pump-can-stop: Note {
-        color: Theme.warning;
-        text: @tr("In target and curve modes the pump may stop when the controller asks for nothing. No hold-minimum setting is known for this pump.");
-    }
-    if root.setup.pump.fan.mode == 0: Note {
-        color: Theme.text-dim;
-        text: @tr("A power preset may ignore the minimum, and a lower maximum may cap it.");
-    }
-}
-
-export component SourceReview inherits Note {
-    in property <string> name;
-    in property <string> missing;
-    color: root.missing != "" ? Theme.warning : Theme.text;
-    text: root.missing != "" ? root.missing :
-        @tr("Temperature source (unconfirmed) remains {0}. Check its reading and fallback power.", root.name);
-}
-
-export component PumpReview inherits Panel {
-    property <FanConfig> pump: App.d5-setup.pump.fan;
-    property <bool> confirmed;
-
-    title: @tr("Review Pump Changes");
-    PumpLowest { review: true; }
-    OutputReview {
-        setup: App.d5-setup.pump;
-        changes: App.d5-setup.pump-changes;
-        limits-first: true;
-    }
-    if !App.d5-setup.has-alarms: Note {
+    if root.output.fan.mode != 0 && root.missing != "": Notice { warning: true; text: root.missing; }
+    if !root.setup.has-alarms: Notice {
+        warning: true;
         text: @tr("The pump did not report its alarm state.");
-        color: Theme.warning;
     }
-    if root.pump.mode != 0: SourceReview {
-        name: root.pump.source-name;
-        missing: App.d5-readings.pump-source;
-    }
-    Note {
-        text: @tr("The pump can slow down or stop, and the coolant flow with it. Check cooling and the pump speed after saving.");
-        color: Theme.warning;
+    Notice {
+        warning: true;
+        text: root.pump ? @tr("The pump can slow down or stop. Check the pump speed and cooling after saving.")
+            : @tr("The fan can slow down or stop. Check cooling after saving.");
     }
     if !App.demo: Note {
-        text: @tr("Check any aquaero on aquabus. Stop other programs that change this pump first.");
+        text: @tr("This is untested on real hardware. Check any aquaero on aquabus, and stop other programs that change this pump.");
     }
     Toggle {
-        text: @tr("I checked that this loop is safe at the lowest output above.");
+        text: root.pump ? @tr("I checked that this loop is safe at the lowest output above.")
+            : @tr("Only a fan is connected here. There is no pump or flow sensor on this output.");
+        enabled: !root.setup.saving;
         on: root.confirmed;
         toggled(on) => { root.confirmed = on; }
     }
-    ConfirmationActions {
-        back-label: @tr("Back");
-        accept-label: @tr("Save Pump Settings");
-        action-key: "\{App.d5-setup.session}";
+    if !root.setup.saving: ConfirmationActions {
+        action-key: "\{root.setup.session}";
         allowed: root.confirmed;
-        back => { App.edit-d5-pump("back", 0); }
-        confirm => { App.save-d5-pump(root.confirmed); }
+        back => {
+            if root.pump { App.edit-d5-pump("back", 0); } else { App.edit-d5-fan("back", 0); }
+        }
+        confirm => {
+            if root.pump { App.save-d5-pump(root.confirmed); } else { App.save-d5-fan(root.confirmed); }
+        }
     }
 }
 
-export component PumpEditor inherits VerticalLayout {
+component OutputSetup inherits Panel {
+    in property <bool> pump;
+    in property <bool> editable;
     property <D5Setup> setup: App.d5-setup;
-    property <FanConfig> pump: root.setup.pump.fan;
-    property <int> session: root.setup.session * 20;
-    property <bool> changed: root.setup.pump-changes.length > 0;
+    property <FanConfig> fan: root.pump ? root.setup.pump.fan : root.setup.fan.fan;
+
+    title: root.pump ? @tr("Pump Setup") : @tr("Fan Setup");
+    if !root.pump: HorizontalLayout {
+        alignment: start;
+        Toggle {
+            text: @tr("Full power until it turns (unconfirmed)");
+            enabled: false;
+            on: root.fan.start-boost;
+        }
+    }
+    if root.editable: HorizontalLayout {
+        alignment: start;
+        spacing: 10px;
+        PowerLimits {
+            session: root.setup.session * 20;
+            fan: root.fan;
+            edited(field, value) => {
+                if root.pump { App.edit-d5-pump(field, value); } else { App.edit-d5-fan(field, value); }
+            }
+        }
+        if root.pump && root.fan.mode == 0: VerticalLayout {
+            alignment: center;
+            HelpButton {
+                label: @tr("Minimum");
+                text: @tr("A power preset may ignore the minimum, and a lower maximum may cap it.");
+            }
+        }
+    }
+    if !root.editable: Note {
+        text: @tr("Minimum {0} %, maximum {1} %, fallback {2} %", (root.fan.min-power / 100).to-fixed(2),
+            (root.fan.max-power / 100).to-fixed(2), (root.fan.fallback / 100).to-fixed(2));
+    }
+    if !root.pump: HorizontalLayout {
+        alignment: start;
+        Toggle {
+            text: @tr("Never go below the minimum (unconfirmed)");
+            enabled: false;
+            on: root.fan.hold-min;
+        }
+    }
+    if root.pump: LowestOutput { }
+    if root.editable && !App.demo: Notice {
+        warning: true;
+        text: root.pump ? @tr("Pump control is untested on real hardware. Check the pump speed after every change.")
+            : @tr("Fan control is untested on real hardware. Check the fan after every change.");
+    }
+}
+
+export component PumpOutput inherits VerticalLayout {
+    in property <string> serial;
+    in property <bool> pump;
+    in property <bool> editable;
+    property <D5Setup> setup: App.d5-setup;
+    property <FanSetup> output: root.pump ? root.setup.pump : root.setup.fan;
+    property <PumpChannel> live: root.pump ? App.d5-readings.pump : App.d5-readings.fan;
+    property <float> rpm: root.pump ? App.d5-readings.pump-rpm : App.d5-readings.fan-rpm;
+    property <string> missing: root.pump ? App.d5-readings.pump-source : App.d5-readings.fan-source;
+    property <int> top: root.rpm < 0 ? 0 : root.output.fan.chart-max;
     spacing: Theme.panel-gap;
 
-    Panel {
-        title: @tr("Pump Output Limits");
-        PowerLimits {
-            session: root.session;
-            fan: root.pump;
-            edited(field, value) => { App.edit-d5-pump(field, value); }
-        }
-        HorizontalLayout {
-            spacing: 16px;
-            Reading { label: @tr("Hold minimum power"); value: @tr("No known setting for this pump"); }
-            Reading { label: @tr("Chart maximum"); value: @tr("{} rpm", root.pump.chart-max); }
+    if App.d5-readings.ready: Panel {
+        title: @tr("Status");
+        ChannelStatus {
+            channel: root.live;
+            speed-fraction: root.top > 0 ? root.rpm / root.top : 0;
+            speed-top: root.top > 0 ? "\{root.top}" : "";
         }
     }
-    OutputEditor {
-        title: @tr("Pump Controller");
-        session: root.session;
-        setup: root.setup.pump;
-        ready: App.d5-readings.ready;
-        live: App.d5-readings.pump;
-        source-warning: App.d5-readings.pump-source;
-        edited(field, value) => { App.edit-d5-pump(field, value); }
+    if root.setup.firmware > 0 && root.setup.review: ControlReview {
+        serial: root.serial;
+        pump: root.pump;
     }
-    Panel {
-        title: @tr("Lowest Output");
-        PumpLowest { }
-        if root.setup.warning != "": Note { text: root.setup.warning; color: Theme.warning; }
-        OutputActions {
-            session: root.setup.session;
-            previous: root.setup.pump-previous;
-            original: root.setup.pump-original;
-            dirty: root.changed;
-            allowed: root.setup.warning == "";
-            chosen(action) => { App.edit-d5-pump(action, 0); }
+    if root.setup.firmware > 0 && !root.setup.review && root.editable: OutputMode {
+        session: root.setup.session * 20;
+        setup: root.output;
+        source-warning: root.missing;
+        edited(field, value) => {
+            if root.pump { App.edit-d5-pump(field, value); } else { App.edit-d5-fan(field, value); }
         }
+    }
+    if root.setup.firmware > 0 && !root.setup.review && !root.editable: SavedOutput {
+        setup: root.output;
+        source-warning: root.missing;
+    }
+    if root.setup.firmware > 0 && !root.setup.review: OutputSetup {
+        pump: root.pump;
+        editable: root.editable;
     }
 }

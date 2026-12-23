@@ -31,34 +31,30 @@ pub fn source_missing(settings: &Settings, channel: Channel, inputs: Inputs) -> 
     (!present).then_some(source)
 }
 
-pub fn missing_source(settings: &Settings, channel: Channel, inputs: Inputs) -> Vec<String> {
-    let Some(source) = source_missing(settings, channel, inputs) else {
-        return Vec::new();
+pub fn missing_source(settings: &Settings, channel: Channel, inputs: Inputs) -> Option<String> {
+    let source = source_missing(settings, channel, inputs)?;
+    let reading = match source {
+        0 => tr("The coolant temperature is missing."),
+        n => trf(
+            "Software sensor {0} has no reading, and Coldplate cannot send one to the D5 NEXT.",
+            &[&n],
+        ),
     };
     let fallback = settings.setup(channel).fallback_centipercent;
     let power = format!("{}.{:02} %", fallback / 100, fallback % 100);
-    let name = match source {
-        0 => tr("coolant"),
-        n => trf("software sensor {0}", &[&n]),
-    };
-    let mut lines = vec![match channel {
-        // i18n: {0} is a source number, {1} the sensor it probably means, {2} a power such as 30.00 %
+    let expected = match channel {
+        // i18n: {0} is a power such as 30.00 %
         Channel::Pump => trf(
-            "The pump controller's source {0} ({1}, unconfirmed) reads missing. The pump is expected to run at its fallback power of {2}.",
-            &[&source, &name, &power],
+            "Expect the pump to use its fallback power of {0}.",
+            &[&power],
         ),
-        // i18n: {0} is a source number, {1} the sensor it probably means, {2} a power such as 30.00 %
+        // i18n: {0} is a power such as 30.00 %
         Channel::Fan => trf(
-            "The fan controller's source {0} ({1}, unconfirmed) reads missing. The fan is expected to run at its fallback power of {2}.",
-            &[&source, &name, &power],
+            "Expect the fan to use its fallback power of {0}.",
+            &[&power],
         ),
-    }];
-    if source != 0 {
-        lines.push(tr(
-            "Coldplate does not send software sensors to the D5 NEXT, so a controller on one gets no value from Coldplate.",
-        ));
-    }
-    lines
+    };
+    Some(format!("{reading} {expected}"))
 }
 
 #[cfg(test)]
@@ -84,25 +80,23 @@ mod tests {
         };
         status.software_sensors[7] = Some(2500);
         let missing = Inputs::from(&status);
-        let pump = missing_source(&settings, Channel::Pump, missing);
-        assert_eq!(pump.len(), 2);
-        assert!(pump[0].contains("source 1") && pump[0].contains("60.00 %"));
-        let fan = missing_source(&settings, Channel::Fan, missing);
-        assert_eq!(fan.len(), 1);
-        assert!(fan[0].contains("source 0") && fan[0].contains("30.00 %"));
+        let pump = missing_source(&settings, Channel::Pump, missing).unwrap();
+        assert!(pump.contains("Software sensor 1") && pump.contains("60.00 %"));
+        let fan = missing_source(&settings, Channel::Fan, missing).unwrap();
+        assert!(fan.contains("coolant") && fan.contains("30.00 %"));
 
         status.coolant_centidegrees = Some(2800);
         status.software_sensors[0] = Some(3000);
         let back = Inputs::from(&status);
-        assert!(missing_source(&settings, Channel::Pump, back).is_empty());
-        assert!(missing_source(&settings, Channel::Fan, back).is_empty());
+        assert!(missing_source(&settings, Channel::Pump, back).is_none());
+        assert!(missing_source(&settings, Channel::Fan, back).is_none());
 
         bytes[0x96] = 0;
         bytes[0x41] = 0;
         seal_report(&mut bytes);
         let preset = Settings::from_report(&bytes).unwrap();
         for channel in Channel::ALL {
-            assert!(missing_source(&preset, channel, missing).is_empty());
+            assert!(missing_source(&preset, channel, missing).is_none());
         }
     }
 }
