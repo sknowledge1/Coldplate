@@ -6,13 +6,15 @@ import { AreaChart, ModeTile, SelectableText, ValueBar } from "widgets.slint";
 export component ModeTiles inherits HorizontalLayout {
     in property <int> mode;
     in property <[FollowChoice]> follow;
+    in property <bool> has-flow;
     callback chosen(mode: int);
     property <int> cursor: -1;
-    property <[string]> names: [@tr("Power preset"), @tr("Target temperature"), @tr("Curve controller")];
-    property <[string]> icons: [Icons.mode-preset, Icons.mode-target, Icons.mode-curve];
+    property <[string]> names: root.has-flow ? [@tr("Power preset"), @tr("Target temperature"), @tr("Curve controller"), @tr("Flow")]
+        : [@tr("Power preset"), @tr("Target temperature"), @tr("Curve controller")];
+    property <[string]> icons: [Icons.mode-preset, Icons.mode-target, Icons.mode-curve, Icons.gauge];
 
     function step(from: int, by: int) {
-        root.cursor = Math.clamp(from + by, 0, 2 + root.follow.length);
+        root.cursor = Math.clamp(from + by, 0, root.names.length - 1 + root.follow.length);
     }
 
     alignment: start;

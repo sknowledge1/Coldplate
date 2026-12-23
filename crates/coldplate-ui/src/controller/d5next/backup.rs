@@ -1,11 +1,13 @@
 use std::path::Path;
 
+use coldplate_ipc::d5next::Snapshot;
 use coldplate_ipc::d5next::backup::{Backup, Kept, Page, Retained, Target};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_proto::d5next::Channel;
+use coldplate_proto::d5next::{Channel, FanField, Mode, Settings};
 use slint::{ComponentHandle, Model};
 
-use super::Controller;
+use super::page::Group;
+use super::{Controller, update_for_pages};
 use crate::{App, BackupSetup, DeviceView};
 
 pub(super) struct Preview {
@@ -19,23 +21,28 @@ fn page(view: DeviceView) -> Option<Page> {
         DeviceView::Fans => Some(Page::Fan),
         DeviceView::Pump => Some(Page::Pump),
         DeviceView::Alarms => Some(Page::Alarms),
+        DeviceView::Display => Some(Page::Display),
         DeviceView::Rgbpx => Some(Page::Rgbpx),
         _ => None,
     }
 }
 
-fn alarm_switch(bit: u16) -> String {
-    match bit {
-        0 => tr("Flow"),
-        // i18n: a pump has two alarm switches that both seem to mean the flow
-        1 => tr("Flow, second switch"),
-        2 => tr("Coolant temperature"),
-        3 => tr("Fan speed"),
-        14 => tr("Blink LEDs"),
-        15 => tr("Buzzer"),
-        // i18n: a switch in the alarm settings whose meaning is not known; {0} is its number
-        _ => trf("Unknown switch {0}", &[&bit]),
-    }
+fn needs_update(app: &App, snapshot: &Snapshot, area: Page, after: &Settings) -> bool {
+    let Some(before) = snapshot.current() else {
+        return true;
+    };
+    let group = match area {
+        Page::Alarms => Group::Alarms,
+        Page::Display => Group::Display,
+        Page::Pump => {
+            let flow = |settings: &Settings| FanField::Flow.get_on(Channel::Pump, settings);
+            let runs = |settings: &Settings| settings.control(Channel::Pump).mode == Mode::Flow;
+            return !app.get_can_edit_d5_pages()
+                && (runs(&before) || runs(after) || flow(&before) != flow(after));
+        }
+        _ => return false,
+    };
+    !group.editable(app) || group.needs_update(app, &before, after)
 }
 
 fn kept_note(retained: Retained) -> String {
@@ -51,7 +58,6 @@ fn kept_note(retained: Retained) -> String {
             Kept::StartBoost => (tr("Fan"), tr("Full power until it turns (unconfirmed)")),
             Kept::ChartMaximum(Channel::Pump) => (tr("Pump"), tr("Top of the speed scale")),
             Kept::ChartMaximum(Channel::Fan) => (tr("Fan"), tr("Top of the speed scale")),
-            Kept::AlarmSwitch(bit) => (tr("Alarms"), alarm_switch(bit)),
         };
         let shown = |raw: u16| match value.kept {
             Kept::ChartMaximum(_) => trf("{0} rpm", &[&raw]),
@@ -182,6 +188,7 @@ impl Controller {
                 (DeviceView::Pump, tr("Pump")),
                 (DeviceView::Fans, tr("Fan")),
                 (DeviceView::Alarms, tr("Alarms")),
+                (DeviceView::Display, tr("Display")),
                 (DeviceView::Rgbpx, "RGBpx".into()),
             ]
             .map(|(view, label)| {
@@ -189,13 +196,18 @@ impl Controller {
                     Some(Page::Pump) if !app.get_can_edit_d5_pump() => Err(tr(
                         "Update the Coldplate service to restore the pump settings.",
                     )),
-                    Some(Page::Alarms) if !app.get_can_limit_d5() => Err(tr(
-                        "Update the Coldplate service to change the coolant alarm limit.",
-                    )),
-                    Some(area) => file
-                        .data
-                        .preview(snapshot, area)
-                        .map(|preview| preview.map(|p| p.count)),
+                    Some(area) => {
+                        file.data
+                            .preview(snapshot, area)
+                            .and_then(|preview| match preview {
+                                Some(change)
+                                    if needs_update(&app, snapshot, area, &change.settings) =>
+                                {
+                                    Err(update_for_pages())
+                                }
+                                preview => Ok(preview.map(|p| p.count)),
+                            })
+                    }
                     None => Ok(None),
                 };
                 crate::files::backup_page(view, label, count)
@@ -218,15 +230,15 @@ impl Controller {
             return;
         };
         let app = window.global::<App>();
-        if file.data.device != target
-            || (area == Page::Pump && !app.get_can_edit_d5_pump())
-            || (area == Page::Alarms && !app.get_can_limit_d5())
-        {
+        if file.data.device != target || (area == Page::Pump && !app.get_can_edit_d5_pump()) {
             return;
         }
         let Ok(Some(change)) = file.data.preview(snapshot, area) else {
             return;
         };
+        if needs_update(&app, snapshot, area, &change.settings) {
+            return;
+        }
         self.d5.view = Some(view);
         app.set_other_view(view);
         match area {
@@ -234,9 +246,9 @@ impl Controller {
                 self.draft_d5(change.settings.coolant_correction_centidegrees().into());
                 self.review_d5(true);
             }
-            Page::Alarms => {
-                self.draft_d5_limit(change.settings.alarm_coolant_limit_centidegrees().into());
-                self.review_d5_limit(true);
+            Page::Alarms | Page::Display => {
+                self.d5.draft = Some(change.settings);
+                self.edit_d5_page("review", "");
             }
             Page::Fan => {
                 self.d5.draft = Some(change.settings);

@@ -69,8 +69,14 @@ component ControlReview inherits Panel {
     pure function temperature(value: int) -> string {
         return "\{(Units.temperature(value) / 100).to-fixed(2)} \{Units.temperature-unit}";
     }
+    pure function flow(value: int) -> string {
+        return "\{(Units.flow-shown(value) / Units.flow-scale).to-fixed(Units.flow-decimals)} \{Units.flow-unit}";
+    }
     pure function display(value: int, change: D5FanChange) -> string {
-        if change.mode { return value == 0 ? @tr("Power preset") : value == 1 ? @tr("Target temperature") : @tr("Curve controller"); }
+        if change.mode {
+            return value == 0 ? @tr("Power preset") : value == 1 ? @tr("Target temperature") : value == 2 ? @tr("Curve controller") : @tr("Flow");
+        }
+        if change.flow { return root.flow(value); }
         if change.temperature { return root.temperature(value); }
         return "\{(value / 100).to-fixed(2)} %";
     }
@@ -89,11 +95,12 @@ component ControlReview inherits Panel {
     Note {
         text: root.output.fan.mode == 0 ? @tr("Output power: {} %", (root.output.fan.power / 100).to-fixed(2))
             : root.output.fan.mode == 1 ? @tr("Target temperature: {}", root.temperature(root.output.fan.target))
-            : @tr("Startup temperature: {}", root.temperature(root.output.fan.startup));
+            : root.output.fan.mode == 2 ? @tr("Startup temperature: {}", root.temperature(root.output.fan.startup))
+            : @tr("Target flow: {}", root.flow(root.output.fan.flow-target));
     }
     LimitsNote { fan: root.output.fan; }
     if root.output.fan.mode == 2: Curve { setup: root.output; }
-    if root.output.fan.mode != 0 && root.missing == "": Note {
+    if (root.output.fan.mode == 1 || root.output.fan.mode == 2) && root.missing == "": Note {
         text: @tr("Controller source (unconfirmed): {}. Check its reading and the fallback power.", root.output.fan.source-name);
     }
     if root.output.fan.mode != 0 && root.missing != "": Notice { warning: true; text: root.missing; }
@@ -200,6 +207,8 @@ export component PumpOutput inherits VerticalLayout {
         session: root.setup.session * 20;
         setup: root.output;
         source-warning: root.missing;
+        has-flow: root.pump && App.can-edit-d5-pages;
+        measured-flow: App.d5-readings.flow;
         pending: (root.pump ? root.setup.pump-changes : root.setup.fan-changes).length > 0;
         make-curve(from, to, low, high, shape) => { App.make-d5-curve(root.pump, from, to, low, high, shape); }
         edited(field, value) => {
@@ -209,6 +218,8 @@ export component PumpOutput inherits VerticalLayout {
     if root.setup.firmware > 0 && !root.setup.review && !root.editable: SavedOutput {
         setup: root.output;
         source-warning: root.missing;
+        has-flow: root.pump;
+        measured-flow: App.d5-readings.flow;
     }
     if root.setup.firmware > 0 && !root.setup.review: OutputSetup {
         pump: root.pump;
