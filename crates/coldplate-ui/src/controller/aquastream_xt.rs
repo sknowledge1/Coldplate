@@ -128,7 +128,14 @@ impl Controller {
     }
 
     pub(super) fn draft_xt_fan(&mut self, value: i32) {
-        self.xt.draft = u8::try_from(value.clamp(0, 100)).ok();
+        let saved = self
+            .xt
+            .read
+            .as_ref()
+            .map(|s| fan_power_percent(s.fan_power_byte()));
+        self.xt.draft = u8::try_from(value.clamp(0, 100))
+            .ok()
+            .filter(|percent| Some(*percent) != saved);
         self.show_xt();
     }
 
