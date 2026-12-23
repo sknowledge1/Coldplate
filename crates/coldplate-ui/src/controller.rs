@@ -2649,21 +2649,21 @@ impl Controller {
         let weak = window.as_weak();
         let sandboxed = std::env::var_os("FLATPAK_ID").is_some();
         std::thread::spawn(move || {
-            let outcome = crate::access::allow(sandboxed);
+            let outcome = coldplate_ipc::access::allow(sandboxed);
             let _ = weak.upgrade_in_event_loop(move |window| {
                 let note = match outcome {
                     Ok(()) => tr(
                         "Access is allowed. If Coldplate does not find the OCTO within a few seconds, \
                          unplug it and plug it in again.",
                     ),
-                    Err(crate::access::Refused::NotAllowed) => {
+                    Err(coldplate_ipc::access::Refused::NotAllowed) => {
                         tr("The password prompt was closed, or the password was refused. Nothing was changed.")
                     }
-                    Err(crate::access::Refused::NoPkexec) => tr(
+                    Err(coldplate_ipc::access::Refused::NoPkexec) => tr(
                         "This system has no pkexec to ask for the password. Install the udev rule as \
                          the README shows.",
                     ),
-                    Err(crate::access::Refused::Failed(said)) => {
+                    Err(coldplate_ipc::access::Refused::Failed(said)) => {
                         // i18n: {0} is what the system said went wrong
                         trf("Access could not be allowed: {0}", &[&said])
                     }

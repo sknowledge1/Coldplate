@@ -1,4 +1,3 @@
-mod access;
 mod activation;
 mod appearance;
 mod background;
