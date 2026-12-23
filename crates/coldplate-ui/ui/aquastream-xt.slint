@@ -124,6 +124,9 @@ export component XtSettings inherits VerticalLayout {
         restore-original => { App.review-xt-fan(3); }
         read-again => { App.read-xt(); }
     }
+    if (root.pump || root.fan) && root.known && !App.aquastream-readings.ready: DeviceStatus {
+        text: @tr("The service has no readings for this device.");
+    }
     if (root.pump || root.fan) && App.aquastream-readings.ready: Panel {
         title: @tr("Status");
         ChannelStatus {

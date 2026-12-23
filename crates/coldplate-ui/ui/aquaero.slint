@@ -354,7 +354,9 @@ component ControllerEditor inherits Draft {
     property <bool> fahrenheit: root.target && Units.fahrenheit && !root.controller.celsius;
     property <int> selected: root.number;
     property <int> draft: -1;
+    property <bool> kind: root.target;
     changed selected => { root.drop(); }
+    changed kind => { root.drop(); }
     changed fahrenheit => { root.drop(); }
     drop => {
         root.draft = -1;
@@ -373,7 +375,7 @@ component ControllerEditor inherits Draft {
         DraftField {
             label: root.target ? @tr("Target temperature") : @tr("fan" => "Power");
             unit: root.target ? (root.fahrenheit ? "°F" : "°C") : "%";
-            scope: root.number;
+            scope: root.target ? -root.number : root.number;
             value: root.draft >= 0 ? root.draft : root.controller.value;
             minimum: root.fahrenheit ? 3380 : root.target ? 100 : 1;
             maximum: root.fahrenheit ? 17600 : root.target ? 8000 : 10000;
@@ -410,7 +412,8 @@ component ControllerList inherits VerticalLayout {
     in property <string> name: @tr("Controller");
     in property <bool> selectable;
     in property <bool> unused;
-    in-out property <int> selected;
+    in property <int> selected;
+    callback chosen(number: int);
     Cells {
         heading: true;
         name: root.name;
@@ -422,7 +425,7 @@ component ControllerList inherits VerticalLayout {
             controller: row;
             shares: root.shares;
             selected: root.selected == i + 1;
-            choose => { root.selected = i + 1; }
+            choose => { root.chosen(i + 1); }
         }
         if row.unused == root.unused && !root.selectable: Cells {
             name: row.name;
@@ -464,6 +467,7 @@ component StoredControllers inherits VerticalLayout {
     function choose(number: int) {
         if root.group == 1 { App.aquaero-target = number; } else { App.aquaero-preset = number; }
     }
+    init => { AquaeroDraft.changed = false; }
 
     spacing: 12px;
     HorizontalLayout {
@@ -477,6 +481,7 @@ component StoredControllers inherits VerticalLayout {
             choice: root.group;
             chosen(index) => {
                 if root.reviewing { App.review-aquaero(0); }
+                AquaeroDraft.changed = false;
                 root.group = index;
                 root.open = false;
             }
@@ -514,7 +519,7 @@ component StoredControllers inherits VerticalLayout {
         shares: root.shares;
         selectable: root.selectable;
         selected: root.selected;
-        changed selected => { root.choose(self.selected); }
+        chosen(number) => { root.choose(number); }
     }
     if root.selectable && root.selected > 0: ControllerEditor {
         target: root.group == 1;
@@ -611,15 +616,15 @@ component OutputSettings inherits Draft {
             }
         }
     }
-    if root.info.values[1] != "—": Line {
+    if root.controller == 0 && root.info.values[1] != "—": Line {
         label: @tr("Controller source");
         value: root.info.values[1];
     }
-    if root.info.values[2] != "—": Line {
+    if root.controller == 0 && root.info.values[2] != "—": Line {
         label: @tr("Setting");
         value: root.info.values[2];
     }
-    if root.info.values[3] != "—": Line {
+    if root.controller == 0 && root.info.values[3] != "—": Line {
         label: @tr("Shared with");
         value: root.info.values[3];
     }
@@ -720,6 +725,7 @@ component Outputs inherits VerticalLayout {
     changed review-output => {
         if root.review-output > 0 && root.review-output <= App.other-fans.length { root.index = root.review-output - 1; }
     }
+    init => { AquaeroDraft.changed = false; }
     spacing: Theme.panel-gap;
     if App.other-fans.length > 0: tiles := Rectangle {
         property <int> per-row: max(1, floor((self.width - 20px) / 190px));

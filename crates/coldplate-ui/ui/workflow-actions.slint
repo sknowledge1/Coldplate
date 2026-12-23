@@ -72,13 +72,14 @@ export component ReviewActions inherits ConfirmationActions {
 
 export component PendingBar inherits Rectangle {
     in property <string> problem;
+    in property <string> text: @tr("Changes not saved");
     in property <bool> allowed: root.problem == "";
     in property <string> action-key;
     callback discard();
     callback review();
-    height: 44px;
+    height: max(44px, row.preferred-height);
     background: Theme.panel-header;
-    HorizontalLayout {
+    row := HorizontalLayout {
         padding-left: Theme.page-margin + 15px;
         padding-right: Theme.page-margin + 15px;
         padding-top: 10px;
@@ -86,9 +87,10 @@ export component PendingBar inherits Rectangle {
         spacing: 12px;
         SelectableText {
             horizontal-stretch: 1;
-            text: root.problem != "" ? root.problem : @tr("Changes not saved");
+            text: root.problem != "" ? root.problem : root.text;
             color: root.problem != "" ? Theme.warning : Theme.text;
             font-size: 12px;
+            wrap: word-wrap;
             vertical-alignment: center;
         }
         ReviewActions {

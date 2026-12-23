@@ -137,8 +137,9 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> d5-limit: root.d5-resting && App.other-view == DeviceView.alarms && App.d5-setup.limit-draft != App.d5-setup.limit;
     property <bool> xt-fan: root.device.xt && App.other-view == DeviceView.fans && App.xt-setup.manual && !App.xt-setup.review && !App.xt-setup.saving && App.xt-setup.draft != App.xt-setup.power;
     property <bool> narrow: root.width < 900px + 2 * Theme.page-margin;
-    property <bool> aquaero-draft: root.aquaero-pages && AquaeroDraft.changed && App.aquaero-setup.review-title == "";
-    property <bool> unsaved: App.service-connected && !Review.open && (root.aquaero-draft || root.pending != "" || root.d5-pump || root.d5-fan || root.d5-light || root.d5-offset || root.d5-limit || root.xt-fan);
+    property <bool> aquaero-draft: root.aquaero-pages && AquaeroDraft.changed && App.aquaero-setup.ready && App.aquaero-setup.review-title == "";
+    property <bool> unsaved: App.service-connected && (root.aquaero-draft || (root.pending != "" && !Review.open) || root.d5-pump || root.d5-fan || root.d5-light || root.d5-offset || root.d5-limit || root.xt-fan);
+    property <length> bar: 44px;
     clip: true;
     init => {
         App.other-device-shown();
@@ -146,7 +147,7 @@ export component OtherDevicePage inherits Rectangle {
 
     PageScroll {
         y: 0px;
-        height: parent.height - (root.unsaved ? 44px : 0px);
+        height: parent.height - (root.unsaved ? root.bar : 0px);
         if App.other-view != DeviceView.details && !root.pump-settings && !root.xt-views && !root.usb-readings && !root.showing && ((App.other-view != DeviceView.display && App.other-view != DeviceView.standby && (App.other-view != DeviceView.aquabus || root.device.quadro) && App.other-view != DeviceView.usb-current && App.other-view != DeviceView.alarms && !((root.device.highflow || root.device.farbwerk) && App.other-view == DeviceView.rgbpx) && !(root.device.highflow && App.other-view == DeviceView.names)) || !App.service-connected): Panel {
             title: @tr("Live Readings");
             Label { text: root.silence; }
@@ -299,7 +300,7 @@ export component OtherDevicePage inherits Rectangle {
                 text: root.device.unreachable ? @tr("Linux gives Coldplate no access to this device. The user guide explains what to check.")
                     : @tr("Coldplate cannot read this device yet.");
             }
-            if root.device.readable && App.service-connected && (root.device.reading != "" || (root.device.quadro && !root.showing)): Label {
+            if root.device.readable && (!App.service-connected || root.device.reading != "" || (root.device.quadro && !root.showing)): Label {
                 text: root.silence;
             }
             if root.device.note != "": Label { text: root.device.note; }
@@ -327,6 +328,11 @@ export component OtherDevicePage inherits Rectangle {
                             : @tr("Add a page with this device’s readings."))
                         : root.device.serial == "" ? @tr("Only add this page if your MPS is a flow meter. It follows the USB port because the device has no serial number.")
                         : @tr("Only add this page if your MPS is a flow meter.");
+                }
+                if root.usb-overview && App.can-add-linux-page: Button {
+                    text: @tr("Add Linux Overview Page");
+                    enabled: !App.saving-setup && App.setup-review == "";
+                    clicked => { App.add-linux-page(root.device.identity, root.device.prefix); }
                 }
                 Button {
                     text: @tr("Add Overview Page");
@@ -361,6 +367,9 @@ export component OtherDevicePage inherits Rectangle {
 
     if root.unsaved: PendingBar {
         y: parent.height - self.height;
+        init => { root.bar = self.height; }
+        changed height => { root.bar = self.height; }
+        text: root.xt-fan ? @tr("Changes not saved") : @tr("Changes not saved. Leaving this page discards them.");
         problem: root.aquaero-draft ? "" : root.device.quadro ? (App.quadro-feed.dirty && App.quadro-feed.source > 0 && App.quadro-feed.paused ? @tr("Sending is paused.") : App.setup-error) : root.device.farbwerk ? App.farbwerk.problem
             : root.device.highflow ? App.flow-setup.problem : root.d5-limit ? App.d5-setup.limit-warning : root.device.d5next ? App.d5-setup.warning : "";
         action-key: root.device.quadro ? "\{App.setup-session}:\{App.feed-session}" : root.device.farbwerk ? "\{App.farbwerk.session}"

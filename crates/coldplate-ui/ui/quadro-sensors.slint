@@ -1,5 +1,5 @@
 import { BackupActions } from "device-backups.slint";
-import { ConfirmationActions } from "workflow-actions.slint";
+import { ConfirmationActions, DeviceStatus } from "workflow-actions.slint";
 import { SensorTile } from "sensors-page.slint";
 import { App, SensorSetup, SourceChoice, QuadroFeed } from "state.slint";
 import { Button, HelpButton, Panel, SelectableText, NumberField, Slider, Toggle } from "widgets.slint";
@@ -212,6 +212,7 @@ component SoftwareSensor inherits VerticalLayout {
     property <bool> elsewhere: root.feed.sensor != root.number;
     property <bool> can-start: !root.feed.paused && root.ready;
     property <bool> editing: root.enabled && root.can-start;
+    property <bool> dirty: root.feed.dirty;
 
     function follow() {
         if root.elsewhere && !root.feed.dirty { App.edit-quadro-feed("slot", root.number - 1); }
@@ -219,16 +220,12 @@ component SoftwareSensor inherits VerticalLayout {
     init => { root.follow(); }
     changed number => { root.follow(); }
     changed elsewhere => { root.follow(); }
+    changed dirty => { root.follow(); }
 
     spacing: 12px;
     if root.elsewhere && root.feed.dirty: Label {
         // i18n: {} is the name of the software sensor whose changes are not saved yet
         text: @tr("Save or discard the changes to {} first.", App.quadro-sources[root.feed.sensor + 4].name);
-    }
-    if !root.elsewhere && root.feed.problem != "": Label { text: root.feed.problem; color: Theme.warning; }
-    if !root.elsewhere && root.feed.paused: Label {
-        text: @tr("The firmware or profile has changed. Sending is paused. Switch back or turn off the saved sources before starting again.");
-        color: Theme.warning;
     }
     if !root.elsewhere: Row {
         label: @tr("Data source");
@@ -381,6 +378,16 @@ export component Sensors inherits VerticalLayout {
             selected: index == root.selected;
             clicked => { root.selected = index; }
         }
+    }
+
+    if App.can-feed-quadro && App.quadro-feed.problem != "": DeviceStatus {
+        text: App.quadro-feed.problem;
+        problem: true;
+    }
+    if App.can-feed-quadro && App.quadro-feed.paused: DeviceStatus {
+        // i18n: {} lists software sensors by name
+        text: @tr("The firmware or profile has changed, so sending is paused. Switch back, or turn off the source of {}.", App.quadro-feed.fed);
+        problem: true;
     }
 
     Rectangle {

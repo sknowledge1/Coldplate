@@ -105,6 +105,7 @@ export component AlarmLimit inherits HorizontalLayout {
     in property <int> minimum;
     in property <int> maximum;
     in property <length> field-width: 60px;
+    in property <bool> step-enabled: true;
     callback edited(int);
     spacing: root.show-label ? 20px : 5px;
     if root.show-label: Label { text: root.label; }
@@ -113,6 +114,7 @@ export component AlarmLimit inherits HorizontalLayout {
         label: root.label;
         unit: root.unit;
         enabled: root.enabled;
+        step-enabled: root.step-enabled;
         scope: root.scope;
         value: root.value;
         scale: root.scale;

@@ -582,6 +582,10 @@ msgstr ""
 msgid "Add Effect"
 msgstr ""
 
+#: crates/coldplate-ui/ui/device-page.slint
+msgid "Add Linux Overview Page"
+msgstr ""
+
 #: collect_devices/source/collector.slint
 msgid "Add More Details"
 msgstr ""
@@ -2039,9 +2043,14 @@ msgstr ""
 msgid "Changes applied. Check the readings on each connected controller."
 msgstr ""
 
+#: crates/coldplate-ui/ui/device-page.slint
 #: crates/coldplate-ui/ui/widgets.slint
 #: crates/coldplate-ui/ui/workflow-actions.slint
 msgid "Changes not saved"
+msgstr ""
+
+#: crates/coldplate-ui/ui/device-page.slint
+msgid "Changes not saved. Leaving this page discards them."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/home_assistant.rs
@@ -9188,6 +9197,7 @@ msgid "Output"
 msgstr ""
 
 #: crates/coldplate-engine/src/poweradjust3.rs
+#: crates/coldplate-ui/ui/poweradjust3.slint
 msgid "Output (unverified)"
 msgstr ""
 
@@ -13858,8 +13868,9 @@ msgstr ""
 msgid "The firewall was not checked."
 msgstr ""
 
+#. {} lists software sensors by name
 #: crates/coldplate-ui/ui/quadro-sensors.slint
-msgid "The firmware or profile has changed. Sending is paused. Switch back or turn off the saved sources before starting again."
+msgid "The firmware or profile has changed, so sending is paused. Switch back, or turn off the source of {}."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquastream_xt/backup.rs
@@ -14526,6 +14537,7 @@ msgstr ""
 msgid "The service has OCTO {0} open. Choose the other OCTO on the window's Service page, which resets the overrides on OCTO {0} first, or here while OCTO {0} is disconnected."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquastream-xt.slint
 #: crates/coldplate-ui/ui/device-page.slint
 msgid "The service has no readings for this device."
 msgstr ""

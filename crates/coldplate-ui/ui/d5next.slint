@@ -279,6 +279,7 @@ component PumpAlarms inherits VerticalLayout {
                 label: @tr("Upper limit");
                 unit: Units.temperature-unit;
                 field-width: 80px;
+                step-enabled: root.setup.limit-draft >= 500 && root.setup.limit-draft <= 5000;
                 enabled: root.ready && !root.setup.limit-review;
                 value: Units.temperature(root.setup.limit-draft);
                 minimum: Units.temperature(500);
@@ -334,6 +335,14 @@ export component PumpSettingsPage inherits VerticalLayout {
     property <bool> can-edit: root.lighting ? App.can-light-d5 : root.pump ? App.can-edit-d5-pump
         : root.fan ? App.can-edit-d5-fan : App.can-limit-d5;
     property <string> refused: root.pump ? root.setup.pump-problem : root.fan ? root.setup.fan-problem : "";
+    property <bool> pending: root.setup.pump-changes.length > 0 || root.setup.fan-changes.length > 0 || root.setup.lights-changed
+        || root.setup.limit-draft != root.setup.limit;
+    property <string> warning: root.pending ? "" : root.setup.warning;
+    property <string> refusal: root.setup.warning + root.setup.limit-warning;
+    property <bool> reading: root.setup.reading;
+    property <bool> outdated;
+    changed refusal => { if root.refusal != "" { root.outdated = true; } }
+    changed reading => { root.outdated = false; }
     property <bool> resting: root.known && root.can-edit && !root.setup.reading && !root.setup.review && !root.setup.limit-review;
     property <bool> previous: root.resting && (root.pump ? root.setup.pump-previous && root.setup.pump-changes.length == 0
         : root.fan ? root.setup.fan-previous && root.setup.fan-changes.length == 0
@@ -344,13 +353,14 @@ export component PumpSettingsPage inherits VerticalLayout {
         : root.lighting ? root.setup.lights-original && !root.setup.lights-changed
         : root.setup.has-limit-original && root.setup.limit-draft == root.setup.limit && root.setup.limit-original != root.setup.limit);
     property <bool> reread: App.can-read-d5 && !root.setup.reading && (root.setup.problem != "" || root.refused != ""
-        || (root.alarms && root.known && !root.setup.has-alarms));
+        || (root.outdated && !root.pending) || (root.alarms && root.known && !root.setup.has-alarms));
     property <string> state: !App.can-read-d5 ? @tr("Update the Coldplate service to read the D5 NEXT settings.")
         : root.setup.problem != "" ? root.setup.problem
         : root.setup.saving ? @tr("Saving the settings…")
         : !root.known ? @tr("Reading the D5 NEXT settings…")
         : !root.can-edit ? @tr("Update the Coldplate service to change these D5 NEXT settings.")
         : root.refused != "" ? root.refused
+        : root.warning != "" ? root.warning
         : !root.setup.saved ? ""
         : root.pump ? @tr("Settings saved. Check cooling and the pump speed.")
         : root.lighting ? @tr("Settings saved.") : @tr("Settings saved. Check cooling.");
@@ -365,7 +375,7 @@ export component PumpSettingsPage inherits VerticalLayout {
 
     if root.state != "" || root.previous || root.original || root.reread: DeviceStatus {
         text: root.state;
-        problem: root.setup.problem != "" || root.refused != "";
+        problem: root.setup.problem != "" || root.refused != "" || root.warning != "";
         previous: root.previous;
         original: root.original;
         can-read: root.reread;

@@ -271,6 +271,18 @@ impl Controller {
             problem: self.feed_problem(target).into(),
             dirty: draft != &saved,
             paused: set.target != *target,
+            fed: set
+                .slots
+                .iter()
+                .filter_map(|slot| {
+                    let source = app
+                        .get_quadro_sources()
+                        .row_data(usize::from(slot.sensor) + 4)?;
+                    Some(source.name.to_string())
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
+                .into(),
         };
         if state.sensor != previous.sensor
             || state.dirty != previous.dirty
