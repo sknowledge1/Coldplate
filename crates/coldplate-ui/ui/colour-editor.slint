@@ -1,0 +1,304 @@
+import { Theme } from "theme.slint";
+import { FocusRing, NumberField, Numbers, Slider } from "widgets.slint";
+import { Pages } from "state.slint";
+
+export component Swatches inherits Rectangle {
+    in property <int> count;
+    in property <int> across;
+    in property <length> pitch;
+    in-out property <int> cursor;
+    callback chosen(index: int);
+    callback escape();
+
+    forward-focus: keys;
+
+    keys := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
+                return reject;
+            }
+            if event.text == Key.Escape {
+                root.escape();
+                return accept;
+            }
+            if event.text == " " || event.text == Key.Return {
+                if root.cursor >= 0 && root.cursor < root.count {
+                    root.chosen(root.cursor);
+                }
+                return accept;
+            }
+            let by = event.text == Key.LeftArrow ? -1 : event.text == Key.RightArrow ? 1 : event.text == Key.UpArrow ? -root.across : event.text == Key.DownArrow ? root.across : 0;
+            if by == 0 {
+                return reject;
+            }
+            root.cursor = Math.clamp(Math.max(0, root.cursor) + by, 0, root.count - 1);
+            accept
+        }
+    }
+
+    if keys.has-focus && root.cursor >= 0: FocusRing {
+        x: Math.mod(root.cursor, root.across) * root.pitch;
+        y: Math.floor(root.cursor / root.across) * root.pitch;
+        width: root.pitch - 2px;
+        height: root.pitch - 2px;
+        gap: 0px;
+    }
+}
+
+component Share inherits Rectangle {
+    in property <string> label;
+    in property <float> share;
+    in property <bool> enabled;
+    in property <int> scope;
+    callback edited(share: float);
+
+    x: 0px;
+    width: 148px;
+    height: 25px;
+    Text {
+        x: 0px;
+        width: 72px;
+        height: 25px;
+        text: root.label;
+        font-size: 12px;
+        color: Theme.text;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-role: none;
+    }
+    NumberField {
+        x: 74px;
+        width: 60px;
+        scope: root.scope;
+        label: root.label;
+        unit: "%";
+        enabled: root.enabled;
+        value: Math.round(root.share * 1000);
+        scale: 10;
+        decimals: 1;
+        maximum: 1000;
+        edited(value) => {
+            root.edited(value / 1000);
+        }
+    }
+    Text {
+        x: 136px;
+        width: 12px;
+        height: 25px;
+        text: "%";
+        font-size: 12px;
+        color: Theme.text-dim;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+}
+
+export component ColourEditor inherits Rectangle {
+    in property <color> colour;
+    in property <bool> enabled;
+    in property <bool> wide;
+    in property <int> scope;
+    in-out property <int> edits;
+    in-out property <int> cursor;
+    in property <bool> take-focus;
+    out property <length> needed: root.wide ? 196px : 196px + 8 * 19px;
+    callback edited(text: string);
+    callback chosen(index: int, by-key: bool);
+    callback escape();
+
+    property <float> hue;
+    property <float> saturation;
+    property <float> value;
+    property <float> opaque: root.colour.to-hsv().alpha > 0 ? root.colour.to-hsv().alpha : 1;
+    property <color> kept: hsv(root.hue, root.saturation, root.value, root.opaque);
+
+    function take(colour: color) {
+        let parts = colour.to-hsv();
+        root.value = parts.value;
+        if parts.value > 0 {
+            root.saturation = parts.saturation;
+            if parts.saturation > 0 {
+                root.hue = parts.hue;
+            }
+        }
+    }
+    function follow(colour: color) {
+        if Math.abs(colour.red - root.kept.red) > 3 || Math.abs(colour.green - root.kept.green) > 3 || Math.abs(colour.blue - root.kept.blue) > 3 {
+            root.take(colour);
+        }
+    }
+    function send(colour: color) {
+        root.edits = Math.mod(root.edits + 1, 1000);
+        if colour != root.colour {
+            root.edited(Numbers.hex(colour));
+        }
+    }
+    function choose(index: int, by-key: bool) {
+        root.edits = Math.mod(root.edits + 1, 1000);
+        root.chosen(index, by-key);
+    }
+    function mix(red: float, green: float, blue: float) {
+        let mixed = rgba(Math.round(red * 255), Math.round(green * 255), Math.round(blue * 255), root.opaque);
+        root.take(mixed);
+        root.send(mixed);
+    }
+    function brighten(value: float) {
+        root.value = value;
+        root.send(root.kept);
+    }
+
+    init => {
+        root.take(root.colour);
+    }
+    changed colour => {
+        root.follow(root.colour);
+    }
+
+    Share {
+        y: 14px;
+        label: @tr("Red");
+        share: root.colour.red / 255;
+        enabled: root.enabled;
+        scope: root.scope;
+        edited(share) => { root.mix(share, root.kept.green / 255, root.kept.blue / 255); }
+    }
+    Share {
+        y: 46px;
+        label: @tr("Green");
+        share: root.colour.green / 255;
+        enabled: root.enabled;
+        scope: root.scope;
+        edited(share) => { root.mix(root.kept.red / 255, share, root.kept.blue / 255); }
+    }
+    Share {
+        y: 78px;
+        label: @tr("Blue");
+        share: root.colour.blue / 255;
+        enabled: root.enabled;
+        scope: root.scope;
+        edited(share) => { root.mix(root.kept.red / 255, root.kept.green / 255, share); }
+    }
+
+    wheel := Rectangle {
+        x: 160px;
+        y: 0px;
+        width: 152px;
+        height: 152px;
+        opacity: root.enabled ? 1 : 0.45;
+        accessible-role: image;
+        accessible-label: @tr("Colour Wheel");
+        property <Point> pressed-at;
+
+        function pick() {
+            let x = wheel-touch.mouse-x + self.absolute-position.x - self.pressed-at.x;
+            let y = wheel-touch.mouse-y + self.absolute-position.y - self.pressed-at.y;
+            let across = (x - self.width / 2) / (self.width / 2);
+            let down = (y - self.height / 2) / (self.height / 2);
+            root.hue = Math.mod(720 - Math.atan2(across, -down) / 1deg, 360);
+            root.saturation = Math.min(1, Math.sqrt(across * across + down * down));
+            root.brighten(root.value > 0 ? root.value : 1);
+        }
+
+        Rectangle {
+            border-radius: self.width / 2;
+            background: @conic-gradient(#ff0000 0deg, #ff00ff 60deg, #0000ff 120deg, #00ffff 180deg, #00ff00 240deg, #ffff00 300deg, #ff0000 360deg);
+        }
+        Rectangle {
+            border-radius: self.width / 2;
+            background: @radial-gradient(circle, #ffffff 0%, #ffffff00 70.7%);
+        }
+        Rectangle {
+            x: parent.width / 2 * (1 - root.saturation * Math.sin(root.hue * 1deg)) - 5px;
+            y: parent.height / 2 * (1 - root.saturation * Math.cos(root.hue * 1deg)) - 5px;
+            width: 10px;
+            height: 10px;
+            border-radius: 5px;
+            border-width: 2px;
+            border-color: #000000;
+        }
+        wheel-touch := TouchArea {
+            enabled: root.enabled;
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                    wheel.pressed-at = wheel.absolute-position;
+                    wheel.pick();
+                }
+            }
+            moved => {
+                if self.pressed {
+                    wheel.pick();
+                }
+            }
+        }
+    }
+
+    Share {
+        y: 162px;
+        label: @tr("Brightness");
+        share: root.value;
+        enabled: root.enabled;
+        scope: root.scope;
+        edited(share) => { root.brighten(share); }
+    }
+    Slider {
+        x: 160px;
+        y: 164px;
+        width: 152px;
+        label: @tr("Brightness");
+        value-text: "\{Math.round(root.value * 100)} %";
+        maximum: 255;
+        enabled: root.enabled;
+        value: Math.round(root.value * 255);
+        edited(value) => { root.brighten(value / 255); }
+    }
+
+    Rectangle {
+        x: root.wide ? 326px : 0px;
+        y: root.wide ? 0px : 196px;
+        width: 10 * 19px;
+        height: 8 * 19px;
+        accessible-role: list;
+        // i18n: a screen reader's name for the ready-made colours to choose from
+        accessible-label: @tr("Colours");
+        accessible-delegate-focus: Math.max(0, root.cursor);
+        for entry[index] in Pages.palette: Rectangle {
+            x: Math.mod(index, 10) * 19px;
+            y: Math.floor(index / 10) * 19px;
+            width: 17px;
+            height: 17px;
+            border-width: 1px;
+            border-color: pick.has-hover ? Theme.bright : Theme.control;
+            background: entry.colour;
+            accessible-role: list-item;
+            accessible-label: entry.text;
+            accessible-enabled: root.enabled;
+            accessible-action-default => {
+                root.choose(index, false);
+            }
+            pick := TouchArea {
+                enabled: root.enabled;
+                clicked => {
+                    root.choose(index, false);
+                }
+            }
+        }
+        if root.enabled: Swatches {
+            count: Pages.palette.length;
+            across: 10;
+            pitch: 19px;
+            cursor <=> root.cursor;
+            init => {
+                if root.take-focus {
+                    self.focus();
+                }
+            }
+            chosen(index) => {
+                root.choose(index, true);
+            }
+            escape => {
+                root.escape();
+            }
+        }
+    }
+}

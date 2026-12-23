@@ -3,6 +3,7 @@ use std::rc::Rc;
 use slint::{Model, ModelRc, SharedString, VecModel};
 
 use crate::PropRow;
+use crate::i18n::tr;
 use crate::pages::icons;
 use crate::pages::palette::Colour;
 
@@ -52,6 +53,20 @@ pub fn refusing(row: PropRow) -> PropRow {
     PropRow {
         refuse: true,
         ..row
+    }
+}
+
+pub fn scale_row(scale: f64) -> PropRow {
+    PropRow {
+        step: 100,
+        ..refusing(number_row(
+            "scale",
+            &tr("Output scale"),
+            scale,
+            1000,
+            3,
+            (0.0, 10.0),
+        ))
     }
 }
 
@@ -227,4 +242,29 @@ pub fn sync_props(model: &VecModel<PropRow>, rows: Vec<PropRow>) {
             model.set_row_data(index, row);
         }
     }
+}
+
+pub fn splice_props(model: &VecModel<PropRow>, rows: Vec<PropRow>) {
+    let alike = |place: usize, row: &PropRow| {
+        model
+            .row_data(place)
+            .is_some_and(|old| old.key == row.key && old.kind == row.kind)
+    };
+    let (old, new) = (model.row_count(), rows.len());
+    if old != new {
+        let most = old.min(new);
+        let head = (0..most)
+            .take_while(|&place| alike(place, &rows[place]))
+            .count();
+        let tail = (1..=most - head)
+            .take_while(|&back| alike(old - back, &rows[new - back]))
+            .count();
+        for place in (head..old - tail).rev() {
+            model.remove(place);
+        }
+        for (place, row) in rows.iter().enumerate().take(new - tail).skip(head) {
+            model.insert(place, row.clone());
+        }
+    }
+    sync_props(model, rows);
 }
