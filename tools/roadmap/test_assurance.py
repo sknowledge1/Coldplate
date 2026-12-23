@@ -1,7 +1,9 @@
+import json
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from assurance import MAIN, inspect_checkout, merge_ready, merged, review, revision
 
@@ -106,6 +108,37 @@ class Gates(unittest.TestCase):
         for change in cases:
             with self.subTest(change=change), self.assertRaises(ValueError):
                 merge_ready(self.job, self.pr | change)
+
+    def test_an_empty_count_asks_github(self):
+        self.approve()
+        unknown, run, asked = self.pr | dict(behindBy=None), subprocess.run, []
+
+        def answer(base=self.base, behind=0, code=0, error=None):
+            def fake(cmd, *args, **options):
+                if cmd[0] != "gh":
+                    return run(cmd, *args, **options)
+                asked.append(cmd)
+                if error:
+                    raise error
+                body = json.dumps(dict(base_commit=dict(sha=base), behind_by=behind))
+                return subprocess.CompletedProcess(cmd, code, body, "gh: failed" if code else "")
+            return patch("assurance.subprocess.run", fake)
+
+        with answer():
+            merge_ready(self.job, unknown)
+            self.assertEqual(asked, [["gh", "api", f"repos/sknowledge1/Coldplate/compare/main...{self.head}"]])
+            merge_ready(self.job, self.pr)
+            self.assertEqual(len(asked), 1)
+            missing = {key: value for key, value in self.pr.items() if key != "behindBy"}
+            for pr in (missing, unknown | dict(mergeability="conflicting"), unknown | dict(unresolvedThreads=1)):
+                with self.subTest(pr=pr), self.assertRaises(ValueError):
+                    merge_ready(self.job, pr)
+        for case, why in [(dict(behind=1), "needs an update"), (dict(behind=None), "needs an update"),
+                          (dict(base=self.head), "origin/main moved"), (dict(code=1), "gh: failed"),
+                          (dict(error=FileNotFoundError("gh")), "did not answer"),
+                          (dict(error=subprocess.TimeoutExpired("gh", 60)), "did not answer")]:
+            with self.subTest(case=case), answer(**case), self.assertRaisesRegex(ValueError, why):
+                merge_ready(self.job, unknown)
 
     def test_verified_squash(self):
         self.approve()
