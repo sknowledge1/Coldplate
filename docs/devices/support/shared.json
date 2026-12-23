@@ -5,6 +5,10 @@
       "result": "Help and Device Details kept demo mode. `coldplatectl collect`, the Linux AppImage and the Windows EXE under Wine gave matching demo readings. The AppImage read an aquaero and a QUADRO. On Windows 11, 0.5.0 listed devices twice and read nothing. In Linux and Windows 11 guests, 0.5.2 read a simulated aquaero, QUADRO, OCTO 1020, two D5 NEXT pumps, LEAKSHIELD and high flow NEXT. Each appeared once. VISION gave inventory only."
     },
     {
+      "part": "Crash message",
+      "result": "In a container without a device, a test build that panicked left its message. The next start wrote it once to the event log, without the home folder and a serial number. In the demo window, **Report a Bug** passed the filled-in address to the browser command. When that failed, Help showed the address to copy. The form itself was not opened on GitHub."
+    },
+    {
       "part": "Direct writes beside the service",
       "result": "Plain files stood in for device files. Each service job, monitor and feed refused a direct write and named the service. A direct writer kept the service off that device. A test covers the shared helper that reads pump marks only while holding the OCTO. That `override`, `feed` and `restore` use it was checked by reading. On a real device file, lock calls only and no request sent: an exclusive lock on byte 0 refused another handle's shared lock, and the first close freed it. A read-only handle could share but not take it alone."
     },
