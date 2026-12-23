@@ -2,7 +2,7 @@
 
 The collector makes one report for all connected Aqua Computer devices.
 In Coldplate, choose **Help → Create Device Report** or use the button
-under **Device Details**. You can also open the window with `coldplate --collect`.
+under **System**. You can also open the window with `coldplate --collect`.
 If the button is missing, use the standalone download.
 **Ask for This Page** on a dimmed page opens the same report with that
 page's name in it.

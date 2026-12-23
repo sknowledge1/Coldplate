@@ -51,12 +51,22 @@ component FolderRow inherits HorizontalLayout {
 
 export component SettingsPage inherits Rectangle {
     in property <string> version;
+    in property <bool> at-log;
     clip: true;
     init => {
         Play.refresh-settings-page();
     }
 
-    PageScroll {
+    Timer {
+        interval: 50ms;
+        running: root.at-log;
+        triggered => {
+            self.running = false;
+            scroller.show-from(event-log.y);
+        }
+    }
+
+    scroller := PageScroll {
         Panel {
             title: @tr("Application");
             PropList {
@@ -69,7 +79,7 @@ export component SettingsPage inherits Rectangle {
             }
         }
 
-        Panel {
+        event-log := Panel {
             title: @tr("Event Log");
             for log[index] in Play.event-logs: HorizontalLayout {
                 spacing: 8px;
@@ -130,6 +140,7 @@ export component SettingsPage inherits Rectangle {
                             self.content-y = min(0px, self.height - self.content-height);
                         }
                         log-text := SelectableText {
+                            y: 0px;
                             width: parent.width;
                             height: self.preferred-height;
                             text: Play.event-log;

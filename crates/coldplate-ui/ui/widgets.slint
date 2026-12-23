@@ -1799,6 +1799,10 @@ export component Notice inherits Rectangle {
 export component PageScroll inherits Rectangle {
     in property <length> shift;
 
+    public function show-from(top: length) {
+        flick.content-y = -Math.clamp(top, 0px, Math.max(0px, flick.content-height - flick.height));
+    }
+
     flick := Flickable {
         interactive: false;
         content-height: inner.preferred-height + 20px;

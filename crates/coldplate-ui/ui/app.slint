@@ -255,7 +255,9 @@ export component AppWindow inherits Window {
     in property <bool> desktop-mode;
     in property <bool> own-title-bar;
     property <length> window-buttons-width: root.own-title-bar ? 3 * 24px + 2 * 6px + 16px : 0px;
+    property <bool> log-wanted;
     changed page => {
+        if root.page != Page.settings { root.log-wanted = false; }
         Tip.clear();
         Play.selection-changed();
         Octo.stop-picking-override();
@@ -1093,6 +1095,7 @@ export component AppWindow inherits Window {
                 }
                 if root.page == Page.settings: SettingsPage {
                     version: root.version;
+                    at-log: root.log-wanted;
                 }
                 if root.page == Page.service: ServicePage {
                     quick-view => { root.page = Page.quick-view; }
@@ -1111,6 +1114,7 @@ export component AppWindow inherits Window {
                     version: root.version;
                     event-log => {
                         Play.show-event-log(1);
+                        root.log-wanted = true;
                         root.page = Page.settings;
                     }
                 }

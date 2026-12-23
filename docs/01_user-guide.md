@@ -47,7 +47,7 @@ sudo packaging/udev/install-udev-rule.sh --group coldplate
 | Controller | Which device is in use |
 |---|---|
 | OCTO | The service remembers the primary OCTO across restarts. On first use it picks a single verified controller. On upgrade it follows a single known serial. If it cannot save that first choice, it keeps controlling the same OCTO and retries. If the choice is unclear, open **Service** or run `coldplatectl octo`. Direct writes need a single OCTO. |
-| aquaero 5 or 6 | Monitor several controllers at once. Each needs a unique serial and USB interface 2. Coded readings go blank when that unit stops reporting. Edits and the folder without a code follow the unit chosen under **Device Details**. Until you choose one, the service follows the lowest serial. It remembers that unit once every connected aquaero has reported and none has come or gone for 30 s. The event log says so. After that, a unit connected later does not take over. Unplugging the chosen unit keeps the choice. A blank or ambiguous serial there blocks both. Update the window first. Older windows can misread differences in °F. |
+| aquaero 5 or 6 | Monitor several controllers at once. Each needs a unique serial and USB interface 2. Coded readings go blank when that unit stops reporting. Edits and the folder without a code follow the unit chosen on its **System** page. Until you choose one, the service follows the lowest serial. It remembers that unit once every connected aquaero has reported and none has come or gone for 30 s. The event log says so. After that, a unit connected later does not take over. Unplugging the chosen unit keeps the choice. A blank or ambiguous serial there blocks both. Update the window first. Older windows can misread differences in °F. |
 | Other devices | Match the sidebar code under **This computer** for pages, logs and automation. Linux readings under **Mainboard** have separate IDs. Without a serial, a page can follow the USB port. |
 
 ## Running alongside other fan programs
@@ -75,6 +75,8 @@ Opening the window starts `coldplated`. Closing it leaves the service,
 feeds and automation running. **Quit Coldplate** in the tray stops both.
 Without a tray, use **Service → Stop**. Enable login startup under
 **Service**. An OCTO can start with old settings after power loss.
+If the service ends before it can write its event log, read its messages
+with `journalctl --user -u 'coldplated*'`.
 
 | Event | What to expect |
 |---|---|
@@ -125,7 +127,7 @@ full speed.
 | If you see | What to do |
 |---|---|
 | Settings differ from the active profile | Check pumps and alarms. **Keep** leaves the device as found. **Put Profile Back** replaces its settings. Choosing the active profile while asked does the same. Either way, an alarm in the profile can act on the signal output at once. Automatic profile changes wait even after a restart. If an answer expires, check settings and names and select the profile explicitly. Without the window, use `coldplatectl settings-recovery`. |
-| Repeated changes | Under **Service**, choose whether to ask, restore or do nothing. After three automatic restores in ten minutes Coldplate asks. Automatic loads and restores can operate the signal output immediately. |
+| Repeated changes | Under **Service**, choose whether to ask, restore or do nothing. After three automatic restores in ten minutes Coldplate asks. Automatic loads and restores can operate the signal output immediately. Coldplate judges a change by the current readings, and the event log names the alarms. |
 | An alarm may still be off | **Forget** briefly disables an alarm. If it stays off for five seconds, check the warning or `coldplatectl alarm-recovery`. Review **Switch On** or **Leave Off** before confirming. Leaving it off can hide a cooling failure. Settings, names, profiles and saves wait. Finish recovery before switching an open OCTO. |
 | Unreadable state | Restore access or a good `state/state.json` and choose **Read Again**. OCTO writes, automatic restoration and guarded shutdowns and restarts wait. |
 | No good state copy | **Reset State** keeps up to three damaged copies. Saved inputs, profile choice, shutdown count and pending questions are lost. **Review Alarms** before allowing saves on each OCTO. Restore missing alarms first. See `coldplatectl state-recovery --help`. |
@@ -134,6 +136,9 @@ full speed.
 
 See [automation](02_automation-behaviour.md) for profiles, alerts, logs
 and exports. **Testing a data source is live.** It can trigger shutdown.
+
+Temperatures and flow follow the units under **Settings**. Offsets and
+hysteresis stay in kelvin, and exports keep the measured unit.
 
 **No reading** or a dash means a value is missing. Zero can be a real
 reading, including a stopped fan. Check actual cooling if a powered
@@ -160,6 +165,8 @@ Choose **Help → Create Device Report** to [review all devices](../collect_devi
   switches its followers', except pumps.
   With `coldplatectl set`, changing mode alone leaves the limits intact.
   Check the whole chain.
+  After the OCTO starts, a curve counts as 0 % until its source reaches
+  the startup temperature. An output can draw up to 25 W.
 - Under **Controller override**, choose the gear to check offsets and
   scales. Choose **Apply the Override** after editing or resetting them.
   Close the dialog to discard the edits. The sliders link inputs. On a
@@ -168,6 +175,8 @@ Choose **Help → Create Device Report** to [review all devices](../collect_devi
 - On **Sensors**, assign a computer temperature to a software sensor.
   If the OCTO cannot save the name, the source stays unchanged.
   Check the name and any pending save before choosing the source again.
+  Temperatures and percentages keep two decimals. Other values are sent
+  as whole numbers.
   Select that sensor on Fans. To map another unit, use a
   [virtual sensor](02_automation-behaviour.md#choosing-a-fallback-value)
   with a Table and a °C output.
@@ -261,7 +270,7 @@ For **Restore Previous**, check that current settings still match the last save.
 | Interrupted OCTO change | If the service stopped, restart it. Check settings, pump power and names. If asked, decide which profile to keep first. On **System**, **Retry Save** saves current values and cancels a waiting profile for this OCTO. It does not repeat the change. Review an incomplete import before repeating it. |
 | QUADRO | Under **System**, save or preview Coldplate JSON for the same profile. Names stay. [Preview Backup](devices/guide/quadro.md) lists the address and lighting effects the QUADRO keeps. **Restore Previous** undoes the last settings or names the service wrote for any window or `coldplatectl`, even after restart. A direct write, another profile or other firmware hides it. **Preview Last Service Copy** shows the settings before the last service write. Undo an address under **Aquabus**. Use **RGBpx** to undo the last slot change, also after a restart. |
 | QUADRO XML | Choose **Preview Backup** under **System**. Select a [Windows XML backup](devices/quadro-protocol.md#comparing-backups-from-the-windows-software) for this serial and firmware. Compare current values on the left with the backup on the right. A differing stored profile byte gets a warning. **Dismiss** closes the comparison. XML cannot be applied. |
-| D5 NEXT, high flow NEXT, farbwerk 360 | In **Device Details**, read again, **Save Backup** or **Preview Backup**, then review and save one page at a time. JSON needs matching device and firmware. Demo files stay in demo. Unknown settings stay untouched. |
+| D5 NEXT, high flow NEXT, farbwerk 360 | Under **System**, read again, **Save Backup** or **Preview Backup**, then review and save one page at a time. JSON needs matching device and firmware. Demo files stay in demo. Unknown settings stay untouched. |
 | D5 NEXT | Restore the coolant offset, pump, fan, coolant alarm limit or lighting independently. [Preview Backup](devices/guide/d5next.md) lists the values the pump keeps. A limit from a backup counts as a new limit. Choose previous or original settings for this firmware, review and save. Targets and curves need the same source. A pump restore names its lowest output and needs confirmation. |
 | high flow NEXT | Restore Sensors, Alarms, Standby, Display, RGBpx or Names. [Preview Backup](devices/guide/highflow.md) shows which settings the meter keeps. Counters stay unchanged. Undo remembers names separately from the last settings page. |
 | farbwerk 360 | Restore offsets or lighting. Lighting needs the same active controllers. If the backup holds the next controller, RGBpx first puts that one back. Preview again for the next. Open the last saved page for **Restore Previous**. |
@@ -345,7 +354,7 @@ the service stopped. The service reapplies its own overrides on startup.
 ### Choosing other devices
 
 With several of one model put `--serial NUMBER` before the subcommand.
-Find the serial under **Device Details** or **System**.
+Find the serial under **System**.
 For aquaero give it after the subcommand. A direct read leaves the
 service selection unchanged. For example,
 `coldplatectl aquaero status --serial NUMBER` reads one controller.
