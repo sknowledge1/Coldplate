@@ -149,7 +149,8 @@ Choose **Help → Create Device Report** to [review all devices](../collect_devi
 - On **Fans**, check the source, limits, fallback and actual speed.
   A follower takes its leader's output, ignoring its own limits and
   override. Choosing Follow in the window or browser copies limits
-  even onto a pump.
+  even onto a pump. Switching a leader's start boost there also
+  switches its followers', except pumps.
   With `coldplatectl set`, changing mode alone leaves the limits intact.
   Check the whole chain.
 - Under **Controller override**, choose the gear to check offsets and
@@ -168,6 +169,9 @@ Choose **Help → Create Device Report** to [review all devices](../collect_devi
   active profile while the device holds it. Check for lower power
   before copying fan settings between profiles. The speed alarm switch
   stays separate.
+- On **RGBpx**, choose a colour with the wheel, the colour shares in
+  percent, a hex value or a swatch. The other colour settings open the
+  same editor. **Random colour** hides the colours it replaces.
 - On **RGBpx**, **Share Screen** starts all AMBIENTpx controllers.
   Wayland needs PipeWire and the screen sharing portal for one monitor.
   X11 shares the whole desktop. Closing the window keeps sharing.
