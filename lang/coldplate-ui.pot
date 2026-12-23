@@ -12416,6 +12416,8 @@ msgstr ""
 #: crates/coldplate-engine/src/web/devices/quadro.rs
 #: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ui/src/controller.rs
+#: crates/coldplate-ui/src/controller/quadro.rs
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Source {0}"
 msgstr ""
 
@@ -16590,7 +16592,9 @@ msgstr ""
 msgid "Unknown controller ({0})"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/controller-output.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Unknown mode {}"
 msgstr ""
 
