@@ -81,7 +81,7 @@ with `journalctl --user -u 'coldplated*'`.
 | Event | What to expect |
 |---|---|
 | Service stops | Device curves continue. OCTO software readings expire 15 s after the last valid value. Fans then use fallback power. New readings are needed after power-up. A normal stop sends linked output offsets below 0 and linked scales below 1 back to neutral on fan outputs. Other overrides stay, and after a crash all stay until the service is back. Logs and actions stop. |
-| Crash or hang | Check cooling. On systemd, the AppImage and native service restart within seconds after a crash and 90 s into a hang. After five failures in five minutes they stay off until you choose **Start**. In the Flatpak and without systemd, an open window starts a crashed service again. A crash within a minute of that start stays off. A service started in safe mode does not restart. Check the event log at restart. |
+| Crash or hang | Check cooling. The service restarts within seconds after a crash and 90 s into a hang. After five failures in five minutes it stays off until you choose **Start**. The AppImage and native service need systemd for this. Without it, an open window starts a crashed service again. A crash within a minute of that start stays off. A service started in safe mode does not restart. Check the event log at restart. |
 | Sleep or normal stop | The service requests pending saves. On wake it checks the OCTO again. [Alert delays](02_automation-behaviour.md#after-a-service-start-or-waking) apply on wake and startup. |
 | Start in Safe Mode | Hardware monitoring, automation and audio and video analysis stay off across starts. Re-enable each separately after checking fallback power. Ending safe mode alone leaves them off. |
 
@@ -98,7 +98,7 @@ Enabling both can start competing services. Copy the unit into
 |---|---|
 | Native | Keep `coldplated` on the service's `PATH`. |
 | AppImage | Set `ExecStart=/path/to/Coldplate-0.7.0-x86_64.AppImage coldplated run`. |
-| Flatpak | Set `ExecStart=flatpak run --command=coldplated io.github.sknowledge1.Coldplate run` and `Type=simple`. Remove `WatchdogSec`. The sandbox blocks notifications, so hangs cannot trigger restarts. |
+| Flatpak | Set `ExecStart=flatpak run --command=coldplated io.github.sknowledge1.Coldplate run` and `Type=simple`. Remove `WatchdogSec` and `Restart`: the Flatpak restarts its service itself. Stop it with **Quit Coldplate** in the tray or **Stop** in the window. `systemctl stop` does not reach it. |
 
 ### Choosing an OCTO
 
