@@ -19,7 +19,7 @@ running software alone. Never trigger an alarm for a report.
 
 ## A copy of your devices
 
-On Linux, the same run can also make a copy of your devices. With a copy,
+The same run can also make a copy of your devices. With a copy,
 we can test Coldplate on your devices without having them. The run takes
 two minutes and only reads. Untick **Also make a copy of my devices** to
 make the report alone.
@@ -31,17 +31,36 @@ make the report alone.
 - **Check.** The last page lists what the copy holds, what was replaced and
   what was left out. Neutral values stand in for serial numbers and names.
   Bytes nobody can explain yet are zero unless you include them.
+- **Pages.** On Windows, the copy can also hold the pages of the Windows
+  software for your devices. They show us how your device should look in
+  Coldplate. See [below](#pages-of-the-windows-software).
 - **Save.** **Save Copy…** creates a new `coldplate-copy-…` folder. It never
   changes a folder you already have. Nothing is sent.
 
-The full recording holds your serial numbers and names. It stays in
-`~/.local/state/coldplate-collect/`. Do not share it. Delete it whenever
-you like.
+The full recording holds your serial numbers and names. Do not share it.
+Delete it whenever you like. It stays in `~/.local/state/coldplate-collect/`
+on Linux and `%LOCALAPPDATA%\coldplate-collect\` on Windows.
+
+On Windows, administrator rights are not needed, and the Windows software can
+stay open. Windows hides two USB descriptions. The copy holds rebuilt ones and
+says so.
 
 If Linux does not let the program read your devices, it can install
 [Coldplate’s USB rule](../README.md#install). Your system asks for the
 administrator password once. A Flatpak cannot install the rule. Use the
 standalone download there.
+
+### Pages of the Windows software
+
+1. Open the Windows software as usual, not as administrator. Close its dialogs.
+2. On **Check Your Devices**, choose **Read the Pages**.
+3. Leave the mouse and keyboard alone for about a minute for each device. Its
+   window comes to the front and goes through the pages by itself.
+
+The collector opens only the pages of the devices you ticked. It chooses
+entries in their lists but never uses a control. It compares your settings
+after each page and leaves the pages out if one changed. Only pages the
+Windows software shows you can be read.
 
 ## If a device is missing
 
@@ -78,6 +97,7 @@ Review the text before sharing.
 
 On Linux, a run in a terminal first asks whether to make a copy too.
 With its input or output in a file or pipe, it only prints the report.
+On Windows, it always prints only the report. Open the window to make a copy.
 
 Add `--demo` to try any command with made-up devices.
 Keep reports marked **EXAMPLE ONLY** and copies of made-up devices for practice.
