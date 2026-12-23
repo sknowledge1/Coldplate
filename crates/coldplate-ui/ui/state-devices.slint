@@ -1,3 +1,8 @@
+export struct WantedPage {
+    name: string,
+    request: string,
+}
+
 export struct OtherDevice {
     aquaero: bool,
     aquaero-monitor: bool,
@@ -14,6 +19,8 @@ export struct OtherDevice {
     xt: bool,
     leakshield: bool,
     usb-problem: string,
+    readable: bool,
+    missing: [WantedPage],
     expanded: bool,
     quadro: bool,
     farbwerk: bool,

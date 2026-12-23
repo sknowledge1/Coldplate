@@ -1,5 +1,5 @@
 use coldplate_ipc::i18n::{self, tr};
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 
 use super::super::Controller;
 use crate::{Pages, icon};
@@ -106,7 +106,19 @@ impl Controller {
         }
     }
 
-    pub(in crate::controller) fn create_report(&mut self) {
+    pub(in crate::controller) fn ask_for_page(&mut self) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let app = window.global::<crate::App>();
+        let wanted = app
+            .get_other_devices()
+            .row_data(app.get_other_selected() as usize)
+            .and_then(|device| device.missing.row_data(app.get_other_missing() as usize));
+        self.create_report(wanted.as_ref().map(|page| page.request.as_str()));
+    }
+
+    pub(in crate::controller) fn create_report(&mut self, wanted: Option<&str>) {
         let Some(window) = self.window.upgrade() else {
             return;
         };
@@ -122,6 +134,9 @@ impl Controller {
             ]);
             if window.global::<crate::App>().get_demo() {
                 command.arg("--demo");
+            }
+            if let Some(page) = wanted {
+                command.args(["--wanted", page]);
             }
             command.spawn()
         });
