@@ -1565,7 +1565,9 @@ export component OtherDevicePage inherits Rectangle {
             narrow: root.width < 720px + 2 * Theme.page-margin;
         }
 
-        if root.device.highflow && (App.other-view == DeviceView.sensors || App.other-view == DeviceView.display || App.other-view == DeviceView.standby || App.other-view == DeviceView.aquabus || App.other-view == DeviceView.usb-current || App.other-view == DeviceView.alarms || App.other-view == DeviceView.rgbpx || App.other-view == DeviceView.names) && App.service-connected: HighFlowSetup { }
+        if root.device.highflow && (App.other-view == DeviceView.sensors || App.other-view == DeviceView.display || App.other-view == DeviceView.standby || App.other-view == DeviceView.aquabus || App.other-view == DeviceView.usb-current || App.other-view == DeviceView.alarms || App.other-view == DeviceView.rgbpx || App.other-view == DeviceView.names) && App.service-connected: HighFlowSetup {
+            room: root.width - 2 * Theme.page-margin;
+        }
 
         if root.device.d5next && App.other-view == DeviceView.details && App.service-connected: PumpBackups {
             serial: root.device.serial;
@@ -1654,7 +1656,9 @@ export component OtherDevicePage inherits Rectangle {
             }
         }
 
-        if root.showing && root.device.quadro: QuadroSetup { }
+        if root.showing && root.device.quadro: QuadroSetup {
+            room: root.width - 2 * Theme.page-margin;
+        }
 
         if App.other-view == DeviceView.details && App.service-connected
             && (App.can-add-linux-page || root.device.highflow || root.device.farbwerk): Panel {
