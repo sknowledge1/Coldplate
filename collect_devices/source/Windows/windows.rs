@@ -233,7 +233,7 @@ impl Reader for Vendor {
     }
 
     fn feature(&self, id: u8, _: usize) -> Result<Vec<u8>, Fault> {
-        self.0.feature(id)
+        self.report(id)
     }
 }
 
