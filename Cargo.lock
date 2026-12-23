@@ -909,8 +909,10 @@ dependencies = [
  "serde_json",
  "slint",
  "slint-build",
+ "ureq",
  "webbrowser",
  "windows",
+ "zeroize",
 ]
 
 [[package]]
