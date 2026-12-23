@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Panel, Button, DialogKeys, Toggle, PageScroll, Notice, SelectableText, Units } from "widgets.slint";
+import { Panel, Button, DialogKeys, HelpButton, Toggle, PageScroll, Notice, SelectableText, Units } from "widgets.slint";
 import { PropList } from "props.slint";
 import { DeviceView } from "state.slint";
 import { Reading } from "device-readings.slint";
@@ -64,42 +64,39 @@ export component SettingsPage inherits Rectangle {
 
         Panel {
             title: @tr("Event Log");
-            Label {
-                color: Theme.text-dim;
-                text: @tr("Coldplate notes what happens in three logs, each in a file of its own. Show puts a log on this page, the newest at the bottom; Open hands its file to the desktop's viewer for text.");
-            }
-
             for log[index] in Play.event-logs: HorizontalLayout {
                 spacing: 8px;
-                Rectangle {
-                    width: 170px;
-                    log-switch := Toggle {
-                        x: 0px;
-                        text: log.name;
-                        on: log.on;
-                        toggled(on) => {
-                            Play.switch-event-log(index, on);
-                        }
+                property <bool> open: Play.event-log-shown == index;
+                log-switch := Toggle {
+                    text: log.name;
+                    on: log.on;
+                    toggled(on) => {
+                        Play.switch-event-log(index, on);
                     }
                 }
 
-                Label {
-                    width: root.inner-width - 194px - show-log.width - open-log.width;
-                    color: Theme.text-dim;
-                    text: log.about;
+                if log.help != "": VerticalLayout {
+                    alignment: center;
+                    HelpButton {
+                        label: log.name;
+                        text: log.help;
+                    }
                 }
 
+                Rectangle { horizontal-stretch: 1; }
+
                 show-log := Button {
-                    // i18n: puts an event log on the settings page
-                    text: @tr("event log" => "Show");
+                    // i18n: puts an event log on the settings page, or takes it off again
+                    text: open ? @tr("event log" => "Hide") : @tr("event log" => "Show");
                     clicked => {
-                        Play.show-event-log(index);
+                        Play.show-event-log(open ? -1 : index);
                     }
                 }
 
                 open-log := Button {
                     // i18n: opens the file of an event log in the desktop's viewer for text
-                    text: @tr("event log" => "Open");
+                    text: @tr("event log" => "Open File");
+                    enabled: log.written;
                     clicked => {
                         Play.open-event-log(index);
                     }
@@ -107,23 +104,6 @@ export component SettingsPage inherits Rectangle {
             }
 
             if Play.event-log-shown >= 0: VerticalLayout {
-                spacing: 6px;
-                HorizontalLayout {
-                    spacing: 8px;
-                    Label {
-                        font-weight: 600;
-                        text: Play.event-logs[Play.event-log-shown].name;
-                        horizontal-stretch: 1;
-                    }
-
-                    hide-log := Button {
-                        text: @tr("Close");
-                        clicked => {
-                            Play.show-event-log(-1);
-                        }
-                    }
-                }
-
                 Rectangle {
                     height: 260px;
                     background: Theme.sunken;
@@ -157,7 +137,7 @@ export component SettingsPage inherits Rectangle {
             HorizontalLayout {
                 alignment: start;
                 reset-events := Button {
-                    text: @tr("Empty All Three Logs");
+                    text: @tr("Empty All Logs");
                     clicked => {
                         Play.set-app-setting("reset-event-log", "");
                     }

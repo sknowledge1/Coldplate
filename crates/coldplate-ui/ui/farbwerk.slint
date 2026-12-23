@@ -343,6 +343,10 @@ export component FarbwerkSettings inherits ReviewWorkflow {
     }
     if root.dirty: Panel {
         title: root.reviewing ? @tr("Review Changes") : @tr("Proposed Changes");
+        if root.reviewing: Label {
+            text: root.setup.device;
+            font-weight: 600;
+        }
         Label { text: root.setup.changes; }
         if root.reviewing: Label {
             text: App.demo ? @tr("Only this simulated farbwerk 360 will change.") :

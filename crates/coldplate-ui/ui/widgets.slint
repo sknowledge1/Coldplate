@@ -5,6 +5,68 @@ export global TextLimit {
     pure callback clip(text: string, length: int) -> string;
 }
 
+export global Tip {
+    out property <string> text;
+    out property <length> x;
+    out property <length> y;
+    out property <length> anchor;
+    out property <bool> help;
+    in-out property <bool> shown;
+    property <int> ticket;
+
+    public function point(text: string, x: length, y: length, anchor: length, help: bool, at-once: bool) -> int {
+        root.text = text;
+        root.x = x;
+        root.y = y;
+        root.anchor = anchor;
+        root.help = help;
+        root.shown = at-once;
+        root.ticket += 1;
+        return root.ticket;
+    }
+
+    public function leave(ticket: int) {
+        if ticket == root.ticket {
+            root.clear();
+        }
+    }
+
+    public function clear() {
+        root.text = "";
+        root.shown = false;
+    }
+}
+
+export component TipLayer inherits Rectangle {
+    Timer {
+        interval: 500ms;
+        running: Tip.text != "" && !Tip.shown;
+        triggered => { Tip.shown = true; }
+    }
+    if Tip.text != "" && Tip.shown: Rectangle {
+        property <length> below: Tip.y + Tip.anchor + 6px;
+        x: Math.clamp(Tip.x, 6px, Math.max(6px, root.width - self.width - 6px));
+        y: self.below + self.height > root.height - 6px ? Math.max(6px, Tip.y - self.height - 6px) : self.below;
+        width: words.width + 16px;
+        height: words.height + 10px;
+        border-width: 1px;
+        border-color: Theme.field-border;
+        border-radius: 3px;
+        background: Theme.popup;
+        words := Text {
+            x: 8px;
+            y: 5px;
+            width: Math.min(self.preferred-width, Tip.help ? 320px : 420px);
+            height: self.preferred-height;
+            text: Tip.text;
+            font-size: 11px;
+            color: Theme.text;
+            wrap: word-wrap;
+            accessible-role: none;
+        }
+    }
+}
+
 export component FocusRing inherits Rectangle {
     in property <bool> on-card;
     in property <length> radius: 3px;
@@ -208,7 +270,11 @@ export component IconButton inherits Rectangle {
     in property <brush> hover-colour: Theme.bright;
     in property <bool> checkable;
     in property <bool> checked;
+    in property <string> tip: root.label;
+    property <int> ticket;
     callback clicked;
+
+    changed tip => { Tip.leave(root.ticket); }
 
     accessible-role: button;
     accessible-label: root.label;
@@ -228,16 +294,69 @@ export component IconButton inherits Rectangle {
 
     touch := TouchArea {
         enabled: root.enabled;
+        changed has-hover => {
+            if self.has-hover {
+                root.ticket = Tip.point(root.tip, root.absolute-position.x, root.absolute-position.y, root.height, false, false);
+            } else {
+                Tip.leave(root.ticket);
+            }
+        }
         clicked => {
+            Tip.clear();
             root.clicked();
         }
     }
 
-    KeyFocus {
+    keys := KeyFocus {
         enabled: root.enabled;
+        changed keyboard => {
+            if self.keyboard {
+                root.ticket = Tip.point(root.tip, root.absolute-position.x, root.absolute-position.y, root.height, false, true);
+            } else {
+                Tip.leave(root.ticket);
+            }
+        }
         activate => {
             root.clicked();
         }
+    }
+}
+
+export component HelpButton inherits Rectangle {
+    in property <string> label;
+    in property <string> text;
+    property <int> ticket;
+    width: 18px;
+    height: 18px;
+    accessible-role: button;
+    // i18n: a screen reader's name for the "?" button beside a setting; {} is the setting
+    accessible-label: @tr("Help for {}", root.label);
+    accessible-description: root.text;
+    accessible-action-default => { root.show(); }
+
+    function show() {
+        root.ticket = Tip.point(root.text, root.absolute-position.x, root.absolute-position.y, root.height, true, true);
+    }
+
+    Icon {
+        width: 16px;
+        height: 16px;
+        icon: Icons.help;
+        colour: touch.has-hover ? Theme.text : Theme.text-dim;
+    }
+
+    touch := TouchArea {
+        changed has-hover => {
+            if self.has-hover { root.show(); } else { Tip.leave(root.ticket); }
+        }
+        clicked => { root.show(); }
+    }
+
+    KeyFocus {
+        changed keyboard => {
+            if self.keyboard { root.show(); } else { Tip.leave(root.ticket); }
+        }
+        activate => { root.show(); }
     }
 }
 
@@ -319,6 +438,7 @@ export component Panel inherits Rectangle {
                 height: 18px;
                 icon: Icons.list;
                 label: root.title;
+                tip: root.folded ? @tr("Unfold {}", root.title) : @tr("Fold {}", root.title);
                 accessible-expandable: true;
                 accessible-expanded: !root.folded;
                 clicked => { root.folded = !root.folded; }
@@ -499,6 +619,7 @@ export component NavItem inherits Rectangle {
     in property <bool> can-down: true;
     callback clicked;
     callback lock-clicked;
+    callback edit-clicked;
     callback desktop-clicked;
     callback up-clicked;
     callback down-clicked;
@@ -597,6 +718,7 @@ export component NavItem inherits Rectangle {
             icon: Icons.lock;
             // i18n: a switch beside an overview page in the navigation: unlocks the page to arrange it, or locks it again
             label: @tr("Unlock to Arrange");
+            tip: root.unlocked ? @tr("Lock Page") : @tr("Unlock to Arrange");
             checkable: true;
             checked: root.unlocked;
             colour: root.unlocked ? Theme.warning : Theme.text;
@@ -611,7 +733,7 @@ export component NavItem inherits Rectangle {
             icon: Icons.gear;
             label: @tr("Edit Page");
             clicked => {
-                root.lock-clicked();
+                root.edit-clicked();
             }
         }
     }

@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use coldplate_engine::events::Category;
 use coldplate_ipc::i18n::tr;
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 
 use super::super::Controller;
 use crate::{EventLogRow, Play};
@@ -15,30 +15,31 @@ impl Controller {
         let rows: Vec<EventLogRow> = Category::ALL
             .iter()
             .map(|&category| {
-                let (name, about, on) = match category {
+                let (name, help, on) = match category {
                     Category::Window => (
                         // i18n: the event log of what went wrong in Coldplate's window
-                        tr("The window"),
-                        tr("Problems the window had"),
+                        tr("Window"),
+                        String::new(),
                         self.play.ui.log_window,
                     ),
                     Category::Service => (
                         // i18n: the event log of what Coldplate's service did
-                        tr("The service"),
-                        tr("Starting and stopping, devices coming and going, what the service did and what went wrong"),
+                        tr("Service"),
+                        String::new(),
                         self.play.service.log_service,
                     ),
                     Category::Outputs => (
                         // i18n: the event log of the output actions that ran
                         tr("Output Actions"),
-                        tr("Each run of an output action that is set to note its runs, with its name and message"),
+                        tr("Only actions with Note each run switched on."),
                         self.play.service.log_outputs,
                     ),
                 };
                 EventLogRow {
                     name: name.into(),
-                    about: about.into(),
+                    help: help.into(),
                     on,
+                    written: self.event_log_written(category),
                 }
             })
             .collect();
@@ -73,28 +74,44 @@ impl Controller {
     }
 
     pub(in crate::controller) fn follow_event_log(&mut self) {
-        if self.event_log_shown.is_none() {
-            return;
-        }
         let Some(window) = self.window.upgrade() else {
             return;
         };
         if window.get_page() != crate::Page::Settings {
             return;
         }
-        let text = self.event_log_text();
         let play = window.global::<Play>();
+        let written = Category::ALL
+            .iter()
+            .map(|&category| self.event_log_written(category));
+        if !written.eq(play.get_event_logs().iter().map(|row| row.written)) {
+            self.refresh_event_log();
+        }
+        if self.event_log_shown.is_none() {
+            return;
+        }
+        let text = self.event_log_text();
         if play.get_event_log() != text.as_str() {
             play.set_event_log(text.into());
         }
+    }
+
+    fn event_log_path(&self, category: Category) -> Option<PathBuf> {
+        self.events_folder
+            .as_ref()
+            .map(|folder| category.path_in(folder))
+    }
+
+    fn event_log_written(&self, category: Category) -> bool {
+        self.event_log_path(category)
+            .is_some_and(|file| file.is_file())
     }
 
     fn event_log_file(&self, index: i32) -> Option<PathBuf> {
         usize::try_from(index)
             .ok()
             .and_then(|index| Category::ALL.get(index))
-            .zip(self.events_folder.as_ref())
-            .map(|(category, folder)| category.path_in(folder))
+            .and_then(|&category| self.event_log_path(category))
             .filter(|file| file.is_file())
     }
 
@@ -121,9 +138,6 @@ impl Controller {
     }
 
     pub(in crate::controller) fn show_event_log(&mut self, index: i32) {
-        if index >= 0 && self.event_log_file(index).is_none() {
-            return;
-        }
         self.event_log_shown = usize::try_from(index)
             .ok()
             .and_then(|index| Category::ALL.get(index).copied());
