@@ -32,7 +32,10 @@ impl<I: BufRead, O: Write> Talk<I, O> {
             ];
             self.choices(&choices, "\n  ")?;
             let choice = match self.choose("  >", choices.len())? {
-                0 => return Ok(()),
+                0 => {
+                    one.leave();
+                    return Ok(());
+                }
                 1 => newer.as_ref().map(|_| Choice::PutBack),
                 _ => Some(Choice::KeepNew),
             };

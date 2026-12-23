@@ -763,6 +763,13 @@ pub(crate) fn connected(kept: &Kept) -> bool {
     Spot::of(kept, &Spot::all()).is_some()
 }
 
+pub(crate) fn give_back(kept: &Kept) {
+    let spot = Spot::of(kept, &Spot::all());
+    if let Some(usb) = spot.and_then(|spot| Usb::open(&spot).ok()) {
+        usb.give_back();
+    }
+}
+
 pub(crate) fn discard(kept: &Kept, keep: &Keep) -> Result<(), String> {
     keep.settle(kept.baseline.product, &kept.baseline.serial)?;
     if !keep.waits() {

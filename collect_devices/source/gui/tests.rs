@@ -320,7 +320,8 @@ pub(super) fn wire(ui: &Collector, session: &Rc<RefCell<Session>>) {
             return;
         };
         let testing = &mut shared.borrow_mut().testing;
-        testing.earlier.remove(index as usize);
+        let one = testing.earlier.remove(index as usize);
+        std::thread::spawn(move || one.leave());
         let rows = ui.global::<TestsState>().get_earlier();
         if let Some(rows) = rows.as_any().downcast_ref::<VecModel<EarlierRun>>() {
             rows.remove(index as usize);

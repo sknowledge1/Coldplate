@@ -729,6 +729,10 @@ pub(crate) fn settled(one: &Earlier, choice: Option<Choice>) -> String {
 }
 
 impl Earlier {
+    pub fn leave(&self) {
+        claim::give_back(&self.kept);
+    }
+
     pub fn settle(&self, choice: Option<Choice>) -> Result<Restored, String> {
         let _signals = Signals::heed();
         if choice == Some(Choice::KeepNew) && !claim::connected(&self.kept) {
