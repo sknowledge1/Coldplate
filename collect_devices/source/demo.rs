@@ -172,6 +172,10 @@ pub(crate) fn recordings() -> Vec<Recording> {
         .collect()
 }
 
+#[cfg_attr(
+    not(feature = "desktop"),
+    expect(dead_code, reason = "only the window reads pages")
+)]
 pub(crate) fn pages(
     recordings: &mut [Recording],
     stop: &AtomicBool,
