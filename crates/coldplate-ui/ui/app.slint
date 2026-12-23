@@ -11,7 +11,7 @@ import { OverviewPage } from "overview-page.slint";
 import { QuickViewPage } from "quick-view-page.slint";
 import { LogSettingsPage, AnalyzePage, ExportPage } from "log-pages.slint";
 import { VirtualSensorsPage, InputValuesPage, OutputActionsPage, GlobalProfilesPage, HotkeysPage } from "play-pages.slint";
-import { SettingsPage, ServicePage, RemotePage, AudioVideoPage, AccountsPage, HelpPage, OtherDevicePage, SortingPage } from "app-pages.slint";
+import { SettingsPage, ServicePage, RemotePage, AudioVideoPage, AccountsPage, HelpPage, MissingPage, OtherDevicePage, SortingPage } from "app-pages.slint";
 import { AquaeroCurve, AquaeroRow, AquaeroSetup } from "state.slint";
 export { AquaeroCurve, AquaeroRow, AquaeroSetup }
 import { RingStretch, RingFace, Updates, Choice } from "state.slint";
@@ -322,6 +322,9 @@ export component AppWindow inherits Window {
             if App.other-view == DeviceView.names { return device.name + " · " + @tr("Names"); }
             if App.other-view == DeviceView.rgb { return device.name + " · " + @tr("RGB Outputs"); }
             if App.other-view == DeviceView.rgbpx { return device.name + " · RGBpx"; }
+            if App.other-view == DeviceView.missing {
+                return device.name + " · " + device.missing[App.other-missing].name;
+            }
             if device.quadro || device.xt { return device.name + " · " + @tr("System"); }
             return device.name;
         }
@@ -579,7 +582,7 @@ export component AppWindow inherits Window {
                                     NavHeader {
                                         text: other.device.name;
                                         subtitle: other.device.usb-port == "" ? "" : @tr("USB port {}", other.device.usb-port);
-                                        expandable: other.device.hwmon || other.device.prefix != "" || other.device.farbwerk || other.device.xt;
+                                        expandable: other.device.readable || other.device.missing.length > 0;
                                         expanded: other.device.expanded;
                                         selected: other.selected && !self.expanded;
                                         sorting: root.page == Page.sorting;
@@ -596,7 +599,7 @@ export component AppWindow inherits Window {
                                         }
                                     }
                                     if other.device.expanded: VerticalLayout {
-                                        NavItem {
+                                        if other.device.readable: NavItem {
                                             text: @tr("Sensors");
                                             icon: Icons.gauge;
                                             selected: other.selected && App.other-view == DeviceView.sensors;
@@ -656,7 +659,7 @@ export component AppWindow inherits Window {
                                             selected: other.selected && App.other-view == DeviceView.usb-current;
                                             clicked => { root.show-device(device-place, DeviceView.usb-current); }
                                         }
-                                        if !other.device.hwmon && !other.device.farbwerk && !other.device.d5next && !other.device.xt: NavItem {
+                                        if other.device.readable && !other.device.hwmon && !other.device.farbwerk && !other.device.d5next && !other.device.xt: NavItem {
                                             text: other.device.quadro ? @tr("Fans") : @tr("Outputs");
                                             icon: Icons.fan;
                                             selected: other.selected && App.other-view == DeviceView.fans;
@@ -685,6 +688,16 @@ export component AppWindow inherits Window {
                                             icon: Icons.list;
                                             selected: other.selected && App.other-view == DeviceView.names;
                                             clicked => { root.show-device(device-place, DeviceView.names); }
+                                        }
+                                        for page[index] in other.device.missing: NavItem {
+                                            text: page.name;
+                                            icon: Icons.help;
+                                            missing: true;
+                                            selected: other.selected && App.other-view == DeviceView.missing && App.other-missing == index;
+                                            clicked => {
+                                                App.other-missing = index;
+                                                root.show-device(device-place, DeviceView.missing);
+                                            }
                                         }
                                         NavItem {
                                             text: other.device.quadro || other.device.xt ? @tr("System") : @tr("Device Details");
@@ -1068,7 +1081,8 @@ export component AppWindow inherits Window {
                 if root.page == Page.remote: RemotePage { }
                 if root.page == Page.audio-video: AudioVideoPage { }
                 if root.page == Page.accounts: AccountsPage { }
-                if root.page == Page.other-device: OtherDevicePage { }
+                if root.page == Page.other-device && App.other-view != DeviceView.missing: OtherDevicePage { }
+                if root.page == Page.other-device && App.other-view == DeviceView.missing: MissingPage { }
                 if root.page == Page.sorting: SortingPage {
                     done => {
                         root.page = Page.settings;

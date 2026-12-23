@@ -488,6 +488,7 @@ export component NavHeader inherits Rectangle {
 
 export component NavItem inherits Rectangle {
     in property <string> text;
+    in property <bool> missing;
     in property <string> icon;
     in property <bool> selected;
     in property <bool> page-buttons;
@@ -506,6 +507,8 @@ export component NavItem inherits Rectangle {
     background: root.selected ? Theme.nav-selected : touch.has-hover ? Theme.nav-hover : transparent;
     accessible-role: list-item;
     accessible-label: root.text;
+    // i18n: what a screen reader adds to a page in the navigation that only the Windows software has
+    accessible-description: root.missing ? @tr("Not in Coldplate Yet") : "";
     accessible-item-selectable: true;
     accessible-item-selected: root.selected;
     accessible-action-default => {
@@ -539,7 +542,7 @@ export component NavItem inherits Rectangle {
         width: 30px;
         height: 30px;
         icon: root.icon;
-        colour: Theme.text;
+        colour: root.missing && !root.selected ? Theme.text-dim : Theme.text;
     }
 
     Text {
@@ -549,7 +552,7 @@ export component NavItem inherits Rectangle {
         text: root.text;
         wrap: root.page-buttons || root.sorting ? word-wrap : no-wrap;
         font-size: 12px;
-        color: Theme.text;
+        color: root.missing && !root.selected ? Theme.text-dim : Theme.text;
         vertical-alignment: center;
         overflow: elide;
         accessible-role: none;

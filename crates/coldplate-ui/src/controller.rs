@@ -666,7 +666,8 @@ impl Controller {
         connect!(c, app, on_dismiss_tray_note, |this| this
             .tray_note_dismissed());
         connect!(c, app, on_stop_service, |this| this.stop_service());
-        connect!(c, app, on_create_report, |this| this.create_report());
+        connect!(c, app, on_create_report, |this| this.create_report(None));
+        connect!(c, app, on_ask_for_page, |this| this.ask_for_page());
         connect!(c, app, on_open_project_page, |this| this
             .open_project_page());
         connect!(c, app, on_dismiss_star_ask, |this| this.star_ask_ended());
