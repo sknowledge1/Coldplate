@@ -16452,6 +16452,11 @@ msgstr ""
 msgid "To install it, run {0} --install-udev-rule"
 msgstr ""
 
+#. “Load device profile” is the action “Load device profile {0}” without its number
+#: crates/coldplate-ui/ui/workflow-profiles.slint
+msgid "To let a global profile load one of these, give it a “Load device profile” action in Automation → Global Profiles."
+msgstr ""
+
 #: crates/coldplate-engine/src/aquastream_xt.rs
 msgid "To read the aquastream XT, turn on “Mainboard and other sensor chips” on the Service page."
 msgstr ""
