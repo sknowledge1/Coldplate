@@ -12,10 +12,9 @@ use coldplate_ipc::quadro::{
 };
 use coldplate_ipc::{Request, hex};
 use coldplate_proto::quadro::{
-    Coolant, CurvePoint, FACTORY_FLOW_PULSES, Fan, FlowSensorChoice, FlowSensorType, LedField,
-    NameSlot, Names, Setting, Settings, TemperatureSensor,
+    CurvePoint, Fan, LedField, NameSlot, Names, Setting, Settings, TemperatureSensor,
 };
-use slint::{ComponentHandle, Model, ModelRc, SharedString};
+use slint::{ComponentHandle, Model, ModelRc};
 
 use super::{Awaiting, Controller};
 use crate::{
@@ -780,6 +779,12 @@ impl Controller {
         self.set_setup(&app, setting, value);
     }
 
+    pub(super) fn set_setup_flow_sensor(&mut self, sensor: i32, coolant: i32, fittings: i32) {
+        if let Some(pulses) = super::flow_pulses(sensor, coolant, fittings) {
+            self.calibrate_setup(4, pulses);
+        }
+    }
+
     fn set_setup(&mut self, app: &App, setting: Setting, value: i32) {
         let Some(edit) = &mut self.quadro.edit else {
             return;
@@ -1134,52 +1139,16 @@ fn sensors(settings: &Settings) -> SensorSetup {
         .map(|sensor| settings.get(Setting::TemperatureOffset(sensor)))
         .collect();
     let pulses = settings.get(Setting::FlowPulsesPerLitre);
-    let mut choices = vec![SharedString::from(tr("Factory setting"))];
-    let mut rates = vec![i32::from(FACTORY_FLOW_PULSES)];
-    for sensor in FlowSensorType::ALL {
-        for coolant in Coolant::ALL {
-            let liquid = match coolant {
-                Coolant::Water => tr("Water"),
-                Coolant::DpUltra => String::from("DP Ultra"),
-            };
-            for small_fittings in [false, true] {
-                if small_fittings && !sensor.minds_fittings() {
-                    continue;
-                }
-                let rate = FlowSensorChoice {
-                    sensor,
-                    coolant,
-                    small_fittings,
-                }
-                .pulses();
-                let mut name = format!("{}, {liquid}", sensor.name());
-                if sensor.minds_fittings() {
-                    name.push_str(if small_fittings {
-                        ", ≤ 7 mm"
-                    } else {
-                        ", > 7 mm"
-                    });
-                }
-                choices.push(format!("{name}, {rate}").into());
-                rates.push(i32::from(rate));
-            }
-        }
-    }
-    let selected = rates
-        .iter()
-        .position(|n| *n == pulses)
-        .unwrap_or(rates.len());
-    if selected == rates.len() {
-        choices.push(tr("Custom rate").into());
-        rates.push(pulses);
-    }
+    let flow = super::flow_choice(pulses, false, false);
     SensorSetup {
         offsets: offsets.as_slice().into(),
         pulses,
         correction: settings.get(Setting::FlowCorrection),
-        rates: rates.as_slice().into(),
-        choices: choices.as_slice().into(),
-        selected: selected as i32,
+        flow_sensors: super::flow_sensor_names().as_slice().into(),
+        flow_sensor: flow.sensor,
+        coolant: flow.coolant,
+        fittings: flow.fittings,
+        minds_fittings: flow.minds_fittings,
         address: i32::from(settings.aquabus_address()),
     }
 }

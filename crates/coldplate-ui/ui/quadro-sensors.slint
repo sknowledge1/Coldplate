@@ -1,6 +1,6 @@
 import { BackupActions } from "device-backups.slint";
 import { ConfirmationActions, DeviceStatus } from "workflow-actions.slint";
-import { SensorTile } from "sensors-page.slint";
+import { FlowSensorPickers, SensorTile } from "sensors-page.slint";
 import { App, SensorSetup, SourceChoice, QuadroFeed } from "state.slint";
 import { Button, HelpButton, Panel, SelectableText, NumberField, Slider, Toggle } from "widgets.slint";
 import { Picker } from "props.slint";
@@ -131,23 +131,18 @@ component Offset inherits HorizontalLayout {
 component Flow inherits VerticalLayout {
     in property <bool> enabled;
     property <SensorSetup> setup: App.sensor-setup;
+    property <int> other-session: -1;
     spacing: 12px;
-    Row {
-        label: @tr("Sensor and coolant");
-        Picker {
-            width: 330px;
-            enabled: root.enabled;
-            label: @tr("Sensor and coolant");
-            choices: root.setup.choices;
-            choice: root.setup.selected;
-            chosen(index) => { App.calibrate-setup(4, root.setup.rates[index]); }
-        }
-        VerticalLayout {
-            alignment: center;
-            HelpButton {
-                label: @tr("Sensor and coolant");
-                text: @tr("The pulse rate cannot identify the meter. Connect the high flow 2 temperature lead to a separate temperature input. The high flow LT measures flow only.");
-            }
+    FlowSensorPickers {
+        enabled: root.enabled;
+        names: root.setup.flow-sensors;
+        sensor: root.other-session == App.setup-session ? root.setup.flow-sensors.length - 1 : root.setup.flow-sensor;
+        coolant: root.setup.coolant;
+        fittings: root.setup.fittings;
+        minds-fittings: root.other-session != App.setup-session && root.setup.minds-fittings;
+        chosen(sensor, coolant, fittings) => {
+            root.other-session = sensor == root.setup.flow-sensors.length - 1 ? App.setup-session : -1;
+            App.set-setup-flow-sensor(sensor, coolant, fittings);
         }
     }
     Row {
