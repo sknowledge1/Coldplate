@@ -529,12 +529,13 @@ Presets never fall back. Control resumes by the next report after return.
 ### Override arithmetic
 
 ```
-curve or target = (controller(source + input offset) + output offset) × scale
-preset          = (preset + input offset + output offset) × scale
+curve or target = min(100%, controller(source + input offset) + output offset) × scale
+preset          = min(100%, preset + input offset + output offset) × scale
 ```
 
 Apply limits as for the underlying mode. Preset offsets both act as
-percentage points.
+percentage points. The cap at 100% before the scale was measured on a
+preset with firmware 1021. For curves and targets it is **assumed**.
 
 | Preset | Input, output, scale | Output |
 |---|---|---|
@@ -542,6 +543,7 @@ percentage points.
 | 0% | 20.8, 20.8, 2 | 83.2% |
 | 0% | 20.8, 0, 2 | 41.6% |
 | 0% | 0, 20, 1 or 0 | 20% or 0% |
+| 0% | 80, 40, 1 or 0.3 | 100% or 30% |
 
 Linked offsets use plain numbers or percentages directly. Input also
 takes differences in K or °C, or °F × 5/9 (9 °F gives 5 K).
