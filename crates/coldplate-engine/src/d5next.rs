@@ -1,3 +1,5 @@
+mod profiles;
+
 use std::fs;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -9,7 +11,8 @@ use std::time::{Duration, Instant};
 use coldplate_device::d5next::D5Next;
 use coldplate_device::hidraw::{self, Found};
 use coldplate_ipc::d5next::{
-    Edit, Lighting, Snapshot, alarm_changes, display_changes, fan_changes, pump_changes,
+    Edit, Lighting, ProfileKeep, Snapshot, alarm_changes, display_changes, fan_changes,
+    pump_changes,
 };
 use coldplate_ipc::i18n::{tr, tr_later, trf};
 use coldplate_ipc::{Event, HostSensorInfo, Unit};
@@ -18,6 +21,8 @@ use coldplate_proto::d5next::{
     Status, USB_PRODUCT_ID,
 };
 
+use self::profiles::{described, fill_profiles, keep_profile, save_profile};
+use crate::profiles::ProfileStore;
 use crate::readings::{Slot, Source, SpeedInput};
 use crate::reviews::{Operation, Requests};
 use crate::usb_readings::{self, InputReport, Report};
@@ -228,6 +233,28 @@ impl From<String> for Failure {
     }
 }
 
+pub(crate) enum Work {
+    Read,
+    Edit(Edit),
+    Keep(ProfileKeep),
+}
+
+impl Work {
+    fn read(&self) -> Option<u32> {
+        match self {
+            Self::Read => None,
+            Self::Edit(edit) => Some(edit.read()),
+            Self::Keep(keep) => Some(keep.read),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Folders<'a> {
+    pub undo: &'a Path,
+    pub profiles: &'a Path,
+}
+
 #[derive(Default)]
 pub(crate) struct SettingsWorker {
     requests: Requests<Snapshot, Failure>,
@@ -265,8 +292,8 @@ impl SettingsWorker {
         client: u64,
         serial: String,
         query: u32,
-        edit: Option<Edit>,
-        folder: &Path,
+        work: Work,
+        folders: Folders,
         connection: Connection,
     ) -> Result<(), String> {
         let found = D5Next::selected(Some(&serial))?;
@@ -274,21 +301,36 @@ impl SettingsWorker {
             client,
             found,
             query,
-            Operation::settings(edit.is_some()),
+            Operation::settings(work.read().is_some()),
             || tr("This D5 NEXT is busy. Wait for it to finish and read it again."),
         )?
         else {
             return Ok(());
         };
-        let write = if let Some(edit) = edit {
-            let (_, old) = request.review(edit.read()).ok_or_else(changed)?;
-            edit.apply(&old)?;
-            Some((old, edit))
-        } else {
-            None
+        let review = match work.read() {
+            Some(read) => Some(request.review(read).ok_or_else(changed)?.1),
+            None => None,
         };
-        let folder = folder.to_owned();
-        request.spawn(move |found, awake| run(found, awake, &connection, &folder, write))
+        if let (Work::Edit(edit), Some(old)) = (&work, &review) {
+            edit.apply(old)?;
+        }
+        let (undo, profiles) = (folders.undo.to_owned(), folders.profiles.to_owned());
+        request.spawn(move |found, awake| {
+            let folders = Folders {
+                undo: &undo,
+                profiles: &profiles,
+            };
+            match (work, review) {
+                (Work::Edit(edit), Some(old)) => {
+                    run(found, awake, &connection, folders, Some((old, edit)))
+                }
+                (Work::Keep(keep), Some(old)) => {
+                    keep_profile(&found, &awake, &connection, folders, &old, &keep)
+                        .map_err(Failure::Refused)
+                }
+                _ => run(found, awake, &connection, folders, None),
+            }
+        })
     }
 
     pub fn answers(&mut self) -> Vec<(u64, Event)> {
@@ -377,10 +419,11 @@ enum Group {
     Fan,
     Pump,
     Lighting,
+    Profile,
 }
 
 impl Group {
-    const ALL: [Self; 6] = [
+    const PAGES: [Self; 6] = [
         Self::Calibration,
         Self::Alarms,
         Self::Display,
@@ -414,6 +457,7 @@ impl Group {
                 reviewed.previous_display == current.previous_display
                     && reviewed.original_display == current.original_display
             }
+            Self::Profile => reviewed.profiles == current.profiles,
         }
     }
 
@@ -425,6 +469,7 @@ impl Group {
             Self::Fan => "fan",
             Self::Pump => "pump",
             Self::Lighting => "lighting",
+            Self::Profile => "profile",
         }
     }
 
@@ -466,6 +511,7 @@ impl Group {
                 }
             }
             Self::Lighting => *to = Lighting::from(from).apply_to(to).ok()?,
+            Self::Profile => *to = from.clone(),
         }
         Some(())
     }
@@ -480,8 +526,8 @@ fn previous(bytes: &[u8], current: &Settings, group: Group) -> Option<Settings> 
     if before == after || check != after {
         return None;
     }
-    for other in Group::ALL {
-        if other != group {
+    for other in Group::PAGES {
+        if other != group && group != Group::Profile {
             other.copy(current, &mut check)?;
         }
     }
@@ -728,11 +774,15 @@ pub(crate) fn open(node: &Path, writing: bool) -> Result<D5Next, String> {
         .map_err(|e| hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly))
 }
 
+fn device_name(found: &Found, firmware: u16) -> String {
+    format!("d5next-{}-{firmware}", found.serial)
+}
+
 fn run(
     found: Found,
     awake: Weak<()>,
     connection: &Connection,
-    folder: &Path,
+    folders: Folders,
     write: Option<(Snapshot, Edit)>,
 ) -> Result<Snapshot, Failure> {
     let active = || awake.strong_count() > 0 && connection.active();
@@ -753,8 +803,10 @@ fn run(
         Ok(())
     };
     let (status, current, _) = read(&mut device, &found, &awake, before_write)?;
-    let name = format!("d5next-{}-{}", found.serial, status.firmware);
+    let name = device_name(&found, status.firmware);
+    let folder = folders.undo;
     let dir = folder.join(&name);
+    let store = ProfileStore::new(folders.profiles, &name);
     let (status, current) = if let Some((review, edit)) = &write {
         let group = match edit {
             Edit::Calibration(_) => Group::Calibration,
@@ -763,6 +815,7 @@ fn run(
             Edit::Fan(_) => Group::Fan,
             Edit::Pump(_) => Group::Pump,
             Edit::Lighting(_) => Group::Lighting,
+            Edit::Profile(_) => Group::Profile,
         };
         let unsure: fn() -> String = if group == Group::Alarms {
             uncertain_alarms
@@ -783,8 +836,7 @@ fn run(
         let before = review.current().ok_or_else(changed)?;
         let reviewed_snapshot = |live: &Status, actual: &Settings, expected: &Snapshot| {
             check(live, actual, &before)?;
-            let mut known = Snapshot::new(live, actual);
-            recall(&dir, actual, &mut known);
+            let known = described(live, actual, &dir, &store);
             if !group.same_choices(expected, &known) {
                 return Err(changed());
             }
@@ -805,7 +857,8 @@ fn run(
                 &[&e],
             )
         })?;
-        staged_transfer(&pending, &pair, || {
+        let followed = review.current().is_some() && !review.differs_from_profile();
+        let written = staged_transfer(&pending, &pair, || {
             let staged = recovery_files(&dir, stem)?;
             let gate = || {
                 if !pair_matches(&pending, &pair)
@@ -830,9 +883,10 @@ fn run(
                     return Err(changed());
                 }
                 let state = Snapshot::new(live, &after);
-                if group == Group::Alarms {
+                if matches!(group, Group::Alarms | Group::Profile) {
                     state.check_written_alarms(&before, &after, raised, before_save)?;
-                } else {
+                }
+                if group != Group::Alarms {
                     state.check_coolant(&after)?;
                 }
                 Ok::<_, String>(())
@@ -887,13 +941,16 @@ fn run(
             confirm_pair(&pending, &pair)
                 .map_err(|error| Failure::Unconfirmed(format!("{} {error}", unsure())))?;
             Ok(verified)
-        })?
+        })?;
+        if let Some(number) = after.profile().filter(|_| followed && after != before) {
+            let _ = save_profile(&store, number, &after);
+        }
+        written
     } else {
+        let _ = fill_profiles(&store, &current);
         (status, current)
     };
-    let mut snapshot = Snapshot::new(&status, &current);
-    recall(&dir, &current, &mut snapshot);
-    Ok(snapshot)
+    Ok(described(&status, &current, &dir, &store))
 }
 
 #[cfg(test)]
