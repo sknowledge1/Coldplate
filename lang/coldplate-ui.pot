@@ -4154,10 +4154,6 @@ msgstr ""
 msgid "Curves"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/quadro.rs
-msgid "Custom rate"
-msgstr ""
-
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/fans-page.slint
@@ -5134,10 +5130,6 @@ msgstr ""
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Factor P"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/quadro.rs
-msgid "Factory setting"
 msgstr ""
 
 #: crates/coldplate-ipc/src/rgbpx.rs
@@ -11982,10 +11974,6 @@ msgstr ""
 msgid "Sensor Calibration"
 msgstr ""
 
-#: crates/coldplate-ui/ui/quadro-sensors.slint
-msgid "Sensor and coolant"
-msgstr ""
-
 #: crates/coldplate-ipc/src/values.rs
 msgid "Sensor data"
 msgstr ""
@@ -14771,7 +14759,6 @@ msgstr ""
 msgid "The presets come from the OCTO and are unverified on the QUADRO. Check the impulses per liter."
 msgstr ""
 
-#: crates/coldplate-ui/ui/quadro-sensors.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "The pulse rate cannot identify the meter. Connect the high flow 2 temperature lead to a separate temperature input. The high flow LT measures flow only."
 msgstr ""
@@ -17555,7 +17542,6 @@ msgstr ""
 #. a coolant; "DP Ultra" is the name of another one
 #: collect_devices/source/collector.slint
 #: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/demo/highflow.rs
 #: crates/coldplate-ui/ui/sensors-page.slint
 #: crates/coldplatectl/src/quadro.rs
