@@ -20,6 +20,7 @@ const SUPPLY_VOLTAGE_OFFSET: usize = 0x75;
 const TOTAL_CURRENT_OFFSET: usize = 0x77;
 const TOTAL_POWER_OFFSET: usize = 0x79;
 const FLOW_OFFSET: usize = 0x7B;
+pub const FLOW_IN_HUNDREDTHS_FIRMWARE: u16 = 1020;
 const FAN_OFFSETS: [usize; FAN_COUNT] = [0x7D, 0x8A, 0x97, 0xA4, 0xB1, 0xBE, 0xCB, 0xD8];
 const FAN_TORQUE: usize = 10;
 const FAN_FLAGS: usize = 12;
@@ -244,7 +245,10 @@ impl Status {
             supply_centivolts: u16_at(report, SUPPLY_VOLTAGE_OFFSET),
             total_current_milliamps: u16_at(report, TOTAL_CURRENT_OFFSET),
             total_power_centiwatts: u16_at(report, TOTAL_POWER_OFFSET),
-            flow_decilitres_per_hour: u16_at(report, FLOW_OFFSET),
+            flow_decilitres_per_hour: flow_from_report(
+                u16_at(report, FLOW_OFFSET),
+                u16_at(report, FIRMWARE_OFFSET),
+            ),
             temperatures,
             software_sensors,
             fans,
@@ -276,7 +280,15 @@ impl Status {
         put(SUPPLY_VOLTAGE_OFFSET, self.supply_centivolts);
         put(TOTAL_CURRENT_OFFSET, self.total_current_milliamps);
         put(TOTAL_POWER_OFFSET, self.total_power_centiwatts);
-        put(FLOW_OFFSET, self.flow_decilitres_per_hour);
+        let flow = self.flow_decilitres_per_hour;
+        put(
+            FLOW_OFFSET,
+            if self.firmware == FLOW_IN_HUNDREDTHS_FIRMWARE {
+                flow.saturating_mul(10)
+            } else {
+                flow
+            },
+        );
         let raw = |sensor: &Option<Temperature>| sensor.map_or(SENSOR_ABSENT, |t| t.0) as u16;
         for (index, sensor) in self.temperatures.iter().enumerate() {
             put(TEMP_SENSORS_OFFSET + 2 * index, raw(sensor));
@@ -347,6 +359,14 @@ pub fn blank_serial(report: &mut [u8]) {
     }
 }
 
+fn flow_from_report(raw: u16, firmware: u16) -> u16 {
+    if firmware == FLOW_IN_HUNDREDTHS_FIRMWARE {
+        raw / 10 + u16::from(raw % 10 >= 5)
+    } else {
+        raw
+    }
+}
+
 fn u16_at(report: &[u8], offset: usize) -> u16 {
     u16::from_be_bytes([report[offset], report[offset + 1]])
 }
@@ -391,5 +411,18 @@ mod tests {
         assert_eq!(status.settings_checksum, 0x3FF8);
         assert_eq!(status.uptime_deciseconds, 1586);
         assert_eq!(status.starts, 4188);
+    }
+
+    #[test]
+    fn flow_uses_the_scale_of_its_firmware() {
+        for (firmware, raw, flow) in [(1019, 1198, 1198), (1020, 19119, 1912), (1021, 1198, 1198)] {
+            let mut report = recorded_report();
+            report[FIRMWARE_OFFSET..FIRMWARE_OFFSET + 2]
+                .copy_from_slice(&u16::to_be_bytes(firmware));
+            report[FLOW_OFFSET..FLOW_OFFSET + 2].copy_from_slice(&u16::to_be_bytes(raw));
+            let status = Status::parse(&report).unwrap();
+            assert_eq!(status.flow_decilitres_per_hour, flow);
+            assert_eq!(Status::parse(&status.to_report()).unwrap(), status);
+        }
     }
 }

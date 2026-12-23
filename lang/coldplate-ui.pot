@@ -9395,6 +9395,11 @@ msgstr ""
 msgid "On during alarm"
 msgstr ""
 
+#. a line of the event log and a notification; {0} is a firmware version number, {1} lists places that use the value, such as a software sensor, a log, an export or the automation
+#: crates/coldplate-engine/src/session/scales.rs
+msgid "On firmware {0}, Coldplate used to show the OCTO's flow ten times too high. It now shows a tenth of the earlier value. Check limits you chose for it. Used by: {1}"
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "On the meter: more than 500 mA allowed, limit {} mA"
 msgstr ""
@@ -14171,6 +14176,11 @@ msgstr ""
 msgid "The OCTO's firmware changed from {0} to {1}."
 msgstr ""
 
+#. the title of a notification
+#: crates/coldplate-engine/src/session/scales.rs
+msgid "The OCTO's flow reading was corrected"
+msgstr ""
+
 #. a line of the event log; the System page is a page of the window
 #: crates/coldplate-engine/src/session/saves.rs
 msgid "The OCTO's settings or names changed before Coldplate could save them. Check both, then choose Retry Save on the System page or run coldplatectl retry-save."
@@ -18809,7 +18819,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
-msgid "expected an aquastream XT settings report of {0} or {1} bytes, found {2}. Coldplate shows only the lengths it knows."
+msgid "expected an aquastream XT settings report of {0}, {1} or {2} bytes, found {3}. Coldplate shows only the lengths it knows."
 msgstr ""
 
 #: crates/coldplate-proto/src/farbwerk_usb.rs
