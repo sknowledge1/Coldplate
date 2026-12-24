@@ -72,6 +72,8 @@ Compare both `--demo --cli` reports with their output in a pipe. Walk through
 the whole run in both windows with `--demo`, up to the made-up pull request.
 The three pictures in [CONTRIBUTING](../CONTRIBUTING.md#help-with-a-device)
 show those windows. Renew them when a page changes.
+The first release whose menu makes copies ends the notes about “released
+versions”. Search all pages for these words, then name the menu again there.
 
 ## A defect found on the day
 

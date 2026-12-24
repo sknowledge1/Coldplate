@@ -196,8 +196,9 @@ After a crash, the event log of the next start shows the service's last
 message, if it left one. It leaves out your home folder and long numbers. Check it before
 sharing.
 
-Choose **Help → Create Device Report** to [make a copy of your devices](../collect_devices/README.md).
-We test Coldplate with it. The collector asks before it tests or sends anything.
+To [make a copy of your devices](../collect_devices/README.md), use the standalone collector.
+In the released versions, **Help → Create Device Report** makes only a text report.
+We test Coldplate with the copy. The collector asks before it tests or sends anything.
 While it tests a device, Coldplate cannot see that device.
 
 ### OCTO
@@ -334,7 +335,7 @@ For Flatpak use
 
 ```sh
 coldplatectl service           # 0 with OCTO, 1 without OCTO, 2 without service
-coldplatectl collect           # copy all connected devices, asks before each step
+coldplatectl collect           # the device collector in the terminal
 coldplatectl values --json     # service readings
 coldplatectl status            # OCTO readings
 coldplatectl dump backup/      # OCTO reports

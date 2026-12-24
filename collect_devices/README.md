@@ -7,7 +7,7 @@ hardware. Nothing is changed or sent without your yes.
 | You have | Start it |
 |---|---|
 | Nothing installed | Use the standalone download, in [four steps with pictures](../CONTRIBUTING.md#help-with-a-device) |
-| Coldplate | **Help → Create Device Report**, the button under **System** or `coldplate --collect` |
+| Coldplate | Use the standalone download too. In the released versions, **Help → Create Device Report** makes only a text report |
 | Coldplate as a Flatpak | Use the standalone download. A Flatpak cannot run the tests |
 
 Happy to run Windows in a virtual machine? Take
@@ -182,6 +182,9 @@ Run one command. For downloads, use the folder containing the file.
 | Coldplate Flatpak | `flatpak run --command=coldplatectl io.github.sknowledge1.Coldplate collect` |
 | Standalone Linux | `./Coldplate-Collect.AppImage --cli` |
 | Windows PowerShell | `.\coldplate-collect.exe --cli` |
+
+In the released versions of Coldplate, `coldplatectl collect` makes only a
+text report. Use the standalone download to make a copy.
 
 On Linux, the terminal goes through the same steps as the window. With its
 input or output in a file or pipe, it prints the text report and changes
