@@ -182,6 +182,8 @@ export component PumpOutput inherits VerticalLayout {
     in property <string> serial;
     in property <bool> pump;
     in property <bool> editable;
+    in property <length> page-top;
+    in property <length> page-height;
     property <D5Setup> setup: App.d5-setup;
     property <FanSetup> output: root.pump ? root.setup.pump : root.setup.fan;
     property <PumpChannel> live: root.pump ? App.d5-readings.pump : App.d5-readings.fan;
@@ -197,6 +199,8 @@ export component PumpOutput inherits VerticalLayout {
             speed-fraction: root.top > 0 && root.rpm >= 0 ? root.rpm / root.top : 0;
             top: root.top;
             label: @tr("Rotation speed and current over time, now {0} and {1}", root.live.speed, root.live.current);
+            page-top: root.page-top;
+            page-height: root.page-height;
         }
     }
     if root.setup.firmware > 0 && root.setup.review: ControlReview {

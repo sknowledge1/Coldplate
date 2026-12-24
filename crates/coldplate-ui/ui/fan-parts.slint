@@ -127,8 +127,11 @@ export component FanHistory inherits Rectangle {
     in property <ChartData> history;
     in property <[AxisTick]> ticks;
     in property <float> pan;
+    in property <length> page-top;
+    in property <length> page-height;
     in property <string> label;
     callback resized(width: length, height: length);
+    property <bool> in-view: self.absolute-position.y < root.page-height && self.absolute-position.y + self.height > root.page-top;
     property <length> legend-width: Math.max(54px, speed-legend.preferred-width, current-legend.preferred-width);
     property <int> tick-stride: Math.max(1, Math.ceil(36px * (root.ticks.length + 1) / Math.max(1px, history-plot.width)));
     for step in 5: Text {
@@ -183,7 +186,7 @@ export component FanHistory inherits Rectangle {
         }
     }
 
-    for tick[place] in root.ticks: Text {
+    for tick[place] in root.in-view ? root.ticks : []: Text {
         visible: Math.mod(place, root.tick-stride) == 0;
         x: 40px + tick.position * history-plot.width - 30px;
         y: history-plot.height + 6px;
@@ -239,6 +242,8 @@ export component ChannelHistory inherits Rectangle {
     in property <float> speed-fraction;
     in property <int> top;
     in property <string> label;
+    in property <length> page-top;
+    in property <length> page-height;
     property <bool> stacked: root.top > 0 && root.width < status.needed-width + 360px;
     height: root.stacked ? 310px : 150px;
     status := ChannelStatus {
@@ -261,6 +266,8 @@ export component ChannelHistory inherits Rectangle {
         history: App.channel-history;
         ticks: App.channel-history-ticks;
         pan: App.channel-history.pan-max;
+        page-top: root.page-top;
+        page-height: root.page-height;
         label: root.label;
         resized(width, height) => { App.channel-history-resized(width, height); }
     }

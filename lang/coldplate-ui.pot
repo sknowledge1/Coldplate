@@ -15074,6 +15074,11 @@ msgstr ""
 msgid "The saved maximum of the speed bar and chart. It applies while the speed scale is Manual, and in Automatic until a peak is recorded. It does not limit the fan."
 msgstr ""
 
+#. about the saved maximum of a fan's speed bar and chart; "Automatic" is the switch beside it
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "The saved maximum of the speed bar and chart. With Automatic on, it applies until a peak is recorded. Then both end just above the peak. It does not limit the fan."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro/feeds.rs
 msgid "The saved source has no usable temperature."
 msgstr ""
