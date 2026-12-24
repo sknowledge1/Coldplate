@@ -102,7 +102,7 @@ impl Controller {
     }
 
     pub(super) fn refresh_texts(&mut self) {
-        self.models.history_ticks.set_vec(super::history_ticks());
+        self.models.history_ticks.set_vec(super::minute_ticks());
         self.refresh_block_kinds();
         self.refresh_static();
         self.refresh_live();
