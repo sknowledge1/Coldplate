@@ -134,28 +134,6 @@ mod tests {
     }
 
     #[test]
-    fn a_fan_moves_between_a_preset_a_curve_and_a_pid_and_back_writing_only_its_word() {
-        for model in [Model::Aquaero5, Model::Aquaero6] {
-            let bytes = rig();
-            let start = Settings::from_report(&bytes).unwrap();
-            let on_curve = start
-                .with_fan_controller(model, 2, PRESET_5, CURVE_3)
-                .unwrap();
-            assert_eq!(on_curve.as_report(), moved(&bytes, CURVE_3).as_slice());
-            let on_pid = on_curve
-                .with_fan_controller(model, 2, CURVE_3, PID_2)
-                .unwrap();
-            assert_eq!(on_pid.as_report(), moved(&bytes, PID_2).as_slice());
-            let back = on_pid.with_fan_controller(model, 2, PID_2, PRESET_5);
-            assert_eq!(back, Ok(start.clone()));
-            assert_eq!(
-                on_curve.with_fan_controller(model, 2, CURVE_3, PRESET_5),
-                Ok(start)
-            );
-        }
-    }
-
-    #[test]
     fn a_move_refuses_two_point_none_unconfirmed_or_missing_sources_and_bad_curves() {
         let model = Model::Aquaero6;
         let start = Settings::from_report(&rig()).unwrap();

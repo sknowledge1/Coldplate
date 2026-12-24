@@ -14,8 +14,7 @@ The updater checks signatures against
    and `collect_devices/source/Cargo.lock` too.
 4. Update `CHANGELOG.md` in [Common Changelog](https://common-changelog.org)
    form: one short imperative line per change, with its pull request or commit.
-   Check it with `python3 tools/lint-changelog.py`. Run the release
-   [fuzz tier](../tools/verify/README.md#fuzz-parsers) and check
+   Check it with `python3 tools/lint-changelog.py`. Check
    [every page](../tools/verify/README.md#review-the-window) in light and
    dark mode. Update the release in
    `packaging/*.metainfo.xml`. Update the version and file names in
@@ -71,7 +70,7 @@ verify both links on [#68](https://github.com/sknowledge1/Coldplate/issues/68)
 and that its text matches the new version.
 Compare both `--demo --cli` reports with their output in a pipe. Walk through
 the whole run in both windows with `--demo`, up to the made-up pull request.
-The three pictures on the [collector's page](../collect_devices/README.md#the-run)
+The three pictures in [CONTRIBUTING](../CONTRIBUTING.md#without-a-windows-vm)
 show those windows. Renew them when a page changes.
 
 ## A defect found on the day

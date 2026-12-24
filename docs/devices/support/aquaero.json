@@ -60,6 +60,10 @@
       "result": "Simulated only. No report has been sent to a real aquaero. Its timeout, fallback and handling of missing values need a hardware test."
     },
     {
+      "part": "aquaero timeout and fallback",
+      "result": "Simulated only: timeout and fallback changed alone and together on an aquaero 5 and 6, with exact undo after a restart. A changed report blocked the write. The limits of 30 to 3600 s and 0 to 100 °C are Coldplate's own. No hardware test."
+    },
+    {
       "part": "aquaero controllers",
       "result": "Three [settings reports](docs/devices/aquaero-protocol.md#controllers-and-presets) supplied curves, PID controllers and their fans. The curve display and the tracing of software sensors need live checks."
     },

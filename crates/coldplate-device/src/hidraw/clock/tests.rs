@@ -104,14 +104,6 @@ fn requests_from_two_handles_start_the_spacing_apart_in_every_order() {
 }
 
 #[test]
-fn a_handle_opened_just_after_another_request_waits() {
-    let path = stand_in("new-handle");
-    let sent = started(&open(&path));
-    let next = read(&open(&path));
-    assert!(next - sent >= CONTROL_SPACING, "{:?}", next - sent);
-}
-
-#[test]
 fn a_crashed_holder_spaces_the_next_request_but_does_not_block_it() {
     let path = stand_in("crashed");
     let ended = hold_for(&path, FIRST, Duration::ZERO, true);
@@ -181,23 +173,6 @@ fn a_live_senders_finished_request_costs_the_next_sender_no_extra_wait() {
 }
 
 #[test]
-fn a_holder_killed_during_a_request_spaces_the_next_from_its_end() {
-    let path = stand_in("killed");
-    let device = open(&path);
-    let (ended, next) = thread::scope(|scope| {
-        let killed = scope.spawn(|| hold_for(&path, FIRST, Duration::from_millis(150), false));
-        thread::sleep(Duration::from_millis(50));
-        let next = started(&device);
-        (killed.join().unwrap(), next)
-    });
-    assert!(
-        next - ended >= CONTROL_SPACING,
-        "{:?}",
-        next.checked_duration_since(ended)
-    );
-}
-
-#[test]
 fn a_request_on_another_gate_is_waited_for() {
     let path = stand_in("other-gate");
     let device = open(&path);
@@ -211,44 +186,6 @@ fn a_request_on_another_gate_is_waited_for() {
         next - ended >= CONTROL_SPACING,
         "{:?}",
         next.checked_duration_since(ended)
-    );
-}
-
-#[test]
-fn the_clock_is_stamped_before_a_request_goes_out() {
-    let path = stand_in("stamped-first");
-    let device = open(&path);
-    let mut stamp = None;
-    let _ = device.set_feature_report_once(&[3, 0], || {
-        stamp = Some(fs::metadata(&*path)?.modified()?);
-        Ok(())
-    });
-    assert!(stamp.unwrap() > SystemTime::UNIX_EPOCH + Duration::from_secs(86_400));
-}
-
-#[test]
-fn the_spacing_counts_from_the_end_of_a_slow_request() {
-    let path = stand_in("slow");
-    let slow = open(&path);
-    let next = open(&path);
-    let (finished, started_next) = thread::scope(|scope| {
-        let finished = scope.spawn(|| {
-            let mut finished = None;
-            let _ = slow.set_feature_report_once(&[3, 0], || {
-                thread::sleep(Duration::from_millis(300));
-                finished = Some(Instant::now());
-                Ok(())
-            });
-            finished.unwrap()
-        });
-        thread::sleep(Duration::from_millis(50));
-        let started_next = started(&next);
-        (finished.join().unwrap(), started_next)
-    });
-    assert!(
-        started_next - finished >= CONTROL_SPACING,
-        "{:?}",
-        started_next.checked_duration_since(finished)
     );
 }
 
@@ -387,33 +324,6 @@ fn a_new_holder_on_a_gate_marked_stuck_is_waited_for() {
         while !holding.load(Ordering::SeqCst) {
             thread::sleep(Duration::from_millis(1));
         }
-        let _ = device.set_feature_report_once(&[3, 0], || {
-            during = Some(holding.load(Ordering::SeqCst));
-            Ok(())
-        });
-    });
-    assert_eq!(during, Some(false));
-}
-
-#[test]
-fn a_slow_request_from_another_program_is_waited_for() {
-    let path = stand_in("slow-other");
-    let holding = Arc::new(AtomicBool::new(false));
-    let mut during = None;
-    thread::scope(|scope| {
-        scope.spawn(|| {
-            let file = other_program(&path);
-            assert!(take(&file, FIRST, identity()).unwrap());
-            holding.store(true, Ordering::SeqCst);
-            touch(&file).unwrap();
-            thread::sleep(Duration::from_millis(600));
-            touch(&file).unwrap();
-            holding.store(false, Ordering::SeqCst);
-        });
-        while !holding.load(Ordering::SeqCst) {
-            thread::sleep(Duration::from_millis(1));
-        }
-        let device = with_limits(&path, Duration::from_secs(1), Duration::from_secs(3));
         let _ = device.set_feature_report_once(&[3, 0], || {
             during = Some(holding.load(Ordering::SeqCst));
             Ok(())

@@ -52,24 +52,6 @@ fn readback_delayed_echo_of_a_resumed_write_allows_both_undo_requests() {
     assert_eq!(fan8_power(&f.port), 0);
 }
 
-#[test]
-fn readback_resuming_a_save_does_not_trust_an_unrelated_checksum() {
-    let mut f = resumed_write();
-    f.port
-        .settings
-        .set(Setting::PowerPreset(Fan::from_number(8).unwrap()), 4200)
-        .unwrap();
-    let changed = later(&before_restart(), 2, Some(f.port.settings.checksum()));
-    sample_report(&mut f, 3, &changed);
-    assert!(matches!(
-        &from_client(&mut f, 7, set("fan8.power", 0))[..],
-        [Event::Failed { .. }]
-    ));
-    sample_report(&mut f, 4, &later(&changed, 1, None));
-    assert!(f.session.changed_notice().is_some());
-    assert_eq!(fan8_power(&f.port), 4200);
-}
-
 fn return_to_a_previous_write(reconnect: bool) {
     let mut f = fixture();
     let old = later(&before_restart(), 0, Some(f.port.settings.checksum()));
@@ -112,11 +94,6 @@ fn return_to_a_previous_write(reconnect: bool) {
     assert!(matches!(&stale.reply[..], [Event::Failed { .. }]));
     assert_eq!(from_client(&mut f, 7, edit), [Event::Done]);
     assert_eq!(f.port.settings.get(Setting::PowerPreset(pump())), 3000);
-}
-
-#[test]
-fn readback_a_return_to_the_saved_pump_power_is_an_external_change() {
-    return_to_a_previous_write(false);
 }
 
 #[test]

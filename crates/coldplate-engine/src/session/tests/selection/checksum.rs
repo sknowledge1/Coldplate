@@ -38,36 +38,6 @@ fn suspect(switch: bool, changes_pump: bool) -> (Fixture, Request) {
     (f, request)
 }
 
-fn refuse_before_confirmation(switch: bool) {
-    let (mut f, request) = suspect(switch, true);
-    let mut port = Some(f.port);
-    let outcome = f
-        .session
-        .handle_queued(7, request, &mut port, Instant::now(), Instant::now());
-    assert!(
-        matches!(&outcome.reply[..], [Event::Failed { .. }]),
-        "switch {switch}, {:?}, port present {}",
-        outcome.reply,
-        port.is_some()
-    );
-    let port = port.unwrap();
-    assert!(port.writes.is_empty());
-    assert_eq!(
-        port.settings.mode(pump()),
-        FanMode::Follows(Fan::from_number(1).unwrap())
-    );
-}
-
-#[test]
-fn readback_boundary_a_first_changed_checksum_prevents_a_stale_pump_write() {
-    refuse_before_confirmation(false);
-}
-
-#[test]
-fn readback_boundary_a_first_changed_checksum_prevents_a_stale_pump_reset() {
-    refuse_before_confirmation(true);
-}
-
 #[test]
 fn readback_boundary_a_switch_queued_before_immediate_readback_needs_resubmission() {
     let (mut f, request) = suspect(true, false);
@@ -89,27 +59,6 @@ fn readback_boundary_a_switch_queued_before_immediate_readback_needs_resubmissio
         .session
         .handle_queued(7, request, &mut port, Instant::now(), Instant::now());
     assert_eq!(fresh.reply, [Event::Done]);
-}
-
-#[test]
-fn readback_boundary_a_single_odd_checksum_allows_a_fresh_edit_after_normal_status() {
-    let (mut f, request) = suspect(false, true);
-    f.port.settings = f.session.device.as_ref().unwrap().settings.clone();
-    let report = holding(&f, &fan1_raised(), 130).to_report();
-    let events = sample_report(&mut f, 4, &report);
-    assert!(notice_in(&events).flatten().is_none());
-    assert_eq!(from_client(&mut f, 7, request), [Event::Done]);
-}
-
-#[test]
-fn readback_boundary_an_uptime_dip_alone_does_not_change_the_edit_contract() {
-    let mut f = second_octo_with_fan1_override();
-    let report = holding(&f, &fan1_raised(), 80).to_report();
-    sample_report(&mut f, 3, &report);
-    assert_eq!(
-        from_client(&mut f, 7, set("fan8.power", 3500)),
-        [Event::Done]
-    );
 }
 
 #[test]

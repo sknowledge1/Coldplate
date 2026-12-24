@@ -55,6 +55,7 @@ export component FeedFields inherits VerticalLayout {
         if root.fed: Button {
             text: @tr("Turn Off");
             enabled: root.stoppable;
+            takes-focus: true;
             clicked => { root.edit("source", 0); }
         }
     }

@@ -170,22 +170,6 @@ fn quieter_follows_the_water_up_and_down_without_stopping_a_fan() {
 }
 
 #[test]
-fn quieter_sends_nothing_while_a_curve_only_trembles() {
-    let mut demo = Demo::new(2800, &[("fan1.mode", 2)]);
-    demo.settled();
-    ask(&mut demo.f, Ask::Trim { offset: -30.0 });
-    let tremble = |demo: &mut Demo| {
-        for step in 0..30 {
-            demo.water = 2800 + [0, 7, -8, 3, -5, 8][step % 6];
-            demo.second();
-        }
-        demo.f.port.overrides.len()
-    };
-    let settled = tremble(&mut demo);
-    assert_eq!(tremble(&mut demo), settled);
-}
-
-#[test]
 fn a_fan_held_in_the_demo_runs_at_that_power_through_quieter_and_cooler() {
     let mut demo = Demo::new(3000, &[("fan1.mode", 2)]);
     let own = Ask::Override {

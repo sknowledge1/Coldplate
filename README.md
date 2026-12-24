@@ -19,9 +19,12 @@
 [Privacy](docs/05_telemetry.md#how-to-turn-it-off) ·
 [Devices](#supported-devices) ·
 [How it works](#how-it-works) ·
-[Device collector](collect_devices/README.md) ·
 [Help out](#help-out) ·
 [Independent](#independent)
+
+**Two ways to share device data**<br>
+[Without a Windows VM](CONTRIBUTING.md#without-a-windows-vm) ·
+[With a Windows VM](CONTRIBUTING.md#with-a-windows-vm)
 
 <a href="docs/screenshots/main-window.png"><img src="docs/screenshots/main-window.png" alt="Coldplate's main window with an overview page" width="800"></a>
 
@@ -159,12 +162,17 @@ drawn while nothing changes (frame times:
 
 ## Help out
 
+Choose one way to share a virtual copy of your devices so we can test Coldplate.
+
+| How to contribute | Where to start | Time |
+|---|---|---|
+| [Without a Windows VM](CONTRIBUTING.md#without-a-windows-vm) | Open **Help → Create Device Report** in Coldplate 0.8.0 or newer, or download the collector for Linux or Windows. | 2 minutes plus optional Linux tests |
+| [With a Windows VM](CONTRIBUTING.md#with-a-windows-vm) | Run the recorder on Linux. It sets up Windows and records what each control changes on the copy. | 1–3 hours, mostly automatic |
+
+### Other ways to help
+
 - 🧪 **Try it** and tell us what works. Use `--demo --demo-quadros 2` for an OCTO and two QUADROs.
-- 🔌 **Make a virtual copy of your devices** for our tests, via
-  **Help → Create Device Report** or the
-  [standalone collector](collect_devices/README.md).
-  It asks before it tests or sends anything.
-  [Request a missing control](https://github.com/sknowledge1/Coldplate/issues/new?template=device-support.yml).
+- 🔌 [Request a missing control](https://github.com/sknowledge1/Coldplate/issues/new?template=device-support.yml).
   Follow work on [several devices](https://github.com/sknowledge1/Coldplate/issues/224)
   and the [QUADRO](https://github.com/sknowledge1/Coldplate/issues/225).
 - 🐛 **Report a bug** in the

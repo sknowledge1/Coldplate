@@ -11,12 +11,14 @@ use crate::i18n::{tr, trf};
 mod aquabus;
 mod feeds;
 mod moves;
+mod software;
 
 pub use aquabus::{BusFan, Followers};
 use aquabus::{Fans, no_slots};
 
 pub use feeds::{Feeds, Sent};
 pub use moves::{ControllerChange, ControllerEdit, control_id};
+pub use software::{SoftwareChange, SoftwareEdit};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
@@ -56,6 +58,8 @@ pub struct Snapshot {
     pub sources: Option<[Option<i16>; SOURCE_COUNT]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_controller: Option<ControllerChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_software: Option<SoftwareChange>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -544,6 +548,7 @@ impl Snapshot {
             temperatures: None,
             sources: None,
             previous_controller: None,
+            previous_software: None,
         })
     }
 

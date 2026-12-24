@@ -281,6 +281,11 @@ pub enum FanChange {
         point: u16,
         hundredths: u16,
     },
+    Software {
+        index: usize,
+        fallback: i16,
+        timeout: u16,
+    },
 }
 
 pub fn change_unconfirmed() -> String {
@@ -445,6 +450,13 @@ fn change_fan(
                 hundredths,
             )
             .map_err(|e| e.to_string())?,
+        FanChange::Software {
+            index,
+            fallback,
+            timeout,
+        } => before
+            .with_software_sensor(index, fallback, timeout)
+            .map_err(|e| e.to_string())?,
     };
     let input = match change {
         FanChange::Target { pid, .. } | FanChange::SharedTarget { pid, .. } => {
@@ -469,7 +481,8 @@ fn change_fan(
         | FanChange::Assignment { .. }
         | FanChange::SharedAssignment { .. }
         | FanChange::Preset { .. }
-        | FanChange::SharedPreset { .. } => None,
+        | FanChange::SharedPreset { .. }
+        | FanChange::Software { .. } => None,
     };
     let mut preflight = || {
         check(None)?;
