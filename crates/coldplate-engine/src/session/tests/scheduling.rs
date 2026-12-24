@@ -695,3 +695,83 @@ fn readback_a_lost_pending_profile_reply_is_shown_and_never_saved() {
         .unwrap();
     assert_eq!(f.port.log, ["write settings"]);
 }
+
+#[test]
+fn a_service_that_hands_over_keeps_a_rule_through_its_delay_and_hysteresis() {
+    for on_virtual in [false, true] {
+        keeps_a_rule_over_a_hand_over(on_virtual);
+    }
+}
+
+fn keeps_a_rule_over_a_hand_over(on_virtual: bool) {
+    let mut f = fixture();
+    let mut profiles = GlobalProfiles::default();
+    profiles.profiles[0].actions = vec![device_profile(4)];
+    profiles.profiles[1].actions = vec![device_profile(3)];
+    profiles.automatic = true;
+    let mut rule = rule_on_load(2);
+    if let coldplate_ipc::RuleCondition::Compare {
+        value, delay, band, ..
+    } = &mut rule.conditions[0]
+    {
+        *delay = 60;
+        *band = 20.0;
+        if on_virtual {
+            *value = "host/virtual/water".into();
+        }
+    }
+    let mut source = reading(2, "host/cpu/load");
+    if let Kind::Source { fallback, .. } = &mut source.kind {
+        *fallback = 0.0;
+    }
+    let sensors = vec![VirtualSensor {
+        id: "water".into(),
+        name: "Water".into(),
+        active: true,
+        unit: Unit::Percent,
+        keep: false,
+        graph: graph_of(vec![source]),
+    }];
+    profiles.rules = vec![rule];
+    let mut config = f.session.config.clone();
+    config.play.profiles = profiles.clone();
+    config.play.sensors = sensors.clone();
+    handle(&mut f, Request::SetVirtualSensors { sensors });
+    handle(&mut f, Request::SetGlobalProfiles { profiles });
+    let sample = |f: &mut Fixture, time, load| {
+        f.session
+            .sample(
+                time,
+                Some(&status_report()),
+                vec![None, None, load, None],
+                Some(&mut f.port),
+            )
+            .unwrap();
+    };
+    for (time, load) in [(1, 8000), (61, 8000), (62, 4000)] {
+        sample(&mut f, time, Some(load));
+    }
+    assert_eq!(f.session.active_profile, 2);
+    f.session.carry_over();
+    f.session.finish(Some(&mut f.port));
+    f.port.log.clear();
+
+    f.session = Session::new(
+        config,
+        Some(f.config_path.clone()),
+        f.session.folders.clone(),
+        f.session.hardware.clone(),
+        Box::new(FakeDoer {
+            done: Rc::clone(&f.done),
+        }),
+    );
+    f.session.connected(&mut f.port, octo()).unwrap();
+    f.session.started();
+    for (time, load) in [(63, None), (64, None), (65, Some(4000)), (80, Some(4000))] {
+        sample(&mut f, time, load);
+        assert_eq!(f.session.active_profile, 2, "at {time}");
+    }
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+    sample(&mut f, 81, Some(2000));
+    assert_eq!(f.session.active_profile, 1);
+}

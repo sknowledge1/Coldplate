@@ -6,7 +6,7 @@ _Coldplate now installs new releases by itself unless switched off, and the OCTO
 
 ### Changed
 
-- **Breaking:** Download and install new releases automatically, betas included, unless switched off ([#534](https://github.com/sknowledge1/Coldplate/pull/534))
+- **Breaking:** Install new releases, betas too, and restart the service into them, unless switched off ([#534](https://github.com/sknowledge1/Coldplate/pull/534), [#582](https://github.com/sknowledge1/Coldplate/pull/582))
 - **Breaking:** Save screenshots in `Coldplate/screenshot` under Documents, without a choice of folder ([#528](https://github.com/sknowledge1/Coldplate/pull/528))
 - Show all devices on a new web page, also without an OCTO, but only one OCTO at a time ([#550](https://github.com/sknowledge1/Coldplate/pull/550), [#551](https://github.com/sknowledge1/Coldplate/pull/551), [#553](https://github.com/sknowledge1/Coldplate/pull/553), [#571](https://github.com/sknowledge1/Coldplate/pull/571))
 - Show QUADRO, D5 NEXT and aquaero fans in the OCTO's layout; call Device Details System ([#562](https://github.com/sknowledge1/Coldplate/pull/562), [#574](https://github.com/sknowledge1/Coldplate/pull/574), [#580](https://github.com/sknowledge1/Coldplate/pull/580))

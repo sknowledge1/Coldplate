@@ -177,7 +177,7 @@ struct Capture {
 
 #[derive(Default)]
 pub(super) struct Screen {
-    sharing: bool,
+    pub(super) sharing: bool,
     problem: Option<String>,
     worker: Option<Arc<Capture>>,
     next: Option<Instant>,

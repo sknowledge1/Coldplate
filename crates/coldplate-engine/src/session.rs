@@ -201,6 +201,7 @@ pub struct Session {
     active_profile: u8,
     pending_profiles: HashSet<String>,
     start_profile: Option<u8>,
+    resumed: bool,
     state: State,
     events: EventLog,
     outputs: EventLog,
@@ -499,8 +500,7 @@ impl Session {
                 events.note(&trf("Cannot save {0}: {1}", &[&path.display(), &error]));
             }
         }
-        let input_values = Self::starting_inputs(&config.play.inputs, &state);
-        let start_profile = Self::startup_profile(&config, &state);
+        let start = Self::starting_point(&config, &state);
         let log_dir = folders.logs.clone();
         if let Ok(entries) = fs::read_dir(&log_dir) {
             let old: Vec<PathBuf> = entries
@@ -520,7 +520,7 @@ impl Session {
             host_sensors: Self::all_sensors(&hardware, &config),
             quadro_packets: Vec::new(),
             aquaero_packets: Vec::new(),
-            runtime: Runtime::new(&config.play),
+            runtime: start.runtime,
             virtual_last: Self::starting_sensors(
                 &config.play.sensors,
                 &state,
@@ -561,10 +561,11 @@ impl Session {
             logs: logs::Logs::default(),
             prune_at: 0,
             automatic: exports::Automatic::default(),
-            input_values,
-            active_profile: 0,
+            input_values: start.input_values,
+            active_profile: start.active_profile,
             pending_profiles: HashSet::new(),
-            start_profile,
+            start_profile: start.start_profile,
+            resumed: start.resumed,
             state,
             events,
             outputs,
@@ -839,7 +840,11 @@ impl Session {
     }
 
     pub fn start_delay(&self) -> u32 {
-        self.config.service.start_delay
+        if self.resumed {
+            0
+        } else {
+            self.config.service.start_delay
+        }
     }
 
     pub fn offer(&mut self, host: &mut Vec<crate::host::HostSensor>) {

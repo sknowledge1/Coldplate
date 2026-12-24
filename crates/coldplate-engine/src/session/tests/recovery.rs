@@ -1,3 +1,4 @@
+use super::super::scheduling::Chosen;
 use super::*;
 
 fn restart_for_state(f: &mut Fixture) {
@@ -255,4 +256,68 @@ fn the_crash_text_joins_the_event_log_only_after_an_unexpected_end() {
         assert_eq!(log.contains("main.rs:1:1: broken"), crashed);
         assert!(!text.exists());
     }
+}
+
+#[test]
+fn a_service_that_hands_over_keeps_the_profile_and_inputs_without_a_write() {
+    let mut f = fixture();
+    let mut config = f.session.config.clone();
+    config.service.start_delay = 30;
+    config.play.inputs = vec![boost()];
+    config.play.profiles.profiles[0].actions = vec![device_profile(2)];
+    config.play.profiles.profiles[1].actions = vec![device_profile(3)];
+    let again = |f: &mut Fixture| {
+        f.session = Session::new(
+            config.clone(),
+            Some(f.config_path.clone()),
+            f.session.folders.clone(),
+            f.session.hardware.clone(),
+            Box::new(FakeDoer {
+                done: Rc::clone(&f.done),
+            }),
+        );
+        f.session.connected(&mut f.port, octo()).unwrap();
+    };
+    again(&mut f);
+    sample_report(&mut f, 1, &status_report());
+    let now = f.start;
+    f.session
+        .switch_global(2, Chosen::Hand, Some(&mut f.port), now)
+        .unwrap();
+    f.session.input_values = vec![50.0];
+    assert!(f.session.can_hand_over());
+    f.session.carry_over();
+    f.session.finish(Some(&mut f.port));
+    f.port.log.clear();
+
+    for _ in 0..2 {
+        again(&mut f);
+        assert_eq!(f.session.active_profile, 2);
+        assert_eq!(f.session.input_values, [50.0]);
+        assert_eq!(f.session.start_delay(), 0);
+    }
+    f.session.started();
+    sample_report(&mut f, 2, &status_report());
+    assert_eq!(f.session.active_profile, 2);
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+    f.session.finish(Some(&mut f.port));
+
+    again(&mut f);
+    assert_eq!(f.session.active_profile, 0);
+    assert_eq!(f.session.input_values, [10.0]);
+    assert_eq!(f.session.start_delay(), 30);
+}
+
+#[test]
+fn a_service_does_not_hand_over_what_only_it_remembers() {
+    let mut f = fixture();
+    assert!(f.session.can_hand_over());
+    f.session.screen.sharing = true;
+    assert!(!f.session.can_hand_over());
+    f.session.screen.sharing = false;
+    f.session.web.trim = (octo().serial, -10.0);
+    assert!(!f.session.can_hand_over());
+    f.session.web.trim = Default::default();
+    f.session.pending_profiles.insert(String::new());
+    assert!(!f.session.can_hand_over());
 }

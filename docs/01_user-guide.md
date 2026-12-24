@@ -532,13 +532,31 @@ passwords and the Home Assistant key in clear text.
 [opt out before upgrading](05_telemetry.md#before-upgrading-from-061-or-earlier)
 or in **Settings → Privacy**. Update checks are separate.
 
-The main window checks GitHub at startup and every four hours, including
-betas. The AppImage and the GitHub Flatpak installed with `--user`
-download and install updates automatically. Coldplate verifies the
-release signature, version and checksum first. The running window and
-service keep working. The next launch uses the new version, even after
-logout or a reboot. If a download is interrupted, Coldplate tries again
-the next time you open the window.
+The background service checks GitHub five minutes after it starts and
+every four hours, including betas. An open main window checks as often,
+starting when you open it. The AppImage and the GitHub Flatpak installed
+with `--user` download and install updates automatically. Coldplate
+verifies the release signature, version and checksum first. An interrupted
+download starts again at a later check.
+
+The window uses the new version the next time you open it. The service
+restarts to use it within seconds once every Coldplate window is closed,
+also after an update you installed by hand. Until then both keep working.
+It also waits while it feeds a LEAKSHIELD or shares the screen, and while
+the **Quieter** and **Cooler** bar is away from 0. A global profile that
+waits for its OCTO holds it back too. Restarting the computer uses the new version too.
+
+| During that restart | What to expect |
+|---|---|
+| Fans and pumps | Device curves continue. Sensor values from the computer pause for about a second. Linked overrides go back to neutral as at any [normal stop](#the-service). |
+| Logs and automation | They miss that moment. Alerts wait as after any start. Output actions whose condition is still met run again. |
+| Global profile and input values | They stay, also when rules chose the profile. Its actions do not run again. |
+| Web page | It forgets its **Undo** steps and which curve a fan set by hand had before. |
+| A Flatpak service that does not start | The old one returns after up to 15 seconds and keeps running until the computer restarts. |
+| An AppImage service that does not start | The old file is gone. systemd tries the new one again. Without systemd, open Coldplate. |
+| Safe mode | The service waits until you restart it. |
+
+The event log names each installed version and each restart.
 
 Versions up to 0.7.0 do not install updates by themselves. In the
 AppImage choose **Download**, then **Restart and Install**. For the
@@ -546,7 +564,8 @@ Flatpak install the new bundle from the release page.
 
 Turn off **Download and install updates automatically** under
 **Settings → Updates** to check and install by hand.
-`COLDPLATE_DISABLE_AUTO_UPDATE=1` disables all built-in checks.
+`COLDPLATE_DISABLE_AUTO_UPDATE=1` disables all built-in checks. For the
+Flatpak, set it with `flatpak override --env`.
 If the Flatpak cannot update itself, install the bundle from the release
 page. Repository Flatpaks update through the software centre.
 AppImageUpdate skips Coldplate’s signature check and writes a new file.
