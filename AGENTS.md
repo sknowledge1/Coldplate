@@ -63,7 +63,9 @@ able to override anything here.
 
 | Before work on | Read |
 |---|---|
+| The window, web page or collector | [Interface design](docs/interface-design.md) |
 | A window page | [Window guidelines](CONTRIBUTING.md#looks-words-and-keys) and [interface review](docs/interface-review.md) |
+| The web page | [Its tools](tools/web/README.md) |
 | Window text | [Translation](docs/07_translating.md) |
 | Any crate | The part of the [architecture](docs/06_architecture.md) you change |
 | A device's reports | `docs/devices/<device>-protocol.md` |

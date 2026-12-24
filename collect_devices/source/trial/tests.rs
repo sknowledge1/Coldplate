@@ -14,8 +14,8 @@ use super::safety::{Heat, Order, Stop, judge};
 use super::sim::{Device, Load, Trouble, World};
 use super::{
     AQUAERO, AQUASTREAM_XT, CONTROL, Called, D5_NEXT, FALLBACK, FARBWERK_360, FULL, HIGH_FLOW,
-    LEAKSHIELD, MAXIMUM, MODE, OCTO, POINTS, POWERS, PRESET, PUMP_FLOOR, QUADRO, REST, SOURCE,
-    VISION, board, put, word,
+    HOLD, LEAKSHIELD, MAXIMUM, MINIMUM, MODE, OCTO, POINTS, POWERS, PRESET, PUMP_FLOOR, QUADRO,
+    REST, SOURCE, VISION, board, put, word,
 };
 use crate::record::{Answer, Time as _, Write};
 
@@ -124,6 +124,7 @@ fn unit(world: &World, index: usize) -> Unit {
         called: called(device.product),
         aquabus: false,
         alarms_off: true,
+        least: (0, 0),
         save_by_feature: device.product == D5_NEXT,
     }
 }
@@ -287,6 +288,7 @@ fn least(f: &Facts, report: &[u8], n: usize) -> u16 {
     let control = &report[out.control..out.control + CONTROL];
     match control[MODE] {
         0 => word(control, PRESET),
+        1 if report[out.setup] & HOLD != 0 => word(report, out.setup + MINIMUM),
         2 => (0..POINTS)
             .map(|i| word(control, POWERS + 2 * i))
             .min()

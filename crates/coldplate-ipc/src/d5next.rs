@@ -1,173 +1,41 @@
 pub mod backup;
+mod edit;
+mod profile;
 pub mod source;
 
 use coldplate_proto::d5next::{
-    ALARM_LIMIT_HIGHEST, Channel, FanField, Lowest, Mode, SETTINGS_REPORT_LEN, Settings, Status,
+    ALARM_LIMIT_HIGHEST, AlarmField, Channel, DisplayField, FanField, Lowest, Mode,
+    SETTINGS_REPORT_LEN, SWITCHABLE_ALARMS, Settings, Status,
 };
-use coldplate_proto::octo::Hsv;
 use coldplate_proto::versions::FIRST_RUNNING;
 use serde::{Deserialize, Serialize};
 
 use crate::i18n::{tr, trf};
-use crate::{Request, SettingChange, hex};
+use crate::{SettingChange, hex};
+pub use edit::*;
+pub use profile::*;
 
 pub const ALARM_LIMIT_MARGIN: i16 = 200;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Calibration {
-    pub read: u32,
-    pub offset: i16,
+pub fn alarm_changes(before: &Settings, after: &Settings) -> Vec<SettingChange> {
+    AlarmField::ALL
+        .into_iter()
+        .filter(|field| field.get(before) != field.get(after))
+        .map(|field| SettingChange {
+            name: field.name().to_owned(),
+            value: field.get(after),
+        })
+        .collect()
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum LimitSource {
-    #[default]
-    New,
-    Previous,
-    Original,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AlarmLimit {
-    pub read: u32,
-    pub limit: i16,
-    pub source: LimitSource,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FanEdit {
-    pub read: u32,
-    pub changes: Vec<SettingChange>,
-    pub confirm_fan: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PumpEdit {
-    pub read: u32,
-    pub changes: Vec<SettingChange>,
-    pub confirm_pump: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Lighting {
-    pub enabled: bool,
-    pub brightness: u8,
-    pub effect: u8,
-    pub hue: u16,
-    pub saturation: u8,
-}
-
-impl From<&Settings> for Lighting {
-    fn from(settings: &Settings) -> Self {
-        let colour = settings.led_colour();
-        Self {
-            enabled: settings.leds_enabled(),
-            effect: settings.led_effect(),
-            hue: colour.hue,
-            saturation: colour.saturation,
-            brightness: colour.value,
-        }
-    }
-}
-
-impl Lighting {
-    pub fn colour(self) -> Hsv {
-        Hsv {
-            hue: self.hue,
-            saturation: self.saturation,
-            value: self.brightness,
-        }
-    }
-
-    pub fn set_rgb(&mut self, red: u8, green: u8, blue: u8) {
-        let colour = Hsv::from_rgb(red, green, blue);
-        self.brightness = colour.value;
-        if self.brightness != 0 {
-            self.hue = colour.hue;
-            self.saturation = colour.saturation;
-        }
-    }
-
-    pub fn apply_to(self, before: &Settings) -> Result<Settings, String> {
-        before.with_lighting(self.enabled, self.effect, self.colour())
-    }
-
-    pub fn recovery(before: &Settings, saved: &Settings) -> Option<Self> {
-        let lighting = Self::from(saved);
-        let after = lighting.apply_to(before).ok()?;
-        (before != &after).then_some(lighting)
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LightingEdit {
-    pub read: u32,
-    pub lighting: Lighting,
-}
-
-pub enum Edit {
-    Lighting(LightingEdit),
-    Calibration(Calibration),
-    AlarmLimit(AlarmLimit),
-    Fan(FanEdit),
-    Pump(PumpEdit),
-}
-
-impl Edit {
-    pub fn read(&self) -> u32 {
-        match self {
-            Self::Calibration(edit) => edit.read,
-            Self::AlarmLimit(edit) => edit.read,
-            Self::Lighting(edit) => edit.read,
-            Self::Fan(edit) => edit.read,
-            Self::Pump(edit) => edit.read,
-        }
-    }
-
-    pub fn request(self, serial: String, query: u32) -> Request {
-        match self {
-            Self::Calibration(edit) => Request::CalibrateD5Next {
-                serial,
-                query,
-                edit,
-            },
-            Self::AlarmLimit(edit) => Request::SetD5NextAlarmLimit {
-                serial,
-                query,
-                edit,
-            },
-            Self::Lighting(edit) => Request::SetD5NextLighting {
-                serial,
-                query,
-                edit,
-            },
-            Self::Fan(edit) => Request::SetD5NextFan {
-                serial,
-                query,
-                edit,
-            },
-            Self::Pump(edit) => Request::SetD5NextPump {
-                serial,
-                query,
-                edit,
-            },
-        }
-    }
-
-    pub fn apply(&self, snapshot: &Snapshot) -> Result<Settings, String> {
-        match self {
-            Self::Calibration(edit) => snapshot.calibrated(edit.offset),
-            Self::AlarmLimit(edit) => snapshot.alarm_limit(edit.limit, edit.source),
-            Self::Lighting(edit) => snapshot.lighting(edit.lighting),
-            Self::Fan(edit) if edit.confirm_fan => snapshot.fan(&edit.changes),
-            Self::Fan(_) => Err(tr("Confirm that the D5 NEXT connector drives only a fan.")),
-            Self::Pump(edit) if edit.confirm_pump => snapshot.pump(&edit.changes),
-            Self::Pump(_) => Err(tr(
-                "Confirm the pump change and the lowest output it allows.",
-            )),
-        }
-    }
+pub fn display_changes(before: &Settings, after: &Settings) -> Vec<SettingChange> {
+    DisplayField::all()
+        .filter(|field| field.get(before) != field.get(after))
+        .map(|field| SettingChange {
+            name: field.name(),
+            value: field.get(after),
+        })
+        .collect()
 }
 
 pub fn fan_changes(before: &Settings, after: &Settings) -> Vec<SettingChange> {
@@ -183,7 +51,7 @@ fn control_changes(
     before: &Settings,
     after: &Settings,
 ) -> Option<Vec<SettingChange>> {
-    let changes: Vec<_> = FanField::all()
+    let changes: Vec<_> = FanField::all(channel)
         .filter_map(|field| {
             let value = field.get_on(channel, after);
             (field.get_on(channel, before) != value).then(|| SettingChange {
@@ -194,7 +62,7 @@ fn control_changes(
         .collect();
     let saved = after.control(channel);
     (changes.is_empty()
-        || saved.mode == Mode::PowerPreset
+        || matches!(saved.mode, Mode::PowerPreset | Mode::Flow)
         || saved.source == before.control(channel).source)
         .then_some(changes)
 }
@@ -210,12 +78,22 @@ pub fn lowest_cause(cause: Lowest) -> String {
     }
 }
 
+fn no_alarm_state() -> String {
+    tr(
+        "The D5 NEXT did not report its alarm state. Read the pump again before changing the alarms.",
+    )
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
     pub firmware: u16,
     pub settings: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coolant: Option<i16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow: Option<u16>,
+    #[serde(default)]
+    pub fan_rpm: u16,
     #[serde(default)]
     pub power_cycles: u32,
     #[serde(default)]
@@ -228,6 +106,14 @@ pub struct Snapshot {
     pub previous_alarm_limit: Option<i16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub original_alarm_limit: Option<i16>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub previous_alarms: Vec<SettingChange>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub original_alarms: Vec<SettingChange>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub previous_display: Vec<SettingChange>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub original_display: Vec<SettingChange>,
     #[serde(default)]
     pub control_sources_checked: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -242,6 +128,8 @@ pub struct Snapshot {
     pub previous_lighting: Option<Lighting>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub original_lighting: Option<Lighting>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub profiles: Vec<Profile>,
 }
 
 impl Snapshot {
@@ -250,12 +138,18 @@ impl Snapshot {
             firmware: status.firmware,
             settings: hex::encode(settings.as_report()),
             coolant: status.coolant_centidegrees,
+            flow: status.flow_decilitres_per_hour,
+            fan_rpm: status.fan.rpm,
             power_cycles: status.power_cycles,
             alarms: status.alarm_word,
             previous: None,
             original: None,
             previous_alarm_limit: None,
             original_alarm_limit: None,
+            previous_alarms: Vec::new(),
+            original_alarms: Vec::new(),
+            previous_display: Vec::new(),
+            original_display: Vec::new(),
             control_sources_checked: true,
             previous_fan: Vec::new(),
             original_fan: Vec::new(),
@@ -263,7 +157,33 @@ impl Snapshot {
             original_pump: Vec::new(),
             previous_lighting: None,
             original_lighting: None,
+            profiles: Vec::new(),
         }
+    }
+
+    pub fn follow(&mut self, live: &Status) {
+        self.coolant = live.coolant_centidegrees;
+        self.flow = live.flow_decilitres_per_hour;
+        self.fan_rpm = live.fan.rpm;
+        self.alarms = live.alarm_word;
+    }
+
+    pub fn use_alarm_limits_only(&mut self) {
+        let Some(current) = self.current() else {
+            return;
+        };
+        let undo = |limit: Option<i16>| {
+            limit
+                .filter(|limit| *limit != current.alarm_coolant_limit_centidegrees())
+                .map(|limit| SettingChange {
+                    name: AlarmField::CoolantLimit.name().to_owned(),
+                    value: limit.into(),
+                })
+                .into_iter()
+                .collect()
+        };
+        self.previous_alarms = undo(self.previous_alarm_limit);
+        self.original_alarms = undo(self.original_alarm_limit);
     }
 
     pub fn retain_verified_controls(&mut self) {
@@ -362,32 +282,114 @@ impl Snapshot {
         Ok(after)
     }
 
-    pub fn alarm_limit(&self, limit: i16, source: LimitSource) -> Result<Settings, String> {
-        let settings = self.running()?;
-        let known = match source {
-            LimitSource::New => None,
-            LimitSource::Previous => Some(self.previous_alarm_limit),
-            LimitSource::Original => Some(self.original_alarm_limit),
-        };
-        let after = match known {
-            None => settings.with_alarm_limit(limit)?,
-            Some(known) if known == Some(limit) => settings.restoring_alarm_limit(limit)?,
-            Some(_) => return Err(tr("Read the D5 NEXT settings again.")),
-        };
-        let stored = settings.alarm_coolant_limit_centidegrees();
-        if stored == limit {
-            return Err(tr("The D5 NEXT already has this coolant alarm limit."));
+    pub fn display(&self, changes: &[SettingChange]) -> Result<Settings, String> {
+        let before = self.running()?;
+        self.check_coolant(&before)?;
+        let mut after = before.clone();
+        let mut seen = std::collections::HashSet::new();
+        for change in changes {
+            let field = DisplayField::named(&change.name)?;
+            if !seen.insert(field) {
+                return Err(tr("A D5 NEXT display setting appears twice."));
+            }
+            after = after.with_display(field, change.value)?;
         }
-        Self::check_alarm_margin(self.check_alarm_state(&settings)?, stored, limit)?;
+        if before == after {
+            return Err(tr("The D5 NEXT already has these display settings."));
+        }
         Ok(after)
     }
 
-    pub fn check_alarm_state(&self, active: &Settings) -> Result<i16, String> {
-        if self.alarms.is_none() {
+    pub fn alarms(&self, changes: &[SettingChange]) -> Result<Settings, String> {
+        let before = self.running()?;
+        let mut after = before.clone();
+        let mut seen = std::collections::HashSet::new();
+        for change in changes {
+            let field = AlarmField::named(&change.name)?;
+            if !seen.insert(field) {
+                return Err(tr("A D5 NEXT alarm setting appears twice."));
+            }
+            let stored = [&self.previous_alarms, &self.original_alarms]
+                .into_iter()
+                .any(|known| known.contains(change));
+            after = if stored {
+                after.restoring_alarm(field, change.value)?
+            } else {
+                after.with_alarm(field, change.value)?
+            };
+        }
+        if before == after {
+            return Err(tr("The D5 NEXT already has these alarm settings."));
+        }
+        self.check_alarms(&before, &after)?;
+        Ok(after)
+    }
+
+    fn check_alarms(&self, before: &Settings, after: &Settings) -> Result<(), String> {
+        let word = self.alarms.ok_or_else(no_alarm_state)?;
+        if word & !SWITCHABLE_ALARMS != 0 {
+            return Err(tr("Check the D5 NEXT alarms before changing settings."));
+        }
+        let starts = |field| !before.alarm_on(field) && after.alarm_on(field);
+        let limit = after.alarm_coolant_limit_centidegrees();
+        let stored = before.alarm_coolant_limit_centidegrees();
+        if limit != stored {
+            Self::check_alarm_margin(self.check_alarm_state(before)?, stored, limit)?;
+        }
+        if starts(AlarmField::Coolant) {
+            let coolant = self.coolant.ok_or_else(|| {
+                tr("Wait for a coolant temperature before changing the D5 NEXT settings.")
+            })?;
+            Self::check_alarm_margin(coolant, stored.max(limit), limit)?;
+        }
+        self.check_signal_alarms(before, after)
+    }
+
+    fn check_signal_alarms(&self, before: &Settings, after: &Settings) -> Result<(), String> {
+        let starts = |field| !before.alarm_on(field) && after.alarm_on(field);
+        let flow_limit = after.alarm_flow_limit_decilitres();
+        let raised = flow_limit > before.alarm_flow_limit_decilitres();
+        if (starts(AlarmField::Flow) || (after.alarm_on(AlarmField::Flow) && raised))
+            && self.flow.is_none_or(|flow| flow < flow_limit)
+        {
+            return Err(match self.flow {
+                None => tr("The D5 NEXT reports no flow, so the flow alarm would go off at once."),
+                Some(_) => tr(
+                    "The flow is below this limit, so the alarm would go off at once. Choose a lower limit.",
+                ),
+            });
+        }
+        if starts(AlarmField::Fan) && self.fan_rpm == 0 {
             return Err(tr(
-                "The D5 NEXT did not report its alarm state. Read the pump again before changing the limit.",
+                "The fan reports no speed, so the fan alarm would go off at once.",
             ));
         }
+        Ok(())
+    }
+
+    pub fn check_written_alarms(
+        &self,
+        before: &Settings,
+        after: &Settings,
+        known: u32,
+        before_save: bool,
+    ) -> Result<(), String> {
+        if self.alarms.ok_or_else(no_alarm_state)? & !known != 0 {
+            return Err(tr("Check the D5 NEXT alarms before changing settings."));
+        }
+        let limit = after.alarm_coolant_limit_centidegrees();
+        let stored = before.alarm_coolant_limit_centidegrees();
+        if limit != stored {
+            let coolant = self.check_alarm_state(after)?;
+            if before_save {
+                Self::check_alarm_margin(coolant, stored, limit)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn check_alarm_state(&self, active: &Settings) -> Result<i16, String> {
+        self.alarms.ok_or_else(no_alarm_state)?;
         let coolant = self.check_coolant(active)?;
         if coolant >= active.alarm_coolant_limit_centidegrees() {
             return Err(tr(
@@ -585,6 +587,7 @@ mod tests {
         bytes[0x3b..0x3d].copy_from_slice(&10000_u16.to_be_bytes());
         bytes[0x32..0x34].copy_from_slice(&10000_u16.to_be_bytes());
         bytes[0x97..0x99].copy_from_slice(&6000_u16.to_be_bytes());
+        bytes[0xeb..0xed].copy_from_slice(&1000_u16.to_be_bytes());
         for i in 0..16 {
             let at = 0xab + 2 * i;
             bytes[at..at + 2].copy_from_slice(&(2000 + 100 * i as u16).to_be_bytes());
@@ -615,12 +618,14 @@ mod tests {
         assert!(edit(false).apply(&state).is_err());
         assert!(matches!(
             edit(true).request("x".into(), 2),
-            Request::SetD5NextPump { query: 2, .. }
+            crate::Request::SetD5NextPump { query: 2, .. }
         ));
         for changes in [
             vec![],
             vec![change("power", 6000)],
-            vec![change("mode", 3)],
+            vec![change("mode", 4)],
+            vec![change("mode", 3), change("flow", 499)],
+            vec![change("flow", -1)],
             vec![change("fan.power", 3200)],
             vec![change("source", 0)],
             vec![change("curve17.power", 42)],
@@ -661,11 +666,26 @@ mod tests {
         state.settings = hex::encode(&bytes);
         assert!(state.pump(&[change("mode", 1)]).is_ok());
         assert!(state.pump(&[change("mode", 2)]).is_err());
+        assert!(state.pump(&[change("mode", 3)]).is_ok());
+        assert!(
+            state
+                .pump(&[change("mode", 3), change("flow", 1200)])
+                .is_ok()
+        );
         assert!(
             state
                 .pump(&[change("mode", 2), change("curve1.temperature", 1900)])
                 .is_ok()
         );
+        bytes[0xeb..0xed].fill(0);
+        seal_report(&mut bytes);
+        let unset = Settings::from_report(&bytes).unwrap();
+        state.settings = hex::encode(&bytes);
+        let flowing = state
+            .pump(&[change("mode", 3), change("flow", 1200)])
+            .unwrap();
+        state.settings = hex::encode(flowing.as_report());
+        assert_eq!(state.pump(&pump_changes(&flowing, &unset)), Ok(unset));
     }
 
     #[test]
@@ -697,135 +717,249 @@ mod tests {
         assert!(snapshot.calibrated(49).is_err());
     }
 
-    #[test]
-    fn alarm_limit_save_checks_the_margin_again_even_with_the_alarm_off() {
+    fn alarm_state(enable: u16, limit: i16) -> Snapshot {
         let mut bytes = [0; SETTINGS_REPORT_LEN];
         bytes[0] = SETTINGS_REPORT_ID;
-        bytes[0x324..0x326].copy_from_slice(&4500_i16.to_be_bytes());
+        bytes[0x320..0x322].copy_from_slice(&enable.to_be_bytes());
+        bytes[0x322..0x324].copy_from_slice(&450_u16.to_be_bytes());
+        bytes[0x324..0x326].copy_from_slice(&limit.to_be_bytes());
         seal_report(&mut bytes);
-        let before = Settings::from_report(&bytes).unwrap();
-        let lower = before.with_alarm_limit(4000).unwrap();
-        let mut state = Snapshot::new(&Status::default(), &lower);
-        state.coolant = Some(3800);
-        assert!(state.check_alarm_state(&lower).is_err());
-        state.alarms = Some(0);
-        let coolant = state.check_alarm_state(&lower).unwrap();
-        Snapshot::check_alarm_margin(coolant, 4500, 4000).unwrap();
-        state.coolant = Some(3801);
-        let coolant = state.check_alarm_state(&lower).unwrap();
-        assert!(Snapshot::check_alarm_margin(coolant, 4500, 4000).is_err());
-        state.coolant = Some(4000);
-        assert!(state.check_alarm_state(&lower).is_err());
-        let warmer = before.with_alarm_limit(5000).unwrap();
-        state.coolant = Some(4500);
-        assert!(state.check_alarm_state(&before).is_err());
-        let coolant = state.check_alarm_state(&warmer).unwrap();
-        Snapshot::check_alarm_margin(coolant, 4500, 5000).unwrap();
-        assert!(Snapshot::check_alarm_margin(4801, 5000, 6000).is_err());
+        let mut state = Snapshot::new(
+            &Status {
+                firmware: 1019,
+                coolant_centidegrees: Some(3800),
+                flow_decilitres_per_hour: Some(1200),
+                alarm_word: Some(0),
+                ..Default::default()
+            },
+            &Settings::from_report(&bytes).unwrap(),
+        );
+        state.fan_rpm = 900;
+        state
+    }
+
+    fn alarm(name: &str, value: i32) -> SettingChange {
+        SettingChange {
+            name: name.to_owned(),
+            value,
+        }
     }
 
     #[test]
-    fn alarm_limit_needs_a_full_clear_alarm_word_room_above_the_coolant_and_a_known_restore() {
-        let report = |enable: u16, limit: i16| {
-            let mut bytes = [0; SETTINGS_REPORT_LEN];
-            bytes[0] = SETTINGS_REPORT_ID;
-            bytes[0x320..0x322].copy_from_slice(&enable.to_be_bytes());
-            bytes[0x324..0x326].copy_from_slice(&limit.to_be_bytes());
-            seal_report(&mut bytes);
-            Settings::from_report(&bytes).unwrap()
-        };
-        let settings = report(0x8004, 4500);
-        let mut snapshot = Snapshot::new(&Status::default(), &settings);
-        snapshot.firmware = 1019;
-        snapshot.coolant = Some(3800);
-        let new = |limit| {
-            Edit::AlarmLimit(AlarmLimit {
+    fn a_written_alarm_page_stops_on_new_alarms_and_checks_the_margin_again() {
+        let mut state = alarm_state(0, 4500);
+        let before = state.current().unwrap();
+        let lower = before.with_alarm_limit(4000).unwrap();
+        state.settings = hex::encode(lower.as_report());
+        assert!(state.check_written_alarms(&before, &lower, 0, true).is_ok());
+        state.coolant = Some(3801);
+        assert!(
+            state
+                .check_written_alarms(&before, &lower, 0, true)
+                .is_err()
+        );
+        assert!(
+            state
+                .check_written_alarms(&before, &lower, 0, false)
+                .is_ok()
+        );
+        state.coolant = Some(4000);
+        assert!(
+            state
+                .check_written_alarms(&before, &lower, 0, false)
+                .is_err()
+        );
+        let louder = before.with_alarm(AlarmField::Buzzer, 1).unwrap();
+        assert!(
+            state
+                .check_written_alarms(&before, &louder, 0, true)
+                .is_ok()
+        );
+        state.alarms = Some(0x100);
+        assert!(
+            state
+                .check_written_alarms(&before, &louder, 0, true)
+                .is_err()
+        );
+        assert!(
+            state
+                .check_written_alarms(&before, &louder, 0x100, true)
+                .is_ok()
+        );
+        state.alarms = None;
+        assert!(
+            state
+                .check_written_alarms(&before, &louder, 0, true)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn a_coolant_limit_needs_a_clear_alarm_word_and_room_and_restores_only_known_values() {
+        let mut state = alarm_state(0x8004, 4500);
+        let settings = state.current().unwrap();
+        let limit = |value| [alarm("coolant-limit", value)];
+        assert_eq!(
+            Edit::Alarms(
+                AlarmLimit {
+                    read: 3,
+                    limit: 4000,
+                    source: LimitSource::New,
+                }
+                .into()
+            )
+            .apply(&state),
+            settings.with_alarm_limit(4000)
+        );
+        for refused in [3999, 4500, 499, 5001, 10_000, -1] {
+            assert!(state.alarms(&limit(refused)).is_err(), "{refused}");
+        }
+        for (coolant, alarms) in [(None, Some(0)), (Some(3800), None), (Some(4500), Some(0))] {
+            state.coolant = coolant;
+            state.alarms = alarms;
+            assert!(state.alarms(&limit(5000)).is_err());
+        }
+        state.coolant = Some(3800);
+        state.alarms = Some(0x200);
+        assert!(state.alarms(&limit(5000)).is_err());
+        state.alarms = Some(0);
+        assert!(state.alarms(&limit(6000)).is_err());
+        state.previous_alarms = limit(6000).to_vec();
+        state.original_alarms = limit(10_001).to_vec();
+        assert_eq!(
+            state.alarms(&limit(6000)),
+            settings.restoring_alarm_limit(6000)
+        );
+        assert!(state.alarms(&limit(6100)).is_err());
+        assert!(state.alarms(&limit(10_001)).is_err());
+        let mut warm = alarm_state(0, 4900);
+        warm.previous_alarms = limit(6000).to_vec();
+        warm.coolant = Some(4801);
+        assert!(warm.alarms(&limit(6000)).is_err());
+        warm.coolant = Some(4800);
+        assert!(warm.alarms(&limit(6000)).is_ok());
+        state.firmware = 1;
+        assert!(state.alarms(&limit(4000)).is_err());
+        state.firmware = 1019;
+        state.settings.replace_range(..2, "00");
+        assert!(state.alarms(&limit(4000)).is_err());
+    }
+
+    #[test]
+    fn an_alarm_that_would_go_off_at_once_stays_off_and_a_raised_one_can_be_silenced() {
+        let mut state = alarm_state(0, 3900);
+        let on = |name| [alarm(name, 1)];
+        assert!(state.alarms(&on("coolant")).is_err());
+        assert!(
+            state
+                .alarms(&[alarm("coolant", 1), alarm("coolant-limit", 4200)])
+                .is_ok()
+        );
+        assert!(state.alarms(&on("flow")).is_ok());
+        assert!(state.alarms(&on("fan")).is_ok());
+        for flow in [None, Some(449)] {
+            state.flow = flow;
+            assert!(state.alarms(&on("flow")).is_err());
+            assert!(state.alarms(&[alarm("flow-limit", 1500)]).is_ok());
+        }
+        state.flow = Some(449);
+        assert!(
+            state
+                .alarms(&[alarm("flow", 1), alarm("flow-limit", 400)])
+                .is_ok()
+        );
+        state.fan_rpm = 0;
+        assert!(state.alarms(&on("fan")).is_err());
+        for refused in [
+            vec![],
+            vec![alarm("flow", 0)],
+            vec![alarm("buzzer", 1), alarm("buzzer", 1)],
+            vec![alarm("speaker", 1)],
+            vec![alarm("flow-limit", 3001)],
+        ] {
+            assert!(state.alarms(&refused).is_err(), "{refused:?}");
+        }
+
+        let mut raised = alarm_state(0xc00d, 4500);
+        raised.alarms = Some(0x100);
+        raised.flow = Some(0);
+        assert!(raised.alarms(&[alarm("buzzer", 0)]).is_ok());
+        assert!(raised.alarms(&[alarm("flow", 0)]).is_ok());
+        assert!(raised.alarms(&[alarm("flow-limit", 300)]).is_ok());
+        assert!(raised.alarms(&[alarm("flow-limit", 500)]).is_err());
+        raised.alarms = Some(0x110);
+        assert!(raised.alarms(&[alarm("buzzer", 0)]).is_err());
+    }
+
+    #[test]
+    fn a_service_that_knows_only_the_coolant_limit_gets_and_restores_it() {
+        let mut state = alarm_state(0, 4500);
+        state.previous_alarm_limit = Some(6000);
+        state.original_alarm_limit = Some(4500);
+        state.use_alarm_limits_only();
+        assert_eq!(state.previous_alarms, [alarm("coolant-limit", 6000)]);
+        assert!(state.original_alarms.is_empty());
+        assert!(state.alarms(&state.previous_alarms).is_ok());
+        let page = |changes| PageEdit { read: 3, changes };
+        for (limit, source) in [
+            (6000, LimitSource::Previous),
+            (4500, LimitSource::Original),
+            (4000, LimitSource::New),
+        ] {
+            let edit = page(vec![alarm("coolant-limit", limit.into())]);
+            let old = AlarmLimit {
                 read: 3,
                 limit,
-                source: LimitSource::New,
-            })
-        };
-        assert!(new(4000).apply(&snapshot).is_err());
-        snapshot.alarms = Some(0);
-        assert!(new(3999).apply(&snapshot).is_err());
-        assert_eq!(new(4000).apply(&snapshot), settings.with_alarm_limit(4000));
-        assert_eq!(
-            snapshot.alarm_limit(5000, LimitSource::New),
-            settings.with_alarm_limit(5000)
-        );
-        for refused in [4500, 499, 5001, 10_000, -1] {
-            assert!(
-                snapshot.alarm_limit(refused, LimitSource::New).is_err(),
-                "{refused}"
-            );
+                source,
+            };
+            assert_eq!(edit.only_alarm_limit(&state), Some(old));
+            assert_eq!(PageEdit::from(old), edit);
         }
-        snapshot.coolant = None;
-        assert!(snapshot.alarm_limit(5000, LimitSource::New).is_err());
-        snapshot.coolant = Some(3800);
-        snapshot.alarms = Some(0x200);
-        assert!(snapshot.alarm_limit(5000, LimitSource::New).is_err());
-        snapshot.alarms = Some(0);
-        snapshot.coolant = Some(4500);
-        assert!(snapshot.alarm_limit(5000, LimitSource::New).is_err());
-        let silent = report(0, 4500);
-        snapshot.settings = hex::encode(silent.as_report());
-        assert!(snapshot.alarm_limit(5000, LimitSource::New).is_err());
-        snapshot.coolant = Some(4300);
-        assert!(snapshot.alarm_limit(4499, LimitSource::New).is_err());
-        assert_eq!(
-            snapshot.alarm_limit(4600, LimitSource::New),
-            silent.with_alarm_limit(4600)
-        );
-        snapshot.coolant = Some(3000);
-        for source in [LimitSource::Previous, LimitSource::Original] {
-            assert!(snapshot.alarm_limit(6000, source).is_err());
+        for changes in [
+            vec![],
+            vec![alarm("buzzer", 1)],
+            vec![alarm("coolant-limit", 4000), alarm("buzzer", 1)],
+        ] {
+            assert_eq!(page(changes).only_alarm_limit(&state), None);
         }
-        snapshot.previous_alarm_limit = Some(6000);
-        snapshot.original_alarm_limit = Some(10_001);
-        assert!(snapshot.alarm_limit(6000, LimitSource::New).is_err());
-        assert!(snapshot.alarm_limit(6100, LimitSource::Previous).is_err());
-        assert!(snapshot.alarm_limit(6000, LimitSource::Original).is_err());
-        assert!(snapshot.alarm_limit(10_001, LimitSource::Original).is_err());
+    }
+
+    #[test]
+    fn display_edits_can_turn_every_page_off_and_leave_everything_else_alone() {
+        let mut state = alarm_state(0, 4500);
+        let mut bytes = state.current().unwrap().as_report().to_vec();
+        bytes[0x09] = 10;
+        bytes[0x0d] = 1;
+        for chart in 0..4 {
+            bytes[0x1c + 4 * chart] = 10;
+        }
+        seal_report(&mut bytes);
+        state.settings = hex::encode(&bytes);
+        let before = state.current().unwrap();
+        let after = state
+            .display(&[alarm("page17", 1), alarm("page1", 0), alarm("rotate", 1)])
+            .unwrap();
         assert_eq!(
-            snapshot.alarm_limit(6000, LimitSource::Previous),
-            silent.restoring_alarm_limit(6000)
+            display_changes(&before, &after),
+            [alarm("rotate", 1), alarm("page1", 0), alarm("page17", 1)]
         );
-        snapshot.original_alarm_limit = Some(7000);
+        for refused in [
+            vec![],
+            vec![alarm("rotate", 1), alarm("rotate", 1)],
+            vec![alarm("page-time", 61)],
+            vec![alarm("buzzer", 1)],
+        ] {
+            assert!(state.display(&refused).is_err(), "{refused:?}");
+        }
+        let blank = state.display(&[alarm("page1", 0)]).unwrap();
+        state.settings = hex::encode(blank.as_report());
         assert_eq!(
-            snapshot.alarm_limit(7000, LimitSource::Original),
-            silent.restoring_alarm_limit(7000)
+            state.display(&display_changes(&blank, &before)).as_ref(),
+            Ok(&before)
         );
-        snapshot.alarms = None;
-        assert!(snapshot.alarm_limit(6000, LimitSource::Previous).is_err());
-        snapshot.alarms = Some(0);
-        let warm = report(0, 4900);
-        snapshot.settings = hex::encode(warm.as_report());
-        snapshot.coolant = Some(4801);
-        assert!(snapshot.alarm_limit(6000, LimitSource::Previous).is_err());
-        snapshot.coolant = Some(4800);
-        assert_eq!(
-            snapshot.alarm_limit(6000, LimitSource::Previous),
-            warm.restoring_alarm_limit(6000)
-        );
-        let high = report(0x8004, 8000);
-        snapshot.settings = hex::encode(high.as_report());
-        snapshot.coolant = Some(4900);
-        assert_eq!(
-            snapshot.alarm_limit(6000, LimitSource::Previous),
-            high.restoring_alarm_limit(6000)
-        );
-        assert!(snapshot.alarm_limit(5000, LimitSource::New).is_err());
-        snapshot.coolant = Some(3000);
-        assert_eq!(
-            snapshot.alarm_limit(4000, LimitSource::New),
-            high.with_alarm_limit(4000)
-        );
-        snapshot.previous_alarm_limit = Some(3100);
-        assert!(snapshot.alarm_limit(3100, LimitSource::Previous).is_err());
-        snapshot.firmware = 1;
-        assert!(snapshot.alarm_limit(4000, LimitSource::New).is_err());
-        snapshot.firmware = 1019;
-        snapshot.settings.replace_range(..2, "00");
-        assert!(snapshot.alarm_limit(4000, LimitSource::New).is_err());
+        state.settings = hex::encode(after.as_report());
+        assert_eq!(state.display(&display_changes(&after, &before)), Ok(before));
+        state.alarms = Some(0x100);
+        assert!(state.display(&[alarm("rotate", 0)]).is_err());
     }
 }

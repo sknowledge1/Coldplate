@@ -344,6 +344,7 @@ export component AppWindow inherits Window {
             if App.other-view == DeviceView.controllers { return @tr("Controllers"); }
             if App.other-view == DeviceView.sensors { return @tr("Sensors"); }
             if App.other-view == DeviceView.display { return @tr("Display"); }
+            if App.other-view == DeviceView.profiles { return @tr("Profiles"); }
             if App.other-view == DeviceView.standby { return @tr("Standby"); }
             if App.other-view == DeviceView.usb-current { return @tr("USB Current"); }
             if App.other-view == DeviceView.aquabus { return @tr("Aquabus"); }
@@ -660,11 +661,17 @@ export component AppWindow inherits Window {
                                             selected: other.selected && App.other-view == DeviceView.alarms;
                                             clicked => { root.show-device(device-place, DeviceView.alarms); }
                                         }
-                                        if other.device.highflow: NavItem {
+                                        if other.device.highflow || other.device.d5next: NavItem {
                                             text: @tr("Display");
                                             icon: Icons.monitor;
                                             selected: other.selected && App.other-view == DeviceView.display;
                                             clicked => { root.show-device(device-place, DeviceView.display); }
+                                        }
+                                        if other.device.d5next: NavItem {
+                                            text: @tr("Profiles");
+                                            icon: Icons.layers;
+                                            selected: other.selected && App.other-view == DeviceView.profiles;
+                                            clicked => { root.show-device(device-place, DeviceView.profiles); }
                                         }
                                         if other.device.highflow: NavItem {
                                             text: @tr("Standby");

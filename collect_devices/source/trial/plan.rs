@@ -8,8 +8,8 @@ use coldplate_proto::octo::{OVERRIDE_CHANNELS, Override};
 use super::facts::{Facts, Patch, Role, WARMTH, two};
 use super::{
     AQUAERO, AQUASTREAM_XT, BOOST, Called, D5_NEXT, FALLBACK, FARBWERK_360, FLAGS, FULL, GAINS,
-    HIGH_FLOW, HOLD, LEAKSHIELD, MAXIMUM, MINIMUM, MODE, OCTO, PRESET, QUADRO, REST, STARTUP,
-    TARGET, VISION, WARMTHS, put, word,
+    HIGH_FLOW, HOLD, LEAKSHIELD, MAXIMUM, MINIMUM, MODE, OCTO, PRESET, PUMP_FLOOR, QUADRO, REST,
+    STARTUP, TARGET, VISION, WARMTHS, put, word,
 };
 use crate::record::TEST_NAMES;
 
@@ -783,6 +783,22 @@ pub(crate) fn plan(f: &Facts) -> Vec<Test> {
         VISION => vec![test("same", vec![go(Act::Found, 10)])],
         _ => Vec::new(),
     }
+}
+
+pub(crate) fn least(f: &Facts) -> (u16, u16) {
+    let mut f = f.clone();
+    f.net = f.net.or(Some(true));
+    let low = f.low();
+    let least = |counts: &dyn Fn(usize) -> bool| {
+        let lanes = f.lanes().into_iter().enumerate();
+        let tested = lanes.filter(|(n, lane)| lane.role != Role::Still && counts(*n));
+        let floors = tested.map(|(_, lane)| if low { lane.floor.min(REST) } else { REST });
+        floors.min()
+    };
+    let fans = least(&|n| f.called(n) != Called::Pump);
+    let pumps = least(&|n| f.pump(n)).or(fans.map(|fans| fans.max(PUMP_FLOOR)));
+    let pumps = pumps.unwrap_or(REST);
+    (fans.unwrap_or(pumps), pumps)
 }
 
 pub(crate) fn pump_stop(f: &Facts, n: usize) -> Option<Test> {

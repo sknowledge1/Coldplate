@@ -11,7 +11,7 @@ use coldplate_proto::octo::FlowSensorType;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::access::{self, Access};
-use crate::ask::{self, Answers, Form, Question, Reply, Said, questions};
+use crate::ask::{self, Answers, Form, Question, Reply, Said, about_outputs, questions};
 use crate::collect::{Plan, Run};
 use crate::copy::playable;
 use crate::folder::{Publish, holds, nothing_new, private, public, typed};
@@ -174,6 +174,7 @@ impl Session {
 
     fn ask(&mut self, ui: &Collector, seen: &[Recording]) {
         self.asked = questions(seen);
+        ui.set_about_outputs(lines(&about_outputs(&self.asked)));
         self.replies = self
             .asked
             .iter()

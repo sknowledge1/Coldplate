@@ -1,6 +1,6 @@
 use coldplate_proto::octo::{SAVE_REPORT, override_packet};
 
-use super::super::plan::Test;
+use super::super::plan::{Test, least};
 use super::*;
 
 const fn turns(current: u16, rpm: u16) -> Turn {
@@ -118,7 +118,8 @@ fn no_owner_gets_a_plan_that_the_safety_check_refuses() {
             let others = [(FAN, Called::Fan), (NOTHING, Called::Empty)][rest];
             f.called = vec![others.1; count];
             (f.called[0], f.called[1]) = (ANSWERS[a], ANSWERS[b]);
-            (f.found, f.net) = (Vec::new(), None);
+            (f.found, f.net, f.least) = (Vec::new(), None, (0, 0));
+            f.least = least(&f);
             assert_eq!(refused(&f, &plan(&f)), None, "{f:?}");
             for (c, d) in (0..9).map(|n| (n % 3, n / 3)) {
                 f.found = vec![Some(others.0); count];
@@ -171,5 +172,39 @@ fn a_cooler_without_a_fan_still_gets_its_pump_tested() {
         let pump = usize::from(product == D5_NEXT);
         assert!(world.device(0).least[pump] <= PUMP_FLOOR + 100);
         assert_back(&world.device(0), &device, "after the run");
+    }
+}
+
+#[test]
+fn a_pump_that_shares_an_output_with_fans_keeps_its_limit_when_called_a_pump() {
+    for product in [OCTO, QUADRO, D5_NEXT] {
+        let device = Device::new(product, 1021);
+        assert_eq!(device.loads[0], Load::Fan);
+        let lowest = |said| {
+            let world = World::new(vec![device.clone()]);
+            let folder = Folder::new();
+            let mut one = unit(&world, 0);
+            one.called[0] = said;
+            let report = run(
+                vec![one],
+                &Task::default(),
+                &folder.keep(),
+                &folder.login(),
+                &Table::default(),
+                &world,
+            );
+            let unit = &report.units[0];
+            assert_eq!((report.stopped, unit.ended.as_ref()), (None, None));
+            assert_back(&world.device(0), &device, "after the run");
+            let written = unit.steps.iter().filter_map(|step| match &step.write {
+                Write::Feature(r) if r.len() == device.settings.len() => {
+                    Some(super::least(&unit.facts, r, 0))
+                }
+                _ => None,
+            });
+            written.chain([world.device(0).least[0]]).min().unwrap()
+        };
+        assert_eq!(lowest(Called::Fan), 0, "{product:04x}");
+        assert_eq!(lowest(Called::Pump), PUMP_FLOOR, "{product:04x}");
     }
 }

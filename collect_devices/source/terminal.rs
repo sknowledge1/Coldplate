@@ -6,7 +6,7 @@ use std::time::Duration;
 use coldplate_i18n::{tr, trf};
 
 use crate::access::{self, Access};
-use crate::ask::{Answers, Form, Question, Reply, Topic, questions};
+use crate::ask::{Answers, Form, Question, Reply, Topic, about_outputs, questions};
 use crate::collect::{Finished, Plan, Run};
 use crate::copy;
 use crate::folder::{Publish, as_typed, holds, nothing_new, private, public, typed};
@@ -165,6 +165,9 @@ impl<I: BufRead, O: Write> Talk<I, O> {
         answers.expect(asked);
         let (optional, needed): (Vec<_>, Vec<_>) = asked.iter().partition(|q| q.optional());
         let mut last: Option<&Question> = None;
+        for line in about_outputs(asked) {
+            self.say(&line)?;
+        }
         for question in needed.into_iter().chain(optional) {
             if question.optional() && last.is_none_or(|last| !last.optional()) {
                 self.say("")?;
@@ -525,6 +528,9 @@ mod tests {
         let answers = format!("y\n1\n2\n3\n9\n\n{}{ALARMS}n\n{NO_TESTS}", "\n".repeat(8));
         let (said, setup) = demo_folder("talk", &answers);
         assert!(said.contains("Type a number from 1 to 3"), "{said}");
+        let about = "If a pump shares an output with fans, choose Pump.";
+        assert_eq!(said.matches(about).count(), 1, "{said}");
+        assert!(said.find(about) < said.find("Output 1"), "{said}");
         assert_eq!(
             setup["devices"][0]["outputs"],
             serde_json::json!(["fan", "pump", "empty", "unsure"])

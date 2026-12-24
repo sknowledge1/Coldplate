@@ -36,6 +36,7 @@ pub(crate) struct Unit {
     pub called: Vec<Called>,
     pub aquabus: bool,
     pub alarms_off: bool,
+    pub least: (u16, u16),
     pub save_by_feature: bool,
 }
 
@@ -767,6 +768,7 @@ fn fact(unit: &Unit) -> Facts {
         called: unit.called.clone(),
         aquabus: unit.aquabus,
         alarms_off: unit.alarms_off,
+        least: unit.least,
         ..Facts::default()
     }
 }

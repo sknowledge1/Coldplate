@@ -18,7 +18,8 @@ takes the collector.
 ## The run
 
 1. **Questions.** Say what hangs on each output and whether aquabus cables
-   connect your devices. An output left at **Not sure** counts as a pump.
+   connect your devices. If a pump shares an output with fans, choose **Pump**.
+   An output left at **Not sure** is treated like a pump.
    Questions about displays, lights, sensors and cables are optional.
 2. **[Tests](#tests).** On Linux, the collector can try how your devices
    react. It shows the changes and the minutes, then asks for each device.

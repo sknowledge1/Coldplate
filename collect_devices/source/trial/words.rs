@@ -3,19 +3,12 @@ use std::collections::BTreeSet;
 use coldplate_i18n::{tr, trf, trn};
 
 use super::facts::{Facts, Role, Why};
-use super::plan::{Test, minutes, plan};
+use super::plan::{least, minutes, plan};
 use super::{
-    AQUAERO, AQUASTREAM_XT, D5_NEXT, FARBWERK_360, HIGH_FLOW, LEAKSHIELD, OCTO, QUADRO, VISION,
-    word,
+    AQUAERO, AQUASTREAM_XT, Called, D5_NEXT, FARBWERK_360, HIGH_FLOW, LEAKSHIELD, OCTO, QUADRO,
+    VISION, word,
 };
-
-pub(crate) fn output(product: u16, n: usize) -> String {
-    match (product, n) {
-        (D5_NEXT, 0) => tr("Fan output"),
-        (D5_NEXT, _) => tr("Pump"),
-        _ => trf("Output {0}", &[&(n + 1)]),
-    }
-}
+use crate::ask::output;
 
 pub(crate) fn time(f: &Facts) -> String {
     let minutes = minutes(f);
@@ -27,11 +20,22 @@ pub(crate) fn time(f: &Facts) -> String {
     )
 }
 
-fn low(tests: &[Test]) -> bool {
-    tests.iter().any(|t| t.name == "boost")
+fn powers(f: &Facts) -> String {
+    let (fans, pumps) = least(f);
+    if fans == pumps {
+        return trf(
+            "Fans and pumps run in steps, holds and jumps between {0} and 100 %.",
+            &[&(fans / 100)],
+        );
+    }
+    // i18n: {0} is the lowest power of the fans in percent, {1} that of the pumps
+    trf(
+        "Fans run in steps, holds and jumps between {0} and 100 %. Pumps run between {1} and 100 %.",
+        &[&(fans / 100), &(pumps / 100)],
+    )
 }
 
-fn change(f: &Facts, name: &str, low: bool) -> Option<String> {
+fn change(f: &Facts, name: &str) -> Option<String> {
     let water = f.product == D5_NEXT;
     Some(match (name, f.product) {
         ("drives", _) => tr("Each output runs at 100 % for ten seconds, one after the other."),
@@ -42,11 +46,11 @@ fn change(f: &Facts, name: &str, low: bool) -> Option<String> {
         ("steps", AQUASTREAM_XT) => {
             tr("The fan runs in steps between 60 and 100 %. The pump keeps its speed.")
         }
-        ("steps", _) if low => tr(
-            "Fans run in steps, holds and jumps between 0 and 100 %. Pumps stay between 20 and 100 %.",
-        ),
-        ("steps", _) => tr("Fans and pumps run in steps, holds and jumps between 60 and 100 %."),
+        ("steps", _) => powers(f),
         ("boost", _) => tr("The fans start from a standstill with the start boost."),
+        ("control", _) if water && f.fan().is_none() => {
+            tr("The pump follows the water temperature.")
+        }
         ("control", _) if water => tr("The fan and the pump follow the water temperature."),
         ("control", _) => tr("One fan follows a curve, a target temperature and another fan."),
         ("override", _) => tr("One fan runs with overrides."),
@@ -79,8 +83,7 @@ pub(crate) fn changes(f: &Facts) -> Vec<String> {
     let mut f = f.clone();
     f.net = f.net.or(Some(true));
     let tests = plan(&f);
-    let low = low(&tests);
-    let texts = tests.iter().filter_map(|t| change(&f, t.name, low));
+    let texts = tests.iter().filter_map(|t| change(&f, t.name));
     let mut seen = BTreeSet::new();
     texts.filter(|t| seen.insert(t.clone())).collect()
 }
@@ -129,8 +132,9 @@ pub(crate) fn left_out(f: &Facts) -> Vec<String> {
     for (n, lane) in lanes.iter().enumerate() {
         let name = output(f.product, n);
         match lane.why {
+            Some(Why::NoSpeed) if f.called(n) == Called::Empty => {}
             Some(Why::NoSpeed) => lines.push(trf(
-                "{0} showed no speed at 100 %. It may be a pump, so it gets no steps.",
+                "{0} showed no speed at 100 %, so it gets no steps.",
                 &[&name],
             )),
             Some(Why::SpeedAlarm) => lines.push(trf(
@@ -154,6 +158,7 @@ pub(crate) fn left_out(f: &Facts) -> Vec<String> {
         ));
     }
     let tested = lanes.iter().any(|l| l.role != Role::Still);
+    let no_fan = tested && f.singles().is_empty();
     if tested && failed {
         lines.push(tr(
             "The device did not bring the fan to 100 % by itself, so nothing went below 60 %.",
@@ -162,12 +167,19 @@ pub(crate) fn left_out(f: &Facts) -> Vec<String> {
         lines.push(tr(
             "The device shows no water temperature, so nothing goes below 60 %.",
         ));
+    } else if no_fan && f.product != D5_NEXT {
+        lines.push(tr(
+            "Every output is treated like a pump, so nothing goes below 60 % and the tests that need a fan are left out.",
+        ));
     } else if tested && f.product != D5_NEXT && f.sensors().is_none() {
         lines.push(tr(
             "Two free software sensors are needed, so nothing goes below 60 %.",
         ));
-    } else if tested && f.product != D5_NEXT && f.singles().is_empty() {
-        lines.push(tr("No output is a fan, so nothing goes below 60 %."));
+    }
+    if no_fan && f.product == D5_NEXT {
+        lines.push(tr(
+            "The fan output is treated like a pump, so the tests that need a fan are left out.",
+        ));
     }
     if f.overridden() {
         lines.push(tr(

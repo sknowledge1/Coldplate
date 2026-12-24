@@ -793,6 +793,10 @@ impl Session {
         &self.folders.before_write
     }
 
+    pub(crate) fn profiles_folder(&self) -> &std::path::Path {
+        &self.folders.profiles
+    }
+
     pub fn monitor(&self) -> coldplate_ipc::Monitor {
         self.config.service.monitor
     }

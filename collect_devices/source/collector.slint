@@ -1,6 +1,6 @@
-import { Button, CheckBox, ComboBox, LineEdit, Palette, ProgressIndicator, ScrollView, TextEdit } from "std-widgets.slint";
+import { Button, CheckBox, LineEdit, Palette, ProgressIndicator, ScrollView, TextEdit } from "std-widgets.slint";
 import { Theme } from "../../crates/coldplate-ui/ui/theme.slint";
-import { Card, Copyable, Label } from "parts.slint";
+import { Card, Choice, Copyable, Label } from "parts.slint";
 import { SameAsk, SameState, SameUnit } from "same.slint";
 import { SendButtons, SendPage, SendState, SendView, Typed, Waiting } from "send.slint";
 import { Danger, Earlier, Results, TestsButtons, TestsPage, TestsState, TestsView } from "tests.slint";
@@ -72,6 +72,7 @@ export component Collector inherits Window {
     in property <bool> reading-pages;
     in property <string> pages-read;
     in-out property <[Ask]> asks;
+    in property <[string]> about-outputs;
     in-out property <bool> asking;
     in property <[string]> holds;
     in property <[string]> changes;
@@ -157,6 +158,7 @@ export component Collector inherits Window {
             VerticalLayout {
                 padding-right: 14px;
                 spacing: 12px;
+                for line in root.about-outputs: Label { text: line; }
                 for item[index] in root.asks: VerticalLayout {
                     spacing: 8px;
                     if item.first-optional: HorizontalLayout {
@@ -175,11 +177,11 @@ export component Collector inherits Window {
                         }
                         if item.choices.length > 0: VerticalLayout {
                             alignment: center;
-                            ComboBox {
+                            Choice {
                                 width: 250px;
                                 model: item.choices;
                                 current-index: item.chosen;
-                                accessible-label: item.text;
+                                label: item.text;
                                 selected => { root.answer(index, self.current-index, ""); }
                             }
                         }
@@ -306,17 +308,17 @@ export component Collector inherits Window {
                 if root.subject != "": Card {
                     Label { text: @tr("Optional · {}", root.subject); strong: true; }
                     Label { text: @tr("Which flow sensor is selected in the Windows software? If you can’t tell the devices apart, skip this."); }
-                    ComboBox { model: root.sensors; current-index <=> root.sensor; }
+                    Choice { model: root.sensors; current-index <=> root.sensor; }
                     if root.sensor > 0 && root.sensor <= 3: VerticalLayout {
                         Label { text: @tr("Coolant and fitting diameter"); }
-                        ComboBox {
+                        Choice {
                             model: [@tr("I’m Not Sure"), @tr("DP Ultra · over 7 mm"), @tr("DP Ultra · up to 7 mm"), @tr("Water · over 7 mm"), @tr("Water · up to 7 mm")];
                             current-index <=> root.coolant;
                         }
                     }
                     if root.sensor >= 4 && root.sensor <= 5: VerticalLayout {
                         Label { text: @tr("Coolant"); }
-                        ComboBox { model: [@tr("I’m Not Sure"), "DP Ultra", @tr("Water")]; current-index <=> root.coolant; }
+                        Choice { model: [@tr("I’m Not Sure"), "DP Ultra", @tr("Water")]; current-index <=> root.coolant; }
                     }
                 }
                 if root.backup: HorizontalLayout {

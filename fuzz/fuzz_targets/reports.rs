@@ -230,12 +230,21 @@ fn d5next(body: &[u8]) {
         for channel in d5next::Channel::ALL {
             let _ = settings.check_control(channel);
             let _ = settings.lowest_output(channel);
-            for field in d5next::FanField::all() {
+            for field in d5next::FanField::all(channel) {
                 let _ = draft.set_control(channel, field, field.get_on(channel, &settings));
             }
         }
+        for field in d5next::DisplayField::all() {
+            if let Ok(copy) = draft.with_display(field, field.get(&settings)) {
+                draft = copy;
+            }
+        }
+        for field in d5next::AlarmField::ALL {
+            if let Ok(copy) = draft.restoring_alarm(field, field.get(&settings)) {
+                draft = copy;
+            }
+        }
         assert_eq!(draft, settings);
-        let _ = settings.alarm_enable();
         let limit = settings.alarm_coolant_limit_centidegrees();
         if let Ok(copy) = settings.restoring_alarm_limit(limit) {
             assert_eq!(copy, settings);

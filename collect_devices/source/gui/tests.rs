@@ -106,6 +106,22 @@ impl Testing {
         state.set_time(self.tests.time().unwrap_or_default().into());
     }
 
+    fn agree_pump(&mut self, ui: &Collector, index: usize, n: usize, agreed: bool) {
+        let row = ui.global::<TestsState>().get_devices().row_data(index);
+        let offer = self.tests.offers.get_mut(index);
+        let (Some(pump), Some(pumps)) = (
+            offer.and_then(|offer| offer.pumps.get_mut(n)),
+            row.map(|row| row.pumps),
+        ) else {
+            return;
+        };
+        pump.agreed = agreed;
+        if let Some(mut row) = pumps.row_data(n) {
+            row.agreed = agreed;
+            pumps.set_row_data(n, row);
+        }
+    }
+
     fn start(&mut self, ui: &Collector) {
         if self.busy() {
             return;
@@ -285,14 +301,11 @@ pub(super) fn wire(ui: &Collector, session: &Rc<RefCell<Session>>) {
             testing.agree(&ui, index as usize, agreed);
         }
     });
-    let shared = session.clone();
+    let (weak, shared) = (ui.as_weak(), session.clone());
     state.on_agree_pump(move |index, n, agreed| {
-        let offers = &mut shared.borrow_mut().testing.tests.offers;
-        let pump = offers
-            .get_mut(index as usize)
-            .and_then(|offer| offer.pumps.get_mut(n as usize));
-        if let Some(pump) = pump {
-            pump.agreed = agreed;
+        if let Some(ui) = weak.upgrade() {
+            let testing = &mut shared.borrow_mut().testing;
+            testing.agree_pump(&ui, index as usize, n as usize, agreed);
         }
     });
     let (weak, shared) = (ui.as_weak(), session.clone());
@@ -519,5 +532,143 @@ mod saved {
             (false, -1, String::new())
         );
         assert_eq!(say(&mut session, private, true), (false, -1, String::new()));
+    }
+}
+
+#[cfg(test)]
+mod window {
+    use std::cell::Cell;
+
+    use slint::platform::{PointerEventButton, WindowEvent};
+    use slint::{LogicalPosition, LogicalSize};
+
+    use super::super::Ask;
+    use super::super::send::tests::offscreen;
+    use super::*;
+    use crate::ask::{Reply, Topic, questions};
+    use crate::{Report, demo};
+
+    fn collector() -> Collector {
+        offscreen();
+        let ui = Collector::new().unwrap();
+        ui.set_demo(true);
+        ui
+    }
+
+    #[test]
+    fn the_yes_to_a_pump_test_stays_in_the_list_the_page_shows() {
+        let ui = collector();
+        let mut session = Session::new(Report::new(true));
+        session.copies = demo::recordings();
+        session.asked = questions(&session.copies);
+        let replies = session.asked.iter().map(|question| match question.topic {
+            Topic::Output(7) => Reply::Choice(2),
+            _ => Reply::Choice(1),
+        });
+        session.replies = replies.collect();
+        session.offer_tests(&ui);
+        let session = Rc::new(RefCell::new(session));
+        wire(&ui, &session);
+        let state = ui.global::<TestsState>();
+        let shown = || state.get_devices().row_data(1).unwrap();
+        state.invoke_agree(1, true);
+        for agreed in [true, false, true] {
+            state.invoke_agree_pump(1, 0, agreed);
+            assert_eq!(shown().pumps.row_data(0).unwrap().agreed, agreed);
+            let offers = &session.borrow().testing.tests.offers;
+            assert_eq!(offers[1].pumps[0].agreed, agreed);
+        }
+        assert!(shown().agreed);
+    }
+
+    #[test]
+    fn the_questions_page_says_what_counts_as_a_pump() {
+        let ui = collector();
+        let mut session = Session::new(Report::new(true));
+        let mut copies = demo::recordings();
+        session.ask(&ui, &copies);
+        let about: Vec<_> = ui.get_about_outputs().iter().collect();
+        assert_eq!(
+            about,
+            [
+                "If a pump shares an output with fans, choose Pump.",
+                "An output left at Not sure is treated like a pump.",
+            ]
+        );
+        copies.truncate(1);
+        copies[0].product = 0xf012;
+        session.ask(&ui, &copies);
+        assert!(ui.get_asking());
+        assert_eq!(ui.get_about_outputs().row_count(), 0);
+    }
+
+    fn show(ui: &Collector) {
+        ui.window().set_size(LogicalSize::new(670., 630.));
+        ui.show().unwrap();
+    }
+
+    fn click(ui: &Collector, x: f32, y: f32) {
+        let (position, button) = (LogicalPosition::new(x, y), PointerEventButton::Left);
+        for event in [
+            WindowEvent::PointerMoved { position },
+            WindowEvent::PointerPressed { position, button },
+            WindowEvent::PointerReleased { position, button },
+        ] {
+            ui.window().dispatch_event(event);
+        }
+    }
+
+    #[test]
+    fn the_mouse_wheel_never_changes_an_answer() {
+        let ui = collector();
+        let asks = ["one", "two"].map(|text| Ask {
+            text: text.into(),
+            choices: ["Not sure", "Fan", "Pump", "Nothing"].map(<_>::from)[..].into(),
+            ..Ask::default()
+        });
+        ui.set_asks(asks[..].into());
+        ui.set_asking(true);
+        show(&ui);
+        let answers = Rc::new(Cell::new(None));
+        let given = answers.clone();
+        ui.on_answer(move |_, chosen, _| given.set(Some(chosen)));
+        let pick = |y, n: u8| {
+            click(&ui, 540., y);
+            click(&ui, 540., y + 34. * f32::from(n));
+            answers.take()
+        };
+        let y = (100..600)
+            .step_by(12)
+            .map(|y| y as f32)
+            .find(|&y| pick(y, 1) == Some(1))
+            .expect("a list opens");
+        for delta_y in [-60., 60., -60.] {
+            ui.window().dispatch_event(WindowEvent::PointerScrolled {
+                position: LogicalPosition::new(540., y),
+                delta_x: 0.,
+                delta_y,
+            });
+            assert_eq!(answers.take(), None);
+        }
+        assert_eq!(pick(y, 2), Some(2));
+        assert_eq!(pick(y, 0), Some(0));
+    }
+
+    #[test]
+    fn the_pump_page_has_no_button_that_throws_the_tests_away() {
+        let ui = collector();
+        show(&ui);
+        let state = ui.global::<TestsState>();
+        let (gone, skipped) = (Rc::new(Cell::new(false)), Rc::new(Cell::new(false)));
+        let (discard, skip) = (gone.clone(), skipped.clone());
+        ui.on_cancel(move || discard.set(true));
+        state.on_skip(move || skip.set(true));
+        for (page, discards) in [(TestsView::Offer, true), (TestsView::Pump, false)] {
+            view(&ui, page);
+            for x in (30..650).step_by(20) {
+                click(&ui, x as f32, 590.);
+            }
+            assert_eq!((gone.take(), skipped.take()), (discards, true));
+        }
     }
 }
