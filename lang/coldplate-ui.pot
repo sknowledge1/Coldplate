@@ -5611,12 +5611,16 @@ msgstr ""
 msgid "Fan mode"
 msgstr ""
 
-#: collect_devices/source/ask.rs
 #: crates/coldplate-engine/src/aquastream_xt.rs
 #: crates/coldplate-engine/src/d5next.rs
 #: crates/coldplate-ui/src/controller/d5next/display.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplatectl/src/aquastream_xt.rs
+msgid "Fan output"
+msgstr ""
+
+#: collect_devices/source/ask.rs
+msgctxt "connector"
 msgid "Fan output"
 msgstr ""
 
@@ -7289,10 +7293,14 @@ msgstr ""
 
 #. an input of the pump, by its number
 #. the number of a temperature input on an aquaero
-#. the name a new input value starts with; {0} is a number
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
 #: crates/coldplate-ui/src/controller/pages.rs
+msgid "Input {0}"
+msgstr ""
+
+#. the name a new input value starts with; {0} is a number
 #: crates/coldplate-ui/src/controller/play.rs
+msgctxt "input value"
 msgid "Input {0}"
 msgstr ""
 
@@ -10326,8 +10334,13 @@ msgid "Output value of the sensor"
 msgstr ""
 
 #. the name a new output action starts with; {0} is a number
-#: collect_devices/source/ask.rs
 #: crates/coldplate-ui/src/controller/play.rs
+msgid "Output {0}"
+msgstr ""
+
+#. the numbered connector a fan or pump is plugged into
+#: collect_devices/source/ask.rs
+msgctxt "connector"
 msgid "Output {0}"
 msgstr ""
 
@@ -10757,11 +10770,11 @@ msgid "Possible alarm: {}. Check the pump."
 msgstr ""
 
 #. a kind of block: A to the power of B
-#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Power"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/aquaero.slint
 msgctxt "fan"
 msgid "Power"

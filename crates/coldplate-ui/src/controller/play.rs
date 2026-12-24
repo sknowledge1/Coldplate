@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use coldplate_ipc::graph::{Block, Graph, Group, Input, Kind, Missing, Rounding};
-use coldplate_ipc::i18n::{tr, tr_static, trc, trc_static, trf};
+use coldplate_ipc::i18n::{fill, tr, tr_static, trc, trc_static, trf};
 use coldplate_ipc::{
     AccountKind, Accounts, Action, Category, ControlKind, GlobalProfileStatus, GlobalProfiles,
     Hotkey, InputControl, InputValue, OutputAction, Payload, Power, Press, Request,
@@ -963,8 +963,11 @@ impl Controller {
                 let id = free_id("input", &taken);
                 self.play.inputs.push(InputValue {
                     id,
-                    // i18n: the name a new input value starts with; {0} is a number
-                    name: trf("Input {0}", &[&(self.play.inputs.len() + 1)]),
+                    name: fill(
+                        // i18n: the name a new input value starts with; {0} is a number
+                        &trc("input value", "Input {0}"),
+                        &[&(self.play.inputs.len() + 1)],
+                    ),
                     active: true,
                     unit: Unit::Percent,
                     decimals: 0,

@@ -10,7 +10,8 @@ The updater checks signatures against
    [receiver](../tools/telemetry/worker.js) and its logging settings.
    An empty host disables sending in both packages.
 3. Set `version` in `Cargo.toml`. Run `tools/dev cargo update --workspace --offline`
-   and `tools/third-party-notices.sh`. Check `fuzz/Cargo.lock` too.
+   and `tools/third-party-notices.sh`. Check `fuzz/Cargo.lock`
+   and `collect_devices/source/Cargo.lock` too.
 4. Update `CHANGELOG.md` in [Common Changelog](https://common-changelog.org)
    form: one short imperative line per change, with its pull request or commit.
    Check it with `python3 tools/lint-changelog.py`. Run the release
@@ -72,8 +73,6 @@ Compare both `--demo --cli` reports with their output in a pipe. Walk through
 the whole run in both windows with `--demo`, up to the made-up pull request.
 The three pictures in [CONTRIBUTING](../CONTRIBUTING.md#help-with-a-device)
 show those windows. Renew them when a page changes.
-The first release whose menu makes copies ends the notes about “released
-versions”. Search all pages for these words, then name the menu again there.
 
 ## A defect found on the day
 

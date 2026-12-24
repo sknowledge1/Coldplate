@@ -917,7 +917,7 @@ dependencies = [
 
 [[package]]
 name = "coldplate-device"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "coldplate-i18n",
  "coldplate-proto",
@@ -926,7 +926,7 @@ dependencies = [
 
 [[package]]
 name = "coldplate-engine"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "aws-lc-rs",
  "chrono",
@@ -956,11 +956,11 @@ dependencies = [
 
 [[package]]
 name = "coldplate-i18n"
-version = "0.7.0"
+version = "0.8.0"
 
 [[package]]
 name = "coldplate-ipc"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "base64",
  "coldplate-i18n",
@@ -973,14 +973,14 @@ dependencies = [
 
 [[package]]
 name = "coldplate-proto"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "coldplate-i18n",
 ]
 
 [[package]]
 name = "coldplate-ui"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "aws-lc-rs",
  "chrono",
@@ -1008,7 +1008,7 @@ dependencies = [
 
 [[package]]
 name = "coldplate-views"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "slint",
  "slint-build",
@@ -1016,7 +1016,7 @@ dependencies = [
 
 [[package]]
 name = "coldplatectl"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "chrono",
  "clap",
