@@ -25,7 +25,7 @@ In its released versions, **Help → Create Device Report** makes only a text re
 <p>
 <a href="docs/screenshots/collector/start-light.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/collector/start-dark.png"><img src="docs/screenshots/collector/start-light.png" alt="Step 2: the collector's first page" width="260"></picture></a>
 <a href="docs/screenshots/collector/check-light.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/collector/check-dark.png"><img src="docs/screenshots/collector/check-light.png" alt="Step 3: the page where you check your devices" width="260"></picture></a>
-<a href="docs/screenshots/collector/report-light.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/collector/report-dark.png"><img src="docs/screenshots/collector/report-light.png" alt="Step 4: the last page, before anything is sent" width="260"></picture></a>
+<a href="docs/screenshots/collector/report-light.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/collector/report-dark.png"><img src="docs/screenshots/collector/report-light.png" alt="Step 4: the page where you send the copy" width="260"></picture></a>
 </p>
 
 <sub>Pictures from <code>--demo</code> with made-up devices, where nothing is sent.

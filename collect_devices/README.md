@@ -17,7 +17,7 @@ takes the collector.
 
 ## The run
 
-1. **Questions.** Say what hangs on each output and whether aquabus cables
+1. **Questions.** Say what is connected to each output and whether aquabus cables
    connect your devices. If a pump shares an output with fans, choose **Pump**.
    An output left at **Not sure** is treated like a pump.
    Questions about displays, lights, sensors and cables are optional.
@@ -37,8 +37,8 @@ each device. You can leave the computer alone meanwhile. A run with tests is
 saved as soon as they end. If you close the collector before you send it, the
 collector offers it again when you next open it.
 
-If Linux does not let the program read your devices, it can install
-[Coldplate’s USB rule](../README.md#install). Your system asks for the
+If Linux does not let the collector read your devices, it can install
+[Coldplate’s udev rule](../README.md#install). Your system asks for the
 administrator password once. A Flatpak cannot install the rule.
 
 On Windows, administrator rights are not needed. The run only reads there.
@@ -53,7 +53,8 @@ when the computer goes silent.
 - OCTO, QUADRO, D5 NEXT, high flow NEXT, aquaero 5 and 6, LEAKSHIELD,
   aquastream XT, farbwerk 360 and VISION have tests. All others are only read.
 - Firmware updates, factory resets and alarms are never part of a test.
-- Pumps keep at least 20 %. Stopping one for ten seconds is a separate
+- Pumps keep at least 20 %. So does an output that is shared with a pump or
+  left at **Not sure**. Stopping a pump for ten seconds is a separate
   question, and you watch it at the computer.
 - Your settings are saved on disk before the first change. At the end, the
   collector compares every byte.
@@ -74,7 +75,7 @@ What can go wrong, and what happens then:
 | A pump does not start again | The collector tells you at once to switch the computer off. Your settings return after the next login |
 | Another program changed a setting after the tests | The collector asks before it touches that setting |
 
-Leave the program in its folder until the run has ended, because the login
+Leave the collector in its folder until the run has ended, because the login
 start needs it. You can also open the collector again. It then offers to put
 your settings back. Some computers show no processor temperature, so the
 collector cannot watch it there. A copy without tests helps too.
@@ -147,7 +148,7 @@ Windows software shows you can be read.
 
 ## If a device is missing
 
-A copy of some of your devices helps too. Try **Retry** or check
+A copy of some of your devices helps too. Choose **Try Again** or check
 [Linux USB access](../README.md#install). You can also
 [describe your device on #68](https://github.com/sknowledge1/Coldplate/issues/68).
 Name the model, what it connects to and what you want to do.
@@ -169,7 +170,7 @@ Before **Create Report**, open **Add More Details**. You can use either option.
   Never trigger an alarm for it.
 - **Choose Backup…** reads an existing backup from the Windows software
   on your computer. Only the model, versions, item types, counts and sizes
-  go into the report. **Remove Backup** leaves the outline out.
+  go into the report. **Remove Backup** leaves it out.
   See [which backup formats need checking](https://github.com/sknowledge1/Coldplate/issues/66).
 
 ## Terminal
@@ -194,7 +195,7 @@ to make a copy.
 
 Add `--demo` to try the whole run with made-up devices and a made-up GitHub
 account. It touches no device and sends nothing. Keep reports marked
-**EXAMPLE ONLY** and copies of made-up devices for practice.
+**example only** and copies of made-up devices for practice.
 
 ## Build from source
 
