@@ -52,6 +52,7 @@ Shared HID feature, 809 bytes.
 
 | Base | Fields |
 |---|---|
+| `0x01` | Word `0x0003`, structure version **assumed**, in a [recording](https://github.com/sknowledge1/virtual_devices/pull/15) of firmware 1027. The device collector tests no pump with another one |
 | `0x06`, `0x07` | Display units. Temperature 0 °C, 1 °F. Flow 0 litres, 4 imperial gallons, 2 US gallons (recording) |
 | `0x09`, `0x0A` | Seconds per page 3..29, 30 changes pages by hand. Four bytes of pages: bits 0..14 device information, pump speed/flow, pump power, pump speed/coolant, fan power/speed, fan voltage/power, fan speed/coolant, pump/fan speed, pump/fan power, pump/fan output, coolant/flow, charts 1..4. Bit 30 fan summary, 31 pump summary (recording) |
 | `0x12`, `0x13`, `0x18` | Brightness 0 high, 1 medium, 2 low. Idle brightness, also 3 off. Flags 0 rotate, 1 touch, 3 auto invert off, 4 keys off (recording). Flag 2 invert **assumed** from the high flow NEXT, greyed out in the recording |

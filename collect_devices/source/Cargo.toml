@@ -52,6 +52,7 @@ webbrowser = { version = "1.2", optional = true }
 [target.'cfg(target_os = "linux")'.dependencies]
 coldplate-device = { path = "../../crates/coldplate-device" }
 coldplate-ipc = { path = "../../crates/coldplate-ipc" }
+libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [

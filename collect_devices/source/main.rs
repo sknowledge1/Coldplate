@@ -23,7 +23,7 @@ struct Cli {
         conflicts_with = "cli"
     )]
     snapshot: Option<std::path::PathBuf>,
-    #[arg(long, requires = "snapshot", value_parser = ["start", "questions", "check", "report"])]
+    #[arg(long, requires = "snapshot", value_parser = ["start", "questions", "tests", "check", "report"])]
     page: Option<String>,
     #[arg(long, requires = "snapshot", value_parser = ["light", "dark"])]
     design: Option<String>,

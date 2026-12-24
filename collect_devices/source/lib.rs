@@ -15,7 +15,17 @@ mod access;
 mod access;
 mod ask;
 mod backup;
+#[cfg(target_os = "linux")]
+#[expect(
+    unsafe_code,
+    reason = "claiming a USB device and guarding it need calls the standard library lacks"
+)]
+#[path = "Linux/claim.rs"]
+mod claim;
 mod collect;
+#[cfg(target_os = "linux")]
+#[path = "Linux/comfort.rs"]
+mod comfort;
 mod copy;
 mod demo;
 mod families;
@@ -36,9 +46,24 @@ mod platform;
 #[cfg(any(windows, test))]
 #[path = "Windows/rebuild.rs"]
 mod rebuild;
-#[expect(dead_code, reason = "the tests fill in reactions; a copy has none")]
+#[cfg_attr(
+    windows,
+    expect(dead_code, reason = "only Linux tests devices by writing")
+)]
 mod record;
+#[cfg(target_os = "linux")]
+#[expect(
+    unsafe_code,
+    reason = "the standard library neither handles signals nor empties the terminal's input"
+)]
+#[path = "Linux/signals.rs"]
+mod signals;
 mod terminal;
+#[cfg(target_os = "linux")]
+#[path = "Linux/testing.rs"]
+mod testing;
+#[cfg(target_os = "linux")]
+mod trial;
 #[cfg(feature = "desktop")]
 pub use gui::window;
 
@@ -226,7 +251,15 @@ impl Report {
     }
 }
 
+fn restore_instead() {
+    #[cfg(target_os = "linux")]
+    if let Some(done) = claim::started_for_restore() {
+        std::process::exit(i32::from(!done));
+    }
+}
+
 pub fn print_report(options: Options) -> Result<(), Box<dyn std::error::Error>> {
+    restore_instead();
     let mut report = Report::new(options.demo);
     report.backup = options.backup.as_deref().map(backup::read).transpose()?;
     report.wanted.clone_from(&options.wanted);

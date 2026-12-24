@@ -7,11 +7,12 @@ use serde_json::Value;
 use crate::ask::{self, Answers};
 use crate::families::{self, Family, NAME, name_slots};
 use crate::mask::{Mask, Masked, Place, Serial, What, Why, Words};
-use crate::record::{Kind, Missing, Package, Recording};
+use crate::record::{Kind, Missing, Package, Recording, Step, Write};
 
 mod check;
 mod disk;
 mod pages;
+mod reactions;
 #[cfg(test)]
 mod tests;
 mod write;
@@ -19,10 +20,13 @@ mod write;
 pub(crate) use disk::{keep, save};
 #[cfg(any(windows, test))]
 pub(crate) use pages::is_reading;
-use write::{device_json, readme, setup, status_lines};
+use reactions::{Hidden, LEFT_OUT};
+use write::{device_json, read_status, readme, setup, status_lines};
+
+type Files = BTreeMap<String, Vec<u8>>;
 
 const UNEXPLAINED: &str = "unexplained";
-const ADDED_LATER: [&str; 2] = ["reactions.jsonl", "pages.jsonl"];
+const ADDED_LATER: [&str; 2] = [reactions::FILE, "pages.jsonl"];
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Clone, Debug, Default)]
@@ -32,6 +36,7 @@ pub(crate) struct Publish {
     pub existing: Vec<String>,
     pub leave_out: BTreeSet<u8>,
     pub same_unit: BTreeMap<u8, String>,
+    pub published: Files,
     pub recorded: String,
     pub words: Words,
 }
@@ -63,6 +68,10 @@ pub(crate) fn today() -> String {
 
 fn feature_id(name: &str) -> Option<u8> {
     u8::from_str_radix(name.strip_prefix("feature-")?.strip_suffix(".bin")?, 16).ok()
+}
+
+fn feature_name(id: u8) -> String {
+    format!("feature-{id:02x}.bin")
 }
 
 fn report_name(kind: Kind, id: u8) -> String {
@@ -200,8 +209,9 @@ fn places(
 
 #[derive(Default)]
 struct Packed {
-    files: BTreeMap<String, Vec<u8>>,
+    files: Files,
     lines: Vec<(u64, u8, Vec<u8>)>,
+    reactions: Vec<Step>,
     changed: Vec<(Kind, u8, usize, usize, Why)>,
     missing: Vec<Missing>,
     blanked: usize,
@@ -228,7 +238,25 @@ impl Packed {
     }
 }
 
-fn pack(recording: &Recording, mask: &Mask, publish_unexplained: bool) -> Packed {
+fn tested(recording: &Recording, id: u8) -> Vec<Vec<u8>> {
+    let mut found = Vec::new();
+    for step in &recording.reactions {
+        if let Write::Feature(data) = &step.write
+            && data.first() == Some(&id)
+        {
+            found.push(data.clone());
+            found.extend(step.read.clone());
+        }
+    }
+    found
+}
+
+fn pack(
+    recording: &Recording,
+    mask: &Mask,
+    publish_unexplained: bool,
+    published: Option<&Files>,
+) -> Packed {
     let family = families::of(recording);
     let mut packed = Packed {
         missing: recording.missing.clone(),
@@ -243,6 +271,8 @@ fn pack(recording: &Recording, mask: &Mask, publish_unexplained: bool) -> Packed
             .find(|w| (w.kind, w.id) == (kind, id))
             .map(|w| w.why)
     };
+    let mut hidden = BTreeMap::new();
+    let mut followed = Vec::new();
     let serial_string = recording
         .files
         .get("usb-descriptors.bin")
@@ -263,15 +293,19 @@ fn pack(recording: &Recording, mask: &Mask, publish_unexplained: bool) -> Packed
         let report = Report {
             kind: Kind::Feature,
             id,
-            raw,
+            raw: &[raw, &tested(recording, id)].concat(),
         };
         let masked = match withheld(Kind::Feature, id) {
             Some(why) => Err(why.to_owned()),
-            None => places(family, &report, publish_unexplained)
-                .and_then(|places| Ok(mask.reports(place, What::Feature, little, &places, raw)?)),
+            None => places(family, &report, publish_unexplained).and_then(|places| {
+                let masked = mask.reports(place, What::Feature, little, &places, raw)?;
+                Ok((places, masked))
+            }),
         };
         match masked {
-            Ok(masked) => {
+            Ok((places, masked)) => {
+                let changed = masked.changed.clone();
+                hidden.insert(id, Hidden { places, changed });
                 let public = packed.take(Kind::Feature, id, raw, masked);
                 packed
                     .files
@@ -290,12 +324,16 @@ fn pack(recording: &Recording, mask: &Mask, publish_unexplained: bool) -> Packed
             Some((kind, status)) if status == id => kind,
             _ => Kind::Input,
         };
-        let (times, raw): (Vec<u64>, Vec<Vec<u8>>) = recording
+        let (times, mut raw): (Vec<u64>, Vec<Vec<u8>>) = recording
             .stream
             .iter()
             .filter(|(_, r)| r.first() == Some(&id))
             .cloned()
             .unzip();
+        if family.status == Some((kind, id)) {
+            let after = recording.reactions.iter().flat_map(|step| &step.status);
+            raw.extend(after.map(|(_, report)| report.clone()));
+        }
         let report = Report {
             kind,
             id,
@@ -308,7 +346,8 @@ fn pack(recording: &Recording, mask: &Mask, publish_unexplained: bool) -> Packed
         };
         match masked {
             Ok(masked) => {
-                let public = packed.take(kind, id, &raw, masked);
+                let mut public = packed.take(kind, id, &raw, masked);
+                followed.extend(public.split_off(times.len()));
                 packed
                     .lines
                     .extend(times.into_iter().zip(public).map(|(at, r)| (at, id, r)));
@@ -317,7 +356,35 @@ fn pack(recording: &Recording, mask: &Mask, publish_unexplained: bool) -> Packed
         }
     }
     packed.lines.sort_by_key(|&(at, _, _)| at);
+    if let Some((at, own)) = published.and_then(|files| shown_serial(family, files)) {
+        for report in &mut followed {
+            reactions::put(report, at, &own);
+        }
+    }
+    let own = published.unwrap_or(&packed.files);
+    match reactions::public(recording, mask, &hidden, own, followed) {
+        Some((steps, changed)) => {
+            packed.reactions = steps;
+            for change in changed {
+                if !packed.changed.contains(&change) {
+                    packed.changed.push(change);
+                }
+            }
+        }
+        None => packed.missing.push(Missing {
+            what: LEFT_OUT.into(),
+            why: tr_later("they need a report that is not in the folder").into(),
+        }),
+    }
     packed
+}
+
+fn shown_serial(family: &Family, files: &Files) -> Option<(usize, Vec<u8>)> {
+    let text = String::from_utf8_lossy(files.get("status.jsonl")?);
+    let lines = read_status(&text)?;
+    let (_, _, status) = lines.iter().find(|(_, id, _)| id.is_none())?;
+    let at = family.serial?;
+    Some((at, status.get(at..at + family.serial_size)?.to_vec()))
 }
 
 struct About {
@@ -325,6 +392,7 @@ struct About {
     unit: u16,
     model: String,
     firmware: u16,
+    tests: usize,
 }
 
 fn reason(why: &str) -> String {
@@ -335,6 +403,14 @@ fn reason(why: &str) -> String {
         crate::mask::HALF => tr("it may hold half of a serial number"),
         why => tr(why),
     }
+}
+
+fn left_out(folder: &str, missing: &Missing) -> String {
+    // i18n: {0} is the name of a folder, {1} a report such as "feature 0x05", {2} the reason
+    trf(
+        "{0}: left out {1}, {2}.",
+        &[&folder, &tr(&missing.what), &reason(&missing.why)],
+    )
 }
 
 fn changes(folder: &str, packed: &Packed, options: &Publish) -> Vec<String> {
@@ -379,13 +455,7 @@ fn changes(folder: &str, packed: &Packed, options: &Publish) -> Vec<String> {
             &[&folder],
         ));
     }
-    for missing in &packed.missing {
-        // i18n: {0} is the name of a folder, {1} a report such as "feature 0x05", {2} the reason
-        found.push(trf(
-            "{0}: left out {1}, {2}.",
-            &[&folder, &tr(&missing.what), &reason(&missing.why)],
-        ));
-    }
+    found.extend(packed.missing.iter().map(|m| left_out(folder, m)));
     found
 }
 
@@ -415,7 +485,14 @@ pub(crate) fn public(
             continue;
         }
         let family = families::of(recording);
-        let packed = pack(recording, &mask, options.unexplained);
+        let known = options.same_unit.get(&recording.place);
+        let published = known.map(|folder| -> Files {
+            let own = |path: &str| Some(path.strip_prefix(&format!("fixtures/{folder}/"))?.into());
+            let all = options.published.iter();
+            all.filter_map(|(path, data)| Some((own(path)?, data.clone())))
+                .collect()
+        });
+        let packed = pack(recording, &mask, options.unexplained, published.as_ref());
         let model = model(recording, family);
         let first = family.status.and_then(|(_, id)| {
             let (_, report) = recording
@@ -425,17 +502,17 @@ pub(crate) fn public(
             family.word(report, family.firmware?)
         });
         let firmware = first.unwrap_or(0);
-        let known = options.same_unit.get(&recording.place);
         let (unit, folder) = known.map_or_else(
             || unit(&model, firmware, &taken),
             |folder| (1, folder.clone()),
         );
         taken.insert(folder.clone());
-        let about = About {
+        let mut about = About {
             folder,
             unit,
             model,
             firmware,
+            tests: reactions::tests(packed.reactions.iter().map(|step| step.test)),
         };
         let status = family.status.map_or(1, |(_, id)| id);
         let mut files = packed.files.clone();
@@ -452,6 +529,11 @@ pub(crate) fn public(
             }
             files.insert("pages.jsonl".into(), mask.words(&text).into());
         }
+        let own = published.as_ref().unwrap_or(&packed.files);
+        if !packed.reactions.is_empty() {
+            let text = reactions::lines(&packed.reactions, own, &options.recorded);
+            files.insert(reactions::FILE.into(), text.into());
+        }
         files.insert(
             "device.json".into(),
             device_json(recording, &about, &packed, options).into(),
@@ -460,13 +542,20 @@ pub(crate) fn public(
             "README.md".into(),
             readme(recording, &about, &packed, options).into(),
         );
-        check::private(&files, recording, &mask, options)?;
-        check::rebuild(&files, recording)?;
+        check::private(&files, own, recording, &mask, options)?;
+        check::rebuild(&files, own, recording)?;
         if known.is_some() {
             files.retain(|name, _| {
                 let path = format!("fixtures/{}/{name}", about.folder);
                 ADDED_LATER.contains(&name.as_str()) && !options.existing.contains(&path)
             });
+            if !files.contains_key(reactions::FILE) {
+                about.tests = 0;
+            }
+            let missing = packed.missing.iter().filter(|m| m.what == LEFT_OUT);
+            package
+                .changes
+                .extend(missing.map(|m| left_out(&about.folder, m)));
         } else {
             package
                 .changes
@@ -517,7 +606,7 @@ pub(crate) fn public(
     package.title = format!("Devices: recordings of {}", devices.join(", "));
     package.branch = format!("devices/{}", folders.join("-"));
     package.body = format!(
-        "{}Read on {} with Coldplate's device collector {VERSION}. The collector only read.\n\n{}\n\n\
+        "{}Read on {} with Coldplate's device collector {VERSION}. {}\n\n{}\n\n\
          Serial numbers and names are replaced. {}\n\n`setups/{name}.json` starts all devices together.\n",
         if options.example {
             "These devices are made up. Do not publish this.\n\n"
@@ -525,9 +614,17 @@ pub(crate) fn public(
             ""
         },
         options.recorded,
-        folders
+        if included.iter().any(|(_, about)| about.tests > 0) {
+            "The owner agreed to tests that write. `reactions.jsonl` holds them."
+        } else {
+            "The collector only read."
+        },
+        included
             .iter()
-            .map(|f| format!("- `fixtures/{f}`"))
+            .map(|(_, about)| match about.tests {
+                0 => format!("- `fixtures/{}`", about.folder),
+                n => format!("- `fixtures/{}`, tests: {n}", about.folder),
+            })
             .collect::<Vec<_>>()
             .join("\n"),
         if options.unexplained {
@@ -555,51 +652,56 @@ pub(crate) fn blanks(package: &Package) -> bool {
 }
 
 pub(crate) fn holds(package: &Package) -> Vec<String> {
-    package
-        .files
-        .iter()
-        .filter_map(|(path, data)| {
-            let folder = path
-                .strip_prefix("fixtures/")?
-                .strip_suffix("/device.json")?;
-            let about: Value = serde_json::from_slice(data).ok()?;
-            let settings = !about["settings"].is_null();
-            let names = !about["names"].is_null();
-            let reports = package
-                .files
-                .iter()
-                .filter(|(path, _)| {
-                    path.strip_prefix("fixtures/")
-                        .and_then(|path| path.strip_prefix(folder))
-                        .is_some_and(|name| name.starts_with("/feature-"))
-                })
-                .count();
-            let mut parts = vec![tr("USB description")];
-            if settings {
-                parts.push(tr("settings"));
+    let mut folders: BTreeMap<&str, BTreeMap<&str, &[u8]>> = BTreeMap::new();
+    for (path, data) in &package.files {
+        let path = path.strip_prefix("fixtures/");
+        if let Some((folder, name)) = path.and_then(|path| path.split_once('/')) {
+            folders.entry(folder).or_default().insert(name, data);
+        }
+    }
+    folders
+        .into_iter()
+        .map(|(folder, files)| {
+            let about = files.get("device.json");
+            let about: Option<Value> = about.and_then(|data| serde_json::from_slice(data).ok());
+            let mut parts = Vec::new();
+            if let Some(about) = &about {
+                let settings = !about["settings"].is_null();
+                let names = !about["names"].is_null();
+                parts.push(tr("USB description"));
+                if settings {
+                    parts.push(tr("settings"));
+                }
+                if names {
+                    parts.push(tr("neutral names"));
+                }
+                let reports = files.keys().filter(|name| feature_id(name).is_some());
+                let other = reports.count() - usize::from(settings) - usize::from(names);
+                if other > 0 {
+                    parts.push(trn("{n} other report", "{n} other reports", other, &[]));
+                }
+                let statuses = about["statuses"].as_u64().unwrap_or(0) as usize;
+                parts.push(trn(
+                    "{n} status report",
+                    "{n} status reports",
+                    statuses,
+                    &[],
+                ));
             }
-            if names {
-                parts.push(tr("neutral names"));
-            }
-            if package
-                .files
-                .iter()
-                .any(|(path, _)| *path == format!("fixtures/{folder}/pages.jsonl"))
-            {
+            if files.contains_key("pages.jsonl") {
                 parts.push(tr("pages of the Windows software"));
             }
-            let other = reports - usize::from(settings) - usize::from(names);
-            if other > 0 {
-                parts.push(trn("{n} other report", "{n} other reports", other, &[]));
+            if let Some(text) = files.get(reactions::FILE) {
+                let tests = reactions::tests_in(&String::from_utf8_lossy(text));
+                // i18n: {n} is how many tests the copy of a device holds
+                parts.push(trn(
+                    "what it did in {n} test",
+                    "what it did in {n} tests",
+                    tests,
+                    &[],
+                ));
             }
-            let statuses = about["statuses"].as_u64().unwrap_or(0) as usize;
-            parts.push(trn(
-                "{n} status report",
-                "{n} status reports",
-                statuses,
-                &[],
-            ));
-            Some(format!("{folder}: {}", parts.join(", ")))
+            format!("{folder}: {}", parts.join(", "))
         })
         .collect()
 }

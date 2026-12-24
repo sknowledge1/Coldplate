@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use coldplate_i18n::{tr, trf, trn};
 use coldplate_proto::octo::FlowSensorType;
+use coldplate_proto::{aquastream, aquastream_xt, d5next};
 
 use crate::families::{self, Family, NAME, name_slots};
 use crate::record::Recording;
@@ -12,17 +13,25 @@ pub(crate) enum Output {
     Unsure,
     Fan,
     Pump,
+    Shared,
     Empty,
 }
 
 impl Output {
-    const ALL: [Self; 4] = [Self::Unsure, Self::Fan, Self::Pump, Self::Empty];
+    const ALL: [Self; 5] = [
+        Self::Unsure,
+        Self::Fan,
+        Self::Pump,
+        Self::Shared,
+        Self::Empty,
+    ];
 
     pub fn key(self) -> &'static str {
         match self {
             Self::Unsure => "unsure",
             Self::Fan => "fan",
             Self::Pump => "pump",
+            Self::Shared => "shared",
             Self::Empty => "empty",
         }
     }
@@ -50,6 +59,7 @@ impl Said {
 pub(crate) enum Topic {
     Output(usize),
     Aquabus(u8),
+    Alarms,
     Display,
     Light,
     Sensors,
@@ -77,7 +87,10 @@ pub(crate) struct Question {
 
 impl Question {
     pub fn optional(&self) -> bool {
-        !matches!(self.topic, Topic::Output(_) | Topic::Aquabus(_))
+        !matches!(
+            self.topic,
+            Topic::Output(_) | Topic::Aquabus(_) | Topic::Alarms
+        )
     }
 }
 
@@ -90,6 +103,7 @@ pub(crate) enum Reply {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Device {
     pub outputs: Vec<Output>,
+    pub alarms: Said,
     pub display: String,
     pub light: String,
     pub sensors: String,
@@ -121,7 +135,12 @@ impl Device {
                 .and_then(|n| Some((*COOLANTS.get(n)?).to_owned())),
         ];
         let flow: Vec<String> = flow.into_iter().flatten().collect();
+        let alarms = match self.alarms {
+            Said::Unsure => String::new(),
+            said => said.key().to_owned(),
+        };
         [
+            ("alarms", alarms),
             ("display", self.display.clone()),
             ("light", self.light.clone()),
             ("sensors", self.sensors.clone()),
@@ -159,6 +178,7 @@ impl Answers {
         for device in self.devices.values_mut() {
             *device = Device {
                 outputs: std::mem::take(&mut device.outputs),
+                alarms: device.alarms,
                 flow: device.flow,
                 coolant: device.coolant,
                 ..Device::default()
@@ -193,6 +213,10 @@ impl Answers {
             Reply::Choice(n) => *n,
             Reply::Text(_) => 0,
         };
+        let said = [Said::Unsure, Said::Yes, Said::No]
+            .get(choice)
+            .copied()
+            .unwrap_or_default();
         match question.topic {
             Topic::Output(n) => {
                 device
@@ -201,12 +225,9 @@ impl Answers {
                 device.outputs[n] = Output::ALL.get(choice).copied().unwrap_or_default();
             }
             Topic::Aquabus(to) => {
-                let said = [Said::Unsure, Said::Yes, Said::No];
-                self.aquabus.insert(
-                    (question.place, to),
-                    said.get(choice).copied().unwrap_or_default(),
-                );
+                self.aquabus.insert((question.place, to), said);
             }
+            Topic::Alarms => device.alarms = said,
             Topic::Display => device.display = text,
             Topic::Light => device.light = text,
             Topic::Sensors => device.sensors = text,
@@ -246,11 +267,22 @@ fn wording(topic: Topic) -> (String, String, Form) {
         Topic::Output(_) => (
             String::new(),
             String::new(),
-            or_unsure(vec![tr("Fan"), tr("Pump"), tr("Nothing")]),
+            or_unsure(vec![
+                tr("Fan"),
+                tr("Pump"),
+                // i18n: a pump and fans on one output
+                tr("Pump and fans"),
+                tr("Nothing"),
+            ]),
         ),
         Topic::Aquabus(_) => (
             String::new(),
             String::new(),
+            or_unsure(vec![tr("Yes"), tr("No")]),
+        ),
+        Topic::Alarms => (
+            tr("Are alarms switched on for the QUADRO?"),
+            tr("Coldplate cannot read them. Not sure counts as yes."),
             or_unsure(vec![tr("Yes"), tr("No")]),
         ),
         Topic::Display => (
@@ -384,30 +416,58 @@ fn comparison(found: Option<&Match>, outputs: usize) -> String {
     }
 }
 
+pub(crate) fn output(product: u16, n: usize) -> String {
+    match (product, n) {
+        (
+            d5next::USB_PRODUCT_ID | aquastream::USB_PRODUCT_ID | aquastream_xt::USB_PRODUCT_ID,
+            0,
+        ) => tr("Fan output"),
+        (d5next::USB_PRODUCT_ID, _) => tr("Pump"),
+        _ => trf("Output {0}", &[&(n + 1)]),
+    }
+}
+
+pub(crate) fn about_outputs(asked: &[Question]) -> Vec<String> {
+    let mut lines = Vec::new();
+    if asked.iter().any(|q| matches!(q.topic, Topic::Output(_))) {
+        // i18n: Pump and fans is one of the answers
+        lines.push(tr(
+            "If a pump shares an output with fans, choose Pump and fans.",
+        ));
+        if cfg!(target_os = "linux") {
+            // i18n: Not sure is one of the answers
+            lines.push(tr("An output left at Not sure is treated like a pump."));
+        }
+    }
+    lines
+}
+
+pub(crate) fn label(recordings: &[Recording], recording: &Recording) -> String {
+    let same = recordings
+        .iter()
+        .filter(|other| other.product_name == recording.product_name)
+        .count();
+    if same > 1 {
+        // i18n: {0} is a device model, {1} its number among the connected devices
+        trf(
+            "{0} (device {1})",
+            &[&recording.product_name, &recording.place],
+        )
+    } else {
+        recording.product_name.clone()
+    }
+}
+
 pub(crate) fn questions(recordings: &[Recording]) -> Vec<Question> {
     let mut needed = Vec::new();
     let mut optional = Vec::new();
     let families: Vec<_> = recordings.iter().map(families::of).collect();
-    let label = |recording: &Recording| {
-        let same = recordings
-            .iter()
-            .filter(|other| other.product_name == recording.product_name)
-            .count();
-        if same > 1 {
-            // i18n: {0} is a device model, {1} its number among the connected devices
-            trf(
-                "{0} (device {1})",
-                &[&recording.product_name, &recording.place],
-            )
-        } else {
-            recording.product_name.clone()
-        }
-    };
+    let label = |recording: &Recording| label(recordings, recording);
     for (recording, family) in recordings.iter().zip(&families) {
         let (names, speeds) = (names(recording, family), speeds(recording, family));
         for n in 0..family.outputs {
             let (_, _, form) = wording(Topic::Output(n));
-            let mut text = trf("Output {0}", &[&(n + 1)]);
+            let mut text = output(recording.product, n);
             if let Some(name) = names.get(n).filter(|name| !name.is_empty()) {
                 text.push_str(&format!(" · {name}"));
             }
@@ -465,6 +525,23 @@ pub(crate) fn questions(recordings: &[Recording]) -> Vec<Question> {
             });
         }
     }
+    if cfg!(target_os = "linux") {
+        for (recording, _) in recordings
+            .iter()
+            .zip(&families)
+            .filter(|(_, family)| family.key == "quadro")
+        {
+            let (text, help, form) = wording(Topic::Alarms);
+            needed.push(Question {
+                place: recording.place,
+                topic: Topic::Alarms,
+                device: label(recording),
+                text,
+                help,
+                form,
+            });
+        }
+    }
     needed.extend(optional);
     needed
 }
@@ -512,6 +589,22 @@ mod tests {
     }
 
     #[test]
+    fn a_pump_with_a_fan_connector_is_asked_about_its_fan_output() {
+        for (product, text) in [
+            (0xf00e, "Fan output"),
+            (0xf00b, "Fan output"),
+            (0xf0b6, "Fan output"),
+            (0xf0bd, "Output 1"),
+        ] {
+            let recording = Recording {
+                product,
+                ..Recording::default()
+            };
+            assert_eq!(questions(&[recording])[0].text, text, "{product:04x}");
+        }
+    }
+
+    #[test]
     fn aquabus_is_asked_only_with_an_aquaero_and_the_speeds_help() {
         let mut recordings = demo::recordings();
         assert!(
@@ -550,6 +643,22 @@ mod tests {
         assert_eq!(answers.aquabus[&(1, 3)], Said::Unsure);
         answers.give(bus[0], &Reply::Choice(1));
         assert_eq!(answers.aquabus[&(1, 3)], Said::Yes);
+    }
+
+    #[test]
+    fn only_a_quadro_is_asked_about_its_alarms_and_the_answer_is_kept() {
+        let asked = questions(&demo::recordings());
+        let alarms: Vec<_> = asked.iter().filter(|q| q.topic == Topic::Alarms).collect();
+        assert_eq!(alarms.len(), 1);
+        assert_eq!((alarms[0].place, alarms[0].optional()), (1, false));
+        let mut answers = Answers::default();
+        answers.expect(&asked);
+        assert!(answers.devices[&1].said().is_empty());
+        for (choice, said) in [(1, "yes"), (2, "no")] {
+            answers.give(alarms[0], &Reply::Choice(choice));
+            answers.forget_typed();
+            assert_eq!(answers.devices[&1].said(), [("alarms", said.to_owned())]);
+        }
     }
 
     #[test]

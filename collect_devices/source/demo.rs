@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -17,8 +18,11 @@ struct Model {
     settings: usize,
     status: usize,
     structure: u8,
+    names_structure: u8,
     speeds_at: usize,
     speeds: &'static [u16],
+    unfed: Range<usize>,
+    scales: Range<usize>,
     names: &'static [(usize, &'static str)],
 }
 
@@ -32,8 +36,11 @@ const MODELS: [Model; 2] = [
         settings: 961,
         status: 220,
         structure: 3,
+        names_structure: 3,
         speeds_at: 0x78,
         speeds: &[812, 0, 1205, 640],
+        unfed: 0x3C..0x4C,
+        scales: 0..0,
         names: &[(0, "Front fan"), (2, "Top fan"), (3, "Rear fan")],
     },
     Model {
@@ -45,20 +52,23 @@ const MODELS: [Model; 2] = [
         settings: 1631,
         status: 327,
         structure: 2,
+        names_structure: 1,
         speeds_at: 0x85,
         speeds: &[701, 703, 0, 0, 910, 908, 0, 2810],
+        unfed: 0x45..0x65,
+        scales: 0xE9..0x139,
         names: &[(0, "Radiator left"), (1, "Radiator right"), (7, "Pump")],
     },
 ];
 
-fn string(text: &str) -> Vec<u8> {
+pub(crate) fn string(text: &str) -> Vec<u8> {
     let mut data = vec![0, 3];
     data.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
     data[0] = data.len() as u8;
     data
 }
 
-fn descriptors(product: u16, hid: usize) -> Vec<u8> {
+pub(crate) fn descriptors(product: u16, hid: usize) -> Vec<u8> {
     let [low, high] = product.to_le_bytes();
     let [size, more] = (hid as u16).to_le_bytes();
     let mut found = vec![
@@ -114,7 +124,7 @@ fn recording(model: &Model, place: u8) -> Recording {
         report[3] = 28;
         report[7] = 167;
     });
-    let names = sealed(8, 1, 1013, |report| {
+    let names = sealed(8, model.names_structure, 1013, |report| {
         for &(slot, name) in model.names {
             let at = 3 + slot * 24;
             report[at..at + name.len()].copy_from_slice(name.as_bytes());
@@ -146,6 +156,12 @@ fn recording(model: &Model, place: u8) -> Recording {
                 let at = model.speeds_at + output * 13;
                 let rpm = if rpm > 0 { rpm + (n % 3) as u16 } else { 0 };
                 report[at..at + 2].copy_from_slice(&rpm.to_be_bytes());
+            }
+            for at in model.unfed.clone().step_by(2) {
+                report[at..at + 2].copy_from_slice(&0x7FFF_u16.to_be_bytes());
+            }
+            for at in model.scales.clone().step_by(8) {
+                report[at..at + 2].copy_from_slice(&1000_u16.to_be_bytes());
             }
             (n * 1000 + n % 4, report)
         })

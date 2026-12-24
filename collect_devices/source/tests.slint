@@ -1,0 +1,248 @@
+import { Button, CheckBox, ScrollView } from "std-widgets.slint";
+import { Theme } from "../../crates/coldplate-ui/ui/theme.slint";
+import { Card, Label } from "parts.slint";
+
+export enum TestsView {
+    offer,
+    running,
+    pump,
+}
+
+export struct TestPump {
+    text: string,
+    agreed: bool,
+}
+
+export struct TestDevice {
+    name: string,
+    time: string,
+    tested: string,
+    changes: [string],
+    left-out: [string],
+    pumps: [TestPump],
+    agreed: bool,
+}
+
+export struct TestLines {
+    heading: string,
+    lines: [string],
+}
+
+export struct EarlierRun {
+    text: string,
+    newer: [string],
+    problem: string,
+    settled: bool,
+}
+
+export global TestsState {
+    in property <bool> exist;
+    in property <bool> offered;
+    in property <TestsView> view;
+    in property <string> refused;
+    in property <[string]> about;
+    in property <string> about-pump;
+    in property <[TestDevice]> devices;
+    in property <bool> possible;
+    in property <string> time;
+    in property <bool> anyway;
+    in property <string> device;
+    in property <string> test;
+    in property <string> left;
+    in property <bool> stopping;
+    in property <string> stop-text;
+    in property <string> warning;
+    in property <string> watch;
+    in property <[TestLines]> pump-tests;
+    in property <[TestLines]> results;
+    in property <[EarlierRun]> earlier;
+    in property <string> changed-since;
+    in property <bool> settling;
+    out property <string> title:
+        root.view == TestsView.running ? @tr("Testing Your Devices…") :
+        root.view == TestsView.pump ? @tr("Pump Test") : @tr("Test How Your Devices React");
+    callback open();
+    callback agree(int, bool);
+    callback agree-pump(int, int, bool);
+    callback start();
+    callback skip();
+    callback stop();
+    callback settle(int, bool);
+    callback later(int);
+}
+
+component Lines inherits VerticalLayout {
+    in property <string> title;
+    in property <[string]> lines;
+    in property <bool> muted;
+    spacing: 4px;
+    if root.title != "" && root.lines.length > 0: Label { text: root.title; muted: root.muted; }
+    for line in root.lines: HorizontalLayout {
+        spacing: 8px;
+        VerticalLayout {
+            alignment: start;
+            Label { text: "•"; muted: root.muted; }
+        }
+        Label { text: line; muted: root.muted; horizontal-stretch: 1; }
+    }
+}
+
+export component Danger inherits Rectangle {
+    background: Theme.alarm-now;
+    border-radius: 8px;
+    vertical-stretch: 0;
+    VerticalLayout {
+        padding: 18px;
+        Text {
+            text: TestsState.warning;
+            color: white;
+            font-size: 24px;
+            font-weight: 700;
+            wrap: word-wrap;
+        }
+    }
+}
+
+export component Earlier inherits VerticalLayout {
+    spacing: 14px;
+    for run[index] in TestsState.earlier: Card {
+        Label { text: run.text; strong: true; }
+        if !run.settled && run.newer.length > 0: Lines { title: TestsState.changed-since; lines: run.newer; }
+        if run.problem != "": Label { text: run.problem; }
+        if !run.settled: HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            Button {
+                text: @tr("Put the Old Settings Back");
+                primary: true;
+                enabled: !TestsState.settling;
+                clicked => { TestsState.settle(index, true); }
+            }
+            if run.newer.length > 0 || run.problem != "": Button {
+                text: @tr("Keep the Present Settings");
+                enabled: !TestsState.settling;
+                clicked => { TestsState.settle(index, false); }
+            }
+            Button {
+                text: @tr("Later");
+                enabled: !TestsState.settling;
+                clicked => { TestsState.later(index); }
+            }
+        }
+    }
+}
+
+export component Results inherits VerticalLayout {
+    spacing: 12px;
+    for result in TestsState.results: Card {
+        Label { text: result.heading; strong: true; }
+        Lines { lines: result.lines; }
+    }
+}
+
+export component TestsPage inherits VerticalLayout {
+    spacing: 14px;
+    if TestsState.view == TestsView.offer: ScrollView {
+        VerticalLayout {
+            padding-right: 14px;
+            spacing: 12px;
+            if TestsState.refused != "": Card {
+                Label { text: @tr("This computer runs no tests."); strong: true; }
+                Label { text: TestsState.refused; }
+            }
+            for line in TestsState.refused == "" ? TestsState.about : []: Label { text: line; }
+            for device[index] in TestsState.devices: Card {
+                if device.changes.length == 0: Label { text: device.name; strong: true; }
+                if device.changes.length > 0: HorizontalLayout {
+                    CheckBox {
+                        text: @tr("Test the {}", device.name);
+                        checked: device.agreed;
+                        toggled => { TestsState.agree(index, self.checked); }
+                    }
+                    Rectangle {}
+                    Label { text: device.time; muted: true; }
+                }
+                if device.tested != "": Label { text: device.tested; }
+                Lines { lines: device.changes; }
+                Lines {
+                    title: device.changes.length > 0 ? @tr("Left out:") : "";
+                    lines: device.left-out;
+                    muted: true;
+                }
+                for pump[n] in device.pumps: VerticalLayout {
+                    spacing: 4px;
+                    CheckBox {
+                        text: @tr("Also stop this pump once");
+                        enabled: device.agreed;
+                        checked: pump.agreed;
+                        toggled => { TestsState.agree-pump(index, n, self.checked); }
+                    }
+                    Label { text: pump.text; }
+                    Label { text: TestsState.about-pump; muted: true; }
+                }
+            }
+            Rectangle {}
+        }
+    }
+    if TestsState.view == TestsView.offer && TestsState.time != "": Label { text: TestsState.time; strong: true; }
+    if TestsState.view == TestsView.running: VerticalLayout {
+        spacing: 14px;
+        Card {
+            Label { text: TestsState.device == "" ? @tr("Getting Ready…") : TestsState.device; strong: true; font-size: 19px; }
+            Label { text: TestsState.test; }
+            Label { text: TestsState.left; muted: true; }
+        }
+        if TestsState.warning == "": Label {
+            text: TestsState.stopping ? TestsState.stop-text :
+                @tr("Leave the computer on and idle. Your settings are put back at the end or when you stop.");
+        }
+        Rectangle {}
+    }
+    if TestsState.view == TestsView.pump: ScrollView {
+        VerticalLayout {
+            padding-right: 14px;
+            spacing: 14px;
+            if TestsState.results.length > 0: Label { text: TestsState.results[0].heading; }
+            for line in TestsState.results[0].lines: Label { text: line; }
+            for one in TestsState.pump-tests: Card {
+                Label { text: one.heading; strong: true; }
+                Lines { lines: one.lines; }
+            }
+            Rectangle {}
+        }
+    }
+    if TestsState.view == TestsView.pump: Label { text: TestsState.watch; strong: true; }
+}
+
+export component TestsButtons inherits HorizontalLayout {
+    in property <bool> questions;
+    callback discard();
+    callback back();
+    spacing: 8px;
+    if TestsState.view == TestsView.offer: Button {
+        text: @tr("Discard");
+        clicked => { root.discard(); }
+    }
+    if TestsState.view == TestsView.offer && root.questions: Button {
+        text: @tr("Back");
+        clicked => { root.back(); }
+    }
+    Rectangle {}
+    if TestsState.view == TestsView.running: Button {
+        text: @tr("Stop");
+        primary: true;
+        enabled: !TestsState.stopping;
+        clicked => { TestsState.stop(); }
+    }
+    if TestsState.view != TestsView.running: Button {
+        text: TestsState.view == TestsView.pump ? @tr("Skip") : TestsState.possible ? @tr("Continue Without Tests") : @tr("Continue");
+        primary: !TestsState.possible;
+        clicked => { TestsState.skip(); }
+    }
+    if TestsState.view != TestsView.running && TestsState.possible: Button {
+        text: TestsState.anyway ? @tr("Start Anyway") : TestsState.view == TestsView.pump ? @tr("Start the Pump Test") : @tr("Start the Tests");
+        primary: true;
+        enabled: TestsState.view == TestsView.pump || TestsState.time != "";
+        clicked => { TestsState.start(); }
+    }
+}

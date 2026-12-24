@@ -6,12 +6,15 @@ use std::time::Duration;
 use coldplate_i18n::{tr, trf};
 
 use crate::access::{self, Access};
-use crate::ask::{Answers, Form, Question, Reply, Topic, questions};
+use crate::ask::{Answers, Form, Question, Reply, Topic, about_outputs, questions};
 use crate::collect::{Finished, Plan, Run};
 use crate::copy;
 use crate::folder::{self, Publish, holds, keep, public, save};
 use crate::record::{Package, Recording};
 use crate::{Options, Report};
+
+#[cfg(target_os = "linux")]
+mod testing;
 
 const TICK: Duration = Duration::from_millis(50);
 
@@ -137,6 +140,9 @@ impl<I: BufRead, O: Write> Talk<I, O> {
         answers.expect(asked);
         let (optional, needed): (Vec<_>, Vec<_>) = asked.iter().partition(|q| q.optional());
         let mut last: Option<&Question> = None;
+        for line in about_outputs(asked) {
+            self.say(&line)?;
+        }
         for question in needed.into_iter().chain(optional) {
             if question.optional() && last.is_none_or(|last| !last.optional()) {
                 self.say("")?;
@@ -310,6 +316,8 @@ impl<I: BufRead, O: Write> Talk<I, O> {
         mut printed: impl Write,
     ) -> Done<()> {
         if !options.demo {
+            #[cfg(target_os = "linux")]
+            self.earlier()?;
             self.access()?;
         }
         let copy = self.agree(
@@ -339,9 +347,23 @@ impl<I: BufRead, O: Write> Talk<I, O> {
         if finished.is_none() {
             finished = self.wait(&mut run, |_| false)?;
         }
-        let finished = finished.ok_or("The reading stopped.")?;
-        report.devices = finished.devices;
+        #[cfg_attr(
+            not(target_os = "linux"),
+            expect(unused_mut, reason = "only Linux runs tests")
+        )]
+        let mut finished = finished.ok_or("The reading stopped.")?;
         report.elapsed_ms = run.elapsed();
+        #[cfg(not(target_os = "linux"))]
+        if !finished.copies.is_empty() {
+            self.say(&tr("Tests of how your devices react need Linux."))?;
+        }
+        #[cfg(target_os = "linux")]
+        if !finished.copies.is_empty()
+            && !self.tests(&mut finished.copies, &answers, options.demo)?
+        {
+            return Ok(());
+        }
+        report.devices = finished.devices;
         crate::print(&mut report, &mut printed)?;
         if finished.copies.is_empty() {
             return Ok(());
@@ -379,14 +401,11 @@ mod tests {
         assert!(!said.contains("output"), "{said}");
     }
 
-    #[test]
-    fn a_demo_run_asks_shows_and_saves_a_made_up_copy() {
-        let parent = std::env::temp_dir().join(format!("coldplate-talk-{}", std::process::id()));
-        let outputs = "1\n2\n3\n9\n\n".to_owned() + &"\n".repeat(8);
-        let said = format!("y\n{outputs}n\nn\ny\n{}\n", parent.display());
+    fn demo_folder(name: &str, answers: &str) -> (String, serde_json::Value) {
+        let parent = std::env::temp_dir().join(format!("coldplate-{name}-{}", std::process::id()));
+        let said = format!("{answers}n\ny\n{}\n", parent.display());
         let (said, printed) = talk(&said, Options::new(true));
         assert!(printed.contains("EXAMPLE ONLY"));
-        assert!(said.contains("Type a number from 1 to 3"), "{said}");
         let folder = std::fs::read_dir(&parent)
             .unwrap()
             .next()
@@ -396,10 +415,44 @@ mod tests {
         let setup =
             std::fs::read_to_string(folder.join("setups/quadro-1034+octo-1021.json")).unwrap();
         std::fs::remove_dir_all(&parent).unwrap();
-        let setup: serde_json::Value = serde_json::from_str(&setup).unwrap();
+        (said, serde_json::from_str(&setup).unwrap())
+    }
+
+    #[test]
+    fn a_demo_run_asks_shows_and_saves_a_made_up_copy() {
+        let tests = if cfg!(target_os = "linux") {
+            "\n\n"
+        } else {
+            ""
+        };
+        let alarms = if cfg!(target_os = "linux") { "2\n" } else { "" };
+        let answers = format!("y\n1\n2\n3\n9\n4\n{}{alarms}n\n{tests}", "\n".repeat(8));
+        let (said, setup) = demo_folder("talk", &answers);
+        assert!(said.contains("Type a number from 1 to 4"), "{said}");
+        let about = "If a pump shares an output with fans, choose Pump and fans.";
+        assert_eq!(said.matches(about).count(), 1, "{said}");
+        assert!(said.find(about) < said.find("Output 1"), "{said}");
         assert_eq!(
             setup["devices"][0]["outputs"],
-            serde_json::json!(["fan", "pump", "empty", "unsure"])
+            serde_json::json!(["fan", "pump", "shared", "empty"])
+        );
+        assert_eq!(setup["devices"][1]["outputs"][7], "unsure");
+        assert!(!said.contains("The tests are done."), "{said}");
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_demo_run_tests_only_what_was_agreed_and_the_pump_last() {
+        let outputs = "1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n2\n";
+        let (said, _) = demo_folder("tested", &format!("y\n{outputs}2\nn\n\ny\ny\ny\n"));
+        let at = |text: &str| said.find(text).unwrap_or_else(|| panic!("{text}\n{said}"));
+        assert!(!said.contains("QUADRO · What each output drives"), "{said}");
+        assert!(at("OCTO · What each output drives") < at("The tests are done."));
+        assert!(at("The tests are done.") < at("OCTO · The pump stops for ten seconds"));
+        assert_eq!(
+            said.matches("Every setting is back as it was before.")
+                .count(),
+            2
         );
     }
 

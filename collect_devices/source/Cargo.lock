@@ -819,6 +819,7 @@ dependencies = [
  "coldplate-i18n",
  "coldplate-ipc",
  "coldplate-proto",
+ "libc",
  "png",
  "rfd",
  "roxmltree",

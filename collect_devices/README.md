@@ -25,7 +25,8 @@ two minutes and only reads. Untick **Also make a copy of my devices** to
 make the report alone.
 
 - **Questions.** Say what hangs on each output and whether aquabus cables
-  connect your devices. An output left at **Not sure** counts as a pump.
+  connect your devices. If a pump shares an output with fans, choose
+  **Pump and fans**. An output left at **Not sure** is treated like a pump.
   Questions about displays, lights, sensors and cables are optional.
   **Back** on **Check Your Devices** opens them again.
 - **Check.** The last page lists what the copy holds, what was replaced and

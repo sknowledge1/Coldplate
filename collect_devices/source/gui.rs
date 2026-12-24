@@ -11,11 +11,14 @@ use coldplate_proto::octo::FlowSensorType;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::access::{self, Access};
-use crate::ask::{Answers, Form, Question, Reply, Said, questions};
+use crate::ask::{Answers, Form, Question, Reply, Said, about_outputs, questions};
 use crate::collect::{Plan, Run};
 use crate::folder::{Publish, blanks, holds, keep, public, save};
 use crate::record::{Package, Recording};
 use crate::{Device, ISSUE, Options, Report, backup, demo, platform};
+
+#[cfg(target_os = "linux")]
+mod tests;
 
 slint::include_modules!();
 
@@ -49,6 +52,8 @@ struct Session {
     copies: Vec<Recording>,
     package: Option<Package>,
     reading: Option<Reading>,
+    #[cfg(target_os = "linux")]
+    testing: tests::Testing,
 }
 
 fn place(index: usize) -> u8 {
@@ -101,6 +106,24 @@ fn detail(d: &Device) -> String {
 }
 
 impl Session {
+    fn new(report: Report) -> Self {
+        Self {
+            report,
+            include: vec![],
+            run: None,
+            flow: None,
+            allowing: None,
+            asked: vec![],
+            replies: vec![],
+            skipped: false,
+            copies: vec![],
+            package: None,
+            reading: None,
+            #[cfg(target_os = "linux")]
+            testing: tests::Testing::default(),
+        }
+    }
+
     fn begin(&mut self, ui: &Collector, retry: Option<usize>) {
         let key = retry.map(|i| (self.report.devices[i].key.clone(), place(i)));
         let copy = if retry.is_some() {
@@ -134,6 +157,7 @@ impl Session {
 
     fn ask(&mut self, ui: &Collector, seen: &[Recording]) {
         self.asked = questions(seen);
+        ui.set_about_outputs(lines(&about_outputs(&self.asked)));
         self.replies = self
             .asked
             .iter()
@@ -442,8 +466,18 @@ impl Session {
         }
     }
 
+    fn after_questions(&mut self, ui: &Collector) {
+        #[cfg(target_os = "linux")]
+        if self.offer_tests(ui) {
+            return;
+        }
+        ui.set_step(1);
+    }
+
     fn poll(&mut self, ui: &Collector) {
         self.pages(ui);
+        #[cfg(target_os = "linux")]
+        self.poll_tests(ui);
         if let Some(outcome) = self.allowing.as_ref().and_then(|wait| wait.try_recv().ok()) {
             self.allowing = None;
             ui.set_allowing(false);
@@ -480,6 +514,7 @@ impl Session {
         };
         let mut devices = finished.devices;
         let elapsed = run.elapsed();
+        let again = retry.is_some();
         if let Some(i) = *retry {
             if let Some(mut d) = devices.pop() {
                 d.id = self.report.devices[i].id;
@@ -488,8 +523,10 @@ impl Session {
                 self.flow = None;
                 ui.set_connected(false);
                 self.report.event_ms = None;
-                for copy in finished.copies {
+                for mut copy in finished.copies {
                     if let Some(old) = self.copies.iter_mut().find(|c| c.place == copy.place) {
+                        copy.reactions = std::mem::take(&mut old.reactions);
+                        copy.tests_complete = old.tests_complete;
                         *old = copy;
                     }
                 }
@@ -515,8 +552,8 @@ impl Session {
             return;
         }
         self.refresh(ui);
-        if !ui.get_asking() {
-            ui.set_step(1);
+        if !again && !ui.get_asking() {
+            self.after_questions(ui);
         }
     }
 }
@@ -527,6 +564,7 @@ pub fn window(
     page: Option<String>,
     design: Option<String>,
 ) -> Result<(), slint::PlatformError> {
+    crate::restore_instead();
     let ui = Collector::new()?;
     slint::set_xdg_app_id("io.github.sknowledge1.Coldplate")?;
     let _ = slint::select_bundled_translation(coldplate_i18n::language());
@@ -560,19 +598,9 @@ pub fn window(
         ui.set_backup(report.backup.is_some());
         ui.set_more(true);
     }
-    let state = Rc::new(RefCell::new(Session {
-        report,
-        include: vec![],
-        run: None,
-        flow: None,
-        allowing: None,
-        asked: vec![],
-        replies: vec![],
-        skipped: false,
-        copies: vec![],
-        package: None,
-        reading: None,
-    }));
+    let state = Rc::new(RefCell::new(Session::new(report)));
+    #[cfg(target_os = "linux")]
+    tests::wire(&ui, &state);
     let timer = slint::Timer::default();
     let weak = ui.as_weak();
     let shared = state.clone();
@@ -604,7 +632,7 @@ pub fn window(
         if ui.get_access_missing() {
             ui.set_access_missing(access::check() == Access::Missing);
         }
-        if ui.get_access_missing() && retry.is_none() {
+        if ui.get_access_missing() && index == -1 {
             ui.set_allowing(true);
             let (tell, wait) = mpsc::channel();
             session.allowing = Some(wait);
@@ -723,10 +751,11 @@ pub fn window(
         let Some(ui) = weak.upgrade() else {
             return;
         };
-        shared.borrow_mut().skipped = skip;
+        let mut s = shared.borrow_mut();
+        s.skipped = skip;
         ui.set_asking(false);
         if !ui.get_busy() {
-            ui.set_step(1);
+            s.after_questions(&ui);
         }
     });
     let weak = ui.as_weak();
@@ -842,7 +871,10 @@ pub fn window(
                 "Snapshots require demo mode.",
             )));
         }
-        if matches!(page.as_deref(), Some("questions" | "check" | "report")) {
+        if matches!(
+            page.as_deref(),
+            Some("questions" | "tests" | "check" | "report")
+        ) {
             ui.invoke_begin(-1);
         }
         let weak = ui.as_weak();
@@ -859,6 +891,10 @@ pub fn window(
                 }
                 if ui.get_asking() && page.as_deref() != Some("questions") {
                     ui.invoke_answered(false);
+                    return;
+                }
+                if ui.get_step() < 0 && page.as_deref() != Some("tests") {
+                    ui.global::<TestsState>().invoke_skip();
                     return;
                 }
                 if page.as_deref() == Some("report") && ui.get_step() == 1 {
