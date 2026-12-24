@@ -59,7 +59,7 @@ The [Worker](../tools/telemetry/worker.js) stores separate weekly totals
 per category in Cloudflare D1. It saves neither IP addresses nor individual
 reports. Each report clears totals outside the latest 52 weeks.
 Totals count reports, so we cannot tell how many people sent them.
-We publish these totals in [the survey](09%20survey.md).
+We publish these totals in [the survey](09_survey.md).
 
 ## When another report is due
 

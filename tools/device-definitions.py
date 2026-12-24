@@ -386,13 +386,13 @@ def bindings(controllers):
 def reference(devices):
     lines = ["# Device definitions", "", "Run `python3 tools/regenerate.py` to rebuild this page.",
              "The source is in [definitions](../../crates/coldplate-proto/definitions).",
-             "A dash means the definition has no entry. It grants no write access.", "",
-             "| Device | USB product | Tested | Reported | Status | Settings | Names | Save |",
-             "|---|---|---|---|---|---|---|---|"]
+             "A dash means the definition has no entry. It grants no write access.",
+             "[Recording coverage](https://github.com/sknowledge1/virtual_devices/blob/main/docs/coverage.md)",
+             "lists the recorded firmware of each model.", "",
+             "| Device | USB product | Status | Settings | Names | Save |",
+             "|---|---|---|---|---|---|"]
     for d in devices:
         values = [d["name"], f'`{d["product_id"]:04x}`']
-        for key in ("tested", "reported"):
-            values.append(", ".join(map(str, d.get(key, []))) or "—")
         for key in ("status", "settings", "names"):
             if key not in d:
                 values.append("—")

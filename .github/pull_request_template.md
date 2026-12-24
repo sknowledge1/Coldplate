@@ -17,7 +17,7 @@
 ## Interface parity
 
 <!-- If the window is unaffected, replace this list with "No window change." -->
-<!-- See docs/interface-review.md. Describe the reference in your own words. -->
+<!-- See docs/12_interface-review.md. Describe the reference in your own words. -->
 
 - Workflow:
 - Reference:

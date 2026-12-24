@@ -1,7 +1,7 @@
 # Reviewing a window change
 
 Start with the [window guidelines](../CONTRIBUTING.md#looks-words-and-keys)
-and the [design rules](interface-design.md).
+and the [design rules](11_interface-design.md).
 Choose a task someone does on that device. Compare it in the Windows
 software, on the current main branch and in the proposed change.
 Check each device that shares the changed control.
@@ -57,7 +57,7 @@ For a change that leaves the window alone, replace the list with
 ## Independent review
 
 Check the final diff and repeat the task. Check new and changed parts
-against the [design rules](interface-design.md). A maintainer checks any
+against the [design rules](11_interface-design.md). A maintainer checks any
 reference unavailable to the contributor. Review the actual page even
 when the author reports no window change but the diff suggests one.
 

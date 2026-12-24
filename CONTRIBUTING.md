@@ -143,7 +143,7 @@ checks, lints or runs it in seconds with little RAM. It shows saved
   tool once. Check it against the final diff and with
   `python3 tools/lint-pr.py < description.md`. A small change needs only
   three sections. The template says when.
-- **[Review the interface](docs/interface-review.md)** when the window
+- **[Review the interface](docs/12_interface-review.md)** when the window
   changes. A maintainer can check a reference you cannot access.
   Everyone follows the same review process.
 - **Screenshots are optional.** Use `--demo` and keep them out of commits.
@@ -192,8 +192,8 @@ identical. They need not match pixel for pixel.
 Differ from the Windows software only to protect a pump or an alarm, to
 work on Linux or to add what it lacks. Some features are
 [left out on purpose](#before-you-open-a-pull-request).
-[Compare each page](docs/interface-review.md) and name every difference
-in the pull request. The [design rules](docs/interface-design.md) cover
+[Compare each page](docs/12_interface-review.md) and name every difference
+in the pull request. The [design rules](docs/11_interface-design.md) cover
 texts and whatever the Windows software and KDE leave open.
 
 | Topic | Rule |
