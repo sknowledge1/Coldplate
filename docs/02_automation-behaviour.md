@@ -99,7 +99,7 @@ These examples are untested on fans and pumps.
 
 A virtual sensor that keeps its value shows it only until the first
 calculation, even if that gives a fallback. Averages start afresh.
-The service saves a changed value after 3.8 s and on stop.
+The service saves a changed value after 5 s and on stop.
 
 ### Virtual sensor files
 

@@ -1,9 +1,9 @@
-use coldplate_i18n::tr;
+use coldplate_i18n::{tr, trf};
 
 use super::{Publish, feature_id, firmware, model, reactions};
-use crate::ask;
-use crate::families;
+use crate::copy::playable;
 use crate::record::Recording;
+use crate::{ask, families};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Known {
@@ -88,4 +88,42 @@ pub(crate) fn needed(recording: &Recording, folder: &str, options: &Publish) -> 
         .filter(|path| path.strip_prefix(&own).is_some_and(wanted))
         .cloned()
         .collect()
+}
+
+pub(crate) fn without_pages(recordings: &[Recording], options: &Publish) -> Vec<String> {
+    if options.existing.is_none() {
+        return Vec::new();
+    }
+    let has_pages = |recording: &Recording| {
+        let start = format!("fixtures/{}-", model(recording, families::of(recording)));
+        let mut paths = options.there().iter();
+        paths.any(|path| path.starts_with(&start) && path.ends_with("/pages.jsonl"))
+    };
+    recordings
+        .iter()
+        .filter(|recording| !options.leave_out.contains(&recording.place))
+        .filter(|recording| recording.pages.is_none() && playable(recording))
+        .filter(|recording| !has_pages(recording))
+        .map(|recording| ask::label(recordings, recording))
+        .collect()
+}
+
+pub(crate) fn pages_wanted(devices: &[String]) -> Option<String> {
+    if devices.is_empty() {
+        return None;
+    }
+    let names = devices.join(", ");
+    Some(if cfg!(windows) {
+        // i18n: {0} lists devices
+        trf(
+            "The project has none yet of: {0}. Read them only if the Windows software already opens them for you.",
+            &[&names],
+        )
+    } else {
+        // i18n: {0} lists devices
+        trf(
+            "The project has no pages of the Windows software yet of: {0}. If you also use Windows and the software already opens them there, start the collector in Windows and choose Read the Pages.",
+            &[&names],
+        )
+    })
 }

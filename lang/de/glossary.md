@@ -9,8 +9,7 @@ list.
 The terms are the ones a German speaker who knows water cooling and control
 technology expects. Where one English word means two things, the table says
 which German word goes where. The entry's notes (`#.` lines) tell which one
-is meant. Translations already in the catalogue follow the same rules and
-are changed where they differ.
+is meant.
 
 ## Style
 
@@ -150,7 +149,7 @@ are changed where they differ.
 | serial number | die Seriennummer | |
 | hardware (revision) | die Hardware | |
 | report (USB: feature report, output report, settings report, names report, status report) | der Report | „Feature-Report“, „Einstellungs-Report“, „Namens-Report“, „Statusreport“: a technical term of USB, kept |
-| report (what `coldplatectl probe` prints to send in) | der Bericht | |
+| report (text report of `coldplatectl probe` or the device collector) | der Bericht | |
 | strips (LED) | die Streifen | „LED-Streifen“ where it would be unclear |
 | brightness | die Helligkeit | |
 | fan controller, pump controller (the control loop, as a chart source on the D5 NEXT display) | der Regler des Lüfters, der Regler der Pumpe | „Lüfterregler“ stays banned; the device is „die Lüftersteuerung“ |
@@ -364,7 +363,6 @@ Decided while translating; they hold like the tables above.
 | NVIDIA GPU `{0}` | NVIDIA-Grafikkarte `{0}` | |
 | integer, rational number | Ganzzahl, Dezimalzahl | |
 | One of them runs, All of them run, None of them runs | Eines läuft, Alle laufen, Keines läuft | |
-| OCTO | das OCTO (es) | |
 | Lost the OCTO | Verbindung zum OCTO verloren | |
 | keep the state (the service) | den Zustand sichern | |
 | left alone (maintenance mode) | ruhen | „Die Automatisierung ruht.“ |
@@ -432,17 +430,6 @@ Decided while translating; they hold like the tables above.
 | copy, paste; Copy Page | kopieren, einfügen; Seite kopieren | |
 | Up One Layer, Down One Layer | Eine Ebene nach vorn, Eine Ebene nach hinten | beside „Ganz nach vorn“, „Ganz nach hinten“ |
 | Take It off the Desktop | Vom Desktop nehmen | |
-
-Shortened because a picture of the page showed the text cut off:
-
-| English | German |
-|---|---|
-| Keep the value across restarts | Bei Neustart behalten |
-| Let the rules switch profiles | Profilwechsel per Regel |
-| Automatic maintenance mode | Automatischer Wartungsmodus |
-| Log and profiles are kept in | Aufzeichnungen und Profile in |
-| Wait before running, s | Verzögerung, s |
-| Open this page at start | Beim Start öffnen |
 | firmware version | die Firmware-Version | with a hyphen like „Firmware-Aktualisierung“; after „meldet“ without an article: „Das OCTO meldet Firmware-Version 1“. „Hardwareversion“ and „Strukturversion“ stay closed up |
 | a device below firmware {0}; this OCTO runs firmware {0}; tested on firmware {0} | ein Gerät mit einer Firmware unter {0}; auf diesem OCTO läuft Firmware {0}; mit Firmware {0} getestet | below a version is always „unter“ |
 | settings folder | der Ordner der Einstellungen | as the button „Ordner der Einstellungen öffnen“; never „Einstellungsordner“. „Ordner der früheren Einstellungen“ for the folder of earlier settings |
@@ -484,7 +471,7 @@ Shortened because a picture of the page showed the text cut off:
 | desktop's title bar; page heading; Minimise, Maximise, Restore | Titelleiste der Arbeitsumgebung; die Seitenüberschrift; Minimieren, Maximieren, Wiederherstellen |  |
 | OCTO, QUADRO, D5 NEXT, LEAKSHIELD, aquaero (gender) | das OCTO, der QUADRO, die D5 NEXT, der LEAKSHIELD, der aquaero | a device name in a place ({0}) takes no article: „{0} meldet …“, „der Statusreport von {0}“ |
 | high flow NEXT, farbwerk 360, aquastream XT and ULTIMATE, AMPINEL, poweradjust 3 (gender) | der high flow NEXT, das farbwerk 360, die aquastream, der AMPINEL, der poweradjust 3 | the high flow NEXT is also „der Durchflusssensor“, never „Durchflussmesser“ |
-| Device Information; Live Readings; Restore Previous | Geräteinformationen; Aktuelle Messwerte; Vorherigen Stand wiederherstellen | page names and the button, also when quoted |
+| Live Readings; Restore Previous | Aktuelle Messwerte; Vorherigen Stand wiederherstellen | page names and the button, also when quoted |
 | aquabus slot (of an aquaero); PID controller (of an aquaero) | der aquabus-Platz; der PID-Regler | „Sollwertregler“ stays for the OCTO's controller with a target value |
 | device collector | der Gerätesammler | also the standalone one |
 | changelog; fix; settings layout | das Änderungsprotokoll; die Fehlerbehebung; der Aufbau der Einstellungen |  |
@@ -503,3 +490,14 @@ Shortened because a picture of the page showed the text cut off:
 | default label | die Standardbezeichnung | |
 | hold time (of a reading) | die Haltezeit | after it a curve uses its fallback; „Wartezeit bis zum Ersatzwert“ stays for the data source block |
 | Unused (LED controller) | Ungenutzt | |
+
+Shortened because a picture of the page showed the text cut off:
+
+| English | German |
+|---|---|
+| Keep the value across restarts | Bei Neustart behalten |
+| Let the rules switch profiles | Profilwechsel per Regel |
+| Automatic maintenance mode | Automatischer Wartungsmodus |
+| Log and profiles are kept in | Aufzeichnungen und Profile in |
+| Wait before running, s | Verzögerung, s |
+| Open this page at start | Beim Start öffnen |

@@ -24,12 +24,19 @@ SETS = {
 }
 
 
-def free_port():
+def claim_port():
     while True:
         port = 20000 + secrets.randbelow(10000)
+        claim = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        try:
+            claim.bind(f"\0coldplate-web-{port}")
+        except OSError:
+            claim.close()
+            continue
         with socket.socket() as probe:
             if probe.connect_ex(("127.0.0.1", port)):
-                return port
+                return port, claim
+        claim.close()
 
 
 def binary(given=None):
@@ -93,7 +100,7 @@ def furnish(chrome, live):
 class Demo:
     def __init__(self, program=None, language="en", extra=()):
         self.program = binary(program)
-        self.port = free_port()
+        self.port, self.claim = claim_port()
         self.code = "-".join("".join(secrets.choice(LETTERS) for _ in range(4)) for _ in range(4))
         self.folder = Path(tempfile.mkdtemp(prefix="coldplate-web-"))
         seed = self.folder / "seed"
@@ -172,6 +179,7 @@ class Demo:
             except subprocess.TimeoutExpired:
                 os.killpg(self.process.pid, signal.SIGKILL)
                 self.process.wait()
+        self.claim.close()
         self.log.close()
         shutil.rmtree(self.folder, ignore_errors=True)
 

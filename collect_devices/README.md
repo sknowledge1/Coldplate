@@ -72,7 +72,8 @@ What can go wrong, and what happens then:
 
 | If | Then |
 |---|---|
-| Water, processor or graphics card gets too warm, the flow halves, a pump loses its speed signal or an alarm goes off | The tests stop. Pumps run at 100 % first, then your settings return |
+| The flow stops at a lower pump power | The pumps of that device run at 100 %. Once the water flows again, the test starts over and they keep at least the lowest power that had flow |
+| Water, processor or graphics card gets too warm, the flow halves for another reason or does not come back, a pump loses its speed signal or an alarm goes off | The tests stop. Pumps run at 100 % first, then your settings return |
 | You stop the tests or close the window | Your settings return first |
 | The collector crashes | A second process puts your settings back |
 | The computer hangs or restarts | Your settings return at your next login. Until then, an OCTO or QUADRO raises slowed outputs to 100 % by itself. A D5 NEXT does so when its water gets warmer. No other device ran below 60 % |
@@ -138,7 +139,10 @@ have not sent. Delete one there if you do not want to send it.
 
 ## Pages of the Windows software
 
-They show us how your device should look in Coldplate.
+They show us how your device should look in Coldplate. If virtual_devices has
+none of your model yet, the collector asks you for them, on Linux too.
+Take part only if the Windows software already opens the pages for you. Don’t
+buy, register or unlock anything for it.
 
 1. Open the Windows software as usual, not as administrator. Close its dialogs.
 2. On **Check Your Devices**, choose **Read the Pages**.

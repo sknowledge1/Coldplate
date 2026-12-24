@@ -126,7 +126,8 @@ Serial numbers, paths and host names stay local.
   {"id":"octo/sensor1","device":"d-51c07e9a","kind":"temperature","unit":"celsius","decimals":1,"name":"Water","shown":true},
   {"id":"octo/fan7/speed","device":"d-51c07e9a","kind":"speed","unit":"rpm","decimals":0,"fan":7,"name":"Pump","pump":true,"shown":true},
   {"id":"octo/fan2/voltage","device":"d-51c07e9a","kind":"voltage","unit":"volt","decimals":1,"fan":2,"extra":true},
-  {"id":"host/coldplate/global-profile","kind":"global-profile","decimals":0,"shown":true}]}
+  {"id":"host/coldplate/global-profile","kind":"global-profile","decimals":0,"shown":true}],
+ "controls":[{"type":"select","id":"host/coldplate/global-profile","options":[{"key":2,"name":"Quiet"}]}]}
 ```
 
 | Field | Meaning |
@@ -135,6 +136,7 @@ Serial numbers, paths and host names stay local.
 | `unit` | Absent for flags, profiles and alarms. Other unitless readings are omitted. |
 | `name`, `fan`, `pump` | Owner's label, fan number and pump flag where applicable |
 | `shown` | Enabled initially for profiles, overall and enabled alarms, sensors once read, flow once positive or monitored, fan speed and output once turning or marked as pump |
+| `controls` | What the owner allows Home Assistant to change, each with an `id`. See [Commands](#commands) for the fields. |
 | `extra` | Registered disabled. A disconnected device retains its catalogue with `connected:false` and null readings. |
 
 | Kind | Values |
@@ -160,7 +162,7 @@ hour day millibar bar times
 ### state
 
 ```json
-{"time":1796553600,"resting":false,
+{"time":1796553600,"resting":false,"blocked":false,
  "devices":{"d-51c07e9a":{"connected":true,"changed":false,"values":{"octo/sensor1":31.4,"octo/flow":null}}},
  "values":{"host/coldplate/global-profile":2}}
 ```
@@ -168,6 +170,7 @@ hour day millibar bar times
 | Field | Holds |
 |---|---|
 | `time` | the last sample's time, in Unix seconds |
+| `blocked` | `true` while the setup has a problem or an unsafe link |
 | `resting` | maintenance mode, safe mode, or the automation's profiles part not running |
 | `changed` | the window's notice of changed settings is up |
 | Values | Numbers rounded to their decimals, flags as booleans, `null` without a reading. Flags, alarms and profiles are not measurements |
@@ -180,7 +183,6 @@ hour day millibar bar times
 | `number` | Input `name`, `min`, `max`, `step` and `unit` |
 | `feed` | Same with `age` in seconds replacing `step` |
 
-Each item in `controls` has an `id`. State flags unsafe links with `blocked`.
 Send one object. Use a signed frame count from this session's open
 stream received within 30 seconds as `seen`.
 

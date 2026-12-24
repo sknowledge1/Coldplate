@@ -6,11 +6,11 @@
   "checks": [
     {
       "part": "LEAKSHIELD sources",
-      "result": "Simulated aquastream ULTIMATE and XT pumps supplied speed. The ULTIMATE, high flow USB and mps flow supplied flow. We checked USB and Linux choices, matching serial numbers across models, delayed replies and the packets sent to two simulated receivers. The pump speed unit and pressure response still need hardware checks."
+      "result": "Simulated only: speed from both aquastream models and flow from the ULTIMATE, high flow USB and mps flow, over USB and Linux. The pump speed unit and pressure response need hardware checks."
     },
     {
       "part": "LEAKSHIELD",
-      "result": "Two USB stand-ins reported different pressures, rates and fill levels. The window and CLI agreed on 28 pressure comparisons, including both limits and cases they skipped. The four pressure diagnostics kept both unsigned readings and the signed average and correction. Their interpretation needs a hardware check. Missing reports or a serial mismatch cleared the USB values. Linux readings stayed available. The window and command line sent live readings to the selected stand-in. Missing input or a wrong reply stopped the feed. It stayed off after restart."
+      "result": "Simulated only: readings, pressure comparisons, a serial mismatch and sending. The meaning of the four pressure diagnostics needs a hardware check."
     }
   ]
 }

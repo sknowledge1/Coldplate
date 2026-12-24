@@ -1,8 +1,8 @@
 <!-- One problem per pull request. The title names the area and the result in at most 72 characters. -->
 <!-- Update this description during review. Check it against the final diff before merging. -->
-<!-- Write each paragraph and list item on one line. GitHub shows every line break. -->
 <!-- Small change? Up to 30 changed lines that leave the window, device writes and compatibility alone. -->
 <!-- Then write "Small change." here and keep only Why, What this changes and How it was checked. -->
+<!-- In the short form include any AI or source credits under How it was checked. -->
 
 ## Why
 
@@ -17,7 +17,7 @@
 ## Interface parity
 
 <!-- If the window is unaffected, replace this list with "No window change." -->
-<!-- See docs/interface-review.md. Describe the reference in your own words. -->
+<!-- See docs/12_interface-review.md. Describe the reference in your own words. -->
 
 - Workflow:
 - Reference:
@@ -45,14 +45,14 @@
 
 ## How it was checked
 
-<!-- Give observations and measurements. Omit routine check results. Put long output in <details>. -->
+<!-- Give observations and measurements. Put long output in <details>. -->
 <!-- If no device is involved, replace the list with a sentence giving results and any checks skipped. -->
 
 - On the demo device (`--demo`):
 - On real hardware (which device and firmware):
 - Not checked, and why:
 
-<!-- If you include screenshots, use --demo. Never show real device data. -->
+<!-- Keep screenshots and real device data out of the description and comments. -->
 
 ## Anything else a reviewer should know
 

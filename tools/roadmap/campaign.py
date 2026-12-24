@@ -19,6 +19,7 @@ TRANSITIONS = {
     "lend": [], "focus": ["note"], "bind": ["path"], "checkpoint": ["note"], "publish": ["pr"], "review": ["reviewer", "note"],
     "handoff": [], "preflight": [], "merged": ["sha"], "observe": ["reviewer", "note"],
     "block": ["note"], "fail": ["note"], "reopen": ["note"], "join": ["lead"],
+    "amend": ["owner", "path", "note"],
 }
 
 
@@ -128,6 +129,8 @@ def execute(campaign, args):
             result = campaign.dispatch(now, slots)
         elif action == "join":
             result = campaign.join(args.task, args.lead, now)
+        elif action == "amend":
+            result = campaign.amend(args.task, args.owner, args.path, args.note, now)
         elif action == "reopen":
             result = campaign.reopen(args.task, now, args.note, args.likely)
         else:
