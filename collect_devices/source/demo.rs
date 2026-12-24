@@ -208,7 +208,7 @@ pub(crate) fn pages(
     stop: &AtomicBool,
     tell: &mut (dyn FnMut(String) + Send),
 ) -> Result<(), String> {
-    for recording in recordings {
+    for recording in recordings.iter_mut().filter(|r| r.pages.is_none()) {
         tell(trf(
             "Reading the page {0} of {1}…",
             &[&"Fans", &recording.product_name],

@@ -254,6 +254,25 @@ impl Reader for &mut Tap<'_> {
     }
 }
 
+#[cfg(any(windows, test))]
+pub(crate) fn compared(recording: &Recording) -> Vec<u8> {
+    let family = families::of(recording);
+    let listed = recording.reports.get(&recording.interface);
+    let reports = listed
+        .into_iter()
+        .flatten()
+        .map(|report| (report.0, report.1));
+    reports
+        .filter(|&(kind, id)| {
+            kind == Kind::Feature
+                && family.reads(id)
+                && family.status != Some((kind, id))
+                && !family.withheld.iter().any(|w| (w.kind, w.id) == (kind, id))
+        })
+        .map(|(_, id)| id)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, Mutex};
@@ -346,5 +365,30 @@ mod tests {
         assert_eq!(recording.stream.len(), 1);
         assert!(!recording.files.contains_key("feature-04.bin"));
         assert!(missing(&recording).is_empty());
+    }
+
+    #[test]
+    fn a_display_that_changes_is_no_changed_setting() {
+        let mut recording = Recording {
+            product: 0xf001,
+            product_name: "aquaero".into(),
+            interface: 2,
+            reports: [(
+                2,
+                vec![
+                    (Kind::Input, 1, 903),
+                    (Kind::Output, 7, 17),
+                    (Kind::Feature, 8, 2113),
+                    (Kind::Feature, 0x0B, 2707),
+                ],
+            )]
+            .into(),
+            ..Recording::default()
+        };
+        assert_eq!(compared(&recording), [0x0B]);
+        recording.product = 0xf00d;
+        recording.product_name = "QUADRO".into();
+        recording.reports = [(2, vec![(Kind::Feature, 3, 961), (Kind::Feature, 8, 1013)])].into();
+        assert_eq!(compared(&recording), [3, 8]);
     }
 }

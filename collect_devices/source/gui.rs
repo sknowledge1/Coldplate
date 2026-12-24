@@ -1,9 +1,4 @@
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-    mpsc,
-};
-use std::thread::JoinHandle;
+use std::sync::{atomic::Ordering, mpsc};
 use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
 
 use coldplate_i18n::{tr, trf};
@@ -17,32 +12,15 @@ use crate::copy::playable;
 use crate::folder::{Publish, holds, private, public, typed};
 use crate::mask::Words;
 use crate::record::{Package, Recording};
-use crate::{Device, ISSUE, Options, Report, backup, demo, platform};
+use crate::{Device, ISSUE, Options, Report, backup, platform};
 
+mod pages;
 mod same;
 mod send;
 #[cfg(target_os = "linux")]
 mod tests;
 
 slint::include_modules!();
-
-enum News {
-    Page(String),
-    Done(Vec<Recording>, Result<(), String>),
-}
-
-struct Reading {
-    stop: Arc<AtomicBool>,
-    news: mpsc::Receiver<News>,
-    thread: Option<JoinHandle<()>>,
-}
-
-impl Drop for Reading {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
-        let _ = self.thread.take().map(JoinHandle::join);
-    }
-}
 
 struct Session {
     report: Report,
@@ -55,7 +33,7 @@ struct Session {
     skipped: bool,
     copies: Vec<Recording>,
     package: Option<Package>,
-    reading: Option<Reading>,
+    reading: Option<pages::Reading>,
     found: Option<mpsc::Receiver<Vec<String>>>,
     existing: Option<Vec<String>>,
     same: same::Same,
@@ -419,6 +397,7 @@ impl Session {
         ui.set_entries(entries.as_slice().into());
         let read = self.copies.iter().filter(|copy| copy.pages.is_some());
         ui.set_pages_read(self.names(read).into());
+        ui.set_pages_left(self.kept_copies().any(|copy| copy.pages.is_none()));
         self.ask_for_pages(ui);
         ui.set_selected(self.include.contains(&true) || self.report.backup.is_some());
         ui.set_backup(self.report.backup.is_some());
@@ -508,62 +487,9 @@ impl Session {
         }
     }
 
-    fn read_pages(&mut self, ui: &Collector) {
-        self.sharing.read_again(ui);
-        let demo = ui.get_demo();
-        let Some(read) = platform::PAGES.map(|read| if demo { demo::pages } else { read }) else {
-            return;
-        };
-        let kept = |copy: &&Recording| self.include[usize::from(copy.place) - 1];
-        let mut copies: Vec<Recording> = self.copies.iter().filter(kept).cloned().collect();
-        let stop = Arc::new(AtomicBool::new(false));
-        let stopped = stop.clone();
-        let (tell, news) = mpsc::channel();
-        let thread = std::thread::spawn(move || {
-            let page = |text| {
-                let _ = tell.send(News::Page(text));
-            };
-            let done = read(&mut copies, &stopped, &mut { page });
-            let _ = tell.send(News::Done(copies, done));
-        });
-        self.reading = Some(Reading {
-            stop,
-            news,
-            thread: Some(thread),
-        });
-    }
-
     fn names<'a>(&self, copies: impl Iterator<Item = &'a Recording>) -> String {
         let names = copies.map(|copy| ask::label(&self.copies, copy));
         names.collect::<Vec<_>>().join(", ")
-    }
-
-    fn pages(&mut self, ui: &Collector) {
-        while let Some(news) = self.reading.as_ref().and_then(|r| r.news.try_recv().ok()) {
-            let (copies, done) = match news {
-                News::Page(text) => {
-                    ui.set_activity(text.into());
-                    continue;
-                }
-                News::Done(copies, done) => (copies, done),
-            };
-            let without = self.names(copies.iter().filter(|copy| copy.pages.is_none()));
-            let message = match done {
-                Ok(()) if without.is_empty() => String::new(),
-                Ok(()) => trf("The Windows software shows no pages of {0}.", &[&without]),
-                Err(problem) => problem,
-            };
-            for copy in copies {
-                if let Some(old) = self.copies.iter_mut().find(|c| c.place == copy.place) {
-                    *old = copy;
-                }
-            }
-            self.reading = None;
-            ui.set_reading_pages(false);
-            ui.set_busy(false);
-            ui.set_message(message.into());
-            self.refresh(ui);
-        }
     }
 
     fn after_questions(&mut self, ui: &Collector) {

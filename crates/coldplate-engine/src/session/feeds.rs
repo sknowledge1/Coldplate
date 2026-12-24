@@ -10,7 +10,7 @@ use coldplate_proto::{aquastream, aquastream_xt, d5next, devices, highflow, high
 use crate::readings::Source;
 
 use super::assistant::Reached;
-use super::{Outcome, Session};
+use super::{Outcome, Session, loops};
 
 fn looped() -> String {
     tr(
@@ -154,9 +154,12 @@ impl Session {
         offered: fn(&HostSensorInfo) -> bool,
         blocked: &Reached,
         host: &[Option<i64>],
+        id: impl Fn(u8) -> String,
     ) -> impl Iterator<Item = (usize, i16)> {
         slots.iter().filter_map(move |slot| {
-            if blocked.blocks(&format!("host/{}", slot.source)) {
+            if blocked.blocks(&format!("host/{}", slot.source))
+                || !self.looped.is_empty() && self.looped.contains(&id(slot.sensor))
+            {
                 return None;
             }
             let index = self
@@ -183,8 +186,9 @@ impl Session {
         let mut packets = Vec::new();
         for set in &self.config.aquaero_feeds {
             let mut values = aquaero::SoftwareValues::default();
+            let id = |number| loops::aquaero_slot(&set.serial, number);
             for (number, value) in
-                self.feed_values(&set.slots, AquaeroFeeds::offered, &blocked, host)
+                self.feed_values(&set.slots, AquaeroFeeds::offered, &blocked, host, id)
             {
                 if let Some(slot) = number.checked_sub(1).and_then(|n| values.get_mut(n)) {
                     *slot = Some(value);
@@ -227,7 +231,8 @@ impl Session {
         let mut packets = Vec::new();
         for set in &self.config.quadro_feeds {
             let mut values = SoftwareValues::default();
-            for (number, value) in self.feed_values(&set.slots, Feed::offered, &blocked, host) {
+            let id = |number| loops::quadro_slot(&set.target.serial, number);
+            for (number, value) in self.feed_values(&set.slots, Feed::offered, &blocked, host, id) {
                 if let Some(sensor) = SoftwareSensor::from_number(number) {
                     values[sensor.index()] = Some(Temperature(value));
                 }

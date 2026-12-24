@@ -16,6 +16,11 @@ msgstr ""
 msgid "  controller {0} %"
 msgstr ""
 
+#. coldplatectl status, after a number from the device; {0} is the code of a unit Coldplate does not know
+#: crates/coldplatectl/src/software_values.rs
+msgid " (unknown unit {0})"
+msgstr ""
+
 #. printed by coldplatectl after a device's firmware version; {0} and {1} list version numbers such as "1020, 1021"
 #: crates/coldplate-proto/src/versions.rs
 msgid "(Coldplate was tested on firmware {0}; other projects' work was done on {1})"
@@ -492,7 +497,7 @@ msgid "A saved chart keeps its series with the stretch each reads, their looks, 
 msgstr ""
 
 #: collect_devices/source/Windows/pages.rs
-msgid "A setting of {0} changed while its pages were read, so they are left out. Check the settings in the Windows software."
+msgid "A setting of {0} changed while its pages were read, so this reading is not used. Check the settings in the Windows software."
 msgstr ""
 
 #. the window is the Coldplate window
@@ -5405,6 +5410,11 @@ msgstr ""
 msgid "Export {0}"
 msgstr ""
 
+#. {0} and {1} are the names of automatic exports
+#: crates/coldplate-engine/src/session/exports.rs
+msgid "Export {0} and export {1} cannot write to the same file. Choose another file for one of them."
+msgstr ""
+
 #. {0} is the name of an automatic export, {1} what went wrong
 #: crates/coldplate-engine/src/session/exports.rs
 msgid "Export {0} cannot be written: {1}. It is tried again at its next time."
@@ -5425,6 +5435,11 @@ msgstr[1] ""
 #. {0} is the name of an automatic export
 #: crates/coldplate-engine/src/session/exports.rs
 msgid "Export {0} writes again."
+msgstr ""
+
+#. {0} is the name of another automatic export
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "Export “{0}” uses the same file. Only the last of them in the list writes to it. Choose another file for one of them."
 msgstr ""
 
 #: crates/coldplate-ui/src/pages/sensor_import.rs
@@ -10596,6 +10611,11 @@ msgstr ""
 msgid "Pages of the Windows software"
 msgstr ""
 
+#. {0} lists devices
+#: collect_devices/source/gui/pages.rs
+msgid "Pages still missing: {0}."
+msgstr ""
+
 #. {} is the serial number of another aquaero
 #: crates/coldplate-ui/ui/aquaero-follow.slint
 msgid "Pages, logs, automation and sensor feeds that name no aquaero use the one with serial number {}."
@@ -11692,6 +11712,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/d5next/page.rs
 #: crates/coldplate-ui/src/demo/d5next.rs
 msgid "Read the D5 NEXT settings again."
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Read the Missing Pages"
 msgstr ""
 
 #: collect_devices/source/collector.slint
@@ -13071,6 +13095,10 @@ msgstr ""
 msgid "Settings and names saved to {0}."
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Settings appear here once the service has read them."
+msgstr ""
+
 #. printed by coldplatectl; {0} is four bytes in hexadecimal such as "00 00 1a 2b"
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Settings bytes 0x03 to 0x06: {0}. Most likely the time of the last save from the manufacturer's software, in seconds since 2009-01-01."
@@ -13430,6 +13458,16 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/d5next/source.rs
 msgid "Software sensor {0} (numbering unconfirmed) has no reading, and Coldplate cannot send one to the D5 NEXT."
+msgstr ""
+
+#. a line of the event log; {0} is the number of a software sensor, {1} the model of its controller, such as OCTO
+#: crates/coldplate-engine/src/session/loops.rs
+msgid "Software sensor {0} of the {1} gets no value: only its own value comes back to it. Choose another source."
+msgstr ""
+
+#. a line of the event log; {0} is the number of a software sensor, {1} the model of its controller, such as OCTO
+#: crates/coldplate-engine/src/session/loops.rs
+msgid "Software sensor {0} of the {1} no longer depends on its own value alone."
 msgstr ""
 
 #. {0} is a software sensor's number, {1} a time such as "300 s", {2} a temperature, {3} lists fans
@@ -14928,7 +14966,7 @@ msgstr ""
 msgid "The Windows software is not open, or it runs as administrator. Open it as usual, then try again."
 msgstr ""
 
-#: collect_devices/source/gui.rs
+#: collect_devices/source/gui/pages.rs
 msgid "The Windows software shows no pages of {0}."
 msgstr ""
 
@@ -16412,6 +16450,10 @@ msgstr ""
 msgid "The server keeps the message"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "The service cannot be reached. Start it, then try again."
+msgstr ""
+
 #. a backup page cannot be restored and undone exactly
 #: crates/coldplatectl/src/highflow/shared.rs
 msgid "The service cannot restore this page and undo it exactly. Nothing was written."
@@ -17754,6 +17796,11 @@ msgstr ""
 msgid "This would change pump output {0}. Check the file before using --force."
 msgstr ""
 
+#. {0} is the number of a software sensor, {1} the model of its controller, such as OCTO
+#: crates/coldplate-engine/src/session/loops.rs
+msgid "This would give software sensor {0} of the {1} its own value back, and a fan could follow an old reading. Choose another source."
+msgstr ""
+
 #. {0} is this kind of installation, {1} the other one: "AppImage" or "Flatpak"
 #: crates/coldplate-ui/src/choice.rs
 msgid "This {0} does not start its service or touch the device while the {1} is chosen, so the two never control it at the same time. Use Coldplate from the {1}, or switch to this {0}: the service of the {1} then stops and this one takes over."
@@ -19081,6 +19128,10 @@ msgstr ""
 
 #: crates/coldplate-device/src/aquastream.rs
 msgid "Wait for the aquastream ULTIMATE to finish starting."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "Wait for the service to read its settings, then try again."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller.rs

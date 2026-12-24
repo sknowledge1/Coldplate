@@ -16,6 +16,7 @@ const STARTS_OFFSET: usize = 0x18;
 const OPERATING_OFFSET: usize = 0x1C;
 const TEMP_SENSORS_OFFSET: usize = 0x3D;
 const SOFTWARE_SENSORS_OFFSET: usize = 0x45;
+const SOFTWARE_UNITS_OFFSET: usize = 0x65;
 const SUPPLY_VOLTAGE_OFFSET: usize = 0x75;
 const TOTAL_CURRENT_OFFSET: usize = 0x77;
 const TOTAL_POWER_OFFSET: usize = 0x79;
@@ -159,6 +160,7 @@ pub struct Status {
     pub flow_decilitres_per_hour: u16,
     pub temperatures: [Option<Temperature>; TEMP_SENSOR_COUNT],
     pub software_sensors: [Option<Temperature>; SOFTWARE_SENSOR_COUNT],
+    pub software_units: [u8; SOFTWARE_SENSOR_COUNT],
     pub fans: [FanStatus; FAN_COUNT],
     pub strips: [StripStatus; STRIP_COUNT],
     pub alarms_now: Alarms,
@@ -251,6 +253,7 @@ impl Status {
             ),
             temperatures,
             software_sensors,
+            software_units: std::array::from_fn(|n| report[SOFTWARE_UNITS_OFFSET + n]),
             fans,
             strips,
             alarms_now: Alarms(u16_at(report, ALARMS_NOW_OFFSET)),
@@ -322,6 +325,8 @@ impl Status {
         }
         put(ALARMS_NOW_OFFSET, self.alarms_now.0);
         put(ALARMS_SEEN_OFFSET, self.alarms_seen.0);
+        report[SOFTWARE_UNITS_OFFSET..][..SOFTWARE_SENSOR_COUNT]
+            .copy_from_slice(&self.software_units);
         for (fan, &base) in self.fans.iter().zip(&FAN_OFFSETS) {
             if fan.no_speed {
                 report[base + FAN_FLAGS] |= FLAG_NO_SPEED;

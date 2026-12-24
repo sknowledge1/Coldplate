@@ -152,8 +152,11 @@ buy, register or unlock anything for it.
 The collector records only the pages of the devices you ticked. To find
 them, it briefly opens two pages of every device. It chooses entries in
 lists but never uses a control. It compares your settings after each page
-and leaves the pages out if one changed. Only pages the Windows software
-shows you can be read.
+and leaves the pages of that device out if one changed. Only pages the
+Windows software shows you can be read.
+
+If the pages of a device are missing at the end, choose **Read the Missing
+Pages**. Pages that were already read stay in your copy.
 
 ## If a device is missing
 
