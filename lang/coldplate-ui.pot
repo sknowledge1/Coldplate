@@ -3783,6 +3783,7 @@ msgstr ""
 msgid "Controller {0}: {1} at {2} °C"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Controllers"
 msgstr ""
@@ -5584,6 +5585,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/values.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Fans"
@@ -8337,6 +8339,7 @@ msgid "Name in Home Assistant: {0}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Names"
 msgstr ""
@@ -9775,6 +9778,7 @@ msgstr ""
 msgid "Output {}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/aquaero-feeds.slint
 #: crates/coldplate-ui/ui/aquaero.slint
@@ -10791,6 +10795,7 @@ msgstr ""
 msgid "Quit Maintenance Mode"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "RGB Outputs"
 msgstr ""
@@ -12730,6 +12735,7 @@ msgid "Square wave"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Standby"
 msgstr ""
@@ -13145,6 +13151,7 @@ msgstr ""
 
 #. the device's own settings, in the navigation
 #: crates/coldplate-ui/src/controller/play.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "System"
 msgstr ""
@@ -16803,6 +16810,7 @@ msgstr ""
 msgid "USB 5 V supply"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "USB Current"
 msgstr ""
