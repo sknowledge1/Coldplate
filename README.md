@@ -71,16 +71,16 @@ or in **Settings → Privacy**.
 
 | Device | What you can do | Tested on real hardware? |
 |---|---|---|
-| **OCTO** | Monitor and control fans and pumps | **Yes**, fan readings and fan control |
-| **QUADRO** | Monitor and control fans | Readings only |
-| **aquaero 5 and 6** | Monitor and adjust fans | Readings on the 6 PRO only |
-| **D5 NEXT** | Monitor and control the pump and fan | Not yet |
-| **aquastream XT** | Monitor the pump and set fan power manually | Not yet |
-| **high flow NEXT** | Monitor flow and set alarms | Not yet |
-| **farbwerk 360** | Monitor temperatures and adjust lighting | Not yet |
-| **LEAKSHIELD** | Monitor pressure and send pump speed and flow | Not yet |
-| AMPINEL, aquastream ULTIMATE, farbwerk USB, high flow USB, mps flow, poweradjust 3 | Readings only | Not yet |
-| VISION, aquaero 4, aquaduct mark II to V, tubemeter, multiswitch | Detection only | Not yet |
+| **OCTO** | Monitor and control fans and pumps | ![Yes](docs/badges/tested.svg)<br>Fan readings and fan control |
+| **QUADRO** | Monitor and control fans | ![Readings only](docs/badges/readings-only.svg) |
+| **aquaero 5 and 6** | Monitor and adjust fans | ![Readings only](docs/badges/readings-only.svg)<br>6 PRO only |
+| **D5 NEXT** | Monitor and control the pump and fan | ![Not yet](docs/badges/not-yet.svg) |
+| **aquastream XT** | Monitor the pump and set fan power manually | ![Not yet](docs/badges/not-yet.svg) |
+| **high flow NEXT** | Monitor flow and set alarms | ![Not yet](docs/badges/not-yet.svg) |
+| **farbwerk 360** | Monitor temperatures and adjust lighting | ![Not yet](docs/badges/not-yet.svg) |
+| **LEAKSHIELD** | Monitor pressure and send pump speed and flow | ![Not yet](docs/badges/not-yet.svg) |
+| AMPINEL, aquastream ULTIMATE, farbwerk USB, high flow USB, mps flow, poweradjust 3 | Readings only | ![Not yet](docs/badges/not-yet.svg) |
+| VISION, aquaero 4, aquaduct mark II to V, tubemeter, multiswitch | Detection only | ![Not yet](docs/badges/not-yet.svg) |
 
 Choose **Sensors** to see available readings from USB or the Linux driver.
 Add readings to pages or logs.
