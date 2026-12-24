@@ -1,7 +1,7 @@
 use std::io::{self, Write as _};
 use std::process::{Command, Output, Stdio};
 
-use coldplate_ipc::udev::RULE;
+use crate::udev::RULE;
 
 const INSTALL: &str = include_str!("../../../packaging/udev/install-udev-rule.sh");
 const PROMPT_CLOSED: i32 = 126;
@@ -14,20 +14,26 @@ pub enum Refused {
     Failed(String),
 }
 
-fn command(sandboxed: bool) -> Command {
-    let mut command = if sandboxed {
+pub fn allow(sandboxed: bool) -> Result<(), Refused> {
+    if sandboxed {
         let mut command = Command::new("flatpak-spawn");
         command.args(["--host", "pkexec"]);
-        command
+        install(command)
     } else {
-        Command::new("pkexec")
-    };
-    command.args(["sh", "-c", INSTALL, "install-udev-rule.sh", "/dev/stdin"]);
-    command
+        install(Command::new("pkexec"))
+    }
 }
 
-pub fn allow(sandboxed: bool) -> Result<(), Refused> {
-    let mut child = command(sandboxed)
+pub fn allow_in_terminal() -> Result<(), Refused> {
+    match allow(false) {
+        Err(Refused::NoPkexec) => install(Command::new("sudo")),
+        outcome => outcome,
+    }
+}
+
+fn install(mut command: Command) -> Result<(), Refused> {
+    let mut child = command
+        .args(["sh", "-c", INSTALL, "install-udev-rule.sh", "/dev/stdin"])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())

@@ -4,38 +4,46 @@ Issues and pull requests are welcome, for devices and everything else.
 
 ## Help with a device
 
-One read-only report covers all your devices. No installation needed.
-If you see **Create Device Report** under **Help** in Coldplate,
-choose it and skip to step 2.
+One run makes a virtual copy of all your devices, and we test Coldplate with
+it. No installation needed. Use the download even if you have Coldplate.
+In its released versions, **Help → Create Device Report** makes only a text report.
 
 1. **Download the collector** for [Windows](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/coldplate-collect.exe)
    or [Linux](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/Coldplate-Collect.AppImage).
    On Linux, allow it to run in file properties. Open outside Flatpak.
-2. **Choose Create Report.** It reads for ten seconds and changes
-   nothing.
-3. **Check your devices.** Untick any to leave out; the questions are
-   optional. Choose **Continue**.
-4. **Share it.** Choose **Copy Report and Open GitHub** and paste the text
-   into [one public comment on #68](https://github.com/sknowledge1/Coldplate/issues/68).
-   Read it before you choose **Comment**.
+2. **Start the run** and answer a few questions. It reads your
+   devices for two minutes. On Linux it can then
+   [test them](collect_devices/README.md#tests). Tests change settings and
+   put them back. Each device needs your yes.
+3. **Check the files.** Serial numbers and names are
+   [replaced](collect_devices/README.md#what-becomes-public). Untick a device
+   to leave it out.
+4. **Send them.** One yes opens a public pull request in
+   [virtual_devices](https://github.com/sknowledge1/virtual_devices) from
+   [your GitHub login](collect_devices/README.md#sending). Or only save them.
 
 <p>
-<a href="docs/screenshots/collector/start-light.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/collector/start-dark.png"><img src="docs/screenshots/collector/start-light.png" alt="Step 2: the collector's first page, with Create Report" width="260"></picture></a>
-<a href="docs/screenshots/collector/check-light.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/collector/check-dark.png"><img src="docs/screenshots/collector/check-light.png" alt="Step 3: the devices found, each with a tick box" width="260"></picture></a>
-<a href="docs/screenshots/collector/report-light.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/collector/report-dark.png"><img src="docs/screenshots/collector/report-light.png" alt="Step 4: the finished report; the demo hides Copy Report and Open GitHub" width="260"></picture></a>
+<a href="docs/screenshots/collector/start-light.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/collector/start-dark.png"><img src="docs/screenshots/collector/start-light.png" alt="Step 2: the collector's first page" width="260"></picture></a>
+<a href="docs/screenshots/collector/check-light.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/collector/check-dark.png"><img src="docs/screenshots/collector/check-light.png" alt="Step 3: the page where you check your devices" width="260"></picture></a>
+<a href="docs/screenshots/collector/report-light.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/collector/report-dark.png"><img src="docs/screenshots/collector/report-light.png" alt="Step 4: the page where you send the copy" width="260"></picture></a>
 </p>
 
-<sub>Pictures from <code>--demo</code> with made-up devices, where sharing is off.
+<sub>Pictures from <code>--demo</code> with made-up devices, where nothing is sent.
 Device missing? See the <a href="collect_devices/README.md">collector's page</a>.</sub>
 
-A description also helps. Name the model, connections and missing feature.
-Leave your cooling and settings alone.
-Keep serial numbers, personal details, diagnostic output, backups,
-recordings and screenshots private. In public, type the labels and units.
+Happy to run Windows in a virtual machine? Take
+[the recorder](https://github.com/sknowledge1/virtual_devices/blob/main/docs/recording.md)
+first. It also records the pages of the Windows software.
+
+A [description on #68](https://github.com/sknowledge1/Coldplate/issues/68)
+also helps. Name the model, connections and missing feature.
+Never change your cooling or settings by hand for us.
+Keep serial numbers, personal details, diagnostic output, backups
+and screenshots private. In public, type the labels and units.
 Share a cropped, redacted picture only through an agreed private channel.
 
 - [Request a missing reading or control](https://github.com/sknowledge1/Coldplate/issues/new?template=device-support.yml).
-  If you shared a report, link your comment.
+  If you sent a copy, link your pull request.
 - [Report a bug](https://github.com/sknowledge1/Coldplate/issues/new?template=bug.yml) or
   [report a security problem privately](SECURITY.md).
 - To work on support, see [Adding a device](docs/devices/adding-a-device.md)
@@ -88,7 +96,8 @@ decompiling or disassembling their software.
 ## Never in the repository
 
 - Recordings, dumps or screenshots of your device. Describe what you
-  measured, and keep the raw files yourself.
+  measured, and keep the raw files yourself. A copy made by the collector or
+  the recorder belongs in virtual_devices.
 - Real serial numbers or personal details. Tests use made-up ones.
 
 ## Testing on a real device

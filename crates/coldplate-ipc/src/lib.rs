@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 #![warn(clippy::unwrap_used, clippy::expect_used)]
 
+pub mod access;
 pub mod aquaero;
 pub mod aquastream_xt;
 pub mod assistant;

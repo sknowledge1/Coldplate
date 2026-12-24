@@ -66,8 +66,14 @@ is the newest. 0.6.1 comes from `maintenance/0.6`, a branch from `v0.6.0`.
 
 [Collector builds](../collect_devices/README.md#build-from-source) share
 `dist/`. Keep them separate. When replacing the [downloads](../collect_devices/),
-verify both links on [#68](https://github.com/sknowledge1/Coldplate/issues/68).
-Compare both `--demo --cli` reports and try both windows with `--demo`.
+verify both links on [#68](https://github.com/sknowledge1/Coldplate/issues/68)
+and that its text matches the new version.
+Compare both `--demo --cli` reports with their output in a pipe. Walk through
+the whole run in both windows with `--demo`, up to the made-up pull request.
+The three pictures in [CONTRIBUTING](../CONTRIBUTING.md#help-with-a-device)
+show those windows. Renew them when a page changes.
+The first release whose menu makes copies ends the notes about “released
+versions”. Search all pages for these words, then name the menu again there.
 
 ## A defect found on the day
 
