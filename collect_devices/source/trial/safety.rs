@@ -54,7 +54,7 @@ impl Stop {
             Self::ComputerHot => tr("The processor or graphics card reached 85 °C."),
             Self::PumpStopped => tr("A pump lost its speed signal."),
             Self::PumpLow => tr("A pump got less power than planned."),
-            Self::FlowLow => tr("The flow fell below half of its earlier value."),
+            Self::FlowLow => tr("The flow stopped or fell below half of its earlier value."),
             Self::Pressure => tr("The LEAKSHIELD’s pressure moved halfway to a limit."),
             Self::Alarm => tr("A device raised an alarm."),
             Self::Unguarded => tr("The helper that restores your settings after a crash ended."),
@@ -263,6 +263,29 @@ impl Flow {
         };
         self.low = if low { self.low + 1 } else { 0 };
         (self.low >= 3).then_some(Stop::FlowLow)
+    }
+
+    pub fn again(&mut self) {
+        self.level.clear();
+        self.low = 0;
+    }
+
+    pub fn enough(&self, ours: &Range<usize>) -> Option<u16> {
+        let above = |level: &Vec<u16>| {
+            let mut most = None;
+            for (n, (&was, &now)) in level.iter().zip(&self.level).enumerate() {
+                if was != now {
+                    if was < now || !ours.contains(&n) {
+                        return None;
+                    }
+                    most = most.max(Some(was));
+                }
+            }
+            most
+        };
+        let same = |level: &&Vec<u16>| level.len() == self.level.len();
+        let levels = self.settled.keys().filter(same);
+        levels.filter_map(above).min().map(|percent| percent * 100)
     }
 }
 

@@ -161,6 +161,12 @@ pub(crate) fn left_out(f: &Facts) -> Vec<String> {
             "Nothing runs slower, because a temperature is close to the limit of an alarm.",
         ));
     }
+    if let Some(power) = f.flow_floor {
+        lines.push(trf(
+            "The flow was too low when the pumps ran slower, so they then kept at least {0} %.",
+            &[&(power / 100)],
+        ));
+    }
     let tested = lanes.iter().any(|l| l.role != Role::Still);
     let no_fan = tested && f.singles().is_empty();
     if tested && failed {
