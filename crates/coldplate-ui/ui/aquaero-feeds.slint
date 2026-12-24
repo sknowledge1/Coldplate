@@ -209,7 +209,9 @@ export component AquaeroFeed inherits VerticalLayout {
             minimum: 30;
             maximum: 3600;
             refuse-outside: true;
-            edited(value) => { root.timeout = value == root.sensor.timeout ? -1 : value; }
+            edited(value) => {
+                if !root.feed.dirty { root.timeout = value == root.sensor.timeout ? -1 : value; }
+            }
         }
         if root.sensor.editable: FeedText { text: @tr("{0} to {1}", 30, 3600); }
     }
@@ -229,7 +231,9 @@ export component AquaeroFeed inherits VerticalLayout {
             maximum: 10000;
             step: 10;
             refuse-outside: true;
-            edited(value) => { root.fallback = value == root.sensor.value ? -1 : value; }
+            edited(value) => {
+                if !root.feed.dirty { root.fallback = value == root.sensor.value ? -1 : value; }
+            }
         }
         if root.sensor.values[0] != "—": FeedText {
             text: root.sensor.editable ? Units.range("°C", "0.00", "100.00") : "°C";
@@ -251,7 +255,9 @@ export component AquaeroFeed inherits VerticalLayout {
         stoppable: !root.changed-settings;
         help: @tr("The Coldplate service sends this value to the aquaero, also while this window is closed. The aquaero takes every value as a temperature in °C, so 16.4 % arrives as 16.4 °C.");
         missing: @tr("The input is missing or outside the range. No value will be sent for this sensor.");
-        edit(field, value) => { App.edit-aquaero-feed(field, value); }
+        edit(field, value) => {
+            if !root.changed-settings { App.edit-aquaero-feed(field, value); }
+        }
     }
     if root.resting: FeedRow {
         // i18n: what a software sensor of the aquaero reads at the moment
