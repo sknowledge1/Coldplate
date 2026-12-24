@@ -94,7 +94,7 @@ Two services would compete. First switch off login start and choose
 | Package | Unit settings |
 |---|---|
 | Native | Keep `coldplated` on the service's `PATH`. |
-| AppImage | Set `ExecStart=/path/to/Coldplate-0.7.0-x86_64.AppImage coldplated run`. |
+| AppImage | Set `ExecStart=/path/to/Coldplate-0.8.0-x86_64.AppImage coldplated run`. |
 | Flatpak | Set `ExecStart=flatpak run --command=coldplated io.github.sknowledge1.Coldplate run` and `Type=simple`. Remove `WatchdogSec` and `Restart`: the Flatpak restarts its service itself. Stop it with **Quit Coldplate** in the tray or **Stop** in the window. `systemctl stop` does not reach it. |
 
 This unit starts before the desktop, so hotkeys may not reach it. Bind the
@@ -196,8 +196,8 @@ After a crash, the event log of the next start shows the service's last
 message, if it left one. It leaves out your home folder and long numbers. Check it before
 sharing.
 
-To [make a copy of your devices](../collect_devices/README.md), use the standalone collector.
-In the released versions, **Help → Create Device Report** makes only a text report.
+Choose **Help → Create Device Report** to [make a copy of your devices](../collect_devices/README.md).
+In a Flatpak it cannot run the tests. Use the standalone collector for them.
 We test Coldplate with the copy. The collector asks before it tests or sends anything.
 While it tests a device, Coldplate cannot see that device.
 
@@ -332,7 +332,7 @@ For **Restore Previous**, check that current settings still match the last save.
 ## The command line
 
 Use `coldplatectl --help` and each command's `--help` for fields and
-options. For AppImage use `./Coldplate-0.7.0-x86_64.AppImage coldplatectl`.
+options. For AppImage use `./Coldplate-0.8.0-x86_64.AppImage coldplatectl`.
 For Flatpak use
 `flatpak run --command=coldplatectl io.github.sknowledge1.Coldplate`.
 
@@ -445,7 +445,7 @@ On a wide screen they are at the side.
 |---|---|
 | Change a fan's power | Drag its bar, or tap the bar and set **Power**. The change is saved when you let go. |
 | Give a fan its curve, target or leader back | Tap **Back to Curve**, **Back to Target** or **Back to Follow** on its bar. The page offers it after you drag such a fan, until the fan leaves the preset. |
-| Choose what controls a fan | Tap the fan, then **Preset**, **Target**, **Curve** or **Follow**. **Preset** keeps the present power for good. |
+| Choose what controls a fan | Tap the fan, then **Preset**, **Target**, **Curve** or **Follow**. The D5 NEXT has no **Follow**. Its pump has **Flow** instead. On an aquaero, choose the **Controller**. **Preset** keeps the present power for good. |
 | See why a fan runs as it does | Tap the fan. The page shows its curve, temperature, power and speed. |
 | Change a curve | Tap a fan in curve mode and drag the large point. The points beside it come along. To move one point, tap it first. On an aquaero, points move one at a time, up and down only. |
 | Move all fans of the OCTO at once | Drag the bar between **Quieter** and **Cooler**. It adds up to 50 % to the outputs, or takes it away. **Back to 0** ends it. |
@@ -564,6 +564,10 @@ waits for its OCTO holds it back too. Restarting the computer uses the new versi
 
 The event log names each installed version and each restart.
 
+Versions up to 0.7.0 do not install updates by themselves. In the
+AppImage choose **Download**, then **Restart and Install**. For the
+Flatpak install the new bundle from the release page.
+
 Turn off **Download and install updates automatically** under
 **Settings → Updates** to check and install by hand.
 `COLDPLATE_DISABLE_AUTO_UPDATE=1` disables all built-in checks. For the
@@ -571,6 +575,10 @@ Flatpak, set it with `flatpak override --env`.
 If the Flatpak cannot update itself, install the bundle from the release
 page. Repository Flatpaks update through the software centre.
 AppImageUpdate skips Coldplate’s signature check and writes a new file.
+After that, or after downloading an AppImage by hand, switch **Start the
+service when I log in** off and on again in the new version. Otherwise
+the old file still starts at login. Do the same for **Open the window
+when I log in** if you use it.
 
 Older versions keep only settings they understand. Check `newer-settings`
 for the saved copy. The newer version offers restoration once and keeps
