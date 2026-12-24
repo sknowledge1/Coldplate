@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { SensorPicker } from "controller-source.slint";
-import { HelpButton, NumberField, TextField, Slider, PageScroll, KeyFocus, SelectableText } from "widgets.slint";
+import { HelpButton, NumberField, TextField, UnitSlider, PageScroll, KeyFocus, SelectableText } from "widgets.slint";
 import { Octo, SensorInfo } from "state.slint";
 import { Picker } from "props.slint";
 
@@ -85,6 +85,7 @@ component HostPicker inherits SensorPicker {
     property <string> none: @tr("data source" => "None");
     label: @tr("Data source");
     compact: true;
+    vacant: root.sensor.host-id == "";
     name: root.sensor.host-id == "" ? root.none
         : root.sensor.host-name == "" ? @tr("Source unavailable") : root.sensor.host-name;
     count: Octo.host-sources.length + 1;
@@ -278,13 +279,16 @@ export component SensorsPage inherits Rectangle {
                         text: "K";
                     }
 
-                    offset-slider := Slider {
+                    offset-slider := UnitSlider {
                         label: @tr("Offset");
-                        value-text: "\{(root.sensor.offset / 100).to-fixed(2)} K";
+                        unit: "K";
                         value: root.sensor.offset;
                         minimum: -1500;
                         maximum: 1500;
+                        step: 10;
                         small-step: 100;
+                        from-value: true;
+                        divisions: 30;
                         edited(value) => {
                             Octo.set("sensor\{root.sensor.number}.offset", value);
                         }
@@ -320,7 +324,6 @@ export component SensorsPage inherits Rectangle {
                     }
                 }
                 if root.sensor.kind == 1: HorizontalLayout {
-                    alignment: start;
                     height: 25px;
                     spacing: 10px;
                     Label {
@@ -349,14 +352,15 @@ export component SensorsPage inherits Rectangle {
                         text: "%";
                     }
 
-                    Slider {
-                        width: 250px;
+                    correction-slider := UnitSlider {
                         label: @tr("Correction");
-                        value-text: "\{(Octo.flow-correction / 100).to-fixed(2)} %";
+                        unit: "%";
                         value: Octo.flow-correction;
                         minimum: -1000;
                         maximum: 1000;
                         step: 10;
+                        from-value: true;
+                        divisions: 20;
                         edited(value) => {
                             Octo.set("flow.correction", value);
                         }

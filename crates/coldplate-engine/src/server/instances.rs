@@ -54,10 +54,17 @@ impl Startup {
     }
 }
 
+#[derive(Default)]
+pub(super) struct Handover {
+    pub(super) ready: AtomicBool,
+    pub(super) begun: AtomicBool,
+}
+
 struct Worker {
     startup: Weak<Mutex<Startup>>,
     commands: Commands,
     stop: Arc<AtomicBool>,
+    handover: Arc<Handover>,
     handle: thread::JoinHandle<()>,
 }
 
@@ -169,6 +176,8 @@ impl Instances {
         let (commands, inbox) = channel();
         let stop = Arc::new(AtomicBool::new(false));
         let worker_stop = Arc::clone(&stop);
+        let handover = Arc::new(Handover::default());
+        let worker_handover = Arc::clone(&handover);
         let owner = serial.clone();
         let sender = commands.clone();
         let requested = reply.is_some();
@@ -196,6 +205,7 @@ impl Instances {
                 return;
             }
             service.instances.enabled = Some(enabled);
+            service.handover = worker_handover;
             if Startup::finish(&startup, Ok(sender.clone()), requested) {
                 service.with_web(sender).run(inbox, Vec::new());
             }
@@ -208,6 +218,7 @@ impl Instances {
                 startup: pending,
                 commands,
                 stop,
+                handover,
                 handle,
             },
         );
@@ -229,8 +240,15 @@ impl Instances {
         }
     }
 
-    pub(super) fn stop(&mut self) {
+    pub(super) fn can_hand_over(&self) -> bool {
+        self.workers.values().all(|worker| {
+            worker.handle.is_finished() || worker.handover.ready.load(Ordering::Acquire)
+        })
+    }
+
+    pub(super) fn stop(&mut self, handing_over: bool) {
         for worker in self.workers.values() {
+            worker.handover.begun.store(handing_over, Ordering::Release);
             worker.stop.store(true, Ordering::Release);
         }
         for (_, worker) in self.workers.drain() {
@@ -358,6 +376,7 @@ mod tests {
                 startup: Arc::downgrade(&startup),
                 commands: commands.clone(),
                 stop: Arc::new(AtomicBool::new(false)),
+                handover: Arc::default(),
                 handle,
             },
         );
@@ -377,7 +396,7 @@ mod tests {
             assert!(matches!(next(&inbox), Command::Left { client: id } if id == client));
         }
         drop(hold);
-        instances.stop();
+        instances.stop(false);
     }
 
     #[test]

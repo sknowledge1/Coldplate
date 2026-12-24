@@ -53,7 +53,7 @@ pub use play::{
 
 include!(concat!(env!("OUT_DIR"), "/messages.rs"));
 
-pub const PROTOCOL: u32 = 65;
+pub const PROTOCOL: u32 = 66;
 pub const CHANGED_NOTICE_SINCE: u32 = 54;
 pub const SPEED_SCALES_SINCE: u32 = 16;
 pub const HOME_CONTROL_SINCE: u32 = 7;
@@ -776,6 +776,8 @@ pub struct SeenDevice {
     pub reading: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub feed_problem: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub software_sent: Vec<Option<aquaero::Sent>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quadro_target: Option<quadro::Target>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -809,6 +811,7 @@ impl SeenDevice {
             unreachable: false,
             reading: String::new(),
             feed_problem: String::new(),
+            software_sent: Vec::new(),
             quadro_target: None,
             leak_feed: None,
         })

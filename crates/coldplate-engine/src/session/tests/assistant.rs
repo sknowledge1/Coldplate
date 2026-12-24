@@ -1,6 +1,6 @@
 use super::*;
 
-fn remote_fixture() -> Fixture {
+pub(super) fn remote_fixture() -> Fixture {
     let mut f = fixture();
     f.session.set_mark(Some("demo".into()));
     let mut settings = coldplate_ipc::HomeAssistantSwitches {

@@ -172,6 +172,10 @@ impl Watch {
         self.readers.get(serial)?.feeder.state()
     }
 
+    pub fn feeding(&self) -> bool {
+        self.readers.values().any(|reader| reader.feeder.sending())
+    }
+
     pub fn change(
         &mut self,
         session: &Session,
