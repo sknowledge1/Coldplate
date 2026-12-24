@@ -101,7 +101,12 @@ component FanStatus inherits Panel {
             power: root.live.power,
             voltage: root.live.voltage,
             current: root.live.current,
+            watts: root.live.watts,
+            volts: root.live.volts,
+            amps: root.live.amps,
         };
+        top-watts: 15;
+        top-amps: 2.5;
         speed-fraction: root.live.speed-fraction;
         top: root.live.speed-scale.top;
         // i18n: a screen reader's name for the chart of a fan's last minutes; {0} is its speed, {1} its current, both with their units

@@ -28,7 +28,14 @@ impl Readings<'_> {
     }
 
     fn channel(&self, name: &str) -> PumpChannel {
+        let number = |part: &str, factor: f64| {
+            self.raw(&format!("{name}/{part}"))
+                .map_or(-1.0, |value| (value * factor) as f32)
+        };
         PumpChannel {
+            watts: number("power", 1.0),
+            volts: number("voltage", 1.0),
+            amps: number("current", 0.001),
             speed: self.value(&format!("{name}/speed")),
             power: self.value(&format!("{name}/power")),
             voltage: self.value(&format!("{name}/voltage")),
