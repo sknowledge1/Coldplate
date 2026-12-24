@@ -1693,6 +1693,7 @@ msgid "Breathing"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/d5next/display.rs
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/ui/colour-editor.slint

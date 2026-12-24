@@ -65,7 +65,7 @@ fn lights(settings: &Settings, protocol: u32) -> D5Lighting {
                 props::colour_row(
                     "colour",
                     &tr("Base colour"),
-                    rgbpx::shown_colour(settings.led_colour()),
+                    rgbpx::shown_colour(Lighting::base_colour(settings, protocol)),
                 ),
                 &tr(
                     "Picking a colour also sets the brightness for all LEDs. Some effects ignore the base colour.",
@@ -87,6 +87,7 @@ fn lights(settings: &Settings, protocol: u32) -> D5Lighting {
 fn lighting_change(
     snapshot: &Snapshot,
     draft: &Settings,
+    protocol: u32,
     field: &str,
     value: &str,
 ) -> Result<Settings, String> {
@@ -122,15 +123,9 @@ fn lighting_change(
             let rgb = Colour::parse(value)
                 .filter(|c| c.alpha() == 255)
                 .ok_or_else(|| tr("Choose a colour or enter it as #RRGGBB."))?;
-            if rgb != rgbpx::shown_colour(draft.led_colour()) {
+            if rgb != rgbpx::shown_colour(Lighting::base_colour(draft, protocol)) {
                 let colour = Hsv::from_rgb(rgb.red(), rgb.green(), rgb.blue());
-                brightness = colour.value;
-                if brightness != 0 {
-                    record.colours[0] = Hsv {
-                        value: 255,
-                        ..colour
-                    };
-                }
+                return Lighting::with_base_colour(draft, protocol, colour);
             }
         }
         "p0" | "p1" if record.effect == Effect::RotatingRainbow.code() => {
@@ -440,7 +435,7 @@ impl Controller {
             return;
         };
         let protocol = self.protocol;
-        let result = lighting_change(snapshot, draft, field, value).and_then(|next| {
+        let result = lighting_change(snapshot, draft, protocol, field, value).and_then(|next| {
             if protocol < D5_NEXT_EFFECTS_SINCE && Lighting::needs_record(&before, &next) {
                 return Err(update_for_pages());
             }

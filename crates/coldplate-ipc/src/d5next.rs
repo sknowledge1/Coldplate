@@ -446,7 +446,7 @@ mod tests {
     use super::*;
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::d5next::SETTINGS_REPORT_ID;
-    use coldplate_proto::octo::Effect;
+    use coldplate_proto::octo::{Effect, Hsv};
 
     #[test]
     fn lighting_writes_need_a_running_pump_and_a_real_change() {
@@ -485,6 +485,63 @@ mod tests {
         assert!(state.lighting(&Lighting::from(&before)).is_err());
         state.firmware = 1;
         assert!(edit.apply(&state).is_err());
+    }
+
+    #[test]
+    fn a_brightness_change_is_listed_for_an_effect_that_is_almost_black() {
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        bytes[0x297] = 1;
+        seal_report(&mut bytes);
+        let settings = Settings::from_report(&bytes).unwrap();
+        let rain = Effect::Rain.defaults(0, 0, 0);
+        assert_eq!(rain.colours[0].value, 1);
+        let bright = settings.with_lighting(true, 204, &rain).unwrap();
+        let dim = settings.with_lighting(true, 51, &rain).unwrap();
+        for (before, after) in [(&bright, &dim), (&dim, &bright)] {
+            assert_eq!(
+                Lighting::changes(before, after),
+                [LightingField::Brightness]
+            );
+        }
+        assert_eq!(Lighting::changes(&dim, &dim), []);
+    }
+
+    #[test]
+    fn an_older_service_still_takes_a_base_colour_for_a_dark_effect() {
+        let older = crate::D5_NEXT_EFFECTS_SINCE - 1;
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        bytes[0xed] = 204;
+        bytes[0x294..0x2da].copy_from_slice(&Effect::Blinking.defaults(1, 0, 6).to_bytes());
+        seal_report(&mut bytes);
+        let before = Settings::from_report(&bytes).unwrap();
+        let red = Hsv {
+            hue: 0,
+            saturation: 255,
+            value: 230,
+        };
+        let after = Lighting::with_base_colour(&before, older, red).unwrap();
+        assert!(!Lighting::needs_record(&before, &after));
+        bytes[0xed] = 230;
+        bytes[0x2c2..0x2c5].copy_from_slice(&[0, 0, 255]);
+        seal_report(&mut bytes);
+        assert_eq!(after.as_report(), bytes);
+        assert_eq!(Lighting::base_colour(&after, older), red);
+        let black = Hsv { value: 0, ..red };
+        let off = Lighting::with_base_colour(&before, older, black).unwrap();
+        assert_eq!(off.led_record(), before.led_record());
+
+        let current = crate::D5_NEXT_EFFECTS_SINCE;
+        let after = Lighting::with_base_colour(&before, current, red).unwrap();
+        assert_eq!(after.led_record().colours[0].value, 255);
+        assert_eq!(Lighting::base_colour(&after, current), red);
+        let mut faster = before.led_record();
+        faster.parameters[0] += 1;
+        for record in [Effect::Rain.defaults(1, 0, 6), faster] {
+            let after = before.with_lighting(true, 204, &record).unwrap();
+            assert!(Lighting::needs_record(&before, &after));
+        }
     }
 
     #[test]

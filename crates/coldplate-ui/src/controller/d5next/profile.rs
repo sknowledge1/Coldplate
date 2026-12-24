@@ -1,6 +1,8 @@
 use coldplate_engine::fans::CONTROLLER_SPEEDS;
 use coldplate_ipc::Request;
-use coldplate_ipc::d5next::{Lighting, ProfileEdit, ProfileKeep, Snapshot, changes_fan};
+use coldplate_ipc::d5next::{
+    Lighting, LightingField, ProfileEdit, ProfileKeep, Snapshot, changes_fan,
+};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::d5next::{Channel, FanField, LED_PLACE_LEN, Mode, Settings};
 use coldplate_proto::octo::{Effect, Hsv, LedRecord};
@@ -135,23 +137,27 @@ fn colour_name(colour: Hsv) -> String {
 }
 
 fn lighting_rows(before: &Settings, after: &Settings) -> Vec<D5PageChange> {
-    let (was, is) = (Lighting::from(before), Lighting::from(after));
-    let shown = |on: bool| if on { tr("On") } else { tr("Off") };
-    let mut rows = Vec::new();
-    if was.enabled != is.enabled {
-        rows.push(text(tr("Lighting"), shown(was.enabled), shown(is.enabled)));
-    }
-    if was.effect != is.effect {
-        rows.push(text(
-            tr("Effect"),
-            rgbpx::code_name(was.effect),
-            rgbpx::code_name(is.effect),
-        ));
-    }
-    let (from, to) = (before.led_colour(), after.led_colour());
-    if from != to {
-        rows.push(text(tr("Base colour"), colour_name(from), colour_name(to)));
-    }
+    let value = |field, settings: &Settings| match field {
+        LightingField::Enabled if settings.leds_enabled() => tr("On"),
+        LightingField::Enabled => tr("Off"),
+        LightingField::Brightness => {
+            format!("{:.1} %", f64::from(settings.led_brightness()) / 2.55)
+        }
+        LightingField::Effect => rgbpx::code_name(settings.led_record().effect),
+        LightingField::Colour => colour_name(settings.led_colour()),
+    };
+    let mut rows: Vec<_> = Lighting::changes(before, after)
+        .into_iter()
+        .map(|field| {
+            let label = match field {
+                LightingField::Enabled => tr("Lighting"),
+                LightingField::Brightness => tr("Brightness"),
+                LightingField::Effect => tr("Effect"),
+                LightingField::Colour => tr("Base colour"),
+            };
+            text(label, value(field, before), value(field, after))
+        })
+        .collect();
     rows.extend(effect_rows(before, after));
     rows
 }

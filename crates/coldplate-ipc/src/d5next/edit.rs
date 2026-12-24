@@ -1,10 +1,10 @@
 use coldplate_proto::d5next::{AlarmField, LED_EFFECT_LEN, LED_PLACE_LEN, Settings};
-use coldplate_proto::octo::LedRecord;
+use coldplate_proto::octo::{Hsv, LedRecord};
 use serde::{Deserialize, Serialize};
 
 use super::{ProfileEdit, Snapshot, changes_fan};
 use crate::i18n::tr;
-use crate::{Request, SettingChange, hex};
+use crate::{D5_NEXT_EFFECTS_SINCE, Request, SettingChange, hex};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Calibration {
@@ -92,6 +92,14 @@ pub struct Lighting {
     pub record: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LightingField {
+    Enabled,
+    Brightness,
+    Effect,
+    Colour,
+}
+
 impl From<&Settings> for Lighting {
     fn from(settings: &Settings) -> Self {
         let record = settings.led_record();
@@ -131,6 +139,52 @@ impl Lighting {
 
     pub fn apply_to(&self, before: &Settings) -> Result<Settings, String> {
         before.with_lighting(self.enabled, self.brightness, &self.record_on(before)?)
+    }
+
+    pub fn base_colour(settings: &Settings, protocol: u32) -> Hsv {
+        if protocol < D5_NEXT_EFFECTS_SINCE {
+            return Hsv {
+                value: settings.led_brightness(),
+                ..settings.led_record().colours[0]
+            };
+        }
+        settings.led_colour()
+    }
+
+    pub fn with_base_colour(
+        before: &Settings,
+        protocol: u32,
+        colour: Hsv,
+    ) -> Result<Settings, String> {
+        let mut record = before.led_record();
+        if colour.value != 0 {
+            let value = if protocol < D5_NEXT_EFFECTS_SINCE {
+                record.colours[0].value
+            } else {
+                255
+            };
+            record.colours[0] = Hsv { value, ..colour };
+        }
+        before.with_lighting(before.leds_enabled(), colour.value, &record)
+    }
+
+    pub fn changes(before: &Settings, after: &Settings) -> Vec<LightingField> {
+        let (old, new) = (before.led_record(), after.led_record());
+        [
+            (
+                LightingField::Enabled,
+                before.leds_enabled() != after.leds_enabled(),
+            ),
+            (
+                LightingField::Brightness,
+                before.led_brightness() != after.led_brightness(),
+            ),
+            (LightingField::Effect, old.effect != new.effect),
+            (LightingField::Colour, old.colours[0] != new.colours[0]),
+        ]
+        .into_iter()
+        .filter_map(|(field, changed)| changed.then_some(field))
+        .collect()
     }
 
     pub fn needs_record(before: &Settings, after: &Settings) -> bool {
