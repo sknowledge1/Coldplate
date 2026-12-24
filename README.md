@@ -1,200 +1,216 @@
 <div align="center">
 
-<img src="assets/icons/flow-window/copper/hicolor/128x128/apps/io.github.sknowledge1.Coldplate.png" alt="Coldplate icon" width="80" height="80">
+<img src="assets/icons/flow-window/copper/hicolor/128x128/apps/io.github.sknowledge1.Coldplate.png" alt="Coldplate icon: a copper water block with coolant flowing behind a window" width="128" height="128">
 
 # Coldplate
 
 **Independent Linux fan and pump control for compatible Aqua Computer hardware.**
 
-See why a fan speeds up and choose how it responds.
-Keep your PC quiet at idle and give it more cooling as it warms up.
+[![Licence: GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
+![Platform: Linux](https://img.shields.io/badge/platform-Linux-informational)
+![Status: beta](https://img.shields.io/badge/status-beta-orange)
+![Tested on: OCTO](https://img.shields.io/badge/tested%20on-OCTO-success)
 
+[![Download the AppImage](https://img.shields.io/badge/Download-AppImage-2ea44f?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.7.0/Coldplate-0.7.0-x86_64.AppImage)
+[![Download the Flatpak](https://img.shields.io/badge/Download-Flatpak-4a90d9?style=for-the-badge&logo=flatpak&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.7.0/Coldplate-0.7.0.flatpak)
+
+[Install](#install) ·
+[User guide](docs/01_user-guide.md) ·
+[Privacy](docs/05_telemetry.md#how-to-turn-it-off) ·
 [Devices](#supported-devices) ·
-[Download & demo](#install) ·
-[User guide](docs/01_user-guide.md)
+[How it works](#how-it-works) ·
+[Device collector](collect_devices/README.md) ·
+[Help out](#help-out) ·
+[Independent](#independent)
 
-<a href="docs/screenshots/main-window.png"><img src="docs/screenshots/main-window.png" alt="Coldplate showing water temperature and fan speeds over time on a simulated OCTO" width="800"></a>
+<a href="docs/screenshots/main-window.png"><img src="docs/screenshots/main-window.png" alt="Coldplate's main window with an overview page" width="800"></a>
 
-[Fans](docs/screenshots/fans.png) ·
-[Overview pages](docs/screenshots/overview-page.png) ·
-[Automation](docs/screenshots/automation.png) ·
-[Data log](docs/screenshots/data-log.png)
+<a href="docs/screenshots/fans.png"><img src="docs/screenshots/fans.png" alt="A fan and its curve" title="Fans and curves" width="160"></a>
+<a href="docs/screenshots/overview-page.png"><img src="docs/screenshots/overview-page.png" alt="An overview page" title="Overview pages" width="160"></a>
+<a href="docs/screenshots/automation.png"><img src="docs/screenshots/automation.png" alt="The automation block editor" title="Automation" width="160"></a>
+<a href="docs/screenshots/data-log.png"><img src="docs/screenshots/data-log.png" alt="The data log chart" title="Data log" width="160"></a>
+
+<sub>Demo mode (<code>coldplate --demo</code>), with a made-up OCTO. Click a picture to see it full size.</sub>
 
 </div>
 
+> [!IMPORTANT]
+> **[Independent](#independent) and community-made:** not made or
+> supported by Aqua Computer GmbH & Co. KG.
+
+## What it does
+
+- 🌀 **Fans and pumps:** power presets, target temperatures or dragged
+  curves.
+- 🌡️ **Your loop:** temperatures, flow, fan speeds and alarms, live and as
+  history.
+- 🖥️ **Fans that follow your PC:** processor and graphics card temperatures
+  feed the curves. Tested with AMD and NVIDIA; Intel should work.
+- 📊 **Overview pages** with gauges, charts and bars, also on the desktop.
+- 🧩 **Automation:** virtual sensors, alerts by notification, e-mail or MQTT,
+  profiles switched by rule or hotkey.
+- 🏠 **[Home Assistant](https://github.com/sknowledge1/Coldplate_HA)**
+  reads values and alarms in your network. You can let it choose profiles,
+  set inputs and send readings such as room temperature.
+- 💡 **RGBpx lighting**, data logs, tray icon, light and dark designs,
+  English, German ([corrections welcome](docs/07_translating.md#correcting-a-translation)).
+
+By default, Coldplate sends [anonymous telemetry](docs/05_telemetry.md)
+on first start and weekly. [Opt out before launch](docs/05_telemetry.md#how-to-turn-it-off)
+or in **Settings → Privacy**.
+
+> [!WARNING]
+> **Coldplate controls cooling hardware.** A wrong setting can stop a fan or
+> pump; use it at your own risk, without any warranty. Give your pump a
+> safe minimum *and* fallback power, and switch on *Never go below the
+> minimum* (it does not cover the fallback power). After a power cut the
+> OCTO has started with older settings: let the service start at login to
+> put your profile back.
+
 ## Supported devices
 
-Coldplate is in beta. Select a model for setup tips and limits.
+| Device | What you can do | Tested on real hardware? |
+|---|---|---|
+| **OCTO** | Monitor and control fans and pumps | **Yes**, fan readings and fan control |
+| **QUADRO** | Monitor and control fans | Readings only |
+| **aquaero 5 and 6** | Monitor and adjust fans | Readings on the 6 PRO only |
+| **D5 NEXT** | Monitor and control the pump and fan | Not yet |
+| **aquastream XT** | Monitor the pump and set fan power manually | Not yet |
+| **high flow NEXT** | Monitor flow and set alarms | Not yet |
+| **farbwerk 360** | Monitor temperatures and adjust lighting | Not yet |
+| **LEAKSHIELD** | Monitor pressure and send pump speed and flow | Not yet |
+| AMPINEL, aquastream ULTIMATE, farbwerk USB, high flow USB, mps flow, poweradjust 3 | Readings only | Not yet |
+| VISION, aquaero 4, aquaduct mark II to V, tubemeter, multiswitch | Detection only | Not yet |
 
-| Device | What you can do |
-|---|---|
-| [OCTO](docs/01_user-guide.md#octo) | Control fans and pumps, switch profiles and set up lighting. |
-| [QUADRO](docs/devices/guide/quadro.md) | Set fan curves, use PC temperatures and adjust lighting. |
-| [aquaero 5 and 6](docs/devices/guide/aquaero.md) | Monitor several units and edit fan settings on one. |
-| [D5 NEXT](docs/devices/guide/d5next.md) | Adjust pump power, fan curves and lighting. |
-| [aquastream XT](docs/devices/guide/aquastream-xt.md) | Check pump speed and set fan power manually. |
-| [high flow NEXT](docs/devices/guide/highflow.md) | Monitor flow, calibrate sensors and set alarms. |
-| [farbwerk 360](docs/devices/guide/farbwerk360.md) | Adjust RGBpx lighting and temperature readings. |
-| [LEAKSHIELD](docs/01_user-guide.md#sending-to-leakshield) | Check pressure and fill level. Send pump speed and flow. |
-
-- **Readings only** for AMPINEL, aquastream ULTIMATE, farbwerk USB,
-  high flow USB, mps flow and poweradjust 3.
-- **Detection only** for aquaero 4, aquaduct mark II to V, multiswitch,
-  tubemeter and VISION.
-
-We’ve tested some features on real OCTO, QUADRO and aquaero 6 controllers.
-So far, we’ve only tested settings changes on a real OCTO.
-See [what we tested](TESTED.md) and [what’s missing](docs/01_user-guide.md#not-there-yet).
+Choose **Sensors** to see available readings from USB or the Linux driver.
+Add readings to pages or logs.
+The goal is what the Windows software does, in a window that looks and
+works the same. How far each device is, and what was tested on real
+hardware: [TESTED.md](TESTED.md). Not built yet:
+[the user guide](docs/01_user-guide.md#not-there-yet).
 
 ## Install
 
-Choose one package for the [0.7.0 beta](https://github.com/sknowledge1/Coldplate/releases/tag/v0.7.0).
-To try the demo, run the commands for your package in the download folder.
-The demo uses simulated devices and sends no telemetry.
-
-### [Download the AppImage](https://github.com/sknowledge1/Coldplate/releases/download/v0.7.0/Coldplate-0.7.0-x86_64.AppImage)
-
-Run it without installing.
+Download the 0.7.0 beta above or from the
+[Releases page](https://github.com/sknowledge1/Coldplate/releases).
 
 ```sh
-chmod +x Coldplate-0.7.0-x86_64.AppImage
-./Coldplate-0.7.0-x86_64.AppImage --demo
-```
-
-### [Download the Flatpak](https://github.com/sknowledge1/Coldplate/releases/download/v0.7.0/Coldplate-0.7.0.flatpak)
-
-Install it for your user account.
-
-```sh
+chmod +x Coldplate-0.7.0-x86_64.AppImage && ./Coldplate-0.7.0-x86_64.AppImage
+# or
 flatpak install --user Coldplate-0.7.0.flatpak
-flatpak run io.github.sknowledge1.Coldplate --demo
 ```
 
-### Try a fan curve
-
-In the demo, open **OCTO → Fans** and select **Fan 3**.
-Scroll down to see how fan power rises with water temperature.
-Drag a point up to give the fan more power at that temperature.
-
-### Connect your device
-
-Outside the demo, Coldplate sends [anonymous telemetry](docs/05_telemetry.md)
-on first start and weekly by default. You can
-[opt out before launch](docs/05_telemetry.md#how-to-turn-it-off)
-or later in **Settings → Privacy**.
-
-Close the demo. Run the AppImage without `--demo` or open the Flatpak
-from your application menu. Select your device on the left.
-If prompted, choose **Allow Access** and enter your password.
-Open **Sensors** to check the readings.
-
-<details>
-<summary>If Coldplate can’t access your device</summary>
-
-For the AppImage, run this once in the download folder.
+Allow access to the device once (asks for your password):
 
 ```sh
 ./Coldplate-0.7.0-x86_64.AppImage --install-udev-rule
 ```
 
-For the Flatpak, run these commands on the host.
+<details>
+<summary>Using the Flatpak instead?</summary>
+
+Press **Allow Access** on the device's page, or run:
 
 ```sh
-sudo tee /etc/udev/rules.d/70-coldplate.rules >/dev/null <<'RULES'
+sudo tee /etc/udev/rules.d/70-coldplate.rules >/dev/null <<'EOF'
 KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0c70", TAG+="uaccess"
 SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0c70", TAG+="uaccess"
-RULES
+EOF
 sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
-
-See [device access](docs/01_user-guide.md#access-to-the-device) for more help.
-
 </details>
 
-> [!WARNING]
-> **A wrong setting can stop a fan or pump.** Before changing an output,
-> check what’s connected. Set safe minimum and fallback power separately.
-> For OCTO curves and targets, turn on **Never go below the minimum**.
-> This does not protect presets or fallback power.
-> An OCTO can start with older settings after a power cut.
-> Enable [startup at login](docs/01_user-guide.md#the-service) to restore your profile.
+Then open Coldplate from the application menu. Select your device on the
+left. OCTO and QUADRO have [starting pages](docs/03_page-editing.md#the-devices-starting-page).
 
-## What to try next
+The AppImage and per-user GitHub Flatpak [update automatically](docs/01_user-guide.md#updates).
+The next launch uses the new version.
 
-- **Watch your cooling.** Put temperatures, flow and fan speeds together
-  on an [overview page](docs/03_page-editing.md).
-- **Tune a fan.** Use a coolant, CPU or GPU temperature to control an
-  [OCTO fan curve](docs/01_user-guide.md#octo).
-- **Get alerts** or switch profiles automatically with
-  [automation rules](docs/02_automation-behaviour.md).
-- **Check your PC from another room.** Connect
-  [Home Assistant](https://github.com/sknowledge1/Coldplate_HA)
-  to see readings and alarms on your network.
+## How it works
 
-Closing the window leaves the [background service](docs/01_user-guide.md#the-service)
-running. To stop both, choose **Quit Coldplate** in the tray.
+```mermaid
+flowchart LR
+    cli["⌨️ coldplatectl<br/>command line"]
+    device["🔧 Your device<br/>runs the fan curves"]
+    service["⚙️ coldplated<br/>background service"]
+    window["🖥️ coldplate<br/>the window"]
+    pc["💻 Your PC's sensors"]
+
+    cli <-- USB --> device
+    device <-- USB --> service
+    pc --> service
+    service <-- "local socket" --> window
+```
+
+The **device** runs the fan curves, even with Coldplate closed. Each
+second the **service** samples the device and PC sensors. It feeds in
+temperatures, runs automations and writes logs. The **window** uses the
+service. The collector reads USB directly.
+
+Native Rust, drawn on the GPU with [Slint](https://slint.dev). Nothing is
+drawn while nothing changes (frame times:
+[architecture](docs/06_architecture.md#the-window-shows-changes-before-they-are-confirmed)).
 
 ## Help out
 
-- [Report a bug](https://github.com/sknowledge1/Coldplate/issues) or
-  [request a missing control](https://github.com/sknowledge1/Coldplate/issues/new?template=device-support.yml).
-- Help us support your device. Choose **Help → Create Device Report** or
-  use the [standalone collector](collect_devices/README.md).
-  Review the report before [sharing it](https://github.com/sknowledge1/Coldplate/issues/68).
-- [Contribute code](CONTRIBUTING.md), [correct a translation](docs/07_translating.md#correcting-a-translation)
-  or [report a security problem privately](SECURITY.md).
+- 🧪 **Try it** and tell us what works. Use `--demo --demo-quadros 2` for an OCTO and two QUADROs.
+- 🔌 **Share one device report** on [#68](https://github.com/sknowledge1/Coldplate/issues/68)
+  via **Help → Create Device Report** or the [standalone collector](CONTRIBUTING.md#help-with-a-device).
+  [Request a missing control](https://github.com/sknowledge1/Coldplate/issues/new?template=device-support.yml).
+  Follow work on [several devices](https://github.com/sknowledge1/Coldplate/issues/224)
+  and the [QUADRO](https://github.com/sknowledge1/Coldplate/issues/225).
+- 🐛 **Report a bug** in the
+  [issues](https://github.com/sknowledge1/Coldplate/issues).
+- ⭐ **Like it?**
+  [Star the repository](https://github.com/sknowledge1/Coldplate);
+  it helps others find Coldplate.
+- 🛠️ **Send a pull request:** [CONTRIBUTING.md](CONTRIBUTING.md).
+- 🔒 **Security problem?** Report it privately: [SECURITY.md](SECURITY.md).
 
 ## Build from source
 
-<details>
-<summary>Build and run Coldplate with Distrobox</summary>
-
-Install [Distrobox](https://distrobox.it), then run these commands.
+You need [distrobox](https://distrobox.it); everything else is built in a
+container.
 
 ```sh
 git clone https://github.com/sknowledge1/Coldplate.git && cd Coldplate
-tools/setup-dev-container.sh
+tools/setup-dev-container.sh       # once
 tools/dev cargo build --release
-target/release/coldplate --demo
+target/release/coldplate --demo    # try it with a simulated device
+tools/build-appimage.sh            # or tools/build-flatpak.sh
 ```
 
-Build packages with `tools/build-appimage.sh` or `tools/build-flatpak.sh`.
-See the [architecture](docs/06_architecture.md) and
-[collector build instructions](collect_devices/README.md#build-from-source).
+[Build the standalone collector](collect_devices/README.md#build-from-source).
 
-</details>
+Test one or more devices with [virtual_devices](https://github.com/sknowledge1/virtual_devices).
+Serve them to a VM only.
 
 ## Independent
 
-Coldplate is an open source community project. Aqua Computer GmbH & Co. KG
-does not make, endorse, sponsor or support it. Please contact
-[the Coldplate community](https://github.com/sknowledge1/Coldplate/issues)
-for help or rights concerns.
+Coldplate is not made, endorsed, sponsored or supported by Aqua Computer
+GmbH & Co. KG. Ask [here](https://github.com/sknowledge1/Coldplate/issues),
+not their support. If you hold rights in something that shouldn't be here,
+open an issue too; it will be dealt with promptly.
 
-<details>
-<summary>Interoperability and trademarks</summary>
-
-Coldplate works independently of the manufacturer’s software and includes
-none of its code, files, artwork or sounds. See the
-[protocol notes](docs/devices/octo-protocol.md) and [credits](CREDITS.md).
-Aqua Computer, OCTO and the other product names are trademarks of
-Aqua Computer GmbH & Co. KG and identify the hardware.
-
-</details>
+- **Its own code and look:** it ships and needs no code, files, artwork or
+  sounds from Aqua Computer's software. Code from other projects:
+  [CREDITS.md](CREDITS.md).
+- **Made for interoperability:** owners use their hardware on the system
+  they choose. The [protocol notes](docs/devices/octo-protocol.md) separate
+  the observed from the inferred or open.
+- **Trademarks only name things.** Aqua Computer, OCTO and the other
+  product names are trademarks of Aqua Computer GmbH & Co. KG, used only
+  to name the hardware.
 
 ## Licence
 
 Copyright © 2026 sknowledge1. Free software under the GNU General Public
 License, version 3 or later, without any warranty. See [LICENSE](LICENSE).
 
-<details>
-<summary>Package licences and third-party notices</summary>
-
 - [Slint](https://slint.dev) is under the GPL version 3 only, so the
   packages are too.
-- Noto Sans is under the [SIL Open Font License 1.1](crates/coldplate-ui/ui/fonts/LICENSE-NotoSans.txt).
-- Icons and sounds were made for this project under the code’s licence.
+- Noto Sans: SIL Open Font License 1.1
+  (`crates/coldplate-ui/ui/fonts/LICENSE-NotoSans.txt`).
+- Icons and sounds: made for this project, under the code's licence.
 - Third-party notices for [Coldplate](THIRD-PARTY-NOTICES.md) and the
   [collector](collect_devices/source/THIRD-PARTY-NOTICES.txt).
-
-</details>
