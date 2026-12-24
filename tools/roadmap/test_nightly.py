@@ -2,6 +2,7 @@ import fcntl
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -37,11 +38,37 @@ class Nightly(unittest.TestCase):
         nightly.persist(self.folder / "state.json", state)
 
     def trial(self, script, **later):
+        with patch.object(nightly, "checkout", return_value=(self.tree, "tree")):
+            return self.night(script, **later)
+
+    def night(self, script, **later):
         steps = {name: [sys.executable, "-c", code] for name, code in
                  {"workflows": script, "visual": "pass", **later}.items()}
-        with (patch.object(nightly, "checkout", return_value=(self.tree, "tree")),
-              patch.object(nightly, "free_space"), patch.object(nightly, "plan", return_value=steps)):
+        with patch.object(nightly, "free_space"), patch.object(nightly, "plan", return_value=steps):
             return nightly.run(self.root, self.day, True)
+
+    def linked(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        main = Path(directory.name).resolve()
+
+        def git(*args):
+            return subprocess.check_output(["git", "-c", "user.name=a", "-c", "user.email=a@example.com", *args],
+                                           cwd=main, text=True, stderr=subprocess.DEVNULL).strip()
+
+        git("init", "-q")
+        blank = git("write-tree")
+        first = git("commit-tree", blank, "-m", "first")
+        newer = git("commit-tree", blank, "-p", first, "-m", "newer")
+        git("update-ref", "refs/remotes/origin/main", first)
+        self.root = main / "internal_use"
+        self.folder = self.root / "tools/streams/campaign"
+        self.folder.mkdir(parents=True)
+        self.tree = self.root / "worktrees/roadmap-nightly"
+        git("worktree", "add", "-q", "--detach", str(self.tree), first)
+        self.receipt = self.folder / "nightly/2026-01-01.json"
+        self.control()
+        return first, newer
 
     def verifier(self, code=1, head="tree", build="passed", window=b"window"):
         run = self.root / "tests/customer_uses/results/verify/review-1"
@@ -275,6 +302,29 @@ class Nightly(unittest.TestCase):
         script = f"import pathlib\npathlib.Path({str(self.folder / 'state.json')!r}).write_text("
         result = self.trial(script + """'{"status":"running","epoch":2}')""")
         self.assertIn("campaign changed", result["reason"])
+
+    def test_main_can_move_during_the_night(self):
+        first, newer = self.linked()
+        fetched = f"import subprocess\nsubprocess.check_call(['git', 'update-ref', 'refs/remotes/origin/main', {newer!r}])"
+        with patch.dict(sys.modules, shots=Mock()):
+            result = self.night(fetched, visual=self.pictures(), fuzz="pass")
+        self.assertEqual({name: step["status"] for name, step in result["steps"].items()},
+                         dict(workflows="passed", visual="passed", fuzz="passed"), result.get("reason"))
+        self.assertEqual((result["status"], result["head"]), ("passed", first))
+        with self.assertRaisesRegex(ValueError, "update nightly checkout to origin/main"):
+            nightly.run(self.root, self.day, False)
+
+    def test_a_changed_checkout_ends_the_night(self):
+        for change, reason in (("git switch -q --detach origin/main", "revision changed"),
+                               ("touch stray", "dirty"), ("git switch -q -c other", "detach"),
+                               ("touch $(git rev-parse --absolute-git-dir)/MERGE_HEAD", "unfinished")):
+            with self.subTest(change=change):
+                _, newer = self.linked()
+                move = f"git update-ref refs/remotes/origin/main {newer} && {change}"
+                result = self.night(f"import subprocess\nsubprocess.check_call({move!r}, shell=True)", fuzz="pass")
+                self.assertEqual(result["status"], "blocked")
+                self.assertIn(reason, result["reason"])
+                self.assertEqual(list(result["steps"]), ["workflows"])
 
     def test_checkout_restrictions(self):
         current = {"--git-common-dir": str(self.root.parent / ".git"), "--show-toplevel": str(self.tree),

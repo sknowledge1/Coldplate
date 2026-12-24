@@ -18,7 +18,7 @@ from assurance import OPERATIONS, git, require
 from storage import Store, live, persist, read
 
 
-def checkout(private, advance=False):
+def checkout(private, advance=False, held=None):
     tree = private / "worktrees/roadmap-nightly"
     require(tree.is_dir() and tree.resolve() == tree, f"missing dedicated checkout at {tree}")
     common = Path(git(tree, "rev-parse", "--path-format=absolute", "--git-common-dir"))
@@ -26,7 +26,7 @@ def checkout(private, advance=False):
             "expected a linked checkout of this repository")
     require(not git(tree, "branch", "--show-current"), "detach the nightly checkout")
     head = git(tree, "rev-parse", "HEAD")
-    base = git(tree, "rev-parse", "refs/remotes/origin/main")
+    base = held or git(tree, "rev-parse", "refs/remotes/origin/main")
     operations = Path(git(tree, "rev-parse", "--absolute-git-dir"))
     require(not any((operations / name).exists() for name in OPERATIONS), "unfinished nightly Git operation")
     require(not git(tree, "status", "--porcelain"), "nightly checkout is dirty")
@@ -34,7 +34,7 @@ def checkout(private, advance=False):
         require(git(tree, "merge-base", head, base) == head, "nightly revision diverged")
         git(tree, "switch", "--no-overwrite-ignore", "--detach", base)
         return checkout(private)
-    require(head == base, "update nightly checkout to origin/main")
+    require(head == base, "nightly revision changed" if held else "update nightly checkout to origin/main")
     return tree, head
 
 
@@ -210,7 +210,7 @@ def run(private, day, enabled):
             require(commands, "no nightly checks configured")
             output.mkdir(mode=0o700)
             for name, command in commands.items():
-                require(checkout(private) == (tree, head), "nightly revision changed")
+                checkout(private, held=head)
                 log = output / f"{name}.log"
                 if name == "visual" and report["steps"].get("workflows", {}).get("code"):
                     try:
@@ -225,13 +225,13 @@ def run(private, day, enabled):
                 code = execute(command, tree, log, guard)
                 result = dict(code=code, status="passed" if code == 0 else "blocked" if code == 2 else "failed")
                 if name == "visual" and (output / "visual/review/review.json").is_file():
-                    require(checkout(private) == (tree, head), "nightly revision changed")
+                    checkout(private, held=head)
                     try:
                         record_visual(private, output, head)
                     except Exception as error:
                         result.update(status="blocked", reason=f"could not record the picture review: {error}")
                 step.update(result)
-            require(checkout(private) == (tree, head), "nightly revision changed")
+            checkout(private, held=head)
             guard()
             statuses = {step["status"] for step in report["steps"].values()}
             report["status"] = "failed" if "failed" in statuses else "passed" if statuses == {"passed"} else "blocked"
