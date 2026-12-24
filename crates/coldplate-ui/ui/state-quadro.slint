@@ -12,7 +12,7 @@ export struct QuadroChange {
     after: string,
 }
 
-export struct QuadroFeed {
+export struct SensorFeed {
     sensor: int,
     source: int,
     multiplier: int,
@@ -24,5 +24,8 @@ export struct QuadroFeed {
     problem: string,
     dirty: bool,
     paused: bool,
+    uses-fallback: bool,
+    current: string,
+    last-sent: string,
     fed: string,
 }

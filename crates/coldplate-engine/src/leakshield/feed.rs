@@ -45,6 +45,10 @@ impl Feeder {
         self.state.as_ref().map(|s| s.revision)
     }
 
+    pub(super) fn sending(&self) -> bool {
+        self.state.as_ref().is_some_and(|s| s.active.is_some())
+    }
+
     pub fn state(&self) -> Option<Feed> {
         self.state.clone()
     }

@@ -62,11 +62,12 @@ impl Notify {
         }
     }
 
-    pub(crate) fn serving(self, run: impl FnOnce(&dyn Fn(Instant))) {
+    pub(crate) fn serving(self, run: impl FnOnce(&dyn Fn(Instant)) -> bool) {
         self.ready();
         if self.alive_every.is_none() {
-            run(&|_| {});
-            self.stopping();
+            if run(&|_| {}) {
+                self.stopping();
+            }
             return;
         }
         let watchdog = Rc::new(RefCell::new(Watchdog {
@@ -74,11 +75,14 @@ impl Notify {
             started: Instant::now(),
         }));
         let requests = Rc::clone(&watchdog);
+        let mut ends = true;
         coldplate_device::with_request_progress(
             move || requests.borrow_mut().progress(Instant::now()),
-            || run(&|now| watchdog.borrow_mut().begin(now)),
+            || ends = run(&|now| watchdog.borrow_mut().begin(now)),
         );
-        watchdog.borrow().notify.stopping();
+        if ends {
+            watchdog.borrow().notify.stopping();
+        }
     }
 
     pub fn ready(&self) {

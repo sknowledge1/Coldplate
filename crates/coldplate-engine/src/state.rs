@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-pub use coldplate_ipc::state::{AlarmsOff, DeviceSeen, Stored};
+pub use coldplate_ipc::state::{AlarmsOff, Carried, DeviceSeen, Stored};
 
 const SAVE_DELAY: Duration = Duration::from_secs(5);
 
