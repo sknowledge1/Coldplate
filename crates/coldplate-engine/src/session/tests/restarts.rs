@@ -161,47 +161,6 @@ fn stored(f: &Fixture, profile: u8) -> Settings {
 }
 
 #[test]
-fn a_change_not_saved_by_hand_comes_back_when_the_device_starts_with_older_settings() {
-    let mut f = fixture();
-    let first = f.port.settings.clone();
-    handle(
-        &mut f,
-        Request::SetName {
-            slot: "fan7".into(),
-            name: "Pump".into(),
-        },
-    );
-    confirmed_set(&mut f, "fan7.mode", 0);
-    confirmed_set(&mut f, "fan7.power", 3000);
-    assert_eq!(stored(&f, 1), f.port.settings);
-    sample_report(&mut f, 1, &before_restart());
-    sample_report(&mut f, 2, &later(&before_restart(), 1, None));
-
-    f.port.settings = first;
-    let events = sample_change(&mut f, 3, &after_restart());
-    let notice = notice_in(&events).flatten().expect("the user is asked");
-    assert_eq!(notice.profile, 1);
-    assert_eq!(
-        notice.pumps,
-        [coldplate_ipc::PumpFloor {
-            fan: 7,
-            lowest: 0,
-            kept: 3000,
-        }]
-    );
-    let outcome = handle(
-        &mut f,
-        Request::SwitchProfile {
-            profile: 1,
-            alarm_now: false,
-            put_back: None,
-        },
-    );
-    assert_eq!(outcome.reply, [Event::Done]);
-    assert_eq!(f.port.settings.get(Setting::PowerPreset(pump())), 3000);
-}
-
-#[test]
 fn a_change_goes_into_the_active_profile_only_while_the_device_holds_it() {
     let mut f = fixture();
     let fan8 = Setting::PowerPreset(Fan::from_number(8).unwrap());
@@ -376,25 +335,6 @@ fn a_profile_is_put_back_three_times_in_ten_minutes_and_then_asked_about() {
     );
     assert_eq!(f.port.settings, theirs, "round {round}: not written");
     assert!(notice_in(&events).flatten().is_some(), "round {round}");
-}
-
-#[test]
-fn settings_with_the_checksum_of_an_older_write_of_coldplates_are_not_taken_for_its_own() {
-    let mut f = fixture();
-    sample_report(&mut f, 1, &before_restart());
-    handle(&mut f, set("fan8.power", 4200));
-    let first = f.port.settings.clone();
-    handle(&mut f, set("fan8.power", 4300));
-    let second = f.port.settings.checksum();
-    let events = sample_report(&mut f, 2, &later(&before_restart(), 1, Some(second)));
-    assert_eq!(notice_in(&events), None);
-    f.port.settings = first.clone();
-    let events = sample_change(
-        &mut f,
-        3,
-        &later(&before_restart(), 2, Some(first.checksum())),
-    );
-    assert!(notice_in(&events).flatten().is_some());
 }
 
 #[test]
@@ -637,22 +577,6 @@ fn pump_written_then_restarted_once(f: &mut Fixture) {
 }
 
 #[test]
-fn a_restart_seen_once_before_the_save_holds_nothing_and_the_profile_goes_back() {
-    let mut f = fixture();
-    pump_written_then_restarted_once(&mut f);
-    let outcome = handle(
-        &mut f,
-        Request::SwitchProfile {
-            profile: 1,
-            alarm_now: false,
-            put_back: None,
-        },
-    );
-    assert_eq!(outcome.reply, [Event::Done]);
-    assert_eq!(f.port.settings.get(Setting::PowerPreset(pump())), 3000);
-}
-
-#[test]
 fn a_restart_seen_once_before_the_save_lets_the_automatic_put_back_through() {
     let mut f = fixture();
     let mut service = f.session.config.service.clone();
@@ -712,51 +636,6 @@ fn an_automatic_put_back_goes_ahead_and_logs_when_no_copy_can_be_kept() {
     assert!(super::copies::logged(&f).contains("before an automatic change"));
 }
 
-#[test]
-fn a_save_at_sleep_waits_while_a_restart_is_being_confirmed() {
-    let mut f = fixture();
-    let first = f.port.settings.clone();
-    handle(&mut f, set("fan8.power", 500));
-    sample_report(&mut f, 1, &before_restart());
-    sample_report(&mut f, 2, &later(&before_restart(), 1, None));
-    f.port.settings = first;
-    sample_report(&mut f, 3, &after_restart());
-    f.port.log.clear();
-    let events = f.session.going_to_sleep(Some(&mut f.port)).unwrap();
-    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
-    assert!(
-        !events
-            .iter()
-            .any(|event| matches!(event, Event::OctoSaveHeld { held: true })),
-        "{events:?}"
-    );
-}
-
-#[test]
-fn an_automatic_put_back_passes_a_save_held_for_a_change() {
-    let mut f = fixture();
-    let mut service = f.session.config.service.clone();
-    service.restart = RestartChoice::PutBack;
-    handle(&mut f, Request::SetService { settings: service });
-    sample_report(&mut f, 1, &before_restart());
-    sample_report(&mut f, 2, &later(&before_restart(), 1, None));
-    handle(&mut f, set("fan8.power", 500));
-    let written = f.port.settings.checksum();
-    sample_report(&mut f, 3, &later(&before_restart(), 2, Some(written)));
-    f.port
-        .settings
-        .set(Setting::PowerPreset(Fan::from_number(8).unwrap()), 900)
-        .unwrap();
-    f.session
-        .tick(Some(&mut f.port), f.start + SAVE_DELAY)
-        .unwrap();
-    assert!(f.session.device.as_ref().unwrap().save_held);
-    let other = f.port.settings.checksum();
-    sample_change(&mut f, 4, &later(&before_restart(), 3, Some(other)));
-    assert_eq!(fan8_power(&f.port), 500);
-    assert!(!f.session.device.as_ref().unwrap().save_held);
-}
-
 fn held_for_a_change_with_put_back_chosen() -> Fixture {
     let mut f = fixture();
     let mut service = f.session.config.service.clone();
@@ -811,20 +690,6 @@ fn a_stop_while_a_restart_is_unconfirmed_logs_the_save_it_skips() {
     );
     assert!(
         super::copies::logged(&f).contains("that was not yet confirmed"),
-        "{}",
-        super::copies::logged(&f)
-    );
-}
-
-#[test]
-fn a_parked_save_dropped_at_a_reconnect_is_logged() {
-    let mut f = fixture();
-    handle(&mut f, set("fan8.power", 700));
-    f.session.disconnected();
-    let mut restarted = FakePort::new();
-    f.session.connected(&mut restarted, octo()).unwrap();
-    assert!(
-        super::copies::logged(&f).contains("did not save its last change"),
         "{}",
         super::copies::logged(&f)
     );

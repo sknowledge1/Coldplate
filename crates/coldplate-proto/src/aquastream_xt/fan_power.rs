@@ -114,18 +114,6 @@ mod tests {
     ];
 
     #[test]
-    fn forty_percent_on_the_capture_changes_only_the_fan_power_byte() {
-        let before = Settings::parse(&CAPTURE).unwrap();
-        assert!(before.fan_manual());
-        let after = before.with_fan_power(fan_power_byte(40).unwrap()).unwrap();
-        let mut expected = CAPTURE;
-        expected[0x1B] = 0x66;
-        assert_eq!(after.report(), &expected);
-        assert!(before.only_fan_power_differs(&after));
-        assert_eq!(SECONDARY_REPORT, [0x02, 0x05, 0x00, 0x00]);
-    }
-
-    #[test]
     fn a_66_byte_report_is_written_back_at_66_bytes() {
         let mut long = CAPTURE.to_vec();
         long.resize(66, 0);

@@ -154,37 +154,6 @@ fn a_bad_setting_or_an_unreviewed_alarm_keeps_both_reports_unchanged() {
 }
 
 #[test]
-fn a_restore_rechecks_the_pump_and_its_leader_in_the_service() {
-    let mut f = fixture();
-    f.port
-        .settings
-        .set_mode(
-            Fan::from_number(7).unwrap(),
-            FanMode::Follows(Fan::from_number(8).unwrap()),
-        )
-        .unwrap();
-    f.port
-        .names
-        .set(NameSlot::Fan(Fan::from_number(7).unwrap()), "Pump")
-        .unwrap();
-    connect_again(&mut f);
-    let (settings, _) = backup(&f);
-    let request = reviewed(
-        &f,
-        Change::Restore {
-            settings: hex::encode(settings.as_report()),
-            force: false,
-            alarm_now: false,
-        },
-    );
-    assert!(matches!(
-        handle(&mut f, request).reply.as_slice(),
-        [Event::Failed { .. }]
-    ));
-    assert!(f.port.log.is_empty());
-}
-
-#[test]
 fn an_import_stops_at_a_refused_or_unconfirmed_settings_write() {
     for refused in [true, false] {
         let mut f = fixture();

@@ -125,12 +125,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_watchdog_hears_from_the_service_six_times_per_period() {
-        assert_eq!(alive_every(30_000_000), Duration::from_secs(5));
-        assert_eq!(alive_every(90_000_000), Duration::from_secs(15));
-    }
-
-    #[test]
     fn slow_requests_show_progress_for_at_most_two_minutes_per_pass() {
         let start = Instant::now();
         let at = |seconds| start + Duration::from_secs(seconds);

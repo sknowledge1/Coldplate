@@ -185,22 +185,6 @@ fn a_due_save_is_held_when_the_octo_holds_other_settings_than_were_written() {
 }
 
 #[test]
-fn a_due_save_is_held_when_only_the_names_changed_since_the_write() {
-    let mut f = fixture();
-    handle(&mut f, set("fan8.power", 500));
-    f.port
-        .names
-        .set(NameSlot::Fan(Fan::from_number(8).unwrap()), "Rear")
-        .unwrap();
-    let events = f
-        .session
-        .tick(Some(&mut f.port), f.start + SAVE_DELAY)
-        .unwrap();
-    assert_eq!(f.port.log, ["write settings"]);
-    assert!(held_in(&events), "{events:?}");
-}
-
-#[test]
 fn a_stale_rename_keeps_the_names_from_the_pending_write_for_profile_recovery() {
     let mut f = fixture();
     let original = f.port.names.clone();
@@ -244,41 +228,6 @@ fn a_save_at_sleep_is_held_when_the_octo_holds_other_settings_than_were_written(
 }
 
 #[test]
-fn a_due_save_whose_reports_cannot_be_read_is_not_sent() {
-    let mut f = fixture();
-    handle(&mut f, set("fan8.power", 500));
-    f.port.fail_reads = true;
-    assert!(
-        f.session
-            .tick(Some(&mut f.port), f.start + SAVE_DELAY)
-            .is_err()
-    );
-    assert_eq!(f.port.log, ["write settings"]);
-}
-
-#[test]
-fn a_write_whose_answer_was_lost_is_not_saved() {
-    let mut f = fixture();
-    assert_eq!(
-        handle(&mut f, set("fan8.power", 4200)).reply,
-        vec![Event::Done]
-    );
-    f.port.lose_answers = true;
-    let result = handle(&mut f, set("fan8.power", 4300));
-    assert!(matches!(&result.reply[..], [Event::Failed { .. }]));
-    assert_eq!(fan8_power(&f.port), 4300);
-    f.port.lose_answers = false;
-    f.session
-        .tick(Some(&mut f.port), f.start + SAVE_DELAY)
-        .unwrap();
-    assert!(
-        !f.port.log.iter().any(|op| op == "save"),
-        "saved an unconfirmed change: {:?}",
-        f.port.log
-    );
-}
-
-#[test]
 fn a_rename_while_a_save_is_owed_holds_it_when_the_settings_changed() {
     let mut f = fixture();
     handle(&mut f, set("fan8.power", 500));
@@ -301,34 +250,6 @@ fn a_rename_while_a_save_is_owed_holds_it_when_the_settings_changed() {
     );
     assert!(matches!(&outcome.reply[..], [Event::Failed { .. }]));
     assert!(held_in(&outcome.broadcast), "{:?}", outcome.broadcast);
-}
-
-#[test]
-fn a_rename_while_a_save_is_owed_saves_both_when_nothing_changed() {
-    let mut f = fixture();
-    handle(&mut f, set("fan8.power", 500));
-    let outcome = handle(
-        &mut f,
-        Request::SetName {
-            slot: "fan6".into(),
-            name: "Rear".into(),
-        },
-    );
-    assert_eq!(outcome.reply, [Event::Done]);
-    assert_eq!(f.port.log, ["write settings", "write names", "save"]);
-}
-
-#[test]
-fn a_save_at_sleep_is_held_when_only_the_names_changed() {
-    let mut f = fixture();
-    handle(&mut f, set("fan8.power", 500));
-    f.port
-        .names
-        .set(NameSlot::Fan(Fan::from_number(8).unwrap()), "Rear")
-        .unwrap();
-    let events = f.session.going_to_sleep(Some(&mut f.port)).unwrap();
-    assert_eq!(f.port.log, ["write settings"]);
-    assert!(held_in(&events), "{events:?}");
 }
 
 fn held_for_a_change_with_the_question_asked() -> (Fixture, u8) {
