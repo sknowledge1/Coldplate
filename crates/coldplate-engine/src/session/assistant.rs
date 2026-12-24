@@ -532,6 +532,7 @@ impl Session {
 
     pub(super) fn check_change(&self, config: &mut Config) -> Result<(), String> {
         self.check_poweradjust(config, None, None)?;
+        self.check_loops(config)?;
         let old = self.access_in(&self.config).cloned().unwrap_or_default();
         let mut access = self.access_in(config).cloned().unwrap_or_default();
         if config.play.profiles.profiles != self.config.play.profiles.profiles {

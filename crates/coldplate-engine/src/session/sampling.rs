@@ -14,6 +14,7 @@ use super::assistant::Reached;
 use super::scheduling::Chosen;
 use super::{
     DeviceError, Port, SHUTDOWN_GUARD, SLEEP_GAP, SOFTWARE_SOURCE_FIRST, Session, exports, lend,
+    loops,
 };
 use crate::play::Runtime;
 
@@ -144,6 +145,7 @@ impl Session {
             std::borrow::Cow::Owned(frozen)
         };
 
+        self.follow_loops(status.as_ref(), &device_host);
         self.prepare_device_feeds(&device_host);
         self.send_software_sensor_values(
             &mut port,
@@ -842,7 +844,7 @@ impl Session {
             let Some(id) = &self.config.software_sensors[sensor] else {
                 continue;
             };
-            if !values::can_feed_device(id) {
+            if !values::can_feed_device(id) || self.looped.contains(&loops::octo_slot(sensor)) {
                 continue;
             }
             let Some(index) = self.host_sensors.iter().position(|host| &host.id == id) else {

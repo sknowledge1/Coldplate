@@ -225,7 +225,8 @@ You can share a virtual copy of your devices for our tests in two ways.
   If the OCTO cannot save the name, the source stays unchanged.
   Check the name and any pending save before choosing the source again.
   Temperatures and percentages keep two decimals. Other values are sent
-  as whole numbers.
+  as whole numbers. A software sensor cannot receive its own value back
+  through virtual sensors or another controller.
   Select that sensor on Fans. To map another unit, use a
   [virtual sensor](02_automation-behaviour.md#choosing-a-fallback-value)
   with a Table and a °C output.

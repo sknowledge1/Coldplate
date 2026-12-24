@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use std::{fs, io};
@@ -39,6 +39,7 @@ mod connection;
 mod exports;
 mod feeds;
 mod logs;
+mod loops;
 mod overrides;
 mod profiles;
 mod recovery;
@@ -179,6 +180,7 @@ pub struct Session {
     listening: OctoChecks,
     overrides_held_noted: bool,
     sent_software: [bool; SoftwareSensor::COUNT],
+    looped: BTreeSet<String>,
     not_taken: [u8; SoftwareSensor::COUNT],
     not_taken_noted: bool,
     old_scale_uses_noted: HashSet<(String, String)>,
@@ -533,6 +535,7 @@ impl Session {
             listening: OctoChecks::default(),
             overrides_held_noted: false,
             sent_software: [false; SoftwareSensor::COUNT],
+            looped: BTreeSet::new(),
             not_taken: [0; SoftwareSensor::COUNT],
             not_taken_noted: false,
             old_scale_uses_noted: HashSet::new(),
