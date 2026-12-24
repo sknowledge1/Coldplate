@@ -14,7 +14,7 @@ use crate::access::{self, Access};
 use crate::ask::{self, Answers, Form, Question, Reply, Said, about_outputs, questions};
 use crate::collect::{Plan, Run};
 use crate::copy::playable;
-use crate::folder::{Publish, holds, nothing_new, private, public, typed};
+use crate::folder::{Publish, holds, private, public, typed};
 use crate::mask::Words;
 use crate::record::{Package, Recording};
 use crate::{Device, ISSUE, Options, Report, backup, demo, platform};
@@ -272,10 +272,7 @@ impl Session {
                 state.set_typed(lines(&typed(&package)));
                 ui.set_changes(lines(&package.changes));
                 if package.files.is_empty() {
-                    ui.set_problem(nothing_new().into());
-                    let nothing = crate::send::Saved::unsaved(&package);
-                    self.sharing.replace(&nothing);
-                    state.set_stored(false);
+                    ui.set_problem(self.sharing.nothing_new(ui, &package).into());
                 } else if keep {
                     safe = self.sharing.store(ui, &package, &self.copies);
                 }

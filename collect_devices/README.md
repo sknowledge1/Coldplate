@@ -27,7 +27,8 @@ takes the collector.
 3. **[Check](#what-becomes-public).** You see what the copy holds, your typed
    answers, every name that was replaced and what was left out. If
    virtual_devices already has recordings of your model and firmware, say
-   whether one is of the same device. The copy then only adds what is new.
+   whether one is of the same device. The copy then only adds what is missing
+   there. If that folder already has test results, yours stay on your computer.
 4. **[Send](#sending).** You see each file. One last yes opens a pull request in
    [virtual_devices](https://github.com/sknowledge1/virtual_devices) from
    your GitHub login. You can also just save the copy.

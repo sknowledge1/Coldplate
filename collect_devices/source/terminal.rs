@@ -325,10 +325,14 @@ impl<I: BufRead, O: Write> Talk<I, O> {
     fn store(&mut self, package: &Package, copies: &[Recording], demo: bool) -> io::Result<()> {
         let unsaved = Saved::unsaved(package);
         if package.files.is_empty() {
+            self.say(&nothing_new())?;
             if let Some(old) = self.saved.take() {
+                if let Some(stays) = old.tests_stay() {
+                    return self.say(&stays);
+                }
                 old.give_way_to(&unsaved);
             }
-            return self.say(&nothing_new());
+            return Ok(());
         }
         if demo {
             return self.share(unsaved, demo);
@@ -677,7 +681,8 @@ mod tests {
 
         let (package, said) = run(&copies[1..], "2\n");
         assert!(package.files.is_empty());
-        assert!(said.contains("OCTO: nothing to add."), "{said}");
+        let has = "OCTO: nothing to add. The folder already has a recording of this device.";
+        assert!(said.contains(has), "{said}");
         assert!(said.ends_with("There is nothing new to send.\n"), "{said}");
 
         let (package, _) = run(&copies[1..], "1\nn\n");
@@ -733,12 +738,27 @@ mod tests {
         let mut talk = Talk::new("".as_bytes(), Vec::new());
         talk.saved = Some(early);
         let options = Publish::checked(&[]);
-        let mut last = public(&copies, &Answers::default(), &options).unwrap();
+        let last = public(&copies, &Answers::default(), &options).unwrap();
         talk.save(&last).unwrap();
         assert_eq!(saved().package.files, last.files);
-        last.files.clear();
-        talk.store(&last, &copies, false).unwrap();
-        assert!(send::waiting().is_empty());
+
+        talk.input = "2\n".as_bytes();
+        talk.output.clear();
+        let there = ["octo-1021/device.json", "octo-1021/reactions.jsonl"];
+        let there = there.map(|file| format!("fixtures/{file}"));
+        let options = Publish::checked(&there.each_ref().map(String::as_str));
+        let _github = Pretend::new();
+        let nothing = talk.pack(&copies[1..], &Answers::default(), options);
+        let nothing = nothing.unwrap().unwrap();
+        assert!(nothing.files.is_empty());
+        talk.store(&nothing, &copies, false).unwrap();
+        let said = String::from_utf8(talk.output).unwrap();
+        let has = "OCTO: nothing to add. The folder already has test results.";
+        assert!(said.contains(has), "{said}");
+        assert_eq!(saved().package.files, last.files);
+        let folder = saved().folder;
+        let stays = "The copy with your test results stays in";
+        assert!(said.ends_with(&format!("{stays} {}.\n", folder.display())));
         std::fs::remove_dir_all(parent).unwrap();
     }
 

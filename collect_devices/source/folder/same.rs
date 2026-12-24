@@ -21,7 +21,7 @@ impl Known {
 
     pub fn help() -> String {
         tr(
-            "If you sent one before, choose its folder. The collector then reads that folder from GitHub and adds only what is new.",
+            "If you sent one before, choose its folder. The collector then reads that folder from GitHub and adds only what is missing there.",
         )
     }
 

@@ -201,7 +201,7 @@ mod tests {
         state.invoke_answer(0, 2);
         assert_eq!(state.get_asks().row_data(0).unwrap().chosen, 2);
         assert!(!shown(&ui.get_holds()).contains("OCTO"));
-        assert!(shown(&ui.get_changes()).contains("OCTO: nothing to add."));
+        assert!(shown(&ui.get_changes()).contains("OCTO: nothing to add. The folder"));
         assert_eq!(ui.get_problem(), "");
 
         session.borrow_mut().include[0] = false;

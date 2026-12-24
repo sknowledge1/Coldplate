@@ -7076,7 +7076,7 @@ msgid "If you send the copy, your answers become public as you type them."
 msgstr ""
 
 #: collect_devices/source/folder/same.rs
-msgid "If you sent one before, choose its folder. The collector then reads that folder from GitHub and adds only what is new."
+msgid "If you sent one before, choose its folder. The collector then reads that folder from GitHub and adds only what is missing there."
 msgstr ""
 
 #. {0} is "AppImage" or "Flatpak", {1} a folder
@@ -15083,6 +15083,10 @@ msgstr ""
 msgid "The copy keeps all settings, including hidden ones. Overlapping effects may change the colours. Apply before moving the copy."
 msgstr ""
 
+#: collect_devices/source/send.rs
+msgid "The copy with your test results stays in {0}."
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "The cosine of A; A is an angle in radians."
 msgstr ""
@@ -21722,7 +21726,12 @@ msgstr ""
 
 #. {0} is a device
 #: collect_devices/source/folder.rs
-msgid "{0}: nothing to add. The folder already has everything this run recorded."
+msgid "{0}: nothing to add. The folder already has a recording of this device."
+msgstr ""
+
+#. {0} is a device
+#: collect_devices/source/folder.rs
+msgid "{0}: nothing to add. The folder already has test results."
 msgstr ""
 
 #. a data source of an LED controller: {0} is the name of a fan; its power in percent

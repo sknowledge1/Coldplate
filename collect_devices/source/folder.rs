@@ -653,11 +653,19 @@ pub(crate) fn public(
         package.changes.extend(match packed.missing.first() {
             _ if about.adds => changes(recording, &about.name, &packed, unexplained),
             Some(missing) => vec![left_out(&about.name, family, missing)],
-            // i18n: {0} is a device
-            None => vec![trf(
-                "{0}: nothing to add. The folder already has everything this run recorded.",
-                &[&about.name],
-            )],
+            None => vec![if recording.reactions.is_empty() {
+                // i18n: {0} is a device
+                trf(
+                    "{0}: nothing to add. The folder already has a recording of this device.",
+                    &[&about.name],
+                )
+            } else {
+                // i18n: {0} is a device
+                trf(
+                    "{0}: nothing to add. The folder already has test results.",
+                    &[&about.name],
+                )
+            }],
         });
         package.blanks |= blanks;
         package
@@ -753,6 +761,11 @@ pub(crate) fn private<'a>(
         "One of your answers holds “{0}”. Take it out, then try again.",
         &[&word],
     ))
+}
+
+pub(crate) fn holds_tests(package: &Package) -> bool {
+    let mut paths = package.files.iter().map(|(path, _)| path);
+    paths.any(|path| path.ends_with(reactions::FILE))
 }
 
 pub(crate) fn holds(package: &Package) -> Vec<String> {

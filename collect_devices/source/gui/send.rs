@@ -107,6 +107,20 @@ impl Sharing {
         stored
     }
 
+    pub fn nothing_new(&mut self, ui: &Collector, package: &Package) -> String {
+        let state = ui.global::<SendState>();
+        state.set_stored(false);
+        let mut text = folder::nothing_new();
+        let own = self.saved.as_ref().filter(|_| !self.from_start);
+        if let Some(stays) = own.and_then(Saved::tests_stay) {
+            text.push_str(&format!("\n{stays}"));
+            state.set_kept(stays.into());
+        } else {
+            self.replace(&Saved::unsaved(package));
+        }
+        text
+    }
+
     pub fn keep(&mut self, ui: &Collector, copies: &[Recording]) -> String {
         let text = send::keep(&mut self.kept, copies);
         if self.kept.is_some() {
@@ -487,6 +501,34 @@ pub(super) mod tests {
         assert_eq!(ui.get_problem(), "There is nothing new to send.");
         assert!(!saved.folder.exists());
         std::fs::remove_dir(saved.folder.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_saved_copy_with_test_results_stays_when_nothing_is_left_to_send() {
+        offscreen();
+        let ui = Collector::new().unwrap();
+        let mut session = Session::new(Report::new(true));
+        session.copies = crate::send::tests::tested().split_off(1);
+        session.include = vec![false, true];
+        let there = ["device.json", "reactions.jsonl"];
+        let there = there.map(|file| format!("fixtures/octo-1021/{file}"));
+        session.existing = Some(there.into());
+        let package = public(&session.copies, &Answers::default(), &Publish::checked(&[])).unwrap();
+        let saved = crate::send::tests::saved("tests-stay", &package);
+        session.sharing.saved = Some(saved.clone());
+        let session = Rc::new(RefCell::new(session));
+        super::super::same::wire(&ui, &session);
+        session.borrow_mut().pack(&ui);
+        ui.global::<SameState>().invoke_answer(0, 2);
+        assert!(saved.folder.is_dir());
+        let stays = format!(
+            "There is nothing new to send.\nThe copy with your test results stays in {}.",
+            saved.folder.display()
+        );
+        assert_eq!(ui.get_problem(), stays.as_str());
+        let state = ui.global::<SendState>();
+        assert!(!state.get_stored() && state.get_on_this_computer());
+        std::fs::remove_dir_all(saved.folder.parent().unwrap()).unwrap();
     }
 
     #[test]

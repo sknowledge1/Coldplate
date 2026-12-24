@@ -736,6 +736,17 @@ impl Saved {
         }
     }
 
+    pub fn tests_stay(&self) -> Option<String> {
+        let on_disk = read_note(&self.folder).is_ok();
+        // i18n: {0} is the path of a folder
+        (on_disk && folder::holds_tests(&self.package)).then(|| {
+            trf(
+                "The copy with your test results stays in {0}.",
+                &[&self.folder.display()],
+            )
+        })
+    }
+
     pub fn label(&self) -> String {
         let title = &self.package.title;
         let devices = title.split_once(" of ").map_or(&title[..], |(_, all)| all);
