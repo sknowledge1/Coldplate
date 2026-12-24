@@ -159,8 +159,9 @@ original bytes at the end. This tests service recovery in simulation.
 Actual LED output and persistence across power loss need hardware.
 
 For interactive use, run `python3 -B tools/verify/demo.py --page fans --fan 8`
-and enter one line at a time. Use `--service` alone to explore the simulated
-lighting controllers. Input ends on `quit`, end of file or a ten-minute timeout.
+and enter one line at a time. `--size 1600x2200` shows a long page whole.
+Use `--service` alone to explore the simulated lighting controllers. Input
+ends on `quit`, end of file or a ten-minute timeout.
 
 ```text
 list Curve

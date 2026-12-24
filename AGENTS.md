@@ -99,6 +99,14 @@ permissions or shared state, check the whole table. Explain any gap once.
   software" or "the manufacturer's software". Only XML names needed to
   read its files stay in code.
 - Describe Coldplate as the opening does.
+- Write to the owner in everyday words. Answer a question in under 100
+  words and report in under 150. Start with what they must decide or do.
+  Then say what changed for someone using Coldplate and what is still
+  open. Leave out commit hashes, task and worker IDs and the tools' own
+  terms, such as campaign, slot or lease.
+- At any length, tell the owner what failed, was skipped or could not be
+  checked, and any risk to their cooling or settings. Mention a decision
+  that waits for them, also in other work you read about.
 
 ## Git and publishing
 

@@ -102,14 +102,22 @@ def brightness(win, language, phase):
     win.click("Änderungen prüfen" if de else "Review Changes", where=lambda n: n.role == "button")
     win.wait(".*" + before + " → " + after)
     win.dump("review")
-    win.click("Übernehmen und speichern" if de else "Apply and Save")
-    win.wait("Einstellungen zurückgelesen[.] Speicherbefehl gesendet[.].*" if de else
-             "Settings read back[.] Save sent[.].*", timeout=20)
+    win.click("Auf dem Gerät speichern" if de else "Save to Device")
+    win.wait("Änderungen übernommen[.]" if de else "Changes applied[.]", timeout=20)
     win.wait(after)
     win.dump("saved")
 
 
+def wait_until_steady(win, timeout=8):
+    until, before, same = time.monotonic() + timeout, None, 0
+    while same < 3 and time.monotonic() < until:
+        now = [n.key for n in win.nodes()]
+        before, same = now, same + 1 if now == before else 0
+        time.sleep(0.25)
+
+
 def session(options, phase):
+    from journeys import window
     from journeys.window import OUT, Window, XSession
 
     if Path("/sys").exists() or list(Path("/dev").glob("hidraw*")) or Path("/dev/bus/usb").exists():
@@ -124,13 +132,16 @@ def session(options, phase):
         args.append("--demo")
         if options.fan:
             args += ["--fan", str(options.fan)]
-    with XSession(OUT, size="1600x1100", atspi=True) as desktop:
+    window.SIZE = tuple(map(int, options.size.split("x")))
+    with XSession(OUT, size=options.size, atspi=True) as desktop:
         proc = desktop.start_window("/product", args, "/tmp/home", socket=socket if options.service else None,
                                     extra_env={"SLINT_BACKEND": "winit-femtovg", "COLDPLATE_STATIC_DEMO": "1"})
         win = Window(desktop, proc)
         try:
             win.focus()
             win.wait("Overview Pages|Übersichtsseiten", where=lambda n: n.role == "list item", timeout=20)
+            if not options.service:
+                wait_until_steady(win)
             print("ready", flush=True)
             if options.round_trip:
                 brightness(win, options.language, phase)
@@ -151,6 +162,12 @@ def session(options, phase):
             (OUT / "stderr.log").write_bytes(Path("/tmp/home/window.stderr").read_bytes()[-65536:])
 
 
+def size(text):
+    if not re.fullmatch(r"[1-9]\d{2,3}x[1-9]\d{2,3}", text):
+        raise argparse.ArgumentTypeError("give the width and height, such as 1600x2200")
+    return text
+
+
 def main():
     import proof
 
@@ -158,6 +175,7 @@ def main():
     parser.add_argument("--theme", choices=("light", "dark"), default="light")
     parser.add_argument("--language", choices=("en", "de"), default="en")
     parser.add_argument("--page")
+    parser.add_argument("--size", type=size, default="1600x1100", help="window size, taller to see a long page whole")
     parser.add_argument("--live", action="store_true", help="follow Slint edits in an interactive demo")
     parser.add_argument("--fan", type=int, choices=range(1, 9))
     mode = parser.add_mutually_exclusive_group()

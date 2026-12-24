@@ -11,6 +11,9 @@ from storage import Store, directory, git, live, persist, read, require, working
 from regenerate import derived
 
 
+REASON, NEXT_STEP = 1500, 4000
+
+
 def unreview(job):
     if job["phase"] in ("published", "reviewed"):
         job.pop("review", None)
@@ -18,9 +21,11 @@ def unreview(job):
         job["phase"] = "published"
 
 
-def check_note(value):
-    require(value and value.strip() and len(value) <= 1500, "supply a short, nonempty reason or evidence reference")
-    return value.strip()
+def check_note(value, limit=REASON):
+    text = (value or "").strip()
+    require(text, "the note is empty. Give a short reason or evidence reference")
+    require(len(text) <= limit, f"the note is {len(text)} characters, the limit is {limit}. Nothing was saved")
+    return text
 
 
 def reservation(task, job):
@@ -408,7 +413,7 @@ class Campaign(Store):
             require(self.tasks[key].get("resource", "build") == "build", "desk tasks cannot publish")
             self.bind(job, fields["path"])
         elif action == "checkpoint":
-            job["report" if fields.get("worker") else "note"] = check_note(note)
+            job["report" if fields.get("worker") else "note"] = check_note(note, NEXT_STEP)
         elif action == "publish":
             require(phase in ("working", "published", "reviewed"), "bind a checkout before publication")
             revision = self.preflight(key)
