@@ -3,11 +3,13 @@ use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use coldplate_i18n::tr;
 use slint::{CloseRequestResponse, ComponentHandle, Model, ModelRc, VecModel};
 
 use super::{
     Collector, EarlierRun, Session, TestDevice, TestLines, TestPump, TestsState, TestsView, lines,
 };
+use crate::record::Recording;
 use crate::signals::Signals;
 use crate::testing::{self, Earlier, News, Running, Tests};
 use crate::trial::exec::Progress;
@@ -171,6 +173,18 @@ impl Testing {
     }
 }
 
+fn tested(copy: &Recording) -> String {
+    if copy.reactions.is_empty() {
+        String::new()
+    } else if copy.tests_complete {
+        tr("This device was tested already. Only a complete new run replaces the results.")
+    } else {
+        tr(
+            "This device was tested already, but the run ended early. A new run replaces the results.",
+        )
+    }
+}
+
 impl Session {
     pub(super) fn offer_tests(&mut self, ui: &Collector) -> bool {
         if self.copies.is_empty() {
@@ -181,7 +195,7 @@ impl Session {
             Ok(tests) => (tests, String::new()),
             Err(why) => (Tests::default(), why),
         };
-        let devices = tests.offers.iter().map(|offer| {
+        let devices = tests.offers.iter().zip(&self.copies).map(|(offer, copy)| {
             let pumps = offer.pumps.iter().map(|pump| TestPump {
                 text: pump.text.as_str().into(),
                 agreed: false,
@@ -189,6 +203,7 @@ impl Session {
             TestDevice {
                 name: offer.name.as_str().into(),
                 time: offer.time.as_str().into(),
+                tested: tested(copy).into(),
                 changes: lines(&offer.changes),
                 left_out: lines(&offer.left_out),
                 pumps: ModelRc::new(VecModel::from_iter(pumps)),
@@ -344,6 +359,7 @@ mod window {
     use super::super::Ask;
     use super::*;
     use crate::ask::{Reply, Topic, questions};
+    use crate::record::{Answer, Step, Write};
     use crate::{Report, demo};
 
     struct Offscreen;
@@ -385,6 +401,37 @@ mod window {
             assert_eq!(offers[1].pumps[0].agreed, agreed);
         }
         assert!(shown().agreed);
+    }
+
+    #[test]
+    fn the_tests_page_says_which_device_was_tested_already() {
+        let ui = collector();
+        let mut session = Session::new(Report::new(true));
+        session.copies = demo::recordings();
+        session.asked = questions(&session.copies);
+        session.replies = vec![Reply::Choice(1); session.asked.len()];
+        let step = Step {
+            test: "drives",
+            at: 0,
+            write: Write::Feature(Vec::new()),
+            answer: Answer::Ok,
+            took: 0,
+            read: None,
+            status: Vec::new(),
+        };
+        let mut said = |steps: usize, complete: bool| {
+            session.copies[1].reactions = vec![step.clone(); steps];
+            session.copies[1].tests_complete = complete;
+            session.offer_tests(&ui);
+            let devices = ui.global::<TestsState>().get_devices();
+            [0, 1].map(|n| devices.row_data(n).unwrap().tested.to_string())
+        };
+        assert_eq!(said(0, false), [""; 2]);
+        let [other, early] = said(1, false);
+        assert_eq!(other, "");
+        assert!(early.contains("ended early"), "{early}");
+        let [_, whole] = said(1, true);
+        assert!(whole.contains("Only a complete new run"), "{whole}");
     }
 
     #[test]

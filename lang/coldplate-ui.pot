@@ -15784,6 +15784,10 @@ msgstr ""
 msgid "The report includes models, firmware, sensor readings and selected settings. You choose which devices to include."
 msgstr ""
 
+#: collect_devices/source/Linux/testing.rs
+msgid "The results of the earlier run are kept."
+msgstr ""
+
 #: crates/coldplate-ui/ui/props.slint
 msgid "The rule is met now."
 msgstr ""
@@ -16967,6 +16971,14 @@ msgstr ""
 
 #: collect_devices/source/trial/facts.rs
 msgid "This device is only read: {0}"
+msgstr ""
+
+#: collect_devices/source/gui/tests.rs
+msgid "This device was tested already, but the run ended early. A new run replaces the results."
+msgstr ""
+
+#: collect_devices/source/gui/tests.rs
+msgid "This device was tested already. Only a complete new run replaces the results."
 msgstr ""
 
 #: crates/coldplate-ipc/src/highflow.rs

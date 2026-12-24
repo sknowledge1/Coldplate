@@ -189,6 +189,7 @@ fn moments(device: &Device) -> (Vec<Moment>, Report) {
     world.open().hook = None;
     assert_eq!(report.stopped, None);
     for unit in &report.units {
+        assert!(unit.whole);
         assert_eq!(unit.ended, None);
         assert_eq!(unit.restored, Ok(()));
     }
@@ -625,6 +626,7 @@ fn stopped(
         &late,
         &world,
     );
+    assert!(report.units.iter().all(|unit| !unit.whole));
     (report.stopped.expect("a stop"), world, device)
 }
 

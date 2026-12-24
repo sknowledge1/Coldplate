@@ -71,6 +71,7 @@ pub(crate) trait Desk {
 pub(crate) struct Outcome {
     pub key: String,
     pub steps: Vec<Step>,
+    pub whole: bool,
     pub ended: Option<String>,
     pub restored: Result<(), String>,
     pub facts: Facts,
@@ -128,6 +129,7 @@ struct Cell {
     restored: Option<Result<(), String>>,
     frozen: bool,
     finished: bool,
+    whole: bool,
 }
 
 impl Cell {
@@ -802,6 +804,7 @@ pub(crate) fn run(
             restored: None,
             frozen: false,
             finished: false,
+            whole: false,
         })
         .collect();
     let mut runner = Runner {
@@ -838,6 +841,7 @@ pub(crate) fn run(
         .map(|cell| Outcome {
             key: cell.unit.key,
             steps: cell.steps,
+            whole: cell.whole,
             ended: cell.ended.or_else(|| refused.clone()),
             restored: cell.restored.unwrap_or(Ok(())),
             facts: cell.facts,
@@ -899,7 +903,7 @@ impl Runner<'_> {
             };
             self.cells[i].finished = true;
             match run {
-                Ok(()) => {}
+                Ok(()) => self.cells[i].whole = true,
                 Err(Halt::All) => return Ok(()),
                 Err(Halt::Unit(why)) => {
                     self.cells[i].ended = Some(why);

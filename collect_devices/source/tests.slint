@@ -16,6 +16,7 @@ export struct TestPump {
 export struct TestDevice {
     name: string,
     time: string,
+    tested: string,
     changes: [string],
     left-out: [string],
     pumps: [TestPump],
@@ -161,6 +162,7 @@ export component TestsPage inherits VerticalLayout {
                     Rectangle {}
                     Label { text: device.time; muted: true; }
                 }
+                if device.tested != "": Label { text: device.tested; }
                 Lines { lines: device.changes; }
                 Lines {
                     title: device.changes.length > 0 ? @tr("Left out:") : "";

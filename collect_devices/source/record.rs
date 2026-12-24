@@ -68,6 +68,11 @@ pub(crate) struct Recording {
     pub stream: Vec<(u64, Vec<u8>)>,
     pub missing: Vec<Missing>,
     pub reactions: Vec<Step>,
+    #[cfg_attr(
+        all(windows, not(feature = "desktop")),
+        expect(dead_code, reason = "only Linux runs tests")
+    )]
+    pub tests_complete: bool,
     pub pages: Option<Vec<serde_json::Value>>,
     pub software: String,
 }
