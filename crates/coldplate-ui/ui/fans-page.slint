@@ -5,7 +5,7 @@ import { SpeedScaleRow } from "speed-scale.slint";
 import { FanHistory, ModeTiles } from "fan-parts.slint";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
-import { DialogKeys, IconButton, Expander, Panel, FanTile, ValueBar, NumberField, Numbers, TextField, Toggle, Slider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
+import { DialogKeys, IconButton, Expander, Panel, FanTile, ValueBar, NumberField, Numbers, TextField, Toggle, Graduations, Slider, UnitSlider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
 import { Octo, FanConfig, FanLive } from "state.slint";
 import { Picker, PropLine } from "props.slint";
 import { ValueTree } from "value-tree.slint";
@@ -48,6 +48,7 @@ export component RangeSlider inherits Rectangle {
     in property <int> high;
     in property <int> maximum: 10000;
     in property <int> step: 100;
+    in property <int> divisions;
     callback low-edited(value: int);
     callback high-edited(value: int);
 
@@ -72,6 +73,10 @@ export component RangeSlider inherits Rectangle {
     }
 
     height: 20px;
+
+    Graduations {
+        divisions: root.divisions;
+    }
 
     Rectangle {
         y: 9px;
@@ -1200,6 +1205,7 @@ export component FansPage inherits Rectangle {
                 power-range := RangeSlider {
                     low: root.fan.min-power;
                     high: root.fan.max-power;
+                    divisions: 20;
                     low-edited(value) => {
                         Octo.set-fan(root.index, "minimum-power", value);
                     }
@@ -1325,12 +1331,14 @@ export component FansPage inherits Rectangle {
                     text: "%";
                 }
 
-                Slider {
+                fallback-slider := UnitSlider {
                     label: @tr("Fallback power in %");
-                    value-text: "\{(root.fan.fallback / 100).to-fixed(1)} %";
+                    unit: "%";
+                    decimals: 1;
                     value: root.fan.fallback;
                     maximum: 10000;
                     step: 10;
+                    divisions: 20;
                     edited(value) => {
                         Octo.set-fan(root.index, "fallback-power", value);
                     }

@@ -500,6 +500,7 @@ fn seen_device(product: u16, serial: &str, name: &str) -> SeenDevice {
         unreachable: false,
         reading: String::new(),
         feed_problem: String::new(),
+        software_sent: Vec::new(),
         aquaero_monitor: None,
         aquaero_read_only: false,
         aquaero_source: String::new(),

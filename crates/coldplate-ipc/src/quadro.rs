@@ -15,7 +15,8 @@ use std::path::{Path, PathBuf};
 
 use coldplate_proto::octo::LedRecord;
 use coldplate_proto::quadro::{
-    CurvePoint, Fan, LedController, Lighting, NameSlot, Names, Setting, Settings, Status, pump_risk,
+    CurvePoint, Fan, LedController, Lighting, NameSlot, Names, Setting, Settings, SoftwareSensor,
+    Status, pump_risk,
 };
 use serde::{Deserialize, Serialize};
 
@@ -107,29 +108,37 @@ pub struct Feeds {
 
 impl Feeds {
     pub fn valid(&self) -> bool {
-        let mut used = HashSet::new();
         !self.target.serial.is_empty()
-            && !self.slots.is_empty()
-            && self.slots.iter().all(|slot| {
-                (1..=16).contains(&slot.sensor)
-                    && used.insert(slot.sensor)
-                    && Feed::allowed(&slot.source)
-                    && (1..=10000).contains(&slot.thousandths)
-                    && (-32766..=32766).contains(&slot.offset_hundredths)
-            })
+            && valid_slots(&self.slots, SoftwareSensor::COUNT, Feed::allowed)
     }
 
     pub fn change(&self, sensor: u8, replacement: Option<Feed>) -> crate::Request {
-        let mut after = self.slots.clone();
-        after.retain(|s| s.sensor != sensor);
-        after.extend(replacement);
-        after.sort_by_key(|s| s.sensor);
         crate::Request::SetQuadroFeeds {
             target: self.target.clone(),
             before: self.slots.clone(),
-            after,
+            after: with_slot(&self.slots, sensor, replacement),
         }
     }
+}
+
+pub(crate) fn valid_slots(slots: &[Feed], count: usize, allowed: fn(&str) -> bool) -> bool {
+    let mut used = HashSet::new();
+    !slots.is_empty()
+        && slots.iter().all(|slot| {
+            (1..=count).contains(&usize::from(slot.sensor))
+                && used.insert(slot.sensor)
+                && allowed(&slot.source)
+                && (1..=10000).contains(&slot.thousandths)
+                && (-32766..=32766).contains(&slot.offset_hundredths)
+        })
+}
+
+pub(crate) fn with_slot(slots: &[Feed], sensor: u8, replacement: Option<Feed>) -> Vec<Feed> {
+    let mut after = slots.to_vec();
+    after.retain(|s| s.sensor != sensor);
+    after.extend(replacement);
+    after.sort_by_key(|s| s.sensor);
+    after
 }
 
 #[derive(Serialize, Deserialize)]
