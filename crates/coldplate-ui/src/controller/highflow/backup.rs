@@ -65,10 +65,10 @@ pub(super) fn show(
     setup.backup.note = retained_note(file.data.retained(&draft.before, labels)).into();
     let pages = [
         (DeviceView::Sensors, tr("Sensors")),
+        (DeviceView::Rgbpx, "RGBpx".into()),
         (DeviceView::Alarms, tr("Alarms")),
         (DeviceView::Display, tr("Display")),
         (DeviceView::Standby, tr("Standby")),
-        (DeviceView::Rgbpx, "RGBpx".into()),
         (DeviceView::Names, tr("Names")),
     ]
     .map(|(view, label)| {

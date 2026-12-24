@@ -16,75 +16,172 @@ const ALARM_CONFIGURATION: &str = tr_later("Alarm Configuration");
 const AQUABUS: &str = tr_later("Aquabus");
 // i18n: a page of the Windows software that Coldplate does not have yet
 const CONFIGURATION: &str = tr_later("Configuration");
+const CONTROLLERS: &str = tr_later("Controllers");
 const DATA_LOG: &str = tr_later("Data Log");
 const DISPLAY: &str = tr_later("Display");
 const FAN: &str = tr_later("Fan");
+const FANS: &str = tr_later("Fans");
 // i18n: a page of the Windows software that Coldplate does not have yet
 const INFORMATION_PAGES: &str = tr_later("Information Pages");
 // i18n: a page of the Windows software that Coldplate does not have yet; the VISION's infrared receiver
 const INFRARED: &str = tr_later("Infrared");
+const NAMES: &str = tr_later("Names");
+const OUTPUTS: &str = tr_later("Outputs");
 const PROFILES: &str = tr_later("Profiles");
 const PUMP: &str = tr_later("Pump");
 // i18n: a page of the Windows software that Coldplate does not have yet
 const PUMPS: &str = tr_later("Pumps");
+const RGB_OUTPUTS: &str = tr_later("RGB Outputs");
 const SENSORS: &str = tr_later("Sensors");
+const STANDBY: &str = tr_later("Standby");
 const STATUS: &str = tr_later("Status");
+// i18n: the device's own settings, in the navigation
+const SYSTEM: &str = tr_later("System");
 // i18n: a page of the Windows software that Coldplate does not have yet
 const TIMER: &str = tr_later("Timer");
 // i18n: a page of the Windows software that Coldplate does not have yet
 const TIME_SETTINGS: &str = tr_later("Time Settings");
 // i18n: a page of the Windows software that Coldplate does not have yet
 const USER_INTERFACE: &str = tr_later("User Interface");
+const USB_CURRENT: &str = tr_later("USB Current");
 
-fn missing_pages(product: u16) -> &'static [&'static str] {
+fn device_pages(product: u16) -> &'static [(crate::DeviceView, &'static str)] {
+    use crate::DeviceView;
     match product {
-        coldplate_proto::leakshield::USB_PRODUCT_ID => {
-            &["LEAKSHIELD", DISPLAY, "RGBpx", ALARMS, STATUS, PROFILES]
-        }
-        coldplate_proto::aquastream::USB_PRODUCT_ID => &[PUMP, FAN, ALARMS, DISPLAY, PROFILES],
+        coldplate_proto::leakshield::USB_PRODUCT_ID => &[
+            (DeviceView::Missing, "LEAKSHIELD"),
+            (DeviceView::Sensors, SENSORS),
+            (DeviceView::Missing, DISPLAY),
+            (DeviceView::Missing, "RGBpx"),
+            (DeviceView::Missing, ALARMS),
+            (DeviceView::Missing, STATUS),
+            (DeviceView::Missing, PROFILES),
+            (DeviceView::Details, SYSTEM),
+        ],
+        coldplate_proto::d5next::USB_PRODUCT_ID => &[
+            (DeviceView::Pump, PUMP),
+            (DeviceView::Fans, FAN),
+            (DeviceView::Rgbpx, "RGBpx"),
+            (DeviceView::Sensors, SENSORS),
+            (DeviceView::Alarms, ALARMS),
+            (DeviceView::Display, DISPLAY),
+            (DeviceView::Profiles, PROFILES),
+            (DeviceView::Details, SYSTEM),
+        ],
+        coldplate_proto::highflow::USB_PRODUCT_ID => &[
+            (DeviceView::Sensors, SENSORS),
+            (DeviceView::Rgbpx, "RGBpx"),
+            (DeviceView::Alarms, ALARMS),
+            (DeviceView::Display, DISPLAY),
+            (DeviceView::Missing, PROFILES),
+            (DeviceView::Standby, STANDBY),
+            (DeviceView::Aquabus, AQUABUS),
+            (DeviceView::UsbCurrent, USB_CURRENT),
+            (DeviceView::Names, NAMES),
+            (DeviceView::Details, SYSTEM),
+        ],
+        coldplate_proto::quadro::USB_PRODUCT_ID => &[
+            (DeviceView::Sensors, SENSORS),
+            (DeviceView::Fans, FANS),
+            (DeviceView::Rgbpx, "RGBpx"),
+            (DeviceView::Missing, PROFILES),
+            (DeviceView::Names, NAMES),
+            (DeviceView::Details, SYSTEM),
+        ],
+        coldplate_proto::ampinel::USB_PRODUCT_ID => &[
+            (DeviceView::Missing, "AMPINEL"),
+            (DeviceView::Sensors, SENSORS),
+            (DeviceView::Missing, DISPLAY),
+            (DeviceView::Missing, "RGBpx"),
+            (DeviceView::Missing, ALARMS),
+            (DeviceView::Missing, PROFILES),
+            (DeviceView::Details, SYSTEM),
+        ],
         coldplate_proto::aquaero::USB_PRODUCT_ID => &[
-            PUMPS,
-            USER_INTERFACE,
-            INFORMATION_PAGES,
-            ALARM_ACTIONS,
-            ALARM_CONFIGURATION,
-            TIMER,
-            DATA_LOG,
-            AQUABUS,
+            (DeviceView::Sensors, SENSORS),
+            (DeviceView::Controllers, CONTROLLERS),
+            (DeviceView::Fans, OUTPUTS),
+            (DeviceView::Missing, PUMPS),
+            (DeviceView::Missing, USER_INTERFACE),
+            (DeviceView::Missing, INFORMATION_PAGES),
+            (DeviceView::Missing, ALARM_ACTIONS),
+            (DeviceView::Missing, ALARM_CONFIGURATION),
+            (DeviceView::Missing, TIMER),
+            (DeviceView::Missing, DATA_LOG),
+            (DeviceView::Missing, AQUABUS),
+            (DeviceView::Details, SYSTEM),
         ],
-        coldplate_proto::quadro::USB_PRODUCT_ID
-        | coldplate_proto::highflow::USB_PRODUCT_ID
-        | coldplate_proto::farbwerk360::USB_PRODUCT_ID
-        | coldplate_proto::farbwerk_usb::USB_PRODUCT_ID => &[PROFILES],
-        coldplate_proto::poweradjust3::USB_PRODUCT_ID => &[FAN, ALARMS],
-        coldplate_proto::ampinel::USB_PRODUCT_ID => {
-            &["AMPINEL", DISPLAY, "RGBpx", ALARMS, PROFILES]
-        }
-        coldplate_proto::highflow_usb::USB_PRODUCT_ID => &[CONFIGURATION, ALARMS],
+        coldplate_proto::farbwerk360::USB_PRODUCT_ID => &[
+            (DeviceView::Sensors, SENSORS),
+            (DeviceView::Rgbpx, "RGBpx"),
+            (DeviceView::Missing, PROFILES),
+            (DeviceView::Details, SYSTEM),
+        ],
+        coldplate_proto::farbwerk_usb::USB_PRODUCT_ID => &[
+            (DeviceView::Sensors, SENSORS),
+            (DeviceView::Rgb, RGB_OUTPUTS),
+            (DeviceView::Missing, PROFILES),
+            (DeviceView::Details, SYSTEM),
+        ],
+        coldplate_proto::aquastream::USB_PRODUCT_ID => &[
+            (DeviceView::Sensors, SENSORS),
+            (DeviceView::Missing, PUMP),
+            (DeviceView::Missing, FAN),
+            (DeviceView::Missing, ALARMS),
+            (DeviceView::Missing, DISPLAY),
+            (DeviceView::Missing, PROFILES),
+            (DeviceView::Details, SYSTEM),
+        ],
+        coldplate_proto::aquastream_xt::USB_PRODUCT_ID => &[
+            (DeviceView::Sensors, SENSORS),
+            (DeviceView::Pump, PUMP),
+            (DeviceView::Fans, FAN),
+            (DeviceView::Alarms, ALARMS),
+            (DeviceView::Details, SYSTEM),
+        ],
+        coldplate_proto::poweradjust3::USB_PRODUCT_ID => &[
+            (DeviceView::Sensors, SENSORS),
+            (DeviceView::Missing, FAN),
+            (DeviceView::Missing, ALARMS),
+            (DeviceView::Details, SYSTEM),
+        ],
+        coldplate_proto::highflow_usb::USB_PRODUCT_ID => &[
+            (DeviceView::Sensors, SENSORS),
+            (DeviceView::Missing, CONFIGURATION),
+            (DeviceView::Missing, ALARMS),
+            (DeviceView::Details, SYSTEM),
+        ],
         devices::VISION => &[
-            SENSORS,
-            DISPLAY,
-            INFRARED,
-            "RGB",
-            TIME_SETTINGS,
-            ALARMS,
-            PROFILES,
+            (DeviceView::Missing, SENSORS),
+            (DeviceView::Missing, DISPLAY),
+            (DeviceView::Missing, INFRARED),
+            (DeviceView::Missing, "RGB"),
+            (DeviceView::Missing, TIME_SETTINGS),
+            (DeviceView::Missing, ALARMS),
+            (DeviceView::Missing, PROFILES),
+            (DeviceView::Details, SYSTEM),
         ],
-        _ => &[],
+        _ => &[
+            (DeviceView::Sensors, SENSORS),
+            (DeviceView::Details, SYSTEM),
+        ],
     }
 }
 
 fn page_kind(page: &str) -> crate::PageKind {
     use crate::PageKind;
     match page {
-        SENSORS => PageKind::Sensors,
-        PUMP | PUMPS => PageKind::Pump,
-        FAN => PageKind::Fan,
+        SENSORS | USB_CURRENT => PageKind::Sensors,
+        PUMP | PUMPS | CONTROLLERS => PageKind::Pump,
+        FAN | FANS | OUTPUTS => PageKind::Fan,
         ALARMS => PageKind::Alarms,
-        "RGBpx" => PageKind::Rgbpx,
+        "RGBpx" | RGB_OUTPUTS => PageKind::Rgbpx,
         DISPLAY => PageKind::Display,
         AQUABUS => PageKind::Aquabus,
         PROFILES => PageKind::Profiles,
+        STANDBY => PageKind::Standby,
+        NAMES => PageKind::Names,
+        SYSTEM => PageKind::System,
         _ => PageKind::Other,
     }
 }
@@ -368,9 +465,17 @@ impl Controller {
                     }
                 }
                 let usb_id = format!("0c70:{:04x}", seen.product);
-                let missing: Vec<crate::WantedPage> = missing_pages(seen.product)
+                let readable = seen.hwmon.is_some()
+                    || !prefix.is_empty()
+                    || matches!(
+                        seen.product,
+                        coldplate_proto::farbwerk360::USB_PRODUCT_ID
+                            | coldplate_proto::aquastream_xt::USB_PRODUCT_ID
+                    );
+                let pages: Vec<crate::DevicePage> = device_pages(seen.product)
                     .iter()
-                    .map(|page| crate::WantedPage {
+                    .map(|(view, page)| crate::DevicePage {
+                        view: *view,
                         name: tr(page).into(),
                         kind: page_kind(page),
                         request: devices::lookup(seen.product)
@@ -380,14 +485,12 @@ impl Controller {
                     })
                     .collect();
                 crate::OtherDevice {
-                    readable: seen.hwmon.is_some()
-                        || !prefix.is_empty()
-                        || matches!(
-                            seen.product,
-                            coldplate_proto::farbwerk360::USB_PRODUCT_ID
-                                | coldplate_proto::aquastream_xt::USB_PRODUCT_ID
-                        ),
-                    missing: missing.as_slice().into(),
+                    readable,
+                    expandable: readable
+                        || pages
+                            .iter()
+                            .any(|page| page.view == crate::DeviceView::Missing),
+                    pages: pages.as_slice().into(),
                     aquaero,
                     aquaero_monitor: seen.aquaero_monitor.is_some(),
                     aquaero_read_only: seen.aquaero_monitor.is_some() && seen.aquaero_read_only,

@@ -52,10 +52,11 @@ pub(super) fn demo_pump_settings() -> coldplate_ipc::d5next::Snapshot {
     use coldplate_proto::d5next::{
         CURVE_POINTS, PROFILE_COUNT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Settings,
     };
+    use coldplate_proto::octo::Effect;
     let mut bytes = [0; SETTINGS_REPORT_LEN];
     bytes[0] = SETTINGS_REPORT_ID;
     bytes[0xed] = 204;
-    bytes[0x297] = 2;
+    bytes[0x294..0x2da].copy_from_slice(&Effect::Breathing.defaults(1, 0, 6).to_bytes());
     bytes[0x2c2..=0x2c4].copy_from_slice(&[0x03, 0x43, 0xd0]);
     bytes[0x2f] = 3;
     bytes[0x09..0x0e].copy_from_slice(&[10, 0xc0, 0, 0x7f, 0xff]);
