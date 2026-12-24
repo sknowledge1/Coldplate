@@ -1,7 +1,7 @@
 use coldplate_engine::fans::factors_choice;
 use coldplate_ipc::Request;
 use coldplate_ipc::d5next::{
-    Lighting, LightingField, ProfileEdit, ProfileKeep, Snapshot, changes_fan,
+    Lighting, LightingField, ProfileEdit, ProfileKeep, Snapshot, changes_fan, changes_flow_sensor,
 };
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::d5next::{Channel, FanField, LED_PLACE_LEN, Mode, Settings};
@@ -9,8 +9,8 @@ use coldplate_proto::octo::{Effect, Hsv, LedRecord};
 use slint::ComponentHandle;
 
 use super::super::{Awaiting, Controller, rgbpx, time_text};
-use super::page::Group;
-use super::{control, output};
+use super::page::{Group, flow_caution};
+use super::{control, output, update_for_pages};
 use crate::{App, D5PageChange, D5Setup, DeviceView, ProfileInfo};
 
 fn row(page: &str, change: D5PageChange) -> D5PageChange {
@@ -175,21 +175,11 @@ pub(super) fn effect_rows(before: &Settings, after: &Settings) -> Vec<D5PageChan
 }
 
 fn changes(before: &Settings, after: &Settings) -> Vec<D5PageChange> {
-    let offset = |settings: &Settings| {
-        format!(
-            "{:.2} K",
-            f32::from(settings.coolant_correction_centidegrees()) / 100.0
-        )
-    };
-    let mut sensors = Vec::new();
-    if before.coolant_correction_centidegrees() != after.coolant_correction_centidegrees() {
-        sensors.push(text(tr("Offset"), offset(before), offset(after)));
-    }
     let mut rows: Vec<_> = [
         (tr("Pump"), control_rows(Channel::Pump, before, after)),
         (tr("Fan"), control_rows(Channel::Fan, before, after)),
         ("RGBpx".to_owned(), lighting_rows(before, after)),
-        (tr("Sensors"), sensors),
+        (tr("Sensors"), Group::Sensors.differences(before, after)),
         (tr("Alarms"), Group::Alarms.differences(before, after)),
         (tr("Display"), Group::Display.differences(before, after)),
     ]
@@ -264,7 +254,13 @@ impl Controller {
         let next = if profile == 0 {
             Ok(before.clone())
         } else {
-            snapshot.switched(profile)
+            snapshot.switched(profile).and_then(|after| {
+                let app = window.global::<App>();
+                if !app.get_can_edit_d5_flow() && changes_flow_sensor(&before, &after) {
+                    return Err(update_for_pages());
+                }
+                Ok(after)
+            })
         };
         setup.saved = false;
         setup.review = profile != 0 && next.is_ok();
@@ -278,6 +274,7 @@ impl Controller {
         setup.profile_chosen = if setup.review { number } else { 0 };
         setup.profile_name = name(snapshot, profile).into();
         setup.page_changes = changes(&before, &after).as_slice().into();
+        setup.page_caution = flow_caution(&before, &after).into();
         setup.pump_changes = control::differences(Channel::Pump, &before, &after)
             .as_slice()
             .into();

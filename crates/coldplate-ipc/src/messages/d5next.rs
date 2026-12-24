@@ -1,3 +1,4 @@
+pub const D5_NEXT_SENSORS_SINCE: u32 = 71;
 pub const D5_NEXT_SETUP_SINCE: u32 = 69;
 pub const D5_NEXT_FACTORS_SINCE: u32 = 68;
 pub const D5_NEXT_EFFECTS_SINCE: u32 = 67;
@@ -30,6 +31,11 @@ enum Request {
         serial: String,
         query: u32,
         edit: d5next::Calibration,
+    },
+    SetD5NextSensors {
+        serial: String,
+        query: u32,
+        edit: d5next::PageEdit,
     },
     SetD5NextAlarms {
         serial: String,

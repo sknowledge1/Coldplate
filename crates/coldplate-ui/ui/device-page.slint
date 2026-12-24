@@ -4,7 +4,7 @@ import { Panel, Button, PageScroll, SelectableText, Units } from "widgets.slint"
 import { DeviceView } from "state.slint";
 import { FarbwerkUsbSensors, InputModeNote, RgbOutputs } from "farbwerk-usb.slint";
 import { FarbwerkBackups, FarbwerkSettings } from "farbwerk.slint";
-import { CoolantCalibration, PumpBackups, PumpReadingsPage, PumpSettingsPage } from "d5next.slint";
+import { PumpBackups, PumpReadingsPage, PumpSensors, PumpSettingsPage } from "d5next.slint";
 import { AquastreamReadingsPage } from "aquastream.slint";
 import { XtSettings } from "aquastream-xt.slint";
 import { FlowMeterReadingsPage } from "highflow-usb.slint";
@@ -134,12 +134,11 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> d5-pump: root.d5-resting && App.other-view == DeviceView.pump && App.d5-setup.pump-changes.length > 0;
     property <bool> d5-fan: root.d5-resting && App.other-view == DeviceView.fans && App.d5-setup.fan-changes.length > 0;
     property <bool> d5-light: root.d5-resting && App.other-view == DeviceView.rgbpx && App.d5-setup.lights-changed;
-    property <bool> d5-offset: root.d5-resting && App.other-view == DeviceView.sensors && App.d5-setup.draft != App.d5-setup.offset;
-    property <bool> d5-page: root.d5-resting && (App.other-view == DeviceView.alarms || App.other-view == DeviceView.display) && App.d5-setup.page-changes.length > 0;
+    property <bool> d5-page: root.d5-resting && (App.other-view == DeviceView.sensors || App.other-view == DeviceView.alarms || App.other-view == DeviceView.display) && App.d5-setup.page-changes.length > 0;
     property <bool> xt-fan: root.device.xt && App.other-view == DeviceView.fans && App.xt-setup.manual && !App.xt-setup.review && !App.xt-setup.saving && App.xt-setup.draft != App.xt-setup.power;
     property <bool> narrow: root.width < 900px + 2 * Theme.page-margin;
     property <bool> aquaero-draft: root.aquaero-pages && AquaeroDraft.changed && App.aquaero-setup.ready && App.aquaero-setup.review-title == "";
-    property <bool> unsaved: App.service-connected && (root.aquaero-draft || (root.pending != "" && !Review.open) || root.d5-pump || root.d5-fan || root.d5-light || root.d5-offset || root.d5-page || root.xt-fan);
+    property <bool> unsaved: App.service-connected && (root.aquaero-draft || (root.pending != "" && !Review.open) || root.d5-pump || root.d5-fan || root.d5-light || root.d5-page || root.xt-fan);
     property <length> bar: 44px;
     property <PageArea> area: {
         left: root.absolute-position.x,
@@ -151,7 +150,7 @@ export component OtherDevicePage inherits Rectangle {
     init => {
         App.other-device-shown();
     }
-    property <bool> d5-review: root.pump-settings && App.d5-setup.review;
+    property <bool> d5-review: (root.pump-settings || (root.device.d5next && App.other-view == DeviceView.sensors)) && App.d5-setup.review;
     changed d5-review => {
         if root.d5-review { scroller.show-from(0px); }
     }
@@ -170,7 +169,7 @@ export component OtherDevicePage inherits Rectangle {
         }
 
         if root.pump: PumpReadingsPage { serial: root.device.serial; narrow: root.narrow; }
-        if !root.pump && root.device.d5next && App.service-connected && App.other-view == DeviceView.sensors: CoolantCalibration { serial: root.device.serial; }
+        if !root.pump && root.device.d5next && App.service-connected && App.other-view == DeviceView.sensors: PumpSensors { serial: root.device.serial; }
         if root.pump-settings: PumpSettingsPage {
             serial: root.device.serial;
             page-width: root.absolute-position.x + root.width;
@@ -417,7 +416,6 @@ export component OtherDevicePage inherits Rectangle {
             if root.d5-pump { App.edit-d5-pump("discard", 0); }
             else if root.d5-fan { App.edit-d5-fan("discard", 0); }
             else if root.d5-light { App.edit-d5-light("discard", ""); }
-            else if root.d5-offset { App.draft-d5(App.d5-setup.offset); }
             else if root.d5-page { App.edit-d5-page("discard", ""); }
             else if root.xt-fan { App.draft-xt-fan(App.xt-setup.power); }
             else { Review.dropped += 1; }
@@ -426,7 +424,6 @@ export component OtherDevicePage inherits Rectangle {
             if root.d5-pump { App.edit-d5-pump("review", 0); }
             else if root.d5-fan { App.edit-d5-fan("review", 0); }
             else if root.d5-light { App.edit-d5-light("review", ""); }
-            else if root.d5-offset { App.review-d5(true); }
             else if root.d5-page { App.edit-d5-page("review", ""); }
             else if root.xt-fan { App.review-xt-fan(1); }
             else { Review.asked += 1; }

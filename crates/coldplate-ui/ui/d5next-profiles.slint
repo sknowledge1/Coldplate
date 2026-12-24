@@ -35,6 +35,7 @@ component ProfileReview inherits Panel {
     LowestOutput { review: true; }
     if root.setup.page-changes.length == 0: Note { text: @tr("Only the profile number changes."); }
     PageChanges { changes: root.setup.page-changes; }
+    if root.setup.page-caution != "": Notice { warning: true; text: root.setup.page-caution; }
     if root.setup.pump.fan.mode != 0 && App.d5-readings.pump-source != "": Notice { warning: true; text: App.d5-readings.pump-source; }
     if root.setup.fan-unsure && App.d5-readings.fan-source != "": Notice { warning: true; text: App.d5-readings.fan-source; }
     if TargetControl.overflows(root.setup.pump.fan): OverflowWarning { fan: root.setup.pump.fan; untested: true; }

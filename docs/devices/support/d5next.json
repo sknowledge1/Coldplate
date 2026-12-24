@@ -53,6 +53,10 @@
       "result": "On two simulated pumps we changed one offset, restarted the service and restored the previous and original values. We checked the bytes and checksum, blocked backups, stale reviews, alarm limits, failed read-back and failed saves. No real pump tested."
     },
     {
+      "part": "D5 NEXT flow sensor and correction",
+      "result": "On two simulated pumps we chose each sensor type by mouse and keyboard, typed and dragged the correction and the offset, and restored previous and original settings. Only the changed words and the checksum changed. A sensor with an unknown pulse rate came back exactly after a restart. A backup from the version before and a profile switch brought the sensor back. With an older service the window locked the flow sensor and still saved an offset. The counts match a recording of the Windows software. No real pump or flow sensor tested."
+    },
+    {
       "part": "D5 NEXT settings",
       "result": "Two simulated pumps returned different 809-byte reports. We compared the settings with `coldplatectl d5next get`. A bad checksum, duplicate serial or disconnect during a read prevented a result."
     }

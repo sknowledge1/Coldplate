@@ -1,5 +1,5 @@
 use coldplate_proto::d5next::{
-    AlarmField, Channel, FanField, LED_EFFECT_LEN, LED_PLACE_LEN, Settings,
+    AlarmField, Channel, FanField, LED_EFFECT_LEN, LED_PLACE_LEN, SensorField, Settings,
 };
 use coldplate_proto::octo::{Effect, Hsv, LedRecord};
 use serde::{Deserialize, Serialize};
@@ -261,9 +261,96 @@ pub struct LightingEdit {
     pub lighting: Lighting,
 }
 
+pub fn sensor_changes(before: &Settings, after: &Settings) -> Vec<SettingChange> {
+    SensorField::ALL
+        .into_iter()
+        .filter(|field| field.get(before) != field.get(after))
+        .map(|field| SettingChange {
+            name: field.name().to_owned(),
+            value: field.get(after),
+        })
+        .collect()
+}
+
+pub fn changes_flow_sensor(before: &Settings, after: &Settings) -> bool {
+    [SensorField::FlowPulses, SensorField::FlowCorrection]
+        .into_iter()
+        .any(|field| field.get(before) != field.get(after))
+}
+
+impl Snapshot {
+    pub fn use_offsets_only(&mut self) {
+        let Some(current) = self.current() else {
+            return;
+        };
+        let undo = |offset: Option<i16>| {
+            offset
+                .filter(|offset| *offset != current.coolant_correction_centidegrees())
+                .map(|offset| SettingChange {
+                    name: SensorField::Offset.name().to_owned(),
+                    value: offset.into(),
+                })
+                .into_iter()
+                .collect()
+        };
+        self.previous_sensors = undo(self.previous);
+        self.original_sensors = undo(self.original);
+    }
+
+    pub fn calibrated(&self, offset: i16) -> Result<Settings, String> {
+        let settings = self.running()?;
+        let before = settings.coolant_correction_centidegrees();
+        let after = settings.with_offset(offset)?;
+        if before == offset {
+            return Err(tr("The D5 NEXT already has this offset."));
+        }
+        self.check_offset(&settings, &after)?;
+        Ok(after)
+    }
+
+    fn check_offset(&self, before: &Settings, after: &Settings) -> Result<(), String> {
+        let coolant = self.check_coolant(before)?;
+        let limit = before.alarm_coolant_limit_centidegrees();
+        let predicted = i32::from(coolant) + i32::from(after.coolant_correction_centidegrees())
+            - i32::from(before.coolant_correction_centidegrees());
+        if before.alarm_enable() & 4 != 0 && predicted >= i32::from(limit) {
+            return Err(tr(
+                "This offset could trigger the D5 NEXT coolant alarm. Choose a smaller offset.",
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn sensors(&self, changes: &[SettingChange]) -> Result<Settings, String> {
+        let before = self.running()?;
+        let mut after = before.clone();
+        let mut seen = std::collections::HashSet::new();
+        for change in changes {
+            let field = SensorField::named(&change.name)?;
+            if !seen.insert(field) {
+                return Err(tr("A D5 NEXT sensor setting appears twice."));
+            }
+            let stored = [&self.previous_sensors, &self.original_sensors]
+                .into_iter()
+                .any(|known| known.contains(change));
+            after = if stored {
+                after.restoring_sensor(field, change.value)?
+            } else {
+                after.with_sensor(field, change.value)?
+            };
+        }
+        if before == after {
+            return Err(tr("The D5 NEXT already has these sensor settings."));
+        }
+        self.check_offset(&before, &after)?;
+        Ok(after)
+    }
+}
+
 pub enum Edit {
     Lighting(LightingEdit),
     Calibration(Calibration),
+    Sensors(PageEdit),
     Alarms(PageEdit),
     Display(PageEdit),
     Fan(FanEdit),
@@ -275,7 +362,7 @@ impl Edit {
     pub fn read(&self) -> u32 {
         match self {
             Self::Calibration(edit) => edit.read,
-            Self::Alarms(edit) | Self::Display(edit) => edit.read,
+            Self::Sensors(edit) | Self::Alarms(edit) | Self::Display(edit) => edit.read,
             Self::Lighting(edit) => edit.read,
             Self::Fan(edit) => edit.read,
             Self::Pump(edit) => edit.read,
@@ -286,6 +373,11 @@ impl Edit {
     pub fn request(self, serial: String, query: u32) -> Request {
         match self {
             Self::Calibration(edit) => Request::CalibrateD5Next {
+                serial,
+                query,
+                edit,
+            },
+            Self::Sensors(edit) => Request::SetD5NextSensors {
                 serial,
                 query,
                 edit,
@@ -326,6 +418,7 @@ impl Edit {
     pub fn apply(&self, snapshot: &Snapshot) -> Result<Settings, String> {
         match self {
             Self::Calibration(edit) => snapshot.calibrated(edit.offset),
+            Self::Sensors(edit) => snapshot.sensors(&edit.changes),
             Self::Alarms(edit) => snapshot.alarms(&edit.changes),
             Self::Display(edit) => snapshot.display(&edit.changes),
             Self::Lighting(edit) => snapshot.lighting(&edit.lighting),
@@ -355,7 +448,7 @@ mod tests {
     use super::super::{fan_changes, pump_changes};
     use super::*;
     use coldplate_proto::checksum::seal_report;
-    use coldplate_proto::d5next::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
+    use coldplate_proto::d5next::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Status};
 
     #[test]
     fn a_speed_a_switch_and_a_chart_maximum_need_a_newer_service() {
@@ -533,5 +626,105 @@ mod tests {
             let after = before.with_lighting(true, 204, &record).unwrap();
             assert!(Lighting::needs_record(&before, &after));
         }
+    }
+
+    fn sensor_state(words: [u8; 6]) -> (Vec<u8>, Snapshot) {
+        let mut bytes = vec![0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        bytes[0x29..0x2f].copy_from_slice(&words);
+        bytes[0x321] = 4;
+        bytes[0x324..0x326].copy_from_slice(&4500_i16.to_be_bytes());
+        seal_report(&mut bytes);
+        let status = Status {
+            firmware: 1019,
+            coolant_centidegrees: Some(3800),
+            alarm_word: Some(0),
+            ..Default::default()
+        };
+        let state = Snapshot::new(&status, &Settings::from_report(&bytes).unwrap());
+        (bytes, state)
+    }
+
+    fn change(name: &str, value: i32) -> SettingChange {
+        SettingChange {
+            name: name.to_owned(),
+            value,
+        }
+    }
+
+    #[test]
+    fn calibration_needs_a_running_pump_and_a_reading_and_checks_the_coolant_limit() {
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        bytes[0x2d..0x2f].copy_from_slice(&(-10_i16).to_be_bytes());
+        bytes[0x321] = 4;
+        bytes[0x324..0x326].copy_from_slice(&3500_i16.to_be_bytes());
+        seal_report(&mut bytes);
+        let settings = Settings::from_report(&bytes).unwrap();
+        let mut snapshot = Snapshot::new(&Status::default(), &settings);
+        snapshot.firmware = 1019;
+        assert!(snapshot.calibrated(0).is_err());
+        snapshot.coolant = Some(3440);
+        assert!(snapshot.calibrated(50).is_err());
+        assert_eq!(snapshot.calibrated(49), settings.with_offset(49));
+        assert!(snapshot.calibrated(-10).is_err());
+        snapshot.alarms = Some(0x200);
+        assert!(snapshot.calibrated(0).is_err());
+        snapshot.alarms = Some(0);
+        snapshot.coolant = Some(3500);
+        assert!(snapshot.calibrated(-25).is_err());
+        snapshot.coolant = Some(3440);
+        snapshot.firmware = 1;
+        assert!(snapshot.calibrated(49).is_err());
+        snapshot.firmware = 1019;
+        snapshot.settings.replace_range(..2, "00");
+        assert!(snapshot.calibrated(49).is_err());
+    }
+
+    #[test]
+    fn a_flow_sensor_edit_keeps_the_offset_and_only_history_brings_an_unknown_count_back() {
+        let (mut bytes, mut state) = sensor_state([0x01, 0x4d, 0, 0, 0xff, 0xe7]);
+        let unknown = state.current().unwrap();
+        let after = state
+            .sensors(&[change("flow-pulses", 147), change("flow-correction", -7)])
+            .unwrap();
+        bytes[0x29..0x2f].copy_from_slice(&[0, 0x93, 0xff, 0xf9, 0xff, 0xe7]);
+        seal_report(&mut bytes);
+        assert_eq!(after.as_report(), bytes);
+        assert_eq!(
+            sensor_changes(&unknown, &state.sensors(&[change("offset", 50)]).unwrap()),
+            [change("offset", 50)]
+        );
+        for refused in [
+            vec![],
+            vec![change("flow-pulses", 333)],
+            vec![change("flow-pulses", 151)],
+            vec![change("offset", 1), change("offset", 1)],
+            vec![change("flow-pulses", 147), change("offset", 675)],
+            vec![change("buzzer", 1)],
+        ] {
+            assert!(state.sensors(&refused).is_err(), "{refused:?}");
+        }
+        state.settings = hex::encode(after.as_report());
+        let undo = sensor_changes(&after, &unknown);
+        assert!(state.sensors(&undo).is_err());
+        state.previous_sensors = undo.clone();
+        assert_eq!(state.sensors(&undo), Ok(unknown));
+        state.alarms = Some(0x100);
+        assert!(state.sensors(&undo).is_err());
+    }
+
+    #[test]
+    fn an_older_service_still_restores_an_offset_on_its_own() {
+        let (_, mut state) = sensor_state([0; 6]);
+        state.previous = Some(-25);
+        state.original = Some(0);
+        state.use_offsets_only();
+        assert_eq!(state.previous_sensors, [change("offset", -25)]);
+        assert!(state.original_sensors.is_empty());
+        assert_eq!(
+            state.sensors(&state.previous_sensors),
+            state.calibrated(-25)
+        );
     }
 }
