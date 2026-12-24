@@ -164,6 +164,7 @@ component LimitSliders inherits VerticalLayout {
     in property <FanConfig> fan;
     callback edited(string, int);
     property <bool> controlled: root.fan.mode != 0;
+    property <length> label-width: max(minimum.preferred-width, fallback.preferred-width);
 
     spacing: 10px;
     if root.controlled: Note {
@@ -172,7 +173,10 @@ component LimitSliders inherits VerticalLayout {
     HorizontalLayout {
         spacing: 10px;
         height: 25px;
-        Label { text: @tr("Minimum power in %"); }
+        minimum := Label {
+            text: @tr("Minimum power in %");
+            width: root.label-width;
+        }
         ControllerInput {
             width: 64px;
             scope: root.session;
@@ -209,9 +213,12 @@ component LimitSliders inherits VerticalLayout {
         text: @tr("Output power while the source has no value, for example because a sensor has failed.");
     }
     HorizontalLayout {
-        spacing: 15px;
+        spacing: 10px;
         height: 25px;
-        Label { text: @tr("Fallback power in %"); }
+        fallback := Label {
+            text: @tr("Fallback power in %");
+            width: root.label-width;
+        }
         ControllerInput {
             width: 64px;
             scope: root.session;
