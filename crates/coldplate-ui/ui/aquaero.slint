@@ -1,7 +1,7 @@
 import { ChannelStatus } from "fan-parts.slint";
 import { ConfirmationActions, DeviceStatus, Review } from "workflow-actions.slint";
 import { App, AquaeroBank, AquaeroController, AquaeroCurve, AquaeroDestinations, AquaeroPointLimit, AquaeroRow, FanReadings, OtherDevice } from "state.slint";
-import { Button, Expander, FanTile, NumberField, Panel, Toggle, Units } from "widgets.slint";
+import { Button, Expander, FanTile, NumberField, Panel, Toggle, Units, WrappingToggle } from "widgets.slint";
 import { Picker } from "props.slint";
 import { Theme } from "theme.slint";
 import { ReadingGrid } from "device-readings.slint";
@@ -126,7 +126,7 @@ component ChangeReview inherits VerticalLayout {
     }
     HorizontalLayout {
         alignment: start;
-        Toggle {
+        WrappingToggle {
             text: root.move ? @tr("Fan {} drives only a fan, no pump, and may run lower after the move", App.aquaero-setup.review-output)
                 : root.shared && root.assignment ? @tr("Only these fans use either preset. Both powers are safe for all")
                 : root.assignment ? @tr("Only a fan is connected. Neither preset serves another load. The new power is safe")
