@@ -72,7 +72,9 @@ Controller offsets include the mode byte (+1 here equals OCTO +0).
 |---|---|
 | +0, +1 | Mode byte (0 preset, 1 target, 2 curve, 3 flow on the pump only), preset power. A pump on firmware 1019 in mode 3 without a flow reading stayed at its minimum power, not the fallback ([captures](https://gitlab.com/CalcProgrammer1/OpenRGB/-/issues/2111)) |
 | +3, +5 | Source, target temperature. Coolant 0, as driver `9ae7fd5` writes. **Assumed** software 1..8 per open-aqua without a flow slot. A missing source reading gives fallback power (driver docs, measured on OCTO only). The window's **Pump** and **Fan** pages name it. |
-| +7 | PID factors, reset time and hysteresis, laid out as on the [OCTO](octo-protocol.md) (recording) |
+| +7, +9, +0xB | P, I, D (recording) |
+| +0xD, +0xF | D reset in 0.1 s, hysteresis in 0.01 K (recording) |
+| +0x11 | Unknown |
 | +0x13, +0x15+2i, +0x35+2i | Startup temperature, point temperature and power (i=0..15) |
 
 ### Checksum
@@ -88,9 +90,32 @@ Only these fields and the checksum change.
 | Calibration | `0x2D..2E`, ±15 °C |
 | Alarms | `0x320` bits 0..3, 14 and 15, `0x322..323` flow limit 0..300 l/h, `0x324..325` coolant limit. A flow or fan alarm needs a reading that would not raise it at once. A raised flow, coolant or fan alarm does not block its switch. For the coolant limit, Coldplate allows new limits of 5..50 °C. The [D5 NEXT manual](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/D5_NEXT_english.pdf) §21.1 rates coolant at 0..50 °C. Firmware limits are unknown. Previous and original values restore 5..100 °C from this serial's and firmware's undo files only. A stored limit outside 5..100 °C blocks changes. A new coolant limit needs a clear alarm word and coolant below the active limit. Before writing and before saving, require at least 2 °C below the proposed limit. Raising above 50 °C needs coolant at most 48 °C. |
 | Display | The display fields above. A field with an unknown value stays. Every page can be off, as in the recording. |
-| Fan | `0x30..35` limits and fallback, `0x41..43` mode and preset (powers 0..100%), `0x46..47` target, `0x54..95` startup and curve. Check active mode before and after, increasing active curve temperatures and QUADRO limits −50..150 °C. |
-| Pump | `0xEB..EC` target flow, `0x39..3E` minimum, maximum and fallback, `0x96..98` mode and preset, `0xA9..EA` startup and curve, `0x9B..9C` target. Driver `9ae7fd5` writes all but target and startup, which follow the fan's layout. Same ranges and checks as Fan; no pump floor is known. The manual's §10.3 spans percent over about 2000 to 4800 rpm. Needs the window's pump confirmation. The review names the lowest output from preset, curve points, minimum, fallback and maximum. It never raises a preset to the minimum, but caps it at the maximum in case presets are clipped. Target, curve and flow modes may stop the pump: no hold minimum is known. Source, flags `0x38` and chart maximum stay. |
+| Fan | `0x30..35` limits and fallback, `0x41..43` mode and preset (powers 0..100%), `0x46..47` target, `0x48..51` [controller speed](#controller-speed), `0x54..95` startup and curve. Check active mode before and after, increasing active curve temperatures and QUADRO limits −50..150 °C. |
+| Pump | `0xEB..EC` target flow, `0x39..3E` minimum, maximum and fallback, `0x96..98` mode and preset, `0xA9..EA` startup and curve, `0x9B..9C` target, `0x9D..A6` [controller speed](#controller-speed). Driver `9ae7fd5` writes all but target, controller speed and startup. Target and startup follow the fan's layout. Same ranges and checks as Fan; no pump floor is known. The manual's §10.3 spans percent over about 2000 to 4800 rpm. Needs the window's pump confirmation. The review names the lowest output from preset, curve points, minimum, fallback and maximum. It never raises a preset to the minimum, but caps it at the maximum in case presets are clipped. Target, curve and flow modes may stop the pump: no hold minimum is known. Source, flags `0x38` and chart maximum stay. |
 | Lighting | `0xED` brightness 0..255, `0xEF` bit 1, `0x297..2D9` the record from its effect on: effects 1–5, 7–12, 14, 15, 19, first hue 0..1535. A base colour sets only hue, saturation and value at `0x2C2..2C5`, and black only the value, as recorded on controller 1. Strip, first LED and length at `0x294..296` stay. A new effect writes its whole [default set](#default-effect-settings). On Rotating rainbow, speed is `0x2AA..2AB` and colour range `0x2AC..2AD`, both 0..100, and reverse is `0x299` bit 1 (recorded on controller 1). Unknown hue or effect locks the whole record. |
+
+### Controller speed
+
+A preset in the Windows software writes only the five words from +7 to
++0xF and the checksum. The values equal the
+[OCTO's presets](octo-protocol.md#sensors-and-fans). User defined alone writes
+nothing.
+
+| Output | Recorded | Assumed from the pump |
+|---|---|---|
+| Pump | All five presets, each typed field and its limits | |
+| Fan | +2 and +1 | Normal, −1, −2 and typed fields |
+
+The recorded limits are P, I and D 0..30000, reset time 0.1..60 s and
+hysteresis 0..10 K. The window keeps to them. The service takes any
+stored word, so an undo or a backup returns values outside them byte for
+byte. What the pump does with these words is unmeasured. The window's
+warning about a high P comes from the
+[OCTO](octo-protocol.md#target-temperature).
+
+Requests carry the words as `factor-p`, `factor-i`, `factor-d`,
+`reset-time` and `hysteresis` from protocol 68. With an older service the
+window refuses the change and asks for an update.
 
 ### Default effect settings
 

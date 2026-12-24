@@ -3759,8 +3759,9 @@ msgid "Controller source (unverified)"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/d5next/control.rs
 #: crates/coldplate-ui/src/controller/d5next/profile.rs
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 msgid "Controller speed"
 msgstr ""
 
@@ -4204,7 +4205,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/quadro.rs
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "D reset time"
 msgstr ""
@@ -5164,21 +5165,21 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/quadro.rs
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Factor D"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/quadro.rs
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Factor I"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/quadro.rs
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Factor P"
 msgstr ""
@@ -5615,14 +5616,14 @@ msgstr ""
 #. a speed a controller reacts at, one step above normal
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/d5next/profile.rs
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 msgid "Faster (+1)"
 msgstr ""
 
 #. the fastest of five speeds a controller reacts at; +2 counts the steps above normal
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/d5next/profile.rs
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 msgid "Fastest (+2)"
 msgstr ""
 
@@ -6529,7 +6530,7 @@ msgid "Hysteresis"
 msgstr ""
 
 #. K is the unit kelvin
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 msgid "Hysteresis, K"
 msgstr ""
 
@@ -8812,7 +8813,7 @@ msgstr ""
 #. the middle one of five speeds a controller reacts at
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/d5next/profile.rs
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 msgid "Normal speed"
 msgstr ""
 
@@ -12512,14 +12513,14 @@ msgstr ""
 #. a speed a controller reacts at, one step below normal
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/d5next/profile.rs
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 msgid "Slower (−1)"
 msgstr ""
 
 #. the slowest of five speeds a controller reacts at
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/d5next/profile.rs
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 msgid "Slowest (−2)"
 msgstr ""
 
@@ -14363,8 +14364,13 @@ msgid "The fallback value is used while the value cannot be read: at the start, 
 msgstr ""
 
 #. {0} is a temperature difference in kelvin; above it the device's own arithmetic overflows
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 msgid "The fan can drop to 0 % when the source is more than {0} K away from the target."
+msgstr ""
+
+#. {0} is a temperature difference in kelvin; above it the device's own arithmetic overflows
+#: crates/coldplate-ui/ui/controller-output.slint
+msgid "The fan can drop to 0 % when the source is more than {0} K away from the target. This was measured on the OCTO only."
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next-pump.slint
@@ -14915,6 +14921,11 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next-profiles.slint
 msgid "The pump and the fan can slow down or stop. Check the pump speed and cooling after saving."
+msgstr ""
+
+#. {0} is a temperature difference in kelvin; above it the device's own arithmetic overflows
+#: crates/coldplate-ui/ui/controller-output.slint
+msgid "The pump can drop to 0 % when the source is more than {0} K away from the target. This was measured on the OCTO only."
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next-pump.slint
@@ -17397,7 +17408,7 @@ msgstr ""
 
 #. the last of the controller speeds: the factors P, I and D, the reset time and the hysteresis are typed in
 #: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 msgid "User defined"
 msgstr ""
 

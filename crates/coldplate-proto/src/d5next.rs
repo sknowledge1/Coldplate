@@ -119,11 +119,6 @@ impl Channel {
         }
     }
 
-    pub fn factors(self) -> std::ops::Range<usize> {
-        let start = self.control_offset() + CONTROL_FACTORS;
-        start..start + 10
-    }
-
     pub fn has_flags(self) -> bool {
         self == Self::Fan
     }
@@ -515,7 +510,7 @@ impl Settings {
             power_centipercent: u16_at(report, base + CONTROL_POWER),
             source: Source(u16_at(report, base + CONTROL_SOURCE)),
             target_centidegrees: i16_at(report, base + CONTROL_TARGET),
-            factors: std::array::from_fn(|i| u16_at(report, channel.factors().start + 2 * i)),
+            factors: std::array::from_fn(|i| u16_at(report, base + CONTROL_FACTORS + 2 * i)),
             curve_start_centidegrees: i16_at(report, base + CONTROL_CURVE_START),
             curve: std::array::from_fn(|i| CurvePoint {
                 centidegrees: i16_at(report, base + CONTROL_CURVE_TEMPERATURES + 2 * i),
@@ -555,7 +550,7 @@ impl Settings {
                 channel.setup_offset() + SETUP_MINIMUM,
                 SETUP_LEN - SETUP_MINIMUM,
             ));
-            spans.push((control, CONTROL_TARGET + 2));
+            spans.push((control, CONTROL_FACTORS + 10));
             spans.push((
                 control + CONTROL_CURVE_START,
                 CONTROL_LEN - CONTROL_CURVE_START,
@@ -615,7 +610,7 @@ mod tests {
     }
 
     #[test]
-    fn a_backup_explains_restorable_and_kept_fields_but_not_timing_or_other_bits() {
+    fn a_backup_explains_restorable_and_kept_fields_but_not_other_bits() {
         let mut report = [0; SETTINGS_REPORT_LEN];
         report[0] = SETTINGS_REPORT_ID;
         report[0x297] = 1;
@@ -657,8 +652,8 @@ mod tests {
         for (offset, bit) in [
             (0x2f, 0x04),
             (0x38, 0x01),
-            (0x48, 0x01),
-            (0x9d, 0x80),
+            (0x52, 0x01),
+            (0xa8, 0x80),
             (0xee, 0x01),
             (0xef, 0x01),
             (0x293, 0x01),

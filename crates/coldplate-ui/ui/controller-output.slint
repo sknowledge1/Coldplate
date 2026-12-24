@@ -1,9 +1,11 @@
 import { FanConfig, FanSetup } from "state.slint";
 import { Theme } from "theme.slint";
-import { Expander, Notice, Panel, Units, ValueBar } from "widgets.slint";
+import { Expander, Notice, Panel, SelectableText, Units, ValueBar } from "widgets.slint";
+import { Picker } from "props.slint";
+import { Editors } from "controller-editors.slint";
 import { Note } from "device-readings.slint";
 import { AutoCurve, Curve, CurvePointEditor } from "controller-curve.slint";
-import { FanValue, PowerPreset } from "controller-controls.slint";
+import { ControllerInput, FanValue, PowerPreset } from "controller-controls.slint";
 import { ModeTiles } from "fan-parts.slint";
 import { AlarmLimit } from "workflow-alarms.slint";
 
@@ -15,7 +17,7 @@ export component ChangeRow inherits HorizontalLayout {
     spacing: 12px;
     Note { width: 200px; text: root.label; }
     Note { text: root.before; color: Theme.text-dim; }
-    Note { text: "→"; }
+    Note { min-width: self.preferred-width; text: "→"; }
     Note { text: root.after; font-weight: 600; }
 }
 
@@ -24,6 +26,116 @@ component ControllerSource inherits ValueBar {
     label: @tr("Controller source (unconfirmed)");
     label-width: self.label-needs + 12px;
     value: root.name;
+}
+
+export global TargetControl {
+    out property <length> names: 155px;
+
+    public pure function overflows(fan: FanConfig) -> bool {
+        return fan.mode == 1 && fan.p > 3650;
+    }
+}
+
+component Label inherits SelectableText {
+    font-size: 12px;
+    color: Theme.text;
+    vertical-alignment: center;
+}
+
+component Name inherits Label {
+    min-width: TargetControl.names;
+}
+
+component Row inherits HorizontalLayout {
+    alignment: start;
+    spacing: 10px;
+    height: 25px;
+}
+
+export component ControllerSpeed inherits VerticalLayout {
+    in property <int> scope;
+    in property <FanConfig> fan;
+    in property <int> choice: root.fan.speed-choice;
+    callback chosen(int);
+    callback edited(string, int);
+
+    spacing: 12px;
+    Row {
+        Name { text: @tr("Controller speed"); }
+        Picker {
+            width: 210px;
+            label: @tr("Controller speed");
+            choices: [
+                // i18n: the fastest of five speeds a controller reacts at; +2 counts the steps above normal
+                @tr("Fastest (+2)"),
+                // i18n: a speed a controller reacts at, one step above normal
+                @tr("Faster (+1)"),
+                // i18n: the middle one of five speeds a controller reacts at
+                @tr("Normal speed"),
+                // i18n: a speed a controller reacts at, one step below normal
+                @tr("Slower (\u{2212}1)"),
+                // i18n: the slowest of five speeds a controller reacts at
+                @tr("Slowest (\u{2212}2)"),
+                // i18n: the last of the controller speeds: the factors P, I and D, the reset time and the hysteresis are typed in
+                @tr("User defined")
+            ];
+            choice: root.choice;
+            chosen(index) => { root.chosen(index); }
+        }
+    }
+    if root.choice == 5: VerticalLayout {
+        spacing: 12px;
+        for gain[index] in [Editors.octo-p, Editors.octo-i, Editors.octo-d]: Row {
+            factor := Name {
+                text: [@tr("Factor P"), @tr("Factor I"), @tr("Factor D")][index];
+            }
+            ControllerInput {
+                scope: root.scope;
+                label: factor.text;
+                spec: gain;
+                value: [root.fan.p, root.fan.i, root.fan.d][index];
+                edited(value) => { root.edited(self.spec.key, value); }
+            }
+            if index == 2: Label { text: @tr("D reset time"); }
+            if index == 2: ControllerInput {
+                scope: root.scope;
+                label: @tr("D reset time");
+                spec: Editors.octo-reset-time;
+                value: root.fan.reset-time;
+                edited(value) => { root.edited(self.spec.key, value); }
+            }
+            if index == 2: Label { text: "s"; }
+        }
+        Row {
+            Name {
+                // i18n: K is the unit kelvin
+                text: @tr("Hysteresis, K");
+            }
+            ControllerInput {
+                scope: root.scope;
+                label: @tr("Hysteresis, K");
+                spec: Editors.octo-hysteresis;
+                value: root.fan.hysteresis;
+                edited(value) => { root.edited(self.spec.key, value); }
+            }
+            Label { text: "K"; }
+        }
+    }
+}
+
+export component OverflowWarning inherits Notice {
+    in property <FanConfig> fan;
+    in property <bool> untested;
+    property <string> span: (Math.floor(134217727 / root.fan.p / 10) / 10).to-fixed(1);
+    warning: true;
+    text: root.untested && root.fan.pump
+        // i18n: {0} is a temperature difference in kelvin; above it the device's own arithmetic overflows
+        ? @tr("The pump can drop to 0 % when the source is more than {0} K away from the target. This was measured on the OCTO only.", root.span)
+        : root.untested
+        // i18n: {0} is a temperature difference in kelvin; above it the device's own arithmetic overflows
+        ? @tr("The fan can drop to 0 % when the source is more than {0} K away from the target. This was measured on the OCTO only.", root.span)
+        // i18n: {0} is a temperature difference in kelvin; above it the device's own arithmetic overflows
+        : @tr("The fan can drop to 0 % when the source is more than {0} K away from the target.", root.span);
 }
 
 export component OutputMode inherits Panel {
@@ -82,11 +194,23 @@ export component OutputMode inherits Panel {
     if root.fan.mode == 1: FanValue {
         session: root.session;
         label: @tr("Target temperature");
+        label-width: TargetControl.names;
+        spacing: 10px;
         key: "target-temperature";
         value: root.fan.target;
         temperature: true;
         changed-value(field, value) => { root.edited(field, value); }
     }
+    if root.fan.mode == 1: ControllerSpeed {
+        scope: root.session;
+        fan: root.fan;
+        chosen(index) => {
+            if index == 5 { root.edited("user-defined", 0); }
+            else { root.edited("controller-speed", 2 - index); }
+        }
+        edited(field, value) => { root.edited(field, value); }
+    }
+    if TargetControl.overflows(root.fan): OverflowWarning { fan: root.fan; untested: true; }
     if root.fan.mode == 2: Curve {
         setup: root.setup;
         editing: !root.automatic;

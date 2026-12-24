@@ -11,6 +11,13 @@ a flow reading. Without a sensor the pump shows no flow below 80 l/h.
 One pump without a reading stayed at its minimum power in this mode, so
 set a minimum that is safe for your loop.
 
+**Controller speed** under **Target temperature** on **Pump** and **Fan**
+sets how fast the output follows the temperature. Choose one of five
+speeds, or **User defined** to set P, I, D, the reset time and the
+hysteresis yourself. A high P can drop the output to 0 % when the
+temperature is far from the target. This was measured on the OCTO only.
+The setting is untested on a real pump.
+
 **Profiles** holds four sets of the pump's settings. Coldplate keeps them
 on this computer, for this pump and its firmware. All four start as a copy
 of the settings Coldplate first reads. Choosing a profile writes all of

@@ -2,7 +2,7 @@ use std::path::Path;
 
 use coldplate_ipc::D5_NEXT_EFFECTS_SINCE;
 use coldplate_ipc::d5next::backup::{Backup, Kept, Page, Preview as Change, Retained, Target};
-use coldplate_ipc::d5next::{Lighting, Snapshot};
+use coldplate_ipc::d5next::{Lighting, Snapshot, needs_factors};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::d5next::{Channel, FanField, Mode, Settings};
 use slint::{ComponentHandle, Model};
@@ -53,9 +53,11 @@ fn needs_update(
         Page::Pump => {
             let flow = |settings: &Settings| FanField::Flow.get_on(Channel::Pump, settings);
             let runs = |settings: &Settings| settings.control(Channel::Pump).mode == Mode::Flow;
-            return !app.get_can_edit_d5_pages()
-                && (runs(&before) || runs(after) || flow(&before) != flow(after));
+            return needs_factors(protocol, Channel::Pump, &before, after)
+                || !app.get_can_edit_d5_pages()
+                    && (runs(&before) || runs(after) || flow(&before) != flow(after));
         }
+        Page::Fan => return needs_factors(protocol, Channel::Fan, &before, after),
         Page::Rgbpx => {
             return protocol < D5_NEXT_EFFECTS_SINCE && Lighting::needs_record(&before, after);
         }
